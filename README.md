@@ -6,7 +6,7 @@
 daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
 ```
 
-压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。压缩 codec 支持标准库 gzip 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持标准库 gzip 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
@@ -19,6 +19,17 @@ daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `worker`：读写任务队列和并发调度。
 - `fs`：FUSE 节点和文件读写实现。
+
+## 元数据设计参考
+
+元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `metadata.Engine` 的原子 `View` / `Update` 语义。
+
+参考资料：
+
+- [JuiceFS 元数据引擎文档](https://juicefs.com/docs/community/databases_for_metadata)
+- [JuiceFS 元数据与数据存储设计](https://juicefs.com/en/blog/engineering/design-metadata-data-storage)
+- [JuiceFS 元数据引擎基准](https://juicefs.com/docs/community/metadata_engines_benchmark)
+- [JuiceFS `pkg/meta` 接口源码](https://github.com/juicedata/juicefs/blob/main/pkg/meta/interface.go)
 
 ## 许可证
 

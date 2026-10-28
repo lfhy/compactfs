@@ -1,0 +1,511 @@
+// Package fs implements the FUSE view of gzipfs.
+package fs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+
+	fusefs "github.com/hanwen/go-fuse/v2/fs"
+	"github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/lfhy/gzipfs/backend"
+	"github.com/lfhy/gzipfs/cache"
+	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/gzipfs/metadata"
+)
+
+type Config struct {
+	Namespace *metadata.Namespace
+	Chunks    *chunk.Store
+	Cache     *cache.Cache
+	ChunkSize int
+	AttrTTL   time.Duration
+	Mount     fuse.MountOptions
+}
+
+// FileSystem is a persistent chunk-backed namespace exposed through FUSE.
+type FileSystem struct {
+	namespace *metadata.Namespace
+	chunks    *chunk.Store
+	cache     *cache.Cache
+	splitter  chunk.Splitter
+	attrTTL   time.Duration
+	mount     fuse.MountOptions
+}
+
+func New(config Config) (*FileSystem, error) {
+	if config.Namespace == nil || config.Chunks == nil {
+		return nil, errors.New("namespace and chunk store are required")
+	}
+	if config.ChunkSize == 0 {
+		config.ChunkSize = chunk.DefaultSize
+	}
+	if config.ChunkSize <= 0 {
+		return nil, errors.New("chunk size must be greater than zero")
+	}
+	if config.AttrTTL <= 0 {
+		config.AttrTTL = time.Second
+	}
+	return &FileSystem{
+		namespace: config.Namespace,
+		chunks:    config.Chunks,
+		cache:     config.Cache,
+		splitter:  chunk.Splitter{Size: config.ChunkSize},
+		attrTTL:   config.AttrTTL,
+		mount:     config.Mount,
+	}, nil
+}
+
+func (f *FileSystem) Root() *Node {
+	entry, err := f.namespace.Get(1)
+	if err != nil {
+		return &Node{FS: f, Entry: metadata.Entry{Inode: 1, Kind: metadata.KindDirectory, Mode: 0o755}}
+	}
+	return &Node{FS: f, Entry: entry}
+}
+
+func (f *FileSystem) Mount(mountpoint string) (*fuse.Server, error) {
+	if mountpoint == "" {
+		return nil, errors.New("mountpoint is empty")
+	}
+	options := &fusefs.Options{MountOptions: f.mount, RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}}
+	return fusefs.Mount(mountpoint, f.Root(), options)
+}
+
+// Node is one directory or regular file inode. Metadata remains authoritative;
+// the embedded go-fuse inode only holds kernel-side references and children.
+type Node struct {
+	fusefs.Inode
+	FS    *FileSystem
+	Entry metadata.Entry
+}
+
+func (n *Node) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+	if n.Entry.Kind != metadata.KindDirectory {
+		return nil, syscall.ENOTDIR
+	}
+	entry, err := n.FS.namespace.Lookup(n.Entry.Inode, name)
+	if err != nil {
+		return nil, errno(err)
+	}
+	child := n.newChild(ctx, entry)
+	if !n.AddChild(name, child, false) {
+		child = n.GetChild(name)
+	}
+	fillEntry(out, entry, n.FS.attrTTL)
+	return child, 0
+}
+
+func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	entry, err := n.FS.namespace.Get(n.Entry.Inode)
+	if err != nil {
+		return errno(err)
+	}
+	fillAttr(&out.Attr, entry)
+	out.SetTimeout(n.FS.attrTTL)
+	return 0
+}
+
+func (n *Node) Opendir(_ context.Context) syscall.Errno {
+	if n.Entry.Kind != metadata.KindDirectory {
+		return syscall.ENOTDIR
+	}
+	return 0
+}
+
+func (n *Node) Readdir(_ context.Context) (fusefs.DirStream, syscall.Errno) {
+	entries, err := n.FS.namespace.List(n.Entry.Inode)
+	if err != nil {
+		return nil, errno(err)
+	}
+	items := make([]fuse.DirEntry, 0, len(entries))
+	for _, entry := range entries {
+		items = append(items, fuse.DirEntry{Ino: entry.Inode, Name: entry.Name, Mode: typeMode(entry)})
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
+	return fusefs.NewListDirStream(items), 0
+}
+
+func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
+	if n.Entry.Kind != metadata.KindFile {
+		return nil, 0, syscall.EISDIR
+	}
+	return &Handle{node: n}, 0, 0
+}
+
+func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *fuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
+	entry, err := n.FS.namespace.Create(ctx, n.Entry.Inode, name, metadata.KindFile, mode&0o7777, 0, 0)
+	if err != nil {
+		return nil, nil, 0, errno(err)
+	}
+	child := n.newChild(ctx, entry)
+	n.AddChild(name, child, false)
+	fillEntry(out, entry, n.FS.attrTTL)
+	return child, &Handle{node: child.EmbeddedInode().Operations().(*Node)}, 0, 0
+}
+
+func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *fuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+	entry, err := n.FS.namespace.Create(ctx, n.Entry.Inode, name, metadata.KindDirectory, mode&0o7777, 0, 0)
+	if err != nil {
+		return nil, errno(err)
+	}
+	child := n.newChild(ctx, entry)
+	n.AddChild(name, child, false)
+	fillEntry(out, entry, n.FS.attrTTL)
+	return child, 0
+}
+
+func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
+	entry, err := n.FS.namespace.Lookup(n.Entry.Inode, name)
+	if err != nil {
+		return errno(err)
+	}
+	if entry.Kind != metadata.KindFile {
+		return syscall.EISDIR
+	}
+	if err := n.FS.namespace.Remove(ctx, entry.Inode); err != nil {
+		return errno(err)
+	}
+	n.RmChild(name)
+	return 0
+}
+
+func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
+	entry, err := n.FS.namespace.Lookup(n.Entry.Inode, name)
+	if err != nil {
+		return errno(err)
+	}
+	if entry.Kind != metadata.KindDirectory {
+		return syscall.ENOTDIR
+	}
+	if err := n.FS.namespace.Remove(ctx, entry.Inode); err != nil {
+		return errno(err)
+	}
+	n.RmChild(name)
+	return 0
+}
+
+func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, _ uint32) syscall.Errno {
+	entry, err := n.FS.namespace.Lookup(n.Entry.Inode, name)
+	if err != nil {
+		return errno(err)
+	}
+	parent, ok := newParent.(*Node)
+	if !ok || parent.FS != n.FS {
+		return syscall.EXDEV
+	}
+	if err := n.FS.namespace.Rename(ctx, entry.Inode, parent.Entry.Inode, newName); err != nil {
+		return errno(err)
+	}
+	n.RmChild(name)
+	child := parent.newChild(ctx, mustEntry(n.FS.namespace.Get(entry.Inode)))
+	parent.AddChild(newName, child, true)
+	return 0
+}
+
+func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
+	entry, err := n.FS.namespace.Get(n.Entry.Inode)
+	if err != nil {
+		return errno(err)
+	}
+	if size, ok := in.GetSize(); ok {
+		if entry.Kind != metadata.KindFile {
+			return syscall.EISDIR
+		}
+		if err := n.FS.resize(ctx, &entry, int64(size)); err != nil {
+			return errno(err)
+		}
+	}
+	if mode, ok := in.GetMode(); ok {
+		entry.Mode = mode
+	}
+	if uid, ok := in.GetUID(); ok {
+		entry.UID = uid
+	}
+	if gid, ok := in.GetGID(); ok {
+		entry.GID = gid
+	}
+	if modTime, ok := in.GetMTime(); ok {
+		entry.ModTime = modTime
+	}
+	if err := n.FS.namespace.Update(ctx, entry); err != nil {
+		return errno(err)
+	}
+	fillAttr(&out.Attr, entry)
+	return 0
+}
+
+func (n *Node) newChild(ctx context.Context, entry metadata.Entry) *fusefs.Inode {
+	child := &Node{FS: n.FS, Entry: entry}
+	return n.NewPersistentInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})
+}
+
+type Handle struct {
+	node *Node
+	mu   sync.Mutex
+}
+
+func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
+	if off < 0 {
+		return fuse.ReadResultData(nil), syscall.EINVAL
+	}
+	data, err := h.node.FS.readAt(ctx, h.node.Entry.Inode, dest, off)
+	if err != nil {
+		return fuse.ReadResultData(nil), errno(err)
+	}
+	return fuse.ReadResultData(data), 0
+}
+
+func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+	if off < 0 {
+		return 0, syscall.EINVAL
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.node.FS.writeAt(ctx, h.node.Entry.Inode, data, off); err != nil {
+		return 0, errno(err)
+	}
+	return uint32(len(data)), 0
+}
+
+func (h *Handle) Flush(context.Context) syscall.Errno { return 0 }
+
+func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
+	if syncer, ok := h.node.FS.namespace.Store().Engine.(metadata.Syncer); ok {
+		if err := syncer.Sync(ctx); err != nil {
+			return errno(err)
+		}
+	}
+	return 0
+}
+
+func (h *Handle) Release(context.Context) syscall.Errno { return 0 }
+
+func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off int64) ([]byte, error) {
+	entry, err := f.namespace.Get(inode)
+	if err != nil {
+		return nil, err
+	}
+	if off >= entry.Size || len(dest) == 0 {
+		return dest[:0], nil
+	}
+	limit := int64(len(dest))
+	if remaining := entry.Size - off; remaining < limit {
+		limit = remaining
+	}
+	result := dest[:int(limit)]
+	for len(result) > 0 {
+		chunkIndex := off / int64(f.splitter.Size)
+		chunkOffset := int(off % int64(f.splitter.Size))
+		want := f.splitter.Size - chunkOffset
+		if want > len(result) {
+			want = len(result)
+		}
+		raw, err := f.readChunk(ctx, entry, int(chunkIndex))
+		if err != nil {
+			return nil, err
+		}
+		copy(result[:want], raw[chunkOffset:chunkOffset+want])
+		result = result[want:]
+		off += int64(want)
+	}
+	return dest[:int(limit)], nil
+}
+
+func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off int64) error {
+	if len(data) == 0 {
+		return nil
+	}
+	entry, err := f.namespace.Get(inode)
+	if err != nil {
+		return err
+	}
+	if entry.Kind != metadata.KindFile {
+		return syscall.EISDIR
+	}
+	if off > math.MaxInt64-int64(len(data)) {
+		return errors.New("write offset overflows file size")
+	}
+	end := off + int64(len(data))
+	newSize := entry.Size
+	if end > newSize {
+		newSize = end
+	}
+	first := int(off / int64(f.splitter.Size))
+	last := int((end - 1) / int64(f.splitter.Size))
+	refs := append([]chunk.Ref(nil), entry.Chunks...)
+	for len(refs) <= last {
+		refs = append(refs, chunk.Ref{})
+	}
+	for index := first; index <= last; index++ {
+		raw, err := f.readChunkForWrite(ctx, entry, index)
+		if err != nil {
+			return err
+		}
+		start := int64(index * f.splitter.Size)
+		from := int64(0)
+		if off > start {
+			from = off - start
+		}
+		to := int64(f.splitter.Size)
+		if newSize-start < to {
+			to = newSize - start
+		}
+		dataFrom := int64(0)
+		if start < off {
+			dataFrom = off - start
+		}
+		copy(raw[from:to], data[dataFrom:dataFrom+to-from])
+		ref, err := f.chunks.Put(ctx, raw[:to])
+		if err != nil {
+			return err
+		}
+		refs[index] = ref
+	}
+	entry.Size = newSize
+	entry.Chunks = refs[:int((newSize+int64(f.splitter.Size)-1)/int64(f.splitter.Size))]
+	entry.ModTime = time.Now().UTC()
+	return f.namespace.Update(ctx, entry)
+}
+
+func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int64) error {
+	if size < 0 {
+		return errors.New("negative file size")
+	}
+	if size == entry.Size {
+		return nil
+	}
+	if size < entry.Size {
+		count := int((size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size))
+		if count == 0 {
+			entry.Chunks = nil
+		} else {
+			raw, err := f.readChunk(ctx, *entry, count-1)
+			if err != nil {
+				return err
+			}
+			lastSize := size - int64((count-1)*f.splitter.Size)
+			ref, err := f.chunks.Put(ctx, raw[:lastSize])
+			if err != nil {
+				return err
+			}
+			entry.Chunks = append(append([]chunk.Ref(nil), entry.Chunks[:count-1]...), ref)
+		}
+	}
+	entry.Size = size
+	entry.ModTime = time.Now().UTC()
+	return nil
+}
+
+func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+	raw, err := f.readChunk(ctx, entry, index)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) < f.splitter.Size {
+		raw = append(raw, make([]byte, f.splitter.Size-len(raw))...)
+	}
+	return raw, nil
+}
+
+func (f *FileSystem) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index].Hash == "" {
+		return make([]byte, f.splitter.Size), nil
+	}
+	var raw bytes.Buffer
+	if err := f.chunks.Get(ctx, entry.Chunks[index], &raw); err != nil {
+		return nil, err
+	}
+	data := raw.Bytes()
+	if int64(len(data)) != entry.Chunks[index].RawSize {
+		return nil, fmt.Errorf("chunk %s raw size mismatch: got=%d want=%d", entry.Chunks[index].Hash, len(data), entry.Chunks[index].RawSize)
+	}
+	if len(data) > f.splitter.Size {
+		return nil, errors.New("chunk exceeds configured chunk size")
+	}
+	return data, nil
+}
+
+func fillEntry(out *fuse.EntryOut, entry metadata.Entry, ttl time.Duration) {
+	fillAttr(&out.Attr, entry)
+	out.SetEntryTimeout(ttl)
+	out.SetAttrTimeout(ttl)
+}
+
+func fillAttr(out *fuse.Attr, entry metadata.Entry) {
+	out.Ino = entry.Inode
+	out.Size = uint64(entry.Size)
+	out.Mode = typeMode(entry) | entry.Mode
+	out.Nlink = 1
+	out.Uid = entry.UID
+	out.Gid = entry.GID
+	if !entry.ModTime.IsZero() {
+		out.Mtime = uint64(entry.ModTime.Unix())
+		out.Mtimensec = uint32(entry.ModTime.Nanosecond())
+	}
+	out.Blksize = 4096
+	out.Blocks = uint64((entry.Size + 511) / 512)
+}
+
+func typeMode(entry metadata.Entry) uint32 {
+	if entry.Kind == metadata.KindDirectory {
+		return syscall.S_IFDIR
+	}
+	return syscall.S_IFREG
+}
+
+func errno(err error) syscall.Errno {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, metadata.ErrNotFound) {
+		return syscall.ENOENT
+	}
+	if errors.Is(err, metadata.ErrExists) {
+		return syscall.EEXIST
+	}
+	if errors.Is(err, metadata.ErrNotDirectory) {
+		return syscall.ENOTDIR
+	}
+	if errors.Is(err, metadata.ErrNotEmpty) {
+		return syscall.ENOTEMPTY
+	}
+	if errors.Is(err, metadata.ErrInvalidName) {
+		return syscall.EINVAL
+	}
+	if errors.Is(err, context.Canceled) {
+		return syscall.EINTR
+	}
+	return syscall.EIO
+}
+
+func mustEntry(entry metadata.Entry, err error) metadata.Entry {
+	if err != nil {
+		return metadata.Entry{}
+	}
+	return entry
+}
+
+var _ fusefs.InodeEmbedder = (*Node)(nil)
+var _ fusefs.NodeLookuper = (*Node)(nil)
+var _ fusefs.NodeGetattrer = (*Node)(nil)
+var _ fusefs.NodeReaddirer = (*Node)(nil)
+var _ fusefs.NodeOpendirer = (*Node)(nil)
+var _ fusefs.NodeOpener = (*Node)(nil)
+var _ fusefs.NodeCreater = (*Node)(nil)
+var _ fusefs.NodeMkdirer = (*Node)(nil)
+var _ fusefs.NodeUnlinker = (*Node)(nil)
+var _ fusefs.NodeRmdirer = (*Node)(nil)
+var _ fusefs.NodeRenamer = (*Node)(nil)
+var _ fusefs.NodeSetattrer = (*Node)(nil)
+var _ fusefs.FileReader = (*Handle)(nil)
+var _ fusefs.FileWriter = (*Handle)(nil)
+var _ fusefs.FileFlusher = (*Handle)(nil)
+var _ fusefs.FileFsyncer = (*Handle)(nil)
+var _ fusefs.FileReleaser = (*Handle)(nil)

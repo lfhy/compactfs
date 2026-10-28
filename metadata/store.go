@@ -5,6 +5,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/lfhy/gzipfs/chunk"
@@ -14,6 +17,7 @@ const CurrentVersion = 1
 
 const (
 	entriesBucket = "entries"
+	chunksBucket  = "chunks"
 	stateBucket   = "state"
 	stateVersion  = "version"
 	stateNextIno  = "next_inode"
@@ -96,6 +100,14 @@ type Store interface {
 	Save(ctx context.Context, snapshot Snapshot) error
 }
 
+var (
+	ErrExists       = errors.New("metadata entry already exists")
+	ErrNotDirectory = errors.New("metadata parent is not a directory")
+	ErrNotEmpty     = errors.New("metadata directory is not empty")
+	ErrInvalidName  = errors.New("metadata entry name is invalid")
+	ErrRootMutation = errors.New("metadata root cannot be mutated")
+)
+
 // EngineStore persists namespace entries as independent binary records inside
 // an Engine. It does not serialize the complete namespace as JSON or rewrite a
 // monolithic manifest for every write.
@@ -128,7 +140,8 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 	err := s.Engine.View(ctx, func(view ReadTx) error {
 		versionBytes, err := view.Get([]byte(stateBucket), []byte(stateVersion))
 		if errors.Is(err, ErrNotFound) {
-			snapshot = NewSnapshot()
+			// The caller initializes a brand-new engine through NewStore.
+			snapshot = Snapshot{Entries: make(map[uint64]Entry)}
 			return nil
 		}
 		if err != nil {
@@ -143,7 +156,7 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 		}
 		snapshot.Version = int(binary.BigEndian.Uint64(versionBytes))
 		snapshot.NextInode = binary.BigEndian.Uint64(nextBytes)
-		return view.ForEach([]byte(entriesBucket), nil, func(key, value []byte) error {
+		if err := view.ForEach([]byte(entriesBucket), nil, func(key, value []byte) error {
 			if len(key) != 8 {
 				return errors.New("invalid metadata inode key")
 			}
@@ -157,10 +170,39 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 			}
 			snapshot.Entries[inode] = entry
 			return nil
+		}); err != nil {
+			return err
+		}
+		return view.ForEach([]byte(chunksBucket), nil, func(key, value []byte) error {
+			inode, index, err := decodeChunkKey(key)
+			if err != nil {
+				return err
+			}
+			entry, ok := snapshot.Entries[inode]
+			if !ok {
+				return fmt.Errorf("chunk record references unknown inode %d", inode)
+			}
+			ref, err := decodeChunkRef(value)
+			if err != nil {
+				return fmt.Errorf("decode chunk %d/%d: %w", inode, index, err)
+			}
+			if index > uint64(^uint(0)>>1) {
+				return errors.New("metadata chunk index is too large")
+			}
+			indexInt := int(index)
+			if len(entry.Chunks) <= indexInt {
+				entry.Chunks = append(entry.Chunks, make([]chunk.Ref, indexInt+1-len(entry.Chunks))...)
+			}
+			entry.Chunks[indexInt] = ref
+			snapshot.Entries[inode] = entry
+			return nil
 		})
 	})
 	if err != nil {
 		return Snapshot{}, err
+	}
+	if len(snapshot.Entries) == 0 {
+		return snapshot, nil
 	}
 	if err := snapshot.Validate(); err != nil {
 		return Snapshot{}, err
@@ -188,6 +230,18 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 				return err
 			}
 		}
+		var oldChunkKeys [][]byte
+		if err := tx.ForEach([]byte(chunksBucket), nil, func(key, _ []byte) error {
+			oldChunkKeys = append(oldChunkKeys, append([]byte(nil), key...))
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, key := range oldChunkKeys {
+			if err := tx.Delete([]byte(chunksBucket), key); err != nil {
+				return err
+			}
+		}
 		versionBytes := make([]byte, 8)
 		nextBytes := make([]byte, 8)
 		binary.BigEndian.PutUint64(versionBytes, uint64(snapshot.Version))
@@ -199,7 +253,7 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 			return err
 		}
 		for inode, entry := range snapshot.Entries {
-			value, err := encodeEntry(entry)
+			value, err := encodeEntryMetadata(entry)
 			if err != nil {
 				return err
 			}
@@ -208,9 +262,427 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 			if err := tx.Put([]byte(entriesBucket), key, value); err != nil {
 				return err
 			}
+			for index, ref := range entry.Chunks {
+				value, err := encodeChunkRef(ref)
+				if err != nil {
+					return err
+				}
+				if err := tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(index)), value); err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
+}
+
+// Apply appends only the changed records. It is the write path used by the
+// FUSE namespace; unchanged entries are never rewritten.
+func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64) error {
+	if s == nil || s.Engine == nil {
+		return errors.New("metadata engine is nil")
+	}
+	return s.Engine.Update(ctx, func(tx Tx) error {
+		for _, inode := range deletes {
+			key := inodeKey(inode)
+			if err := tx.Delete([]byte(entriesBucket), key); err != nil {
+				return err
+			}
+			keys, err := chunkKeys(tx, inode)
+			if err != nil {
+				return err
+			}
+			for _, key := range keys {
+				if err := tx.Delete([]byte(chunksBucket), key); err != nil {
+					return err
+				}
+			}
+		}
+		for _, entry := range puts {
+			key := inodeKey(entry.Inode)
+			legacyRefs, err := legacyChunkRefs(tx, key)
+			if err != nil {
+				return err
+			}
+			existing, err := chunkRefs(tx, entry.Inode)
+			if err != nil {
+				return err
+			}
+			if len(existing) == 0 && len(legacyRefs) > 0 {
+				existing = legacyRefs
+			}
+			value, err := encodeEntryMetadata(entry)
+			if err != nil {
+				return err
+			}
+			if err := tx.Put([]byte(entriesBucket), key, value); err != nil {
+				return err
+			}
+			for index, ref := range entry.Chunks {
+				old, unchanged := existing[uint64(index)]
+				if unchanged && len(legacyRefs) == 0 && old == ref {
+					delete(existing, uint64(index))
+					continue
+				}
+				refValue, err := encodeChunkRef(ref)
+				if err != nil {
+					return err
+				}
+				if err := tx.Put([]byte(chunksBucket), chunkKey(entry.Inode, uint64(index)), refValue); err != nil {
+					return err
+				}
+				delete(existing, uint64(index))
+			}
+			for index := range existing {
+				if err := tx.Delete([]byte(chunksBucket), chunkKey(entry.Inode, index)); err != nil {
+					return err
+				}
+			}
+		}
+		if nextInode > 0 {
+			value := make([]byte, 8)
+			binary.BigEndian.PutUint64(value, nextInode)
+			return tx.Put([]byte(stateBucket), []byte(stateNextIno), value)
+		}
+		return nil
+	})
+}
+
+// Namespace is the in-memory inode index backed by an append-only Engine.
+// Lookups and directory listings do not hit the backend; mutations append
+// only the changed records before publishing them to the index.
+type Namespace struct {
+	store    *EngineStore
+	mu       sync.RWMutex
+	snapshot Snapshot
+	children map[uint64]map[string]uint64
+}
+
+func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
+	store, err := NewStore(ctx, engine)
+	if err != nil {
+		return nil, err
+	}
+	snapshot, err := store.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Namespace{store: store, snapshot: snapshot, children: buildChildren(snapshot)}, nil
+}
+
+func (n *Namespace) Load(ctx context.Context) error {
+	if n == nil || n.store == nil {
+		return errors.New("metadata namespace is nil")
+	}
+	snapshot, err := n.store.Load(ctx)
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	n.snapshot = snapshot
+	n.children = buildChildren(snapshot)
+	n.mu.Unlock()
+	return nil
+}
+
+func (n *Namespace) Get(inode uint64) (Entry, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	return cloneEntry(entry), nil
+}
+
+func (n *Namespace) Lookup(parent uint64, name string) (Entry, error) {
+	if name == "." {
+		return n.Get(parent)
+	}
+	if name == ".." {
+		entry, err := n.Get(parent)
+		if err != nil {
+			return Entry{}, err
+		}
+		if entry.Parent == 0 {
+			return entry, nil
+		}
+		return n.Get(entry.Parent)
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	children := n.children[parent]
+	if inode, ok := children[name]; ok {
+		return cloneEntry(n.snapshot.Entries[inode]), nil
+	}
+	return Entry{}, ErrNotFound
+}
+
+func (n *Namespace) List(parent uint64) ([]Entry, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	parentEntry, ok := n.snapshot.Entries[parent]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if parentEntry.Kind != KindDirectory {
+		return nil, ErrNotDirectory
+	}
+	children := n.children[parent]
+	entries := make([]Entry, 0, len(children))
+	for _, inode := range children {
+		entries = append(entries, cloneEntry(n.snapshot.Entries[inode]))
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	return entries, nil
+}
+
+func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32) (Entry, error) {
+	if err := validateName(name); err != nil {
+		return Entry{}, err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	parentEntry, ok := n.snapshot.Entries[parent]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	if parentEntry.Kind != KindDirectory {
+		return Entry{}, ErrNotDirectory
+	}
+	if _, exists := n.children[parent][name]; exists {
+		return Entry{}, ErrExists
+	}
+	inode := n.snapshot.NextInode
+	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: time.Now().UTC()}
+	if err := n.store.Apply(ctx, []Entry{entry}, nil, inode+1); err != nil {
+		return Entry{}, err
+	}
+	n.snapshot.Entries[inode] = entry
+	if n.children[parent] == nil {
+		n.children[parent] = make(map[string]uint64)
+	}
+	n.children[parent][name] = inode
+	n.snapshot.NextInode = inode + 1
+	return cloneEntry(entry), nil
+}
+
+func (n *Namespace) Update(ctx context.Context, entry Entry) error {
+	if entry.Inode == 0 {
+		return ErrNotFound
+	}
+	if err := validateName(entry.Name); err != nil && entry.Inode != 1 {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	old, ok := n.snapshot.Entries[entry.Inode]
+	if !ok {
+		return ErrNotFound
+	}
+	if entry.Inode == 1 && (entry.Parent != 0 || entry.Kind != KindDirectory) {
+		return ErrRootMutation
+	}
+	if entry.Inode != 1 {
+		parent, ok := n.snapshot.Entries[entry.Parent]
+		if !ok || parent.Kind != KindDirectory {
+			return ErrNotDirectory
+		}
+		if entry.Parent != old.Parent || entry.Name != old.Name {
+			if existing, exists := n.children[entry.Parent][entry.Name]; exists && existing != entry.Inode {
+				return ErrExists
+			}
+		}
+	}
+	if err := n.store.Apply(ctx, []Entry{entry}, nil, 0); err != nil {
+		return err
+	}
+	if entry.Inode != 1 && (entry.Parent != old.Parent || entry.Name != old.Name) {
+		delete(n.children[old.Parent], old.Name)
+		if n.children[entry.Parent] == nil {
+			n.children[entry.Parent] = make(map[string]uint64)
+		}
+		n.children[entry.Parent][entry.Name] = entry.Inode
+	}
+	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
+	return nil
+}
+
+func (n *Namespace) Remove(ctx context.Context, inode uint64) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if inode == 1 {
+		return ErrRootMutation
+	}
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return ErrNotFound
+	}
+	if len(n.children[inode]) != 0 {
+		return ErrNotEmpty
+	}
+	if err := n.store.Apply(ctx, nil, []uint64{inode}, 0); err != nil {
+		return err
+	}
+	delete(n.snapshot.Entries, inode)
+	delete(n.children[entry.Parent], entry.Name)
+	delete(n.children, inode)
+	_ = entry
+	return nil
+}
+
+func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
+	if err := validateName(newName); err != nil {
+		return err
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return ErrNotFound
+	}
+	if inode == 1 {
+		return ErrRootMutation
+	}
+	parent, ok := n.snapshot.Entries[newParent]
+	if !ok {
+		return ErrNotFound
+	}
+	if parent.Kind != KindDirectory {
+		return ErrNotDirectory
+	}
+	if existing, exists := n.children[newParent][newName]; exists && existing != inode {
+		return ErrExists
+	}
+	entry.Parent = newParent
+	entry.Name = newName
+	entry.ModTime = time.Now().UTC()
+	oldParent, oldName := n.snapshot.Entries[inode].Parent, n.snapshot.Entries[inode].Name
+	if err := n.store.Apply(ctx, []Entry{entry}, nil, 0); err != nil {
+		return err
+	}
+	n.snapshot.Entries[inode] = entry
+	delete(n.children[oldParent], oldName)
+	if n.children[newParent] == nil {
+		n.children[newParent] = make(map[string]uint64)
+	}
+	n.children[newParent][newName] = inode
+	return nil
+}
+
+func (n *Namespace) Snapshot() Snapshot {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	return cloneSnapshot(n.snapshot)
+}
+
+func (n *Namespace) Store() *EngineStore { return n.store }
+
+func inodeKey(inode uint64) []byte {
+	key := make([]byte, 8)
+	binary.BigEndian.PutUint64(key, inode)
+	return key
+}
+
+func chunkKey(inode, index uint64) []byte {
+	key := make([]byte, 16)
+	binary.BigEndian.PutUint64(key[:8], inode)
+	binary.BigEndian.PutUint64(key[8:], index)
+	return key
+}
+
+func decodeChunkKey(key []byte) (uint64, uint64, error) {
+	if len(key) != 16 {
+		return 0, 0, errors.New("invalid metadata chunk key")
+	}
+	return binary.BigEndian.Uint64(key[:8]), binary.BigEndian.Uint64(key[8:]), nil
+}
+
+func chunkKeys(tx ReadTx, inode uint64) ([][]byte, error) {
+	prefix := inodeKey(inode)
+	var keys [][]byte
+	err := tx.ForEach([]byte(chunksBucket), prefix, func(key, _ []byte) error {
+		if _, _, err := decodeChunkKey(key); err != nil {
+			return err
+		}
+		keys = append(keys, append([]byte(nil), key...))
+		return nil
+	})
+	return keys, err
+}
+
+func chunkRefs(tx ReadTx, inode uint64) (map[uint64]chunk.Ref, error) {
+	prefix := inodeKey(inode)
+	refs := make(map[uint64]chunk.Ref)
+	err := tx.ForEach([]byte(chunksBucket), prefix, func(key, value []byte) error {
+		keyInode, index, err := decodeChunkKey(key)
+		if err != nil {
+			return err
+		}
+		if keyInode != inode {
+			return errors.New("metadata chunk prefix mismatch")
+		}
+		ref, err := decodeChunkRef(value)
+		if err != nil {
+			return err
+		}
+		refs[index] = ref
+		return nil
+	})
+	return refs, err
+}
+
+func legacyChunkRefs(tx ReadTx, key []byte) (map[uint64]chunk.Ref, error) {
+	value, err := tx.Get([]byte(entriesBucket), key)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	entry, err := decodeEntry(value)
+	if err != nil {
+		return nil, err
+	}
+	refs := make(map[uint64]chunk.Ref, len(entry.Chunks))
+	for index, ref := range entry.Chunks {
+		refs[uint64(index)] = ref
+	}
+	return refs, nil
+}
+
+func validateName(name string) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		return ErrInvalidName
+	}
+	return nil
+}
+
+func cloneEntry(entry Entry) Entry {
+	entry.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+	return entry
+}
+
+func cloneSnapshot(snapshot Snapshot) Snapshot {
+	copySnapshot := Snapshot{Version: snapshot.Version, NextInode: snapshot.NextInode, Entries: make(map[uint64]Entry, len(snapshot.Entries))}
+	for inode, entry := range snapshot.Entries {
+		copySnapshot.Entries[inode] = cloneEntry(entry)
+	}
+	return copySnapshot
+}
+
+func buildChildren(snapshot Snapshot) map[uint64]map[string]uint64 {
+	children := make(map[uint64]map[string]uint64)
+	for inode, entry := range snapshot.Entries {
+		if inode == 1 {
+			continue
+		}
+		if children[entry.Parent] == nil {
+			children[entry.Parent] = make(map[string]uint64)
+		}
+		children[entry.Parent][entry.Name] = inode
+	}
+	return children
 }
 
 func encodeEntry(entry Entry) ([]byte, error) {
@@ -240,6 +712,69 @@ func encodeEntry(entry Entry) ([]byte, error) {
 		data = appendString(data, ref.ContentType)
 	}
 	return data, nil
+}
+
+func encodeEntryMetadata(entry Entry) ([]byte, error) {
+	entry.Chunks = nil
+	return encodeEntry(entry)
+}
+
+func encodeChunkRef(ref chunk.Ref) ([]byte, error) {
+	data := make([]byte, 0, 96)
+	data = appendString(data, ref.Hash)
+	data = appendUvarint(data, uint64(ref.RawSize))
+	data = appendUvarint(data, uint64(ref.StoredSize))
+	data = appendString(data, ref.Codec)
+	data = appendString(data, ref.ContentType)
+	return data, nil
+}
+
+func decodeChunkRef(data []byte) (chunk.Ref, error) {
+	var ref chunk.Ref
+	offset := 0
+	read := func() (uint64, error) {
+		if offset >= len(data) {
+			return 0, errors.New("invalid metadata chunk varint")
+		}
+		value, n := binary.Uvarint(data[offset:])
+		if n <= 0 {
+			return 0, errors.New("invalid metadata chunk varint")
+		}
+		offset += n
+		return value, nil
+	}
+	readString := func() (string, error) {
+		length, err := read()
+		if err != nil || length > uint64(len(data)-offset) {
+			return "", errors.New("invalid metadata chunk string")
+		}
+		value := string(data[offset : offset+int(length)])
+		offset += int(length)
+		return value, nil
+	}
+	var err error
+	if ref.Hash, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	rawSize, err := read()
+	if err != nil {
+		return chunk.Ref{}, err
+	}
+	storedSize, err := read()
+	if err != nil {
+		return chunk.Ref{}, err
+	}
+	ref.RawSize, ref.StoredSize = int64(rawSize), int64(storedSize)
+	if ref.Codec, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if ref.ContentType, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if offset != len(data) {
+		return chunk.Ref{}, errors.New("trailing metadata chunk bytes")
+	}
+	return ref, nil
 }
 
 func decodeEntry(data []byte) (Entry, error) {

@@ -322,17 +322,33 @@ type logOp struct {
 }
 
 type logTx struct {
-	base map[string]map[string][]byte
-	view map[string]map[string][]byte
-	ops  []logOp
+	base    map[string]map[string][]byte
+	writes  map[string]map[string][]byte
+	deletes map[string]map[string]struct{}
+	ops     []logOp
 }
 
 func newLogTx(base map[string]map[string][]byte) *logTx {
-	return &logTx{base: base, view: cloneBuckets(base)}
+	return &logTx{
+		base:    base,
+		writes:  make(map[string]map[string][]byte),
+		deletes: make(map[string]map[string]struct{}),
+	}
 }
 
 func (tx *logTx) Get(bucket, key []byte) ([]byte, error) {
-	value, ok := tx.view[string(bucket)][string(key)]
+	bucketName, keyName := string(bucket), string(key)
+	if keys := tx.deletes[bucketName]; keys != nil {
+		if _, deleted := keys[keyName]; deleted {
+			return nil, ErrNotFound
+		}
+	}
+	if values := tx.writes[bucketName]; values != nil {
+		if value, ok := values[keyName]; ok {
+			return append([]byte(nil), value...), nil
+		}
+	}
+	value, ok := tx.base[bucketName][keyName]
 	if !ok {
 		return nil, ErrNotFound
 	}
@@ -340,21 +356,59 @@ func (tx *logTx) Get(bucket, key []byte) ([]byte, error) {
 }
 
 func (tx *logTx) ForEach(bucket, prefix []byte, fn func(key, value []byte) error) error {
-	return (memoryReadTx{bucket: tx.view}).ForEach(bucket, prefix, fn)
+	bucketName := string(bucket)
+	keys := make(map[string]struct{})
+	for key := range tx.base[bucketName] {
+		if len(prefix) == 0 || hasPrefix([]byte(key), prefix) {
+			keys[key] = struct{}{}
+		}
+	}
+	for key := range tx.writes[bucketName] {
+		if len(prefix) == 0 || hasPrefix([]byte(key), prefix) {
+			keys[key] = struct{}{}
+		}
+	}
+	for key := range tx.deletes[bucketName] {
+		delete(keys, key)
+	}
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		value, err := tx.Get(bucket, []byte(key))
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return err
+		}
+		if err := fn([]byte(key), value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (tx *logTx) Put(bucket, key, value []byte) error {
-	name := string(bucket)
-	if tx.view[name] == nil {
-		tx.view[name] = make(map[string][]byte)
+	bucketName, keyName := string(bucket), string(key)
+	if tx.writes[bucketName] == nil {
+		tx.writes[bucketName] = make(map[string][]byte)
 	}
-	tx.view[name][string(key)] = append([]byte(nil), value...)
+	delete(tx.deletes[bucketName], keyName)
+	tx.writes[bucketName][keyName] = append([]byte(nil), value...)
 	tx.ops = append(tx.ops, logOp{op: opPut, bucket: append([]byte(nil), bucket...), key: append([]byte(nil), key...), value: append([]byte(nil), value...)})
 	return nil
 }
 
 func (tx *logTx) Delete(bucket, key []byte) error {
-	delete(tx.view[string(bucket)], string(key))
+	bucketName, keyName := string(bucket), string(key)
+	if tx.deletes[bucketName] == nil {
+		tx.deletes[bucketName] = make(map[string]struct{})
+	}
+	delete(tx.writes[bucketName], keyName)
+	tx.deletes[bucketName][keyName] = struct{}{}
 	tx.ops = append(tx.ops, logOp{op: opDelete, bucket: append([]byte(nil), bucket...), key: append([]byte(nil), key...)})
 	return nil
 }

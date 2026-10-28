@@ -39,15 +39,14 @@ func (e *MemoryEngine) Update(ctx context.Context, fn func(Tx) error) error {
 	if e.closed {
 		return context.Canceled
 	}
-	copyBuckets := cloneBuckets(e.bucket)
-	tx := memoryWriteTx{memoryReadTx{bucket: copyBuckets}}
+	tx := newMemoryWriteTx(e.bucket)
 	if err := fn(&tx); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	e.bucket = copyBuckets
+	tx.commit()
 	return nil
 }
 
@@ -88,20 +87,109 @@ func (tx memoryReadTx) ForEach(bucket, prefix []byte, fn func(key, value []byte)
 	return nil
 }
 
-type memoryWriteTx struct{ memoryReadTx }
+type memoryWriteTx struct {
+	base    map[string]map[string][]byte
+	writes  map[string]map[string][]byte
+	deletes map[string]map[string]struct{}
+}
+
+func newMemoryWriteTx(base map[string]map[string][]byte) memoryWriteTx {
+	return memoryWriteTx{
+		base:    base,
+		writes:  make(map[string]map[string][]byte),
+		deletes: make(map[string]map[string]struct{}),
+	}
+}
+
+func (tx *memoryWriteTx) Get(bucket, key []byte) ([]byte, error) {
+	bucketName, keyName := string(bucket), string(key)
+	if keys := tx.deletes[bucketName]; keys != nil {
+		if _, deleted := keys[keyName]; deleted {
+			return nil, ErrNotFound
+		}
+	}
+	if values := tx.writes[bucketName]; values != nil {
+		if value, ok := values[keyName]; ok {
+			return append([]byte(nil), value...), nil
+		}
+	}
+	value, ok := tx.base[bucketName][keyName]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return append([]byte(nil), value...), nil
+}
+
+func (tx *memoryWriteTx) ForEach(bucket, prefix []byte, fn func(key, value []byte) error) error {
+	bucketName := string(bucket)
+	keys := make(map[string]struct{})
+	for key := range tx.base[bucketName] {
+		if len(prefix) == 0 || hasPrefix([]byte(key), prefix) {
+			keys[key] = struct{}{}
+		}
+	}
+	for key := range tx.writes[bucketName] {
+		if len(prefix) == 0 || hasPrefix([]byte(key), prefix) {
+			keys[key] = struct{}{}
+		}
+	}
+	for key := range tx.deletes[bucketName] {
+		delete(keys, key)
+	}
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		value, err := tx.Get(bucket, []byte(key))
+		if err != nil {
+			if err == ErrNotFound {
+				continue
+			}
+			return err
+		}
+		if err := fn([]byte(key), value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func (tx *memoryWriteTx) Put(bucket, key, value []byte) error {
-	name := string(bucket)
-	if tx.bucket[name] == nil {
-		tx.bucket[name] = make(map[string][]byte)
+	bucketName, keyName := string(bucket), string(key)
+	if tx.writes[bucketName] == nil {
+		tx.writes[bucketName] = make(map[string][]byte)
 	}
-	tx.bucket[name][string(key)] = append([]byte(nil), value...)
+	delete(tx.deletes[bucketName], keyName)
+	tx.writes[bucketName][keyName] = append([]byte(nil), value...)
 	return nil
 }
 
 func (tx *memoryWriteTx) Delete(bucket, key []byte) error {
-	delete(tx.bucket[string(bucket)], string(key))
+	bucketName, keyName := string(bucket), string(key)
+	if tx.deletes[bucketName] == nil {
+		tx.deletes[bucketName] = make(map[string]struct{})
+	}
+	delete(tx.writes[bucketName], keyName)
+	tx.deletes[bucketName][keyName] = struct{}{}
 	return nil
+}
+
+func (tx *memoryWriteTx) commit() {
+	for bucketName, keys := range tx.deletes {
+		for keyName := range keys {
+			delete(tx.base[bucketName], keyName)
+		}
+	}
+	for bucketName, values := range tx.writes {
+		if tx.base[bucketName] == nil {
+			tx.base[bucketName] = make(map[string][]byte)
+		}
+		for keyName, value := range values {
+			tx.base[bucketName][keyName] = append([]byte(nil), value...)
+		}
+	}
 }
 
 func cloneBuckets(source map[string]map[string][]byte) map[string]map[string][]byte {
