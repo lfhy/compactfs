@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,6 +79,27 @@ func (b *Memory) Delete(ctx context.Context, key string) error {
 	}
 	delete(b.objects, key)
 	return nil
+}
+
+func (b *Memory) List(ctx context.Context, prefix string) ([]Object, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	keys := make([]string, 0)
+	for key := range b.objects {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	objects := make([]Object, 0, len(keys))
+	for _, key := range keys {
+		obj := b.objects[key]
+		objects = append(objects, Object{Key: key, Size: int64(len(obj.data)), ModTime: obj.modTime})
+	}
+	return objects, nil
 }
 
 var _ Backend = (*Memory)(nil)

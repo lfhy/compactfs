@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,7 @@ type Backend interface {
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Stat(ctx context.Context, key string) (Object, error)
 	Delete(ctx context.Context, key string) error
+	List(ctx context.Context, prefix string) ([]Object, error)
 }
 
 // Prefix returns a backend view that prefixes every key. It is useful for
@@ -52,6 +54,19 @@ func (p Prefix) Stat(ctx context.Context, key string) (Object, error) {
 
 func (p Prefix) Delete(ctx context.Context, key string) error {
 	return p.Base.Delete(ctx, p.key(key))
+}
+
+func (p Prefix) List(ctx context.Context, prefix string) ([]Object, error) {
+	objects, err := p.Base.List(ctx, p.key(prefix))
+	if err != nil {
+		return nil, err
+	}
+	for i := range objects {
+		if p.Prefix != "" {
+			objects[i].Key = strings.TrimPrefix(objects[i].Key, p.Prefix+"/")
+		}
+	}
+	return objects, nil
 }
 
 func (p Prefix) key(key string) string {
