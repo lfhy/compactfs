@@ -64,6 +64,52 @@ func TestLogEngineRecoveryAndCompaction(t *testing.T) {
 	}
 }
 
+func TestLogBatchRecoveryDoesNotPublishPartialTransaction(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "metadata.log")
+	engine, err := OpenLog(path, LogOptions{SyncPolicy: SyncAlways})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Update(context.Background(), func(tx Tx) error {
+		if err := tx.Put([]byte("files"), []byte("one"), []byte("1")); err != nil {
+			return err
+		}
+		return tx.Put([]byte("files"), []byte("two"), []byte("2"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() < 2 {
+		t.Fatal("metadata batch is unexpectedly small")
+	}
+	if err := os.Truncate(path, info.Size()-1); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenLog(path, LogOptions{SyncPolicy: SyncAlways})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.View(context.Background(), func(view ReadTx) error {
+		if _, err := view.Get([]byte("files"), []byte("one")); !errors.Is(err, ErrNotFound) {
+			return errors.New("partial metadata transaction was published")
+		}
+		if _, err := view.Get([]byte("files"), []byte("two")); !errors.Is(err, ErrNotFound) {
+			return errors.New("partial metadata transaction was published")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEngineStoreBinaryRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	engine := NewMemoryEngine()

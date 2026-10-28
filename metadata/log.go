@@ -19,6 +19,7 @@ const (
 	logVersion     = byte(1)
 	opPut          = byte(1)
 	opDelete       = byte(2)
+	opBatch        = byte(3)
 	logHeaderBytes = 20 // magic, version, op, bucket length, key length, value length
 )
 
@@ -37,9 +38,10 @@ type LogOptions struct {
 	StrictRecovery bool
 }
 
-// LogEngine is an append-only metadata engine. Transactions append binary
-// records to one sequential log and update an in-memory index. Recovery
-// replays the log and truncates an incomplete tail left by a crash.
+// LogEngine is an append-only metadata engine. Transactions append one
+// checksummed binary batch to a sequential log and update an in-memory index.
+// Recovery replays complete batches and truncates an incomplete tail left by a
+// crash, so a partially written multi-key transaction is never published.
 type LogEngine struct {
 	mu          sync.RWMutex
 	file        *os.File
@@ -120,15 +122,13 @@ func (e *LogEngine) Update(ctx context.Context, fn func(Tx) error) error {
 	if err != nil {
 		return err
 	}
-	for _, op := range tx.ops {
-		record, err := encodeRecord(op)
-		if err != nil {
-			return err
-		}
-		if _, err := e.file.Write(record); err != nil {
-			_ = e.rollback(start)
-			return fmt.Errorf("append metadata record: %w", err)
-		}
+	record, err := encodeRecord(logOp{op: opBatch, batch: tx.ops})
+	if err != nil {
+		return err
+	}
+	if _, err := e.file.Write(record); err != nil {
+		_ = e.rollback(start)
+		return fmt.Errorf("append metadata record: %w", err)
 	}
 	if e.shouldSync() {
 		if err := e.file.Sync(); err != nil {
@@ -274,6 +274,12 @@ func (e *LogEngine) rollback(offset int64) error {
 }
 
 func (e *LogEngine) apply(op logOp) {
+	if op.op == opBatch {
+		for _, item := range op.batch {
+			e.apply(item)
+		}
+		return
+	}
 	bucket := string(op.bucket)
 	if e.data[bucket] == nil {
 		e.data[bucket] = make(map[string][]byte)
@@ -319,6 +325,7 @@ type logOp struct {
 	bucket []byte
 	key    []byte
 	value  []byte
+	batch  []logOp
 }
 
 type logTx struct {
@@ -414,10 +421,20 @@ func (tx *logTx) Delete(bucket, key []byte) error {
 }
 
 func encodeRecord(op logOp) ([]byte, error) {
+	if op.op == opBatch {
+		if len(op.bucket) != 0 || len(op.key) != 0 {
+			return nil, errors.New("metadata batch record cannot have a key")
+		}
+		value, err := encodeBatch(op.batch)
+		if err != nil {
+			return nil, err
+		}
+		op.value = value
+	}
 	if len(op.bucket) > int(^uint16(0)) || len(op.key) > int(^uint32(0)) {
 		return nil, errors.New("metadata record key is too large")
 	}
-	if op.op != opPut && op.op != opDelete {
+	if op.op != opPut && op.op != opDelete && op.op != opBatch {
 		return nil, errors.New("unknown metadata log operation")
 	}
 	header := make([]byte, logHeaderBytes)
@@ -461,14 +478,95 @@ func readRecord(r io.Reader, offset int64) (logOp, int64, error) {
 	if binary.BigEndian.Uint32(payload[payloadLen:]) != checksum {
 		return logOp{}, offset, errors.New("metadata log checksum mismatch")
 	}
-	if header[5] != opPut && header[5] != opDelete {
+	if header[5] != opPut && header[5] != opDelete && header[5] != opBatch {
 		return logOp{}, offset, errors.New("unknown metadata log operation")
 	}
 	op := logOp{op: header[5], bucket: append([]byte(nil), payload[:bucketLen]...), key: append([]byte(nil), payload[bucketLen:bucketLen+keyLen]...)}
 	if valueLen64 > 0 {
 		op.value = append([]byte(nil), payload[bucketLen+keyLen:payloadLen]...)
 	}
+	if op.op == opBatch {
+		if bucketLen != 0 || keyLen != 0 {
+			return logOp{}, offset, errors.New("metadata batch record has a key")
+		}
+		batch, err := decodeBatch(op.value)
+		if err != nil {
+			return logOp{}, offset, err
+		}
+		op.batch = batch
+		op.value = nil
+	}
 	return op, offset + int64(logHeaderBytes+len(payload)), nil
+}
+
+func encodeBatch(ops []logOp) ([]byte, error) {
+	if len(ops) == 0 {
+		return nil, errors.New("metadata batch is empty")
+	}
+	data := appendUvarint(nil, uint64(len(ops)))
+	for _, op := range ops {
+		if op.op != opPut && op.op != opDelete {
+			return nil, errors.New("metadata batch contains invalid operation")
+		}
+		if len(op.bucket) > int(^uint16(0)) || len(op.key) > int(^uint32(0)) {
+			return nil, errors.New("metadata batch key is too large")
+		}
+		data = append(data, op.op)
+		var length [14]byte
+		binary.BigEndian.PutUint16(length[:2], uint16(len(op.bucket)))
+		binary.BigEndian.PutUint32(length[2:6], uint32(len(op.key)))
+		binary.BigEndian.PutUint64(length[6:14], uint64(len(op.value)))
+		data = append(data, length[:]...)
+		data = append(data, op.bucket...)
+		data = append(data, op.key...)
+		data = append(data, op.value...)
+	}
+	return data, nil
+}
+
+func decodeBatch(data []byte) ([]logOp, error) {
+	count, n := binary.Uvarint(data)
+	if n <= 0 || count == 0 {
+		return nil, errors.New("invalid metadata batch count")
+	}
+	offset := n
+	if count > uint64(len(data)) {
+		return nil, errors.New("metadata batch count is too large")
+	}
+	ops := make([]logOp, 0, int(count))
+	for index := uint64(0); index < count; index++ {
+		if len(data)-offset < 15 {
+			return nil, errors.New("truncated metadata batch operation")
+		}
+		opcode := data[offset]
+		offset++
+		bucketLen := int(binary.BigEndian.Uint16(data[offset : offset+2]))
+		keyLen := int(binary.BigEndian.Uint32(data[offset+2 : offset+6]))
+		valueLen64 := binary.BigEndian.Uint64(data[offset+6 : offset+14])
+		offset += 14
+		if valueLen64 > uint64(len(data)-offset) {
+			return nil, errors.New("truncated metadata batch value")
+		}
+		valueLen := int(valueLen64)
+		if bucketLen > len(data)-offset || keyLen > len(data)-offset-bucketLen || valueLen > len(data)-offset-bucketLen-keyLen {
+			return nil, errors.New("invalid metadata batch lengths")
+		}
+		if opcode != opPut && opcode != opDelete {
+			return nil, errors.New("unknown metadata batch operation")
+		}
+		op := logOp{op: opcode}
+		op.bucket = append([]byte(nil), data[offset:offset+bucketLen]...)
+		offset += bucketLen
+		op.key = append([]byte(nil), data[offset:offset+keyLen]...)
+		offset += keyLen
+		op.value = append([]byte(nil), data[offset:offset+valueLen]...)
+		offset += valueLen
+		ops = append(ops, op)
+	}
+	if offset != len(data) {
+		return nil, errors.New("trailing metadata batch bytes")
+	}
+	return ops, nil
 }
 
 type logReadTx struct{ data map[string]map[string][]byte }
