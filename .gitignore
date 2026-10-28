@@ -1,0 +1,5 @@
+/bin/
+/config.toml
+*.log
+*.tmp
+*.test
