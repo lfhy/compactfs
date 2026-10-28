@@ -1,0 +1,82 @@
+package backend
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"sync"
+	"time"
+)
+
+// Memory is a concurrency-safe backend used by tests and small embedded
+// deployments.
+type Memory struct {
+	mu      sync.RWMutex
+	objects map[string]memoryObject
+}
+
+type memoryObject struct {
+	data    []byte
+	modTime time.Time
+}
+
+func NewMemory() *Memory { return &Memory{objects: make(map[string]memoryObject)} }
+
+func (b *Memory) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	if size >= 0 && int64(len(data)) != size {
+		return errors.New("memory backend object size mismatch")
+	}
+	b.mu.Lock()
+	b.objects[key] = memoryObject{data: append([]byte(nil), data...), modTime: time.Now()}
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Memory) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	b.mu.RLock()
+	obj, ok := b.objects[key]
+	b.mu.RUnlock()
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return io.NopCloser(bytes.NewReader(append([]byte(nil), obj.data...))), nil
+}
+
+func (b *Memory) Stat(ctx context.Context, key string) (Object, error) {
+	if err := ctx.Err(); err != nil {
+		return Object{}, err
+	}
+	b.mu.RLock()
+	obj, ok := b.objects[key]
+	b.mu.RUnlock()
+	if !ok {
+		return Object{}, ErrNotFound
+	}
+	return Object{Key: key, Size: int64(len(obj.data)), ModTime: obj.modTime}, nil
+}
+
+func (b *Memory) Delete(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, ok := b.objects[key]; !ok {
+		return ErrNotFound
+	}
+	delete(b.objects, key)
+	return nil
+}
+
+var _ Backend = (*Memory)(nil)

@@ -1,0 +1,78 @@
+// Package chunk defines the immutable content-addressed units used by gzipfs.
+package chunk
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+)
+
+const (
+	// DefaultSize is the default uncompressed chunk size. It is large enough to
+	// amortize object-storage requests while keeping random reads bounded.
+	DefaultSize = 4 * 1024 * 1024
+)
+
+// Ref identifies one compressed chunk in a file manifest.
+type Ref struct {
+	Hash        string `json:"hash"`
+	RawSize     int64  `json:"raw_size"`
+	StoredSize  int64  `json:"stored_size"`
+	Codec       string `json:"codec"`
+	ContentType string `json:"content_type,omitempty"`
+}
+
+// Hash returns the hexadecimal SHA-256 digest of uncompressed chunk data.
+func Hash(data []byte) string {
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}
+
+// Key returns the sharded backend key for a content hash.
+func Key(hash string) (string, error) {
+	if len(hash) != sha256.Size*2 {
+		return "", errors.New("chunk hash must be a 64-character SHA-256 hex string")
+	}
+	if _, err := hex.DecodeString(hash); err != nil {
+		return "", fmt.Errorf("invalid chunk hash: %w", err)
+	}
+	return fmt.Sprintf("chunks/%s/%s/%s", hash[:2], hash[2:4], hash), nil
+}
+
+// Splitter cuts data into fixed-size, non-overlapping spans. Fixed chunks make
+// random FUSE writes predictable and allow direct chunk-index replacement.
+type Splitter struct {
+	Size int
+}
+
+// Spans returns byte ranges [Start, End) covering data.
+func (s Splitter) Spans(dataLen int) ([]Span, error) {
+	if s.Size <= 0 {
+		return nil, errors.New("chunk size must be greater than zero")
+	}
+	if dataLen < 0 {
+		return nil, errors.New("data length must not be negative")
+	}
+	if dataLen == 0 {
+		return nil, nil
+	}
+	count := (dataLen + s.Size - 1) / s.Size
+	spans := make([]Span, 0, count)
+	for start := 0; start < dataLen; start += s.Size {
+		end := start + s.Size
+		if end > dataLen {
+			end = dataLen
+		}
+		spans = append(spans, Span{Start: start, End: end})
+	}
+	return spans, nil
+}
+
+// Span is one byte range in a chunked payload.
+type Span struct {
+	Start int
+	End   int
+}
+
+func (s Span) Len() int { return s.End - s.Start }
