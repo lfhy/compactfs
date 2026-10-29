@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -17,6 +18,8 @@ type FPGA struct {
 	Options  fpgagzip.Options
 	Report   func(fpgagzip.Progress)
 	mu       sync.Mutex
+	disabled bool
+	lastErr  error
 }
 
 func (f *FPGA) Name() string { return "fpga-gzip" }
@@ -30,12 +33,55 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	// on a shared hardware handle.
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.disabled {
+		if f.lastErr == nil {
+			return Stats{}, ErrUnavailable
+		}
+		return Stats{}, fmt.Errorf("%w: FPGA circuit breaker is open: %v", ErrUnavailable, f.lastErr)
+	}
 	counted := &countingWriter{dst: dst}
 	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), counted, f.Hardware, f.Options, f.Report)
 	if err != nil {
+		// A failed XDMA transaction can leave the shell busy. Do not submit
+		// every queued chunk to the same dead stream; the chunk store will use
+		// its configured CPU fallback immediately after this first failure.
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			f.disabled = true
+			f.lastErr = err
+		}
 		return Stats{}, err
 	}
 	return Stats{Name: f.Name(), RawSize: int64(len(raw)), StoredSize: counted.n}, nil
+}
+
+// ResetHealth re-enables FPGA submissions after the device has been
+// reprogrammed or its XDMA streams have been repaired. It is safe to call
+// while other goroutines are waiting in Encode.
+func (f *FPGA) ResetHealth() {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	f.disabled = false
+	f.lastErr = nil
+	f.mu.Unlock()
+}
+
+// Health reports the first error that opened the FPGA circuit breaker. A nil
+// error means the codec is currently allowed to submit work.
+func (f *FPGA) Health() error {
+	if f == nil {
+		return ErrUnavailable
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.disabled {
+		return nil
+	}
+	if f.lastErr == nil {
+		return ErrUnavailable
+	}
+	return fmt.Errorf("%w: FPGA circuit breaker is open: %v", ErrUnavailable, f.lastErr)
 }
 
 func (f *FPGA) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {

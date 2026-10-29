@@ -203,6 +203,13 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 
 func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
+	if stats.CodecName != "" {
+		if stats.CodecHealth != "" {
+			fmt.Printf("codec: %s  health: %s\n", stats.CodecName, stats.CodecHealth)
+		} else {
+			fmt.Printf("codec: %s\n", stats.CodecName)
+		}
+	}
 	fmt.Printf("FUSE: 读 %d 次/%s (%s)，写 %d 次/%s (%s)，flush %d (%s)，fsync %d (%s)，release %d (%s)\n",
 		stats.ReadOperations, formatBytes(stats.ReadBytes), formatDuration(stats.ReadNanos),
 		stats.WriteOperations, formatBytes(stats.WriteBytes), formatDuration(stats.WriteNanos),
@@ -228,8 +235,8 @@ func printStats(stats fs.Stats) {
 }
 
 func printStatsBrief(stats fs.Stats) {
-	fmt.Printf("挂载: %s  pending: %d jobs/%s  写入: %s  压缩: %s  backend: %s\n",
-		stats.MountPoint, stats.QueuePendingJobs, formatBytes(stats.QueuePendingBytes),
+	fmt.Printf("挂载: %s  codec: %s  pending: %d jobs/%s  写入: %s  压缩: %s  backend: %s\n",
+		stats.MountPoint, stats.CodecName, stats.QueuePendingJobs, formatBytes(stats.QueuePendingBytes),
 		formatBytes(stats.WriteBytes), formatRate(stats.EncodeBytes, stats.EncodeNanos), formatRate(stats.BackendPutBytes, stats.BackendPutNanos))
 }
 

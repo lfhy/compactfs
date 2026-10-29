@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/gzipfs/codec"
 )
 
 const diagnosticLogCapacity = 4096
@@ -32,6 +33,8 @@ type Stats struct {
 	StartedAt   time.Time `json:"started_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	UptimeNanos int64     `json:"uptime_nanos"`
+	CodecName   string    `json:"codec_name,omitempty"`
+	CodecHealth string    `json:"codec_health,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -262,6 +265,16 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		CacheHits: store.CacheHits, CacheMisses: store.CacheMisses,
 		CachePutOperations: store.CachePutOps, CachePutBytes: store.CachePutBytes, CachePutNanos: store.CachePutNanos, CachePutErrors: store.CachePutErrors,
 		DecodeOperations: store.DecodeOps, DecodeBytes: store.DecodeBytes, DecodeNanos: store.DecodeNanos, DecodeErrors: store.DecodeErrors,
+	}
+	if f.chunks != nil && f.chunks.Codec != nil {
+		stats.CodecName = f.chunks.Codec.Name()
+		if fpga, ok := f.chunks.Codec.(*codec.FPGA); ok {
+			if err := fpga.Health(); err != nil {
+				stats.CodecHealth = err.Error()
+			} else {
+				stats.CodecHealth = "ok"
+			}
+		}
 	}
 	if d == nil {
 		return stats
