@@ -23,14 +23,16 @@ import (
 )
 
 type Config struct {
-	Namespace  *metadata.Namespace
-	Chunks     *chunk.Store
-	Cache      *cache.Cache
-	ChunkSize  int
-	AttrTTL    time.Duration
-	Mount      fuse.MountOptions
-	Workers    int
-	WriteQueue int
+	Namespace         *metadata.Namespace
+	Chunks            *chunk.Store
+	Cache             *cache.Cache
+	ChunkSize         int
+	AttrTTL           time.Duration
+	Mount             fuse.MountOptions
+	Workers           int
+	WriteQueue        int
+	ChunkAttempts     int
+	ChunkRetryBackoff time.Duration
 }
 
 // FileSystem is a persistent chunk-backed namespace exposed through FUSE.
@@ -75,6 +77,18 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
+	}
+	if config.ChunkAttempts <= 0 {
+		config.ChunkAttempts = 3
+	}
+	if config.ChunkRetryBackoff <= 0 {
+		config.ChunkRetryBackoff = 50 * time.Millisecond
+	}
+	if config.Chunks.MaxAttempts <= 0 {
+		config.Chunks.MaxAttempts = config.ChunkAttempts
+	}
+	if config.Chunks.RetryBackoff <= 0 {
+		config.Chunks.RetryBackoff = config.ChunkRetryBackoff
 	}
 	// FUSE workloads are dominated by large sequential chunks. Use the
 	// high-throughput content hash unless an embedding application explicitly

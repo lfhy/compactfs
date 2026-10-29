@@ -3,9 +3,13 @@ package chunk
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
+	"sync/atomic"
 	"testing"
 
 	"github.com/lfhy/gzipfs/backend"
+	"github.com/lfhy/gzipfs/cache"
 	"github.com/lfhy/gzipfs/codec"
 )
 
@@ -40,6 +44,90 @@ func TestFastHashKeepsContentAddressKeyShape(t *testing.T) {
 	if _, err := Key(hash); err != nil {
 		t.Fatalf("fast hash is not a valid chunk key: %v", err)
 	}
+}
+
+func TestStoreRetriesCodecFailure(t *testing.T) {
+	codec := &retryCodec{}
+	store := &Store{
+		Backend:      backend.NewMemory(),
+		Codec:        codec,
+		MaxAttempts:  2,
+		RetryBackoff: 0,
+	}
+	ref, err := store.Put(context.Background(), []byte("retry me"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.RawSize != int64(len("retry me")) || codec.calls.Load() != 2 {
+		t.Fatalf("retry result = %+v, codec calls = %d", ref, codec.calls.Load())
+	}
+}
+
+func TestStoreKeepsCacheWhenBackendRetries(t *testing.T) {
+	localCache, err := cache.New(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &Store{
+		Backend:      &retryBackend{base: backend.NewMemory(), failures: 1},
+		Codec:        mustGzip(t),
+		Cache:        localCache,
+		MaxAttempts:  2,
+		RetryBackoff: 0,
+	}
+	input := []byte("cache survives backend retry")
+	ref, err := store.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, hit, err := localCache.Get(context.Background(), ref.Hash); err != nil || !hit || len(data) == 0 {
+		t.Fatalf("cache after retry = hit=%v bytes=%d err=%v", hit, len(data), err)
+	}
+}
+
+type retryBackend struct {
+	base     *backend.Memory
+	failures int32
+}
+
+func (b *retryBackend) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	if atomic.LoadInt32(&b.failures) > 0 && atomic.AddInt32(&b.failures, -1) >= 0 {
+		return errors.New("transient backend failure")
+	}
+	return b.base.Put(ctx, key, r, size)
+}
+
+func (b *retryBackend) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	return b.base.Get(ctx, key)
+}
+
+func (b *retryBackend) Stat(ctx context.Context, key string) (backend.Object, error) {
+	return b.base.Stat(ctx, key)
+}
+
+func (b *retryBackend) Delete(ctx context.Context, key string) error {
+	return b.base.Delete(ctx, key)
+}
+
+func (b *retryBackend) List(ctx context.Context, prefix string) ([]backend.Object, error) {
+	return b.base.List(ctx, prefix)
+}
+
+type retryCodec struct{ calls atomic.Int32 }
+
+func (c *retryCodec) Name() string { return "retry" }
+
+func (c *retryCodec) Encode(_ context.Context, raw []byte, dst io.Writer) (codec.Stats, error) {
+	if c.calls.Add(1) == 1 {
+		return codec.Stats{}, errors.New("transient codec failure")
+	}
+	n, err := dst.Write(raw)
+	return codec.Stats{Name: c.Name(), RawSize: int64(len(raw)), StoredSize: int64(n)}, err
+}
+
+func (c *retryCodec) Decode(_ context.Context, src io.Reader, dst io.Writer) error {
+	_, err := io.Copy(dst, src)
+	return err
 }
 
 func mustGzip(t *testing.T) codec.Codec {
