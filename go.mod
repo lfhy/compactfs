@@ -4,7 +4,7 @@ go 1.21
 
 require (
 	github.com/hanwen/go-fuse/v2 v2.12.1
-	github.com/lfhy/fpga-gzip v0.20261028.1
+	github.com/lfhy/fpga-gzip v0.0.1
 )
 
 require (
