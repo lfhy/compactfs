@@ -3,6 +3,7 @@ package fs
 import (
 	"bytes"
 	"context"
+	"syscall"
 	"testing"
 
 	"github.com/lfhy/gzipfs/backend"
@@ -86,6 +87,45 @@ func TestNewConfiguresCPUFallbackForFPGA(t *testing.T) {
 	defer filesystem.Close()
 	if store.Fallback == nil || store.Fallback.Name() != "gzip" {
 		t.Fatalf("FPGA fallback = %v, want gzip codec", store.Fallback)
+	}
+}
+
+func TestQuotaRejectsLogicalGrowth(t *testing.T) {
+	ctx := context.Background()
+	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzipCodec, err := codec.NewGzip(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filesystem, err := New(Config{
+		Namespace:  namespace,
+		Chunks:     &chunk.Store{Backend: backend.NewMemory(), Codec: gzipCodec},
+		ChunkSize:  4 * 1024 * 1024,
+		QuotaBytes: 1 * 1024 * 1024,
+		Workers:    1,
+		WriteQueue: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filesystem.Close()
+	entry, err := namespace.Create(ctx, 1, "quota-file", metadata.KindFile, 0o644, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := &Handle{node: &Node{FS: filesystem, Entry: entry}}
+	if _, errno := handle.Write(ctx, make([]byte, 2*1024*1024), 0); errno != syscall.ENOSPC {
+		t.Fatalf("quota write errno = %v, want ENOSPC", errno)
+	}
+	stored, err := namespace.Get(entry.Inode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Size != 0 {
+		t.Fatalf("quota-rejected write changed metadata size to %d", stored.Size)
 	}
 }
 

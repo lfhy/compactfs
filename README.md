@@ -28,6 +28,45 @@ FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 ra
 
 如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到标准库 gzip，再按大小规则选择 gzip 或 raw 表示。
 
+## CLI 与 quota
+
+根目录的 `main.go` 提供 `quota` 和 `config` 子命令。零配置时默认读取 `~/.gzipfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+
+```bash
+# 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
+gzipfs quota show --backend /data/gzipfs/backend \
+  --metadata /data/gzipfs/metadata.log --cache /data1/gzipfs-cache
+
+# 只查看压缩比，或输出机器可读 JSON
+gzipfs quota ratio --backend /data/gzipfs/backend --metadata /data/gzipfs/metadata.log
+gzipfs quota show --config /etc/gzipfs.toml --backend /data/gzipfs/backend --json
+
+# 设置 FUSE 逻辑容量上限；0 表示取消上限。省略 --config 会写 ~/.gzipfs/config.toml
+gzipfs quota set --limit 100GiB
+gzipfs quota set --config /etc/gzipfs.toml --limit 0
+
+# 查看和修改默认配置
+gzipfs config path
+gzipfs config show
+gzipfs config set --backend /data/gzipfs/backend --metadata /data/gzipfs/metadata.log --cache /data1/gzipfs-cache
+gzipfs config set --quota 100GiB
+gzipfs config set --key storage.backend --value /data/gzipfs/backend
+```
+
+`quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
+
+配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.gzipfs/backend`、`~/.gzipfs/metadata.log` 和 `~/.gzipfs/cache`：
+
+```toml
+[storage]
+backend = "/data/gzipfs/backend"
+metadata = "/data/gzipfs/metadata.log"
+cache = "/data1/gzipfs-cache"
+
+[fuse]
+quota_bytes = 107374182400
+```
+
 ## 元数据设计参考
 
 元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `metadata.Engine` 的原子 `View` / `Update` 语义。

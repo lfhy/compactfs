@@ -1,0 +1,522 @@
+// Package cmd implements the gzipfs command-line entry point.
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	lfhflag "github.com/lfhy/flag"
+	"github.com/lfhy/gzipfs/backend"
+	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/gzipfs/quota"
+)
+
+// Main runs the gzipfs CLI and returns an error suitable for printing by the
+// root main package. The command parser is github.com/lfhy/flag so config file,
+// environment and command-line values follow one consistent precedence rule.
+func Main(args []string) error {
+	root := lfhflag.NewFlagSet("gzipfs", lfhflag.ContinueOnError)
+	root.RegisterCommand(&quotaCommand{})
+	root.RegisterCommand(&configCommand{})
+	root.AliasCmd("quota", "usage")
+	root.AliasCmd("quota", "stats")
+	root.AliasCmd("config", "cfg")
+	if err := root.Run(args...); errors.Is(err, lfhflag.ErrHelp) {
+		return nil
+	} else {
+		return err
+	}
+}
+
+// DefaultConfigPath is the zero-configuration config location used by every
+// command. It follows the current user's home directory and does not depend
+// on the process working directory.
+func DefaultConfigPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find user home: %w", err)
+	}
+	return filepath.Join(home, ".gzipfs", "config.toml"), nil
+}
+
+func defaultStoragePaths() (backendRoot, metadataPath, cacheRoot string, err error) {
+	configPath, err := DefaultConfigPath()
+	if err != nil {
+		return "", "", "", err
+	}
+	root := filepath.Dir(configPath)
+	return filepath.Join(root, "backend"), filepath.Join(root, "metadata.log"), filepath.Join(root, "cache"), nil
+}
+
+type quotaCommand struct {
+	action string
+	args   []string
+	show   *showOptions
+	set    *setOptions
+}
+
+func (c *quotaCommand) Name() string { return "quota" }
+
+func (c *quotaCommand) Help() string {
+	return "查看压缩比和用量，或设置 FUSE 的逻辑容量上限（show、ratio、set）"
+}
+
+func (c *quotaCommand) Init(args ...string) error {
+	c.action = "show"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		c.action = strings.ToLower(args[0])
+		args = args[1:]
+	}
+	switch c.action {
+	case "show", "ratio":
+		opts := &showOptions{}
+		defaultConfig, err := DefaultConfigPath()
+		if err != nil {
+			return err
+		}
+		defaultBackend, defaultMetadata, defaultCache, err := defaultStoragePaths()
+		if err != nil {
+			return err
+		}
+		flags := lfhflag.NewFlagSet("gzipfs quota "+c.action, lfhflag.ContinueOnError)
+		flags.ConfigFile(defaultConfig).Name("config")
+		flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
+		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
+		flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录")
+		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "0", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
+		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		c.show = opts
+	case "set":
+		opts := &setOptions{}
+		configPath := configArg(args)
+		if configPath == "" {
+			var err error
+			configPath, err = DefaultConfigPath()
+			if err != nil {
+				return err
+			}
+		} else {
+			configPath = expandUser(configPath)
+		}
+		if err := ensureConfigFile(configPath); err != nil {
+			return err
+		}
+		flags := lfhflag.NewFlagSet("gzipfs quota set", lfhflag.ContinueOnError)
+		flags.ConfigFile(configPath).Name("config")
+		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if strings.TrimSpace(opts.limitText) == "" {
+			return errors.New("quota set 需要 --limit，例如 --limit 100GiB；清除上限请使用 --limit 0")
+		}
+		opts.configPath = flags.GetConfig().GetConfigPath()
+		if opts.configPath == "" {
+			opts.configPath = configPath
+		}
+		c.set = opts
+	default:
+		return fmt.Errorf("未知 quota 子命令 %q，可用 show、ratio、set", c.action)
+	}
+	c.args = args
+	return nil
+}
+
+func (c *quotaCommand) Run(args ...string) error {
+	switch c.action {
+	case "show":
+		return c.runShow(false)
+	case "ratio":
+		return c.runShow(true)
+	case "set":
+		return c.runSet()
+	default:
+		return fmt.Errorf("未知 quota 子命令 %q", c.action)
+	}
+}
+
+type showOptions struct {
+	backendRoot  string
+	metadataPath string
+	cacheRoot    string
+	limitText    string
+	json         bool
+}
+
+type setOptions struct {
+	configPath string
+	limitText  string
+}
+
+func (c *quotaCommand) runShow(ratioOnly bool) error {
+	opts := c.show
+	if opts == nil {
+		return errors.New("quota show 参数未初始化")
+	}
+	if opts.backendRoot == "" {
+		return errors.New("quota show 需要 --backend，或在 [storage] backend 中配置")
+	}
+	limit, err := ParseBytes(opts.limitText)
+	if err != nil {
+		return fmt.Errorf("解析 quota 上限: %w", err)
+	}
+	objects, err := backend.NewLocal(opts.backendRoot)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	var namespace *metadata.Namespace
+	var engine *metadata.LogEngine
+	if opts.metadataPath != "" {
+		engine, err = metadata.OpenLog(opts.metadataPath, metadata.LogOptions{})
+		if err != nil {
+			return err
+		}
+		defer engine.Close()
+		namespace, err = metadata.OpenNamespace(ctx, engine)
+		if err != nil {
+			return err
+		}
+	}
+	report, err := quota.Analyze(ctx, namespace, objects, opts.cacheRoot, limit)
+	if err != nil {
+		return err
+	}
+	if opts.json {
+		if ratioOnly {
+			return json.NewEncoder(os.Stdout).Encode(struct {
+				CompressionRatio   float64 `json:"compression_ratio"`
+				PhysicalSavingsPct float64 `json:"physical_savings_percent"`
+			}{report.CompressionRatio, report.PhysicalSavingsPct})
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
+	if ratioOnly {
+		if report.UniqueStoredBytes == 0 {
+			fmt.Println("压缩比: N/A（没有已引用 chunk）")
+			return nil
+		}
+		fmt.Printf("压缩比: %.2fx\n节省: %.2f%%\n", report.CompressionRatio, report.PhysicalSavingsPct)
+		return nil
+	}
+	printReport(report)
+	return nil
+}
+
+func (c *quotaCommand) runSet() error {
+	limit, err := ParseBytes(c.set.limitText)
+	if err != nil {
+		return fmt.Errorf("解析 quota 上限: %w", err)
+	}
+	if err := ensureConfigFile(c.set.configPath); err != nil {
+		return err
+	}
+	flags := lfhflag.NewFlagSet("gzipfs quota set", lfhflag.ContinueOnError)
+	flags.ConfigFile(c.set.configPath).Name("config")
+	config := flags.GetConfig()
+	config.WriteToConfig("fuse", "quota_bytes", limit)
+	if limit == 0 {
+		fmt.Printf("已清除 FUSE quota 上限: %s\n", c.set.configPath)
+	} else {
+		fmt.Printf("已设置 FUSE quota 上限: %s (%s)\n", formatBytes(limit), c.set.configPath)
+	}
+	return nil
+}
+
+func printReport(report quota.Report) {
+	fmt.Printf("逻辑用量: %s\n", formatBytes(report.LogicalBytes))
+	fmt.Printf("唯一原始数据: %s\n", formatBytes(report.UniqueRawBytes))
+	fmt.Printf("唯一存储数据: %s\n", formatBytes(report.UniqueStoredBytes))
+	fmt.Printf("backend chunk 用量: %s (%d objects)\n", formatBytes(report.BackendBytes), report.BackendObjects)
+	fmt.Printf("cache 用量: %s (%d files)\n", formatBytes(report.CacheBytes), report.CacheFiles)
+	fmt.Printf("文件: %d，目录: %d，引用 chunk: %d，去重 chunk: %d\n", report.Files, report.Directories, report.ReferencedChunks, report.UniqueChunks)
+	if report.UniqueStoredBytes == 0 {
+		fmt.Println("压缩比: N/A")
+	} else {
+		fmt.Printf("压缩比: %.2fx，节省: %.2f%%\n", report.CompressionRatio, report.PhysicalSavingsPct)
+	}
+	if report.QuotaLimitBytes <= 0 {
+		fmt.Println("FUSE quota: unlimited")
+	} else {
+		remaining := report.QuotaLimitBytes - report.LogicalBytes
+		if remaining < 0 {
+			remaining = 0
+		}
+		fmt.Printf("FUSE quota: %s / %s，剩余 %s\n", formatBytes(report.LogicalBytes), formatBytes(report.QuotaLimitBytes), formatBytes(remaining))
+	}
+}
+
+// ParseBytes accepts plain bytes and binary units such as MiB/GiB. Decimal
+// units are accepted too, which keeps shell scripts compatible with common
+// quota conventions.
+func ParseBytes(value string) (int64, error) {
+	text := strings.TrimSpace(strings.ToLower(value))
+	if text == "" || text == "unlimited" || text == "none" {
+		return 0, nil
+	}
+	units := []struct {
+		suffix string
+		factor uint64
+	}{
+		{"kib", 1 << 10}, {"mib", 1 << 20}, {"gib", 1 << 30}, {"tib", 1 << 40}, {"pib", 1 << 50},
+		{"kb", 1000}, {"mb", 1000 * 1000}, {"gb", 1000 * 1000 * 1000}, {"tb", 1000 * 1000 * 1000 * 1000}, {"pb", 1000 * 1000 * 1000 * 1000 * 1000},
+		{"k", 1 << 10}, {"m", 1 << 20}, {"g", 1 << 30}, {"t", 1 << 40}, {"p", 1 << 50},
+		{"b", 1},
+	}
+	factor := uint64(1)
+	number := text
+	for _, unit := range units {
+		if strings.HasSuffix(text, unit.suffix) {
+			factor = unit.factor
+			number = strings.TrimSpace(strings.TrimSuffix(text, unit.suffix))
+			break
+		}
+	}
+	if number == "" || strings.HasPrefix(number, "-") {
+		return 0, errors.New("必须是非负数字，例如 100GiB")
+	}
+	valueFloat, err := strconv.ParseFloat(number, 64)
+	if err != nil || math.IsNaN(valueFloat) || math.IsInf(valueFloat, 0) {
+		return 0, fmt.Errorf("无效容量 %q", value)
+	}
+	if valueFloat < 0 || valueFloat > float64(math.MaxInt64)/float64(factor) {
+		return 0, fmt.Errorf("容量超出 int64 范围: %q", value)
+	}
+	result := valueFloat * float64(factor)
+	if result > float64(math.MaxInt64) {
+		return 0, fmt.Errorf("容量超出 int64 范围: %q", value)
+	}
+	return int64(result), nil
+}
+
+func formatBytes(value int64) string {
+	if value < 0 {
+		return "0 B"
+	}
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	amount := float64(value)
+	unit := 0
+	for amount >= 1024 && unit < len(units)-1 {
+		amount /= 1024
+		unit++
+	}
+	if unit == 0 {
+		return fmt.Sprintf("%d B", value)
+	}
+	return fmt.Sprintf("%.2f %s", amount, units[unit])
+}
+
+func configArg(args []string) string {
+	for i, arg := range args {
+		if arg == "-config" || arg == "--config" || arg == "-c" {
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		for _, prefix := range []string{"-config=", "--config=", "-c="} {
+			if strings.HasPrefix(arg, prefix) {
+				return strings.TrimPrefix(arg, prefix)
+			}
+		}
+	}
+	return ""
+}
+
+func ensureConfigFile(path string) error {
+	if path == "" {
+		return errors.New("config path is empty")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return file.Close()
+}
+
+type configCommand struct {
+	action string
+	show   *configShowOptions
+	set    *configSetOptions
+}
+
+func (c *configCommand) Name() string { return "config" }
+
+func (c *configCommand) Help() string {
+	return "查看或修改 ~/.gzipfs/config.toml（show、path、set）"
+}
+
+func (c *configCommand) Init(args ...string) error {
+	c.action = "show"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		c.action = strings.ToLower(args[0])
+		args = args[1:]
+	}
+	switch c.action {
+	case "show", "path":
+		defaultConfig, err := DefaultConfigPath()
+		if err != nil {
+			return err
+		}
+		opts := &configShowOptions{}
+		flags := lfhflag.NewFlagSet("gzipfs config "+c.action, lfhflag.ContinueOnError)
+		flags.ConfigFile(defaultConfig).Name("config")
+		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		opts.path = flags.GetConfig().GetConfigPath()
+		if opts.path == "" {
+			opts.path = defaultConfig
+		}
+		c.show = opts
+	case "set":
+		configPath := configArg(args)
+		if configPath == "" {
+			var err error
+			configPath, err = DefaultConfigPath()
+			if err != nil {
+				return err
+			}
+		} else {
+			configPath = expandUser(configPath)
+		}
+		if err := ensureConfigFile(configPath); err != nil {
+			return err
+		}
+		opts := &configSetOptions{}
+		flags := lfhflag.NewFlagSet("gzipfs config set", lfhflag.ContinueOnError)
+		flags.ConfigFile(configPath).Name("config")
+		flags.StringVar(&opts.key, "key", "", "任意配置键，例如 storage.backend")
+		flags.StringVar(&opts.value, "value", "", "任意配置值")
+		flags.StringVar(&opts.backend, "backend", "", "设置 storage.backend")
+		flags.StringVar(&opts.metadata, "metadata", "", "设置 storage.metadata")
+		flags.StringVar(&opts.cache, "cache", "", "设置 storage.cache")
+		flags.StringVar(&opts.quota, "quota", "", "设置 fuse.quota_bytes，支持 KiB/MiB/GiB")
+		if err := flags.Parse(args); err != nil {
+			return err
+		}
+		if opts.key == "" && opts.backend == "" && opts.metadata == "" && opts.cache == "" && opts.quota == "" {
+			return errors.New("config set 需要 --key/--value，或 --backend、--metadata、--cache、--quota")
+		}
+		opts.path = flags.GetConfig().GetConfigPath()
+		if opts.path == "" {
+			opts.path = configPath
+		}
+		c.set = opts
+	default:
+		return fmt.Errorf("未知 config 子命令 %q，可用 show、path、set", c.action)
+	}
+	return nil
+}
+
+func (c *configCommand) Run(args ...string) error {
+	switch c.action {
+	case "show":
+		return c.runShow()
+	case "path":
+		fmt.Println(c.show.path)
+		return nil
+	case "set":
+		return c.runSet()
+	default:
+		return fmt.Errorf("未知 config 子命令 %q", c.action)
+	}
+}
+
+type configShowOptions struct {
+	path string
+	json bool
+}
+
+type configSetOptions struct {
+	path     string
+	key      string
+	value    string
+	backend  string
+	metadata string
+	cache    string
+	quota    string
+}
+
+func (c *configCommand) runShow() error {
+	config := lfhflag.NewFlagSet("gzipfs config show", lfhflag.ContinueOnError)
+	config.ConfigFile(c.show.path).Name("config")
+	if err := config.Parse(nil); err != nil {
+		return err
+	}
+	settings := config.GetConfig().GetAllConfigValues()
+	if c.show.json {
+		return json.NewEncoder(os.Stdout).Encode(struct {
+			Path     string         `json:"path"`
+			Settings map[string]any `json:"settings"`
+		}{c.show.path, settings})
+	}
+	fmt.Printf("配置文件: %s\n", c.show.path)
+	if len(settings) == 0 {
+		fmt.Println("（文件不存在或尚未配置）")
+		return nil
+	}
+	for key, value := range settings {
+		fmt.Printf("%s = %v\n", key, value)
+	}
+	return nil
+}
+
+func (c *configCommand) runSet() error {
+	if c.set.key != "" && c.set.value == "" {
+		return errors.New("使用 --key 时必须同时提供 --value")
+	}
+	if err := ensureConfigFile(c.set.path); err != nil {
+		return err
+	}
+	config := lfhflag.NewFlagSet("gzipfs config set", lfhflag.ContinueOnError)
+	config.ConfigFile(c.set.path).Name("config")
+	file := config.GetConfig()
+	if c.set.key != "" {
+		file.WriteToConfig("", c.set.key, c.set.value)
+	}
+	if c.set.backend != "" {
+		file.WriteToConfig("storage", "backend", c.set.backend)
+	}
+	if c.set.metadata != "" {
+		file.WriteToConfig("storage", "metadata", c.set.metadata)
+	}
+	if c.set.cache != "" {
+		file.WriteToConfig("storage", "cache", c.set.cache)
+	}
+	if c.set.quota != "" {
+		limit, err := ParseBytes(c.set.quota)
+		if err != nil {
+			return fmt.Errorf("解析 quota: %w", err)
+		}
+		file.WriteToConfig("fuse", "quota_bytes", limit)
+	}
+	fmt.Printf("已更新配置: %s\n", c.set.path)
+	return nil
+}
+
+func expandUser(path string) string {
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			if path == "~" {
+				return home
+			}
+			return filepath.Join(home, strings.TrimPrefix(path, "~/"))
+		}
+	}
+	return path
+}

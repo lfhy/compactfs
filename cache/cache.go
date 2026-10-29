@@ -13,6 +13,12 @@ import (
 	"sync"
 )
 
+// Usage describes files currently present below a cache root.
+type Usage struct {
+	Bytes int64
+	Files int64
+}
+
 type Cache struct {
 	root     string
 	maxBytes int64
@@ -38,6 +44,53 @@ func New(root string, maxBytes int64) (*Cache, error) {
 		return nil, fmt.Errorf("create cache root: %w", err)
 	}
 	return &Cache{root: root, maxBytes: maxBytes, items: make(map[string]*list.Element)}, nil
+}
+
+// Usage returns a filesystem-backed usage snapshot. It scans the directory so
+// the result remains correct after a process restart, when the in-memory LRU
+// index has not been rebuilt yet.
+func (c *Cache) Usage(ctx context.Context) (Usage, error) {
+	if c == nil {
+		return Usage{}, errors.New("cache is nil")
+	}
+	return UsagePath(ctx, c.root)
+}
+
+// UsagePath returns usage for a cache directory without opening it. A missing
+// optional cache directory is reported as empty.
+func UsagePath(ctx context.Context, root string) (Usage, error) {
+	if root == "" {
+		return Usage{}, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Usage{}, err
+	}
+	var usage Usage
+	err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) && name == root {
+				return nil
+			}
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		usage.Files++
+		usage.Bytes += info.Size()
+		return nil
+	})
+	return usage, err
 }
 
 func (c *Cache) Get(ctx context.Context, key string) ([]byte, bool, error) {

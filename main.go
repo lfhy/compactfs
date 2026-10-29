@@ -1,7 +1,15 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+
+	"github.com/lfhy/gzipfs/cmd"
+)
 
 func main() {
-	fmt.Println("gzipfs: FUSE compressed filesystem daemon")
+	if err := cmd.Main(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

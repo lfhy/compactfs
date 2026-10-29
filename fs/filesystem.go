@@ -34,6 +34,9 @@ type Config struct {
 	WriteQueue        int
 	ChunkAttempts     int
 	ChunkRetryBackoff time.Duration
+	// QuotaBytes limits the sum of logical file sizes exposed by FUSE. Zero is
+	// unlimited; compressed backend bytes are reported separately by quota.
+	QuotaBytes int64
 }
 
 // FileSystem is a persistent chunk-backed namespace exposed through FUSE.
@@ -45,6 +48,7 @@ type FileSystem struct {
 	attrTTL   time.Duration
 	mount     fuse.MountOptions
 	pool      *worker.Pool
+	quota     *quotaState
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -56,6 +60,9 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.ChunkSize <= 0 {
 		return nil, errors.New("chunk size must be greater than zero")
+	}
+	if config.QuotaBytes < 0 {
+		return nil, errors.New("quota bytes must not be negative")
 	}
 	if config.AttrTTL <= 0 {
 		config.AttrTTL = time.Second
@@ -106,6 +113,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.Hasher == nil {
 		config.Chunks.Hasher = chunk.FastHash
 	}
+	quota := newQuotaState(config.QuotaBytes, config.Namespace.Snapshot())
 	return &FileSystem{
 		namespace: config.Namespace,
 		chunks:    config.Chunks,
@@ -114,6 +122,7 @@ func New(config Config) (*FileSystem, error) {
 		attrTTL:   config.AttrTTL,
 		mount:     config.Mount,
 		pool:      pool,
+		quota:     quota,
 	}, nil
 }
 
@@ -249,6 +258,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	if err := n.FS.namespace.Remove(ctx, entry.Inode); err != nil {
 		return errno(err)
 	}
+	n.FS.quota.remove(entry.Inode)
 	n.RmChild(name)
 	return 0
 }
@@ -312,6 +322,7 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *fuse.SetAtt
 		entry.ModTime = modTime
 	}
 	if err := n.FS.namespace.Update(ctx, entry); err != nil {
+		n.FS.quota.reconcile(n.FS.namespace.Snapshot())
 		return errno(err)
 	}
 	fillAttr(&out.Attr, entry)
@@ -502,6 +513,9 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	if end > newSize {
 		newSize = end
 	}
+	if err := f.quota.grow(inode, newSize); err != nil {
+		return err
+	}
 	first := int(off / int64(f.splitter.Size))
 	last := int((end - 1) / int64(f.splitter.Size))
 	refs := append([]chunk.Ref(nil), entry.Chunks...)
@@ -511,6 +525,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	for index := first; index <= last; index++ {
 		raw, mapped, err := f.readChunkForWrite(ctx, entry, index)
 		if err != nil {
+			f.quota.reconcile(f.namespace.Snapshot())
 			return err
 		}
 		start := int64(index * f.splitter.Size)
@@ -535,6 +550,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
 		releaseRawChunk(raw, mapped)
 		if err != nil {
+			f.quota.reconcile(f.namespace.Snapshot())
 			return err
 		}
 		refs[index] = ref
@@ -542,7 +558,11 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	entry.Size = newSize
 	entry.Chunks = refs[:int((newSize+int64(f.splitter.Size)-1)/int64(f.splitter.Size))]
 	entry.ModTime = time.Now().UTC()
-	return f.namespace.Update(ctx, entry)
+	if err := f.namespace.Update(ctx, entry); err != nil {
+		f.quota.reconcile(f.namespace.Snapshot())
+		return err
+	}
+	return nil
 }
 
 func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int64) error {
@@ -552,6 +572,9 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 	if size == entry.Size {
 		return nil
 	}
+	if err := f.quota.set(entry.Inode, size); err != nil {
+		return err
+	}
 	if size < entry.Size {
 		count := int((size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size))
 		if count == 0 {
@@ -559,11 +582,13 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 		} else {
 			raw, err := f.readChunk(ctx, *entry, count-1)
 			if err != nil {
+				f.quota.reconcile(f.namespace.Snapshot())
 				return err
 			}
 			lastSize := size - int64((count-1)*f.splitter.Size)
 			ref, err := f.chunks.Put(ctx, raw[:lastSize])
 			if err != nil {
+				f.quota.reconcile(f.namespace.Snapshot())
 				return err
 			}
 			entry.Chunks = append(append([]chunk.Ref(nil), entry.Chunks[:count-1]...), ref)
@@ -641,6 +666,9 @@ func typeMode(entry metadata.Entry) uint32 {
 func errno(err error) syscall.Errno {
 	if err == nil {
 		return 0
+	}
+	if errors.Is(err, ErrQuotaExceeded) {
+		return syscall.ENOSPC
 	}
 	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, metadata.ErrNotFound) {
 		return syscall.ENOENT

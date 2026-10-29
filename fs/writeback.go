@@ -63,6 +63,9 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 	if end > newSize {
 		newSize = end
 	}
+	if err := h.node.FS.quota.grow(h.entry.Inode, newSize); err != nil {
+		return nil, err
+	}
 	chunkSize := int64(h.node.FS.splitter.Size)
 	first := int(off / chunkSize)
 	last := int((end - 1) / chunkSize)
@@ -90,6 +93,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			var err error
 			raw, mapped, err = h.rawForWriteLocked(ctx, index)
 			if err != nil {
+				h.node.FS.quota.reconcile(h.node.FS.namespace.Snapshot())
 				return nil, err
 			}
 			pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
@@ -205,6 +209,9 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			h.mu.Lock()
 			job.ref = ref
 			job.err = runErr
+			if runErr != nil {
+				f.quota.reconcile(f.namespace.Snapshot())
+			}
 			if runErr != nil && h.firstErr == nil {
 				h.firstErr = runErr
 			}
@@ -217,6 +224,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			return nil
 		})
 		if err != nil {
+			f.quota.reconcile(f.namespace.Snapshot())
 			h.mu.Lock()
 			job.err = err
 			if h.firstErr == nil {
