@@ -1,0 +1,244 @@
+package fs
+
+import (
+	"context"
+	"errors"
+	"math"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/gzipfs/metadata"
+)
+
+// pendingChunk owns one mutable raw chunk until it is handed to a worker. Once
+// scheduled, raw is immutable and can be compressed without holding the file
+// handle lock.
+type pendingChunk struct {
+	index   int
+	raw     []byte
+	rawSize int64
+	done    chan struct{}
+	ref     chunk.Ref
+	err     error
+}
+
+func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
+	h.flushMu.Lock()
+	defer h.flushMu.Unlock()
+	h.mu.Lock()
+	jobs, err := h.writeBufferedLocked(ctx, data, off)
+	h.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	h.node.FS.submitJobs(h, jobs)
+	return nil
+}
+
+func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64) ([]*pendingChunk, error) {
+	if h.firstErr != nil {
+		return nil, h.firstErr
+	}
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if !h.entryLoaded {
+		entry, err := h.node.FS.namespace.Get(h.node.Entry.Inode)
+		if err != nil {
+			return nil, err
+		}
+		h.entry = entry
+		h.entryLoaded = true
+	}
+	if h.entry.Kind != metadata.KindFile {
+		return nil, syscall.EISDIR
+	}
+	if off < 0 || off > math.MaxInt64-int64(len(data)) {
+		return nil, errors.New("write offset overflows file size")
+	}
+	end := off + int64(len(data))
+	newSize := h.entry.Size
+	if end > newSize {
+		newSize = end
+	}
+	chunkSize := int64(h.node.FS.splitter.Size)
+	first := int(off / chunkSize)
+	last := int((end - 1) / chunkSize)
+	count := int((newSize + chunkSize - 1) / chunkSize)
+	for len(h.entry.Chunks) < count {
+		h.entry.Chunks = append(h.entry.Chunks, chunk.Ref{})
+	}
+	if h.pending == nil {
+		h.pending = make(map[int]*pendingChunk)
+	}
+	if h.active == nil {
+		h.active = make(map[int]*pendingChunk)
+	}
+	if h.jobs == nil {
+		h.jobs = make(map[*pendingChunk]struct{})
+	}
+
+	for index := first; index <= last; index++ {
+		raw, err := h.rawForWriteLocked(ctx, index)
+		if err != nil {
+			return nil, err
+		}
+		start := int64(index) * chunkSize
+		chunkEnd := start + chunkSize
+		if newSize < chunkEnd {
+			chunkEnd = newSize
+		}
+		copyStart := off
+		if copyStart < start {
+			copyStart = start
+		}
+		copyEnd := end
+		if copyEnd > chunkEnd {
+			copyEnd = chunkEnd
+		}
+		if copyEnd > copyStart {
+			rawFrom := copyStart - start
+			dataFrom := copyStart - off
+			copy(raw[rawFrom:rawFrom+(copyEnd-copyStart)], data[dataFrom:dataFrom+(copyEnd-copyStart)])
+		}
+		h.pending[index] = &pendingChunk{index: index, raw: raw}
+	}
+	h.entry.Size = newSize
+	h.entry.ModTime = time.Now().UTC()
+	// A chunk before the current write range cannot be modified by this write.
+	// Scheduling it now lets sequential writes reuse one raw buffer and compress
+	// each full chunk once instead of once per FUSE request.
+	return h.preparePendingLocked(last, false), nil
+}
+
+func (h *Handle) rawForWriteLocked(ctx context.Context, index int) ([]byte, error) {
+	if pending := h.pending[index]; pending != nil {
+		return pending.raw, nil
+	}
+	if active := h.active[index]; active != nil {
+		return append([]byte(nil), active.raw...), nil
+	}
+	return h.node.FS.readChunkForWrite(ctx, h.entry, index)
+}
+
+func (h *Handle) preparePendingLocked(limit int, force bool) []*pendingChunk {
+	f := h.node.FS
+	chunkSize := int64(f.splitter.Size)
+	jobs := make([]*pendingChunk, 0)
+	for index, pending := range h.pending {
+		if !force && index >= limit {
+			continue
+		}
+		start := int64(index) * chunkSize
+		rawSize := h.entry.Size - start
+		if rawSize > chunkSize {
+			rawSize = chunkSize
+		}
+		if rawSize <= 0 {
+			continue
+		}
+		if !force && rawSize < chunkSize {
+			continue
+		}
+		pending.rawSize = rawSize
+		pending.done = make(chan struct{})
+		delete(h.pending, index)
+		h.active[index] = pending
+		h.jobs[pending] = struct{}{}
+		jobs = append(jobs, pending)
+	}
+	return jobs
+}
+
+func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
+	for _, item := range jobs {
+		job := item
+		err := f.pool.Submit(func(ctx context.Context) error {
+			ref, runErr := f.chunks.Put(ctx, job.raw[:job.rawSize])
+			h.mu.Lock()
+			if runErr == nil && h.active[job.index] == job {
+				updated := metadata.Entry{
+					Inode: h.entry.Inode, Parent: h.entry.Parent, Name: h.entry.Name,
+					Kind: h.entry.Kind, Mode: h.entry.Mode, UID: h.entry.UID, GID: h.entry.GID,
+					Size: h.entry.Size, ModTime: h.entry.ModTime,
+					Chunks: append([]chunk.Ref(nil), h.entry.Chunks...),
+				}
+				if len(updated.Chunks) <= job.index {
+					updated.Chunks = append(updated.Chunks, make([]chunk.Ref, job.index+1-len(updated.Chunks))...)
+				}
+				updated.Chunks[job.index] = ref
+				if updateErr := f.namespace.Update(ctx, updated); updateErr != nil {
+					runErr = updateErr
+				} else {
+					h.entry = updated
+					delete(h.active, job.index)
+				}
+			}
+			job.ref = ref
+			job.err = runErr
+			if runErr != nil && h.firstErr == nil {
+				h.firstErr = runErr
+			}
+			delete(h.jobs, job)
+			h.mu.Unlock()
+			close(job.done)
+			return nil
+		})
+		if err != nil {
+			h.mu.Lock()
+			job.err = err
+			if h.firstErr == nil {
+				h.firstErr = err
+			}
+			delete(h.jobs, job)
+			h.mu.Unlock()
+			close(job.done)
+		}
+	}
+}
+
+func (h *Handle) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+	if pending := h.pending[index]; pending != nil {
+		return pending.raw, nil
+	}
+	if active := h.active[index]; active != nil {
+		return active.raw, nil
+	}
+	return h.node.FS.readChunk(ctx, entry, index)
+}
+
+func (h *Handle) flush(ctx context.Context) error {
+	h.flushMu.Lock()
+	defer h.flushMu.Unlock()
+	h.mu.Lock()
+	if h.firstErr != nil {
+		err := h.firstErr
+		h.mu.Unlock()
+		return err
+	}
+	if !h.entryLoaded {
+		h.mu.Unlock()
+		return nil
+	}
+	jobs := h.preparePendingLocked(math.MaxInt, true)
+	h.mu.Unlock()
+	h.node.FS.submitJobs(h, jobs)
+
+	h.mu.Lock()
+	waitJobs := make([]*pendingChunk, 0, len(h.jobs))
+	for job := range h.jobs {
+		waitJobs = append(waitJobs, job)
+	}
+	h.mu.Unlock()
+	for _, job := range waitJobs {
+		select {
+		case <-job.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.firstErr
+}

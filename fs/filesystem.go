@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"sort"
 	"sync"
 	"syscall"
@@ -18,15 +19,18 @@ import (
 	"github.com/lfhy/gzipfs/cache"
 	"github.com/lfhy/gzipfs/chunk"
 	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/gzipfs/worker"
 )
 
 type Config struct {
-	Namespace *metadata.Namespace
-	Chunks    *chunk.Store
-	Cache     *cache.Cache
-	ChunkSize int
-	AttrTTL   time.Duration
-	Mount     fuse.MountOptions
+	Namespace  *metadata.Namespace
+	Chunks     *chunk.Store
+	Cache      *cache.Cache
+	ChunkSize  int
+	AttrTTL    time.Duration
+	Mount      fuse.MountOptions
+	Workers    int
+	WriteQueue int
 }
 
 // FileSystem is a persistent chunk-backed namespace exposed through FUSE.
@@ -37,6 +41,7 @@ type FileSystem struct {
 	splitter  chunk.Splitter
 	attrTTL   time.Duration
 	mount     fuse.MountOptions
+	pool      *worker.Pool
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -52,6 +57,25 @@ func New(config Config) (*FileSystem, error) {
 	if config.AttrTTL <= 0 {
 		config.AttrTTL = time.Second
 	}
+	if config.Workers <= 0 {
+		config.Workers = runtime.GOMAXPROCS(0)
+		if config.Workers < 2 {
+			config.Workers = 2
+		}
+		if config.Workers > 8 {
+			config.Workers = 8
+		}
+	}
+	if config.WriteQueue <= 0 {
+		config.WriteQueue = config.Workers * 8
+	}
+	pool, err := worker.New(context.Background(), config.Workers, config.WriteQueue)
+	if err != nil {
+		return nil, err
+	}
+	if config.Chunks.Cache == nil {
+		config.Chunks.Cache = config.Cache
+	}
 	return &FileSystem{
 		namespace: config.Namespace,
 		chunks:    config.Chunks,
@@ -59,7 +83,17 @@ func New(config Config) (*FileSystem, error) {
 		splitter:  chunk.Splitter{Size: config.ChunkSize},
 		attrTTL:   config.AttrTTL,
 		mount:     config.Mount,
+		pool:      pool,
 	}, nil
+}
+
+// Close drains queued write-back work and stops the compression workers. The
+// caller should release open FUSE handles before closing the filesystem.
+func (f *FileSystem) Close() error {
+	if f == nil || f.pool == nil {
+		return nil
+	}
+	return f.pool.Wait()
 }
 
 func (f *FileSystem) Root() *Node {
@@ -249,10 +283,17 @@ func (n *Node) newChild(ctx context.Context, entry metadata.Entry) *fusefs.Inode
 type Handle struct {
 	node        *Node
 	mu          sync.Mutex
+	flushMu     sync.Mutex
 	chunkIndex  int
 	chunkHash   string
 	chunkData   []byte
 	chunkCached bool
+	entry       metadata.Entry
+	entryLoaded bool
+	pending     map[int]*pendingChunk
+	active      map[int]*pendingChunk
+	jobs        map[*pendingChunk]struct{}
+	firstErr    error
 }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
@@ -272,12 +313,12 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if err := h.node.FS.writeAt(ctx, h.node.Entry.Inode, data, off); err != nil {
+	if err := h.writeBuffered(ctx, data, off); err != nil {
 		return 0, errno(err)
 	}
+	h.mu.Lock()
 	h.chunkCached = false
+	h.mu.Unlock()
 	return uint32(len(data)), 0
 }
 
@@ -286,10 +327,15 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 // chunk would be decompressed once for every 128 KiB FUSE read request.
 func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
 	f := h.node.FS
-	entry, err := f.namespace.Get(h.node.Entry.Inode)
-	if err != nil {
-		return nil, err
+	if !h.entryLoaded {
+		entry, err := f.namespace.Get(h.node.Entry.Inode)
+		if err != nil {
+			return nil, err
+		}
+		h.entry = entry
+		h.entryLoaded = true
 	}
+	entry := h.entry
 	if off >= entry.Size || len(dest) == 0 {
 		return dest[:0], nil
 	}
@@ -311,7 +357,7 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 			hash = entry.Chunks[index].Hash
 		}
 		if !h.chunkCached || h.chunkIndex != index || h.chunkHash != hash {
-			raw, err := f.readChunk(ctx, entry, index)
+			raw, err := h.readChunk(ctx, entry, index)
 			if err != nil {
 				return nil, err
 			}
@@ -330,9 +376,17 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 	return dest[:int(limit)], nil
 }
 
-func (h *Handle) Flush(context.Context) syscall.Errno { return 0 }
+func (h *Handle) Flush(ctx context.Context) syscall.Errno {
+	if err := h.flush(ctx); err != nil {
+		return errno(err)
+	}
+	return 0
+}
 
 func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
+	if err := h.flush(ctx); err != nil {
+		return errno(err)
+	}
 	if syncer, ok := h.node.FS.namespace.Store().Engine.(metadata.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
 			return errno(err)
@@ -341,7 +395,12 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 	return 0
 }
 
-func (h *Handle) Release(context.Context) syscall.Errno { return 0 }
+func (h *Handle) Release(ctx context.Context) syscall.Errno {
+	if err := h.flush(ctx); err != nil {
+		return errno(err)
+	}
+	return 0
+}
 
 func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off int64) ([]byte, error) {
 	entry, err := f.namespace.Get(inode)

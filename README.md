@@ -20,6 +20,8 @@ daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
 - `worker`：读写任务队列和并发调度。
 - `fs`：FUSE 节点和文件读写实现。
 
+FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush`、`Fsync` 和 `Release` 会等待队列并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk。gzip 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
+
 ## 元数据设计参考
 
 元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `metadata.Engine` 的原子 `View` / `Update` 语义。
