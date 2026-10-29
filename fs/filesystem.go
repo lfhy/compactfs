@@ -18,6 +18,7 @@ import (
 	"github.com/lfhy/gzipfs/backend"
 	"github.com/lfhy/gzipfs/cache"
 	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/gzipfs/codec"
 	"github.com/lfhy/gzipfs/metadata"
 	"github.com/lfhy/gzipfs/worker"
 )
@@ -77,6 +78,15 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
+	}
+	if config.Chunks.Fallback == nil {
+		if _, ok := config.Chunks.Codec.(*codec.FPGA); ok {
+			fallback, err := codec.NewGzip(-2)
+			if err != nil {
+				return nil, err
+			}
+			config.Chunks.Fallback = fallback
+		}
 	}
 	if config.ChunkAttempts <= 0 {
 		config.ChunkAttempts = 3

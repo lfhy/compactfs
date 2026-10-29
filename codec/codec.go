@@ -22,6 +22,28 @@ type Codec interface {
 	Decode(ctx context.Context, src io.Reader, dst io.Writer) error
 }
 
+// Raw stores and restores an uncompressed chunk byte-for-byte. Chunk stores
+// use this representation when compression would expand the input.
+type Raw struct{}
+
+func (Raw) Name() string { return "raw" }
+
+func (Raw) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error) {
+	if err := ctx.Err(); err != nil {
+		return Stats{}, err
+	}
+	n, err := dst.Write(raw)
+	return Stats{Name: "raw", RawSize: int64(len(raw)), StoredSize: int64(n)}, err
+}
+
+func (Raw) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := io.Copy(dst, src)
+	return err
+}
+
 var ErrUnavailable = errors.New("codec unavailable")
 
 type countingWriter struct {

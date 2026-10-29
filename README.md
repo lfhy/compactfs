@@ -26,6 +26,8 @@ FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 ra
 
 异步 chunk worker 默认对压缩和 backend 提交最多尝试 3 次，并使用可取消的指数退避。SSD cache 是独立的持久缓存，backend 提交成功后仍保留；只有容量淘汰或检测到损坏缓存时才会移除文件。
 
+如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到标准库 gzip，再按大小规则选择 gzip 或 raw 表示。
+
 ## 元数据设计参考
 
 元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `metadata.Engine` 的原子 `View` / `Update` 语义。

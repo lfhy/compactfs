@@ -17,9 +17,10 @@ import (
 // deduplication. The hash is always over raw bytes, so codec changes do not
 // silently alias incompatible data.
 type Store struct {
-	Backend backend.Backend
-	Codec   codec.Codec
-	Cache   *cache.Cache
+	Backend  backend.Backend
+	Codec    codec.Codec
+	Fallback codec.Codec
+	Cache    *cache.Cache
 	// Hasher controls content addressing. A nil Hasher keeps the historical
 	// SHA-256 behavior; FastHash is useful for high-throughput deployments.
 	Hasher func([]byte) string
@@ -68,16 +69,37 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 		return Ref{}, err
 	}
 	if object, err := s.Backend.Stat(ctx, key); err == nil {
-		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: s.Codec.Name()}, nil
+		storedCodec := s.Codec.Name()
+		// Store expanded/equal-size chunks as raw bytes. This also makes the
+		// representation recoverable after a restart using only object size.
+		if object.Size == int64(len(raw)) {
+			storedCodec = "raw"
+		}
+		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: storedCodec}, nil
 	} else if !errors.Is(err, backend.ErrNotFound) {
 		return Ref{}, err
 	}
 	var compressed bytes.Buffer
 	stats, err := s.Codec.Encode(ctx, raw, &compressed)
+	if err != nil && s.Fallback != nil && retryable(ctx, err) {
+		compressed.Reset()
+		stats, err = s.Fallback.Encode(ctx, raw, &compressed)
+	}
 	if err != nil {
 		return Ref{}, fmt.Errorf("encode chunk %s: %w", hash, err)
 	}
 	data := compressed.Bytes()
+	storedCodec := stats.Name
+	if storedCodec == "" {
+		storedCodec = s.Codec.Name()
+	}
+	if int64(len(data)) >= int64(len(raw)) {
+		data = raw
+		storedCodec = "raw"
+	}
+	if storedCodec != "raw" && stats.StoredSize != int64(len(data)) {
+		return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
+	}
 	if s.Cache != nil {
 		// Cache is an independent persistent write-back/read path. Keep the
 		// compressed object locally even when a backend attempt is transiently
@@ -87,10 +109,7 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 	if err := s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
 		return Ref{}, fmt.Errorf("store chunk %s: %w", hash, err)
 	}
-	if stats.StoredSize != int64(len(data)) {
-		return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
-	}
-	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(data)), Codec: stats.Name}, nil
+	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(data)), Codec: storedCodec}, nil
 }
 
 func retryable(ctx context.Context, err error) bool {
@@ -132,7 +151,13 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	}
 	if s.Cache != nil {
 		if data, hit, cacheErr := s.Cache.Get(ctx, ref.Hash); cacheErr == nil && hit {
-			if err := s.Codec.Decode(ctx, bytes.NewReader(data), dst); err == nil {
+			var decodeErr error
+			if ref.Codec == "raw" {
+				_, decodeErr = io.Copy(dst, bytes.NewReader(data))
+			} else {
+				decodeErr = s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
+			}
+			if decodeErr == nil {
 				return nil
 			}
 			// A stale or interrupted cache file should not hide a valid backend
@@ -145,6 +170,17 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 		return err
 	}
 	defer r.Close()
+	if ref.Codec == "raw" {
+		data, err := io.ReadAll(r)
+		if err != nil {
+			return err
+		}
+		if s.Cache != nil {
+			_ = s.Cache.Put(ctx, ref.Hash, data)
+		}
+		_, err = io.Copy(dst, bytes.NewReader(data))
+		return err
+	}
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return err
@@ -152,5 +188,12 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	if s.Cache != nil {
 		_ = s.Cache.Put(ctx, ref.Hash, data)
 	}
-	return s.Codec.Decode(ctx, bytes.NewReader(data), dst)
+	return s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
+}
+
+func (s *Store) decoder(name string) codec.Codec {
+	if name != "" && s.Fallback != nil && s.Fallback.Name() == name && s.Codec.Name() != name {
+		return s.Fallback
+	}
+	return s.Codec
 }

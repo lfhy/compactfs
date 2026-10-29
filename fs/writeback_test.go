@@ -72,6 +72,23 @@ func TestWritebackAggregatesPartialChunks(t *testing.T) {
 	}
 }
 
+func TestNewConfiguresCPUFallbackForFPGA(t *testing.T) {
+	ctx := context.Background()
+	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &chunk.Store{Backend: backend.NewMemory(), Codec: &codec.FPGA{}}
+	filesystem, err := New(Config{Namespace: namespace, Chunks: store, Workers: 1, WriteQueue: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer filesystem.Close()
+	if store.Fallback == nil || store.Fallback.Name() != "gzip" {
+		t.Fatalf("FPGA fallback = %v, want gzip codec", store.Fallback)
+	}
+}
+
 func objectsObjects(t *testing.T, objects backend.Backend) []backend.Object {
 	t.Helper()
 	items, err := objects.List(context.Background(), "chunks/")

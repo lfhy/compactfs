@@ -85,6 +85,50 @@ func TestStoreKeepsCacheWhenBackendRetries(t *testing.T) {
 	}
 }
 
+func TestStoreUsesRawWhenCompressionExpands(t *testing.T) {
+	store := &Store{
+		Backend: backend.NewMemory(),
+		Codec:   expandingCodec{},
+	}
+	input := []byte("do not expand this chunk")
+	ref, err := store.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Codec != "raw" || ref.StoredSize != int64(len(input)) {
+		t.Fatalf("expanded chunk ref = %+v", ref)
+	}
+	var output bytes.Buffer
+	if err := store.Get(context.Background(), ref, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(input, output.Bytes()) {
+		t.Fatalf("raw fallback mismatch: got %q", output.Bytes())
+	}
+}
+
+func TestStoreFallsBackToCPUCodec(t *testing.T) {
+	store := &Store{
+		Backend:  backend.NewMemory(),
+		Codec:    failingCodec{},
+		Fallback: mustGzip(t),
+	}
+	ref, err := store.Put(context.Background(), bytes.Repeat([]byte("cpu fallback "), 100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Codec != "gzip" {
+		t.Fatalf("fallback codec = %q, want gzip", ref.Codec)
+	}
+	var output bytes.Buffer
+	if err := store.Get(context.Background(), ref, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(output.Bytes(), bytes.Repeat([]byte("cpu fallback "), 100)) {
+		t.Fatal("CPU fallback chunk did not round-trip")
+	}
+}
+
 type retryBackend struct {
 	base     *backend.Memory
 	failures int32
@@ -128,6 +172,33 @@ func (c *retryCodec) Encode(_ context.Context, raw []byte, dst io.Writer) (codec
 func (c *retryCodec) Decode(_ context.Context, src io.Reader, dst io.Writer) error {
 	_, err := io.Copy(dst, src)
 	return err
+}
+
+type expandingCodec struct{}
+
+func (expandingCodec) Name() string { return "expanding" }
+
+func (expandingCodec) Encode(_ context.Context, raw []byte, dst io.Writer) (codec.Stats, error) {
+	data := append(append([]byte(nil), raw...), raw...)
+	n, err := dst.Write(data)
+	return codec.Stats{Name: "expanding", RawSize: int64(len(raw)), StoredSize: int64(n)}, err
+}
+
+func (expandingCodec) Decode(_ context.Context, src io.Reader, dst io.Writer) error {
+	_, err := io.Copy(dst, src)
+	return err
+}
+
+type failingCodec struct{}
+
+func (failingCodec) Name() string { return "fpga-gzip" }
+
+func (failingCodec) Encode(context.Context, []byte, io.Writer) (codec.Stats, error) {
+	return codec.Stats{}, errors.New("FPGA transaction failed")
+}
+
+func (failingCodec) Decode(context.Context, io.Reader, io.Writer) error {
+	return errors.New("not used")
 }
 
 func mustGzip(t *testing.T) codec.Codec {
