@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )
@@ -15,6 +16,7 @@ type FPGA struct {
 	Hardware fpgagzip.Hardware
 	Options  fpgagzip.Options
 	Report   func(fpgagzip.Progress)
+	mu       sync.Mutex
 }
 
 func (f *FPGA) Name() string { return "fpga-gzip" }
@@ -23,6 +25,11 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	if f == nil || f.Hardware == nil {
 		return Stats{}, ErrUnavailable
 	}
+	// The current XDMA shell exposes one H2C/C2H stream pair. Multiple gzipfs
+	// workers may call Encode concurrently, so serialize complete transactions
+	// on a shared hardware handle.
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	counted := &countingWriter{dst: dst}
 	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), counted, f.Hardware, f.Options, f.Report)
 	if err != nil {
