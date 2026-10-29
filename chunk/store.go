@@ -19,13 +19,20 @@ type Store struct {
 	Backend backend.Backend
 	Codec   codec.Codec
 	Cache   *cache.Cache
+	// Hasher controls content addressing. A nil Hasher keeps the historical
+	// SHA-256 behavior; FastHash is useful for high-throughput deployments.
+	Hasher func([]byte) string
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return Ref{}, errors.New("chunk store backend and codec are required")
 	}
-	hash := Hash(raw)
+	hashFn := s.Hasher
+	if hashFn == nil {
+		hashFn = Hash
+	}
+	hash := hashFn(raw)
 	key, err := Key(hash)
 	if err != nil {
 		return Ref{}, err

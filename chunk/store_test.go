@@ -32,6 +32,16 @@ func TestStoreDeduplicatesAndReads(t *testing.T) {
 	}
 }
 
+func TestFastHashKeepsContentAddressKeyShape(t *testing.T) {
+	hash := FastHash([]byte("gzipfs"))
+	if len(hash) != 64 {
+		t.Fatalf("fast hash length = %d, want 64", len(hash))
+	}
+	if _, err := Key(hash); err != nil {
+		t.Fatalf("fast hash is not a valid chunk key: %v", err)
+	}
+}
+
 func mustGzip(t *testing.T) codec.Codec {
 	t.Helper()
 	value, err := codec.NewGzip(0)

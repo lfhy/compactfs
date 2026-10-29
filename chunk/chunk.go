@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
+	"github.com/cespare/xxhash/v2"
 )
 
 const (
@@ -24,15 +26,32 @@ type Ref struct {
 }
 
 // Hash returns the hexadecimal SHA-256 digest of uncompressed chunk data.
+// It remains the compatibility default for callers that need stable hashes.
 func Hash(data []byte) string {
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
 }
 
+// FastHash returns four independent xxHash64 lanes encoded as a 256-bit,
+// 64-character digest. It is intended for high-throughput content addressing;
+// Hash remains available where a cryptographic digest is required.
+func FastHash(data []byte) string {
+	hashes := [4]*xxhash.Digest{
+		xxhash.NewWithSeed(0x9e3779b185ebca87),
+		xxhash.NewWithSeed(0xc2b2ae3d27d4eb4f),
+		xxhash.NewWithSeed(0x165667b19e3779f9),
+		xxhash.NewWithSeed(0x85ebca77c2b2ae63),
+	}
+	for _, hash := range hashes {
+		_, _ = hash.Write(data)
+	}
+	return fmt.Sprintf("%016x%016x%016x%016x", hashes[0].Sum64(), hashes[1].Sum64(), hashes[2].Sum64(), hashes[3].Sum64())
+}
+
 // Key returns the sharded backend key for a content hash.
 func Key(hash string) (string, error) {
 	if len(hash) != sha256.Size*2 {
-		return "", errors.New("chunk hash must be a 64-character SHA-256 hex string")
+		return "", errors.New("chunk hash must be a 64-character hex string")
 	}
 	if _, err := hex.DecodeString(hash); err != nil {
 		return "", fmt.Errorf("invalid chunk hash: %w", err)

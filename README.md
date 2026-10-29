@@ -20,7 +20,9 @@ daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
 - `worker`：读写任务队列和并发调度。
 - `fs`：FUSE 节点和文件读写实现。
 
-FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush`、`Fsync` 和 `Release` 会等待队列并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk。gzip 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
+FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush` 和 `Release` 只负责把脏 chunk 入队，`Fsync` 和 `FileSystem.Close` 才等待队列完成并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk，也不会让普通 `close(2)` 等待压缩和后端 I/O。需要严格持久化边界时调用 `fsync(2)`。gzip 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
+
+新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
 ## 元数据设计参考
 

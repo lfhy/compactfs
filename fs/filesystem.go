@@ -76,6 +76,12 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
 	}
+	// FUSE workloads are dominated by large sequential chunks. Use the
+	// high-throughput content hash unless an embedding application explicitly
+	// selected another hasher on the chunk store.
+	if config.Chunks.Hasher == nil {
+		config.Chunks.Hasher = chunk.FastHash
+	}
 	return &FileSystem{
 		namespace: config.Namespace,
 		chunks:    config.Chunks,
@@ -108,7 +114,16 @@ func (f *FileSystem) Mount(mountpoint string) (*fuse.Server, error) {
 	if mountpoint == "" {
 		return nil, errors.New("mountpoint is empty")
 	}
-	options := &fusefs.Options{MountOptions: f.mount, RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}}
+	mountOptions := f.mount
+	// go-fuse 默认只协商 128 KiB；大顺序写会因此产生八倍 FUSE 请求。
+	// 1 MiB 与 Linux FUSE v4.20+ 的常用上限一致，旧内核会在库内自动限幅。
+	if mountOptions.MaxWrite == 0 {
+		mountOptions.MaxWrite = 1 << 20
+	}
+	if mountOptions.MaxReadAhead == 0 {
+		mountOptions.MaxReadAhead = mountOptions.MaxWrite
+	}
+	options := &fusefs.Options{MountOptions: mountOptions, RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}}
 	return fusefs.Mount(mountpoint, f.Root(), options)
 }
 
@@ -170,7 +185,11 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 	if n.Entry.Kind != metadata.KindFile {
 		return nil, 0, syscall.EISDIR
 	}
-	return &Handle{node: n}, 0, 0
+	// Direct I/O lets the kernel issue large concurrent FUSE requests without
+	// first copying the stream through its page cache. The handle keeps its own
+	// decoded-chunk cache for reads, while writes already have explicit
+	// write-back ownership in Handle.
+	return &Handle{node: n}, fuse.FOPEN_DIRECT_IO, 0
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *fuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
@@ -281,9 +300,13 @@ func (n *Node) newChild(ctx context.Context, entry metadata.Entry) *fusefs.Inode
 }
 
 type Handle struct {
-	node        *Node
-	mu          sync.Mutex
-	flushMu     sync.Mutex
+	node   *Node
+	mu     sync.Mutex
+	metaMu sync.Mutex
+	// Concurrent FUSE writes may enter the same handle. A read lock keeps
+	// them from waiting behind one another just to establish the write/flush
+	// ordering; Flush takes the exclusive side and waits for all active writes.
+	flushMu     sync.RWMutex
 	chunkIndex  int
 	chunkHash   string
 	chunkData   []byte
@@ -377,7 +400,10 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 }
 
 func (h *Handle) Flush(ctx context.Context) syscall.Errno {
-	if err := h.flush(ctx); err != nil {
+	// FUSE FLUSH is a per-handle close barrier, not a durability request.
+	// Queue dirty chunks here and leave completion/durability to Fsync or the
+	// filesystem shutdown path so close-heavy sequential writes stay async.
+	if err := h.schedulePending(ctx); err != nil {
 		return errno(err)
 	}
 	return 0
@@ -396,7 +422,7 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 }
 
 func (h *Handle) Release(ctx context.Context) syscall.Errno {
-	if err := h.flush(ctx); err != nil {
+	if err := h.schedulePending(ctx); err != nil {
 		return errno(err)
 	}
 	return 0
@@ -459,7 +485,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 		refs = append(refs, chunk.Ref{})
 	}
 	for index := first; index <= last; index++ {
-		raw, err := f.readChunkForWrite(ctx, entry, index)
+		raw, mapped, err := f.readChunkForWrite(ctx, entry, index)
 		if err != nil {
 			return err
 		}
@@ -483,6 +509,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 			copy(raw[rawFrom:rawFrom+(copyEnd-copyStart)], data[dataFrom:dataFrom+(copyEnd-copyStart)])
 		}
 		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
+		releaseRawChunk(raw, mapped)
 		if err != nil {
 			return err
 		}
@@ -523,15 +550,22 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 	return nil
 }
 
-func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry, index int) ([]byte, bool, error) {
+	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index].Hash == "" {
+		raw, mapped, err := allocateRawChunk(f.splitter.Size)
+		if err != nil {
+			return nil, false, err
+		}
+		return raw, mapped, nil
+	}
 	raw, err := f.readChunk(ctx, entry, index)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(raw) < f.splitter.Size {
 		raw = append(raw, make([]byte, f.splitter.Size-len(raw))...)
 	}
-	return raw, nil
+	return raw, false, nil
 }
 
 func (f *FileSystem) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {

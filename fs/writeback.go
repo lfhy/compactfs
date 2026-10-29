@@ -17,6 +17,7 @@ import (
 type pendingChunk struct {
 	index   int
 	raw     []byte
+	mapped  bool
 	rawSize int64
 	done    chan struct{}
 	ref     chunk.Ref
@@ -24,8 +25,8 @@ type pendingChunk struct {
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
-	h.flushMu.Lock()
-	defer h.flushMu.Unlock()
+	h.flushMu.RLock()
+	defer h.flushMu.RUnlock()
 	h.mu.Lock()
 	jobs, err := h.writeBufferedLocked(ctx, data, off)
 	h.mu.Unlock()
@@ -80,9 +81,19 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 	}
 
 	for index := first; index <= last; index++ {
-		raw, err := h.rawForWriteLocked(ctx, index)
-		if err != nil {
-			return nil, err
+		pending := h.pending[index]
+		var raw []byte
+		mapped := false
+		if pending != nil {
+			raw = pending.raw
+		} else {
+			var err error
+			raw, mapped, err = h.rawForWriteLocked(ctx, index)
+			if err != nil {
+				return nil, err
+			}
+			pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
+			h.pending[index] = pending
 		}
 		start := int64(index) * chunkSize
 		chunkEnd := start + chunkSize
@@ -102,7 +113,6 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			dataFrom := copyStart - off
 			copy(raw[rawFrom:rawFrom+(copyEnd-copyStart)], data[dataFrom:dataFrom+(copyEnd-copyStart)])
 		}
-		h.pending[index] = &pendingChunk{index: index, raw: raw}
 	}
 	h.entry.Size = newSize
 	h.entry.ModTime = time.Now().UTC()
@@ -112,12 +122,12 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 	return h.preparePendingLocked(last, false), nil
 }
 
-func (h *Handle) rawForWriteLocked(ctx context.Context, index int) ([]byte, error) {
+func (h *Handle) rawForWriteLocked(ctx context.Context, index int) ([]byte, bool, error) {
 	if pending := h.pending[index]; pending != nil {
-		return pending.raw, nil
+		return pending.raw, pending.mapped, nil
 	}
 	if active := h.active[index]; active != nil {
-		return append([]byte(nil), active.raw...), nil
+		return append([]byte(nil), active.raw...), false, nil
 	}
 	return h.node.FS.readChunkForWrite(ctx, h.entry, index)
 }
@@ -156,25 +166,43 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 		job := item
 		err := f.pool.Submit(func(ctx context.Context) error {
 			ref, runErr := f.chunks.Put(ctx, job.raw[:job.rawSize])
-			h.mu.Lock()
-			if runErr == nil && h.active[job.index] == job {
-				updated := metadata.Entry{
-					Inode: h.entry.Inode, Parent: h.entry.Parent, Name: h.entry.Name,
-					Kind: h.entry.Kind, Mode: h.entry.Mode, UID: h.entry.UID, GID: h.entry.GID,
-					Size: h.entry.Size, ModTime: h.entry.ModTime,
-					Chunks: append([]chunk.Ref(nil), h.entry.Chunks...),
-				}
-				if len(updated.Chunks) <= job.index {
-					updated.Chunks = append(updated.Chunks, make([]chunk.Ref, job.index+1-len(updated.Chunks))...)
-				}
-				updated.Chunks[job.index] = ref
-				if updateErr := f.namespace.Update(ctx, updated); updateErr != nil {
-					runErr = updateErr
+			var release bool
+			if runErr == nil {
+				// Persisting metadata can involve an append-only log or a remote
+				// engine. Serialize commits per handle, but keep h.mu out of the
+				// I/O path so FUSE writes can continue filling other chunks.
+				h.metaMu.Lock()
+				h.mu.Lock()
+				if h.active[job.index] == job {
+					updated := metadata.Entry{
+						Inode: h.entry.Inode, Parent: h.entry.Parent, Name: h.entry.Name,
+						Kind: h.entry.Kind, Mode: h.entry.Mode, UID: h.entry.UID, GID: h.entry.GID,
+						Size: h.entry.Size, ModTime: h.entry.ModTime,
+						Chunks: append([]chunk.Ref(nil), h.entry.Chunks...),
+					}
+					if len(updated.Chunks) <= job.index {
+						updated.Chunks = append(updated.Chunks, make([]chunk.Ref, job.index+1-len(updated.Chunks))...)
+					}
+					updated.Chunks[job.index] = ref
+					h.mu.Unlock()
+					if updateErr := f.namespace.Update(ctx, updated); updateErr != nil {
+						runErr = updateErr
+					} else {
+						h.mu.Lock()
+						if len(h.entry.Chunks) <= job.index {
+							h.entry.Chunks = append(h.entry.Chunks, make([]chunk.Ref, job.index+1-len(h.entry.Chunks))...)
+						}
+						h.entry.Chunks[job.index] = ref
+						delete(h.active, job.index)
+						release = job.mapped
+						h.mu.Unlock()
+					}
 				} else {
-					h.entry = updated
-					delete(h.active, job.index)
+					h.mu.Unlock()
 				}
+				h.metaMu.Unlock()
 			}
+			h.mu.Lock()
 			job.ref = ref
 			job.err = runErr
 			if runErr != nil && h.firstErr == nil {
@@ -182,6 +210,9 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			}
 			delete(h.jobs, job)
 			h.mu.Unlock()
+			if release {
+				releaseRawChunk(job.raw, true)
+			}
 			close(job.done)
 			return nil
 		})
@@ -238,6 +269,31 @@ func (h *Handle) flush(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.firstErr
+}
+
+// schedulePending hands all dirty chunks to the worker pool but deliberately
+// does not wait for compression or backend persistence. It is used by FUSE
+// Release: close(2) is a lifecycle boundary, while Fsync and FileSystem.Close
+// remain the explicit completion/durability boundaries.
+func (h *Handle) schedulePending(ctx context.Context) error {
+	h.flushMu.Lock()
+	defer h.flushMu.Unlock()
+	h.mu.Lock()
+	if h.firstErr != nil {
+		err := h.firstErr
+		h.mu.Unlock()
+		return err
+	}
+	if !h.entryLoaded {
+		h.mu.Unlock()
+		return nil
+	}
+	jobs := h.preparePendingLocked(math.MaxInt, true)
+	h.mu.Unlock()
+	h.node.FS.submitJobs(h, jobs)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.firstErr
