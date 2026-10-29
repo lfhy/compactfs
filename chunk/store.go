@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/lfhy/gzipfs/backend"
+	"github.com/lfhy/gzipfs/cache"
 	"github.com/lfhy/gzipfs/codec"
 )
 
@@ -17,6 +18,7 @@ import (
 type Store struct {
 	Backend backend.Backend
 	Codec   codec.Codec
+	Cache   *cache.Cache
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
@@ -42,6 +44,11 @@ func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 	if err := s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
 		return Ref{}, fmt.Errorf("store chunk %s: %w", hash, err)
 	}
+	if s.Cache != nil {
+		// Cache failures must not make the durable backend write fail. The cache
+		// is an optimization and can be rebuilt from the immutable object.
+		_ = s.Cache.Put(ctx, hash, data)
+	}
 	if stats.StoredSize != int64(len(data)) {
 		return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
 	}
@@ -56,10 +63,27 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if s.Cache != nil {
+		if data, hit, cacheErr := s.Cache.Get(ctx, ref.Hash); cacheErr == nil && hit {
+			if err := s.Codec.Decode(ctx, bytes.NewReader(data), dst); err == nil {
+				return nil
+			}
+			// A stale or interrupted cache file should not hide a valid backend
+			// object. Remove it and fall through to the durable copy.
+			_ = s.Cache.Remove(ref.Hash)
+		}
+	}
 	r, err := s.Backend.Get(ctx, key)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
-	return s.Codec.Decode(ctx, r, dst)
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	if s.Cache != nil {
+		_ = s.Cache.Put(ctx, ref.Hash, data)
+	}
+	return s.Codec.Decode(ctx, bytes.NewReader(data), dst)
 }

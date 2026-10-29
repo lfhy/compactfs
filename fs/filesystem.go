@@ -247,15 +247,21 @@ func (n *Node) newChild(ctx context.Context, entry metadata.Entry) *fusefs.Inode
 }
 
 type Handle struct {
-	node *Node
-	mu   sync.Mutex
+	node        *Node
+	mu          sync.Mutex
+	chunkIndex  int
+	chunkHash   string
+	chunkData   []byte
+	chunkCached bool
 }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
 	if off < 0 {
 		return fuse.ReadResultData(nil), syscall.EINVAL
 	}
-	data, err := h.node.FS.readAt(ctx, h.node.Entry.Inode, dest, off)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	data, err := h.readAt(ctx, dest, off)
 	if err != nil {
 		return fuse.ReadResultData(nil), errno(err)
 	}
@@ -271,7 +277,57 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 	if err := h.node.FS.writeAt(ctx, h.node.Entry.Inode, data, off); err != nil {
 		return 0, errno(err)
 	}
+	h.chunkCached = false
 	return uint32(len(data)), 0
+}
+
+// readAt keeps one decoded chunk per open handle. The kernel commonly issues
+// reads smaller than the configured chunk, so without this cache one 4 MiB
+// chunk would be decompressed once for every 128 KiB FUSE read request.
+func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
+	f := h.node.FS
+	entry, err := f.namespace.Get(h.node.Entry.Inode)
+	if err != nil {
+		return nil, err
+	}
+	if off >= entry.Size || len(dest) == 0 {
+		return dest[:0], nil
+	}
+	limit := int64(len(dest))
+	if remaining := entry.Size - off; remaining < limit {
+		limit = remaining
+	}
+	result := dest[:int(limit)]
+	for len(result) > 0 {
+		chunkIndex := off / int64(f.splitter.Size)
+		chunkOffset := int(off % int64(f.splitter.Size))
+		want := f.splitter.Size - chunkOffset
+		if want > len(result) {
+			want = len(result)
+		}
+		index := int(chunkIndex)
+		hash := ""
+		if index >= 0 && index < len(entry.Chunks) {
+			hash = entry.Chunks[index].Hash
+		}
+		if !h.chunkCached || h.chunkIndex != index || h.chunkHash != hash {
+			raw, err := f.readChunk(ctx, entry, index)
+			if err != nil {
+				return nil, err
+			}
+			h.chunkData = append(h.chunkData[:0], raw...)
+			h.chunkIndex = index
+			h.chunkHash = hash
+			h.chunkCached = true
+		}
+		if len(h.chunkData) < chunkOffset+want {
+			return nil, errors.New("decoded chunk is shorter than requested range")
+		}
+		copy(result[:want], h.chunkData[chunkOffset:chunkOffset+want])
+		result = result[want:]
+		off += int64(want)
+	}
+	return dest[:int(limit)], nil
 }
 
 func (h *Handle) Flush(context.Context) syscall.Errno { return 0 }
@@ -349,20 +405,25 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 			return err
 		}
 		start := int64(index * f.splitter.Size)
-		from := int64(0)
-		if off > start {
-			from = off - start
+		chunkSize := int64(f.splitter.Size)
+		chunkEnd := start + chunkSize
+		if newSize < chunkEnd {
+			chunkEnd = newSize
 		}
-		to := int64(f.splitter.Size)
-		if newSize-start < to {
-			to = newSize - start
+		copyStart := off
+		if copyStart < start {
+			copyStart = start
 		}
-		dataFrom := int64(0)
-		if start < off {
-			dataFrom = off - start
+		copyEnd := end
+		if copyEnd > chunkEnd {
+			copyEnd = chunkEnd
 		}
-		copy(raw[from:to], data[dataFrom:dataFrom+to-from])
-		ref, err := f.chunks.Put(ctx, raw[:to])
+		if copyEnd > copyStart {
+			rawFrom := copyStart - start
+			dataFrom := copyStart - off
+			copy(raw[rawFrom:rawFrom+(copyEnd-copyStart)], data[dataFrom:dataFrom+(copyEnd-copyStart)])
+		}
+		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
 		if err != nil {
 			return err
 		}
