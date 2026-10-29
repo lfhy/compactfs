@@ -25,6 +25,8 @@ func Main(args []string) error {
 	root := lfhflag.NewFlagSet("gzipfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&configCommand{})
+	root.RegisterCommand(&statCommand{})
+	root.RegisterCommand(&logCommand{})
 	root.AliasCmd("quota", "usage")
 	root.AliasCmd("quota", "stats")
 	root.AliasCmd("config", "cfg")

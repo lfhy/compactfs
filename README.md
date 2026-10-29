@@ -55,6 +55,26 @@ gzipfs config set --key storage.backend --value /data/gzipfs/backend
 
 `quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
 
+## 挂载诊断
+
+每个 `fs.FileSystem.Mount` 挂载都会在 `~/.gzipfs/run/` 创建权限为 0600 的 Unix socket。`stat` 和 `log` 命令通过这个 socket 查询运行中的挂载，不会扫描 backend，也不会打断写回：
+
+```bash
+# 一次性查看 FUSE、队列、压缩、cache 和 backend 的累计统计
+gzipfs stat /mnt/gzipfs
+
+# 持续刷新；--json 适合脚本采集
+gzipfs stat --watch --interval 1s /mnt/gzipfs
+gzipfs stat --json /mnt/gzipfs
+
+# 查看最近写回事件；--follow 持续跟踪，--errors 只看错误
+gzipfs log --tail 200 /mnt/gzipfs
+gzipfs log --follow --errors --interval 1s /mnt/gzipfs
+gzipfs log --path example.bin /mnt/gzipfs
+```
+
+`stat` 会分别报告 `encode_nanos`、`cache_put_nanos`、`backend_put_nanos` 和队列 pending 深度，可以区分压缩 CPU、SSD cache、backend 持久化或队列拥塞。`log` 保留最近 4096 个事件，记录 chunk 写回耗时、文件名、inode 和错误；`/goroutines` 端点可用于需要时抓取 Go goroutine 栈。
+
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.gzipfs/backend`、`~/.gzipfs/metadata.log` 和 `~/.gzipfs/cache`：
 
 ```toml

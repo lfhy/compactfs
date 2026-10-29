@@ -168,8 +168,27 @@ func (h *Handle) preparePendingLocked(limit int, force bool) []*pendingChunk {
 func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 	for _, item := range jobs {
 		job := item
+		path := ""
+		inode := uint64(0)
+		if h != nil && h.node != nil {
+			path = h.node.Entry.Name
+			inode = h.node.Entry.Inode
+		}
+		if f.diag != nil {
+			f.diag.queueSubmittedJobs.Add(1)
+			f.diag.queuePendingJobs.Add(1)
+			f.diag.queuePendingBytes.Add(job.rawSize)
+		}
 		err := f.pool.Submit(func(ctx context.Context) error {
+			chunkStarted := time.Now()
 			ref, runErr := f.chunks.Put(ctx, job.raw[:job.rawSize])
+			chunkErr := runErr
+			chunkDuration := time.Since(chunkStarted)
+			if f.diag != nil {
+				f.diag.chunkPutOperations.Add(1)
+				f.diag.chunkPutBytes.Add(job.rawSize)
+				f.diag.chunkPutNanos.Add(chunkDuration.Nanoseconds())
+			}
 			var release bool
 			if runErr == nil {
 				// Persisting metadata can involve an append-only log or a remote
@@ -221,9 +240,33 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 				releaseRawChunk(job.raw, true)
 			}
 			close(job.done)
+			if f.diag != nil {
+				f.diag.queuePendingJobs.Add(-1)
+				f.diag.queuePendingBytes.Add(-job.rawSize)
+				f.diag.queueCompletedJobs.Add(1)
+				if runErr != nil {
+					f.diag.queueErrors.Add(1)
+					if chunkErr != nil {
+						f.diag.chunkPutErrors.Add(1)
+					}
+					kind := "chunk"
+					if chunkErr == nil {
+						kind = "metadata"
+					}
+					f.diag.error(LogEntry{Kind: kind, Operation: "put", Path: path, Inode: inode, Bytes: job.rawSize, DurationNanos: chunkDuration.Nanoseconds()}, runErr)
+				} else {
+					f.diag.addLog(LogEntry{Time: time.Now().UTC(), Kind: "chunk", Operation: "put", Path: path, Inode: inode, Bytes: job.rawSize, DurationNanos: chunkDuration.Nanoseconds()})
+				}
+			}
 			return nil
 		})
 		if err != nil {
+			if f.diag != nil {
+				f.diag.queuePendingJobs.Add(-1)
+				f.diag.queuePendingBytes.Add(-job.rawSize)
+				f.diag.queueErrors.Add(1)
+				f.diag.error(LogEntry{Kind: "queue", Operation: "submit", Path: path, Inode: inode, Bytes: job.rawSize}, err)
+			}
 			f.quota.reconcile(f.namespace.Snapshot())
 			h.mu.Lock()
 			job.err = err

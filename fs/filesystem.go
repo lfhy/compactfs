@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"sync"
@@ -41,14 +42,19 @@ type Config struct {
 
 // FileSystem is a persistent chunk-backed namespace exposed through FUSE.
 type FileSystem struct {
-	namespace *metadata.Namespace
-	chunks    *chunk.Store
-	cache     *cache.Cache
-	splitter  chunk.Splitter
-	attrTTL   time.Duration
-	mount     fuse.MountOptions
-	pool      *worker.Pool
-	quota     *quotaState
+	namespace  *metadata.Namespace
+	chunks     *chunk.Store
+	cache      *cache.Cache
+	splitter   chunk.Splitter
+	attrTTL    time.Duration
+	mount      fuse.MountOptions
+	pool       *worker.Pool
+	quota      *quotaState
+	diag       *diagnostics
+	mountPoint string
+	startedAt  time.Time
+	control    *controlServer
+	controlMu  sync.Mutex
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -123,13 +129,18 @@ func New(config Config) (*FileSystem, error) {
 		mount:     config.Mount,
 		pool:      pool,
 		quota:     quota,
+		diag:      newDiagnostics(),
 	}, nil
 }
 
 // Close drains queued write-back work and stops the compression workers. The
 // caller should release open FUSE handles before closing the filesystem.
 func (f *FileSystem) Close() error {
-	if f == nil || f.pool == nil {
+	if f == nil {
+		return nil
+	}
+	f.stopControl()
+	if f.pool == nil {
 		return nil
 	}
 	return f.pool.Wait()
@@ -157,7 +168,21 @@ func (f *FileSystem) Mount(mountpoint string) (*fuse.Server, error) {
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
 	options := &fusefs.Options{MountOptions: mountOptions, RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}}
-	return fusefs.Mount(mountpoint, f.Root(), options)
+	server, err := fusefs.Mount(mountpoint, f.Root(), options)
+	if err != nil {
+		return nil, err
+	}
+	if absolute, absErr := filepath.Abs(mountpoint); absErr == nil {
+		f.mountPoint = filepath.Clean(absolute)
+	} else {
+		f.mountPoint = mountpoint
+	}
+	f.startedAt = time.Now().UTC()
+	if err := f.startControl(mountpoint); err != nil {
+		_ = server.Unmount()
+		return nil, err
+	}
+	return server, nil
 }
 
 // Node is one directory or regular file inode. Metadata remains authoritative;
@@ -355,28 +380,52 @@ type Handle struct {
 }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
+	d := h.node.FS.diag
+	started := time.Now()
+	if d != nil {
+		d.fuseOperations.Add(1)
+		d.readOperations.Add(1)
+		defer func() { d.readNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
 	if off < 0 {
+		h.node.FS.recordHandleError("read", h, syscall.EINVAL)
 		return fuse.ReadResultData(nil), syscall.EINVAL
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	data, err := h.readAt(ctx, dest, off)
 	if err != nil {
+		h.node.FS.recordHandleError("read", h, err)
 		return fuse.ReadResultData(nil), errno(err)
+	}
+	if d != nil {
+		d.readBytes.Add(int64(len(data)))
 	}
 	return fuse.ReadResultData(data), 0
 }
 
 func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+	d := h.node.FS.diag
+	started := time.Now()
+	if d != nil {
+		d.fuseOperations.Add(1)
+		d.writeOperations.Add(1)
+		defer func() { d.writeNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
 	if off < 0 {
+		h.node.FS.recordHandleError("write", h, syscall.EINVAL)
 		return 0, syscall.EINVAL
 	}
 	if err := h.writeBuffered(ctx, data, off); err != nil {
+		h.node.FS.recordHandleError("write", h, err)
 		return 0, errno(err)
 	}
 	h.mu.Lock()
 	h.chunkCached = false
 	h.mu.Unlock()
+	if d != nil {
+		d.writeBytes.Add(int64(len(data)))
+	}
 	return uint32(len(data)), 0
 }
 
@@ -435,21 +484,36 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 }
 
 func (h *Handle) Flush(ctx context.Context) syscall.Errno {
+	started := time.Now()
+	if h.node.FS.diag != nil {
+		h.node.FS.diag.fuseOperations.Add(1)
+		h.node.FS.diag.flushOperations.Add(1)
+		defer func() { h.node.FS.diag.flushNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
 	// FUSE FLUSH is a per-handle close barrier, not a durability request.
 	// Queue dirty chunks here and leave completion/durability to Fsync or the
 	// filesystem shutdown path so close-heavy sequential writes stay async.
 	if err := h.schedulePending(ctx); err != nil {
+		h.node.FS.recordHandleError("flush", h, err)
 		return errno(err)
 	}
 	return 0
 }
 
 func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
+	started := time.Now()
+	if h.node.FS.diag != nil {
+		h.node.FS.diag.fuseOperations.Add(1)
+		h.node.FS.diag.fsyncOperations.Add(1)
+		defer func() { h.node.FS.diag.fsyncNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
 	if err := h.flush(ctx); err != nil {
+		h.node.FS.recordHandleError("fsync", h, err)
 		return errno(err)
 	}
 	if syncer, ok := h.node.FS.namespace.Store().Engine.(metadata.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
+			h.node.FS.recordHandleError("fsync-metadata", h, err)
 			return errno(err)
 		}
 	}
@@ -457,7 +521,14 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 }
 
 func (h *Handle) Release(ctx context.Context) syscall.Errno {
+	started := time.Now()
+	if h.node.FS.diag != nil {
+		h.node.FS.diag.fuseOperations.Add(1)
+		h.node.FS.diag.releaseOperations.Add(1)
+		defer func() { h.node.FS.diag.releaseNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
 	if err := h.schedulePending(ctx); err != nil {
+		h.node.FS.recordHandleError("release", h, err)
 		return errno(err)
 	}
 	return 0

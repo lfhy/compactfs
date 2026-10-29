@@ -6,12 +6,102 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/gzipfs/backend"
 	"github.com/lfhy/gzipfs/cache"
 	"github.com/lfhy/gzipfs/codec"
 )
+
+// Metrics is a cumulative snapshot of chunk-store activity. Durations are in
+// nanoseconds so callers can calculate throughput without depending on a
+// particular presentation format.
+type Metrics struct {
+	PutOps            int64
+	PutBytes          int64
+	PutNanos          int64
+	PutErrors         int64
+	EncodeOps         int64
+	EncodeBytes       int64
+	EncodeNanos       int64
+	EncodeErrors      int64
+	BackendStatOps    int64
+	BackendStatNanos  int64
+	BackendStatErrors int64
+	BackendPutOps     int64
+	BackendPutBytes   int64
+	BackendPutNanos   int64
+	BackendPutErrors  int64
+	BackendGetOps     int64
+	BackendGetBytes   int64
+	BackendGetNanos   int64
+	BackendGetErrors  int64
+	CacheGetOps       int64
+	CacheGetBytes     int64
+	CacheGetNanos     int64
+	CacheGetErrors    int64
+	CacheHits         int64
+	CacheMisses       int64
+	CachePutOps       int64
+	CachePutBytes     int64
+	CachePutNanos     int64
+	CachePutErrors    int64
+	DecodeOps         int64
+	DecodeBytes       int64
+	DecodeNanos       int64
+	DecodeErrors      int64
+}
+
+type storeMetrics struct {
+	putOps            atomic.Int64
+	putBytes          atomic.Int64
+	putNanos          atomic.Int64
+	putErrors         atomic.Int64
+	encodeOps         atomic.Int64
+	encodeBytes       atomic.Int64
+	encodeNanos       atomic.Int64
+	encodeErrors      atomic.Int64
+	backendStatOps    atomic.Int64
+	backendStatNanos  atomic.Int64
+	backendStatErrors atomic.Int64
+	backendPutOps     atomic.Int64
+	backendPutBytes   atomic.Int64
+	backendPutNanos   atomic.Int64
+	backendPutErrors  atomic.Int64
+	backendGetOps     atomic.Int64
+	backendGetBytes   atomic.Int64
+	backendGetNanos   atomic.Int64
+	backendGetErrors  atomic.Int64
+	cacheGetOps       atomic.Int64
+	cacheGetBytes     atomic.Int64
+	cacheGetNanos     atomic.Int64
+	cacheGetErrors    atomic.Int64
+	cacheHits         atomic.Int64
+	cacheMisses       atomic.Int64
+	cachePutOps       atomic.Int64
+	cachePutBytes     atomic.Int64
+	cachePutNanos     atomic.Int64
+	cachePutErrors    atomic.Int64
+	decodeOps         atomic.Int64
+	decodeBytes       atomic.Int64
+	decodeNanos       atomic.Int64
+	decodeErrors      atomic.Int64
+}
+
+func (m *storeMetrics) snapshot() Metrics {
+	return Metrics{
+		PutOps: m.putOps.Load(), PutBytes: m.putBytes.Load(), PutNanos: m.putNanos.Load(), PutErrors: m.putErrors.Load(),
+		EncodeOps: m.encodeOps.Load(), EncodeBytes: m.encodeBytes.Load(), EncodeNanos: m.encodeNanos.Load(), EncodeErrors: m.encodeErrors.Load(),
+		BackendStatOps: m.backendStatOps.Load(), BackendStatNanos: m.backendStatNanos.Load(), BackendStatErrors: m.backendStatErrors.Load(),
+		BackendPutOps: m.backendPutOps.Load(), BackendPutBytes: m.backendPutBytes.Load(), BackendPutNanos: m.backendPutNanos.Load(), BackendPutErrors: m.backendPutErrors.Load(),
+		BackendGetOps: m.backendGetOps.Load(), BackendGetBytes: m.backendGetBytes.Load(), BackendGetNanos: m.backendGetNanos.Load(), BackendGetErrors: m.backendGetErrors.Load(),
+		CacheGetOps: m.cacheGetOps.Load(), CacheGetBytes: m.cacheGetBytes.Load(), CacheGetNanos: m.cacheGetNanos.Load(), CacheGetErrors: m.cacheGetErrors.Load(),
+		CacheHits: m.cacheHits.Load(), CacheMisses: m.cacheMisses.Load(),
+		CachePutOps: m.cachePutOps.Load(), CachePutBytes: m.cachePutBytes.Load(), CachePutNanos: m.cachePutNanos.Load(), CachePutErrors: m.cachePutErrors.Load(),
+		DecodeOps: m.decodeOps.Load(), DecodeBytes: m.decodeBytes.Load(), DecodeNanos: m.decodeNanos.Load(), DecodeErrors: m.decodeErrors.Load(),
+	}
+}
 
 // Store owns immutable compressed chunks and performs content-addressed
 // deduplication. The hash is always over raw bytes, so codec changes do not
@@ -31,12 +121,25 @@ type Store struct {
 	// RetryBackoff is the delay before the second attempt. Each subsequent
 	// delay doubles and is capped at one second.
 	RetryBackoff time.Duration
+	metrics      storeMetrics
+}
+
+// Metrics returns a lock-free cumulative activity snapshot for this store.
+func (s *Store) Metrics() Metrics {
+	if s == nil {
+		return Metrics{}
+	}
+	return s.metrics.snapshot()
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return Ref{}, errors.New("chunk store backend and codec are required")
 	}
+	started := time.Now()
+	s.metrics.putOps.Add(1)
+	s.metrics.putBytes.Add(int64(len(raw)))
+	defer func() { s.metrics.putNanos.Add(time.Since(started).Nanoseconds()) }()
 	attempts := s.MaxAttempts
 	if attempts <= 0 {
 		attempts = 1
@@ -55,6 +158,7 @@ func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 			return Ref{}, err
 		}
 	}
+	s.metrics.putErrors.Add(1)
 	return Ref{}, lastErr
 }
 
@@ -68,7 +172,11 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
-	if object, err := s.Backend.Stat(ctx, key); err == nil {
+	statStarted := time.Now()
+	s.metrics.backendStatOps.Add(1)
+	object, statErr := s.Backend.Stat(ctx, key)
+	s.metrics.backendStatNanos.Add(time.Since(statStarted).Nanoseconds())
+	if statErr == nil {
 		storedCodec := s.Codec.Name()
 		// Store expanded/equal-size chunks as raw bytes. This also makes the
 		// representation recoverable after a restart using only object size.
@@ -76,16 +184,27 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 			storedCodec = "raw"
 		}
 		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: storedCodec}, nil
-	} else if !errors.Is(err, backend.ErrNotFound) {
-		return Ref{}, err
+	} else if !errors.Is(statErr, backend.ErrNotFound) {
+		s.metrics.backendStatErrors.Add(1)
+		return Ref{}, statErr
 	}
 	var compressed bytes.Buffer
+	s.metrics.encodeOps.Add(1)
+	s.metrics.encodeBytes.Add(int64(len(raw)))
+	encodeStarted := time.Now()
 	stats, err := s.Codec.Encode(ctx, raw, &compressed)
+	s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
 	if err != nil && s.Fallback != nil && retryable(ctx, err) {
+		s.metrics.encodeErrors.Add(1)
 		compressed.Reset()
+		s.metrics.encodeOps.Add(1)
+		s.metrics.encodeBytes.Add(int64(len(raw)))
+		encodeStarted = time.Now()
 		stats, err = s.Fallback.Encode(ctx, raw, &compressed)
+		s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
 	}
 	if err != nil {
+		s.metrics.encodeErrors.Add(1)
 		return Ref{}, fmt.Errorf("encode chunk %s: %w", hash, err)
 	}
 	data := compressed.Bytes()
@@ -104,9 +223,22 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 		// Cache is an independent persistent write-back/read path. Keep the
 		// compressed object locally even when a backend attempt is transiently
 		// unavailable; future reads can use the local copy without backend I/O.
-		_ = s.Cache.Put(ctx, hash, data)
+		s.metrics.cachePutOps.Add(1)
+		s.metrics.cachePutBytes.Add(int64(len(data)))
+		cacheStarted := time.Now()
+		cacheErr := s.Cache.Put(ctx, hash, data)
+		s.metrics.cachePutNanos.Add(time.Since(cacheStarted).Nanoseconds())
+		if cacheErr != nil {
+			s.metrics.cachePutErrors.Add(1)
+		}
 	}
-	if err := s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
+	s.metrics.backendPutOps.Add(1)
+	s.metrics.backendPutBytes.Add(int64(len(data)))
+	backendStarted := time.Now()
+	err = s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data)))
+	s.metrics.backendPutNanos.Add(time.Since(backendStarted).Nanoseconds())
+	if err != nil {
+		s.metrics.backendPutErrors.Add(1)
 		return Ref{}, fmt.Errorf("store chunk %s: %w", hash, err)
 	}
 	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(data)), Codec: storedCodec}, nil
@@ -150,12 +282,27 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 		return err
 	}
 	if s.Cache != nil {
-		if data, hit, cacheErr := s.Cache.Get(ctx, ref.Hash); cacheErr == nil && hit {
+		s.metrics.cacheGetOps.Add(1)
+		cacheStarted := time.Now()
+		data, hit, cacheErr := s.Cache.Get(ctx, ref.Hash)
+		s.metrics.cacheGetNanos.Add(time.Since(cacheStarted).Nanoseconds())
+		if cacheErr != nil {
+			s.metrics.cacheGetErrors.Add(1)
+		} else if hit {
+			s.metrics.cacheHits.Add(1)
+			s.metrics.cacheGetBytes.Add(int64(len(data)))
 			var decodeErr error
 			if ref.Codec == "raw" {
 				_, decodeErr = io.Copy(dst, bytes.NewReader(data))
 			} else {
+				s.metrics.decodeOps.Add(1)
+				s.metrics.decodeBytes.Add(int64(len(data)))
+				decodeStarted := time.Now()
 				decodeErr = s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
+				s.metrics.decodeNanos.Add(time.Since(decodeStarted).Nanoseconds())
+				if decodeErr != nil {
+					s.metrics.decodeErrors.Add(1)
+				}
 			}
 			if decodeErr == nil {
 				return nil
@@ -163,32 +310,64 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 			// A stale or interrupted cache file should not hide a valid backend
 			// object. Remove it and fall through to the durable copy.
 			_ = s.Cache.Remove(ref.Hash)
+		} else if cacheErr == nil {
+			s.metrics.cacheMisses.Add(1)
 		}
 	}
+	s.metrics.backendGetOps.Add(1)
+	backendStarted := time.Now()
 	r, err := s.Backend.Get(ctx, key)
+	s.metrics.backendGetNanos.Add(time.Since(backendStarted).Nanoseconds())
 	if err != nil {
+		s.metrics.backendGetErrors.Add(1)
 		return err
 	}
 	defer r.Close()
 	if ref.Codec == "raw" {
 		data, err := io.ReadAll(r)
 		if err != nil {
+			s.metrics.backendGetErrors.Add(1)
 			return err
 		}
+		s.metrics.backendGetBytes.Add(int64(len(data)))
 		if s.Cache != nil {
-			_ = s.Cache.Put(ctx, ref.Hash, data)
+			s.metrics.cachePutOps.Add(1)
+			s.metrics.cachePutBytes.Add(int64(len(data)))
+			cacheStarted := time.Now()
+			cacheErr := s.Cache.Put(ctx, ref.Hash, data)
+			s.metrics.cachePutNanos.Add(time.Since(cacheStarted).Nanoseconds())
+			if cacheErr != nil {
+				s.metrics.cachePutErrors.Add(1)
+			}
 		}
 		_, err = io.Copy(dst, bytes.NewReader(data))
 		return err
 	}
 	data, err := io.ReadAll(r)
 	if err != nil {
+		s.metrics.backendGetErrors.Add(1)
 		return err
 	}
+	s.metrics.backendGetBytes.Add(int64(len(data)))
 	if s.Cache != nil {
-		_ = s.Cache.Put(ctx, ref.Hash, data)
+		s.metrics.cachePutOps.Add(1)
+		s.metrics.cachePutBytes.Add(int64(len(data)))
+		cacheStarted := time.Now()
+		cacheErr := s.Cache.Put(ctx, ref.Hash, data)
+		s.metrics.cachePutNanos.Add(time.Since(cacheStarted).Nanoseconds())
+		if cacheErr != nil {
+			s.metrics.cachePutErrors.Add(1)
+		}
 	}
-	return s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
+	s.metrics.decodeOps.Add(1)
+	s.metrics.decodeBytes.Add(int64(len(data)))
+	decodeStarted := time.Now()
+	err = s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
+	s.metrics.decodeNanos.Add(time.Since(decodeStarted).Nanoseconds())
+	if err != nil {
+		s.metrics.decodeErrors.Add(1)
+	}
+	return err
 }
 
 func (s *Store) decoder(name string) codec.Codec {
