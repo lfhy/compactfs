@@ -51,6 +51,17 @@ fio --name=randread --filename="$TARGET/rand.bin" --size=10G --rw=randread \
 
 fio 结束后，异步文件系统还要单独观察队列。compactfs 使用 `compactfs stat <mountpoint>`；旧的 jcli 对照使用 `jcli mount-stat -detail` 和 `jcli mount-flush`。
 
+## 压缩算法正确性口径
+
+`gzip -t` 只验证 gzip 容器和 deflate 流可以被解析，不能验证解压结果与输入相同。每个 FPGA 或 CPU 压缩样本都必须做完整校验：
+
+```bash
+gzip -t output.gz
+gzip -dc output.gz | cmp - input.bin
+```
+
+本机 2026-10-30 的 FPGA 复测发现，4MiB 全零输入的输出（`/data1/fpga-algorithm-test-20261030/zeros-4M.gz`）虽然 `gzip -t` 通过，但 `gzip -dc ... | cmp ...` 失败，输出大小为 90,781 字节；因此该事务不能算算法正确，也不能用于 FPGA 吞吐基准。SDK 现在还会在返回成功前比较 gzip trailer 的 CRC32/ISIZE，挂载路径应把这类结果计为硬件失败并回退 CPU。
+
 ## 重启后 mdtest 与 gzip 对照
 
 这次按修正后的口径使用 IOR 4.0.0 自带的单进程 `mdtest`，每个目标执行 `-n 1000 -i 3 -P -u`；`mdtest` 默认创建、stat、打开读取并删除文件和目录，读阶段没有写入 payload，所以它测的是命名空间和 FUSE 元数据路径。所有目标都在 `/data1`，compactfs backend、append-only metadata 和 cache 也都在 `/data1`。
@@ -84,7 +95,7 @@ mdtest 的 FPGA 与 CPU 行几乎相同是预期结果：没有文件 payload �
 
 顺序 fio 使用 10GiB 目标、1MiB block、`libaio`、`direct=1`、`iodepth=32`、运行 20 秒。CPU gzip 的结果是：写入 5.80GiB，应用侧 `295.36 MiB/s`；读取 1.96GiB，`100.18 MiB/s`。写入结束后 compactfs 队列排空，累计压缩 5.80GiB、backend 写入 5.24GiB、无错误；读取时 gzip 解码 1.70GiB，耗时约 18.40 秒。
 
-FPGA 路径在本轮首先通过了 4MiB 全零和 4MiB 随机输入的独立 smoke：输出均通过 `gzip -t`，随机输入一次事务约 `49.8 MiB/s`，全零输入约 `550 MiB/s`。但把 fio 的默认缓冲模式送入 FPGA gzip 时，shell 返回了具体的 C2H 协议错误，例如 `C2H packet length mismatch: requested=15944 received=16000`，挂载路径随后记录 `XDMA C2H read (65552 bytes): connection timed out` 并打开 circuit breaker；chunk 随后按设计回退到 CPU gzip。因此这轮没有把 `87.99 MiB/s` 的失败/回退 fio 数值冒充 FPGA 吞吐，FPGA full-fio 结果记为“无有效结果”，需要修正 bitstream packetizer 后再测。`compactfs stat` 会显示 `codec: fpga-gzip health: ...`，可直接区分硬件成功和 CPU 回退。
+FPGA 路径此前只记录了 4MiB 全零和 4MiB 随机输入的 `gzip -t` smoke；按上面的完整内容校验口径，这些记录不能证明算法正确。把 fio 的默认缓冲模式送入 FPGA gzip 时，shell 还返回了具体的 C2H 协议错误，例如 `C2H packet length mismatch: requested=15944 received=16000`，挂载路径随后记录 `XDMA C2H read (65552 bytes): connection timed out` 并打开 circuit breaker；chunk 随后按设计回退到 CPU gzip。因此这轮没有把 `87.99 MiB/s` 的失败/回退 fio 数值冒充 FPGA 吞吐，FPGA full-fio 结果记为“无有效结果”，需要修正 bitstream packetizer 并通过完整内容校验后再测。`compactfs stat` 会显示 `codec: fpga-gzip health: ...`，可直接区分硬件成功和 CPU 回退。
 
 本轮修复了 compactfs 对 FPGA 的句柄生命周期：`fpga-gzip v0.0.1` 的一次 bounded transaction 结束时会关闭 H2C/C2H stream，compactfs 现在按 chunk 打开 XDMA 句柄，避免后续 chunk 复用已关闭的文件描述符。它不能修复 bitstream 对特定 gzip 输出的 C2H 长度错误；这部分仍需算法/RTL 侧处理。
 
