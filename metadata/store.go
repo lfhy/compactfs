@@ -279,6 +279,15 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 // Apply appends only the changed records. It is the write path used by the
 // FUSE namespace; unchanged entries are never rewritten.
 func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64) error {
+	return s.apply(ctx, puts, deletes, nextInode, nil)
+}
+
+// apply appends only the changed records. previousChunks is an optional
+// in-memory view of the old chunk references keyed by inode. Namespace has
+// already loaded that view, so passing it avoids scanning and sorting the
+// entire chunks bucket for every FUSE chunk write. A nil map keeps the legacy
+// Apply behavior for callers that do not have the previous snapshot.
+func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref) error {
 	if s == nil || s.Engine == nil {
 		return errors.New("metadata engine is nil")
 	}
@@ -300,16 +309,26 @@ func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64,
 		}
 		for _, entry := range puts {
 			key := inodeKey(entry.Inode)
-			legacyRefs, err := legacyChunkRefs(tx, key)
-			if err != nil {
-				return err
-			}
-			existing, err := chunkRefs(tx, entry.Inode)
-			if err != nil {
-				return err
-			}
-			if len(existing) == 0 && len(legacyRefs) > 0 {
-				existing = legacyRefs
+			var existing map[uint64]chunk.Ref
+			legacyRefsPresent := false
+			if previous, known := previousChunks[entry.Inode]; previousChunks != nil && known {
+				existing = make(map[uint64]chunk.Ref, len(previous))
+				for index, ref := range previous {
+					existing[uint64(index)] = ref
+				}
+			} else {
+				legacyRefs, err := legacyChunkRefs(tx, key)
+				if err != nil {
+					return err
+				}
+				legacyRefsPresent = len(legacyRefs) != 0
+				existing, err = chunkRefs(tx, entry.Inode)
+				if err != nil {
+					return err
+				}
+				if len(existing) == 0 && len(legacyRefs) > 0 {
+					existing = legacyRefs
+				}
 			}
 			value, err := encodeEntryMetadata(entry)
 			if err != nil {
@@ -320,7 +339,7 @@ func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64,
 			}
 			for index, ref := range entry.Chunks {
 				old, unchanged := existing[uint64(index)]
-				if unchanged && len(legacyRefs) == 0 && old == ref {
+				if unchanged && !legacyRefsPresent && old == ref {
 					delete(existing, uint64(index))
 					continue
 				}
@@ -455,7 +474,7 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	}
 	inode := n.snapshot.NextInode
 	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: time.Now().UTC()}
-	if err := n.store.Apply(ctx, []Entry{entry}, nil, inode+1); err != nil {
+	if err := n.store.apply(ctx, []Entry{entry}, nil, inode+1, map[uint64][]chunk.Ref{inode: nil}); err != nil {
 		return Entry{}, err
 	}
 	n.snapshot.Entries[inode] = entry
@@ -494,7 +513,8 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 			}
 		}
 	}
-	if err := n.store.Apply(ctx, []Entry{entry}, nil, 0); err != nil {
+	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), old.Chunks...)}
+	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return err
 	}
 	if entry.Inode != 1 && (entry.Parent != old.Parent || entry.Name != old.Name) {
@@ -558,7 +578,8 @@ func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName
 	entry.Name = newName
 	entry.ModTime = time.Now().UTC()
 	oldParent, oldName := n.snapshot.Entries[inode].Parent, n.snapshot.Entries[inode].Name
-	if err := n.store.Apply(ctx, []Entry{entry}, nil, 0); err != nil {
+	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), entry.Chunks...)}
+	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return err
 	}
 	n.snapshot.Entries[inode] = entry

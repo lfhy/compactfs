@@ -239,7 +239,6 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			if release {
 				releaseRawChunk(job.raw, true)
 			}
-			close(job.done)
 			if f.diag != nil {
 				f.diag.queuePendingJobs.Add(-1)
 				f.diag.queuePendingBytes.Add(-job.rawSize)
@@ -258,6 +257,10 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 					f.diag.addLog(LogEntry{Time: time.Now().UTC(), Kind: "chunk", Operation: "put", Path: path, Inode: inode, Bytes: job.rawSize, DurationNanos: chunkDuration.Nanoseconds()})
 				}
 			}
+			// A completed job is also the visibility point for its diagnostics.
+			// Publish the done signal last so Fsync/tests observing job.done cannot
+			// race the final counters and log entry.
+			close(job.done)
 			return nil
 		})
 		if err != nil {
