@@ -3,7 +3,7 @@
 `gzipfs` 是一个纯 Go 的 FUSE 文件系统项目，目标是把普通文件操作转换成：
 
 ```text
-daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
+daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 ```
 
 压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持标准库 gzip 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
@@ -15,7 +15,7 @@ daemon -> worker -> 可选 SSD cache -> gzip chunk -> backend
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
 - `cache`：可选 SSD chunk cache。
 - `chunk`：chunk 标识、固定分块和去重键。
-- `codec`：标准 gzip、FPGA gzip 和自动回退。
+- `codec`：标准 gzip、纯 Go zstd、FPGA gzip 和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `worker`：读写任务队列和并发调度。
 - `fs`：FUSE 节点和文件读写实现。
@@ -24,9 +24,11 @@ FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 ra
 
 新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
+FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 zstd level 1 作为 CPU 回退；zstd 通过 `CGO_ENABLED=0` 构建，适合当前的 nocgo 目标。标准 gzip codec 保留用于兼容旧对象和需要 gzip 格式的调用方。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
+
 异步 chunk worker 默认对压缩和 backend 提交最多尝试 3 次，并使用可取消的指数退避。SSD cache 是独立的持久缓存，backend 提交成功后仍保留；只有容量淘汰或检测到损坏缓存时才会移除文件。
 
-如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到标准库 gzip，再按大小规则选择 gzip 或 raw 表示。
+如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到纯 Go zstd，再按大小规则选择 zstd 或 raw 表示；已有 gzip/FPGA gzip chunk 仍可读取。chunk store 会根据已存对象的 gzip/zstd 帧头识别表示，切换主 codec 不会把旧对象误标成新算法。
 
 ## CLI 与 quota
 

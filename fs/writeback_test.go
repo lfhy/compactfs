@@ -85,8 +85,8 @@ func TestNewConfiguresCPUFallbackForFPGA(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer filesystem.Close()
-	if store.Fallback == nil || store.Fallback.Name() != "gzip" {
-		t.Fatalf("FPGA fallback = %v, want gzip codec", store.Fallback)
+	if store.Fallback == nil || store.Fallback.Name() != "zstd" {
+		t.Fatalf("FPGA fallback = %v, want zstd codec", store.Fallback)
 	}
 }
 

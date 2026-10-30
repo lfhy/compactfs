@@ -129,6 +129,59 @@ func TestStoreFallsBackToCPUCodec(t *testing.T) {
 	}
 }
 
+func TestStoreDetectsCodecWhenPrimaryChanges(t *testing.T) {
+	objects := backend.NewMemory()
+	zstdCodec, err := codec.NewZstd(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzipCodec := mustGzip(t)
+	input := bytes.Repeat([]byte("codec migration data "), 1000)
+
+	zstdStore := &Store{Backend: objects, Codec: zstdCodec}
+	zstdRef, err := zstdStore.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzipStore := &Store{Backend: objects, Codec: gzipCodec}
+	dedupRef, err := gzipStore.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dedupRef.Codec != "zstd" || dedupRef.StoredSize != zstdRef.StoredSize {
+		t.Fatalf("zstd representation was not identified: zstd=%+v dedup=%+v", zstdRef, dedupRef)
+	}
+	var decoded bytes.Buffer
+	if err := gzipStore.Get(context.Background(), dedupRef, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(decoded.Bytes(), input) {
+		t.Fatal("detected zstd chunk did not round-trip through a gzip-primary store")
+	}
+
+	objects = backend.NewMemory()
+	gzipStore = &Store{Backend: objects, Codec: gzipCodec}
+	gzipRef, err := gzipStore.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zstdStore = &Store{Backend: objects, Codec: zstdCodec}
+	dedupRef, err = zstdStore.Put(context.Background(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dedupRef.Codec != "gzip" || dedupRef.StoredSize != gzipRef.StoredSize {
+		t.Fatalf("gzip representation was not identified: gzip=%+v dedup=%+v", gzipRef, dedupRef)
+	}
+	decoded.Reset()
+	if err := zstdStore.Get(context.Background(), dedupRef, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(decoded.Bytes(), input) {
+		t.Fatal("detected gzip chunk did not round-trip through a zstd-primary store")
+	}
+}
+
 type retryBackend struct {
 	base     *backend.Memory
 	failures int32

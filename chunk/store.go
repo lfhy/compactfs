@@ -111,6 +111,10 @@ type Store struct {
 	Codec    codec.Codec
 	Fallback codec.Codec
 	Cache    *cache.Cache
+	// Decoders contains codecs that may be referenced by existing chunk
+	// metadata even when Codec has since changed. Built-in gzip and zstd
+	// decoders are supplied automatically; this map is for application codecs.
+	Decoders map[string]codec.Codec
 	// Hasher controls content addressing. A nil Hasher keeps the historical
 	// SHA-256 behavior; FastHash is useful for high-throughput deployments.
 	Hasher func([]byte) string
@@ -177,11 +181,9 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 	object, statErr := s.Backend.Stat(ctx, key)
 	s.metrics.backendStatNanos.Add(time.Since(statStarted).Nanoseconds())
 	if statErr == nil {
-		storedCodec := s.Codec.Name()
-		// Store expanded/equal-size chunks as raw bytes. This also makes the
-		// representation recoverable after a restart using only object size.
-		if object.Size == int64(len(raw)) {
-			storedCodec = "raw"
+		storedCodec, detectErr := s.existingCodec(ctx, key, object.Size, int64(len(raw)))
+		if detectErr != nil {
+			return Ref{}, detectErr
 		}
 		return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: object.Size, Codec: storedCodec}, nil
 	} else if !errors.Is(statErr, backend.ErrNotFound) {
@@ -371,8 +373,55 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 }
 
 func (s *Store) decoder(name string) codec.Codec {
+	if s.Decoders != nil {
+		if decoder := s.Decoders[name]; decoder != nil {
+			return decoder
+		}
+	}
 	if name != "" && s.Fallback != nil && s.Fallback.Name() == name && s.Codec.Name() != name {
 		return s.Fallback
 	}
+	if name == "gzip" || name == "fpga-gzip" {
+		if decoder, err := codec.NewGzip(0); err == nil {
+			return decoder
+		}
+	}
+	if name == "zstd" {
+		if decoder, err := codec.NewZstd(0); err == nil {
+			return decoder
+		}
+	}
 	return s.Codec
+}
+
+// existingCodec identifies an object found by its raw-content hash. The
+// original format did not store a separate manifest, so raw objects are
+// identified by the invariant that compression is never kept when it is not
+// smaller; gzip and zstd compressed objects are identified by their standard
+// frame magic. Unknown legacy formats retain the current codec as a best-effort
+// compatibility fallback.
+func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSize int64) (string, error) {
+	if storedSize >= rawSize {
+		return "raw", nil
+	}
+	r, err := s.Backend.Get(ctx, key)
+	if err != nil {
+		return "", fmt.Errorf("detect stored codec %s: %w", key, err)
+	}
+	defer r.Close()
+	var prefix [4]byte
+	n, readErr := io.ReadFull(r, prefix[:])
+	if n >= 2 && prefix[0] == 0x1f && prefix[1] == 0x8b {
+		return "gzip", nil
+	}
+	if n == len(prefix) && prefix == [4]byte{0x28, 0xb5, 0x2f, 0xfd} {
+		return "zstd", nil
+	}
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		return "", fmt.Errorf("detect stored codec %s: %w", key, readErr)
+	}
+	if s.Codec == nil {
+		return "", errors.New("stored object codec is unknown")
+	}
+	return s.Codec.Name(), nil
 }
