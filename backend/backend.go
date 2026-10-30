@@ -30,7 +30,7 @@ type Backend interface {
 }
 
 // Prefix returns a backend view that prefixes every key. It is useful for
-// sharing a bucket or local root between several gzipfs instances.
+// sharing a bucket or local root between several compactfs instances.
 type Prefix struct {
 	Base   Backend
 	Prefix string

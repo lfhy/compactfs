@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/compactfs/chunk"
 )
 
 func TestLogEngineRecoveryAndCompaction(t *testing.T) {

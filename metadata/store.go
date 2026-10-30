@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lfhy/gzipfs/chunk"
+	"github.com/lfhy/compactfs/chunk"
 )
 
 const CurrentVersion = 1

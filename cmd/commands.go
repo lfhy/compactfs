@@ -1,4 +1,4 @@
-// Package cmd implements the gzipfs command-line entry point.
+// Package cmd implements the compactfs command-line entry point.
 package cmd
 
 import (
@@ -12,17 +12,17 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/metadata"
-	"github.com/lfhy/gzipfs/quota"
 )
 
-// Main runs the gzipfs CLI and returns an error suitable for printing by the
+// Main runs the compactfs CLI and returns an error suitable for printing by the
 // root main package. The command parser is github.com/lfhy/flag so config file,
 // environment and command-line values follow one consistent precedence rule.
 func Main(args []string) error {
-	root := lfhflag.NewFlagSet("gzipfs", lfhflag.ContinueOnError)
+	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
@@ -45,7 +45,7 @@ func DefaultConfigPath() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find user home: %w", err)
 	}
-	return filepath.Join(home, ".gzipfs", "config.toml"), nil
+	return filepath.Join(home, ".compactfs", "config.toml"), nil
 }
 
 func defaultStoragePaths() (backendRoot, metadataPath, cacheRoot string, err error) {
@@ -87,7 +87,7 @@ func (c *quotaCommand) Init(args ...string) error {
 		if err != nil {
 			return err
 		}
-		flags := lfhflag.NewFlagSet("gzipfs quota "+c.action, lfhflag.ContinueOnError)
+		flags := lfhflag.NewFlagSet("compactfs quota "+c.action, lfhflag.ContinueOnError)
 		flags.ConfigFile(defaultConfig).Name("config")
 		flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
 		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
@@ -113,7 +113,7 @@ func (c *quotaCommand) Init(args ...string) error {
 		if err := ensureConfigFile(configPath); err != nil {
 			return err
 		}
-		flags := lfhflag.NewFlagSet("gzipfs quota set", lfhflag.ContinueOnError)
+		flags := lfhflag.NewFlagSet("compactfs quota set", lfhflag.ContinueOnError)
 		flags.ConfigFile(configPath).Name("config")
 		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
 		if err := flags.Parse(args); err != nil {
@@ -223,7 +223,7 @@ func (c *quotaCommand) runSet() error {
 	if err := ensureConfigFile(c.set.configPath); err != nil {
 		return err
 	}
-	flags := lfhflag.NewFlagSet("gzipfs quota set", lfhflag.ContinueOnError)
+	flags := lfhflag.NewFlagSet("compactfs quota set", lfhflag.ContinueOnError)
 	flags.ConfigFile(c.set.configPath).Name("config")
 	config := flags.GetConfig()
 	config.WriteToConfig("fuse", "quota_bytes", limit)
@@ -357,7 +357,7 @@ type configCommand struct {
 func (c *configCommand) Name() string { return "config" }
 
 func (c *configCommand) Help() string {
-	return "查看或修改 ~/.gzipfs/config.toml（show、path、set）"
+	return "查看或修改 ~/.compactfs/config.toml（show、path、set）"
 }
 
 func (c *configCommand) Init(args ...string) error {
@@ -373,7 +373,7 @@ func (c *configCommand) Init(args ...string) error {
 			return err
 		}
 		opts := &configShowOptions{}
-		flags := lfhflag.NewFlagSet("gzipfs config "+c.action, lfhflag.ContinueOnError)
+		flags := lfhflag.NewFlagSet("compactfs config "+c.action, lfhflag.ContinueOnError)
 		flags.ConfigFile(defaultConfig).Name("config")
 		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
 		if err := flags.Parse(args); err != nil {
@@ -399,7 +399,7 @@ func (c *configCommand) Init(args ...string) error {
 			return err
 		}
 		opts := &configSetOptions{}
-		flags := lfhflag.NewFlagSet("gzipfs config set", lfhflag.ContinueOnError)
+		flags := lfhflag.NewFlagSet("compactfs config set", lfhflag.ContinueOnError)
 		flags.ConfigFile(configPath).Name("config")
 		flags.StringVar(&opts.key, "key", "", "任意配置键，例如 storage.backend")
 		flags.StringVar(&opts.value, "value", "", "任意配置值")
@@ -454,7 +454,7 @@ type configSetOptions struct {
 }
 
 func (c *configCommand) runShow() error {
-	config := lfhflag.NewFlagSet("gzipfs config show", lfhflag.ContinueOnError)
+	config := lfhflag.NewFlagSet("compactfs config show", lfhflag.ContinueOnError)
 	config.ConfigFile(c.show.path).Name("config")
 	if err := config.Parse(nil); err != nil {
 		return err
@@ -484,7 +484,7 @@ func (c *configCommand) runSet() error {
 	if err := ensureConfigFile(c.set.path); err != nil {
 		return err
 	}
-	config := lfhflag.NewFlagSet("gzipfs config set", lfhflag.ContinueOnError)
+	config := lfhflag.NewFlagSet("compactfs config set", lfhflag.ContinueOnError)
 	config.ConfigFile(c.set.path).Name("config")
 	file := config.GetConfig()
 	if c.set.key != "" {

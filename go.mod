@@ -1,4 +1,4 @@
-module github.com/lfhy/gzipfs
+module github.com/lfhy/compactfs
 
 go 1.21
 

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/lfhy/gzipfs/cmd"
+	"github.com/lfhy/compactfs/cmd"
 )
 
 func main() {

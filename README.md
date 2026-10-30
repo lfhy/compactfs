@@ -1,14 +1,16 @@
-# gzipfs
+# compactfs
 
-`gzipfs` 是一个纯 Go 的 FUSE 文件系统项目，目标是把普通文件操作转换成：
+`compactfs` 是一个纯 Go 的 FUSE 文件系统项目，目标是把普通文件操作转换成：
 
 ```text
 daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 ```
 
-压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持标准库 gzip 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持 gzip、纯 Go zstd 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
+
+公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、zstd、FPGA gzip 或 raw。
 
 ## 规划的公开子包
 
@@ -20,7 +22,7 @@ daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 - `worker`：读写任务队列和并发调度。
 - `fs`：FUSE 节点和文件读写实现。
 
-FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush` 和 `Release` 只负责把脏 chunk 入队，`Fsync` 和 `FileSystem.Close` 才等待队列完成并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk，也不会让普通 `close(2)` 等待压缩和后端 I/O。需要严格持久化边界时调用 `fsync(2)`。gzip 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
+FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush` 和 `Release` 只负责把脏 chunk 入队，`Fsync` 和 `FileSystem.Close` 才等待队列完成并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk，也不会让普通 `close(2)` 等待压缩和后端 I/O。需要严格持久化边界时调用 `fsync(2)`。压缩 codec 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
 
 新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
@@ -32,58 +34,58 @@ FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务�
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `quota` 和 `config` 子命令。零配置时默认读取 `~/.gzipfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `quota` 和 `config` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
-gzipfs quota show --backend /data/gzipfs/backend \
-  --metadata /data/gzipfs/metadata.log --cache /data1/gzipfs-cache
+compactfs quota show --backend /data/compactfs/backend \
+  --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
 
 # 只查看压缩比，或输出机器可读 JSON
-gzipfs quota ratio --backend /data/gzipfs/backend --metadata /data/gzipfs/metadata.log
-gzipfs quota show --config /etc/gzipfs.toml --backend /data/gzipfs/backend --json
+compactfs quota ratio --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log
+compactfs quota show --config /etc/compactfs.toml --backend /data/compactfs/backend --json
 
-# 设置 FUSE 逻辑容量上限；0 表示取消上限。省略 --config 会写 ~/.gzipfs/config.toml
-gzipfs quota set --limit 100GiB
-gzipfs quota set --config /etc/gzipfs.toml --limit 0
+# 设置 FUSE 逻辑容量上限；0 表示取消上限。省略 --config 会写 ~/.compactfs/config.toml
+compactfs quota set --limit 100GiB
+compactfs quota set --config /etc/compactfs.toml --limit 0
 
 # 查看和修改默认配置
-gzipfs config path
-gzipfs config show
-gzipfs config set --backend /data/gzipfs/backend --metadata /data/gzipfs/metadata.log --cache /data1/gzipfs-cache
-gzipfs config set --quota 100GiB
-gzipfs config set --key storage.backend --value /data/gzipfs/backend
+compactfs config path
+compactfs config show
+compactfs config set --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
+compactfs config set --quota 100GiB
+compactfs config set --key storage.backend --value /data/compactfs/backend
 ```
 
 `quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
 
 ## 挂载诊断
 
-每个 `fs.FileSystem.Mount` 挂载都会在 `~/.gzipfs/run/` 创建权限为 0600 的 Unix socket。`stat` 和 `log` 命令通过这个 socket 查询运行中的挂载，不会扫描 backend，也不会打断写回：
+每个 `fs.FileSystem.Mount` 挂载都会在 `~/.compactfs/run/` 创建权限为 0600 的 Unix socket。`stat` 和 `log` 命令通过这个 socket 查询运行中的挂载，不会扫描 backend，也不会打断写回：
 
 ```bash
 # 一次性查看 FUSE、队列、压缩、cache 和 backend 的累计统计
-gzipfs stat /mnt/gzipfs
+compactfs stat /mnt/compactfs
 
 # 持续刷新；--json 适合脚本采集
-gzipfs stat --watch --interval 1s /mnt/gzipfs
-gzipfs stat --json /mnt/gzipfs
+compactfs stat --watch --interval 1s /mnt/compactfs
+compactfs stat --json /mnt/compactfs
 
 # 查看最近写回事件；--follow 持续跟踪，--errors 只看错误
-gzipfs log --tail 200 /mnt/gzipfs
-gzipfs log --follow --errors --interval 1s /mnt/gzipfs
-gzipfs log --path example.bin /mnt/gzipfs
+compactfs log --tail 200 /mnt/compactfs
+compactfs log --follow --errors --interval 1s /mnt/compactfs
+compactfs log --path example.bin /mnt/compactfs
 ```
 
 `stat` 会分别报告 `encode_nanos`、`cache_put_nanos`、`backend_put_nanos` 和队列 pending 深度，可以区分压缩 CPU、SSD cache、backend 持久化或队列拥塞。`log` 保留最近 4096 个事件，记录 chunk 写回耗时、文件名、inode 和错误；`/goroutines` 端点可用于需要时抓取 Go goroutine 栈。
 
-配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.gzipfs/backend`、`~/.gzipfs/metadata.log` 和 `~/.gzipfs/cache`：
+配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
 
 ```toml
 [storage]
-backend = "/data/gzipfs/backend"
-metadata = "/data/gzipfs/metadata.log"
-cache = "/data1/gzipfs-cache"
+backend = "/data/compactfs/backend"
+metadata = "/data/compactfs/metadata.log"
+cache = "/data1/compactfs-cache"
 
 [fuse]
 quota_bytes = 107374182400

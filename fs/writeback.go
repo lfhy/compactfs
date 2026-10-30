@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/metadata"
 )
 
 // pendingChunk owns one mutable raw chunk until it is handed to a worker. Once

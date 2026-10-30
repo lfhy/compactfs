@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lfhy/compactfs/fs"
 	lfhflag "github.com/lfhy/flag"
-	"github.com/lfhy/gzipfs/fs"
 )
 
 type statCommand struct {
@@ -36,7 +36,7 @@ func (c *statCommand) Help() string {
 
 func (c *statCommand) Init(args ...string) error {
 	opts := &statOptions{detail: true, interval: time.Second}
-	flags := lfhflag.NewFlagSet("gzipfs stat", lfhflag.ContinueOnError)
+	flags := lfhflag.NewFlagSet("compactfs stat", lfhflag.ContinueOnError)
 	flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
 	flags.BoolVar(&opts.detail, "detail", true, "输出完整统计（默认开启）")
 	flags.BoolVar(&opts.watch, "watch", false, "持续刷新统计")
@@ -45,7 +45,7 @@ func (c *statCommand) Init(args ...string) error {
 		return err
 	}
 	if len(flags.Args()) != 1 {
-		return fmt.Errorf("stat 需要一个挂载点，例如 gzipfs stat /mnt/gzipfs")
+		return fmt.Errorf("stat 需要一个挂载点，例如 compactfs stat /mnt/compactfs")
 	}
 	if opts.interval <= 0 {
 		return fmt.Errorf("stat interval 必须大于 0")
@@ -102,7 +102,7 @@ func (c *logCommand) Help() string {
 
 func (c *logCommand) Init(args ...string) error {
 	opts := &logOptions{tail: 200, interval: time.Second}
-	flags := lfhflag.NewFlagSet("gzipfs log", lfhflag.ContinueOnError)
+	flags := lfhflag.NewFlagSet("compactfs log", lfhflag.ContinueOnError)
 	flags.IntVar(&opts.tail, "tail", 200, "显示最近事件数量")
 	flags.BoolVar(&opts.follow, "follow", false, "持续跟踪新事件")
 	flags.DurationVar(&opts.interval, "interval", time.Second, "跟踪间隔，例如 1s")
@@ -113,7 +113,7 @@ func (c *logCommand) Init(args ...string) error {
 		return err
 	}
 	if len(flags.Args()) != 1 {
-		return fmt.Errorf("log 需要一个挂载点，例如 gzipfs log /mnt/gzipfs")
+		return fmt.Errorf("log 需要一个挂载点，例如 compactfs log /mnt/compactfs")
 	}
 	if opts.tail <= 0 {
 		return fmt.Errorf("log tail 必须大于 0")
@@ -178,7 +178,7 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 	}
 	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
 	defer transport.CloseIdleConnections()
-	target := "http://gzipfs.local" + endpoint
+	target := "http://compactfs.local" + endpoint
 	if len(query) != 0 {
 		target += "?" + query.Encode()
 	}
@@ -188,15 +188,15 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("连接 gzipfs 挂载诊断接口失败（%s）: %w", path, err)
+		return fmt.Errorf("连接 compactfs 挂载诊断接口失败（%s）: %w", path, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
-		return fmt.Errorf("gzipfs 诊断接口返回 HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf("compactfs 诊断接口返回 HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
 	}
 	if err := json.NewDecoder(response.Body).Decode(output); err != nil {
-		return fmt.Errorf("解析 gzipfs 诊断响应: %w", err)
+		return fmt.Errorf("解析 compactfs 诊断响应: %w", err)
 	}
 	return nil
 }

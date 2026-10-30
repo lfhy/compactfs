@@ -18,8 +18,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/codec"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/codec"
 )
 
 const diagnosticLogCapacity = 4096
@@ -344,7 +344,15 @@ func ControlSocketPath(mountpoint string) (string, error) {
 		return "", fmt.Errorf("find user home: %w", err)
 	}
 	digest := sha256.Sum256([]byte(filepath.Clean(abs)))
-	return filepath.Join(home, ".gzipfs", "run", "gzipfs-"+hex.EncodeToString(digest[:12])+".sock"), nil
+	path := filepath.Join(home, ".compactfs", "run", "c-"+hex.EncodeToString(digest[:12])+".sock")
+	// AF_UNIX paths are limited to roughly 108 bytes on Linux. Temporary HOME
+	// directories used by tests and service managers can already be long, so
+	// keep the normal path under ~/.compactfs but fall back to /tmp when it
+	// cannot fit.
+	if len(path) >= 108 {
+		path = filepath.Join(os.TempDir(), "compactfs-"+hex.EncodeToString(digest[:12])+".sock")
+	}
+	return path, nil
 }
 
 type controlServer struct {

@@ -38,7 +38,7 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return fmt.Errorf("create object directory: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".gzipfs-put-*")
+	tmp, err := os.CreateTemp(filepath.Dir(name), ".compactfs-put-*")
 	if err != nil {
 		return fmt.Errorf("create object temporary file: %w", err)
 	}

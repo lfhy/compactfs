@@ -7,7 +7,7 @@ import (
 )
 
 func TestGzipRoundTrip(t *testing.T) {
-	input := bytes.Repeat([]byte("gzipfs codec test data "), 4096)
+	input := bytes.Repeat([]byte("compactfs codec test data "), 4096)
 	codec, err := NewGzip(0)
 	if err != nil {
 		t.Fatal(err)

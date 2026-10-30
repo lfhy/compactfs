@@ -1,4 +1,4 @@
-// Package fs implements the FUSE view of gzipfs.
+// Package fs implements the FUSE view of compactfs.
 package fs
 
 import (
@@ -16,12 +16,12 @@ import (
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/cache"
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/codec"
-	"github.com/lfhy/gzipfs/metadata"
-	"github.com/lfhy/gzipfs/worker"
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/worker"
 )
 
 type Config struct {

@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/codec"
-	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/metadata"
 )
 
 func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
@@ -60,11 +60,11 @@ func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
 }
 
 func TestControlSocketPathIsStableAndShort(t *testing.T) {
-	first, err := ControlSocketPath("/mnt/gzipfs")
+	first, err := ControlSocketPath("/mnt/compactfs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := ControlSocketPath("/mnt/./gzipfs")
+	second, err := ControlSocketPath("/mnt/./compactfs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,11 +79,11 @@ func TestControlSocketPathIsStableAndShort(t *testing.T) {
 func TestDiagnosticsControlSocketServesStats(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	filesystem := &FileSystem{diag: newDiagnostics()}
-	if err := filesystem.startControl("/mnt/gzipfs"); err != nil {
+	if err := filesystem.startControl("/mnt/compactfs"); err != nil {
 		t.Fatal(err)
 	}
 	defer filesystem.stopControl()
-	socket, err := ControlSocketPath("/mnt/gzipfs")
+	socket, err := ControlSocketPath("/mnt/compactfs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestDiagnosticsControlSocketServesStats(t *testing.T) {
 	}}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport}
-	response, err := client.Get("http://gzipfs.local/stats")
+	response, err := client.Get("http://compactfs.local/stats")
 	if err != nil {
 		t.Fatal(err)
 	}

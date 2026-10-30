@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/cache"
-	"github.com/lfhy/gzipfs/codec"
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/codec"
 )
 
 func TestStoreDeduplicatesAndReads(t *testing.T) {
@@ -37,7 +37,7 @@ func TestStoreDeduplicatesAndReads(t *testing.T) {
 }
 
 func TestFastHashKeepsContentAddressKeyShape(t *testing.T) {
-	hash := FastHash([]byte("gzipfs"))
+	hash := FastHash([]byte("compactfs"))
 	if len(hash) != 64 {
 		t.Fatalf("fast hash length = %d, want 64", len(hash))
 	}

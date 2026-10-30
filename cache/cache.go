@@ -122,7 +122,7 @@ func (c *Cache) Put(ctx context.Context, key string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".gzipfs-cache-*")
+	tmp, err := os.CreateTemp(filepath.Dir(name), ".compactfs-cache-*")
 	if err != nil {
 		return err
 	}

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	logMagic       = "GZLG"
+	logMagic       = "CPLG"
 	logVersion     = byte(1)
 	opPut          = byte(1)
 	opDelete       = byte(2)

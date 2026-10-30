@@ -5,11 +5,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/cache"
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/codec"
-	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/metadata"
 )
 
 func TestAnalyzeReportsCompressionDedupAndQuota(t *testing.T) {

@@ -1,4 +1,4 @@
-// Package chunk defines the immutable content-addressed units used by gzipfs.
+// Package chunk defines the immutable content-addressed units used by compactfs.
 package chunk
 
 import (

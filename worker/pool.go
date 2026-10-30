@@ -1,4 +1,4 @@
-// Package worker provides bounded asynchronous work queues for gzipfs.
+// Package worker provides bounded asynchronous work queues for compactfs.
 package worker
 
 import (

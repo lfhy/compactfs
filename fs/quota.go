@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/compactfs/metadata"
 )
 
 // ErrQuotaExceeded is returned when a logical FUSE write would exceed the

@@ -1,5 +1,5 @@
 // Package quota reports logical, compressed and local-cache usage for a
-// gzipfs namespace. The report is read-only and does not modify the backend.
+// compactfs namespace. The report is read-only and does not modify the backend.
 package quota
 
 import (
@@ -7,10 +7,10 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/lfhy/gzipfs/backend"
-	"github.com/lfhy/gzipfs/cache"
-	"github.com/lfhy/gzipfs/chunk"
-	"github.com/lfhy/gzipfs/metadata"
+	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/metadata"
 )
 
 // Report is a point-in-time usage snapshot. LogicalBytes is the FUSE quota

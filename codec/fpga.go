@@ -28,7 +28,7 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	if f == nil || f.Hardware == nil {
 		return Stats{}, ErrUnavailable
 	}
-	// The current XDMA shell exposes one H2C/C2H stream pair. Multiple gzipfs
+	// The current XDMA shell exposes one H2C/C2H stream pair. Multiple compactfs
 	// workers may call Encode concurrently, so serialize complete transactions
 	// on a shared hardware handle.
 	f.mu.Lock()

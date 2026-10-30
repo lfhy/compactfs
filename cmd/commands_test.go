@@ -12,7 +12,7 @@ func TestDefaultConfigPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(filepath.ToSlash(path), "/.gzipfs/config.toml") {
+	if !strings.HasSuffix(filepath.ToSlash(path), "/.compactfs/config.toml") {
 		t.Fatalf("default config path = %q", path)
 	}
 }
@@ -40,7 +40,7 @@ func TestParseBytes(t *testing.T) {
 }
 
 func TestQuotaSetWritesConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gzipfs.toml")
+	path := filepath.Join(t.TempDir(), "compactfs.toml")
 	command := &quotaCommand{}
 	if err := command.Init("set", "--config", path, "--limit", "2GiB"); err != nil {
 		t.Fatal(err)
