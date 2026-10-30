@@ -60,7 +60,7 @@ gzip -t output.gz
 gzip -dc output.gz | cmp - input.bin
 ```
 
-本机 2026-10-30 的 FPGA 复测发现，4MiB 全零输入的输出（`/data1/fpga-algorithm-test-20261030/zeros-4M.gz`）虽然 `gzip -t` 通过，但 `gzip -dc ... | cmp ...` 失败，输出大小为 90,781 字节；因此该事务不能算算法正确，也不能用于 FPGA 吞吐基准。SDK 现在还会在返回成功前比较 gzip trailer 的 CRC32/ISIZE，挂载路径应把这类结果计为硬件失败并回退 CPU。
+本机 2026-10-30 的 FPGA 复测发现，4MiB 全零输入的输出（`/data1/fpga-algorithm-test-20261030/zeros-4M.gz`）虽然 `gzip -t` 通过，但 `gzip -dc ... | cmp ...` 失败，输出大小为 90,781 字节；因此该事务不能算算法正确，也不能用于 FPGA 吞吐基准。SDK 现在还会在返回成功前比较 gzip trailer 的 CRC32/ISIZE，并要求每次 C2H `read()` 精确返回请求长度；挂载路径应把这类结果计为硬件失败并回退 CPU。
 
 ## 重启后 mdtest 与 gzip 对照
 
