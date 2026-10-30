@@ -34,7 +34,7 @@ FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务�
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `quota` 和 `config` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`quota` 和 `config` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -55,6 +55,13 @@ compactfs config show
 compactfs config set --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
 compactfs config set --quota 100GiB
 compactfs config set --key storage.backend --value /data/compactfs/backend
+
+# 启动一个 FUSE 挂载；backend、metadata、cache、codec 等参数可写入
+# ~/.compactfs/config.toml，也可以在命令行覆盖
+compactfs mount /mnt/compactfs
+compactfs mount --backend /data1/compactfs/backend \
+  --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache \
+  --cache-bytes 200GiB --codec zstd /mnt/compactfs
 ```
 
 `quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
@@ -86,10 +93,18 @@ compactfs log --path example.bin /mnt/compactfs
 backend = "/data/compactfs/backend"
 metadata = "/data/compactfs/metadata.log"
 cache = "/data1/compactfs-cache"
+cache_bytes = "100GiB"
+
+[compression]
+codec = "zstd"
+zstd_level = 1
+chunk_size = "4MiB"
 
 [fuse]
 quota_bytes = 107374182400
 ```
+
+挂载、裸盘和 jcli 的 fio 对照方法及本机实测结果见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 

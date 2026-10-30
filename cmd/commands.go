@@ -8,11 +8,19 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
+	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/codec"
+	compactfsfs "github.com/lfhy/compactfs/fs"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
@@ -23,6 +31,7 @@ import (
 // environment and command-line values follow one consistent precedence rule.
 func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
+	root.RegisterCommand(&mountCommand{})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
@@ -34,6 +43,191 @@ func Main(args []string) error {
 		return nil
 	} else {
 		return err
+	}
+}
+
+// mountCommand starts the public FUSE daemon. Keeping construction here makes
+// the command useful for benchmarks and small deployments while the fs package
+// remains the reusable library API.
+type mountCommand struct {
+	opts *mountOptions
+}
+
+type mountOptions struct {
+	backendRoot    string
+	metadataPath   string
+	cacheRoot      string
+	cacheBytesText string
+	codecName      string
+	zstdLevel      int
+	gzipLevel      int
+	chunkSizeText  string
+	workers        int
+	writeQueue     int
+	chunkAttempts  int
+	retryBackoff   time.Duration
+	quotaText      string
+	allowOther     bool
+	maxWrite       int
+	mountpoint     string
+}
+
+func (c *mountCommand) Name() string { return "mount" }
+
+func (c *mountCommand) Help() string {
+	return "启动 compactfs FUSE 挂载（默认读取 ~/.compactfs/config.toml）"
+}
+
+func (c *mountCommand) Init(args ...string) error {
+	defaultConfig, err := DefaultConfigPath()
+	if err != nil {
+		return err
+	}
+	defaultBackend, defaultMetadata, defaultCache, err := defaultStoragePaths()
+	if err != nil {
+		return err
+	}
+	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "zstd", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
+	flags := lfhflag.NewFlagSet("compactfs mount", lfhflag.ContinueOnError)
+	flags.ConfigFile(defaultConfig).Name("config")
+	flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
+	flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
+	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", "storage", "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
+	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：zstd 或 gzip")
+	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
+	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
+	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
+	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "压缩和写回 worker 数，0 使用默认值")
+	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "异步写回队列长度，0 使用默认值")
+	flags.IntConfigVar(&opts.chunkAttempts, "chunk-attempts", "writeback", "chunk_attempts", opts.chunkAttempts, "单 chunk 最大尝试次数，0 使用默认值")
+	flags.DurationConfigVar(&opts.retryBackoff, "retry-backoff", "writeback", "retry_backoff", opts.retryBackoff, "重试初始退避时间")
+	flags.StringConfigVar(&opts.quotaText, "quota", "fuse", "quota_bytes", "0", "逻辑容量上限，支持 KiB/MiB/GiB；0 表示不限")
+	flags.BoolConfigVar(&opts.allowOther, "allow-other", "fuse", "allow_other", false, "允许其他用户访问挂载点")
+	flags.IntConfigVar(&opts.maxWrite, "max-write", "fuse", "max_write", opts.maxWrite, "FUSE 单次读写协商上限")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 1 {
+		return errors.New("mount 需要一个挂载点，例如 compactfs mount /mnt/compactfs")
+	}
+	opts.mountpoint = expandUser(flags.Args()[0])
+	if opts.backendRoot == "" || opts.metadataPath == "" {
+		return errors.New("backend 和 metadata 路径不能为空")
+	}
+	opts.backendRoot = expandUser(opts.backendRoot)
+	opts.metadataPath = expandUser(opts.metadataPath)
+	opts.cacheRoot = expandUser(opts.cacheRoot)
+	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
+		return errors.New("retry-backoff 和 max-write 不能为负数")
+	}
+	c.opts = opts
+	return nil
+}
+
+func (c *mountCommand) Run(args ...string) error {
+	if c.opts == nil {
+		return errors.New("mount 参数未初始化")
+	}
+	opts := c.opts
+	if err := os.MkdirAll(opts.mountpoint, 0o755); err != nil {
+		return fmt.Errorf("create mountpoint: %w", err)
+	}
+	objects, err := backend.NewLocal(opts.backendRoot)
+	if err != nil {
+		return err
+	}
+	engine, err := metadata.OpenLog(opts.metadataPath, metadata.LogOptions{})
+	if err != nil {
+		return err
+	}
+	defer engine.Close()
+	namespace, err := metadata.OpenNamespace(context.Background(), engine)
+	if err != nil {
+		return err
+	}
+
+	var localCache *cache.Cache
+	if opts.cacheRoot != "" {
+		cacheBytes, parseErr := ParseBytes(opts.cacheBytesText)
+		if parseErr != nil {
+			return fmt.Errorf("解析 cache-bytes: %w", parseErr)
+		}
+		if cacheBytes <= 0 {
+			return errors.New("cache-bytes 必须大于 0；禁用 cache 请把 --cache 设为空")
+		}
+		localCache, err = cache.New(opts.cacheRoot, cacheBytes)
+		if err != nil {
+			return err
+		}
+	}
+	primary, err := mountCodec(opts)
+	if err != nil {
+		return err
+	}
+	chunkSize, err := ParseBytes(opts.chunkSizeText)
+	if err != nil || chunkSize <= 0 || chunkSize > int64(^uint(0)>>1) {
+		if err == nil {
+			err = errors.New("必须大于 0 且适合当前平台 int")
+		}
+		return fmt.Errorf("解析 chunk-size: %w", err)
+	}
+	quotaBytes, err := ParseBytes(opts.quotaText)
+	if err != nil {
+		return fmt.Errorf("解析 quota: %w", err)
+	}
+	store := &chunk.Store{Backend: objects, Codec: primary, Cache: localCache, MaxAttempts: opts.chunkAttempts, RetryBackoff: opts.retryBackoff}
+	filesystem, err := compactfsfs.New(compactfsfs.Config{
+		Namespace:         namespace,
+		Chunks:            store,
+		Cache:             localCache,
+		ChunkSize:         int(chunkSize),
+		Workers:           opts.workers,
+		WriteQueue:        opts.writeQueue,
+		ChunkAttempts:     opts.chunkAttempts,
+		ChunkRetryBackoff: opts.retryBackoff,
+		QuotaBytes:        quotaBytes,
+		Mount:             fuse.MountOptions{AllowOther: opts.allowOther, MaxWrite: opts.maxWrite, FsName: "compactfs", Name: "compactfs"},
+	})
+	if err != nil {
+		return err
+	}
+	server, err := filesystem.Mount(opts.mountpoint)
+	if err != nil {
+		_ = filesystem.Close()
+		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
+	}
+	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendRoot)
+
+	waitDone := make(chan struct{})
+	go func() {
+		server.Wait()
+		close(waitDone)
+	}()
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	select {
+	case <-signals:
+		_ = server.Unmount()
+	case <-waitDone:
+	}
+	signal.Stop(signals)
+	select {
+	case <-waitDone:
+	case <-time.After(5 * time.Second):
+		return errors.New("等待 FUSE 卸载超时")
+	}
+	return filesystem.Close()
+}
+
+func mountCodec(opts *mountOptions) (codec.Codec, error) {
+	switch strings.ToLower(strings.TrimSpace(opts.codecName)) {
+	case "zstd", "":
+		return codec.NewZstd(opts.zstdLevel)
+	case "gzip":
+		return codec.NewGzip(opts.gzipLevel)
+	default:
+		return nil, fmt.Errorf("不支持的 codec %q，可用 zstd 或 gzip", opts.codecName)
 	}
 }
 
