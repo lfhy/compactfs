@@ -26,11 +26,11 @@ FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 ra
 
 新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
-FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 zstd level 1 作为 CPU 回退；zstd 通过 `CGO_ENABLED=0` 构建，适合当前的 nocgo 目标。标准 gzip codec 保留用于兼容旧对象和需要 gzip 格式的调用方。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
+FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前 XDMA 设备句柄按 chunk 打开，兼容 `fpga-gzip v0.0.1` 在一次事务结束时关闭 stream 的行为。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
 
 异步 chunk worker 默认对压缩和 backend 提交最多尝试 3 次，并使用可取消的指数退避。SSD cache 是独立的持久缓存，backend 提交成功后仍保留；只有容量淘汰或检测到损坏缓存时才会移除文件。
 
-如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到纯 Go zstd，再按大小规则选择 zstd 或 raw 表示；已有 gzip/FPGA gzip chunk 仍可读取。chunk store 会根据已存对象的 gzip/zstd 帧头识别表示，切换主 codec 不会把旧对象误标成新算法。
+如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到纯 Go gzip，再按大小规则选择 gzip 或 raw 表示；已有 gzip/FPGA gzip chunk 仍可读取。chunk store 会根据已存对象的 gzip/zstd 帧头识别表示，切换主 codec 不会把旧对象误标成新算法。
 
 ## CLI 与 quota
 
@@ -61,7 +61,13 @@ compactfs config set --key storage.backend --value /data/compactfs/backend
 compactfs mount /mnt/compactfs
 compactfs mount --backend /data1/compactfs/backend \
   --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache \
-  --cache-bytes 200GiB --codec zstd /mnt/compactfs
+  --cache-bytes 200GiB --codec gzip /mnt/compactfs
+
+# 使用 XDMA FPGA gzip；设备路径也可以写进 ~/.compactfs/config.toml
+compactfs mount --codec fpga \
+  --fpga-user-device /dev/xdma0_user \
+  --fpga-h2c-device /dev/xdma0_h2c_0 \
+  --fpga-c2h-device /dev/xdma0_c2h_0 /mnt/compactfs
 ```
 
 `quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
@@ -96,9 +102,15 @@ cache = "/data1/compactfs-cache"
 cache_bytes = "100GiB"
 
 [compression]
-codec = "zstd"
+codec = "gzip"
+gzip_level = 1
 zstd_level = 1
 chunk_size = "4MiB"
+
+[fpga]
+user = "/dev/xdma0_user"
+h2c = "/dev/xdma0_h2c_0"
+c2h = "/dev/xdma0_c2h_0"
 
 [fuse]
 quota_bytes = 107374182400

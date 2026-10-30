@@ -1,12 +1,12 @@
 # compactfs 基准测试记录
 
-本记录对应 2026-10-30 在本机执行的一轮挂载基准。结果目录保留在 `/data1/compactfs-benchmark-20261030`，其中包含每个 fio 用例的原始输出、`/proc/mdstat` 前后快照、`iostat -xm` 采样以及 compactfs、jcli、JuiceFS 的诊断输出。
+本记录对应 2026-10-30 重启后在本机执行的一轮挂载基准。结果目录保留在 `/data1/compactfs-benchmark-20261030-reboot`，其中包含 `mdtest`、fio、`iostat -xm` 采样以及 compactfs 的诊断输出；旧的 zstd/JuiceFS fio 对照仍保留在 `/data1/compactfs-benchmark-20261030`。
 
-测试机为双路 Intel Xeon Gold 6336Y（96 个逻辑 CPU），Linux 6.12.0-211.68.1.el10_2，`fio-3.36`。`/data1` 是单块 `INTEL SSDPF2KX038XZ`（`/dev/nvme1n1`）上的 XFS，挂载选项为 `noquota`。本轮没有 md RAID：每个用例的 `/proc/mdstat` 都是 `Personalities :` 和 `unused devices: <none>`。
+测试机为双路 Intel Xeon Gold 6336Y（96 个逻辑 CPU），Linux 6.12.0-211.69.1.el10_2，`fio-3.36`。`/data1` 是单块 `INTEL SSDPF2KX038XZ`（`/dev/nvme1n1`）上的 XFS，挂载选项为 `noquota`。本轮没有 md RAID：每个用例的 `/proc/mdstat` 都是 `Personalities :` 和 `unused devices: <none>`。
 
 ## 测试口径
 
-四组目标使用同一台机器、同一块 `/data1`、同一组 fio 参数：10GiB 文件、每个用例运行 20 秒、单 job、`libaio`、`direct=1`、`iodepth=32`（顺序）或 64（随机）、顺序块 1MiB、随机块 4KiB。裸盘目标是 `/data1` 上的 XFS 文件；compactfs 使用 `zstd level 1`、4MiB raw chunk、8 个 worker、128 深度 write-back 队列，压缩 backend 和 cache 都在 `/data1`；jcli 使用独立的远端前缀 `codex-bench-20261030`，本地 cache/writeback 都在 `/data1`，并开启 `-writeback-full-async=true`；官方 JuiceFS 1.2.4 使用同一认证、HTTPS S3 endpoint、独立卷 `codex-bench-juicefs-20261030`、`--writeback` 和 `/data1` cache。
+上一轮四组目标使用同一台机器、同一块 `/data1`、同一组 fio 参数：10GiB 文件、每个用例运行 20 秒、单 job、`libaio`、`direct=1`、`iodepth=32`（顺序）或 64（随机）、顺序块 1MiB、随机块 4KiB。那一轮的 compactfs 使用 `zstd level 1`；本页后面的修正版改为 gzip，并增加了 mdtest 与 FPGA smoke 证据。
 
 挂载命令示例：
 
@@ -49,9 +49,46 @@ fio --name=randread --filename="$TARGET/rand.bin" --size=10G --rw=randread \
   --group_reporting --eta=never
 ```
 
-fio 结束后，异步文件系统还要单独观察队列。compactfs 使用 `compactfs stat /mnt/compactfs-benchmark-20261030`，jcli 使用 `jcli mount-stat -detail /mnt/jcli-compactfs-bench-20261030`；jcli 另外执行了 `jcli mount-flush`，返回“写回队列同步完成”。
+fio 结束后，异步文件系统还要单独观察队列。compactfs 使用 `compactfs stat <mountpoint>`；旧的 jcli 对照使用 `jcli mount-stat -detail` 和 `jcli mount-flush`。
 
-## 实测吞吐
+## 重启后 mdtest 与 gzip 对照
+
+这次按修正后的口径使用 IOR 4.0.0 自带的单进程 `mdtest`，每个目标执行 `-n 1000 -i 3 -P -u`；`mdtest` 默认创建、stat、打开读取并删除文件和目录，读阶段没有写入 payload，所以它测的是命名空间和 FUSE 元数据路径。所有目标都在 `/data1`，compactfs backend、append-only metadata 和 cache 也都在 `/data1`。
+
+本机仓库没有预装 `mdtest`，测试临时从 IOR 4.0.0 构建，未加入 compactfs 依赖：
+
+```bash
+dnf install -y mpich-devel
+curl -L https://github.com/hpc/ior/archive/refs/tags/4.0.0.tar.gz -o /tmp/ior-4.0.0.tar.gz
+tar -C /tmp -xzf /tmp/ior-4.0.0.tar.gz
+cd /tmp/ior-4.0.0
+MPICC=/usr/lib64/mpich/bin/mpicc ./configure \
+  --with-mpiio=no --with-posix=yes --with-mmap=no --with-aio=no
+make -j8
+```
+
+```bash
+/tmp/ior-4.0.0/src/mdtest -a POSIX -d <target> \
+  -n 1000 -i 3 -P -u
+```
+
+平均 rates（操作/秒）如下：
+
+| 目标 | 目录创建 | 目录 stat | 文件创建 | 文件 stat |
+| --- | ---: | ---: | ---: | ---: |
+| `/data1` 裸目录 | 103,504 | 1,047,839 | 102,215 | 1,013,797 |
+| compactfs + 纯 CPU gzip level 1 | 26,454 | 1,041,421 | 17,988 | 1,050,172 |
+| compactfs + FPGA gzip | 25,545 | 1,030,226 | 17,773 | 1,039,595 |
+
+mdtest 的 FPGA 与 CPU 行几乎相同是预期结果：没有文件 payload 时不会进入 gzip codec。原始输出分别保存在 `mdtest-results/raw.txt`、`cpu-gzip.txt` 和 `fpga-gzip.txt`。
+
+顺序 fio 使用 10GiB 目标、1MiB block、`libaio`、`direct=1`、`iodepth=32`、运行 20 秒。CPU gzip 的结果是：写入 5.80GiB，应用侧 `295.36 MiB/s`；读取 1.96GiB，`100.18 MiB/s`。写入结束后 compactfs 队列排空，累计压缩 5.80GiB、backend 写入 5.24GiB、无错误；读取时 gzip 解码 1.70GiB，耗时约 18.40 秒。
+
+FPGA 路径在本轮首先通过了 4MiB 全零和 4MiB 随机输入的独立 smoke：输出均通过 `gzip -t`，随机输入一次事务约 `49.8 MiB/s`，全零输入约 `550 MiB/s`。但把 fio 的默认缓冲模式送入 FPGA gzip 时，shell 返回了具体的 C2H 协议错误，例如 `C2H packet length mismatch: requested=15944 received=16000`，挂载路径随后记录 `XDMA C2H read (65552 bytes): connection timed out` 并打开 circuit breaker；chunk 随后按设计回退到 CPU gzip。因此这轮没有把 `87.99 MiB/s` 的失败/回退 fio 数值冒充 FPGA 吞吐，FPGA full-fio 结果记为“无有效结果”，需要修正 bitstream packetizer 后再测。`compactfs stat` 会显示 `codec: fpga-gzip health: ...`，可直接区分硬件成功和 CPU 回退。
+
+本轮修复了 compactfs 对 FPGA 的句柄生命周期：`fpga-gzip v0.0.1` 的一次 bounded transaction 结束时会关闭 H2C/C2H stream，compactfs 现在按 chunk 打开 XDMA 句柄，避免后续 chunk 复用已关闭的文件描述符。它不能修复 bitstream 对特定 gzip 输出的 C2H 长度错误；这部分仍需算法/RTL 侧处理。
+
+## 历史 zstd/JuiceFS fio 对照
 
 | 目标 | 1MiB 顺序写 | 1MiB 顺序读 | 4KiB 随机写 | 4KiB 随机读 |
 | --- | ---: | ---: | ---: | ---: |
@@ -78,6 +115,11 @@ compactfs 顺序读和 4KiB 随机读会经过 chunk 解码；本轮 `stat` 显�
 /data1/compactfs-benchmark-20261030/jcli/
 /data1/compactfs-benchmark-20261030/juicefs/
 /data1/compactfs-benchmark-20261030/juicefs-mount.log  # jcli 脚本的初始探测记录
+
+# 重启后 gzip/mdtest 证据
+/data1/compactfs-benchmark-20261030-reboot/mdtest-results/
+/data1/compactfs-benchmark-20261030-reboot/cpu/
+/data1/compactfs-benchmark-20261030-reboot/fpga/
 ```
 
 目录没有加入 Git，因为 fio 输出、10GiB 测试文件和 cache/backend 数据体积较大；文档中的数值均可由这些原始输出复核。

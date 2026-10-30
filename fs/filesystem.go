@@ -94,11 +94,10 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.Chunks.Fallback == nil {
 		if _, ok := config.Chunks.Codec.(*codec.FPGA); ok {
-			// Zstandard is the CPU fallback for the FPGA path. It is pure Go,
-			// faster than gzip HuffmanOnly on incompressible chunks, and keeps
-			// the chunk codec recorded per object so older gzip data remains
-			// readable.
-			fallback, err := codec.NewZstd(1)
+			// Keep the hardware and pure-CPU comparisons on the same gzip wire
+			// format. A failed XDMA transaction therefore falls back to the
+			// normal Go gzip encoder rather than silently switching algorithms.
+			fallback, err := codec.NewGzip(1)
 			if err != nil {
 				return nil, err
 			}

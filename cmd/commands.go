@@ -24,6 +24,7 @@ import (
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
+	fpgagzip "github.com/lfhy/fpga-gzip"
 )
 
 // Main runs the compactfs CLI and returns an error suitable for printing by the
@@ -69,6 +70,9 @@ type mountOptions struct {
 	quotaText      string
 	allowOther     bool
 	maxWrite       int
+	fpgaUserDevice string
+	fpgaH2CDevice  string
+	fpgaC2HDevice  string
 	mountpoint     string
 }
 
@@ -87,14 +91,14 @@ func (c *mountCommand) Init(args ...string) error {
 	if err != nil {
 		return err
 	}
-	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "zstd", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
+	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
 	flags := lfhflag.NewFlagSet("compactfs mount", lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
 	flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", "storage", "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
-	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：zstd 或 gzip")
+	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：zstd、gzip 或 fpga")
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
@@ -105,6 +109,9 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.quotaText, "quota", "fuse", "quota_bytes", "0", "逻辑容量上限，支持 KiB/MiB/GiB；0 表示不限")
 	flags.BoolConfigVar(&opts.allowOther, "allow-other", "fuse", "allow_other", false, "允许其他用户访问挂载点")
 	flags.IntConfigVar(&opts.maxWrite, "max-write", "fuse", "max_write", opts.maxWrite, "FUSE 单次读写协商上限")
+	flags.StringConfigVar(&opts.fpgaUserDevice, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA XDMA user BAR 设备")
+	flags.StringConfigVar(&opts.fpgaH2CDevice, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA XDMA H2C 设备")
+	flags.StringConfigVar(&opts.fpgaC2HDevice, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA XDMA C2H 设备")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -161,10 +168,11 @@ func (c *mountCommand) Run(args ...string) error {
 			return err
 		}
 	}
-	primary, err := mountCodec(opts)
+	primary, closeCodec, err := mountCodec(opts)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = closeCodec() }()
 	chunkSize, err := ParseBytes(opts.chunkSizeText)
 	if err != nil || chunkSize <= 0 || chunkSize > int64(^uint(0)>>1) {
 		if err == nil {
@@ -220,14 +228,31 @@ func (c *mountCommand) Run(args ...string) error {
 	return filesystem.Close()
 }
 
-func mountCodec(opts *mountOptions) (codec.Codec, error) {
+func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	switch strings.ToLower(strings.TrimSpace(opts.codecName)) {
-	case "zstd", "":
-		return codec.NewZstd(opts.zstdLevel)
-	case "gzip":
-		return codec.NewGzip(opts.gzipLevel)
+	case "zstd":
+		value, err := codec.NewZstd(opts.zstdLevel)
+		return value, func() error { return nil }, err
+	case "gzip", "":
+		value, err := codec.NewGzip(opts.gzipLevel)
+		return value, func() error { return nil }, err
+	case "fpga", "fpga-gzip":
+		paths := fpgagzip.DevicePaths{
+			User: opts.fpgaUserDevice,
+			H2C:  opts.fpgaH2CDevice,
+			C2H:  opts.fpgaC2HDevice,
+		}
+		probe, err := fpgagzip.Open(paths)
+		if err != nil {
+			return nil, func() error { return nil }, fmt.Errorf("打开 FPGA XDMA 设备: %w", err)
+		}
+		_ = probe.Close()
+		return &codec.FPGA{
+			OpenHardware: func() (fpgagzip.Hardware, error) { return fpgagzip.Open(paths) },
+			Options:      fpgagzip.DefaultOptions(),
+		}, func() error { return nil }, nil
 	default:
-		return nil, fmt.Errorf("不支持的 codec %q，可用 zstd 或 gzip", opts.codecName)
+		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 zstd、gzip 或 fpga", opts.codecName)
 	}
 }
 

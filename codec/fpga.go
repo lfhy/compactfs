@@ -15,17 +15,23 @@ import (
 // chunk length before H2C starts, which is naturally available at this layer.
 type FPGA struct {
 	Hardware fpgagzip.Hardware
-	Options  fpgagzip.Options
-	Report   func(fpgagzip.Progress)
-	mu       sync.Mutex
-	disabled bool
-	lastErr  error
+	// OpenHardware optionally supplies a fresh XDMA handle for each chunk. The
+	// current fpga-gzip pipeline closes its H2C/C2H streams when one bounded
+	// transaction ends, so a reusable FUSE mount must open a new handle before
+	// the next chunk. Hardware remains supported for callers that intentionally
+	// own a one-shot or compatible reusable implementation.
+	OpenHardware func() (fpgagzip.Hardware, error)
+	Options      fpgagzip.Options
+	Report       func(fpgagzip.Progress)
+	mu           sync.Mutex
+	disabled     bool
+	lastErr      error
 }
 
 func (f *FPGA) Name() string { return "fpga-gzip" }
 
 func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error) {
-	if f == nil || f.Hardware == nil {
+	if f == nil || (f.Hardware == nil && f.OpenHardware == nil) {
 		return Stats{}, ErrUnavailable
 	}
 	// The current XDMA shell exposes one H2C/C2H stream pair. Multiple compactfs
@@ -39,8 +45,30 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 		}
 		return Stats{}, fmt.Errorf("%w: FPGA circuit breaker is open: %v", ErrUnavailable, f.lastErr)
 	}
+	hardware := f.Hardware
+	var closeHardware func() error
+	if f.OpenHardware != nil {
+		var err error
+		hardware, err = f.OpenHardware()
+		if err != nil {
+			f.disabled = true
+			f.lastErr = err
+			return Stats{}, err
+		}
+		if hardware == nil {
+			f.disabled = true
+			f.lastErr = ErrUnavailable
+			return Stats{}, ErrUnavailable
+		}
+		if closer, ok := hardware.(interface{ Close() error }); ok {
+			closeHardware = closer.Close
+		}
+		if closeHardware != nil {
+			defer func() { _ = closeHardware() }()
+		}
+	}
 	counted := &countingWriter{dst: dst}
-	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), counted, f.Hardware, f.Options, f.Report)
+	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), counted, hardware, f.Options, f.Report)
 	if err != nil {
 		// A failed XDMA transaction can leave the shell busy. Do not submit
 		// every queued chunk to the same dead stream; the chunk store will use
@@ -76,6 +104,9 @@ func (f *FPGA) Health() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.disabled {
+		if f.Hardware == nil && f.OpenHardware == nil {
+			return ErrUnavailable
+		}
 		return nil
 	}
 	if f.lastErr == nil {
