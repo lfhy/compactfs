@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/disk"
 )
 
 type Stats struct {
@@ -71,7 +72,7 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 		return nil, err
 	}
 	root = absolute
-	if err := os.MkdirAll(root, 0o700); err != nil {
+	if err := disk.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
 	lock, err := os.OpenFile(filepath.Join(root, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
@@ -115,10 +116,10 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 			return nil, err
 		}
 	}
-	if err := syncDirectory(root); err != nil {
+	if err := disk.SyncDir(root); err != nil {
 		return nil, err
 	}
-	if err := syncDirectory(filepath.Dir(root)); err != nil {
+	if err := disk.SyncDir(filepath.Dir(root)); err != nil {
 		return nil, err
 	}
 	err = filepath.WalkDir(root, func(name string, entry os.DirEntry, walkErr error) error {
@@ -261,7 +262,7 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 	if err := os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
-	if err := syncDirectory(filepath.Dir(name)); err != nil {
+	if err := disk.SyncDir(filepath.Dir(name)); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
@@ -356,13 +357,4 @@ func (s *Store) evictLocked(reserve int64) error {
 		s.evictions.Add(1)
 	}
 	return nil
-}
-
-func syncDirectory(name string) error {
-	dir, err := os.Open(name)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
 }

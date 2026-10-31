@@ -27,6 +27,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 - `chunk`：chunk 标识、固定分块和去重键。
 - `codec`：标准 gzip、纯 Go zstd、FPGA gzip 和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
+- `disk`：本地文件和初始目录的持久化原语。
 - `worker`：读写任务队列和并发调度。
 - `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。

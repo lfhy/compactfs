@@ -12,6 +12,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/lfhy/compactfs/disk"
 )
 
 const (
@@ -50,6 +52,7 @@ type LogEngine struct {
 	policy      SyncPolicy
 	interval    time.Duration
 	lastSync    time.Time
+	dirDirty    bool
 	closed      bool
 	recoverTail bool
 }
@@ -64,7 +67,7 @@ func OpenLog(path string, options LogOptions) (*LogEngine, error) {
 	if options.SyncInterval <= 0 {
 		options.SyncInterval = 50 * time.Millisecond
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := disk.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create metadata directory: %w", err)
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, options.Mode)
@@ -80,6 +83,10 @@ func OpenLog(path string, options LogOptions) (*LogEngine, error) {
 		recoverTail: !options.StrictRecovery,
 	}
 	if err := engine.replay(); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	if err := disk.SyncDir(filepath.Dir(path)); err != nil {
 		_ = file.Close()
 		return nil, err
 	}
@@ -131,7 +138,7 @@ func (e *LogEngine) Update(ctx context.Context, fn func(Tx) error) error {
 		return fmt.Errorf("append metadata record: %w", err)
 	}
 	if e.shouldSync() {
-		if err := e.file.Sync(); err != nil {
+		if err := e.syncLocked(); err != nil {
 			_ = e.rollback(start)
 			return fmt.Errorf("sync metadata log: %w", err)
 		}
@@ -152,7 +159,7 @@ func (e *LogEngine) Sync(ctx context.Context) error {
 	if e.closed {
 		return errors.New("metadata log is closed")
 	}
-	if err := e.file.Sync(); err != nil {
+	if err := e.syncLocked(); err != nil {
 		return err
 	}
 	e.lastSync = time.Now()
@@ -210,23 +217,25 @@ func (e *LogEngine) Compact(ctx context.Context) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := e.file.Close(); err != nil {
-		return err
-	}
-	backupPath := e.path + ".old"
-	_ = os.Remove(backupPath)
-	if err := os.Rename(e.path, backupPath); err != nil {
+	replacement, err := os.OpenFile(tmpPath, os.O_RDWR|os.O_APPEND, 0o600)
+	if err != nil {
 		return err
 	}
 	if err := os.Rename(tmpPath, e.path); err != nil {
-		_ = os.Rename(backupPath, e.path)
+		_ = replacement.Close()
 		return err
 	}
 	removeTmp = false
-	_ = os.Remove(backupPath)
-	e.file, err = os.OpenFile(e.path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
+	previous := e.file
+	e.file = replacement
+	e.dirDirty = true
+	syncErr := e.syncLocked()
+	closeErr := previous.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	if closeErr != nil {
+		return closeErr
 	}
 	e.lastSync = time.Now()
 	return nil
@@ -247,11 +256,24 @@ func (e *LogEngine) Close() error {
 	if e.closed {
 		return nil
 	}
-	if err := e.file.Sync(); err != nil {
+	if err := e.syncLocked(); err != nil {
 		return err
 	}
 	e.closed = true
 	return e.file.Close()
+}
+
+func (e *LogEngine) syncLocked() error {
+	if err := e.file.Sync(); err != nil {
+		return err
+	}
+	if e.dirDirty {
+		if err := disk.SyncDir(filepath.Dir(e.path)); err != nil {
+			return err
+		}
+		e.dirDirty = false
+	}
+	return nil
 }
 
 func (e *LogEngine) shouldSync() bool {

@@ -9,6 +9,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/lfhy/compactfs/disk"
 )
 
 // Local stores backend objects in a directory. Writes are staged in the same
@@ -21,7 +23,7 @@ func NewLocal(root string) (*Local, error) {
 	if root == "" {
 		return nil, errors.New("local backend root is empty")
 	}
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := disk.MkdirAll(root, 0o755); err != nil {
 		return nil, fmt.Errorf("create local backend root: %w", err)
 	}
 	return &Local{Root: root}, nil
@@ -43,7 +45,7 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 	if errors.Is(directoryErr, os.ErrNotExist) {
 		// Persist newly created shards before raw writeback pins can retire.
 		for current := directory; ; current = filepath.Dir(current) {
-			if err := syncLocalDirectory(current); err != nil {
+			if err := disk.SyncDir(current); err != nil {
 				return err
 			}
 			if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
@@ -81,16 +83,7 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
-	return syncLocalDirectory(directory)
-}
-
-func syncLocalDirectory(name string) error {
-	dir, err := os.Open(name)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return disk.SyncDir(directory)
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {
