@@ -26,15 +26,76 @@ func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, i
 		return nil, err
 	}
 	if ref.Hash != "" {
-		previous, err := f.readRef(ctx, inode, index, ref)
-		if err != nil {
-			f.rawBuffers.put(raw, mapped)
-			return nil, err
-		}
-		copy(raw, previous)
-		pending.initialized = len(previous)
+		// The manifest remains unchanged until this pending chunk is sealed.
+		// Background replacement of a staged ref preserves its hash, and
+		// readRef resolves that transition if the original raw inode is gone.
+		pending.baseRef, pending.baseInode = ref, inode
+		pending.initialized = 0
 	}
 	return pending, nil
+}
+
+// prepareStaged loads old bytes only when the requested prefix contains an
+// unwritten range. Full coverage can be assembled across out-of-order FUSE
+// requests without reading or decompressing the overwritten backend object.
+// An active raw job is copied eagerly in rawForStagedWrite because its RAM may
+// be recycled after the inode lock is released.
+func (f *FileSystem) prepareStaged(ctx context.Context, p *pendingChunk, limit int) error {
+	if p.baseRef.Hash != "" {
+		baseLimit := int(p.baseRef.RawSize)
+		if baseLimit > limit {
+			baseLimit = limit
+		}
+		cursor := p.initialized
+		missing := false
+		for _, span := range p.coverage {
+			if cursor >= baseLimit {
+				break
+			}
+			if span.Start > cursor {
+				missing = true
+				break
+			}
+			if span.End > cursor {
+				cursor = span.End
+			}
+		}
+		missing = missing || cursor < baseLimit
+		if missing {
+			previous, err := f.readRef(ctx, p.baseInode, p.index, p.baseRef)
+			if err != nil {
+				return err
+			}
+			if int64(len(previous)) != p.baseRef.RawSize || len(previous) > len(p.raw) {
+				return errors.New("old raw chunk size mismatch")
+			}
+			cursor = p.initialized
+			for _, span := range p.coverage {
+				if cursor >= len(previous) {
+					break
+				}
+				end := span.Start
+				if end > len(previous) {
+					end = len(previous)
+				}
+				if end > cursor {
+					copy(p.raw[cursor:end], previous[cursor:end])
+				}
+				if span.End > cursor {
+					cursor = span.End
+				}
+			}
+			if cursor < len(previous) {
+				copy(p.raw[cursor:len(previous)], previous[cursor:])
+			}
+			p.initialized = len(previous)
+			p.baseRef = chunk.Ref{}
+		} else if int64(limit) >= p.baseRef.RawSize {
+			p.baseRef = chunk.Ref{}
+		}
+	}
+	f.initializeStaged(p, limit)
+	return nil
 }
 
 // initializeStaged clears only gaps in the requested prefix. Fully overwritten

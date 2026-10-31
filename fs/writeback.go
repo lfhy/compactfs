@@ -15,14 +15,16 @@ import (
 // scheduled, raw is immutable and can be compressed without holding the file
 // handle lock.
 type pendingChunk struct {
-	index    int
-	raw      []byte
-	mapped   bool
-	rawSize  int64
-	done     chan struct{}
-	ref      chunk.Ref
-	err      error
-	coverage []chunk.Span
+	index     int
+	raw       []byte
+	mapped    bool
+	rawSize   int64
+	done      chan struct{}
+	ref       chunk.Ref
+	err       error
+	baseRef   chunk.Ref // immutable old data, loaded only for an unwritten range
+	baseInode uint64
+	coverage  []chunk.Span
 	// initialized is the prefix safe to read. With raw writeback, bytes beyond
 	// it are valid only where coverage records a write until gaps are cleared.
 	initialized int

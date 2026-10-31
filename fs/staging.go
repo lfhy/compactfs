@@ -66,10 +66,11 @@ func (f *FileSystem) writeStaged(ctx context.Context, inode uint64, data []byte,
 	state.mu.Lock()
 	jobs, err := f.writeStagedLocked(ctx, state, inode, data, off)
 	state.mu.Unlock()
+	submitErr := f.submitRawStaged(ctx, state, inode, jobs)
 	if err != nil {
 		return err
 	}
-	return f.submitRawStaged(ctx, state, inode, jobs)
+	return submitErr
 }
 
 func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, inode uint64, data []byte, off int64) ([]*pendingChunk, error) {
@@ -132,7 +133,11 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 	for index, pending := range state.pending {
 		complete := len(pending.coverage) == 1 && pending.coverage[0].Start == 0 && pending.coverage[0].End == f.splitter.Size
 		if complete || f.stagedMutable.Load() >= f.stagedBufferLimit {
-			if job := f.sealStaged(state, index); job != nil {
+			job, err := f.sealStaged(ctx, state, index)
+			if err != nil {
+				return jobs, err
+			}
+			if job != nil {
 				jobs = append(jobs, job)
 			}
 		}
@@ -167,26 +172,28 @@ func markStagedWritten(pending *pendingChunk, from, to int) {
 	pending.coverage = spans
 }
 
-func (f *FileSystem) sealStaged(state *stagedFile, index int) *pendingChunk {
+func (f *FileSystem) sealStaged(ctx context.Context, state *stagedFile, index int) (*pendingChunk, error) {
 	pending := state.pending[index]
 	if pending == nil {
-		return nil
+		return nil, nil
 	}
 	size := state.size - int64(index*f.splitter.Size)
 	if size > int64(f.splitter.Size) {
 		size = int64(f.splitter.Size)
 	}
 	if size <= 0 {
-		return nil
+		return nil, nil
 	}
-	f.initializeStaged(pending, int(size))
+	if err := f.prepareStaged(ctx, pending, int(size)); err != nil {
+		return nil, err
+	}
 	pending.rawSize = size
 	pending.done = make(chan struct{})
 	delete(state.pending, index)
 	f.stagedMutable.Add(-1)
 	state.active[index] = pending
 	state.jobs[pending] = struct{}{}
-	return pending
+	return pending, nil
 }
 
 func (f *FileSystem) persistStaged(ctx context.Context, state *stagedFile, inode uint64, index int, ref *chunk.Ref) error {
@@ -214,7 +221,11 @@ func (f *FileSystem) flushStagedLocked(ctx context.Context, state *stagedFile, i
 	}
 	var jobs []*pendingChunk
 	for index := range state.pending {
-		if job := f.sealStaged(state, index); job != nil {
+		job, err := f.sealStaged(ctx, state, index)
+		if err != nil {
+			return jobs, err
+		}
+		if job != nil {
 			jobs = append(jobs, job)
 		}
 	}
@@ -311,7 +322,7 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 	f := h.node.FS
 	state := f.stagedFile(h.node.Entry.Inode)
 	state.mu.Lock()
-	result, ranges, err := h.planStagedReadLocked(state, dest, off)
+	result, ranges, err := h.planStagedReadLocked(ctx, state, dest, off)
 	state.mu.Unlock()
 	if err != nil {
 		closeReadRanges(ranges)
@@ -326,7 +337,7 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 	return result, nil
 }
 
-func (h *Handle) planStagedReadLocked(state *stagedFile, dest []byte, off int64) (fuse.ReadResult, []readRange, error) {
+func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, dest []byte, off int64) (fuse.ReadResult, []readRange, error) {
 	f := h.node.FS
 	inode := h.node.Entry.Inode
 	index := int(off / int64(f.splitter.Size))
@@ -365,7 +376,9 @@ func (h *Handle) planStagedReadLocked(state *stagedFile, dest []byte, off int64)
 			count = len(result)
 		}
 		if pending := state.pending[index]; pending != nil {
-			f.initializeStaged(pending, within+count)
+			if err := f.prepareStaged(ctx, pending, within+count); err != nil {
+				return nil, ranges, err
+			}
 			copyReadRange(result[:count], pending.raw, within)
 		} else if active := state.active[index]; active != nil {
 			copyReadRange(result[:count], active.raw[:active.rawSize], within)
@@ -459,7 +472,9 @@ func (n *Node) setattrStagedLocked(ctx context.Context, state *stagedFile, in *f
 					f.stagedBuffers.Add(1)
 					f.stagedMutable.Add(1)
 				}
-				clear(pending.raw[int64(size)%int64(f.splitter.Size):])
+				tail := int(int64(size) % int64(f.splitter.Size))
+				clear(pending.raw[tail:])
+				markStagedWritten(pending, tail, len(pending.raw))
 			}
 			for index, pending := range state.pending {
 				if index >= count {
