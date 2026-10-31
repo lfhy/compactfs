@@ -17,6 +17,7 @@ import (
 )
 
 const fileProtocol = "compactfs-file-v1"
+const fileResultProtocol = "compactfs-files-v1"
 
 // Shutdown stops new file requests and drains those already using a codec.
 // The HTTP listener must first stop accepting requests. On expiry Close
@@ -118,7 +119,7 @@ func (r *remote) EncodeFile(ctx context.Context, source *os.File, dst io.Writer)
 	buffer := c.buffers.Get().(*bytes.Buffer)
 	defer func() { buffer.Reset(); c.buffers.Put(buffer) }()
 	for {
-		response, closeRequest, err := r.fileRequest(ctx, source, info.Size())
+		response, closeRequest, err := r.fileRequest(ctx, source, info.Size(), nil)
 		if err == nil {
 			if response.StatusCode != http.StatusOK {
 				data, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))

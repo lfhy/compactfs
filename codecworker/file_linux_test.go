@@ -119,3 +119,63 @@ func TestReceiveFileHonorsSocketDeadline(t *testing.T) {
 		t.Fatalf("FD receive ignored socket deadline: %v", err)
 	}
 }
+
+func TestReceiveFilePairRejectsWrongOwnershipWithoutLeaks(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		outputFlags int
+		count       int
+	}{
+		{"valid", os.O_RDWR, 2}, {"readonly-output", os.O_RDONLY, 2}, {"append-output", os.O_RDWR | os.O_APPEND, 2}, {"missing-output", os.O_RDWR, 1}, {"extra-output", os.O_RDWR, 3},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			inputPath, outputPath := filepath.Join(t.TempDir(), "input"), filepath.Join(t.TempDir(), "output")
+			if err := os.WriteFile(inputPath, []byte("input"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(outputPath, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			input, err := os.Open(inputPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer input.Close()
+			output, err := os.OpenFile(outputPath, test.outputFlags, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer output.Close()
+			before := descriptorsFor(t, outputPath)
+			sender, receiver := fileSocketPair(t)
+			fds := []int{int(input.Fd())}
+			for len(fds) < test.count {
+				fds = append(fds, int(output.Fd()))
+			}
+			if _, _, err := sender.WriteMsgUnix([]byte{2}, unix.UnixRights(fds...), nil); err != nil {
+				t.Fatal(err)
+			}
+			files, err := receiveFiles(receiver, true)
+			if test.name == "valid" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, file := range files {
+					flags, err := unix.FcntlInt(file.Fd(), unix.F_GETFD, 0)
+					if err != nil || flags&unix.FD_CLOEXEC == 0 {
+						t.Fatalf("inheritable FD: %v", err)
+					}
+					_ = file.Close()
+				}
+			} else if err == nil {
+				for _, file := range files {
+					_ = file.Close()
+				}
+				t.Fatal("invalid descriptor ownership accepted")
+			}
+			if after := descriptorsFor(t, outputPath); after != before {
+				t.Fatalf("output FD leaked: %d -> %d", before, after)
+			}
+		})
+	}
+}

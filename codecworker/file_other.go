@@ -18,7 +18,7 @@ func (s *Server) serveFile(w http.ResponseWriter, _ *http.Request, _ codec.Codec
 	http.Error(w, "file encoding is unavailable", http.StatusNotImplemented)
 }
 
-func (r *remote) fileRequest(context.Context, *os.File, int64) (*http.Response, func(), error) {
+func (r *remote) fileRequest(context.Context, *os.File, int64, *os.File) (*http.Response, func(), error) {
 	return nil, nil, errors.New("file encoding is unavailable")
 }
 

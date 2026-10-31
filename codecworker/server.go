@@ -37,6 +37,7 @@ type Info struct {
 	Concurrency   int                      `json:"concurrency"`
 	Prediction    *codec.PredictionOptions `json:"prediction,omitempty"`
 	FileEncoding  bool                     `json:"file_encoding"`
+	FileResults   bool                     `json:"file_results"`
 }
 
 type ServerOptions struct {
@@ -76,7 +77,7 @@ func NewServer(options ServerOptions) (*Server, error) {
 	}
 	registered := make(map[string]codec.Codec, len(options.Codecs))
 	info := Info{Protocol: ProtocolVersion, Version: BuildVersion, PID: os.Getpid(),
-		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency, FileEncoding: fileEncodingSupported}
+		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency, FileEncoding: fileEncodingSupported, FileResults: fileEncodingSupported}
 	if options.Predictor != nil {
 		prediction := options.Predictor.Options()
 		info.Prediction = &prediction

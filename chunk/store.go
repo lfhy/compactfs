@@ -223,11 +223,50 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		return Ref{}, statErr
 	}
 	data, storedCodec := raw, "raw"
+	storedSize := int64(len(raw))
+	objectSource := source
 	switch s.Codec.(type) {
 	case codec.Raw, *codec.Raw:
 		// No encoder, prediction, RPC, or duplicate full-chunk buffer. Backend
 		// Put consumes this slice synchronously; the caller retains ownership.
 	default:
+		result, resultErr := s.tryFileResult(ctx, raw, source)
+		if resultErr != nil && (s.Fallback == nil || !retryable(ctx, resultErr)) {
+			return Ref{}, resultErr
+		}
+		if result != nil {
+			defer result.Close()
+			stats := result.Stats
+			if stats.RawSize != int64(len(raw)) || stats.StoredSize < 0 || stats.Name == "" {
+				return Ref{}, errors.New("invalid encoded file metadata")
+			}
+			if stats.Name == "raw" {
+				if stats.StoredSize != int64(len(raw)) {
+					return Ref{}, errors.New("invalid raw file result")
+				}
+			} else {
+				if result.File == nil {
+					return Ref{}, errors.New("encoded result file is missing")
+				}
+				info, err := result.File.Stat()
+				if err != nil || !info.Mode().IsRegular() || info.Size() != stats.StoredSize {
+					return Ref{}, errors.New("encoded result file size mismatch")
+				}
+				if stats.StoredSize < int64(len(raw)) {
+					storedCodec, storedSize, objectSource = stats.Name, stats.StoredSize, result.File
+					data = nil
+					if s.Cache != nil && !s.SkipWriteCache {
+						mapped, release, err := fileBytes(result.File, int(storedSize))
+						if err != nil {
+							return Ref{}, err
+						}
+						defer release()
+						data = mapped
+					}
+				}
+			}
+			break
+		}
 		compressed := s.getEncodedBuffer()
 		defer s.putEncodedBuffer(compressed)
 		s.metrics.encodeOps.Add(1)
@@ -235,13 +274,15 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		encodeStarted := time.Now()
 		var stats codec.Stats
 		var err error
-		if encoder, ok := s.Codec.(codec.FileEncoder); ok && source != nil {
+		if resultErr != nil {
+			stats, err = s.Fallback.Encode(ctx, raw, compressed)
+		} else if encoder, ok := s.Codec.(codec.FileEncoder); ok && source != nil {
 			stats, err = encoder.EncodeFile(ctx, source, compressed)
 		} else {
 			stats, err = s.Codec.Encode(ctx, raw, compressed)
 		}
 		s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
-		if err != nil && s.Fallback != nil && retryable(ctx, err) {
+		if resultErr == nil && err != nil && s.Fallback != nil && retryable(ctx, err) {
 			s.metrics.encodeErrors.Add(1)
 			compressed.Reset()
 			s.metrics.encodeOps.Add(1)
@@ -271,6 +312,10 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		if storedCodec != "raw" && stats.StoredSize != int64(len(data)) {
 			return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
 		}
+		storedSize = int64(len(data))
+		if storedCodec != "raw" {
+			objectSource = nil
+		}
 	}
 	if s.Cache != nil && !s.SkipWriteCache {
 		// This is the encoded object cache. Durable raw writeback, when enabled,
@@ -285,19 +330,19 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		}
 	}
 	s.metrics.backendPutOps.Add(1)
-	s.metrics.backendPutBytes.Add(int64(len(data)))
+	s.metrics.backendPutBytes.Add(storedSize)
 	backendStarted := time.Now()
 	imported := false
-	if source != nil && storedCodec == "raw" {
+	if objectSource != nil {
 		if importer, ok := s.Backend.(backend.FileImporter); ok {
 			started := time.Now()
-			err = importer.ImportFile(ctx, key, source, int64(len(data)))
+			err = importer.ImportFile(ctx, key, objectSource, storedSize)
 			s.metrics.backendImportNanos.Add(time.Since(started).Nanoseconds())
 			switch {
 			case err == nil:
 				imported = true
 				s.metrics.backendImportOps.Add(1)
-				s.metrics.backendImportBytes.Add(int64(len(data)))
+				s.metrics.backendImportBytes.Add(storedSize)
 			case errors.Is(err, backend.ErrNotSupported):
 				s.metrics.backendImportFallbacks.Add(1)
 				err = nil
@@ -305,13 +350,19 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		}
 	}
 	if !imported && err == nil {
+		reader := func() io.Reader {
+			if data != nil {
+				return bytes.NewReader(data)
+			}
+			return io.NewSectionReader(objectSource, 0, storedSize)
+		}
 		if putter, ok := s.Backend.(backend.ImmutablePutter); ok {
-			err = putter.PutImmutable(ctx, key, bytes.NewReader(data), int64(len(data)))
+			err = putter.PutImmutable(ctx, key, reader(), storedSize)
 			if errors.Is(err, backend.ErrNotSupported) {
-				err = s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data)))
+				err = s.Backend.Put(ctx, key, reader(), storedSize)
 			}
 		} else {
-			err = s.Backend.Put(ctx, key, bytes.NewReader(data), int64(len(data)))
+			err = s.Backend.Put(ctx, key, reader(), storedSize)
 		}
 	}
 	s.metrics.backendPutNanos.Add(time.Since(backendStarted).Nanoseconds())
@@ -332,7 +383,36 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		s.metrics.backendPutErrors.Add(1)
 		return Ref{}, fmt.Errorf("store chunk %s: %w", hash, err)
 	}
-	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(data)), Codec: storedCodec}, nil
+	return Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: storedSize, Codec: storedCodec}, nil
+}
+
+func (s *Store) tryFileResult(ctx context.Context, raw []byte, source *os.File) (*codec.FileResult, error) {
+	encoder, ok := s.Codec.(codec.FileResultEncoder)
+	if !ok || source == nil {
+		return nil, nil
+	}
+	started := time.Now()
+	result, err := encoder.EncodeFileResult(ctx, source)
+	if errors.Is(err, codec.ErrUnavailable) {
+		if result != nil {
+			_ = result.Close()
+		}
+		return nil, nil
+	}
+	s.metrics.encodeOps.Add(1)
+	s.metrics.encodeBytes.Add(int64(len(raw)))
+	s.metrics.encodeNanos.Add(time.Since(started).Nanoseconds())
+	if err != nil {
+		if result != nil {
+			_ = result.Close()
+		}
+		s.metrics.encodeErrors.Add(1)
+		return nil, fmt.Errorf("encode file result: %w", err)
+	}
+	if result == nil {
+		return nil, errors.New("file encoder returned no result")
+	}
+	return result, nil
 }
 
 func retryable(ctx context.Context, err error) bool {

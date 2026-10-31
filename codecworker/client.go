@@ -21,21 +21,23 @@ import (
 )
 
 type Client struct {
-	socket        string
-	timeout       time.Duration
-	transport     *http.Transport
-	http          *http.Client
-	mu            sync.Mutex
-	info          Info
-	lastErr       error
-	lastCodec     string
-	fallbacks     int64
-	prediction    codec.PredictionMetrics
-	retries       atomic.Int64
-	buffers       sync.Pool
-	fileRequests  atomic.Int64
-	fileBytes     atomic.Int64
-	fileFallbacks atomic.Int64
+	socket             string
+	timeout            time.Duration
+	transport          *http.Transport
+	http               *http.Client
+	mu                 sync.Mutex
+	info               Info
+	lastErr            error
+	lastCodec          string
+	fallbacks          int64
+	prediction         codec.PredictionMetrics
+	retries            atomic.Int64
+	buffers            sync.Pool
+	fileRequests       atomic.Int64
+	fileBytes          atomic.Int64
+	fileFallbacks      atomic.Int64
+	fileOutputRequests atomic.Int64
+	fileOutputBytes    atomic.Int64
 }
 
 func NewClient(socket string, timeout time.Duration) *Client {
@@ -205,7 +207,8 @@ func (r *remote) WorkerStatus() codec.WorkerStatus {
 	defer c.mu.Unlock()
 	status := codec.WorkerStatus{PID: c.info.PID, Socket: c.socket, Version: c.info.Version,
 		Protocol: c.info.Protocol, Retries: c.retries.Load(), LastCodec: c.lastCodec, CPUFallbacks: c.fallbacks,
-		FileRequests: c.fileRequests.Load(), FileBytes: c.fileBytes.Load(), FileFallbacks: c.fileFallbacks.Load()}
+		FileRequests: c.fileRequests.Load(), FileBytes: c.fileBytes.Load(), FileFallbacks: c.fileFallbacks.Load(),
+		FileOutputRequests: c.fileOutputRequests.Load(), FileOutputBytes: c.fileOutputBytes.Load()}
 	if c.prediction.Mode != "" || c.prediction.Checks > 0 {
 		prediction := c.prediction
 		if prediction.Mode == "" {

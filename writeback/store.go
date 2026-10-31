@@ -151,7 +151,7 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 		if entry.IsDir() {
 			return nil
 		}
-		if strings.HasPrefix(entry.Name(), ".raw-") {
+		if strings.HasPrefix(entry.Name(), ".raw-") || strings.HasPrefix(entry.Name(), ".codec-output-") {
 			return os.Remove(name)
 		}
 		if strings.HasPrefix(entry.Name(), ".") {

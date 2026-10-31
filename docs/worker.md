@@ -142,6 +142,10 @@ worker 在接收 FD 前获取与普通请求共用的并发槽位；接收原子
 
 FD 通道省去输入的 IPC 复制；压缩输出、FUSE 写入复制和 DMA 传输仍有各自的成本，不能将其称为整条链路零拷贝。
 chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，最多保留 16 个空闲缓冲、合计 64 MiB；超大缓冲不进入池。`stat` 中的 `encode_buffer_allocations`、`encode_buffer_reuses` 和 `encode_buffer_pool_bytes` 用于观察分配、复用及空闲容量。
+
+支持 `file_results=true` 的 Linux worker 还通过公开 `codec.FileResultEncoder` 接口共享输出文件。客户端在原始缓存所在目录创建权限 0600 的 `.codec-output-*` 临时文件，以 `Upgrade: compactfs-files-v1` 一次传入只读输入 FD 和读写输出 FD。worker 使用原有有界编码缓冲生成结果，写入输出文件并关闭自己的写入句柄后，才以空 HTTP body 确认完成。客户端验证结果长度、打开只读结果，再交给 backend；同盘本地 backend 可直接硬链接导入编码文件，其他 backend 按文件流提交，不再经过 FUSE 进程的完整输出缓冲。
+
+每次重试使用独立输出 inode；断线后的旧 worker 只能继续写旧临时文件。输出结果由调用方 `Close`，关闭和删除临时名字均在 backend 消费完成后执行；raw 结果没有输出文件，继续复用输入。取消和失败会清理私有输出，writeback 重开时回收进程崩溃遗留的 `.codec-output-*` 文件。后台仍负责文件及目录同步、对象发布，前台本地 fsync 的保证不变。`file_output_requests` 和 `file_output_bytes` 报告该路径的调用数及实际编码输出字节；普通字节输入或不具备该能力的服务继续使用原有接口。
 独立进程提供升级与故障隔离能力，实际吞吐需要针对 workload 测量。
 
 2026-10-31 已验证：
