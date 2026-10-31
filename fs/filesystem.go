@@ -291,11 +291,12 @@ func (f *FileSystem) Mount(mountpoint string) (*fuse.Server, error) {
 		return nil, errors.New("mountpoint is empty")
 	}
 	mountOptions := f.mount
-	if f.staging != nil {
-		mountOptions.ExtraCapabilities |= fuse.CAP_ASYNC_DIO
-		if mountOptions.MaxBackground == 0 {
-			mountOptions.MaxBackground = 128
-		}
+	// Reads snapshot immutable refs and perform I/O outside the inode lock in
+	// both modes. Async DIO must not depend on having a raw SSD write cache.
+	// Parallel direct writes remain conditional in Open/Create.
+	mountOptions.ExtraCapabilities |= fuse.CAP_ASYNC_DIO
+	if mountOptions.MaxBackground == 0 {
+		mountOptions.MaxBackground = 128
 	}
 	// go-fuse 默认只协商 128 KiB；大顺序写会因此产生八倍 FUSE 请求。
 	// 1 MiB 与 Linux FUSE v4.20+ 的常用上限一致，旧内核会在库内自动限幅。
