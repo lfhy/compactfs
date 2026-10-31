@@ -1,0 +1,100 @@
+{
+  "date": "2026-10-31",
+  "pass": true,
+  "source_results": "/data1/compactfs-worker-validation-20261031-wajnub2a/results.json",
+  "validation_script": "/data1/compactfs-worker-mount-validation-20261031.py",
+  "total_files": 5,
+  "total_logical_bytes": 176160768,
+  "file_sha256": {
+    "before-upgrade.bin": "4b1e070d0f2b9942218f4db585446e0f4c2d4730c64a29cc5bbb30c538b26930",
+    "after-upgrade.bin": "a8c0efd5180f55726944e7c4fe1dbcdfbd2ff3a9ec48441df5abe817800e98a5",
+    "raw-random.bin": "54f87f8fd8b6c5b5ba30a336b86e29dbea06f824d78611710effe80cad886538",
+    "new-zstd.bin": "13d4561d10fd43e8fca7138a334e3161f0e6b40f6be5ef592fe52f5dd0e4000a",
+    "fpga-worker.bin": "ab2d9de8f160db4e958901311cd1c0cda1b6eef4971eb1c29a4337a95bd37dbb"
+  },
+  "stages": {
+    "initial": {
+      "pid": 4128671,
+      "codec_name": "gzip",
+      "codec_health": "ok",
+      "codec_worker": {
+        "pid": 4128677,
+        "socket": "/tmp/compactfs-worker-3473956285/codec.sock",
+        "version": "worker-v1",
+        "protocol": 1,
+        "retries": 2,
+        "cpu_fallbacks": 0
+      },
+      "encode_operations": 0,
+      "decode_operations": 0,
+      "queue_errors": 0
+    },
+    "upgraded": {
+      "pid": 4128671,
+      "codec_name": "gzip",
+      "codec_health": "ok",
+      "codec_worker": {
+        "pid": 4128729,
+        "socket": "/tmp/compactfs-worker-3473956285/codec.sock",
+        "version": "worker-v2",
+        "protocol": 1,
+        "retries": 32,
+        "last_codec": "gzip",
+        "cpu_fallbacks": 0
+      },
+      "encode_operations": 32,
+      "decode_operations": 0,
+      "queue_errors": 0
+    },
+    "remount_zstd": {
+      "pid": 4128751,
+      "codec_name": "zstd",
+      "codec_health": "ok",
+      "codec_worker": {
+        "pid": 4128757,
+        "socket": "/tmp/compactfs-worker-38720685/codec.sock",
+        "version": "worker-v2",
+        "protocol": 1,
+        "retries": 1,
+        "last_codec": "zstd",
+        "cpu_fallbacks": 0
+      },
+      "encode_operations": 4,
+      "decode_operations": 32,
+      "queue_errors": 0
+    },
+    "external_fpga": {
+      "pid": 4128829,
+      "codec_name": "fpga-gzip",
+      "codec_health": "ok",
+      "codec_worker": {
+        "pid": 4128822,
+        "socket": "/data1/compactfs-worker-validation-20261031-wajnub2a/external.sock",
+        "version": "worker-v2",
+        "protocol": 1,
+        "retries": 0,
+        "last_codec": "fpga-gzip",
+        "cpu_fallbacks": 0
+      },
+      "encode_operations": 4,
+      "decode_operations": 0,
+      "queue_errors": 0
+    },
+    "final_readback": {
+      "pid": 4128879,
+      "codec_name": "gzip",
+      "codec_health": "ok",
+      "codec_worker": {
+        "pid": 4128822,
+        "socket": "/data1/compactfs-worker-validation-20261031-wajnub2a/external.sock",
+        "version": "worker-v2",
+        "protocol": 1,
+        "retries": 0,
+        "cpu_fallbacks": 0
+      },
+      "encode_operations": 0,
+      "decode_operations": 40,
+      "queue_errors": 0
+    }
+  }
+}

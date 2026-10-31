@@ -28,13 +28,14 @@ const diagnosticLogCapacity = 4096
 // logical bytes unless their name says stored or compressed; durations are in
 // nanoseconds. The CLI turns these counters into rates for human output.
 type Stats struct {
-	MountPoint  string    `json:"mount_point"`
-	PID         int       `json:"pid"`
-	StartedAt   time.Time `json:"started_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	UptimeNanos int64     `json:"uptime_nanos"`
-	CodecName   string    `json:"codec_name,omitempty"`
-	CodecHealth string    `json:"codec_health,omitempty"`
+	MountPoint  string              `json:"mount_point"`
+	PID         int                 `json:"pid"`
+	StartedAt   time.Time           `json:"started_at"`
+	UpdatedAt   time.Time           `json:"updated_at"`
+	UptimeNanos int64               `json:"uptime_nanos"`
+	CodecName   string              `json:"codec_name,omitempty"`
+	CodecHealth string              `json:"codec_health,omitempty"`
+	CodecWorker *codec.WorkerStatus `json:"codec_worker,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -268,12 +269,16 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	}
 	if f.chunks != nil && f.chunks.Codec != nil {
 		stats.CodecName = f.chunks.Codec.Name()
-		if fpga, ok := f.chunks.Codec.(*codec.FPGA); ok {
-			if err := fpga.Health(); err != nil {
+		if health, ok := f.chunks.Codec.(interface{ Health() error }); ok {
+			if err := health.Health(); err != nil {
 				stats.CodecHealth = err.Error()
 			} else {
 				stats.CodecHealth = "ok"
 			}
+		}
+		if remote, ok := f.chunks.Codec.(interface{ WorkerStatus() codec.WorkerStatus }); ok {
+			status := remote.WorkerStatus()
+			stats.CodecWorker = &status
 		}
 	}
 	if d == nil {

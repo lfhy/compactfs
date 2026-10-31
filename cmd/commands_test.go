@@ -17,6 +17,29 @@ func TestDefaultConfigPath(t *testing.T) {
 	}
 }
 
+func TestMountWorkerDefaultsAndConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := &mountCommand{}
+	if err := command.Init("--config", path, "/mnt/compactfs-test"); err != nil {
+		t.Fatal(err)
+	}
+	if command.opts.workerMode != "auto" || command.opts.workerProcs != 4 {
+		t.Fatalf("worker defaults: %+v", command.opts)
+	}
+	if err := os.WriteFile(path, []byte("[worker]\nmode = 'external'\nsocket = '/tmp/compactfs-test.sock'\nmax_procs = 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Init("--config", path, "/mnt/compactfs-test"); err != nil {
+		t.Fatal(err)
+	}
+	if command.opts.workerMode != "external" || command.opts.workerProcs != 2 || command.opts.workerSocket != "/tmp/compactfs-test.sock" {
+		t.Fatalf("worker config: %+v", command.opts)
+	}
+}
+
 func TestParseBytes(t *testing.T) {
 	tests := []struct {
 		input string

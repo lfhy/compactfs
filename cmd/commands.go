@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/codecworker"
 	compactfsfs "github.com/lfhy/compactfs/fs"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
@@ -33,6 +35,7 @@ import (
 func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&mountCommand{})
+	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
@@ -55,25 +58,32 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
-	backendRoot    string
-	metadataPath   string
-	cacheRoot      string
-	cacheBytesText string
-	codecName      string
-	zstdLevel      int
-	gzipLevel      int
-	chunkSizeText  string
-	workers        int
-	writeQueue     int
-	chunkAttempts  int
-	retryBackoff   time.Duration
-	quotaText      string
-	allowOther     bool
-	maxWrite       int
-	fpgaUserDevice string
-	fpgaH2CDevice  string
-	fpgaC2HDevice  string
-	mountpoint     string
+	backendRoot       string
+	metadataPath      string
+	cacheRoot         string
+	cacheBytesText    string
+	codecName         string
+	zstdLevel         int
+	gzipLevel         int
+	chunkSizeText     string
+	workers           int
+	writeQueue        int
+	chunkAttempts     int
+	retryBackoff      time.Duration
+	quotaText         string
+	allowOther        bool
+	maxWrite          int
+	fpgaUserDevice    string
+	fpgaH2CDevice     string
+	fpgaC2HDevice     string
+	workerMode        string
+	workerSocket      string
+	workerBinary      string
+	workerProcs       int
+	workerConcurrency int
+	workerTimeout     time.Duration
+	workerMaxChunk    string
+	mountpoint        string
 }
 
 func (c *mountCommand) Name() string { return "mount" }
@@ -112,6 +122,13 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.fpgaUserDevice, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA XDMA user BAR 设备")
 	flags.StringConfigVar(&opts.fpgaH2CDevice, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA XDMA H2C 设备")
 	flags.StringConfigVar(&opts.fpgaC2HDevice, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA XDMA C2H 设备")
+	flags.StringConfigVar(&opts.workerMode, "worker-mode", "worker", "mode", "auto", "算法进程：auto 自动拉起、external 外部服务、local 进程内")
+	flags.StringConfigVar(&opts.workerSocket, "worker-socket", "worker", "socket", "", "连接外部算法 worker 的 Unix socket")
+	flags.StringConfigVar(&opts.workerBinary, "worker-binary", "worker", "binary", "", "自动拉起的独立 worker 二进制路径，默认当前程序")
+	flags.IntConfigVar(&opts.workerProcs, "worker-max-procs", "worker", "max_procs", 4, "算法进程 GOMAXPROCS，不改变 FUSE 调度器")
+	flags.IntConfigVar(&opts.workerConcurrency, "worker-concurrency", "worker", "concurrency", 4, "算法进程并发 chunk 数")
+	flags.DurationConfigVar(&opts.workerTimeout, "worker-timeout", "worker", "timeout", 30*time.Second, "算法请求及重连时间上限")
+	flags.StringConfigVar(&opts.workerMaxChunk, "worker-max-chunk", "worker", "max_chunk", "64MiB", "算法 worker 最大 raw chunk 大小")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -125,6 +142,14 @@ func (c *mountCommand) Init(args ...string) error {
 	opts.backendRoot = expandUser(opts.backendRoot)
 	opts.metadataPath = expandUser(opts.metadataPath)
 	opts.cacheRoot = expandUser(opts.cacheRoot)
+	opts.workerSocket = expandUser(opts.workerSocket)
+	opts.workerBinary = expandUser(opts.workerBinary)
+	if opts.workerMode != "auto" && opts.workerMode != "external" && opts.workerMode != "local" {
+		return errors.New("worker-mode 必须为 auto、external 或 local")
+	}
+	if opts.workerProcs <= 0 || opts.workerConcurrency <= 0 || opts.workerTimeout <= 0 {
+		return errors.New("worker-max-procs、worker-concurrency 和 worker-timeout 必须为正数")
+	}
 	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
 		return errors.New("retry-backoff 和 max-write 不能为负数")
 	}
@@ -185,6 +210,9 @@ func (c *mountCommand) Run(args ...string) error {
 		return fmt.Errorf("解析 quota: %w", err)
 	}
 	store := &chunk.Store{Backend: objects, Codec: primary, Cache: localCache, MaxAttempts: opts.chunkAttempts, RetryBackoff: opts.retryBackoff}
+	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
+		store.Decoders = provider.Decoders()
+	}
 	filesystem, err := compactfsfs.New(compactfsfs.Config{
 		Namespace:         namespace,
 		Chunks:            store,
@@ -229,6 +257,75 @@ func (c *mountCommand) Run(args ...string) error {
 }
 
 func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
+	if opts.workerMode == "local" {
+		return localCodec(opts)
+	}
+	noop := func() error { return nil }
+	name := strings.ToLower(strings.TrimSpace(opts.codecName))
+	if name == "" {
+		name = "gzip"
+	}
+	if name == "fpga" {
+		name = "fpga-gzip"
+	}
+	if name != "gzip" && name != "zstd" && name != "fpga-gzip" {
+		return nil, noop, fmt.Errorf("不支持的 codec %q", opts.codecName)
+	}
+	maximum, err := ParseBytes(opts.workerMaxChunk)
+	if err != nil || maximum <= 0 || maximum > 1<<30 {
+		return nil, noop, errors.New("worker-max-chunk 必须在 1 byte 和 1 GiB 之间")
+	}
+	chunkSize, err := ParseBytes(opts.chunkSizeText)
+	if err != nil || chunkSize <= 0 || chunkSize > maximum {
+		return nil, noop, errors.New("chunk-size 必须为正数且不超过 worker-max-chunk")
+	}
+	var process *codecworker.Process
+	socket := opts.workerSocket
+	if opts.workerMode == "external" && socket == "" {
+		return nil, noop, errors.New("external worker 需要 --worker-socket")
+	}
+	if socket == "" {
+		process, err = codecworker.StartProcess(codecworker.ProcessOptions{Binary: opts.workerBinary, Log: os.Stderr,
+			Args: []string{"--max-procs", strconv.Itoa(opts.workerProcs), "--concurrency", strconv.Itoa(opts.workerConcurrency),
+				"--timeout", opts.workerTimeout.String(), "--max-chunk", opts.workerMaxChunk,
+				"--gzip-level", strconv.Itoa(opts.gzipLevel), "--zstd-level", strconv.Itoa(opts.zstdLevel),
+				"--fpga-user-device", opts.fpgaUserDevice, "--fpga-h2c-device", opts.fpgaH2CDevice, "--fpga-c2h-device", opts.fpgaC2HDevice}})
+		if err != nil {
+			return nil, noop, err
+		}
+		socket = process.Socket
+	}
+	client := codecworker.NewClient(socket, opts.workerTimeout)
+	closeWorker := func() error {
+		_ = client.Close()
+		if process != nil {
+			return process.Close()
+		}
+		return nil
+	}
+	startup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := client.Connect(startup)
+	if err == nil {
+		available := false
+		for _, supported := range info.Codecs {
+			if supported == name {
+				available = true
+				break
+			}
+		}
+		if !available || chunkSize > info.MaxChunkBytes {
+			err = errors.New("worker 不支持所选 codec 或 chunk 大小")
+		}
+	}
+	if err != nil {
+		_ = closeWorker()
+		return nil, noop, err
+	}
+	return client.Codec(name), closeWorker, nil
+}
+
+func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	switch strings.ToLower(strings.TrimSpace(opts.codecName)) {
 	case "zstd":
 		value, err := codec.NewZstd(opts.zstdLevel)
@@ -242,14 +339,14 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			H2C:  opts.fpgaH2CDevice,
 			C2H:  opts.fpgaC2HDevice,
 		}
-		probe, err := fpgagzip.Open(paths)
-		if err != nil {
-			return nil, func() error { return nil }, fmt.Errorf("打开 FPGA XDMA 设备: %w", err)
-		}
-		_ = probe.Close()
+		options := fpgagzip.DefaultOptions()
+		options.C2HRequestBytes = 32 << 10
+		// v0.0.1 sets GOMAXPROCS inside RunReader. Preserve the scheduler of
+		// this process instead of restoring that release's single-P default.
+		options.MaxProcs = runtime.GOMAXPROCS(0)
 		return &codec.FPGA{
 			OpenHardware: func() (fpgagzip.Hardware, error) { return fpgagzip.Open(paths) },
-			Options:      fpgagzip.DefaultOptions(),
+			Options:      options,
 		}, func() error { return nil }, nil
 	default:
 		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 zstd、gzip 或 fpga", opts.codecName)

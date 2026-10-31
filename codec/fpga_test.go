@@ -4,12 +4,42 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )
+
+func TestFPGATrailerRejectsWrongInput(t *testing.T) {
+	input := bytes.Repeat([]byte("FPGA payload integrity"), 1000)
+	gzip, _ := NewGzip(1)
+	var encoded bytes.Buffer
+	if _, err := gzip.Encode(context.Background(), input, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []int{1, 7, 13, 4096} {
+		writer := &gzipTrailerWriter{dst: io.Discard}
+		data := encoded.Bytes()
+		for len(data) > 0 {
+			n := size
+			if n > len(data) {
+				n = len(data)
+			}
+			if _, err := writer.Write(data[:n]); err != nil {
+				t.Fatal(err)
+			}
+			data = data[n:]
+		}
+		if err := writer.verify(input); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.verify(bytes.Repeat([]byte("x"), len(input))); err == nil {
+			t.Fatal("accepted unrelated input with equal length")
+		}
+	}
+}
 
 func TestFPGACircuitBreakerStopsRepeatedXDMAFailures(t *testing.T) {
 	hardware := &failingHardware{}

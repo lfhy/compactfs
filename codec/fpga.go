@@ -3,8 +3,10 @@ package codec
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"sync"
 
@@ -68,7 +70,11 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 		}
 	}
 	counted := &countingWriter{dst: dst}
-	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), counted, hardware, f.Options, f.Report)
+	trailer := &gzipTrailerWriter{dst: counted}
+	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), trailer, hardware, f.Options, f.Report)
+	if err == nil {
+		err = trailer.verify(raw)
+	}
 	if err != nil {
 		// A failed XDMA transaction can leave the shell busy. Do not submit
 		// every queued chunk to the same dead stream; the chunk store will use
@@ -80,6 +86,34 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 		return Stats{}, err
 	}
 	return Stats{Name: f.Name(), RawSize: int64(len(raw)), StoredSize: counted.n}, nil
+}
+
+// The pinned v0.0.1 SDK validates byte counters but not the input CRC. Check the
+// output footer against the actual raw chunk before allowing it into storage.
+type gzipTrailerWriter struct {
+	dst  io.Writer
+	tail [8]byte
+	n    int64
+}
+
+func (w *gzipTrailerWriter) Write(p []byte) (int, error) {
+	n, err := w.dst.Write(p)
+	if n >= len(w.tail) {
+		copy(w.tail[:], p[n-len(w.tail):n])
+	} else if n > 0 {
+		copy(w.tail[:], w.tail[n:])
+		copy(w.tail[len(w.tail)-n:], p[:n])
+	}
+	w.n += int64(n)
+	return n, err
+}
+
+func (w *gzipTrailerWriter) verify(raw []byte) error {
+	if w.n < 18 || binary.LittleEndian.Uint32(w.tail[:4]) != crc32.ChecksumIEEE(raw) ||
+		binary.LittleEndian.Uint32(w.tail[4:]) != uint32(len(raw)) {
+		return errors.New("FPGA gzip CRC32/ISIZE does not match input chunk")
+	}
+	return nil
 }
 
 // ResetHealth re-enables FPGA submissions after the device has been

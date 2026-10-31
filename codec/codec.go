@@ -13,6 +13,18 @@ type Stats struct {
 	StoredSize int64
 }
 
+// WorkerStatus describes the process serving a remote codec. It is diagnostic
+// state only; chunk refs retain their encoding names independently of workers.
+type WorkerStatus struct {
+	PID          int    `json:"pid"`
+	Socket       string `json:"socket"`
+	Version      string `json:"version"`
+	Protocol     int    `json:"protocol"`
+	Retries      int64  `json:"retries"`
+	LastCodec    string `json:"last_codec,omitempty"`
+	CPUFallbacks int64  `json:"cpu_fallbacks"`
+}
+
 // Codec compresses one bounded raw chunk and decodes one stored chunk. The
 // chunk boundary is deliberate: it gives FUSE random reads a bounded decode
 // cost and lets the storage layer deduplicate by raw content hash.

@@ -92,6 +92,11 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
 	}
+	if config.Chunks.Decoders == nil {
+		if provider, ok := config.Chunks.Codec.(interface{ Decoders() map[string]codec.Codec }); ok {
+			config.Chunks.Decoders = provider.Decoders()
+		}
+	}
 	if config.Chunks.Fallback == nil {
 		if _, ok := config.Chunks.Codec.(*codec.FPGA); ok {
 			// Keep the hardware and pure-CPU comparisons on the same gzip wire

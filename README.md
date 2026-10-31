@@ -6,6 +6,10 @@
 daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 ```
 
+算法默认由独立的常驻 worker 进程执行，通过 Unix socket 交换二进制 chunk。
+挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
+启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
+
 压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持 gzip、纯 Go zstd 和 `github.com/lfhy/fpga-gzip`；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
@@ -20,6 +24,7 @@ daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 - `codec`：标准 gzip、纯 Go zstd、FPGA gzip 和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `worker`：读写任务队列和并发调度。
+- `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。
 
 FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush` 和 `Release` 只负责把脏 chunk 入队，`Fsync` 和 `FileSystem.Close` 才等待队列完成并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk，也不会让普通 `close(2)` 等待压缩和后端 I/O。需要严格持久化边界时调用 `fsync(2)`。压缩 codec 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
@@ -34,7 +39,7 @@ FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务�
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`quota` 和 `config` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`worker`、`quota`、`config`、`stat` 和 `log` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -106,6 +111,12 @@ codec = "gzip"
 gzip_level = 1
 zstd_level = 1
 chunk_size = "4MiB"
+
+[worker]
+mode = "auto"
+max_procs = 4
+concurrency = 4
+timeout = "30s"
 
 [fpga]
 user = "/dev/xdma0_user"

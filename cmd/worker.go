@@ -1,0 +1,146 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/codecworker"
+	lfhflag "github.com/lfhy/flag"
+	fpgagzip "github.com/lfhy/fpga-gzip"
+)
+
+type workerCommand struct{ opts *algorithmOptions }
+
+type algorithmOptions struct {
+	socket      string
+	parentFD    int
+	maxProcs    int
+	concurrency int
+	maxChunk    string
+	timeout     time.Duration
+	gzipLevel   int
+	zstdLevel   int
+	fpgaUser    string
+	fpgaH2C     string
+	fpgaC2H     string
+}
+
+func (*workerCommand) Name() string { return "worker" }
+func (*workerCommand) Help() string {
+	return "启动独立的 gzip、zstd、FPGA 算法 worker（Unix socket）"
+}
+
+func (c *workerCommand) Init(args ...string) error {
+	config, err := DefaultConfigPath()
+	if err != nil {
+		return err
+	}
+	o := &algorithmOptions{}
+	flags := lfhflag.NewFlagSet("compactfs worker", lfhflag.ContinueOnError)
+	flags.ConfigFile(config).Name("config")
+	flags.StringConfigVar(&o.socket, "socket", "worker", "socket", "", "Unix socket 路径")
+	flags.IntVar(&o.parentFD, "parent-fd", -1, "自动 worker 的父进程存活管道 FD")
+	flags.IntConfigVar(&o.maxProcs, "max-procs", "worker", "max_procs", 4, "此 worker 的 GOMAXPROCS")
+	flags.IntConfigVar(&o.concurrency, "concurrency", "worker", "concurrency", 4, "同时执行的 chunk 数")
+	flags.StringConfigVar(&o.maxChunk, "max-chunk", "worker", "max_chunk", "64MiB", "最大解压 chunk 大小")
+	flags.DurationConfigVar(&o.timeout, "timeout", "worker", "timeout", 30*time.Second, "单请求及优雅退出超时")
+	flags.IntConfigVar(&o.gzipLevel, "gzip-level", "compression", "gzip_level", 1, "CPU gzip 级别")
+	flags.IntConfigVar(&o.zstdLevel, "zstd-level", "compression", "zstd_level", 1, "zstd 级别")
+	flags.StringConfigVar(&o.fpgaUser, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA user BAR")
+	flags.StringConfigVar(&o.fpgaH2C, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA H2C")
+	flags.StringConfigVar(&o.fpgaC2H, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA C2H")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 0 || o.socket == "" || o.maxProcs <= 0 || o.concurrency <= 0 || o.timeout <= 0 || (o.parentFD != -1 && o.parentFD < 3) {
+		return errors.New("worker 需要 --socket；max-procs、concurrency 和 timeout 必须为正数")
+	}
+	o.socket = expandUser(o.socket)
+	c.opts = o
+	return nil
+}
+
+func (c *workerCommand) Run(args ...string) error {
+	if c.opts == nil {
+		return errors.New("worker 参数未初始化")
+	}
+	o := c.opts
+	maximum, err := ParseBytes(o.maxChunk)
+	if err != nil || maximum <= 0 {
+		return fmt.Errorf("无效 worker max-chunk %q", o.maxChunk)
+	}
+	// Set the standalone worker's scheduler before constructing FPGA options:
+	// fpga-gzip v0.0.1 also writes its Options.MaxProcs during each transaction.
+	runtime.GOMAXPROCS(o.maxProcs)
+	gzipCodec, err := codec.NewGzip(o.gzipLevel)
+	if err != nil {
+		return err
+	}
+	zstdCodec, err := codec.NewZstd(o.zstdLevel)
+	if err != nil {
+		return err
+	}
+	fpga, _, err := localCodec(&mountOptions{codecName: "fpga", fpgaUserDevice: o.fpgaUser, fpgaH2CDevice: o.fpgaH2C, fpgaC2HDevice: o.fpgaC2H})
+	if err != nil {
+		return err
+	}
+	lease := &codecworker.DeviceLock{}
+	defer lease.Close()
+	hardware := fpga.(*codec.FPGA)
+	openHardware := hardware.OpenHardware
+	hardware.OpenHardware = func() (fpgagzip.Hardware, error) {
+		if err := lease.Acquire(o.fpgaUser); err != nil {
+			return nil, err
+		}
+		return openHardware()
+	}
+	algorithm, err := codecworker.NewServer(codecworker.ServerOptions{
+		Codecs: map[string]codec.Codec{"gzip": gzipCodec, "zstd": zstdCodec, "raw": codec.Raw{},
+			"fpga-gzip": codec.Fallback{Primary: fpga, Fallback: gzipCodec}},
+		Concurrency: o.concurrency, MaxChunkBytes: maximum, Timeout: o.timeout,
+	})
+	if err != nil {
+		return err
+	}
+	listener, err := codecworker.ListenUnix(o.socket)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	if o.parentFD >= 3 {
+		parent := os.NewFile(uintptr(o.parentFD), "compactfs-parent")
+		defer parent.Close()
+		go func() { _, _ = io.Copy(io.Discard, parent); stop() }()
+	}
+	server := &http.Server{Handler: algorithm, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: o.timeout, IdleTimeout: time.Minute}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	fmt.Fprintf(os.Stderr, "compactfs worker pid=%d version=%s protocol=%d socket=%s\n", os.Getpid(), codecworker.BuildVersion, codecworker.ProtocolVersion, o.socket)
+	select {
+	case err = <-done:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), o.timeout)
+	defer cancel()
+	if err := server.Shutdown(shutdown); err != nil {
+		_ = server.Close()
+		return err
+	}
+	return nil
+}

@@ -203,6 +203,9 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 
 func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
+	if w := stats.CodecWorker; w != nil {
+		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)
+	}
 	if stats.CodecName != "" {
 		if stats.CodecHealth != "" {
 			fmt.Printf("codec: %s  health: %s\n", stats.CodecName, stats.CodecHealth)
