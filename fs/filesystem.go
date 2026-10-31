@@ -548,7 +548,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 			h.node.FS.recordHandleError("read", h, err)
 			return fuse.ReadResultData(nil), errno(err)
 		}
-		result, status := prepareStagedRead(result, dest)
+		result, status := prepareReadResult(result, dest)
 		if status != 0 {
 			h.node.FS.recordHandleError("read", h, status)
 			return result, status
@@ -568,7 +568,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 	if d != nil {
 		d.readBytes.Add(int64(len(data)))
 	}
-	return fuse.ReadResultData(data), 0
+	return prepareReadResult(fuse.ReadResultData(data), dest)
 }
 
 func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {

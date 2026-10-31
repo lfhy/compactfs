@@ -51,7 +51,7 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 				_ = file.Close()
 			}
 			dest := make([]byte, test.size)
-			result, status := prepareStagedRead(cached, dest)
+			result, status := prepareReadResult(cached, dest)
 			if test.closed {
 				if status != syscall.EBADF {
 					t.Fatalf("read error = %v", status)
@@ -71,6 +71,16 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 				t.Fatalf("read after unlink: bytes=%d status=%v", len(data), readStatus)
 			}
 			if result != cached {
+				vector, ok := result.(interface {
+					Slices() ([][]byte, fuse.Status)
+				})
+				if !ok {
+					t.Fatal("go-fuse would attempt splice for the oversized byte reply")
+				}
+				vecs, vectorStatus := vector.Slices()
+				if !vectorStatus.Ok() || len(vecs) != 1 || !bytes.Equal(vecs[0], data) {
+					t.Fatal("invalid vector reply")
+				}
 				if _, err := file.Stat(); err == nil {
 					t.Fatal("fallback fd was not closed")
 				}
@@ -79,5 +89,24 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestByteReadSkipsSplice(t *testing.T) {
+	raw := []byte("cached or decoded bytes")
+	result, status := prepareReadResult(fuse.ReadResultData(raw), make([]byte, len(raw)))
+	if status != 0 {
+		t.Fatal(status)
+	}
+	defer result.Done()
+	vector, ok := result.(interface {
+		Slices() ([][]byte, fuse.Status)
+	})
+	if !ok {
+		t.Fatal("byte reply should bypass fd splice")
+	}
+	vecs, vectorStatus := vector.Slices()
+	if !vectorStatus.Ok() || len(vecs) != 1 || &vecs[0][0] != &raw[0] {
+		t.Fatal("byte reply should reuse its existing buffer")
 	}
 }
