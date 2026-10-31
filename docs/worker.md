@@ -171,3 +171,5 @@ chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，�
 SDK v0.0.2、压缩预测及新旧 worker 互用的后续实测见[10 GiB 基准记录](benchmark-v0.0.2-20261031.md)。
 
 输入 FD 共享、编码输出缓冲复用及后续 10 GiB fio / mdtest、CPU profile 和强杀恢复见[缓存与 worker 优化基准](benchmark-fd-20261031.md)。
+
+算法 worker 对 gzip / fpga-gzip 数据使用已有依赖 klauspost/compress 的纯 Go gzip 解码器，校验完整 CRC32 和 ISIZE，并支持标准 gzip 多 member 流。CPU gzip 编码保持 Go 标准库实现；底层 FPGA 编码和固件不变。codec.Gzip 对外保留标准库 gzip.ErrHeader / gzip.ErrChecksum 两个哨兵错误。解码基准可对已提交的真实 backend gzip 对象运行：`COMPACTFS_GZIP_BENCH_FIXTURE=/path/to/object GOWORK=off go test ./codec -run '^$' -bench BenchmarkGzipDecoder -benchmem -count 3`。

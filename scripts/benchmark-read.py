@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--compress", type=int, default=50)
     parser.add_argument("--modes", default="local,disabled")
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--mount-arg", action="append", default=[], help="extra mount argument; use --mount-arg=--flag=value")
     args = parser.parse_args()
     if args.repeat < 1 or args.size_mib < 1 or Path(args.file).name != args.file:
         parser.error("repeat and size must be positive; file must be a basename")
@@ -49,7 +50,7 @@ def main():
             directory.mkdir()
             (directory / "backend").symlink_to(source / "backend", target_is_directory=True)
             shutil.copy2(source / "metadata.log", directory / "metadata.log")
-            mount = bench.Mount(binary, directory, "gzip", "deflate", mode)
+            mount = bench.Mount(binary, directory, "gzip", "deflate", mode, args.mount_arg)
             try:
                 result = bench.fio_phase(mount, mount.mountpoint / args.file,
                                          directory / "compress-50" / "read.json",

@@ -3,10 +3,14 @@ package codec
 import (
 	"compress/gzip"
 	"context"
+	"errors"
 	"io"
+
+	fastgzip "github.com/klauspost/compress/gzip"
 )
 
-// Gzip uses the Go standard library gzip implementation.
+// Gzip encodes with the Go standard library and decodes standard gzip with
+// klauspost/compress. Both paths are pure Go; the stored wire format is gzip.
 type Gzip struct {
 	Level int
 }
@@ -40,13 +44,25 @@ func (g *Gzip) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 }
 
 func (g *Gzip) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	reader, err := gzip.NewReader(contextReader{ctx: ctx, r: src})
+	reader, err := fastgzip.NewReader(contextReader{ctx: ctx, r: src})
 	if err != nil {
-		return err
+		return gzipDecodeError(err)
 	}
 	defer reader.Close()
 	_, err = io.Copy(contextWriter{ctx: ctx, w: dst}, reader)
-	return err
+	return gzipDecodeError(err)
+}
+
+// Preserve the standard gzip sentinel errors for library callers.
+func gzipDecodeError(err error) error {
+	switch {
+	case errors.Is(err, fastgzip.ErrHeader):
+		return gzip.ErrHeader
+	case errors.Is(err, fastgzip.ErrChecksum):
+		return gzip.ErrChecksum
+	default:
+		return err
+	}
 }
 
 func bytesReader(data []byte) io.Reader { return &sliceReader{data: data} }
