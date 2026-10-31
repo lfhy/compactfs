@@ -40,7 +40,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 `fsync` 默认保证本地原始缓存和元数据可恢复；`compactfs sync /mnt/compactfs` 等待后台压缩和后端提交全部完成。需要每次 `fsync` 都等待 backend 时使用 `--sync-mode backend`。尾块由 `Flush`、`Release`、`Fsync` 或空闲后台检查点提交；可变 raw 缓冲受 `write-queue` 数量约束。禁用 cache 或使用 `--writeback=false` 时继续使用原有压缩后提交路径，`fsync` 等待 backend。
 
-原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。冷缓存读取压缩对象仍有整块解码成本。详细语义、容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
+原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。backend 读取使用共享解压缓存、同块请求合并与有界顺序预取，加载和解压在文件锁外执行，详见[读取配置](docs/read.md)。容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
 内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品仍可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.22。
 
@@ -137,6 +137,11 @@ bytes = "0" # 自动分配 cache_bytes 的 80%，其余给编码读缓存
 sync_mode = "local" # backend 表示 fsync 也等待远端提交
 workers = 8
 write_queue = 128
+
+[read]
+cache_bytes = "128MiB" # 解压内存缓存；0 禁用
+workers = 4
+ahead = 4 # 顺序预取块数；0 禁用
 
 [compression]
 codec = "gzip"

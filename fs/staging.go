@@ -311,76 +311,95 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 	f := h.node.FS
 	state := f.stagedFile(h.node.Entry.Inode)
 	state.mu.Lock()
-	defer state.mu.Unlock()
-	index := int(off / int64(f.splitter.Size))
-	entry, ref, err := f.namespace.GetChunk(h.node.Entry.Inode, index)
+	result, ranges, err := h.planStagedReadLocked(state, dest, off)
+	state.mu.Unlock()
 	if err != nil {
+		closeReadRanges(ranges)
 		return nil, err
 	}
-	if !state.loaded {
-		state.size = entry.Size
-		state.modTime = entry.ModTime
-		state.loaded = true
+	if len(ranges) == 0 {
+		return result, nil
 	}
-	entry.Size = state.size
-	if off >= entry.Size || len(dest) == 0 {
-		return fuse.ReadResultData(nil), nil
+	if err := h.finishRead(ctx, ranges, h.sequentialRead(off, result.Size())); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (h *Handle) planStagedReadLocked(state *stagedFile, dest []byte, off int64) (fuse.ReadResult, []readRange, error) {
+	f := h.node.FS
+	inode := h.node.Entry.Inode
+	index := int(off / int64(f.splitter.Size))
+	entry, ref, err := f.namespace.GetChunk(inode, index)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !state.loaded {
+		state.size, state.modTime, state.loaded = entry.Size, entry.ModTime, true
+	}
+	if off >= state.size || len(dest) == 0 {
+		return fuse.ReadResultData(nil), nil, nil
 	}
 	want := int64(len(dest))
-	if want > entry.Size-off {
-		want = entry.Size - off
+	if want > state.size-off {
+		want = state.size - off
 	}
 	chunkOff := off % int64(f.splitter.Size)
 	if chunkOff+want <= int64(f.splitter.Size) && state.pending[index] == nil && state.active[index] == nil {
 		if ref.Hash != "" && chunkOff+want <= ref.RawSize {
 			file, found, err := f.staging.OpenChunk(ref.Hash)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if found {
-				return &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), chunkOff, int(want)), file: file, off: chunkOff, size: int(want)}, nil
+				return &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), chunkOff, int(want)), file: file, off: chunkOff, size: int(want)}, nil, nil
 			}
-			// A backend commit can retire this raw reference between the
-			// namespace lookup and cache open. Reload below before declaring loss.
 		}
 	}
-	entry, err = f.namespace.Get(h.node.Entry.Inode)
-	if err != nil {
-		return nil, err
-	}
-	entry.Size = state.size
-	result := dest[:want]
+	result := dest[:int(want)]
+	var ranges []readRange
 	for len(result) > 0 {
-		index := int(off / int64(f.splitter.Size))
-		within := int(off % int64(f.splitter.Size))
+		index, within := int(off/int64(f.splitter.Size)), int(off%int64(f.splitter.Size))
 		count := f.splitter.Size - within
 		if count > len(result) {
 			count = len(result)
 		}
-		var raw []byte
 		if pending := state.pending[index]; pending != nil {
 			f.initializeStaged(pending, within+count)
-			raw = pending.raw
+			copyReadRange(result[:count], pending.raw, within)
 		} else if active := state.active[index]; active != nil {
-			raw = active.raw[:active.rawSize]
+			copyReadRange(result[:count], active.raw[:active.rawSize], within)
 		} else {
-			raw, err = f.readChunk(ctx, entry, index)
+			_, ref, err := f.namespace.GetChunk(inode, index)
 			if err != nil {
-				return nil, err
+				return nil, ranges, err
 			}
-		}
-		clear(result[:count])
-		if within < len(raw) {
-			available := len(raw) - within
-			if available > count {
-				available = count
+			if ref.Hash == "" {
+				clear(result[:count])
+			} else {
+				// Pin the raw inode before releasing the file lock. Eviction or a
+				// concurrent replacement can unlink its name without changing this fd.
+				file, found, err := f.staging.OpenChunk(ref.Hash)
+				if err != nil {
+					return nil, ranges, err
+				}
+				if !found && ref.Codec == chunk.StagedCodec {
+					_, latest, lookupErr := f.namespace.GetChunk(inode, index)
+					if lookupErr != nil {
+						return nil, ranges, lookupErr
+					}
+					if latest.Hash != ref.Hash || latest.Codec == chunk.StagedCodec {
+						return nil, ranges, errors.New("dirty raw chunk missing from writeback cache")
+					}
+					ref = latest
+				}
+				ranges = append(ranges, readRange{dest: result[:count], within: within, index: index, ref: ref, file: file})
 			}
-			copy(result[:available], raw[within:within+available])
 		}
 		result = result[count:]
 		off += int64(count)
 	}
-	return fuse.ReadResultData(dest[:want]), nil
+	return fuse.ReadResultData(dest[:int(want)]), ranges, nil
 }
 
 func (f *FileSystem) readStagedChunk(ref chunk.Ref) ([]byte, bool, error) {

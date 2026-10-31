@@ -124,6 +124,28 @@ func TestParseBytes(t *testing.T) {
 	}
 }
 
+func TestReadConfigAndCLI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[read]\ncache_bytes = '64MiB'\nworkers = 2\nahead = 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &mountCommand{}
+	if err := c.Init("--config", path, "/mnt/test"); err != nil {
+		t.Fatal(err)
+	}
+	if c.opts.readCacheText != "64MiB" || c.opts.readWorkers != 2 || c.opts.readAhead != 3 {
+		t.Fatalf("read config ignored: %+v", c.opts)
+	}
+	if err := c.Init("--config", path, "--read-cache-bytes", "0", "--read-ahead", "0", "/mnt/test"); err != nil || c.opts.readCacheText != "0" || c.opts.readAhead != 0 {
+		t.Fatalf("read CLI override failed: %v", err)
+	}
+	for _, args := range [][]string{{"--read-workers", "0"}, {"--read-ahead", "-1"}, {"--read-cache-bytes", "garbage"}} {
+		if err := c.Init(append([]string{"--config", path}, append(args, "/mnt/test")...)...); err == nil {
+			t.Fatalf("invalid read setting accepted: %v", args)
+		}
+	}
+}
+
 func TestQuotaSetWritesConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "compactfs.toml")
 	command := &quotaCommand{}

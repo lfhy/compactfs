@@ -72,6 +72,9 @@ type mountOptions struct {
 	chunkSizeText      string
 	workers            int
 	writeQueue         int
+	readCacheText      string
+	readWorkers        int
+	readAhead          int
 	chunkAttempts      int
 	retryBackoff       time.Duration
 	quotaText          string
@@ -122,6 +125,9 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
 	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "本地 raw 写入及后台上传各自的 worker 数，0 使用默认值")
 	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "本地 raw 写入队列和可变缓冲阈值；无原始写回缓存时为编码队列长度")
+	flags.StringConfigVar(&opts.readCacheText, "read-cache-bytes", "read", "cache_bytes", "128MiB", "共享解压内存缓存容量，0 禁用缓存和预取")
+	flags.IntConfigVar(&opts.readWorkers, "read-workers", "read", "workers", 4, "后端读取和解压的最大并发数")
+	flags.IntConfigVar(&opts.readAhead, "read-ahead", "read", "ahead", 4, "顺序读取预取 chunk 数，0 禁用预取")
 	flags.IntConfigVar(&opts.chunkAttempts, "chunk-attempts", "writeback", "chunk_attempts", opts.chunkAttempts, "单 chunk 最大尝试次数，0 使用默认值")
 	flags.DurationConfigVar(&opts.retryBackoff, "retry-backoff", "writeback", "retry_backoff", opts.retryBackoff, "重试初始退避时间")
 	flags.StringConfigVar(&opts.quotaText, "quota", "fuse", "quota_bytes", "0", "逻辑容量上限，支持 KiB/MiB/GiB；0 表示不限")
@@ -164,6 +170,12 @@ func (c *mountCommand) Init(args ...string) error {
 	}
 	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
 		return errors.New("retry-backoff 和 max-write 不能为负数")
+	}
+	if _, err := ParseBytes(opts.readCacheText); err != nil {
+		return fmt.Errorf("解析 read-cache-bytes: %w", err)
+	}
+	if opts.readWorkers <= 0 || opts.readAhead < 0 {
+		return errors.New("read-workers 必须为正数，read-ahead 不能为负数")
 	}
 	if opts.syncMode != "local" && opts.syncMode != "backend" {
 		return errors.New("sync-mode 必须为 local 或 backend")
@@ -253,6 +265,7 @@ func (c *mountCommand) Run(args ...string) error {
 		return fmt.Errorf("解析 quota: %w", err)
 	}
 	store := &chunk.Store{Backend: objects, Codec: primary, Cache: localCache, MaxAttempts: opts.chunkAttempts, RetryBackoff: opts.retryBackoff}
+	readBytes, _ := ParseBytes(opts.readCacheText) // Validated during Init.
 	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
 		store.Decoders = provider.Decoders()
 	}
@@ -265,6 +278,7 @@ func (c *mountCommand) Run(args ...string) error {
 		ChunkSize:         int(chunkSize),
 		Workers:           opts.workers,
 		WriteQueue:        opts.writeQueue,
+		Read:              &compactfsfs.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead},
 		ChunkAttempts:     opts.chunkAttempts,
 		ChunkRetryBackoff: opts.retryBackoff,
 		QuotaBytes:        quotaBytes,

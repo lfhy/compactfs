@@ -59,9 +59,7 @@ func TestWritebackAggregatesPartialChunks(t *testing.T) {
 		t.Fatalf("partial writes created %d objects, want two compressed chunks", got)
 	}
 	output := make([]byte, 8*1024*1024)
-	handle.mu.Lock()
 	data, err := handle.readAt(ctx, output, 0)
-	handle.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}

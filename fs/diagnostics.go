@@ -49,6 +49,7 @@ type Stats struct {
 	RawPendingJobs         int64               `json:"raw_pending_jobs"`
 	RawPendingBytes        int64               `json:"raw_pending_bytes"`
 	RawErrors              int64               `json:"raw_errors"`
+	ReadCache              *ReadCacheStats     `json:"read_cache,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -308,6 +309,10 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	stats.RawPendingJobs = f.rawPendingJobs.Load()
 	stats.RawPendingBytes = f.rawPendingBytes.Load()
 	stats.RawErrors = f.rawErrors.Load()
+	if f.decoded != nil {
+		read := f.decoded.snapshot()
+		stats.ReadCache = &read
+	}
 	if f.staging != nil {
 		stats.WriteBufferBytes = f.stagedBuffers.Load() * int64(f.splitter.Size)
 		stats.WriteBufferPoolBytes = f.rawBuffers.retainedBytes()

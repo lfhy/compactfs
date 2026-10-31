@@ -41,6 +41,9 @@ type Config struct {
 	WriteQueue        int
 	ChunkAttempts     int
 	ChunkRetryBackoff time.Duration
+	// Read controls decoded backend caching and sequential read ahead. Nil
+	// selects bounded defaults, independently of the optional SSD cache.
+	Read *ReadConfig
 	// QuotaBytes limits the sum of logical file sizes exposed by FUSE. Zero is
 	// unlimited; compressed backend bytes are reported separately by quota.
 	QuotaBytes int64
@@ -75,6 +78,7 @@ type FileSystem struct {
 	rawPendingBytes   atomic.Int64
 	rawErrors         atomic.Int64
 	rawBuffers        *rawBufferPool
+	decoded           *decodedCache
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -86,6 +90,24 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.ChunkSize <= 0 {
 		return nil, errors.New("chunk size must be greater than zero")
+	}
+	read := ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}
+	if config.Read != nil {
+		read = *config.Read
+	}
+	if read.CacheBytes < 0 || read.Ahead < 0 || read.Workers < 0 {
+		return nil, errors.New("read cache bytes, workers and ahead must not be negative")
+	}
+	if read.Workers == 0 {
+		read.Workers = 4
+	}
+	if read.CacheBytes > 0 && read.CacheBytes < int64(config.ChunkSize) {
+		return nil, errors.New("decoded read cache must fit at least one chunk, or be disabled")
+	}
+	// Keep the current chunk resident alongside its read-ahead window. A
+	// one-chunk cache must not evict it to prefetch the next 4 KiB request.
+	if slots := read.CacheBytes / int64(config.ChunkSize); slots > 0 && int64(read.Ahead) >= slots {
+		read.Ahead = int(slots - 1)
 	}
 	if config.QuotaBytes < 0 {
 		return nil, errors.New("quota bytes must not be negative")
@@ -191,6 +213,9 @@ func New(config Config) (*FileSystem, error) {
 			}
 		}
 	}
+	if read.CacheBytes > 0 {
+		f.decoded = newDecodedCache(read, f.loadBackendChunk)
+	}
 	return f, nil
 }
 
@@ -201,6 +226,9 @@ func (f *FileSystem) Close() error {
 		return nil
 	}
 	f.stopControl()
+	if f.decoded != nil {
+		f.decoded.close()
+	}
 	if f.staging != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		err := f.flushAllStaged(ctx)
@@ -512,10 +540,9 @@ type Handle struct {
 	// them from waiting behind one another just to establish the write/flush
 	// ordering; Flush takes the exclusive side and waits for all active writes.
 	flushMu     sync.RWMutex
-	chunkIndex  int
-	chunkHash   string
-	chunkData   []byte
-	chunkCached bool
+	readMu      sync.Mutex
+	readSeen    bool
+	readEnd     int64
 	entry       metadata.Entry
 	entryLoaded bool
 	pending     map[int]*pendingChunk
@@ -552,8 +579,6 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 		}
 		return result, 0
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	data, err := h.readAt(ctx, dest, off)
 	if err != nil {
 		h.node.FS.recordHandleError("read", h, err)
@@ -581,67 +606,75 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 		h.node.FS.recordHandleError("write", h, err)
 		return 0, errno(err)
 	}
-	h.mu.Lock()
-	h.chunkCached = false
-	h.mu.Unlock()
 	if d != nil {
 		d.writeBytes.Add(int64(len(data)))
 	}
 	return uint32(len(data)), 0
 }
 
-// readAt keeps one decoded chunk per open handle. The kernel commonly issues
-// reads smaller than the configured chunk, so without this cache one 4 MiB
-// chunk would be decompressed once for every 128 KiB FUSE read request.
+// readAt snapshots mutable bytes and references under the handle lock, then
+// releases it before backend fetch/decode. Decoded data is immutable and shared
+// across handles rather than copied into a per-handle scratch buffer.
 func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
-	f := h.node.FS
-	if !h.entryLoaded {
-		entry, err := f.namespace.Get(h.node.Entry.Inode)
-		if err != nil {
-			return nil, err
-		}
-		h.entry = entry
-		h.entryLoaded = true
+	h.mu.Lock()
+	data, ranges, err := h.planReadLocked(dest, off)
+	h.mu.Unlock()
+	if err != nil {
+		closeReadRanges(ranges)
+		return nil, err
 	}
-	entry := h.entry
+	if len(ranges) == 0 {
+		return data, nil
+	}
+	if err := h.finishRead(ctx, ranges, h.sequentialRead(off, len(data))); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func (h *Handle) planReadLocked(dest []byte, off int64) ([]byte, []readRange, error) {
+	f := h.node.FS
+	entry, _, err := f.namespace.GetChunk(h.node.Entry.Inode, -1)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(h.pending) > 0 || len(h.active) > 0 {
+		entry.Size = h.entry.Size
+	}
 	if off >= entry.Size || len(dest) == 0 {
-		return dest[:0], nil
+		return dest[:0], nil, nil
 	}
 	limit := int64(len(dest))
-	if remaining := entry.Size - off; remaining < limit {
-		limit = remaining
+	if entry.Size-off < limit {
+		limit = entry.Size - off
 	}
 	result := dest[:int(limit)]
+	var ranges []readRange
 	for len(result) > 0 {
-		chunkIndex := off / int64(f.splitter.Size)
-		chunkOffset := int(off % int64(f.splitter.Size))
-		want := f.splitter.Size - chunkOffset
-		if want > len(result) {
-			want = len(result)
+		index, within := int(off/int64(f.splitter.Size)), int(off%int64(f.splitter.Size))
+		count := f.splitter.Size - within
+		if count > len(result) {
+			count = len(result)
 		}
-		index := int(chunkIndex)
-		hash := ""
-		if index >= 0 && index < len(entry.Chunks) {
-			hash = entry.Chunks[index].Hash
-		}
-		if !h.chunkCached || h.chunkIndex != index || h.chunkHash != hash {
-			raw, err := h.readChunk(ctx, entry, index)
+		if pending := h.pending[index]; pending != nil {
+			copyReadRange(result[:count], pending.raw, within)
+		} else if active := h.active[index]; active != nil {
+			copyReadRange(result[:count], active.raw, within)
+		} else {
+			_, ref, err := f.namespace.GetChunk(entry.Inode, index)
 			if err != nil {
-				return nil, err
+				return nil, ranges, err
 			}
-			h.chunkData = append(h.chunkData[:0], raw...)
-			h.chunkIndex = index
-			h.chunkHash = hash
-			h.chunkCached = true
+			if ref.Hash == "" {
+				clear(result[:count])
+			} else {
+				ranges = append(ranges, readRange{dest: result[:count], within: within, index: index, ref: ref})
+			}
 		}
-		if len(h.chunkData) < chunkOffset+want {
-			return nil, errors.New("decoded chunk is shorter than requested range")
-		}
-		copy(result[:want], h.chunkData[chunkOffset:chunkOffset+want])
-		result = result[want:]
-		off += int64(want)
+		result = result[count:]
+		off += int64(count)
 	}
-	return dest[:int(limit)], nil
+	return dest[:int(limit)], ranges, nil
 }
 
 func (h *Handle) Flush(ctx context.Context) syscall.Errno {
@@ -852,10 +885,10 @@ func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry
 	if err != nil {
 		return nil, false, err
 	}
-	if len(raw) < f.splitter.Size {
-		raw = append(raw, make([]byte, f.splitter.Size-len(raw))...)
-	}
-	return raw, false, nil
+	// Cached decoded chunks are immutable and may be read by other handles.
+	mutable := make([]byte, f.splitter.Size)
+	copy(mutable, raw)
+	return mutable, false, nil
 }
 
 func (f *FileSystem) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
@@ -886,7 +919,11 @@ func (f *FileSystem) readRef(ctx context.Context, inode uint64, index int, ref c
 			ref = latest
 		}
 	}
-	var raw bytes.Buffer
+	return f.readBackendChunk(ctx, ref)
+}
+
+func (f *FileSystem) loadBackendChunk(ctx context.Context, ref chunk.Ref) ([]byte, error) {
+	raw := *bytes.NewBuffer(make([]byte, 0, ref.RawSize))
 	if err := f.chunks.Get(ctx, ref, &raw); err != nil {
 		return nil, err
 	}
