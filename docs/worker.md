@@ -59,11 +59,11 @@ compactfs mount --worker-mode external \
 卸载不会停止外部 worker。`--worker-mode local` 可用于进程内 codec 的兼容测试和性能对照。
 外部模式下，级别、设备和调度参数由 worker 的配置决定，挂载的 `--codec` 选择算法。
 
-同一卡的多个 FPGA 挂载应连接同一个 worker，硬件事务在服务内串行执行。
+同一卡的多个 FPGA 挂载应连接同一个 worker。默认使用一个核、同核事务串行；已验证四核 shell 可指定 `--fpga-cores 4`，各核使用独立 DMA 通道与寄存器区并行处理完整 chunk。
 同一 Unix 用户的 worker 还对 user BAR 设备持有 advisory 文件锁；无法获得所有权时回退 CPU。
 锁只约束采用这个约定的 worker，无法阻止其他直接打开 XDMA 的程序。
-当前依赖 `fpga-gzip v0.0.2`，使用与已验证 shell 一致的 32 KiB C2H 请求。
-compactfs 的有界 chunk 使用 4 个 1 MiB H2C 槽，将每次事务的发送缓冲从 SDK 长流默认的 32 MiB 降为 4 MiB；不同大小的 chunk 继续循环复用这些槽。SDK 版本和 C2H 协议保持不变，完整文件及各块的校验结果见本轮[优化基准](benchmark-optimization-20261031.md)。
+正式依赖仍为 `fpga-gzip v0.0.2`，使用与已验证 shell 一致的 32 KiB C2H 请求。四核需要尚未发版的 SDK 寄存器分区接口，可用 `scripts/build-fpga-worker.sh /root/fpga-gzip /root/compactfs/bin/compactfs-fpga-worker` 构建，再指定 `--worker-binary`、`--fpga-cores 4 --worker-max-procs 8 --worker-concurrency 4`。脚本使用临时 modfile，不修改正式依赖或全局 Go 设置；旧 SDK 请求多核会明确报错。完整命令、资源用量和 10 GiB 校验见[四核基准](benchmark-fpga-multicore-20261101.md)。
+compactfs 的有界 chunk 使用 4 个 1 MiB H2C 槽，将每次事务的发送缓冲从 SDK 长流默认的 32 MiB 降为 4 MiB；不同大小 chunk 循环复用这些槽。正式依赖和 C2H 协议保持不变，单核参数的完整校验见[此前优化基准](benchmark-optimization-20261031.md)。
 SDK 不修改 `GOMAXPROCS`；`worker.max_procs` 只控制独立算法进程，FUSE 保持自己的调度并发。
 FPGA 输出核对输入 CRC32/ISIZE，失败触发 circuit breaker 和 CPU gzip 回退。
 
