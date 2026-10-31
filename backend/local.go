@@ -19,7 +19,7 @@ import (
 // directory and atomically renamed, so readers never observe partial chunks.
 type Local struct {
 	Root        string
-	directories sync.Map // directories whose complete ancestor chain is durable
+	directories sync.Map // directory path -> *directoryInit, including in-flight creation
 }
 
 func NewLocal(root string) (*Local, error) {
@@ -29,7 +29,11 @@ func NewLocal(root string) (*Local, error) {
 	if err := disk.MkdirAll(root, 0o755); err != nil {
 		return nil, fmt.Errorf("create local backend root: %w", err)
 	}
-	return &Local{Root: root}, nil
+	b := &Local{Root: root}
+	ready := &directoryInit{done: make(chan struct{})}
+	close(ready.done)
+	b.directories.Store(filepath.Clean(root), ready)
+	return b, nil
 }
 
 func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) error {
@@ -190,26 +194,63 @@ func unsupportedLink(err error) bool {
 	return errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.ENOSYS) || errors.Is(err, syscall.EMLINK)
 }
 
+type directoryInit struct {
+	done chan struct{}
+	err  error // published by closing done
+}
+
 func (b *Local) objectDirectory(name string) (string, error) {
 	directory := filepath.Dir(name)
-	if _, durable := b.directories.Load(directory); durable {
-		return directory, nil
+	return directory, b.ensureDirectory(directory)
+}
+
+// Each directory entry is made durable once, after its parent is ready. Other
+// writers await that publication rather than syncing the entire ancestor chain
+// for every object. The final object publication always fsyncs its own directory;
+// an extra fsync of the still-empty leaf before publication is unnecessary.
+func (b *Local) ensureDirectory(directory string) error {
+	directory = filepath.Clean(directory)
+	if actual, loaded := b.directories.Load(directory); loaded {
+		ready := actual.(*directoryInit)
+		<-ready.done
+		return ready.err
 	}
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return "", fmt.Errorf("create object directory: %w", err)
+	flight := &directoryInit{done: make(chan struct{})}
+	actual, loaded := b.directories.LoadOrStore(directory, flight)
+	if loaded {
+		ready := actual.(*directoryInit)
+		<-ready.done
+		return ready.err
 	}
-	// Another writer may have created a shard without having synced its
-	// parent yet. Only a completed ancestor sync makes it safe to cache.
-	for current := directory; ; current = filepath.Dir(current) {
-		if err := disk.SyncDir(current); err != nil {
-			return "", err
+	var err error
+	if directory == filepath.Clean(b.Root) {
+		// Support callers constructing a Local directly as well as NewLocal.
+		err = disk.MkdirAll(directory, 0o755)
+	} else {
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			err = errors.New("backend directory escaped root")
+		} else if err = b.ensureDirectory(parent); err == nil {
+			err = os.Mkdir(directory, 0o755)
+			if errors.Is(err, os.ErrExist) {
+				var info os.FileInfo
+				info, err = os.Stat(directory)
+				if err == nil && !info.IsDir() {
+					err = syscall.ENOTDIR
+				}
+			}
+			if err == nil {
+				err = disk.SyncDir(parent)
+			}
 		}
-		if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
-			break
-		}
 	}
-	b.directories.Store(directory, struct{}{})
-	return directory, nil
+	flight.err = err
+	close(flight.done)
+	if err != nil {
+		b.directories.CompareAndDelete(directory, flight)
+		return fmt.Errorf("create durable backend directory %s: %w", directory, err)
+	}
+	return nil
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {
