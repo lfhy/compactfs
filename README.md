@@ -82,7 +82,8 @@ compactfs mount --backend /data1/compactfs/backend \
   --cache-bytes 200GiB --codec gzip /mnt/compactfs
 
 # 不压缩，仍保留 NVMe 原始缓存、去重和异步提交
-compactfs mount --codec none --cache /data1/compactfs/cache /mnt/compactfs
+compactfs mount --codec none --backend /data1/compactfs/backend \
+  --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache /mnt/compactfs
 
 # 也可将不压缩设为默认模式
 compactfs config set --key compression.codec --value none
@@ -161,6 +162,8 @@ quota_bytes = 107374182400
 ```
 
 原始写回缓存、CPU/FPGA 及裸盘的 10 GiB fio / mdtest 和崩溃恢复结果见[最新基准](docs/benchmark-writeback-20261031.md)。FPGA / 50% 输入前台本地持久化写入 1122.56 MiB/s；压缩及 backend 整体吞吐仍约 287 MiB/s，两种同步边界分别记录。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
+
+不压缩模式在同一 `/data1` 的 10 GiB 写入达到 1119–1148 MiB/s，backend 在本地同步后已无积压，热缓存读取为 6502–6628 MiB/s；使用方法、mdtest 和完整口径见[不压缩模式基准](docs/benchmark-none-20261031.md)。
 
 ## 元数据设计参考
 

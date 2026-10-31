@@ -5,6 +5,8 @@
 公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口，chunk 通过二进制 body 传输。
 产品仍使用 `CGO_ENABLED=0` 构建，不使用 `internal` 包。
 
+`--codec none`（别名 `raw`）直接提交原始数据，不启动或连接算法 worker，也不做压缩预测。已有 gzip、FPGA gzip 和 zstd 对象使用进程内解码器读取；去重继续复用已有对象。`stat` 中 codec 名称为 `raw`，不出现 `codec_worker`，新数据的 encode 计数为 0。
+
 ```mermaid
 flowchart LR
     F[FUSE] --> Q[有界异步写回队列]
@@ -16,7 +18,7 @@ flowchart LR
     F --> M[metadata.Engine]
 ```
 
-普通 close/flush 仍把脏 chunk 入队，fsync 和卸载等待提交完成。
+启用原始写回缓存时，close/flush 把原始 chunk 交给本地工作池，默认 fsync 只等待本地数据和元数据持久化；卸载保留尚未上传的磁盘任务。`compactfs sync` 等待后台提交，或使用 `--sync-mode backend` 让 fsync 等待 backend。禁用原始写回时 fsync 仍等待 backend。详见[原始写回说明](writeback.md)。
 worker 不拥有持久化元数据，不会提前确认数据已提交到 backend。
 
 ## 启动

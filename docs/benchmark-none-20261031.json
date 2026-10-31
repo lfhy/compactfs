@@ -1,0 +1,183 @@
+{
+  "date": "2026-10-31",
+  "timezone": "Asia/Shanghai",
+  "source_revision": "81d0d9d",
+  "sdk": "v0.0.2",
+  "binary_sha256": "1a1e83d20a8dcf0816796a242bcc4b96ce11e7654d87aeece9560af5b691d2ab",
+  "size_bytes": 10737418240,
+  "sync_mode": "local",
+  "conditions": {
+    "storage": "/data1; /dev/nvme3n1 XFS; backend/metadata/cache share NVMe",
+    "cpu": "2 x Xeon Gold 6336Y",
+    "logical_cpus": 96,
+    "go": "1.26.0",
+    "cgo_enabled": false,
+    "fio": "fio-3.36",
+    "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+    "chunk_bytes": 4194304,
+    "cache_bytes": 34359738368,
+    "raw_cache_bytes": 27487790692,
+    "local_workers": 8,
+    "backend_workers": 8,
+    "local_queue": 128,
+    "fio_direct": true,
+    "fio_numjobs": 1,
+    "sequential_block_bytes": 1048576,
+    "sequential_iodepth": 32,
+    "random_block_bytes": 4096,
+    "random_iodepth": 64,
+    "random_seconds": 10,
+    "crc32c_interval_bytes": 1048576,
+    "codec_worker": false,
+    "prediction": false,
+    "global_drop_caches": false,
+    "main_read_path": "raw hot cache",
+    "backend_read_path": "remount with raw writeback disabled; empty encoded cache; OS page cache retained"
+  },
+  "fio": {
+    "raw": {
+      "0": {
+        "write_mib_s": 2464.5006008148193,
+        "hot_read_mib_s": 5864.833905220032,
+        "hot_4k_random_read_iops": 359201.679832
+      },
+      "50": {
+        "write_mib_s": 3199.0003118515015,
+        "hot_read_mib_s": 5988.304093360901,
+        "hot_4k_random_read_iops": 341545.745425
+      }
+    },
+    "none": {
+      "0": {
+        "write_mib_s": 1118.636661529541,
+        "hot_read_mib_s": 6627.831714630127,
+        "hot_4k_random_read_iops": 116731.553689,
+        "fsync_seconds": 0.003874968,
+        "pending_at_fsync": 0,
+        "dirty_bytes_at_fsync": 0,
+        "backend_drain_seconds": 0.0035772429982898757,
+        "write_and_backend_seconds": 9.578426492997096,
+        "write_and_backend_mib_s": 1069.0691218945606,
+        "stored_fraction": 1.0,
+        "prediction_delta": {
+          "checks": 0,
+          "raw_bytes": 0,
+          "sample_bytes": 0,
+          "nanos": 0,
+          "skipped_chunks": 0,
+          "skipped_bytes": 0,
+          "errors": 0
+        },
+        "cpu_seconds": {
+          "fuse": 19.49
+        },
+        "peak_rss_kib": {
+          "fuse": 58564
+        },
+        "after_sync": {
+          "encode_operations": 0,
+          "encode_bytes": 0,
+          "raw_errors": 0,
+          "queue_errors": 0,
+          "encode_errors": 0,
+          "decode_errors": 0,
+          "backend_put_errors": 0,
+          "backend_get_errors": 0,
+          "queue_pending_jobs": 0,
+          "raw_pending_jobs": 0
+        }
+      },
+      "50": {
+        "write_mib_s": 1148.1107740402222,
+        "hot_read_mib_s": 6501.5873012542725,
+        "hot_4k_random_read_iops": 113134.173165,
+        "fsync_seconds": 0.004151164,
+        "pending_at_fsync": 0,
+        "dirty_bytes_at_fsync": 0,
+        "backend_drain_seconds": 0.003950862999772653,
+        "write_and_backend_seconds": 9.2808472020115,
+        "write_and_backend_mib_s": 1103.3475476011085,
+        "stored_fraction": 1.0,
+        "prediction_delta": {
+          "checks": 0,
+          "raw_bytes": 0,
+          "sample_bytes": 0,
+          "nanos": 0,
+          "skipped_chunks": 0,
+          "skipped_bytes": 0,
+          "errors": 0
+        },
+        "cpu_seconds": {
+          "fuse": 20.069999999999993
+        },
+        "peak_rss_kib": {
+          "fuse": 108940
+        },
+        "after_sync": {
+          "encode_operations": 0,
+          "encode_bytes": 0,
+          "raw_errors": 0,
+          "queue_errors": 0,
+          "encode_errors": 0,
+          "decode_errors": 0,
+          "backend_put_errors": 0,
+          "backend_get_errors": 0,
+          "queue_pending_jobs": 0,
+          "raw_pending_jobs": 0
+        }
+      }
+    }
+  },
+  "mdtest_mean_ops_s": {
+    "raw": {
+      "Directory creation": 109212.906,
+      "Directory stat": 950992.481,
+      "Directory rename": 148832.116,
+      "Directory removal": 123668.183,
+      "File creation": 98643.731,
+      "File stat": 931124.809,
+      "File read": 520268.827,
+      "File removal": 132002.956,
+      "Tree creation": 95810.177,
+      "Tree removal": 2794.447
+    },
+    "none": {
+      "Directory creation": 23991.588,
+      "Directory stat": 946746.728,
+      "Directory rename": 25190.108,
+      "Directory removal": 9052.847,
+      "File creation": 17304.748,
+      "File stat": 927332.21,
+      "File read": 35223.549,
+      "File removal": 5298.086,
+      "Tree creation": 9882.428,
+      "Tree removal": 1990.335
+    }
+  },
+  "backend_verification": {
+    "0": {
+      "read_mib_s": 597.2586755752563,
+      "read_bytes": 10737418240,
+      "backend_get_bytes": 10737418240,
+      "backend_get_operations": 2560,
+      "decode_operations": 0,
+      "decode_errors": 0,
+      "crc32c_pass": true
+    },
+    "50": {
+      "read_mib_s": 565.1837949752808,
+      "read_bytes": 10737418240,
+      "backend_get_bytes": 10737418240,
+      "backend_get_operations": 2560,
+      "decode_operations": 0,
+      "decode_errors": 0,
+      "crc32c_pass": true
+    }
+  },
+  "evidence": {
+    "directory": "/data1/compactfs-sdk-v0.0.2-20261031-112517-rclos62x",
+    "backend_verification": "/data1/compactfs-sdk-v0.0.2-20261031-112517-rclos62x/none/backend-verification.json",
+    "previous_compressed_benchmark": "/data1/compactfs-sdk-v0.0.2-20261031-105614-ntgyrhcq/summary.json"
+  },
+  "pass": true
+}
