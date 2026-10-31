@@ -31,7 +31,7 @@ FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 ra
 
 新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
-FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前 XDMA 设备句柄按 chunk 打开，兼容 `fpga-gzip v0.0.1` 在一次事务结束时关闭 stream 的行为。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
+FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前使用 `fpga-gzip v0.0.2`，SDK 校验输出 CRC32/ISIZE 且不修改宿主 `GOMAXPROCS`；XDMA 设备句柄仍按 chunk 打开，因为一次事务结束会关闭 stream。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/v0.0.2/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
 
 异步 chunk worker 默认对压缩和 backend 提交最多尝试 3 次，并使用可取消的指数退避。SSD cache 是独立的持久缓存，backend 提交成功后仍保留；只有容量淘汰或检测到损坏缓存时才会移除文件。
 

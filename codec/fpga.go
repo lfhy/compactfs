@@ -88,8 +88,8 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	return Stats{Name: f.Name(), RawSize: int64(len(raw)), StoredSize: counted.n}, nil
 }
 
-// The pinned v0.0.1 SDK validates byte counters but not the input CRC. Check the
-// output footer against the actual raw chunk before allowing it into storage.
+// Retain a storage-boundary CRC32/ISIZE check in addition to the SDK's stream
+// validation before allowing an FPGA chunk into storage.
 type gzipTrailerWriter struct {
 	dst  io.Writer
 	tail [8]byte

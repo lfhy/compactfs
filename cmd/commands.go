@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -340,10 +339,9 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			C2H:  opts.fpgaC2HDevice,
 		}
 		options := fpgagzip.DefaultOptions()
+		// Match the validated shell's packet size; the SDK preserves the
+		// caller's GOMAXPROCS setting.
 		options.C2HRequestBytes = 32 << 10
-		// v0.0.1 sets GOMAXPROCS inside RunReader. Preserve the scheduler of
-		// this process instead of restoring that release's single-P default.
-		options.MaxProcs = runtime.GOMAXPROCS(0)
 		return &codec.FPGA{
 			OpenHardware: func() (fpgagzip.Hardware, error) { return fpgagzip.Open(paths) },
 			Options:      options,

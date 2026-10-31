@@ -78,8 +78,8 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil || maximum <= 0 {
 		return fmt.Errorf("无效 worker max-chunk %q", o.maxChunk)
 	}
-	// Set the standalone worker's scheduler before constructing FPGA options:
-	// fpga-gzip v0.0.1 also writes its Options.MaxProcs during each transaction.
+	// Limit only this standalone algorithm process. fpga-gzip preserves the
+	// scheduler setting, and the FUSE daemon keeps its own concurrency.
 	runtime.GOMAXPROCS(o.maxProcs)
 	gzipCodec, err := codec.NewGzip(o.gzipLevel)
 	if err != nil {
