@@ -38,6 +38,7 @@ type Info struct {
 	Prediction    *codec.PredictionOptions `json:"prediction,omitempty"`
 	FileEncoding  bool                     `json:"file_encoding"`
 	FileResults   bool                     `json:"file_results"`
+	FileDecoding  bool                     `json:"file_decoding"`
 }
 
 type ServerOptions struct {
@@ -77,7 +78,7 @@ func NewServer(options ServerOptions) (*Server, error) {
 	}
 	registered := make(map[string]codec.Codec, len(options.Codecs))
 	info := Info{Protocol: ProtocolVersion, Version: BuildVersion, PID: os.Getpid(),
-		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency, FileEncoding: fileEncodingSupported, FileResults: fileEncodingSupported}
+		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency, FileEncoding: fileEncodingSupported, FileResults: fileEncodingSupported, FileDecoding: fileEncodingSupported}
 	if options.Predictor != nil {
 		prediction := options.Predictor.Options()
 		info.Prediction = &prediction
@@ -106,7 +107,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(s.info)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != "/v1/encode" && r.URL.Path != "/v1/decode" && r.URL.Path != "/v1/encode-file") {
+	if r.Method != http.MethodPost || (r.URL.Path != "/v1/encode" && r.URL.Path != "/v1/decode" && r.URL.Path != "/v1/encode-file" && r.URL.Path != "/v1/decode-file") {
 		http.Error(w, "unsupported worker operation", http.StatusNotFound)
 		return
 	}
@@ -115,7 +116,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unsupported codec", http.StatusBadRequest)
 		return
 	}
-	if r.URL.Path == "/v1/encode-file" {
+	if r.URL.Path == "/v1/encode-file" || r.URL.Path == "/v1/decode-file" {
 		s.serveFile(w, r, value)
 		return
 	}
@@ -150,7 +151,7 @@ func (s *Server) serveChunk(w http.ResponseWriter, r *http.Request, ctx context.
 	buffer.Reset()
 	defer func() { buffer.Reset(); s.buffers.Put(buffer) }()
 	var err error
-	if r.URL.Path != "/v1/decode" {
+	if r.URL.Path != "/v1/decode" && r.URL.Path != "/v1/decode-file" {
 		var stats codec.Stats
 		var prediction codec.Prediction
 		if s.options.Predictor != nil && r.URL.Query().Get("codec") != "raw" {
@@ -195,6 +196,13 @@ func (s *Server) serveChunk(w http.ResponseWriter, r *http.Request, ctx context.
 		w.Header().Set("X-Compactfs-Stored-Size", strconv.FormatInt(stats.StoredSize, 10))
 	} else {
 		err = value.Decode(ctx, bytes.NewReader(input), limitedWriter{buffer, s.options.MaxChunkBytes})
+		if err == nil && r.URL.Path == "/v1/decode-file" {
+			expected, parseErr := strconv.ParseInt(r.Header.Get("X-Compactfs-Raw-Size"), 10, 64)
+			if parseErr != nil || int64(buffer.Len()) != expected {
+				err = errors.New("decoded file size mismatch")
+			}
+			w.Header().Set("X-Compactfs-Raw-Size", strconv.Itoa(buffer.Len()))
+		}
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)

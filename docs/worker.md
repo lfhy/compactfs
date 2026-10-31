@@ -124,7 +124,7 @@ kill -TERM "$codec_pid"
 请求是无持久化副作用的 chunk 编解码，重试不会重复发布元数据或提交 backend。
 升级超过超时会返回 I/O 错误，队列满时施加背压，不会无限积压或确认未提交的数据。
 
-协议目前为 `/v1/info`、`/v1/encode?codec=...`、`/v1/encode-file?codec=...`、`/v1/decode?codec=...`。
+协议目前为 `/v1/info`、`/v1/encode?codec=...`、`/v1/encode-file?codec=...`、`/v1/decode?codec=...`、`/v1/decode-file?codec=...`。
 启动检查协议及可用 codec，每次成功响应也检查协议版本。
 软件版本仅用于诊断，磁盘 `Ref.Codec` 继续记录 `gzip`、`zstd`、`fpga-gzip`、`raw`。
 预测使用可选响应头，协议版本仍为 1；旧客户端可忽略这些字段。
@@ -134,7 +134,7 @@ kill -TERM "$codec_pid"
 
 ## 性能与验证
 
-Linux 上，`chunk.Store.PutFile` / `PutFileWithHash` 通过可选的公开 `codec.FileEncoder` 接口共享不可变的原始缓存文件。worker 的 `/v1/info` 返回 `file_encoding=true` 后，客户端先以 `Upgrade: compactfs-file-v1` 握手，收到 101 才通过 `SCM_RIGHTS` 传入一个 FD，worker 以只读 mmap 读取同一份页缓存。输入数据不经过 socket body，不再在 worker 中分配完整输入缓冲。非 Linux 或不具备该能力的 worker 使用有界 HTTP body；`Codec.Encode([]byte)` 和解码接口保持字节传输。
+Linux 上，`chunk.Store.PutFile` / `PutFileWithHash` 通过可选的公开 `codec.FileEncoder` 接口共享不可变的原始缓存文件。worker 的 `/v1/info` 返回 `file_encoding=true` 后，客户端先以 `Upgrade: compactfs-file-v1` 握手，收到 101 才通过 `SCM_RIGHTS` 传入一个 FD，worker 以只读 mmap 读取同一份页缓存。输入数据不经过 socket body，不再在 worker 中分配完整输入缓冲。非 Linux 或不具备该能力的 worker 使用有界 HTTP body；普通 `Codec.Encode([]byte)` 保留字节传输。
 
 worker 在接收 FD 前获取与普通请求共用的并发槽位；接收原子设置 `CLOEXEC`，拒绝可写、多个、截断的 FD 消息，以及类型、大小不符的文件。调用方必须保证整个调用期间 inode 内容不可变；只读 FD 本身不能阻止其他句柄修改文件。客户端保留 FD 的所有权及 offset，worker 关闭收到的副本并解除映射。连接断开会取消编解码；正常停止先停止 HTTP 接入，再排空 FD 请求，超时后取消，完成后才释放 FPGA 所有权锁。
 
@@ -147,6 +147,10 @@ chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，�
 
 每次重试使用独立输出 inode；断线后的旧 worker 只能继续写旧临时文件。输出结果由调用方 `Close`，关闭和删除临时名字均在 backend 消费完成后执行；raw 结果没有输出文件，继续复用输入。取消和失败会清理私有输出，writeback 重开时回收进程崩溃遗留的 `.codec-output-*` 文件。后台仍负责文件及目录同步、对象发布，前台本地 fsync 的保证不变。`file_output_requests` 和 `file_output_bytes` 报告该路径的调用数及实际编码输出字节；普通字节输入或不具备该能力的服务继续使用原有接口。
 独立进程提供升级与故障隔离能力，实际吞吐需要针对 workload 测量。
+
+`file_decoding=true` 的 Linux worker 支持公开 `codec.FileDecoder.DecodeFile`。chunk store 从本地 backend 或编码缓存取得只读文件后，通过 `/v1/decode-file`、双 FD 协议传入编码文件和私有 memfd；输入只读映射，解压输出写入 RAM memfd，不增加 NVMe 输出写入。worker 校验解压后的精确长度、关闭输出 FD 后才返回确认。客户端核对协议、长度和空 body，为 memfd 加上禁止写入、伸缩及更改 seals 的封印，再只读映射并交给目标 writer。每次重试使用独立 memfd，失败及取消直接关闭回收。源 FD 的所有权和 offset 保持不变。
+
+解压缓存仍接收一次最终字节复制，worker 仍使用有界解压缓冲，因此这个接口不是整条读取零拷贝。缺少文件来源、旧 worker、非 Linux 或内核不支持 memfd 时使用有界字节接口。`file_decode_requests`、`file_decode_bytes` 报告成功共享解压次数和原始字节。编码缓存以只读 FD 支持该路径；替换或淘汰缓存名字不会改变已打开的 inode。缓存解码失败且已向目标写入字节时直接返回错误，避免回退追加重复数据。
 
 2026-10-31 已验证：
 

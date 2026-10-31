@@ -38,6 +38,8 @@ type Client struct {
 	fileFallbacks      atomic.Int64
 	fileOutputRequests atomic.Int64
 	fileOutputBytes    atomic.Int64
+	fileDecodeRequests atomic.Int64
+	fileDecodeBytes    atomic.Int64
 }
 
 func NewClient(socket string, timeout time.Duration) *Client {
@@ -208,7 +210,8 @@ func (r *remote) WorkerStatus() codec.WorkerStatus {
 	status := codec.WorkerStatus{PID: c.info.PID, Socket: c.socket, Version: c.info.Version,
 		Protocol: c.info.Protocol, Retries: c.retries.Load(), LastCodec: c.lastCodec, CPUFallbacks: c.fallbacks,
 		FileRequests: c.fileRequests.Load(), FileBytes: c.fileBytes.Load(), FileFallbacks: c.fileFallbacks.Load(),
-		FileOutputRequests: c.fileOutputRequests.Load(), FileOutputBytes: c.fileOutputBytes.Load()}
+		FileOutputRequests: c.fileOutputRequests.Load(), FileOutputBytes: c.fileOutputBytes.Load(),
+		FileDecodeRequests: c.fileDecodeRequests.Load(), FileDecodeBytes: c.fileDecodeBytes.Load()}
 	if c.prediction.Mode != "" || c.prediction.Checks > 0 {
 		prediction := c.prediction
 		if prediction.Mode == "" {

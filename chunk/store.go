@@ -454,91 +454,137 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	}
 	if s.Cache != nil {
 		s.metrics.cacheGetOps.Add(1)
-		cacheStarted := time.Now()
-		data, hit, cacheErr := s.Cache.Get(ctx, ref.Hash)
-		s.metrics.cacheGetNanos.Add(time.Since(cacheStarted).Nanoseconds())
+		started := time.Now()
+		file, hit, cacheErr := s.Cache.Open(ctx, ref.Hash)
+		s.metrics.cacheGetNanos.Add(time.Since(started).Nanoseconds())
 		if cacheErr != nil {
 			s.metrics.cacheGetErrors.Add(1)
 		} else if hit {
 			s.metrics.cacheHits.Add(1)
-			s.metrics.cacheGetBytes.Add(int64(len(data)))
-			var decodeErr error
-			if ref.Codec == "raw" {
-				_, decodeErr = io.Copy(dst, bytes.NewReader(data))
-			} else {
-				s.metrics.decodeOps.Add(1)
-				s.metrics.decodeBytes.Add(int64(len(data)))
-				decodeStarted := time.Now()
-				decodeErr = s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
-				s.metrics.decodeNanos.Add(time.Since(decodeStarted).Nanoseconds())
-				if decodeErr != nil {
-					s.metrics.decodeErrors.Add(1)
-				}
-			}
+			counted := &readCountingWriter{dst: dst}
+			size, decodeErr := s.readObject(ctx, ref, file, counted, false)
+			_ = file.Close()
+			s.metrics.cacheGetBytes.Add(size)
 			if decodeErr == nil {
 				return nil
 			}
-			// A stale or interrupted cache file should not hide a valid backend
-			// object. Remove it and fall through to the durable copy.
 			_ = s.Cache.Remove(ref.Hash)
-		} else if cacheErr == nil {
+			// A failed destination may have consumed bytes: falling back then would
+			// duplicate output. Corrupt cached inputs that publish no bytes can retry.
+			if counted.n != 0 {
+				return decodeErr
+			}
+		} else {
 			s.metrics.cacheMisses.Add(1)
 		}
 	}
 	s.metrics.backendGetOps.Add(1)
-	backendStarted := time.Now()
-	r, err := s.Backend.Get(ctx, key)
-	s.metrics.backendGetNanos.Add(time.Since(backendStarted).Nanoseconds())
+	started := time.Now()
+	reader, err := s.Backend.Get(ctx, key)
+	s.metrics.backendGetNanos.Add(time.Since(started).Nanoseconds())
 	if err != nil {
 		s.metrics.backendGetErrors.Add(1)
 		return err
 	}
-	defer r.Close()
-	if ref.Codec == "raw" {
-		data, err := io.ReadAll(r)
-		if err != nil {
-			s.metrics.backendGetErrors.Add(1)
-			return err
-		}
-		s.metrics.backendGetBytes.Add(int64(len(data)))
-		if s.Cache != nil {
-			s.metrics.cachePutOps.Add(1)
-			s.metrics.cachePutBytes.Add(int64(len(data)))
-			cacheStarted := time.Now()
-			cacheErr := s.Cache.Put(ctx, ref.Hash, data)
-			s.metrics.cachePutNanos.Add(time.Since(cacheStarted).Nanoseconds())
-			if cacheErr != nil {
-				s.metrics.cachePutErrors.Add(1)
+	defer reader.Close()
+	size, err := s.readObject(ctx, ref, reader, dst, true)
+	s.metrics.backendGetBytes.Add(size)
+	return err
+}
+
+type readCountingWriter struct {
+	dst io.Writer
+	n   int64
+}
+
+func (w *readCountingWriter) Write(data []byte) (int, error) {
+	n, err := w.dst.Write(data)
+	w.n += int64(n)
+	return n, err
+}
+
+func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst io.Writer, fill bool) (int64, error) {
+	decoder := s.decoder(ref.Codec)
+	if ref.Codec != "raw" {
+		if file, ok := source.(*os.File); ok {
+			if fd, ok := decoder.(codec.FileDecoder); ok {
+				info, err := file.Stat()
+				if err != nil {
+					return 0, err
+				}
+				started := time.Now()
+				err = fd.DecodeFile(ctx, file, ref.RawSize, dst)
+				if !errors.Is(err, codec.ErrUnavailable) {
+					s.metrics.decodeOps.Add(1)
+					s.metrics.decodeBytes.Add(info.Size())
+					s.metrics.decodeNanos.Add(time.Since(started).Nanoseconds())
+					if err != nil {
+						s.metrics.decodeErrors.Add(1)
+					} else if fill && s.Cache != nil {
+						encoded, release, mapErr := fileBytes(file, int(info.Size()))
+						if mapErr == nil {
+							s.fillReadCache(ctx, ref.Hash, bytes.NewReader(encoded), info.Size())
+							release()
+						} else {
+							s.metrics.cachePutErrors.Add(1)
+						}
+					}
+					return info.Size(), err
+				}
 			}
 		}
-		_, err = io.Copy(dst, bytes.NewReader(data))
-		return err
 	}
-	data, err := io.ReadAll(r)
-	if err != nil {
-		s.metrics.backendGetErrors.Add(1)
-		return err
-	}
-	s.metrics.backendGetBytes.Add(int64(len(data)))
-	if s.Cache != nil {
-		s.metrics.cachePutOps.Add(1)
-		s.metrics.cachePutBytes.Add(int64(len(data)))
-		cacheStarted := time.Now()
-		cacheErr := s.Cache.Put(ctx, ref.Hash, data)
-		s.metrics.cachePutNanos.Add(time.Since(cacheStarted).Nanoseconds())
-		if cacheErr != nil {
-			s.metrics.cachePutErrors.Add(1)
+	var data []byte
+	var err error
+	release := func() {}
+	if file, ok := source.(*os.File); ok {
+		info, statErr := file.Stat()
+		if statErr != nil {
+			return 0, statErr
 		}
+		if info.Size() < 0 || info.Size() > int64(^uint(0)>>1) {
+			return 0, errors.New("invalid object file size")
+		}
+		data, release, err = fileBytes(file, int(info.Size()))
+	} else {
+		data, err = io.ReadAll(source)
+	}
+	if err == nil {
+		defer release()
+	}
+	if err != nil {
+		if fill {
+			s.metrics.backendGetErrors.Add(1)
+		}
+		return int64(len(data)), err
+	}
+	if fill && s.Cache != nil {
+		s.fillReadCache(ctx, ref.Hash, bytes.NewReader(data), int64(len(data)))
+	}
+	if ref.Codec == "raw" {
+		_, err = io.Copy(dst, bytes.NewReader(data))
+		return int64(len(data)), err
 	}
 	s.metrics.decodeOps.Add(1)
 	s.metrics.decodeBytes.Add(int64(len(data)))
-	decodeStarted := time.Now()
-	err = s.decoder(ref.Codec).Decode(ctx, bytes.NewReader(data), dst)
-	s.metrics.decodeNanos.Add(time.Since(decodeStarted).Nanoseconds())
+	started := time.Now()
+	err = decoder.Decode(ctx, bytes.NewReader(data), dst)
+	s.metrics.decodeNanos.Add(time.Since(started).Nanoseconds())
 	if err != nil {
 		s.metrics.decodeErrors.Add(1)
 	}
-	return err
+	return int64(len(data)), err
+}
+
+func (s *Store) fillReadCache(ctx context.Context, hash string, source io.Reader, size int64) {
+	s.metrics.cachePutOps.Add(1)
+	s.metrics.cachePutBytes.Add(size)
+	started := time.Now()
+	err := s.Cache.PutReader(ctx, hash, source, size)
+	s.metrics.cachePutNanos.Add(time.Since(started).Nanoseconds())
+	if err != nil {
+		s.metrics.cachePutErrors.Add(1)
+	}
 }
 
 func (s *Store) decoder(name string) codec.Codec {

@@ -33,6 +33,10 @@ func fileInput(source *os.File, size int) ([]byte, func(), error) {
 }
 
 func (r *remote) fileRequest(ctx context.Context, source *os.File, size int64, output *os.File) (_ *http.Response, _ func(), resultErr error) {
+	return r.fileOperationRequest(ctx, source, size, output, "encode", 0)
+}
+
+func (r *remote) fileOperationRequest(ctx context.Context, source *os.File, size int64, output *os.File, operation string, rawSize int64) (_ *http.Response, _ func(), resultErr error) {
 	connection, err := (&net.Dialer{}).DialContext(ctx, "unix", r.client.socket)
 	if err != nil {
 		return nil, nil, err
@@ -47,7 +51,7 @@ func (r *remote) fileRequest(ctx context.Context, source *os.File, size int64, o
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = connection.SetDeadline(deadline)
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://compactfs-worker/v1/encode-file?codec="+url.QueryEscape(r.name), nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://compactfs-worker/v1/"+operation+"-file?codec="+url.QueryEscape(r.name), nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -62,6 +66,9 @@ func (r *remote) fileRequest(ctx context.Context, source *os.File, size int64, o
 	}
 	request.Header.Set("Upgrade", protocol)
 	request.Header.Set("X-Compactfs-Input-Size", strconv.FormatInt(size, 10))
+	if operation == "decode" {
+		request.Header.Set("X-Compactfs-Raw-Size", strconv.FormatInt(rawSize, 10))
+	}
 	if err := request.Write(connection); err != nil {
 		return nil, nil, err
 	}
@@ -99,7 +106,16 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, value codec.C
 	size, err := strconv.ParseInt(r.Header.Get("X-Compactfs-Input-Size"), 10, 64)
 	protocol := r.Header.Get("Upgrade")
 	withOutput := protocol == fileResultProtocol
-	if err != nil || size < 0 || size > s.options.MaxChunkBytes || r.ContentLength != 0 || (protocol != fileProtocol && !withOutput) {
+	limit := s.options.MaxChunkBytes
+	if r.URL.Path == "/v1/decode-file" {
+		limit = wireLimit(limit)
+		rawSize, parseErr := strconv.ParseInt(r.Header.Get("X-Compactfs-Raw-Size"), 10, 64)
+		if parseErr != nil || rawSize < 0 || rawSize > s.options.MaxChunkBytes || !withOutput {
+			http.Error(w, "invalid decoded output size or protocol", http.StatusBadRequest)
+			return
+		}
+	}
+	if err != nil || size < 0 || size > limit || r.ContentLength != 0 || (protocol != fileProtocol && !withOutput) {
 		http.Error(w, "invalid file encoding request", http.StatusBadRequest)
 		return
 	}

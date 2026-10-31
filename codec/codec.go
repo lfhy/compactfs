@@ -30,6 +30,8 @@ type WorkerStatus struct {
 	FileFallbacks      int64              `json:"file_fallbacks"`
 	FileOutputRequests int64              `json:"file_output_requests"`
 	FileOutputBytes    int64              `json:"file_output_bytes"`
+	FileDecodeRequests int64              `json:"file_decode_requests"`
+	FileDecodeBytes    int64              `json:"file_decode_bytes"`
 }
 
 // Codec compresses one bounded read-only raw chunk and decodes one stored chunk. The
@@ -47,6 +49,14 @@ type Codec interface {
 // file size; callers retain the original bytes and must use that representation.
 type FileEncoder interface {
 	EncodeFile(ctx context.Context, source *os.File, dst io.Writer) (Stats, error)
+}
+
+// FileDecoder optionally decodes an immutable read-only file. The source's
+// ownership and offset remain with the caller; rawSize is the exact expected
+// output length. No bytes may reach dst before a complete validated result.
+// ErrUnavailable requests the ordinary Decode path without consuming src/dst.
+type FileDecoder interface {
+	DecodeFile(ctx context.Context, source *os.File, rawSize int64, dst io.Writer) error
 }
 
 // FileResultEncoder returns a private immutable encoded file. The caller

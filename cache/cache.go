@@ -2,12 +2,14 @@
 package cache
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -147,11 +149,48 @@ func (c *Cache) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	return data, true, nil
 }
 
+// Open returns an owned read-only fd to an immutable cached representation.
+// Eviction may unlink its name after return without affecting this reader.
+// A concurrent replacement likewise leaves the opened inode unchanged.
+func (c *Cache) Open(ctx context.Context, key string) (*os.File, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	file, err := os.Open(c.filename(key))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		if err == nil {
+			err = errors.New("cached object is not a regular file")
+		}
+		return nil, false, err
+	}
+	c.touchLocked(key, info.Size())
+	return file, true, nil
+}
+
 func (c *Cache) Put(ctx context.Context, key string, data []byte) error {
+	return c.PutReader(ctx, key, bytes.NewReader(data), int64(len(data)))
+}
+
+// PutReader stores a complete immutable representation without requiring an
+// additional whole-object byte buffer. The reader is consumed before return.
+func (c *Cache) PutReader(ctx context.Context, key string, source io.Reader, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if int64(len(data)) > c.maxBytes {
+	if size < 0 {
+		return errors.New("negative cache object size")
+	}
+	if size > c.maxBytes {
 		return nil
 	}
 	name := c.filename(key)
@@ -167,8 +206,14 @@ func (c *Cache) Put(ctx context.Context, key string, data []byte) error {
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 	}()
-	if _, err := tmp.Write(data); err != nil {
+	bounded := &cacheCopyWriter{dst: tmp, limit: size}
+	_, err = io.Copy(bounded, source)
+	n := bounded.n
+	if err != nil {
 		return err
+	}
+	if n != size {
+		return errors.New("cache object length mismatch")
 	}
 	if err := tmp.Close(); err != nil {
 		return err
@@ -177,10 +222,24 @@ func (c *Cache) Put(ctx context.Context, key string, data []byte) error {
 		return err
 	}
 	c.mu.Lock()
-	c.touchLocked(key, int64(len(data)))
+	c.touchLocked(key, size)
 	c.evictLocked()
 	c.mu.Unlock()
 	return nil
+}
+
+type cacheCopyWriter struct {
+	dst      io.Writer
+	limit, n int64
+}
+
+func (w *cacheCopyWriter) Write(data []byte) (int, error) {
+	if int64(len(data)) > w.limit-w.n {
+		return 0, errors.New("cache object exceeds declared size")
+	}
+	n, err := w.dst.Write(data)
+	w.n += int64(n)
+	return n, err
 }
 
 func (c *Cache) Remove(key string) error {
