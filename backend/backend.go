@@ -20,6 +20,13 @@ var ErrNotSupported = errors.New("backend file import not supported")
 // Callers must inspect its stored representation rather than overwrite it.
 var ErrExists = errors.New("backend object already exists")
 
+// FileOpener optionally opens an immutable local object with a read-only fd.
+// The caller owns and closes the fd. Unsupported backends return ErrNotSupported
+// immediately, without fetching the object. An open fd survives unlink/eviction.
+type FileOpener interface {
+	OpenFile(ctx context.Context, key string) (*os.File, error)
+}
+
 // FileImporter optionally commits a complete immutable local file without
 // copying its data. The source inode must remain immutable even after return:
 // an implementation may share it with the object. Closing or unlinking the
@@ -78,6 +85,13 @@ func (p Prefix) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 		return putter.PutImmutable(ctx, p.key(key), r, size)
 	}
 	return ErrNotSupported
+}
+
+func (p Prefix) OpenFile(ctx context.Context, key string) (*os.File, error) {
+	if opener, ok := p.Base.(FileOpener); ok {
+		return opener.OpenFile(ctx, p.key(key))
+	}
+	return nil, ErrNotSupported
 }
 
 func (p Prefix) Get(ctx context.Context, key string) (io.ReadCloser, error) {

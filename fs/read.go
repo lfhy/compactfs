@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/chunk"
 )
 
@@ -102,4 +104,27 @@ func (f *FileSystem) prefetchChunks(inode uint64, index int) {
 			f.decoded.prefetch(ref)
 		}
 	}
+}
+
+// finishReadResult resolves an immutable local raw range after releasing the
+// inode/handle lock. File replies use the same pipe-size checks and FD lifetime
+// as NVMe raw-cache hits. Compressed/remote and cross-chunk reads retain the
+// shared decoded-cache path.
+func (h *Handle) finishReadResult(ctx context.Context, result fuse.ReadResult, ranges []readRange, sequential bool) (fuse.ReadResult, error) {
+	if len(ranges) == 1 {
+		r := ranges[0]
+		if r.file == nil && r.ref.Codec == "raw" && len(r.dest) == result.Size() && int64(r.within)+int64(result.Size()) <= r.ref.RawSize {
+			file, err := h.node.FS.chunks.OpenRawRange(ctx, r.ref, int64(r.within), int64(result.Size()))
+			if err == nil {
+				return &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), int64(r.within), result.Size()), file: file, off: int64(r.within), size: result.Size()}, nil
+			}
+			if !errors.Is(err, backend.ErrNotSupported) {
+				return nil, err
+			}
+		}
+	}
+	if err := h.finishRead(ctx, ranges, sequential); err != nil {
+		return nil, err
+	}
+	return result, nil
 }

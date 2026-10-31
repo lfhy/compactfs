@@ -41,6 +41,8 @@ type Metrics struct {
 	BackendImportBytes      int64
 	BackendImportNanos      int64
 	BackendImportFallbacks  int64
+	BackendRangeOps         int64
+	BackendRangeBytes       int64
 	BackendGetOps           int64
 	BackendGetBytes         int64
 	BackendGetNanos         int64
@@ -84,6 +86,8 @@ type storeMetrics struct {
 	backendImportBytes      atomic.Int64
 	backendImportNanos      atomic.Int64
 	backendImportFallbacks  atomic.Int64
+	backendRangeOps         atomic.Int64
+	backendRangeBytes       atomic.Int64
 	backendGetOps           atomic.Int64
 	backendGetBytes         atomic.Int64
 	backendGetNanos         atomic.Int64
@@ -112,6 +116,7 @@ func (m *storeMetrics) snapshot() Metrics {
 		BackendStatOps: m.backendStatOps.Load(), BackendStatNanos: m.backendStatNanos.Load(), BackendStatErrors: m.backendStatErrors.Load(),
 		BackendPutOps: m.backendPutOps.Load(), BackendPutBytes: m.backendPutBytes.Load(), BackendPutNanos: m.backendPutNanos.Load(), BackendPutErrors: m.backendPutErrors.Load(),
 		BackendImportOps: m.backendImportOps.Load(), BackendImportBytes: m.backendImportBytes.Load(), BackendImportNanos: m.backendImportNanos.Load(), BackendImportFallbacks: m.backendImportFallbacks.Load(),
+		BackendRangeOps: m.backendRangeOps.Load(), BackendRangeBytes: m.backendRangeBytes.Load(),
 		BackendGetOps: m.backendGetOps.Load(), BackendGetBytes: m.backendGetBytes.Load(), BackendGetNanos: m.backendGetNanos.Load(), BackendGetErrors: m.backendGetErrors.Load(),
 		CacheGetOps: m.cacheGetOps.Load(), CacheGetBytes: m.cacheGetBytes.Load(), CacheGetNanos: m.cacheGetNanos.Load(), CacheGetErrors: m.cacheGetErrors.Load(),
 		CacheHits: m.cacheHits.Load(), CacheMisses: m.cacheMisses.Load(),

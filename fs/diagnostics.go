@@ -98,6 +98,8 @@ type Stats struct {
 	BackendImportBytes      int64 `json:"backend_import_bytes"`
 	BackendImportNanos      int64 `json:"backend_import_nanos"`
 	BackendImportFallbacks  int64 `json:"backend_import_fallbacks"`
+	BackendRangeOperations  int64 `json:"backend_range_operations"`
+	BackendRangeBytes       int64 `json:"backend_range_bytes"`
 	BackendGetOperations    int64 `json:"backend_get_operations"`
 	BackendGetBytes         int64 `json:"backend_get_bytes"`
 	BackendGetNanos         int64 `json:"backend_get_nanos"`
@@ -286,6 +288,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		BackendStatOperations: store.BackendStatOps, BackendStatNanos: store.BackendStatNanos, BackendStatErrors: store.BackendStatErrors,
 		BackendPutOperations: store.BackendPutOps, BackendPutBytes: store.BackendPutBytes, BackendPutNanos: store.BackendPutNanos, BackendPutErrors: store.BackendPutErrors,
 		BackendImportOperations: store.BackendImportOps, BackendImportBytes: store.BackendImportBytes, BackendImportNanos: store.BackendImportNanos, BackendImportFallbacks: store.BackendImportFallbacks,
+		BackendRangeOperations: store.BackendRangeOps, BackendRangeBytes: store.BackendRangeBytes,
 		BackendGetOperations: store.BackendGetOps, BackendGetBytes: store.BackendGetBytes, BackendGetNanos: store.BackendGetNanos, BackendGetErrors: store.BackendGetErrors,
 		CacheGetOperations: store.CacheGetOps, CacheGetBytes: store.CacheGetBytes, CacheGetNanos: store.CacheGetNanos, CacheGetErrors: store.CacheGetErrors,
 		CacheHits: store.CacheHits, CacheMisses: store.CacheMisses,

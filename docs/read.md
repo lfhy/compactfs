@@ -36,3 +36,7 @@ python3 scripts/benchmark-read.py --binary ./bin/compactfs \
 回填不等待容量、不淘汰已有缓存；脏写正在提交或等待容量时跳过，并预留 5% 容量（至少一个待回填块）供新写使用。已经开始的一次文件写入不会被抢占。因此扫描速度超过 SSD 回填速度时只会缓存部分数据，不能承诺一次读完即全部变为 raw 热缓存。后续缺失读取可继续补齐。`cache_bytes=0` 只关闭内存缓存，raw 回填仍可独立工作；`--writeback=false` 或没有 SSD cache 时不创建回填任务。卸载取消并等待回填，未完成的可重建数据直接丢弃。`stat` 的 `raw_refill` 和 `writeback.clean_put_bytes` 单独报告结果。
 
 已有文件覆盖写时，mutable raw chunk 只保留旧引用，直到读取、局部刷盘或内存压力封块需要未写范围才加载旧内容。由多个、乱序的 FUSE 请求形成的完整覆盖直接丢弃旧引用；活跃 raw 任务的内存仍立即复制，以免完成后的缓冲复用改变写入基础。部分覆盖合并仅复制未写范围；截断尾部标记为显式零，之后扩展不会恢复旧数据。已经刷盘的脏引用在后台转换为 backend 引用时保持相同 hash，延迟读取通过命名空间解析该转换。
+
+本地 backend 里的 `raw` 引用无需解压：当单个读取范围位于一个 raw chunk 内、没有覆盖到可变数据时，在释放文件锁后通过可选 `backend.FileOpener` 打开只读文件并校验完整对象长度，复用 raw 缓存 FD 回复路径。`backend.Prefix` 转发这项能力；不支持文件 FD 的后端立即返回 `ErrNotSupported`，继续走缓存/解码流程，不为探测能力发起远程下载。跨块读取仍使用通用路径。FD 保持打开到 FUSE 完成回复，删除路径不会破坏正在回复的数据；管道容量不足时仍通过 Pread/向量回复，因此不宣称所有请求都实现端到端零拷贝。
+
+`backend_range_operations` / `backend_range_bytes` 单独报告这条路径，`backend_get_bytes` 对范围 FD 计请求的逻辑字节，不是 NVMe 实际扇区读取量。raw 本地直读不另写一份相同的 SSD 读缓存；远程数据的异步 raw 回填保持独立。

@@ -254,6 +254,10 @@ func (b *Local) ensureDirectory(directory string) error {
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	return b.OpenFile(ctx, key)
+}
+
+func (b *Local) OpenFile(ctx context.Context, key string) (*os.File, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

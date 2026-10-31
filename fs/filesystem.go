@@ -593,15 +593,15 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 		}
 		return result, 0
 	}
-	data, err := h.readAt(ctx, dest, off)
+	result, err := h.readUnstagedResult(ctx, dest, off)
 	if err != nil {
 		h.node.FS.recordHandleError("read", h, err)
 		return fuse.ReadResultData(nil), errno(err)
 	}
 	if d != nil {
-		d.readBytes.Add(int64(len(data)))
+		d.readBytes.Add(int64(result.Size()))
 	}
-	return prepareReadResult(fuse.ReadResultData(data), dest)
+	return prepareReadResult(result, dest)
 }
 
 func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
@@ -630,6 +630,19 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 // releases it before backend fetch/decode. Decoded data is immutable and shared
 // across handles rather than copied into a per-handle scratch buffer.
 func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
+	result, err := h.readUnstagedResult(ctx, dest, off)
+	if err != nil {
+		return nil, err
+	}
+	defer result.Done()
+	data, status := result.Bytes(dest)
+	if !status.Ok() {
+		return nil, syscall.Errno(status)
+	}
+	return data, nil
+}
+
+func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, error) {
 	h.mu.Lock()
 	data, ranges, err := h.planReadLocked(dest, off)
 	h.mu.Unlock()
@@ -637,13 +650,11 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 		closeReadRanges(ranges)
 		return nil, err
 	}
+	result := fuse.ReadResultData(data)
 	if len(ranges) == 0 {
-		return data, nil
+		return result, nil
 	}
-	if err := h.finishRead(ctx, ranges, h.sequentialRead(off, len(data))); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, len(data)))
 }
 
 func (h *Handle) planReadLocked(dest []byte, off int64) ([]byte, []readRange, error) {

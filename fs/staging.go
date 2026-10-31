@@ -331,10 +331,7 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 	if len(ranges) == 0 {
 		return result, nil
 	}
-	if err := h.finishRead(ctx, ranges, h.sequentialRead(off, result.Size())); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, result.Size()))
 }
 
 func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, dest []byte, off int64) (fuse.ReadResult, []readRange, error) {
