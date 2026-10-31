@@ -11,7 +11,7 @@ Write -> 有界 raw 缓冲/本地写入队列 -> NVMe 原始 chunk + append-only
 ## 写入和同步边界
 
 - 默认 4 MiB chunk，聚合多个 FUSE 写请求。启用 `CAP_ASYNC_DIO` 和并发 direct writes，按覆盖区间聚合乱序请求。
-- 完整 chunk 交给独立的本地写入线程池，并发计算哈希后持久化到 `<cache>/writeback`；先同步数据文件和父目录，再提交指向 raw chunk 的元数据记录。普通 `Write` 可以在入队后返回，本地 `fsync` 会等待这一阶段完成。
+- 完整 chunk 交给独立的本地工作池，并发计算哈希后持久化到 `<cache>/writeback`；先同步数据文件和父目录，再提交指向 raw chunk 的元数据记录。普通 `Write` 可以在入队后返回，本地 `fsync` 会等待这一阶段完成。
 - 最后不足一块的数据由 `fsync`、close 或空闲约一秒的检查点封口；`write-queue` 限制本地 raw 写入队列，并在可变 chunk 达到该数量时提前封口。运行中的写入任务和 FUSE 正在入队的请求也会占用 raw 内存，实际容量由 `write_buffer_bytes` 报告。磁盘中等待压缩的任务不受这条内存队列限制。
 - `--sync-mode local` 是默认值。文件 `fsync` 等待本地原始数据与元数据日志持久化，不等待算法 worker 和 backend。
 - `--sync-mode backend` 让文件 `fsync` 同时等待该 inode 的后台提交完成。
@@ -85,4 +85,9 @@ python3 scripts/benchmark-sdk.py --targets raw,cpu,fpga \
 # 原路径对照（同一新二进制，禁用 raw writeback）
 python3 scripts/benchmark-sdk.py --targets cpu,fpga \
   --size-mib 10240 --writeback-mode disabled
+
+# 暂停算法 worker 后写入，强杀、重挂载，再从缓存与 backend 全量 CRC 读回
+python3 scripts/verify-writeback-recovery.py --codec fpga --size-mib 10240
 ```
+
+本机完整 10 GiB fio、mdtest 和进程崩溃恢复结果见[原始写回基准](benchmark-writeback-20261031.md)，其中分别记录本地写入、后台提交与热缓存读取。

@@ -1,5 +1,7 @@
 # fpga-gzip v0.0.2 升级与压缩预测基准
 
+本页记录原始 NVMe 写回缓存加入前的路径，`fsync` 等待 backend，cache 保存编码对象。当前实现的结果见[原始写回基准](benchmark-writeback-20261031.md)。使用新二进制复测本页路径时应加 `--writeback-mode disabled`。
+
 本轮在 2026-10-31 执行，SDK 固定为 `github.com/lfhy/fpga-gzip v0.0.2`。升级提交为 `549ac91`，压缩预测提交为 `8c2c15b`；两轮使用相同 fio 参数和同一块 `/data1` NVMe。以下均为本机单轮测量，MiB/s 按 1024² 字节计算。
 
 ## 测试条件
@@ -80,11 +82,11 @@ gzip 解压由 CPU 执行。FPGA 可压缩组读 10 GiB 的墙钟时间为 87.53
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 # 关闭预测的对照：包含裸文件、CPU gzip、FPGA gzip
-python3 scripts/benchmark-sdk.py --check none \
+python3 scripts/benchmark-sdk.py --check none --writeback-mode disabled \
   --mdtest /tmp/ior-4.0.0/src/mdtest
 
 # 开启预测，用相同参数复测 CPU / FPGA
-python3 scripts/benchmark-sdk.py --targets cpu,fpga --check deflate \
+python3 scripts/benchmark-sdk.py --targets cpu,fpga --check deflate --writeback-mode disabled \
   --mdtest /tmp/ior-4.0.0/src/mdtest
 ```
 

@@ -32,7 +32,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 - `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。
 
-有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地写入线程池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用，前台背压不再取决于压缩速度。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
+有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 
 `fsync` 默认保证本地原始缓存和元数据可恢复；`compactfs sync /mnt/compactfs` 等待后台压缩和后端提交全部完成。需要每次 `fsync` 都等待 backend 时使用 `--sync-mode backend`。尾块由 `Flush`、`Release`、`Fsync` 或空闲后台检查点提交；可变 raw 缓冲受 `write-queue` 数量约束。禁用 cache 或使用 `--writeback=false` 时继续使用原有压缩后提交路径，`fsync` 等待 backend。
 
@@ -152,7 +152,7 @@ c2h = "/dev/xdma0_c2h_0"
 quota_bytes = 107374182400
 ```
 
-SDK v0.0.2、压缩预测前后、CPU/FPGA 及裸盘的 10 GiB fio / mdtest 结果见[最新基准](docs/benchmark-v0.0.2-20261031.md)。挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
+原始写回缓存、CPU/FPGA 及裸盘的 10 GiB fio / mdtest 和崩溃恢复结果见[最新基准](docs/benchmark-writeback-20261031.md)。FPGA / 50% 输入前台本地持久化写入 1122.56 MiB/s；压缩及 backend 整体吞吐仍约 287 MiB/s，两种同步边界分别记录。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 
