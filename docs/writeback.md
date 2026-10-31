@@ -115,4 +115,4 @@ python3 scripts/verify-writeback-recovery.py --codec fpga --size-mib 10240
 python3 scripts/profile-cache.py --size-mib 10240
 ```
 
-本机优化后的 10 GiB fio、mdtest、设备写入量及恢复校验见[缓存优化基准](benchmark-cache-20261031.md)，最初实现见[原始写回基准](benchmark-writeback-20261031.md)。两者分别记录本地写入、后台提交与热缓存读取。
+本机 XXH3-128 的 10 GiB fio、mdtest、CPU、设备写入量及恢复校验见[最新基准](benchmark-xxh3-20261031.md)。此前的缓存并发与文件复用见[缓存优化基准](benchmark-cache-20261031.md)，最初实现见[原始写回基准](benchmark-writeback-20261031.md)。各轮分别记录本地写入、后台提交与热缓存读取。

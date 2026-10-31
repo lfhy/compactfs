@@ -163,7 +163,7 @@ c2h = "/dev/xdma0_c2h_0"
 quota_bytes = 107374182400
 ```
 
-缓存优化后的 `/data1` 完整 10 GiB fio / mdtest 对照见[最新基准](docs/benchmark-cache-20261031.md)：不压缩写入为 1439–1555 MiB/s，比优化前提高约 25%–39%；CPU / FPGA 的 50% 输入分别为 1166 / 1380 MiB/s。独立测量中，同盘 raw 写入 10 GiB 的设备写入量从约 20.14 GiB 降至 10.11 GiB。FPGA 写入加后台排空仍约 283 MiB/s，前台与 backend 同步口径分别记录。
+XXH3-128 的 `/data1` 完整 10 GiB fio / mdtest 和三轮对照见[最新基准](docs/benchmark-xxh3-20261031.md)：不压缩写入中位数为 1626 / 1772 MiB/s，较改动前提高约 12%，FUSE CPU 用时下降约 54%–55%。首轮完整矩阵、各轮波动和后台排空单独记录；FPGA 50% 输入的写入加排空约 292 MiB/s，10 GiB 强杀恢复及 backend 完整 CRC32C 校验通过，CPU 回退为 0。此前的[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。
 
 原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
