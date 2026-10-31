@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,53 @@ import (
 	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/codec"
 )
+
+type partialOutputCodec struct{ codec.Codec }
+
+func (c partialOutputCodec) Encode(_ context.Context, _ []byte, dst io.Writer) (codec.Stats, error) {
+	_, _ = dst.Write(bytes.Repeat([]byte("failed partial output"), 4096))
+	return codec.Stats{}, errors.New("primary encoder failed after writing")
+}
+
+func TestEncodedBufferReuseKeepsPublishedObjectsIndependent(t *testing.T) {
+	zstd, err := codec.NewZstd(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name     string
+		primary  codec.Codec
+		fallback codec.Codec
+	}{
+		{name: "gzip", primary: mustGzip(t)},
+		{name: "zstd", primary: zstd},
+		{name: "partial-failure", primary: partialOutputCodec{Codec: mustGzip(t)}, fallback: mustGzip(t)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := &Store{Backend: backend.NewMemory(), Codec: test.primary, Fallback: test.fallback}
+			var refs []Ref
+			var inputs [][]byte
+			for i := 0; i < 24; i++ {
+				input := bytes.Repeat([]byte(fmt.Sprintf("independent object %d\n", i)), 4096+(i%3)*4096)
+				ref, err := store.Put(context.Background(), input)
+				if err != nil {
+					t.Fatal(err)
+				}
+				refs = append(refs, ref)
+				inputs = append(inputs, input)
+			}
+			for i, ref := range refs {
+				var output bytes.Buffer
+				if err := store.Get(context.Background(), ref, &output); err != nil || !bytes.Equal(output.Bytes(), inputs[i]) {
+					t.Fatalf("later encoding or failed primary corrupted object %d: %v", i, err)
+				}
+			}
+			if m := store.Metrics(); m.EncodeBufferPoolBytes > encodedPoolBytes || m.EncodeBufferReuses == 0 {
+				t.Fatalf("encoding buffers were not reused within the idle byte limit: %+v", m)
+			}
+		})
+	}
+}
 
 func TestStoreDeduplicatesAndReads(t *testing.T) {
 	store := &Store{Backend: backend.NewMemory(), Codec: mustGzip(t)}

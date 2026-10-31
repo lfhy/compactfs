@@ -245,6 +245,7 @@ func printStats(stats fs.Stats) {
 		stats.ChunkPutOperations, formatBytes(stats.ChunkPutBytes), formatDuration(stats.ChunkPutNanos), stats.ChunkPutErrors)
 	fmt.Printf("压缩/预测: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
 		stats.EncodeOperations, formatBytes(stats.EncodeBytes), formatDuration(stats.EncodeNanos), formatRate(stats.EncodeBytes, stats.EncodeNanos), stats.EncodeErrors)
+	fmt.Printf("编码缓冲: 新分配 %d，复用 %d，空闲 %s\n", stats.EncodeBufferAllocations, stats.EncodeBufferReuses, formatBytes(stats.EncodeBufferPoolBytes))
 	fmt.Printf("backend 写: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
 		stats.BackendPutOperations, formatBytes(stats.BackendPutBytes), formatDuration(stats.BackendPutNanos), formatRate(stats.BackendPutBytes, stats.BackendPutNanos), stats.BackendPutErrors)
 	if stats.BackendImportOperations > 0 || stats.BackendImportFallbacks > 0 {

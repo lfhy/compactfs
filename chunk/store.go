@@ -19,89 +19,96 @@ import (
 // nanoseconds so callers can calculate throughput without depending on a
 // particular presentation format.
 type Metrics struct {
-	PutOps                 int64
-	PutBytes               int64
-	PutNanos               int64
-	PutErrors              int64
-	EncodeOps              int64
-	EncodeBytes            int64
-	EncodeNanos            int64
-	EncodeErrors           int64
-	BackendStatOps         int64
-	BackendStatNanos       int64
-	BackendStatErrors      int64
-	BackendPutOps          int64
-	BackendPutBytes        int64
-	BackendPutNanos        int64
-	BackendPutErrors       int64
-	BackendImportOps       int64
-	BackendImportBytes     int64
-	BackendImportNanos     int64
-	BackendImportFallbacks int64
-	BackendGetOps          int64
-	BackendGetBytes        int64
-	BackendGetNanos        int64
-	BackendGetErrors       int64
-	CacheGetOps            int64
-	CacheGetBytes          int64
-	CacheGetNanos          int64
-	CacheGetErrors         int64
-	CacheHits              int64
-	CacheMisses            int64
-	CachePutOps            int64
-	CachePutBytes          int64
-	CachePutNanos          int64
-	CachePutErrors         int64
-	DecodeOps              int64
-	DecodeBytes            int64
-	DecodeNanos            int64
-	DecodeErrors           int64
+	PutOps                  int64
+	PutBytes                int64
+	PutNanos                int64
+	PutErrors               int64
+	EncodeOps               int64
+	EncodeBytes             int64
+	EncodeNanos             int64
+	EncodeErrors            int64
+	EncodeBufferAllocations int64
+	EncodeBufferReuses      int64
+	EncodeBufferPoolBytes   int64
+	BackendStatOps          int64
+	BackendStatNanos        int64
+	BackendStatErrors       int64
+	BackendPutOps           int64
+	BackendPutBytes         int64
+	BackendPutNanos         int64
+	BackendPutErrors        int64
+	BackendImportOps        int64
+	BackendImportBytes      int64
+	BackendImportNanos      int64
+	BackendImportFallbacks  int64
+	BackendGetOps           int64
+	BackendGetBytes         int64
+	BackendGetNanos         int64
+	BackendGetErrors        int64
+	CacheGetOps             int64
+	CacheGetBytes           int64
+	CacheGetNanos           int64
+	CacheGetErrors          int64
+	CacheHits               int64
+	CacheMisses             int64
+	CachePutOps             int64
+	CachePutBytes           int64
+	CachePutNanos           int64
+	CachePutErrors          int64
+	DecodeOps               int64
+	DecodeBytes             int64
+	DecodeNanos             int64
+	DecodeErrors            int64
 }
 
 type storeMetrics struct {
-	putOps                 atomic.Int64
-	putBytes               atomic.Int64
-	putNanos               atomic.Int64
-	putErrors              atomic.Int64
-	encodeOps              atomic.Int64
-	encodeBytes            atomic.Int64
-	encodeNanos            atomic.Int64
-	encodeErrors           atomic.Int64
-	backendStatOps         atomic.Int64
-	backendStatNanos       atomic.Int64
-	backendStatErrors      atomic.Int64
-	backendPutOps          atomic.Int64
-	backendPutBytes        atomic.Int64
-	backendPutNanos        atomic.Int64
-	backendPutErrors       atomic.Int64
-	backendImportOps       atomic.Int64
-	backendImportBytes     atomic.Int64
-	backendImportNanos     atomic.Int64
-	backendImportFallbacks atomic.Int64
-	backendGetOps          atomic.Int64
-	backendGetBytes        atomic.Int64
-	backendGetNanos        atomic.Int64
-	backendGetErrors       atomic.Int64
-	cacheGetOps            atomic.Int64
-	cacheGetBytes          atomic.Int64
-	cacheGetNanos          atomic.Int64
-	cacheGetErrors         atomic.Int64
-	cacheHits              atomic.Int64
-	cacheMisses            atomic.Int64
-	cachePutOps            atomic.Int64
-	cachePutBytes          atomic.Int64
-	cachePutNanos          atomic.Int64
-	cachePutErrors         atomic.Int64
-	decodeOps              atomic.Int64
-	decodeBytes            atomic.Int64
-	decodeNanos            atomic.Int64
-	decodeErrors           atomic.Int64
+	putOps                  atomic.Int64
+	putBytes                atomic.Int64
+	putNanos                atomic.Int64
+	putErrors               atomic.Int64
+	encodeOps               atomic.Int64
+	encodeBytes             atomic.Int64
+	encodeNanos             atomic.Int64
+	encodeErrors            atomic.Int64
+	encodeBufferAllocations atomic.Int64
+	encodeBufferReuses      atomic.Int64
+	encodeBufferPoolBytes   atomic.Int64
+	backendStatOps          atomic.Int64
+	backendStatNanos        atomic.Int64
+	backendStatErrors       atomic.Int64
+	backendPutOps           atomic.Int64
+	backendPutBytes         atomic.Int64
+	backendPutNanos         atomic.Int64
+	backendPutErrors        atomic.Int64
+	backendImportOps        atomic.Int64
+	backendImportBytes      atomic.Int64
+	backendImportNanos      atomic.Int64
+	backendImportFallbacks  atomic.Int64
+	backendGetOps           atomic.Int64
+	backendGetBytes         atomic.Int64
+	backendGetNanos         atomic.Int64
+	backendGetErrors        atomic.Int64
+	cacheGetOps             atomic.Int64
+	cacheGetBytes           atomic.Int64
+	cacheGetNanos           atomic.Int64
+	cacheGetErrors          atomic.Int64
+	cacheHits               atomic.Int64
+	cacheMisses             atomic.Int64
+	cachePutOps             atomic.Int64
+	cachePutBytes           atomic.Int64
+	cachePutNanos           atomic.Int64
+	cachePutErrors          atomic.Int64
+	decodeOps               atomic.Int64
+	decodeBytes             atomic.Int64
+	decodeNanos             atomic.Int64
+	decodeErrors            atomic.Int64
 }
 
 func (m *storeMetrics) snapshot() Metrics {
 	return Metrics{
 		PutOps: m.putOps.Load(), PutBytes: m.putBytes.Load(), PutNanos: m.putNanos.Load(), PutErrors: m.putErrors.Load(),
 		EncodeOps: m.encodeOps.Load(), EncodeBytes: m.encodeBytes.Load(), EncodeNanos: m.encodeNanos.Load(), EncodeErrors: m.encodeErrors.Load(),
+		EncodeBufferAllocations: m.encodeBufferAllocations.Load(), EncodeBufferReuses: m.encodeBufferReuses.Load(), EncodeBufferPoolBytes: m.encodeBufferPoolBytes.Load(),
 		BackendStatOps: m.backendStatOps.Load(), BackendStatNanos: m.backendStatNanos.Load(), BackendStatErrors: m.backendStatErrors.Load(),
 		BackendPutOps: m.backendPutOps.Load(), BackendPutBytes: m.backendPutBytes.Load(), BackendPutNanos: m.backendPutNanos.Load(), BackendPutErrors: m.backendPutErrors.Load(),
 		BackendImportOps: m.backendImportOps.Load(), BackendImportBytes: m.backendImportBytes.Load(), BackendImportNanos: m.backendImportNanos.Load(), BackendImportFallbacks: m.backendImportFallbacks.Load(),
@@ -117,10 +124,11 @@ func (m *storeMetrics) snapshot() Metrics {
 // deduplication. The hash is always over raw bytes, so codec changes do not
 // silently alias incompatible data.
 type Store struct {
-	Backend  backend.Backend
-	Codec    codec.Codec
-	Fallback codec.Codec
-	Cache    *cache.Cache
+	encodedBuffers encodedBufferPool
+	Backend        backend.Backend
+	Codec          codec.Codec
+	Fallback       codec.Codec
+	Cache          *cache.Cache
 	// SkipWriteCache avoids storing a second encoded copy when a durable raw
 	// writeback cache already owns newly written data. Backend reads may still
 	// populate Cache for objects whose raw copy has been evicted.
@@ -220,16 +228,17 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		// No encoder, prediction, RPC, or duplicate full-chunk buffer. Backend
 		// Put consumes this slice synchronously; the caller retains ownership.
 	default:
-		var compressed bytes.Buffer
+		compressed := s.getEncodedBuffer()
+		defer s.putEncodedBuffer(compressed)
 		s.metrics.encodeOps.Add(1)
 		s.metrics.encodeBytes.Add(int64(len(raw)))
 		encodeStarted := time.Now()
 		var stats codec.Stats
 		var err error
 		if encoder, ok := s.Codec.(codec.FileEncoder); ok && source != nil {
-			stats, err = encoder.EncodeFile(ctx, source, &compressed)
+			stats, err = encoder.EncodeFile(ctx, source, compressed)
 		} else {
-			stats, err = s.Codec.Encode(ctx, raw, &compressed)
+			stats, err = s.Codec.Encode(ctx, raw, compressed)
 		}
 		s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
 		if err != nil && s.Fallback != nil && retryable(ctx, err) {
@@ -238,7 +247,7 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 			s.metrics.encodeOps.Add(1)
 			s.metrics.encodeBytes.Add(int64(len(raw)))
 			encodeStarted = time.Now()
-			stats, err = s.Fallback.Encode(ctx, raw, &compressed)
+			stats, err = s.Fallback.Encode(ctx, raw, compressed)
 			s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
 		}
 		if err != nil {

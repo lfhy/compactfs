@@ -82,6 +82,9 @@ type Stats struct {
 	EncodeBytes             int64 `json:"encode_bytes"`
 	EncodeNanos             int64 `json:"encode_nanos"`
 	EncodeErrors            int64 `json:"encode_errors"`
+	EncodeBufferAllocations int64 `json:"encode_buffer_allocations"`
+	EncodeBufferReuses      int64 `json:"encode_buffer_reuses"`
+	EncodeBufferPoolBytes   int64 `json:"encode_buffer_pool_bytes"`
 	BackendStatOperations   int64 `json:"backend_stat_operations"`
 	BackendStatNanos        int64 `json:"backend_stat_nanos"`
 	BackendStatErrors       int64 `json:"backend_stat_errors"`
@@ -277,6 +280,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		UptimeNanos:   now.Sub(started).Nanoseconds(),
 		PutOperations: store.PutOps, PutBytes: store.PutBytes, PutNanos: store.PutNanos, PutErrors: store.PutErrors,
 		EncodeOperations: store.EncodeOps, EncodeBytes: store.EncodeBytes, EncodeNanos: store.EncodeNanos, EncodeErrors: store.EncodeErrors,
+		EncodeBufferAllocations: store.EncodeBufferAllocations, EncodeBufferReuses: store.EncodeBufferReuses, EncodeBufferPoolBytes: store.EncodeBufferPoolBytes,
 		BackendStatOperations: store.BackendStatOps, BackendStatNanos: store.BackendStatNanos, BackendStatErrors: store.BackendStatErrors,
 		BackendPutOperations: store.BackendPutOps, BackendPutBytes: store.BackendPutBytes, BackendPutNanos: store.BackendPutNanos, BackendPutErrors: store.BackendPutErrors,
 		BackendImportOperations: store.BackendImportOps, BackendImportBytes: store.BackendImportBytes, BackendImportNanos: store.BackendImportNanos, BackendImportFallbacks: store.BackendImportFallbacks,

@@ -141,6 +141,7 @@ worker 在接收 FD 前获取与普通请求共用的并发槽位；接收原子
 压缩不能节省空间时，服务只返回 raw 标记。`EncodeFile` 此时不向输出 writer 写字节，chunk store 复用已校验的原始文件；同盘本地 backend 可以硬链接导入，其他 backend 正常读取原文件提交。返回的压缩 body 仍在完整接收和检查大小后才发布给调用方，断线重试不会追加半截输出。内容哈希校验、原始文件 fsync、缓存目录同步和元数据同步仍保留。
 
 FD 通道省去输入的 IPC 复制；压缩输出、FUSE 写入复制和 DMA 传输仍有各自的成本，不能将其称为整条链路零拷贝。
+chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，最多保留 16 个空闲缓冲、合计 64 MiB；超大缓冲不进入池。`stat` 中的 `encode_buffer_allocations`、`encode_buffer_reuses` 和 `encode_buffer_pool_bytes` 用于观察分配、复用及空闲容量。
 独立进程提供升级与故障隔离能力，实际吞吐需要针对 workload 测量。
 
 2026-10-31 已验证：
