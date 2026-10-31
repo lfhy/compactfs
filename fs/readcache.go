@@ -137,6 +137,12 @@ func (c *decodedCache) start(ctx context.Context, ref chunk.Ref, prefetch bool) 
 		limit := c.stats.Workers
 		if prefetch {
 			limit--
+			// Prefetch cannot reserve the entire cache while completed demand
+			// chunks are still serving their remaining range requests.
+			if ref.RawSize > c.stats.CapacityBytes/2-c.stats.ReservedBytes {
+				c.mu.Unlock()
+				return nil, nil, nil
+			}
 		}
 		if len(c.flights) < limit {
 			for c.stats.UsedBytes+c.stats.ReservedBytes+ref.RawSize > c.stats.CapacityBytes && c.lru.Len() > 0 {

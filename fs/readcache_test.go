@@ -76,7 +76,7 @@ func TestDecodedCacheBoundsPrefetchAndLeavesDemandSlot(t *testing.T) {
 	for _, hash := range []string{"one", "two", "three", "four", "five"} {
 		cache.prefetch(chunk.Ref{Hash: hash, RawSize: 1024})
 	}
-	if stats := cache.snapshot(); stats.InFlight != 3 || stats.Prefetches != 3 || stats.ReservedBytes != 3072 {
+	if stats := cache.snapshot(); stats.InFlight != 2 || stats.Prefetches != 2 || stats.ReservedBytes != 2048 {
 		t.Fatalf("unbounded prefetch: %+v", stats)
 	}
 	done := make(chan error, 1)
@@ -84,7 +84,7 @@ func TestDecodedCacheBoundsPrefetchAndLeavesDemandSlot(t *testing.T) {
 		_, err := cache.get(context.Background(), chunk.Ref{Hash: "demand", RawSize: 1024})
 		done <- err
 	}()
-	waitReadCondition(t, func() bool { return cache.snapshot().InFlight == 4 })
+	waitReadCondition(t, func() bool { return cache.snapshot().InFlight == 3 })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := cache.get(ctx, chunk.Ref{Hash: "blocked", RawSize: 1024}); !errors.Is(err, context.Canceled) {

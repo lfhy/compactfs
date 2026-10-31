@@ -105,10 +105,17 @@ func New(config Config) (*FileSystem, error) {
 	if read.CacheBytes > 0 && read.CacheBytes < int64(config.ChunkSize) {
 		return nil, errors.New("decoded read cache must fit at least one chunk, or be disabled")
 	}
-	// Keep the current chunk resident alongside its read-ahead window. A
-	// one-chunk cache must not evict it to prefetch the next 4 KiB request.
-	if slots := read.CacheBytes / int64(config.ChunkSize); slots > 0 && int64(read.Ahead) >= slots {
-		read.Ahead = int(slots - 1)
+	// Leave half the cache for foreground chunks and requests still arriving
+	// within them. A full-cache read-ahead window can repeatedly evict and
+	// reload the current chunk under deep, out-of-order FUSE reads.
+	if slots := read.CacheBytes / int64(config.ChunkSize); slots > 0 {
+		maxAhead := slots / 2
+		if slots == 1 {
+			maxAhead = 0
+		}
+		if int64(read.Ahead) > maxAhead {
+			read.Ahead = int(maxAhead)
+		}
 	}
 	if config.QuotaBytes < 0 {
 		return nil, errors.New("quota bytes must not be negative")
