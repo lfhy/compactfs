@@ -548,6 +548,11 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 			h.node.FS.recordHandleError("read", h, err)
 			return fuse.ReadResultData(nil), errno(err)
 		}
+		result, status := prepareStagedRead(result, dest)
+		if status != 0 {
+			h.node.FS.recordHandleError("read", h, status)
+			return result, status
+		}
 		if d != nil {
 			d.readBytes.Add(int64(result.Size()))
 		}
