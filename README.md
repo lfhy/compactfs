@@ -36,6 +36,8 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 
+不同 chunk 的缓存落盘可以并行，同一 hash 合并写入；原始缓冲池最多保留 64 MiB 空闲内存供复用（chunk 更大时保留一块）。后台通过只读文件映射提交原始数据，继续校验内容哈希。raw 表示与本地 backend 位于同一文件系统时，backend 直接以独立硬链接接收不可变文件，避免同盘再写一份；不满足条件时自动退回普通提交。删除干净缓存不影响 backend 对象。
+
 `fsync` 默认保证本地原始缓存和元数据可恢复；`compactfs sync /mnt/compactfs` 等待后台压缩和后端提交全部完成。需要每次 `fsync` 都等待 backend 时使用 `--sync-mode backend`。尾块由 `Flush`、`Release`、`Fsync` 或空闲后台检查点提交；可变 raw 缓冲受 `write-queue` 数量约束。禁用 cache 或使用 `--writeback=false` 时继续使用原有压缩后提交路径，`fsync` 等待 backend。
 
 原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。冷缓存读取压缩对象仍有整块解码成本。详细语义、容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
@@ -118,7 +120,7 @@ compactfs log --path example.bin /mnt/compactfs
 compactfs sync --timeout 10m /mnt/compactfs
 ```
 
-`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
+`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告复用原始文件的数据量，`write_buffer_allocations/reuses` 报告缓冲分配及复用次数。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
 
@@ -161,9 +163,9 @@ c2h = "/dev/xdma0_c2h_0"
 quota_bytes = 107374182400
 ```
 
-原始写回缓存、CPU/FPGA 及裸盘的 10 GiB fio / mdtest 和崩溃恢复结果见[最新基准](docs/benchmark-writeback-20261031.md)。FPGA / 50% 输入前台本地持久化写入 1122.56 MiB/s；压缩及 backend 整体吞吐仍约 287 MiB/s，两种同步边界分别记录。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
+缓存优化后的 `/data1` 完整 10 GiB fio / mdtest 对照见[最新基准](docs/benchmark-cache-20261031.md)：不压缩写入为 1439–1555 MiB/s，比优化前提高约 25%–39%；CPU / FPGA 的 50% 输入分别为 1166 / 1380 MiB/s。独立测量中，同盘 raw 写入 10 GiB 的设备写入量从约 20.14 GiB 降至 10.11 GiB。FPGA 写入加后台排空仍约 283 MiB/s，前台与 backend 同步口径分别记录。
 
-不压缩模式在同一 `/data1` 的 10 GiB 写入达到 1119–1148 MiB/s，backend 在本地同步后已无积压，热缓存读取为 6502–6628 MiB/s；使用方法、mdtest 和完整口径见[不压缩模式基准](docs/benchmark-none-20261031.md)。
+原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 

@@ -10,8 +10,9 @@ import (
 // PutFile stores one immutable regular file as a chunk. Linux maps its bytes
 // read-only instead of copying the whole chunk into another anonymous buffer.
 // Raw representations can use backend.FileImporter to reuse durable file data.
-// The source must remain unchanged until return; its offset and ownership are
-// preserved. Content hashing and retry behavior are the same as Put.
+// Its offset and ownership are preserved. The source inode must remain
+// immutable even after return because a backend may share it with the object;
+// callers may close or unlink the source. Hashing and retries match Put.
 func (s *Store) PutFile(ctx context.Context, source *os.File) (Ref, error) {
 	if err := ctx.Err(); err != nil {
 		return Ref{}, err

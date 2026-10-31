@@ -14,6 +14,7 @@ Write -> 有界 raw 缓冲/本地写入队列 -> NVMe 原始 chunk + append-only
 
 - 默认 4 MiB chunk，聚合多个 FUSE 写请求。启用 `CAP_ASYNC_DIO` 和并发 direct writes，按覆盖区间聚合乱序请求。
 - 完整 chunk 交给独立的本地工作池，并发计算哈希后持久化到 `<cache>/writeback`；先同步数据文件和父目录，再提交指向 raw chunk 的元数据记录。普通 `Write` 可以在入队后返回，本地 `fsync` 会等待这一阶段完成。
+- 缓存锁只负责容量预留和索引更新，不同 hash 的文件写入、同步与发布可并行；相同 hash 合并为一次落盘，等待者仍分别持有 pin。预留容量计入预算，失败后归还。
 - 最后不足一块的数据由 `fsync`、close 或空闲约一秒的检查点封口；`write-queue` 限制本地 raw 写入队列，并在可变 chunk 达到该数量时提前封口。运行中的写入任务和 FUSE 正在入队的请求也会占用 raw 内存，实际容量由 `write_buffer_bytes` 报告。磁盘中等待压缩的任务不受这条内存队列限制。
 - `--sync-mode local` 是默认值。文件 `fsync` 等待本地原始数据与元数据日志持久化，不等待算法 worker 和 backend。
 - `--sync-mode backend` 让文件 `fsync` 同时等待该 inode 的后台提交完成。
@@ -45,6 +46,18 @@ write_queue = 128
 
 原始预算全被脏数据占用时，新 chunk 写入等待后台释放空间，等待支持取消。压缩持续慢于输入时积压会增长，缓存不能无限吸收数据。
 
+原始缓冲池在任务完成后复用已经分配的内存，最多保留 64 MiB 空闲空间；chunk 大于该值时最多保留一块。活跃缓冲继续受原有队列约束，池中空闲容量单独以 `write_buffer_pool_bytes` 报告。复用前清零，保证稀疏写入和尾块不会暴露此前文件的内容。
+
+## 后台文件提交
+
+公开的 `chunk.Store.PutFile` 接收不可变普通文件，保留调用方的 fd 所有权和偏移。源 inode 在返回后也必须保持不可变，因为 backend 可能与其共享数据；调用方可以关闭 fd 或删除源路径。需要继续改写的源文件应先创建不可变副本再提交。Linux 上只读映射文件供哈希和编码使用，减少整块读回到匿名缓冲的复制；其他平台或映射不支持时使用普通读取。后台仍重新计算并核对原始内容哈希。
+
+backend 可实现 `backend.FileImporter`。当前本地 backend 在原始缓存与目标位于同一文件系统、最终对象表示为 raw 时，通过硬链接发布独立的 backend 路径，并同步文件和目录；`none` 及预测跳过或压缩膨胀后的 raw 都可使用。发布前校验临时链接与源 fd 指向同一普通文件，发布时不覆盖并发写入的已有对象。缓存路径已被替换、跨文件系统或不支持硬链接时，自动从仍打开的 fd 按普通路径提交。压缩对象继续写入编码后的字节。
+
+删除 clean 缓存路径只移除它自己的链接，backend 路径及内容继续存在。同盘 raw 文件的数据区因而不必写入两次；cache 和 backend 的逻辑用量统计仍分别计数，不能相加作为物理盘占用。对象存储或其他磁盘不享有这项本地文件复用。
+
+后台上传完成后先替换内存中的元数据引用，每约 500 ms 批量同步元数据日志；这期间原始块继续保持 pin。显式 `fsync`、`sync`、缓存容量等待以及正常关闭会同步日志并解除已持久化引用的 pin。避免每个 chunk 的日志同步挡住前台 inode 更新，同时保留本地恢复边界。
+
 ## 一致性和恢复
 
 元数据仍使用二进制 append-only 引擎。暂存引用的 codec 名称是 `compactfs-raw-v1`，hash 对应本地不可变原始文件。后台使用原始内容 hash 进行正常 backend 去重。
@@ -61,6 +74,8 @@ write_queue = 128
 
 原始缓存同时服务 dirty 和 clean 数据。单 chunk 内的范围读取打开不可变文件 fd，go-fuse 在 Linux 上可使用 splice，fd 在内核消费完回复后关闭。即使 clean 文件并发淘汰，已打开 fd 仍然有效。
 
+splice 需要 pipe 同时容纳响应头、数据和额外预留页；1 MiB 读取在本机默认 1 MiB pipe 上限下无法满足。超过该容量的读取直接使用 fd 填充回复缓冲，释放 fd 后通过向量回复，避免确定失败的 splice 和逐请求日志；较小请求仍可 splice。已经存在的字节回复也使用向量，避免 go-fuse 对其进行无效的 fd splice 尝试。因此不能把所有缓存命中都称为零拷贝。
+
 元数据支持只取 inode 属性和指定 chunk，不会为一次 4 KiB 命中读取复制整个大文件的 chunk 列表。命中原始缓存时没有 4 MiB 编码对象读取或解压；缓存未命中时仍读取并解码 backend chunk。
 
 ## 诊断与验证
@@ -72,7 +87,9 @@ compactfs log --errors /mnt/compactfs
 compactfs sync --json --timeout 10m /mnt/compactfs
 ```
 
-`stat` 的 `writeback` 对象包含容量、used/dirty/clean bytes、dirty chunks、原始写入字节/耗时、容量等待耗时、淘汰及读取命中数。`raw_pending_jobs/bytes` 和 `raw_errors` 单独报告本地 NVMe 阶段，`write_buffer_bytes` 是可变缓冲及本地写入任务持有的 raw 内存容量。后台 queue pending 是待压缩上传的逻辑引用，可能与去重后的物理 dirty 用量不同。
+`stat` 的 `writeback` 对象包含容量、used/dirty/clean bytes、dirty chunks、reserved bytes、原始写入字节/耗时、容量等待耗时、waiters、淘汰及读取命中数。`raw_pending_jobs/bytes` 和 `raw_errors` 单独报告本地 NVMe 阶段，`write_buffer_bytes` 是可变缓冲及本地写入任务持有的 raw 内存容量，`write_buffer_pool_bytes` 是池中空闲容量，`write_buffer_allocations/reuses` 是累计分配及复用次数。后台 queue pending 是待压缩上传的逻辑引用，可能与去重后的物理 dirty 用量不同。
+
+`backend_import_operations/bytes/nanos` 记录成功复用不可变文件的提交；`backend_import_fallbacks` 记录不满足条件后转普通提交的次数。`backend_put_bytes` 包含 import 对应的逻辑提交字节，不能当成 NVMe 实际写入量；后者需通过设备统计测量。
 
 诊断 Unix socket 还提供 `/debug/pprof/profile?seconds=10`，可用 `curl --unix-socket SOCKET ...` 保存挂载进程的 CPU profile；该接口与其他诊断端点共用 0600 的 socket。
 
@@ -81,7 +98,7 @@ compactfs sync --json --timeout 10m /mnt/compactfs
 基准脚本会分别记录本地 fsync 返回时的 backlog、额外 backend drain 时间，以及写入加排空的整体吞吐；两种同步边界不能直接混为同一个写入指标。
 
 ```bash
-python3 scripts/benchmark-sdk.py --targets raw,cpu,fpga \
+python3 scripts/benchmark-sdk.py --targets raw,none,cpu,fpga \
   --size-mib 10240 --writeback-mode local --mdtest /tmp/ior-4.0.0/src/mdtest
 
 # 原路径对照（同一新二进制，禁用 raw writeback）
@@ -90,6 +107,10 @@ python3 scripts/benchmark-sdk.py --targets cpu,fpga \
 
 # 暂停算法 worker 后写入，强杀、重挂载，再从缓存与 backend 全量 CRC 读回
 python3 scripts/verify-writeback-recovery.py --codec fpga --size-mib 10240
+
+# 测量 10 GiB 不压缩写入的 CPU/设备写入量，并删除干净缓存后全量校验 backend
+# 仅删除脚本自己创建的隔离目录中的 clean 缓存文件
+python3 scripts/profile-cache.py --size-mib 10240
 ```
 
-本机完整 10 GiB fio、mdtest 和进程崩溃恢复结果见[原始写回基准](benchmark-writeback-20261031.md)，其中分别记录本地写入、后台提交与热缓存读取。
+本机优化后的 10 GiB fio、mdtest、设备写入量及恢复校验见[缓存优化基准](benchmark-cache-20261031.md)，最初实现见[原始写回基准](benchmark-writeback-20261031.md)。两者分别记录本地写入、后台提交与热缓存读取。

@@ -21,8 +21,9 @@ var ErrNotSupported = errors.New("backend file import not supported")
 var ErrExists = errors.New("backend object already exists")
 
 // FileImporter optionally commits a complete immutable local file without
-// copying its data. The source must remain unchanged throughout the call.
-// A successful import is durable and survives unlinking the source pathname.
+// copying its data. The source inode must remain immutable even after return:
+// an implementation may share it with the object. Closing or unlinking the
+// source pathname is allowed. A successful import is durable and survives it.
 type FileImporter interface {
 	ImportFile(ctx context.Context, key string, source *os.File, size int64) error
 }
