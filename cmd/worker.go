@@ -15,7 +15,6 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codecworker"
 	lfhflag "github.com/lfhy/flag"
-	fpgagzip "github.com/lfhy/fpga-gzip"
 )
 
 type workerCommand struct{ opts *algorithmOptions }
@@ -32,6 +31,7 @@ type algorithmOptions struct {
 	fpgaUser    string
 	fpgaH2C     string
 	fpgaC2H     string
+	fpgaCores   int
 	prediction  predictionOptions
 }
 
@@ -59,6 +59,7 @@ func (c *workerCommand) Init(args ...string) error {
 	flags.StringConfigVar(&o.fpgaUser, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA user BAR")
 	flags.StringConfigVar(&o.fpgaH2C, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA H2C")
 	flags.StringConfigVar(&o.fpgaC2H, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA C2H")
+	flags.IntConfigVar(&o.fpgaCores, "fpga-cores", "fpga", "cores", 1, "独立 FPGA gzip 核，1 到 4")
 	o.prediction.flags(flags, "")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -67,6 +68,9 @@ func (c *workerCommand) Init(args ...string) error {
 		return errors.New("worker 需要 --socket；max-procs、concurrency 和 timeout 必须为正数")
 	}
 	o.socket = expandUser(o.socket)
+	if o.fpgaCores < 1 || o.fpgaCores > 4 {
+		return errors.New("fpga-cores 必须在 1 到 4 之间")
+	}
 	if _, err := o.prediction.build(); err != nil {
 		return err
 	}
@@ -94,19 +98,12 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
-	fpga, _, err := localCodec(&mountOptions{codecName: "fpga", fpgaUserDevice: o.fpgaUser, fpgaH2CDevice: o.fpgaH2C, fpgaC2HDevice: o.fpgaC2H})
-	if err != nil {
-		return err
-	}
 	lease := &codecworker.DeviceLock{}
 	defer lease.Close()
-	hardware := fpga.(*codec.FPGA)
-	openHardware := hardware.OpenHardware
-	hardware.OpenHardware = func() (fpgagzip.Hardware, error) {
-		if err := lease.Acquire(o.fpgaUser); err != nil {
-			return nil, err
-		}
-		return openHardware()
+	fpga, _, err := localCodec(&mountOptions{codecName: "fpga", fpgaUserDevice: o.fpgaUser, fpgaH2CDevice: o.fpgaH2C, fpgaC2HDevice: o.fpgaC2H,
+		fpgaCores: o.fpgaCores, fpgaOpenGuard: func() error { return lease.Acquire(o.fpgaUser) }})
+	if err != nil {
+		return err
 	}
 	predictor, err := o.prediction.build()
 	if err != nil {

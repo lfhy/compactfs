@@ -84,6 +84,8 @@ type mountOptions struct {
 	fpgaUserDevice     string
 	fpgaH2CDevice      string
 	fpgaC2HDevice      string
+	fpgaCores          int
+	fpgaOpenGuard      func() error
 	workerMode         string
 	workerSocket       string
 	workerBinary       string
@@ -138,6 +140,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.fpgaUserDevice, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA XDMA user BAR 设备")
 	flags.StringConfigVar(&opts.fpgaH2CDevice, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA XDMA H2C 设备")
 	flags.StringConfigVar(&opts.fpgaC2HDevice, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA XDMA C2H 设备")
+	flags.IntConfigVar(&opts.fpgaCores, "fpga-cores", "fpga", "cores", 1, "已验证的独立 gzip 核数量，1 到 4；多核需要新版 SDK")
 	flags.StringConfigVar(&opts.workerMode, "worker-mode", "worker", "mode", "auto", "算法进程：auto 自动拉起、external 外部服务、local 进程内")
 	flags.StringConfigVar(&opts.workerSocket, "worker-socket", "worker", "socket", "", "连接外部算法 worker 的 Unix socket")
 	flags.StringConfigVar(&opts.workerBinary, "worker-binary", "worker", "binary", "", "自动拉起的独立 worker 二进制路径，默认当前程序")
@@ -153,6 +156,9 @@ func (c *mountCommand) Init(args ...string) error {
 		return errors.New("mount 需要一个挂载点，例如 compactfs mount /mnt/compactfs")
 	}
 	opts.mountpoint = expandUser(flags.Args()[0])
+	if opts.fpgaCores < 1 || opts.fpgaCores > 4 {
+		return errors.New("fpga-cores 必须在 1 到 4 之间")
+	}
 	if opts.backendRoot == "" || opts.metadataPath == "" {
 		return errors.New("backend 和 metadata 路径不能为空")
 	}
@@ -355,6 +361,7 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			"--timeout", opts.workerTimeout.String(), "--max-chunk", opts.workerMaxChunk,
 			"--gzip-level", strconv.Itoa(opts.gzipLevel), "--zstd-level", strconv.Itoa(opts.zstdLevel),
 			"--fpga-user-device", opts.fpgaUserDevice, "--fpga-h2c-device", opts.fpgaH2CDevice, "--fpga-c2h-device", opts.fpgaC2HDevice}
+		arguments = append(arguments, "--fpga-cores", strconv.Itoa(opts.fpgaCores))
 		process, err = codecworker.StartProcess(codecworker.ProcessOptions{Binary: opts.workerBinary, Log: os.Stderr,
 			Args: arguments, Config: opts.prediction.configuration()})
 		if err != nil {
@@ -403,10 +410,42 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 		value, err := codec.NewGzip(opts.gzipLevel)
 		return value, func() error { return nil }, err
 	case "fpga", "fpga-gzip":
+		return localFPGACodec(opts)
+	default:
+		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、zstd、gzip 或 fpga", opts.codecName)
+	}
+}
+
+type registerBankSelector interface{ SetRegisterBase(uint32) error }
+
+func localFPGACodec(opts *mountOptions) (codec.Codec, func() error, error) {
+	noop := func() error { return nil }
+	count := opts.fpgaCores
+	if count == 0 {
+		count = 1
+	}
+	if count < 1 || count > 4 {
+		return nil, noop, errors.New("fpga-cores 必须在 1 到 4 之间")
+	}
+	if count > 1 {
+		if _, ok := any((*fpgagzip.Device)(nil)).(registerBankSelector); !ok {
+			return nil, noop, errors.New("多核 FPGA 需要支持 SetRegisterBase 的新版 fpga-gzip SDK；当前 v0.0.2 仅支持单核")
+		}
+		if !strings.HasSuffix(opts.fpgaH2CDevice, "_0") || !strings.HasSuffix(opts.fpgaC2HDevice, "_0") {
+			return nil, noop, errors.New("多核 FPGA 需要 channel 0 的 H2C/C2H 路径")
+		}
+	}
+	cores := make([]*codec.FPGA, 0, count)
+	for core := 0; core < count; core++ {
+		core := core
 		paths := fpgagzip.DevicePaths{
 			User: opts.fpgaUserDevice,
 			H2C:  opts.fpgaH2CDevice,
 			C2H:  opts.fpgaC2HDevice,
+		}
+		if count > 1 {
+			paths.H2C = strings.TrimSuffix(paths.H2C, "_0") + "_" + strconv.Itoa(core)
+			paths.C2H = strings.TrimSuffix(paths.C2H, "_0") + "_" + strconv.Itoa(core)
 		}
 		options := fpgagzip.DefaultOptions()
 		// Compactfs submits bounded chunks instead of long file streams. Four
@@ -417,13 +456,33 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 		// Match the validated shell's packet size; the SDK preserves the
 		// caller's GOMAXPROCS setting.
 		options.C2HRequestBytes = 32 << 10
-		return &codec.FPGA{
-			OpenHardware: func() (fpgagzip.Hardware, error) { return fpgagzip.Open(paths) },
-			Options:      options,
-		}, func() error { return nil }, nil
-	default:
-		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、zstd、gzip 或 fpga", opts.codecName)
+		cores = append(cores, &codec.FPGA{
+			OpenHardware: func() (fpgagzip.Hardware, error) {
+				if opts.fpgaOpenGuard != nil {
+					if err := opts.fpgaOpenGuard(); err != nil {
+						return nil, err
+					}
+				}
+				hw, err := fpgagzip.Open(paths)
+				if err != nil {
+					return nil, err
+				}
+				if count > 1 {
+					if err = any(hw).(registerBankSelector).SetRegisterBase(uint32(core) * 0x1000); err != nil {
+						hw.Close()
+						return nil, err
+					}
+				}
+				return hw, nil
+			},
+			Options: options,
+		})
 	}
+	if count == 1 {
+		return cores[0], noop, nil
+	}
+	group, err := codec.NewFPGAGroup(cores...)
+	return group, noop, err
 }
 
 // DefaultConfigPath is the zero-configuration config location used by every
