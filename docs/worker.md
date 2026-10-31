@@ -2,7 +2,7 @@
 
 `compactfs mount` 默认使用独立进程执行 gzip、zstd、FPGA gzip 的压缩和解压。
 挂载进程保留 FUSE、元数据、去重、SSD cache、backend 和原有有界异步写回队列。
-公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口。Linux 原始写回优先传递只读文件描述符；压缩输出、解码和普通字节输入通过有界二进制 body 传输。
+公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口。Linux 上的压缩与解压优先通过只读输入 FD 和独立输出 FD 交互；没有共享文件能力时通过有界二进制 body 传输。
 产品仍使用 `CGO_ENABLED=0` 构建，不使用 `internal` 包。
 
 `--codec none`（别名 `raw`）直接提交原始数据，不启动或连接算法 worker，也不做压缩预测。已有 gzip、FPGA gzip 和 zstd 对象使用进程内解码器读取；去重继续复用已有对象。`stat` 中 codec 名称为 `raw`，不出现 `codec_worker`，新数据的 encode 计数为 0。
@@ -174,3 +174,7 @@ SDK v0.0.2、压缩预测及新旧 worker 互用的后续实测见[10 GiB 基准
 输入 FD 共享、编码输出缓冲复用及后续 10 GiB fio / mdtest、CPU profile 和强杀恢复见[缓存与 worker 优化基准](benchmark-fd-20261031.md)。
 
 算法 worker 对 gzip / fpga-gzip 数据使用已有依赖 klauspost/compress 的纯 Go gzip 解码器，校验完整 CRC32 和 ISIZE，并支持标准 gzip 多 member 流。CPU gzip 编码保持 Go 标准库实现；底层 FPGA 编码和固件不变。codec.Gzip 对外保留标准库 gzip.ErrHeader / gzip.ErrChecksum 两个哨兵错误。解码基准可对已提交的真实 backend gzip 对象运行：`COMPACTFS_GZIP_BENCH_FIXTURE=/path/to/object GOWORK=off go test ./codec -run '^$' -bench BenchmarkGzipDecoder -benchmem -count 3`。
+
+`codec.NewGzip` 最多保留 4 个空闲标准库编码器；每次使用后解除输出引用并清理错误，下次借用时重置。写出失败、取消或调用间更改 `Level` 不会把旧状态带进新流。直接使用 `&codec.Gzip{Level: ...}` 仍有效，采用新建编码器路径。这个池按实例限制数量，不按请求数无限增长。
+
+CPU 编码替换与实例复用的对照见[持续优化基准](benchmark-optimization-20261031.md)。微基准用标准库完整解压输出后计时：`COMPACTFS_GZIP_BENCH_FIXTURE=/path/to/object CGO_ENABLED=0 GOWORK=off go test ./codec -run '^$' -bench 'BenchmarkGzip(Encoder|ProductionEncoder)' -benchmem -cpu 1 -count 3`。最终保留标准库编码及有界复用；另一编码器虽然单独编码更快，但本轮没有稳定提高文件写入吞吐，生成数据的空缓存解压还更慢。

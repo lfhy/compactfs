@@ -1,3 +1,5 @@
+//go:build ignore
+
 // Benchmark bounded FPGA transactions entirely in memory. The gzip fixture
 // must contain one real 4 MiB chunk. Each output is decoded and byte-compared
 // outside the measured encode interval; process allocations include this check.

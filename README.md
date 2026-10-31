@@ -173,7 +173,9 @@ quota_bytes = 107374182400
 
 此前的 [XXH3 基准](docs/benchmark-xxh3-20261031.md)记录了内容哈希更换的收益；[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。不同时间段存在波动，前后提升均以各自同轮对照计算。
 
-共享压缩输出文件、解压缓存与预取的最新 10 GiB 三轮对照见[读取与输出优化基准](docs/benchmark-output-read-20261031.md)。原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
+最新一轮的共享 FD 解压、异步 NVMe raw 回填、全覆盖写、元数据删除、异步 direct I/O、gzip 编码器复用和 FPGA DMA 参数优化见[持续优化基准](docs/benchmark-optimization-20261031.md)，包含 10 GiB 三轮对照、mdtest、强杀恢复、无收益候选及剩余边界。
+
+此前共享压缩输出文件、解压缓存与预取的 10 GiB 三轮对照见[读取与输出优化基准](docs/benchmark-output-read-20261031.md)。原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 
