@@ -142,6 +142,7 @@ write_queue = 128
 cache_bytes = "128MiB" # 解压内存缓存；0 禁用
 workers = 4
 ahead = 4 # 顺序预取块数；0 禁用
+raw_refill = true # 有界异步回填 raw SSD 缓存
 
 [compression]
 codec = "gzip"

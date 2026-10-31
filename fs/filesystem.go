@@ -78,6 +78,7 @@ type FileSystem struct {
 	rawPendingBytes   atomic.Int64
 	rawErrors         atomic.Int64
 	rawBuffers        *rawBufferPool
+	rawRefill         *rawRefiller
 	decoded           *decodedCache
 }
 
@@ -91,7 +92,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.ChunkSize <= 0 {
 		return nil, errors.New("chunk size must be greater than zero")
 	}
-	read := ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}
+	read := ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4, RawRefill: true}
 	if config.Read != nil {
 		read = *config.Read
 	}
@@ -213,6 +214,9 @@ func New(config Config) (*FileSystem, error) {
 			}
 		}
 	}
+	if read.RawRefill && f.staging != nil {
+		f.rawRefill = newRawRefiller(f.staging, int64(config.ChunkSize)*8)
+	}
 	if read.CacheBytes > 0 {
 		f.decoded = newDecodedCache(read, f.loadBackendChunk)
 	}
@@ -226,6 +230,9 @@ func (f *FileSystem) Close() error {
 		return nil
 	}
 	f.stopControl()
+	if f.rawRefill != nil {
+		f.rawRefill.close()
+	}
 	if f.decoded != nil {
 		f.decoded.close()
 	}
@@ -933,6 +940,9 @@ func (f *FileSystem) loadBackendChunk(ctx context.Context, ref chunk.Ref) ([]byt
 	}
 	if len(data) > f.splitter.Size {
 		return nil, errors.New("chunk exceeds configured chunk size")
+	}
+	if f.rawRefill != nil {
+		f.rawRefill.offer(ref, data)
 	}
 	return data, nil
 }

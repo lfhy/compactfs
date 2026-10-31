@@ -27,6 +27,7 @@ type Stats struct {
 	DirtyChunks        int64 `json:"dirty_chunks"`
 	CleanBytes         int64 `json:"clean_bytes"`
 	ReservedBytes      int64 `json:"reserved_bytes"`
+	CleanPutBytes      int64 `json:"clean_put_bytes"`
 	PutBytes           int64 `json:"put_bytes"`
 	PutNanos           int64 `json:"put_nanos"`
 	WaitNanos          int64 `json:"wait_nanos"`
@@ -47,28 +48,30 @@ type item struct {
 }
 
 type Store struct {
-	root         string
-	capacity     int64
-	lock         *os.File
-	directories  [256]directorySync
-	putMu        sync.RWMutex // close gate; independent chunk writes run concurrently
-	mu           sync.Mutex
-	items        map[string]*item
-	writing      map[string]chan struct{}
-	lru          list.List // only unpinned objects, oldest at the back
-	used         int64
-	changed      chan struct{}
-	closed       bool
-	putBytes     atomic.Int64
-	putNanos     atomic.Int64
-	waitNanos    atomic.Int64
-	waiters      atomic.Int64
-	evictions    atomic.Int64
-	hits         atomic.Int64
-	misses       atomic.Int64
-	dirSyncs     atomic.Int64
-	dirSyncNanos atomic.Int64
-	dirCoalesced atomic.Int64
+	root          string
+	capacity      int64
+	lock          *os.File
+	directories   [256]directorySync
+	putMu         sync.RWMutex // close gate; independent chunk writes run concurrently
+	mu            sync.Mutex
+	items         map[string]*item
+	writing       map[string]chan struct{}
+	lru           list.List // only unpinned objects, oldest at the back
+	used          int64
+	changed       chan struct{}
+	closed        bool
+	pinWriters    atomic.Int64
+	cleanPutBytes atomic.Int64
+	putBytes      atomic.Int64
+	putNanos      atomic.Int64
+	waitNanos     atomic.Int64
+	waiters       atomic.Int64
+	evictions     atomic.Int64
+	hits          atomic.Int64
+	misses        atomic.Int64
+	dirSyncs      atomic.Int64
+	dirSyncNanos  atomic.Int64
+	dirCoalesced  atomic.Int64
 }
 
 // Open takes an exclusive process lock. owner identifies the metadata store;
@@ -205,7 +208,9 @@ func (s *Store) Recover(pins map[string]int) error {
 // PutPin writes one immutable chunk and makes it durable BEFORE it can be
 // referenced by the metadata log. Full dirty caches apply cancellable pressure
 // to writers; background workers can continue reading and unpinning chunks.
-func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr error) {
+func (s *Store) PutPin(ctx context.Context, key string, data []byte) error {
+	s.pinWriters.Add(1)
+	defer s.pinWriters.Add(-1)
 	if _, err := chunk.Key(key); err != nil {
 		return err
 	}
@@ -277,6 +282,12 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 			return waitErr
 		}
 	}
+	return s.publishReserved(ctx, key, data, 1)
+}
+
+// publishReserved owns a capacity reservation and same-key publication slot.
+// putMu must remain held until durable publication and slot release finish.
+func (s *Store) publishReserved(ctx context.Context, key string, data []byte, pins int) (resultErr error) {
 	defer func() {
 		s.mu.Lock()
 		if resultErr != nil {
@@ -287,6 +298,12 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 		s.signalLocked()
 		s.mu.Unlock()
 	}()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if pins == 0 && chunk.Hash(data) != key {
+		return errors.New("clean raw chunk hash mismatch")
+	}
 	name := s.filename(key)
 	tmp, err := os.CreateTemp(filepath.Dir(name), ".raw-")
 	if err != nil {
@@ -294,6 +311,9 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 	}
 	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := tmp.Sync(); err != nil {
@@ -310,10 +330,54 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 		return err
 	}
 	s.mu.Lock()
-	s.items[key] = &item{key: key, size: int64(len(data)), pins: 1}
+	value := &item{key: key, size: int64(len(data)), pins: pins}
+	s.items[key] = value
+	if pins == 0 {
+		value.element = s.lru.PushFront(value)
+	}
 	s.mu.Unlock()
-	s.putBytes.Add(int64(len(data)))
+	if pins == 0 {
+		s.cleanPutBytes.Add(int64(len(data)))
+	} else {
+		s.putBytes.Add(int64(len(data)))
+	}
 	return nil
+}
+
+// PutClean opportunistically publishes verified decoded data without a pin.
+// It never waits for capacity, another publisher, or dirty writers, and never
+// evicts existing cache data. Five percent (at least one incoming chunk) stays
+// free for dirty admission. False means an existing object or pressure skipped
+// the fill. A successful fill uses the same crash-safe publication as PutPin.
+func (s *Store) PutClean(ctx context.Context, key string, data []byte) (bool, error) {
+	if _, err := chunk.Key(key); err != nil {
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	s.putMu.RLock()
+	defer s.putMu.RUnlock()
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return false, os.ErrClosed
+	}
+	size := int64(len(data))
+	reserve := s.capacity / 20
+	if reserve < size {
+		reserve = size
+	}
+	if s.items[key] != nil || s.writing[key] != nil || s.pinWriters.Load() > 0 ||
+		s.waiters.Load() > 0 || size > s.capacity-reserve || s.used > s.capacity-reserve-size {
+		s.mu.Unlock()
+		return false, nil
+	}
+	s.used += size
+	s.writing[key] = make(chan struct{})
+	s.mu.Unlock()
+	err := s.publishReserved(ctx, key, data, 0)
+	return err == nil, err
 }
 
 // Unpin must follow durable metadata retirement. Clean raw data is retained
@@ -357,7 +421,7 @@ func (s *Store) Stats() Stats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stats := Stats{CapacityBytes: s.capacity, UsedBytes: s.used,
-		PutBytes: s.putBytes.Load(), PutNanos: s.putNanos.Load(), WaitNanos: s.waitNanos.Load(),
+		CleanPutBytes: s.cleanPutBytes.Load(), PutBytes: s.putBytes.Load(), PutNanos: s.putNanos.Load(), WaitNanos: s.waitNanos.Load(),
 		Evictions: s.evictions.Load(), ReadHits: s.hits.Load(), ReadMisses: s.misses.Load(), Waiters: s.waiters.Load()}
 	stats.DirectorySyncs = s.dirSyncs.Load()
 	stats.DirectorySyncNanos = s.dirSyncNanos.Load()

@@ -32,7 +32,7 @@ def process_usage(pid):
 
 
 class Mount:
-    def __init__(self, binary, directory, codec, check, writeback_mode="auto"):
+    def __init__(self, binary, directory, codec, check, writeback_mode="auto", mount_args=()):
         self.binary, self.directory = binary, directory
         self.mountpoint = directory / "mnt"
         self.mountpoint.mkdir(parents=True, exist_ok=True)
@@ -49,6 +49,7 @@ class Mount:
             command[-1:-1] = ["--writeback=false"]
         elif writeback_mode in ("local", "backend"):
             command[-1:-1] = ["--writeback=true", "--sync-mode", writeback_mode]
+        command[-1:-1] = list(mount_args)
         save(directory / "mount-command.json", command)
         self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log)
         try:

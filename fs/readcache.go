@@ -18,6 +18,9 @@ type ReadConfig struct {
 	CacheBytes int64
 	Workers    int
 	Ahead      int
+	// RawRefill asynchronously retains decoded backend data in the optional
+	// raw SSD cache. Nil Config.Read enables it; explicit ReadConfig opts in.
+	RawRefill bool
 }
 
 // ReadCacheStats describes decoded data, separately from the NVMe raw and

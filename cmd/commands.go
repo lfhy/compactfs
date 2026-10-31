@@ -74,6 +74,7 @@ type mountOptions struct {
 	writeQueue         int
 	readCacheText      string
 	readWorkers        int
+	readRawRefill      bool
 	readAhead          int
 	chunkAttempts      int
 	retryBackoff       time.Duration
@@ -127,6 +128,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "本地 raw 写入队列和可变缓冲阈值；无原始写回缓存时为编码队列长度")
 	flags.StringConfigVar(&opts.readCacheText, "read-cache-bytes", "read", "cache_bytes", "128MiB", "共享解压内存缓存容量，0 禁用缓存和预取")
 	flags.IntConfigVar(&opts.readWorkers, "read-workers", "read", "workers", 4, "后端读取和解压的最大并发数")
+	flags.BoolConfigVar(&opts.readRawRefill, "read-raw-refill", "read", "raw_refill", true, "异步回填解压后的 raw SSD 缓存，脏写优先且空间不足时跳过")
 	flags.IntConfigVar(&opts.readAhead, "read-ahead", "read", "ahead", 4, "顺序读取预取 chunk 数，0 禁用预取")
 	flags.IntConfigVar(&opts.chunkAttempts, "chunk-attempts", "writeback", "chunk_attempts", opts.chunkAttempts, "单 chunk 最大尝试次数，0 使用默认值")
 	flags.DurationConfigVar(&opts.retryBackoff, "retry-backoff", "writeback", "retry_backoff", opts.retryBackoff, "重试初始退避时间")
@@ -278,7 +280,7 @@ func (c *mountCommand) Run(args ...string) error {
 		ChunkSize:         int(chunkSize),
 		Workers:           opts.workers,
 		WriteQueue:        opts.writeQueue,
-		Read:              &compactfsfs.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead},
+		Read:              &compactfsfs.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
 		ChunkAttempts:     opts.chunkAttempts,
 		ChunkRetryBackoff: opts.retryBackoff,
 		QuotaBytes:        quotaBytes,

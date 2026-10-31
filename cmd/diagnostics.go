@@ -208,6 +208,9 @@ func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any
 func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
 	fmt.Printf("内容哈希: %s\n", stats.HashAlgorithm)
+	if r := stats.RawRefill; r != nil {
+		fmt.Printf("异步 raw 回填: 完成 %d/%s，待处理 %d/%s，跳过 %d，errors %d\n", r.Completed, formatBytes(r.Bytes), r.Pending, formatBytes(r.PendingBytes), r.Skipped, r.Errors)
+	}
 	if r := stats.ReadCache; r != nil {
 		fmt.Printf("解压内存缓存: %s/%s，加载中 %d/%s，命中 %d，miss %d，合并等待 %d，预取 %d/命中 %d，errors %d\n", formatBytes(r.UsedBytes), formatBytes(r.CapacityBytes), r.InFlight, formatBytes(r.ReservedBytes), r.Hits, r.Misses, r.Coalesced, r.Prefetches, r.PrefetchHits, r.Errors)
 	}

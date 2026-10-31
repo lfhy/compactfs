@@ -9,9 +9,10 @@ NVMe 原始缓存命中时，单个 chunk 内的读取继续直接返回文件 F
 cache_bytes = "128MiB"
 workers = 4
 ahead = 4
+raw_refill = true
 ```
 
-对应参数为 `--read-cache-bytes`、`--read-workers`、`--read-ahead`，可通过 `compactfs config set --key read.cache_bytes --value 256MiB` 等方式保存到默认配置。
+对应参数为 `--read-cache-bytes`、`--read-workers`、`--read-ahead`、`--read-raw-refill`，可通过 `compactfs config set --key read.cache_bytes --value 256MiB` 等方式保存到默认配置。
 
 - 默认使用 128 MiB 解压内存缓存，LRU 淘汰；容量包括缓存中的原始数据和正在加载的 raw 字节预留。backend/编码缓存/算法进程的缓冲、FUSE 请求缓冲，以及返回后尚未完成回复的切片不计入这个预算。
 - `workers` 限制同时加载和解压的 chunk 数；默认 4，与写入及算法 worker 的设置独立。同块等待不会增加加载数。
@@ -29,3 +30,7 @@ python3 scripts/benchmark-read.py --binary ./bin/compactfs \
 ```
 
 源目录需要 `backend/`、已关闭的 `metadata.log` 和已提交的 `data-50.bin` 引用。每次挂载复制元数据并使用全新 SSD/内存缓存，backend 对象供读取复用，不清空 OS page cache；因此指标表示 compactfs 缓存未命中，不能作为物理冷盘吞吐。默认读完整 10 GiB，逐 MiB 校验 fio CRC32C，同时覆盖启用和禁用原始写回两条路径。
+
+启用 raw 写回缓存时，`raw_refill=true` 默认把 backend 解压结果异步回填到同一个 NVMe raw 缓存。回填只持有不可变切片，由单个 worker 执行，正在写入及排队的数据合计最多 8 个 chunk（默认 32 MiB），队列满则跳过，不阻塞读请求。后台校验 XXH3-128，使用临时文件、文件 fsync、原子 rename 和目录 fsync 后发布为 clean 数据；不会修改命名空间、增加脏数据或占用逻辑 quota。
+
+回填不等待容量、不淘汰已有缓存；脏写正在提交或等待容量时跳过，并预留 5% 容量（至少一个待回填块）供新写使用。已经开始的一次文件写入不会被抢占。因此扫描速度超过 SSD 回填速度时只会缓存部分数据，不能承诺一次读完即全部变为 raw 热缓存。后续缺失读取可继续补齐。`cache_bytes=0` 只关闭内存缓存，raw 回填仍可独立工作；`--writeback=false` 或没有 SSD cache 时不创建回填任务。卸载取消并等待回填，未完成的可重建数据直接丢弃。`stat` 的 `raw_refill` 和 `writeback.clean_put_bytes` 单独报告结果。
