@@ -15,23 +15,7 @@ import (
 // An actual committed FPGA or CPU object avoids confusing wire-format costs
 // with IPC. All readers validate the complete gzip CRC/trailer on every pass.
 func BenchmarkGzipDecoder(b *testing.B) {
-	name := os.Getenv("COMPACTFS_GZIP_BENCH_FIXTURE")
-	if name == "" {
-		b.Skip("set COMPACTFS_GZIP_BENCH_FIXTURE to a gzip object")
-	}
-	encoded, err := os.ReadFile(name)
-	if err != nil {
-		b.Fatal(err)
-	}
-	reference, err := gzip.NewReader(bytes.NewReader(encoded))
-	if err != nil {
-		b.Fatal(err)
-	}
-	raw, err := io.ReadAll(reference)
-	if err != nil {
-		b.Fatal(err)
-	}
-	reference.Close()
+	encoded, raw := gzipBenchmarkFixture(b)
 	for _, fast := range []bool{false, true} {
 		for _, reuse := range []bool{false, true} {
 			b.Run(fmt.Sprintf("fast=%v/reuse=%v", fast, reuse), func(b *testing.B) {
@@ -48,7 +32,7 @@ func BenchmarkGzipDecoder(b *testing.B) {
 					}
 					return gzip.NewReader(bytes.NewReader(encoded))
 				}
-				reader, err = newReader()
+				reader, err := newReader()
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -83,23 +67,7 @@ func BenchmarkGzipDecoder(b *testing.B) {
 // Compare the production copy pattern and gzip level with the existing pure Go
 // alternative. Validate the wire format with the standard reader before timing.
 func BenchmarkGzipEncoder(b *testing.B) {
-	name := os.Getenv("COMPACTFS_GZIP_BENCH_FIXTURE")
-	if name == "" {
-		b.Skip("set COMPACTFS_GZIP_BENCH_FIXTURE to a gzip object")
-	}
-	encoded, err := os.ReadFile(name)
-	if err != nil {
-		b.Fatal(err)
-	}
-	reader, err := gzip.NewReader(bytes.NewReader(encoded))
-	if err != nil {
-		b.Fatal(err)
-	}
-	raw, err := io.ReadAll(reader)
-	reader.Close()
-	if err != nil {
-		b.Fatal(err)
-	}
+	_, raw := gzipBenchmarkFixture(b)
 	for _, fast := range []bool{false, true} {
 		for _, reuse := range []bool{false, true} {
 			b.Run(fmt.Sprintf("fast=%v/reuse=%v", fast, reuse), func(b *testing.B) {
@@ -155,4 +123,48 @@ func BenchmarkGzipEncoder(b *testing.B) {
 			})
 		}
 	}
+}
+
+// This includes the public codec's acquire/release and cancellation-aware copy,
+// rather than assuming a single Reset models the complete production path.
+func BenchmarkGzipProductionEncoder(b *testing.B) {
+	_, raw := gzipBenchmarkFixture(b)
+	for _, reuse := range []bool{false, true} {
+		b.Run(fmt.Sprintf("reuse=%v", reuse), func(b *testing.B) {
+			encoder, _ := NewGzip(1)
+			if !reuse {
+				encoder = &Gzip{Level: 1}
+			}
+			b.SetBytes(int64(len(raw)))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := encoder.Encode(context.Background(), raw, io.Discard); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func gzipBenchmarkFixture(b *testing.B) ([]byte, []byte) {
+	b.Helper()
+	name := os.Getenv("COMPACTFS_GZIP_BENCH_FIXTURE")
+	if name == "" {
+		b.Skip("set COMPACTFS_GZIP_BENCH_FIXTURE to a gzip object")
+	}
+	encoded, err := os.ReadFile(name)
+	if err != nil {
+		b.Fatal(err)
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(encoded))
+	if err != nil {
+		b.Fatal(err)
+	}
+	raw, err := io.ReadAll(reader)
+	reader.Close()
+	if err != nil {
+		b.Fatal(err)
+	}
+	return encoded, raw
 }
