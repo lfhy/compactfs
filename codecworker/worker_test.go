@@ -240,18 +240,23 @@ exec "$COMPACTFS_WORKER_TEST_BINARY" -test.run=TestCodecWorkerHelper -- "$@"
 	}
 	t.Setenv("COMPACTFS_WORKER_TEST_HELPER", "1")
 	t.Setenv("COMPACTFS_WORKER_TEST_BINARY", os.Args[0])
-	if err := os.WriteFile(filepath.Join(dir, "empty.toml"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p, err := codecworker.StartProcess(codecworker.ProcessOptions{Binary: helper, Args: []string{"--config", filepath.Join(dir, "empty.toml")}, Log: os.Stderr})
+	p, err := codecworker.StartProcess(codecworker.ProcessOptions{Binary: helper,
+		Config: []byte("[worker]\ncheck = 'entropy'\nsample_size = '64KiB'\n"), Log: os.Stderr})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
+	configPath := filepath.Join(filepath.Dir(p.Socket), "config.toml")
+	if config, err := os.Stat(configPath); err != nil || config.Mode().Perm() != 0o600 {
+		t.Fatalf("worker config permissions: %v %v", config, err)
+	}
 	c := connect(t, p.Socket)
 	info, err := c.Connect(context.Background())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if info.Prediction == nil || info.Prediction.Mode != "entropy" || info.Prediction.SampleBytes != 64<<10 {
+		t.Fatalf("private worker configuration was not applied: %+v", info)
 	}
 	if err := syscall.Kill(info.PID, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
@@ -271,8 +276,14 @@ exec "$COMPACTFS_WORKER_TEST_BINARY" -test.run=TestCodecWorkerHelper -- "$@"
 	if err != nil || newInfo.PID == info.PID {
 		t.Fatalf("worker did not restart: %+v %v", newInfo, err)
 	}
+	if newInfo.Prediction == nil || newInfo.Prediction.Mode != "entropy" {
+		t.Fatal("worker restart lost its private configuration")
+	}
 	if err := p.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(configPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("private configuration survived close: %v", err)
 	}
 	if err := syscall.Kill(newInfo.PID, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("worker survived parent close: %v", err)

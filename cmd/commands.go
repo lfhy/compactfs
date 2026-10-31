@@ -82,6 +82,7 @@ type mountOptions struct {
 	workerConcurrency int
 	workerTimeout     time.Duration
 	workerMaxChunk    string
+	prediction        predictionOptions
 	mountpoint        string
 }
 
@@ -128,6 +129,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.IntConfigVar(&opts.workerConcurrency, "worker-concurrency", "worker", "concurrency", 4, "算法进程并发 chunk 数")
 	flags.DurationConfigVar(&opts.workerTimeout, "worker-timeout", "worker", "timeout", 30*time.Second, "算法请求及重连时间上限")
 	flags.StringConfigVar(&opts.workerMaxChunk, "worker-max-chunk", "worker", "max_chunk", "64MiB", "算法 worker 最大 raw chunk 大小")
+	opts.prediction.flags(flags, "worker-")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -143,6 +145,9 @@ func (c *mountCommand) Init(args ...string) error {
 	opts.cacheRoot = expandUser(opts.cacheRoot)
 	opts.workerSocket = expandUser(opts.workerSocket)
 	opts.workerBinary = expandUser(opts.workerBinary)
+	if _, err := opts.prediction.build(); err != nil {
+		return err
+	}
 	if opts.workerMode != "auto" && opts.workerMode != "external" && opts.workerMode != "local" {
 		return errors.New("worker-mode 必须为 auto、external 或 local")
 	}
@@ -284,11 +289,12 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 		return nil, noop, errors.New("external worker 需要 --worker-socket")
 	}
 	if socket == "" {
+		arguments := []string{"--max-procs", strconv.Itoa(opts.workerProcs), "--concurrency", strconv.Itoa(opts.workerConcurrency),
+			"--timeout", opts.workerTimeout.String(), "--max-chunk", opts.workerMaxChunk,
+			"--gzip-level", strconv.Itoa(opts.gzipLevel), "--zstd-level", strconv.Itoa(opts.zstdLevel),
+			"--fpga-user-device", opts.fpgaUserDevice, "--fpga-h2c-device", opts.fpgaH2CDevice, "--fpga-c2h-device", opts.fpgaC2HDevice}
 		process, err = codecworker.StartProcess(codecworker.ProcessOptions{Binary: opts.workerBinary, Log: os.Stderr,
-			Args: []string{"--max-procs", strconv.Itoa(opts.workerProcs), "--concurrency", strconv.Itoa(opts.workerConcurrency),
-				"--timeout", opts.workerTimeout.String(), "--max-chunk", opts.workerMaxChunk,
-				"--gzip-level", strconv.Itoa(opts.gzipLevel), "--zstd-level", strconv.Itoa(opts.zstdLevel),
-				"--fpga-user-device", opts.fpgaUserDevice, "--fpga-h2c-device", opts.fpgaH2CDevice, "--fpga-c2h-device", opts.fpgaC2HDevice}})
+			Args: arguments, Config: opts.prediction.configuration()})
 		if err != nil {
 			return nil, noop, err
 		}

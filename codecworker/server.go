@@ -29,12 +29,13 @@ const DefaultMaxChunkBytes int64 = 64 << 20
 var BuildVersion = "dev"
 
 type Info struct {
-	Protocol      int      `json:"protocol"`
-	Version       string   `json:"version"`
-	PID           int      `json:"pid"`
-	Codecs        []string `json:"codecs"`
-	MaxChunkBytes int64    `json:"max_chunk_bytes"`
-	Concurrency   int      `json:"concurrency"`
+	Protocol      int                      `json:"protocol"`
+	Version       string                   `json:"version"`
+	PID           int                      `json:"pid"`
+	Codecs        []string                 `json:"codecs"`
+	MaxChunkBytes int64                    `json:"max_chunk_bytes"`
+	Concurrency   int                      `json:"concurrency"`
+	Prediction    *codec.PredictionOptions `json:"prediction,omitempty"`
 }
 
 type ServerOptions struct {
@@ -42,6 +43,7 @@ type ServerOptions struct {
 	Concurrency   int
 	MaxChunkBytes int64
 	Timeout       time.Duration
+	Predictor     *codec.Predictor
 }
 
 type Server struct {
@@ -70,6 +72,10 @@ func NewServer(options ServerOptions) (*Server, error) {
 	registered := make(map[string]codec.Codec, len(options.Codecs))
 	info := Info{Protocol: ProtocolVersion, Version: BuildVersion, PID: os.Getpid(),
 		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency}
+	if options.Predictor != nil {
+		prediction := options.Predictor.Options()
+		info.Prediction = &prediction
+	}
 	for name, value := range options.Codecs {
 		if name == "" || value == nil {
 			return nil, errors.New("worker codec names and implementations must be nonempty")
@@ -132,19 +138,42 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if r.URL.Path == "/v1/encode" {
 		var stats codec.Stats
-		stats, err = value.Encode(ctx, input, limitedWriter{buffer, wireLimit(s.options.MaxChunkBytes)})
-		if err == nil && r.URL.Query().Get("codec") == "fpga-gzip" && stats.Name == "gzip" {
-			w.Header().Set("X-Compactfs-Fallback", "cpu-gzip")
+		var prediction codec.Prediction
+		if s.options.Predictor != nil && r.URL.Query().Get("codec") != "raw" {
+			var checkErr error
+			prediction, checkErr = s.options.Predictor.Predict(ctx, input)
+			if checkErr != nil {
+				if ctx.Err() != nil {
+					http.Error(w, ctx.Err().Error(), http.StatusRequestTimeout)
+					return
+				}
+				prediction.Skip = false
+				w.Header().Set("X-Compactfs-Check-Error", "1")
+			}
+			w.Header().Set("X-Compactfs-Check-Mode", s.options.Predictor.Options().Mode)
+			w.Header().Set("X-Compactfs-Check-Bytes", strconv.FormatInt(prediction.SampleBytes, 10))
+			w.Header().Set("X-Compactfs-Check-Nanos", strconv.FormatInt(prediction.Nanos, 10))
+			w.Header().Set("X-Compactfs-Check-Ratio", strconv.FormatFloat(prediction.Ratio, 'g', -1, 64))
+			w.Header().Set("X-Compactfs-Check-Entropy", strconv.FormatFloat(prediction.Entropy, 'g', -1, 64))
 		}
-		if err == nil {
-			if stats.RawSize != int64(len(input)) || stats.StoredSize != int64(buffer.Len()) {
-				err = errors.New("encoder returned inconsistent sizes")
-			} else if buffer.Len() >= len(input) {
-				// The client still owns the raw chunk. Avoid sending it back over
-				// IPC when compression provides no saving.
-				stats.Name = "raw"
-				stats.StoredSize = int64(len(input))
-				buffer.Reset()
+		if prediction.Skip {
+			// The mount already owns the raw bytes: bypass both the encoder and
+			// its output buffer, and return only the raw representation marker.
+			stats = codec.Stats{Name: "raw", RawSize: int64(len(input)), StoredSize: int64(len(input))}
+			w.Header().Set("X-Compactfs-Check-Skipped", "1")
+		} else {
+			stats, err = value.Encode(ctx, input, limitedWriter{buffer, wireLimit(s.options.MaxChunkBytes)})
+			if err == nil && r.URL.Query().Get("codec") == "fpga-gzip" && stats.Name == "gzip" {
+				w.Header().Set("X-Compactfs-Fallback", "cpu-gzip")
+			}
+			if err == nil {
+				if stats.RawSize != int64(len(input)) || stats.StoredSize != int64(buffer.Len()) {
+					err = errors.New("encoder returned inconsistent sizes")
+				} else if buffer.Len() >= len(input) {
+					stats.Name = "raw"
+					stats.StoredSize = int64(len(input))
+					buffer.Reset()
+				}
 			}
 		}
 		w.Header().Set("X-Compactfs-Codec", stats.Name)

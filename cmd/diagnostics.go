@@ -205,6 +205,11 @@ func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
 	if w := stats.CodecWorker; w != nil {
 		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)
+		if p := w.Prediction; p != nil {
+			fmt.Printf("压缩预测: %s  检查 %d chunks/%s，取样 %s（%s），跳过 %d chunks/%s，errors %d\n",
+				p.Mode, p.Checks, formatBytes(p.RawBytes), formatBytes(p.SampleBytes), formatDuration(p.Nanos),
+				p.SkippedChunks, formatBytes(p.SkippedBytes), p.Errors)
+		}
 	}
 	if stats.CodecName != "" {
 		if stats.CodecHealth != "" {
@@ -222,7 +227,7 @@ func printStats(stats fs.Stats) {
 		stats.QueuePendingJobs, formatBytes(stats.QueuePendingBytes), stats.QueueSubmittedJobs, stats.QueueCompletedJobs, stats.QueueErrors)
 	fmt.Printf("chunk: %d 次/%s，耗时 %s，errors %d\n",
 		stats.ChunkPutOperations, formatBytes(stats.ChunkPutBytes), formatDuration(stats.ChunkPutNanos), stats.ChunkPutErrors)
-	fmt.Printf("压缩: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
+	fmt.Printf("压缩/预测: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
 		stats.EncodeOperations, formatBytes(stats.EncodeBytes), formatDuration(stats.EncodeNanos), formatRate(stats.EncodeBytes, stats.EncodeNanos), stats.EncodeErrors)
 	fmt.Printf("backend 写: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
 		stats.BackendPutOperations, formatBytes(stats.BackendPutBytes), formatDuration(stats.BackendPutNanos), formatRate(stats.BackendPutBytes, stats.BackendPutNanos), stats.BackendPutErrors)

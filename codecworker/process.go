@@ -17,6 +17,9 @@ type ProcessOptions struct {
 	Binary string
 	Args   []string
 	Log    io.Writer
+	// Config is private TOML configuration for the worker. Older workers can
+	// ignore new keys while continuing to accept the existing --config flag.
+	Config []byte
 }
 
 // Process supervises a worker at a private socket. Re-exec always resolves the
@@ -55,6 +58,14 @@ func StartProcess(options ProcessOptions) (*Process, error) {
 	dir, err := os.MkdirTemp("", "compactfs-worker-")
 	if err != nil {
 		return nil, err
+	}
+	if len(options.Config) > 0 {
+		path := filepath.Join(dir, "config.toml")
+		if err := os.WriteFile(path, options.Config, 0o600); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, err
+		}
+		options.Args = append([]string{"--config", path}, options.Args...)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Process{Socket: filepath.Join(dir, "codec.sock"), dir: dir,

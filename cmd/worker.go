@@ -32,6 +32,7 @@ type algorithmOptions struct {
 	fpgaUser    string
 	fpgaH2C     string
 	fpgaC2H     string
+	prediction  predictionOptions
 }
 
 func (*workerCommand) Name() string { return "worker" }
@@ -58,6 +59,7 @@ func (c *workerCommand) Init(args ...string) error {
 	flags.StringConfigVar(&o.fpgaUser, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA user BAR")
 	flags.StringConfigVar(&o.fpgaH2C, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA H2C")
 	flags.StringConfigVar(&o.fpgaC2H, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA C2H")
+	o.prediction.flags(flags, "")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -65,6 +67,9 @@ func (c *workerCommand) Init(args ...string) error {
 		return errors.New("worker 需要 --socket；max-procs、concurrency 和 timeout 必须为正数")
 	}
 	o.socket = expandUser(o.socket)
+	if _, err := o.prediction.build(); err != nil {
+		return err
+	}
 	c.opts = o
 	return nil
 }
@@ -103,10 +108,15 @@ func (c *workerCommand) Run(args ...string) error {
 		}
 		return openHardware()
 	}
+	predictor, err := o.prediction.build()
+	if err != nil {
+		return err
+	}
 	algorithm, err := codecworker.NewServer(codecworker.ServerOptions{
 		Codecs: map[string]codec.Codec{"gzip": gzipCodec, "zstd": zstdCodec, "raw": codec.Raw{},
 			"fpga-gzip": codec.Fallback{Primary: fpga, Fallback: gzipCodec}},
 		Concurrency: o.concurrency, MaxChunkBytes: maximum, Timeout: o.timeout,
+		Predictor: predictor,
 	})
 	if err != nil {
 		return err

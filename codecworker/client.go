@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -20,17 +21,18 @@ import (
 )
 
 type Client struct {
-	socket    string
-	timeout   time.Duration
-	transport *http.Transport
-	http      *http.Client
-	mu        sync.Mutex
-	info      Info
-	lastErr   error
-	lastCodec string
-	fallbacks int64
-	retries   atomic.Int64
-	buffers   sync.Pool
+	socket     string
+	timeout    time.Duration
+	transport  *http.Transport
+	http       *http.Client
+	mu         sync.Mutex
+	info       Info
+	lastErr    error
+	lastCodec  string
+	fallbacks  int64
+	prediction codec.PredictionMetrics
+	retries    atomic.Int64
+	buffers    sync.Pool
 }
 
 func NewClient(socket string, timeout time.Duration) *Client {
@@ -67,6 +69,9 @@ func (c *Client) Connect(ctx context.Context) (Info, error) {
 	}
 	c.mu.Lock()
 	c.info = info
+	if info.Prediction != nil {
+		c.prediction.Mode = info.Prediction.Mode
+	}
 	c.lastErr = nil
 	c.mu.Unlock()
 	return info, nil
@@ -85,6 +90,37 @@ func (c *Client) record(response *http.Response, err error) {
 		c.info.Version = response.Header.Get("X-Compactfs-Worker-Version")
 		if name := response.Header.Get("X-Compactfs-Codec"); name != "" {
 			c.lastCodec = name
+			mode := response.Header.Get("X-Compactfs-Check-Mode")
+			c.prediction.Mode = mode
+			if mode == "deflate" || mode == "entropy" {
+				raw, _ := strconv.ParseInt(response.Header.Get("X-Compactfs-Raw-Size"), 10, 64)
+				sampled, _ := strconv.ParseInt(response.Header.Get("X-Compactfs-Check-Bytes"), 10, 64)
+				nanos, _ := strconv.ParseInt(response.Header.Get("X-Compactfs-Check-Nanos"), 10, 64)
+				if sampled > 0 && sampled <= raw && nanos >= 0 {
+					c.prediction.Checks++
+					c.prediction.RawBytes += raw
+					c.prediction.SampleBytes += sampled
+					c.prediction.Nanos += nanos
+					if response.Header.Get("X-Compactfs-Check-Skipped") == "1" && name == "raw" {
+						c.prediction.SkippedChunks++
+						c.prediction.SkippedBytes += raw
+					}
+				}
+				if response.Header.Get("X-Compactfs-Check-Error") == "1" {
+					c.prediction.Errors++
+				}
+				for _, field := range []struct {
+					header      string
+					destination *float64
+				}{
+					{"X-Compactfs-Check-Ratio", &c.prediction.LastRatio},
+					{"X-Compactfs-Check-Entropy", &c.prediction.LastEntropy},
+				} {
+					if value, parseErr := strconv.ParseFloat(response.Header.Get(field.header), 64); parseErr == nil && !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 {
+						*field.destination = value
+					}
+				}
+			}
 		}
 		if response.Header.Get("X-Compactfs-Fallback") == "cpu-gzip" {
 			c.fallbacks++
@@ -164,8 +200,16 @@ func (r *remote) WorkerStatus() codec.WorkerStatus {
 	c := r.client
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return codec.WorkerStatus{PID: c.info.PID, Socket: c.socket, Version: c.info.Version,
+	status := codec.WorkerStatus{PID: c.info.PID, Socket: c.socket, Version: c.info.Version,
 		Protocol: c.info.Protocol, Retries: c.retries.Load(), LastCodec: c.lastCodec, CPUFallbacks: c.fallbacks}
+	if c.prediction.Mode != "" || c.prediction.Checks > 0 {
+		prediction := c.prediction
+		if prediction.Mode == "" {
+			prediction.Mode = "none"
+		}
+		status.Prediction = &prediction
+	}
+	return status
 }
 
 // call buffers a complete response before publishing any bytes. A disconnected

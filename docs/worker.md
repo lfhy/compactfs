@@ -64,12 +64,19 @@ compactfs mount --worker-mode external \
 SDK 不修改 `GOMAXPROCS`；`worker.max_procs` 只控制独立算法进程，FUSE 保持自己的调度并发。
 FPGA 输出核对输入 CRC32/ISIZE，失败触发 circuit breaker 和 CPU gzip 回退。
 
+worker 默认对每个 chunk 做分散取样的 Deflate 收益预测，不可压缩输入提前返回 raw，免去整块压缩和无用的 FPGA 传输。
+预测配置、误判含义和指标见[压缩预测指导](compressibility.md)。
+
 ## 配置与诊断
 
 仍使用 `~/.compactfs/config.toml`：
 
 ```toml
 [worker]
+check = "deflate"
+sample_size = "128KiB"
+deflate_ratio = 0.94
+entropy_threshold = 7.90
 mode = "auto"       # auto / external / local
 binary = ""         # auto：空值使用当前程序
 socket = ""         # 非空时连接已启动的服务
@@ -88,6 +95,7 @@ compactfs log --errors --follow /mnt/compactfs
 ```
 
 `stat` 的 `codec_worker` 显示 PID、socket、软件版本、协议版本、重试次数、最近编码和 CPU 回退次数。
+其中 `prediction` 显示预检、取样、跳过的 chunk/字节数及预检耗时；提前返回 raw 不计入 CPU 回退。
 进程信息取自最近成功的响应；空闲期间重启 worker 后，下一次编解码请求会刷新 PID 和版本。
 重试次数包括启动时等待 socket 就绪，不能直接当作数据写入失败次数。
 `encode_nanos`、`decode_nanos` 包含 IPC 及等待时间，可结合队列深度和 cache/backend 耗时定位瓶颈。
@@ -116,6 +124,8 @@ kill -TERM "$codec_pid"
 协议目前为 `/v1/info`、`/v1/encode?codec=...`、`/v1/decode?codec=...`。
 启动检查协议及可用 codec，每次成功响应也检查协议版本。
 软件版本仅用于诊断，磁盘 `Ref.Codec` 继续记录 `gzip`、`zstd`、`fpga-gzip`、`raw`。
+预测使用可选响应头，协议版本仍为 1；旧客户端可忽略这些字段。
+自动 worker 的预测设置通过私有 TOML 配置传递，旧 worker 可忽略新配置键并继续工作；旧 worker 不提供预测指标。
 更新必须保留历史编码的解码能力；改变数据格式需要新的编码标识及对应存储兼容性设计。
 软件更新不等于 FPGA bitstream 无停顿升级，刷卡还需协调 DMA 停止和设备重新初始化。
 

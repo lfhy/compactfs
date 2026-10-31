@@ -37,6 +37,8 @@ FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务�
 
 如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到纯 Go gzip，再按大小规则选择 gzip 或 raw 表示；已有 gzip/FPGA gzip chunk 仍可读取。chunk store 会根据已存对象的 gzip/zstd 帧头识别表示，切换主 codec 不会把旧对象误标成新算法。
 
+算法 worker 默认先分散取样 128 KiB，使用纯 Go Deflate level 1 预测收益；样本输出/输入达到 0.94 时，直接返回 raw，省去整块 CPU/FPGA 压缩。每个 chunk 独立判断；预测选项和 `stat` 跳过指标见[压缩预测指导](docs/compressibility.md)。
+
 ## CLI 与 quota
 
 根目录的 `main.go` 提供 `mount`、`worker`、`quota`、`config`、`stat` 和 `log` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
@@ -117,6 +119,10 @@ mode = "auto"
 max_procs = 4
 concurrency = 4
 timeout = "30s"
+check = "deflate"
+sample_size = "128KiB"
+deflate_ratio = 0.94
+entropy_threshold = 7.90
 
 [fpga]
 user = "/dev/xdma0_user"
