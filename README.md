@@ -120,7 +120,7 @@ compactfs log --path example.bin /mnt/compactfs
 compactfs sync --timeout 10m /mnt/compactfs
 ```
 
-`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告复用原始文件的数据量，`write_buffer_allocations/reuses` 报告原始缓冲复用，`encode_buffer_allocations/reuses/pool_bytes` 报告编码输出缓冲的分配、复用和空闲容量。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
+`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告导入文件的数据量，`codec_worker.file_output_requests/bytes` 报告共享输出文件请求和编码字节，`write_buffer_allocations/reuses` 报告原始缓冲复用，`encode_buffer_allocations/reuses/pool_bytes` 报告 FUSE 编码输出缓冲的分配、复用和空闲容量，`read_cache` 报告共享解压缓存、并发合并和预取。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
 
@@ -172,7 +172,7 @@ quota_bytes = 107374182400
 
 此前的 [XXH3 基准](docs/benchmark-xxh3-20261031.md)记录了内容哈希更换的收益；[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。不同时间段存在波动，前后提升均以各自同轮对照计算。
 
-原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
+共享压缩输出文件、解压缓存与预取的最新 10 GiB 三轮对照见[读取与输出优化基准](docs/benchmark-output-read-20261031.md)。原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 

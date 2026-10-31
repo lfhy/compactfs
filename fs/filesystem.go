@@ -377,8 +377,8 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 		return nil, 0, syscall.EISDIR
 	}
 	// Direct I/O lets the kernel issue large concurrent FUSE requests without
-	// first copying the stream through its page cache. The handle keeps its own
-	// decoded-chunk cache for reads, while writes already have explicit
+	// first copying the stream through its page cache. Decoded backend chunks
+	// are shared by the filesystem, while mutable writes have explicit
 	// write-back ownership in Handle.
 	flags := uint32(fuse.FOPEN_DIRECT_IO)
 	if n.FS.staging != nil {
