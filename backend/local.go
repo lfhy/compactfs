@@ -100,9 +100,10 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	return disk.SyncDir(directory)
 }
 
-// ImportFile hard-links immutable raw cache data when both paths share a
-// filesystem. A temporary link is validated against the open fd before atomic
-// publication; an evicted/replaced source pathname falls back to streaming.
+// ImportFile hard-links an immutable open file when both paths share a
+// filesystem. Linux publishes directly from the descriptor; other systems
+// validate a temporary pathname link against the fd before publication.
+// Unsupported or unlinked sources fall back to streaming in the chunk store.
 func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -121,6 +122,24 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	directory, err := b.objectDirectory(name)
 	if err != nil {
 		return err
+	}
+	if err := source.Sync(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if handled, linkErr := linkOpenFile(source, name); handled {
+		if linkErr != nil && !errors.Is(linkErr, os.ErrExist) {
+			return linkErr
+		}
+		if err := disk.SyncDir(directory); err != nil {
+			return err
+		}
+		if linkErr != nil {
+			return ErrExists
+		}
+		return nil
 	}
 	tmp, err := os.CreateTemp(directory, ".compactfs-import-*")
 	if err != nil {
@@ -147,9 +166,6 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	}
 	if !os.SameFile(info, linked) {
 		return fmt.Errorf("%w: import source pathname changed", ErrNotSupported)
-	}
-	if err := source.Sync(); err != nil {
-		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err

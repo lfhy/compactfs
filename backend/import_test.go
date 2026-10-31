@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -78,7 +79,7 @@ func TestLocalImportRejectsReplacedSourcePathBeforePublication(t *testing.T) {
 	}
 }
 
-func TestLocalImportDoesNotPublishCacheSymlinks(t *testing.T) {
+func TestLocalImportNeverPublishesSymlinkInode(t *testing.T) {
 	root := t.TempDir()
 	source := importSource(t, root, []byte("content"))
 	link := filepath.Join(root, "symlink")
@@ -94,10 +95,49 @@ func TestLocalImportDoesNotPublishCacheSymlinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := objects.ImportFile(context.Background(), "key", file, 7); !errors.Is(err, ErrNotSupported) {
-		t.Fatalf("import published a cache symlink: %v", err)
+	err = objects.ImportFile(context.Background(), "key", file, 7)
+	if runtime.GOOS != "linux" {
+		if !errors.Is(err, ErrNotSupported) {
+			t.Fatalf("pathname import accepted a symlink: %v", err)
+		}
+		return
 	}
-	if _, err := objects.Stat(context.Background(), "key"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("symlink import left an object behind: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(objects.Root, "key"))
+	original, _ := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(original, info) {
+		t.Fatalf("descriptor import did not publish the regular open inode: %v", err)
+	}
+}
+
+func TestLocalDescriptorImportSurvivesSourceRename(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("descriptor import is Linux specific")
+	}
+	root := t.TempDir()
+	source := importSource(t, root, []byte("original"))
+	if err := os.Rename(source.Name(), source.Name()+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source.Name(), []byte("replaced"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	objects, err := NewLocal(filepath.Join(root, "backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := objects.ImportFile(context.Background(), "key", source, 8); err != nil {
+		t.Fatal(err)
+	}
+	r, err := objects.Get(context.Background(), "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	got, err := io.ReadAll(r)
+	if err != nil || string(got) != "original" {
+		t.Fatalf("published replaced source pathname: %q %v", got, err)
 	}
 }
