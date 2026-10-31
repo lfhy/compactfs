@@ -443,7 +443,7 @@ func (n *Node) setattrStagedLocked(ctx context.Context, state *stagedFile, in *f
 			}
 			for index, pending := range state.pending {
 				if index >= count {
-					releaseRawChunk(pending.raw, pending.mapped)
+					f.rawBuffers.put(pending.raw, pending.mapped)
 					delete(state.pending, index)
 					f.stagedBuffers.Add(-1)
 					f.stagedMutable.Add(-1)

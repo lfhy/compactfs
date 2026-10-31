@@ -30,20 +30,23 @@ const diagnosticLogCapacity = 4096
 // logical bytes unless their name says stored or compressed; durations are in
 // nanoseconds. The CLI turns these counters into rates for human output.
 type Stats struct {
-	MountPoint       string              `json:"mount_point"`
-	PID              int                 `json:"pid"`
-	StartedAt        time.Time           `json:"started_at"`
-	UpdatedAt        time.Time           `json:"updated_at"`
-	UptimeNanos      int64               `json:"uptime_nanos"`
-	CodecName        string              `json:"codec_name,omitempty"`
-	CodecHealth      string              `json:"codec_health,omitempty"`
-	CodecWorker      *codec.WorkerStatus `json:"codec_worker,omitempty"`
-	SyncMode         string              `json:"sync_mode"`
-	Writeback        *writeback.Stats    `json:"writeback,omitempty"`
-	WriteBufferBytes int64               `json:"write_buffer_bytes"`
-	RawPendingJobs   int64               `json:"raw_pending_jobs"`
-	RawPendingBytes  int64               `json:"raw_pending_bytes"`
-	RawErrors        int64               `json:"raw_errors"`
+	MountPoint             string              `json:"mount_point"`
+	PID                    int                 `json:"pid"`
+	StartedAt              time.Time           `json:"started_at"`
+	UpdatedAt              time.Time           `json:"updated_at"`
+	UptimeNanos            int64               `json:"uptime_nanos"`
+	CodecName              string              `json:"codec_name,omitempty"`
+	CodecHealth            string              `json:"codec_health,omitempty"`
+	CodecWorker            *codec.WorkerStatus `json:"codec_worker,omitempty"`
+	SyncMode               string              `json:"sync_mode"`
+	Writeback              *writeback.Stats    `json:"writeback,omitempty"`
+	WriteBufferBytes       int64               `json:"write_buffer_bytes"`
+	WriteBufferPoolBytes   int64               `json:"write_buffer_pool_bytes"`
+	WriteBufferAllocations int64               `json:"write_buffer_allocations"`
+	WriteBufferReuses      int64               `json:"write_buffer_reuses"`
+	RawPendingJobs         int64               `json:"raw_pending_jobs"`
+	RawPendingBytes        int64               `json:"raw_pending_bytes"`
+	RawErrors              int64               `json:"raw_errors"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -69,39 +72,43 @@ type Stats struct {
 	ChunkPutNanos      int64 `json:"chunk_put_nanos"`
 	ChunkPutErrors     int64 `json:"chunk_put_errors"`
 
-	PutOperations         int64 `json:"put_operations"`
-	PutBytes              int64 `json:"put_bytes"`
-	PutNanos              int64 `json:"put_nanos"`
-	PutErrors             int64 `json:"put_errors"`
-	EncodeOperations      int64 `json:"encode_operations"`
-	EncodeBytes           int64 `json:"encode_bytes"`
-	EncodeNanos           int64 `json:"encode_nanos"`
-	EncodeErrors          int64 `json:"encode_errors"`
-	BackendStatOperations int64 `json:"backend_stat_operations"`
-	BackendStatNanos      int64 `json:"backend_stat_nanos"`
-	BackendStatErrors     int64 `json:"backend_stat_errors"`
-	BackendPutOperations  int64 `json:"backend_put_operations"`
-	BackendPutBytes       int64 `json:"backend_put_bytes"`
-	BackendPutNanos       int64 `json:"backend_put_nanos"`
-	BackendPutErrors      int64 `json:"backend_put_errors"`
-	BackendGetOperations  int64 `json:"backend_get_operations"`
-	BackendGetBytes       int64 `json:"backend_get_bytes"`
-	BackendGetNanos       int64 `json:"backend_get_nanos"`
-	BackendGetErrors      int64 `json:"backend_get_errors"`
-	CacheGetOperations    int64 `json:"cache_get_operations"`
-	CacheGetBytes         int64 `json:"cache_get_bytes"`
-	CacheGetNanos         int64 `json:"cache_get_nanos"`
-	CacheGetErrors        int64 `json:"cache_get_errors"`
-	CacheHits             int64 `json:"cache_hits"`
-	CacheMisses           int64 `json:"cache_misses"`
-	CachePutOperations    int64 `json:"cache_put_operations"`
-	CachePutBytes         int64 `json:"cache_put_bytes"`
-	CachePutNanos         int64 `json:"cache_put_nanos"`
-	CachePutErrors        int64 `json:"cache_put_errors"`
-	DecodeOperations      int64 `json:"decode_operations"`
-	DecodeBytes           int64 `json:"decode_bytes"`
-	DecodeNanos           int64 `json:"decode_nanos"`
-	DecodeErrors          int64 `json:"decode_errors"`
+	PutOperations           int64 `json:"put_operations"`
+	PutBytes                int64 `json:"put_bytes"`
+	PutNanos                int64 `json:"put_nanos"`
+	PutErrors               int64 `json:"put_errors"`
+	EncodeOperations        int64 `json:"encode_operations"`
+	EncodeBytes             int64 `json:"encode_bytes"`
+	EncodeNanos             int64 `json:"encode_nanos"`
+	EncodeErrors            int64 `json:"encode_errors"`
+	BackendStatOperations   int64 `json:"backend_stat_operations"`
+	BackendStatNanos        int64 `json:"backend_stat_nanos"`
+	BackendStatErrors       int64 `json:"backend_stat_errors"`
+	BackendPutOperations    int64 `json:"backend_put_operations"`
+	BackendPutBytes         int64 `json:"backend_put_bytes"`
+	BackendPutNanos         int64 `json:"backend_put_nanos"`
+	BackendPutErrors        int64 `json:"backend_put_errors"`
+	BackendImportOperations int64 `json:"backend_import_operations"`
+	BackendImportBytes      int64 `json:"backend_import_bytes"`
+	BackendImportNanos      int64 `json:"backend_import_nanos"`
+	BackendImportFallbacks  int64 `json:"backend_import_fallbacks"`
+	BackendGetOperations    int64 `json:"backend_get_operations"`
+	BackendGetBytes         int64 `json:"backend_get_bytes"`
+	BackendGetNanos         int64 `json:"backend_get_nanos"`
+	BackendGetErrors        int64 `json:"backend_get_errors"`
+	CacheGetOperations      int64 `json:"cache_get_operations"`
+	CacheGetBytes           int64 `json:"cache_get_bytes"`
+	CacheGetNanos           int64 `json:"cache_get_nanos"`
+	CacheGetErrors          int64 `json:"cache_get_errors"`
+	CacheHits               int64 `json:"cache_hits"`
+	CacheMisses             int64 `json:"cache_misses"`
+	CachePutOperations      int64 `json:"cache_put_operations"`
+	CachePutBytes           int64 `json:"cache_put_bytes"`
+	CachePutNanos           int64 `json:"cache_put_nanos"`
+	CachePutErrors          int64 `json:"cache_put_errors"`
+	DecodeOperations        int64 `json:"decode_operations"`
+	DecodeBytes             int64 `json:"decode_bytes"`
+	DecodeNanos             int64 `json:"decode_nanos"`
+	DecodeErrors            int64 `json:"decode_errors"`
 
 	LastError   string    `json:"last_error,omitempty"`
 	LastErrorAt time.Time `json:"last_error_at,omitempty"`
@@ -269,6 +276,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		EncodeOperations: store.EncodeOps, EncodeBytes: store.EncodeBytes, EncodeNanos: store.EncodeNanos, EncodeErrors: store.EncodeErrors,
 		BackendStatOperations: store.BackendStatOps, BackendStatNanos: store.BackendStatNanos, BackendStatErrors: store.BackendStatErrors,
 		BackendPutOperations: store.BackendPutOps, BackendPutBytes: store.BackendPutBytes, BackendPutNanos: store.BackendPutNanos, BackendPutErrors: store.BackendPutErrors,
+		BackendImportOperations: store.BackendImportOps, BackendImportBytes: store.BackendImportBytes, BackendImportNanos: store.BackendImportNanos, BackendImportFallbacks: store.BackendImportFallbacks,
 		BackendGetOperations: store.BackendGetOps, BackendGetBytes: store.BackendGetBytes, BackendGetNanos: store.BackendGetNanos, BackendGetErrors: store.BackendGetErrors,
 		CacheGetOperations: store.CacheGetOps, CacheGetBytes: store.CacheGetBytes, CacheGetNanos: store.CacheGetNanos, CacheGetErrors: store.CacheGetErrors,
 		CacheHits: store.CacheHits, CacheMisses: store.CacheMisses,
@@ -295,6 +303,9 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	stats.RawErrors = f.rawErrors.Load()
 	if f.staging != nil {
 		stats.WriteBufferBytes = f.stagedBuffers.Load() * int64(f.splitter.Size)
+		stats.WriteBufferPoolBytes = f.rawBuffers.retainedBytes()
+		stats.WriteBufferAllocations = f.rawBuffers.allocations.Load()
+		stats.WriteBufferReuses = f.rawBuffers.reuses.Load()
 		state := f.staging.Stats()
 		stats.Writeback = &state
 		if !f.syncBackend {

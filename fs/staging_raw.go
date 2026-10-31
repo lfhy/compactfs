@@ -11,7 +11,7 @@ import (
 
 func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, inode uint64, index int) ([]byte, bool, error) {
 	if active := state.active[index]; active != nil {
-		raw, mapped, err := allocateRawChunk(f.splitter.Size)
+		raw, mapped, err := f.rawBuffers.get()
 		if err != nil {
 			return nil, false, err
 		}
@@ -22,14 +22,14 @@ func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, i
 	if err != nil {
 		return nil, false, err
 	}
-	raw, mapped, err := allocateRawChunk(f.splitter.Size)
+	raw, mapped, err := f.rawBuffers.get()
 	if err != nil {
 		return nil, false, err
 	}
 	if ref.Hash != "" {
 		previous, err := f.readRef(ctx, inode, index, ref)
 		if err != nil {
-			releaseRawChunk(raw, mapped)
+			f.rawBuffers.put(raw, mapped)
 			return nil, false, err
 		}
 		copy(raw, previous)
@@ -108,7 +108,7 @@ func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, ino
 	job.ref = ref
 	job.err = runErr
 	if release {
-		releaseRawChunk(job.raw, job.mapped)
+		f.rawBuffers.put(job.raw, job.mapped)
 		f.stagedBuffers.Add(-1)
 	}
 	f.rawPendingJobs.Add(-1)
@@ -162,13 +162,13 @@ func (f *FileSystem) releaseStagedMemory() {
 	for _, state := range f.stagedFiles {
 		state.mu.Lock()
 		for index, job := range state.pending {
-			releaseRawChunk(job.raw, job.mapped)
+			f.rawBuffers.put(job.raw, job.mapped)
 			delete(state.pending, index)
 			f.stagedBuffers.Add(-1)
 			f.stagedMutable.Add(-1)
 		}
 		for index, job := range state.active {
-			releaseRawChunk(job.raw, job.mapped)
+			f.rawBuffers.put(job.raw, job.mapped)
 			delete(state.active, index)
 			f.stagedBuffers.Add(-1)
 		}

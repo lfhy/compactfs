@@ -26,12 +26,14 @@ type Stats struct {
 	DirtyBytes    int64 `json:"dirty_bytes"`
 	DirtyChunks   int64 `json:"dirty_chunks"`
 	CleanBytes    int64 `json:"clean_bytes"`
+	ReservedBytes int64 `json:"reserved_bytes"`
 	PutBytes      int64 `json:"put_bytes"`
 	PutNanos      int64 `json:"put_nanos"`
 	WaitNanos     int64 `json:"wait_nanos"`
 	Evictions     int64 `json:"evictions"`
 	ReadHits      int64 `json:"read_hits"`
 	ReadMisses    int64 `json:"read_misses"`
+	Waiters       int64 `json:"waiters"`
 }
 
 type item struct {
@@ -45,9 +47,10 @@ type Store struct {
 	root      string
 	capacity  int64
 	lock      *os.File
-	putMu     sync.Mutex
+	putMu     sync.RWMutex // close gate; independent chunk writes run concurrently
 	mu        sync.Mutex
 	items     map[string]*item
+	writing   map[string]chan struct{}
 	lru       list.List // only unpinned objects, oldest at the back
 	used      int64
 	changed   chan struct{}
@@ -55,6 +58,7 @@ type Store struct {
 	putBytes  atomic.Int64
 	putNanos  atomic.Int64
 	waitNanos atomic.Int64
+	waiters   atomic.Int64
 	evictions atomic.Int64
 	hits      atomic.Int64
 	misses    atomic.Int64
@@ -109,7 +113,7 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{root: root, capacity: capacity, lock: lock, items: make(map[string]*item), changed: make(chan struct{})}
+	s := &Store{root: root, capacity: capacity, lock: lock, items: make(map[string]*item), writing: make(map[string]chan struct{}), changed: make(chan struct{})}
 	// Precreate shards so each chunk needs to sync just its own parent directory.
 	for index := 0; index < 256; index++ {
 		if err := os.MkdirAll(filepath.Join(root, fmt.Sprintf("%02x", index)), 0o700); err != nil {
@@ -192,8 +196,8 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 	}
 	started := time.Now()
 	defer func() { s.putNanos.Add(time.Since(started).Nanoseconds()) }()
-	s.putMu.Lock()
-	defer s.putMu.Unlock()
+	s.putMu.RLock()
+	defer s.putMu.RUnlock()
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -216,33 +220,54 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 			s.mu.Unlock()
 			return nil
 		}
+		if done := s.writing[key]; done != nil {
+			// Same-content writers share the first durable publication. They
+			// must not reserve capacity twice or replace each other's pin count.
+			changed := s.changed
+			s.mu.Unlock()
+			select {
+			case <-done:
+			case <-changed:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			continue
+		}
 		if err := s.evictLocked(int64(len(data))); err != nil {
 			s.mu.Unlock()
 			return err
 		}
 		if s.used+int64(len(data)) <= s.capacity {
 			s.used += int64(len(data))
+			s.writing[key] = make(chan struct{})
 			s.mu.Unlock()
 			break
 		}
 		changed := s.changed
 		s.mu.Unlock()
 		waitStarted := time.Now()
+		s.waiters.Add(1)
+		var waitErr error
 		select {
 		case <-changed:
 		case <-ctx.Done():
-			s.waitNanos.Add(time.Since(waitStarted).Nanoseconds())
-			return ctx.Err()
+			waitErr = ctx.Err()
 		}
+		s.waiters.Add(-1)
 		s.waitNanos.Add(time.Since(waitStarted).Nanoseconds())
+		if waitErr != nil {
+			return waitErr
+		}
 	}
 	defer func() {
+		s.mu.Lock()
 		if resultErr != nil {
-			s.mu.Lock()
 			s.used -= int64(len(data))
-			s.signalLocked()
-			s.mu.Unlock()
 		}
+		close(s.writing[key])
+		delete(s.writing, key)
+		s.signalLocked()
+		s.mu.Unlock()
 	}()
 	name := s.filename(key)
 	tmp, err := os.CreateTemp(filepath.Dir(name), ".raw-")
@@ -315,7 +340,7 @@ func (s *Store) Stats() Stats {
 	defer s.mu.Unlock()
 	stats := Stats{CapacityBytes: s.capacity, UsedBytes: s.used,
 		PutBytes: s.putBytes.Load(), PutNanos: s.putNanos.Load(), WaitNanos: s.waitNanos.Load(),
-		Evictions: s.evictions.Load(), ReadHits: s.hits.Load(), ReadMisses: s.misses.Load()}
+		Evictions: s.evictions.Load(), ReadHits: s.hits.Load(), ReadMisses: s.misses.Load(), Waiters: s.waiters.Load()}
 	for _, value := range s.items {
 		if value.pins > 0 {
 			stats.DirtyBytes += value.size
@@ -324,8 +349,13 @@ func (s *Store) Stats() Stats {
 			stats.CleanBytes += value.size
 		}
 	}
+	stats.ReservedBytes = s.used - stats.DirtyBytes - stats.CleanBytes
 	return stats
 }
+
+// UnderPressure reports blocked disk admission so the uploader can expedite
+// metadata retirement instead of waiting for the periodic group commit.
+func (s *Store) UnderPressure() bool { return s.waiters.Load() > 0 }
 
 func (s *Store) Close() error {
 	s.mu.Lock()

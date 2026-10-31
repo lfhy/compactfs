@@ -9,6 +9,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/lfhy/compactfs/disk"
 )
@@ -16,7 +18,8 @@ import (
 // Local stores backend objects in a directory. Writes are staged in the same
 // directory and atomically renamed, so readers never observe partial chunks.
 type Local struct {
-	Root string
+	Root        string
+	directories sync.Map // directories whose complete ancestor chain is durable
 }
 
 func NewLocal(root string) (*Local, error) {
@@ -30,6 +33,14 @@ func NewLocal(root string) (*Local, error) {
 }
 
 func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	return b.put(ctx, key, r, size, false)
+}
+
+func (b *Local) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	return b.put(ctx, key, r, size, true)
+}
+
+func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -37,23 +48,11 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 	if err != nil {
 		return err
 	}
-	directory := filepath.Dir(name)
-	_, directoryErr := os.Stat(directory)
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		return fmt.Errorf("create object directory: %w", err)
+	directory, err := b.objectDirectory(name)
+	if err != nil {
+		return err
 	}
-	if errors.Is(directoryErr, os.ErrNotExist) {
-		// Persist newly created shards before raw writeback pins can retire.
-		for current := directory; ; current = filepath.Dir(current) {
-			if err := disk.SyncDir(current); err != nil {
-				return err
-			}
-			if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
-				break
-			}
-		}
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".compactfs-put-*")
+	tmp, err := os.CreateTemp(directory, ".compactfs-put-*")
 	if err != nil {
 		return fmt.Errorf("create object temporary file: %w", err)
 	}
@@ -79,11 +78,122 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close object %q: %w", key, err)
 	}
-	if err := os.Rename(tmpName, name); err != nil {
+	if immutable {
+		if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
+			if err := disk.SyncDir(directory); err != nil {
+				return err
+			}
+			return ErrExists
+		} else if err != nil {
+			if unsupportedLink(err) {
+				return fmt.Errorf("%w: %v", ErrNotSupported, err)
+			}
+			return fmt.Errorf("publish object %q: %w", key, err)
+		}
+		if err := os.Remove(tmpName); err != nil {
+			return err
+		}
+	} else if err := os.Rename(tmpName, name); err != nil {
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
 	return disk.SyncDir(directory)
+}
+
+// ImportFile hard-links immutable raw cache data when both paths share a
+// filesystem. A temporary link is validated against the open fd before atomic
+// publication; an evicted/replaced source pathname falls back to streaming.
+func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, size int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	info, err := source.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != size {
+		return errors.New("import source must be a regular file of the expected size")
+	}
+	name, err := b.filename(key)
+	if err != nil {
+		return err
+	}
+	directory, err := b.objectDirectory(name)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(directory, ".compactfs-import-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	defer os.Remove(tmpName)
+	if err := os.Remove(tmpName); err != nil {
+		return err
+	}
+	if err := os.Link(source.Name(), tmpName); err != nil {
+		if unsupportedLink(err) || errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %v", ErrNotSupported, err)
+		}
+		return err
+	}
+	linked, err := os.Lstat(tmpName)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, linked) {
+		return fmt.Errorf("%w: import source pathname changed", ErrNotSupported)
+	}
+	if err := source.Sync(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Link rather than rename avoids replacing an existing compressed object
+	// if another writer won the content-addressed publication race.
+	if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
+		if err := disk.SyncDir(directory); err != nil {
+			return err
+		}
+		return ErrExists
+	} else if err != nil {
+		return err
+	}
+	if err := os.Remove(tmpName); err != nil {
+		return err
+	}
+	return disk.SyncDir(directory)
+}
+
+func unsupportedLink(err error) bool {
+	return errors.Is(err, syscall.EXDEV) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EOPNOTSUPP) || errors.Is(err, syscall.ENOSYS) || errors.Is(err, syscall.EMLINK)
+}
+
+func (b *Local) objectDirectory(name string) (string, error) {
+	directory := filepath.Dir(name)
+	if _, durable := b.directories.Load(directory); durable {
+		return directory, nil
+	}
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return "", fmt.Errorf("create object directory: %w", err)
+	}
+	// Another writer may have created a shard without having synced its
+	// parent yet. Only a completed ancestor sync makes it safe to cache.
+	for current := directory; ; current = filepath.Dir(current) {
+		if err := disk.SyncDir(current); err != nil {
+			return "", err
+		}
+		if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
+			break
+		}
+	}
+	b.directories.Store(directory, struct{}{})
+	return directory, nil
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {

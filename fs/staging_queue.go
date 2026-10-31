@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"sync"
 	"time"
 
@@ -206,16 +205,15 @@ func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 		return fmt.Errorf("missing dirty chunk %s", task.ref.Hash)
 	}
 	defer file.Close()
-	raw, mapped, err := allocateRawChunk(int(task.ref.RawSize))
+	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
-	defer releaseRawChunk(raw, mapped)
-	if _, err = io.ReadFull(file, raw); err != nil {
-		return err
+	if info.Size() != task.ref.RawSize {
+		return fmt.Errorf("dirty chunk %s size mismatch: %d != %d", task.ref.Hash, info.Size(), task.ref.RawSize)
 	}
 	started := time.Now()
-	ref, err := f.chunks.Put(ctx, raw)
+	ref, err := f.chunks.PutFile(ctx, file)
 	f.diag.chunkPutOperations.Add(1)
 	f.diag.chunkPutBytes.Add(task.ref.RawSize)
 	f.diag.chunkPutNanos.Add(time.Since(started).Nanoseconds())
@@ -233,11 +231,14 @@ func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 	if err != nil {
 		return err
 	}
-	// Retain the pin until metadata replacement is durable. Other foreground
-	// writes only reference already durable raw files, so syncing the log is safe.
+	// Retain the pin until metadata replacement is durable. Group retirement
+	// in maintain/fsync avoids serializing foreground inode updates behind a
+	// global metadata fsync for every uploaded chunk. Expedite under pressure.
 	f.retireStaged(task.ref)
-	if err := f.syncStagedMetadata(ctx); err != nil {
-		return err
+	if f.staging.UnderPressure() {
+		if err := f.syncStagedMetadata(ctx); err != nil {
+			return err
+		}
 	}
 	f.diag.addLog(LogEntry{Kind: "writeback", Operation: "uploaded", Inode: task.inode, Bytes: task.ref.RawSize, DurationNanos: time.Since(started).Nanoseconds()})
 	return nil

@@ -5,11 +5,34 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"time"
 )
 
 var ErrNotFound = errors.New("backend object not found")
+
+// ErrNotSupported asks the caller to fall back to streaming Put. ImportFile
+// must not publish an object when returning this error.
+var ErrNotSupported = errors.New("backend file import not supported")
+
+// ErrExists means an immutable import found an already published object.
+// Callers must inspect its stored representation rather than overwrite it.
+var ErrExists = errors.New("backend object already exists")
+
+// FileImporter optionally commits a complete immutable local file without
+// copying its data. The source must remain unchanged throughout the call.
+// A successful import is durable and survives unlinking the source pathname.
+type FileImporter interface {
+	ImportFile(ctx context.Context, key string, source *os.File, size int64) error
+}
+
+// ImmutablePutter atomically publishes an absent object, returning ErrExists
+// without replacing a concurrent writer's representation. Mutable metadata
+// continues using Backend.Put.
+type ImmutablePutter interface {
+	PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error
+}
 
 // Object describes one backend key.
 type Object struct {
@@ -38,6 +61,20 @@ type Prefix struct {
 
 func (p Prefix) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	return p.Base.Put(ctx, p.key(key), r, size)
+}
+
+func (p Prefix) ImportFile(ctx context.Context, key string, source *os.File, size int64) error {
+	if importer, ok := p.Base.(FileImporter); ok {
+		return importer.ImportFile(ctx, p.key(key), source, size)
+	}
+	return ErrNotSupported
+}
+
+func (p Prefix) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	if putter, ok := p.Base.(ImmutablePutter); ok {
+		return putter.PutImmutable(ctx, p.key(key), r, size)
+	}
+	return ErrNotSupported
 }
 
 func (p Prefix) Get(ctx context.Context, key string) (io.ReadCloser, error) {

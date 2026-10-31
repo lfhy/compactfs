@@ -26,7 +26,7 @@ type WorkerStatus struct {
 	Prediction   *PredictionMetrics `json:"prediction,omitempty"`
 }
 
-// Codec compresses one bounded raw chunk and decodes one stored chunk. The
+// Codec compresses one bounded read-only raw chunk and decodes one stored chunk. The
 // chunk boundary is deliberate: it gives FUSE random reads a bounded decode
 // cost and lets the storage layer deduplicate by raw content hash.
 type Codec interface {

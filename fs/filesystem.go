@@ -74,6 +74,7 @@ type FileSystem struct {
 	rawPendingJobs    atomic.Int64
 	rawPendingBytes   atomic.Int64
 	rawErrors         atomic.Int64
+	rawBuffers        *rawBufferPool
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -186,6 +187,7 @@ func New(config Config) (*FileSystem, error) {
 			_ = pool.Close()
 			return nil, err
 		}
+		f.rawBuffers = newRawBufferPool(config.ChunkSize)
 		f.stagedQueue = newStagedQueue(f, config.Workers)
 		for _, entry := range snapshot.Entries {
 			for index, ref := range entry.Chunks {
@@ -216,6 +218,13 @@ func (f *FileSystem) Close() error {
 		}
 		cancel()
 		f.stagedQueue.stop()
+		// An in-flight upload may replace a ref after the first local sync.
+		// Drain those final retirements before releasing the cache process lock.
+		if err == nil {
+			finalCtx, finalCancel := context.WithTimeout(context.Background(), 30*time.Second)
+			err = f.syncStagedMetadata(finalCtx)
+			finalCancel()
+		}
 		if f.pool != nil {
 			if err != nil {
 				_ = f.pool.Close()
@@ -224,6 +233,7 @@ func (f *FileSystem) Close() error {
 			}
 		}
 		f.releaseStagedMemory()
+		f.rawBuffers.close()
 		return err
 	}
 	if f.pool == nil {
@@ -401,7 +411,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 			return errno(err)
 		}
 		for index, pending := range state.pending {
-			releaseRawChunk(pending.raw, pending.mapped)
+			n.FS.rawBuffers.put(pending.raw, pending.mapped)
 			delete(state.pending, index)
 			n.FS.stagedBuffers.Add(-1)
 			n.FS.stagedMutable.Add(-1)

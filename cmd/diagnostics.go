@@ -210,7 +210,11 @@ func printStats(stats fs.Stats) {
 	if w := stats.Writeback; w != nil {
 		fmt.Printf("原始写回缓存: fsync=%s  用量 %s/%s  dirty %s (%d chunks)  clean %s  容量等待 %s  淘汰 %d\n", stats.SyncMode, formatBytes(w.UsedBytes), formatBytes(w.CapacityBytes), formatBytes(w.DirtyBytes), w.DirtyChunks, formatBytes(w.CleanBytes), formatDuration(w.WaitNanos), w.Evictions)
 		fmt.Printf("原始缓存写入: %s（%s）  raw 读命中 %d，miss %d\n", formatBytes(w.PutBytes), formatDuration(w.PutNanos), w.ReadHits, w.ReadMisses)
+		if w.ReservedBytes != 0 {
+			fmt.Printf("原始缓存落盘中预留: %s\n", formatBytes(w.ReservedBytes))
+		}
 		fmt.Printf("本地写入队列: pending %d jobs/%s  raw 缓冲 %s  errors %d\n", stats.RawPendingJobs, formatBytes(stats.RawPendingBytes), formatBytes(stats.WriteBufferBytes), stats.RawErrors)
+		fmt.Printf("raw 缓冲池: 空闲 %s，分配 %d 次，复用 %d 次\n", formatBytes(stats.WriteBufferPoolBytes), stats.WriteBufferAllocations, stats.WriteBufferReuses)
 	}
 	if w := stats.CodecWorker; w != nil {
 		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)
@@ -240,6 +244,9 @@ func printStats(stats fs.Stats) {
 		stats.EncodeOperations, formatBytes(stats.EncodeBytes), formatDuration(stats.EncodeNanos), formatRate(stats.EncodeBytes, stats.EncodeNanos), stats.EncodeErrors)
 	fmt.Printf("backend 写: %d 次/%s，耗时 %s，吞吐 %s，errors %d\n",
 		stats.BackendPutOperations, formatBytes(stats.BackendPutBytes), formatDuration(stats.BackendPutNanos), formatRate(stats.BackendPutBytes, stats.BackendPutNanos), stats.BackendPutErrors)
+	if stats.BackendImportOperations > 0 || stats.BackendImportFallbacks > 0 {
+		fmt.Printf("backend 文件导入: %d 次/%s（%s），普通写入回退 %d 次\n", stats.BackendImportOperations, formatBytes(stats.BackendImportBytes), formatDuration(stats.BackendImportNanos), stats.BackendImportFallbacks)
+	}
 	fmt.Printf("backend stat: %d 次，耗时 %s；cache: hit %d，miss %d，读 %s（%s），写 %s（%s）\n",
 		stats.BackendStatOperations, formatDuration(stats.BackendStatNanos), stats.CacheHits, stats.CacheMisses,
 		formatBytes(stats.CacheGetBytes), formatDuration(stats.CacheGetNanos), formatBytes(stats.CachePutBytes), formatDuration(stats.CachePutNanos))
