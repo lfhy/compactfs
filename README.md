@@ -133,7 +133,7 @@ c2h = "/dev/xdma0_c2h_0"
 quota_bytes = 107374182400
 ```
 
-挂载、裸盘和 jcli 的 fio 对照方法及本机实测结果见[基准测试记录](docs/benchmark.md)。
+SDK v0.0.2、压缩预测前后、CPU/FPGA 及裸盘的 10 GiB fio / mdtest 结果见[最新基准](docs/benchmark-v0.0.2-20261031.md)。挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 
 ## 元数据设计参考
 

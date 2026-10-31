@@ -150,3 +150,5 @@ Unix socket 传输仍有内存复制，当前尚未实现共享内存/FD 传递�
 以上为功能及生命周期验证，不作为 fio 性能基准。
 
 精简验证记录：[worker-validation-20261031.json](worker-validation-20261031.json)。
+
+SDK v0.0.2、压缩预测及新旧 worker 互用的后续实测见[10 GiB 基准记录](benchmark-v0.0.2-20261031.md)。

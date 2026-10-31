@@ -1,0 +1,302 @@
+{
+  "date": "2026-10-31",
+  "pass": true,
+  "sdk": "github.com/lfhy/fpga-gzip v0.0.2",
+  "sdk_sum": "h1:pRXAuUBD7uH+xGEdMjAornWqYDGdw4l83EAFkIOgNv4=",
+  "conditions": {
+    "cpu": "Intel Xeon Gold 6336Y, 96 logical CPUs",
+    "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+    "storage": "/data1, XFS on /dev/nvme3n1",
+    "fio": "fio-3.36",
+    "chunk_bytes": 4194304,
+    "file_bytes_per_case": 10737418240,
+    "compression_level": 1,
+    "writeback_workers": 8,
+    "write_queue": 128,
+    "algorithm_worker_max_procs": 4,
+    "algorithm_worker_concurrency": 4,
+    "fpga_channels": 1,
+    "c2h_bytes": 32768,
+    "xdma_srcversion": "4053DCC3523124C6CC000FA",
+    "read_cache": "SSD cache and OS page cache warmed by preceding write"
+  },
+  "runs": [
+    {
+      "name": "before_prediction",
+      "source_results": "/data1/compactfs-sdk-v0.0.2-20261031-091615-id0zeu65/summary.json",
+      "source_commit": "549ac91",
+      "binary_sha256": "213583eba23288e681ddf3ab23446a3ee32be9bd1f7656ee5a9b8c4e967d2889",
+      "fio": [
+        {
+          "target": "raw",
+          "fio_buffer_compress_percentage": 0,
+          "write_mib_s": 2546.630190849304,
+          "read_mib_s": 5991.808073997498,
+          "random_read_iops": 358353.564644,
+          "write_wall_seconds": 4.418947370009846,
+          "read_wall_seconds": 2.066260899999179,
+          "write_p99_ms": 12.386304,
+          "read_p99_ms": 5.341184,
+          "crc32c_verified_bytes": 10737418240
+        },
+        {
+          "target": "raw",
+          "fio_buffer_compress_percentage": 50,
+          "write_mib_s": 3151.7389965057373,
+          "read_mib_s": 5946.573751449585,
+          "random_read_iops": 363533.946605,
+          "write_wall_seconds": 3.61786770800245,
+          "read_wall_seconds": 2.0665754079964245,
+          "write_p99_ms": 10.15808,
+          "read_p99_ms": 5.40672,
+          "crc32c_verified_bytes": 10737418240
+        },
+        {
+          "target": "cpu",
+          "fio_buffer_compress_percentage": 0,
+          "write_mib_s": 1060.4805297851562,
+          "read_mib_s": 795.1545267105103,
+          "random_read_iops": 396.620676,
+          "write_wall_seconds": 10.030027251996216,
+          "read_wall_seconds": 13.23215757199796,
+          "write_p99_ms": 33.42336,
+          "read_p99_ms": 69.730304,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 0.9996109636500478,
+          "worker_cpu_seconds": 35.36,
+          "fuse_cpu_seconds": 25.51,
+          "fsync_seconds": 0.020627252,
+          "decode_seconds": 1.209564997,
+          "prediction": {},
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "cpu",
+          "fio_buffer_compress_percentage": 50,
+          "write_mib_s": 1069.3400163650513,
+          "read_mib_s": 346.5782165527344,
+          "random_read_iops": 103.286385,
+          "write_wall_seconds": 9.978947703988524,
+          "read_wall_seconds": 29.902682198997354,
+          "write_p99_ms": 37.486592,
+          "read_p99_ms": 108.527616,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 0.5005002058111131,
+          "worker_cpu_seconds": 27.199999999999996,
+          "fuse_cpu_seconds": 25.439999999999998,
+          "fsync_seconds": 0.235439656,
+          "decode_seconds": 20.532886032,
+          "prediction": {},
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "fpga",
+          "fio_buffer_compress_percentage": 0,
+          "write_mib_s": 262.5169839859009,
+          "read_mib_s": 1044.6847581863403,
+          "random_read_iops": 623.637636,
+          "write_wall_seconds": 39.419472740002675,
+          "read_wall_seconds": 10.179207162000239,
+          "write_p99_ms": 152.04352,
+          "read_p99_ms": 34.340864,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 1.0,
+          "worker_cpu_seconds": 43.71,
+          "fuse_cpu_seconds": 24.509999999999998,
+          "fsync_seconds": 2.028441728,
+          "decode_seconds": 0.0,
+          "prediction": {},
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "fpga",
+          "fio_buffer_compress_percentage": 50,
+          "write_mib_s": 297.00098609924316,
+          "read_mib_s": 121.11749744415283,
+          "random_read_iops": 31.521197,
+          "write_wall_seconds": 34.86078900699795,
+          "read_wall_seconds": 84.92337227100506,
+          "write_p99_ms": 129.499136,
+          "read_p99_ms": 283.11552,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 0.536356128193438,
+          "worker_cpu_seconds": 34.029999999999994,
+          "fuse_cpu_seconds": 21.660000000000004,
+          "fsync_seconds": 1.861484554,
+          "decode_seconds": 76.438519322,
+          "prediction": {},
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        }
+      ],
+      "mdtest_mean_operations_per_second": {
+        "raw": {
+          "Directory creation": 99122.76,
+          "Directory stat": 906883.142,
+          "File creation": 97260.867,
+          "File stat": 899053.431
+        },
+        "cpu": {
+          "Directory creation": 23809.861,
+          "Directory stat": 968022.356,
+          "File creation": 17593.521,
+          "File stat": 948457.734
+        },
+        "fpga": {
+          "Directory creation": 31941.259,
+          "Directory stat": 902267.859,
+          "File creation": 21295.084,
+          "File stat": 899083.24
+        }
+      },
+      "binary_path": "/data1/compactfs-sdk-v0.0.2-20261031-091615-id0zeu65/compactfs-549ac91"
+    },
+    {
+      "name": "with_prediction",
+      "source_results": "/data1/compactfs-sdk-v0.0.2-20261031-092937-1s0lq1ut/summary.json",
+      "source_commit": "8c2c15b",
+      "binary_sha256": "60ace1bb8411abe4ac950738a8109ad72bc111aaa5ade96c285dbb5edc70f819",
+      "fio": [
+        {
+          "target": "cpu",
+          "fio_buffer_compress_percentage": 0,
+          "write_mib_s": 992.3442192077637,
+          "read_mib_s": 1027.802869796753,
+          "random_read_iops": 522.247775,
+          "write_wall_seconds": 10.681146567003452,
+          "read_wall_seconds": 10.328708130997256,
+          "write_p99_ms": 38.535168,
+          "read_p99_ms": 36.438016,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 1.0,
+          "worker_cpu_seconds": 7.18,
+          "fuse_cpu_seconds": 24.84,
+          "fsync_seconds": 0.008004619,
+          "decode_seconds": 0.0,
+          "prediction": {
+            "checks": 2560,
+            "raw_bytes": 10737418240,
+            "sample_bytes": 335544320,
+            "nanos": 1287168598,
+            "skipped_chunks": 2560,
+            "skipped_bytes": 10737418240,
+            "errors": 0
+          },
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "cpu",
+          "fio_buffer_compress_percentage": 50,
+          "write_mib_s": 1180.2674036026,
+          "read_mib_s": 353.578950881958,
+          "random_read_iops": 112.521235,
+          "write_wall_seconds": 9.02885508100735,
+          "read_wall_seconds": 29.308993964004912,
+          "write_p99_ms": 76.02176,
+          "read_p99_ms": 107.47904,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 0.5005002054385841,
+          "worker_cpu_seconds": 27.939999999999998,
+          "fuse_cpu_seconds": 21.83,
+          "fsync_seconds": 0.160482835,
+          "decode_seconds": 20.736474489,
+          "prediction": {
+            "checks": 2560,
+            "raw_bytes": 10737418240,
+            "sample_bytes": 335544320,
+            "nanos": 1990057038,
+            "skipped_chunks": 0,
+            "skipped_bytes": 0,
+            "errors": 0
+          },
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "fpga",
+          "fio_buffer_compress_percentage": 0,
+          "write_mib_s": 1015.6714935302734,
+          "read_mib_s": 1019.5141372680664,
+          "random_read_iops": 513.848615,
+          "write_wall_seconds": 10.429919725997024,
+          "read_wall_seconds": 10.427999264007667,
+          "write_p99_ms": 38.535168,
+          "read_p99_ms": 36.438016,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 1.0,
+          "worker_cpu_seconds": 7.47,
+          "fuse_cpu_seconds": 24.93,
+          "fsync_seconds": 0.007314105,
+          "decode_seconds": 0.0,
+          "prediction": {
+            "checks": 2560,
+            "raw_bytes": 10737418240,
+            "sample_bytes": 335544320,
+            "nanos": 1352197576,
+            "skipped_chunks": 2560,
+            "skipped_bytes": 10737418240,
+            "errors": 0
+          },
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        },
+        {
+          "target": "fpga",
+          "fio_buffer_compress_percentage": 50,
+          "write_mib_s": 293.4517831802368,
+          "read_mib_s": 117.44331359863281,
+          "random_read_iops": 31.125299,
+          "write_wall_seconds": 35.259865257001366,
+          "read_wall_seconds": 87.5251850009954,
+          "write_p99_ms": 129.499136,
+          "read_p99_ms": 291.504128,
+          "crc32c_verified_bytes": 10737418240,
+          "stored_fraction": 0.5363561210222543,
+          "worker_cpu_seconds": 36.56,
+          "fuse_cpu_seconds": 19.989999999999995,
+          "fsync_seconds": 1.896626862,
+          "decode_seconds": 78.412487537,
+          "prediction": {
+            "checks": 2560,
+            "raw_bytes": 10737418240,
+            "sample_bytes": 335544320,
+            "nanos": 2344443945,
+            "skipped_chunks": 0,
+            "skipped_bytes": 0,
+            "errors": 0
+          },
+          "queue_errors": 0,
+          "cpu_fallbacks": 0
+        }
+      ],
+      "mdtest_mean_operations_per_second": {
+        "cpu": {
+          "Directory creation": 32320.043,
+          "Directory stat": 905377.942,
+          "File creation": 23076.447,
+          "File stat": 891660.45
+        },
+        "fpga": {
+          "Directory creation": 25619.881,
+          "Directory stat": 915571.311,
+          "File creation": 20799.897,
+          "File stat": 904306.167
+        }
+      },
+      "binary_path": "/data1/compactfs-sdk-v0.0.2-20261031-092937-1s0lq1ut/compactfs-8c2c15b"
+    }
+  ],
+  "compatibility": {
+    "source_results": "/data1/compactfs-prediction-compat-20261031-jm1lh2ef/results.json",
+    "pass": true,
+    "historical_files": 5,
+    "historical_bytes_per_pass": 176160768,
+    "old_mount_new_worker_and_new_mount_old_worker": true,
+    "new_mixed_raw_gzip_bytes": 8388608
+  },
+  "fio_crc32c_verified_bytes": 107374182400
+}

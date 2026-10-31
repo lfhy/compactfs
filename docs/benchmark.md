@@ -1,5 +1,7 @@
 # compactfs 基准测试记录
 
+2026-10-31 升级 `fpga-gzip v0.0.2`、修补驱动和加入压缩预测后的完整 10 GiB fio / mdtest 结果见[最新基准](benchmark-v0.0.2-20261031.md)。
+
 本记录对应 2026-10-30 重启后在本机执行的一轮挂载基准。结果目录保留在 `/data1/compactfs-benchmark-20261030-reboot`，其中包含 `mdtest`、fio、`iostat -xm` 采样以及 compactfs 的诊断输出；旧的 zstd/JuiceFS fio 对照仍保留在 `/data1/compactfs-benchmark-20261030`。
 
 测试机为双路 Intel Xeon Gold 6336Y（96 个逻辑 CPU），Linux 6.12.0-211.69.1.el10_2，`fio-3.36`。`/data1` 是单块 `INTEL SSDPF2KX038XZ`（`/dev/nvme1n1`）上的 XFS，挂载选项为 `noquota`。本轮没有 md RAID：每个用例的 `/proc/mdstat` 都是 `Personalities :` 和 `unused devices: <none>`。

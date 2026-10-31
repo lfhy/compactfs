@@ -70,3 +70,5 @@ compactfs stat --json /mnt/compactfs
 `encode_operations` / `encode_nanos` 记录整个编码 RPC 阶段，包含预检、排队以及返回 raw 的请求，不能直接解释为 FPGA 硬件吞吐。
 
 协议继续使用版本 1 和已有 raw 表示；历史 gzip、FPGA gzip、zstd chunk 的解码方式不变。
+
+本机 10 GiB fio、mdtest、前后 CPU 用量和新旧 worker 互用结果见[基准记录](benchmark-v0.0.2-20261031.md)。
