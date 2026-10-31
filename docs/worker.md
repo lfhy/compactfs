@@ -63,6 +63,7 @@ compactfs mount --worker-mode external \
 同一 Unix 用户的 worker 还对 user BAR 设备持有 advisory 文件锁；无法获得所有权时回退 CPU。
 锁只约束采用这个约定的 worker，无法阻止其他直接打开 XDMA 的程序。
 当前依赖 `fpga-gzip v0.0.2`，使用与已验证 shell 一致的 32 KiB C2H 请求。
+compactfs 的有界 chunk 使用 4 个 1 MiB H2C 槽，将每次事务的发送缓冲从 SDK 长流默认的 32 MiB 降为 4 MiB；不同大小的 chunk 继续循环复用这些槽。SDK 版本和 C2H 协议保持不变，完整文件及各块的校验结果见本轮[优化基准](benchmark-optimization-20261031.md)。
 SDK 不修改 `GOMAXPROCS`；`worker.max_procs` 只控制独立算法进程，FUSE 保持自己的调度并发。
 FPGA 输出核对输入 CRC32/ISIZE，失败触发 circuit breaker 和 CPU gzip 回退。
 

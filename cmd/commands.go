@@ -409,6 +409,11 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			C2H:  opts.fpgaC2HDevice,
 		}
 		options := fpgagzip.DefaultOptions()
+		// Compactfs submits bounded chunks instead of long file streams. Four
+		// 1 MiB slots cover the default chunk without allocating the SDK's
+		// default 32 MiB H2C ring for every transaction. Keep packet framing.
+		options.RingSlots = 4
+		options.H2CSlotBytes = 1 << 20
 		// Match the validated shell's packet size; the SDK preserves the
 		// caller's GOMAXPROCS setting.
 		options.C2HRequestBytes = 32 << 10
