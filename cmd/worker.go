@@ -121,6 +121,7 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
+	defer algorithm.Close()
 	listener, err := codecworker.ListenUnix(o.socket)
 	if err != nil {
 		return err
@@ -152,5 +153,5 @@ func (c *workerCommand) Run(args ...string) error {
 		_ = server.Close()
 		return err
 	}
-	return nil
+	return algorithm.Shutdown(shutdown)
 }

@@ -2,7 +2,7 @@
 
 `compactfs mount` 默认使用独立进程执行 gzip、zstd、FPGA gzip 的压缩和解压。
 挂载进程保留 FUSE、元数据、去重、SSD cache、backend 和原有有界异步写回队列。
-公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口，chunk 通过二进制 body 传输。
+公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口。Linux 原始写回优先传递只读文件描述符；压缩输出、解码和普通字节输入通过有界二进制 body 传输。
 产品仍使用 `CGO_ENABLED=0` 构建，不使用 `internal` 包。
 
 `--codec none`（别名 `raw`）直接提交原始数据，不启动或连接算法 worker，也不做压缩预测。已有 gzip、FPGA gzip 和 zstd 对象使用进程内解码器读取；去重继续复用已有对象。`stat` 中 codec 名称为 `raw`，不出现 `codec_worker`，新数据的 encode 计数为 0。
@@ -11,7 +11,7 @@
 flowchart LR
     F[FUSE] --> Q[有界异步写回队列]
     Q --> S[chunk.Store / 去重]
-    S <-->|Unix socket / 二进制 chunk| W[独立算法 worker]
+    S <-->|Unix socket / 输入 FD 与编码输出| W[独立算法 worker]
     W --> G[gzip / zstd / FPGA gzip]
     S --> C[SSD cache]
     S --> B[backend]
@@ -32,7 +32,7 @@ CGO_ENABLED=0 GOWORK=off go build -o compactfs .
 ./compactfs mount --codec fpga /mnt/compactfs
 ```
 
-worker 常驻并复用连接，不会为每个 chunk 重启进程。
+worker 常驻，不会为每个 chunk 重启进程。普通 HTTP 请求复用连接；FD 请求单独建立连接，在同一连接中完成握手、传递输入 FD 和接收结果。
 默认使用 4 个 Go P、4 个并发请求，FUSE 保留自己的调度设置；两者的并发数可分别配置。
 父进程监督自动 worker，退出后会重启；父进程死亡时，worker 通过存活管道获知并退出。
 正常卸载先排空写回，再关闭自动 worker。
@@ -98,6 +98,7 @@ compactfs log --errors --follow /mnt/compactfs
 
 `stat` 的 `codec_worker` 显示 PID、socket、软件版本、协议版本、重试次数、最近编码和 CPU 回退次数。
 其中 `prediction` 显示预检、取样、跳过的 chunk/字节数及预检耗时；提前返回 raw 不计入 CPU 回退。
+`file_requests` / `file_bytes` 统计成功的 FD 编码请求和输入字节；`file_fallbacks` 统计能力不可用时改走字节 body 的调用数，与 CPU 回退计数不同。
 进程信息取自最近成功的响应；空闲期间重启 worker 后，下一次编解码请求会刷新 PID 和版本。
 重试次数包括启动时等待 socket 就绪，不能直接当作数据写入失败次数。
 `encode_nanos`、`decode_nanos` 包含 IPC 及等待时间，可结合队列深度和 cache/backend 耗时定位瓶颈。
@@ -123,7 +124,7 @@ kill -TERM "$codec_pid"
 请求是无持久化副作用的 chunk 编解码，重试不会重复发布元数据或提交 backend。
 升级超过超时会返回 I/O 错误，队列满时施加背压，不会无限积压或确认未提交的数据。
 
-协议目前为 `/v1/info`、`/v1/encode?codec=...`、`/v1/decode?codec=...`。
+协议目前为 `/v1/info`、`/v1/encode?codec=...`、`/v1/encode-file?codec=...`、`/v1/decode?codec=...`。
 启动检查协议及可用 codec，每次成功响应也检查协议版本。
 软件版本仅用于诊断，磁盘 `Ref.Codec` 继续记录 `gzip`、`zstd`、`fpga-gzip`、`raw`。
 预测使用可选响应头，协议版本仍为 1；旧客户端可忽略这些字段。
@@ -133,9 +134,13 @@ kill -TERM "$codec_pid"
 
 ## 性能与验证
 
-持久连接、并发限制及复用输出 buffer 减少 IPC 开销，分配输入 chunk 前先获取并发槽位。
-压缩不能节省空间时，服务只返回 raw 标记，客户端复用原数据，不回传膨胀后的 payload。
-Unix socket 传输仍有内存复制，当前尚未实现共享内存/FD 传递。
+Linux 上，`chunk.Store.PutFile` / `PutFileWithHash` 通过可选的公开 `codec.FileEncoder` 接口共享不可变的原始缓存文件。worker 的 `/v1/info` 返回 `file_encoding=true` 后，客户端先以 `Upgrade: compactfs-file-v1` 握手，收到 101 才通过 `SCM_RIGHTS` 传入一个 FD，worker 以只读 mmap 读取同一份页缓存。输入数据不经过 socket body，不再在 worker 中分配完整输入缓冲。非 Linux 或不具备该能力的 worker 使用有界 HTTP body；`Codec.Encode([]byte)` 和解码接口保持字节传输。
+
+worker 在接收 FD 前获取与普通请求共用的并发槽位；接收原子设置 `CLOEXEC`，拒绝可写、多个、截断的 FD 消息，以及类型、大小不符的文件。调用方必须保证整个调用期间 inode 内容不可变；只读 FD 本身不能阻止其他句柄修改文件。客户端保留 FD 的所有权及 offset，worker 关闭收到的副本并解除映射。连接断开会取消编解码；正常停止先停止 HTTP 接入，再排空 FD 请求，超时后取消，完成后才释放 FPGA 所有权锁。
+
+压缩不能节省空间时，服务只返回 raw 标记。`EncodeFile` 此时不向输出 writer 写字节，chunk store 复用已校验的原始文件；同盘本地 backend 可以硬链接导入，其他 backend 正常读取原文件提交。返回的压缩 body 仍在完整接收和检查大小后才发布给调用方，断线重试不会追加半截输出。内容哈希校验、原始文件 fsync、缓存目录同步和元数据同步仍保留。
+
+FD 通道省去输入的 IPC 复制；压缩输出、FUSE 写入复制和 DMA 传输仍有各自的成本，不能将其称为整条链路零拷贝。
 独立进程提供升级与故障隔离能力，实际吞吐需要针对 workload 测量。
 
 2026-10-31 已验证：
@@ -143,6 +148,7 @@ Unix socket 传输仍有内存复制，当前尚未实现共享内存/FD 传递�
 - `CGO_ENABLED=0 GOWORK=off go test ./...`。
 - `go test -race ./codecworker ./fs ./codec`；race 测试构建使用 cgo，产品保持 nocgo。
 - SIGKILL 自动重启、响应断开后重试、取消、输出大小限制、不兼容协议拒绝、设备锁互斥。
+- FD 编码 gzip/zstd/raw 往返、已 unlink 输入的 offset/所有权保留、预测跳过后原 inode 导入、能力关闭时走字节 body、断线重试、取消释放容量，以及错误/多余/截断/可写 FD 的拒绝与泄漏检查。
 - 实际挂载中将 worker-v1 原子升级至 worker-v2，FUSE PID 不变，写入正常完成、队列错误为 0。
 - 改用 zstd 重挂载后，历史 gzip/raw 文件哈希一致；外部 FPGA worker 写入 4 个 4 MiB chunk，CPU 回退为 0。
 - 再次挂载读回 gzip、zstd、FPGA gzip、raw 混合数据：5 个文件、168 MiB，SHA256 全部一致；卸载不停止外部 worker。

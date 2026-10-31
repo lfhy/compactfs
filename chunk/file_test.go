@@ -15,6 +15,40 @@ import (
 	"github.com/lfhy/compactfs/codec"
 )
 
+type rawFileResult struct {
+	codec.Codec
+	stats codec.Stats
+}
+
+func (c rawFileResult) EncodeFile(context.Context, *os.File, io.Writer) (codec.Stats, error) {
+	return c.stats, nil
+}
+
+func TestPutFileRejectsInconsistentRawMarker(t *testing.T) {
+	input := []byte("immutable raw result")
+	name := filepath.Join(t.TempDir(), "source")
+	if err := os.WriteFile(name, input, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for _, stats := range []codec.Stats{
+		{Name: "raw", RawSize: int64(len(input) + 1), StoredSize: int64(len(input))},
+		{Name: "raw", RawSize: int64(len(input)), StoredSize: int64(len(input) + 1)},
+	} {
+		store := &Store{Backend: backend.NewMemory(), Codec: rawFileResult{Codec: mustGzip(t), stats: stats}}
+		if _, err := store.PutFile(context.Background(), file); err == nil {
+			t.Fatal("inconsistent raw marker was published")
+		}
+		if metrics := store.Metrics(); metrics.BackendPutOps != 0 {
+			t.Fatalf("invalid output reached backend: %+v", metrics)
+		}
+	}
+}
+
 func TestPutFileWithHashVerifiesBeforePublication(t *testing.T) {
 	ctx := context.Background()
 	input := []byte("durable raw content")

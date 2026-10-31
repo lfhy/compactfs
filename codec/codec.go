@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 )
 
 type Stats struct {
@@ -16,14 +17,17 @@ type Stats struct {
 // WorkerStatus describes the process serving a remote codec. It is diagnostic
 // state only; chunk refs retain their encoding names independently of workers.
 type WorkerStatus struct {
-	PID          int                `json:"pid"`
-	Socket       string             `json:"socket"`
-	Version      string             `json:"version"`
-	Protocol     int                `json:"protocol"`
-	Retries      int64              `json:"retries"`
-	LastCodec    string             `json:"last_codec,omitempty"`
-	CPUFallbacks int64              `json:"cpu_fallbacks"`
-	Prediction   *PredictionMetrics `json:"prediction,omitempty"`
+	PID           int                `json:"pid"`
+	Socket        string             `json:"socket"`
+	Version       string             `json:"version"`
+	Protocol      int                `json:"protocol"`
+	Retries       int64              `json:"retries"`
+	LastCodec     string             `json:"last_codec,omitempty"`
+	CPUFallbacks  int64              `json:"cpu_fallbacks"`
+	Prediction    *PredictionMetrics `json:"prediction,omitempty"`
+	FileRequests  int64              `json:"file_requests"`
+	FileBytes     int64              `json:"file_bytes"`
+	FileFallbacks int64              `json:"file_fallbacks"`
 }
 
 // Codec compresses one bounded read-only raw chunk and decodes one stored chunk. The
@@ -33,6 +37,14 @@ type Codec interface {
 	Name() string
 	Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error)
 	Decode(ctx context.Context, src io.Reader, dst io.Writer) error
+}
+
+// FileEncoder optionally encodes an immutable read-only file without sending
+// its entire input through an IPC byte stream. Offset and ownership are kept.
+// A raw result may write no bytes and return Name="raw", RawSize=StoredSize=
+// file size; callers retain the original bytes and must use that representation.
+type FileEncoder interface {
+	EncodeFile(ctx context.Context, source *os.File, dst io.Writer) (Stats, error)
 }
 
 // Raw stores and restores an uncompressed chunk byte-for-byte. Select it to

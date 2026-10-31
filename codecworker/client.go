@@ -21,18 +21,21 @@ import (
 )
 
 type Client struct {
-	socket     string
-	timeout    time.Duration
-	transport  *http.Transport
-	http       *http.Client
-	mu         sync.Mutex
-	info       Info
-	lastErr    error
-	lastCodec  string
-	fallbacks  int64
-	prediction codec.PredictionMetrics
-	retries    atomic.Int64
-	buffers    sync.Pool
+	socket        string
+	timeout       time.Duration
+	transport     *http.Transport
+	http          *http.Client
+	mu            sync.Mutex
+	info          Info
+	lastErr       error
+	lastCodec     string
+	fallbacks     int64
+	prediction    codec.PredictionMetrics
+	retries       atomic.Int64
+	buffers       sync.Pool
+	fileRequests  atomic.Int64
+	fileBytes     atomic.Int64
+	fileFallbacks atomic.Int64
 }
 
 func NewClient(socket string, timeout time.Duration) *Client {
@@ -201,7 +204,8 @@ func (r *remote) WorkerStatus() codec.WorkerStatus {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	status := codec.WorkerStatus{PID: c.info.PID, Socket: c.socket, Version: c.info.Version,
-		Protocol: c.info.Protocol, Retries: c.retries.Load(), LastCodec: c.lastCodec, CPUFallbacks: c.fallbacks}
+		Protocol: c.info.Protocol, Retries: c.retries.Load(), LastCodec: c.lastCodec, CPUFallbacks: c.fallbacks,
+		FileRequests: c.fileRequests.Load(), FileBytes: c.fileBytes.Load(), FileFallbacks: c.fileFallbacks.Load()}
 	if c.prediction.Mode != "" || c.prediction.Checks > 0 {
 		prediction := c.prediction
 		if prediction.Mode == "" {
@@ -270,22 +274,12 @@ func (r *remote) call(ctx context.Context, operation string, input []byte, dst i
 		stats := codec.Stats{}
 		data := buffer.Bytes()
 		if operation == "encode" {
-			stats.Name = response.Header.Get("X-Compactfs-Codec")
-			stats.RawSize, err = strconv.ParseInt(response.Header.Get("X-Compactfs-Raw-Size"), 10, 64)
-			if err != nil || stats.RawSize != int64(len(input)) {
-				return codec.Stats{}, errors.New("invalid worker raw size")
-			}
-			stats.StoredSize, err = strconv.ParseInt(response.Header.Get("X-Compactfs-Stored-Size"), 10, 64)
-			if err != nil || stats.StoredSize < 0 || stats.Name == "" {
-				return codec.Stats{}, errors.New("invalid worker encoding metadata")
+			stats, err = parseEncodedResponse(response, int64(len(input)), buffer.Len())
+			if err != nil {
+				return codec.Stats{}, err
 			}
 			if stats.Name == "raw" {
-				if buffer.Len() != 0 || stats.StoredSize != int64(len(input)) {
-					return codec.Stats{}, errors.New("invalid raw worker result")
-				}
 				data = input
-			} else if stats.StoredSize != int64(buffer.Len()) {
-				return codec.Stats{}, errors.New("invalid worker stored size")
 			}
 		}
 		n, err := dst.Write(data)

@@ -224,7 +224,13 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		s.metrics.encodeOps.Add(1)
 		s.metrics.encodeBytes.Add(int64(len(raw)))
 		encodeStarted := time.Now()
-		stats, err := s.Codec.Encode(ctx, raw, &compressed)
+		var stats codec.Stats
+		var err error
+		if encoder, ok := s.Codec.(codec.FileEncoder); ok && source != nil {
+			stats, err = encoder.EncodeFile(ctx, source, &compressed)
+		} else {
+			stats, err = s.Codec.Encode(ctx, raw, &compressed)
+		}
 		s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
 		if err != nil && s.Fallback != nil && retryable(ctx, err) {
 			s.metrics.encodeErrors.Add(1)
@@ -244,7 +250,12 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 		if storedCodec == "" {
 			storedCodec = s.Codec.Name()
 		}
-		if int64(len(data)) >= int64(len(raw)) {
+		if storedCodec == "raw" && compressed.Len() == 0 {
+			if stats.RawSize != int64(len(raw)) || stats.StoredSize != int64(len(raw)) {
+				return Ref{}, errors.New("invalid raw file encoder result")
+			}
+			data = raw
+		} else if int64(len(data)) >= int64(len(raw)) {
 			data = raw
 			storedCodec = "raw"
 		}

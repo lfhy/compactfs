@@ -220,6 +220,7 @@ func printStats(stats fs.Stats) {
 	}
 	if w := stats.CodecWorker; w != nil {
 		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)
+		fmt.Printf("worker 文件传递: %d chunks/%s，字节通道回退 %d 次\n", w.FileRequests, formatBytes(w.FileBytes), w.FileFallbacks)
 		if p := w.Prediction; p != nil {
 			fmt.Printf("压缩预测: %s  检查 %d chunks/%s，取样 %s（%s），跳过 %d chunks/%s，errors %d\n",
 				p.Mode, p.Checks, formatBytes(p.RawBytes), formatBytes(p.SampleBytes), formatDuration(p.Nanos),

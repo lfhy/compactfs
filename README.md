@@ -9,7 +9,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 读取：原始缓存范围读取 -> 编码对象缓存 -> backend 解码
 ```
 
-算法默认由独立的常驻 worker 进程执行，通过 Unix socket 交换二进制 chunk。
+算法默认由独立的常驻 worker 进程执行。Linux 原始写回通过 Unix socket 传递只读文件描述符，worker 映射缓存文件，省去完整输入 chunk 的 IPC 复制；压缩输出和解码仍使用有界二进制 body。
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 

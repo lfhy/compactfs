@@ -36,6 +36,7 @@ type Info struct {
 	MaxChunkBytes int64                    `json:"max_chunk_bytes"`
 	Concurrency   int                      `json:"concurrency"`
 	Prediction    *codec.PredictionOptions `json:"prediction,omitempty"`
+	FileEncoding  bool                     `json:"file_encoding"`
 }
 
 type ServerOptions struct {
@@ -47,10 +48,14 @@ type ServerOptions struct {
 }
 
 type Server struct {
-	options ServerOptions
-	info    Info
-	slots   chan struct{}
-	buffers sync.Pool
+	options   ServerOptions
+	info      Info
+	slots     chan struct{}
+	buffers   sync.Pool
+	fileMu    sync.Mutex
+	fileConns map[net.Conn]context.CancelFunc
+	fileWG    sync.WaitGroup
+	closed    bool
 }
 
 func NewServer(options ServerOptions) (*Server, error) {
@@ -71,7 +76,7 @@ func NewServer(options ServerOptions) (*Server, error) {
 	}
 	registered := make(map[string]codec.Codec, len(options.Codecs))
 	info := Info{Protocol: ProtocolVersion, Version: BuildVersion, PID: os.Getpid(),
-		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency}
+		MaxChunkBytes: options.MaxChunkBytes, Concurrency: options.Concurrency, FileEncoding: fileEncodingSupported}
 	if options.Predictor != nil {
 		prediction := options.Predictor.Options()
 		info.Prediction = &prediction
@@ -86,7 +91,7 @@ func NewServer(options ServerOptions) (*Server, error) {
 	options.Codecs = registered
 	sort.Strings(info.Codecs)
 	return &Server{options: options, info: info, slots: make(chan struct{}, options.Concurrency),
-		buffers: sync.Pool{New: func() any { return new(bytes.Buffer) }}}, nil
+		buffers: sync.Pool{New: func() any { return new(bytes.Buffer) }}, fileConns: make(map[net.Conn]context.CancelFunc)}, nil
 }
 
 func wireLimit(raw int64) int64 { return raw + raw/8 + (1 << 20) }
@@ -100,13 +105,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(s.info)
 		return
 	}
-	if r.Method != http.MethodPost || (r.URL.Path != "/v1/encode" && r.URL.Path != "/v1/decode") {
+	if r.Method != http.MethodPost || (r.URL.Path != "/v1/encode" && r.URL.Path != "/v1/decode" && r.URL.Path != "/v1/encode-file") {
 		http.Error(w, "unsupported worker operation", http.StatusNotFound)
 		return
 	}
 	value := s.options.Codecs[r.URL.Query().Get("codec")]
 	if value == nil {
 		http.Error(w, "unsupported codec", http.StatusBadRequest)
+		return
+	}
+	if r.URL.Path == "/v1/encode-file" {
+		s.serveFile(w, r, value)
 		return
 	}
 	limit := s.options.MaxChunkBytes
@@ -132,11 +141,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.serveChunk(w, r, ctx, value, input)
+}
+
+func (s *Server) serveChunk(w http.ResponseWriter, r *http.Request, ctx context.Context, value codec.Codec, input []byte) {
 	buffer := s.buffers.Get().(*bytes.Buffer)
 	buffer.Reset()
 	defer func() { buffer.Reset(); s.buffers.Put(buffer) }()
 	var err error
-	if r.URL.Path == "/v1/encode" {
+	if r.URL.Path != "/v1/decode" {
 		var stats codec.Stats
 		var prediction codec.Prediction
 		if s.options.Predictor != nil && r.URL.Query().Get("codec") != "raw" {
