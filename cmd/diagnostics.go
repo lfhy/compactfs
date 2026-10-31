@@ -216,6 +216,7 @@ func printStats(stats fs.Stats) {
 		}
 		fmt.Printf("本地写入队列: pending %d jobs/%s  raw 缓冲 %s  errors %d\n", stats.RawPendingJobs, formatBytes(stats.RawPendingBytes), formatBytes(stats.WriteBufferBytes), stats.RawErrors)
 		fmt.Printf("raw 缓冲池: 空闲 %s，分配 %d 次，复用 %d 次\n", formatBytes(stats.WriteBufferPoolBytes), stats.WriteBufferAllocations, stats.WriteBufferReuses)
+		fmt.Printf("raw 缓冲补零: %s\n", formatBytes(stats.WriteBufferZeroBytes))
 	}
 	if w := stats.CodecWorker; w != nil {
 		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)

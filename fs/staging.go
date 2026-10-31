@@ -101,12 +101,12 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 	for index := first; index <= last; index++ {
 		pending := state.pending[index]
 		if pending == nil {
-			raw, mapped, err := f.rawForStagedWrite(ctx, state, inode, index)
+			var err error
+			pending, err = f.rawForStagedWrite(ctx, state, inode, index)
 			if err != nil {
 				f.quota.reconcile(f.namespace.Snapshot())
 				return nil, err
 			}
-			pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
 			state.pending[index] = pending
 			f.stagedBuffers.Add(1)
 			f.stagedMutable.Add(1)
@@ -179,6 +179,7 @@ func (f *FileSystem) sealStaged(state *stagedFile, index int) *pendingChunk {
 	if size <= 0 {
 		return nil
 	}
+	f.initializeStaged(pending, int(size))
 	pending.rawSize = size
 	pending.done = make(chan struct{})
 	delete(state.pending, index)
@@ -358,9 +359,10 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 		}
 		var raw []byte
 		if pending := state.pending[index]; pending != nil {
+			f.initializeStaged(pending, within+count)
 			raw = pending.raw
 		} else if active := state.active[index]; active != nil {
-			raw = active.raw
+			raw = active.raw[:active.rawSize]
 		} else {
 			raw, err = f.readChunk(ctx, entry, index)
 			if err != nil {
@@ -430,11 +432,10 @@ func (n *Node) setattrStagedLocked(ctx context.Context, state *stagedFile, in *f
 				index := count - 1
 				pending := state.pending[index]
 				if pending == nil {
-					raw, mapped, err := f.rawForStagedWrite(ctx, state, entry.Inode, index)
+					pending, err = f.rawForStagedWrite(ctx, state, entry.Inode, index)
 					if err != nil {
 						return nil, errno(err)
 					}
-					pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
 					state.pending[index] = pending
 					f.stagedBuffers.Add(1)
 					f.stagedMutable.Add(1)

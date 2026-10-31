@@ -23,6 +23,9 @@ type pendingChunk struct {
 	ref      chunk.Ref
 	err      error
 	coverage []chunk.Span
+	// initialized is the prefix safe to read. With raw writeback, bytes beyond
+	// it are valid only where coverage records a write until gaps are cleared.
+	initialized int
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {

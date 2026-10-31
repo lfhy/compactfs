@@ -45,6 +45,7 @@ type Stats struct {
 	WriteBufferPoolBytes   int64               `json:"write_buffer_pool_bytes"`
 	WriteBufferAllocations int64               `json:"write_buffer_allocations"`
 	WriteBufferReuses      int64               `json:"write_buffer_reuses"`
+	WriteBufferZeroBytes   int64               `json:"write_buffer_zero_bytes"`
 	RawPendingJobs         int64               `json:"raw_pending_jobs"`
 	RawPendingBytes        int64               `json:"raw_pending_bytes"`
 	RawErrors              int64               `json:"raw_errors"`
@@ -308,6 +309,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		stats.WriteBufferPoolBytes = f.rawBuffers.retainedBytes()
 		stats.WriteBufferAllocations = f.rawBuffers.allocations.Load()
 		stats.WriteBufferReuses = f.rawBuffers.reuses.Load()
+		stats.WriteBufferZeroBytes = f.rawBuffers.zeroedBytes.Load()
 		state := f.staging.Stats()
 		stats.Writeback = &state
 		if !f.syncBackend {

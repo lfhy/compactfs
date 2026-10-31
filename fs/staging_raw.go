@@ -9,32 +9,67 @@ import (
 	"github.com/lfhy/compactfs/metadata"
 )
 
-func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, inode uint64, index int) ([]byte, bool, error) {
+func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, inode uint64, index int) (*pendingChunk, error) {
+	raw, mapped, initialized, err := f.rawBuffers.get()
+	if err != nil {
+		return nil, err
+	}
+	pending := &pendingChunk{index: index, raw: raw, mapped: mapped, initialized: initialized}
 	if active := state.active[index]; active != nil {
-		raw, mapped, err := f.rawBuffers.get()
-		if err != nil {
-			return nil, false, err
-		}
-		copy(raw, active.raw)
-		return raw, mapped, nil
+		copy(raw, active.raw[:active.rawSize])
+		pending.initialized = int(active.rawSize)
+		return pending, nil
 	}
 	_, ref, err := f.namespace.GetChunk(inode, index)
 	if err != nil {
-		return nil, false, err
-	}
-	raw, mapped, err := f.rawBuffers.get()
-	if err != nil {
-		return nil, false, err
+		f.rawBuffers.put(raw, mapped)
+		return nil, err
 	}
 	if ref.Hash != "" {
 		previous, err := f.readRef(ctx, inode, index, ref)
 		if err != nil {
 			f.rawBuffers.put(raw, mapped)
-			return nil, false, err
+			return nil, err
 		}
 		copy(raw, previous)
+		pending.initialized = len(previous)
 	}
-	return raw, mapped, nil
+	return pending, nil
+}
+
+// initializeStaged clears only gaps in the requested prefix. Fully overwritten
+// chunks never scan dirty memory just to zero bytes the caller will replace.
+// The inode lock protects both coverage and initialization while mutable.
+func (f *FileSystem) initializeStaged(p *pendingChunk, limit int) {
+	if p.initialized >= limit {
+		return
+	}
+	cursor, cleared := p.initialized, 0
+	for _, span := range p.coverage {
+		if span.End <= cursor {
+			continue
+		}
+		end := span.Start
+		if end > limit {
+			end = limit
+		}
+		if end > cursor {
+			clear(p.raw[cursor:end])
+			cleared += end - cursor
+		}
+		if span.End > cursor {
+			cursor = span.End
+		}
+		if cursor >= limit {
+			break
+		}
+	}
+	if cursor < limit {
+		clear(p.raw[cursor:limit])
+		cleared += limit - cursor
+	}
+	p.initialized = limit
+	f.rawBuffers.zeroedBytes.Add(int64(cleared))
 }
 
 // The bounded RAM pool persists raw chunks only. Encoder backlog lives on

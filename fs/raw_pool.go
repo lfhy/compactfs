@@ -22,6 +22,7 @@ type rawBufferPool struct {
 	closed      bool
 	allocations atomic.Int64
 	reuses      atomic.Int64
+	zeroedBytes atomic.Int64
 }
 
 func newRawBufferPool(size int) *rawBufferPool {
@@ -32,29 +33,28 @@ func newRawBufferPool(size int) *rawBufferPool {
 	return &rawBufferPool{size: size, limit: limit}
 }
 
-func (p *rawBufferPool) get() ([]byte, bool, error) {
+// get returns how many leading bytes are initialized. Reused memory is dirty;
+// the staged chunk tracks written ranges and initializes gaps before exposure.
+func (p *rawBufferPool) get() ([]byte, bool, int, error) {
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
-		return nil, false, os.ErrClosed
+		return nil, false, 0, os.ErrClosed
 	}
 	if n := len(p.free); n > 0 {
 		buffer := p.free[n-1]
 		p.free[n-1] = rawBuffer{}
 		p.free = p.free[:n-1]
 		p.mu.Unlock()
-		// Sparse writes and growing tails must never expose another chunk's
-		// bytes. New mmap/heap allocations are already zero initialized.
-		clear(buffer.data)
 		p.reuses.Add(1)
-		return buffer.data, buffer.mapped, nil
+		return buffer.data, buffer.mapped, 0, nil
 	}
 	p.mu.Unlock()
 	data, mapped, err := allocateRawChunk(p.size)
 	if err == nil {
 		p.allocations.Add(1)
 	}
-	return data, mapped, err
+	return data, mapped, len(data), err
 }
 
 func (p *rawBufferPool) put(data []byte, mapped bool) {

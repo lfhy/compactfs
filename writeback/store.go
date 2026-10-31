@@ -21,19 +21,22 @@ import (
 )
 
 type Stats struct {
-	CapacityBytes int64 `json:"capacity_bytes"`
-	UsedBytes     int64 `json:"used_bytes"`
-	DirtyBytes    int64 `json:"dirty_bytes"`
-	DirtyChunks   int64 `json:"dirty_chunks"`
-	CleanBytes    int64 `json:"clean_bytes"`
-	ReservedBytes int64 `json:"reserved_bytes"`
-	PutBytes      int64 `json:"put_bytes"`
-	PutNanos      int64 `json:"put_nanos"`
-	WaitNanos     int64 `json:"wait_nanos"`
-	Evictions     int64 `json:"evictions"`
-	ReadHits      int64 `json:"read_hits"`
-	ReadMisses    int64 `json:"read_misses"`
-	Waiters       int64 `json:"waiters"`
+	CapacityBytes      int64 `json:"capacity_bytes"`
+	UsedBytes          int64 `json:"used_bytes"`
+	DirtyBytes         int64 `json:"dirty_bytes"`
+	DirtyChunks        int64 `json:"dirty_chunks"`
+	CleanBytes         int64 `json:"clean_bytes"`
+	ReservedBytes      int64 `json:"reserved_bytes"`
+	PutBytes           int64 `json:"put_bytes"`
+	PutNanos           int64 `json:"put_nanos"`
+	WaitNanos          int64 `json:"wait_nanos"`
+	Evictions          int64 `json:"evictions"`
+	ReadHits           int64 `json:"read_hits"`
+	ReadMisses         int64 `json:"read_misses"`
+	Waiters            int64 `json:"waiters"`
+	DirectorySyncs     int64 `json:"directory_syncs"`
+	DirectorySyncNanos int64 `json:"directory_sync_nanos"`
+	DirectoryCoalesced int64 `json:"directory_coalesced"`
 }
 
 type item struct {
@@ -44,24 +47,28 @@ type item struct {
 }
 
 type Store struct {
-	root      string
-	capacity  int64
-	lock      *os.File
-	putMu     sync.RWMutex // close gate; independent chunk writes run concurrently
-	mu        sync.Mutex
-	items     map[string]*item
-	writing   map[string]chan struct{}
-	lru       list.List // only unpinned objects, oldest at the back
-	used      int64
-	changed   chan struct{}
-	closed    bool
-	putBytes  atomic.Int64
-	putNanos  atomic.Int64
-	waitNanos atomic.Int64
-	waiters   atomic.Int64
-	evictions atomic.Int64
-	hits      atomic.Int64
-	misses    atomic.Int64
+	root         string
+	capacity     int64
+	lock         *os.File
+	directories  [256]directorySync
+	putMu        sync.RWMutex // close gate; independent chunk writes run concurrently
+	mu           sync.Mutex
+	items        map[string]*item
+	writing      map[string]chan struct{}
+	lru          list.List // only unpinned objects, oldest at the back
+	used         int64
+	changed      chan struct{}
+	closed       bool
+	putBytes     atomic.Int64
+	putNanos     atomic.Int64
+	waitNanos    atomic.Int64
+	waiters      atomic.Int64
+	evictions    atomic.Int64
+	hits         atomic.Int64
+	misses       atomic.Int64
+	dirSyncs     atomic.Int64
+	dirSyncNanos atomic.Int64
+	dirCoalesced atomic.Int64
 }
 
 // Open takes an exclusive process lock. owner identifies the metadata store;
@@ -114,11 +121,22 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 		return nil, err
 	}
 	s := &Store{root: root, capacity: capacity, lock: lock, items: make(map[string]*item), writing: make(map[string]chan struct{}), changed: make(chan struct{})}
+	defer func() {
+		if resultErr != nil {
+			_ = s.closeDirectories()
+		}
+	}()
 	// Precreate shards so each chunk needs to sync just its own parent directory.
 	for index := 0; index < 256; index++ {
-		if err := os.MkdirAll(filepath.Join(root, fmt.Sprintf("%02x", index)), 0o700); err != nil {
+		path := filepath.Join(root, fmt.Sprintf("%02x", index))
+		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err
 		}
+		dir, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		s.directories[index].file = dir
 	}
 	if err := disk.SyncDir(root); err != nil {
 		return nil, err
@@ -287,7 +305,7 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr 
 	if err := os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
-	if err := disk.SyncDir(filepath.Dir(name)); err != nil {
+	if err := s.directories[shardIndex(key)].sync(s); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
@@ -341,6 +359,9 @@ func (s *Store) Stats() Stats {
 	stats := Stats{CapacityBytes: s.capacity, UsedBytes: s.used,
 		PutBytes: s.putBytes.Load(), PutNanos: s.putNanos.Load(), WaitNanos: s.waitNanos.Load(),
 		Evictions: s.evictions.Load(), ReadHits: s.hits.Load(), ReadMisses: s.misses.Load(), Waiters: s.waiters.Load()}
+	stats.DirectorySyncs = s.dirSyncs.Load()
+	stats.DirectorySyncNanos = s.dirSyncNanos.Load()
+	stats.DirectoryCoalesced = s.dirCoalesced.Load()
 	for _, value := range s.items {
 		if value.pins > 0 {
 			stats.DirtyBytes += value.size
@@ -368,7 +389,17 @@ func (s *Store) Close() error {
 	s.mu.Unlock()
 	s.putMu.Lock()
 	defer s.putMu.Unlock()
-	return s.lock.Close()
+	return errors.Join(s.closeDirectories(), s.lock.Close())
+}
+
+func (s *Store) closeDirectories() error {
+	var result error
+	for i := range s.directories {
+		if file := s.directories[i].file; file != nil {
+			result = errors.Join(result, file.Close())
+		}
+	}
+	return result
 }
 
 func (s *Store) filename(key string) string { return filepath.Join(s.root, key[:2], key) }
