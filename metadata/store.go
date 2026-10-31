@@ -297,13 +297,23 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 			if err := tx.Delete([]byte(entriesBucket), key); err != nil {
 				return err
 			}
-			keys, err := chunkKeys(tx, inode)
-			if err != nil {
-				return err
-			}
-			for _, key := range keys {
-				if err := tx.Delete([]byte(chunksBucket), key); err != nil {
+			if previous, known := previousChunks[inode]; known {
+				// Namespace already owns the complete manifest. An empty file
+				// must not scan unrelated chunk records just to remove its inode.
+				for index := range previous {
+					if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(index))); err != nil {
+						return err
+					}
+				}
+			} else {
+				keys, err := chunkKeys(tx, inode)
+				if err != nil {
 					return err
+				}
+				for _, key := range keys {
+					if err := tx.Delete([]byte(chunksBucket), key); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -689,7 +699,7 @@ func (n *Namespace) Remove(ctx context.Context, inode uint64) error {
 	if len(n.children[inode]) != 0 {
 		return ErrNotEmpty
 	}
-	if err := n.store.Apply(ctx, nil, []uint64{inode}, 0); err != nil {
+	if err := n.store.apply(ctx, nil, []uint64{inode}, 0, map[uint64][]chunk.Ref{inode: entry.Chunks}); err != nil {
 		return err
 	}
 	delete(n.snapshot.Entries, inode)
