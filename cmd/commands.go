@@ -116,7 +116,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
 	flags.StringConfigVar(&opts.writebackBytesText, "writeback-bytes", "writeback", "bytes", "0", "原始写回缓存容量；0 自动使用 cache-bytes 的 80%，其余用于编码读缓存")
 	flags.StringConfigVar(&opts.syncMode, "sync-mode", "writeback", "sync_mode", "local", "fsync 边界：local 本地可恢复，backend 等待压缩及后端提交")
-	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：zstd、gzip 或 fpga")
+	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none（不压缩，别名 raw）、zstd、gzip 或 fpga")
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
@@ -302,11 +302,16 @@ func (c *mountCommand) Run(args ...string) error {
 }
 
 func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
+	// Raw chunks need neither prediction nor a codec RPC. Historical compressed
+	// refs are still read by the chunk store's built-in gzip/zstd decoders.
+	name := strings.ToLower(strings.TrimSpace(opts.codecName))
+	if name == "none" || name == "raw" {
+		return localCodec(opts)
+	}
 	if opts.workerMode == "local" {
 		return localCodec(opts)
 	}
 	noop := func() error { return nil }
-	name := strings.ToLower(strings.TrimSpace(opts.codecName))
 	if name == "" {
 		name = "gzip"
 	}
@@ -373,6 +378,8 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 
 func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	switch strings.ToLower(strings.TrimSpace(opts.codecName)) {
+	case "none", "raw":
+		return codec.Raw{}, func() error { return nil }, nil
 	case "zstd":
 		value, err := codec.NewZstd(opts.zstdLevel)
 		return value, func() error { return nil }, err
@@ -394,7 +401,7 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			Options:      options,
 		}, func() error { return nil }, nil
 	default:
-		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 zstd、gzip 或 fpga", opts.codecName)
+		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、zstd、gzip 或 fpga", opts.codecName)
 	}
 }
 

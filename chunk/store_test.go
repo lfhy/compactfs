@@ -36,6 +36,74 @@ func TestStoreDeduplicatesAndReads(t *testing.T) {
 	}
 }
 
+func TestUncompressedStorePreservesBytesAndDeduplicates(t *testing.T) {
+	ctx := context.Background()
+	objects := backend.NewMemory()
+	store := &Store{Backend: objects, Codec: codec.Raw{}}
+	input := bytes.Repeat([]byte("compressible but intentionally stored raw\n"), 4096)
+	ref, err := store.Put(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Codec != "raw" || ref.StoredSize != int64(len(input)) {
+		t.Fatalf("uncompressed reference: %+v", ref)
+	}
+	key, _ := Key(ref.Hash)
+	r, err := objects.Get(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil || !bytes.Equal(stored, input) {
+		t.Fatalf("backend did not preserve raw bytes: %v", err)
+	}
+	second, err := store.Put(ctx, input)
+	if err != nil || ref != second {
+		t.Fatalf("raw dedup: %+v %v", second, err)
+	}
+	metrics := store.Metrics()
+	if metrics.EncodeOps != 0 || metrics.EncodeBytes != 0 || metrics.BackendPutOps != 1 {
+		t.Fatalf("raw mode encoded or uploaded duplicates: %+v", metrics)
+	}
+	compressedStore := &Store{Backend: objects, Codec: mustGzip(t)}
+	var decoded bytes.Buffer
+	if err := compressedStore.Get(ctx, ref, &decoded); err != nil || !bytes.Equal(decoded.Bytes(), input) {
+		t.Fatalf("gzip-primary read of raw chunk: %v", err)
+	}
+}
+
+func TestUncompressedStoreReadsAndReusesHistoricalCompression(t *testing.T) {
+	ctx := context.Background()
+	zstd, err := codec.NewZstd(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, historical := range []codec.Codec{mustGzip(t), zstd} {
+		t.Run(historical.Name(), func(t *testing.T) {
+			objects := backend.NewMemory()
+			input := bytes.Repeat([]byte("historical compressed chunk\n"), 4096)
+			old := &Store{Backend: objects, Codec: historical}
+			ref, err := old.Put(ctx, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := &Store{Backend: objects, Codec: codec.Raw{}}
+			var decoded bytes.Buffer
+			if err := store.Get(ctx, ref, &decoded); err != nil || !bytes.Equal(input, decoded.Bytes()) {
+				t.Fatalf("historical read in raw mode: %v", err)
+			}
+			dedup, err := store.Put(ctx, input)
+			if err != nil || dedup != ref {
+				t.Fatalf("historical dedup: got %+v, want %+v, err %v", dedup, ref, err)
+			}
+			if metrics := store.Metrics(); metrics.EncodeOps != 0 || metrics.BackendPutOps != 0 {
+				t.Fatalf("raw mode rewrote a historical object: %+v", metrics)
+			}
+		})
+	}
+}
+
 func TestFastHashKeepsContentAddressKeyShape(t *testing.T) {
 	hash := FastHash([]byte("compactfs"))
 	if len(hash) != 64 {

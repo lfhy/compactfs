@@ -59,7 +59,7 @@ class Mount:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("mount startup")
                 time.sleep(0.05)
-            self.worker_pid = self.stats()["codec_worker"]["pid"]
+            self.worker_pid = self.stats().get("codec_worker", {}).get("pid")
         except BaseException:
             self.close()
             raise
@@ -69,7 +69,10 @@ class Mount:
                               capture_output=True, timeout=8).stdout)
 
     def usage(self):
-        return {"fuse": process_usage(self.process.pid), "worker": process_usage(self.worker_pid)}
+        usage = {"fuse": process_usage(self.process.pid)}
+        if self.worker_pid:
+            usage["worker"] = process_usage(self.worker_pid)
+        return usage
 
     def close(self):
         try:
@@ -144,7 +147,7 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
         assert after["queue_errors"] == 0 and after.get("last_error", "") == "", after
         for counter in ("encode_errors", "decode_errors", "backend_put_errors", "backend_get_errors"):
             assert after[counter] == 0, (counter, after[counter])
-        assert after["codec_worker"]["cpu_fallbacks"] == 0, after["codec_worker"]
+        assert after.get("codec_worker", {}).get("cpu_fallbacks", 0) == 0, after.get("codec_worker")
         assert after.get("raw_errors", 0) == 0, after
         assert after.get("raw_pending_jobs", 0) == 0, after
     result = {"fio_mib_s": io["bw_bytes"] / (1 << 20), "iops": io["iops"], "bytes": io["io_bytes"],
@@ -156,7 +159,7 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
         delta = {key: value - before.get(key, 0) for key, value in after.items()
                  if isinstance(value, int) and key not in ("pid", "uptime_nanos")}
         result["stats_delta"] = delta
-        result["worker"] = after["codec_worker"]
+        result["worker"] = after.get("codec_worker", {})
         result["queue_pending_jobs"] = after["queue_pending_jobs"]
         result["cpu_seconds"] = {name: usage_after[name].get("cpu_seconds", 0) - usage_before[name].get("cpu_seconds", 0)
                                  for name in usage_after}
@@ -168,13 +171,18 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
             result["backend_drain_seconds"] = drain_seconds
             result["write_and_backend_seconds"] = wall + drain_seconds
             result["write_and_backend_mib_s"] = size_mib / (wall + drain_seconds)
-            assert delta["encode_bytes"] == size_mib * (1 << 20), "unexpected deduplication in benchmark"
-            result["stored_fraction"] = delta["backend_put_bytes"] / delta["encode_bytes"]
+            assert delta["put_bytes"] == size_mib * (1 << 20), "unexpected input size in benchmark"
+            assert delta["backend_put_operations"] == size_mib // 4, "unexpected deduplication in benchmark"
+            result["stored_fraction"] = delta["backend_put_bytes"] / delta["put_bytes"]
             result["fsync_seconds"] = delta["fsync_nanos"] / 1e9
-            prediction = after["codec_worker"].get("prediction", {})
-            previous = before["codec_worker"].get("prediction", {})
+            prediction = after.get("codec_worker", {}).get("prediction", {})
+            previous = before.get("codec_worker", {}).get("prediction", {})
             result["prediction_delta"] = {key: prediction.get(key, 0) - previous.get(key, 0)
                                           for key in ("checks", "raw_bytes", "sample_bytes", "nanos", "skipped_chunks", "skipped_bytes", "errors")}
+            if after["codec_name"] == "raw":
+                assert not after.get("codec_worker"), "uncompressed mount unexpectedly started a worker"
+                assert delta["encode_operations"] == 0 and delta["encode_bytes"] == 0, "uncompressed mount ran an encoder"
+                assert result["stored_fraction"] == 1, "new uncompressed data was not stored raw"
     print("DONE", output.parent.parent.name, output.parent.name, mode, round(result["fio_mib_s"], 2), "MiB/s; wall", round(wall, 3), "s", flush=True)
     return result
 
@@ -185,14 +193,14 @@ def main():
     parser.add_argument("--parent", type=Path, default=Path("/data1"))
     parser.add_argument("--size-mib", type=int, default=10240)
     parser.add_argument("--random-read-seconds", type=int, default=10)
-    parser.add_argument("--targets", default="raw,cpu,fpga")
+    parser.add_argument("--targets", default="raw,cpu,fpga", help="comma-separated: raw (bare file), none (compactfs without compression), cpu, fpga")
     parser.add_argument("--check", choices=("none", "deflate", "entropy"), default="deflate")
     parser.add_argument("--mdtest", type=Path)
     parser.add_argument("--writeback-mode", choices=("auto", "disabled", "local", "backend"), default="auto")
     args = parser.parse_args()
     assert args.size_mib > 0 and args.size_mib % 4 == 0
     targets = args.targets.split(",")
-    assert all(target in ("raw", "cpu", "fpga") for target in targets)
+    assert all(target in ("raw", "none", "cpu", "fpga") for target in targets)
     binary = args.binary.resolve(strict=True)
     build_info = run(["go", "version", "-m", str(binary)], capture_output=True).stdout
     sdk = "unknown"
@@ -223,7 +231,7 @@ def main():
         for target in targets:
             directory = base / target
             directory.mkdir()
-            mount = Mount(binary, directory, "gzip" if target == "cpu" else "fpga", args.check, args.writeback_mode) if target != "raw" else None
+            mount = Mount(binary, directory, {"cpu": "gzip", "fpga": "fpga", "none": "none"}[target], args.check, args.writeback_mode) if target != "raw" else None
             destination = mount.mountpoint if mount else directory / "files"
             destination.mkdir(exist_ok=True)
             results = {}

@@ -194,36 +194,43 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 		s.metrics.backendStatErrors.Add(1)
 		return Ref{}, statErr
 	}
-	var compressed bytes.Buffer
-	s.metrics.encodeOps.Add(1)
-	s.metrics.encodeBytes.Add(int64(len(raw)))
-	encodeStarted := time.Now()
-	stats, err := s.Codec.Encode(ctx, raw, &compressed)
-	s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
-	if err != nil && s.Fallback != nil && retryable(ctx, err) {
-		s.metrics.encodeErrors.Add(1)
-		compressed.Reset()
+	data, storedCodec := raw, "raw"
+	switch s.Codec.(type) {
+	case codec.Raw, *codec.Raw:
+		// No encoder, prediction, RPC, or duplicate full-chunk buffer. Backend
+		// Put consumes this slice synchronously; the caller retains ownership.
+	default:
+		var compressed bytes.Buffer
 		s.metrics.encodeOps.Add(1)
 		s.metrics.encodeBytes.Add(int64(len(raw)))
-		encodeStarted = time.Now()
-		stats, err = s.Fallback.Encode(ctx, raw, &compressed)
+		encodeStarted := time.Now()
+		stats, err := s.Codec.Encode(ctx, raw, &compressed)
 		s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
-	}
-	if err != nil {
-		s.metrics.encodeErrors.Add(1)
-		return Ref{}, fmt.Errorf("encode chunk %s: %w", hash, err)
-	}
-	data := compressed.Bytes()
-	storedCodec := stats.Name
-	if storedCodec == "" {
-		storedCodec = s.Codec.Name()
-	}
-	if int64(len(data)) >= int64(len(raw)) {
-		data = raw
-		storedCodec = "raw"
-	}
-	if storedCodec != "raw" && stats.StoredSize != int64(len(data)) {
-		return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
+		if err != nil && s.Fallback != nil && retryable(ctx, err) {
+			s.metrics.encodeErrors.Add(1)
+			compressed.Reset()
+			s.metrics.encodeOps.Add(1)
+			s.metrics.encodeBytes.Add(int64(len(raw)))
+			encodeStarted = time.Now()
+			stats, err = s.Fallback.Encode(ctx, raw, &compressed)
+			s.metrics.encodeNanos.Add(time.Since(encodeStarted).Nanoseconds())
+		}
+		if err != nil {
+			s.metrics.encodeErrors.Add(1)
+			return Ref{}, fmt.Errorf("encode chunk %s: %w", hash, err)
+		}
+		data = compressed.Bytes()
+		storedCodec = stats.Name
+		if storedCodec == "" {
+			storedCodec = s.Codec.Name()
+		}
+		if int64(len(data)) >= int64(len(raw)) {
+			data = raw
+			storedCodec = "raw"
+		}
+		if storedCodec != "raw" && stats.StoredSize != int64(len(data)) {
+			return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
+		}
 	}
 	if s.Cache != nil && !s.SkipWriteCache {
 		// This is the encoded object cache. Durable raw writeback, when enabled,

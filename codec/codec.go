@@ -35,8 +35,9 @@ type Codec interface {
 	Decode(ctx context.Context, src io.Reader, dst io.Writer) error
 }
 
-// Raw stores and restores an uncompressed chunk byte-for-byte. Chunk stores
-// use this representation when compression would expand the input.
+// Raw stores and restores an uncompressed chunk byte-for-byte. Select it to
+// disable compression, prediction, and encoding buffers in a chunk Store.
+// Stores also use this representation when compression would expand the input.
 type Raw struct{}
 
 func (Raw) Name() string { return "raw" }

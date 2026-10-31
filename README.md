@@ -19,6 +19,8 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、zstd、FPGA gzip 或 raw。
 
+使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
+
 ## 规划的公开子包
 
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
@@ -78,6 +80,12 @@ compactfs mount /mnt/compactfs
 compactfs mount --backend /data1/compactfs/backend \
   --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache \
   --cache-bytes 200GiB --codec gzip /mnt/compactfs
+
+# 不压缩，仍保留 NVMe 原始缓存、去重和异步提交
+compactfs mount --codec none --cache /data1/compactfs/cache /mnt/compactfs
+
+# 也可将不压缩设为默认模式
+compactfs config set --key compression.codec --value none
 
 # 使用 XDMA FPGA gzip；设备路径也可以写进 ~/.compactfs/config.toml
 compactfs mount --codec fpga \
