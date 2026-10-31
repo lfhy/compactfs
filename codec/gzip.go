@@ -9,8 +9,8 @@ import (
 	fastgzip "github.com/klauspost/compress/gzip"
 )
 
-// Gzip encodes with the Go standard library and decodes standard gzip with
-// klauspost/compress. Both paths are pure Go; the stored wire format is gzip.
+// Gzip encodes and decodes standard gzip with klauspost/compress. Both paths
+// are pure Go; levels and the stored wire format follow the standard library.
 type Gzip struct {
 	Level int
 }
@@ -29,7 +29,7 @@ func (g *Gzip) Name() string { return "gzip" }
 
 func (g *Gzip) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error) {
 	counted := &countingWriter{dst: dst}
-	writer, err := gzip.NewWriterLevel(counted, g.Level)
+	writer, err := fastgzip.NewWriterLevel(counted, g.Level)
 	if err != nil {
 		return Stats{}, err
 	}
