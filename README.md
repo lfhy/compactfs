@@ -42,7 +42,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。冷缓存读取压缩对象仍有整块解码成本。详细语义、容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
-新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
+内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品仍可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.22。
 
 FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前使用 `fpga-gzip v0.0.2`，SDK 校验输出 CRC32/ISIZE 且不修改宿主 `GOMAXPROCS`；XDMA 设备句柄仍按 chunk 打开，因为一次事务结束会关闭 stream。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/v0.0.2/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
 

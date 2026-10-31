@@ -213,7 +213,7 @@ func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 		return fmt.Errorf("dirty chunk %s size mismatch: %d != %d", task.ref.Hash, info.Size(), task.ref.RawSize)
 	}
 	started := time.Now()
-	ref, err := f.chunks.PutFile(ctx, file)
+	ref, err := f.chunks.PutFileWithHash(ctx, file, task.ref.Hash)
 	f.diag.chunkPutOperations.Add(1)
 	f.diag.chunkPutBytes.Add(task.ref.RawSize)
 	f.diag.chunkPutNanos.Add(time.Since(started).Nanoseconds())

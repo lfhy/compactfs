@@ -2,15 +2,19 @@
 package chunk
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 
-	"github.com/cespare/xxhash/v2"
+	"github.com/zeebo/xxh3"
 )
 
 const (
+	// HashAlgorithm identifies content addressing in backend keys and diagnostics.
+	HashAlgorithm = "xxh3-128"
+	// HashSize is the byte length of an uncompressed chunk's content digest.
+	HashSize = 16
+
 	// StagedCodec identifies durable raw data awaiting background encoding.
 	// These references require the matching local writeback cache to mount.
 	StagedCodec = "compactfs-raw-v1"
@@ -29,38 +33,24 @@ type Ref struct {
 	ContentType string `json:"content_type,omitempty"`
 }
 
-// Hash returns the hexadecimal SHA-256 digest of uncompressed chunk data.
-// It remains the compatibility default for callers that need stable hashes.
+// Hash returns the canonical 32-character XXH3-128 digest of raw chunk data.
+// XXH3 is a non-cryptographic hash intended for fast content addressing.
 func Hash(data []byte) string {
-	digest := sha256.Sum256(data)
+	digest := xxh3.Hash128(data).Bytes()
 	return hex.EncodeToString(digest[:])
-}
-
-// FastHash returns four independent xxHash64 lanes encoded as a 256-bit,
-// 64-character digest. It is intended for high-throughput content addressing;
-// Hash remains available where a cryptographic digest is required.
-func FastHash(data []byte) string {
-	hashes := [4]*xxhash.Digest{
-		xxhash.NewWithSeed(0x9e3779b185ebca87),
-		xxhash.NewWithSeed(0xc2b2ae3d27d4eb4f),
-		xxhash.NewWithSeed(0x165667b19e3779f9),
-		xxhash.NewWithSeed(0x85ebca77c2b2ae63),
-	}
-	for _, hash := range hashes {
-		_, _ = hash.Write(data)
-	}
-	return fmt.Sprintf("%016x%016x%016x%016x", hashes[0].Sum64(), hashes[1].Sum64(), hashes[2].Sum64(), hashes[3].Sum64())
 }
 
 // Key returns the sharded backend key for a content hash.
 func Key(hash string) (string, error) {
-	if len(hash) != sha256.Size*2 {
-		return "", errors.New("chunk hash must be a 64-character hex string")
+	if len(hash) != HashSize*2 {
+		return "", errors.New("chunk hash must be a 32-character lowercase XXH3-128 hex string")
 	}
-	if _, err := hex.DecodeString(hash); err != nil {
-		return "", fmt.Errorf("invalid chunk hash: %w", err)
+	for _, c := range hash {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return "", errors.New("invalid XXH3-128 chunk hash: expected lowercase hex")
+		}
 	}
-	return fmt.Sprintf("chunks/%s/%s/%s", hash[:2], hash[2:4], hash), nil
+	return fmt.Sprintf("chunks/%s/%s/%s/%s", HashAlgorithm, hash[:2], hash[2:4], hash), nil
 }
 
 // Splitter cuts data into fixed-size, non-overlapping spans. Fixed chunks make

@@ -104,16 +104,6 @@ func TestUncompressedStoreReadsAndReusesHistoricalCompression(t *testing.T) {
 	}
 }
 
-func TestFastHashKeepsContentAddressKeyShape(t *testing.T) {
-	hash := FastHash([]byte("compactfs"))
-	if len(hash) != 64 {
-		t.Fatalf("fast hash length = %d, want 64", len(hash))
-	}
-	if _, err := Key(hash); err != nil {
-		t.Fatalf("fast hash is not a valid chunk key: %v", err)
-	}
-}
-
 func TestStoreRetriesCodecFailure(t *testing.T) {
 	codec := &retryCodec{}
 	store := &Store{

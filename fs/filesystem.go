@@ -141,12 +141,6 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.RetryBackoff <= 0 {
 		config.Chunks.RetryBackoff = config.ChunkRetryBackoff
 	}
-	// FUSE workloads are dominated by large sequential chunks. Use the
-	// high-throughput content hash unless an embedding application explicitly
-	// selected another hasher on the chunk store.
-	if config.Chunks.Hasher == nil {
-		config.Chunks.Hasher = chunk.FastHash
-	}
 	quota := newQuotaState(config.QuotaBytes, config.Namespace.Snapshot())
 	f := &FileSystem{
 		namespace:         config.Namespace,

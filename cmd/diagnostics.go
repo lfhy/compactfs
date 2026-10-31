@@ -207,6 +207,7 @@ func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any
 
 func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
+	fmt.Printf("内容哈希: %s\n", stats.HashAlgorithm)
 	if w := stats.Writeback; w != nil {
 		fmt.Printf("原始写回缓存: fsync=%s  用量 %s/%s  dirty %s (%d chunks)  clean %s  容量等待 %s  淘汰 %d\n", stats.SyncMode, formatBytes(w.UsedBytes), formatBytes(w.CapacityBytes), formatBytes(w.DirtyBytes), w.DirtyChunks, formatBytes(w.CleanBytes), formatDuration(w.WaitNanos), w.Evictions)
 		fmt.Printf("原始缓存写入: %s（%s）  raw 读命中 %d，miss %d\n", formatBytes(w.PutBytes), formatDuration(w.PutNanos), w.ReadHits, w.ReadMisses)

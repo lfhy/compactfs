@@ -47,6 +47,9 @@ func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
 		t.Fatal(err)
 	}
 	stats := filesystem.StatsSnapshot()
+	if stats.HashAlgorithm != chunk.HashAlgorithm {
+		t.Fatalf("hash algorithm missing from diagnostics: %q", stats.HashAlgorithm)
+	}
 	if stats.QueueSubmittedJobs != 1 || stats.QueueCompletedJobs != 1 || stats.QueuePendingJobs != 0 {
 		t.Fatalf("queue stats = %+v", stats)
 	}

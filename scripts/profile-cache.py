@@ -80,10 +80,10 @@ def main():
         # read backend objects to prove their independent lifetime and bytes.
         removed, removed_bytes, shared = 0, 0, 0
         for path in (root / "cache/writeback").glob("*/*"):
-            if not path.is_file() or len(path.name) != 64:
+            if not path.is_file() or len(path.name) != 32:
                 continue
             key = path.name
-            target = root / "backend/chunks" / key[:2] / key[2:4] / key
+            target = root / "backend/chunks/xxh3-128" / key[:2] / key[2:4] / key
             if os.path.samefile(path, target):
                 shared += 1
             removed_bytes += path.stat().st_size

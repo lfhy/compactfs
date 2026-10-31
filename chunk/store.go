@@ -129,9 +129,6 @@ type Store struct {
 	// metadata even when Codec has since changed. Built-in gzip and zstd
 	// decoders are supplied automatically; this map is for application codecs.
 	Decoders map[string]codec.Codec
-	// Hasher controls content addressing. A nil Hasher keeps the historical
-	// SHA-256 behavior; FastHash is useful for high-throughput deployments.
-	Hasher func([]byte) string
 	// MaxAttempts is the total number of attempts for one immutable chunk. A
 	// value below two disables retries. The filesystem config supplies a
 	// bounded default for asynchronous write-back.
@@ -151,10 +148,13 @@ func (s *Store) Metrics() Metrics {
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
-	return s.put(ctx, raw, nil)
+	return s.put(ctx, raw, nil, "")
 }
 
-func (s *Store) put(ctx context.Context, raw []byte, source *os.File) (Ref, error) {
+// ErrChecksumMismatch means staged bytes no longer match their content address.
+var ErrChecksumMismatch = errors.New("chunk checksum mismatch")
+
+func (s *Store) put(ctx context.Context, raw []byte, source *os.File, expectedHash string) (Ref, error) {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return Ref{}, errors.New("chunk store backend and codec are required")
 	}
@@ -162,13 +162,24 @@ func (s *Store) put(ctx context.Context, raw []byte, source *os.File) (Ref, erro
 	s.metrics.putOps.Add(1)
 	s.metrics.putBytes.Add(int64(len(raw)))
 	defer func() { s.metrics.putNanos.Add(time.Since(started).Nanoseconds()) }()
+	if err := ctx.Err(); err != nil {
+		s.metrics.putErrors.Add(1)
+		return Ref{}, err
+	}
+	// Immutable input only needs one hash across all encoding/upload retries.
+	// Verify staged data before publishing any backend or encoded-cache object.
+	hash := Hash(raw)
+	if expectedHash != "" && hash != expectedHash {
+		s.metrics.putErrors.Add(1)
+		return Ref{}, fmt.Errorf("%w: expected %s, got %s", ErrChecksumMismatch, expectedHash, hash)
+	}
 	attempts := s.MaxAttempts
 	if attempts <= 0 {
 		attempts = 1
 	}
 	var lastErr error
 	for attempt := 0; attempt < attempts; attempt++ {
-		ref, err := s.putOnce(ctx, raw, source)
+		ref, err := s.putOnce(ctx, raw, source, hash)
 		if err == nil {
 			return ref, nil
 		}
@@ -184,12 +195,7 @@ func (s *Store) put(ctx context.Context, raw []byte, source *os.File) (Ref, erro
 	return Ref{}, lastErr
 }
 
-func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File) (Ref, error) {
-	hashFn := s.Hasher
-	if hashFn == nil {
-		hashFn = Hash
-	}
-	hash := hashFn(raw)
+func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash string) (Ref, error) {
 	key, err := Key(hash)
 	if err != nil {
 		return Ref{}, err

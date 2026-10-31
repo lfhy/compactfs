@@ -36,6 +36,7 @@ type Stats struct {
 	UpdatedAt              time.Time           `json:"updated_at"`
 	UptimeNanos            int64               `json:"uptime_nanos"`
 	CodecName              string              `json:"codec_name,omitempty"`
+	HashAlgorithm          string              `json:"hash_algorithm"`
 	CodecHealth            string              `json:"codec_health,omitempty"`
 	CodecWorker            *codec.WorkerStatus `json:"codec_worker,omitempty"`
 	SyncMode               string              `json:"sync_mode"`
@@ -271,6 +272,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	}
 	stats := Stats{
 		MountPoint: f.mountPoint, PID: os.Getpid(), StartedAt: started, UpdatedAt: now,
+		HashAlgorithm: chunk.HashAlgorithm,
 		UptimeNanos:   now.Sub(started).Nanoseconds(),
 		PutOperations: store.PutOps, PutBytes: store.PutBytes, PutNanos: store.PutNanos, PutErrors: store.PutErrors,
 		EncodeOperations: store.EncodeOps, EncodeBytes: store.EncodeBytes, EncodeNanos: store.EncodeNanos, EncodeErrors: store.EncodeErrors,

@@ -56,7 +56,7 @@ func (f *FileSystem) submitRawStaged(ctx context.Context, state *stagedFile, ino
 				runErr = poolCtx.Err()
 				if runErr == nil {
 					raw := job.raw[:job.rawSize]
-					key := f.chunks.Hasher(raw)
+					key := chunk.Hash(raw)
 					runErr = f.staging.PutPin(poolCtx, key, raw)
 					if runErr == nil {
 						pinned = true

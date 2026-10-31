@@ -14,6 +14,21 @@ import (
 // immutable even after return because a backend may share it with the object;
 // callers may close or unlink the source. Hashing and retries match Put.
 func (s *Store) PutFile(ctx context.Context, source *os.File) (Ref, error) {
+	return s.putFile(ctx, source, "")
+}
+
+// PutFileWithHash verifies a staged file against its expected content address
+// before encoding or publishing it. The immutability and ownership requirements
+// are the same as PutFile. A mismatch returns ErrChecksumMismatch without any
+// backend publication; expectedHash must be a canonical XXH3-128 digest.
+func (s *Store) PutFileWithHash(ctx context.Context, source *os.File, expectedHash string) (Ref, error) {
+	if _, err := Key(expectedHash); err != nil {
+		return Ref{}, err
+	}
+	return s.putFile(ctx, source, expectedHash)
+}
+
+func (s *Store) putFile(ctx context.Context, source *os.File, expectedHash string) (Ref, error) {
 	if err := ctx.Err(); err != nil {
 		return Ref{}, err
 	}
@@ -29,7 +44,7 @@ func (s *Store) PutFile(ctx context.Context, source *os.File) (Ref, error) {
 		return Ref{}, err
 	}
 	defer release()
-	return s.put(ctx, raw, source)
+	return s.put(ctx, raw, source, expectedHash)
 }
 
 func copyFileBytes(source *os.File, size int) ([]byte, func(), error) {

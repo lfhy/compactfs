@@ -3,15 +3,71 @@ package chunk
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/codec"
 )
+
+func TestPutFileWithHashVerifiesBeforePublication(t *testing.T) {
+	ctx := context.Background()
+	input := []byte("durable raw content")
+	name := filepath.Join(t.TempDir(), "chunk")
+	if err := os.WriteFile(name, input, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	objects := backend.NewMemory()
+	store := &Store{Backend: objects, Codec: codec.Raw{}, MaxAttempts: 3}
+	wrong := Hash([]byte("different content"))
+	if _, err := store.PutFileWithHash(ctx, file, wrong); !errors.Is(err, ErrChecksumMismatch) {
+		t.Fatalf("corrupt staged file was accepted: %v", err)
+	}
+	for _, digest := range []string{"", "malformed", strings.Repeat("a", 64)} {
+		if _, err := store.PutFileWithHash(ctx, file, digest); err == nil {
+			t.Fatalf("invalid expected hash accepted: %q", digest)
+		}
+	}
+	if m := store.Metrics(); m.BackendStatOps != 0 || m.BackendPutOps != 0 || m.EncodeOps != 0 || m.PutErrors != 1 {
+		t.Fatalf("mismatched data reached the backend or encoder: %+v", m)
+	}
+	ref, err := store.PutFileWithHash(ctx, file, Hash(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	if err := store.Get(ctx, ref, &output); err != nil || !bytes.Equal(output.Bytes(), input) {
+		t.Fatalf("verified file round trip: %v", err)
+	}
+}
+
+func TestPutFileWithHashRetriesAndRetainsAddress(t *testing.T) {
+	input := []byte("immutable verified chunk retry")
+	name := filepath.Join(t.TempDir(), "chunk")
+	if err := os.WriteFile(name, input, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	store := &Store{Backend: &retryBackend{base: backend.NewMemory(), failures: 1}, Codec: codec.Raw{}, MaxAttempts: 2}
+	ref, err := store.PutFileWithHash(context.Background(), file, Hash(input))
+	if err != nil || ref.Hash != Hash(input) || store.Metrics().BackendPutOps != 2 {
+		t.Fatalf("verified retry: %+v %v %+v", ref, err, store.Metrics())
+	}
+}
 
 func TestPutFileRetainsFormatsOffsetAndOwnership(t *testing.T) {
 	zstd, err := codec.NewZstd(1)
