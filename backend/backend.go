@@ -30,7 +30,8 @@ type FileImporter interface {
 
 // ImmutablePutter atomically publishes an absent object, returning ErrExists
 // without replacing a concurrent writer's representation. Mutable metadata
-// continues using Backend.Put.
+// continues using Backend.Put. The reader must be consumed before return;
+// callers may then reuse its backing buffer.
 type ImmutablePutter interface {
 	PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error
 }
@@ -45,6 +46,7 @@ type Object struct {
 
 // Backend is the storage contract shared by local and object-storage
 // implementations. Metadata is stored through the same key space as chunks.
+// Put consumes its reader before returning; it must not retain caller buffers.
 type Backend interface {
 	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)

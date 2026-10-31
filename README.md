@@ -120,7 +120,7 @@ compactfs log --path example.bin /mnt/compactfs
 compactfs sync --timeout 10m /mnt/compactfs
 ```
 
-`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告复用原始文件的数据量，`write_buffer_allocations/reuses` 报告缓冲分配及复用次数。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
+`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告复用原始文件的数据量，`write_buffer_allocations/reuses` 报告原始缓冲复用，`encode_buffer_allocations/reuses/pool_bytes` 报告编码输出缓冲的分配、复用和空闲容量。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
 
@@ -163,7 +163,9 @@ c2h = "/dev/xdma0_c2h_0"
 quota_bytes = 107374182400
 ```
 
-XXH3-128 的 `/data1` 完整 10 GiB fio / mdtest 和三轮对照见[最新基准](docs/benchmark-xxh3-20261031.md)：不压缩写入中位数为 1626 / 1772 MiB/s，较改动前提高约 12%，FUSE CPU 用时下降约 54%–55%。首轮完整矩阵、各轮波动和后台排空单独记录；FPGA 50% 输入的写入加排空约 292 MiB/s，10 GiB 强杀恢复及 backend 完整 CRC32C 校验通过，CPU 回退为 0。此前的[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。
+缓冲覆盖、目录 FD 复用、算法 worker 输入 FD 和输出缓冲池的 `/data1` 10 GiB 实测见[最新基准](docs/benchmark-fd-20261031.md)：缓存与 FD 阶段的不压缩写入三轮中位数提高约 7%–9%，CPU gzip 的 0% / 50% 输入分别提高约 27% / 18%。随后独立对照输出缓冲复用，CPU gzip / 50% 写入从 1482 提高到 1661 MiB/s，FUSE CPU 用时下降约 48%。FPGA 的前台写入和后台压缩提交分别记录，不能把缓存突发速度当作持续压缩吞吐。
+
+此前的 [XXH3 基准](docs/benchmark-xxh3-20261031.md)记录了内容哈希更换的收益；[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。不同时间段存在波动，前后提升均以各自同轮对照计算。
 
 原始写回实现及恢复测试见[写回基准](docs/benchmark-writeback-20261031.md)，不压缩功能与优化前对照见[不压缩模式基准](docs/benchmark-none-20261031.md)。SDK v0.0.2 的压缩预测对照见[升级基准](docs/benchmark-v0.0.2-20261031.md)，挂载、裸盘和 jcli 的历史对照见[基准测试记录](docs/benchmark.md)。
 

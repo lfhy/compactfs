@@ -161,3 +161,5 @@ chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，�
 精简验证记录：[worker-validation-20261031.json](worker-validation-20261031.json)。
 
 SDK v0.0.2、压缩预测及新旧 worker 互用的后续实测见[10 GiB 基准记录](benchmark-v0.0.2-20261031.md)。
+
+输入 FD 共享、编码输出缓冲复用及后续 10 GiB fio / mdtest、CPU profile 和强杀恢复见[缓存与 worker 优化基准](benchmark-fd-20261031.md)。
