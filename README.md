@@ -3,7 +3,10 @@
 `compactfs` 是一个纯 Go 的 FUSE 文件系统项目，目标是把普通文件操作转换成：
 
 ```text
-daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
+前台：FUSE -> raw chunk 聚合 -> 有界的 NVMe 写入队列
+fsync：等待原始缓存落盘 + 本地元数据同步
+后台：磁盘任务引用 -> 算法 worker -> 压缩 chunk -> backend
+读取：原始缓存范围读取 -> 编码对象缓存 -> backend 解码
 ```
 
 算法默认由独立的常驻 worker 进程执行，通过 Unix socket 交换二进制 chunk。
@@ -19,7 +22,8 @@ daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 ## 规划的公开子包
 
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
-- `cache`：可选 SSD chunk cache。
+- `cache`：可选的编码对象读缓存。
+- `writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
 - `codec`：标准 gzip、纯 Go zstd、FPGA gzip 和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
@@ -27,13 +31,17 @@ daemon -> worker -> 可选 SSD cache -> codec chunk -> backend
 - `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。
 
-FUSE 写路径采用有界 write-back 队列：多个小写入先在同一个 raw chunk 中合并，完整 chunk 交给 worker 并行压缩和写 backend；`Flush` 和 `Release` 只负责把脏 chunk 入队，`Fsync` 和 `FileSystem.Close` 才等待队列完成并提交元数据。这样不会为每个 1 MiB FUSE 请求重复压缩同一个 4 MiB chunk，也不会让普通 `close(2)` 等待压缩和后端 I/O。需要严格持久化边界时调用 `fsync(2)`。压缩 codec 是变换编码，端到端绝对零拷贝并不可行；实现重点是复用 chunk 缓冲、避免重复压缩，并让 backend 写入与前台写请求解耦。
+有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地写入线程池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用，前台背压不再取决于压缩速度。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
+
+`fsync` 默认保证本地原始缓存和元数据可恢复；`compactfs sync /mnt/compactfs` 等待后台压缩和后端提交全部完成。需要每次 `fsync` 都等待 backend 时使用 `--sync-mode backend`。尾块由 `Flush`、`Release`、`Fsync` 或空闲后台检查点提交；可变 raw 缓冲受 `write-queue` 数量约束。禁用 cache 或使用 `--writeback=false` 时继续使用原有压缩后提交路径，`fsync` 等待 backend。
+
+原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。冷缓存读取压缩对象仍有整块解码成本。详细语义、容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
 新建 `FileSystem` 时默认使用四路 xxHash64 内容寻址，保留 64 个十六进制字符的 chunk key 形状；直接使用 `chunk.Store` 时仍默认采用兼容性的 SHA-256，也可以通过 `Store.Hasher` 显式选择哈希算法。
 
 FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前使用 `fpga-gzip v0.0.2`，SDK 校验输出 CRC32/ISIZE 且不修改宿主 `GOMAXPROCS`；XDMA 设备句柄仍按 chunk 打开，因为一次事务结束会关闭 stream。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/v0.0.2/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
 
-异步 chunk worker 默认对压缩和 backend 提交最多尝试 3 次，并使用可取消的指数退避。SSD cache 是独立的持久缓存，backend 提交成功后仍保留；只有容量淘汰或检测到损坏缓存时才会移除文件。
+异步 chunk worker 默认对单次压缩和 backend 提交最多尝试 3 次；原始写回层在一次尝试最终失败后仍保留脏数据，并继续退避重试。后台提交成功且元数据持久化后才解除原始 chunk 的保护；原始数据继续作为读缓存，仅在需要空间时淘汰。脏缓存占满时才向前台施加容量反压。
 
 如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。使用 FPGA codec 时，FPGA 事务失败会在同一个异步 worker 中回退到纯 Go gzip，再按大小规则选择 gzip 或 raw 表示；已有 gzip/FPGA gzip chunk 仍可读取。chunk store 会根据已存对象的 gzip/zstd 帧头识别表示，切换主 codec 不会把旧对象误标成新算法。
 
@@ -41,7 +49,7 @@ FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务�
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`worker`、`quota`、`config`、`stat` 和 `log` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`worker`、`quota`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -95,9 +103,12 @@ compactfs stat --json /mnt/compactfs
 compactfs log --tail 200 /mnt/compactfs
 compactfs log --follow --errors --interval 1s /mnt/compactfs
 compactfs log --path example.bin /mnt/compactfs
+
+# 等待后台压缩和 backend 提交完成
+compactfs sync --timeout 10m /mnt/compactfs
 ```
 
-`stat` 会分别报告 `encode_nanos`、`cache_put_nanos`、`backend_put_nanos` 和队列 pending 深度，可以区分压缩 CPU、SSD cache、backend 持久化或队列拥塞。`log` 保留最近 4096 个事件，记录 chunk 写回耗时、文件名、inode 和错误；`/goroutines` 端点可用于需要时抓取 Go goroutine 栈。
+`stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
 
@@ -107,6 +118,13 @@ backend = "/data/compactfs/backend"
 metadata = "/data/compactfs/metadata.log"
 cache = "/data1/compactfs-cache"
 cache_bytes = "100GiB"
+
+[writeback]
+enabled = true
+bytes = "0" # 自动分配 cache_bytes 的 80%，其余给编码读缓存
+sync_mode = "local" # backend 表示 fsync 也等待远端提交
+workers = 8
+write_queue = 128
 
 [compression]
 codec = "gzip"

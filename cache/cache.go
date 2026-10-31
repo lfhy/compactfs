@@ -40,10 +40,46 @@ func New(root string, maxBytes int64) (*Cache, error) {
 	if maxBytes <= 0 {
 		return nil, errors.New("cache size must be greater than zero")
 	}
+	absolute, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	root = absolute
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, fmt.Errorf("create cache root: %w", err)
 	}
-	return &Cache{root: root, maxBytes: maxBytes, items: make(map[string]*list.Element)}, nil
+	c := &Cache{root: root, maxBytes: maxBytes, items: make(map[string]*list.Element)}
+	// Include cold objects left by earlier mounts in capacity accounting.
+	err = filepath.WalkDir(root, func(name string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if name == filepath.Join(root, "writeback") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		key := entry.Name()
+		if len(key) != 64 || name != c.filenameDigest(key) {
+			return nil
+		}
+		if _, err := hex.DecodeString(key); err != nil {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		c.items[key] = c.lru.PushFront(item{key: key, size: info.Size()})
+		c.bytes += info.Size()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.evictLocked()
+	return c, nil
 }
 
 // Usage returns a filesystem-backed usage snapshot. It scans the directory so
@@ -153,22 +189,30 @@ func (c *Cache) Remove(key string) error {
 		err = nil
 	}
 	c.mu.Lock()
-	if element := c.items[key]; element != nil {
+	if element := c.items[cacheIndexKey(key)]; element != nil {
 		c.bytes -= element.Value.(item).size
 		c.lru.Remove(element)
-		delete(c.items, key)
+		delete(c.items, cacheIndexKey(key))
 	}
 	c.mu.Unlock()
 	return err
 }
 
 func (c *Cache) filename(key string) string {
+	return c.filenameDigest(cacheIndexKey(key))
+}
+
+func cacheIndexKey(key string) string {
 	digest := sha256.Sum256([]byte(key))
-	name := hex.EncodeToString(digest[:])
+	return hex.EncodeToString(digest[:])
+}
+
+func (c *Cache) filenameDigest(name string) string {
 	return filepath.Join(c.root, name[:2], name[2:4], name)
 }
 
 func (c *Cache) touchLocked(key string, size int64) {
+	key = cacheIndexKey(key)
 	if element := c.items[key]; element != nil {
 		c.bytes -= element.Value.(item).size
 		element.Value = item{key: key, size: size}
@@ -185,7 +229,7 @@ func (c *Cache) evictLocked() {
 	for c.bytes > c.maxBytes && c.lru.Len() > 0 {
 		element := c.lru.Back()
 		value := element.Value.(item)
-		_ = os.Remove(c.filename(value.key))
+		_ = os.Remove(c.filenameDigest(value.key))
 		c.bytes -= value.size
 		delete(c.items, value.key)
 		c.lru.Remove(element)

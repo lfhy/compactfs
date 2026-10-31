@@ -15,16 +15,20 @@ import (
 // scheduled, raw is immutable and can be compressed without holding the file
 // handle lock.
 type pendingChunk struct {
-	index   int
-	raw     []byte
-	mapped  bool
-	rawSize int64
-	done    chan struct{}
-	ref     chunk.Ref
-	err     error
+	index    int
+	raw      []byte
+	mapped   bool
+	rawSize  int64
+	done     chan struct{}
+	ref      chunk.Ref
+	err      error
+	coverage []chunk.Span
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
+	if h.node.FS.staging != nil {
+		return h.node.FS.writeStaged(ctx, h.node.Entry.Inode, data, off)
+	}
 	h.flushMu.RLock()
 	defer h.flushMu.RUnlock()
 	h.mu.Lock()
@@ -294,6 +298,9 @@ func (h *Handle) readChunk(ctx context.Context, entry metadata.Entry, index int)
 }
 
 func (h *Handle) flush(ctx context.Context) error {
+	if h.node.FS.staging != nil {
+		return h.flushStaged(ctx, true, true)
+	}
 	h.flushMu.Lock()
 	defer h.flushMu.Unlock()
 	h.mu.Lock()
@@ -333,6 +340,9 @@ func (h *Handle) flush(ctx context.Context) error {
 // Release: close(2) is a lifecycle boundary, while Fsync and FileSystem.Close
 // remain the explicit completion/durability boundaries.
 func (h *Handle) schedulePending(ctx context.Context) error {
+	if h.node.FS.staging != nil {
+		return h.flushStaged(ctx, false, false)
+	}
 	h.flushMu.Lock()
 	defer h.flushMu.Unlock()
 	h.mu.Lock()

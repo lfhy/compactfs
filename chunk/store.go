@@ -111,6 +111,10 @@ type Store struct {
 	Codec    codec.Codec
 	Fallback codec.Codec
 	Cache    *cache.Cache
+	// SkipWriteCache avoids storing a second encoded copy when a durable raw
+	// writeback cache already owns newly written data. Backend reads may still
+	// populate Cache for objects whose raw copy has been evicted.
+	SkipWriteCache bool
 	// Decoders contains codecs that may be referenced by existing chunk
 	// metadata even when Codec has since changed. Built-in gzip and zstd
 	// decoders are supplied automatically; this map is for application codecs.
@@ -221,10 +225,9 @@ func (s *Store) putOnce(ctx context.Context, raw []byte) (Ref, error) {
 	if storedCodec != "raw" && stats.StoredSize != int64(len(data)) {
 		return Ref{}, fmt.Errorf("codec size mismatch: stats=%d data=%d", stats.StoredSize, len(data))
 	}
-	if s.Cache != nil {
-		// Cache is an independent persistent write-back/read path. Keep the
-		// compressed object locally even when a backend attempt is transiently
-		// unavailable; future reads can use the local copy without backend I/O.
+	if s.Cache != nil && !s.SkipWriteCache {
+		// This is the encoded object cache. Durable raw writeback, when enabled,
+		// happens before Encode in the fs/writeback layers.
 		s.metrics.cachePutOps.Add(1)
 		s.metrics.cachePutBytes.Add(int64(len(data)))
 		cacheStarted := time.Now()

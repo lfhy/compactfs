@@ -32,10 +32,10 @@ def process_usage(pid):
 
 
 class Mount:
-    def __init__(self, binary, directory, codec, check):
+    def __init__(self, binary, directory, codec, check, writeback_mode="auto"):
         self.binary, self.directory = binary, directory
         self.mountpoint = directory / "mnt"
-        self.mountpoint.mkdir(parents=True)
+        self.mountpoint.mkdir(parents=True, exist_ok=True)
         (directory / "config.toml").write_text("")
         self.log = (directory / "mount.log").open("w")
         command = [str(binary), "mount", "--config", str(directory / "config.toml"),
@@ -45,6 +45,10 @@ class Mount:
                    "--worker-mode", "auto", "--worker-max-procs", "4", "--worker-concurrency", "4",
                    "--worker-check", check,
                    str(self.mountpoint)]
+        if writeback_mode == "disabled":
+            command[-1:-1] = ["--writeback=false"]
+        elif writeback_mode in ("local", "backend"):
+            command[-1:-1] = ["--writeback=true", "--sync-mode", writeback_mode]
         save(directory / "mount-command.json", command)
         self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log)
         try:
@@ -123,7 +127,17 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
         assert io["io_bytes"] == size_mib * (1 << 20), (mode, io["io_bytes"])
     after = mount.stats() if mount else {}
     usage_after = mount.usage() if mount else {}
+    at_fsync, usage_at_fsync = after, usage_after
+    drain_seconds = 0
+    if mount and mode == "write" and after.get("writeback"):
+        drain_started = time.monotonic()
+        after = json.loads(run([str(mount.binary), "sync", "--json", "--timeout", "10m", str(mount.mountpoint)],
+                               capture_output=True, timeout=610).stdout)
+        drain_seconds = time.monotonic() - drain_started
+        usage_after = mount.usage()
+        assert after["writeback"]["dirty_bytes"] == 0, after
     save(output.with_suffix(".stats.json"), {"before": before, "after": after,
+                                           "at_fsync": at_fsync, "processes_at_fsync": usage_at_fsync,
                                            "processes_before": usage_before, "processes_after": usage_after})
     if mount:
         assert after["queue_pending_jobs"] == 0, after
@@ -131,6 +145,8 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
         for counter in ("encode_errors", "decode_errors", "backend_put_errors", "backend_get_errors"):
             assert after[counter] == 0, (counter, after[counter])
         assert after["codec_worker"]["cpu_fallbacks"] == 0, after["codec_worker"]
+        assert after.get("raw_errors", 0) == 0, after
+        assert after.get("raw_pending_jobs", 0) == 0, after
     result = {"fio_mib_s": io["bw_bytes"] / (1 << 20), "iops": io["iops"], "bytes": io["io_bytes"],
               "fio_runtime_seconds": io["runtime"] / 1000, "wall_seconds": wall,
               "wall_mib_s": io["io_bytes"] / wall / (1 << 20),
@@ -146,6 +162,12 @@ def fio_phase(mount, filename, output, mode, size_mib, compress, random_seconds)
                                  for name in usage_after}
         result["peak_rss_kib"] = {name: value.get("peak_rss_kib", 0) for name, value in usage_after.items()}
         if mode == "write":
+            result["sync_mode"] = at_fsync.get("sync_mode", "backend")
+            result["pending_at_fsync"] = at_fsync["queue_pending_jobs"]
+            result["dirty_bytes_at_fsync"] = at_fsync.get("writeback", {}).get("dirty_bytes", 0)
+            result["backend_drain_seconds"] = drain_seconds
+            result["write_and_backend_seconds"] = wall + drain_seconds
+            result["write_and_backend_mib_s"] = size_mib / (wall + drain_seconds)
             assert delta["encode_bytes"] == size_mib * (1 << 20), "unexpected deduplication in benchmark"
             result["stored_fraction"] = delta["backend_put_bytes"] / delta["encode_bytes"]
             result["fsync_seconds"] = delta["fsync_nanos"] / 1e9
@@ -166,6 +188,7 @@ def main():
     parser.add_argument("--targets", default="raw,cpu,fpga")
     parser.add_argument("--check", choices=("none", "deflate", "entropy"), default="deflate")
     parser.add_argument("--mdtest", type=Path)
+    parser.add_argument("--writeback-mode", choices=("auto", "disabled", "local", "backend"), default="auto")
     args = parser.parse_args()
     assert args.size_mib > 0 and args.size_mib % 4 == 0
     targets = args.targets.split(",")
@@ -180,6 +203,7 @@ def main():
     base = Path(tempfile.mkdtemp(prefix="compactfs-sdk-" + sdk + "-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=args.parent))
     summary = {"output_directory": str(base), "size_bytes": args.size_mib * (1 << 20), "sdk": sdk,
                "worker_check": args.check,
+               "writeback_mode": args.writeback_mode,
                "fio_version": run(["fio", "--version"], capture_output=True).stdout.strip(),
                "kernel": os.uname().release, "logical_cpus": os.cpu_count(),
                "gomaxprocs_environment": os.environ.get("GOMAXPROCS", ""), "targets": {}}
@@ -199,7 +223,7 @@ def main():
         for target in targets:
             directory = base / target
             directory.mkdir()
-            mount = Mount(binary, directory, "gzip" if target == "cpu" else "fpga", args.check) if target != "raw" else None
+            mount = Mount(binary, directory, "gzip" if target == "cpu" else "fpga", args.check, args.writeback_mode) if target != "raw" else None
             destination = mount.mountpoint if mount else directory / "files"
             destination.mkdir(exist_ok=True)
             results = {}

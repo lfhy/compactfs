@@ -15,6 +15,7 @@ type Pool struct {
 	jobs   chan Job
 	wg     sync.WaitGroup
 	once   sync.Once
+	gate   sync.RWMutex
 	mu     sync.Mutex
 	closed bool
 	err    error
@@ -34,30 +35,43 @@ func New(parent context.Context, workers, queue int) (*Pool, error) {
 }
 
 func (p *Pool) Submit(job Job) error {
+	return p.SubmitContext(context.Background(), job)
+}
+
+// SubmitContext cancels queue admission without canceling jobs already owned
+// by the pool. Local writeback must be able to cancel capacity backpressure.
+func (p *Pool) SubmitContext(ctx context.Context, job Job) error {
 	if job == nil {
 		return errors.New("worker job is nil")
 	}
-	p.mu.Lock()
-	closed := p.closed
-	p.mu.Unlock()
-	if closed {
+	p.gate.RLock()
+	defer p.gate.RUnlock()
+	if p.closed {
 		return errors.New("worker pool is closed")
+	}
+	if err := p.ctx.Err(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	select {
 	case p.jobs <- job:
 		return nil
 	case <-p.ctx.Done():
 		return p.ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
 func (p *Pool) Wait() error {
-	p.mu.Lock()
+	p.gate.Lock()
 	if !p.closed {
 		p.closed = true
 		close(p.jobs)
 	}
-	p.mu.Unlock()
+	p.gate.Unlock()
 	p.wg.Wait()
 	p.cancel()
 	p.mu.Lock()
@@ -73,9 +87,7 @@ func (p *Pool) Close() error {
 func (p *Pool) loop() {
 	defer p.wg.Done()
 	for job := range p.jobs {
-		if err := p.ctx.Err(); err != nil {
-			return
-		}
+		// Canceled jobs still release their buffers and publish completion.
 		if err := job(p.ctx); err != nil {
 			p.once.Do(func() {
 				p.mu.Lock()
@@ -83,7 +95,6 @@ func (p *Pool) loop() {
 				p.mu.Unlock()
 				p.cancel()
 			})
-			return
 		}
 	}
 }

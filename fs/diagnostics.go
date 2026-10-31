@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/writeback"
 )
 
 const diagnosticLogCapacity = 4096
@@ -28,14 +30,20 @@ const diagnosticLogCapacity = 4096
 // logical bytes unless their name says stored or compressed; durations are in
 // nanoseconds. The CLI turns these counters into rates for human output.
 type Stats struct {
-	MountPoint  string              `json:"mount_point"`
-	PID         int                 `json:"pid"`
-	StartedAt   time.Time           `json:"started_at"`
-	UpdatedAt   time.Time           `json:"updated_at"`
-	UptimeNanos int64               `json:"uptime_nanos"`
-	CodecName   string              `json:"codec_name,omitempty"`
-	CodecHealth string              `json:"codec_health,omitempty"`
-	CodecWorker *codec.WorkerStatus `json:"codec_worker,omitempty"`
+	MountPoint       string              `json:"mount_point"`
+	PID              int                 `json:"pid"`
+	StartedAt        time.Time           `json:"started_at"`
+	UpdatedAt        time.Time           `json:"updated_at"`
+	UptimeNanos      int64               `json:"uptime_nanos"`
+	CodecName        string              `json:"codec_name,omitempty"`
+	CodecHealth      string              `json:"codec_health,omitempty"`
+	CodecWorker      *codec.WorkerStatus `json:"codec_worker,omitempty"`
+	SyncMode         string              `json:"sync_mode"`
+	Writeback        *writeback.Stats    `json:"writeback,omitempty"`
+	WriteBufferBytes int64               `json:"write_buffer_bytes"`
+	RawPendingJobs   int64               `json:"raw_pending_jobs"`
+	RawPendingBytes  int64               `json:"raw_pending_bytes"`
+	RawErrors        int64               `json:"raw_errors"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -281,6 +289,18 @@ func (f *FileSystem) StatsSnapshot() Stats {
 			stats.CodecWorker = &status
 		}
 	}
+	stats.SyncMode = "backend"
+	stats.RawPendingJobs = f.rawPendingJobs.Load()
+	stats.RawPendingBytes = f.rawPendingBytes.Load()
+	stats.RawErrors = f.rawErrors.Load()
+	if f.staging != nil {
+		stats.WriteBufferBytes = f.stagedBuffers.Load() * int64(f.splitter.Size)
+		state := f.staging.Stats()
+		stats.Writeback = &state
+		if !f.syncBackend {
+			stats.SyncMode = "local"
+		}
+	}
 	if d == nil {
 		return stats
 	}
@@ -401,6 +421,8 @@ func (f *FileSystem) startControl(mountpoint string) error {
 	mux.HandleFunc("/stats", f.serveStats)
 	mux.HandleFunc("/logs", f.serveLogs)
 	mux.HandleFunc("/goroutines", f.serveGoroutines)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/sync", f.serveSync)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 2 * time.Second}
 	f.control = &controlServer{path: path, listener: listener, server: server}
 	go func() {
@@ -437,6 +459,18 @@ func contextWithTimeout(timeout time.Duration) (context.Context, context.CancelF
 func (f *FileSystem) serveStats(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	writeJSON(w, f.StatsSnapshot())
+}
+
+func (f *FileSystem) serveSync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if err := f.Sync(r.Context()); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w, f.StatsSnapshot())

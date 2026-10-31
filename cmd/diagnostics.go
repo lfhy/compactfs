@@ -165,6 +165,10 @@ func (c *logCommand) Run(args ...string) error {
 }
 
 func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) error {
+	return diagnosticRequest(mountpoint, endpoint, query, output, http.MethodGet, 5*time.Second)
+}
+
+func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any, method string, timeout time.Duration) error {
 	path, err := fs.ControlSocketPath(mountpoint)
 	if err != nil {
 		return err
@@ -176,13 +180,13 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 			return dialer.DialContext(ctx, "unix", path)
 		},
 	}
-	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	client := &http.Client{Transport: transport, Timeout: timeout}
 	defer transport.CloseIdleConnections()
 	target := "http://compactfs.local" + endpoint
 	if len(query) != 0 {
 		target += "?" + query.Encode()
 	}
-	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
+	request, err := http.NewRequestWithContext(context.Background(), method, target, nil)
 	if err != nil {
 		return err
 	}
@@ -203,6 +207,11 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 
 func printStats(stats fs.Stats) {
 	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
+	if w := stats.Writeback; w != nil {
+		fmt.Printf("原始写回缓存: fsync=%s  用量 %s/%s  dirty %s (%d chunks)  clean %s  容量等待 %s  淘汰 %d\n", stats.SyncMode, formatBytes(w.UsedBytes), formatBytes(w.CapacityBytes), formatBytes(w.DirtyBytes), w.DirtyChunks, formatBytes(w.CleanBytes), formatDuration(w.WaitNanos), w.Evictions)
+		fmt.Printf("原始缓存写入: %s（%s）  raw 读命中 %d，miss %d\n", formatBytes(w.PutBytes), formatDuration(w.PutNanos), w.ReadHits, w.ReadMisses)
+		fmt.Printf("本地写入队列: pending %d jobs/%s  raw 缓冲 %s  errors %d\n", stats.RawPendingJobs, formatBytes(stats.RawPendingBytes), formatBytes(stats.WriteBufferBytes), stats.RawErrors)
+	}
 	if w := stats.CodecWorker; w != nil {
 		fmt.Printf("算法 worker: PID %d  version=%s  protocol=%d  retries=%d  cpu_fallbacks=%d  socket=%s\n", w.PID, w.Version, w.Protocol, w.Retries, w.CPUFallbacks, w.Socket)
 		if p := w.Prediction; p != nil {
@@ -240,6 +249,41 @@ func printStats(stats fs.Stats) {
 	if stats.LastError != "" {
 		fmt.Printf("最后错误: %s (%s)\n", stats.LastError, stats.LastErrorAt.Format(time.RFC3339Nano))
 	}
+}
+
+type syncCommand struct {
+	mountpoint string
+	timeout    time.Duration
+	json       bool
+}
+
+func (c *syncCommand) Name() string { return "sync" }
+func (c *syncCommand) Help() string {
+	return "刷新原始缓存并等待所有压缩和后端写入完成"
+}
+func (c *syncCommand) Init(args ...string) error {
+	flags := lfhflag.NewFlagSet("compactfs sync", lfhflag.ContinueOnError)
+	flags.DurationVar(&c.timeout, "timeout", 10*time.Minute, "等待后端排空的时间上限")
+	flags.BoolVar(&c.json, "json", false, "以 JSON 输出同步后的统计")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 1 || c.timeout <= 0 {
+		return fmt.Errorf("sync 需要一个挂载点及正数 timeout")
+	}
+	c.mountpoint = flags.Args()[0]
+	return nil
+}
+func (c *syncCommand) Run(args ...string) error {
+	var stats fs.Stats
+	if err := diagnosticRequest(c.mountpoint, "/sync", nil, &stats, http.MethodPost, c.timeout); err != nil {
+		return err
+	}
+	if c.json {
+		return json.NewEncoder(os.Stdout).Encode(stats)
+	}
+	fmt.Printf("后端同步完成：pending %d jobs/%s\n", stats.QueuePendingJobs, formatBytes(stats.QueuePendingBytes))
+	return nil
 }
 
 func printStatsBrief(stats fs.Stats) {

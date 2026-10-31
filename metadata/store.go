@@ -486,6 +486,125 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	return cloneEntry(entry), nil
 }
 
+// GetChunk returns inode attributes and one reference without copying the full
+// file manifest. The returned Entry has no Chunks; negative indexes return
+// attributes only. Hot raw-cache range reads should use this bounded lookup.
+func (n *Namespace) GetChunk(inode uint64, index int) (Entry, chunk.Ref, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return Entry{}, chunk.Ref{}, ErrNotFound
+	}
+	var ref chunk.Ref
+	if index >= 0 && index < len(entry.Chunks) {
+		ref = entry.Chunks[index]
+	}
+	entry.Chunks = nil
+	return entry, ref, nil
+}
+
+// FileChunkUpdate commits attributes and at most one chunk. Index -1 changes
+// attributes/length only. Count bounds the logical manifest after truncation.
+type FileChunkUpdate struct {
+	Size    int64
+	ModTime time.Time
+	Count   int
+	Index   int
+	Ref     chunk.Ref
+}
+
+// UpdateFileChunk avoids copying and diffing a growing file manifest for each
+// chunk. Retired references are returned only after the transaction commits.
+func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update FileChunkUpdate) ([]chunk.Ref, error) {
+	if update.Size < 0 || update.Count < 0 || update.Index < -1 || (update.Index >= 0 && update.Index >= update.Count) {
+		return nil, errors.New("invalid file chunk update")
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if entry.Kind != KindFile {
+		return nil, errors.New("chunk update requires a regular file")
+	}
+	var retired []chunk.Ref
+	if update.Index >= 0 && update.Index < len(entry.Chunks) {
+		retired = append(retired, entry.Chunks[update.Index])
+	}
+	if update.Count < len(entry.Chunks) {
+		retired = append(retired, entry.Chunks[update.Count:]...)
+	}
+	entry.Size = update.Size
+	entry.ModTime = update.ModTime
+	value, err := encodeEntryMetadata(entry)
+	if err != nil {
+		return nil, err
+	}
+	var refValue []byte
+	if update.Index >= 0 {
+		refValue, err = encodeChunkRef(update.Ref)
+		if err != nil {
+			return nil, err
+		}
+	}
+	err = n.store.Engine.Update(ctx, func(tx Tx) error {
+		if err := tx.Put([]byte(entriesBucket), inodeKey(inode), value); err != nil {
+			return err
+		}
+		if update.Index >= 0 {
+			if err := tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(update.Index)), refValue); err != nil {
+				return err
+			}
+		}
+		for index := update.Count; index < len(entry.Chunks); index++ {
+			if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(index))); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if update.Count < len(entry.Chunks) {
+		clear(entry.Chunks[update.Count:])
+		entry.Chunks = entry.Chunks[:update.Count]
+	}
+	if update.Index >= 0 {
+		if update.Index >= len(entry.Chunks) {
+			entry.Chunks = append(entry.Chunks, make([]chunk.Ref, update.Index+1-len(entry.Chunks))...)
+		}
+		entry.Chunks[update.Index] = update.Ref
+	}
+	n.snapshot.Entries[inode] = entry
+	return retired, nil
+}
+
+// ReplaceChunk atomically replaces exactly one expected reference. It leaves
+// attributes and other chunk slots untouched, including concurrent changes.
+func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, expected, replacement chunk.Ref) (bool, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return false, ErrNotFound
+	}
+	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index] != expected {
+		return false, nil
+	}
+	value, err := encodeChunkRef(replacement)
+	if err != nil {
+		return false, err
+	}
+	if err := n.store.Engine.Update(ctx, func(tx Tx) error { return tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(index)), value) }); err != nil {
+		return false, err
+	}
+	entry.Chunks[index] = replacement
+	return true, nil
+}
+
 func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 	if entry.Inode == 0 {
 		return ErrNotFound
@@ -495,6 +614,35 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	return n.updateLocked(ctx, entry)
+}
+
+// Modify changes the latest inode atomically. Background chunk replacement
+// must not overwrite a concurrent write, rename, chmod, or truncation.
+func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry) error) (Entry, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	entry = cloneEntry(entry)
+	if err := change(&entry); err != nil {
+		return Entry{}, err
+	}
+	if entry.Inode != inode {
+		return Entry{}, errors.New("cannot change inode identity")
+	}
+	if err := validateName(entry.Name); err != nil && inode != 1 {
+		return Entry{}, err
+	}
+	if err := n.updateLocked(ctx, entry); err != nil {
+		return Entry{}, err
+	}
+	return cloneEntry(entry), nil
+}
+
+func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	old, ok := n.snapshot.Entries[entry.Inode]
 	if !ok {
 		return ErrNotFound

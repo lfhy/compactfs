@@ -1,0 +1,368 @@
+// Package writeback provides a durable raw-chunk cache. Namespace references
+// are the recovery log: referenced raw chunks are pinned until their backend
+// replacement is committed and the metadata log has been synced.
+package writeback
+
+import (
+	"container/list"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/chunk"
+)
+
+type Stats struct {
+	CapacityBytes int64 `json:"capacity_bytes"`
+	UsedBytes     int64 `json:"used_bytes"`
+	DirtyBytes    int64 `json:"dirty_bytes"`
+	DirtyChunks   int64 `json:"dirty_chunks"`
+	CleanBytes    int64 `json:"clean_bytes"`
+	PutBytes      int64 `json:"put_bytes"`
+	PutNanos      int64 `json:"put_nanos"`
+	WaitNanos     int64 `json:"wait_nanos"`
+	Evictions     int64 `json:"evictions"`
+	ReadHits      int64 `json:"read_hits"`
+	ReadMisses    int64 `json:"read_misses"`
+}
+
+type item struct {
+	key     string
+	size    int64
+	pins    int
+	element *list.Element
+}
+
+type Store struct {
+	root      string
+	capacity  int64
+	lock      *os.File
+	putMu     sync.Mutex
+	mu        sync.Mutex
+	items     map[string]*item
+	lru       list.List // only unpinned objects, oldest at the back
+	used      int64
+	changed   chan struct{}
+	closed    bool
+	putBytes  atomic.Int64
+	putNanos  atomic.Int64
+	waitNanos atomic.Int64
+	evictions atomic.Int64
+	hits      atomic.Int64
+	misses    atomic.Int64
+}
+
+// Open takes an exclusive process lock. owner identifies the metadata store;
+// using another namespace's cache is rejected rather than evicting its data.
+// Call Recover before serving requests or adding chunks.
+func Open(root string, capacity int64, owner string) (_ *Store, resultErr error) {
+	if root == "" || capacity <= 0 || owner == "" {
+		return nil, errors.New("writeback root, positive capacity and metadata owner are required")
+	}
+	absolute, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	root = absolute
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(root, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if resultErr != nil {
+			_ = lock.Close()
+		}
+	}()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, fmt.Errorf("writeback cache already in use: %w", err)
+	}
+	identity := []byte("compactfs-writeback-v1\n" + owner)
+	ownerPath := filepath.Join(root, ".owner")
+	previous, err := os.ReadFile(ownerPath)
+	if errors.Is(err, os.ErrNotExist) {
+		file, createErr := os.OpenFile(ownerPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if createErr != nil {
+			return nil, createErr
+		}
+		_, err = file.Write(identity)
+		if err == nil {
+			err = file.Sync()
+		}
+		closeErr := file.Close()
+		if err == nil {
+			err = closeErr
+		}
+	} else if err == nil && string(previous) != string(identity) {
+		return nil, errors.New("writeback cache belongs to another metadata store")
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{root: root, capacity: capacity, lock: lock, items: make(map[string]*item), changed: make(chan struct{})}
+	// Precreate shards so each chunk needs to sync just its own parent directory.
+	for index := 0; index < 256; index++ {
+		if err := os.MkdirAll(filepath.Join(root, fmt.Sprintf("%02x", index)), 0o700); err != nil {
+			return nil, err
+		}
+	}
+	if err := syncDirectory(root); err != nil {
+		return nil, err
+	}
+	if err := syncDirectory(filepath.Dir(root)); err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(root, func(name string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), ".raw-") {
+			return os.Remove(name)
+		}
+		if strings.HasPrefix(entry.Name(), ".") {
+			return nil
+		}
+		if _, err := chunk.Key(entry.Name()); err != nil {
+			return fmt.Errorf("invalid writeback file %s: %w", name, err)
+		}
+		if name != s.filename(entry.Name()) {
+			return fmt.Errorf("invalid writeback shard: %s", name)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		value := &item{key: entry.Name(), size: info.Size()}
+		s.items[value.key] = value
+		s.used += value.size
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Recover pins all raw references before any clean-cache eviction. Missing
+// dirty data prevents mounting; it must never turn into a sparse zero chunk.
+func (s *Store) Recover(pins map[string]int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, count := range pins {
+		if count <= 0 {
+			return errors.New("invalid writeback pin count")
+		}
+		if s.items[key] == nil {
+			return fmt.Errorf("missing dirty writeback chunk %s in %s", key, s.root)
+		}
+	}
+	s.lru.Init()
+	for key, value := range s.items {
+		value.pins = pins[key]
+		value.element = nil
+		if value.pins == 0 {
+			value.element = s.lru.PushFront(value)
+		}
+	}
+	return s.evictLocked(0)
+}
+
+// PutPin writes one immutable chunk and makes it durable BEFORE it can be
+// referenced by the metadata log. Full dirty caches apply cancellable pressure
+// to writers; background workers can continue reading and unpinning chunks.
+func (s *Store) PutPin(ctx context.Context, key string, data []byte) (resultErr error) {
+	if _, err := chunk.Key(key); err != nil {
+		return err
+	}
+	if int64(len(data)) > s.capacity {
+		return syscall.ENOSPC
+	}
+	started := time.Now()
+	defer func() { s.putNanos.Add(time.Since(started).Nanoseconds()) }()
+	s.putMu.Lock()
+	defer s.putMu.Unlock()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return os.ErrClosed
+		}
+		if value := s.items[key]; value != nil {
+			if value.size != int64(len(data)) {
+				s.mu.Unlock()
+				return errors.New("writeback hash/size mismatch")
+			}
+			if value.element != nil {
+				s.lru.Remove(value.element)
+				value.element = nil
+			}
+			value.pins++
+			s.mu.Unlock()
+			return nil
+		}
+		if err := s.evictLocked(int64(len(data))); err != nil {
+			s.mu.Unlock()
+			return err
+		}
+		if s.used+int64(len(data)) <= s.capacity {
+			s.used += int64(len(data))
+			s.mu.Unlock()
+			break
+		}
+		changed := s.changed
+		s.mu.Unlock()
+		waitStarted := time.Now()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			s.waitNanos.Add(time.Since(waitStarted).Nanoseconds())
+			return ctx.Err()
+		}
+		s.waitNanos.Add(time.Since(waitStarted).Nanoseconds())
+	}
+	defer func() {
+		if resultErr != nil {
+			s.mu.Lock()
+			s.used -= int64(len(data))
+			s.signalLocked()
+			s.mu.Unlock()
+		}
+	}()
+	name := s.filename(key)
+	tmp, err := os.CreateTemp(filepath.Dir(name), ".raw-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(data); err != nil {
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), name); err != nil {
+		return err
+	}
+	if err := syncDirectory(filepath.Dir(name)); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	s.mu.Lock()
+	s.items[key] = &item{key: key, size: int64(len(data)), pins: 1}
+	s.mu.Unlock()
+	s.putBytes.Add(int64(len(data)))
+	return nil
+}
+
+// Unpin must follow durable metadata retirement. Clean raw data is retained
+// for range reads and is evicted only when space is needed by new writes.
+func (s *Store) Unpin(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value := s.items[key]
+	if value == nil || value.pins <= 0 {
+		return
+	}
+	value.pins--
+	if value.pins == 0 {
+		value.element = s.lru.PushFront(value)
+	}
+	s.signalLocked()
+}
+
+// OpenChunk opens under the eviction lock. An unlinked clean object remains
+// readable through the returned fd until the caller closes it.
+func (s *Store) OpenChunk(key string) (*os.File, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value := s.items[key]
+	if value == nil {
+		s.misses.Add(1)
+		return nil, false, nil
+	}
+	file, err := os.Open(s.filename(key))
+	if err != nil {
+		return nil, false, err
+	}
+	if value.element != nil {
+		s.lru.MoveToFront(value.element)
+	}
+	s.hits.Add(1)
+	return file, true, nil
+}
+
+func (s *Store) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stats := Stats{CapacityBytes: s.capacity, UsedBytes: s.used,
+		PutBytes: s.putBytes.Load(), PutNanos: s.putNanos.Load(), WaitNanos: s.waitNanos.Load(),
+		Evictions: s.evictions.Load(), ReadHits: s.hits.Load(), ReadMisses: s.misses.Load()}
+	for _, value := range s.items {
+		if value.pins > 0 {
+			stats.DirtyBytes += value.size
+			stats.DirtyChunks++
+		} else {
+			stats.CleanBytes += value.size
+		}
+	}
+	return stats
+}
+
+func (s *Store) Close() error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.closed = true
+	s.signalLocked()
+	s.mu.Unlock()
+	s.putMu.Lock()
+	defer s.putMu.Unlock()
+	return s.lock.Close()
+}
+
+func (s *Store) filename(key string) string { return filepath.Join(s.root, key[:2], key) }
+func (s *Store) signalLocked()              { close(s.changed); s.changed = make(chan struct{}) }
+
+func (s *Store) evictLocked(reserve int64) error {
+	for s.used+reserve > s.capacity && s.lru.Len() > 0 {
+		last := s.lru.Back()
+		value := last.Value.(*item)
+		if err := os.Remove(s.filename(value.key)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		s.used -= value.size
+		delete(s.items, value.key)
+		s.lru.Remove(last)
+		s.evictions.Add(1)
+	}
+	return nil
+}
+
+func syncDirectory(name string) error {
+	dir, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}

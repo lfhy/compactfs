@@ -35,8 +35,21 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 	if err != nil {
 		return err
 	}
+	directory := filepath.Dir(name)
+	_, directoryErr := os.Stat(directory)
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return fmt.Errorf("create object directory: %w", err)
+	}
+	if errors.Is(directoryErr, os.ErrNotExist) {
+		// Persist newly created shards before raw writeback pins can retire.
+		for current := directory; ; current = filepath.Dir(current) {
+			if err := syncLocalDirectory(current); err != nil {
+				return err
+			}
+			if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
+				break
+			}
+		}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(name), ".compactfs-put-*")
 	if err != nil {
@@ -68,7 +81,16 @@ func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) er
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
-	return nil
+	return syncLocalDirectory(directory)
+}
+
+func syncLocalDirectory(name string) error {
+	dir, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {

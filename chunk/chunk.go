@@ -11,6 +11,10 @@ import (
 )
 
 const (
+	// StagedCodec identifies durable raw data awaiting background encoding.
+	// These references require the matching local writeback cache to mount.
+	StagedCodec = "compactfs-raw-v1"
+
 	// DefaultSize is the default uncompressed chunk size. It is large enough to
 	// amortize object-storage requests while keeping random reads bounded.
 	DefaultSize = 4 * 1024 * 1024

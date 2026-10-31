@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -22,12 +23,17 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/worker"
+	"github.com/lfhy/compactfs/writeback"
 )
 
 type Config struct {
-	Namespace         *metadata.Namespace
-	Chunks            *chunk.Store
-	Cache             *cache.Cache
+	Namespace *metadata.Namespace
+	Chunks    *chunk.Store
+	Cache     *cache.Cache
+	Staging   *writeback.Store
+	// SyncBackend makes file fsync wait for encoding and backend persistence.
+	// With Staging and the default false, fsync guarantees local durability.
+	SyncBackend       bool
 	ChunkSize         int
 	AttrTTL           time.Duration
 	Mount             fuse.MountOptions
@@ -42,19 +48,32 @@ type Config struct {
 
 // FileSystem is a persistent chunk-backed namespace exposed through FUSE.
 type FileSystem struct {
-	namespace  *metadata.Namespace
-	chunks     *chunk.Store
-	cache      *cache.Cache
-	splitter   chunk.Splitter
-	attrTTL    time.Duration
-	mount      fuse.MountOptions
-	pool       *worker.Pool
-	quota      *quotaState
-	diag       *diagnostics
-	mountPoint string
-	startedAt  time.Time
-	control    *controlServer
-	controlMu  sync.Mutex
+	namespace         *metadata.Namespace
+	chunks            *chunk.Store
+	cache             *cache.Cache
+	splitter          chunk.Splitter
+	attrTTL           time.Duration
+	mount             fuse.MountOptions
+	pool              *worker.Pool
+	quota             *quotaState
+	diag              *diagnostics
+	mountPoint        string
+	startedAt         time.Time
+	control           *controlServer
+	controlMu         sync.Mutex
+	staging           *writeback.Store
+	syncBackend       bool
+	stagedQueue       *stagedQueue
+	stagedMu          sync.Mutex
+	stagedFiles       map[uint64]*stagedFile
+	retireMu          sync.Mutex
+	retired           []string
+	stagedBufferLimit int64
+	stagedBuffers     atomic.Int64
+	stagedMutable     atomic.Int64
+	rawPendingJobs    atomic.Int64
+	rawPendingBytes   atomic.Int64
+	rawErrors         atomic.Int64
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -128,26 +147,85 @@ func New(config Config) (*FileSystem, error) {
 		config.Chunks.Hasher = chunk.FastHash
 	}
 	quota := newQuotaState(config.QuotaBytes, config.Namespace.Snapshot())
-	return &FileSystem{
-		namespace: config.Namespace,
-		chunks:    config.Chunks,
-		cache:     config.Cache,
-		splitter:  chunk.Splitter{Size: config.ChunkSize},
-		attrTTL:   config.AttrTTL,
-		mount:     config.Mount,
-		pool:      pool,
-		quota:     quota,
-		diag:      newDiagnostics(),
-	}, nil
+	f := &FileSystem{
+		namespace:         config.Namespace,
+		chunks:            config.Chunks,
+		cache:             config.Cache,
+		splitter:          chunk.Splitter{Size: config.ChunkSize},
+		attrTTL:           config.AttrTTL,
+		mount:             config.Mount,
+		pool:              pool,
+		quota:             quota,
+		diag:              newDiagnostics(),
+		staging:           config.Staging,
+		syncBackend:       config.SyncBackend,
+		stagedFiles:       make(map[uint64]*stagedFile),
+		stagedBufferLimit: int64(config.WriteQueue),
+	}
+	pins := make(map[string]int)
+	snapshot := config.Namespace.Snapshot()
+	for _, entry := range snapshot.Entries {
+		for _, ref := range entry.Chunks {
+			if ref.Codec != chunk.StagedCodec {
+				continue
+			}
+			if config.Staging == nil {
+				_ = pool.Close()
+				return nil, errors.New("pending raw chunks require their original writeback cache; enable writeback and restore the matching --cache path")
+			}
+			if ref.RawSize <= 0 || ref.RawSize > int64(config.ChunkSize) {
+				_ = pool.Close()
+				return nil, errors.New("invalid pending raw chunk size")
+			}
+			pins[ref.Hash]++
+		}
+	}
+	if config.Staging != nil {
+		config.Chunks.SkipWriteCache = true
+		if err := config.Staging.Recover(pins); err != nil {
+			_ = pool.Close()
+			return nil, err
+		}
+		f.stagedQueue = newStagedQueue(f, config.Workers)
+		for _, entry := range snapshot.Entries {
+			for index, ref := range entry.Chunks {
+				if ref.Codec == chunk.StagedCodec {
+					f.stagedQueue.submit(entry.Inode, index, ref)
+				}
+			}
+		}
+	}
+	return f, nil
 }
 
-// Close drains queued write-back work and stops the compression workers. The
-// caller should release open FUSE handles before closing the filesystem.
+// Close persists local writes and stops workers. With raw writeback, call Sync
+// first to also drain backend uploads. Release FUSE handles before closing.
 func (f *FileSystem) Close() error {
 	if f == nil {
 		return nil
 	}
 	f.stopControl()
+	if f.staging != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		err := f.flushAllStaged(ctx)
+		if err == nil {
+			err = f.waitAllRawStaged(ctx)
+		}
+		if err == nil {
+			err = f.syncStagedMetadata(ctx)
+		}
+		cancel()
+		f.stagedQueue.stop()
+		if f.pool != nil {
+			if err != nil {
+				_ = f.pool.Close()
+			} else {
+				_ = f.pool.Wait()
+			}
+		}
+		f.releaseStagedMemory()
+		return err
+	}
 	if f.pool == nil {
 		return nil
 	}
@@ -167,6 +245,12 @@ func (f *FileSystem) Mount(mountpoint string) (*fuse.Server, error) {
 		return nil, errors.New("mountpoint is empty")
 	}
 	mountOptions := f.mount
+	if f.staging != nil {
+		mountOptions.ExtraCapabilities |= fuse.CAP_ASYNC_DIO
+		if mountOptions.MaxBackground == 0 {
+			mountOptions.MaxBackground = 128
+		}
+	}
 	// go-fuse 默认只协商 128 KiB；大顺序写会因此产生八倍 FUSE 请求。
 	// 1 MiB 与 Linux FUSE v4.20+ 的常用上限一致，旧内核会在库内自动限幅。
 	if mountOptions.MaxWrite == 0 {
@@ -218,9 +302,18 @@ func (n *Node) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fu
 }
 
 func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	entry, err := n.FS.namespace.Get(n.Entry.Inode)
+	entry, _, err := n.FS.namespace.GetChunk(n.Entry.Inode, -1)
 	if err != nil {
 		return errno(err)
+	}
+	if n.FS.staging != nil && entry.Kind == metadata.KindFile {
+		state := n.FS.stagedFile(entry.Inode)
+		state.mu.Lock()
+		if state.loaded {
+			entry.Size = state.size
+			entry.ModTime = state.modTime
+		}
+		state.mu.Unlock()
 	}
 	fillAttr(&out.Attr, entry)
 	out.SetTimeout(n.FS.attrTTL)
@@ -255,7 +348,11 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 	// first copying the stream through its page cache. The handle keeps its own
 	// decoded-chunk cache for reads, while writes already have explicit
 	// write-back ownership in Handle.
-	return &Handle{node: n}, fuse.FOPEN_DIRECT_IO, 0
+	flags := uint32(fuse.FOPEN_DIRECT_IO)
+	if n.FS.staging != nil {
+		flags |= fuse.FOPEN_PARALLEL_DIRECT_WRITES
+	}
+	return &Handle{node: n}, flags, 0
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *fuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
@@ -266,7 +363,11 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
 	fillEntry(out, entry, n.FS.attrTTL)
-	return child, &Handle{node: child.EmbeddedInode().Operations().(*Node)}, 0, 0
+	flags := uint32(0)
+	if n.FS.staging != nil {
+		flags = fuse.FOPEN_DIRECT_IO | fuse.FOPEN_PARALLEL_DIRECT_WRITES
+	}
+	return child, &Handle{node: child.EmbeddedInode().Operations().(*Node)}, flags, 0
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *fuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
@@ -287,6 +388,35 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	}
 	if entry.Kind != metadata.KindFile {
 		return syscall.EISDIR
+	}
+	if n.FS.staging != nil {
+		state := n.FS.stagedFile(entry.Inode)
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		latest, err := n.FS.namespace.Get(entry.Inode)
+		if err != nil {
+			return errno(err)
+		}
+		if err := n.FS.namespace.Remove(ctx, entry.Inode); err != nil {
+			return errno(err)
+		}
+		for index, pending := range state.pending {
+			releaseRawChunk(pending.raw, pending.mapped)
+			delete(state.pending, index)
+			n.FS.stagedBuffers.Add(-1)
+			n.FS.stagedMutable.Add(-1)
+		}
+		state.active = make(map[int]*pendingChunk)
+		state.loaded = false
+		for _, ref := range latest.Chunks {
+			n.FS.retireStaged(ref)
+		}
+		if err := n.FS.syncStagedMetadata(ctx); err != nil {
+			return errno(err)
+		}
+		n.FS.quota.remove(entry.Inode)
+		n.RmChild(name)
+		return 0
 	}
 	if err := n.FS.namespace.Remove(ctx, entry.Inode); err != nil {
 		return errno(err)
@@ -330,6 +460,9 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEm
 }
 
 func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
+	if n.FS.staging != nil {
+		return n.setattrStaged(ctx, in, out)
+	}
 	entry, err := n.FS.namespace.Get(n.Entry.Inode)
 	if err != nil {
 		return errno(err)
@@ -398,6 +531,17 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (fuse.ReadRes
 	if off < 0 {
 		h.node.FS.recordHandleError("read", h, syscall.EINVAL)
 		return fuse.ReadResultData(nil), syscall.EINVAL
+	}
+	if h.node.FS.staging != nil {
+		result, err := h.readStaged(ctx, dest, off)
+		if err != nil {
+			h.node.FS.recordHandleError("read", h, err)
+			return fuse.ReadResultData(nil), errno(err)
+		}
+		if d != nil {
+			d.readBytes.Add(int64(result.Size()))
+		}
+		return result, 0
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -515,9 +659,18 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 		h.node.FS.diag.fsyncOperations.Add(1)
 		defer func() { h.node.FS.diag.fsyncNanos.Add(time.Since(started).Nanoseconds()) }()
 	}
-	if err := h.flush(ctx); err != nil {
-		h.node.FS.recordHandleError("fsync", h, err)
-		return errno(err)
+	var syncErr error
+	if h.node.FS.staging != nil {
+		syncErr = h.flushStaged(ctx, true, h.node.FS.syncBackend)
+	} else {
+		syncErr = h.flush(ctx)
+	}
+	if syncErr != nil {
+		h.node.FS.recordHandleError("fsync", h, syncErr)
+		return errno(syncErr)
+	}
+	if h.node.FS.staging != nil {
+		return 0
 	}
 	if syncer, ok := h.node.FS.namespace.Store().Engine.(metadata.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
@@ -700,13 +853,37 @@ func (f *FileSystem) readChunk(ctx context.Context, entry metadata.Entry, index 
 	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index].Hash == "" {
 		return make([]byte, f.splitter.Size), nil
 	}
+	ref := entry.Chunks[index]
+	return f.readRef(ctx, entry.Inode, index, ref)
+}
+
+func (f *FileSystem) readRef(ctx context.Context, inode uint64, index int, ref chunk.Ref) ([]byte, error) {
+	if f.staging != nil {
+		raw, found, err := f.readStagedChunk(ref)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return raw, nil
+		}
+		if ref.Codec == chunk.StagedCodec {
+			_, latest, err := f.namespace.GetChunk(inode, index)
+			if err != nil {
+				return nil, err
+			}
+			if latest.Codec == chunk.StagedCodec || latest.Hash != ref.Hash {
+				return nil, errors.New("dirty raw chunk missing from writeback cache")
+			}
+			ref = latest
+		}
+	}
 	var raw bytes.Buffer
-	if err := f.chunks.Get(ctx, entry.Chunks[index], &raw); err != nil {
+	if err := f.chunks.Get(ctx, ref, &raw); err != nil {
 		return nil, err
 	}
 	data := raw.Bytes()
-	if int64(len(data)) != entry.Chunks[index].RawSize {
-		return nil, fmt.Errorf("chunk %s raw size mismatch: got=%d want=%d", entry.Chunks[index].Hash, len(data), entry.Chunks[index].RawSize)
+	if int64(len(data)) != ref.RawSize {
+		return nil, fmt.Errorf("chunk %s raw size mismatch: got=%d want=%d", ref.Hash, len(data), ref.RawSize)
 	}
 	if len(data) > f.splitter.Size {
 		return nil, errors.New("chunk exceeds configured chunk size")
@@ -766,6 +943,10 @@ func errno(err error) syscall.Errno {
 	}
 	if errors.Is(err, context.Canceled) {
 		return syscall.EINTR
+	}
+	var systemErr syscall.Errno
+	if errors.As(err, &systemErr) {
+		return systemErr
 	}
 	return syscall.EIO
 }

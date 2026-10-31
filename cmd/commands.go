@@ -24,6 +24,7 @@ import (
 	compactfsfs "github.com/lfhy/compactfs/fs"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
+	"github.com/lfhy/compactfs/writeback"
 	lfhflag "github.com/lfhy/flag"
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )
@@ -39,6 +40,7 @@ func Main(args []string) error {
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
 	root.RegisterCommand(&logCommand{})
+	root.RegisterCommand(&syncCommand{})
 	root.AliasCmd("quota", "usage")
 	root.AliasCmd("quota", "stats")
 	root.AliasCmd("config", "cfg")
@@ -57,33 +59,36 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
-	backendRoot       string
-	metadataPath      string
-	cacheRoot         string
-	cacheBytesText    string
-	codecName         string
-	zstdLevel         int
-	gzipLevel         int
-	chunkSizeText     string
-	workers           int
-	writeQueue        int
-	chunkAttempts     int
-	retryBackoff      time.Duration
-	quotaText         string
-	allowOther        bool
-	maxWrite          int
-	fpgaUserDevice    string
-	fpgaH2CDevice     string
-	fpgaC2HDevice     string
-	workerMode        string
-	workerSocket      string
-	workerBinary      string
-	workerProcs       int
-	workerConcurrency int
-	workerTimeout     time.Duration
-	workerMaxChunk    string
-	prediction        predictionOptions
-	mountpoint        string
+	backendRoot        string
+	metadataPath       string
+	cacheRoot          string
+	cacheBytesText     string
+	writebackEnabled   bool
+	writebackBytesText string
+	syncMode           string
+	codecName          string
+	zstdLevel          int
+	gzipLevel          int
+	chunkSizeText      string
+	workers            int
+	writeQueue         int
+	chunkAttempts      int
+	retryBackoff       time.Duration
+	quotaText          string
+	allowOther         bool
+	maxWrite           int
+	fpgaUserDevice     string
+	fpgaH2CDevice      string
+	fpgaC2HDevice      string
+	workerMode         string
+	workerSocket       string
+	workerBinary       string
+	workerProcs        int
+	workerConcurrency  int
+	workerTimeout      time.Duration
+	workerMaxChunk     string
+	prediction         predictionOptions
+	mountpoint         string
 }
 
 func (c *mountCommand) Name() string { return "mount" }
@@ -108,12 +113,15 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", "storage", "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
+	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
+	flags.StringConfigVar(&opts.writebackBytesText, "writeback-bytes", "writeback", "bytes", "0", "原始写回缓存容量；0 自动使用 cache-bytes 的 80%，其余用于编码读缓存")
+	flags.StringConfigVar(&opts.syncMode, "sync-mode", "writeback", "sync_mode", "local", "fsync 边界：local 本地可恢复，backend 等待压缩及后端提交")
 	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：zstd、gzip 或 fpga")
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
-	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "压缩和写回 worker 数，0 使用默认值")
-	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "异步写回队列长度，0 使用默认值")
+	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "本地 raw 写入及后台上传各自的 worker 数，0 使用默认值")
+	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "本地 raw 写入队列和可变缓冲阈值；无原始写回缓存时为编码队列长度")
 	flags.IntConfigVar(&opts.chunkAttempts, "chunk-attempts", "writeback", "chunk_attempts", opts.chunkAttempts, "单 chunk 最大尝试次数，0 使用默认值")
 	flags.DurationConfigVar(&opts.retryBackoff, "retry-backoff", "writeback", "retry_backoff", opts.retryBackoff, "重试初始退避时间")
 	flags.StringConfigVar(&opts.quotaText, "quota", "fuse", "quota_bytes", "0", "逻辑容量上限，支持 KiB/MiB/GiB；0 表示不限")
@@ -157,6 +165,9 @@ func (c *mountCommand) Init(args ...string) error {
 	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
 		return errors.New("retry-backoff 和 max-write 不能为负数")
 	}
+	if opts.syncMode != "local" && opts.syncMode != "backend" {
+		return errors.New("sync-mode 必须为 local 或 backend")
+	}
 	c.opts = opts
 	return nil
 }
@@ -184,6 +195,7 @@ func (c *mountCommand) Run(args ...string) error {
 	}
 
 	var localCache *cache.Cache
+	var staging *writeback.Store
 	if opts.cacheRoot != "" {
 		cacheBytes, parseErr := ParseBytes(opts.cacheBytesText)
 		if parseErr != nil {
@@ -192,7 +204,34 @@ func (c *mountCommand) Run(args ...string) error {
 		if cacheBytes <= 0 {
 			return errors.New("cache-bytes 必须大于 0；禁用 cache 请把 --cache 设为空")
 		}
-		localCache, err = cache.New(opts.cacheRoot, cacheBytes)
+		encodedBytes := cacheBytes
+		if opts.writebackEnabled {
+			rawBytes, parseErr := ParseBytes(opts.writebackBytesText)
+			if parseErr != nil {
+				return fmt.Errorf("解析 writeback-bytes: %w", parseErr)
+			}
+			if rawBytes == 0 {
+				rawBytes = cacheBytes / 5 * 4
+			}
+			chunkBytes, parseErr := ParseBytes(opts.chunkSizeText)
+			if parseErr != nil {
+				return fmt.Errorf("解析 chunk-size: %w", parseErr)
+			}
+			if rawBytes < chunkBytes || rawBytes >= cacheBytes {
+				return errors.New("writeback-bytes 必须至少容纳一个 chunk 且小于 cache-bytes")
+			}
+			encodedBytes -= rawBytes
+			owner, absErr := filepath.Abs(opts.metadataPath)
+			if absErr != nil {
+				return absErr
+			}
+			staging, err = writeback.Open(filepath.Join(opts.cacheRoot, "writeback"), rawBytes, filepath.Clean(owner))
+			if err != nil {
+				return err
+			}
+			defer staging.Close()
+		}
+		localCache, err = cache.New(opts.cacheRoot, encodedBytes)
 		if err != nil {
 			return err
 		}
@@ -221,6 +260,8 @@ func (c *mountCommand) Run(args ...string) error {
 		Namespace:         namespace,
 		Chunks:            store,
 		Cache:             localCache,
+		Staging:           staging,
+		SyncBackend:       opts.syncMode == "backend",
 		ChunkSize:         int(chunkSize),
 		Workers:           opts.workers,
 		WriteQueue:        opts.writeQueue,
