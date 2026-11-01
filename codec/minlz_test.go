@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 )
 
@@ -47,6 +48,60 @@ func TestMinLZLevelsAndIntegrity(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := (&MinLZ{}).Encode(ctx, []byte("canceled"), new(bytes.Buffer)); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+type minlzErrorWriter struct{ err error }
+
+func (w minlzErrorWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestMinLZReuseAfterOutputFailureAndLevelChange(t *testing.T) {
+	c := &MinLZ{}
+	ctx := context.Background()
+	wantErr := errors.New("failed destination")
+	for _, size := range []int{4096, (2 << 20) + 1} {
+		pattern := []byte("reusable independent MinLZ output\n")
+		raw := bytes.Repeat(pattern, size/len(pattern)+1)[:size]
+		if _, err := c.Encode(ctx, raw, minlzErrorWriter{wantErr}); !errors.Is(err, wantErr) {
+			t.Fatalf("failed output, size %d: %v", size, err)
+		}
+		for _, level := range []int{0, 3, 1} {
+			c.Level = level
+			var encoded, decoded bytes.Buffer
+			if _, err := c.Encode(ctx, raw, &encoded); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Decode(ctx, &encoded, &decoded); err != nil || !bytes.Equal(decoded.Bytes(), raw) {
+				t.Fatalf("reuse, size %d level %d: %v", size, level, err)
+			}
+		}
+	}
+}
+
+func TestMinLZConcurrentIndependentStreams(t *testing.T) {
+	c := &MinLZ{}
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for lane := range 16 {
+		wg.Go(func() {
+			raw := bytes.Repeat([]byte(fmt.Sprintf("independent MinLZ lane %02d\n", lane)), 1024)
+			for range 3 {
+				var encoded, decoded bytes.Buffer
+				if _, err := c.Encode(context.Background(), raw, &encoded); err != nil {
+					errs <- err
+					return
+				}
+				if err := c.Decode(context.Background(), &encoded, &decoded); err != nil || !bytes.Equal(raw, decoded.Bytes()) {
+					errs <- fmt.Errorf("lane %d independent stream: %v", lane, err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
 		t.Fatal(err)
 	}
 }
