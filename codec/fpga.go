@@ -71,9 +71,13 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	}
 	counted := &countingWriter{dst: dst}
 	trailer := &gzipTrailerWriter{dst: counted}
-	_, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), trailer, hardware, f.Options, f.Report)
+	result, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), trailer, hardware, f.Options, f.Report)
 	if err == nil {
-		err = trailer.verify(raw)
+		if checked, ok := any(result).(interface{ InputChecksumIEEE() uint32 }); ok {
+			err = trailer.verifyChecksum(len(raw), checked.InputChecksumIEEE())
+		} else {
+			err = trailer.verify(raw)
+		}
 	}
 	if err != nil {
 		// A failed XDMA transaction can leave the shell busy. Do not submit
@@ -109,8 +113,12 @@ func (w *gzipTrailerWriter) Write(p []byte) (int, error) {
 }
 
 func (w *gzipTrailerWriter) verify(raw []byte) error {
-	if w.n < 18 || binary.LittleEndian.Uint32(w.tail[:4]) != crc32.ChecksumIEEE(raw) ||
-		binary.LittleEndian.Uint32(w.tail[4:]) != uint32(len(raw)) {
+	return w.verifyChecksum(len(raw), crc32.ChecksumIEEE(raw))
+}
+
+func (w *gzipTrailerWriter) verifyChecksum(length int, checksum uint32) error {
+	if w.n < 18 || binary.LittleEndian.Uint32(w.tail[:4]) != checksum ||
+		binary.LittleEndian.Uint32(w.tail[4:]) != uint32(length) {
 		return errors.New("FPGA gzip CRC32/ISIZE does not match input chunk")
 	}
 	return nil
