@@ -42,7 +42,7 @@ func algorithms(t *testing.T) map[string]codec.Codec {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]codec.Codec{"gzip": gzip, "lz4": codec.LZ4{}, "zstd": zstd, "raw": codec.Raw{},
+	return map[string]codec.Codec{"gzip": gzip, "lz4": codec.LZ4{}, "zstd": zstd, "minlz": &codec.MinLZ{}, "raw": codec.Raw{},
 		"fpga-gzip": codec.Fallback{Primary: &codec.FPGA{}, Fallback: gzip}}
 }
 
@@ -83,7 +83,7 @@ func TestWorkerRoundTripsAndRawFallback(t *testing.T) {
 	serve(t, socket, newServer(t, 1<<20))
 	c := connect(t, socket)
 	input := bytes.Repeat([]byte("compactfs independent algorithm worker\n"), 4096)
-	for _, name := range []string{"gzip", "lz4", "zstd", "fpga-gzip"} {
+	for _, name := range []string{"gzip", "lz4", "zstd", "minlz", "fpga-gzip"} {
 		var compressed, decoded bytes.Buffer
 		stats, err := c.Codec(name).Encode(context.Background(), input, &compressed)
 		if err != nil {

@@ -614,6 +614,9 @@ func (s *Store) decoder(name string) codec.Codec {
 	if name == "lz4" || name == "fpga-lz4" {
 		return codec.LZ4{}
 	}
+	if name == "minlz" || name == "fpga-minlz" {
+		return &codec.MinLZ{}
+	}
 	if name == "fpga-zstd" {
 		if decoder, err := codec.NewZstd(0); err == nil {
 			return decoder
@@ -637,16 +640,19 @@ func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSi
 		return "", fmt.Errorf("detect stored codec %s: %w", key, err)
 	}
 	defer r.Close()
-	var prefix [4]byte
+	var prefix [10]byte
 	n, readErr := io.ReadFull(r, prefix[:])
 	if n >= 2 && prefix[0] == 0x1f && prefix[1] == 0x8b {
 		return "gzip", nil
 	}
-	if n == len(prefix) && prefix == [4]byte{0x28, 0xb5, 0x2f, 0xfd} {
+	if n >= 4 && bytes.Equal(prefix[:4], []byte{0x28, 0xb5, 0x2f, 0xfd}) {
 		return "zstd", nil
 	}
-	if n == len(prefix) && prefix == [4]byte{4, 0x22, 0x4d, 0x18} {
+	if n >= 4 && bytes.Equal(prefix[:4], []byte{4, 0x22, 0x4d, 0x18}) {
 		return "lz4", nil
+	}
+	if n == len(prefix) && bytes.Equal(prefix[:9], []byte{0xff, 6, 0, 0, 'M', 'i', 'n', 'L', 'z'}) && prefix[9]&0xc0 == 0 && prefix[9]&15 <= 13 {
+		return "minlz", nil
 	}
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return "", fmt.Errorf("detect stored codec %s: %w", key, readErr)

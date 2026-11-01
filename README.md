@@ -22,6 +22,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 压缩组件与纯 Go 编码器的同数据集吞吐、压缩比和 CPU 占用见[算法性能对照](docs/benchmark-algorithms-20261101.md)。
 新版 LZ4/Zstd 的组件吞吐和同一挂载切换固件后的冷读验证见[固件优化实测](docs/algorithm-optimization-20261101.md)。
 MinLZ、S2、Snappy 的速度与空间取舍，以及 FPGA 数据通路限制见[新算法候选实测](docs/algorithm-candidates-20261101.md)。
+MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说明](docs/minlz-worker.md)；新增依赖要求 Go 1.25，仍不使用 cgo。
 
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 

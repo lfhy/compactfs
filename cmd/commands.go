@@ -122,7 +122,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
 	flags.StringConfigVar(&opts.writebackBytesText, "writeback-bytes", "writeback", "bytes", "0", "原始写回缓存容量；0 自动使用 cache-bytes 的 80%，其余用于编码读缓存")
 	flags.StringConfigVar(&opts.syncMode, "sync-mode", "writeback", "sync_mode", "local", "fsync 边界：local 本地可恢复，backend 等待压缩及后端提交")
-	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none/raw、gzip、lz4、zstd、fpga（gzip）、fpga-lz4、fpga-zstd、fpga-auto")
+	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none/raw、gzip、lz4、zstd、minlz、fpga（gzip）、fpga-lz4、fpga-zstd、fpga-minlz、fpga-auto")
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
@@ -340,7 +340,7 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	if name == "fpga" {
 		name = "fpga-gzip"
 	}
-	if name != "gzip" && name != "lz4" && name != "zstd" && name != "fpga-gzip" && name != "fpga-lz4" && name != "fpga-zstd" && name != "fpga-auto" && name != "fpga-raw" {
+	if name != "gzip" && name != "lz4" && name != "zstd" && name != "minlz" && name != "fpga-gzip" && name != "fpga-lz4" && name != "fpga-zstd" && name != "fpga-minlz" && name != "fpga-auto" && name != "fpga-raw" {
 		return nil, noop, fmt.Errorf("不支持的 codec %q", opts.codecName)
 	}
 	maximum, err := ParseBytes(opts.workerMaxChunk)
@@ -408,15 +408,17 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 		return value, func() error { return nil }, err
 	case "lz4":
 		return codec.LZ4{}, func() error { return nil }, nil
+	case "minlz":
+		return &codec.MinLZ{}, func() error { return nil }, nil
 	case "gzip", "":
 		value, err := codec.NewGzip(opts.gzipLevel)
 		return value, func() error { return nil }, err
 	case "fpga", "fpga-gzip":
 		return localFPGACodec(opts)
-	case "fpga-lz4", "fpga-zstd", "fpga-auto", "fpga-raw":
+	case "fpga-lz4", "fpga-zstd", "fpga-minlz", "fpga-auto", "fpga-raw":
 		return localMultiFPGACodec(opts)
 	default:
-		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、gzip、lz4、zstd、fpga、fpga-lz4、fpga-zstd 或 fpga-auto", opts.codecName)
+		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、gzip、lz4、zstd、minlz、fpga、fpga-lz4、fpga-zstd、fpga-minlz 或 fpga-auto", opts.codecName)
 	}
 }
 
@@ -445,7 +447,7 @@ func localMultiFPGACodec(opts *mountOptions) (codec.Codec, func() error, error) 
 	value, err := codec.NewMultiFPGA(codec.MultiFPGAOptions{
 		Algorithm:  strings.TrimPrefix(strings.ToLower(opts.codecName), "fpga-"),
 		UserDevice: opts.fpgaUserDevice, Cores: count, BeforeOpen: opts.fpgaOpenGuard, Options: options,
-		CPU: map[string]codec.Codec{"gzip": gzipCodec, "lz4": codec.LZ4{}, "zstd": zstdCodec, "raw": codec.Raw{}},
+		CPU: map[string]codec.Codec{"gzip": gzipCodec, "lz4": codec.LZ4{}, "zstd": zstdCodec, "minlz": &codec.MinLZ{}, "raw": codec.Raw{}},
 		OpenHardware: func(core int) (fpgagzip.Hardware, error) {
 			paths := fpgagzip.DevicePaths{User: opts.fpgaUserDevice, H2C: opts.fpgaH2CDevice, C2H: opts.fpgaC2HDevice}
 			if count > 1 {

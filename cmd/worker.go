@@ -159,13 +159,14 @@ func (c *workerCommand) Run(args ...string) error {
 
 func workerCodecs(gzipCodec, zstdCodec, fpga codec.Codec) (map[string]codec.Codec, error) {
 	values := map[string]codec.Codec{"gzip": gzipCodec, "lz4": codec.LZ4{}, "zstd": zstdCodec, "raw": codec.Raw{},
+		"minlz":     &codec.MinLZ{},
 		"fpga-gzip": codec.Fallback{Primary: fpga, Fallback: gzipCodec}}
 	if codec.MultiAlgorithmSDKAvailable {
 		shared, ok := fpga.(*codec.MultiFPGA)
 		if !ok {
 			return nil, errors.New("multi-algorithm worker requires a shared FPGA scheduler")
 		}
-		for _, name := range []string{"fpga-lz4", "fpga-zstd", "fpga-auto", "fpga-raw"} {
+		for _, name := range []string{"fpga-lz4", "fpga-zstd", "fpga-minlz", "fpga-auto", "fpga-raw"} {
 			value, err := shared.WithAlgorithm(strings.TrimPrefix(name, "fpga-"))
 			if err != nil {
 				return nil, err

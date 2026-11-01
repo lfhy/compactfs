@@ -35,6 +35,7 @@ func TestEncodedBufferReuseKeepsPublishedObjectsIndependent(t *testing.T) {
 		{name: "gzip", primary: mustGzip(t)},
 		{name: "zstd", primary: zstd},
 		{name: "lz4", primary: codec.LZ4{}},
+		{name: "minlz", primary: &codec.MinLZ{}},
 		{name: "partial-failure", primary: partialOutputCodec{Codec: mustGzip(t)}, fallback: mustGzip(t)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -334,6 +335,25 @@ func TestStoreDetectsCodecWhenPrimaryChanges(t *testing.T) {
 	}
 	if !bytes.Equal(decoded.Bytes(), input) {
 		t.Fatal("detected gzip chunk did not round-trip through a zstd-primary store")
+	}
+}
+
+func TestMinLZDedupRemainsReadableWithDifferentPrimary(t *testing.T) {
+	objects := backend.NewMemory()
+	raw := bytes.Repeat([]byte("MinLZ object survives firmware and codec changes\n"), 4096)
+	firstStore := &Store{Backend: objects, Codec: &codec.MinLZ{}}
+	first, err := firstStore.Put(context.Background(), raw)
+	if err != nil || first.Codec != "minlz" {
+		t.Fatalf("%+v %v", first, err)
+	}
+	later := &Store{Backend: objects, Codec: mustGzip(t)}
+	ref, err := later.Put(context.Background(), raw)
+	if err != nil || ref.Codec != "minlz" || ref.StoredSize != first.StoredSize {
+		t.Fatalf("dedup lost MinLZ format: %+v %v", ref, err)
+	}
+	var decoded bytes.Buffer
+	if err := later.Get(context.Background(), ref, &decoded); err != nil || !bytes.Equal(raw, decoded.Bytes()) {
+		t.Fatalf("MinLZ cold representation failed: %v", err)
 	}
 }
 

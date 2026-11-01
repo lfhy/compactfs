@@ -17,7 +17,7 @@ type FirmwareIdentity struct {
 	Build     uint64
 }
 type MultiFPGAOptions struct {
-	Algorithm    string // gzip/lz4/zstd/raw, or auto to follow the loaded image
+	Algorithm    string // gzip/lz4/zstd/minlz/raw, or auto to follow the loaded image
 	UserDevice   string
 	Cores        int
 	OpenHardware func(core int) (fpgagzip.Hardware, error)
@@ -56,13 +56,16 @@ func newMultiFPGA(options MultiFPGAOptions, probe func(context.Context, string) 
 	if options.Cores < 1 || options.Cores > 4 || options.OpenHardware == nil || options.UserDevice == "" {
 		return nil, errors.New("invalid multi-algorithm FPGA options")
 	}
-	if options.Algorithm != "auto" && options.Algorithm != "raw" && options.Algorithm != "gzip" && options.Algorithm != "lz4" && options.Algorithm != "zstd" {
+	if options.Algorithm != "auto" && options.Algorithm != "raw" && options.Algorithm != "gzip" && options.Algorithm != "lz4" && options.Algorithm != "zstd" && options.Algorithm != "minlz" {
 		return nil, errors.New("unknown FPGA algorithm")
 	}
 	for _, name := range []string{"raw", "gzip", "lz4", "zstd"} {
 		if options.CPU[name] == nil {
 			return nil, fmt.Errorf("missing CPU %s codec", name)
 		}
+	}
+	if options.Algorithm == "minlz" && options.CPU["minlz"] == nil {
+		return nil, errors.New("missing CPU minlz codec")
 	}
 	if options.Options.RingSlots == 0 {
 		options.Options = fpgagzip.DefaultOptions()
@@ -77,8 +80,11 @@ func (m *MultiFPGA) WithAlgorithm(algorithm string) (*MultiFPGA, error) {
 	if m == nil {
 		return nil, ErrUnavailable
 	}
-	if algorithm != "auto" && algorithm != "raw" && algorithm != "gzip" && algorithm != "lz4" && algorithm != "zstd" {
+	if algorithm != "auto" && algorithm != "raw" && algorithm != "gzip" && algorithm != "lz4" && algorithm != "zstd" && algorithm != "minlz" {
 		return nil, errors.New("unknown FPGA algorithm")
+	}
+	if algorithm == "minlz" && m.options.CPU["minlz"] == nil {
+		return nil, errors.New("missing CPU minlz codec")
 	}
 	copy := *m
 	copy.options.Algorithm = algorithm

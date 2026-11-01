@@ -17,7 +17,7 @@ import (
 func TestMultiFPGASwitchRetainsActualFormatAndRecoversHealth(t *testing.T) {
 	gzip, _ := NewGzip(1)
 	zstd, _ := NewZstd(1)
-	cpu := map[string]Codec{"gzip": gzip, "lz4": LZ4{}, "zstd": zstd, "raw": Raw{}}
+	cpu := map[string]Codec{"gzip": gzip, "lz4": LZ4{}, "zstd": zstd, "minlz": &MinLZ{}, "raw": Raw{}}
 	identity := FirmwareIdentity{Algorithm: "lz4", Cores: 2, Build: 1}
 	probeErr := error(nil)
 	broken := true
@@ -75,6 +75,14 @@ func TestMultiFPGASwitchRetainsActualFormatAndRecoversHealth(t *testing.T) {
 	check("fpga-gzip")
 	identity = FirmwareIdentity{Algorithm: "raw", Cores: 4, Build: 5}
 	check("fpga-raw")
+	identity = FirmwareIdentity{Algorithm: "minlz", Cores: 4, Build: 6}
+	check("fpga-minlz")
+	broken = true
+	identity.Build = 7
+	check("minlz")
+	broken = false
+	identity.Build = 8
+	check("fpga-minlz")
 	m.options.Algorithm = "lz4"
 	before := calls.Load()
 	check("lz4")
