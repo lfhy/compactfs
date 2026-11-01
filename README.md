@@ -44,7 +44,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品仍可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.22。
 
-FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前使用 `fpga-gzip v0.0.2`，SDK 校验输出 CRC32/ISIZE 且不修改宿主 `GOMAXPROCS`；XDMA 设备句柄仍按 chunk 打开，因为一次事务结束会关闭 stream。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/v0.0.2/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
+FPGA codec 仍然适合已经验证过 packetizer 协议的硬件。FPGA 事务失败时，`fs.New` 默认使用 gzip level 1 作为 CPU 回退，这样 FPGA gzip 和纯 CPU gzip 保持同一种 chunk 表示；gzip 和 zstd 都可以通过 `CGO_ENABLED=0` 构建。当前使用 `fpga-gzip v0.0.2`，SDK 校验输出 CRC32/ISIZE 且不修改宿主 `GOMAXPROCS`；XDMA 设备句柄仍按 chunk 打开，因为一次事务结束会关闭 stream。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，不能只根据当前挂载的主 codec 解码历史数据。
 
 异步 chunk worker 默认对单次压缩和 backend 提交最多尝试 3 次；原始写回层在一次尝试最终失败后仍保留脏数据，并继续退避重试。后台提交成功且元数据持久化后才解除原始 chunk 的保护；原始数据继续作为读缓存，仅在需要空间时淘汰。脏缓存占满时才向前台施加容量反压。
 
@@ -174,7 +174,9 @@ quota_bytes = 107374182400
 
 此前的 [XXH3 基准](docs/benchmark-xxh3-20261031.md)记录了内容哈希更换的收益；[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。不同时间段存在波动，前后提升均以各自同轮对照计算。
 
-最新 FPGA [四核压缩基准](docs/benchmark-fpga-multicore-20261101.md)：10 GiB 交替对照的含后台排空吞吐从单核 426 提高到四核 1364 MiB/s，加入按状态复位后另测三轮中位数 1476 MiB/s。前台缓存写入约 1.6 GiB/s，完整 CRC、强杀恢复和四核边界验证通过；独立 worker 的本地新版 SDK 构建方法见该文档，正式依赖仍为 v0.0.2。
+最新 [FPGA 持续压缩与挂载复测](docs/benchmark-fpga-capacity-20261101.md)：EOP 固件配合 XDMA 修补后，四核 64 MiB chunk、每轮 96 GiB 的 RAM 压缩为 50% 输入约 7.29 GB/s、随机 6.99 GB/s、文本 7.39 GB/s，全部输出解压比较通过。compactfs 的 `/data1` 10 GiB 三轮前台写入中位数为 1652 MiB/s、含 backend 排空为 1557 MiB/s，CPU 回退为 0。两种测试口径分别报告；正式 SDK 依赖仍为 v0.0.2，新版 SDK 由独立 worker 接入。
+
+此前的 FPGA [四核接入基准](docs/benchmark-fpga-multicore-20261101.md)：10 GiB 交替对照的含后台排空吞吐从单核 426 提高到四核 1364 MiB/s，加入按状态复位后另测三轮中位数 1476 MiB/s。完整 CRC、强杀恢复和四核边界验证通过；独立 worker 的本地新版 SDK 构建方法见该文档。
 
 此前共享 FD 解压、异步 NVMe raw 回填、全覆盖写、元数据删除、异步 direct I/O、gzip 编码器复用和 FPGA DMA 参数优化见[持续优化基准](docs/benchmark-optimization-20261031.md)，包含 10 GiB 三轮对照、mdtest、强杀恢复、无收益候选及剩余边界。
 
