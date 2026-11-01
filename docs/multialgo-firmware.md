@@ -6,6 +6,8 @@ gzip、LZ4、Zstd、raw 共用一套 XDMA shell 和主机协议，每个固件�
 读取和去重不依赖当前固件。
 本机四种镜像、同挂载切换和混合历史数据的验证见[实测记录](benchmark-multialgo-20261101.md)。
 各 FPGA 算法与纯 Go CPU 的吞吐和压缩比见[性能对照](benchmark-algorithms-20261101.md)。
+优化版 LZ4/Zstd 的性能、固件归档和关闭缓存后的混合读取验证见
+[固件优化实测](algorithm-optimization-20261101.md)。
 
 | `--codec` | 新数据编码 |
 | --- | --- |
