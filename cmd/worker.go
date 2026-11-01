@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -37,7 +38,7 @@ type algorithmOptions struct {
 
 func (*workerCommand) Name() string { return "worker" }
 func (*workerCommand) Help() string {
-	return "启动独立的 gzip、zstd、FPGA 算法 worker（Unix socket）"
+	return "启动独立的 gzip、lz4、zstd、FPGA 算法 worker（Unix socket）"
 }
 
 func (c *workerCommand) Init(args ...string) error {
@@ -59,7 +60,7 @@ func (c *workerCommand) Init(args ...string) error {
 	flags.StringConfigVar(&o.fpgaUser, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA user BAR")
 	flags.StringConfigVar(&o.fpgaH2C, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA H2C")
 	flags.StringConfigVar(&o.fpgaC2H, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA C2H")
-	flags.IntConfigVar(&o.fpgaCores, "fpga-cores", "fpga", "cores", 1, "独立 FPGA gzip 核，1 到 4")
+	flags.IntConfigVar(&o.fpgaCores, "fpga-cores", "fpga", "cores", 1, "最多使用的独立 FPGA 核，1 到 4；多算法 worker 按当前镜像核数限制")
 	o.prediction.flags(flags, "")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -109,9 +110,12 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
+	codecs, err := workerCodecs(gzipCodec, zstdCodec, fpga)
+	if err != nil {
+		return err
+	}
 	algorithm, err := codecworker.NewServer(codecworker.ServerOptions{
-		Codecs: map[string]codec.Codec{"gzip": gzipCodec, "zstd": zstdCodec, "raw": codec.Raw{},
-			"fpga-gzip": codec.Fallback{Primary: fpga, Fallback: gzipCodec}},
+		Codecs:      codecs,
 		Concurrency: o.concurrency, MaxChunkBytes: maximum, Timeout: o.timeout,
 		Predictor: predictor,
 	})
@@ -151,4 +155,23 @@ func (c *workerCommand) Run(args ...string) error {
 		return err
 	}
 	return algorithm.Shutdown(shutdown)
+}
+
+func workerCodecs(gzipCodec, zstdCodec, fpga codec.Codec) (map[string]codec.Codec, error) {
+	values := map[string]codec.Codec{"gzip": gzipCodec, "lz4": codec.LZ4{}, "zstd": zstdCodec, "raw": codec.Raw{},
+		"fpga-gzip": codec.Fallback{Primary: fpga, Fallback: gzipCodec}}
+	if codec.MultiAlgorithmSDKAvailable {
+		shared, ok := fpga.(*codec.MultiFPGA)
+		if !ok {
+			return nil, errors.New("multi-algorithm worker requires a shared FPGA scheduler")
+		}
+		for _, name := range []string{"fpga-lz4", "fpga-zstd", "fpga-auto", "fpga-raw"} {
+			value, err := shared.WithAlgorithm(strings.TrimPrefix(name, "fpga-"))
+			if err != nil {
+				return nil, err
+			}
+			values[name] = value
+		}
+	}
+	return values, nil
 }

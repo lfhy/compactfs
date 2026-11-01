@@ -14,7 +14,11 @@ func TestFPGAExplicitCoreSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeValue()
-	if _, ok := value.(*codec.FPGA); !ok {
+	if codec.MultiAlgorithmSDKAvailable {
+		if _, ok := value.(*codec.MultiFPGA); !ok {
+			t.Fatalf("versioned codec: %T", value)
+		}
+	} else if _, ok := value.(*codec.FPGA); !ok {
 		t.Fatalf("single core codec: %T", value)
 	}
 	for _, count := range []int{-1, 5} {
@@ -25,6 +29,15 @@ func TestFPGAExplicitCoreSelection(t *testing.T) {
 	}
 	opts.fpgaCores = 4
 	value, _, err = localCodec(opts)
+	if codec.MultiAlgorithmSDKAvailable {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := value.(*codec.MultiFPGA); !ok {
+			t.Fatalf("versioned quad codec: %T", value)
+		}
+		return
+	}
 	if _, supported := any((*fpgagzip.Device)(nil)).(registerBankSelector); supported {
 		if err != nil {
 			t.Fatal(err)

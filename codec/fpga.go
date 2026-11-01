@@ -69,6 +69,25 @@ func (f *FPGA) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 			defer func() { _ = closeHardware() }()
 		}
 	}
+	// Published v0.0.2 predates firmware identities. Guard its gzip-only path
+	// before the SDK can reset or start a different algorithm's image.
+	if registers, ok := hardware.(interface {
+		ReadReg32(context.Context, uint32) (uint32, error)
+	}); ok {
+		magic, err := registers.ReadReg32(ctx, 0x44)
+		if err != nil {
+			return Stats{}, err
+		}
+		if magic == 0x434d5058 {
+			algorithm, err := registers.ReadReg32(ctx, 0x4c)
+			if err != nil {
+				return Stats{}, err
+			}
+			if algorithm != 2 {
+				return Stats{}, fmt.Errorf("%w: loaded firmware algorithm %d is not gzip", ErrUnavailable, algorithm)
+			}
+		}
+	}
 	counted := &countingWriter{dst: dst}
 	trailer := &gzipTrailerWriter{dst: counted}
 	result, err := fpgagzip.CompressReader(ctx, bytes.NewReader(raw), uint64(len(raw)), trailer, hardware, f.Options, f.Report)

@@ -19,5 +19,5 @@ cp -- "$compactfs_repo/go.sum" "$compactfs_build/worker.sum"
 (
   cd -- "$compactfs_repo"
   GOWORK=off go mod edit -modfile="$compactfs_build/worker.mod" "-replace=github.com/lfhy/fpga-gzip=$compactfs_sdk"
-  CGO_ENABLED=0 GOWORK=off go build -trimpath -modfile="$compactfs_build/worker.mod" -o "$compactfs_out" .
+  CGO_ENABLED=0 GOWORK=off go build -trimpath -tags=fpga_multialgo -mod=mod -modfile="$compactfs_build/worker.mod" -o "$compactfs_out" .
 )

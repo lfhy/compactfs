@@ -17,7 +17,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
-公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、zstd、FPGA gzip 或 raw。
+公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 
@@ -27,7 +27,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 - `cache`：可选的编码对象读缓存。
 - `writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
-- `codec`：标准 gzip、纯 Go zstd、FPGA gzip 和自动回退。
+- `codec`：纯 Go gzip/LZ4/Zstd、FPGA 算法调度和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
 - `worker`：读写任务队列和并发调度。

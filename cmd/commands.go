@@ -122,7 +122,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
 	flags.StringConfigVar(&opts.writebackBytesText, "writeback-bytes", "writeback", "bytes", "0", "原始写回缓存容量；0 自动使用 cache-bytes 的 80%，其余用于编码读缓存")
 	flags.StringConfigVar(&opts.syncMode, "sync-mode", "writeback", "sync_mode", "local", "fsync 边界：local 本地可恢复，backend 等待压缩及后端提交")
-	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none（不压缩，别名 raw）、zstd、gzip 或 fpga")
+	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none/raw、gzip、lz4、zstd、fpga（gzip）、fpga-lz4、fpga-zstd、fpga-auto")
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
@@ -140,7 +140,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.fpgaUserDevice, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA XDMA user BAR 设备")
 	flags.StringConfigVar(&opts.fpgaH2CDevice, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA XDMA H2C 设备")
 	flags.StringConfigVar(&opts.fpgaC2HDevice, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA XDMA C2H 设备")
-	flags.IntConfigVar(&opts.fpgaCores, "fpga-cores", "fpga", "cores", 1, "已验证的独立 gzip 核数量，1 到 4；多核需要新版 SDK")
+	flags.IntConfigVar(&opts.fpgaCores, "fpga-cores", "fpga", "cores", 1, "最多使用的独立 FPGA 核，1 到 4；多算法 worker 按镜像核数限制")
 	flags.StringConfigVar(&opts.workerMode, "worker-mode", "worker", "mode", "auto", "算法进程：auto 自动拉起、external 外部服务、local 进程内")
 	flags.StringConfigVar(&opts.workerSocket, "worker-socket", "worker", "socket", "", "连接外部算法 worker 的 Unix socket")
 	flags.StringConfigVar(&opts.workerBinary, "worker-binary", "worker", "binary", "", "自动拉起的独立 worker 二进制路径，默认当前程序")
@@ -325,7 +325,7 @@ func (c *mountCommand) Run(args ...string) error {
 
 func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	// Raw chunks need neither prediction nor a codec RPC. Historical compressed
-	// refs are still read by the chunk store's built-in gzip/zstd decoders.
+	// refs are still read by the chunk store's built-in gzip/LZ4/zstd decoders.
 	name := strings.ToLower(strings.TrimSpace(opts.codecName))
 	if name == "none" || name == "raw" {
 		return localCodec(opts)
@@ -340,7 +340,7 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	if name == "fpga" {
 		name = "fpga-gzip"
 	}
-	if name != "gzip" && name != "zstd" && name != "fpga-gzip" {
+	if name != "gzip" && name != "lz4" && name != "zstd" && name != "fpga-gzip" && name != "fpga-lz4" && name != "fpga-zstd" && name != "fpga-auto" && name != "fpga-raw" {
 		return nil, noop, fmt.Errorf("不支持的 codec %q", opts.codecName)
 	}
 	maximum, err := ParseBytes(opts.workerMaxChunk)
@@ -406,19 +406,81 @@ func localCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	case "zstd":
 		value, err := codec.NewZstd(opts.zstdLevel)
 		return value, func() error { return nil }, err
+	case "lz4":
+		return codec.LZ4{}, func() error { return nil }, nil
 	case "gzip", "":
 		value, err := codec.NewGzip(opts.gzipLevel)
 		return value, func() error { return nil }, err
 	case "fpga", "fpga-gzip":
 		return localFPGACodec(opts)
+	case "fpga-lz4", "fpga-zstd", "fpga-auto", "fpga-raw":
+		return localMultiFPGACodec(opts)
 	default:
-		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、zstd、gzip 或 fpga", opts.codecName)
+		return nil, func() error { return nil }, fmt.Errorf("不支持的 codec %q，可用 none、raw、gzip、lz4、zstd、fpga、fpga-lz4、fpga-zstd 或 fpga-auto", opts.codecName)
 	}
+}
+
+func localMultiFPGACodec(opts *mountOptions) (codec.Codec, func() error, error) {
+	noop := func() error { return nil }
+	count := opts.fpgaCores
+	if count == 0 {
+		count = 1
+	}
+	if count < 1 || count > 4 {
+		return nil, noop, errors.New("fpga-cores 必须在 1 到 4 之间")
+	}
+	if count > 1 && (!strings.HasSuffix(opts.fpgaH2CDevice, "_0") || !strings.HasSuffix(opts.fpgaC2HDevice, "_0")) {
+		return nil, noop, errors.New("多核 FPGA 需要 channel 0 的路径")
+	}
+	gzipCodec, err := codec.NewGzip(opts.gzipLevel)
+	if err != nil {
+		return nil, noop, err
+	}
+	zstdCodec, err := codec.NewZstd(opts.zstdLevel)
+	if err != nil {
+		return nil, noop, err
+	}
+	options := fpgagzip.DefaultOptions()
+	options.RingSlots, options.H2CSlotBytes = 4, 1<<20
+	value, err := codec.NewMultiFPGA(codec.MultiFPGAOptions{
+		Algorithm:  strings.TrimPrefix(strings.ToLower(opts.codecName), "fpga-"),
+		UserDevice: opts.fpgaUserDevice, Cores: count, BeforeOpen: opts.fpgaOpenGuard, Options: options,
+		CPU: map[string]codec.Codec{"gzip": gzipCodec, "lz4": codec.LZ4{}, "zstd": zstdCodec, "raw": codec.Raw{}},
+		OpenHardware: func(core int) (fpgagzip.Hardware, error) {
+			paths := fpgagzip.DevicePaths{User: opts.fpgaUserDevice, H2C: opts.fpgaH2CDevice, C2H: opts.fpgaC2HDevice}
+			if count > 1 {
+				paths.H2C = strings.TrimSuffix(paths.H2C, "_0") + "_" + strconv.Itoa(core)
+				paths.C2H = strings.TrimSuffix(paths.C2H, "_0") + "_" + strconv.Itoa(core)
+			}
+			hw, err := fpgagzip.Open(paths)
+			if err != nil {
+				return nil, err
+			}
+			if core > 0 {
+				selector, ok := any(hw).(registerBankSelector)
+				if !ok {
+					hw.Close()
+					return nil, errors.New("SDK does not support independent control banks")
+				}
+				if err := selector.SetRegisterBase(uint32(core) * 0x1000); err != nil {
+					hw.Close()
+					return nil, err
+				}
+			}
+			return hw, nil
+		},
+	})
+	return value, noop, err
 }
 
 type registerBankSelector interface{ SetRegisterBase(uint32) error }
 
 func localFPGACodec(opts *mountOptions) (codec.Codec, func() error, error) {
+	if codec.MultiAlgorithmSDKAvailable {
+		updated := *opts
+		updated.codecName = "fpga-gzip"
+		return localMultiFPGACodec(&updated)
+	}
 	noop := func() error { return nil }
 	count := opts.fpgaCores
 	if count == 0 {

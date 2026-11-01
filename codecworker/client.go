@@ -129,7 +129,7 @@ func (c *Client) record(response *http.Response, err error) {
 				}
 			}
 		}
-		if response.Header.Get("X-Compactfs-Fallback") == "cpu-gzip" {
+		if strings.HasPrefix(response.Header.Get("X-Compactfs-Fallback"), "cpu-") {
 			c.fallbacks++
 		}
 	}

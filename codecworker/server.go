@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -178,8 +179,8 @@ func (s *Server) serveChunk(w http.ResponseWriter, r *http.Request, ctx context.
 			w.Header().Set("X-Compactfs-Check-Skipped", "1")
 		} else {
 			stats, err = value.Encode(ctx, input, limitedWriter{buffer, wireLimit(s.options.MaxChunkBytes)})
-			if err == nil && r.URL.Query().Get("codec") == "fpga-gzip" && stats.Name == "gzip" {
-				w.Header().Set("X-Compactfs-Fallback", "cpu-gzip")
+			if err == nil && strings.HasPrefix(r.URL.Query().Get("codec"), "fpga-") && !strings.HasPrefix(stats.Name, "fpga-") {
+				w.Header().Set("X-Compactfs-Fallback", "cpu-"+stats.Name)
 			}
 			if err == nil {
 				if stats.RawSize != int64(len(input)) || stats.StoredSize != int64(buffer.Len()) {

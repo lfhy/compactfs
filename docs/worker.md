@@ -1,6 +1,7 @@
 # 独立算法 worker
 
-`compactfs mount` 默认使用独立进程执行 gzip、zstd、FPGA gzip 的压缩和解压。
+`compactfs mount` 默认使用独立进程执行 gzip、LZ4、Zstd、FPGA 算法的压缩和解压。
+四种 FPGA 镜像切换、`fpga-auto` 和独立 worker 构建见[多算法固件指导](multialgo-firmware.md)。
 挂载进程保留 FUSE、元数据、去重、SSD cache、backend 和原有有界异步写回队列。
 公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口。Linux 上的压缩与解压优先通过只读输入 FD 和独立输出 FD 交互；没有共享文件能力时通过有界二进制 body 传输。
 产品仍使用 `CGO_ENABLED=0` 构建，不使用 `internal` 包。
