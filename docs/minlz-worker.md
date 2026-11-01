@@ -3,6 +3,8 @@
 `minlz` 使用纯 Go 官方实现，支持流 CRC32C 与 EOF 校验。默认 CPU 编码为
 Fastest、1 MiB 内部块；公开包 `codec.NewMinLZ` 可选 -1/0/1/2/3 等级，0 表示
 Fastest。MinLZ 依赖要求 Go 1.25 或更新版本，不使用 cgo。
+编码器在同一 codec 内复用输入/输出缓冲，最多保留四个空闲状态；写入失败后重置，
+不同并发请求使用独立状态。公开 `Level` 可以在请求之间修改，不能与编码并发修改。
 
 `fpga-minlz` 通过新版 SDK 使用算法 ID 5 的 MinLZ 镜像；`fpga-auto` 可跟随已装载
 的 MinLZ 镜像。固件使用 16 KiB 独立块和 8 字节对齐匹配，不等同于 CPU 的
@@ -33,4 +35,5 @@ worker 的挂载接入见[多算法指导](multialgo-firmware.md)。
 `fpga-minlz`，去重命中也会检查完整 MinLZ 标识，防止重用对象时误记成另一算法。
 
 首次启用新格式应使用包含 MinLZ 对象识别的新版 daemon；之后可沿现有机制单独更新
-worker 的算法实现。完整 CPU 候选数据见[算法比较](algorithm-candidates-20261101.md)。
+worker 的算法实现。完整 CPU 候选数据见[算法比较](algorithm-candidates-20261101.md)，
+250 MHz 镜像的吞吐、压缩率及实际挂载验证见[FPGA 实测](benchmark-minlz-fpga-20261101.md)。

@@ -1,6 +1,6 @@
 # 可切换的 FPGA 算法 worker
 
-gzip、LZ4、Zstd、raw 共用一套 XDMA shell 和主机协议，每个固件镜像实现一种算法。
+gzip、LZ4、Zstd、MinLZ、raw 共用一套 XDMA shell 和主机协议，每个固件镜像实现一种算法。
 `fpga-auto` 查询当前镜像，为新 chunk 选择编码器；固定算法模式在镜像不匹配时
 回退到同格式的 CPU 编码器。存储层把实际编码名记录到每个 `Ref.Codec`，
 读取和去重不依赖当前固件。
@@ -11,10 +11,10 @@ gzip、LZ4、Zstd、raw 共用一套 XDMA shell 和主机协议，每个固件�
 
 | `--codec` | 新数据编码 |
 | --- | --- |
-| `gzip` / `lz4` / `zstd` | 纯 Go CPU 编码 |
+| `gzip` / `lz4` / `zstd` / `minlz` | 纯 Go CPU 编码 |
 | `none` / `raw` | 直接保存原始数据，绕过算法 worker |
 | `fpga` / `fpga-gzip` | FPGA gzip；不可用时 CPU gzip |
-| `fpga-lz4` / `fpga-zstd` | 对应 FPGA 镜像；不可用时同格式 CPU 编码 |
+| `fpga-lz4` / `fpga-zstd` / `fpga-minlz` | 对应 FPGA 镜像；不可用时同格式 CPU 编码 |
 | `fpga-auto` | 跟随当前镜像；切换期间用最近观测到的格式回退 CPU |
 | `fpga-raw` | 经 FPGA raw 通路验证 DMA；通常使用 `none` 即可 |
 
@@ -53,7 +53,7 @@ bin/compactfs mount --codec fpga-auto --worker-mode external \
 
 同一卡的所有算法别名共用核心租借和健康状态，避免 `fpga-auto` 与固定算法请求
 同时使用同一个 DMA 核。`--fpga-cores` 是使用上限；worker 按镜像的实际核数
-缩小并行度。当前 gzip、LZ4、raw profile 为 4 核，Zstd profile 为 2 核。
+缩小并行度。当前 gzip、LZ4、MinLZ、raw profile 为 4 核，Zstd profile 为 2 核。
 所有编码与解码仍由独立 worker 执行，FUSE 不修改自己的 GOMAXPROCS。
 
 ## 切换
@@ -79,8 +79,8 @@ compactfs stat --json /mnt/compactfs
 格式。固定算法则始终保持指定格式。每次硬件失败后先丢弃私有输出，再编码
 CPU 结果，失败的硬件字节不会进入成功对象。
 
-历史 gzip、FPGA gzip、LZ4、FPGA LZ4、Zstd、FPGA Zstd、raw 都可混合读取；
+历史 gzip、FPGA gzip、LZ4、FPGA LZ4、Zstd、FPGA Zstd、MinLZ、FPGA MinLZ、raw 都可混合读取；
 去重命中旧对象时按标准帧头识别其表示，不重新压缩、不复制 backend 对象。
-新 SDK 对 LZ4/Zstd 的 FPGA 输出做完整纯 Go 解码验证，确认长度与输入 CRC32
+新 SDK 对 LZ4/Zstd/MinLZ 的 FPGA 输出做完整纯 Go 解码验证，确认长度与输入 CRC32
 后才发布；这部分 CPU 成本计入压缩时间。当前 LZ4/Zstd profile 的性能与已经
 优化过的 gzip profile 不同，不能套用 gzip 的 6 GB/s 以上数据。

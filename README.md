@@ -13,16 +13,16 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 
-压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
-公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
+公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd、MinLZ 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
 压缩组件与纯 Go 编码器的同数据集吞吐、压缩比和 CPU 占用见[算法性能对照](docs/benchmark-algorithms-20261101.md)。
 新版 LZ4/Zstd 的组件吞吐和同一挂载切换固件后的冷读验证见[固件优化实测](docs/algorithm-optimization-20261101.md)。
 MinLZ、S2、Snappy 的速度与空间取舍，以及 FPGA 数据通路限制见[新算法候选实测](docs/algorithm-candidates-20261101.md)。
-MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说明](docs/minlz-worker.md)；新增依赖要求 Go 1.25，仍不使用 cgo。
+MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说明](docs/minlz-worker.md)；250 MHz 板测与 gzip 对照见[MinLZ FPGA 实测](docs/benchmark-minlz-fpga-20261101.md)。新增依赖要求 Go 1.25，仍不使用 cgo。
 
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 
@@ -32,7 +32,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `cache`：可选的编码对象读缓存。
 - `writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
-- `codec`：纯 Go gzip/LZ4/Zstd、FPGA 算法调度和自动回退。
+- `codec`：纯 Go gzip/LZ4/Zstd/MinLZ、FPGA 算法调度和自动回退。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
 - `worker`：读写任务队列和并发调度。
@@ -47,13 +47,13 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。backend 读取使用共享解压缓存、同块请求合并与有界顺序预取，加载和解压在文件锁外执行，详见[读取配置](docs/read.md)。容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
-内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品仍可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.22。
+内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.25。
 
-FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` / `fpga-gzip` 路径在硬件失败时回退 gzip level 1；新多算法 worker 按对应的 CPU 算法回退。gzip、LZ4、Zstd 均支持 `CGO_ENABLED=0`。正式依赖保持 `fpga-gzip v0.0.2`，新多算法 worker 通过临时 modfile 引用新版 SDK；库不修改宿主 `GOMAXPROCS`。XDMA 句柄按 chunk 打开并关闭，便于排空任务和切换固件。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，读取按保存的格式选择解码器。
+FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` / `fpga-gzip` 路径在硬件失败时回退 gzip level 1；新多算法 worker 按对应的 CPU 算法回退。gzip、LZ4、Zstd、MinLZ 均支持 `CGO_ENABLED=0`。正式依赖保持 `fpga-gzip v0.0.2`，新多算法 worker 通过临时 modfile 引用新版 SDK；库不修改宿主 `GOMAXPROCS`。XDMA 句柄按 chunk 打开并关闭，便于排空任务和切换固件。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，读取按保存的格式选择解码器。
 
 异步 chunk worker 默认对单次压缩和 backend 提交最多尝试 3 次；原始写回层在一次尝试最终失败后仍保留脏数据，并继续退避重试。后台提交成功且元数据持久化后才解除原始 chunk 的保护；原始数据继续作为读缓存，仅在需要空间时淘汰。脏缓存占满时才向前台施加容量反压。
 
-如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。FPGA 事务失败会在同一个异步 worker 中回退对应的纯 Go 编码器，再按大小规则选择压缩或 raw 表示。去重命中旧对象时，chunk store 按大小和 gzip/LZ4/Zstd 帧头识别实际表示，切换主 codec 后继续复用原对象。
+如果压缩结果不小于原始 chunk，chunk store 会直接保存原始字节并把引用标记为 `raw`，读取时跳过解压。FPGA 事务失败会在同一个异步 worker 中回退对应的纯 Go 编码器，再按大小规则选择压缩或 raw 表示。去重命中旧对象时，chunk store 按大小和 gzip/LZ4/Zstd/MinLZ 帧头识别实际表示，切换主 codec 后继续复用原对象。
 
 算法 worker 默认先分散取样 128 KiB，使用纯 Go Deflate level 1 预测收益；样本输出/输入达到 0.94 时，直接返回 raw，省去整块 CPU/FPGA 压缩。每个 chunk 独立判断；预测选项和 `stat` 跳过指标见[压缩预测指导](docs/compressibility.md)。
 
