@@ -19,6 +19,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
+压缩组件与纯 Go 编码器的同数据集吞吐、压缩比和 CPU 占用见[算法性能对照](docs/benchmark-algorithms-20261101.md)。
 
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 

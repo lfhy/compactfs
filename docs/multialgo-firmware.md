@@ -5,6 +5,7 @@ gzip、LZ4、Zstd、raw 共用一套 XDMA shell 和主机协议，每个固件�
 回退到同格式的 CPU 编码器。存储层把实际编码名记录到每个 `Ref.Codec`，
 读取和去重不依赖当前固件。
 本机四种镜像、同挂载切换和混合历史数据的验证见[实测记录](benchmark-multialgo-20261101.md)。
+各 FPGA 算法与纯 Go CPU 的吞吐和压缩比见[性能对照](benchmark-algorithms-20261101.md)。
 
 | `--codec` | 新数据编码 |
 | --- | --- |
