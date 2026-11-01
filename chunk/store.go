@@ -611,13 +611,21 @@ func (s *Store) decoder(name string) codec.Codec {
 			return decoder
 		}
 	}
+	if name == "lz4" || name == "fpga-lz4" {
+		return codec.LZ4{}
+	}
+	if name == "fpga-zstd" {
+		if decoder, err := codec.NewZstd(0); err == nil {
+			return decoder
+		}
+	}
 	return s.Codec
 }
 
 // existingCodec identifies an object found by its raw-content hash. The
 // original format did not store a separate manifest, so raw objects are
 // identified by the invariant that compression is never kept when it is not
-// smaller; gzip and zstd compressed objects are identified by their standard
+// smaller; gzip, LZ4 and zstd compressed objects are identified by their standard
 // frame magic. Unknown legacy formats retain the current codec as a best-effort
 // compatibility fallback.
 func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSize int64) (string, error) {
@@ -636,6 +644,9 @@ func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSi
 	}
 	if n == len(prefix) && prefix == [4]byte{0x28, 0xb5, 0x2f, 0xfd} {
 		return "zstd", nil
+	}
+	if n == len(prefix) && prefix == [4]byte{4, 0x22, 0x4d, 0x18} {
+		return "lz4", nil
 	}
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return "", fmt.Errorf("detect stored codec %s: %w", key, readErr)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -33,6 +34,7 @@ func TestEncodedBufferReuseKeepsPublishedObjectsIndependent(t *testing.T) {
 	}{
 		{name: "gzip", primary: mustGzip(t)},
 		{name: "zstd", primary: zstd},
+		{name: "lz4", primary: codec.LZ4{}},
 		{name: "partial-failure", primary: partialOutputCodec{Codec: mustGzip(t)}, fallback: mustGzip(t)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -127,7 +129,7 @@ func TestUncompressedStoreReadsAndReusesHistoricalCompression(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, historical := range []codec.Codec{mustGzip(t), zstd} {
+	for _, historical := range []codec.Codec{mustGzip(t), codec.LZ4{}, zstd} {
 		t.Run(historical.Name(), func(t *testing.T) {
 			objects := backend.NewMemory()
 			input := bytes.Repeat([]byte("historical compressed chunk\n"), 4096)
@@ -149,6 +151,53 @@ func TestUncompressedStoreReadsAndReusesHistoricalCompression(t *testing.T) {
 				t.Fatalf("raw mode rewrote a historical object: %+v", metrics)
 			}
 		})
+	}
+}
+
+type hardwareFormat struct{ codec.Codec }
+
+func (c hardwareFormat) Name() string { return "fpga-" + c.Codec.Name() }
+func (c hardwareFormat) Encode(ctx context.Context, raw []byte, dst io.Writer) (codec.Stats, error) {
+	s, err := c.Codec.Encode(ctx, raw, dst)
+	s.Name = c.Name()
+	return s, err
+}
+
+func TestMixedFirmwareChunksSurviveSwitchAndDedup(t *testing.T) {
+	ctx := context.Background()
+	zstd, _ := codec.NewZstd(1)
+	formats := []codec.Codec{hardwareFormat{mustGzip(t)}, hardwareFormat{codec.LZ4{}}, hardwareFormat{zstd}, codec.Raw{}}
+	store := &Store{Backend: backend.NewMemory()}
+	var refs []Ref
+	var inputs [][]byte
+	for i, format := range formats {
+		store.Codec = format
+		raw := bytes.Repeat([]byte(fmt.Sprintf("independent chunk from image %d\n", i)), 4096)
+		ref, err := store.Put(ctx, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ref.Codec != format.Name() {
+			t.Fatalf("actual stored format lost: %+v", ref)
+		}
+		refs = append(refs, ref)
+		inputs = append(inputs, raw)
+	}
+	for _, current := range formats {
+		store.Codec = current
+		for i, ref := range refs {
+			var decoded bytes.Buffer
+			if err := store.Get(ctx, ref, &decoded); err != nil || !bytes.Equal(decoded.Bytes(), inputs[i]) {
+				t.Fatalf("%s reading %s: %v", current.Name(), ref.Codec, err)
+			}
+			dedup, err := store.Put(ctx, inputs[i])
+			if err != nil || dedup.Hash != ref.Hash || dedup.StoredSize != ref.StoredSize || dedup.Codec != strings.TrimPrefix(ref.Codec, "fpga-") {
+				t.Fatalf("%s dedup of %s: %+v %v", current.Name(), ref.Codec, dedup, err)
+			}
+		}
+	}
+	if store.Metrics().BackendPutOps != 4 {
+		t.Fatal("format switching rewrote existing backend objects")
 	}
 }
 
