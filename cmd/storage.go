@@ -11,7 +11,7 @@ import (
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	compactfsfs "github.com/lfhy/compactfs/fs"
@@ -159,7 +159,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	}
 
 	var localCache *cache.Cache
-	var staging *writeback.Store
+	var staging *writer.Store
 	if opts.cacheRoot != "" {
 		cacheBytes, parseErr := ParseBytes(opts.cacheBytesText)
 		if parseErr != nil {
@@ -189,7 +189,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 			if absErr != nil {
 				return nil, absErr
 			}
-			staging, err = writeback.Open(filepath.Join(opts.cacheRoot, "writeback"), rawBytes, filepath.Clean(owner))
+			staging, err = writer.Open(filepath.Join(opts.cacheRoot, "writeback"), rawBytes, filepath.Clean(owner))
 			if err != nil {
 				return nil, err
 			}

@@ -19,8 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lfhy/compactfs/cache/readcache"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/reader"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 )
@@ -41,7 +41,7 @@ type Stats struct {
 	CodecHealth            string              `json:"codec_health,omitempty"`
 	CodecWorker            *codec.WorkerStatus `json:"codec_worker,omitempty"`
 	SyncMode               string              `json:"sync_mode"`
-	Writeback              *writeback.Stats    `json:"writeback,omitempty"`
+	Writeback              *writer.Stats       `json:"writeback,omitempty"`
 	WriteBufferBytes       int64               `json:"write_buffer_bytes"`
 	WriteBufferPoolBytes   int64               `json:"write_buffer_pool_bytes"`
 	WriteBufferAllocations int64               `json:"write_buffer_allocations"`
@@ -51,7 +51,7 @@ type Stats struct {
 	RawPendingBytes        int64               `json:"raw_pending_bytes"`
 	RawErrors              int64               `json:"raw_errors"`
 	RawRefill              *RawRefillStats     `json:"raw_refill,omitempty"`
-	ReadCache              *readcache.Stats    `json:"read_cache,omitempty"`
+	ReadCache              *reader.Stats       `json:"read_cache,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`

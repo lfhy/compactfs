@@ -1,9 +1,9 @@
 # cache
 
 `github.com/lfhy/compactfs/cache` 提供按对象键管理的编码对象 SSD 读缓存。
-`github.com/lfhy/compactfs/cache/writeback` 提供原始 chunk 的持久缓存，包名为
-`writeback`，负责容量预留、脏数据 pin、重启恢复和 clean 数据淘汰。
-`github.com/lfhy/compactfs/cache/readcache` 提供解码块内存缓存、并发加载合并与
+`github.com/lfhy/compactfs/cache/writer` 提供原始 chunk 的持久缓存，包名为
+`writer`，负责容量预留、脏数据 pin、重启恢复和 clean 数据淘汰。
+`github.com/lfhy/compactfs/cache/reader` 提供解码块内存缓存、并发加载合并与
 有界预取，公开 `Config`、`Stats`、`Cache` 和 `New`。
 
 两者由 `fs` 和命令组装层协调。父包不导入写回子包，写回子包通过 `chunk`

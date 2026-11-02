@@ -12,8 +12,8 @@ compactfs/
     nbd/                  NBD 协议、客户端与 Linux 内核挂接
   chunk/                  分块、内容寻址、去重与对象提交
   cache/                  编码对象 SSD 读缓存
-    writeback/            原始块持久缓存、脏数据保护与恢复
-    readcache/            解码块内存缓存、同块请求合并与有界预取
+    writer/            原始块持久缓存、脏数据保护与恢复
+    reader/            解码块内存缓存、同块请求合并与有界预取
   backend/                对象读写抽象与本地实现
   metadata/               命名空间、事务接口与 append-only 引擎
   codec/                  编解码组合、预测、FPGA 调度与 CPU 回退
@@ -32,11 +32,11 @@ compactfs/
 - `cmd` 组装组件；库包不导入 `cmd`。
 - `block` 通过 `fs.File` 复用文件存储引擎，NBD 通过 `nbd.Device` 接口操作卷。
   `block/nbd` 不导入父包 `block` 或 `fs`，可单独使用协议实现。
-- `fs` 组合 `metadata`、`chunk`、`cache`、`cache/writeback`、`cache/readcache` 与 `utils`，
+- `fs` 组合 `metadata`、`chunk`、`cache`、`cache/writer`、`cache/reader` 与 `utils`，
   负责读写顺序、原始写回、预取和配额检查。
 - `chunk` 组合 `backend`、`cache` 和 `codec`，负责不可变对象的提交和读回。
-- `cache/writeback` 使用 `chunk` 的标识和 `disk` 的持久化原语。
-  `chunk` 使用父包 `cache`，因此 `cache` 不反向导入 `cache/writeback`。
+- `cache/writer` 使用 `chunk` 的标识和 `disk` 的持久化原语。
+  `chunk` 使用父包 `cache`，因此 `cache` 不反向导入 `cache/writer`。
 - `codec` 组合 `codec/encoder` 与 `codec/decoder`；`codec/worker` 调用 `codec`。
   编码器和解码器不导入父包，`codec` 不反向导入算法 worker。
 - `utils` 只依赖标准库，管理进程内任务；算法进程的生命周期由
@@ -56,7 +56,7 @@ compactfs/
 | 原路径（模块内） | 当前路径 | Go 包名 |
 | --- | --- | --- |
 | `nbd` | `block/nbd` | `nbd` |
-| `writeback` | `cache/writeback` | `writeback` |
+| `writeback` | `cache/writer` | `writer` |
 | `worker` | `utils` | `utils` |
 
 `codec/worker` 的包名仍为 `worker`。以上调整只涉及源码路径；CLI 子命令、TOML

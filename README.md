@@ -42,8 +42,8 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
 - `cache`：可选的编码对象读缓存。
-- `cache/readcache`：解码块内存缓存、同块加载合并和有界预取。
-- `cache/writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
+- `cache/reader`：解码块内存缓存、同块加载合并和有界预取。
+- `cache/writer`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
 - `codec/encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。

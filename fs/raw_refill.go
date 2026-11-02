@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 )
 
@@ -38,7 +38,7 @@ type rawRefiller struct {
 	put     func(context.Context, string, []byte) (bool, error)
 }
 
-func newRawRefiller(store *writeback.Store, bytes int64) *rawRefiller {
+func newRawRefiller(store *writer.Store, bytes int64) *rawRefiller {
 	return startRawRefiller(store.PutClean, bytes)
 }
 

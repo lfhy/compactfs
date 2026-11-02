@@ -13,7 +13,7 @@ import (
 
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
@@ -50,7 +50,7 @@ type stageFixture struct {
 	f      *FileSystem
 	ns     *metadata.Namespace
 	engine *metadata.LogEngine
-	raw    *writeback.Store
+	raw    *writer.Store
 }
 
 func openStageFixture(t *testing.T, root string, algorithm codec.Codec, objects backend.Backend, capacity int64) *stageFixture {
@@ -63,7 +63,7 @@ func openStageFixture(t *testing.T, root string, algorithm codec.Codec, objects 
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := writeback.Open(filepath.Join(root, "raw"), capacity, filepath.Join(root, "metadata.log"))
+	raw, err := writer.Open(filepath.Join(root, "raw"), capacity, filepath.Join(root, "metadata.log"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package readcache
+package reader
 
 import (
 	"bytes"

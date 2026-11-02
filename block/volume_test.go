@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs"
@@ -37,9 +37,9 @@ func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorit
 	if err != nil {
 		t.Fatal(err)
 	}
-	var raw *writeback.Store
+	var raw *writer.Store
 	if staged {
-		raw, err = writeback.Open(filepath.Join(root, "raw"), 1<<20, filepath.Join(root, "metadata.log"))
+		raw, err = writer.Open(filepath.Join(root, "raw"), 1<<20, filepath.Join(root, "metadata.log"))
 		if err != nil {
 			t.Fatal(err)
 		}

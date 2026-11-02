@@ -19,8 +19,8 @@ import (
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/cache/readcache"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/reader"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
@@ -45,7 +45,7 @@ type Config struct {
 	Namespace *metadata.Namespace
 	Chunks    *chunk.Store
 	Cache     *cache.Cache
-	Staging   *writeback.Store
+	Staging   *writer.Store
 	// SyncBackend makes file fsync wait for encoding and backend persistence.
 	// With Staging and the default false, fsync guarantees local durability.
 	SyncBackend       bool
@@ -79,7 +79,7 @@ type FileSystem struct {
 	startedAt         time.Time
 	control           *controlServer
 	controlMu         sync.Mutex
-	staging           *writeback.Store
+	staging           *writer.Store
 	syncBackend       bool
 	stagedQueue       *stagedQueue
 	stagedMu          sync.Mutex
@@ -94,7 +94,7 @@ type FileSystem struct {
 	rawErrors         atomic.Int64
 	rawBuffers        *rawBufferPool
 	rawRefill         *rawRefiller
-	decoded           *readcache.Cache
+	decoded           *reader.Cache
 	readAhead         int
 }
 
@@ -241,7 +241,7 @@ func New(config Config) (*FileSystem, error) {
 		f.rawRefill = newRawRefiller(f.staging, int64(config.ChunkSize)*8)
 	}
 	if read.CacheBytes > 0 {
-		f.decoded, err = readcache.New(readcache.Config{CacheBytes: read.CacheBytes, Workers: read.Workers, Ahead: read.Ahead}, f.loadBackendChunk)
+		f.decoded, err = reader.New(reader.Config{CacheBytes: read.CacheBytes, Workers: read.Workers, Ahead: read.Ahead}, f.loadBackendChunk)
 		if err != nil {
 			_ = f.Close()
 			return nil, err

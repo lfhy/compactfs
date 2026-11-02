@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writeback"
+	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
@@ -44,10 +44,10 @@ func newReadFixture(t *testing.T, staged bool, objects backend.Backend) (*FileSy
 	if err != nil {
 		t.Fatal(err)
 	}
-	var raw *writeback.Store
+	var raw *writer.Store
 	if staged {
 		root := t.TempDir()
-		raw, err = writeback.Open(filepath.Join(root, "raw"), 32<<10, filepath.Join(root, "metadata"))
+		raw, err = writer.Open(filepath.Join(root, "raw"), 32<<10, filepath.Join(root, "metadata"))
 		if err != nil {
 			t.Fatal(err)
 		}

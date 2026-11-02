@@ -1,7 +1,7 @@
-// Package writeback provides a durable raw-chunk cache. Namespace references
+// Package writer provides a durable raw-chunk cache. Namespace references
 // are the recovery log: referenced raw chunks are pinned until their backend
 // replacement is committed and the metadata log has been synced.
-package writeback
+package writer
 
 import (
 	"container/list"

@@ -1,5 +1,5 @@
-// Package readcache provides a bounded, coalescing cache of immutable decoded chunks.
-package readcache
+// Package reader provides a bounded, coalescing cache of immutable decoded chunks.
+package reader
 
 import (
 	"container/list"
