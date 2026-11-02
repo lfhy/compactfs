@@ -1,0 +1,85 @@
+# 架构与依赖
+
+compactfs 提供文件和块两种导出，共用同一个文件内容引擎；编码算法可以放入独立
+worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
+
+## 主要 Go 包依赖
+
+下图的箭头表示生产代码的导入方向，省略部分辅助依赖。worker 与 core 的运行时
+交互经注入的 codec 接口完成，不等于 core 导入 worker。
+
+```mermaid
+flowchart TD
+    MAIN[main.go] --> CMD[cmd]
+    CMD --> FUSE[export/fuse]
+    CMD --> BLK[export/blk]
+    CMD --> WORKER[codec/worker]
+    FUSE --> CORE[fs/core]
+    BLK --> CORE
+    CORE --> META[fs/meta]
+    CORE --> QUOTA[fs/quota]
+    CORE --> CHUNK[fs/chunk]
+    CORE --> READER[fs/cache/reader]
+    CORE --> WRITER[fs/cache/writer]
+    QUOTA --> META
+    QUOTA --> CHUNK
+    META --> CHUNK
+    READER --> CHUNK
+    WRITER --> CHUNK
+    CHUNK --> CACHE[fs/cache]
+    CHUNK --> BACKEND[fs/backend]
+    CHUNK --> CODEC[codec]
+    WORKER --> CODEC
+    CODEC --> ENCODER[codec/encoder]
+    CODEC --> DECODER[codec/decoder]
+    BACKEND --> UTILS[utils]
+    META --> UTILS
+    WRITER --> UTILS
+    CORE --> UTILS
+```
+
+- `cmd` 是组装层，选择 backend、元数据引擎、缓存和算法，再交给导出协议。
+- `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
+- `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
+- 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
+- `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
+- `utils` 仅依赖标准库，不作为业务包反向导入入口。
+
+## 跨层契约
+
+| 边界 | 契约 |
+| --- | --- |
+| 协议 → core | 将调用和状态码转换为共享文件语义，属性 TTL、splice、NBD 消息留在适配层 |
+| core → meta | 事务更新 inode 和 chunk 引用；后台替换必须比较预期引用，防止旧任务覆盖新数据 |
+| core → writer | raw 文件发布完成后才可作为 staged 引用；pin 保护尚未完成后端确认的数据 |
+| core → reader | 有界解码缓存、同块加载合并；返回内容不可被并发修改或提前复用 |
+| chunk → codec | 编码结果报告真实格式/长度；保存格式决定后续解码，与当前板卡镜像无关 |
+| chunk → backend | 原始内容寻址，不可变对象原子发布；相同 hash 的并发写不能互相覆盖表示 |
+| backend → 调用方 | Put 返回前消费输入；可选文件导入不支持时明确返回 ErrNotSupported |
+| worker → 算法 | 版本与能力协商、请求大小/并发/超时有界；不会替文件系统确认 backend 持久化 |
+
+## 持久状态与临时状态
+
+| 状态 | 所在层与恢复依据 |
+| --- | --- |
+| 命名空间和引用 | `fs/meta` 的本地二进制日志，重放构建内存索引 |
+| staged 原始块 | `<cache>/writeback`，与元数据实例绑定，按引用恢复 pin 和上传任务 |
+| 已发布对象 | backend 中的 `chunks/xxh3-128/...` 不可变对象 |
+| 编码 SSD 读缓存 | 可从 backend 重建，重启重新计量容量 |
+| 解码内存、预取、可变缓冲 | 进程内有界状态；普通 Write 返回本身不构成持久化承诺 |
+| 后台任务 | 内存中保存小型任务描述和磁盘引用，重启根据 staged 元数据重建 |
+
+核心确认顺序为：原始缓存持久化 → staged 元数据 → backend 对象提交 →
+条件替换元数据引用 → 元数据同步 → Unpin。clean raw 缓存继续服务读取，直到容量需要时淘汰。
+
+当前完整性保证分布在写入哈希核验、codec 格式校验和核心加载长度检查中；
+不能描述成所有读取（尤其 raw 范围读取）都重新计算整块 XXH3。
+
+## 已实现范围与扩展点
+
+- backend 当前实现为 Local、Memory 和 Prefix 视图；对象存储可以实现同一接口，仓库尚未提供 S3 适配器。
+- 命令当前直接打开本地 LogEngine。Engine 可扩展为其他事务引擎，但没有自动将元数据日志复制进 backend 的流程，也没有分布式多写者协调。
+- 元数据日志支持 compact，缓存支持 clean 淘汰；这些能力不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
+- FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
+- 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
+- 新算法扩展 encoder/decoder 与 codec 注册；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。

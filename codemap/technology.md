@@ -1,0 +1,63 @@
+# 技术选型
+
+这里记录当前实现及其取舍，版本来自 [go.mod](../go.mod)，变更依赖时同步维护。
+端到端性能取决于数据、同步边界和缓存，具体数字引用 `docs/` 原始报告。
+
+## 运行时、协议与配置
+
+| 选择 | 当前版本/实现 | 原因与边界 |
+| --- | --- | --- |
+| Go | `go 1.25` | 公开包复用、单进程/独立 worker；产品保持 CGO_ENABLED=0 |
+| FUSE | `github.com/hanwen/go-fuse/v2 v2.12.1` | 纯 Go 协议适配、并发 direct I/O 和 Linux splice；只留在导出/组装层 |
+| NBD | `export/blk` 自实现 | Unix/TCP、多连接、FLUSH/FUA/TRIM/WRITE_ZEROES；Linux ioctl 挂接，无 nbd-client 依赖 |
+| 配置与参数 | `github.com/lfhy/flag v1.1.2` | TOML 与 CLI 统一解析，默认 ~/.compactfs/config.toml |
+| 系统接口 | `golang.org/x/sys v0.30.0`、标准库 | Linux mmap、FD 传递与设备接口；平台差异通过 build constraints 隔离 |
+| worker 通信 | 标准库 HTTP over Unix socket，协议版本 1 | 常驻进程、能力协商和有界二进制 body；Linux 可选 SCM_RIGHTS FD 输入/输出 |
+
+worker 是可单独替换的算法进程。进程并发与 GOMAXPROCS 可以独立配置；文件系统不需要
+为算法单流调整整个 daemon 的调度。HTTP 编解码 body 与可选 FD 能力由协议协商，
+不能把局部 mmap/splice 优化描述成所有路径端到端零复制。
+
+## 编码、解码与 FPGA
+
+| 算法/能力 | 实现来源 | 选型说明 |
+| --- | --- | --- |
+| raw/none | 自有 encoder/decoder | 保存原始内容，用于无压缩与压缩收益不足回退 |
+| CPU gzip 编码 | Go 标准库 compress/gzip | 标准 gzip 输出；状态池有界，默认命令级别 1 |
+| gzip 解码 | 自有固定 Huffman 快速路径；`github.com/klauspost/compress v1.20.1` 通用解码 | 固定/stored 完整块可走快速路径；动态/混合/大块等走通用路径，保留标准格式兼容 |
+| LZ4 | `github.com/pierrec/lz4/v4 v4.1.22` | 纯 Go、带校验独立块帧，偏重低 CPU 开销 |
+| Zstd | `github.com/klauspost/compress v1.20.1` | 纯 Go 标准帧，可通过 level 在吞吐与比例间选择 |
+| MinLZ | `github.com/minio/minlz v1.2.3` | 带校验独立流，状态池有界，可与其他算法对照 |
+| FPGA 基础 SDK | `github.com/lfhy/fpga-gzip v0.0.2` | XDMA 用户态事务和适配；失败按策略回退对应 CPU 算法 |
+| FPGA 多算法 | `fpga_multialgo` tag + 本地扩展 SDK | 必须匹配镜像/协议/核能力，用临时 modfile 验证，不改全局依赖 |
+| 可压缩性预测 | 自有 predictor，默认 deflate 取样 | 默认 128 KiB 样本、0.94 比率阈值；逐 chunk 判断，跳过时保留原字节 |
+
+gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单次快速输出上限 16 MiB，
+四个空闲输出槽最多保留 64 MiB。FPGA gzip 当前负责编码，解码仍由 CPU 完成。
+实现与测量见[gzip 解码报告](../docs/gzip-decode-20261102.md)。
+
+## 内容寻址、元数据与对象
+
+| 选择 | 当前实现 | 取舍与约束 |
+| --- | --- | --- |
+| 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
+| 分块 | 固定大小，FUSE 默认 4 MiB、blk 默认 64 KiB | 大块降低对象数量，小块降低随机改写放大；不能只按顺序吞吐选值 |
+| 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
+| 元数据 | 自有 Engine + append-only 二进制 LogEngine | 事务 batch、CRC、内存索引、重放与 compact，不用 JSON 快照重写文件树 |
+| 默认日志同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 普通事务写入和持久化确认分开，不能用周期同步替代 fsync 语义 |
+| backend | 自有 Backend，Local/Memory/Prefix | 支持未来对象存储实现；当前 CLI 用 Local，未实现内置 S3 或远程元数据协调 |
+| 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
+
+目前没有独立全局 backend GC；日志 compact、raw clean 淘汰和释放文件引用是不同机制。
+元数据日志的默认路径仍是本地配置项，不能把“Backend 接口能存元数据”写成已自动远端保存。
+
+## 缓存和队列
+
+- raw NVMe writer 与后台压缩分阶段运行，默认 cache 数据预算的 80% 给 raw，20% 给编码对象缓存；脏数据 pin 到元数据确认后才解除。
+- 解码 RAM 缓存默认 128 MiB、4 并发加载、4 块预取，支持关闭；回填 raw SSD 是可跳过的低优先级工作。
+- 进程内任务使用标准库有界池，后台上传保存磁盘任务描述并重试；不使用每次请求 fork 或无限输入缓冲。
+- 复用原始缓冲、分片目录 FD 与合并目录同步降低分配和系统调用，但维持稀疏补零、目录持久化和取消语义。
+- 同盘 hardlink 使 cache/backend 的逻辑用量与真实物理占用不同；quota 按文件逻辑长度限额。
+
+验证使用 Go 测试/vet、必要的 race/fuzz，以及隔离工作目录下的 fio、mdtest 和完整读回。
+race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 cgo。

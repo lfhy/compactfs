@@ -1,0 +1,119 @@
+# 具体目录与代码入口
+
+模块：`github.com/lfhy/compactfs`。以下列出全部受维护目录；根目录与每个分层目录均有
+`AGENTS.md`。测试放在实现旁的 `*_test.go`，不额外创建一套测试业务包。
+
+```text
+compactfs/
+├── AGENTS.md
+├── main.go
+├── go.mod / go.sum / LICENSE / README.md / .gitignore
+├── cmd/
+├── export/
+│   ├── fuse/
+│   └── blk/
+├── fs/
+│   ├── core/
+│   ├── meta/
+│   ├── chunk/
+│   ├── backend/
+│   ├── cache/
+│   │   ├── reader/
+│   │   └── writer/
+│   └── quota/
+├── codec/
+│   ├── encoder/
+│   ├── decoder/
+│   └── worker/
+├── utils/
+├── scripts/
+├── docs/
+└── codemap/
+    ├── AGENTS.md / README.md
+    ├── directories.md
+    ├── architecture.md
+    ├── flows.md
+    └── technology.md
+```
+
+## 各层职责和指南
+
+| 目录 | 当前职责 | 开发指南 |
+| --- | --- | --- |
+| 根目录 | 入口、模块、MIT 许可与全局维护规则 | [AGENTS](../AGENTS.md) |
+| `cmd/` | CLI、TOML、组件组装与生命周期 | [AGENTS](../cmd/AGENTS.md) |
+| `export/` | 导出协议分组，本身不是 Go 包 | [AGENTS](../export/AGENTS.md) |
+| `export/fuse/` | FUSE 节点、挂载和读回复 | [AGENTS](../export/fuse/AGENTS.md) |
+| `export/blk/` | NBD 协议、稀疏卷、客户端和 Linux 挂接 | [AGENTS](../export/blk/AGENTS.md) |
+| `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
+| `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
+| `fs/meta/` | 命名空间、事务和 append-only 日志，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
+| `fs/backend/` | 对象契约、本地与内存实现 | [AGENTS](../fs/backend/AGENTS.md) |
+| `fs/cache/` | 编码对象的 SSD 读缓存 | [AGENTS](../fs/cache/AGENTS.md) |
+| `fs/cache/reader/` | 解码内存缓存、加载合并与预取 | [AGENTS](../fs/cache/reader/AGENTS.md) |
+| `fs/cache/writer/` | 持久 raw 缓存、pin、恢复和 clean 淘汰 | [AGENTS](../fs/cache/writer/AGENTS.md) |
+| `fs/quota/` | 实时逻辑额度和用量分析 | [AGENTS](../fs/quota/AGENTS.md) |
+| `codec/` | 编解码组合、预测、FPGA 调度与回退 | [AGENTS](../codec/AGENTS.md) |
+| `codec/encoder/` | 独立的纯 Go 编码接口与实现 | [AGENTS](../codec/encoder/AGENTS.md) |
+| `codec/decoder/` | 独立的纯 Go 解码接口与实现 | [AGENTS](../codec/decoder/AGENTS.md) |
+| `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
+| `utils/` | 标准库任务池和持久化工具 | [AGENTS](../utils/AGENTS.md) |
+| `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
+| `docs/` | 用户说明、实测报告与历史 JSON | [AGENTS](../docs/AGENTS.md) |
+| `codemap/` | 当前目录、架构、流程和技术选型 | [AGENTS](AGENTS.md) |
+
+## 核心文件索引
+
+| 找什么 | 从哪里进入 |
+| --- | --- |
+| 程序入口、命令分发 | [main.go](../main.go)、[cmd/commands.go](../cmd/commands.go) |
+| 配置、mount/blk 共用存储组装 | [cmd/storage.go](../cmd/storage.go)、`cmd/storage_lock_*.go` |
+| 算法进程启动参数、预测参数 | [cmd/worker.go](../cmd/worker.go)、[cmd/prediction.go](../cmd/prediction.go) |
+| 块导出、自动挂接和设备别名 | [cmd/blk.go](../cmd/blk.go)、`cmd/blk_device*.go` |
+| stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
+| 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
+| 文件句柄、随机访问与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
+| raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
+| 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
+| 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
+| 属性、错误与控制端点 | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
+| 元数据契约、日志和内存实现 | [engine.go](../fs/meta/engine.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
+| inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
+| hash、Ref、固定分块 | [fs/chunk/chunk.go](../fs/chunk/chunk.go) |
+| 去重、编码、重试、表示识别 | [fs/chunk/store.go](../fs/chunk/store.go) |
+| 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
+| Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
+| 编码缓存、解码缓存、raw 缓存 | [cache.go](../fs/cache/cache.go)、[reader/cache.go](../fs/cache/reader/cache.go)、[writer/store.go](../fs/cache/writer/store.go) |
+| 分片目录 FD、合并目录同步 | [fs/cache/writer/directory.go](../fs/cache/writer/directory.go) |
+| 配额增长/释放、用量与压缩比 | [state.go](../fs/quota/state.go)、[usage.go](../fs/quota/usage.go) |
+| Codec 接口、CPU 组合、压缩预测 | [codec.go](../codec/codec.go)、[cpu.go](../codec/cpu.go)、[prediction.go](../codec/prediction.go) |
+| FPGA 事务、多核和扩展 SDK | [fpga.go](../codec/fpga.go)、[fpga_group.go](../codec/fpga_group.go)、`codec/multifpga*.go` |
+| 编码与解码、gzip 快速路径 | [encoder.go](../codec/encoder/encoder.go)、[decoder.go](../codec/decoder/decoder.go)、[gzip_fixed.go](../codec/decoder/gzip_fixed.go) |
+| worker HTTP、FD、进程与租借 | `codec/worker/{client,server,file,result,process,device_lock}.go`，平台差异见同目录 `*_linux.go`/`*_other.go` |
+| FUSE 挂载、命名空间和读回复 | [mount.go](../export/fuse/mount.go)、[node.go](../export/fuse/node.go)、[handle.go](../export/fuse/handle.go)、`read_*.go` |
+| NBD 传输、持久卷与内核挂接 | [server.go](../export/blk/server.go)、[volume.go](../export/blk/volume.go)、[attach_linux.go](../export/blk/attach_linux.go) |
+| 任务池与目录持久化 | [pool.go](../utils/pool.go)、[durable.go](../utils/durable.go) |
+
+## 构建和验证工具
+
+| 文件 | 用途 |
+| --- | --- |
+| [build-fpga-worker.sh](../scripts/build-fpga-worker.sh) | 临时 modfile 构建本地扩展 SDK worker |
+| [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
+| [benchmark-fpga.py](../scripts/benchmark-fpga.py) | FPGA codec 对照基准 |
+| [benchmark-fpga-dma.go](../scripts/benchmark-fpga-dma.go) | 独立 DMA 数据路径诊断工具，不是产品入口 |
+| [benchmark-block.py](../scripts/benchmark-block.py) | 新建 NBD 卷、文件系统与读写/元数据验证 |
+| [benchmark-read.py](../scripts/benchmark-read.py) | 隔离 compactfs 缓存的重复读回对照 |
+| [benchmark-overwrite.py](../scripts/benchmark-overwrite.py) | 覆盖写与完整性验证 |
+| [benchmark-refill.py](../scripts/benchmark-refill.py) | raw 回填对照 |
+| [profile-cache.py](../scripts/profile-cache.py) | 缓存写入 CPU/磁盘字节与后端读回分析 |
+| [verify-writeback-recovery.py](../scripts/verify-writeback-recovery.py) | 原始写回恢复验证 |
+| [verify-refill-recovery.py](../scripts/verify-refill-recovery.py) | 回填后的恢复验证 |
+
+使用说明分别见 [worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
+[read](../docs/read.md)、[block](../docs/block.md)、[compressibility](../docs/compressibility.md)。
+历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
+
+`bin/`、`*.test`、运行缓存、profile 和大数据目录不属于源码树。相邻的 FPGA SDK、
+固件源码及其他独立项目不纳入此仓库，也不通过上级 `go.work` 拼接。

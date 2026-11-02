@@ -1,0 +1,110 @@
+# 核心流程
+
+本页描述运行时数据和确认顺序。包导入方向见[架构](architecture.md)，参数操作见
+[README](../README.md)、[writeback](../docs/writeback.md)与[worker](../docs/worker.md)。
+
+## 启动与组装
+
+`main.go` → `cmd.Main` → 对应命令。mount/blk 共用 `storageFlags`、校验和 `openStorage`：
+
+1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
+2. 锁定元数据状态，打开 Local backend、LogEngine 并重放命名空间。
+3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
+4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core。
+5. 从 staged 引用恢复脏 raw pin 和后台任务，启动 FUSE 或 NBD 导出及控制接口。
+
+初始化失败按逆序关闭已有组件。自动 worker 有独立调度参数、存活监督与设备租借，
+不改变宿主 FUSE 进程的 GOMAXPROCS。
+
+## 启用 raw 写回时的前台写入
+
+```mermaid
+sequenceDiagram
+    participant A as 应用/FUSE或NBD
+    participant C as fs/core
+    participant Q as 本地raw任务池
+    participant W as cache/writer
+    participant M as fs/meta
+    participant U as 后台上传队列
+    A->>C: Write(offset, bytes)
+    C->>C: 配额与范围检查，合并可变chunk
+    C->>Q: 已封块任务，有界入队
+    Note over A,Q: 普通Write可在入队后返回
+    Q->>W: 原始哈希，文件持久化并pin
+    W-->>Q: 可恢复raw文件
+    Q->>M: 更新staged引用
+    Q->>U: 排队磁盘任务描述
+    A->>C: fsync(local)
+    C->>Q: 封尾块并等待本地任务
+    C->>M: Sync元数据
+    C-->>A: 本地可恢复
+```
+
+原始 chunk 由完整覆盖、尾块封口、队列阈值或空闲检查点触发提交。不同 hash 可并行落盘，
+相同 hash 合并 IO；脏数据容量用尽时等待，支持取消。队列与活跃/空闲缓冲均有约束，
+但后台队列仍占用任务描述内存，不能称为“完全不占内存”。
+
+## 后台压缩与对象发布
+
+入口为 `fs/core/staging_queue.go` 的 `uploadStaged`：
+
+1. 读取最新引用；任务已经被覆盖、截断或删除时不再用旧结果覆盖新状态。
+2. 打开被 pin 的不可变 raw 文件，检查长度，由 `PutFileWithHash` 重新核验内容哈希。
+3. 查询同内容对象；去重命中则复用其实际表示，跳过不必要编码。
+4. 新对象进入预测/编码：预测不值得压缩则返回 raw；否则由 CPU 或 FPGA 编码，硬件失败按策略回退 CPU。
+5. 编码结果不小于输入则保存 raw；通过不可变发布或可选文件导入提交 backend。
+6. `ReplaceChunk(expected, replacement)` 条件替换元数据引用，避免覆盖更新的 chunk。
+7. 替换持久化后解除旧 raw pin；正常保留 clean 文件作为热缓存，需要空间时再淘汰。
+
+chunk 提交有界重试；一次提交最终失败后，后台队列保留脏数据并退避重试。
+上传成功不等于已经可以删 raw，元数据同步同样属于确认边界。
+
+同盘 Local 可用独立硬链接接收不可变 raw 或编码结果，省去再次写数据；跨盘或不支持该能力时
+回退流式提交。源 inode 不可再修改，关闭 FD 或删除源路径不会删除 backend 的独立链接。
+
+## 未启用 raw 写回
+
+cache 为空或 `writeback=false` 时，`writeback.go` 使用有界编码提交队列：
+可变块 → 编码/去重 → backend → 元数据。此时 fsync 等待该路径的后端提交，
+无法提供依赖原始 NVMe 层的“先本地确认、稍后压缩”边界。
+
+## 读取与回填
+
+```mermaid
+flowchart LR
+    A[读取请求] --> B[当前可变/待提交内容]
+    B -->|未命中| R[raw SSD范围读取]
+    R -->|已提交块未命中| D[解码内存缓存与同块加载合并]
+    D -->|未命中| E[编码SSD缓存]
+    E -->|未命中| O[backend对象]
+    E --> X[按Ref.Codec解码]
+    O --> X
+    X --> D
+    D --> A
+    X -.空间允许时异步回填.-> R
+```
+
+- staged 引用尚无后端对象，必须有匹配的 raw 缓存；缺失不能当作普通 cache miss 忽略。
+- raw 单范围读可用 FD/splice，raw backend 也有文件范围能力；图中展示的是一般缓存查找顺序。
+- 共享解码缓存合并重复加载并限制并发，顺序读有界预取；随机读不应无限触发整文件预取。
+- 输入是可用本地文件时可通过 FD 和 mmap 减少复制，协议回复完成前保持 FD/切片所有权。
+- 编码缓存损坏可在未向目标写入任何字节时重试 backend；已经写出部分内容则返回错误，避免重复输出。
+- raw 回填是低优先级 clean 写，不应阻塞前台脏写或突破容量预算。
+
+## 同步边界与恢复
+
+| 操作 | 成功所确认的边界 |
+| --- | --- |
+| 普通 Write | 按当前路径接收/入队成功，不等于 crash-safe |
+| 有 raw 层的 local fsync | 本地 raw 与元数据可恢复，不等待压缩排空 |
+| backend fsync | 当前文件相应后台提交及元数据持久化完成 |
+| `compactfs sync` | 有 raw 写回层时封口并等待全部后台任务；无该层时此控制操作不支持 |
+| NBD FLUSH/FUA | 映射到卷配置的 local/backend 同步边界，并传播失败 |
+| `core.File.Close` | 等待该文件 backend 持久化，失败可重试 |
+
+FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传任务，后续挂载从 staged 引用恢复。
+不要将这一行为与显式 sync 或 `core.File.Close` 等待后端的语义混为一谈。
+
+日志重放只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
+控制接口由 `fs/core/diagnostics.go` 提供 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，
+stat/log/sync 命令是其客户端。性能诊断同时观察前台、本地任务、后台积压与设备 IO。

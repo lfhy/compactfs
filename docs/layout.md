@@ -3,6 +3,10 @@
 模块路径为 `github.com/lfhy/compactfs`，根目录保留 `main.go`，可复用代码使用
 公开包，不使用 `internal`。按实际职责分组，不再为同一导出模式重复拆包。
 
+完整维护索引见[项目地图](../codemap/README.md)，其中分别记录[具体目录](../codemap/directories.md)、
+[架构](../codemap/architecture.md)、[流程](../codemap/flows.md)和[技术选型](../codemap/technology.md)。
+开发规则见[根 AGENTS](../AGENTS.md)，本页同时保留目录迁移和既有验证记录。
+
 ```text
 compactfs/
   main.go                 CLI 入口

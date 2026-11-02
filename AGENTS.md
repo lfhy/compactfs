@@ -66,4 +66,4 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 - 每个受维护目录，包括分组目录、代码包、`docs/`、`scripts/` 和 `codemap/`，都要有自己的 `AGENTS.md`；生成目录除外。
 - 地图描述当前实现；计划能力明确标注。历史基准 JSON 保留原始结果，不为重命名改写证据。
 
-当前结构入口见[目录与包依赖](docs/layout.md)，使用入口见 [README](README.md)。
+维护入口见[项目地图](codemap/README.md)，目录迁移记录见[目录与包依赖](docs/layout.md)，使用入口见 [README](README.md)。
