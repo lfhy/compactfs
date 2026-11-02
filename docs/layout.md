@@ -21,8 +21,9 @@ compactfs/
   chunk/                  分块、内容寻址、去重与对象提交
   backend/                对象读写接口与本地实现
   metadata/               命名空间、事务接口与追加日志引擎
-  utils/                  可复用工具，pool.go 提供有界任务池
-  disk/                   文件与目录持久化原语
+  utils/                  可复用任务池与持久化工具
+    pool.go               有界任务队列、取消与排空
+    durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
     quota/                配额限制、容量与压缩比统计
   scripts/                构建、基准与恢复验证
@@ -47,6 +48,9 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 `utils.NewPool` 创建通用的进程内任务池，支持有界队列、取消、错误传播与
 排空，仅依赖标准库。独立算法进程仍由 `codec/worker` 管理。
 
+`utils/durable.go` 提供 `MkdirAll` 和 `SyncDir`：前者创建目录并逐层同步目录项，
+后者持久化创建或原子重命名后的目录变更，供 backend、元数据和原始缓存复用。
+
 ## 导入与 API 调整
 
 | 原路径或 API | 当前路径或 API |
@@ -59,6 +63,7 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
 | 共享文件引擎 `fs` | `core` |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
+| `disk.MkdirAll`、`disk.SyncDir` | `utils.MkdirAll`、`utils.SyncDir` |
 
 CLI、TOML 配置和磁盘中的 `<cache>/writeback` 路径保持原有含义。历史机器报告
 保留当时实际执行的命令和包名，文档中的复现命令使用当前路径。

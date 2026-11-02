@@ -1,6 +1,7 @@
 # utils
 
-通用工具；任务池实现位于 `pool.go`，可独立用于其他 Go 程序。
+通用工具，包含 `pool.go` 的任务池和 `durable.go` 的本地持久化辅助函数，
+可独立用于其他 Go 程序，仅依赖标准库。
 
 导入路径：`github.com/lfhy/compactfs/utils`。
 
@@ -28,3 +29,11 @@ if err := pool.SubmitContext(ctx, func(jobCtx context.Context) error {
 }
 return pool.Wait()
 ```
+
+本地持久化函数：
+
+- `MkdirAll(path, mode)`：创建缺失目录，并同步新目录及第一个已有父目录，
+  保证完整目录链的目录项得到持久化。
+- `SyncDir(path)`：同步目录项，供创建文件或原子重命名后建立持久化边界。
+
+backend、元数据日志和原始写回缓存共享这两项工具；函数保留原有目录同步语义。

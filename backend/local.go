@@ -12,7 +12,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/lfhy/compactfs/disk"
+	"github.com/lfhy/compactfs/utils"
 )
 
 // Local stores backend objects in a directory. Writes are staged in the same
@@ -26,7 +26,7 @@ func NewLocal(root string) (*Local, error) {
 	if root == "" {
 		return nil, errors.New("local backend root is empty")
 	}
-	if err := disk.MkdirAll(root, 0o755); err != nil {
+	if err := utils.MkdirAll(root, 0o755); err != nil {
 		return nil, fmt.Errorf("create local backend root: %w", err)
 	}
 	return &Local{Root: root}, nil
@@ -80,7 +80,7 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	}
 	if immutable {
 		if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
-			if err := disk.SyncDir(directory); err != nil {
+			if err := utils.SyncDir(directory); err != nil {
 				return err
 			}
 			return ErrExists
@@ -97,7 +97,7 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
-	return disk.SyncDir(directory)
+	return utils.SyncDir(directory)
 }
 
 // ImportFile hard-links an immutable open file when both paths share a
@@ -133,7 +133,7 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 		if linkErr != nil && !errors.Is(linkErr, os.ErrExist) {
 			return linkErr
 		}
-		if err := disk.SyncDir(directory); err != nil {
+		if err := utils.SyncDir(directory); err != nil {
 			return err
 		}
 		if linkErr != nil {
@@ -173,7 +173,7 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	// Link rather than rename avoids replacing an existing compressed object
 	// if another writer won the content-addressed publication race.
 	if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
-		if err := disk.SyncDir(directory); err != nil {
+		if err := utils.SyncDir(directory); err != nil {
 			return err
 		}
 		return ErrExists
@@ -183,7 +183,7 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	if err := os.Remove(tmpName); err != nil {
 		return err
 	}
-	return disk.SyncDir(directory)
+	return utils.SyncDir(directory)
 }
 
 func unsupportedLink(err error) bool {
@@ -201,7 +201,7 @@ func (b *Local) objectDirectory(name string) (string, error) {
 	// Another writer may have created a shard without having synced its
 	// parent yet. Only a completed ancestor sync makes it safe to cache.
 	for current := directory; ; current = filepath.Dir(current) {
-		if err := disk.SyncDir(current); err != nil {
+		if err := utils.SyncDir(current); err != nil {
 			return "", err
 		}
 		if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {

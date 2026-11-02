@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lfhy/compactfs/disk"
+	"github.com/lfhy/compactfs/utils"
 )
 
 const (
@@ -67,7 +67,7 @@ func OpenLog(path string, options LogOptions) (*LogEngine, error) {
 	if options.SyncInterval <= 0 {
 		options.SyncInterval = 50 * time.Millisecond
 	}
-	if err := disk.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := utils.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create metadata directory: %w", err)
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, options.Mode)
@@ -86,7 +86,7 @@ func OpenLog(path string, options LogOptions) (*LogEngine, error) {
 		_ = file.Close()
 		return nil, err
 	}
-	if err := disk.SyncDir(filepath.Dir(path)); err != nil {
+	if err := utils.SyncDir(filepath.Dir(path)); err != nil {
 		_ = file.Close()
 		return nil, err
 	}
@@ -268,7 +268,7 @@ func (e *LogEngine) syncLocked() error {
 		return err
 	}
 	if e.dirDirty {
-		if err := disk.SyncDir(filepath.Dir(e.path)); err != nil {
+		if err := utils.SyncDir(filepath.Dir(e.path)); err != nil {
 			return err
 		}
 		e.dirDirty = false

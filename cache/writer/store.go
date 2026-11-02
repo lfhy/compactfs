@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/disk"
+	"github.com/lfhy/compactfs/utils"
 )
 
 type Stats struct {
@@ -86,7 +86,7 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 		return nil, err
 	}
 	root = absolute
-	if err := disk.MkdirAll(root, 0o700); err != nil {
+	if err := utils.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
 	lock, err := os.OpenFile(filepath.Join(root, ".lock"), os.O_CREATE|os.O_RDWR, 0o600)
@@ -141,10 +141,10 @@ func Open(root string, capacity int64, owner string) (_ *Store, resultErr error)
 		}
 		s.directories[index].file = dir
 	}
-	if err := disk.SyncDir(root); err != nil {
+	if err := utils.SyncDir(root); err != nil {
 		return nil, err
 	}
-	if err := disk.SyncDir(filepath.Dir(root)); err != nil {
+	if err := utils.SyncDir(filepath.Dir(root)); err != nil {
 		return nil, err
 	}
 	err = filepath.WalkDir(root, func(name string, entry os.DirEntry, walkErr error) error {

@@ -1,6 +1,4 @@
-// Package disk provides local persistence primitives shared by metadata,
-// backend objects, and the raw writeback cache.
-package disk
+package utils
 
 import (
 	"errors"

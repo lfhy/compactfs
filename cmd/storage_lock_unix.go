@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/lfhy/compactfs/disk"
+	"github.com/lfhy/compactfs/utils"
 	"golang.org/x/sys/unix"
 )
 
 func lockStorageState(metadataPath string) (func(), error) {
-	if err := disk.MkdirAll(filepath.Dir(metadataPath), 0o700); err != nil {
+	if err := utils.MkdirAll(filepath.Dir(metadataPath), 0o700); err != nil {
 		return nil, err
 	}
 	f, err := os.OpenFile(metadataPath+".lock", os.O_CREATE|os.O_RDWR, 0o600)
