@@ -36,11 +36,13 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 
-## 规划的公开子包
+## 公开子包
+
+目录与依赖边界见[项目结构说明](docs/layout.md)。
 
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
 - `cache`：可选的编码对象读缓存。
-- `writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
+- `cache/writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
 - `codec/encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。
@@ -48,10 +50,11 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `codec/worker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
-- `worker`：读写任务队列和并发调度。
+- `taskqueue`：进程内的有界任务队列和并发调度。
+- `quota`：逻辑容量、chunk 用量、缓存与压缩比统计。
 - `fs`：FUSE 节点和文件读写实现。
 - `block`：固定容量稀疏卷，复用文件存储引擎和持久化卷几何信息。
-- `nbd`：纯 Go NBD 服务端、客户端及 Linux 内核挂接，无需 cgo 或 `nbd-client`。
+- `block/nbd`：纯 Go NBD 服务端、客户端及 Linux 内核挂接，无需 cgo 或 `nbd-client`。
 
 有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 

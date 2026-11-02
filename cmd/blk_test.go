@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/nbd"
+	"github.com/lfhy/compactfs/block/nbd"
 )
 
 func TestBlockConfigurationAndValidation(t *testing.T) {

@@ -19,11 +19,11 @@ import (
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/cache/writeback"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
-	"github.com/lfhy/compactfs/worker"
-	"github.com/lfhy/compactfs/writeback"
+	"github.com/lfhy/compactfs/taskqueue"
 )
 
 type Config struct {
@@ -57,7 +57,7 @@ type FileSystem struct {
 	splitter          chunk.Splitter
 	attrTTL           time.Duration
 	mount             fuse.MountOptions
-	pool              *worker.Pool
+	pool              *taskqueue.Pool
 	quota             *quotaState
 	diag              *diagnostics
 	mountPoint        string
@@ -135,7 +135,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.WriteQueue <= 0 {
 		config.WriteQueue = config.Workers * 8
 	}
-	pool, err := worker.New(context.Background(), config.Workers, config.WriteQueue)
+	pool, err := taskqueue.New(context.Background(), config.Workers, config.WriteQueue)
 	if err != nil {
 		return nil, err
 	}

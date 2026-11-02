@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache/writeback"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
-	"github.com/lfhy/compactfs/writeback"
 )
 
 type blockedReadBackend struct {

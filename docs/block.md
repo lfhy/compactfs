@@ -163,6 +163,9 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 
 ## 库使用
 
+卷接口位于 `github.com/lfhy/compactfs/block`，NBD 协议与内核挂接位于
+`github.com/lfhy/compactfs/block/nbd`，包名分别为 `block` 和 `nbd`。
+
 `fs.New` 按文件模式配置 namespace、chunk store、可选缓存和 writeback 后，不需要调用 Mount：
 
 ```go
@@ -185,7 +188,7 @@ if err != nil { return err }
 return server.Serve(ctx, listener)
 ```
 
-这是已有存储实例中的函数片段。每个卷只创建一个 `Volume`，所有客户端共享它；`Serve` 停止后再关闭卷和存储。`nbd` 包独立于 compactfs 存储，可接入其他实现 `nbd.Device` 的块后端。
+这是已有存储实例中的函数片段。每个卷只创建一个 `Volume`，所有客户端共享它；`Serve` 停止后再关闭卷和存储。`block/nbd` 包通过 `nbd.Device` 接口访问数据，可接入其他实现该接口的块后端。
 
 单元和协议测试无需 root：
 

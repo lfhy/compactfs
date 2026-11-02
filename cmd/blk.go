@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/block"
-	"github.com/lfhy/compactfs/nbd"
+	"github.com/lfhy/compactfs/block/nbd"
 	lfhflag "github.com/lfhy/flag"
 )
 

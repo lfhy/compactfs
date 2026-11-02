@@ -105,7 +105,7 @@ FPGA 50% 输入的写入加排空约 292 MiB/s。哈希更换降低主机开销�
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-GOWORK=off go test -race ./chunk ./writeback ./fs ./cmd ./metadata
+GOWORK=off go test -race ./chunk ./cache/writeback ./fs ./cmd ./metadata
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 python3 scripts/benchmark-sdk.py --targets raw,none,cpu,fpga --parent /data1 \
   --size-mib 10240 --random-read-seconds 10 --mdtest /tmp/ior-4.0.0/src/mdtest

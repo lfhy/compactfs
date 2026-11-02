@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/cache/writeback"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs"
 	"github.com/lfhy/compactfs/metadata"
-	"github.com/lfhy/compactfs/writeback"
 )
 
 func fixture(t *testing.T, root string, staged bool, chunkSize int) (*fs.FileSystem, *metadata.Namespace, func()) {

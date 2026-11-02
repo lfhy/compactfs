@@ -1,5 +1,8 @@
 # 原始数据的 NVMe 写回缓存
 
+公开包路径为 `github.com/lfhy/compactfs/cache/writeback`，包名为 `writeback`。
+编码对象读缓存由父包 `cache` 提供，原始块的持久化、pin 与淘汰由本包负责。
+
 启用 `--cache` 后默认开启 raw writeback。前台接收与后台压缩是两个独立阶段；后台队列中的任务只保存 inode、chunk index、内容 hash 和长度，不持有整块原始内存。
 
 `--codec none`（或 `raw`）提供不压缩模式：直接将原始字节提交 backend，不启动算法进程，不做预测或编码缓冲复制；仍然需要本地落盘、内容哈希、去重和 backend 提交。配置文件使用 `[compression] codec = "none"`，其他写回、同步和配额设置保持有效。已有压缩对象继续按引用格式解码，去重也可以复用历史压缩对象。

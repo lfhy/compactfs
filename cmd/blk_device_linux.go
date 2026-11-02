@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lfhy/compactfs/nbd"
+	"github.com/lfhy/compactfs/block/nbd"
 	"golang.org/x/sys/unix"
 )
 

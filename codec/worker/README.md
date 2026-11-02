@@ -30,6 +30,6 @@ CGO_ENABLED=0 GOWORK=off go build \
   -o bin/compactfs-codec .
 ```
 
-根目录的 `worker` 包提供文件读写任务队列；`codec/worker` 提供算法进程服务。
-同一文件需要两者时可为导入设置别名。启动、升级和诊断见
+[`taskqueue`](../../taskqueue/README.md) 提供进程内的文件读写任务池，
+`codec/worker` 提供算法进程服务。启动、升级和诊断见
 [算法 worker 指导](../../docs/worker.md)。

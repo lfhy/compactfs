@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/lfhy/compactfs/nbd"
+	"github.com/lfhy/compactfs/block/nbd"
 )
 
 func startBlockDevice(context.Context, nbd.AttachConfig, int64) (*blockDevice, error) {

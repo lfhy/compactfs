@@ -1,5 +1,5 @@
-// Package worker provides bounded asynchronous work queues for compactfs.
-package worker
+// Package taskqueue provides bounded asynchronous work queues for compactfs.
+package taskqueue
 
 import (
 	"context"
