@@ -3,14 +3,14 @@ package codec
 import (
 	"compress/gzip"
 	"context"
-	"errors"
 	"io"
 
-	fastgzip "github.com/klauspost/compress/gzip"
+	"github.com/lfhy/compactfs/gzipdecode"
 )
 
 // Gzip encodes with the standard library and decodes standard gzip with
-// klauspost/compress. Both paths are pure Go; encoding state is bounded/reused.
+// gzipdecode's fixed-block fast path or its general gzip fallback. Both paths
+// are pure Go; idle encoding and decoding state is bounded/reused.
 type Gzip struct {
 	Level   int
 	writers chan gzipEncoder
@@ -77,25 +77,7 @@ func (g *Gzip) releaseEncoder(encoder gzipEncoder) {
 }
 
 func (g *Gzip) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	reader, err := fastgzip.NewReader(contextReader{ctx: ctx, r: src})
-	if err != nil {
-		return gzipDecodeError(err)
-	}
-	defer reader.Close()
-	_, err = io.Copy(contextWriter{ctx: ctx, w: dst}, reader)
-	return gzipDecodeError(err)
-}
-
-// Preserve the standard gzip sentinel errors for library callers.
-func gzipDecodeError(err error) error {
-	switch {
-	case errors.Is(err, fastgzip.ErrHeader):
-		return gzip.ErrHeader
-	case errors.Is(err, fastgzip.ErrChecksum):
-		return gzip.ErrChecksum
-	default:
-		return err
-	}
+	return gzipdecode.Copy(ctx, src, dst)
 }
 
 func bytesReader(data []byte) io.Reader { return &sliceReader{data: data} }

@@ -147,6 +147,55 @@ func BenchmarkGzipProductionEncoder(b *testing.B) {
 	}
 }
 
+// Exercise the public API with the same cancellation wrappers as the former
+// decoder. Run with -cpu=1,4 to measure independent-chunk throughput too.
+func BenchmarkGzipProductionDecoder(b *testing.B) {
+	encoded, raw := gzipBenchmarkFixture(b)
+	g, _ := NewGzip(1)
+	for _, optimized := range []bool{false, true} {
+		for _, parallel := range []bool{false, true} {
+			b.Run(fmt.Sprintf("optimized=%v/parallel=%v", optimized, parallel), func(b *testing.B) {
+				decode := func(dst io.Writer) error {
+					src := bytes.NewReader(encoded)
+					if optimized {
+						return g.Decode(context.Background(), src, dst)
+					}
+					r, err := fastgzip.NewReader(contextReader{ctx: context.Background(), r: src})
+					if err != nil {
+						return err
+					}
+					defer r.Close()
+					_, err = io.Copy(contextWriter{ctx: context.Background(), w: dst}, r)
+					return err
+				}
+				var output bytes.Buffer
+				if err := decode(&output); err != nil || !bytes.Equal(output.Bytes(), raw) {
+					b.Fatal("decoder output differs", err)
+				}
+				b.SetBytes(int64(len(raw)))
+				b.ReportAllocs()
+				b.ResetTimer()
+				if parallel {
+					b.RunParallel(func(pb *testing.PB) {
+						for pb.Next() {
+							if err := decode(io.Discard); err != nil {
+								b.Error(err)
+								return
+							}
+						}
+					})
+				} else {
+					for i := 0; i < b.N; i++ {
+						if err := decode(io.Discard); err != nil {
+							b.Fatal(err)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 func gzipBenchmarkFixture(b *testing.B) ([]byte, []byte) {
 	b.Helper()
 	name := os.Getenv("COMPACTFS_GZIP_BENCH_FIXTURE")
