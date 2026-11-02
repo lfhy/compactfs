@@ -1,0 +1,13 @@
+# fuse：FUSE 适配
+
+继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.Handle`。
+- `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
+- FUSE 类型和属性 TTL 留在这里，文件语义、配额、缓存和后台上传留在 `fs/`。
+- 不增加整块数据复制以简化适配；FD 与切片保持有效直到回复 `Done`，所有错误路径也要释放资源。
+- 变更异步 direct I/O、并发写入或协商大小时，验证跨 chunk、乱序写、截断和稀疏区间。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/core ./cmd`。挂载验证使用隔离目录，覆盖 fsync、重挂读回、元数据操作和卸载清理，不干扰已有挂载。

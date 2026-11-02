@@ -1,0 +1,19 @@
+# cmd：命令、配置与组件组装
+
+继承[根开发约定](../AGENTS.md)。这里连接 CLI 与公开包，不承载存储算法。
+
+## 架构与入口
+
+- `commands.go` 提供 `Main`、mount、quota、config 和 codec 选择；`storage.go` 统一 mount/blk 的存储配置与生命周期。
+- `blk.go`、`blk_device*.go` 负责块导出命令和设备归属；`worker.go` 配置独立算法进程。
+- `diagnostics.go` 连接 stat/log/sync 控制接口；`prediction.go` 解析预测参数。
+- `storage_lock_*.go` 防止同一元数据状态被多个写进程同时占用。
+
+## 开发思路
+
+- 新参数用 `github.com/lfhy/flag` 统一绑定 CLI 与 TOML，保持零配置启动和 FUSE/blk 共用配置逻辑。
+- 构造顺序与逆序关闭成对维护；初始化中途失败也要关闭已创建组件并释放锁。
+- 业务能力下沉到对应公开包，命令只做校验、组装和结果展示。
+- worker 的 `GOMAXPROCS` 仅影响算法子进程；设备别名只能清理由当前进程创建的对象。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。

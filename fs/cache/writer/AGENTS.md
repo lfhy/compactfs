@@ -1,0 +1,14 @@
+# writer：持久 raw 缓存
+
+继承[根约定](../../../AGENTS.md)与 [cache 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `store.go` 管理容量预留、raw 文件、pin、恢复与 clean 淘汰；`directory.go` 复用分片目录 FD 并合并目录同步。
+- 不负责压缩或 backend 上传；由 core 在元数据替换持久化后调用 Unpin。
+- 不同 hash 可以并行落盘，相同 hash 合并写入但各等待者的 pin 独立保留；预留必须计入预算并在失败时归还。
+- 文件同步、rename 与覆盖该发布的目录同步完成后才返回可恢复数据；合并同步不能遗漏新一代票据。
+- 绑定元数据实例防止混用；恢复时核对引用，脏对象不能被空间回收删除。
+- PutClean 回填只在空间合适时执行，不与前台脏写争抢全部额度；后端完成后 clean 文件继续作为热缓存。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cache/writer ./fs/core`；覆盖容量耗尽/取消、失败回滚、目录同步、同 hash 并发和重开恢复。约束见[写回说明](../../../docs/writeback.md)。

@@ -1,0 +1,14 @@
+# blk：NBD 协议与稀疏卷
+
+继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `protocol.go`、`server.go`、`client.go` 实现 NBD 协商和传输；`volume.go` 将稀疏卷连接到 `fs/core`。
+- `attach*.go` 管理 Linux NBD ioctl 与设备挂接；CLI 和 `/dev/cpblk01` 别名管理在 `cmd/`。
+- `Config` 是协议服务配置，`VolumeConfig` 是存储卷配置；保持用途明确，不为它们新增中间包。
+- 卷大小与几何持久化，按 sector/chunk 边界处理随机读写、洞、TRIM 和 WRITE_ZEROES。
+- FLUSH/FUA、只读、多连接、失败传播和取消必须覆盖；core 未确认持久化时不得返回成功。
+- 内核设备只操作本次拥有且空闲的资源，不依赖 go-fuse、cgo 或外部 nbd-client。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./export/blk ./fs/core ./cmd`。真实设备验证使用新建卷，明确盘符归属后再创建测试文件系统；使用说明见[块模式](../../docs/block.md)。

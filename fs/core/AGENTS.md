@@ -1,0 +1,21 @@
+# core：共享文件读写引擎
+
+继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
+
+## 架构与入口
+
+- `filesystem.go` 定义配置与生命周期，`handle.go`、`file.go` 提供协议中立的文件访问。
+- `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
+- `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
+- `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
+- `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和观测控制接口。
+
+## 开发思路
+
+- 只使用核心类型表达读写和属性，不导入 FUSE/NBD；算法和持久化通过各层接口调用。
+- 前台 raw 队列与后台磁盘引用队列分开；不能让压缩直接阻塞每次前台写入。
+- 保护并发覆盖：上传完成仅在预期引用仍匹配时替换元数据；同步替换后再解除旧 raw pin。
+- 缓冲复用与稀疏写必须正确补零；读锁外加载仍要保持对象/FD 生命周期，不能泄漏旧内容。
+- local/backend 同步、正常关闭保留脏任务与重新挂载恢复分别验证；缓存满时允许有界反压。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。

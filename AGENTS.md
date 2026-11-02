@@ -1,0 +1,69 @@
+# compactfs 开发与维护约定
+
+适用于整个仓库；子目录的 `AGENTS.md` 在本文件基础上补充职责与验证方式。
+先读本文件，再读所改目录及其父目录的指南。以下命令均从仓库根目录执行。
+
+## 项目边界
+
+- 模块名为 `github.com/lfhy/compactfs`，独立 Go 项目，最低 Go 版本以 `go.mod` 为准。
+- 根目录 `main.go` 只负责进程入口，命令与组件组装放 `cmd/`。
+- `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
+- 使用公开 Go 包，不使用 `internal`，不为目录分组增加转发包或重复封装。
+- 产品和常规测试保持 `CGO_ENABLED=0`；race 工具使用 `CGO_ENABLED=1`。
+- 使用 `GOWORK=off`；不创建上级 `go.work`，不修改全局 Go 配置或现有 `GOPROXY`。
+- 默认配置为 `~/.compactfs/config.toml`，配置文件与参数统一通过 `github.com/lfhy/flag` 解析。
+
+## 一步一 commit
+
+1. 先明确本步目标、受影响分层和验证方式；一次只完成一个可独立理解的逻辑变更。
+2. 完成本步实现、相关测试和文档后再提交；同一功能涉及多个目录时放在同一自洽提交中。
+3. 提交前检查 `git status --short`、`git diff --check` 和暂存差异，只暂存本步文件，不覆盖其他人的未提交工作。
+4. 每完成一步立即 `git commit`，之后再开始下一步；提交说明写清具体行为，例如 `fix: preserve dirty chunks after upload failure`。
+5. 不把半成品、未核实的性能结论或无关格式化混入提交；仅在用户要求时 push。
+
+`bin/`、`*.test`、profile、临时 modfile 和运行数据是构建/测试产物，不提交。
+公开源码使用 MIT 许可；私有 FPGA RTL、bitstream 和设备凭据不作为本仓库的 Go 实现提交。
+
+## 架构与正确性
+
+- `export/fuse`、`export/blk` 复用 `fs/core`；核心存储不导入 go-fuse 或具体导出协议。
+- 本地 raw 缓存落盘和后台压缩上传是两个阶段；保持有界内存、独立队列和容量反压。
+- 脏 raw chunk 必须保留到 backend 提交、元数据引用替换并持久化之后，之后才允许解除 pin。
+- `fsync local` 保证本地可恢复；`fsync backend` 和有写回缓存时的 `compactfs sync` 等待后台提交。不要混淆确认边界。
+- 编码后不更小时存 raw；FPGA 失败可回退对应 CPU 算法；读取按 `chunk.Ref.Codec` 选择解码器。
+- 修改文件、FD、mmap、缓冲池或取消流程时，说明所有权与释放时机；不能为吞吐跳过完整性检查。
+- Go 实现与 FPGA 固件分开维护；不在算法库中改宿主 `GOMAXPROCS`，进程级调度仅由 worker 命令管理。
+
+## 验证与性能记录
+
+先跑受影响目录的现有测试；跨层或存储语义变更再完成：
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./...
+CGO_ENABLED=0 GOWORK=off go vet ./...
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+```
+
+涉及并发、生命周期或取消时，对相关包追加 `CGO_ENABLED=1 GOWORK=off go test -race ...`。
+文档变更检查本地链接、目录覆盖、命令与源码的一致性及 `git diff --check`，无需为此运行硬件基准。
+不要为简单移动、重命名新增仅复述实现的测试；新行为和修复应覆盖真实边界与失败场景。
+
+性能变更记录数据集、chunk/codec、CPU/FPGA、缓存状态、同步边界、并发、二进制版本及校验结果。
+本机大文件基准使用 `/data1` 的隔离目录，区分 fio 写入返回、本地 fsync 和后台排空时间。
+设备初始化仅针对本次创建且确认归属的测试资源；保留用户现有挂载和块设备。
+
+正式依赖以 `go.mod` 为准。验证本地新版 FPGA SDK 时使用临时 modfile：
+
+```bash
+bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-worker
+```
+
+## 持续维护地图
+
+- `codemap/` 记录当前目录、依赖架构、数据流程和技术选型；以源码与 `go.mod` 为事实依据。
+- 新增、移动或删除分层目录时，同步维护该目录的 `AGENTS.md`、`codemap/` 和必要的 README/导入示例。
+- 修改依赖方向、数据格式、确认边界、算法协议或关键依赖时，在同一步 commit 更新对应地图。
+- 每个受维护目录，包括分组目录、代码包、`docs/`、`scripts/` 和 `codemap/`，都要有自己的 `AGENTS.md`；生成目录除外。
+- 地图描述当前实现；计划能力明确标注。历史基准 JSON 保留原始结果，不为重命名改写证据。
+
+当前结构入口见[目录与包依赖](docs/layout.md)，使用入口见 [README](README.md)。

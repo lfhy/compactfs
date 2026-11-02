@@ -1,0 +1,14 @@
+# backend：对象存储契约
+
+继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter。
+- `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试；当前没有内置 S3 等远程 backend。
+- Local 使用临时文件、原子发布和目录同步；优化硬链接不能改变不可变对象和持久化语义。
+- `Put` 必须在返回前消费输入，不保留调用方缓冲；不可变导入不得覆盖已存在的并发对象。
+- 不支持文件能力时返回 `ErrNotSupported`，让上层回退流式路径，不能偷偷下载再冒充本地零复制能力。
+- 对象键做路径约束；新 backend 遵守相同错误、取消、输入生命周期和 List/Stat 语义，不依赖 core 或协议层。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/chunk`；覆盖并发发布、跨盘导入回退、独立链接生命周期及错误传播。
