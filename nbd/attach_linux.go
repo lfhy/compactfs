@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +65,11 @@ func openDevice(path string, exclusive bool) (*os.File, error) {
 // It runs in the foreground until Detach or context cancellation. It neither
 // formats nor mounts the block device and does not require cgo or nbd-client.
 func Attach(ctx context.Context, cfg AttachConfig) error {
+	// The legacy Linux ioctl API records current (task_struct), not the
+	// process ID, at NBD_SET_SOCK. All setup ioctls and NBD_DO_IT must run on
+	// that same OS thread even when Go migrates other goroutines.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if cfg.Connections == 0 {
 		cfg.Connections = 4
 	}
@@ -167,5 +173,22 @@ func Detach(devicePath string) error {
 	if err := device.Sync(); err != nil {
 		return fmt.Errorf("flush block device: %w", err)
 	}
-	return ioctl(device.Fd(), nbdDisconnect, 0)
+	if err := ioctl(device.Fd(), nbdDisconnect, 0); err != nil {
+		return err
+	}
+	// Drop our own config reference before waiting for the owner to finish
+	// NBD_DO_IT and clear its sockets. Returning earlier races an immediate
+	// subsequent attach against the old kernel configuration.
+	if err := device.Close(); err != nil {
+		return err
+	}
+	pidPath := filepath.Join("/sys/class/block", filepath.Base(devicePath), "pid")
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(pidPath); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return errors.New("NBD disconnect requested, but the owning client has not released the device")
 }
