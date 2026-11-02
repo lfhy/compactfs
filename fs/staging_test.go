@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
@@ -93,7 +92,7 @@ func stageHandle(t *testing.T, x *stageFixture, name string) *Handle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Handle{node: &Node{FS: x.f, Entry: entry}}
+	return &Handle{fs: x.f, inode: entry.Inode, name: entry.Name}
 }
 
 func stageRead(t *testing.T, h *Handle, size int, off int64) []byte {
@@ -127,13 +126,13 @@ func TestLocalFsyncBypassesBlockedCodecAndTinyRAMQueue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatalf("local fsync waited on codec: %v", status)
 	}
 	if stats := x.f.StatsSnapshot(); stats.QueuePendingJobs != 16 || stats.Writeback.DirtyBytes != 16<<10 {
 		t.Fatalf("disk backlog: %+v", stats)
 	}
-	other := &Handle{node: h.node}
+	other := &Handle{fs: h.fs, inode: h.inode, name: h.name}
 	if got := stageRead(t, other, len(want), 0); !bytes.Equal(got, want) {
 		t.Fatal("another handle could not read dirty disk data")
 	}
@@ -164,7 +163,7 @@ func TestRecoveryRequeuesUncompressedRawChunks(t *testing.T) {
 	if err := h.writeBuffered(context.Background(), want, 0); err != nil {
 		t.Fatal(err)
 	}
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	if x.raw.Stats().DirtyBytes == 0 {
@@ -177,7 +176,7 @@ func TestRecoveryRequeuesUncompressedRawChunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h = &Handle{node: &Node{FS: x.f, Entry: entry}}
+	h = &Handle{fs: x.f, inode: entry.Inode, name: entry.Name}
 	if got := stageRead(t, h, len(want), 0); !bytes.Equal(got, want) {
 		t.Fatal("recovery read mismatch")
 	}
@@ -212,7 +211,7 @@ func TestStaleUploadCannotUndoOverwriteTruncateOrRename(t *testing.T) {
 	if err := h.writeBuffered(ctx, want, 0); err != nil {
 		t.Fatal(err)
 	}
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	select {
@@ -220,26 +219,23 @@ func TestStaleUploadCannotUndoOverwriteTruncateOrRename(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	other := &Handle{node: h.node}
+	other := &Handle{fs: h.fs, inode: h.inode, name: h.name}
 	if err := other.writeBuffered(ctx, bytes.Repeat([]byte("B"), 512), 0); err != nil {
 		t.Fatal(err)
 	}
 	copy(want[:512], bytes.Repeat([]byte("B"), 512))
-	if err := x.ns.Rename(ctx, h.node.Entry.Inode, 1, "after"); err != nil {
+	if err := x.ns.Rename(ctx, h.inode, 1, "after"); err != nil {
 		t.Fatal(err)
 	}
-	setSize := func(size uint64) {
-		in := &fuse.SetAttrIn{}
-		in.Valid = fuse.FATTR_SIZE
-		in.Size = size
-		if status := h.node.Setattr(ctx, h, in, &fuse.AttrOut{}); status != 0 {
-			t.Fatal(status)
+	setSize := func(size int64) {
+		if _, err := x.f.SetAttr(ctx, h.inode, AttrUpdate{Size: &size}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	setSize(1400)
 	setSize(2500)
 	want = append(append([]byte(nil), want[:1400]...), make([]byte, 1100)...)
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	if got := stageRead(t, other, len(want), 0); !bytes.Equal(got, want) {
@@ -274,7 +270,7 @@ func TestTransientEncodingFailureKeepsRawReadableAndRetries(t *testing.T) {
 	if err := h.writeBuffered(context.Background(), want, 0); err != nil {
 		t.Fatal(err)
 	}
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	select {
@@ -316,7 +312,7 @@ func TestConcurrentOutOfOrderWritesSealEachChunkOnce(t *testing.T) {
 		}(index, part)
 	}
 	wg.Wait()
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	if stats := x.f.StatsSnapshot(); stats.QueueSubmittedJobs != 2 || stats.WriteBufferBytes != 0 {
@@ -336,7 +332,7 @@ func TestRawQueueReadAndFsyncUnderDirtyCachePressure(t *testing.T) {
 	if err := h.writeBuffered(context.Background(), bytes.Repeat([]byte("A"), 1024), 0); err != nil {
 		t.Fatal(err)
 	}
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	second := bytes.Repeat([]byte("B"), 1024)

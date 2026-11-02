@@ -379,9 +379,9 @@ func (f *FileSystem) recordHandleError(operation string, h *Handle, err error) {
 		return
 	}
 	entry := LogEntry{Kind: "fuse", Operation: operation}
-	if h != nil && h.node != nil {
-		entry.Inode = h.node.Entry.Inode
-		entry.Path = h.node.Entry.Name
+	if h != nil {
+		entry.Inode = h.inode
+		entry.Path = h.name
 	}
 	f.diag.error(entry, err)
 }

@@ -13,8 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/block"
-	"github.com/lfhy/compactfs/block/nbd"
+	"github.com/lfhy/compactfs/export/blk"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -136,12 +135,12 @@ func (c *blkCommand) Run(args ...string) error {
 	case "attach":
 		network, address := c.endpoint()
 		fmt.Fprintf(os.Stderr, "compactfs NBD attach %s export=%s (foreground; detach with compactfs blk detach %s)\n", c.device, c.name, c.device)
-		return nbd.Attach(ctx, nbd.AttachConfig{Network: network, Address: address, Export: c.name, Device: c.device, Connections: c.connections, Timeout: c.timeout})
+		return blk.Attach(ctx, blk.AttachConfig{Network: network, Address: address, Export: c.name, Device: c.device, Connections: c.connections, Timeout: c.timeout})
 	case "detach":
-		return nbd.Detach(c.device)
+		return blk.Detach(c.device)
 	case "list":
 		network, address := c.endpoint()
-		names, err := nbd.List(ctx, network, address)
+		names, err := blk.List(ctx, network, address)
 		if err != nil {
 			return err
 		}
@@ -154,7 +153,7 @@ func (c *blkCommand) Run(args ...string) error {
 		return nil
 	case "info":
 		network, address := c.endpoint()
-		client, err := nbd.Dial(ctx, network, address, c.name)
+		client, err := blk.Dial(ctx, network, address, c.name)
 		if err != nil {
 			return err
 		}
@@ -163,7 +162,7 @@ func (c *blkCommand) Run(args ...string) error {
 		if c.json {
 			return json.NewEncoder(os.Stdout).Encode(info)
 		}
-		fmt.Printf("name: %s\nsize: %s (%d bytes)\nread-only: %t\nFLUSH/FUA/TRIM/multi-conn: %t/%t/%t/%t\nmaximum request: %s\n", info.Name, formatBytes(info.Size), info.Size, info.Flags&nbd.FlagReadOnly != 0, info.Flags&nbd.FlagFlush != 0, info.Flags&nbd.FlagFUA != 0, info.Flags&nbd.FlagTrim != 0, info.Flags&nbd.FlagMultiConn != 0, formatBytes(int64(info.MaximumBlock)))
+		fmt.Printf("name: %s\nsize: %s (%d bytes)\nread-only: %t\nFLUSH/FUA/TRIM/multi-conn: %t/%t/%t/%t\nmaximum request: %s\n", info.Name, formatBytes(info.Size), info.Size, info.Flags&blk.FlagReadOnly != 0, info.Flags&blk.FlagFlush != 0, info.Flags&blk.FlagFUA != 0, info.Flags&blk.FlagTrim != 0, info.Flags&blk.FlagMultiConn != 0, formatBytes(int64(info.MaximumBlock)))
 		return nil
 	}
 	return errors.New("blk command not initialized")
@@ -179,7 +178,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 	}
 	defer func() { result = errors.Join(result, storage.Close()) }()
 	size, _ := ParseBytes(c.sizeText)
-	volume, err := block.Open(ctx, block.Config{FileSystem: storage.FileSystem, Name: c.name, Size: size, ReadOnly: c.readOnly, SyncBackend: c.storage.syncMode == "backend"})
+	volume, err := blk.Open(ctx, blk.VolumeConfig{FileSystem: storage.FileSystem, Name: c.name, Size: size, ReadOnly: c.readOnly, SyncBackend: c.storage.syncMode == "backend"})
 	if err != nil {
 		return err
 	}
@@ -189,7 +188,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 		result = errors.Join(result, volume.Close(flush))
 	}()
 	maximum, _ := ParseBytes(c.maxRequestText)
-	server, err := nbd.NewServer(nbd.Config{Exports: []nbd.Export{{Name: c.name, Device: volume}}, Concurrency: c.concurrency, MaxRequest: uint32(maximum), MaxConnections: c.maxConnections})
+	server, err := blk.NewServer(blk.Config{Exports: []blk.Export{{Name: c.name, Device: volume}}, Concurrency: c.concurrency, MaxRequest: uint32(maximum), MaxConnections: c.maxConnections})
 	if err != nil {
 		return err
 	}
@@ -230,7 +229,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 	return err
 }
 
-func (c *blkCommand) serveWithDevice(ctx context.Context, server *nbd.Server, listeners []net.Listener, size int64) error {
+func (c *blkCommand) serveWithDevice(ctx context.Context, server *blk.Server, listeners []net.Listener, size int64) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	served := make(chan error, 1)
@@ -242,7 +241,7 @@ func (c *blkCommand) serveWithDevice(ctx context.Context, server *nbd.Server, li
 	} else {
 		address = listeners[0].Addr().String()
 	}
-	device, err := startBlockDevice(ctx, nbd.AttachConfig{Network: network, Address: address, Export: c.name, Device: c.device, Connections: c.connections, Timeout: c.timeout}, size)
+	device, err := startBlockDevice(ctx, blk.AttachConfig{Network: network, Address: address, Export: c.name, Device: c.device, Connections: c.connections, Timeout: c.timeout}, size)
 	if err != nil {
 		cancel()
 		return errors.Join(err, <-served)

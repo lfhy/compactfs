@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lfhy/compactfs/block/nbd"
+	"github.com/lfhy/compactfs/export/blk"
 	"golang.org/x/sys/unix"
 )
 
@@ -58,7 +58,7 @@ func claimBlockDevice(device string) (*os.File, error) {
 	return f, nil
 }
 
-func startBlockDevice(ctx context.Context, cfg nbd.AttachConfig, size int64) (_ *blockDevice, result error) {
+func startBlockDevice(ctx context.Context, cfg blk.AttachConfig, size int64) (_ *blockDevice, result error) {
 	if os.Geteuid() != 0 {
 		return nil, errors.New("--device requires root for /dev and kernel NBD; omit --device to export without kernel attachment")
 	}
@@ -127,7 +127,7 @@ func startBlockDevice(ctx context.Context, cfg nbd.AttachConfig, size int64) (_ 
 	}()
 	cfg.Device = target
 	go func() {
-		d.err = nbd.Attach(attachCtx, cfg)
+		d.err = blk.Attach(attachCtx, cfg)
 		close(d.done)
 	}()
 	ticker := time.NewTicker(10 * time.Millisecond)

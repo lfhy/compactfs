@@ -5,12 +5,10 @@ import (
 	"errors"
 	"io"
 	"math"
-	"os"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/metadata"
 )
@@ -233,8 +231,8 @@ func (f *FileSystem) flushStagedLocked(ctx context.Context, state *stagedFile, i
 }
 
 func (h *Handle) flushStaged(ctx context.Context, durable, backend bool) error {
-	f := h.node.FS
-	inode := h.node.Entry.Inode
+	f := h.fs
+	inode := h.inode
 	state := f.stagedFile(inode)
 	state.mu.Lock()
 	jobs, err := f.flushStagedLocked(ctx, state, inode)
@@ -306,21 +304,9 @@ func (f *FileSystem) flushAllStaged(ctx context.Context) error {
 	return nil
 }
 
-// Cached file results expose Seekable so go-fuse can splice raw ranges from
-// their fd. Done closes the fd only after the kernel reply has consumed it.
-type stagedReadResult struct {
-	fuse.ReadResult
-	file *os.File
-	off  int64
-	size int
-}
-
-func (r *stagedReadResult) Seekable() (uintptr, int64, int) { return r.file.Fd(), r.off, r.size }
-func (r *stagedReadResult) Done()                           { r.ReadResult.Done(); _ = r.file.Close() }
-
-func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.ReadResult, error) {
-	f := h.node.FS
-	state := f.stagedFile(h.node.Entry.Inode)
+func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (ReadResult, error) {
+	f := h.fs
+	state := f.stagedFile(h.inode)
 	state.mu.Lock()
 	result, ranges, err := h.planStagedReadLocked(ctx, state, dest, off)
 	state.mu.Unlock()
@@ -334,9 +320,9 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (fuse.R
 	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, result.Size()))
 }
 
-func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, dest []byte, off int64) (fuse.ReadResult, []readRange, error) {
-	f := h.node.FS
-	inode := h.node.Entry.Inode
+func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, dest []byte, off int64) (ReadResult, []readRange, error) {
+	f := h.fs
+	inode := h.inode
 	index := int(off / int64(f.splitter.Size))
 	entry, ref, err := f.namespace.GetChunk(inode, index)
 	if err != nil {
@@ -346,7 +332,7 @@ func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, de
 		state.size, state.modTime, state.loaded = entry.Size, entry.ModTime, true
 	}
 	if off >= state.size || len(dest) == 0 {
-		return fuse.ReadResultData(nil), nil, nil
+		return readResultData(nil), nil, nil
 	}
 	want := int64(len(dest))
 	if want > state.size-off {
@@ -360,7 +346,7 @@ func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, de
 				return nil, nil, err
 			}
 			if found {
-				return &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), chunkOff, int(want)), file: file, off: chunkOff, size: int(want)}, nil, nil
+				return &FileReadResult{File: file, Offset: chunkOff, Length: int(want)}, nil, nil
 			}
 		}
 	}
@@ -409,7 +395,7 @@ func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, de
 		result = result[count:]
 		off += int64(count)
 	}
-	return fuse.ReadResultData(dest[:int(want)]), ranges, nil
+	return readResultData(dest[:int(want)]), ranges, nil
 }
 
 func (f *FileSystem) readStagedChunk(ref chunk.Ref) ([]byte, bool, error) {
@@ -423,98 +409,4 @@ func (f *FileSystem) readStagedChunk(ref chunk.Ref) ([]byte, bool, error) {
 		err = errors.New("raw writeback chunk size mismatch")
 	}
 	return data, true, err
-}
-
-func (n *Node) setattrStaged(ctx context.Context, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
-	f := n.FS
-	state := f.stagedFile(n.Entry.Inode)
-	state.mu.Lock()
-	jobs, status := n.setattrStagedLocked(ctx, state, in, out)
-	state.mu.Unlock()
-	err := f.submitRawStaged(ctx, state, n.Entry.Inode, jobs)
-	if status != 0 {
-		return status
-	}
-	return errno(err)
-}
-
-func (n *Node) setattrStagedLocked(ctx context.Context, state *stagedFile, in *fuse.SetAttrIn, out *fuse.AttrOut) ([]*pendingChunk, syscall.Errno) {
-	f := n.FS
-	var jobs []*pendingChunk
-	entry, err := f.stagedEntry(state, n.Entry.Inode)
-	if err != nil {
-		return nil, errno(err)
-	}
-	if size, ok := in.GetSize(); ok {
-		if entry.Kind != metadata.KindFile {
-			return nil, syscall.EISDIR
-		}
-		if size > math.MaxInt64 {
-			return nil, syscall.EFBIG
-		}
-		if err := f.quota.set(entry.Inode, int64(size)); err != nil {
-			return nil, errno(err)
-		}
-		if int64(size) < state.size {
-			count := int((int64(size) + int64(f.splitter.Size) - 1) / int64(f.splitter.Size))
-			if count > 0 && int64(size)%int64(f.splitter.Size) != 0 {
-				index := count - 1
-				pending := state.pending[index]
-				if pending == nil {
-					pending, err = f.rawForStagedWrite(ctx, state, entry.Inode, index)
-					if err != nil {
-						return nil, errno(err)
-					}
-					state.pending[index] = pending
-					f.stagedBuffers.Add(1)
-					f.stagedMutable.Add(1)
-				}
-				tail := int(int64(size) % int64(f.splitter.Size))
-				clear(pending.raw[tail:])
-				markStagedWritten(pending, tail, len(pending.raw))
-			}
-			for index, pending := range state.pending {
-				if index >= count {
-					f.rawBuffers.put(pending.raw, pending.mapped)
-					delete(state.pending, index)
-					f.stagedBuffers.Add(-1)
-					f.stagedMutable.Add(-1)
-				}
-			}
-			for index := range state.active {
-				if index >= count {
-					delete(state.active, index)
-				}
-			}
-		}
-		state.size = int64(size)
-		state.modTime = time.Now().UTC()
-		jobs, err = f.flushStagedLocked(ctx, state, entry.Inode)
-		if err != nil {
-			return jobs, errno(err)
-		}
-	}
-	updated, err := f.namespace.Modify(ctx, entry.Inode, func(current *metadata.Entry) error {
-		if mode, ok := in.GetMode(); ok {
-			current.Mode = mode
-		}
-		if uid, ok := in.GetUID(); ok {
-			current.UID = uid
-		}
-		if gid, ok := in.GetGID(); ok {
-			current.GID = gid
-		}
-		if modTime, ok := in.GetMTime(); ok {
-			state.modTime = modTime
-			current.ModTime = modTime
-		}
-		return nil
-	})
-	if err != nil {
-		return jobs, errno(err)
-	}
-	updated.Size = state.size
-	updated.ModTime = state.modTime
-	fillAttr(&out.Attr, updated)
-	return jobs, 0
 }

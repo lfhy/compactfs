@@ -1,0 +1,225 @@
+package fs
+
+import (
+	"context"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/metadata"
+)
+
+// Handle owns one open file's mutable I/O state. Protocol adapters translate
+// its read results and errors; the shared engine owns write ordering and sync.
+type Handle struct {
+	fs     *FileSystem
+	inode  uint64
+	name   string
+	mu     sync.Mutex
+	metaMu sync.Mutex
+	// Concurrent FUSE writes may enter the same handle. A read lock keeps
+	// them from waiting behind one another just to establish the write/flush
+	// ordering; Flush takes the exclusive side and waits for all active writes.
+	flushMu     sync.RWMutex
+	readMu      sync.Mutex
+	readSeen    bool
+	readEnd     int64
+	entry       metadata.Entry
+	entryLoaded bool
+	pending     map[int]*pendingChunk
+	active      map[int]*pendingChunk
+	jobs        map[*pendingChunk]struct{}
+	firstErr    error
+}
+
+func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, syscall.Errno) {
+	d := h.fs.diag
+	started := time.Now()
+	if d != nil {
+		d.fuseOperations.Add(1)
+		d.readOperations.Add(1)
+		defer func() { d.readNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
+	if off < 0 {
+		h.fs.recordHandleError("read", h, syscall.EINVAL)
+		return readResultData(nil), syscall.EINVAL
+	}
+	if h.fs.staging != nil {
+		result, err := h.readStaged(ctx, dest, off)
+		if err != nil {
+			h.fs.recordHandleError("read", h, err)
+			return readResultData(nil), Errno(err)
+		}
+		if d != nil {
+			d.readBytes.Add(int64(result.Size()))
+		}
+		return result, 0
+	}
+	result, err := h.readUnstagedResult(ctx, dest, off)
+	if err != nil {
+		h.fs.recordHandleError("read", h, err)
+		return readResultData(nil), Errno(err)
+	}
+	if d != nil {
+		d.readBytes.Add(int64(result.Size()))
+	}
+	return result, 0
+}
+
+func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+	d := h.fs.diag
+	started := time.Now()
+	if d != nil {
+		d.fuseOperations.Add(1)
+		d.writeOperations.Add(1)
+		defer func() { d.writeNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
+	if off < 0 {
+		h.fs.recordHandleError("write", h, syscall.EINVAL)
+		return 0, syscall.EINVAL
+	}
+	if err := h.writeBuffered(ctx, data, off); err != nil {
+		h.fs.recordHandleError("write", h, err)
+		return 0, Errno(err)
+	}
+	if d != nil {
+		d.writeBytes.Add(int64(len(data)))
+	}
+	return uint32(len(data)), 0
+}
+
+// readAt snapshots mutable bytes and references under the handle lock, then
+// releases it before backend fetch/decode. Decoded data is immutable and shared
+// across handles rather than copied into a per-handle scratch buffer.
+func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
+	result, err := h.readUnstagedResult(ctx, dest, off)
+	if err != nil {
+		return nil, err
+	}
+	defer result.Done()
+	data, status := result.Bytes(dest)
+	if status != 0 {
+		return nil, syscall.Errno(status)
+	}
+	return data, nil
+}
+
+func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64) (ReadResult, error) {
+	h.mu.Lock()
+	data, ranges, err := h.planReadLocked(dest, off)
+	h.mu.Unlock()
+	if err != nil {
+		closeReadRanges(ranges)
+		return nil, err
+	}
+	result := readResultData(data)
+	if len(ranges) == 0 {
+		return result, nil
+	}
+	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, len(data)))
+}
+
+func (h *Handle) planReadLocked(dest []byte, off int64) ([]byte, []readRange, error) {
+	f := h.fs
+	entry, _, err := f.namespace.GetChunk(h.inode, -1)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(h.pending) > 0 || len(h.active) > 0 {
+		entry.Size = h.entry.Size
+	}
+	if off >= entry.Size || len(dest) == 0 {
+		return dest[:0], nil, nil
+	}
+	limit := int64(len(dest))
+	if entry.Size-off < limit {
+		limit = entry.Size - off
+	}
+	result := dest[:int(limit)]
+	var ranges []readRange
+	for len(result) > 0 {
+		index, within := int(off/int64(f.splitter.Size)), int(off%int64(f.splitter.Size))
+		count := f.splitter.Size - within
+		if count > len(result) {
+			count = len(result)
+		}
+		if pending := h.pending[index]; pending != nil {
+			copyReadRange(result[:count], pending.raw, within)
+		} else if active := h.active[index]; active != nil {
+			copyReadRange(result[:count], active.raw, within)
+		} else {
+			_, ref, err := f.namespace.GetChunk(entry.Inode, index)
+			if err != nil {
+				return nil, ranges, err
+			}
+			if ref.Hash == "" {
+				clear(result[:count])
+			} else {
+				ranges = append(ranges, readRange{dest: result[:count], within: within, index: index, ref: ref})
+			}
+		}
+		result = result[count:]
+		off += int64(count)
+	}
+	return dest[:int(limit)], ranges, nil
+}
+
+func (h *Handle) Flush(ctx context.Context) syscall.Errno {
+	started := time.Now()
+	if h.fs.diag != nil {
+		h.fs.diag.fuseOperations.Add(1)
+		h.fs.diag.flushOperations.Add(1)
+		defer func() { h.fs.diag.flushNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
+	// FUSE FLUSH is a per-handle close barrier, not a durability request.
+	// Queue dirty chunks here and leave completion/durability to Fsync or the
+	// filesystem shutdown path so close-heavy sequential writes stay async.
+	if err := h.schedulePending(ctx); err != nil {
+		h.fs.recordHandleError("flush", h, err)
+		return Errno(err)
+	}
+	return 0
+}
+
+func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
+	started := time.Now()
+	if h.fs.diag != nil {
+		h.fs.diag.fuseOperations.Add(1)
+		h.fs.diag.fsyncOperations.Add(1)
+		defer func() { h.fs.diag.fsyncNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
+	var syncErr error
+	if h.fs.staging != nil {
+		syncErr = h.flushStaged(ctx, true, h.fs.syncBackend)
+	} else {
+		syncErr = h.flush(ctx)
+	}
+	if syncErr != nil {
+		h.fs.recordHandleError("fsync", h, syncErr)
+		return Errno(syncErr)
+	}
+	if h.fs.staging != nil {
+		return 0
+	}
+	if syncer, ok := h.fs.namespace.Store().Engine.(metadata.Syncer); ok {
+		if err := syncer.Sync(ctx); err != nil {
+			h.fs.recordHandleError("fsync-metadata", h, err)
+			return Errno(err)
+		}
+	}
+	return 0
+}
+
+func (h *Handle) Release(ctx context.Context) syscall.Errno {
+	started := time.Now()
+	if h.fs.diag != nil {
+		h.fs.diag.fuseOperations.Add(1)
+		h.fs.diag.releaseOperations.Add(1)
+		defer func() { h.fs.diag.releaseNanos.Add(time.Since(started).Nanoseconds()) }()
+	}
+	if err := h.schedulePending(ctx); err != nil {
+		h.fs.recordHandleError("release", h, err)
+		return Errno(err)
+	}
+	return 0
+}

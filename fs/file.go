@@ -36,7 +36,7 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	if entry.Kind != metadata.KindFile {
 		return nil, syscall.EISDIR
 	}
-	return &File{h: &Handle{node: &Node{FS: f, Entry: entry}}}, nil
+	return &File{h: &Handle{fs: f, inode: entry.Inode, name: entry.Name}}, nil
 }
 
 // CreateFile creates a sparse file: unwritten ranges do not allocate chunks.
@@ -61,7 +61,7 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	return f.OpenFile(ctx, parent, name)
 }
 
-func (f *File) Inode() uint64 { return f.h.node.Entry.Inode }
+func (f *File) Inode() uint64 { return f.h.inode }
 
 func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	f.mu.RLock()
@@ -78,7 +78,7 @@ func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	}
 	defer result.Done()
 	data, code := result.Bytes(p)
-	if !code.Ok() {
+	if code != 0 {
 		return 0, syscall.Errno(code)
 	}
 	n := copy(p, data)
@@ -116,7 +116,7 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 }
 
 func (f *File) sync(ctx context.Context, backend bool) error {
-	engine := f.h.node.FS
+	engine := f.h.fs
 	if engine.staging != nil {
 		return f.h.flushStaged(ctx, true, backend)
 	}
@@ -142,7 +142,7 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 		return nil
 	}
 	h := f.h
-	engine := h.node.FS
+	engine := h.fs
 	// Finish local raw publications before removing refs. Background encoders
 	// replace refs with compare-and-swap, so they cannot resurrect a hole.
 	if err := f.sync(ctx, false); err != nil {

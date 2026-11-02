@@ -39,7 +39,7 @@ func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := &Handle{node: &Node{FS: filesystem, Entry: entry}}
+	handle := &Handle{fs: filesystem, inode: entry.Inode, name: entry.Name}
 	if err := handle.writeBuffered(ctx, bytes.Repeat([]byte("a"), 1024), 0); err != nil {
 		t.Fatal(err)
 	}

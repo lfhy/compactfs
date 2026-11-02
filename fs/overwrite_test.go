@@ -5,7 +5,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/chunk"
 )
@@ -17,14 +16,14 @@ func TestFullOverwriteSkipsMissingOldObjectAcrossOutOfOrderWrites(t *testing.T) 
 	if err := f.chunks.Backend.Delete(context.Background(), key); err != nil {
 		t.Fatal(err)
 	}
-	h := &Handle{node: &Node{FS: f, Entry: entry}}
+	h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 	ctx := context.Background()
 	for _, index := range []int{3, 1, 0, 2} {
 		if err := h.writeBuffered(ctx, bytes.Repeat([]byte("C"), 256), int64(index*256)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	if got := stageRead(t, h, 2048, 0); !bytes.Equal(got, append(bytes.Repeat([]byte("C"), 1024), bytes.Repeat([]byte("B"), 1024)...)) {
@@ -44,7 +43,7 @@ func TestPartialOverwriteHydratesOnlyUnwrittenBytes(t *testing.T) {
 		t.Run(map[bool]string{false: "fsync", true: "read"}[beforeFlush], func(t *testing.T) {
 			f, entry := newReadFixture(t, true, backend.NewMemory())
 			f.stagedBufferLimit = 128
-			h := &Handle{node: &Node{FS: f, Entry: entry}}
+			h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 			ctx := context.Background()
 			for _, part := range []struct {
 				off  int64
@@ -66,7 +65,7 @@ func TestPartialOverwriteHydratesOnlyUnwrittenBytes(t *testing.T) {
 					t.Fatal("pending hydration changed written ranges")
 				}
 			}
-			if status := h.Fsync(ctx, 0); status != 0 {
+			if status := h.Fsync(ctx); status != 0 {
 				t.Fatal(status)
 			}
 			if got := stageRead(t, h, 1024, 0); !bytes.Equal(got, want) {
@@ -82,18 +81,16 @@ func TestPartialOverwriteHydratesOnlyUnwrittenBytes(t *testing.T) {
 func TestUnhydratedTruncateAndExtendDoNotResurrectTail(t *testing.T) {
 	f, entry := newReadFixture(t, true, backend.NewMemory())
 	f.stagedBufferLimit = 128
-	h := &Handle{node: &Node{FS: f, Entry: entry}}
+	h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 	ctx := context.Background()
 	if err := h.writeBuffered(ctx, []byte("patch"), 50); err != nil {
 		t.Fatal(err)
 	}
-	in := &fuse.SetAttrIn{}
-	in.Valid = fuse.FATTR_SIZE
-	in.Size = 400
-	if status := h.node.Setattr(ctx, h, in, &fuse.AttrOut{}); status != 0 {
-		t.Fatal(status)
+	size := int64(400)
+	if _, err := f.SetAttr(ctx, h.inode, AttrUpdate{Size: &size}); err != nil {
+		t.Fatal(err)
 	}
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	if err := h.writeBuffered(ctx, []byte("new tail"), 700); err != nil {
@@ -106,7 +103,7 @@ func TestUnhydratedTruncateAndExtendDoNotResurrectTail(t *testing.T) {
 	if got := stageRead(t, h, len(want), 0); !bytes.Equal(got, want) {
 		t.Fatal("truncate resurrected discarded bytes")
 	}
-	if status := h.Fsync(ctx, 0); status != 0 {
+	if status := h.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	if got := stageRead(t, h, len(want), 0); !bytes.Equal(got, want) {

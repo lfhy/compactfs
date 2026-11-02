@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/block/nbd"
+	"github.com/lfhy/compactfs/export/blk"
 )
 
 func TestBlockConfigurationAndValidation(t *testing.T) {
@@ -83,7 +83,7 @@ func TestBlockServeRestartAndExclusiveOwner(t *testing.T) {
 	if err := other.serve(context.Background()); err == nil || !strings.Contains(err.Error(), "owned") {
 		t.Fatalf("second writer accepted: %v", err)
 	}
-	client, err := nbd.Dial(context.Background(), "unix", socket, c.name)
+	client, err := blk.Dial(context.Background(), "unix", socket, c.name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestBlockServeRestartAndExclusiveOwner(t *testing.T) {
 	stop()
 	_, stop = start()
 	defer stop()
-	client, err = nbd.Dial(context.Background(), "unix", socket, c.name)
+	client, err = blk.Dial(context.Background(), "unix", socket, c.name)
 	if err != nil {
 		t.Fatal(err)
 	}

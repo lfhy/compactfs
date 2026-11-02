@@ -94,7 +94,7 @@ func TestBackendReadsOverlapWithoutBlockingFileWrites(t *testing.T) {
 			var release sync.Once
 			releaseGate := func() { release.Do(func() { close(gate) }) }
 			defer releaseGate()
-			h := &Handle{node: &Node{FS: f, Entry: entry}}
+			h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			results := make(chan error, 2)
@@ -147,7 +147,7 @@ func TestBackendReadsOverlapWithoutBlockingFileWrites(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if status := h.Fsync(ctx, 0); status != 0 {
+			if status := h.Fsync(ctx); status != 0 {
 				t.Fatal(status)
 			}
 		})
@@ -164,15 +164,15 @@ func TestSharedDecodedDataSurvivesOverwriteAndOtherHandleRefreshes(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			reader := &Handle{node: &Node{FS: f, Entry: entry}}
+			reader := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 			if data := stageRead(t, reader, 16, 0); !bytes.Equal(data, bytes.Repeat([]byte("A"), 16)) {
 				t.Fatal("initial read mismatch")
 			}
-			writer := &Handle{node: &Node{FS: f, Entry: entry}}
+			writer := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 			if _, status := writer.Write(ctx, []byte("new"), 0); status != 0 {
 				t.Fatal(status)
 			}
-			if status := writer.Fsync(ctx, 0); status != 0 {
+			if status := writer.Fsync(ctx); status != 0 {
 				t.Fatal(status)
 			}
 			if staged {

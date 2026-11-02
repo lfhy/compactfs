@@ -38,7 +38,7 @@ func TestWritebackAggregatesPartialChunks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := &Handle{node: &Node{FS: filesystem, Entry: entry}}
+	handle := &Handle{fs: filesystem, inode: entry.Inode, name: entry.Name}
 	for i, value := range []byte("ABCDEFGH") {
 		block := bytes.Repeat([]byte{value}, 1024*1024)
 		if err := handle.writeBuffered(ctx, block, int64(i)*1024*1024); err != nil {
@@ -114,7 +114,7 @@ func TestQuotaRejectsLogicalGrowth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := &Handle{node: &Node{FS: filesystem, Entry: entry}}
+	handle := &Handle{fs: filesystem, inode: entry.Inode, name: entry.Name}
 	if _, errno := handle.Write(ctx, make([]byte, 2*1024*1024), 0); errno != syscall.ENOSPC {
 		t.Fatalf("quota write errno = %v, want ENOSPC", errno)
 	}

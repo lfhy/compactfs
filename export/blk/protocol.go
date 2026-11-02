@@ -1,6 +1,6 @@
-// Package nbd implements fixed-newstyle NBD in pure Go. It is independent of
-// the storage engine and supports Unix sockets and TCP transports.
-package nbd
+// Package blk exports persistent sparse volumes through pure-Go NBD over Unix
+// sockets or TCP. Other storage implementations can implement Device directly.
+package blk
 
 import (
 	"encoding/binary"

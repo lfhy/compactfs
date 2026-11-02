@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/chunk"
 )
@@ -49,7 +48,7 @@ func (h *Handle) sequentialRead(off int64, size int) bool {
 
 func (h *Handle) finishRead(ctx context.Context, ranges []readRange, sequential bool) error {
 	defer closeReadRanges(ranges)
-	f := h.node.FS
+	f := h.fs
 	for _, r := range ranges {
 		if r.file != nil {
 			count := len(r.dest)
@@ -75,7 +74,7 @@ func (h *Handle) finishRead(ctx context.Context, ranges []readRange, sequential 
 		}
 		copyReadRange(r.dest, raw, r.within)
 		if sequential {
-			f.prefetchChunks(h.node.Entry.Inode, r.index)
+			f.prefetchChunks(h.inode, r.index)
 		}
 	}
 	return nil
@@ -107,16 +106,16 @@ func (f *FileSystem) prefetchChunks(inode uint64, index int) {
 }
 
 // finishReadResult resolves an immutable local raw range after releasing the
-// inode/handle lock. File replies use the same pipe-size checks and FD lifetime
-// as NVMe raw-cache hits. Compressed/remote and cross-chunk reads retain the
-// shared decoded-cache path.
-func (h *Handle) finishReadResult(ctx context.Context, result fuse.ReadResult, ranges []readRange, sequential bool) (fuse.ReadResult, error) {
+// inode/handle lock. File replies transfer FD ownership to the caller, allowing
+// protocol adapters to use splice. Compressed/remote and cross-chunk reads retain
+// the shared decoded-cache path.
+func (h *Handle) finishReadResult(ctx context.Context, result ReadResult, ranges []readRange, sequential bool) (ReadResult, error) {
 	if len(ranges) == 1 {
 		r := ranges[0]
 		if r.file == nil && r.ref.Codec == "raw" && len(r.dest) == result.Size() && int64(r.within)+int64(result.Size()) <= r.ref.RawSize {
-			file, err := h.node.FS.chunks.OpenRawRange(ctx, r.ref, int64(r.within), int64(result.Size()))
+			file, err := h.fs.chunks.OpenRawRange(ctx, r.ref, int64(r.within), int64(result.Size()))
 			if err == nil {
-				return &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), int64(r.within), result.Size()), file: file, off: int64(r.within), size: result.Size()}, nil
+				return &FileReadResult{File: file, Offset: int64(r.within), Length: result.Size()}, nil
 			}
 			if !errors.Is(err, backend.ErrNotSupported) {
 				return nil, err

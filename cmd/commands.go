@@ -15,9 +15,11 @@ import (
 	"syscall"
 	"time"
 
+	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/export/fuse"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
@@ -132,7 +134,7 @@ func (c *mountCommand) Run(args ...string) error {
 	}
 	defer storage.Close()
 	filesystem, primary := storage.FileSystem, storage.Codec
-	server, err := filesystem.Mount(opts.mountpoint)
+	server, err := fuse.Mount(filesystem, opts.mountpoint, fuse.Options{Mount: gofuse.MountOptions{AllowOther: opts.allowOther, MaxWrite: opts.maxWrite, FsName: "compactfs", Name: "compactfs"}})
 	if err != nil {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}

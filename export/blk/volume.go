@@ -1,6 +1,6 @@
-// Package block exposes persistent sparse volumes backed by the same chunk,
+// The volume adapter exposes persistent sparse volumes backed by the same chunk,
 // compression, cache and writeback engine as compactfs files.
-package block
+package blk
 
 import (
 	"context"
@@ -22,7 +22,7 @@ const (
 	geometryBucket = "compactfs.block.v1"
 )
 
-type Config struct {
+type VolumeConfig struct {
 	FileSystem *fs.FileSystem
 	Name       string
 	// Size is fixed at creation. Zero reopens the stored size, or creates a
@@ -43,7 +43,7 @@ type Volume struct {
 }
 
 // Open must be called once per exported volume; all connections share its File.
-func Open(ctx context.Context, cfg Config) (*Volume, error) {
+func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if cfg.FileSystem == nil {
 		return nil, errors.New("block volume requires a filesystem")
 	}

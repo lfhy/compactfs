@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/cache/writer"
@@ -234,7 +233,6 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		ChunkAttempts:     opts.chunkAttempts,
 		ChunkRetryBackoff: opts.retryBackoff,
 		QuotaBytes:        quotaBytes,
-		Mount:             fuse.MountOptions{AllowOther: opts.allowOther, MaxWrite: opts.maxWrite, FsName: "compactfs", Name: "compactfs"},
 	})
 	if err != nil {
 		return nil, err

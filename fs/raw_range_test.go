@@ -18,13 +18,13 @@ func TestLocalRawReadFDWorksWithAndWithoutWriteback(t *testing.T) {
 				t.Fatal(err)
 			}
 			f, entry := newReadFixture(t, staged, b)
-			h := &Handle{node: &Node{FS: f, Entry: entry}}
+			h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 			result, status := h.Read(context.Background(), make([]byte, 256), 100)
 			if status != 0 {
 				t.Fatal(status)
 			}
 			defer result.Done()
-			if _, ok := result.(*stagedReadResult); !ok {
+			if _, ok := result.(*FileReadResult); !ok {
 				t.Fatalf("local raw range materialized whole chunk: %T", result)
 			}
 			key, _ := chunk.Key(entry.Chunks[0].Hash)

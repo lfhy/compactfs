@@ -31,8 +31,8 @@ type pendingChunk struct {
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
-	if h.node.FS.staging != nil {
-		return h.node.FS.writeStaged(ctx, h.node.Entry.Inode, data, off)
+	if h.fs.staging != nil {
+		return h.fs.writeStaged(ctx, h.inode, data, off)
 	}
 	h.flushMu.RLock()
 	defer h.flushMu.RUnlock()
@@ -42,7 +42,7 @@ func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) erro
 	if err != nil {
 		return err
 	}
-	h.node.FS.submitJobs(h, jobs)
+	h.fs.submitJobs(h, jobs)
 	return nil
 }
 
@@ -54,7 +54,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 		return nil, nil
 	}
 	if !h.entryLoaded {
-		entry, err := h.node.FS.namespace.Get(h.node.Entry.Inode)
+		entry, err := h.fs.namespace.Get(h.inode)
 		if err != nil {
 			return nil, err
 		}
@@ -72,10 +72,10 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 	if end > newSize {
 		newSize = end
 	}
-	if err := h.node.FS.quota.grow(h.entry.Inode, newSize); err != nil {
+	if err := h.fs.quota.grow(h.entry.Inode, newSize); err != nil {
 		return nil, err
 	}
-	chunkSize := int64(h.node.FS.splitter.Size)
+	chunkSize := int64(h.fs.splitter.Size)
 	first := int(off / chunkSize)
 	last := int((end - 1) / chunkSize)
 	count := int((newSize + chunkSize - 1) / chunkSize)
@@ -102,7 +102,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			var err error
 			raw, mapped, err = h.rawForWriteLocked(ctx, index)
 			if err != nil {
-				h.node.FS.quota.reconcile(h.node.FS.namespace.Snapshot())
+				h.fs.quota.reconcile(h.fs.namespace.Snapshot())
 				return nil, err
 			}
 			pending = &pendingChunk{index: index, raw: raw, mapped: mapped}
@@ -142,11 +142,11 @@ func (h *Handle) rawForWriteLocked(ctx context.Context, index int) ([]byte, bool
 	if active := h.active[index]; active != nil {
 		return append([]byte(nil), active.raw...), false, nil
 	}
-	return h.node.FS.readChunkForWrite(ctx, h.entry, index)
+	return h.fs.readChunkForWrite(ctx, h.entry, index)
 }
 
 func (h *Handle) preparePendingLocked(limit int, force bool) []*pendingChunk {
-	f := h.node.FS
+	f := h.fs
 	chunkSize := int64(f.splitter.Size)
 	jobs := make([]*pendingChunk, 0)
 	for index, pending := range h.pending {
@@ -179,9 +179,9 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 		job := item
 		path := ""
 		inode := uint64(0)
-		if h != nil && h.node != nil {
-			path = h.node.Entry.Name
-			inode = h.node.Entry.Inode
+		if h != nil {
+			path = h.name
+			inode = h.inode
 		}
 		if f.diag != nil {
 			f.diag.queueSubmittedJobs.Add(1)
@@ -299,11 +299,11 @@ func (h *Handle) readChunk(ctx context.Context, entry metadata.Entry, index int)
 	if active := h.active[index]; active != nil {
 		return active.raw, nil
 	}
-	return h.node.FS.readChunk(ctx, entry, index)
+	return h.fs.readChunk(ctx, entry, index)
 }
 
 func (h *Handle) flush(ctx context.Context) error {
-	if h.node.FS.staging != nil {
+	if h.fs.staging != nil {
 		return h.flushStaged(ctx, true, true)
 	}
 	h.flushMu.Lock()
@@ -320,7 +320,7 @@ func (h *Handle) flush(ctx context.Context) error {
 	}
 	jobs := h.preparePendingLocked(math.MaxInt, true)
 	h.mu.Unlock()
-	h.node.FS.submitJobs(h, jobs)
+	h.fs.submitJobs(h, jobs)
 
 	h.mu.Lock()
 	waitJobs := make([]*pendingChunk, 0, len(h.jobs))
@@ -345,7 +345,7 @@ func (h *Handle) flush(ctx context.Context) error {
 // Release: close(2) is a lifecycle boundary, while Fsync and FileSystem.Close
 // remain the explicit completion/durability boundaries.
 func (h *Handle) schedulePending(ctx context.Context) error {
-	if h.node.FS.staging != nil {
+	if h.fs.staging != nil {
 		return h.flushStaged(ctx, false, false)
 	}
 	h.flushMu.Lock()
@@ -362,7 +362,7 @@ func (h *Handle) schedulePending(ctx context.Context) error {
 	}
 	jobs := h.preparePendingLocked(math.MaxInt, true)
 	h.mu.Unlock()
-	h.node.FS.submitJobs(h, jobs)
+	h.fs.submitJobs(h, jobs)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.firstErr

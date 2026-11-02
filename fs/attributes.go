@@ -1,0 +1,209 @@
+package fs
+
+import (
+	"context"
+	"math"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/metadata"
+)
+
+// AttrUpdate changes only the fields whose pointers are non-nil.
+type AttrUpdate struct {
+	Size    *int64
+	Mode    *uint32
+	UID     *uint32
+	GID     *uint32
+	ModTime *time.Time
+}
+
+// Open creates a handle for an existing regular-file inode.
+func (f *FileSystem) Open(inode uint64) (*Handle, error) {
+	entry, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return nil, err
+	}
+	if entry.Kind != metadata.KindFile {
+		return nil, syscall.EISDIR
+	}
+	return &Handle{fs: f, inode: inode, name: entry.Name}, nil
+}
+
+func (f *FileSystem) HasWriteback() bool { return f.staging != nil }
+
+// Attr includes mutable raw writes that have not yet reached metadata.
+func (f *FileSystem) Attr(inode uint64) (metadata.Entry, error) {
+	entry, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return metadata.Entry{}, err
+	}
+	if f.staging != nil && entry.Kind == metadata.KindFile {
+		state := f.stagedFile(inode)
+		state.mu.Lock()
+		if state.loaded {
+			entry.Size, entry.ModTime = state.size, state.modTime
+		}
+		state.mu.Unlock()
+	}
+	return entry, nil
+}
+
+func applyAttr(entry *metadata.Entry, update AttrUpdate) {
+	if update.Mode != nil {
+		entry.Mode = *update.Mode
+	}
+	if update.UID != nil {
+		entry.UID = *update.UID
+	}
+	if update.GID != nil {
+		entry.GID = *update.GID
+	}
+	if update.ModTime != nil {
+		entry.ModTime = *update.ModTime
+	}
+}
+
+// SetAttr preserves pending writes and retires truncated raw references through
+// the same durable metadata path used by regular writes.
+func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdate) (metadata.Entry, error) {
+	if err := ctx.Err(); err != nil {
+		return metadata.Entry{}, err
+	}
+	if update.Size != nil && (*update.Size < 0 || *update.Size > math.MaxInt64-int64(f.splitter.Size)) {
+		return metadata.Entry{}, syscall.EFBIG
+	}
+	if f.staging != nil {
+		state := f.stagedFile(inode)
+		state.mu.Lock()
+		entry, jobs, err := f.setAttrStagedLocked(ctx, state, inode, update)
+		state.mu.Unlock()
+		submitErr := f.submitRawStaged(ctx, state, inode, jobs)
+		if err != nil {
+			return metadata.Entry{}, err
+		}
+		return entry, submitErr
+	}
+	entry, err := f.namespace.Get(inode)
+	if err != nil {
+		return metadata.Entry{}, err
+	}
+	if update.Size != nil {
+		if entry.Kind != metadata.KindFile {
+			return metadata.Entry{}, syscall.EISDIR
+		}
+		if err := f.resize(ctx, &entry, *update.Size); err != nil {
+			return metadata.Entry{}, err
+		}
+	}
+	applyAttr(&entry, update)
+	if err := f.namespace.Update(ctx, entry); err != nil {
+		f.quota.reconcile(f.namespace.Snapshot())
+		return metadata.Entry{}, err
+	}
+	return entry, nil
+}
+
+func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile, inode uint64, update AttrUpdate) (metadata.Entry, []*pendingChunk, error) {
+	var jobs []*pendingChunk
+	entry, err := f.stagedEntry(state, inode)
+	if err != nil {
+		return metadata.Entry{}, nil, err
+	}
+	if update.Size != nil {
+		if entry.Kind != metadata.KindFile {
+			return metadata.Entry{}, nil, syscall.EISDIR
+		}
+		size := *update.Size
+		if err := f.quota.set(inode, size); err != nil {
+			return metadata.Entry{}, nil, err
+		}
+		if size < state.size {
+			count := int((size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size))
+			if count > 0 && size%int64(f.splitter.Size) != 0 {
+				index := count - 1
+				pending := state.pending[index]
+				if pending == nil {
+					pending, err = f.rawForStagedWrite(ctx, state, inode, index)
+					if err != nil {
+						return metadata.Entry{}, nil, err
+					}
+					state.pending[index] = pending
+					f.stagedBuffers.Add(1)
+					f.stagedMutable.Add(1)
+				}
+				tail := int(size % int64(f.splitter.Size))
+				clear(pending.raw[tail:])
+				markStagedWritten(pending, tail, len(pending.raw))
+			}
+			for index, pending := range state.pending {
+				if index >= count {
+					f.rawBuffers.put(pending.raw, pending.mapped)
+					delete(state.pending, index)
+					f.stagedBuffers.Add(-1)
+					f.stagedMutable.Add(-1)
+				}
+			}
+			for index := range state.active {
+				if index >= count {
+					delete(state.active, index)
+				}
+			}
+		}
+		state.size, state.modTime = size, time.Now().UTC()
+		jobs, err = f.flushStagedLocked(ctx, state, inode)
+		if err != nil {
+			return metadata.Entry{}, jobs, err
+		}
+	}
+	updated, err := f.namespace.Modify(ctx, inode, func(current *metadata.Entry) error {
+		applyAttr(current, update)
+		if update.ModTime != nil {
+			state.modTime = *update.ModTime
+		}
+		return nil
+	})
+	if err != nil {
+		return metadata.Entry{}, jobs, err
+	}
+	updated.Size, updated.ModTime = state.size, state.modTime
+	return updated, jobs, nil
+}
+
+// Remove retires raw data only after the namespace deletion is durable.
+func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
+	entry, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return err
+	}
+	if f.staging != nil && entry.Kind == metadata.KindFile {
+		state := f.stagedFile(inode)
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		latest, err := f.namespace.Get(inode)
+		if err != nil {
+			return err
+		}
+		if err := f.namespace.Remove(ctx, inode); err != nil {
+			return err
+		}
+		for index, pending := range state.pending {
+			f.rawBuffers.put(pending.raw, pending.mapped)
+			delete(state.pending, index)
+			f.stagedBuffers.Add(-1)
+			f.stagedMutable.Add(-1)
+		}
+		state.active = make(map[int]*pendingChunk)
+		state.loaded = false
+		for _, ref := range latest.Chunks {
+			f.retireStaged(ref)
+		}
+		if err := f.syncStagedMetadata(ctx); err != nil {
+			return err
+		}
+	} else if err := f.namespace.Remove(ctx, inode); err != nil {
+		return err
+	}
+	f.quota.remove(inode)
+	return nil
+}

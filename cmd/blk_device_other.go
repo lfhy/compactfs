@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/lfhy/compactfs/block/nbd"
+	"github.com/lfhy/compactfs/export/blk"
 )
 
-func startBlockDevice(context.Context, nbd.AttachConfig, int64) (*blockDevice, error) {
+func startBlockDevice(context.Context, blk.AttachConfig, int64) (*blockDevice, error) {
 	return nil, errors.New("--device requires Linux NBD")
 }

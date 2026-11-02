@@ -53,9 +53,9 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `disk`：本地文件和初始目录的持久化原语。
 - `utils`：进程内的有界任务队列和并发调度。
 - `quota`：逻辑容量、chunk 用量、缓存与压缩比统计。
-- `fs`：FUSE 节点和文件读写实现。
-- `block`：固定容量稀疏卷，复用文件存储引擎和持久化卷几何信息。
-- `block/nbd`：纯 Go NBD 服务端、客户端及 Linux 内核挂接，无需 cgo 或 `nbd-client`。
+- `fs`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
+- `export/fuse`：FUSE 节点、挂载和 splice 回复处理。
+- `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
 
 有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 
@@ -124,7 +124,7 @@ compactfs mount --codec fpga \
 
 ## 挂载诊断
 
-每个 `fs.FileSystem.Mount` 挂载都会在 `~/.compactfs/run/` 创建权限为 0600 的 Unix socket。`stat` 和 `log` 命令通过这个 socket 查询运行中的挂载，不会扫描 backend，也不会打断写回：
+每次通过 `export/fuse.Mount` 挂载都会在 `~/.compactfs/run/` 创建权限为 0600 的 Unix socket。`stat` 和 `log` 命令通过这个 socket 查询运行中的挂载，不会扫描 backend，也不会打断写回：
 
 ```bash
 # 一次性查看 FUSE、队列、压缩、cache 和 backend 的累计统计

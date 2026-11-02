@@ -1,4 +1,4 @@
-package block
+package blk
 
 import (
 	"bytes"
@@ -99,7 +99,7 @@ func TestLocalFlushAndTrimDoNotWaitForEncoderOrResurrectData(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	v, err := Open(ctx, Config{FileSystem: f, Name: "async", Size: 4096})
+	v, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "async", Size: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestVolumeSparseIOTrimAndReopen(t *testing.T) {
 			ctx := context.Background()
 			root := t.TempDir()
 			f, ns, closeStorage := fixture(t, root, staged, 1024)
-			v, err := Open(ctx, Config{FileSystem: f, Name: "disk0", Size: 8192, SyncBackend: true})
+			v, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "disk0", Size: 8192, SyncBackend: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -188,7 +188,7 @@ func TestVolumeSparseIOTrimAndReopen(t *testing.T) {
 			closeStorage()
 			f, ns, closeStorage = fixture(t, root, staged, 1024)
 			defer closeStorage()
-			v, err = Open(ctx, Config{FileSystem: f, Name: "disk0"})
+			v, err = Open(ctx, VolumeConfig{FileSystem: f, Name: "disk0"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +202,7 @@ func TestVolumeSparseIOTrimAndReopen(t *testing.T) {
 			if _, err := v.WriteAt(ctx, []byte{1}, v.Size()); !errors.Is(err, syscall.EINVAL) {
 				t.Fatalf("out of bounds write: %v", err)
 			}
-			if _, err := Open(ctx, Config{FileSystem: f, Name: "disk0", Size: 16384}); err == nil {
+			if _, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "disk0", Size: 16384}); err == nil {
 				t.Fatal("existing volume resized")
 			}
 		})
@@ -213,7 +213,7 @@ func TestVolumeGeometryAndReadOnly(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	f, _, closeStorage := fixture(t, root, false, 1024)
-	v, err := Open(ctx, Config{FileSystem: f, Name: "disk", Size: 4096})
+	v, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "disk", Size: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,13 +222,13 @@ func TestVolumeGeometryAndReadOnly(t *testing.T) {
 	}
 	closeStorage()
 	f, _, closeStorage = fixture(t, root, false, 2048)
-	if _, err := Open(ctx, Config{FileSystem: f, Name: "disk"}); err == nil {
+	if _, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "disk"}); err == nil {
 		t.Fatal("changed chunk geometry accepted")
 	}
 	closeStorage()
 	f, _, closeStorage = fixture(t, root, false, 1024)
 	defer closeStorage()
-	v, err = Open(ctx, Config{FileSystem: f, Name: "disk", ReadOnly: true})
+	v, err = Open(ctx, VolumeConfig{FileSystem: f, Name: "disk", ReadOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}

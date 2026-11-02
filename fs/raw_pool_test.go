@@ -36,7 +36,7 @@ func TestFullOutOfOrderOverwriteSkipsPooledBufferZeroing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	if got := stageRead(t, h, len(want), 0); !bytes.Equal(got, want) {
@@ -71,7 +71,7 @@ func TestSparsePendingReadInitializesOnlyUnwrittenRanges(t *testing.T) {
 	if n := x.f.StatsSnapshot().WriteBufferZeroBytes; n != 694 {
 		t.Fatalf("zeroed %d bytes, want only the 694 unwritten bytes", n)
 	}
-	if status := h.Fsync(context.Background(), 0); status != 0 {
+	if status := h.Fsync(context.Background()); status != 0 {
 		t.Fatal(status)
 	}
 	if got := stageRead(t, h, len(want), 0); !bytes.Equal(got, want) {
@@ -105,14 +105,14 @@ func TestReusedRawBufferDoesNotExposePreviousFileBytes(t *testing.T) {
 	if err := first.writeBuffered(ctx, bytes.Repeat([]byte{0xa5}, 1024), 0); err != nil {
 		t.Fatal(err)
 	}
-	if status := first.Fsync(ctx, 0); status != 0 {
+	if status := first.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	second := stageHandle(t, x, "sparse")
 	if err := second.writeBuffered(ctx, []byte("tail"), 700); err != nil {
 		t.Fatal(err)
 	}
-	if status := second.Fsync(ctx, 0); status != 0 {
+	if status := second.Fsync(ctx); status != 0 {
 		t.Fatal(status)
 	}
 	want := make([]byte, 704)

@@ -108,7 +108,7 @@ sudo ./compactfs blk detach /dev/nbd0
 
 容量与 chunk 大小记录在二进制元数据中。已有卷不能通过 `--size` 改变大小，修改 chunk 大小也会被拒绝；`--size 0` 自动读取已有值。切换压缩算法则可以继续读取历史 chunk。稀疏卷不会预先分配整个容量的数据文件，但当前 namespace 的内存 manifest 仍会随最高已写入 chunk 索引增长，超大稀疏卷需要考虑该内存开销。
 
-同一份元数据的 mount/blk 服务由进程锁保护，只允许一个存储所有者。CLI 每个服务导出一个卷；需要多个独立服务时，分别设置 `--metadata`、`--cache` 和监听地址。库的 `nbd.Server` 可以注册多个 `Export`，共享同一个存储实例。
+同一份元数据的 mount/blk 服务由进程锁保护，只允许一个存储所有者。CLI 每个服务导出一个卷；需要多个独立服务时，分别设置 `--metadata`、`--cache` 和监听地址。库的 `blk.Server` 可以注册多个 `Export`，共享同一个存储实例。
 
 ## 持久化与并发
 
@@ -163,13 +163,13 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 
 ## 库使用
 
-卷接口位于 `github.com/lfhy/compactfs/block`，NBD 协议与内核挂接位于
-`github.com/lfhy/compactfs/block/nbd`，包名分别为 `block` 和 `nbd`。
+卷、NBD 协议与内核挂接统一位于 `github.com/lfhy/compactfs/export/blk`，
+包名为 `blk`。`blk.VolumeConfig` 配置卷，`blk.Config` 配置 NBD 服务。
 
 `fs.New` 按文件模式配置 namespace、chunk store、可选缓存和 writeback 后，不需要调用 Mount：
 
 ```go
-volume, err := block.Open(ctx, block.Config{
+volume, err := blk.Open(ctx, blk.VolumeConfig{
     FileSystem: storage,
     Name: "disk0",
     Size: 100 << 30,
@@ -178,8 +178,8 @@ volume, err := block.Open(ctx, block.Config{
 if err != nil { return err }
 defer volume.Close(context.Background())
 
-server, err := nbd.NewServer(nbd.Config{
-    Exports: []nbd.Export{{Name: volume.Name(), Device: volume}},
+server, err := blk.NewServer(blk.Config{
+    Exports: []blk.Export{{Name: volume.Name(), Device: volume}},
     Concurrency: 32,
 })
 if err != nil { return err }
@@ -188,7 +188,7 @@ if err != nil { return err }
 return server.Serve(ctx, listener)
 ```
 
-这是已有存储实例中的函数片段。每个卷只创建一个 `Volume`，所有客户端共享它；`Serve` 停止后再关闭卷和存储。`block/nbd` 包通过 `nbd.Device` 接口访问数据，可接入其他实现该接口的块后端。
+这是已有存储实例中的函数片段。每个卷只创建一个 `Volume`，所有客户端共享它；`Serve` 停止后再关闭卷和存储。`export/blk` 包通过 `blk.Device` 接口访问数据，可接入其他实现该接口的块后端。
 
 单元和协议测试无需 root：
 

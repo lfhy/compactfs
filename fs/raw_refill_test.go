@@ -81,7 +81,7 @@ func TestDecodedBackendReadFillsCleanRawWithoutChangingMetadata(t *testing.T) {
 	}
 	f.decoded.Close()
 	f.decoded = nil
-	h := &Handle{node: &Node{FS: f, Entry: entry}}
+	h := &Handle{fs: f, inode: entry.Inode, name: entry.Name}
 	if got := stageRead(t, h, 1024, 0); !bytes.Equal(got, bytes.Repeat([]byte("A"), 1024)) {
 		t.Fatal("raw cache read changed bytes")
 	}

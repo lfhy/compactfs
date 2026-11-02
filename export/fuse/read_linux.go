@@ -1,12 +1,12 @@
 //go:build linux
 
-package fs
+package fuse
 
 import (
 	"os"
 	"syscall"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
+	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/hanwen/go-fuse/v2/splice"
 )
 
@@ -15,15 +15,15 @@ import (
 // per-request log message and subsequent Pread. Smaller cached reads retain
 // their fd splice path. Byte replies use a vector, because go-fuse attempts
 // splice even for ReadResultData. Materialize outside the inode lock.
-func prepareReadResult(result fuse.ReadResult, dest []byte) (fuse.ReadResult, syscall.Errno) {
-	cached, ok := result.(*stagedReadResult)
+func prepareReadResult(result gofuse.ReadResult, dest []byte) (gofuse.ReadResult, syscall.Errno) {
+	cached, ok := result.(*fileReadResult)
 	if ok && (!splice.Resizable() || cached.Size() <= splice.MaxPipeSize()-2*os.Getpagesize()) {
 		return result, 0
 	}
 	defer result.Done()
 	data, status := result.Bytes(dest)
 	if !status.Ok() {
-		return fuse.ReadResultData(nil), syscall.Errno(status)
+		return gofuse.ReadResultData(nil), syscall.Errno(status)
 	}
-	return fuse.ReadResultVector([][]byte{data}), 0
+	return gofuse.ReadResultVector([][]byte{data}), 0
 }

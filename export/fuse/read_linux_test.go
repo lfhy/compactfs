@@ -1,6 +1,6 @@
 //go:build linux
 
-package fs
+package fuse
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
+	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/hanwen/go-fuse/v2/splice"
 )
 
@@ -43,7 +43,7 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer file.Close()
-			cached := &stagedReadResult{ReadResult: fuse.ReadResultFd(file.Fd(), test.offset, test.size), file: file, off: test.offset, size: test.size}
+			cached := &fileReadResult{File: file, Offset: test.offset, Length: test.size}
 			if err := os.Remove(name); err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +72,7 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 			}
 			if result != cached {
 				vector, ok := result.(interface {
-					Slices() ([][]byte, fuse.Status)
+					Slices() ([][]byte, gofuse.Status)
 				})
 				if !ok {
 					t.Fatal("go-fuse would attempt splice for the oversized byte reply")
@@ -94,13 +94,13 @@ func TestCachedReadSpliceCapacity(t *testing.T) {
 
 func TestByteReadSkipsSplice(t *testing.T) {
 	raw := []byte("cached or decoded bytes")
-	result, status := prepareReadResult(fuse.ReadResultData(raw), make([]byte, len(raw)))
+	result, status := prepareReadResult(gofuse.ReadResultData(raw), make([]byte, len(raw)))
 	if status != 0 {
 		t.Fatal(status)
 	}
 	defer result.Done()
 	vector, ok := result.(interface {
-		Slices() ([][]byte, fuse.Status)
+		Slices() ([][]byte, gofuse.Status)
 	})
 	if !ok {
 		t.Fatal("byte reply should bypass fd splice")
