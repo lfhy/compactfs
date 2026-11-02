@@ -24,7 +24,6 @@ const (
 
 type Config struct {
 	FileSystem *fs.FileSystem
-	Namespace  *metadata.Namespace
 	Name       string
 	// Size is fixed at creation. Zero reopens the stored size, or creates a
 	// DefaultSize volume when it does not exist. Existing sizes never change.
@@ -45,9 +44,10 @@ type Volume struct {
 
 // Open must be called once per exported volume; all connections share its File.
 func Open(ctx context.Context, cfg Config) (*Volume, error) {
-	if cfg.FileSystem == nil || cfg.Namespace == nil {
-		return nil, errors.New("block volume requires a filesystem and namespace")
+	if cfg.FileSystem == nil {
+		return nil, errors.New("block volume requires a filesystem")
 	}
+	namespace := cfg.FileSystem.Namespace()
 	if cfg.Name == "" || cfg.Name == "." || cfg.Name == ".." || len(cfg.Name) > 255 || strings.ContainsAny(cfg.Name, "/\x00") {
 		return nil, errors.New("invalid block volume name")
 	}
@@ -58,9 +58,9 @@ func Open(ctx context.Context, cfg Config) (*Volume, error) {
 	if cs < SectorSize || cs%SectorSize != 0 || uint64(cs) > math.MaxUint32 {
 		return nil, errors.New("block chunk size must be a multiple of 512 and fit uint32")
 	}
-	dir, err := cfg.Namespace.Lookup(1, ".blk")
+	dir, err := namespace.Lookup(1, ".blk")
 	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly {
-		dir, err = cfg.Namespace.Create(ctx, 1, ".blk", metadata.KindDirectory, 0o700, 0, 0)
+		dir, err = namespace.Create(ctx, 1, ".blk", metadata.KindDirectory, 0o700, 0, 0)
 	}
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func Open(ctx context.Context, cfg Config) (*Volume, error) {
 	if dir.Kind != metadata.KindDirectory {
 		return nil, errors.New(".blk is not a directory")
 	}
-	entry, err := cfg.Namespace.Lookup(dir.Inode, cfg.Name)
+	entry, err := namespace.Lookup(dir.Inode, cfg.Name)
 	var file *fs.File
 	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly {
 		size := cfg.Size
@@ -77,7 +77,7 @@ func Open(ctx context.Context, cfg Config) (*Volume, error) {
 		}
 		file, err = cfg.FileSystem.CreateFile(ctx, dir.Inode, cfg.Name, size)
 		if err == nil {
-			entry, err = cfg.Namespace.Get(file.Inode())
+			entry, err = namespace.Get(file.Inode())
 		}
 	}
 	if err != nil {
@@ -96,7 +96,7 @@ func Open(ctx context.Context, cfg Config) (*Volume, error) {
 	binary.BigEndian.PutUint64(geometry[4:], uint64(entry.Size))
 	binary.BigEndian.PutUint32(geometry[12:], uint32(cs))
 	binary.BigEndian.PutUint32(geometry[16:], SectorSize)
-	engine := cfg.Namespace.Store().Engine
+	engine := namespace.Store().Engine
 	err = engine.View(ctx, func(tx metadata.ReadTx) error {
 		stored, err := tx.Get([]byte(geometryBucket), key)
 		if err != nil {

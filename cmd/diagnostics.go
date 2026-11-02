@@ -45,7 +45,7 @@ func (c *statCommand) Init(args ...string) error {
 		return err
 	}
 	if len(flags.Args()) != 1 {
-		return fmt.Errorf("stat 需要一个挂载点，例如 compactfs stat /mnt/compactfs")
+		return fmt.Errorf("stat 需要 FUSE 挂载点或 blk 元数据目录，例如 compactfs stat /mnt/compactfs")
 	}
 	if opts.interval <= 0 {
 		return fmt.Errorf("stat interval 必须大于 0")
@@ -206,7 +206,7 @@ func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any
 }
 
 func printStats(stats fs.Stats) {
-	fmt.Printf("挂载: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
+	fmt.Printf("存储实例: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
 	fmt.Printf("内容哈希: %s\n", stats.HashAlgorithm)
 	if r := stats.RawRefill; r != nil {
 		fmt.Printf("异步 raw 回填: 完成 %d/%s，待处理 %d/%s，跳过 %d，errors %d\n", r.Completed, formatBytes(r.Bytes), r.Pending, formatBytes(r.PendingBytes), r.Skipped, r.Errors)

@@ -15,16 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codecworker"
-	compactfsfs "github.com/lfhy/compactfs/fs"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
-	"github.com/lfhy/compactfs/writeback"
 	lfhflag "github.com/lfhy/flag"
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )
@@ -35,6 +30,7 @@ import (
 func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&mountCommand{})
+	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&configCommand{})
@@ -104,51 +100,10 @@ func (c *mountCommand) Help() string {
 }
 
 func (c *mountCommand) Init(args ...string) error {
-	defaultConfig, err := DefaultConfigPath()
+	opts, flags, err := storageFlags("compactfs mount", false)
 	if err != nil {
 		return err
 	}
-	defaultBackend, defaultMetadata, defaultCache, err := defaultStoragePaths()
-	if err != nil {
-		return err
-	}
-	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
-	flags := lfhflag.NewFlagSet("compactfs mount", lfhflag.ContinueOnError)
-	flags.ConfigFile(defaultConfig).Name("config")
-	flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
-	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
-	flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
-	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", "storage", "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
-	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
-	flags.StringConfigVar(&opts.writebackBytesText, "writeback-bytes", "writeback", "bytes", "0", "原始写回缓存容量；0 自动使用 cache-bytes 的 80%，其余用于编码读缓存")
-	flags.StringConfigVar(&opts.syncMode, "sync-mode", "writeback", "sync_mode", "local", "fsync 边界：local 本地可恢复，backend 等待压缩及后端提交")
-	flags.StringConfigVar(&opts.codecName, "codec", "compression", "codec", opts.codecName, "压缩算法：none/raw、gzip、lz4、zstd、minlz、fpga（gzip）、fpga-lz4、fpga-zstd、fpga-minlz、fpga-auto")
-	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
-	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
-	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", "compression", "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
-	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "本地 raw 写入及后台上传各自的 worker 数，0 使用默认值")
-	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "本地 raw 写入队列和可变缓冲阈值；无原始写回缓存时为编码队列长度")
-	flags.StringConfigVar(&opts.readCacheText, "read-cache-bytes", "read", "cache_bytes", "128MiB", "共享解压内存缓存容量，0 禁用缓存和预取")
-	flags.IntConfigVar(&opts.readWorkers, "read-workers", "read", "workers", 4, "后端读取和解压的最大并发数")
-	flags.BoolConfigVar(&opts.readRawRefill, "read-raw-refill", "read", "raw_refill", true, "异步回填解压后的 raw SSD 缓存，脏写优先且空间不足时跳过")
-	flags.IntConfigVar(&opts.readAhead, "read-ahead", "read", "ahead", 4, "顺序读取预取 chunk 数，0 禁用预取")
-	flags.IntConfigVar(&opts.chunkAttempts, "chunk-attempts", "writeback", "chunk_attempts", opts.chunkAttempts, "单 chunk 最大尝试次数，0 使用默认值")
-	flags.DurationConfigVar(&opts.retryBackoff, "retry-backoff", "writeback", "retry_backoff", opts.retryBackoff, "重试初始退避时间")
-	flags.StringConfigVar(&opts.quotaText, "quota", "fuse", "quota_bytes", "0", "逻辑容量上限，支持 KiB/MiB/GiB；0 表示不限")
-	flags.BoolConfigVar(&opts.allowOther, "allow-other", "fuse", "allow_other", false, "允许其他用户访问挂载点")
-	flags.IntConfigVar(&opts.maxWrite, "max-write", "fuse", "max_write", opts.maxWrite, "FUSE 单次读写协商上限")
-	flags.StringConfigVar(&opts.fpgaUserDevice, "fpga-user-device", "fpga", "user", "/dev/xdma0_user", "FPGA XDMA user BAR 设备")
-	flags.StringConfigVar(&opts.fpgaH2CDevice, "fpga-h2c-device", "fpga", "h2c", "/dev/xdma0_h2c_0", "FPGA XDMA H2C 设备")
-	flags.StringConfigVar(&opts.fpgaC2HDevice, "fpga-c2h-device", "fpga", "c2h", "/dev/xdma0_c2h_0", "FPGA XDMA C2H 设备")
-	flags.IntConfigVar(&opts.fpgaCores, "fpga-cores", "fpga", "cores", 1, "最多使用的独立 FPGA 核，1 到 4；多算法 worker 按镜像核数限制")
-	flags.StringConfigVar(&opts.workerMode, "worker-mode", "worker", "mode", "auto", "算法进程：auto 自动拉起、external 外部服务、local 进程内")
-	flags.StringConfigVar(&opts.workerSocket, "worker-socket", "worker", "socket", "", "连接外部算法 worker 的 Unix socket")
-	flags.StringConfigVar(&opts.workerBinary, "worker-binary", "worker", "binary", "", "自动拉起的独立 worker 二进制路径，默认当前程序")
-	flags.IntConfigVar(&opts.workerProcs, "worker-max-procs", "worker", "max_procs", 4, "算法进程 GOMAXPROCS，不改变 FUSE 调度器")
-	flags.IntConfigVar(&opts.workerConcurrency, "worker-concurrency", "worker", "concurrency", 4, "算法进程并发 chunk 数")
-	flags.DurationConfigVar(&opts.workerTimeout, "worker-timeout", "worker", "timeout", 30*time.Second, "算法请求及重连时间上限")
-	flags.StringConfigVar(&opts.workerMaxChunk, "worker-max-chunk", "worker", "max_chunk", "64MiB", "算法 worker 最大 raw chunk 大小")
-	opts.prediction.flags(flags, "worker-")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -156,37 +111,8 @@ func (c *mountCommand) Init(args ...string) error {
 		return errors.New("mount 需要一个挂载点，例如 compactfs mount /mnt/compactfs")
 	}
 	opts.mountpoint = expandUser(flags.Args()[0])
-	if opts.fpgaCores < 1 || opts.fpgaCores > 4 {
-		return errors.New("fpga-cores 必须在 1 到 4 之间")
-	}
-	if opts.backendRoot == "" || opts.metadataPath == "" {
-		return errors.New("backend 和 metadata 路径不能为空")
-	}
-	opts.backendRoot = expandUser(opts.backendRoot)
-	opts.metadataPath = expandUser(opts.metadataPath)
-	opts.cacheRoot = expandUser(opts.cacheRoot)
-	opts.workerSocket = expandUser(opts.workerSocket)
-	opts.workerBinary = expandUser(opts.workerBinary)
-	if _, err := opts.prediction.build(); err != nil {
+	if err := validateStorageOptions(opts); err != nil {
 		return err
-	}
-	if opts.workerMode != "auto" && opts.workerMode != "external" && opts.workerMode != "local" {
-		return errors.New("worker-mode 必须为 auto、external 或 local")
-	}
-	if opts.workerProcs <= 0 || opts.workerConcurrency <= 0 || opts.workerTimeout <= 0 {
-		return errors.New("worker-max-procs、worker-concurrency 和 worker-timeout 必须为正数")
-	}
-	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
-		return errors.New("retry-backoff 和 max-write 不能为负数")
-	}
-	if _, err := ParseBytes(opts.readCacheText); err != nil {
-		return fmt.Errorf("解析 read-cache-bytes: %w", err)
-	}
-	if opts.readWorkers <= 0 || opts.readAhead < 0 {
-		return errors.New("read-workers 必须为正数，read-ahead 不能为负数")
-	}
-	if opts.syncMode != "local" && opts.syncMode != "backend" {
-		return errors.New("sync-mode 必须为 local 或 backend")
 	}
 	c.opts = opts
 	return nil
@@ -200,104 +126,14 @@ func (c *mountCommand) Run(args ...string) error {
 	if err := os.MkdirAll(opts.mountpoint, 0o755); err != nil {
 		return fmt.Errorf("create mountpoint: %w", err)
 	}
-	objects, err := backend.NewLocal(opts.backendRoot)
+	storage, err := openStorage(opts)
 	if err != nil {
 		return err
 	}
-	engine, err := metadata.OpenLog(opts.metadataPath, metadata.LogOptions{})
-	if err != nil {
-		return err
-	}
-	defer engine.Close()
-	namespace, err := metadata.OpenNamespace(context.Background(), engine)
-	if err != nil {
-		return err
-	}
-
-	var localCache *cache.Cache
-	var staging *writeback.Store
-	if opts.cacheRoot != "" {
-		cacheBytes, parseErr := ParseBytes(opts.cacheBytesText)
-		if parseErr != nil {
-			return fmt.Errorf("解析 cache-bytes: %w", parseErr)
-		}
-		if cacheBytes <= 0 {
-			return errors.New("cache-bytes 必须大于 0；禁用 cache 请把 --cache 设为空")
-		}
-		encodedBytes := cacheBytes
-		if opts.writebackEnabled {
-			rawBytes, parseErr := ParseBytes(opts.writebackBytesText)
-			if parseErr != nil {
-				return fmt.Errorf("解析 writeback-bytes: %w", parseErr)
-			}
-			if rawBytes == 0 {
-				rawBytes = cacheBytes / 5 * 4
-			}
-			chunkBytes, parseErr := ParseBytes(opts.chunkSizeText)
-			if parseErr != nil {
-				return fmt.Errorf("解析 chunk-size: %w", parseErr)
-			}
-			if rawBytes < chunkBytes || rawBytes >= cacheBytes {
-				return errors.New("writeback-bytes 必须至少容纳一个 chunk 且小于 cache-bytes")
-			}
-			encodedBytes -= rawBytes
-			owner, absErr := filepath.Abs(opts.metadataPath)
-			if absErr != nil {
-				return absErr
-			}
-			staging, err = writeback.Open(filepath.Join(opts.cacheRoot, "writeback"), rawBytes, filepath.Clean(owner))
-			if err != nil {
-				return err
-			}
-			defer staging.Close()
-		}
-		localCache, err = cache.New(opts.cacheRoot, encodedBytes)
-		if err != nil {
-			return err
-		}
-	}
-	primary, closeCodec, err := mountCodec(opts)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = closeCodec() }()
-	chunkSize, err := ParseBytes(opts.chunkSizeText)
-	if err != nil || chunkSize <= 0 || chunkSize > int64(^uint(0)>>1) {
-		if err == nil {
-			err = errors.New("必须大于 0 且适合当前平台 int")
-		}
-		return fmt.Errorf("解析 chunk-size: %w", err)
-	}
-	quotaBytes, err := ParseBytes(opts.quotaText)
-	if err != nil {
-		return fmt.Errorf("解析 quota: %w", err)
-	}
-	store := &chunk.Store{Backend: objects, Codec: primary, Cache: localCache, MaxAttempts: opts.chunkAttempts, RetryBackoff: opts.retryBackoff}
-	readBytes, _ := ParseBytes(opts.readCacheText) // Validated during Init.
-	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
-		store.Decoders = provider.Decoders()
-	}
-	filesystem, err := compactfsfs.New(compactfsfs.Config{
-		Namespace:         namespace,
-		Chunks:            store,
-		Cache:             localCache,
-		Staging:           staging,
-		SyncBackend:       opts.syncMode == "backend",
-		ChunkSize:         int(chunkSize),
-		Workers:           opts.workers,
-		WriteQueue:        opts.writeQueue,
-		Read:              &compactfsfs.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
-		ChunkAttempts:     opts.chunkAttempts,
-		ChunkRetryBackoff: opts.retryBackoff,
-		QuotaBytes:        quotaBytes,
-		Mount:             fuse.MountOptions{AllowOther: opts.allowOther, MaxWrite: opts.maxWrite, FsName: "compactfs", Name: "compactfs"},
-	})
-	if err != nil {
-		return err
-	}
+	defer storage.Close()
+	filesystem, primary := storage.FileSystem, storage.Codec
 	server, err := filesystem.Mount(opts.mountpoint)
 	if err != nil {
-		_ = filesystem.Close()
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}
 	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendRoot)
@@ -320,7 +156,7 @@ func (c *mountCommand) Run(args ...string) error {
 	case <-time.After(5 * time.Second):
 		return errors.New("等待 FUSE 卸载超时")
 	}
-	return filesystem.Close()
+	return storage.Close()
 }
 
 func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {

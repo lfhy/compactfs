@@ -418,6 +418,18 @@ type controlServer struct {
 	server   *http.Server
 }
 
+// StartDiagnostics exposes the shared storage diagnostics without mounting
+// FUSE. Use the same path with compactfs stat/log/sync. Close stops the server.
+func (f *FileSystem) StartDiagnostics(path string) error {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	f.mountPoint = filepath.Clean(absolute)
+	f.startedAt = time.Now().UTC()
+	return f.startControl(path)
+}
+
 func (f *FileSystem) startControl(mountpoint string) error {
 	f.controlMu.Lock()
 	defer f.controlMu.Unlock()

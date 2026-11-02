@@ -22,6 +22,9 @@ type File struct {
 
 func (f *FileSystem) ChunkSize() int { return f.splitter.Size }
 
+// Namespace is the authoritative metadata view shared by storage frontends.
+func (f *FileSystem) Namespace() *metadata.Namespace { return f.namespace }
+
 func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (*File, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
