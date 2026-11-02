@@ -1,4 +1,4 @@
-package gzipdecode
+package decoder
 
 import (
 	"bytes"
@@ -127,13 +127,13 @@ func check(t testing.TB, encoded, want []byte, fast bool) {
 	}
 	if fast {
 		out := make([]byte, len(want))
-		ok, err := inflateFixed(context.Background(), encoded, out, bodyOffset(encoded))
+		ok, err := inflateGzipFixed(context.Background(), encoded, out, gzipBodyOffset(encoded))
 		if err != nil || !ok || !bytes.Equal(out, want) {
 			t.Fatal("fast path rejected fixture or decoded differently", ok, err)
 		}
 	}
 	var out bytes.Buffer
-	if err := Decode(context.Background(), encoded, &out); err != nil || !bytes.Equal(out.Bytes(), want) {
+	if err := (Gzip{}).DecodeBytes(context.Background(), encoded, &out); err != nil || !bytes.Equal(out.Bytes(), want) {
 		t.Fatal("Decode", err)
 	}
 }
@@ -155,8 +155,8 @@ func TestFixedStoredAndCrossBlockHistory(t *testing.T) {
 	w.stored(false, raw)
 	w.fixed(false, nil)
 	for lengthCode := 257; lengthCode <= 285; lengthCode++ {
-		extra := uint(lengthExtra[lengthCode-257])
-		length := int(lengthBase[lengthCode-257]) + (1<<extra - 1)
+		extra := uint(gzipLengthExtra[lengthCode-257])
+		length := int(gzipLengthBase[lengthCode-257]) + (1<<extra - 1)
 		for distanceCode := 0; distanceCode < 30; distanceCode++ {
 			// Derive distance values directly from the RFC formula.
 			distance, distanceBits := distanceCode+1, uint(0)
@@ -195,7 +195,7 @@ func TestOptionalHeadersAndDynamicFallback(t *testing.T) {
 	for _, offset := range []int{3, len(header) - 1} {
 		bad := bytes.Clone(metadata)
 		bad[offset] ^= 0x80
-		if err := Decode(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrHeader) {
+		if err := (Gzip{}).DecodeBytes(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrHeader) {
 			t.Fatal("invalid header accepted", err)
 		}
 	}
@@ -225,19 +225,19 @@ func TestCopyReadersAndConcurrentOutputReuse(t *testing.T) {
 		readOnly{bytes.NewReader(encoded)},
 	} {
 		var out bytes.Buffer
-		if err := Copy(context.Background(), src, &out); err != nil || !bytes.Equal(out.Bytes(), raw) {
+		if err := (Gzip{}).Decode(context.Background(), src, &out); err != nil || !bytes.Equal(out.Bytes(), raw) {
 			t.Fatal("Copy", err)
 		}
 	}
 	for _, src := range []io.Reader{bytes.NewReader(nil), new(bytes.Buffer)} {
-		if err := Copy(context.Background(), src, io.Discard); !errors.Is(err, io.EOF) {
+		if err := (Gzip{}).Decode(context.Background(), src, io.Discard); !errors.Is(err, io.EOF) {
 			t.Fatal("empty reader must report EOF", err)
 		}
 	}
 	input := bytes.NewReader(append([]byte("skip"), encoded...))
 	input.Seek(4, io.SeekStart)
 	var out bytes.Buffer
-	if err := Copy(context.Background(), input, &out); err != nil || input.Len() != 0 || !bytes.Equal(out.Bytes(), raw) {
+	if err := (Gzip{}).Decode(context.Background(), input, &out); err != nil || input.Len() != 0 || !bytes.Equal(out.Bytes(), raw) {
 		t.Fatal("reader's remaining bytes or offset changed", err)
 	}
 	var wg sync.WaitGroup
@@ -249,7 +249,7 @@ func TestCopyReadersAndConcurrentOutputReuse(t *testing.T) {
 			fixture := fixedFixture(data)
 			for range 20 {
 				var decoded bytes.Buffer
-				if err := Decode(context.Background(), fixture, &decoded); err != nil || !bytes.Equal(decoded.Bytes(), data) {
+				if err := (Gzip{}).DecodeBytes(context.Background(), fixture, &decoded); err != nil || !bytes.Equal(decoded.Bytes(), data) {
 					t.Error("concurrent decode", err)
 					return
 				}
@@ -269,35 +269,35 @@ func TestCorruptionCancellationAndWriterErrors(t *testing.T) {
 	for _, offset := range []int{len(encoded) - 8, len(encoded) - 4} {
 		bad := bytes.Clone(encoded)
 		bad[offset] ^= 1
-		if err := Decode(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrChecksum) {
+		if err := (Gzip{}).DecodeBytes(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrChecksum) {
 			t.Fatal("bad CRC/ISIZE accepted", err)
 		}
 	}
 	for n := 1; n < len(encoded); n++ {
-		if err := Decode(context.Background(), encoded[:n], io.Discard); err == nil {
+		if err := (Gzip{}).DecodeBytes(context.Background(), encoded[:n], io.Discard); err == nil {
 			t.Fatalf("truncation at %d accepted", n)
 		}
 	}
 	bad := bytes.Clone(encoded)
 	binary.LittleEndian.PutUint32(bad[len(bad)-4:], ^uint32(0))
-	if err := Decode(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrChecksum) {
+	if err := (Gzip{}).DecodeBytes(context.Background(), bad, io.Discard); !errors.Is(err, gzip.ErrChecksum) {
 		t.Fatal("oversized ISIZE accepted", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := Decode(ctx, encoded, io.Discard); !errors.Is(err, context.Canceled) {
+	if err := (Gzip{}).DecodeBytes(ctx, encoded, io.Discard); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancellation ignored", err)
 	}
 	broken := errors.New("broken destination")
-	if err := Decode(context.Background(), encoded, failingWriter{broken}); !errors.Is(err, broken) {
+	if err := (Gzip{}).DecodeBytes(context.Background(), encoded, failingWriter{broken}); !errors.Is(err, broken) {
 		t.Fatal("writer error lost", err)
 	}
-	if err := Decode(context.Background(), encoded, failingWriter{}); !errors.Is(err, io.ErrShortWrite) {
+	if err := (Gzip{}).DecodeBytes(context.Background(), encoded, failingWriter{}); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal("short write accepted", err)
 	}
 }
 
-func FuzzDecode(f *testing.F) {
+func FuzzGzipDecode(f *testing.F) {
 	for _, raw := range [][]byte{nil, []byte("hello"), bytes.Repeat([]byte{0, 255, 143, 144}, 100)} {
 		f.Add(fixedFixture(raw))
 		f.Add(standardFixture(f, raw))
@@ -316,7 +316,7 @@ func FuzzDecode(f *testing.F) {
 			}
 		}
 		var out bytes.Buffer
-		gotErr := Decode(context.Background(), in, &out)
+		gotErr := (Gzip{}).DecodeBytes(context.Background(), in, &out)
 		if err == nil {
 			if gotErr != nil || !bytes.Equal(want, out.Bytes()) {
 				t.Fatal("decoded output differs from standard gzip", gotErr)

@@ -1,4 +1,4 @@
-package codec
+package encoder
 
 import (
 	"context"
@@ -9,8 +9,7 @@ import (
 	"github.com/minio/minlz"
 )
 
-// MinLZ stores independent, checksummed streams. Its decoder also reads the
-// FPGA profile's streams; compression policy and block size may differ.
+// MinLZ encodes independent, checksummed streams without cgo.
 // A zero Level selects Fastest; -1, 1, 2 and 3 are the official levels.
 // Level may change between calls, but must not change during concurrent calls.
 // Do not copy a MinLZ after its first use.
@@ -86,16 +85,4 @@ func (m *MinLZ) releaseEncoder(encoder minlzEncoder) {
 	}
 }
 
-func (m *MinLZ) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	if m == nil {
-		return errors.New("minlz codec is nil")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	r := minlz.NewReader(contextReader{ctx: ctx, r: src}, minlz.ReaderMaxBlockSize(8<<20))
-	_, err := io.Copy(contextWriter{ctx: ctx, w: dst}, r)
-	return err
-}
-
-var _ Codec = (*MinLZ)(nil)
+var _ Encoder = (*MinLZ)(nil)

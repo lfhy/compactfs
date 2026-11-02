@@ -1,4 +1,4 @@
-package codec
+package encoder
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// Zstd is the pure-Go Zstandard chunk codec. Level is expressed using the
+// Zstd is the pure-Go Zstandard chunk encoder. Level is expressed using the
 // usual zstd scale: values below 3 select the fastest mode, 3-5 select the
 // default mode, 6-9 select better compression, and higher values select the
 // best available mode. A zero level selects the fastest mode for write-back
@@ -17,7 +17,7 @@ type Zstd struct {
 	Level int
 }
 
-// NewZstd creates a Zstandard codec. The implementation maps the numeric
+// NewZstd creates a Zstandard encoder. The implementation maps the numeric
 // zstd level to the stable encoder modes provided by klauspost/compress, so
 // upgrades do not silently depend on its internal level table.
 func NewZstd(level int) (*Zstd, error) {
@@ -52,20 +52,4 @@ func (z *Zstd) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, er
 	return Stats{Name: z.Name(), RawSize: int64(len(raw)), StoredSize: int64(n)}, err
 }
 
-func (z *Zstd) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	if z == nil {
-		return errors.New("zstd codec is nil")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	decoder, err := zstd.NewReader(contextReader{ctx: ctx, r: src})
-	if err != nil {
-		return err
-	}
-	defer decoder.Close()
-	_, err = io.Copy(contextWriter{ctx: ctx, w: dst}, decoder)
-	return err
-}
-
-var _ Codec = (*Zstd)(nil)
+var _ Encoder = (*Zstd)(nil)

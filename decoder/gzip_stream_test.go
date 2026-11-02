@@ -1,4 +1,4 @@
-package codec
+package decoder
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 )
 
 func TestGzipDecoderPreservesStandardWireAndErrors(t *testing.T) {
-	g, _ := NewGzip(1)
+	g := Gzip{}
 	raw := bytes.Repeat([]byte("gzip decoder interoperability\n"), 1000)
 	var multi bytes.Buffer
 	for _, level := range []int{gzip.HuffmanOnly, gzip.NoCompression, gzip.BestSpeed, gzip.BestCompression} {

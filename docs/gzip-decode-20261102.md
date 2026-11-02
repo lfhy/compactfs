@@ -25,7 +25,8 @@ FPGA 输出 2,249,935 字节，后者大约多 8.12%。差异同时涉及 LZ77 �
 
 ## 实现
 
-新增公开包 [`gzipdecode`](../gzipdecode/README.md)，由 `codec.Gzip.Decode` 接入，
+gzip 解码实现位于公开包 [`decoder`](../decoder/README.md)，通过
+`decoder.Gzip.Decode` / `DecodeBytes` 提供接口，由 `codec.Gzip.Decode` 接入，
 CPU gzip、FPGA gzip、四核路径和独立 worker 自动使用：
 
 - 64 位位缓冲与 32 位批量取数，减少按字节读取、位缓冲填充及函数调用。
@@ -98,7 +99,7 @@ NBD 设备和本轮创建的 `/dev/cpblk-bench-*` 别名。
 
 ## 正确性和复现
 
-已通过 `CGO_ENABLED=0 go test ./...`、`go vet ./...`，以及 `gzipdecode`、
+已通过 `CGO_ENABLED=0 go test ./...`、`go vet ./...`，以及解码实现、
 `codec`、`codecworker`、`chunk` 的 race 检查。race 测试工具使用 cgo，产品构建
 保持 nocgo。新测试覆盖全部长度/距离代码、跨块历史、可选头、动态块回退、
 多 member、损坏 CRC/ISIZE、所有截断位置、取消、短写及并发缓冲复用。
@@ -109,7 +110,7 @@ NBD 设备和本轮创建的 `/dev/cpblk-bench-*` 别名。
 ```bash
 cd /root/compactfs
 CGO_ENABLED=0 GOWORK=off go test ./...
-CGO_ENABLED=0 GOWORK=off go test ./gzipdecode -fuzz=FuzzDecode -fuzztime=60s -parallel=4
+CGO_ENABLED=0 GOWORK=off go test ./decoder -fuzz=FuzzGzipDecode -fuzztime=60s -parallel=4
 
 # FIXTURE 指向需要比较的完整 FPGA gzip 对象。
 COMPACTFS_GZIP_BENCH_FIXTURE="$FIXTURE" CGO_ENABLED=0 GOWORK=off \
@@ -134,4 +135,12 @@ sudo python3 scripts/benchmark-block.py --size-mib 10240 --chunks 4MiB \
 同一份数据继续复测，只读对照无需重新压缩。
 
 [机器报告](gzip-decode-20261102.json)保留中位数、逐轮结果、CPU、内存和完整新卷
-阶段数据；单个源码文件与公开 API 见 [`gzipdecode`](../gzipdecode/README.md)。
+阶段数据；源码与当前公开 API 见 [`decoder`](../decoder/README.md)。编码实现统一
+位于 [`encoder`](../encoder/README.md)，组合层见 [`codec`](../codec/README.md)。
+原测量提交 `42f6a2e` 使用当时的包名；后续目录调整保留同一解码算法，机器报告
+中的原始命令按当时实际运行记录保留。
+
+目录调整后再次通过全量测试、vet 和 encoder/decoder/codec/worker/chunk 的 race
+检查；新路径的 10 秒模糊测试完成 703,337 次。相同公开接口的微基准复测为单路
+约 406 MiB/s、四路约 1620 MiB/s，每次仍为 80 字节 / 2 次分配（单路）；
+复测原始日志位于 `/data1/compactfs-codec-layout-20261102-120802-e02ci79w/`。

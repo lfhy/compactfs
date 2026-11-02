@@ -1,4 +1,5 @@
-// Package codec defines chunk compression and decompression backends.
+// Package codec combines encoders and decoders for chunk storage and workers,
+// and adapts FPGA scheduling and CPU fallback to the same interface.
 package codec
 
 import (
@@ -6,13 +7,12 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"github.com/lfhy/compactfs/decoder"
+	"github.com/lfhy/compactfs/encoder"
 )
 
-type Stats struct {
-	Name       string
-	RawSize    int64
-	StoredSize int64
-}
+type Stats = encoder.Stats
 
 // WorkerStatus describes the process serving a remote codec. It is diagnostic
 // state only; chunk refs retain their encoding names independently of workers.
@@ -38,9 +38,8 @@ type WorkerStatus struct {
 // chunk boundary is deliberate: it gives FUSE random reads a bounded decode
 // cost and lets the storage layer deduplicate by raw content hash.
 type Codec interface {
-	Name() string
-	Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error)
-	Decode(ctx context.Context, src io.Reader, dst io.Writer) error
+	encoder.Encoder
+	decoder.Decoder
 }
 
 // FileEncoder optionally encodes an immutable read-only file without sending
@@ -84,29 +83,6 @@ func (r *FileResult) Close() error {
 	if removeErr := os.Remove(f.Name()); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 		err = errors.Join(err, removeErr)
 	}
-	return err
-}
-
-// Raw stores and restores an uncompressed chunk byte-for-byte. Select it to
-// disable compression, prediction, and encoding buffers in a chunk Store.
-// Stores also use this representation when compression would expand the input.
-type Raw struct{}
-
-func (Raw) Name() string { return "raw" }
-
-func (Raw) Encode(ctx context.Context, raw []byte, dst io.Writer) (Stats, error) {
-	if err := ctx.Err(); err != nil {
-		return Stats{}, err
-	}
-	n, err := dst.Write(raw)
-	return Stats{Name: "raw", RawSize: int64(len(raw)), StoredSize: int64(n)}, err
-}
-
-func (Raw) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	_, err := io.Copy(dst, src)
 	return err
 }
 

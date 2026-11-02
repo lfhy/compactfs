@@ -87,7 +87,7 @@ func BenchmarkGzipEncoder(b *testing.B) {
 					b.Fatal(err)
 				}
 				encode := func() {
-					if _, err := io.Copy(writer, contextReader{ctx: context.Background(), r: bytesReader(raw)}); err != nil {
+					if _, err := io.Copy(writer, contextReader{ctx: context.Background(), r: bytes.NewReader(raw)}); err != nil {
 						b.Fatal(err)
 					}
 					if err := writer.Close(); err != nil {

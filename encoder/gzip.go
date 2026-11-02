@@ -1,16 +1,13 @@
-package codec
+package encoder
 
 import (
 	"compress/gzip"
 	"context"
 	"io"
-
-	"github.com/lfhy/compactfs/gzipdecode"
 )
 
-// Gzip encodes with the standard library and decodes standard gzip with
-// gzipdecode's fixed-block fast path or its general gzip fallback. Both paths
-// are pure Go; idle encoding and decoding state is bounded/reused.
+// Gzip encodes standard gzip with pure Go and retains at most four idle
+// encoders. Level may change between calls, but not during concurrent calls.
 type Gzip struct {
 	Level   int
 	writers chan gzipEncoder
@@ -76,10 +73,6 @@ func (g *Gzip) releaseEncoder(encoder gzipEncoder) {
 	}
 }
 
-func (g *Gzip) Decode(ctx context.Context, src io.Reader, dst io.Writer) error {
-	return gzipdecode.Copy(ctx, src, dst)
-}
-
 func bytesReader(data []byte) io.Reader { return &sliceReader{data: data} }
 
 type sliceReader struct {
@@ -96,4 +89,4 @@ func (r *sliceReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-var _ Codec = (*Gzip)(nil)
+var _ Encoder = (*Gzip)(nil)
