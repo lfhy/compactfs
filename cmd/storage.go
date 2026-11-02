@@ -13,7 +13,7 @@ import (
 	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/core"
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/metadata"
 	lfhflag "github.com/lfhy/flag"
 )

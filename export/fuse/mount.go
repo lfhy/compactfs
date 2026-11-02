@@ -7,7 +7,7 @@ import (
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
-	"github.com/lfhy/compactfs/core"
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/metadata"
 )
 

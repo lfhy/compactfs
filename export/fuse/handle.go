@@ -5,7 +5,7 @@ import (
 	"syscall"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
-	"github.com/lfhy/compactfs/core"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 type Handle struct{ file *core.Handle }

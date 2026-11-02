@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lfhy/compactfs/core"
+	"github.com/lfhy/compactfs/fs/core"
 	lfhflag "github.com/lfhy/flag"
 )
 

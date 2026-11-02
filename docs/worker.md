@@ -157,7 +157,7 @@ chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，�
 2026-10-31 已验证：
 
 - `CGO_ENABLED=0 GOWORK=off go test ./...`。
-- `go test -race ./codec/worker ./core ./codec`；race 测试构建使用 cgo，产品保持 nocgo。
+- `go test -race ./codec/worker ./fs/core ./codec`；race 测试构建使用 cgo，产品保持 nocgo。
 - SIGKILL 自动重启、响应断开后重试、取消、输出大小限制、不兼容协议拒绝、设备锁互斥。
 - FD 编码 gzip/zstd/raw 往返、已 unlink 输入的 offset/所有权保留、预测跳过后原 inode 导入、能力关闭时走字节 body、断线重试、取消释放容量，以及错误/多余/截断/可写 FD 的拒绝与泄漏检查。
 - 实际挂载中将 worker-v1 原子升级至 worker-v2，FUSE PID 不变，写入正常完成、队列错误为 0。

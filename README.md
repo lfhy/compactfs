@@ -52,7 +52,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `utils`：通用任务池，以及目录创建和持久化同步辅助函数。
 - `fs/quota`：实时配额检查，以及逻辑容量、chunk 用量、缓存与压缩比统计。
-- `core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
+- `fs/core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
 - `export/fuse`：FUSE 节点、挂载和 splice 回复处理。
 - `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
 

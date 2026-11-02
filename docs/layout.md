@@ -10,7 +10,6 @@ compactfs/
   export/                 导出协议所在目录
     fuse/                 FUSE 挂载、节点和 splice 回复
     blk/                  NBD 协议、块卷和内核挂接
-  core/                   两种协议共享的文件读写引擎
   cache/                  编码对象 SSD 读缓存
     reader/               解码块内存缓存、请求合并与预取
     writer/               原始块持久缓存、脏数据保护与恢复
@@ -25,25 +24,26 @@ compactfs/
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
+    core/                 两种协议共享的文件读写引擎
     quota/                配额限制、容量与压缩比统计
   scripts/                构建、基准与恢复验证
   docs/                   使用说明与实测报告
 ```
 
 `export` 是分组目录。FUSE 和 blk 分别在自己的 Go 包中实现协议转换，直接调用
-`core` 的共享文件引擎；NBD 协议与卷适配合并在 `export/blk`，没有额外的 nbd 包。
-`core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse；
+`fs/core` 的共享文件引擎；NBD 协议与卷适配合并在 `export/blk`，没有额外的 nbd 包。
+`fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse；
 FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 
 ## 缓存与任务池
 
 `cache/reader` 是解码后的内存读缓存，提供容量限制、同块加载合并、预取和
 统计。`cache/writer` 是 NVMe 原始数据缓存，负责持久化、pin、恢复及淘汰。
-父包 `cache` 提供编码对象 SSD 缓存。三者由 `core` 和组件组装层协调；父包不导入
+父包 `cache` 提供编码对象 SSD 缓存。三者由 `fs/core` 和组件组装层协调；父包不导入
 这两个子包，避免子包经 `chunk` 使用父包时形成循环依赖。
 
 `fs/quota` 同时提供 `State` 的实时额度检查和 `Analyze` 的用量、压缩比统计；
-`core` 依赖配额包，配额包不反向依赖引擎。
+`fs/core` 依赖配额包，配额包不反向依赖引擎。
 
 `utils.NewPool` 创建通用的进程内任务池，支持有界队列、取消、错误传播与
 排空，仅依赖标准库。独立算法进程仍由 `codec/worker` 管理。
@@ -61,7 +61,7 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 | `cache/writeback` | `cache/writer`，包名 `writer` |
 | `fs/readcache.go`、`cache/readcache` | `cache/reader`，包名 `reader` |
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
-| 共享文件引擎 `fs` | `core` |
+| 共享文件引擎 `fs`、顶层 `core` | `fs/core` |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
 | `disk.MkdirAll`、`disk.SyncDir` | `utils.MkdirAll`、`utils.SyncDir` |
 
@@ -70,8 +70,8 @@ CLI、TOML 配置和磁盘中的 `<cache>/writeback` 路径保持原有含义。
 
 ## 验证
 
-全量纯 Go 测试与 vet，以及 `core`、`export`、`cache`、`utils`、`cmd` 的 race
-检查通过。依赖检查确认 `core` 和 `export/blk` 均不引入 go-fuse。
+全量纯 Go 测试与 vet，以及 `fs/core`、`export`、`cache`、`utils`、`cmd` 的 race
+检查通过。依赖检查确认 `fs/core` 和 `export/blk` 均不引入 go-fuse。
 
 2026-11-02 在 `/data1` 实际挂载 none/gzip 两种模式，各写入 16 MiB，验证跨块
 修改、chmod、utime、重命名、截断、扩容和本地同步。排空后重挂，关闭 SSD

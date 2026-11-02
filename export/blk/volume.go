@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/lfhy/compactfs/core"
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/metadata"
 )
 
