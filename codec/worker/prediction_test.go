@@ -1,4 +1,4 @@
-package codecworker_test
+package worker_test
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 )
 
 type observedEncoder struct {
@@ -36,7 +36,7 @@ func TestPredictionBypassesEncoderAndPreservesRawBytes(t *testing.T) {
 				t.Fatal(err)
 			}
 			encoder := &observedEncoder{Codec: gzip}
-			server, err := codecworker.NewServer(codecworker.ServerOptions{
+			server, err := worker.NewServer(worker.ServerOptions{
 				Codecs: map[string]codec.Codec{"fpga-gzip": encoder, "raw": codec.Raw{}}, Predictor: predictor})
 			if err != nil {
 				t.Fatal(err)

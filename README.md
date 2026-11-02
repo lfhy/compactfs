@@ -45,10 +45,10 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
 - `codec/encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。
 - `codec/decoder`：对应格式的纯 Go 解码实现，含 gzip 固定 Huffman 快速路径。
+- `codec/worker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
 - `worker`：读写任务队列和并发调度。
-- `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。
 - `block`：固定容量稀疏卷，复用文件存储引擎和持久化卷几何信息。
 - `nbd`：纯 Go NBD 服务端、客户端及 Linux 内核挂接，无需 cgo 或 `nbd-client`。

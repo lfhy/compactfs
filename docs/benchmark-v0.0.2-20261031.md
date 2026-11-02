@@ -72,7 +72,7 @@ gzip 解压由 CPU 执行。FPGA 可压缩组读 10 GiB 的墙钟时间为 87.53
 - 新挂载配旧 worker、旧挂载配新 worker 均通过实际挂载验证；预测设置通过私有 TOML 传递，旧 worker 可继续运行。
 - 5 个历史文件共 168 MiB，包含 gzip、zstd、FPGA gzip、raw，两种 worker 均完整 SHA256 校验通过。
 - 旧挂载配新 worker 写入的 8 MiB 混合 raw/gzip 文件，经新挂载配旧 worker 重挂载后 SHA256 一致。
-- 全量单测、`go vet`、codec/codecworker/cmd/fs race 检查通过；产品二进制以 `CGO_ENABLED=0` 构建。
+- 全量单测、`go vet`、codec/codec/worker/cmd/fs race 检查通过；产品二进制以 `CGO_ENABLED=0` 构建。
 
 ## 复测
 

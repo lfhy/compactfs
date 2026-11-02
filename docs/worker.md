@@ -3,7 +3,7 @@
 `compactfs mount` 默认使用独立进程执行 gzip、LZ4、Zstd、FPGA 算法的压缩和解压。
 四种 FPGA 镜像切换、`fpga-auto` 和独立 worker 构建见[多算法固件指导](multialgo-firmware.md)。
 挂载进程保留 FUSE、元数据、去重、SSD cache、backend 和原有有界异步写回队列。
-公开的 `codecworker` 包提供版本化的 HTTP/Unix socket 接口。Linux 上的压缩与解压优先通过只读输入 FD 和独立输出 FD 交互；没有共享文件能力时通过有界二进制 body 传输。
+公开的 `codec/worker` 包提供版本化的 HTTP/Unix socket 接口。Linux 上的压缩与解压优先通过只读输入 FD 和独立输出 FD 交互；没有共享文件能力时通过有界二进制 body 传输。
 产品仍使用 `CGO_ENABLED=0` 构建，不使用 `internal` 包。
 
 `--codec none`（别名 `raw`）直接提交原始数据，不启动或连接算法 worker，也不做压缩预测。已有 gzip、FPGA gzip 和 zstd 对象使用进程内解码器读取；去重继续复用已有对象。`stat` 中 codec 名称为 `raw`，不出现 `codec_worker`，新数据的 encode 计数为 0。
@@ -112,7 +112,7 @@ compactfs log --errors --follow /mnt/compactfs
 
 ```bash
 CGO_ENABLED=0 GOWORK=off go build \
-  -ldflags '-X github.com/lfhy/compactfs/codecworker.BuildVersion=codec-v2' \
+  -ldflags '-X github.com/lfhy/compactfs/codec/worker.BuildVersion=codec-v2' \
   -o /usr/local/bin/compactfs-codec.new .
 mv /usr/local/bin/compactfs-codec.new /usr/local/bin/compactfs-codec
 # 从 compactfs stat 获取 worker PID 后填写
@@ -157,7 +157,7 @@ chunk store 的编码输出缓冲在 cache/backend 消费完成后才复用，�
 2026-10-31 已验证：
 
 - `CGO_ENABLED=0 GOWORK=off go test ./...`。
-- `go test -race ./codecworker ./fs ./codec`；race 测试构建使用 cgo，产品保持 nocgo。
+- `go test -race ./codec/worker ./fs ./codec`；race 测试构建使用 cgo，产品保持 nocgo。
 - SIGKILL 自动重启、响应断开后重试、取消、输出大小限制、不兼容协议拒绝、设备锁互斥。
 - FD 编码 gzip/zstd/raw 往返、已 unlink 输入的 offset/所有权保留、预测跳过后原 inode 导入、能力关闭时走字节 body、断线重试、取消释放容量，以及错误/多余/截断/可写 FD 的拒绝与泄漏检查。
 - 实际挂载中将 worker-v1 原子升级至 worker-v2，FUSE PID 不变，写入正常完成、队列错误为 0。

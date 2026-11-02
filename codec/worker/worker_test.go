@@ -1,4 +1,4 @@
-package codecworker_test
+package worker_test
 
 import (
 	"bytes"
@@ -19,7 +19,7 @@ import (
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/cmd"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 )
 
 func shortDir(t *testing.T) string {
@@ -48,7 +48,7 @@ func algorithms(t *testing.T) map[string]codec.Codec {
 
 func serve(t *testing.T, socket string, handler http.Handler) func() {
 	t.Helper()
-	listener, err := codecworker.ListenUnix(socket)
+	listener, err := worker.ListenUnix(socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,18 +59,18 @@ func serve(t *testing.T, socket string, handler http.Handler) func() {
 	return close
 }
 
-func newServer(t *testing.T, maximum int64) *codecworker.Server {
+func newServer(t *testing.T, maximum int64) *worker.Server {
 	t.Helper()
-	s, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: algorithms(t), MaxChunkBytes: maximum})
+	s, err := worker.NewServer(worker.ServerOptions{Codecs: algorithms(t), MaxChunkBytes: maximum})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
 }
 
-func connect(t *testing.T, socket string) *codecworker.Client {
+func connect(t *testing.T, socket string) *worker.Client {
 	t.Helper()
-	c := codecworker.NewClient(socket, 3*time.Second)
+	c := worker.NewClient(socket, 3*time.Second)
 	t.Cleanup(func() { _ = c.Close() })
 	if _, err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestIncompatibleProtocolFailsImmediately(t *testing.T) {
 		w.Header().Set("X-Compactfs-Protocol", "2")
 		_, _ = w.Write([]byte(`{"protocol":2}`))
 	}))
-	client := codecworker.NewClient(socket, time.Second)
+	client := worker.NewClient(socket, time.Second)
 	defer client.Close()
 	if _, err := client.Connect(context.Background()); err == nil {
 		t.Fatal("incompatible protocol accepted")
@@ -240,7 +240,7 @@ exec "$COMPACTFS_WORKER_TEST_BINARY" -test.run=TestCodecWorkerHelper -- "$@"
 	}
 	t.Setenv("COMPACTFS_WORKER_TEST_HELPER", "1")
 	t.Setenv("COMPACTFS_WORKER_TEST_BINARY", os.Args[0])
-	p, err := codecworker.StartProcess(codecworker.ProcessOptions{Binary: helper,
+	p, err := worker.StartProcess(worker.ProcessOptions{Binary: helper,
 		Config: []byte("[worker]\ncheck = 'entropy'\nsample_size = '64KiB'\n"), Log: os.Stderr})
 	if err != nil {
 		t.Fatal(err)
@@ -296,16 +296,16 @@ func TestListenDoesNotReplaceFilesOrLiveWorkers(t *testing.T) {
 	if err := os.WriteFile(path, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := codecworker.ListenUnix(path); err == nil {
+	if _, err := worker.ListenUnix(path); err == nil {
 		t.Fatal("replaced regular file")
 	}
 	socket := filepath.Join(dir, "live.sock")
-	listener, err := codecworker.ListenUnix(socket)
+	listener, err := worker.ListenUnix(socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if _, err := codecworker.ListenUnix(socket); err == nil || !strings.Contains(err.Error(), "in use") {
+	if _, err := worker.ListenUnix(socket); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Fatalf("live listener replacement: %v", err)
 	}
 }
@@ -315,7 +315,7 @@ func TestDeviceLeaseHasOnlyOneOwner(t *testing.T) {
 	if err := os.WriteFile(device, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	first, second := &codecworker.DeviceLock{}, &codecworker.DeviceLock{}
+	first, second := &worker.DeviceLock{}, &worker.DeviceLock{}
 	defer first.Close()
 	defer second.Close()
 	if err := first.Acquire(device); err != nil {

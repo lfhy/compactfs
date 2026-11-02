@@ -129,12 +129,12 @@ FPGA 50% 输入的前台写入 1,519.51 MiB/s，写入加排空 304.98 MiB/s。�
 
 ## 验证与复现
 
-纯 Go 全量测试、vet，以及 codecworker/codec/chunk/fs/writeback/cmd 竞态检测通过。产品二进制为静态 nocgo，race 检查工具使用 cgo。FD 单测包括 gzip/zstd/raw、unlink 后的输入、offset 保留、预测跳过后的原 inode 导入、能力关闭时走字节 body、断线重试、取消、FD 校验及泄漏拒绝；稀疏、覆盖、尾部补零和目录同步失败也有测试。
+纯 Go 全量测试、vet，以及 codec/worker/codec/chunk/fs/writeback/cmd 竞态检测通过。产品二进制为静态 nocgo，race 检查工具使用 cgo。FD 单测包括 gzip/zstd/raw、unlink 后的输入、offset 保留、预测跳过后的原 inode 导入、能力关闭时走字节 body、断线重试、取消、FD 校验及泄漏拒绝；稀疏、覆盖、尾部补零和目录同步失败也有测试。
 
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-GOWORK=off go test -race ./codecworker ./codec ./chunk ./fs ./writeback ./cmd
+GOWORK=off go test -race ./codec/worker ./codec ./chunk ./fs ./writeback ./cmd
 CGO_ENABLED=0 GOWORK=off go build -o bin/compactfs .
 python3 scripts/benchmark-sdk.py --targets raw,none,cpu,fpga --parent /data1 \
   --size-mib 10240 --random-read-seconds 10 --mdtest /tmp/ior-4.0.0/src/mdtest

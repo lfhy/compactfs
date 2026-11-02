@@ -111,7 +111,7 @@ SDK 的[四核接口说明](https://github.com/lfhy/fpga-gzip/blob/main/docs/mul
 - 四核 zero/text/random、不同核心标签、1 字节至约 1 MiB 的多种边界，共 **456** 例；标准 gzip 完整解压后逐字节相等。
 - SDK 四核 Unix HTTP daemon 完成 32 个不同的 4 MiB 请求，共 128 MiB；全部解压比较通过，success=32、failure/busy=0。这是短时功能验证。
 - SIGSTOP worker，完成 10 GiB raw local fsync，再 SIGKILL 挂载和 worker；重挂后四核排空，dirty/pending=0、CPU 回退=0，raw 和 backend-only CRC 均通过。该用例没有模拟 DMA 中途强杀。
-- 正式 v0.0.2 和本地新版 SDK 两套 compactfs 构建的 nocgo 全量测试、vet、codec/cmd/codecworker race 通过；SDK nocgo 全量测试、vet、device/pipeline/server/client race 通过。race 构建使用 cgo，产品是静态 `CGO_ENABLED=0`。
+- 正式 v0.0.2 和本地新版 SDK 两套 compactfs 构建的 nocgo 全量测试、vet、codec/cmd/codec/worker race 通过；SDK nocgo 全量测试、vet、device/pipeline/server/client race 通过。race 构建使用 cgo，产品是静态 `CGO_ENABLED=0`。
 - 实际 `bin/compactfs` 配独立 `bin/compactfs-fpga-worker` 挂载，256 MiB 冒烟验证通过：64 个新编码块、CPU 回退 0，raw 与空缓存 backend CRC 通过；四个寄存器区的最终 DONE/input/output 快照已保存。
 
 交替比较使用 compactfs `5a0a45a` / SDK `59bc080`；最终三轮与强杀使用 compactfs `5e52b6c` / SDK `e7a958e`。后续 SDK `603404e` 增加部分重叠寄存器区拒绝检查，通过 device race 和独立 worker 冒烟验证，正常四核布局不变。二进制 SHA256 和构建信息见 JSON。

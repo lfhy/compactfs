@@ -1,6 +1,6 @@
 //go:build linux
 
-package codecworker_test
+package worker_test
 
 import (
 	"bytes"
@@ -19,7 +19,7 @@ import (
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 	"golang.org/x/sys/unix"
 )
 
@@ -181,7 +181,7 @@ func TestFileResultRetryUsesIndependentOutputInodes(t *testing.T) {
 func TestFileResultCancellationCleansPrivateOutput(t *testing.T) {
 	gzip, _ := codec.NewGzip(1)
 	algorithm := &cancelledFileCodec{Codec: gzip, entered: make(chan struct{}), finished: make(chan struct{})}
-	server, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}})
+	server, err := worker.NewServer(worker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}})
 	if err != nil {
 		t.Fatal(err)
 	}

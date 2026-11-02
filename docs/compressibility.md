@@ -45,7 +45,7 @@ compactfs worker --socket ~/.compactfs/run/codec.sock \
 ```
 
 `worker` 下的选项用于独立算法进程；`--worker-mode local` 是进程内对照路径，不执行此预检。
-通过库创建服务时，在 `codecworker.ServerOptions.Predictor` 传入 `codec.NewPredictor(codec.DefaultPredictionOptions())` 的返回值即可开启；该字段为 nil 时关闭。
+通过 `github.com/lfhy/compactfs/codec/worker` 创建服务时，在 `worker.ServerOptions.Predictor` 传入 `codec.NewPredictor(codec.DefaultPredictionOptions())` 的返回值即可开启；该字段为 nil 时关闭。
 
 ## 指标
 

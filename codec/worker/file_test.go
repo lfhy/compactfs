@@ -1,6 +1,6 @@
 //go:build linux
 
-package codecworker_test
+package worker_test
 
 import (
 	"bytes"
@@ -19,7 +19,7 @@ import (
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 )
 
 func immutableFile(t *testing.T, data []byte) *os.File {
@@ -81,7 +81,7 @@ func TestFilePredictionSkipImportsOriginalWithoutEncodedCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: algorithms(t), Predictor: predictor})
+	server, err := worker.NewServer(worker.ServerOptions{Codecs: algorithms(t), Predictor: predictor})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestFileTransportFallsBackWhenCapabilityIsDisabled(t *testing.T) {
 	serve(t, socket, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/info" {
 			w.Header().Set("X-Compactfs-Protocol", "1")
-			_ = json.NewEncoder(w).Encode(codecworker.Info{Protocol: codecworker.ProtocolVersion, MaxChunkBytes: 4 << 20})
+			_ = json.NewEncoder(w).Encode(worker.Info{Protocol: worker.ProtocolVersion, MaxChunkBytes: 4 << 20})
 			return
 		}
 		if r.URL.Path == "/v1/encode-file" {
@@ -196,7 +196,7 @@ func (c *cancelledFileCodec) Encode(ctx context.Context, _ []byte, _ io.Writer) 
 func TestFileCancellationReleasesWorkerCapacity(t *testing.T) {
 	gzip, _ := codec.NewGzip(1)
 	algorithm := &cancelledFileCodec{Codec: gzip, entered: make(chan struct{}), finished: make(chan struct{})}
-	server, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}, Timeout: 30 * time.Second})
+	server, err := worker.NewServer(worker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}, Timeout: 30 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestFileCancellationReleasesWorkerCapacity(t *testing.T) {
 func TestServerCloseCancelsHijackedFileRequests(t *testing.T) {
 	gzip, _ := codec.NewGzip(1)
 	algorithm := &cancelledFileCodec{Codec: gzip, entered: make(chan struct{})}
-	server, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}})
+	server, err := worker.NewServer(worker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": algorithm}})
 	if err != nil {
 		t.Fatal(err)
 	}

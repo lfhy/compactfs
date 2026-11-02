@@ -18,6 +18,10 @@ codec/
     zstd.go
     minlz.go
     raw.go
+  worker/             独立算法进程、通信与进程监督
+    client.go
+    server.go
+    process.go
   codec.go            组合接口、文件操作能力和 worker 诊断
   cpu.go              CPU 编码器与对应解码器的组合
   fpga*.go            FPGA 适配与调度
@@ -27,7 +31,9 @@ codec/
 
 `Codec` 嵌入 `encoder.Encoder` 与 `decoder.Decoder`；`codec.Stats` 引用
 `encoder.Stats`。算法实现只依赖标准库和各自的压缩库，编码与解码之间不互相依赖。
-`codec` 导入两个子包，子包不反向导入父包，避免循环依赖。
+`codec` 导入 `encoder` 和 `decoder`，这两个子包不反向导入父包。
+`codec/worker` 依赖 `codec` 来调用算法；`codec` 不导入 `codec/worker`。
+这样可以独立使用算法与 worker，并避免循环依赖。
 
 ```go
 value, err := codec.NewGzip(1)

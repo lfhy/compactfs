@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -99,7 +99,7 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
-	lease := &codecworker.DeviceLock{}
+	lease := &worker.DeviceLock{}
 	defer lease.Close()
 	fpga, _, err := localCodec(&mountOptions{codecName: "fpga", fpgaUserDevice: o.fpgaUser, fpgaH2CDevice: o.fpgaH2C, fpgaC2HDevice: o.fpgaC2H,
 		fpgaCores: o.fpgaCores, fpgaOpenGuard: func() error { return lease.Acquire(o.fpgaUser) }})
@@ -114,7 +114,7 @@ func (c *workerCommand) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
-	algorithm, err := codecworker.NewServer(codecworker.ServerOptions{
+	algorithm, err := worker.NewServer(worker.ServerOptions{
 		Codecs:      codecs,
 		Concurrency: o.concurrency, MaxChunkBytes: maximum, Timeout: o.timeout,
 		Predictor: predictor,
@@ -123,7 +123,7 @@ func (c *workerCommand) Run(args ...string) error {
 		return err
 	}
 	defer algorithm.Close()
-	listener, err := codecworker.ListenUnix(o.socket)
+	listener, err := worker.ListenUnix(o.socket)
 	if err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func (c *workerCommand) Run(args ...string) error {
 		ReadTimeout: o.timeout, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	fmt.Fprintf(os.Stderr, "compactfs worker pid=%d version=%s protocol=%d socket=%s\n", os.Getpid(), codecworker.BuildVersion, codecworker.ProtocolVersion, o.socket)
+	fmt.Fprintf(os.Stderr, "compactfs worker pid=%d version=%s protocol=%d socket=%s\n", os.Getpid(), worker.BuildVersion, worker.ProtocolVersion, o.socket)
 	select {
 	case err = <-done:
 		if errors.Is(err, http.ErrServerClosed) {

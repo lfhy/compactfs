@@ -1,6 +1,6 @@
 //go:build linux
 
-package codecworker_test
+package worker_test
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 	"golang.org/x/sys/unix"
 )
 
@@ -202,7 +202,7 @@ func TestSharedDecodeCancellationReleasesWorker(t *testing.T) {
 	socket := filepath.Join(root, "worker.sock")
 	gzip := algorithms(t)["gzip"]
 	blocked := &stalledDecode{Codec: gzip, entered: make(chan struct{}), exited: make(chan struct{})}
-	server, err := codecworker.NewServer(codecworker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": blocked}, MaxChunkBytes: 4 << 20})
+	server, err := worker.NewServer(worker.ServerOptions{Codecs: map[string]codec.Codec{"gzip": blocked}, MaxChunkBytes: 4 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

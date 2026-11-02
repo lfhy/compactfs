@@ -1,6 +1,6 @@
 //go:build !linux
 
-package codecworker
+package worker
 
 import (
 	"context"

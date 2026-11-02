@@ -1,6 +1,6 @@
-// Package codecworker runs chunk codecs in an independently updatable process.
+// Package worker runs chunk codecs in an independently updatable process.
 // The versioned HTTP protocol carries binary chunk bodies over a Unix socket.
-package codecworker
+package worker
 
 import (
 	"bytes"

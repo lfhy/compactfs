@@ -1,4 +1,4 @@
-package codecworker
+package worker
 
 import (
 	"context"

@@ -17,7 +17,7 @@ import (
 
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/codecworker"
+	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
@@ -187,7 +187,7 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 	if err != nil || chunkSize <= 0 || chunkSize > maximum {
 		return nil, noop, errors.New("chunk-size 必须为正数且不超过 worker-max-chunk")
 	}
-	var process *codecworker.Process
+	var process *worker.Process
 	socket := opts.workerSocket
 	if opts.workerMode == "external" && socket == "" {
 		return nil, noop, errors.New("external worker 需要 --worker-socket")
@@ -198,14 +198,14 @@ func mountCodec(opts *mountOptions) (codec.Codec, func() error, error) {
 			"--gzip-level", strconv.Itoa(opts.gzipLevel), "--zstd-level", strconv.Itoa(opts.zstdLevel),
 			"--fpga-user-device", opts.fpgaUserDevice, "--fpga-h2c-device", opts.fpgaH2CDevice, "--fpga-c2h-device", opts.fpgaC2HDevice}
 		arguments = append(arguments, "--fpga-cores", strconv.Itoa(opts.fpgaCores))
-		process, err = codecworker.StartProcess(codecworker.ProcessOptions{Binary: opts.workerBinary, Log: os.Stderr,
+		process, err = worker.StartProcess(worker.ProcessOptions{Binary: opts.workerBinary, Log: os.Stderr,
 			Args: arguments, Config: opts.prediction.configuration()})
 		if err != nil {
 			return nil, noop, err
 		}
 		socket = process.Socket
 	}
-	client := codecworker.NewClient(socket, opts.workerTimeout)
+	client := worker.NewClient(socket, opts.workerTimeout)
 	closeWorker := func() error {
 		_ = client.Close()
 		if process != nil {

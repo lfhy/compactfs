@@ -1,4 +1,4 @@
-package codecworker
+package worker
 
 import (
 	"crypto/sha256"
