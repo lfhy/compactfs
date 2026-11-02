@@ -12,6 +12,34 @@ raw chunk → 本地 NVMe 持久化 → 独立算法 worker → 去重 backend
 
 架构参考了 [ZeroFS 的共享 VFS / NBD 入口](https://github.com/Barre/ZeroFS)。本项目的 Go 协议实现依据 [NBD 上游规范](https://github.com/NetworkBlockDevice/nbd/blob/master/doc/proto.md)独立实现，没有引入 ZeroFS 的 Rust/FFI 依赖。
 
+## 一条命令发布 /dev 设备
+
+```bash
+sudo ./bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
+```
+
+服务启动后自动挂接空闲的 `/dev/nbdN`，创建 `/dev/cpblk01` 指向该设备的符号链接，可以直接用于 `blockdev`、`mkfs.ext4`、`mount` 等命令。NBD 模块尚未加载时会尝试 `modprobe nbd`；不会重新配置或接管正在使用的 NBD 设备。该模式的服务进程同时管理导出和内核挂接，无需另开 attach 命令，产品仍保持无 cgo。
+
+新卷首次格式化、挂载：
+
+```bash
+sudo mkfs.ext4 /dev/cpblk01
+sudo mkdir -p /mnt/compactfs-block
+sudo mount /dev/cpblk01 /mnt/compactfs-block
+
+# 停止前先卸载，再断开；导出服务随后结束并移除自己创建的别名。
+sudo umount /mnt/compactfs-block
+sudo ./bin/compactfs blk detach /dev/cpblk01
+```
+
+已有卷再次启动后直接挂载，不再格式化。也可停止服务来断开已卸载的设备。异常终止留下的别名只在它仍指向空闲的 NBD 时复用；路径已有普通文件或指向活动设备时拒绝启动。分区设备仍使用内核的 `/dev/nbdNpM` 名称。
+
+`--device /dev/nbd15` 可直接指定一个空闲 NBD，无需别名。省略 `--device` 保持仅导出 socket/TCP，可由普通用户启动。保存默认设备名称：
+
+```bash
+./bin/compactfs config set --key block.device --value /dev/cpblk01
+```
+
 ## 零配置启动与挂接
 
 ```bash
@@ -60,6 +88,7 @@ sudo ./compactfs blk detach /dev/nbd0
 | chunk | 64 KiB，`block.chunk_size` |
 | Unix socket | `~/.compactfs/blk/nbd.sock`，`block.unix` |
 | TCP | 默认关闭，`block.tcp` |
+| 自动挂接设备 | 默认关闭，`block.device`；例如 `/dev/cpblk01` |
 | backend | `~/.compactfs/blk/backend`，`block.storage.backend` |
 | 元数据 | `~/.compactfs/blk/metadata.log`，`block.storage.metadata` |
 | SSD cache | `~/.compactfs/blk/cache`，`block.storage.cache` |

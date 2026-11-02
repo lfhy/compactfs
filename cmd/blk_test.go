@@ -15,7 +15,7 @@ import (
 func TestBlockConfigurationAndValidation(t *testing.T) {
 	root := t.TempDir()
 	config := filepath.Join(root, "config.toml")
-	content := "[block]\nname='testdisk'\nsize='2GiB'\nchunk_size='128KiB'\n[block.storage]\nbackend='" + filepath.Join(root, "objects") + "'\nmetadata='" + filepath.Join(root, "meta.log") + "'\ncache=''\n[compression]\ncodec='none'\n[writeback]\nsync_mode='backend'\n"
+	content := "[block]\nname='testdisk'\nsize='2GiB'\nchunk_size='128KiB'\ndevice='/dev/cpblk01'\n[block.storage]\nbackend='" + filepath.Join(root, "objects") + "'\nmetadata='" + filepath.Join(root, "meta.log") + "'\ncache=''\n[compression]\ncodec='none'\n[writeback]\nsync_mode='backend'\n"
 	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -23,10 +23,10 @@ func TestBlockConfigurationAndValidation(t *testing.T) {
 	if err := c.Init("--config", config, "--size", "4GiB"); err != nil {
 		t.Fatal(err)
 	}
-	if c.name != "testdisk" || c.sizeText != "4GiB" || c.storage.chunkSizeText != "128KiB" || c.storage.codecName != "none" || c.storage.syncMode != "backend" || c.storage.backendRoot != filepath.Join(root, "objects") || c.storage.cacheRoot != "" {
+	if c.name != "testdisk" || c.sizeText != "4GiB" || c.device != "/dev/cpblk01" || c.storage.chunkSizeText != "128KiB" || c.storage.codecName != "none" || c.storage.syncMode != "backend" || c.storage.backendRoot != filepath.Join(root, "objects") || c.storage.cacheRoot != "" {
 		t.Fatalf("block config: %+v storage=%+v", c, c.storage)
 	}
-	for _, args := range [][]string{{"--size", "513"}, {"--chunk-size", "513"}, {"--max-request", "3MiB"}, {"--io-workers", "0"}, {"attach"}, {"attach", "--connections", "17", "/dev/nbd0"}, {"delete"}} {
+	for _, args := range [][]string{{"--size", "513"}, {"--chunk-size", "513"}, {"--max-request", "3MiB"}, {"--io-workers", "0"}, {"--device", "/tmp/cpblk01"}, {"--connections", "0"}, {"attach"}, {"attach", "--connections", "17", "/dev/nbd0"}, {"delete"}} {
 		if err := (&blkCommand{}).Init(append(args, "--config", config)...); err == nil {
 			t.Fatalf("accepted invalid args: %v", args)
 		}

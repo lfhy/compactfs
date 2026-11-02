@@ -54,6 +54,7 @@ func (c *blkCommand) Init(args ...string) error {
 			return err
 		}
 		flags.StringConfigVar(&c.sizeText, "size", "block", "size", "0", "卷逻辑容量；0 保留现有大小，新卷默认 100GiB（稀疏分配）")
+		flags.StringConfigVar(&c.device, "device", "block", "device", "", "自动挂接空闲 NBD，发布设备别名，例如 /dev/cpblk01（需要 root）")
 		flags.BoolConfigVar(&c.readOnly, "read-only", "block", "read_only", false, "只读导出现有块卷")
 		flags.IntConfigVar(&c.concurrency, "io-workers", "block", "io_workers", 32, "NBD 最大并行请求数，所有连接共享")
 		flags.IntConfigVar(&c.maxConnections, "max-connections", "block", "max_connections", 128, "NBD 最大客户端连接数")
@@ -67,7 +68,7 @@ func (c *blkCommand) Init(args ...string) error {
 		flags.StringConfigVar(&c.tcp, "tcp", "block", "tcp", "", "NBD TCP 地址，例如 127.0.0.1:10809；客户端指定后优先使用 TCP")
 		flags.StringConfigVar(&c.name, "name", "block", "name", "disk0", "块卷 / NBD export 名称")
 	}
-	if c.action == "attach" {
+	if c.action == "attach" || c.action == "serve" {
 		flags.IntVar(&c.connections, "connections", 4, "同一 export 的并行 NBD 连接数，1 到 16")
 		flags.DurationVar(&c.timeout, "timeout", 120*time.Second, "内核 NBD 请求超时")
 	}
@@ -87,6 +88,10 @@ func (c *blkCommand) Init(args ...string) error {
 	}
 	c.unix = expandUser(c.unix)
 	if c.action == "serve" {
+		c.device = expandUser(c.device)
+		if c.device != "" && (!filepath.IsAbs(c.device) || filepath.Dir(filepath.Clean(c.device)) != "/dev") {
+			return errors.New("device 必须是 /dev 下的设备路径，例如 /dev/cpblk01")
+		}
 		if err := validateStorageOptions(c.storage); err != nil {
 			return err
 		}
@@ -109,7 +114,7 @@ func (c *blkCommand) Init(args ...string) error {
 	if c.action != "detach" && c.unix == "" && c.tcp == "" {
 		return errors.New("至少指定 --unix 或 --tcp")
 	}
-	if c.action == "attach" && (c.connections < 1 || c.connections > 16 || c.timeout < time.Second) {
+	if (c.action == "attach" || c.action == "serve") && (c.connections < 1 || c.connections > 16 || c.timeout < time.Second) {
 		return errors.New("connections 必须在 1 到 16 之间，timeout 至少 1 秒")
 	}
 	return nil
@@ -215,10 +220,42 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 	for _, ln := range listeners {
 		fmt.Fprintf(os.Stderr, "compactfs blk export=%s size=%s codec=%s sync=%s listening=%s:%s diagnostics=%s\n", c.name, formatBytes(volume.Size()), storage.Codec.Name(), c.storage.syncMode, ln.Addr().Network(), ln.Addr(), statePath)
 	}
-	err = server.Serve(ctx, listeners...)
+	if c.device == "" {
+		err = server.Serve(ctx, listeners...)
+	} else {
+		err = c.serveWithDevice(ctx, server, listeners, volume.Size())
+	}
 	stats, _ := json.Marshal(server.Stats())
 	fmt.Fprintf(os.Stderr, "compactfs blk stopped %s\n", stats)
 	return err
+}
+
+func (c *blkCommand) serveWithDevice(ctx context.Context, server *nbd.Server, listeners []net.Listener, size int64) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(ctx, listeners...) }()
+	// Prefer the private local Unix listener over TCP when both are enabled.
+	network, address := c.endpoint()
+	if c.unix != "" {
+		network, address = "unix", c.unix
+	} else {
+		address = listeners[0].Addr().String()
+	}
+	device, err := startBlockDevice(ctx, nbd.AttachConfig{Network: network, Address: address, Export: c.name, Device: c.device, Connections: c.connections, Timeout: c.timeout}, size)
+	if err != nil {
+		cancel()
+		return errors.Join(err, <-served)
+	}
+	defer device.Close()
+	fmt.Fprintf(os.Stderr, "compactfs blk device=%s backing=%s connections=%d ready\n", device.path, device.backing, c.connections)
+	select {
+	case err := <-served:
+		return err
+	case <-device.done:
+		cancel()
+		return errors.Join(device.err, <-served)
+	}
 }
 
 func listenBlockUnix(path string) (net.Listener, error) {

@@ -19,6 +19,8 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 
 `compactfs blk` 零配置导出一个 100 GiB 稀疏卷，可直接挂接为 Linux `/dev/nbdN`，在上面创建 ext4/XFS 等文件系统；不需要先挂 FUSE。支持 Unix socket/TCP、多连接、FLUSH、FUA、TRIM、WRITE_ZEROES 和只读导出。启动、配置、持久化边界与 SDK 示例见[块存储指导](docs/block.md)，实机验证见[块设备验证记录](docs/benchmark-block-20261102.md)。
 
+使用 `sudo bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache` 可自动选择空闲 NBD 并发布 `/dev/cpblk01` 设备别名，一条命令完成导出及挂接。
+
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd、MinLZ 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
 压缩组件与纯 Go 编码器的同数据集吞吐、压缩比和 CPU 占用见[算法性能对照](docs/benchmark-algorithms-20261101.md)。

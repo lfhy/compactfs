@@ -38,6 +38,11 @@ func ioctl(fd, request, arg uintptr) error {
 }
 
 func openDevice(path string, exclusive bool) (*os.File, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	path = resolved
 	name := filepath.Base(path)
 	if !strings.HasPrefix(name, "nbd") {
 		return nil, errors.New("device must be a Linux /dev/nbdN block device")
@@ -79,6 +84,11 @@ func Attach(ctx context.Context, cfg AttachConfig) error {
 	if cfg.Connections < 1 || cfg.Connections > 16 || cfg.Timeout < time.Second {
 		return errors.New("invalid NBD connection count or timeout")
 	}
+	resolved, err := filepath.EvalSymlinks(cfg.Device)
+	if err != nil {
+		return err
+	}
+	cfg.Device = resolved
 	if pid, err := os.ReadFile(filepath.Join("/sys/class/block", filepath.Base(cfg.Device), "pid")); err == nil && strings.TrimSpace(string(pid)) != "" && strings.TrimSpace(string(pid)) != "0" {
 		return errors.New("NBD device is already connected")
 	}
@@ -182,7 +192,7 @@ func Detach(devicePath string) error {
 	if err := device.Close(); err != nil {
 		return err
 	}
-	pidPath := filepath.Join("/sys/class/block", filepath.Base(devicePath), "pid")
+	pidPath := filepath.Join("/sys/class/block", filepath.Base(device.Name()), "pid")
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(pidPath); errors.Is(err, os.ErrNotExist) {
