@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 type gatedCodec struct {
@@ -47,18 +47,18 @@ func (c *gatedCodec) Encode(ctx context.Context, raw []byte, dst io.Writer) (cod
 
 type stageFixture struct {
 	f      *FileSystem
-	ns     *metadata.Namespace
-	engine *metadata.LogEngine
+	ns     *meta.Namespace
+	engine *meta.LogEngine
 	raw    *writer.Store
 }
 
 func openStageFixture(t *testing.T, root string, algorithm codec.Codec, objects backend.Backend, capacity int64) *stageFixture {
 	t.Helper()
-	engine, err := metadata.OpenLog(filepath.Join(root, "metadata.log"), metadata.LogOptions{SyncPolicy: metadata.SyncNever})
+	engine, err := meta.OpenLog(filepath.Join(root, "metadata.log"), meta.LogOptions{SyncPolicy: meta.SyncNever})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ns, err := metadata.OpenNamespace(context.Background(), engine)
+	ns, err := meta.OpenNamespace(context.Background(), engine)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func (x *stageFixture) close(t *testing.T) {
 
 func stageHandle(t *testing.T, x *stageFixture, name string) *Handle {
 	t.Helper()
-	entry, err := x.ns.Create(context.Background(), 1, name, metadata.KindFile, 0o644, 0, 0)
+	entry, err := x.ns.Create(context.Background(), 1, name, meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

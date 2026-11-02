@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
 )
 
 func TestRawRangeUsesOwnedFileAndCountsOnlyRequestedBytes(t *testing.T) {

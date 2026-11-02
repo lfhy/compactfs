@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func TestRawRefillBoundsCoalescingAndClose(t *testing.T) {

@@ -1,11 +1,11 @@
-package metadata
+package meta
 
 import (
 	"context"
 	"errors"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 // ClearChunks atomically removes chunk mappings without changing file size.

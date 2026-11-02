@@ -166,7 +166,7 @@ c671e27 阶段 fresh SSD 的 CPU gzip 三次读取为 2553 / 6020 / 6489 MiB/s�
 
 已执行并保留：
 
-- 全量 nocgo 测试、`go vet ./...`；对应当前包 `fs/core`、`chunk`、`backend`、`cache`、`codec`、`codec/worker`、`cache/writer`、`metadata` 和 `cmd` 的 race 测试。race 测试使用 cgo，产品保持 nocgo。
+- 全量 nocgo 测试、`go vet ./...`；对应当前包 `fs/core`、`fs/chunk`、`fs/backend`、`fs/cache`、`codec`、`codec/worker`、`fs/cache/writer`、`fs/meta` 和 `cmd` 的 race 测试。race 测试使用 cgo，产品保持 nocgo。
 - 256 MiB CPU 和 10 GiB FPGA：停止 worker 后写满并本地 fsync，确认全部为 dirty，再 SIGKILL；重挂后提交到 backend，检查 raw 热读及空编码缓存且禁用 raw 写回的 backend 完整 CRC。
 - clean raw 回填进行中 SIGKILL：确认没有 dirty 数据，重挂后完整读取 10 GiB 并检查回填队列、错误计数。
 - 最终缩小 DMA 缓冲后的 10 GiB FPGA 强杀恢复，以及本地/worker 所有错误和 CPU 回退计数为零。

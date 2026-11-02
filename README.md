@@ -13,7 +13,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 
-压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `meta.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
@@ -40,19 +40,19 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 目录与依赖边界见[项目结构说明](docs/layout.md)。
 
-- `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
-- `cache`：可选的编码对象读缓存。
-- `cache/reader`：解码块内存缓存、同块加载合并和有界预取。
-- `cache/writer`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
-- `chunk`：chunk 标识、固定分块和去重键。
+- `fs/core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
+- `fs/meta`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用，包名为 `meta`。
+- `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
+- `fs/backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
+- `fs/cache`：可选的编码对象读缓存。
+- `fs/cache/reader`：解码块内存缓存、同块加载合并和有界预取。
+- `fs/cache/writer`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
+- `fs/quota`：实时配额检查，以及逻辑容量、chunk 用量、缓存与压缩比统计。
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
 - `codec/encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。
 - `codec/decoder`：对应格式的纯 Go 解码实现，含 gzip 固定 Huffman 快速路径。
 - `codec/worker`：独立算法进程、Unix socket 编解码代理和进程监督。
-- `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `utils`：通用任务池，以及目录创建和持久化同步辅助函数。
-- `fs/quota`：实时配额检查，以及逻辑容量、chunk 用量、缓存与压缩比统计。
-- `fs/core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
 - `export/fuse`：FUSE 节点、挂载和 splice 回复处理。
 - `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
 
@@ -206,7 +206,7 @@ quota_bytes = 107374182400
 
 ## 元数据设计参考
 
-元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `metadata.Engine` 的原子 `View` / `Update` 语义。
+元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `meta.Engine` 的原子 `View` / `Update` 语义。
 
 参考资料：
 

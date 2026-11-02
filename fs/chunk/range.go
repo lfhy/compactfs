@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/fs/backend"
 )
 
 // OpenRawRange opens a read-only local object without materializing its whole

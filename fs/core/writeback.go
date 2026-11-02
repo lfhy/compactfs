@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // pendingChunk owns one mutable raw chunk until it is handed to a worker. Once
@@ -61,7 +61,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 		h.entry = entry
 		h.entryLoaded = true
 	}
-	if h.entry.Kind != metadata.KindFile {
+	if h.entry.Kind != meta.KindFile {
 		return nil, syscall.EISDIR
 	}
 	if off < 0 || off > math.MaxInt64-int64(len(data)) {
@@ -206,7 +206,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 				h.metaMu.Lock()
 				h.mu.Lock()
 				if h.active[job.index] == job {
-					updated := metadata.Entry{
+					updated := meta.Entry{
 						Inode: h.entry.Inode, Parent: h.entry.Parent, Name: h.entry.Name,
 						Kind: h.entry.Kind, Mode: h.entry.Mode, UID: h.entry.UID, GID: h.entry.GID,
 						Size: h.entry.Size, ModTime: h.entry.ModTime,
@@ -292,7 +292,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 	}
 }
 
-func (h *Handle) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+func (h *Handle) readChunk(ctx context.Context, entry meta.Entry, index int) ([]byte, error) {
 	if pending := h.pending[index]; pending != nil {
 		return pending.raw, nil
 	}

@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -147,12 +147,12 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if err != nil {
 		return nil, err
 	}
-	engine, err := metadata.OpenLog(opts.metadataPath, metadata.LogOptions{})
+	engine, err := meta.OpenLog(opts.metadataPath, meta.LogOptions{})
 	if err != nil {
 		return nil, err
 	}
 	r.closers = append(r.closers, engine.Close)
-	namespace, err := metadata.OpenNamespace(context.Background(), engine)
+	namespace, err := meta.OpenNamespace(context.Background(), engine)
 	if err != nil {
 		return nil, err
 	}

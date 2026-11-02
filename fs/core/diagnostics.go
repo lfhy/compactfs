@@ -19,10 +19,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lfhy/compactfs/cache/reader"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/cache/reader"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 const diagnosticLogCapacity = 4096

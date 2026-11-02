@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"golang.org/x/sys/unix"
 )
 

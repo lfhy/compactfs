@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 type stagedTask struct {
@@ -184,7 +184,7 @@ func (q *stagedQueue) maintain() {
 
 func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 	_, current, err := f.namespace.GetChunk(task.inode, task.index)
-	if errors.Is(err, metadata.ErrNotFound) {
+	if errors.Is(err, meta.ErrNotFound) {
 		return f.syncStagedMetadata(ctx)
 	}
 	if err != nil {
@@ -199,7 +199,7 @@ func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 	}
 	if !found {
 		_, latest, lookupErr := f.namespace.GetChunk(task.inode, task.index)
-		if errors.Is(lookupErr, metadata.ErrNotFound) || (lookupErr == nil && latest != task.ref) {
+		if errors.Is(lookupErr, meta.ErrNotFound) || (lookupErr == nil && latest != task.ref) {
 			return f.syncStagedMetadata(ctx)
 		}
 		return fmt.Errorf("missing dirty chunk %s", task.ref.Hash)
@@ -225,7 +225,7 @@ func (f *FileSystem) uploadStaged(ctx context.Context, task *stagedTask) error {
 		return fmt.Errorf("dirty chunk %s checksum mismatch", task.ref.Hash)
 	}
 	replaced, err := f.namespace.ReplaceChunk(ctx, task.inode, task.index, task.ref, ref)
-	if errors.Is(err, metadata.ErrNotFound) || (err == nil && !replaced) {
+	if errors.Is(err, meta.ErrNotFound) || (err == nil && !replaced) {
 		return f.syncStagedMetadata(ctx)
 	}
 	if err != nil {
@@ -256,7 +256,7 @@ func (f *FileSystem) retireStaged(ref chunk.Ref) {
 func (f *FileSystem) syncStagedMetadata(ctx context.Context) error {
 	f.retireMu.Lock()
 	defer f.retireMu.Unlock()
-	if syncer, ok := f.namespace.Store().Engine.(metadata.Syncer); ok {
+	if syncer, ok := f.namespace.Store().Engine.(meta.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
 			return err
 		}

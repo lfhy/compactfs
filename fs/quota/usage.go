@@ -7,10 +7,10 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // Report is a point-in-time usage snapshot. LogicalBytes is the FUSE quota
@@ -35,7 +35,7 @@ type Report struct {
 // Analyze reads the namespace, chunk objects and optional cache. A nil
 // namespace or backend is allowed so callers can inspect only the sources
 // they have available.
-func Analyze(ctx context.Context, namespace *metadata.Namespace, objects backend.Backend, localCacheRoot string, quotaLimit int64) (Report, error) {
+func Analyze(ctx context.Context, namespace *meta.Namespace, objects backend.Backend, localCacheRoot string, quotaLimit int64) (Report, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -50,7 +50,7 @@ func Analyze(ctx context.Context, namespace *metadata.Namespace, objects backend
 			if err := ctx.Err(); err != nil {
 				return Report{}, err
 			}
-			if entry.Kind == metadata.KindDirectory {
+			if entry.Kind == meta.KindDirectory {
 				report.Directories++
 				continue
 			}
@@ -102,7 +102,7 @@ func Analyze(ctx context.Context, namespace *metadata.Namespace, objects backend
 // SortedRefs returns the unique chunk references in hash order. It is useful
 // for maintenance commands that need stable output without exposing the
 // namespace's internal maps.
-func SortedRefs(namespace *metadata.Namespace) []chunk.Ref {
+func SortedRefs(namespace *meta.Namespace) []chunk.Ref {
 	if namespace == nil {
 		return nil
 	}

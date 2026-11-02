@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
 )
 
 // Metrics is a cumulative snapshot of chunk-store activity. Durations are in

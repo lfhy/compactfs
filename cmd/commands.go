@@ -16,12 +16,12 @@ import (
 	"time"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
-	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/export/fuse"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
-	"github.com/lfhy/compactfs/metadata"
 	lfhflag "github.com/lfhy/flag"
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )
@@ -527,15 +527,15 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 		return err
 	}
 	ctx := context.Background()
-	var namespace *metadata.Namespace
-	var engine *metadata.LogEngine
+	var namespace *meta.Namespace
+	var engine *meta.LogEngine
 	if opts.metadataPath != "" {
-		engine, err = metadata.OpenLog(opts.metadataPath, metadata.LogOptions{})
+		engine, err = meta.OpenLog(opts.metadataPath, meta.LogOptions{})
 		if err != nil {
 			return err
 		}
 		defer engine.Close()
-		namespace, err = metadata.OpenNamespace(ctx, engine)
+		namespace, err = meta.OpenNamespace(ctx, engine)
 		if err != nil {
 			return err
 		}

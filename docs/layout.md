@@ -10,21 +10,21 @@ compactfs/
   export/                 导出协议所在目录
     fuse/                 FUSE 挂载、节点和 splice 回复
     blk/                  NBD 协议、块卷和内核挂接
-  cache/                  编码对象 SSD 读缓存
-    reader/               解码块内存缓存、请求合并与预取
-    writer/               原始块持久缓存、脏数据保护与恢复
   codec/                  编解码组合、预测、FPGA 调度与回退
     encoder/              编码接口和纯 Go 算法
     decoder/              解码接口和纯 Go 算法
     worker/               独立算法进程、RPC 与监督
-  chunk/                  分块、内容寻址、去重与对象提交
-  backend/                对象读写接口与本地实现
-  metadata/               命名空间、事务接口与追加日志引擎
   utils/                  可复用任务池与持久化工具
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
     core/                 两种协议共享的文件读写引擎
+    meta/                 命名空间、事务接口与追加日志引擎
+    chunk/                分块、内容寻址、去重与对象提交
+    backend/              对象读写接口与本地实现
+    cache/                编码对象 SSD 读缓存
+      reader/             解码块内存缓存、请求合并与预取
+      writer/             原始块持久缓存、脏数据保护与恢复
     quota/                配额限制、容量与压缩比统计
   scripts/                构建、基准与恢复验证
   docs/                   使用说明与实测报告
@@ -35,12 +35,17 @@ compactfs/
 `fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse；
 FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 
+文件系统的存储组件统一放在 `fs/` 下：`fs/meta` 的 Go 包名为 `meta`，
+`fs/chunk` 负责内容寻址与去重，`fs/backend` 和 `fs/cache` 管理对象与本地缓存。
+这些包直接实现各自职责；`fs/` 仅作目录分组，没有转发包或兼容别名。
+算法包 `codec` 可由独立 worker 使用，通用工具 `utils` 仅依赖标准库。
+
 ## 缓存与任务池
 
-`cache/reader` 是解码后的内存读缓存，提供容量限制、同块加载合并、预取和
-统计。`cache/writer` 是 NVMe 原始数据缓存，负责持久化、pin、恢复及淘汰。
-父包 `cache` 提供编码对象 SSD 缓存。三者由 `fs/core` 和组件组装层协调；父包不导入
-这两个子包，避免子包经 `chunk` 使用父包时形成循环依赖。
+`fs/cache/reader` 是解码后的内存读缓存，提供容量限制、同块加载合并、预取和
+统计。`fs/cache/writer` 是 NVMe 原始数据缓存，负责持久化、pin、恢复及淘汰。
+父包 `fs/cache` 提供编码对象 SSD 缓存。三者由 `fs/core` 和组件组装层协调；父包不导入
+这两个子包，避免子包经 `fs/chunk` 使用父包时形成循环依赖。
 
 `fs/quota` 同时提供 `State` 的实时额度检查和 `Analyze` 的用量、压缩比统计；
 `fs/core` 依赖配额包，配额包不反向依赖引擎。
@@ -58,8 +63,12 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 | `block`、`block/nbd` | `export/blk`；卷使用 `blk.VolumeConfig` |
 | `fs.Node`、`fs.FileSystem.Mount` | `export/fuse.Node`、`export/fuse.Mount` |
 | `fs.Config.Mount`、`fs.Config.AttrTTL` | `fuse.Options.Mount`、`fuse.Options.AttrTTL` |
-| `cache/writeback` | `cache/writer`，包名 `writer` |
-| `fs/readcache.go`、`cache/readcache` | `cache/reader`，包名 `reader` |
+| 顶层 `metadata` | `fs/meta`，包名与选择器统一为 `meta` |
+| 顶层 `chunk` | `fs/chunk` |
+| 顶层 `backend` | `fs/backend` |
+| 顶层 `cache` | `fs/cache` |
+| `cache/writeback`、`cache/writer` | `fs/cache/writer`，包名 `writer` |
+| `fs/readcache.go`、`cache/readcache`、`cache/reader` | `fs/cache/reader`，包名 `reader` |
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
 | 共享文件引擎 `fs`、顶层 `core` | `fs/core` |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
@@ -70,7 +79,7 @@ CLI、TOML 配置和磁盘中的 `<cache>/writeback` 路径保持原有含义。
 
 ## 验证
 
-全量纯 Go 测试与 vet，以及 `fs/core`、`export`、`cache`、`utils`、`cmd` 的 race
+全量纯 Go 测试与 vet，以及 `fs`、`export`、`utils`、`cmd` 的 race
 检查通过。依赖检查确认 `fs/core` 和 `export/blk` 均不引入 go-fuse。
 
 2026-11-02 在 `/data1` 实际挂载 none/gzip 两种模式，各写入 16 MiB，验证跨块

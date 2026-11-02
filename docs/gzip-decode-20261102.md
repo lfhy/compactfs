@@ -100,7 +100,7 @@ NBD 设备和本轮创建的 `/dev/cpblk-bench-*` 别名。
 ## 正确性和复现
 
 已通过 `CGO_ENABLED=0 go test ./...`、`go vet ./...`，以及解码实现、
-`codec`、`codec/worker`、`chunk` 的 race 检查。race 测试工具使用 cgo，产品构建
+`codec`、`codec/worker`、`fs/chunk` 的 race 检查。race 测试工具使用 cgo，产品构建
 保持 nocgo。新测试覆盖全部长度/距离代码、跨块历史、可选头、动态块回退、
 多 member、损坏 CRC/ISIZE、所有截断位置、取消、短写及并发缓冲复用。
 

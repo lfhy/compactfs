@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/cmd"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func shortDir(t *testing.T) string {

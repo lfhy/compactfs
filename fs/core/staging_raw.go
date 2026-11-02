@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func (f *FileSystem) rawForStagedWrite(ctx context.Context, state *stagedFile, inode uint64, index int) (*pendingChunk, error) {
@@ -181,7 +181,7 @@ func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, ino
 		runErr = nil
 	} else if runErr == nil && pinned {
 		runErr = f.persistStaged(ctx, state, inode, job.index, &ref)
-		if errors.Is(runErr, metadata.ErrNotFound) {
+		if errors.Is(runErr, meta.ErrNotFound) {
 			runErr = nil
 			current = false
 		} else if runErr == nil {

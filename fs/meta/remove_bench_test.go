@@ -1,4 +1,4 @@
-package metadata
+package meta
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 // Include an unrelated large file: deletes must scale with the removed file,

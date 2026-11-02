@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 type blockedReadBackend struct {
@@ -37,10 +37,10 @@ func (b *blockedReadBackend) Get(ctx context.Context, key string) (io.ReadCloser
 	}
 }
 
-func newReadFixture(t *testing.T, staged bool, objects backend.Backend) (*FileSystem, metadata.Entry) {
+func newReadFixture(t *testing.T, staged bool, objects backend.Backend) (*FileSystem, meta.Entry) {
 	t.Helper()
 	ctx := context.Background()
-	ns, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	ns, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func newReadFixture(t *testing.T, staged bool, objects backend.Backend) (*FileSy
 			}
 		}
 	})
-	entry, err := ns.Create(ctx, 1, "file", metadata.KindFile, 0o644, 0, 0)
+	entry, err := ns.Create(ctx, 1, "file", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

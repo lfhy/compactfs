@@ -1,4 +1,4 @@
-package metadata
+package meta
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 const CurrentVersion = 1

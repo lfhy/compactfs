@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
 )
 
 type partialOutputCodec struct{ codec.Codec }

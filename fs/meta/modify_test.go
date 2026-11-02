@@ -1,4 +1,4 @@
-package metadata
+package meta
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func TestModifyUsesLatestEntryAndRollsBackCallbackFailure(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // All handles of an inode share the mutable tail. Sealed chunks belong to the
@@ -38,10 +38,10 @@ func (f *FileSystem) stagedFile(inode uint64) *stagedFile {
 	return state
 }
 
-func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (metadata.Entry, error) {
+func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (meta.Entry, error) {
 	entry, err := f.namespace.Get(inode)
 	if err != nil {
-		return metadata.Entry{}, err
+		return meta.Entry{}, err
 	}
 	if !state.loaded {
 		state.size = entry.Size
@@ -84,7 +84,7 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 		state.size = entry.Size
 		state.modTime = entry.ModTime
 	}
-	if entry.Kind != metadata.KindFile {
+	if entry.Kind != meta.KindFile {
 		return nil, syscall.EISDIR
 	}
 	end := off + int64(len(data))
@@ -195,7 +195,7 @@ func (f *FileSystem) sealStaged(ctx context.Context, state *stagedFile, index in
 }
 
 func (f *FileSystem) persistStaged(ctx context.Context, state *stagedFile, inode uint64, index int, ref *chunk.Ref) error {
-	update := metadata.FileChunkUpdate{Size: state.size, ModTime: state.modTime, Count: int((state.size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size)), Index: -1}
+	update := meta.FileChunkUpdate{Size: state.size, ModTime: state.modTime, Count: int((state.size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size)), Index: -1}
 	if ref != nil {
 		update.Index = index
 		update.Ref = *ref
@@ -294,7 +294,7 @@ func (f *FileSystem) flushAllStaged(ctx context.Context) error {
 		jobs, err := f.flushStagedLocked(ctx, state, inode)
 		state.mu.Unlock()
 		submitErr := f.submitRawStaged(ctx, state, inode, jobs)
-		if err != nil && !errors.Is(err, metadata.ErrNotFound) {
+		if err != nil && !errors.Is(err, meta.ErrNotFound) {
 			return err
 		}
 		if submitErr != nil {

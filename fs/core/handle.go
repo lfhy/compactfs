@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // Handle owns one open file's mutable I/O state. Protocol adapters translate
@@ -24,7 +24,7 @@ type Handle struct {
 	readMu      sync.Mutex
 	readSeen    bool
 	readEnd     int64
-	entry       metadata.Entry
+	entry       meta.Entry
 	entryLoaded bool
 	pending     map[int]*pendingChunk
 	active      map[int]*pendingChunk
@@ -201,7 +201,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 	if h.fs.staging != nil {
 		return 0
 	}
-	if syncer, ok := h.fs.namespace.Store().Engine.(metadata.Syncer); ok {
+	if syncer, ok := h.fs.namespace.Store().Engine.(meta.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
 			h.fs.recordHandleError("fsync-metadata", h, err)
 			return Errno(err)

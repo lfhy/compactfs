@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/cache/reader"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/cache/reader"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
-	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -38,7 +38,7 @@ type ReadConfig struct {
 }
 
 type Config struct {
-	Namespace *metadata.Namespace
+	Namespace *meta.Namespace
 	Chunks    *chunk.Store
 	Cache     *cache.Cache
 	Staging   *writer.Store
@@ -61,7 +61,7 @@ type Config struct {
 
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
-	namespace *metadata.Namespace
+	namespace *meta.Namespace
 	chunks    *chunk.Store
 	cache     *cache.Cache
 	splitter  chunk.Splitter
@@ -328,7 +328,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	if err != nil {
 		return err
 	}
-	if entry.Kind != metadata.KindFile {
+	if entry.Kind != meta.KindFile {
 		return syscall.EISDIR
 	}
 	if off > math.MaxInt64-int64(len(data)) {
@@ -391,7 +391,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	return nil
 }
 
-func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int64) error {
+func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) error {
 	if size < 0 {
 		return errors.New("negative file size")
 	}
@@ -425,7 +425,7 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 	return nil
 }
 
-func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry, index int) ([]byte, bool, error) {
+func (f *FileSystem) readChunkForWrite(ctx context.Context, entry meta.Entry, index int) ([]byte, bool, error) {
 	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index].Hash == "" {
 		raw, mapped, err := allocateRawChunk(f.splitter.Size)
 		if err != nil {
@@ -443,7 +443,7 @@ func (f *FileSystem) readChunkForWrite(ctx context.Context, entry metadata.Entry
 	return mutable, false, nil
 }
 
-func (f *FileSystem) readChunk(ctx context.Context, entry metadata.Entry, index int) ([]byte, error) {
+func (f *FileSystem) readChunk(ctx context.Context, entry meta.Entry, index int) ([]byte, error) {
 	if index < 0 || index >= len(entry.Chunks) || entry.Chunks[index].Hash == "" {
 		return make([]byte, f.splitter.Size), nil
 	}

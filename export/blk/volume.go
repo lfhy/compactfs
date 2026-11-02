@@ -13,7 +13,7 @@ import (
 	"syscall"
 
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 const (
@@ -59,18 +59,18 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 		return nil, errors.New("block chunk size must be a multiple of 512 and fit uint32")
 	}
 	dir, err := namespace.Lookup(1, ".blk")
-	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly {
-		dir, err = namespace.Create(ctx, 1, ".blk", metadata.KindDirectory, 0o700, 0, 0)
+	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly {
+		dir, err = namespace.Create(ctx, 1, ".blk", meta.KindDirectory, 0o700, 0, 0)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if dir.Kind != metadata.KindDirectory {
+	if dir.Kind != meta.KindDirectory {
 		return nil, errors.New(".blk is not a directory")
 	}
 	entry, err := namespace.Lookup(dir.Inode, cfg.Name)
 	var file *core.File
-	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly {
+	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly {
 		size := cfg.Size
 		if size == 0 {
 			size = DefaultSize
@@ -83,7 +83,7 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if err != nil {
 		return nil, err
 	}
-	if entry.Kind != metadata.KindFile || entry.Size <= 0 || entry.Size%SectorSize != 0 {
+	if entry.Kind != meta.KindFile || entry.Size <= 0 || entry.Size%SectorSize != 0 {
 		return nil, errors.New("invalid stored block volume")
 	}
 	if cfg.Size != 0 && cfg.Size != entry.Size {
@@ -97,7 +97,7 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	binary.BigEndian.PutUint32(geometry[12:], uint32(cs))
 	binary.BigEndian.PutUint32(geometry[16:], SectorSize)
 	engine := namespace.Store().Engine
-	err = engine.View(ctx, func(tx metadata.ReadTx) error {
+	err = engine.View(ctx, func(tx meta.ReadTx) error {
 		stored, err := tx.Get([]byte(geometryBucket), key)
 		if err != nil {
 			return err
@@ -107,13 +107,13 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 		}
 		return nil
 	})
-	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly && len(entry.Chunks) == 0 {
-		err = engine.Update(ctx, func(tx metadata.Tx) error { return tx.Put([]byte(geometryBucket), key, geometry) })
+	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly && len(entry.Chunks) == 0 {
+		err = engine.Update(ctx, func(tx meta.Tx) error { return tx.Put([]byte(geometryBucket), key, geometry) })
 	}
 	if err != nil {
 		return nil, fmt.Errorf("block geometry: %w", err)
 	}
-	if s, ok := engine.(metadata.Syncer); ok {
+	if s, ok := engine.(meta.Syncer); ok {
 		if err := s.Sync(ctx); err != nil {
 			return nil, err
 		}

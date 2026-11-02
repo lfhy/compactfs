@@ -16,7 +16,7 @@ flowchart LR
     W --> G[gzip / zstd / FPGA gzip]
     S --> C[SSD cache]
     S --> B[backend]
-    F --> M[metadata.Engine]
+    F --> M[meta.Engine]
 ```
 
 启用原始写回缓存时，close/flush 把原始 chunk 交给本地工作池，默认 fsync 只等待本地数据和元数据持久化；卸载保留尚未上传的磁盘任务。`compactfs sync` 等待后台提交，或使用 `--sync-mode backend` 让 fsync 等待 backend。禁用原始写回时 fsync 仍等待 backend。详见[原始写回说明](writeback.md)。

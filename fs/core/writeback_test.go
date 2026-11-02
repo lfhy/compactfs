@@ -6,15 +6,15 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func TestWritebackAggregatesPartialChunks(t *testing.T) {
 	ctx := context.Background()
-	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	namespace, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestWritebackAggregatesPartialChunks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer filesystem.Close()
-	entry, err := namespace.Create(ctx, 1, "file", metadata.KindFile, 0o644, 0, 0)
+	entry, err := namespace.Create(ctx, 1, "file", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestWritebackAggregatesPartialChunks(t *testing.T) {
 
 func TestNewConfiguresCPUFallbackForFPGA(t *testing.T) {
 	ctx := context.Background()
-	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	namespace, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestNewConfiguresCPUFallbackForFPGA(t *testing.T) {
 
 func TestQuotaRejectsLogicalGrowth(t *testing.T) {
 	ctx := context.Background()
-	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	namespace, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestQuotaRejectsLogicalGrowth(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer filesystem.Close()
-	entry, err := namespace.Create(ctx, 1, "quota-file", metadata.KindFile, 0o644, 0, 0)
+	entry, err := namespace.Create(ctx, 1, "quota-file", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

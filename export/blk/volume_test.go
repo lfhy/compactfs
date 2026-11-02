@@ -10,26 +10,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
-func fixture(t *testing.T, root string, staged bool, chunkSize int) (*core.FileSystem, *metadata.Namespace, func()) {
+func fixture(t *testing.T, root string, staged bool, chunkSize int) (*core.FileSystem, *meta.Namespace, func()) {
 	gz, _ := codec.NewGzip(1)
 	return fixtureCodec(t, root, staged, chunkSize, gz)
 }
 
-func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorithm codec.Codec) (*core.FileSystem, *metadata.Namespace, func()) {
+func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorithm codec.Codec) (*core.FileSystem, *meta.Namespace, func()) {
 	t.Helper()
-	engine, err := metadata.OpenLog(filepath.Join(root, "metadata.log"), metadata.LogOptions{SyncPolicy: metadata.SyncNever})
+	engine, err := meta.OpenLog(filepath.Join(root, "metadata.log"), meta.LogOptions{SyncPolicy: meta.SyncNever})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ns, err := metadata.OpenNamespace(context.Background(), engine)
+	ns, err := meta.OpenNamespace(context.Background(), engine)
 	if err != nil {
 		t.Fatal(err)
 	}

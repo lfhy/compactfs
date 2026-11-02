@@ -7,7 +7,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 // Config controls capacity, load concurrency and sequential read ahead.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // ErrExceeded is returned when a logical write would exceed the
@@ -22,10 +22,10 @@ type State struct {
 }
 
 // NewState initializes quota accounting from the current namespace. Zero means unlimited.
-func NewState(limit int64, snapshot metadata.Snapshot) *State {
+func NewState(limit int64, snapshot meta.Snapshot) *State {
 	q := &State{limit: limit, sizes: make(map[uint64]int64)}
 	for inode, entry := range snapshot.Entries {
-		if entry.Kind != metadata.KindFile {
+		if entry.Kind != meta.KindFile {
 			continue
 		}
 		q.sizes[inode] = entry.Size
@@ -77,7 +77,7 @@ func (q *State) Remove(inode uint64) {
 	delete(q.sizes, inode)
 }
 
-func (q *State) Reconcile(snapshot metadata.Snapshot) {
+func (q *State) Reconcile(snapshot meta.Snapshot) {
 	if q == nil {
 		return
 	}
@@ -86,7 +86,7 @@ func (q *State) Reconcile(snapshot metadata.Snapshot) {
 	q.used = 0
 	q.sizes = make(map[uint64]int64)
 	for inode, entry := range snapshot.Entries {
-		if entry.Kind == metadata.KindFile {
+		if entry.Kind == meta.KindFile {
 			q.sizes[inode] = entry.Size
 			q.used += entry.Size
 		}

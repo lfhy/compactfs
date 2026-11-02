@@ -7,8 +7,8 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/lfhy/compactfs/chunk"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // File exposes the shared chunk/cache/writeback engine without a FUSE mount.
@@ -23,7 +23,7 @@ type File struct {
 func (f *FileSystem) ChunkSize() int { return f.splitter.Size }
 
 // Namespace is the authoritative metadata view shared by storage frontends.
-func (f *FileSystem) Namespace() *metadata.Namespace { return f.namespace }
+func (f *FileSystem) Namespace() *meta.Namespace { return f.namespace }
 
 func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (*File, error) {
 	if err := ctx.Err(); err != nil {
@@ -33,7 +33,7 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	if err != nil {
 		return nil, err
 	}
-	if entry.Kind != metadata.KindFile {
+	if entry.Kind != meta.KindFile {
 		return nil, syscall.EISDIR
 	}
 	return &File{h: &Handle{fs: f, inode: entry.Inode, name: entry.Name}}, nil
@@ -44,7 +44,7 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if size < 0 {
 		return nil, syscall.EINVAL
 	}
-	entry, err := f.namespace.Create(ctx, parent, name, metadata.KindFile, 0o600, 0, 0)
+	entry, err := f.namespace.Create(ctx, parent, name, meta.KindFile, 0o600, 0, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 		_ = f.namespace.Remove(ctx, entry.Inode)
 		return nil, err
 	}
-	_, err = f.namespace.Modify(ctx, entry.Inode, func(e *metadata.Entry) error { e.Size = size; return nil })
+	_, err = f.namespace.Modify(ctx, entry.Inode, func(e *meta.Entry) error { e.Size = size; return nil })
 	if err != nil {
 		_ = f.namespace.Remove(ctx, entry.Inode)
 		f.quota.Reconcile(f.namespace.Snapshot())
@@ -123,7 +123,7 @@ func (f *File) sync(ctx context.Context, backend bool) error {
 	if err := f.h.flush(ctx); err != nil {
 		return err
 	}
-	if s, ok := engine.namespace.Store().Engine.(metadata.Syncer); ok {
+	if s, ok := engine.namespace.Store().Engine.(meta.Syncer); ok {
 		return s.Sync(ctx)
 	}
 	return nil

@@ -6,8 +6,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 // A range owns either a pinned raw fd or an immutable backend reference.

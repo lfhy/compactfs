@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/utils"
 )
 

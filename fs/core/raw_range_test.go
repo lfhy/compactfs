@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func TestLocalRawReadFDWorksWithAndWithoutWriteback(t *testing.T) {

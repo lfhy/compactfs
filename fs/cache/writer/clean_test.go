@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func TestCleanFillDurabilityAndDirtyPriority(t *testing.T) {

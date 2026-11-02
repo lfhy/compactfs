@@ -8,7 +8,7 @@ import (
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 type Options struct {
@@ -29,7 +29,7 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 	if err != nil {
 		return nil, err
 	}
-	if entry.Kind != metadata.KindDirectory {
+	if entry.Kind != meta.KindDirectory {
 		return nil, errors.New("storage root is not a directory")
 	}
 	mountOptions := options.Mount

@@ -8,15 +8,15 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
 	ctx := context.Background()
-	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	namespace, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestDiagnosticsTrackWritebackAndStoreStages(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer filesystem.Close()
-	entry, err := namespace.Create(ctx, 1, "diagnostic.bin", metadata.KindFile, 0o644, 0, 0)
+	entry, err := namespace.Create(ctx, 1, "diagnostic.bin", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

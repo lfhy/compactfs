@@ -1,7 +1,7 @@
 # 原始数据的 NVMe 写回缓存
 
-公开包路径为 `github.com/lfhy/compactfs/cache/writer`，包名为 `writeback`。
-编码对象读缓存由父包 `cache` 提供，原始块的持久化、pin 与淘汰由本包负责。
+公开包路径为 `github.com/lfhy/compactfs/fs/cache/writer`，包名为 `writer`。
+编码对象读缓存由父包 `fs/cache` 提供，原始块的持久化、pin 与淘汰由本包负责。
 
 启用 `--cache` 后默认开启 raw writeback。前台接收与后台压缩是两个独立阶段；后台队列中的任务只保存 inode、chunk index、内容 hash 和长度，不持有整块原始内存。
 

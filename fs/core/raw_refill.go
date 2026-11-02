@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/lfhy/compactfs/cache/writer"
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 // RawRefillStats counts optional SSD fills independently of durable writes.

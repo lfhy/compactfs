@@ -5,16 +5,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/lfhy/compactfs/backend"
-	"github.com/lfhy/compactfs/cache"
-	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func TestAnalyzeReportsCompressionDedupAndQuota(t *testing.T) {
 	ctx := context.Background()
-	namespace, err := metadata.OpenNamespace(ctx, metadata.NewMemoryEngine())
+	namespace, err := meta.OpenNamespace(ctx, meta.NewMemoryEngine())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestAnalyzeReportsCompressionDedupAndQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := namespace.Create(ctx, 1, "first", metadata.KindFile, 0o644, 0, 0)
+	first, err := namespace.Create(ctx, 1, "first", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestAnalyzeReportsCompressionDedupAndQuota(t *testing.T) {
 	if err := namespace.Update(ctx, first); err != nil {
 		t.Fatal(err)
 	}
-	second, err := namespace.Create(ctx, 1, "second", metadata.KindFile, 0o644, 0, 0)
+	second, err := namespace.Create(ctx, 1, "second", meta.KindFile, 0o644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

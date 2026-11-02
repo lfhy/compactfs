@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func waitReadCondition(t *testing.T, condition func() bool) {

@@ -11,7 +11,7 @@ import (
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/metadata"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // Node is one directory or regular file inode. Metadata remains authoritative;
@@ -20,11 +20,11 @@ type Node struct {
 	fusefs.Inode
 	FS      *core.FileSystem
 	attrTTL time.Duration
-	Entry   metadata.Entry
+	Entry   meta.Entry
 }
 
 func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
-	if n.Entry.Kind != metadata.KindDirectory {
+	if n.Entry.Kind != meta.KindDirectory {
 		return nil, syscall.ENOTDIR
 	}
 	entry, err := n.FS.Namespace().Lookup(n.Entry.Inode, name)
@@ -50,7 +50,7 @@ func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *gofuse.AttrO
 }
 
 func (n *Node) Opendir(_ context.Context) syscall.Errno {
-	if n.Entry.Kind != metadata.KindDirectory {
+	if n.Entry.Kind != meta.KindDirectory {
 		return syscall.ENOTDIR
 	}
 	return 0
@@ -70,7 +70,7 @@ func (n *Node) Readdir(_ context.Context) (fusefs.DirStream, syscall.Errno) {
 }
 
 func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
-	if n.Entry.Kind != metadata.KindFile {
+	if n.Entry.Kind != meta.KindFile {
 		return nil, 0, syscall.EISDIR
 	}
 	// Direct I/O lets the kernel issue large concurrent FUSE requests without
@@ -89,7 +89,7 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, metadata.KindFile, mode&0o7777, 0, 0)
+	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindFile, mode&0o7777, 0, 0)
 	if err != nil {
 		return nil, nil, 0, core.Errno(err)
 	}
@@ -108,7 +108,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, metadata.KindDirectory, mode&0o7777, 0, 0)
+	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode&0o7777, 0, 0)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
@@ -123,7 +123,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	if err != nil {
 		return core.Errno(err)
 	}
-	if entry.Kind != metadata.KindFile {
+	if entry.Kind != meta.KindFile {
 		return syscall.EISDIR
 	}
 	if err := n.FS.Remove(ctx, entry.Inode); err != nil {
@@ -138,7 +138,7 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 	if err != nil {
 		return core.Errno(err)
 	}
-	if entry.Kind != metadata.KindDirectory {
+	if entry.Kind != meta.KindDirectory {
 		return syscall.ENOTDIR
 	}
 	if err := n.FS.Remove(ctx, entry.Inode); err != nil {
@@ -195,18 +195,18 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 	return 0
 }
 
-func (n *Node) newChild(ctx context.Context, entry metadata.Entry) *fusefs.Inode {
+func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
 	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL}
 	return n.NewPersistentInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})
 }
 
-func fillEntry(out *gofuse.EntryOut, entry metadata.Entry, ttl time.Duration) {
+func fillEntry(out *gofuse.EntryOut, entry meta.Entry, ttl time.Duration) {
 	fillAttr(&out.Attr, entry)
 	out.SetEntryTimeout(ttl)
 	out.SetAttrTimeout(ttl)
 }
 
-func fillAttr(out *gofuse.Attr, entry metadata.Entry) {
+func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 	out.Ino = entry.Inode
 	out.Size = uint64(entry.Size)
 	out.Mode = typeMode(entry) | entry.Mode
@@ -221,16 +221,16 @@ func fillAttr(out *gofuse.Attr, entry metadata.Entry) {
 	out.Blocks = uint64((entry.Size + 511) / 512)
 }
 
-func typeMode(entry metadata.Entry) uint32 {
-	if entry.Kind == metadata.KindDirectory {
+func typeMode(entry meta.Entry) uint32 {
+	if entry.Kind == meta.KindDirectory {
 		return syscall.S_IFDIR
 	}
 	return syscall.S_IFREG
 }
 
-func mustEntry(entry metadata.Entry, err error) metadata.Entry {
+func mustEntry(entry meta.Entry, err error) meta.Entry {
 	if err != nil {
-		return metadata.Entry{}
+		return meta.Entry{}
 	}
 	return entry
 }

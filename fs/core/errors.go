@@ -5,9 +5,9 @@ import (
 	"errors"
 	"syscall"
 
-	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
-	"github.com/lfhy/compactfs/metadata"
 )
 
 // Errno maps storage failures to the corresponding operating-system error.
@@ -18,19 +18,19 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, quota.ErrExceeded) {
 		return syscall.ENOSPC
 	}
-	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, metadata.ErrNotFound) {
+	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, meta.ErrNotFound) {
 		return syscall.ENOENT
 	}
-	if errors.Is(err, metadata.ErrExists) {
+	if errors.Is(err, meta.ErrExists) {
 		return syscall.EEXIST
 	}
-	if errors.Is(err, metadata.ErrNotDirectory) {
+	if errors.Is(err, meta.ErrNotDirectory) {
 		return syscall.ENOTDIR
 	}
-	if errors.Is(err, metadata.ErrNotEmpty) {
+	if errors.Is(err, meta.ErrNotEmpty) {
 		return syscall.ENOTEMPTY
 	}
-	if errors.Is(err, metadata.ErrInvalidName) {
+	if errors.Is(err, meta.ErrInvalidName) {
 		return syscall.EINVAL
 	}
 	if errors.Is(err, context.Canceled) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/chunk"
+	"github.com/lfhy/compactfs/fs/chunk"
 )
 
 func TestConcurrentSameContentSharesCapacityAndPins(t *testing.T) {
