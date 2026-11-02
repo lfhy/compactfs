@@ -22,6 +22,11 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 使用 `sudo bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache` 可自动选择空闲 NBD 并发布 `/dev/cpblk01` 设备别名，一条命令完成导出及挂接。
 完整 10 GiB 的不压缩、CPU/四核 FPGA gzip、64 KiB/4 MiB chunk 对比，以及 ext4、mdtest 结果见[块存储性能实测](docs/benchmark-block-performance-20261102.md)。
 
+FPGA gzip 读回新增纯 Go 固定 Huffman 快速解码：同一份 10 GiB 数据交替读取三轮，
+关闭 raw SSD cache 后的 ext4 读取中位数从 834 提高到 1164 MiB/s，解码 worker
+CPU 时间减少 31%。内存单路/四路解码、兼容性和复现条件见[解码优化实测](docs/gzip-decode-20261102.md)，
+公开包可直接使用 [`gzipdecode`](gzipdecode/README.md)。
+
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd、MinLZ 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
 压缩组件与纯 Go 编码器的同数据集吞吐、压缩比和 CPU 占用见[算法性能对照](docs/benchmark-algorithms-20261101.md)。
