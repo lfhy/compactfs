@@ -25,7 +25,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 FPGA gzip 读回新增纯 Go 固定 Huffman 快速解码：同一份 10 GiB 数据交替读取三轮，
 关闭 raw SSD cache 后的 ext4 读取中位数从 834 提高到 1164 MiB/s，解码 worker
 CPU 时间减少 31%。内存单路/四路解码、兼容性和复现条件见[解码优化实测](docs/gzip-decode-20261102.md)，
-公开解码接口可直接使用 [`decoder.Gzip`](decoder/README.md)。
+公开解码接口可直接使用 [`decoder.Gzip`](codec/decoder/README.md)。
 
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd、MinLZ 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
@@ -42,9 +42,9 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `cache`：可选的编码对象读缓存。
 - `writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
-- `encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。
-- `decoder`：对应格式的纯 Go 解码实现，含 gzip 固定 Huffman 快速路径。
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
+- `codec/encoder`：gzip/LZ4/Zstd/MinLZ/raw 编码接口、统计信息和纯 Go 实现。
+- `codec/decoder`：对应格式的纯 Go 解码实现，含 gzip 固定 Huffman 快速路径。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
 - `worker`：读写任务队列和并发调度。

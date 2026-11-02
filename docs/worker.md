@@ -174,7 +174,7 @@ SDK v0.0.2、压缩预测及新旧 worker 互用的后续实测见[10 GiB 基准
 
 输入 FD 共享、编码输出缓冲复用及后续 10 GiB fio / mdtest、CPU profile 和强杀恢复见[缓存与 worker 优化基准](benchmark-fd-20261031.md)。
 
-算法 worker 对 gzip / fpga-gzip 数据共用 `decoder.Gzip`：固定 Huffman 码流使用纯 Go 快速路径，其他码流回退 klauspost/compress，校验完整 CRC32 和 ISIZE，并支持标准 gzip 多 member 流。编码算法集中在 `encoder`，解码算法集中在 `decoder`，`codec` 将两者组合并接入 FPGA 调度和回退；单独使用编解码器见[编码接口](../encoder/README.md)、[解码接口](../decoder/README.md)。`codec.Gzip` 返回标准库 `gzip.ErrHeader` / `gzip.ErrChecksum` 哨兵错误。完整公开调用路径的基准可对真实 backend 对象运行：`COMPACTFS_GZIP_BENCH_FIXTURE=/path/to/object GOWORK=off go test ./codec -run '^$' -bench BenchmarkGzipProductionDecoder -benchmem -count 3`。
+算法 worker 对 gzip / fpga-gzip 数据共用 `decoder.Gzip`：固定 Huffman 码流使用纯 Go 快速路径，其他码流回退 klauspost/compress，校验完整 CRC32 和 ISIZE，并支持标准 gzip 多 member 流。编码算法集中在 `codec/encoder`，解码算法集中在 `codec/decoder`，`codec` 将两者组合并接入 FPGA 调度和回退；单独使用编解码器见[编码接口](../codec/encoder/README.md)、[解码接口](../codec/decoder/README.md)。`codec.Gzip` 返回标准库 `gzip.ErrHeader` / `gzip.ErrChecksum` 哨兵错误。完整公开调用路径的基准可对真实 backend 对象运行：`COMPACTFS_GZIP_BENCH_FIXTURE=/path/to/object GOWORK=off go test ./codec -run '^$' -bench BenchmarkGzipProductionDecoder -benchmem -count 3`。
 
 `codec.NewGzip` 最多保留 4 个空闲标准库编码器；每次使用后解除输出引用并清理错误，下次借用时重置。写出失败、取消或调用间更改 `Level` 不会把旧状态带进新流。直接使用 `&codec.Gzip{Level: ...}` 仍有效，采用新建编码器路径。这个池按实例限制数量，不按请求数无限增长。
 

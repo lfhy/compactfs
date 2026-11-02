@@ -5,8 +5,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/lfhy/compactfs/decoder"
-	"github.com/lfhy/compactfs/encoder"
+	"github.com/lfhy/compactfs/codec/decoder"
+	"github.com/lfhy/compactfs/codec/encoder"
 )
 
 // Gzip combines the gzip encoder and decoder for chunk-store and worker use.

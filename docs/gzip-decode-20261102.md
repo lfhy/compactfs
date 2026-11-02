@@ -25,7 +25,7 @@ FPGA 输出 2,249,935 字节，后者大约多 8.12%。差异同时涉及 LZ77 �
 
 ## 实现
 
-gzip 解码实现位于公开包 [`decoder`](../decoder/README.md)，通过
+gzip 解码实现位于公开包 [`decoder`](../codec/decoder/README.md)，通过
 `decoder.Gzip.Decode` / `DecodeBytes` 提供接口，由 `codec.Gzip.Decode` 接入，
 CPU gzip、FPGA gzip、四核路径和独立 worker 自动使用：
 
@@ -110,7 +110,7 @@ NBD 设备和本轮创建的 `/dev/cpblk-bench-*` 别名。
 ```bash
 cd /root/compactfs
 CGO_ENABLED=0 GOWORK=off go test ./...
-CGO_ENABLED=0 GOWORK=off go test ./decoder -fuzz=FuzzGzipDecode -fuzztime=60s -parallel=4
+CGO_ENABLED=0 GOWORK=off go test ./codec/decoder -fuzz=FuzzGzipDecode -fuzztime=60s -parallel=4
 
 # FIXTURE 指向需要比较的完整 FPGA gzip 对象。
 COMPACTFS_GZIP_BENCH_FIXTURE="$FIXTURE" CGO_ENABLED=0 GOWORK=off \
@@ -135,8 +135,8 @@ sudo python3 scripts/benchmark-block.py --size-mib 10240 --chunks 4MiB \
 同一份数据继续复测，只读对照无需重新压缩。
 
 [机器报告](gzip-decode-20261102.json)保留中位数、逐轮结果、CPU、内存和完整新卷
-阶段数据；源码与当前公开 API 见 [`decoder`](../decoder/README.md)。编码实现统一
-位于 [`encoder`](../encoder/README.md)，组合层见 [`codec`](../codec/README.md)。
+阶段数据；源码与当前公开 API 见 [`decoder`](../codec/decoder/README.md)。编码实现统一
+位于 [`encoder`](../codec/encoder/README.md)，组合层见 [`codec`](../codec/README.md)。
 原测量提交 `42f6a2e` 使用当时的包名；后续目录调整保留同一解码算法，机器报告
 中的原始命令按当时实际运行记录保留。
 

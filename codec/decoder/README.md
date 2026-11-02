@@ -19,7 +19,7 @@ err := dec.Decode(ctx, src, dst)
 err = dec.DecodeBytes(ctx, encoded, dst)
 ```
 
-导入路径为 `github.com/lfhy/compactfs/decoder`。统一的 `decoder.Decoder`
+导入路径为 `github.com/lfhy/compactfs/codec/decoder`。统一的 `decoder.Decoder`
 接口包含 `Name`、`Decode`。只需要压缩时使用 [`encoder`](../encoder/README.md)。
 
 gzip 快速路径使用 64 位位缓冲、32 位批量取数、小型固定码表、三字面量批处理，
@@ -32,7 +32,7 @@ gzip 快速路径使用 64 位位缓冲、32 位批量取数、小型固定码�
 合法数据通过通用流式解码读取。输入切片不会保存在池中。
 
 遇到动态 Huffman 或混合码流时，快速路径在写入目标前回退通用解码器，
-不会重复输出前面的固定块。[测试条件和性能](../docs/gzip-decode-20261102.md)。
+不会重复输出前面的固定块。[测试条件和性能](../../docs/gzip-decode-20261102.md)。
 
-[`codec`](../codec/README.md) 将本包与编码器组合，供 chunk store、FUSE、NBD
+[`codec`](../README.md) 将本包与编码器组合，供 chunk store、FUSE、NBD
 和独立 worker 使用；无需为 gzip 快速路径新增配置。

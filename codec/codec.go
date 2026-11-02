@@ -8,8 +8,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/lfhy/compactfs/decoder"
-	"github.com/lfhy/compactfs/encoder"
+	"github.com/lfhy/compactfs/codec/decoder"
+	"github.com/lfhy/compactfs/codec/encoder"
 )
 
 type Stats = encoder.Stats
