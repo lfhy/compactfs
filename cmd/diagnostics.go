@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -60,7 +60,7 @@ func (c *statCommand) Run(args ...string) error {
 		return fmt.Errorf("stat 参数未初始化")
 	}
 	for {
-		var stats fs.Stats
+		var stats core.Stats
 		if err := diagnosticJSON(c.opts.mountpoint, "/stats", nil, &stats); err != nil {
 			return err
 		}
@@ -141,7 +141,7 @@ func (c *logCommand) Run(args ...string) error {
 		if c.opts.path != "" {
 			query.Set("path", c.opts.path)
 		}
-		var snapshot fs.LogSnapshot
+		var snapshot core.LogSnapshot
 		if err := diagnosticJSON(c.opts.mountpoint, "/logs", query, &snapshot); err != nil {
 			return err
 		}
@@ -169,7 +169,7 @@ func diagnosticJSON(mountpoint, endpoint string, query url.Values, output any) e
 }
 
 func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any, method string, timeout time.Duration) error {
-	path, err := fs.ControlSocketPath(mountpoint)
+	path, err := core.ControlSocketPath(mountpoint)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any
 	return nil
 }
 
-func printStats(stats fs.Stats) {
+func printStats(stats core.Stats) {
 	fmt.Printf("存储实例: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
 	fmt.Printf("内容哈希: %s\n", stats.HashAlgorithm)
 	if r := stats.RawRefill; r != nil {
@@ -294,7 +294,7 @@ func (c *syncCommand) Init(args ...string) error {
 	return nil
 }
 func (c *syncCommand) Run(args ...string) error {
-	var stats fs.Stats
+	var stats core.Stats
 	if err := diagnosticRequest(c.mountpoint, "/sync", nil, &stats, http.MethodPost, c.timeout); err != nil {
 		return err
 	}
@@ -305,13 +305,13 @@ func (c *syncCommand) Run(args ...string) error {
 	return nil
 }
 
-func printStatsBrief(stats fs.Stats) {
+func printStatsBrief(stats core.Stats) {
 	fmt.Printf("挂载: %s  codec: %s  pending: %d jobs/%s  写入: %s  压缩: %s  backend: %s\n",
 		stats.MountPoint, stats.CodecName, stats.QueuePendingJobs, formatBytes(stats.QueuePendingBytes),
 		formatBytes(stats.WriteBytes), formatRate(stats.EncodeBytes, stats.EncodeNanos), formatRate(stats.BackendPutBytes, stats.BackendPutNanos))
 }
 
-func printLogEntry(entry fs.LogEntry) {
+func printLogEntry(entry core.LogEntry) {
 	when := entry.Time.Format("15:04:05.000")
 	location := entry.Path
 	if location == "" && entry.Inode != 0 {

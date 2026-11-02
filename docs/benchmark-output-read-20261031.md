@@ -86,7 +86,7 @@ FPGA 的前台写入主要反映 NVMe 缓存接收速度，真正持续吞吐应
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-GOWORK=off go test -race ./fs ./cmd ./codec/worker ./chunk ./cache/writer
+GOWORK=off go test -race ./core ./cmd ./codec/worker ./chunk ./cache/writer
 ```
 
 额外测试覆盖共享输出文件的只读所有权、导入与流式 backend、断线重试 inode 隔离、取消及孤儿临时文件回收；读取测试覆盖同块合并、单请求取消不影响其他读者、预取并发和容量上限、关闭取消等待、不同块并行、读等待不阻塞新块写入、覆盖写不修改共享数据以及其他句柄读取新版本。

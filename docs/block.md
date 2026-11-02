@@ -166,7 +166,7 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 卷、NBD 协议与内核挂接统一位于 `github.com/lfhy/compactfs/export/blk`，
 包名为 `blk`。`blk.VolumeConfig` 配置卷，`blk.Config` 配置 NBD 服务。
 
-`fs.New` 按文件模式配置 namespace、chunk store、可选缓存和 writeback 后，不需要调用 Mount：
+`core.New` 按文件模式配置 namespace、chunk store、可选缓存和 writeback 后，不需要调用 Mount：
 
 ```go
 volume, err := blk.Open(ctx, blk.VolumeConfig{

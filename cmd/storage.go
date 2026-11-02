@@ -13,7 +13,7 @@ import (
 	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	compactfsfs "github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 	"github.com/lfhy/compactfs/metadata"
 	lfhflag "github.com/lfhy/flag"
 )
@@ -116,7 +116,7 @@ func validateStorageOptions(opts *mountOptions) error {
 }
 
 type storageRuntime struct {
-	FileSystem *compactfsfs.FileSystem
+	FileSystem *core.FileSystem
 	Codec      codec.Codec
 	closers    []func() error
 	once       sync.Once
@@ -220,7 +220,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
 		store.Decoders = provider.Decoders()
 	}
-	filesystem, err := compactfsfs.New(compactfsfs.Config{
+	filesystem, err := core.New(core.Config{
 		Namespace:         namespace,
 		Chunks:            store,
 		Cache:             localCache,
@@ -229,7 +229,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		ChunkSize:         int(chunkSize),
 		Workers:           opts.workers,
 		WriteQueue:        opts.writeQueue,
-		Read:              &compactfsfs.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
+		Read:              &core.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
 		ChunkAttempts:     opts.chunkAttempts,
 		ChunkRetryBackoff: opts.retryBackoff,
 		QuotaBytes:        quotaBytes,

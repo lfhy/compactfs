@@ -6,7 +6,7 @@
 `github.com/lfhy/compactfs/cache/reader` 提供解码块内存缓存、并发加载合并与
 有界预取，公开 `Config`、`Stats`、`Cache` 和 `New`。
 
-三者由 `fs` 和命令组装层协调。父包不导入 reader/writer 子包；子包通过 `chunk`
+三者由 `core` 和命令组装层协调。父包不导入 reader/writer 子包；子包通过 `chunk`
 使用内容标识，避免形成 `cache → reader/writer → chunk → cache` 的循环依赖。
 
 磁盘中的原始缓存继续位于 `<cache>/writeback`；backend 提交后保留的原始

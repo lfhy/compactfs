@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 	"github.com/lfhy/compactfs/metadata"
 )
 
@@ -23,7 +23,7 @@ const (
 )
 
 type VolumeConfig struct {
-	FileSystem *fs.FileSystem
+	FileSystem *core.FileSystem
 	Name       string
 	// Size is fixed at creation. Zero reopens the stored size, or creates a
 	// DefaultSize volume when it does not exist. Existing sizes never change.
@@ -35,7 +35,7 @@ type VolumeConfig struct {
 }
 
 type Volume struct {
-	file        *fs.File
+	file        *core.File
 	name        string
 	size        int64
 	readOnly    bool
@@ -69,7 +69,7 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 		return nil, errors.New(".blk is not a directory")
 	}
 	entry, err := namespace.Lookup(dir.Inode, cfg.Name)
-	var file *fs.File
+	var file *core.File
 	if errors.Is(err, metadata.ErrNotFound) && !cfg.ReadOnly {
 		size := cfg.Size
 		if size == 0 {

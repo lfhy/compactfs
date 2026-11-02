@@ -134,7 +134,7 @@ FPGA 50% 输入的前台写入 1,519.51 MiB/s，写入加排空 304.98 MiB/s。�
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-GOWORK=off go test -race ./codec/worker ./codec ./chunk ./fs ./cache/writer ./cmd
+GOWORK=off go test -race ./codec/worker ./codec ./chunk ./core ./cache/writer ./cmd
 CGO_ENABLED=0 GOWORK=off go build -o bin/compactfs .
 python3 scripts/benchmark-sdk.py --targets raw,none,cpu,fpga --parent /data1 \
   --size-mib 10240 --random-read-seconds 10 --mdtest /tmp/ior-4.0.0/src/mdtest

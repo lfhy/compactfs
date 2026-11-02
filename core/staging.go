@@ -1,4 +1,4 @@
-package fs
+package core
 
 import (
 	"context"
@@ -92,7 +92,7 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 	if end > newSize {
 		newSize = end
 	}
-	if err := f.quota.grow(inode, newSize); err != nil {
+	if err := f.quota.Grow(inode, newSize); err != nil {
 		return nil, err
 	}
 	chunkSize := int64(f.splitter.Size)
@@ -103,7 +103,7 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 			var err error
 			pending, err = f.rawForStagedWrite(ctx, state, inode, index)
 			if err != nil {
-				f.quota.reconcile(f.namespace.Snapshot())
+				f.quota.Reconcile(f.namespace.Snapshot())
 				return nil, err
 			}
 			state.pending[index] = pending

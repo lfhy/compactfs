@@ -1,4 +1,4 @@
-package fs
+package core
 
 import (
 	"context"
@@ -48,14 +48,14 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if err != nil {
 		return nil, err
 	}
-	if err := f.quota.set(entry.Inode, size); err != nil {
+	if err := f.quota.Set(entry.Inode, size); err != nil {
 		_ = f.namespace.Remove(ctx, entry.Inode)
 		return nil, err
 	}
 	_, err = f.namespace.Modify(ctx, entry.Inode, func(e *metadata.Entry) error { e.Size = size; return nil })
 	if err != nil {
 		_ = f.namespace.Remove(ctx, entry.Inode)
-		f.quota.reconcile(f.namespace.Snapshot())
+		f.quota.Reconcile(f.namespace.Snapshot())
 		return nil, err
 	}
 	return f.OpenFile(ctx, parent, name)

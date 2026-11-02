@@ -1,5 +1,5 @@
-// Package quota reports logical, compressed and local-cache usage for a
-// compactfs namespace. The report is read-only and does not modify the backend.
+// Package quota enforces logical capacity limits and reports compressed,
+// backend and cache usage. Reporting does not modify the namespace or backend.
 package quota
 
 import (

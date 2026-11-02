@@ -14,16 +14,16 @@ import (
 	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 	"github.com/lfhy/compactfs/metadata"
 )
 
-func fixture(t *testing.T, root string, staged bool, chunkSize int) (*fs.FileSystem, *metadata.Namespace, func()) {
+func fixture(t *testing.T, root string, staged bool, chunkSize int) (*core.FileSystem, *metadata.Namespace, func()) {
 	gz, _ := codec.NewGzip(1)
 	return fixtureCodec(t, root, staged, chunkSize, gz)
 }
 
-func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorithm codec.Codec) (*fs.FileSystem, *metadata.Namespace, func()) {
+func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorithm codec.Codec) (*core.FileSystem, *metadata.Namespace, func()) {
 	t.Helper()
 	engine, err := metadata.OpenLog(filepath.Join(root, "metadata.log"), metadata.LogOptions{SyncPolicy: metadata.SyncNever})
 	if err != nil {
@@ -44,8 +44,8 @@ func fixtureCodec(t *testing.T, root string, staged bool, chunkSize int, algorit
 			t.Fatal(err)
 		}
 	}
-	f, err := fs.New(fs.Config{Namespace: ns, Chunks: &chunk.Store{Backend: objects, Codec: algorithm}, Staging: raw,
-		ChunkSize: chunkSize, Workers: 2, WriteQueue: 8, Read: &fs.ReadConfig{Workers: 2}})
+	f, err := core.New(core.Config{Namespace: ns, Chunks: &chunk.Store{Backend: objects, Codec: algorithm}, Staging: raw,
+		ChunkSize: chunkSize, Workers: 2, WriteQueue: 8, Read: &core.ReadConfig{Workers: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}

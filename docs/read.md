@@ -1,7 +1,7 @@
 # 后端读取、解压缓存与预取
 
 解码内存缓存实现位于 `github.com/lfhy/compactfs/cache/reader`；
-`fs.ReadConfig` 同时控制缓存、顺序预取和原始 SSD 回填。
+`core.ReadConfig` 同时控制缓存、顺序预取和原始 SSD 回填。
 
 NVMe 原始缓存命中时，单个 chunk 内的读取继续直接返回文件 FD，供 go-fuse 的 splice 路径使用。未命中时，从 backend 或编码对象缓存加载、解码完整 chunk；同一引用的并发请求共享一次加载。解码结果按引用的 hash、codec 和长度缓存，多个文件句柄可以复用。
 

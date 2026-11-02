@@ -7,7 +7,7 @@ import (
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
-	storagefs "github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 	"github.com/lfhy/compactfs/metadata"
 )
 
@@ -18,7 +18,7 @@ type Options struct {
 
 // Mount exports an existing storage engine. Stop the returned server before
 // closing storage; storage owns writeback and its diagnostics server.
-func Mount(storage *storagefs.FileSystem, mountpoint string, options Options) (*gofuse.Server, error) {
+func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofuse.Server, error) {
 	if storage == nil || mountpoint == "" {
 		return nil, errors.New("storage and mountpoint are required")
 	}

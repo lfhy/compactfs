@@ -75,7 +75,7 @@ fio --name=backend-verify --filename=/dev/nbd15 --size=16MiB \
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-CGO_ENABLED=1 GOWORK=off go test -race ./export/blk ./cmd ./fs ./export/fuse ./metadata
+CGO_ENABLED=1 GOWORK=off go test -race ./export/blk ./cmd ./core ./export/fuse ./metadata
 ```
 
 均通过。race detector 的测试构建使用 cgo，产品构建保持无 cgo。单元测试还覆盖了暂停编码器时的本地 FLUSH/TRIM、跨连接 FLUSH 屏障、FUA 持久化错误、只读拒写、部分 chunk 清零保留邻接数据、卷几何校验及元数据进程锁。

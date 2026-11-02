@@ -1,5 +1,5 @@
-// Package fs implements the shared file storage engine used by protocol exports.
-package fs
+// Package core implements the shared file storage engine used by protocol exports.
+package core
 
 import (
 	"bytes"
@@ -18,6 +18,7 @@ import (
 	"github.com/lfhy/compactfs/cache/writer"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/quota"
 	"github.com/lfhy/compactfs/metadata"
 	"github.com/lfhy/compactfs/utils"
 )
@@ -66,7 +67,7 @@ type FileSystem struct {
 	splitter  chunk.Splitter
 
 	pool              *utils.Pool
-	quota             *quotaState
+	quota             *quota.State
 	diag              *diagnostics
 	mountPoint        string
 	startedAt         time.Time
@@ -177,7 +178,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.RetryBackoff <= 0 {
 		config.Chunks.RetryBackoff = config.ChunkRetryBackoff
 	}
-	quota := newQuotaState(config.QuotaBytes, config.Namespace.Snapshot())
+	quotaState := quota.NewState(config.QuotaBytes, config.Namespace.Snapshot())
 	f := &FileSystem{
 		namespace: config.Namespace,
 		chunks:    config.Chunks,
@@ -185,7 +186,7 @@ func New(config Config) (*FileSystem, error) {
 		splitter:  chunk.Splitter{Size: config.ChunkSize},
 
 		pool:              pool,
-		quota:             quota,
+		quota:             quotaState,
 		diag:              newDiagnostics(),
 		staging:           config.Staging,
 		syncBackend:       config.SyncBackend,
@@ -338,7 +339,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	if end > newSize {
 		newSize = end
 	}
-	if err := f.quota.grow(inode, newSize); err != nil {
+	if err := f.quota.Grow(inode, newSize); err != nil {
 		return err
 	}
 	first := int(off / int64(f.splitter.Size))
@@ -350,7 +351,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	for index := first; index <= last; index++ {
 		raw, mapped, err := f.readChunkForWrite(ctx, entry, index)
 		if err != nil {
-			f.quota.reconcile(f.namespace.Snapshot())
+			f.quota.Reconcile(f.namespace.Snapshot())
 			return err
 		}
 		start := int64(index * f.splitter.Size)
@@ -375,7 +376,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
 		releaseRawChunk(raw, mapped)
 		if err != nil {
-			f.quota.reconcile(f.namespace.Snapshot())
+			f.quota.Reconcile(f.namespace.Snapshot())
 			return err
 		}
 		refs[index] = ref
@@ -384,7 +385,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	entry.Chunks = refs[:int((newSize+int64(f.splitter.Size)-1)/int64(f.splitter.Size))]
 	entry.ModTime = time.Now().UTC()
 	if err := f.namespace.Update(ctx, entry); err != nil {
-		f.quota.reconcile(f.namespace.Snapshot())
+		f.quota.Reconcile(f.namespace.Snapshot())
 		return err
 	}
 	return nil
@@ -397,7 +398,7 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 	if size == entry.Size {
 		return nil
 	}
-	if err := f.quota.set(entry.Inode, size); err != nil {
+	if err := f.quota.Set(entry.Inode, size); err != nil {
 		return err
 	}
 	if size < entry.Size {
@@ -407,13 +408,13 @@ func (f *FileSystem) resize(ctx context.Context, entry *metadata.Entry, size int
 		} else {
 			raw, err := f.readChunk(ctx, *entry, count-1)
 			if err != nil {
-				f.quota.reconcile(f.namespace.Snapshot())
+				f.quota.Reconcile(f.namespace.Snapshot())
 				return err
 			}
 			lastSize := size - int64((count-1)*f.splitter.Size)
 			ref, err := f.chunks.Put(ctx, raw[:lastSize])
 			if err != nil {
-				f.quota.reconcile(f.namespace.Snapshot())
+				f.quota.Reconcile(f.namespace.Snapshot())
 				return err
 			}
 			entry.Chunks = append(append([]chunk.Ref(nil), entry.Chunks[:count-1]...), ref)

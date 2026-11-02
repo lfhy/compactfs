@@ -1,6 +1,6 @@
 //go:build linux
 
-package fs
+package core
 
 import "syscall"
 

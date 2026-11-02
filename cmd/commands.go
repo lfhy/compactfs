@@ -20,8 +20,8 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/export/fuse"
+	"github.com/lfhy/compactfs/fs/quota"
 	"github.com/lfhy/compactfs/metadata"
-	"github.com/lfhy/compactfs/quota"
 	lfhflag "github.com/lfhy/flag"
 	fpgagzip "github.com/lfhy/fpga-gzip"
 )

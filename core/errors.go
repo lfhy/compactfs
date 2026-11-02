@@ -1,4 +1,4 @@
-package fs
+package core
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"syscall"
 
 	"github.com/lfhy/compactfs/backend"
+	"github.com/lfhy/compactfs/fs/quota"
 	"github.com/lfhy/compactfs/metadata"
 )
 
@@ -14,7 +15,7 @@ func Errno(err error) syscall.Errno {
 	if err == nil {
 		return 0
 	}
-	if errors.Is(err, ErrQuotaExceeded) {
+	if errors.Is(err, quota.ErrExceeded) {
 		return syscall.ENOSPC
 	}
 	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, metadata.ErrNotFound) {

@@ -5,17 +5,17 @@ import (
 	"syscall"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
-	storagefs "github.com/lfhy/compactfs/fs"
+	"github.com/lfhy/compactfs/core"
 )
 
-type Handle struct{ file *storagefs.Handle }
+type Handle struct{ file *core.Handle }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadResult, syscall.Errno) {
 	result, status := h.file.Read(ctx, dest, off)
 	if status != 0 {
 		return gofuse.ReadResultData(nil), status
 	}
-	if file, ok := result.(*storagefs.FileReadResult); ok {
+	if file, ok := result.(*core.FileReadResult); ok {
 		return prepareReadResult((*fileReadResult)(file), dest)
 	}
 	defer result.Done()
@@ -37,14 +37,14 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 func (h *Handle) Release(ctx context.Context) syscall.Errno { return h.file.Release(ctx) }
 
 // Convert the engine's file range without allocating another FD owner.
-type fileReadResult storagefs.FileReadResult
+type fileReadResult core.FileReadResult
 
 func (r *fileReadResult) Size() int { return r.Length }
 func (r *fileReadResult) Seekable() (uintptr, int64, int) {
-	return (*storagefs.FileReadResult)(r).Seekable()
+	return (*core.FileReadResult)(r).Seekable()
 }
 func (r *fileReadResult) Bytes(dest []byte) ([]byte, gofuse.Status) {
-	data, status := (*storagefs.FileReadResult)(r).Bytes(dest)
+	data, status := (*core.FileReadResult)(r).Bytes(dest)
 	return data, gofuse.Status(status)
 }
-func (r *fileReadResult) Done() { (*storagefs.FileReadResult)(r).Done() }
+func (r *fileReadResult) Done() { (*core.FileReadResult)(r).Done() }

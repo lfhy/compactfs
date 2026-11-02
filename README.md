@@ -52,8 +52,8 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
 - `utils`：进程内的有界任务队列和并发调度。
-- `quota`：逻辑容量、chunk 用量、缓存与压缩比统计。
-- `fs`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
+- `fs/quota`：实时配额检查，以及逻辑容量、chunk 用量、缓存与压缩比统计。
+- `core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
 - `export/fuse`：FUSE 节点、挂载和 splice 回复处理。
 - `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
 
@@ -120,7 +120,7 @@ compactfs mount --codec fpga \
   --fpga-c2h-device /dev/xdma0_c2h_0 /mnt/compactfs
 ```
 
-`quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `fs.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
+`quota set` 写入 TOML 的 `[fuse] quota_bytes`。挂载时将这个值传给 `core.Config.QuotaBytes`，FUSE 写入会按所有普通文件的逻辑大小检查，超过上限返回 `ENOSPC`；压缩比例不会改变 quota 的语义。统计命令中的 `compression_ratio` 是唯一引用 chunk 的原始大小除以存储大小，cache 是独立持久缓存，backend 成功后仍会保留。
 
 ## 挂载诊断
 

@@ -1,4 +1,4 @@
-package fs
+package core
 
 import (
 	"context"
@@ -98,7 +98,7 @@ func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdat
 	}
 	applyAttr(&entry, update)
 	if err := f.namespace.Update(ctx, entry); err != nil {
-		f.quota.reconcile(f.namespace.Snapshot())
+		f.quota.Reconcile(f.namespace.Snapshot())
 		return metadata.Entry{}, err
 	}
 	return entry, nil
@@ -115,7 +115,7 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 			return metadata.Entry{}, nil, syscall.EISDIR
 		}
 		size := *update.Size
-		if err := f.quota.set(inode, size); err != nil {
+		if err := f.quota.Set(inode, size); err != nil {
 			return metadata.Entry{}, nil, err
 		}
 		if size < state.size {
@@ -204,6 +204,6 @@ func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 	} else if err := f.namespace.Remove(ctx, inode); err != nil {
 		return err
 	}
-	f.quota.remove(inode)
+	f.quota.Remove(inode)
 	return nil
 }
