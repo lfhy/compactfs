@@ -1,9 +1,9 @@
 # compactfs
 
-`compactfs` 是一个纯 Go 的 FUSE 文件系统项目，目标是把普通文件操作转换成：
+`compactfs` 是一个纯 Go 的压缩、去重存储项目，提供 FUSE 文件模式和 NBD 块存储模式。两种入口复用同一套 chunk、NVMe 缓存、算法 worker 和 backend：
 
 ```text
-前台：FUSE -> raw chunk 聚合 -> 有界的 NVMe 写入队列
+前台：FUSE 文件 / NBD 块设备 -> raw chunk 聚合 -> 有界的 NVMe 写入队列
 fsync：等待原始缓存落盘 + 本地元数据同步
 后台：磁盘任务引用 -> 算法 worker -> 压缩 chunk -> backend
 读取：原始缓存范围读取 -> 编码对象缓存 -> backend 解码
@@ -16,6 +16,8 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 压缩后 chunk 通过内容哈希去重，文件元数据和 chunk 数据都保存到 backend。元数据不是 JSON 文件，而是通过可插拔 `metadata.Engine` 持久化；默认引擎是纯 Go 的 append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
+
+`compactfs blk` 零配置导出一个 100 GiB 稀疏卷，可直接挂接为 Linux `/dev/nbdN`，在上面创建 ext4/XFS 等文件系统；不需要先挂 FUSE。支持 Unix socket/TCP、多连接、FLUSH、FUA、TRIM、WRITE_ZEROES 和只读导出。启动、配置、持久化边界与 SDK 示例见[块存储指导](docs/block.md)，实机验证见[块设备验证记录](docs/benchmark-block-20261102.md)。
 
 公开包的模块路径是 `github.com/lfhy/compactfs`；gzip 只是 `codec` 包中的一个算法实现，存储层会按 chunk 的 `Ref.Codec` 选择 gzip、LZ4、Zstd、MinLZ 及其 FPGA 格式或 raw。新版独立 worker 支持 `--codec fpga-auto` 跟随可切换固件，构建与使用见[多算法固件指导](docs/multialgo-firmware.md)。
 四种镜像在同一挂载切换、CPU 回退和关闭缓存后的混合读取结果见[多算法实测](docs/benchmark-multialgo-20261101.md)。
@@ -38,6 +40,8 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `worker`：读写任务队列和并发调度。
 - `codecworker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `fs`：FUSE 节点和文件读写实现。
+- `block`：固定容量稀疏卷，复用文件存储引擎和持久化卷几何信息。
+- `nbd`：纯 Go NBD 服务端、客户端及 Linux 内核挂接，无需 cgo 或 `nbd-client`。
 
 有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 
@@ -59,7 +63,7 @@ FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` 
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`worker`、`quota`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比

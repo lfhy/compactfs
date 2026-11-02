@@ -1,0 +1,152 @@
+{
+  "date": "2026-11-02",
+  "code_commit": "d1fd44b",
+  "product_cgo_enabled": false,
+  "go_version": "go version go1.26.0 linux/amd64",
+  "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+  "storage_root": "/data1",
+  "raw_artifacts": "/data1/compactfs-blk-validation-20261102-kgbxkm_c",
+  "checks": {
+    "qemu_interoperability": true,
+    "mounted_detach_refused": true,
+    "trim_passed": true,
+    "crash_recovery_sha256_passed": true,
+    "immediate_reconnect_cycles": 6,
+    "success": true
+  },
+  "crash_persistent_file_bytes": 33554432,
+  "persistent_sha256": "2f502a0237f70b3117de4f0ab5cabe5428164f98a722ca8bfaa43b90ab93cf9f",
+  "short_fio": {
+    "codec": "gzip",
+    "chunk_size_bytes": 65536,
+    "volume_bytes": 2147483648,
+    "cache_limit_bytes": 2147483648,
+    "sync_mode": "local",
+    "warning": "Short validation only; cached read and asynchronous encoding. Not a sustained throughput or FPGA benchmark. Actual bytes from fio JSON.",
+    "block": {
+      "error": 0,
+      "write": {
+        "io_bytes": 256901120,
+        "bw_bytes": 1211797735,
+        "runtime": 212,
+        "total_ios": 245
+      },
+      "read": {
+        "io_bytes": 256901120,
+        "bw_bytes": 4211493770,
+        "runtime": 61,
+        "total_ios": 245
+      }
+    },
+    "ext4": {
+      "error": 0,
+      "write": {
+        "io_bytes": 255852544,
+        "bw_bytes": 1195572635,
+        "runtime": 214,
+        "total_ios": 244
+      },
+      "read": {
+        "io_bytes": 255852544,
+        "bw_bytes": 4336483796,
+        "runtime": 59,
+        "total_ios": 244
+      }
+    }
+  },
+  "tcp_no_ssd_cache": {
+    "info": {
+      "name": "disk0",
+      "size": 268435456,
+      "flags": 365,
+      "minimum_block": 1,
+      "preferred_block": 4096,
+      "maximum_block": 33554432
+    },
+    "sha256": "11cf47bc288e1618e1f645c599a9b46160c9b904e0320e2452780edaac7bc0d2",
+    "verified": true
+  },
+  "fpga": {
+    "success": true,
+    "kernel_queues": [
+      "0",
+      "1",
+      "2",
+      "3"
+    ],
+    "immediate_reconnect_cycles": 6,
+    "encoding": {
+      "encode_operations": 16,
+      "encode_bytes": 16777216,
+      "encode_nanos": 366923510,
+      "encode_errors": 0,
+      "encode_buffer_allocations": 0,
+      "encode_buffer_reuses": 0,
+      "encode_buffer_pool_bytes": 0,
+      "backend_put_operations": 16,
+      "backend_put_bytes": 8990083,
+      "backend_put_nanos": 18647130,
+      "backend_put_errors": 0,
+      "backend_get_operations": 0,
+      "backend_get_bytes": 0,
+      "backend_get_nanos": 0,
+      "backend_get_errors": 0,
+      "decode_operations": 0,
+      "decode_bytes": 0,
+      "decode_nanos": 0,
+      "decode_errors": 0,
+      "codec_worker": {
+        "version": "dev",
+        "protocol": 1,
+        "retries": 1,
+        "last_codec": "fpga-gzip",
+        "cpu_fallbacks": 0,
+        "file_requests": 16,
+        "file_bytes": 16777216,
+        "file_fallbacks": 0,
+        "file_output_requests": 16,
+        "file_output_bytes": 8990083,
+        "file_decode_requests": 0,
+        "file_decode_bytes": 0
+      }
+    },
+    "backend_only_reopen": {
+      "encode_operations": 0,
+      "encode_bytes": 0,
+      "encode_nanos": 0,
+      "encode_errors": 0,
+      "encode_buffer_allocations": 0,
+      "encode_buffer_reuses": 0,
+      "encode_buffer_pool_bytes": 0,
+      "backend_put_operations": 0,
+      "backend_put_bytes": 0,
+      "backend_put_nanos": 0,
+      "backend_put_errors": 0,
+      "backend_get_operations": 16,
+      "backend_get_bytes": 8990083,
+      "backend_get_nanos": 235887,
+      "backend_get_errors": 0,
+      "decode_operations": 16,
+      "decode_bytes": 8990083,
+      "decode_nanos": 86745104,
+      "decode_errors": 0,
+      "codec_worker": {
+        "version": "dev",
+        "protocol": 1,
+        "retries": 1,
+        "cpu_fallbacks": 0,
+        "file_requests": 0,
+        "file_bytes": 0,
+        "file_fallbacks": 0,
+        "file_output_requests": 0,
+        "file_output_bytes": 0,
+        "file_decode_requests": 16,
+        "file_decode_bytes": 16777216
+      }
+    },
+    "verified_bytes": 16777216,
+    "verify_error": 0,
+    "published_sdk": "github.com/lfhy/fpga-gzip v0.0.2",
+    "cores": 1
+  }
+}
