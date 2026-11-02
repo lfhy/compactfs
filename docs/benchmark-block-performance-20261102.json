@@ -1,0 +1,1776 @@
+{
+  "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64",
+  "size_bytes": 10737418240,
+  "pass": true,
+  "fio": "fio-3.36",
+  "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+  "cache_state": "retained host page cache; raw-hot and new-process backend-only reported separately",
+  "binary_sha256": "f2a6d2e1e68954d52e6789aff6debd49fe4a062091d0490d0aa16eb8c6bb9d5e",
+  "worker_sha256": "0210cb80144b7dfe7e39773f8a64a5516779a4aaefa143dd38aafdbfc4468521",
+  "parameters": {
+    "codecs": "none,gzip,fpga",
+    "chunks": "64KiB,4MiB",
+    "fpga_cores": 4,
+    "prediction": "none"
+  },
+  "used_script_sha256": "d442f6df5595e52bd1b519da957368bc9d4077982d0904e4d3298c1a85948af1",
+  "code_commit": "160ea24",
+  "logical_cpus": 96,
+  "gomaxprocs_environment": "",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "xdma_srcversion": "2B62117683A9D7702D0CF20",
+  "xdma_parameters_poll_mode": "0",
+  "archived_binaries": {
+    "daemon": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/compactfs-used",
+    "fpga_worker": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/fpga-worker-used"
+  },
+  "fixture": {
+    "compress_percentage": 50,
+    "verify": "crc32c",
+    "verify_interval_bytes": 4096,
+    "sequential_request_bytes": 1048576,
+    "sequential_iodepth": 32,
+    "random_read_request_bytes": 4096,
+    "random_read_iodepth": 64,
+    "random_read_seconds": 10,
+    "unix_connections": 4,
+    "cache_limit_bytes": 34359738368,
+    "backend": "local directory on /data1",
+    "sync_mode": "local"
+  },
+  "bare": {
+    "write": {
+      "mib_s": 3144.963144302368,
+      "iops": 3144.963145,
+      "bytes": 10737418240,
+      "fio_runtime_seconds": 3.256,
+      "fio_wall_seconds": 3.601127911999356,
+      "p99_completion_ms": 10.289152,
+      "counters": {}
+    },
+    "read": {
+      "mib_s": 5919.075143814087,
+      "iops": 5919.075145,
+      "bytes": 10737418240,
+      "fio_runtime_seconds": 1.73,
+      "fio_wall_seconds": 2.067051710000669,
+      "p99_completion_ms": 6.520832,
+      "counters": {}
+    },
+    "randread": {
+      "mib_s": 1401.9691772460938,
+      "iops": 358904.109589,
+      "bytes": 14702182400,
+      "fio_runtime_seconds": 10.001,
+      "fio_wall_seconds": 10.346628120001697,
+      "p99_completion_ms": 0.257024,
+      "counters": {}
+    },
+    "mdtest": {
+      "directory_creation": 90589.855,
+      "directory_stat": 993210.921,
+      "directory_removal": 123781.048,
+      "file_creation": 100855.168,
+      "file_stat": 967741.049,
+      "file_removal": 127390.019
+    }
+  },
+  "cases": [
+    {
+      "codec": "none",
+      "chunk": "64KiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/none-64KiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 904.5137348175049,
+          "iops": 904.513736,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 11.321,
+          "fio_wall_seconds": 11.685400064998248,
+          "p99_completion_ms": 41.156608,
+          "backend_drain_seconds": 0.009201278000546154,
+          "total_write_backend_seconds": 11.707304768999165,
+          "total_write_backend_mib_s": 874.6675859259618,
+          "dirty_bytes_at_fsync": 327680,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 71.25
+          },
+          "peak_rss_kib": {
+            "daemon": 352920
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 163840,
+            "backend_put_bytes": 10737418240,
+            "backend_put_operations": 163840,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 1.0
+        },
+        "read": {
+          "mib_s": 4229.657165527344,
+          "iops": 4229.657166,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.421,
+          "fio_wall_seconds": 2.7740301090016146,
+          "p99_completion_ms": 10.420224,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.459999999999994
+          },
+          "peak_rss_kib": {
+            "daemon": 361500
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 386.1996612548828,
+          "iops": 98867.113289,
+          "bytes": 4050001920,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.36715538000135,
+          "p99_completion_ms": 2.21184,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.0
+          },
+          "peak_rss_kib": {
+            "daemon": 370272
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 3234.365129470825,
+          "iops": 3234.36513,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 3.166,
+          "fio_wall_seconds": 3.5220403219936998,
+          "p99_completion_ms": 16.71168,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 25.84
+          },
+          "peak_rss_kib": {
+            "daemon": 535352
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 10737418240,
+            "backend_get_operations": 163840,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 909.494626045227,
+          "iops": 909.494627,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 11.259,
+          "fio_wall_seconds": 11.638215108003351,
+          "p99_completion_ms": 50.069504,
+          "backend_drain_seconds": 0.015454522006621119,
+          "total_write_backend_seconds": 11.67202428800374,
+          "total_write_backend_mib_s": 877.311402660844,
+          "dirty_bytes_at_fsync": 65536,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 69.37
+          },
+          "peak_rss_kib": {
+            "daemon": 482072
+          },
+          "counters": {
+            "put_bytes": 10738925568,
+            "put_operations": 163863,
+            "backend_put_bytes": 10738860032,
+            "backend_put_operations": 163862,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.9999938973410715
+        },
+        "read": {
+          "mib_s": 4226.165909767151,
+          "iops": 4226.16591,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.423,
+          "fio_wall_seconds": 2.7639389190007932,
+          "p99_completion_ms": 9.371648,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 6.569999999999993
+          },
+          "peak_rss_kib": {
+            "daemon": 482132
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 392.44239616394043,
+          "iops": 100465.253475,
+          "bytes": 4115468288,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.347749354994448,
+          "p99_completion_ms": 2.21184,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 31.80000000000001
+          },
+          "peak_rss_kib": {
+            "daemon": 489188
+          },
+          "counters": {
+            "put_bytes": 262144,
+            "put_operations": 4,
+            "backend_put_bytes": 262144,
+            "backend_put_operations": 4,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 1.0
+        },
+        "backend_read": {
+          "mib_s": 3087.1269216537476,
+          "iops": 3087.126922,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 3.317,
+          "fio_wall_seconds": 3.684919405997789,
+          "p99_completion_ms": 17.432576,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 28.009999999999998
+          },
+          "peak_rss_kib": {
+            "daemon": 627216
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 10737623040,
+            "backend_get_operations": 163845,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 39193.288,
+        "directory_stat": 924552.389,
+        "directory_removal": 59762.599,
+        "file_creation": 75706.306,
+        "file_stat": 925625.919,
+        "file_removal": 101861.308
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    },
+    {
+      "codec": "gzip",
+      "chunk": "64KiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/gzip-64KiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 739.2434301376343,
+          "iops": 739.243431,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 13.852,
+          "fio_wall_seconds": 14.241029753000475,
+          "p99_completion_ms": 51.11808,
+          "backend_drain_seconds": 4.937509308001609,
+          "total_write_backend_seconds": 19.191395401998307,
+          "total_write_backend_mib_s": 533.5724571092813,
+          "dirty_bytes_at_fsync": 3631939584,
+          "pending_at_fsync": 54638,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 104.58999999999999,
+            "worker": 46.38
+          },
+          "peak_rss_kib": {
+            "daemon": 393220,
+            "worker": 36188
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 163840,
+            "backend_put_bytes": 5396822215,
+            "backend_put_operations": 163840,
+            "encode_operations": 163840,
+            "encode_bytes": 10737418240,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.502618236001581
+        },
+        "read": {
+          "mib_s": 4137.373737335205,
+          "iops": 4137.373737,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.475,
+          "fio_wall_seconds": 2.8248917370001436,
+          "p99_completion_ms": 9.764864,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.439999999999998,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 393220,
+            "worker": 36188
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 376.10027980804443,
+          "iops": 96281.671833,
+          "bytes": 3944091648,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.348282025996014,
+          "p99_completion_ms": 2.244608,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.09,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 393220,
+            "worker": 36188
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 1167.3506603240967,
+          "iops": 1167.350661,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 8.772,
+          "fio_wall_seconds": 9.137838087001,
+          "p99_completion_ms": 43.778048,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 42.94,
+            "worker": 18.73
+          },
+          "peak_rss_kib": {
+            "daemon": 512328,
+            "worker": 21608
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5396822215,
+            "backend_get_operations": 163840,
+            "decode_operations": 82756,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 779.2405443191528,
+          "iops": 779.240545,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 13.141,
+          "fio_wall_seconds": 13.512551786996482,
+          "p99_completion_ms": 56.885248,
+          "backend_drain_seconds": 4.558972635000828,
+          "total_write_backend_seconds": 18.09267384899431,
+          "total_write_backend_mib_s": 565.9749402142236,
+          "dirty_bytes_at_fsync": 3262119936,
+          "pending_at_fsync": 49119,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 105.99,
+            "worker": 48.739999999999995
+          },
+          "peak_rss_kib": {
+            "daemon": 506208,
+            "worker": 32648
+          },
+          "counters": {
+            "put_bytes": 10738860032,
+            "put_operations": 163862,
+            "backend_put_bytes": 5396965331,
+            "backend_put_operations": 163861,
+            "encode_operations": 163861,
+            "encode_bytes": 10738794496,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5025640817477786
+        },
+        "read": {
+          "mib_s": 4288.107202529907,
+          "iops": 4288.107203,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.388,
+          "fio_wall_seconds": 2.730238741998619,
+          "p99_completion_ms": 9.50272,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.579999999999998,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 506208,
+            "worker": 32648
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 374.39107608795166,
+          "iops": 95844.115588,
+          "bytes": 3926167552,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.338147000002209,
+          "p99_completion_ms": 2.244608,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.12999999999998,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 506208,
+            "worker": 32648
+          },
+          "counters": {
+            "put_bytes": 196608,
+            "put_operations": 3,
+            "backend_put_bytes": 2909,
+            "backend_put_operations": 3,
+            "encode_operations": 3,
+            "encode_bytes": 196608,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.014795939127604166
+        },
+        "backend_read": {
+          "mib_s": 1182.8578023910522,
+          "iops": 1182.857803,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 8.657,
+          "fio_wall_seconds": 9.016783974002465,
+          "p99_completion_ms": 44.826624,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 40.11,
+            "worker": 19.24
+          },
+          "peak_rss_kib": {
+            "daemon": 609520,
+            "worker": 21080
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5396930634,
+            "backend_get_operations": 163844,
+            "decode_operations": 83090,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 38987.355,
+        "directory_stat": 956911.876,
+        "directory_removal": 60397.016,
+        "file_creation": 77367.232,
+        "file_stat": 974388.276,
+        "file_removal": 102460.806
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    },
+    {
+      "codec": "fpga",
+      "chunk": "64KiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/fpga-64KiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 758.4623355865479,
+          "iops": 758.462336,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 13.501,
+          "fio_wall_seconds": 13.879704289000074,
+          "p99_completion_ms": 49.020928,
+          "backend_drain_seconds": 11.474282285998925,
+          "total_write_backend_seconds": 25.366634528996656,
+          "total_write_backend_mib_s": 403.67988068321137,
+          "dirty_bytes_at_fsync": 5110824960,
+          "pending_at_fsync": 77569,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 106.99000000000001,
+            "worker": 66.6
+          },
+          "peak_rss_kib": {
+            "daemon": 386300,
+            "worker": 45356
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 163840,
+            "backend_put_bytes": 5501615874,
+            "backend_put_operations": 163840,
+            "encode_operations": 163840,
+            "encode_bytes": 10737418240,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5123779060319066
+        },
+        "read": {
+          "mib_s": 4351.891201972961,
+          "iops": 4351.891203,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.353,
+          "fio_wall_seconds": 2.698316280002473,
+          "p99_completion_ms": 8.716288,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.609999999999999,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 386300,
+            "worker": 45356
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 380.3549327850342,
+          "iops": 97370.862914,
+          "bytes": 3988709376,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.350386034995608,
+          "p99_completion_ms": 2.244608,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 31.840000000000003,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 386300,
+            "worker": 45356
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 1222.5405912399292,
+          "iops": 1222.540592,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 8.376,
+          "fio_wall_seconds": 8.738011913999799,
+          "p99_completion_ms": 41.680896,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 39.83,
+            "worker": 18.12
+          },
+          "peak_rss_kib": {
+            "daemon": 525968,
+            "worker": 24008
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5501615874,
+            "backend_get_operations": 163840,
+            "decode_operations": 81936,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 813.4085311889648,
+          "iops": 813.408531,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 12.589,
+          "fio_wall_seconds": 12.961370163000538,
+          "p99_completion_ms": 54.263808,
+          "backend_drain_seconds": 10.850111443003698,
+          "total_write_backend_seconds": 23.832761541001673,
+          "total_write_backend_mib_s": 429.6606577623493,
+          "dirty_bytes_at_fsync": 4905304064,
+          "pending_at_fsync": 74513,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 106.33,
+            "worker": 65.91
+          },
+          "peak_rss_kib": {
+            "daemon": 511592,
+            "worker": 46124
+          },
+          "counters": {
+            "put_bytes": 10738860032,
+            "put_operations": 163862,
+            "backend_put_bytes": 5502784293,
+            "backend_put_operations": 163861,
+            "encode_operations": 163861,
+            "encode_bytes": 10738794496,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5124179174141973
+        },
+        "read": {
+          "mib_s": 4169.381107330322,
+          "iops": 4169.381107,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.456,
+          "fio_wall_seconds": 2.8077716780026094,
+          "p99_completion_ms": 11.4688,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.579999999999998,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 511592,
+            "worker": 46124
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 378.4215326309204,
+          "iops": 96875.912409,
+          "bytes": 3968434176,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.360733703004371,
+          "p99_completion_ms": 2.244608,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 30.92,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 511592,
+            "worker": 46124
+          },
+          "counters": {
+            "put_bytes": 196608,
+            "put_operations": 3,
+            "backend_put_bytes": 6324,
+            "backend_put_operations": 3,
+            "encode_operations": 3,
+            "encode_bytes": 196608,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.03216552734375
+        },
+        "backend_read": {
+          "mib_s": 1182.1750164031982,
+          "iops": 1182.175017,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 8.662,
+          "fio_wall_seconds": 9.017761213995982,
+          "p99_completion_ms": 43.25376,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 40.4,
+            "worker": 19.35
+          },
+          "peak_rss_kib": {
+            "daemon": 620340,
+            "worker": 21160
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5502729079,
+            "backend_get_operations": 163844,
+            "decode_operations": 82268,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 36971.9,
+        "directory_stat": 926917.938,
+        "directory_removal": 60154.31,
+        "file_creation": 77171.395,
+        "file_stat": 906359.252,
+        "file_removal": 102121.072
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    },
+    {
+      "codec": "none",
+      "chunk": "4MiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/none-4MiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 1680.3413190841675,
+          "iops": 1680.341319,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 6.094,
+          "fio_wall_seconds": 6.472340672000428,
+          "p99_completion_ms": 21.62688,
+          "backend_drain_seconds": 0.003263767001044471,
+          "total_write_backend_seconds": 6.479326588996628,
+          "total_write_backend_mib_s": 1580.4111522005778,
+          "dirty_bytes_at_fsync": 4194304,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 8.08
+          },
+          "peak_rss_kib": {
+            "daemon": 67668
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 2560,
+            "backend_put_bytes": 10737418240,
+            "backend_put_operations": 2560,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 1.0
+        },
+        "read": {
+          "mib_s": 4419.507984161377,
+          "iops": 4419.507984,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.317,
+          "fio_wall_seconds": 2.678403910002089,
+          "p99_completion_ms": 7.569408,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.540000000000001
+          },
+          "peak_rss_kib": {
+            "daemon": 92096
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 497.5385265350342,
+          "iops": 127369.863014,
+          "bytes": 5217591296,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.353319595000357,
+          "p99_completion_ms": 2.08896,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.14
+          },
+          "peak_rss_kib": {
+            "daemon": 126924
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 4452.173913002014,
+          "iops": 4452.173913,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.3,
+          "fio_wall_seconds": 2.6473295529940515,
+          "p99_completion_ms": 7.503872,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.77
+          },
+          "peak_rss_kib": {
+            "daemon": 84232
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 10737418240,
+            "backend_get_operations": 10240,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 1697.3313436508179,
+          "iops": 1697.331344,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 6.033,
+          "fio_wall_seconds": 6.4011205499991775,
+          "p99_completion_ms": 22.675456,
+          "backend_drain_seconds": 0.0032478409993927926,
+          "total_write_backend_seconds": 6.4082848519974505,
+          "total_write_backend_mib_s": 1597.9314647363421,
+          "dirty_bytes_at_fsync": 4194304,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 7.9
+          },
+          "peak_rss_kib": {
+            "daemon": 244896
+          },
+          "counters": {
+            "put_bytes": 10791944192,
+            "put_operations": 2573,
+            "backend_put_bytes": 10791944192,
+            "backend_put_operations": 2573,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 1.0
+        },
+        "read": {
+          "mib_s": 4275.574111938477,
+          "iops": 4275.574113,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.395,
+          "fio_wall_seconds": 2.740086030004022,
+          "p99_completion_ms": 8.290304,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 5.09
+          },
+          "peak_rss_kib": {
+            "daemon": 244896
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 491.79456996917725,
+          "iops": 125899.410059,
+          "bytes": 5157355520,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.342811571994389,
+          "p99_completion_ms": 2.072576,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.099999999999994
+          },
+          "peak_rss_kib": {
+            "daemon": 244896
+          },
+          "counters": {
+            "put_bytes": 50331648,
+            "put_operations": 12,
+            "backend_put_bytes": 50331648,
+            "backend_put_operations": 12,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 1.0
+        },
+        "backend_read": {
+          "mib_s": 4324.324323654175,
+          "iops": 4324.324324,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.368,
+          "fio_wall_seconds": 2.6991179670003476,
+          "p99_completion_ms": 10.420224,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.96
+          },
+          "peak_rss_kib": {
+            "daemon": 411648
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 11471429632,
+            "backend_get_operations": 10273,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 39187.651,
+        "directory_stat": 942528.88,
+        "directory_removal": 60674.915,
+        "file_creation": 77736.853,
+        "file_stat": 961849.334,
+        "file_removal": 102632.595
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    },
+    {
+      "codec": "gzip",
+      "chunk": "4MiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/gzip-4MiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 1486.859299659729,
+          "iops": 1486.8593,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 6.887,
+          "fio_wall_seconds": 7.259211889999278,
+          "p99_completion_ms": 25.55904,
+          "backend_drain_seconds": 0.0033959670035983436,
+          "total_write_backend_seconds": 7.266341929993359,
+          "total_write_backend_mib_s": 1409.237288673719,
+          "dirty_bytes_at_fsync": 12582912,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 9.55,
+            "worker": 22.63
+          },
+          "peak_rss_kib": {
+            "daemon": 92244,
+            "worker": 74776
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 2560,
+            "backend_put_bytes": 5393652311,
+            "backend_put_operations": 2560,
+            "encode_operations": 2560,
+            "encode_bytes": 10737418240,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5023230156861246
+        },
+        "read": {
+          "mib_s": 4243.680066108704,
+          "iops": 4243.680066,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.413,
+          "fio_wall_seconds": 2.7555448339990107,
+          "p99_completion_ms": 8.716288,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 5.09,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 96816,
+            "worker": 74776
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 493.9056873321533,
+          "iops": 126439.856014,
+          "bytes": 5179494400,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.353034075000323,
+          "p99_completion_ms": 2.08896,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 33.61,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 130420,
+            "worker": 74776
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 2886.9467153549194,
+          "iops": 2886.946716,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 3.547,
+          "fio_wall_seconds": 3.90955990999646,
+          "p99_completion_ms": 20.578304,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 11.100000000000001,
+            "worker": 9.07
+          },
+          "peak_rss_kib": {
+            "daemon": 416588,
+            "worker": 68024
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5393652311,
+            "backend_get_operations": 2560,
+            "decode_operations": 2560,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 1450.2195148468018,
+          "iops": 1450.219516,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 7.061,
+          "fio_wall_seconds": 7.43442926100397,
+          "p99_completion_ms": 26.083328,
+          "backend_drain_seconds": 0.00304854800197063,
+          "total_write_backend_seconds": 7.4414062760042725,
+          "total_write_backend_mib_s": 1376.0839846925353,
+          "dirty_bytes_at_fsync": 33554432,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 9.64,
+            "worker": 22.9
+          },
+          "peak_rss_kib": {
+            "daemon": 252980,
+            "worker": 71832
+          },
+          "counters": {
+            "put_bytes": 10791944192,
+            "put_operations": 2573,
+            "backend_put_bytes": 5395538577,
+            "backend_put_operations": 2574,
+            "encode_operations": 2574,
+            "encode_bytes": 10796138496,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.4999598293882652
+        },
+        "read": {
+          "mib_s": 4346.349744796753,
+          "iops": 4346.349745,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.356,
+          "fio_wall_seconds": 2.6909418209979776,
+          "p99_completion_ms": 9.764864,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.91,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 252980,
+            "worker": 71832
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 482.0389051437378,
+          "iops": 123401.959804,
+          "bytes": 5055049728,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.339055028001894,
+          "p99_completion_ms": 2.113536,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 33.839999999999996,
+            "worker": 0.07000000000000028
+          },
+          "peak_rss_kib": {
+            "daemon": 252980,
+            "worker": 71832
+          },
+          "counters": {
+            "put_bytes": 50331648,
+            "put_operations": 12,
+            "backend_put_bytes": 2184207,
+            "backend_put_operations": 12,
+            "encode_operations": 12,
+            "encode_bytes": 50331648,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.04339629411697388
+        },
+        "backend_read": {
+          "mib_s": 2828.729281425476,
+          "iops": 2828.729282,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 3.62,
+          "fio_wall_seconds": 3.9730201679994934,
+          "p99_completion_ms": 21.102592,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 10.85,
+            "worker": 9.290000000000001
+          },
+          "peak_rss_kib": {
+            "daemon": 416036,
+            "worker": 66956
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5398117339,
+            "backend_get_operations": 2572,
+            "decode_operations": 2572,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 37090.215,
+        "directory_stat": 966911.723,
+        "directory_removal": 60356.308,
+        "file_creation": 77294.071,
+        "file_stat": 1000605.219,
+        "file_removal": 102446.225
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    },
+    {
+      "codec": "fpga",
+      "chunk": "4MiB",
+      "directory": "/data1/compactfs-blk-perf-20261102-093917-y47nsp64/fpga-4MiB",
+      "pass": true,
+      "raw": {
+        "write": {
+          "mib_s": 1507.4341230392456,
+          "iops": 1507.434123,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 6.793,
+          "fio_wall_seconds": 7.183814620999328,
+          "p99_completion_ms": 24.510464,
+          "backend_drain_seconds": 0.00327058899711119,
+          "total_write_backend_seconds": 7.190821957003209,
+          "total_write_backend_mib_s": 1424.037482951051,
+          "dirty_bytes_at_fsync": 25165824,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 9.91,
+            "worker": 13.62
+          },
+          "peak_rss_kib": {
+            "daemon": 108108,
+            "worker": 135916
+          },
+          "counters": {
+            "put_bytes": 10737418240,
+            "put_operations": 2560,
+            "backend_put_bytes": 5774105004,
+            "backend_put_operations": 2560,
+            "encode_operations": 2560,
+            "encode_bytes": 10737418240,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5377554338425398
+        },
+        "read": {
+          "mib_s": 4391.080616950989,
+          "iops": 4391.080617,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.332,
+          "fio_wall_seconds": 2.6776684380020015,
+          "p99_completion_ms": 8.454144,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.9,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 108108,
+            "worker": 135916
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 491.76254177093506,
+          "iops": 125891.210879,
+          "bytes": 5157019648,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.358318302998669,
+          "p99_completion_ms": 2.113536,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.63,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 131212,
+            "worker": 135916
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "backend_read": {
+          "mib_s": 837.8334150314331,
+          "iops": 837.833415,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 12.222,
+          "fio_wall_seconds": 12.591772384999786,
+          "p99_completion_ms": 73.924608,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 10.190000000000001,
+            "worker": 44.37
+          },
+          "peak_rss_kib": {
+            "daemon": 410376,
+            "worker": 68892
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5774105004,
+            "backend_get_operations": 2560,
+            "decode_operations": 2560,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "ext4": {
+        "write": {
+          "mib_s": 1472.5337934494019,
+          "iops": 1472.533794,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 6.954,
+          "fio_wall_seconds": 7.327737961000821,
+          "p99_completion_ms": 25.296896,
+          "backend_drain_seconds": 0.0033466309978393838,
+          "total_write_backend_seconds": 7.334996035002405,
+          "total_write_backend_mib_s": 1396.0471077468883,
+          "dirty_bytes_at_fsync": 25165824,
+          "pending_at_fsync": 0,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 9.71,
+            "worker": 13.270000000000001
+          },
+          "peak_rss_kib": {
+            "daemon": 251428,
+            "worker": 142948
+          },
+          "counters": {
+            "put_bytes": 10791944192,
+            "put_operations": 2573,
+            "backend_put_bytes": 5776278915,
+            "backend_put_operations": 2574,
+            "encode_operations": 2574,
+            "encode_bytes": 10796138496,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.5352398800655325
+        },
+        "read": {
+          "mib_s": 4243.680066108704,
+          "iops": 4243.680066,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 2.413,
+          "fio_wall_seconds": 2.7562320880024345,
+          "p99_completion_ms": 8.978432,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 4.629999999999999,
+            "worker": 0.0
+          },
+          "peak_rss_kib": {
+            "daemon": 251428,
+            "worker": 142948
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        },
+        "randread": {
+          "mib_s": 518.2364568710327,
+          "iops": 132668.533147,
+          "bytes": 5434646528,
+          "fio_runtime_seconds": 10.001,
+          "fio_wall_seconds": 10.355100766006217,
+          "p99_completion_ms": 1.974272,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 32.47,
+            "worker": 0.02999999999999936
+          },
+          "peak_rss_kib": {
+            "daemon": 251428,
+            "worker": 142948
+          },
+          "counters": {
+            "put_bytes": 50331648,
+            "put_operations": 12,
+            "backend_put_bytes": 3108635,
+            "backend_put_operations": 12,
+            "encode_operations": 12,
+            "encode_bytes": 50331648,
+            "backend_get_bytes": 0,
+            "backend_get_operations": 0,
+            "decode_operations": 0,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          },
+          "stored_fraction": 0.06176302830378214
+        },
+        "backend_read": {
+          "mib_s": 837.422308921814,
+          "iops": 837.422309,
+          "bytes": 10737418240,
+          "fio_runtime_seconds": 12.228,
+          "fio_wall_seconds": 12.593321570995613,
+          "p99_completion_ms": 71.827456,
+          "daemon_worker_cpu_seconds": {
+            "daemon": 9.45,
+            "worker": 44.43
+          },
+          "peak_rss_kib": {
+            "daemon": 397636,
+            "worker": 75112
+          },
+          "counters": {
+            "put_bytes": 0,
+            "put_operations": 0,
+            "backend_put_bytes": 0,
+            "backend_put_operations": 0,
+            "encode_operations": 0,
+            "encode_bytes": 0,
+            "backend_get_bytes": 5774769008,
+            "backend_get_operations": 2569,
+            "decode_operations": 2569,
+            "encode_errors": 0,
+            "decode_errors": 0,
+            "raw_errors": 0,
+            "queue_errors": 0
+          }
+        }
+      },
+      "mdtest": {
+        "directory_creation": 37128.337,
+        "directory_stat": 938370.648,
+        "directory_removal": 60429.284,
+        "file_creation": 77555.575,
+        "file_stat": 947949.33,
+        "file_removal": 102919.623
+      },
+      "final_errors": {
+        "encode_errors": 0,
+        "decode_errors": 0,
+        "backend_put_errors": 0,
+        "backend_get_errors": 0,
+        "raw_errors": 0,
+        "queue_errors": 0
+      },
+      "cpu_fallbacks": 0
+    }
+  ]
+}
