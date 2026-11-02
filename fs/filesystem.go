@@ -19,12 +19,27 @@ import (
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/backend"
 	"github.com/lfhy/compactfs/cache"
+	"github.com/lfhy/compactfs/cache/readcache"
 	"github.com/lfhy/compactfs/cache/writeback"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/metadata"
-	"github.com/lfhy/compactfs/taskqueue"
+	"github.com/lfhy/compactfs/utils"
 )
+
+// ReadConfig controls decoded caching and raw SSD refill. Nil in Config
+// selects 128 MiB, four concurrent loads and four chunks of sequential read
+// ahead. CacheBytes=0 disables this cache and read ahead. Ahead=0 disables only
+// read ahead. The byte limit includes cached data and reserved raw load bytes;
+// callers can retain returned slices until their read replies complete.
+type ReadConfig struct {
+	CacheBytes int64
+	Workers    int
+	Ahead      int
+	// RawRefill asynchronously retains decoded backend data in the optional
+	// raw SSD cache. Nil Config.Read enables it; explicit ReadConfig opts in.
+	RawRefill bool
+}
 
 type Config struct {
 	Namespace *metadata.Namespace
@@ -57,7 +72,7 @@ type FileSystem struct {
 	splitter          chunk.Splitter
 	attrTTL           time.Duration
 	mount             fuse.MountOptions
-	pool              *taskqueue.Pool
+	pool              *utils.Pool
 	quota             *quotaState
 	diag              *diagnostics
 	mountPoint        string
@@ -79,7 +94,8 @@ type FileSystem struct {
 	rawErrors         atomic.Int64
 	rawBuffers        *rawBufferPool
 	rawRefill         *rawRefiller
-	decoded           *decodedCache
+	decoded           *readcache.Cache
+	readAhead         int
 }
 
 func New(config Config) (*FileSystem, error) {
@@ -135,7 +151,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.WriteQueue <= 0 {
 		config.WriteQueue = config.Workers * 8
 	}
-	pool, err := taskqueue.New(context.Background(), config.Workers, config.WriteQueue)
+	pool, err := utils.NewPool(context.Background(), config.Workers, config.WriteQueue)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +241,12 @@ func New(config Config) (*FileSystem, error) {
 		f.rawRefill = newRawRefiller(f.staging, int64(config.ChunkSize)*8)
 	}
 	if read.CacheBytes > 0 {
-		f.decoded = newDecodedCache(read, f.loadBackendChunk)
+		f.decoded, err = readcache.New(readcache.Config{CacheBytes: read.CacheBytes, Workers: read.Workers, Ahead: read.Ahead}, f.loadBackendChunk)
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		f.readAhead = read.Ahead
 	}
 	return f, nil
 }
@@ -241,7 +262,7 @@ func (f *FileSystem) Close() error {
 		f.rawRefill.close()
 	}
 	if f.decoded != nil {
-		f.decoded.close()
+		f.decoded.Close()
 	}
 	if f.staging != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

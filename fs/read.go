@@ -86,7 +86,7 @@ func (f *FileSystem) readBackendChunk(ctx context.Context, ref chunk.Ref) ([]byt
 		return nil, errors.New("invalid backend raw chunk size")
 	}
 	if f.decoded != nil {
-		return f.decoded.get(ctx, ref)
+		return f.decoded.Get(ctx, ref)
 	}
 	return f.loadBackendChunk(ctx, ref)
 }
@@ -95,13 +95,13 @@ func (f *FileSystem) prefetchChunks(inode uint64, index int) {
 	if f.decoded == nil {
 		return
 	}
-	for next := index + 1; next <= index+f.decoded.stats.Ahead; next++ {
+	for next := index + 1; next <= index+f.readAhead; next++ {
 		entry, ref, err := f.namespace.GetChunk(inode, next)
 		if err != nil || int64(next)*int64(f.splitter.Size) >= entry.Size {
 			return
 		}
 		if ref.Hash != "" && ref.Codec != chunk.StagedCodec && ref.RawSize > 0 && ref.RawSize <= int64(f.splitter.Size) {
-			f.decoded.prefetch(ref)
+			f.decoded.Prefetch(ref)
 		}
 	}
 }

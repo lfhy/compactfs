@@ -1,5 +1,5 @@
-// Package taskqueue provides bounded asynchronous work queues for compactfs.
-package taskqueue
+// Package utils provides reusable utilities independent of compactfs storage.
+package utils
 
 import (
 	"context"
@@ -21,7 +21,7 @@ type Pool struct {
 	err    error
 }
 
-func New(parent context.Context, workers, queue int) (*Pool, error) {
+func NewPool(parent context.Context, workers, queue int) (*Pool, error) {
 	if workers <= 0 || queue <= 0 {
 		return nil, errors.New("worker count and queue size must be greater than zero")
 	}

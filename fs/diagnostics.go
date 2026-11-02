@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lfhy/compactfs/cache/readcache"
 	"github.com/lfhy/compactfs/cache/writeback"
 	"github.com/lfhy/compactfs/chunk"
 	"github.com/lfhy/compactfs/codec"
@@ -50,7 +51,7 @@ type Stats struct {
 	RawPendingBytes        int64               `json:"raw_pending_bytes"`
 	RawErrors              int64               `json:"raw_errors"`
 	RawRefill              *RawRefillStats     `json:"raw_refill,omitempty"`
-	ReadCache              *ReadCacheStats     `json:"read_cache,omitempty"`
+	ReadCache              *readcache.Stats    `json:"read_cache,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -318,7 +319,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		stats.RawRefill = &r
 	}
 	if f.decoded != nil {
-		read := f.decoded.snapshot()
+		read := f.decoded.Snapshot()
 		stats.ReadCache = &read
 	}
 	if f.staging != nil {

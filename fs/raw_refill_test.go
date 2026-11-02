@@ -79,7 +79,7 @@ func TestDecodedBackendReadFillsCleanRawWithoutChangingMetadata(t *testing.T) {
 	if err = f.chunks.Backend.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	f.decoded.close()
+	f.decoded.Close()
 	f.decoded = nil
 	h := &Handle{node: &Node{FS: f, Entry: entry}}
 	if got := stageRead(t, h, 1024, 0); !bytes.Equal(got, bytes.Repeat([]byte("A"), 1024)) {

@@ -42,6 +42,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 - `backend`：本地目录和对象存储抽象；元数据也通过 backend 保存。
 - `cache`：可选的编码对象读缓存。
+- `cache/readcache`：解码块内存缓存、同块加载合并和有界预取。
 - `cache/writeback`：持久化原始 chunk，保护脏数据并保留已上传的热数据。
 - `chunk`：chunk 标识、固定分块和去重键。
 - `codec`：组合 encoder/decoder，提供存储与 worker 接口、FPGA 调度和自动回退。
@@ -50,7 +51,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `codec/worker`：独立算法进程、Unix socket 编解码代理和进程监督。
 - `metadata`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用。
 - `disk`：本地文件和初始目录的持久化原语。
-- `taskqueue`：进程内的有界任务队列和并发调度。
+- `utils`：进程内的有界任务队列和并发调度。
 - `quota`：逻辑容量、chunk 用量、缓存与压缩比统计。
 - `fs`：FUSE 节点和文件读写实现。
 - `block`：固定容量稀疏卷，复用文件存储引擎和持久化卷几何信息。

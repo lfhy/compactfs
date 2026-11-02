@@ -30,6 +30,6 @@ CGO_ENABLED=0 GOWORK=off go build \
   -o bin/compactfs-codec .
 ```
 
-[`taskqueue`](../../taskqueue/README.md) 提供进程内的文件读写任务池，
+[`utils`](../../utils/README.md) 提供进程内的文件读写任务池，
 `codec/worker` 提供算法进程服务。启动、升级和诊断见
 [算法 worker 指导](../../docs/worker.md)。

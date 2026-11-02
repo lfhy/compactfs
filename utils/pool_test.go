@@ -1,4 +1,4 @@
-package taskqueue
+package utils
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestCloseCompletesQueuedOwnershipAndConcurrentAdmission(t *testing.T) {
-	p, err := New(context.Background(), 1, 32)
+	p, err := NewPool(context.Background(), 1, 32)
 	if err != nil {
 		t.Fatal(err)
 	}

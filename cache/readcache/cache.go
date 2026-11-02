@@ -1,4 +1,5 @@
-package fs
+// Package readcache provides a bounded, coalescing cache of immutable decoded chunks.
+package readcache
 
 import (
 	"container/list"
@@ -9,23 +10,18 @@ import (
 	"github.com/lfhy/compactfs/chunk"
 )
 
-// ReadConfig controls the shared, immutable decoded-chunk cache. Nil in Config
-// selects 128 MiB, four concurrent loads and four chunks of sequential read
-// ahead. CacheBytes=0 disables this cache and read ahead. Ahead=0 disables only
-// read ahead. The byte limit includes cached data and reserved raw load bytes;
-// callers can retain returned slices until their read replies complete.
-type ReadConfig struct {
+// Config controls capacity, load concurrency and sequential read ahead.
+// Callers schedule sequential prefetch; the cache enforces capacity and
+// preserves a load slot for foreground demand.
+type Config struct {
 	CacheBytes int64
 	Workers    int
 	Ahead      int
-	// RawRefill asynchronously retains decoded backend data in the optional
-	// raw SSD cache. Nil Config.Read enables it; explicit ReadConfig opts in.
-	RawRefill bool
 }
 
-// ReadCacheStats describes decoded data, separately from the NVMe raw and
+// Stats describes decoded data, separately from the NVMe raw and
 // encoded caches. Prefetch failures are retried normally on a subsequent read.
-type ReadCacheStats struct {
+type Stats struct {
 	CapacityBytes int64 `json:"capacity_bytes"`
 	UsedBytes     int64 `json:"used_bytes"`
 	ReservedBytes int64 `json:"reserved_bytes"`
@@ -54,7 +50,7 @@ type decodedFlight struct {
 	prefetched bool
 }
 
-type decodedCache struct {
+type Cache struct {
 	mu      sync.Mutex
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -64,21 +60,24 @@ type decodedCache struct {
 	items   map[chunk.Ref]*list.Element
 	lru     list.List
 	flights map[chunk.Ref]*decodedFlight
-	stats   ReadCacheStats
+	stats   Stats
 	load    func(context.Context, chunk.Ref) ([]byte, error)
 }
 
-func newDecodedCache(config ReadConfig, load func(context.Context, chunk.Ref) ([]byte, error)) *decodedCache {
+func New(config Config, load func(context.Context, chunk.Ref) ([]byte, error)) (*Cache, error) {
+	if config.CacheBytes <= 0 || config.Workers <= 0 || config.Ahead < 0 || load == nil {
+		return nil, errors.New("read cache requires positive capacity and workers, nonnegative ahead, and a loader")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &decodedCache{ctx: ctx, cancel: cancel, changed: make(chan struct{}),
+	return &Cache{ctx: ctx, cancel: cancel, changed: make(chan struct{}),
 		items: make(map[chunk.Ref]*list.Element), flights: make(map[chunk.Ref]*decodedFlight), load: load,
-		stats: ReadCacheStats{CapacityBytes: config.CacheBytes, Workers: config.Workers, Ahead: config.Ahead}}
+		stats: Stats{CapacityBytes: config.CacheBytes, Workers: config.Workers, Ahead: config.Ahead}}, nil
 }
 
-// get never holds a file or cache lock during backend I/O. A caller cancelling
+// Get never holds a file or cache lock during backend I/O. A caller cancelling
 // its wait does not cancel a shared load needed by another reader. Close owns
 // cancellation and waits for all loads before the backend can be closed.
-func (c *decodedCache) get(ctx context.Context, ref chunk.Ref) ([]byte, error) {
+func (c *Cache) Get(ctx context.Context, ref chunk.Ref) ([]byte, error) {
 	flight, data, err := c.start(ctx, ref, false)
 	if err != nil || flight == nil {
 		return data, err
@@ -91,11 +90,11 @@ func (c *decodedCache) get(ctx context.Context, ref chunk.Ref) ([]byte, error) {
 	}
 }
 
-func (c *decodedCache) prefetch(ref chunk.Ref) {
+func (c *Cache) Prefetch(ref chunk.Ref) {
 	_, _, _ = c.start(c.ctx, ref, true)
 }
 
-func (c *decodedCache) start(ctx context.Context, ref chunk.Ref, prefetch bool) (*decodedFlight, []byte, error) {
+func (c *Cache) start(ctx context.Context, ref chunk.Ref, prefetch bool) (*decodedFlight, []byte, error) {
 	if ref.RawSize <= 0 || ref.RawSize > c.stats.CapacityBytes {
 		return nil, nil, errors.New("chunk does not fit decoded cache")
 	}
@@ -181,7 +180,7 @@ func (c *decodedCache) start(ctx context.Context, ref chunk.Ref, prefetch bool) 
 	}
 }
 
-func (c *decodedCache) run(ref chunk.Ref, flight *decodedFlight) {
+func (c *Cache) run(ref chunk.Ref, flight *decodedFlight) {
 	defer c.wg.Done()
 	data, err := c.load(c.ctx, ref)
 	if err == nil && int64(len(data)) != ref.RawSize {
@@ -204,7 +203,7 @@ func (c *decodedCache) run(ref chunk.Ref, flight *decodedFlight) {
 	c.changed = make(chan struct{})
 }
 
-func (c *decodedCache) snapshot() ReadCacheStats {
+func (c *Cache) Snapshot() Stats {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	stats := c.stats
@@ -212,7 +211,7 @@ func (c *decodedCache) snapshot() ReadCacheStats {
 	return stats
 }
 
-func (c *decodedCache) close() {
+func (c *Cache) Close() {
 	c.mu.Lock()
 	if !c.closed {
 		c.closed = true
