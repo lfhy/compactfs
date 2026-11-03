@@ -8,13 +8,17 @@
 `main.go` → `cmd.Main` → 对应命令。mount/blk 共用 `storageFlags`、校验和 `openStorage`：
 
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
-2. 锁定元数据状态，打开 Local backend、LogEngine 并重放命名空间。
+2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 LogEngine 并重放命名空间；S3 bucket 需预先存在。
 3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
 4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core。
 5. 从 staged 引用恢复脏 raw pin 和后台任务，启动 FUSE 或 NBD 导出及控制接口。
 
 初始化失败按逆序关闭已有组件。自动 worker 有独立调度参数、存活监督与设备租借，
 不改变宿主 FUSE 进程的 GOMAXPROCS。
+
+mount 与 quota 读取 storage/backend_type 和 storage.s3，blk 读取
+block.storage/backend_type 和 block.storage.s3；命令参数覆盖对应配置。
+S3 凭据由 SDK 默认链加载，切换对象后端不迁移元数据、缓存或历史对象。
 
 ## 启用 raw 写回时的前台写入
 

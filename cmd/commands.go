@@ -19,7 +19,6 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/export/fuse"
-	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
 	lfhflag "github.com/lfhy/flag"
@@ -57,7 +56,7 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
-	backendRoot        string
+	backendOptions
 	metadataPath       string
 	cacheRoot          string
 	cacheBytesText     string
@@ -138,7 +137,7 @@ func (c *mountCommand) Run(args ...string) error {
 	if err != nil {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}
-	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendRoot)
+	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendOptions.description())
 
 	waitDone := make(chan struct{})
 	go func() {
@@ -439,7 +438,7 @@ func (c *quotaCommand) Init(args ...string) error {
 		}
 		flags := lfhflag.NewFlagSet("compactfs quota "+c.action, lfhflag.ContinueOnError)
 		flags.ConfigFile(defaultConfig).Name("config")
-		flags.StringConfigVar(&opts.backendRoot, "backend", "storage", "backend", defaultBackend, "本地 backend 根目录")
+		opts.backendOptions.flags(flags, "storage", defaultBackend)
 		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
 		flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录")
 		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "0", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
@@ -447,6 +446,11 @@ func (c *quotaCommand) Init(args ...string) error {
 		if err := flags.Parse(args); err != nil {
 			return err
 		}
+		if err := opts.backendOptions.validate(); err != nil {
+			return err
+		}
+		opts.metadataPath = expandUser(opts.metadataPath)
+		opts.cacheRoot = expandUser(opts.cacheRoot)
 		c.show = opts
 	case "set":
 		opts := &setOptions{}
@@ -498,7 +502,7 @@ func (c *quotaCommand) Run(args ...string) error {
 }
 
 type showOptions struct {
-	backendRoot  string
+	backendOptions
 	metadataPath string
 	cacheRoot    string
 	limitText    string
@@ -515,18 +519,15 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 	if opts == nil {
 		return errors.New("quota show 参数未初始化")
 	}
-	if opts.backendRoot == "" {
-		return errors.New("quota show 需要 --backend，或在 [storage] backend 中配置")
-	}
 	limit, err := ParseBytes(opts.limitText)
 	if err != nil {
 		return fmt.Errorf("解析 quota 上限: %w", err)
 	}
-	objects, err := backend.NewLocal(opts.backendRoot)
+	ctx := context.Background()
+	objects, err := opts.backendOptions.open(ctx)
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
 	var namespace *meta.Namespace
 	var engine *meta.LogEngine
 	if opts.metadataPath != "" {

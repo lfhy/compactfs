@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
-	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cache"
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -40,7 +39,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	}
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
-	flags.StringConfigVar(&opts.backendRoot, "backend", storageGroup, "backend", defaultBackend, "本地 backend 根目录")
+	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "append-only metadata 日志路径")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
@@ -83,10 +82,12 @@ func validateStorageOptions(opts *mountOptions) error {
 	if opts.fpgaCores < 1 || opts.fpgaCores > 4 {
 		return errors.New("fpga-cores 必须在 1 到 4 之间")
 	}
-	if opts.backendRoot == "" || opts.metadataPath == "" {
-		return errors.New("backend 和 metadata 路径不能为空")
+	if err := opts.backendOptions.validate(); err != nil {
+		return err
 	}
-	opts.backendRoot = expandUser(opts.backendRoot)
+	if opts.metadataPath == "" {
+		return errors.New("metadata 路径不能为空")
+	}
 	opts.metadataPath = expandUser(opts.metadataPath)
 	opts.cacheRoot = expandUser(opts.cacheRoot)
 	opts.workerSocket = expandUser(opts.workerSocket)
@@ -143,7 +144,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		return nil, err
 	}
 	r.closers = append(r.closers, func() error { unlock(); return nil })
-	objects, err := backend.NewLocal(opts.backendRoot)
+	objects, err := opts.backendOptions.open(context.Background())
 	if err != nil {
 		return nil, err
 	}

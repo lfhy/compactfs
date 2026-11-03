@@ -15,6 +15,11 @@ CLI 挂载时，算法默认由独立的常驻 worker 进程执行。Linux 原�
 
 压缩后 chunk 通过内容哈希去重并保存到 backend。文件元数据通过可插拔 `meta.Engine` 持久化；当前默认是本地的纯 Go append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
+backend 提供 Local、Memory、Afero 和 S3。CLI 默认使用本地磁盘，可通过
+`--backend-type s3 --s3-bucket <bucket> --s3-prefix <instance>` 选择 S3 或兼容服务；
+mount、blk 和 quota 共用后端配置。元数据与写回缓存仍保存在本地，
+构造接口、凭据与 TOML 示例见[后端使用说明](fs/backend/README.md)。
+
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
 开发维护先读 [AGENTS.md](AGENTS.md)，具体目录、架构、数据流程和技术选型见[项目地图](codemap/README.md)。各分层目录均有自己的开发指南，按一个逻辑变更一步一 commit 维护。
@@ -155,6 +160,7 @@ compactfs sync --timeout 10m /mnt/compactfs
 
 ```toml
 [storage]
+backend_type = "local" # 或 s3，S3 配置放入 [storage.s3]
 backend = "/data/compactfs/backend"
 metadata = "/data/compactfs/metadata.log"
 cache = "/data1/compactfs-cache"

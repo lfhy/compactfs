@@ -90,6 +90,7 @@ sudo ./compactfs blk detach /dev/nbd0
 | TCP | 默认关闭，`block.tcp` |
 | 自动挂接设备 | 默认关闭，`block.device`；例如 `/dev/cpblk01` |
 | backend | `~/.compactfs/blk/backend`，`block.storage.backend` |
+| backend 类型 | 默认 `local`（别名 `disk`），或 `s3`；`block.storage.backend_type` |
 | 元数据 | `~/.compactfs/blk/metadata.log`，`block.storage.metadata` |
 | SSD cache | `~/.compactfs/blk/cache`，`block.storage.cache` |
 | cache 上限 | 100 GiB，`block.storage.cache_bytes` |
@@ -105,6 +106,11 @@ sudo ./compactfs blk detach /dev/nbd0
 
 ./compactfs blk --name vm0 --size 200GiB --codec zstd
 ```
+
+块模式也支持 `--backend-type s3 --s3-bucket <bucket> --s3-prefix blocks`，
+对应 `[block.storage.s3]`，与文件模式的 `[storage.s3]` 分开。
+元数据与原始写回缓存仍在本地；需要 FLUSH/FUA 等待远端提交时使用 `--sync-mode backend`。
+兼容 endpoint、凭据链与完整配置见[对象后端说明](../fs/backend/README.md)。
 
 容量与 chunk 大小记录在二进制元数据中。已有卷不能通过 `--size` 改变大小，修改 chunk 大小也会被拒绝；`--size 0` 自动读取已有值。切换压缩算法则可以继续读取历史 chunk。稀疏卷不会预先分配整个容量的数据文件，但当前 namespace 的内存 manifest 仍会随最高已写入 chunk 索引增长，超大稀疏卷需要考虑该内存开销。
 

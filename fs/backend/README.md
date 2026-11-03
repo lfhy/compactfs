@@ -72,8 +72,61 @@ Region 优先使用显式配置和 SDK 配置，均为空时使用 `us-east-1`�
 - 切换对象后端不迁移元数据或 raw 缓存。恢复仍需要对应的本地元数据日志；
   条件对象发布也不提供多个命名空间写进程之间的协调。
 
-当前 CLI 仍使用 Local；S3 可由嵌入应用注入。S3 自动化测试使用真实 SDK 连接本地
-HTTP/TLS 测试服务，覆盖签名、校验、条件竞争、分页、重试与取消；未连接真实云端 bucket。
+S3 自动化测试使用真实 SDK 连接本地 HTTP/TLS 测试服务，覆盖签名、校验、条件竞争、
+分页、重试与取消；还验证命令组装、原始/压缩数据提交、禁用缓存后的重开读回和 quota。
+这些测试未连接真实云端 bucket。
+
+## 命令与配置
+
+CLI 默认 `--backend-type local`（`disk` 为别名），现有 `--backend` 参数继续表示本地根目录。
+使用 `--backend-type s3` 选择对象存储；凭据通过上述 SDK 凭据链提供。
+Memory、调用方自定义的 Afero Fs 由嵌入应用注入，不作为 CLI 的持久存储选择。
+
+```bash
+compactfs mount --backend-type s3 --s3-bucket compactfs-data \
+  --s3-region us-east-1 --s3-prefix files --sync-mode backend /mnt/compactfs
+
+# 兼容服务：按服务配置 endpoint、region 和寻址方式
+compactfs blk --backend-type s3 --s3-bucket compactfs-data \
+  --s3-endpoint https://s3.example.com --s3-region us-east-1 \
+  --s3-path-style --s3-prefix blocks --sync-mode backend
+
+compactfs quota show --backend-type s3 --s3-bucket compactfs-data \
+  --s3-region us-east-1 --s3-prefix files
+```
+
+mount 与 quota 使用 `[storage]` / `[storage.s3]`；blk 使用
+`[block.storage]` / `[block.storage.s3]`。参数覆盖对应的 TOML 值，例如：
+
+```toml
+[storage]
+backend_type = "s3"
+metadata = "/data/compactfs/metadata.log"
+cache = "/data1/compactfs-cache"
+
+[storage.s3]
+bucket = "compactfs-data"
+region = "us-east-1"
+prefix = "files"
+# endpoint = "https://s3.example.com"
+# path_style = true
+# temp_dir = "/data1/compactfs-upload-tmp" # 目录需预先存在
+
+[block.storage]
+backend_type = "s3"
+metadata = "/data/compactfs/blk-metadata.log"
+cache = "/data1/compactfs-blk-cache"
+
+[block.storage.s3]
+bucket = "compactfs-data"
+region = "us-east-1"
+prefix = "blocks"
+```
+
+不同实例使用各自的前缀、元数据和 raw 缓存。指定 S3 时本地 `backend` 路径不生效，
+元数据和缓存仍按原配置保存在本地。启用写回时默认 local fsync 只确认本地恢复；
+`--sync-mode backend` 或 `compactfs sync` 才等待上传与元数据引用提交。
+更换 bucket、prefix 或 backend 类型不会自动迁移旧对象，恢复现有命名空间需继续指向原后端。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/chunk`；并发检查使用
 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend ./fs/chunk`。
