@@ -93,6 +93,10 @@ flowchart LR
 
 ## 嵌入式文件操作
 
+应用可以用 `export/afero.New(core)` 取得 afero.Fs：路径解析 → 元数据定位 inode →
+适配器内共享 core.File → chunk/cache/codec/backend。每个句柄独立保存偏移与目录游标，
+追加写在 inode 锁内选择最新末尾位置并写入；普通定位 IO 不持有全局命名空间锁。
+
 `core.File` 可以在应用内直接读写。未启用 raw 缓存时，同一 inode 的使用者应共享
 一个 File，避免各自维护可变 manifest。`File.Stat` 包含未落盘的大小且不复制完整引用表；
 `File.SetAttr`/`Truncate` 与该文件的写入排序，先处理旧 manifest，再修改属性并重载。
@@ -101,6 +105,11 @@ flowchart LR
 替换式重命名由 `core.Rename` 调用 `meta.RenameReplace`，在同一个事务中移动源并删除目标，
 成功后释放目标额度，并在元数据同步后退休其 raw 引用。调用方负责刷新源的可变 manifest，
 以及阻止替换仍打开且没有独立生命周期的目标。事务失败时源与目标均保留；目录不能移入自身子树。
+
+afero 默认 File.Sync/Close、O_SYNC 和 FS.Close 在有 raw 缓存时只确认本地持久化，
+可通过 Options.SyncBackend 等待 backend。FS.Sync(ctx) 总是排空至后端，也支持没有 raw 缓存的引擎。
+FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后台上传继续由 core 管理。
+停止写入并完成所需同步后，依次关闭 view、core、raw、metadata 和算法资源。
 
 ## 同步边界与恢复
 
@@ -112,6 +121,7 @@ flowchart LR
 | `compactfs sync` | 有 raw 写回层时封口并等待全部后台任务；无该层时此控制操作不支持 |
 | NBD FLUSH/FUA | 映射到卷配置的 local/backend 同步边界，并传播失败 |
 | `core.File.Close` | 等待该文件 backend 持久化，失败可重试 |
+| `core.File.CloseLocal` | 关闭文件句柄，有 raw 层时确认本地，无 raw 层时等待 backend |
 
 FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传任务，后续挂载从 staged 引用恢复。
 不要将这一行为与显式 sync 或 `core.File.Close` 等待后端的语义混为一谈。

@@ -14,6 +14,7 @@ compactfs/
   export/                 导出协议所在目录
     fuse/                 FUSE 挂载、节点和 splice 回复
     blk/                  NBD 协议、块卷和内核挂接
+    afero/                应用内 afero.Fs/File，无需挂载
   codec/                  编解码组合、预测、FPGA 调度与回退
     encoder/              编码接口和纯 Go 算法
     decoder/              解码接口和纯 Go 算法
@@ -22,7 +23,7 @@ compactfs/
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
-    core/                 两种协议共享的文件读写引擎
+    core/                 各导出入口共享的文件读写引擎
     meta/                 命名空间、事务接口与追加日志引擎
     chunk/                分块、内容寻址、去重与对象提交
     backend/              对象读写接口与本地实现
@@ -34,9 +35,10 @@ compactfs/
   docs/                   使用说明与实测报告
 ```
 
-`export` 是分组目录。FUSE 和 blk 分别在自己的 Go 包中实现协议转换，直接调用
+`export` 是分组目录。FUSE、blk 和 afero 分别在自己的 Go 包中实现导出，直接调用
 `fs/core` 的共享文件引擎；NBD 协议与卷适配合并在 `export/blk`，没有额外的 nbd 包。
-`fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse；
+`export/afero` 适配应用内路径与句柄，使用指导见[README](../export/afero/README.md)。
+`fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse 或 afero；
 FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 
 文件系统的存储组件统一放在 `fs/` 下：`fs/meta` 的 Go 包名为 `meta`，

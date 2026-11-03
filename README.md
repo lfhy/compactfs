@@ -1,6 +1,6 @@
 # compactfs
 
-`compactfs` 是一个纯 Go 的压缩、去重存储项目，提供 FUSE 文件模式和 NBD 块存储模式。两种入口复用同一套 chunk、NVMe 缓存、算法 worker 和 backend：
+`compactfs` 是一个纯 Go 的压缩、去重存储项目，提供 FUSE 文件模式、NBD 块存储模式和应用内 `afero.Fs` 接口。三种入口复用同一套 chunk、NVMe 缓存、codec 和 backend：
 
 ```text
 前台：FUSE 文件 / NBD 块设备 -> raw chunk 聚合 -> 有界的 NVMe 写入队列
@@ -9,7 +9,7 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 读取：原始缓存范围读取 -> 编码对象缓存 -> backend 解码
 ```
 
-算法默认由独立的常驻 worker 进程执行。Linux 原始写回通过 Unix socket 传递只读文件描述符，worker 映射缓存文件，省去完整输入 chunk 的 IPC 复制；压缩输出和解码仍使用有界二进制 body。
+CLI 挂载时，算法默认由独立的常驻 worker 进程执行。Linux 原始写回通过 Unix socket 传递只读文件描述符，worker 映射缓存文件，省去完整输入 chunk 的 IPC 复制；压缩输出和解码仍使用有界二进制 body。
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 
@@ -18,6 +18,10 @@ fsync：等待原始缓存落盘 + 本地元数据同步
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
 开发维护先读 [AGENTS.md](AGENTS.md)，具体目录、架构、数据流程和技术选型见[项目地图](codemap/README.md)。各分层目录均有自己的开发指南，按一个逻辑变更一步一 commit 维护。
+
+Go 应用可以导入 `github.com/lfhy/compactfs/export/afero`，用 `New(storage)` 直接适配现有
+`*core.FileSystem`，无需挂载。完整实现 `afero.Fs` / `afero.File`，可配合 `afero.ReadFile`、
+`WriteFile`、`Walk` 及 `NewIOFS` 使用，见[应用内文件系统指导](export/afero/README.md)。
 
 `compactfs blk` 零配置导出一个 100 GiB 稀疏卷，可直接挂接为 Linux `/dev/nbdN`，在上面创建 ext4/XFS 等文件系统；不需要先挂 FUSE。支持 Unix socket/TCP、多连接、FLUSH、FUA、TRIM、WRITE_ZEROES 和只读导出。启动、配置、持久化边界与 SDK 示例见[块存储指导](docs/block.md)，实机验证见[块设备验证记录](docs/benchmark-block-20261102.md)。
 
@@ -42,7 +46,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 目录与依赖边界见[项目结构说明](docs/layout.md)。
 
-- `fs/core`：共享文件读写引擎，供两种导出协议复用，不依赖 go-fuse。
+- `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
 - `fs/meta`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用，包名为 `meta`。
 - `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
 - `fs/backend`：对象存储契约、本地目录与内存实现。
@@ -57,6 +61,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `utils`：通用任务池，以及目录创建和持久化同步辅助函数。
 - `export/fuse`：FUSE 节点、挂载和 splice 回复处理。
 - `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
+- `export/afero`：应用内 afero.Fs/File 适配、路径与打开句柄管理，可桥接标准库 io/fs。
 
 有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 

@@ -10,6 +10,7 @@
 | Go | `go 1.25` | 公开包复用、单进程/独立 worker；产品保持 CGO_ENABLED=0 |
 | FUSE | `github.com/hanwen/go-fuse/v2 v2.12.1` | 纯 Go 协议适配、并发 direct I/O 和 Linux splice；只留在导出/组装层 |
 | NBD | `export/blk` 自实现 | Unix/TCP、多连接、FLUSH/FUA/TRIM/WRITE_ZEROES；Linux ioctl 挂接，无 nbd-client 依赖 |
+| 应用内文件系统 | `github.com/spf13/afero v1.9.5`，`export/afero` 自有适配 | 直接依赖保持既有版本，复用 core；Fs/File 兼容及 NewIOFS 桥接，不需要挂载 |
 | 配置与参数 | `github.com/lfhy/flag v1.1.2` | TOML 与 CLI 统一解析，默认 ~/.compactfs/config.toml |
 | 系统接口 | `golang.org/x/sys v0.30.0`、标准库 | Linux mmap、FD 传递与设备接口；平台差异通过 build constraints 隔离 |
 | worker 通信 | 标准库 HTTP over Unix socket，协议版本 1 | 常驻进程、能力协商和有界二进制 body；Linux 可选 SCM_RIGHTS FD 输入/输出 |

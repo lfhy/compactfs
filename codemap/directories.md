@@ -11,7 +11,8 @@ compactfs/
 ├── cmd/
 ├── export/
 │   ├── fuse/
-│   └── blk/
+│   ├── blk/
+│   └── afero/
 ├── fs/
 │   ├── core/
 │   ├── meta/
@@ -45,6 +46,7 @@ compactfs/
 | `export/` | 导出协议分组，本身不是 Go 包 | [AGENTS](../export/AGENTS.md) |
 | `export/fuse/` | FUSE 节点、挂载和读回复 | [AGENTS](../export/fuse/AGENTS.md) |
 | `export/blk/` | NBD 协议、稀疏卷、客户端和 Linux 挂接 | [AGENTS](../export/blk/AGENTS.md) |
+| `export/afero/` | 应用内 afero.Fs/File、路径、打开标志与共享句柄 | [AGENTS](../export/afero/AGENTS.md) |
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/meta/` | 命名空间、事务和 append-only 日志，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
@@ -73,7 +75,7 @@ compactfs/
 | 块导出、自动挂接和设备别名 | [cmd/blk.go](../cmd/blk.go)、`cmd/blk_device*.go` |
 | stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
-| 文件句柄、随机访问、File.Stat/SetAttr/Truncate 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
+| 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
@@ -94,6 +96,7 @@ compactfs/
 | worker HTTP、FD、进程与租借 | `codec/worker/{client,server,file,result,process,device_lock}.go`，平台差异见同目录 `*_linux.go`/`*_other.go` |
 | FUSE 挂载、命名空间和读回复 | [mount.go](../export/fuse/mount.go)、[node.go](../export/fuse/node.go)、[handle.go](../export/fuse/handle.go)、`read_*.go` |
 | NBD 传输、持久卷与内核挂接 | [server.go](../export/blk/server.go)、[volume.go](../export/blk/volume.go)、[attach_linux.go](../export/blk/attach_linux.go) |
+| 应用内 afero 接口与所有权 | [export/afero/fs.go](../export/afero/fs.go)、[file.go](../export/afero/file.go)、[path.go](../export/afero/path.go)、[info.go](../export/afero/info.go) |
 | 任务池与目录持久化 | [pool.go](../utils/pool.go)、[durable.go](../utils/durable.go) |
 
 ## 构建和验证工具
@@ -113,7 +116,7 @@ compactfs/
 | [verify-refill-recovery.py](../scripts/verify-refill-recovery.py) | 回填后的恢复验证 |
 
 使用说明分别见 [worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
-[read](../docs/read.md)、[block](../docs/block.md)、[compressibility](../docs/compressibility.md)。
+[read](../docs/read.md)、[block](../docs/block.md)、[应用内 afero](../export/afero/README.md)、[compressibility](../docs/compressibility.md)。
 历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
 
 `bin/`、`*.test`、运行缓存、profile 和大数据目录不属于源码树。相邻的 FPGA SDK、

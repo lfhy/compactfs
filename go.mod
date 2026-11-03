@@ -9,6 +9,7 @@ require (
 	github.com/lfhy/fpga-gzip v0.0.2
 	github.com/minio/minlz v1.2.3
 	github.com/pierrec/lz4/v4 v4.1.22
+	github.com/spf13/afero v1.9.5
 	github.com/zeebo/xxh3 v1.1.0
 	golang.org/x/sys v0.30.0
 )
@@ -26,7 +27,6 @@ require (
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.0.8 // indirect
 	github.com/rivo/uniseg v0.2.0 // indirect
-	github.com/spf13/afero v1.9.5 // indirect
 	github.com/spf13/cast v1.5.1 // indirect
 	github.com/spf13/jwalterweatherman v1.1.0 // indirect
 	github.com/spf13/pflag v1.0.5 // indirect

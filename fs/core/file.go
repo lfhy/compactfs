@@ -267,12 +267,23 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 
 // Close waits for backend persistence. A failed close may be retried.
 func (f *File) Close(ctx context.Context) error {
+	return f.close(ctx, true)
+}
+
+// CloseLocal closes the handle after its data and metadata are recoverable.
+// With a raw cache, encoding and backend uploads remain owned by FileSystem;
+// without that cache this waits for the backend. A failed close may be retried.
+func (f *File) CloseLocal(ctx context.Context) error {
+	return f.close(ctx, false)
+}
+
+func (f *File) close(ctx context.Context, backend bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
 		return nil
 	}
-	if err := f.sync(ctx, true); err != nil {
+	if err := f.sync(ctx, backend); err != nil {
 		return err
 	}
 	f.closed = true

@@ -124,3 +124,41 @@ func TestFileAttributesPreserveBufferedWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestFileCloseLocalPreservesDataAndClosesHandle(t *testing.T) {
+	for _, staged := range []bool{false, true} {
+		name := "direct"
+		if staged {
+			name = "staged"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			storage := fileFixture(t, staged)
+			file, err := storage.CreateFile(ctx, 1, "local-close", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := []byte("pending local tail")
+			if _, err := file.WriteAt(ctx, data, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := file.CloseLocal(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.ReadAt(ctx, data, 0); !errors.Is(err, os.ErrClosed) {
+				t.Fatalf("local close retained an active handle: %v", err)
+			}
+			reopened, err := storage.OpenFile(ctx, 1, "local-close")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]byte, len(data))
+			if _, err := reopened.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, data) {
+				t.Fatalf("reopened local tail: %q %v", got, err)
+			}
+			if err := reopened.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

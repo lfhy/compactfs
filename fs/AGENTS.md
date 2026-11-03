@@ -7,7 +7,7 @@
 - `core` 协调文件读写、缓存、配额和后台提交；`meta` 提供命名空间与事务引擎。
 - `chunk` 处理内容寻址、去重和对象表示；`backend` 提供不可变对象存储接口及实现。
 - `cache` 是编码对象缓存，`cache/reader` 是解码内存缓存，`cache/writer` 是持久 raw 缓存。
-- `quota` 实现实时逻辑额度与用量分析。以上包由 `cmd` 组装，供两种导出协议共享。
+- `quota` 实现实时逻辑额度与用量分析。以上包由 `cmd` 或嵌入应用组装，供 FUSE、NBD 和 afero 使用。
 - core 不依赖具体导出协议；quota 不导入 core；父 cache 不导入其 reader/writer 子包。
 
 ## 开发思路

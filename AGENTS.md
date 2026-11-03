@@ -7,7 +7,7 @@
 
 - 模块名为 `github.com/lfhy/compactfs`，独立 Go 项目，最低 Go 版本以 `go.mod` 为准。
 - 根目录 `main.go` 只负责进程入口，命令与组件组装放 `cmd/`。
-- `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
+- `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 与应用内 afero 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
 - 使用公开 Go 包，不使用 `internal`，不为目录分组增加转发包或重复封装。
 - 产品和常规测试保持 `CGO_ENABLED=0`；race 工具使用 `CGO_ENABLED=1`。
 - 使用 `GOWORK=off`；不创建上级 `go.work`，不修改全局 Go 配置或现有 `GOPROXY`。
@@ -26,7 +26,7 @@
 
 ## 架构与正确性
 
-- `export/fuse`、`export/blk` 复用 `fs/core`；核心存储不导入 go-fuse 或具体导出协议。
+- `export/fuse`、`export/blk`、`export/afero` 复用 `fs/core`；核心存储不导入 go-fuse、afero 或具体导出协议。
 - 本地 raw 缓存落盘和后台压缩上传是两个阶段；保持有界内存、独立队列和容量反压。
 - 脏 raw chunk 必须保留到 backend 提交、元数据引用替换并持久化之后，之后才允许解除 pin。
 - `fsync local` 保证本地可恢复；`fsync backend` 和有写回缓存时的 `compactfs sync` 等待后台提交。不要混淆确认边界。

@@ -1,6 +1,6 @@
 # 架构与依赖
 
-compactfs 提供文件和块两种导出，共用同一个文件内容引擎；编码算法可以放入独立
+compactfs 提供 FUSE、NBD 与应用内 afero 三种导出，共用同一个文件内容引擎；编码算法可以放入独立
 worker。目录导航见[代码索引](directories.md)，运行顺序见[核心流程](flows.md)。
 
 ## 主要 Go 包依赖
@@ -16,6 +16,8 @@ flowchart TD
     CMD --> WORKER[codec/worker]
     FUSE --> CORE[fs/core]
     BLK --> CORE
+    AFERO[export/afero] --> CORE
+    AFERO --> META[fs/meta]
     CORE --> META[fs/meta]
     CORE --> QUOTA[fs/quota]
     CORE --> CHUNK[fs/chunk]
@@ -39,6 +41,7 @@ flowchart TD
 ```
 
 - `cmd` 是组装层，选择 backend、元数据引擎、缓存和算法，再交给导出协议。
+- 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
@@ -50,6 +53,7 @@ flowchart TD
 | 边界 | 契约 |
 | --- | --- |
 | 协议 → core | 将调用和状态码转换为共享文件语义，属性 TTL、splice、NBD 消息留在适配层 |
+| afero → core | 一个适配器中按 inode 共享 core.File、句柄各有偏移；打开标志、路径错误和目录游标留在适配器 |
 | core → meta | 事务更新 inode 和 chunk 引用；后台替换必须比较预期引用，防止旧任务覆盖新数据 |
 | core → writer | raw 文件发布完成后才可作为 staged 引用；pin 保护尚未完成后端确认的数据 |
 | core → reader | 有界解码缓存、同块加载合并；返回内容不可被并发修改或提前复用 |
@@ -83,3 +87,4 @@ flowchart TD
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
+- afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
