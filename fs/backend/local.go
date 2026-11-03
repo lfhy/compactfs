@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -272,17 +271,12 @@ func (b *Local) List(ctx context.Context, prefix string) ([]Object, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cleanPrefix := ""
-	if prefix != "" {
-		var err error
-		cleanPrefix, err = cleanKey(prefix)
-		if err != nil {
-			return nil, err
-		}
+	if err := validateObjectPrefix(prefix); err != nil {
+		return nil, err
 	}
 	root := b.Root
-	if cleanPrefix != "" {
-		root = filepath.Join(root, filepath.FromSlash(cleanPrefix))
+	if slash := strings.LastIndexByte(prefix, '/'); slash >= 0 {
+		root = filepath.Join(root, filepath.FromSlash(prefix[:slash]))
 	}
 	objects := make([]Object, 0)
 	err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
@@ -306,7 +300,10 @@ func (b *Local) List(ctx context.Context, prefix string) ([]Object, error) {
 		if err != nil {
 			return err
 		}
-		objects = append(objects, Object{Key: filepath.ToSlash(key), Size: info.Size(), ModTime: info.ModTime()})
+		key = filepath.ToSlash(key)
+		if strings.HasPrefix(key, prefix) {
+			objects = append(objects, Object{Key: key, Size: info.Size(), ModTime: info.ModTime()})
+		}
 		return nil
 	})
 	if err != nil {
@@ -321,17 +318,6 @@ func (b *Local) filename(key string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(b.Root, filepath.FromSlash(clean)), nil
-}
-
-func cleanKey(key string) (string, error) {
-	if key == "" || strings.HasPrefix(key, "/") {
-		return "", errors.New("backend key must be a relative non-empty path")
-	}
-	clean := path.Clean(key)
-	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", fmt.Errorf("invalid backend key %q", key)
-	}
-	return clean, nil
 }
 
 var _ Backend = (*Local)(nil)

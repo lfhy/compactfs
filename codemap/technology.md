@@ -46,7 +46,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 元数据 | 自有 Engine + append-only 二进制 LogEngine | 事务 batch、CRC、内存索引、重放与 compact，不用 JSON 快照重写文件树 |
 | 默认日志同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 普通事务写入和持久化确认分开，不能用周期同步替代 fsync 语义 |
-| backend | 自有 Backend，Local/Memory/Prefix | 支持未来对象存储实现；当前 CLI 用 Local，未实现内置 S3 或远程元数据协调 |
+| backend | 自有 Backend，Local/Memory/Afero/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；当前 CLI 用 Local，未实现内置 S3 或远程元数据协调 |
 | 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
 
 目前没有独立全局 backend GC；日志 compact、raw clean 淘汰和释放文件引用是不同机制。

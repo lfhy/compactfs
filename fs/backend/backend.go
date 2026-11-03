@@ -1,11 +1,14 @@
-// Package backend stores immutable chunks and mutable metadata.
+// Package backend provides object storage for content-addressed chunks.
 package backend
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -52,14 +55,69 @@ type Object struct {
 }
 
 // Backend is the storage contract shared by local and object-storage
-// implementations. Metadata is stored through the same key space as chunks.
+// implementations. The namespace currently persists through its own meta.Engine.
 // Put consumes its reader before returning; it must not retain caller buffers.
+// Get returns a reader owned and closed by the caller. List uses lexical key
+// prefixes, not directory names.
 type Backend interface {
 	Put(ctx context.Context, key string, r io.Reader, size int64) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Stat(ctx context.Context, key string) (Object, error)
 	Delete(ctx context.Context, key string) error
 	List(ctx context.Context, prefix string) ([]Object, error)
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}
+
+type contextReadCloser struct {
+	contextReader
+	closer io.Closer
+}
+
+func (r *contextReadCloser) Close() error { return r.closer.Close() }
+
+// copyObject uses bounded copying and leaves input ownership with the caller.
+func copyObject(ctx context.Context, w io.Writer, r io.Reader, size int64) error {
+	written, err := io.Copy(w, contextReader{ctx: ctx, reader: r})
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if size >= 0 && written != size {
+		return fmt.Errorf("backend object size mismatch: wrote=%d expected=%d", written, size)
+	}
+	return nil
+}
+
+func validateObjectPrefix(prefix string) error {
+	if prefix == "" {
+		return nil
+	}
+	_, err := cleanKey(strings.TrimSuffix(prefix, "/"))
+	return err
+}
+
+func cleanKey(key string) (string, error) {
+	if key == "" || strings.HasPrefix(key, "/") || strings.ContainsAny(key, "\\\x00") || filepath.VolumeName(key) != "" {
+		return "", errors.New("backend key must be a relative non-empty slash path")
+	}
+	clean := path.Clean(key)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("invalid backend key %q", key)
+	}
+	return clean, nil
 }
 
 // Prefix returns a backend view that prefixes every key. It is useful for
