@@ -103,9 +103,11 @@ type Store interface {
 var (
 	ErrExists       = errors.New("metadata entry already exists")
 	ErrNotDirectory = errors.New("metadata parent is not a directory")
+	ErrIsDirectory  = errors.New("metadata entry is a directory")
 	ErrNotEmpty     = errors.New("metadata directory is not empty")
 	ErrInvalidName  = errors.New("metadata entry name is invalid")
 	ErrRootMutation = errors.New("metadata root cannot be mutated")
+	ErrInvalidMove  = errors.New("metadata directory cannot be moved into itself")
 )
 
 // EngineStore persists namespace entries as independent binary records inside
@@ -710,35 +712,78 @@ func (n *Namespace) Remove(ctx context.Context, inode uint64) error {
 }
 
 func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
+	_, err := n.rename(ctx, inode, newParent, newName, false)
+	return err
+}
+
+// RenameReplace atomically moves an entry, replacing an existing compatible
+// target. It returns the removed entry, or an entry with Inode zero if absent.
+// The caller retires removed references after the transaction is durable.
+func (n *Namespace) RenameReplace(ctx context.Context, inode, newParent uint64, newName string) (Entry, error) {
+	return n.rename(ctx, inode, newParent, newName, true)
+}
+
+func (n *Namespace) rename(ctx context.Context, inode, newParent uint64, newName string, replace bool) (Entry, error) {
 	if err := validateName(newName); err != nil {
-		return err
+		return Entry{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Entry{}, err
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
 	if !ok {
-		return ErrNotFound
+		return Entry{}, ErrNotFound
 	}
 	if inode == 1 {
-		return ErrRootMutation
+		return Entry{}, ErrRootMutation
 	}
 	parent, ok := n.snapshot.Entries[newParent]
 	if !ok {
-		return ErrNotFound
+		return Entry{}, ErrNotFound
 	}
 	if parent.Kind != KindDirectory {
-		return ErrNotDirectory
+		return Entry{}, ErrNotDirectory
 	}
-	if existing, exists := n.children[newParent][newName]; exists && existing != inode {
-		return ErrExists
+	if entry.Kind == KindDirectory {
+		for ancestor := newParent; ancestor != 0; ancestor = n.snapshot.Entries[ancestor].Parent {
+			if ancestor == inode {
+				return Entry{}, ErrInvalidMove
+			}
+		}
 	}
-	entry.Parent = newParent
-	entry.Name = newName
-	entry.ModTime = time.Now().UTC()
-	oldParent, oldName := n.snapshot.Entries[inode].Parent, n.snapshot.Entries[inode].Name
-	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), entry.Chunks...)}
-	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
-		return err
+	var removed Entry
+	var deletes []uint64
+	previousChunks := map[uint64][]chunk.Ref{entry.Inode: entry.Chunks}
+	if existing, exists := n.children[newParent][newName]; exists {
+		if existing == inode {
+			return Entry{}, nil
+		}
+		if !replace {
+			return Entry{}, ErrExists
+		}
+		removed = n.snapshot.Entries[existing]
+		if removed.Kind == KindDirectory && entry.Kind != KindDirectory {
+			return Entry{}, ErrIsDirectory
+		}
+		if removed.Kind != KindDirectory && entry.Kind == KindDirectory {
+			return Entry{}, ErrNotDirectory
+		}
+		if len(n.children[existing]) != 0 {
+			return Entry{}, ErrNotEmpty
+		}
+		deletes = []uint64{existing}
+		previousChunks[existing] = removed.Chunks
+	}
+	oldParent, oldName := entry.Parent, entry.Name
+	entry.Parent, entry.Name = newParent, newName
+	if err := n.store.apply(ctx, []Entry{entry}, deletes, 0, previousChunks); err != nil {
+		return Entry{}, err
+	}
+	if removed.Inode != 0 {
+		delete(n.snapshot.Entries, removed.Inode)
+		delete(n.children, removed.Inode)
 	}
 	n.snapshot.Entries[inode] = entry
 	delete(n.children[oldParent], oldName)
@@ -746,7 +791,7 @@ func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName
 		n.children[newParent] = make(map[string]uint64)
 	}
 	n.children[newParent][newName] = inode
-	return nil
+	return cloneEntry(removed), nil
 }
 
 func (n *Namespace) Snapshot() Snapshot {

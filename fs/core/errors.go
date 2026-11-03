@@ -27,11 +27,17 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrNotDirectory) {
 		return syscall.ENOTDIR
 	}
+	if errors.Is(err, meta.ErrIsDirectory) {
+		return syscall.EISDIR
+	}
 	if errors.Is(err, meta.ErrNotEmpty) {
 		return syscall.ENOTEMPTY
 	}
-	if errors.Is(err, meta.ErrInvalidName) {
+	if errors.Is(err, meta.ErrInvalidName) || errors.Is(err, meta.ErrInvalidMove) {
 		return syscall.EINVAL
+	}
+	if errors.Is(err, meta.ErrRootMutation) {
+		return syscall.EBUSY
 	}
 	if errors.Is(err, context.Canceled) {
 		return syscall.EINTR

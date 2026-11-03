@@ -10,6 +10,7 @@
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
 - `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和观测控制接口。
+- `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
 
 ## 开发思路
 
