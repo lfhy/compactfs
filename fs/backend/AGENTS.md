@@ -5,8 +5,9 @@
 ## 架构与开发思路
 
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter。
-- `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs；当前没有内置 S3 等远程 backend。
+- `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs，`s3.go` 使用 AWS SDK v2 访问 S3 及兼容服务。
 - Afero 要求底层原子 Rename 和文件/目录 Sync；同一 root 只允许一个适配器写入，不扩大实例内不可变发布锁的保证范围。能力与所有权见 [README](README.md)。
+- S3 不可变发布必须保留 If-None-Match；条件写失败不能返回 ErrNotSupported 触发覆盖写。保持上传校验，非 seek reader 使用临时文件准备重试，返回前释放临时文件，不关闭调用方输入。
 - Local 使用临时文件、原子发布和目录同步；优化硬链接不能改变不可变对象和持久化语义。
 - `Put` 必须在返回前消费输入，不保留调用方缓冲；不可变导入不得覆盖已存在的并发对象。
 - 不支持文件能力时返回 `ErrNotSupported`，让上层回退流式路径，不能偷偷下载再冒充本地零复制能力。

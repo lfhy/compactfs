@@ -49,7 +49,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
 - `fs/meta`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用，包名为 `meta`。
 - `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
-- `fs/backend`：对象存储契约、本地目录、内存与 Afero 实现，见[后端使用说明](fs/backend/README.md)。
+- `fs/backend`：对象存储契约、本地目录、内存、Afero 与 S3 实现，见[后端使用说明](fs/backend/README.md)。
 - `fs/cache`：可选的编码对象读缓存。
 - `fs/cache/reader`：解码块内存缓存、同块加载合并和有界预取。
 - `fs/cache/writer`：持久化原始 chunk，保护脏数据并保留已上传的热数据。

@@ -26,7 +26,7 @@ compactfs/
     core/                 各导出入口共享的文件读写引擎
     meta/                 命名空间、事务接口与追加日志引擎
     chunk/                分块、内容寻址、去重与对象提交
-    backend/              对象读写接口、本地/内存/Afero 实现
+    backend/              对象读写接口、本地/内存/Afero/S3 实现
     cache/                编码对象 SSD 读缓存
       reader/             解码块内存缓存、请求合并与预取
       writer/             原始块持久缓存、脏数据保护与恢复

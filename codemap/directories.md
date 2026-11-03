@@ -51,7 +51,7 @@ compactfs/
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/meta/` | 命名空间、事务和 append-only 日志，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
-| `fs/backend/` | 对象契约、本地、内存与 Afero 实现 | [AGENTS](../fs/backend/AGENTS.md) |
+| `fs/backend/` | 对象契约、本地、内存、Afero 与 S3 实现 | [AGENTS](../fs/backend/AGENTS.md) |
 | `fs/cache/` | 编码对象的 SSD 读缓存 | [AGENTS](../fs/cache/AGENTS.md) |
 | `fs/cache/reader/` | 解码内存缓存、加载合并与预取 | [AGENTS](../fs/cache/reader/AGENTS.md) |
 | `fs/cache/writer/` | 持久 raw 缓存、pin、恢复和 clean 淘汰 | [AGENTS](../fs/cache/writer/AGENTS.md) |
@@ -88,6 +88,7 @@ compactfs/
 | 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
 | Afero 对象适配与所有权 | [afero.go](../fs/backend/afero.go)、[README](../fs/backend/README.md) |
+| S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |
 | 编码缓存、解码缓存、raw 缓存 | [cache.go](../fs/cache/cache.go)、[reader/cache.go](../fs/cache/reader/cache.go)、[writer/store.go](../fs/cache/writer/store.go) |
 | 分片目录 FD、合并目录同步 | [fs/cache/writer/directory.go](../fs/cache/writer/directory.go) |
 | 配额增长/释放、用量与压缩比 | [state.go](../fs/quota/state.go)、[usage.go](../fs/quota/usage.go) |
