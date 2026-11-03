@@ -18,7 +18,8 @@
 
 mount 与 quota 读取 storage/backend_type 和 storage.s3，blk 读取
 block.storage/backend_type 和 block.storage.s3；命令参数覆盖对应配置。
-S3 凭据由 SDK 默认链加载，切换对象后端不迁移元数据、缓存或历史对象。
+S3 支持显式 AK/SK/token 或 SDK 默认凭据链；位置可用 s3://bucket/prefix 或独立字段，
+寻址可选 auto/path/virtual，配置展示隐藏凭据。切换对象后端不迁移元数据、缓存或历史对象。
 
 ## 启用 raw 写回时的前台写入
 

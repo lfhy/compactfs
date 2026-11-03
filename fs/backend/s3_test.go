@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/smithy-go"
 )
@@ -455,5 +456,100 @@ func TestS3CancelsInFlightRequest(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("request did not return after cancellation")
+	}
+}
+
+func TestS3StaticCredentialsAndURIOverrideEnvironment(t *testing.T) {
+	t.Setenv("AWS_ACCESS_KEY_ID", "other-environment-key")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "other-environment-secret")
+	t.Setenv("AWS_SESSION_TOKEN", "other-environment-token")
+	f := newS3TestServer(t)
+	b, err := NewS3(context.Background(), S3Config{
+		URL: "s3://bucket/tenant%20one/", Region: "us-east-1", Endpoint: f.server.URL,
+		AddressingStyle: "path", AccessKeyID: "test-key", SecretAccessKey: "test-secret", SessionToken: "test-session",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := b.client.Options().Credentials.Retrieve(context.Background())
+	if err != nil || resolved.AccessKeyID != "test-key" || resolved.SecretAccessKey != "test-secret" || resolved.SessionToken != "test-session" {
+		t.Fatalf("explicit credential selection failed: %v", err)
+	}
+	if err := b.PutImmutable(context.Background(), "space +/中文", strings.NewReader("content"), 7); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if string(f.objects["tenant one/space +/中文"]) != "content" {
+		t.Fatal("S3 URI prefix or object path was escaped more than once")
+	}
+}
+
+type s3HTTPClientFunc func(*http.Request) (*http.Response, error)
+
+func (f s3HTTPClientFunc) Do(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestS3AddressingFormats(t *testing.T) {
+	for _, style := range []string{"auto", "path", "virtual"} {
+		t.Run(style, func(t *testing.T) {
+			client := s3HTTPClientFunc(func(r *http.Request) (*http.Response, error) {
+				wantHost, wantPath := "bucket.objects.example.com", "/tenant%20one/space%20%2B/%E4%B8%AD%E6%96%87"
+				if style == "path" {
+					wantHost, wantPath = "objects.example.com", "/bucket"+wantPath
+				}
+				if r.URL.Host != wantHost || r.URL.EscapedPath() != wantPath {
+					t.Errorf("addressing %s: host=%q path=%q", style, r.URL.Host, r.URL.EscapedPath())
+				}
+				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("content")), Request: r}, nil
+			})
+			b, err := NewS3(context.Background(), S3Config{
+				URL: "s3://bucket/tenant%20one", Region: "us-east-1", Endpoint: "https://objects.example.com",
+				AddressingStyle: style, AccessKeyID: "test-key", SecretAccessKey: "test-secret", HTTPClient: client,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := b.Get(context.Background(), "space +/中文")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestS3InvalidOptionsDoNotExposeCredentials(t *testing.T) {
+	for name, change := range map[string]func(*S3Config){
+		"missing-sk":  func(c *S3Config) { c.AccessKeyID = "private-test-ak" },
+		"missing-ak":  func(c *S3Config) { c.SecretAccessKey = "private-test-sk" },
+		"token-alone": func(c *S3Config) { c.SessionToken = "private-test-token" },
+		"two-providers": func(c *S3Config) {
+			c.AccessKeyID, c.SecretAccessKey, c.Credentials = "private-test-ak", "private-test-sk", aws.AnonymousCredentials{}
+		},
+		"wrong-uri":       func(c *S3Config) { c.URL = "https://bucket/prefix" },
+		"uri-credentials": func(c *S3Config) { c.URL = "s3://private-test-ak:private-test-sk@bucket/prefix" },
+		"uri-conflict":    func(c *S3Config) { c.URL = "s3://other-bucket/prefix" },
+		"uri-query":       func(c *S3Config) { c.URL = "s3://bucket/prefix?token=private-test-token" },
+		"uri-traversal":   func(c *S3Config) { c.URL = "s3://bucket/../../outside" },
+		"style-conflict":  func(c *S3Config) { c.AddressingStyle, c.UsePathStyle = "virtual", true },
+		"style-invalid":   func(c *S3Config) { c.AddressingStyle = "unknown" },
+		"virtual-ip":      func(c *S3Config) { c.AddressingStyle, c.Endpoint = "virtual", "https://127.0.0.1" },
+		"virtual-bucket":  func(c *S3Config) { c.AddressingStyle, c.Bucket = "virtual", "invalid_bucket" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := S3Config{Bucket: "bucket"}
+			change(&cfg)
+			_, err := NewS3(context.Background(), cfg)
+			if err == nil {
+				t.Fatal("invalid S3 configuration accepted")
+			}
+			for _, secret := range []string{"private-test-ak", "private-test-sk", "private-test-token"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Fatal("configuration error exposed a credential value")
+				}
+			}
+		})
 	}
 }

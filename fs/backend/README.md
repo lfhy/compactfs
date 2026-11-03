@@ -41,10 +41,11 @@ chunks := &chunk.Store{Backend: objects, Codec: codec.Raw{}}
 
 ```go
 objects, err := backend.NewS3(ctx, backend.S3Config{
-    Bucket: "compactfs-data",
+    URL:    "s3://compactfs-data/volumes/example", // 或 Bucket + Prefix
     Region: "us-east-1",
-    Prefix: "volumes/example",
-    // 兼容服务可指定 Endpoint: "https://s3.example.com" 和 UsePathStyle: true。
+    // 兼容服务可指定 Endpoint: "https://s3.example.com" 和 AddressingStyle: "path"。
+    // 如需显式凭据：AccessKeyID: accessKey, SecretAccessKey: secretKey,
+    // 临时凭据还可指定 SessionToken: token。
 })
 if err != nil {
     return err
@@ -52,11 +53,22 @@ if err != nil {
 chunks := &chunk.Store{Backend: objects, Codec: codec.Raw{}}
 ```
 
-使用 AWS 官方 SDK v2 的[默认凭据链](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-gosdk.html)：
+`AccessKeyID`（AK）与 `SecretAccessKey`（SK）必须配对，`SessionToken` 可选。
+未显式指定凭据时使用 AWS 官方 SDK v2 的[默认凭据链](https://docs.aws.amazon.com/sdk-for-go/v2/developer-guide/configure-gosdk.html)：
 环境变量 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、可选 `AWS_SESSION_TOKEN`，
-或共享配置、工作负载身份。库调用也可注入 `Credentials` provider 和 `HTTPClient`。
+或共享配置、工作负载身份。显式 AK/SK 优先于默认凭据链；库调用也可注入
+`Credentials` provider 和 `HTTPClient`，provider 与显式 AK/SK 不能同时配置。
 Region 优先使用显式配置和 SDK 配置，均为空时使用 `us-east-1`。
 
+- `URL` 使用 `s3://bucket/prefix`，与单独提供的 `Bucket`/`Prefix` 必须一致；
+  URL 中空格、中文等按 URI 编码，禁止 userinfo、查询参数和 fragment，凭据单独传入。
+  `Prefix` 与对象键直接传未转义的相对 `/` 路径，禁止反斜杠、绝对路径和越界 `..`。
+- `AddressingStyle` 支持 `auto`（默认，SDK 选择）、`path` 和 `virtual`。
+  对 endpoint `https://objects.example.com`，path 格式为
+  `https://objects.example.com/bucket/prefix/key`，virtual 格式为
+  `https://bucket.objects.example.com/prefix/key`。显式 virtual 要求 DNS 名称的 bucket/endpoint，
+  TLS 下 bucket 不含点；IP endpoint 选择 path。原有 `UsePathStyle: true` 仍可用，
+  与显式 virtual 冲突时直接报错。格式参见 [S3 寻址](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html)。
 - bucket 必须预先存在；构造函数不创建 bucket，也不修改其策略。对象放入独立的
   `Prefix/` 命名空间，List 自动分页并返回去除该前缀的键，ETag 作为不透明标识。
 - `PutImmutable` 使用服务端 `If-None-Match: *`；412 映射为 `ErrExists`，409 冲突及
@@ -78,8 +90,11 @@ S3 自动化测试使用真实 SDK 连接本地 HTTP/TLS 测试服务，覆盖�
 
 ## 命令与配置
 
-CLI 默认 `--backend-type local`（`disk` 为别名），现有 `--backend` 参数继续表示本地根目录。
-使用 `--backend-type s3` 选择对象存储；凭据通过上述 SDK 凭据链提供。
+CLI 默认 `--backend-type local`（`disk` 为别名），`--backend` 支持本地根目录，
+也可传入 `s3://bucket/prefix` 自动选择 S3。显式选择 S3 时可用
+`--backend-type s3 --s3-url s3://bucket/prefix`，或原有 bucket/prefix 参数。
+凭据支持 `--s3-access-key-id`、`--s3-secret-access-key`、`--s3-session-token`，
+也可写入 TOML 或使用上述 SDK 凭据链；`config show` 的文本/JSON 输出均隐藏这些凭据。
 Memory、调用方自定义的 Afero Fs 由嵌入应用注入，不作为 CLI 的持久存储选择。
 
 ```bash
@@ -89,7 +104,10 @@ compactfs mount --backend-type s3 --s3-bucket compactfs-data \
 # 兼容服务：按服务配置 endpoint、region 和寻址方式
 compactfs blk --backend-type s3 --s3-bucket compactfs-data \
   --s3-endpoint https://s3.example.com --s3-region us-east-1 \
-  --s3-path-style --s3-prefix blocks --sync-mode backend
+  --s3-addressing-style path --s3-prefix blocks --sync-mode backend
+
+compactfs mount --backend s3://compactfs-data/files \
+  --s3-endpoint https://s3.example.com --s3-addressing-style path /mnt/compactfs
 
 compactfs quota show --backend-type s3 --s3-bucket compactfs-data \
   --s3-region us-east-1 --s3-prefix files
@@ -105,11 +123,13 @@ metadata = "/data/compactfs/metadata.log"
 cache = "/data1/compactfs-cache"
 
 [storage.s3]
-bucket = "compactfs-data"
+url = "s3://compactfs-data/files" # 也可分别配置 bucket 和 prefix
 region = "us-east-1"
-prefix = "files"
 # endpoint = "https://s3.example.com"
-# path_style = true
+# addressing_style = "path" # auto/path/virtual；旧 path_style=true 仍可用
+# access_key_id = "YOUR_ACCESS_KEY_ID"
+# secret_access_key = "YOUR_SECRET_ACCESS_KEY"
+# session_token = "YOUR_SESSION_TOKEN" # 仅临时凭据需要
 # temp_dir = "/data1/compactfs-upload-tmp" # 目录需预先存在
 
 [block.storage]

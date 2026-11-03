@@ -811,6 +811,7 @@ func (c *configCommand) runShow() error {
 		return err
 	}
 	settings := config.GetConfig().GetAllConfigValues()
+	redactS3Credentials(settings, "")
 	if c.show.json {
 		return json.NewEncoder(os.Stdout).Encode(struct {
 			Path     string         `json:"path"`

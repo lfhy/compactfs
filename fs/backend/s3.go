@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"sort"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
 )
@@ -23,14 +25,25 @@ import (
 const maxS3PutSize int64 = 5 << 30
 
 // S3Config selects an existing bucket in AWS S3 or a compatible object store.
-// Empty Region uses the SDK configuration, then us-east-1. Empty Credentials
-// uses the SDK's environment/shared-file/workload-identity credential chain.
+// Empty Region uses the SDK configuration, then us-east-1. Without explicit
+// credentials, the SDK uses its environment/shared-file/workload-identity chain.
 type S3Config struct {
+	// URL optionally supplies bucket and prefix as s3://bucket/prefix. Explicit
+	// Bucket/Prefix values must agree with the URL when both are supplied.
+	URL          string
 	Bucket       string
 	Region       string
 	Endpoint     string
 	Prefix       string
 	UsePathStyle bool
+	// AddressingStyle is auto (default), path or virtual. UsePathStyle remains
+	// supported for callers using the earlier boolean option.
+	AddressingStyle string
+	// AccessKeyID and SecretAccessKey must be provided together. SessionToken is
+	// optional. Static credentials and a Credentials provider are mutually exclusive.
+	AccessKeyID     string
+	SecretAccessKey string
+	SessionToken    string
 	// TempDir holds temporary uploads for non-seekable readers. Empty uses the
 	// system temporary directory. The files are closed and removed before return.
 	TempDir     string
@@ -52,23 +65,10 @@ func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if cfg.Bucket == "" || strings.ContainsAny(cfg.Bucket, "/\\\x00 \t\r\n") {
-		return nil, errors.New("s3 backend requires a bucket name")
-	}
-	prefix := ""
-	if cfg.Prefix != "" {
-		var err error
-		prefix, err = cleanKey(strings.TrimSuffix(cfg.Prefix, "/"))
-		if err != nil {
-			return nil, fmt.Errorf("s3 prefix: %w", err)
-		}
-		prefix += "/"
-	}
-	if cfg.Endpoint != "" {
-		endpoint, err := url.Parse(cfg.Endpoint)
-		if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
-			return nil, errors.New("s3 endpoint must be an http(s) URL without credentials, query or fragment")
-		}
+	var err error
+	cfg, err = cfg.normalized()
+	if err != nil {
+		return nil, err
 	}
 	var options []func(*awsconfig.LoadOptions) error
 	if cfg.Region != "" {
@@ -76,6 +76,8 @@ func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 	}
 	if cfg.Credentials != nil {
 		options = append(options, awsconfig.WithCredentialsProvider(cfg.Credentials))
+	} else if cfg.AccessKeyID != "" {
+		options = append(options, awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, cfg.SessionToken)))
 	}
 	if cfg.HTTPClient != nil {
 		options = append(options, awsconfig.WithHTTPClient(cfg.HTTPClient))
@@ -96,7 +98,95 @@ func NewS3(ctx context.Context, cfg S3Config) (*S3, error) {
 		// checksum trailers, which some compatible endpoints do not implement.
 		options.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 	})
+	prefix := cfg.Prefix
+	if prefix != "" {
+		prefix += "/"
+	}
 	return &S3{client: client, bucket: cfg.Bucket, prefix: prefix, tempDir: cfg.TempDir}, nil
+}
+
+// Validate checks credentials, locations and addressing without loading AWS
+// configuration or making requests. Errors never include credential values.
+func (cfg S3Config) Validate() error {
+	_, err := cfg.normalized()
+	return err
+}
+
+func (cfg S3Config) normalized() (S3Config, error) {
+	if cfg.URL != "" {
+		location, err := url.Parse(cfg.URL)
+		if err != nil || location.Scheme != "s3" || location.Host == "" || location.User != nil || location.RawQuery != "" || location.ForceQuery || location.Fragment != "" || location.Opaque != "" {
+			return cfg, errors.New("s3 URL must be s3://bucket/prefix without credentials, query or fragment")
+		}
+		prefix := strings.TrimSuffix(strings.TrimPrefix(location.Path, "/"), "/")
+		if cfg.Bucket != "" && cfg.Bucket != location.Host || cfg.Prefix != "" && strings.TrimSuffix(cfg.Prefix, "/") != prefix {
+			return cfg, errors.New("s3 URL conflicts with explicit bucket or prefix")
+		}
+		cfg.Bucket, cfg.Prefix = location.Host, prefix
+	}
+	if cfg.Bucket == "" || strings.ContainsAny(cfg.Bucket, "/\\\x00 \t\r\n:@%") {
+		return cfg, errors.New("s3 backend requires a bucket name without a scheme, port or path")
+	}
+	if cfg.Prefix != "" {
+		var err error
+		cfg.Prefix, err = cleanKey(strings.TrimSuffix(cfg.Prefix, "/"))
+		if err != nil {
+			return cfg, errors.New("s3 prefix must be a relative slash path inside the bucket")
+		}
+	}
+	var endpoint *url.URL
+	if cfg.Endpoint != "" {
+		var err error
+		endpoint, err = url.Parse(cfg.Endpoint)
+		if err != nil || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.Host == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
+			return cfg, errors.New("s3 endpoint must be an http(s) URL without credentials, query or fragment")
+		}
+	}
+	static := cfg.AccessKeyID != "" || cfg.SecretAccessKey != "" || cfg.SessionToken != ""
+	if static && (strings.TrimSpace(cfg.AccessKeyID) == "" || strings.TrimSpace(cfg.SecretAccessKey) == "") {
+		return cfg, errors.New("s3 access_key_id and secret_access_key must be supplied together; session_token is optional")
+	}
+	if static && cfg.Credentials != nil {
+		return cfg, errors.New("s3 static credentials cannot be combined with a Credentials provider")
+	}
+	cfg.AddressingStyle = strings.ToLower(strings.TrimSpace(cfg.AddressingStyle))
+	switch cfg.AddressingStyle {
+	case "", "auto":
+	case "path":
+		cfg.UsePathStyle = true
+	case "virtual":
+		if cfg.UsePathStyle {
+			return cfg, errors.New("s3 virtual addressing conflicts with path_style=true")
+		}
+		// Otherwise the SDK may silently choose path addressing for a bucket
+		// or endpoint which cannot be represented by a virtual hostname.
+		if !s3VirtualBucket(cfg.Bucket) || endpoint != nil && net.ParseIP(endpoint.Hostname()) != nil {
+			return cfg, errors.New("s3 virtual addressing requires a DNS bucket name and DNS endpoint; use auto or path for other names")
+		}
+		if strings.Contains(cfg.Bucket, ".") && (endpoint == nil || endpoint.Scheme == "https") {
+			return cfg, errors.New("s3 virtual addressing over TLS requires a bucket without dots; use auto or path")
+		}
+	default:
+		return cfg, errors.New("s3 addressing_style must be auto, path or virtual")
+	}
+	return cfg, nil
+}
+
+func s3VirtualBucket(bucket string) bool {
+	if len(bucket) < 3 || len(bucket) > 63 || net.ParseIP(bucket) != nil {
+		return false
+	}
+	for _, label := range strings.Split(bucket, ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (b *S3) Put(ctx context.Context, key string, r io.Reader, size int64) error {

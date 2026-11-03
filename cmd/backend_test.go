@@ -31,6 +31,9 @@ endpoint = 'https://files.example.com'
 prefix = 'files'
 path_style = true
 temp_dir = '~/uploads'
+access_key_id = 'files-ak'
+secret_access_key = 'files-sk'
+session_token = 'files-token'
 [block.storage]
 backend_type = 's3'
 backend = ''
@@ -39,16 +42,22 @@ bucket = 'blocks-bucket'
 region = 'us-west-2'
 endpoint = 'https://blocks.example.com'
 prefix = 'blocks'
+addressing_style = 'path'
+access_key_id = 'blocks-ak'
+secret_access_key = 'blocks-sk'
 `
 	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	mount := &mountCommand{}
-	if err := mount.Init("--config", config, "--s3-prefix", "override", "/mnt/test"); err != nil {
+	if err := mount.Init("--config", config, "--s3-prefix", "override", "--s3-secret-access-key", "override-sk", "/mnt/test"); err != nil {
 		t.Fatal(err)
 	}
 	if mount.opts.backendType != "s3" || mount.opts.s3.Bucket != "files-bucket" || mount.opts.s3.Prefix != "override" || mount.opts.s3.Region != "eu-west-1" || !mount.opts.s3.UsePathStyle || mount.opts.s3.TempDir != expandUser("~/uploads") {
 		t.Fatalf("mount backend configuration: %+v", mount.opts.backendOptions)
+	}
+	if mount.opts.s3.AccessKeyID != "files-ak" || mount.opts.s3.SecretAccessKey != "override-sk" || mount.opts.s3.SessionToken != "files-token" {
+		t.Fatal("S3 credential options or CLI override were lost")
 	}
 	block := &blkCommand{}
 	if err := block.Init("--config", config); err != nil {
@@ -56,6 +65,9 @@ prefix = 'blocks'
 	}
 	if block.storage.backendType != "s3" || block.storage.s3.Bucket != "blocks-bucket" || block.storage.s3.Prefix != "blocks" || block.storage.s3.Region != "us-west-2" || block.storage.s3.UsePathStyle {
 		t.Fatalf("block configuration leaked across storage sections: %+v", block.storage.backendOptions)
+	}
+	if block.storage.s3.AddressingStyle != "path" || block.storage.s3.AccessKeyID != "blocks-ak" || block.storage.s3.SecretAccessKey != "blocks-sk" {
+		t.Fatal("block S3 options leaked across configuration sections")
 	}
 	usage := &quotaCommand{}
 	if err := usage.Init("show", "--config", config); err != nil {
@@ -73,6 +85,95 @@ prefix = 'blocks'
 		if err := mount.Init(append([]string{"--config", config}, append(args, "/mnt/test")...)...); err == nil {
 			t.Errorf("accepted invalid backend configuration: %v", args)
 		}
+	}
+}
+
+func TestS3LocationAndCredentialFlags(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "empty.toml")
+	if err := os.WriteFile(config, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, location := range [][]string{
+		{"--backend", "s3://bucket/tenant%20one/"},
+		{"--backend-type", "s3", "--s3-url", "s3://bucket/tenant%20one/"},
+	} {
+		mount := &mountCommand{}
+		args := append([]string{"--config", config}, location...)
+		args = append(args, "--s3-addressing-style", "path", "--s3-access-key-id", "option-ak", "--s3-secret-access-key", "option-sk", "--s3-session-token", "option-token", "/mnt/test")
+		if err := mount.Init(args...); err != nil {
+			t.Fatal(err)
+		}
+		if mount.opts.backendType != "s3" || mount.opts.description() != "s3://bucket/tenant%20one/" || mount.opts.s3.AddressingStyle != "path" || mount.opts.s3.AccessKeyID != "option-ak" || mount.opts.s3.SecretAccessKey != "option-sk" || mount.opts.s3.SessionToken != "option-token" {
+			t.Fatal("S3 location or credential flags were not applied")
+		}
+	}
+	for _, extra := range [][]string{
+		{"--s3-access-key-id", "private-ak"},
+		{"--s3-secret-access-key", "private-sk"},
+		{"--s3-session-token", "private-token"},
+		{"--s3-addressing-style", "virtual", "--s3-path-style"},
+		{"--s3-url", "s3://other-bucket/tenant"},
+	} {
+		mount := &mountCommand{}
+		args := append([]string{"--config", config, "--backend", "s3://bucket/tenant"}, extra...)
+		if err := mount.Init(append(args, "/mnt/test")...); err == nil {
+			t.Fatal("accepted conflicting or incomplete S3 options")
+		}
+	}
+}
+
+func TestConfigShowRedactsS3Credentials(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.toml")
+	content := `[storage.s3]
+bucket = 'visible-bucket'
+access_key_id = 'private-files-ak'
+secret_access_key = 'private-files-sk'
+session_token = 'private-files-token'
+[block.storage.s3]
+access_key_id = 'private-blocks-ak'
+secret_access_key = 'private-blocks-sk'
+session_token = 'private-blocks-token'
+`
+	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, jsonOutput := range []bool{false, true} {
+		command := &configCommand{}
+		args := []string{"show", "--config", config}
+		if jsonOutput {
+			args = append(args, "--json")
+		}
+		if err := command.Init(args...); err != nil {
+			t.Fatal(err)
+		}
+		output, err := os.CreateTemp(t.TempDir(), "config-show-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		func() {
+			stdout := os.Stdout
+			os.Stdout = output
+			defer func() { os.Stdout = stdout }()
+			err = command.Run()
+		}()
+		_ = output.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(output.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(data, []byte("private-")) || bytes.Count(data, []byte("[redacted]")) != 6 || !bytes.Contains(data, []byte("visible-bucket")) {
+			t.Fatal("config show did not redact all S3 credentials while preserving location")
+		}
+		if jsonOutput && !json.Valid(data) {
+			t.Fatal("redacted config show produced invalid JSON")
+		}
+	}
+	data, err := os.ReadFile(config)
+	if err != nil || string(data) != content {
+		t.Fatal("config show changed the stored credentials")
 	}
 }
 

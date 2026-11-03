@@ -165,7 +165,7 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 ./compactfs sync ~/.compactfs/blk
 ```
 
-可使用标准 `nbd-client`、QEMU/libnbd 等客户端连接同一导出，选择 export 名称 `disk0`。命令行 backend 当前支持本地目录；作为库使用时，`chunk.Store.Backend` 可以换为实现 `backend.Backend` 的对象存储适配器。
+可使用标准 `nbd-client`、QEMU/libnbd 等客户端连接同一导出，选择 export 名称 `disk0`。命令行 backend 支持本地目录和 S3（含兼容服务），也可用 `--backend s3://bucket/prefix`；AK/SK/token 和寻址选项见[对象后端说明](../fs/backend/README.md)。作为库使用时，`chunk.Store.Backend` 可以注入其他 `backend.Backend`。
 
 ## 库使用
 
