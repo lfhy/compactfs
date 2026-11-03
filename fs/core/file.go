@@ -2,8 +2,8 @@ package core
 
 import (
 	"context"
-	"errors"
 	"io"
+	"os"
 	"sync"
 	"syscall"
 
@@ -63,11 +63,73 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 
 func (f *File) Inode() uint64 { return f.h.inode }
 
+// Stat includes this File's buffered writes, even without a raw writeback cache.
+// Chunk references are omitted so checking the size does not copy a manifest.
+func (f *File) Stat(ctx context.Context) (meta.Entry, error) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.closed {
+		return meta.Entry{}, os.ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, err
+	}
+	entry, err := f.h.fs.Attr(f.h.inode)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if f.h.fs.staging == nil {
+		f.h.mu.Lock()
+		if f.h.entryLoaded {
+			entry.Size, entry.ModTime = f.h.entry.Size, f.h.entry.ModTime
+		}
+		f.h.mu.Unlock()
+	}
+	return entry, nil
+}
+
+// SetAttr orders attribute changes against this File's pending writes. Callers
+// sharing an inode must share the File rather than modifying metadata directly.
+func (f *File) SetAttr(ctx context.Context, update AttrUpdate) (meta.Entry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return meta.Entry{}, os.ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, err
+	}
+	if f.h.fs.staging == nil {
+		// Unstaged handles own mutable manifests. Finish them before resizing or
+		// changing attributes, then reload instead of republishing stale fields.
+		if err := f.sync(ctx, true); err != nil {
+			return meta.Entry{}, err
+		}
+	}
+	entry, err := f.h.fs.SetAttr(ctx, f.h.inode, update)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if f.h.fs.staging == nil {
+		f.h.mu.Lock()
+		f.h.entryLoaded = false
+		f.h.mu.Unlock()
+	}
+	return entry, nil
+}
+
+// Truncate changes the logical size, preserving pending writes before the new
+// end and making any extension read as zero. It does not change a user's offset.
+func (f *File) Truncate(ctx context.Context, size int64) error {
+	_, err := f.SetAttr(ctx, AttrUpdate{Size: &size})
+	return err
+}
+
 func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	if f.closed {
-		return 0, errors.New("file is closed")
+		return 0, os.ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -92,7 +154,7 @@ func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	if f.closed {
-		return 0, errors.New("file is closed")
+		return 0, os.ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -110,7 +172,7 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
-		return errors.New("file is closed")
+		return os.ErrClosed
 	}
 	return f.sync(ctx, backend)
 }
