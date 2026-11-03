@@ -19,6 +19,8 @@ import (
 )
 
 // Options controls the lifetime context and durability boundary of the adapter.
+// Configure encoded, raw writeback and decoded caches in core.Config before New;
+// the adapter shares those caches and does not own or reconfigure the engine.
 type Options struct {
 	// Context is used for interface methods which cannot accept a context.
 	// Nil means context.Background. Close the adapter before cancelling it.

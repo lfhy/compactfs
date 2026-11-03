@@ -30,6 +30,7 @@ flowchart TD
     WRITER --> CHUNK
     CHUNK --> CACHE[fs/cache]
     CHUNK --> BACKEND[fs/backend]
+    BACKEND --> CACHE
     CHUNK --> CODEC[codec]
     WORKER --> CODEC
     CODEC --> ENCODER[codec/encoder]
@@ -81,7 +82,7 @@ flowchart TD
 
 ## 已实现范围与扩展点
 
-- backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
+- backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
 - 命令当前直接打开本地 LogEngine。Engine 可扩展为其他事务引擎，但没有自动将元数据日志复制进 backend 的流程，也没有分布式多写者协调。
 - 元数据日志支持 compact，缓存支持 clean 淘汰；这些能力不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。

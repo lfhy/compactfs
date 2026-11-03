@@ -7,6 +7,7 @@
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter。
 - `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs，`s3.go` 使用 AWS SDK v2 访问 S3 及兼容服务。
 - Afero 要求底层原子 Rename 和文件/目录 Sync；同一 root 只允许一个适配器写入，不扩大实例内不可变发布锁的保证范围。能力与所有权见 [README](README.md)。
+- AferoOptions 可注入 fs/cache 或按目录/容量创建有界对象读缓存；每实例隔离命名空间。填充不得发布部分对象，失败回退必须恢复输入位置，取消须关闭源 FD；修改前持锁失效缓存，失效失败中止修改，缓存不承担写入持久化确认。
 - S3 不可变发布必须保留 If-None-Match；条件写失败不能返回 ErrNotSupported 触发覆盖写。保持上传校验，非 seek reader 使用临时文件准备重试，返回前释放临时文件，不关闭调用方输入。
 - Local 使用临时文件、原子发布和目录同步；优化硬链接不能改变不可变对象和持久化语义。
 - `Put` 必须在返回前消费输入，不保留调用方缓冲；不可变导入不得覆盖已存在的并发对象。

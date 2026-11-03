@@ -42,6 +42,7 @@ import (
     "github.com/lfhy/compactfs/codec"
     compactafero "github.com/lfhy/compactfs/export/afero"
     "github.com/lfhy/compactfs/fs/backend"
+    "github.com/lfhy/compactfs/fs/cache"
     "github.com/lfhy/compactfs/fs/chunk"
     "github.com/lfhy/compactfs/fs/core"
     "github.com/lfhy/compactfs/fs/meta"
@@ -57,9 +58,13 @@ objects, err := backend.NewLocal(filepath.Join(root, "backend"))
 if err != nil { return err }
 algorithm, err := codec.NewGzip(1)
 if err != nil { return err }
+encoded, err := cache.New(filepath.Join(root, "encoded-cache"), 1 << 30)
+if err != nil { return err }
 storage, err := core.New(core.Config{
     Namespace: namespace,
     Chunks: &chunk.Store{Backend: objects, Codec: algorithm},
+    Cache: encoded, // 编码对象的本地磁盘缓存，1 GiB 上限。
+    Read: &core.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4},
 })
 if err != nil { return err }
 defer storage.Close()
@@ -70,9 +75,21 @@ defer view.Close()
 
 上例没有 raw 缓存，文件同步/关闭会等待 backend。需要异步压缩时，在 `core.New` 前
 打开 `fs/cache/writer.Store`，将其设为 `Config.Staging`；owner 使用元数据日志的绝对路径，
-raw 容量至少容纳一个 chunk。可选的编码读缓存通过 `Config.Cache` 注入。
+raw 容量至少容纳一个 chunk。上例的编码读缓存通过 `Config.Cache` 注入，设为 nil 可关闭。
 原始层不依赖 FUSE，应用内同样先本地持久化，再由后台编码上传，详见[写回说明](../../docs/writeback.md)。
 FPGA 或独立算法进程通过 `chunk.Store.Codec` 注入，连接方式见[worker 指导](../../docs/worker.md)。
+
+应用内 afero 直接复用 core 的三类缓存，构造引擎时通过公开配置注入：
+
+| 缓存 | 选项 | 默认值与关闭方式 |
+| --- | --- | --- |
+| 编码对象本地磁盘缓存 | `core.Config.Cache`，用 `cache.New(root, bytes)` 创建 | 默认不启用，nil 关闭 |
+| 原始 chunk 持久写回缓存 | `core.Config.Staging`，用 `writer.Open(root, bytes, owner)` 创建 | 默认不启用，nil 关闭；脏数据不可直接删除 |
+| 解码内存缓存与顺序预取 | `core.Config.Read` | nil 为 128 MiB/4 workers/4 块预取；`&core.ReadConfig{}` 关闭缓存与预取 |
+
+`compactafero.Options` 控制 context 和同步边界，缓存由创建 core 时的配置决定。
+如果对象 backend 本身也是 Afero，另有可选的 `backend.AferoOptions` 对象缓存，
+详见[后端用法](../../fs/backend/README.md)；通常选择一处编码对象缓存即可。
 
 这些 defer 用于展示所有权和逆序关闭；生产应用应汇总各个关闭错误。
 `view.Close` 只关闭适配器并使其句柄失效，不关闭传入的 engine。停用顺序是

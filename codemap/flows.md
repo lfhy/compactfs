@@ -68,6 +68,9 @@ chunk 提交有界重试；一次提交最终失败后，后台队列保留脏�
 回退流式提交。源 inode 不可再修改，关闭 FD 或删除源路径不会删除 backend 的独立链接。
 
 Afero 在其独占写入实例内串行发布同目录临时文件，并同步文件与目录。
+启用 AferoOptions 对象缓存时，持锁先失效旧缓存再修改源 Fs；失效失败中止修改。
+Get 命中返回独立缓存 FD，未命中先流式填充完整对象，失败/超容量回退源 Fs，取消关闭源 FD。
+填充与发布互斥，避免旧读回填覆盖失效；每次构造使用独立命名空间，重开不误用残留缓存。
 S3 复用可 seek 的输入，其他输入以有界内存复制到临时文件，验证长度和 Content-MD5 后
 执行条件 PUT；412 后读取已存在对象的实际表示，其他失败保持 staged 引用与 pin。
 请求及重试结束才关闭、删除上传临时文件；元数据日志与 raw 缓存继续在本地恢复。
@@ -106,6 +109,8 @@ flowchart LR
 应用可以用 `export/afero.New(core)` 取得 afero.Fs：路径解析 → 元数据定位 inode →
 适配器内共享 core.File → chunk/cache/codec/backend。每个句柄独立保存偏移与目录游标，
 追加写在 inode 锁内选择最新末尾位置并写入；普通定位 IO 不持有全局命名空间锁。
+raw 写回、编码磁盘、解码内存缓存分别由 core.Config.Staging、Cache、Read 注入，
+导出 Options 只控制 context 与同步边界，不改变已创建引擎的缓存配置。
 
 `core.File` 可以在应用内直接读写。未启用 raw 缓存时，同一 inode 的使用者应共享
 一个 File，避免各自维护可变 manifest。`File.Stat` 包含未落盘的大小且不复制完整引用表；

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Memory | `NewMemory()` | 内存测试、临时存储，不提供重启恢复 |
 | Local | `NewLocal(root)` | 本地磁盘；支持 FD 读取、不可变文件硬链接导入 |
-| Afero | `NewAfero(fs, root)` | 调用方提供的 `afero.Fs`，通过流式接口存储对象 |
+| Afero | `NewAfero(fs, root, AferoOptions{...})` | 调用方提供的 `afero.Fs`，可选有界本地对象读缓存 |
 | S3 | `NewS3(ctx, S3Config{...})` | AWS S3 或支持条件写入的兼容对象存储 |
 | Prefix | `Prefix{Base: objects, Prefix: "instance"}` | 在同一 backend 上划分对象键空间 |
 
@@ -25,6 +25,30 @@ chunks := &chunk.Store{Backend: objects, Codec: codec.Raw{}}
 将 `afero.NewMemMapFs()` 换成应用已有的 `afero.Fs` 即可复用其他文件系统。
 `export/afero` 则是将 compactfs 导出为 `afero.Fs`，两个适配方向不同。
 
+可通过 option 启用有容量上限的本地磁盘对象缓存，省略 option 默认关闭：
+
+```go
+objects, err := backend.NewAfero(sourceFS, "/objects", backend.AferoOptions{
+    CacheRoot:  "/data1/compactfs-afero-cache",
+    CacheBytes: 1 << 30, // 1 GiB；目录与容量必须一起设置
+})
+```
+
+已有 `*cache.Cache` 时可用 `AferoOptions{Cache: objectCache}` 注入并共享其容量预算，
+与 `CacheRoot`/`CacheBytes` 互斥。缓存目录使用独立可信的本地目录，放在对象 root 外，
+同一缓存目录由一个 `cache.Cache` 实例管理，多个 backend 共享同一个指针；
+缓存 API 见 [fs/cache](../cache/README.md)。
+
+- Get 命中返回调用方拥有的缓存文件 reader；未命中时按流填充完整对象，内存使用有界。
+  缓存按容量淘汰，超过预算的对象直接读取源 Fs。填充失败不发布部分对象，读取回退源 Fs。
+- Put/删除在发布锁内先清除旧缓存，再修改源 Fs；清除失败则中止修改并返回错误。
+  已打开的缓存 reader 保持原对象内容，直至调用方关闭；缓存不代替文件与目录 Sync。
+- 每次构造实例使用独立缓存命名空间，避免不同 Fs 串数据及重启后误用旧值；
+  重开会重新填充，旧缓存文件仍计入容量并可淘汰，不提供跨实例热缓存复用。
+- 应用通常在 `core.Config.Cache` 配置共享编码缓存；Afero backend 的缓存用于独立使用
+  backend 的场景，需要时才启用，避免无必要的重复缓存。应用导出已有的 raw、编码、
+  解码缓存配置见 [export/afero](../../export/afero/README.md)。
+
 - 写入先保存同目录临时文件，验证长度、同步并关闭后再 Rename，最后同步目录；
   输入读取、Sync、Close、Rename 失败均向上传播，发布前失败保留旧对象并清理临时文件。
 - 底层必须支持文件原子 Rename、文件及目录 Sync。持久性以该 Fs 的实际保证为准；
@@ -33,6 +57,8 @@ chunks := &chunk.Store{Backend: objects, Codec: codec.Raw{}}
   `PutImmutable` 串行检查与发布；afero.Fs 没有通用的跨进程“不覆盖重命名”操作。
 - root 应为由应用管理的可信目录，键不能逃逸 root；不将有外部修改者的符号链接树
   作为隔离边界。`.compactfs-put-` 开头的路径分量保留给临时文件，List 隐藏遗留临时文件。
+  root 使用底层 Fs 的平台路径格式，建议绝对路径；对象键始终使用相对 `/` 路径，
+  不使用 `s3://` 等 URI，也不预先 URL 转义。
 - Put 返回前消费输入，不关闭调用方的 reader；Get 返回的 reader 由调用方关闭。
   取消在复制/读取边界检查，底层 Fs 的阻塞调用仍受其自身取消能力约束。
 - 适配器不拥有或关闭传入的 Fs，也不将 afero.File 冒充 `*os.File`。
