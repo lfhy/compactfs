@@ -132,7 +132,7 @@ func redactS3Credentials(settings map[string]any, prefix string) {
 		}
 		switch leaf {
 		case "access_key_id", "secret_access_key", "session_token":
-			if value != "" {
+			if scalar, ok := value.(string); !ok || scalar != "" {
 				settings[key] = "[redacted]"
 			}
 			continue

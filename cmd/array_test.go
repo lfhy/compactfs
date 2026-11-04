@@ -75,3 +75,17 @@ type='memory'
 		t.Fatal("array member credentials missing from test config")
 	}
 }
+
+func TestArrayConfigRedactionHandlesMalformedCredentialValues(t *testing.T) {
+	settings := map[string]any{"storage": map[string]any{"array": map[string]any{"members": []any{
+		map[string]any{"s3": map[string]any{"secret_access_key": []any{"private-secret"}, "session_token": map[string]any{"bad": "private-token"}}},
+	}}}}
+	redactS3Credentials(settings, "")
+	data, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "private-") {
+		t.Fatal("malformed credential values leaked")
+	}
+}
