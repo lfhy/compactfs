@@ -60,7 +60,7 @@ func (c *blkCommand) Init(args ...string) error {
 		flags.StringConfigVar(&c.maxRequestText, "max-request", "block", "max_request", "32MiB", "NBD 最大 READ/WRITE 请求，512B 到 32MiB 的二次幂")
 	} else {
 		flags = lfhflag.NewFlagSet("compactfs blk "+c.action, lfhflag.ContinueOnError)
-		flags.ConfigFile(config).Name("config")
+		flags.ConfigFile(config).Name("config").Alias("c")
 	}
 	if c.action != "detach" {
 		flags.StringConfigVar(&c.unix, "unix", "block", "unix", filepath.Join(filepath.Dir(config), "blk", "nbd.sock"), "NBD Unix socket；serve 时留空可禁用")

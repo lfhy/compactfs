@@ -35,3 +35,5 @@
 - engine_crash_linux_test.go 单独验证生产 bbolt/Pebble：Sync 后 SIGKILL，重开核对 format、稳定 inode、chunk 引用和 rename/unlink；默认千项，COMPACTFS_META_CRASH_FILES 可扩到百万。不能套用独立原型的测试当作生产已验证。auto 遇到无 Pebble manifest 的非空目录直接拒绝，不先在其中创建 Pebble 文件。
 
 - 引擎打开及迁移统一 Clean 路径，目录末尾斜杠不能改变所有权锁或导入发布位置。Peek 只读识别现有 Pebble manifest，再由 bucket header 排除其他数据库格式；不要假定 Pebble v2 仍使用 CURRENT 文件。
+
+- format bucket 的 backend_identity 扩展键独立固定对象阵列布局；交换、备份和恢复必须保留。既有 chunk 未绑定阵列时拒绝直接改为阵列，不能猜测数据已迁移。

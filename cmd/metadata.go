@@ -101,7 +101,7 @@ func (c *metadataCommand) Init(args ...string) error {
 		root, metadata = filepath.Join(dir, "backend"), filepath.Join(dir, "metadata.db")
 	}
 	flags := lfhflag.NewFlagSet("compactfs "+c.name, lfhflag.ContinueOnError)
-	flags.ConfigFile(config).Name("config")
+	flags.ConfigFile(config).Name("config").Alias("c")
 	opts.backendOptions.flags(flags, group, root)
 	flags.StringConfigVar(&opts.metadata, "metadata", group, "metadata", metadata, "本地元数据文件或目录")
 	opts.metadataSelection.flags(flags, group)

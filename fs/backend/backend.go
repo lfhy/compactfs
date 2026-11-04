@@ -127,6 +127,15 @@ type Prefix struct {
 	Prefix string
 }
 
+func (p Prefix) StorageIdentity() string {
+	if provider, ok := p.Base.(interface{ StorageIdentity() string }); ok {
+		if base := provider.StorageIdentity(); base != "" {
+			return base + "/prefix:" + p.Prefix
+		}
+	}
+	return ""
+}
+
 func (p Prefix) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	return p.Base.Put(ctx, p.key(key), r, size)
 }

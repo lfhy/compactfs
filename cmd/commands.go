@@ -454,7 +454,7 @@ func (c *quotaCommand) Init(args ...string) error {
 			return err
 		}
 		flags := lfhflag.NewFlagSet("compactfs quota "+c.action, lfhflag.ContinueOnError)
-		flags.ConfigFile(defaultConfig).Name("config")
+		flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 		opts.backendOptions.flags(flags, "storage", defaultBackend)
 		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
 		opts.metadataSelection.flags(flags, "storage")
@@ -489,7 +489,7 @@ func (c *quotaCommand) Init(args ...string) error {
 			return err
 		}
 		flags := lfhflag.NewFlagSet("compactfs quota set", lfhflag.ContinueOnError)
-		flags.ConfigFile(configPath).Name("config")
+		flags.ConfigFile(configPath).Name("config").Alias("c")
 		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
 		if err := flags.Parse(args); err != nil {
 			return err
@@ -606,7 +606,7 @@ func (c *quotaCommand) runSet() error {
 		return err
 	}
 	flags := lfhflag.NewFlagSet("compactfs quota set", lfhflag.ContinueOnError)
-	flags.ConfigFile(c.set.configPath).Name("config")
+	flags.ConfigFile(c.set.configPath).Name("config").Alias("c")
 	config := flags.GetConfig()
 	config.WriteToConfig("fuse", "quota_bytes", limit)
 	if limit == 0 {
@@ -756,7 +756,7 @@ func (c *configCommand) Init(args ...string) error {
 		}
 		opts := &configShowOptions{}
 		flags := lfhflag.NewFlagSet("compactfs config "+c.action, lfhflag.ContinueOnError)
-		flags.ConfigFile(defaultConfig).Name("config")
+		flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
 		if err := flags.Parse(args); err != nil {
 			return err
@@ -782,7 +782,7 @@ func (c *configCommand) Init(args ...string) error {
 		}
 		opts := &configSetOptions{}
 		flags := lfhflag.NewFlagSet("compactfs config set", lfhflag.ContinueOnError)
-		flags.ConfigFile(configPath).Name("config")
+		flags.ConfigFile(configPath).Name("config").Alias("c")
 		flags.StringVar(&opts.key, "key", "", "任意配置键，例如 storage.backend")
 		flags.StringVar(&opts.value, "value", "", "任意配置值")
 		flags.StringVar(&opts.backend, "backend", "", "设置 storage.backend")
@@ -837,7 +837,7 @@ type configSetOptions struct {
 
 func (c *configCommand) runShow() error {
 	config := lfhflag.NewFlagSet("compactfs config show", lfhflag.ContinueOnError)
-	config.ConfigFile(c.show.path).Name("config")
+	config.ConfigFile(c.show.path).Name("config").Alias("c")
 	if err := config.Parse(nil); err != nil {
 		return err
 	}
@@ -868,7 +868,7 @@ func (c *configCommand) runSet() error {
 		return err
 	}
 	config := lfhflag.NewFlagSet("compactfs config set", lfhflag.ContinueOnError)
-	config.ConfigFile(c.set.path).Name("config")
+	config.ConfigFile(c.set.path).Name("config").Alias("c")
 	file := config.GetConfig()
 	if c.set.key != "" {
 		file.WriteToConfig("", c.set.key, c.set.value)

@@ -48,7 +48,7 @@ func (c *workerCommand) Init(args ...string) error {
 	}
 	o := &algorithmOptions{}
 	flags := lfhflag.NewFlagSet("compactfs worker", lfhflag.ContinueOnError)
-	flags.ConfigFile(config).Name("config")
+	flags.ConfigFile(config).Name("config").Alias("c")
 	flags.StringConfigVar(&o.socket, "socket", "worker", "socket", "", "Unix socket 路径")
 	flags.IntVar(&o.parentFD, "parent-fd", -1, "自动 worker 的父进程存活管道 FD")
 	flags.IntConfigVar(&o.maxProcs, "max-procs", "worker", "max_procs", 4, "此 worker 的 GOMAXPROCS")

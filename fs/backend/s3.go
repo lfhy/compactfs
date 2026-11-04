@@ -30,25 +30,25 @@ const maxS3PutSize int64 = 5 << 30
 type S3Config struct {
 	// URL optionally supplies bucket and prefix as s3://bucket/prefix. Explicit
 	// Bucket/Prefix values must agree with the URL when both are supplied.
-	URL          string
-	Bucket       string
-	Region       string
-	Endpoint     string
-	Prefix       string
-	UsePathStyle bool
+	URL          string `toml:"url,omitempty" mapstructure:"url"`
+	Bucket       string `toml:"bucket,omitempty" mapstructure:"bucket"`
+	Region       string `toml:"region,omitempty" mapstructure:"region"`
+	Endpoint     string `toml:"endpoint,omitempty" mapstructure:"endpoint"`
+	Prefix       string `toml:"prefix,omitempty" mapstructure:"prefix"`
+	UsePathStyle bool   `toml:"path_style,omitempty" mapstructure:"path_style"`
 	// AddressingStyle is auto (default), path or virtual. UsePathStyle remains
 	// supported for callers using the earlier boolean option.
-	AddressingStyle string
+	AddressingStyle string `toml:"addressing_style,omitempty" mapstructure:"addressing_style"`
 	// AccessKeyID and SecretAccessKey must be provided together. SessionToken is
 	// optional. Static credentials and a Credentials provider are mutually exclusive.
-	AccessKeyID     string
-	SecretAccessKey string
-	SessionToken    string
+	AccessKeyID     string `toml:"access_key_id,omitempty" mapstructure:"access_key_id"`
+	SecretAccessKey string `toml:"secret_access_key,omitempty" mapstructure:"secret_access_key"`
+	SessionToken    string `toml:"session_token,omitempty" mapstructure:"session_token"`
 	// TempDir holds temporary uploads for non-seekable readers. Empty uses the
 	// system temporary directory. The files are closed and removed before return.
-	TempDir     string
-	Credentials aws.CredentialsProvider
-	HTTPClient  aws.HTTPClient
+	TempDir     string                  `toml:"temp_dir,omitempty" mapstructure:"temp_dir"`
+	Credentials aws.CredentialsProvider `toml:"-" mapstructure:"-"`
+	HTTPClient  aws.HTTPClient          `toml:"-" mapstructure:"-"`
 }
 
 // S3 stores objects with signed streaming requests. It owns no bucket or caller

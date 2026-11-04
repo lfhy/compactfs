@@ -41,7 +41,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 		opts.chunkSizeText = "64KiB"
 	}
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
-	flags.ConfigFile(defaultConfig).Name("config")
+	flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
 	opts.metadataSelection.flags(flags, storageGroup)

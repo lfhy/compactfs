@@ -30,3 +30,5 @@
 
 - metadata_engine（auto/bbolt/pebble）与 metadata_cache_bytes 由 metadata_engine.go 统一绑定 storage/block.storage；mount/blk 用 WithMetadata 交给 core 管理，format/quota/维护命令用相同 meta.Options。auto 不转换旧库，已有路径类型不匹配直接报错。
 - metadata_transfer.go 提供离线 metadata export/import/migrate；源/目标锁、路径不嵌套、不覆盖、保留源库。export 用 core 处理 raw 依赖，migrate 裸引擎要求先排空。切换配置不自动执行；新 metadata 路径使用新 raw owner/cache。backup/rebuild 使用通用镜像和所选 native 引擎，compact 使用引擎原生回收。维护前排除活动 writer。
+
+- backend.go 还组装 ArrayConfig：storage.array / block.storage.array 支持 Local/S3/Memory 混合成员。成员数组用 UnmarshalKey 读取，CLI 可覆盖几何参数；所有配置文件入口支持 -c。config show 递归隐藏数组中的 S3 凭据。

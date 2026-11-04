@@ -212,3 +212,39 @@ ID、成员顺序和布局固定在各成员的二进制 superblock 中，重开
 `Stat` 要求组内记录完整，必要时补齐中断的复制，因此成员故障期间可能拒绝新写入/去重；已知引用的 `Get` 仍可降级。删除先完整复制 tombstone，再删除分片；旧版本、失败上传留下的孤立分片尚无自动空间回收。阵列可变 Put/Delete/Repair 要求单 writer；同实例并发安全，普通不可变对象竞争由主成员条件写选择表示。
 
 编码复用 [klauspost/reedsolomon](https://github.com/klauspost/reedsolomon/tree/v1.12.4)，支持无 cgo 构建。逐对象最多使用组宽 × 256 KiB 的编码 stripe，元数据备份不整体读入内存；物理容量还包括 padding、提交记录和校验片，List/Stat 的 Size 返回逻辑编码对象长度。
+
+### 阵列配置文件
+
+CLI 的 `--backend-type array` 使用 `[storage.array]`，块模式使用 `[block.storage.array]`。成员只从配置读取，几何和并发参数可由 CLI 覆盖：
+
+```toml
+[storage]
+backend_type = "array"
+
+[storage.array]
+id = "my-array-01"
+level = "raid1"
+temp_dir = "/data1/compactfs/spool"
+parallel = 8
+
+[[storage.array.members]]
+id = "nvme"
+type = "local"
+path = "/data1/compactfs/member-a"
+
+[[storage.array.members]]
+id = "s3"
+type = "s3"
+[storage.array.members.s3]
+url = "s3://my-bucket/compactfs-mirror"
+region = "us-east-1"
+# endpoint = "https://s3.example.com"
+# addressing_style = "path"
+# 凭据默认使用 AWS SDK 链，也支持 access_key_id / secret_access_key / session_token。
+```
+
+通用 EC 额外设置 `level="ec"`、`data_shards=4`、`parity_shards=2`，并配置 6 个成员。RAID50/60 设置 `group_size`。测试成员使用 `type="memory"`；它们随进程退出消失。
+
+SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会创建临时目录。裸 `NewArray` 的 TempDir 则由调用方创建。成员目录或 S3 prefix 不得相同或互相嵌套。
+
+卷元数据另外固定阵列布局指纹，打开其他阵列会报错，即使本地缓存仍命中。元数据迁移、导出和自动备份保留这一绑定；仅切换 TOML 不会迁移数据对象。各成员 ID、顺序和几何不能通过编辑配置在线改变。

@@ -17,3 +17,5 @@
 - 对象键做路径约束；新 backend 遵守相同错误、取消、输入生命周期和 List/Stat 语义，不依赖 core 或协议层。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/backend ./fs/chunk`；覆盖并发发布、跨盘导入回退、独立链接生命周期及错误传播。
+
+- array_config.go 将可序列化成员配置转换为 Local/S3/Memory 后端；打开前拒绝相同/嵌套目录与 S3 prefix，解析已有 symlink 父路径。Array.StorageIdentity 的布局指纹随 Prefix 传播，由 core 固定到卷元数据。

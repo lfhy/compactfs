@@ -70,3 +70,26 @@ func TestReadFormatRejectsCorruptRecord(t *testing.T) {
 		t.Fatalf("corrupt record error = %v", err)
 	}
 }
+
+func TestEnsureBackendIdentity(t *testing.T) {
+	ctx := context.Background()
+	for _, identity := range []string{"", "array-v1:layout-a"} {
+		engine := NewMemoryEngine()
+		if err := EnsureBackendIdentity(ctx, engine, identity); err != nil {
+			t.Fatal(err)
+		}
+		if err := EnsureBackendIdentity(ctx, engine, identity); err != nil {
+			t.Fatal(err)
+		}
+		if err := EnsureBackendIdentity(ctx, engine, "array-v1:layout-b"); err == nil {
+			t.Fatal("changed backend identity accepted")
+		}
+	}
+	engine := NewMemoryEngine()
+	if err := engine.Update(ctx, func(tx Tx) error { return tx.Put([]byte(chunksBucket), chunkKey(2, 0), []byte("reference")) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureBackendIdentity(ctx, engine, "array-v1:layout"); err == nil {
+		t.Fatal("silently switched existing objects to an empty array")
+	}
+}

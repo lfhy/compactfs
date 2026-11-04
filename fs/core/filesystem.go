@@ -161,6 +161,13 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	if err != nil {
 		return nil, err
 	}
+	backendIdentity := ""
+	if provider, ok := config.Chunks.Backend.(interface{ StorageIdentity() string }); ok {
+		backendIdentity = provider.StorageIdentity()
+	}
+	if err := meta.EnsureBackendIdentity(context.Background(), config.Namespace.Store().Engine, backendIdentity); err != nil {
+		return nil, err
+	}
 	if config.Workers <= 0 {
 		config.Workers = runtime.GOMAXPROCS(0)
 		if config.Workers < 2 {

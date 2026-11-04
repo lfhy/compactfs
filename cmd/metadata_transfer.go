@@ -79,7 +79,7 @@ func (c *metadataTransferCommand) Init(args ...string) error {
 			metadata = filepath.Join(filepath.Dir(config), "blk", "metadata.db")
 		}
 		flags = lfhflag.NewFlagSet("compactfs metadata "+c.action, lfhflag.ContinueOnError)
-		flags.ConfigFile(config).Name("config")
+		flags.ConfigFile(config).Name("config").Alias("c")
 		flags.StringConfigVar(&opts.metadata, "metadata", group, "metadata", metadata, "import 目标或 migrate 源元数据路径")
 		opts.metadataSelection.flags(flags, group)
 		if c.action == "import" {

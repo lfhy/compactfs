@@ -1,0 +1,145 @@
+package backend
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// MemberConfig is a serializable leaf namespace. Memory is intentionally
+// ephemeral and exists for tests; S3 credentials can use the AWS provider chain.
+type MemberConfig struct {
+	ID   string   `toml:"id" mapstructure:"id"`
+	Type string   `toml:"type" mapstructure:"type"`
+	Path string   `toml:"path,omitempty" mapstructure:"path"`
+	S3   S3Config `toml:"s3,omitempty" mapstructure:"s3"`
+}
+
+type ArrayConfig struct {
+	ID           string         `toml:"id" mapstructure:"id"`
+	Level        string         `toml:"level" mapstructure:"level"`
+	Members      []MemberConfig `toml:"members" mapstructure:"members"`
+	DataShards   int            `toml:"data_shards,omitempty" mapstructure:"data_shards"`
+	ParityShards int            `toml:"parity_shards,omitempty" mapstructure:"parity_shards"`
+	GroupSize    int            `toml:"group_size,omitempty" mapstructure:"group_size"`
+	TempDir      string         `toml:"temp_dir,omitempty" mapstructure:"temp_dir"`
+	Parallel     int            `toml:"parallel,omitempty" mapstructure:"parallel"`
+}
+
+func (c ArrayConfig) options() ArrayOptions {
+	o := ArrayOptions{ID: c.ID, Level: c.Level, DataShards: c.DataShards, ParityShards: c.ParityShards, GroupSize: c.GroupSize, TempDir: c.TempDir, Parallel: c.Parallel}
+	for _, m := range c.Members {
+		o.Members = append(o.Members, ArrayMember{ID: m.ID})
+	}
+	return o
+}
+
+// Validate checks geometry and independent namespaces without touching members.
+func (c ArrayConfig) Validate() error {
+	if err := ValidateArray(c.options()); err != nil {
+		return err
+	}
+	locations := make(map[string]bool)
+	for _, m := range c.Members {
+		var location string
+		switch strings.ToLower(m.Type) {
+		case "local", "disk":
+			if m.Path == "" {
+				return errors.New("local array member needs path")
+			}
+			p, err := filepath.Abs(m.Path)
+			if err != nil {
+				return err
+			}
+			// Resolve existing ancestors, including symlinked roots.
+			p, err = resolveMemberPath(p)
+			if err != nil {
+				return err
+			}
+			location = "local:" + p
+			for old := range locations {
+				if strings.HasPrefix(old, "local:") {
+					oldPath := strings.TrimPrefix(old, "local:")
+					if p == oldPath || strings.HasPrefix(p, oldPath+string(os.PathSeparator)) || strings.HasPrefix(oldPath, p+string(os.PathSeparator)) {
+						return errors.New("local array members must use separate, non-nested directories")
+					}
+				}
+			}
+		case "memory":
+			location = "memory:" + m.ID
+		case "s3":
+			normalized, err := m.S3.normalized()
+			if err != nil {
+				return err
+			}
+			location = fmt.Sprintf("s3:%s/%s/%s", normalized.Endpoint, normalized.Bucket, normalized.Prefix)
+			for old := range locations {
+				// Nested prefixes would make physical inventories overlap.
+				if strings.HasPrefix(old, "s3:") && (strings.HasPrefix(old, location+"/") || strings.HasPrefix(location, old+"/")) {
+					return errors.New("S3 array member prefixes must not overlap")
+				}
+			}
+		default:
+			return fmt.Errorf("array member %s: type must be local, s3 or memory", m.ID)
+		}
+		if locations[location] {
+			return errors.New("duplicate array member namespace")
+		}
+		locations[location] = true
+	}
+	return nil
+}
+
+// Open builds independent leaf backends, then checks the persisted array
+// identities. It never creates an S3 bucket or modifies the Go environment.
+func (c ArrayConfig) Open(ctx context.Context) (*Array, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if c.TempDir != "" {
+		if err := os.MkdirAll(c.TempDir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	o := c.options()
+	for i, m := range c.Members {
+		var b Backend
+		var err error
+		switch strings.ToLower(m.Type) {
+		case "local", "disk":
+			b, err = NewLocal(m.Path)
+		case "s3":
+			b, err = NewS3(ctx, m.S3)
+		case "memory":
+			b = NewMemory()
+		}
+		if err != nil {
+			return nil, fmt.Errorf("open member %s: %w", m.ID, err)
+		}
+		o.Members[i].Backend = b
+	}
+	return NewArray(ctx, o)
+}
+
+// Resolve the existing ancestor before appending a not-yet-created leaf.
+func resolveMemberPath(path string) (string, error) {
+	path = filepath.Clean(path)
+	var suffix []string
+	for {
+		resolved, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			for i := len(suffix) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, suffix[i])
+			}
+			return resolved, nil
+		}
+		if !os.IsNotExist(err) || filepath.Dir(path) == path {
+			return "", err
+		}
+		suffix = append(suffix, filepath.Base(path))
+		path = filepath.Dir(path)
+	}
+}

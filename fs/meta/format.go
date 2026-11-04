@@ -9,9 +9,48 @@ import (
 )
 
 const (
-	formatBucket = "format"
-	formatKey    = "volume"
+	formatBucket       = "format"
+	formatKey          = "volume"
+	backendIdentityKey = "backend_identity"
 )
+
+// EnsureBackendIdentity binds an array layout to the metadata independently of
+// codec/chunk geometry. Cache hits must not hide a mistakenly selected array.
+// Plain backends use an empty identity. Copies/backups preserve this record.
+func EnsureBackendIdentity(ctx context.Context, engine Engine, identity string) error {
+	if len(identity) > 1024 {
+		return errors.New("backend identity too long")
+	}
+	err := engine.Update(ctx, func(tx Tx) error {
+		old, err := tx.Get([]byte(formatBucket), []byte(backendIdentityKey))
+		if err == nil {
+			if string(old) != identity {
+				return errors.New("backend array identity differs from volume; copy objects to migrate storage")
+			}
+			return nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if identity != "" {
+			hasChunks := false
+			if err := tx.ForEach([]byte(chunksBucket), nil, func(_, _ []byte) error { hasChunks = true; return nil }); err != nil {
+				return err
+			}
+			if hasChunks {
+				return errors.New("existing chunk references have no array identity; storage migration is required")
+			}
+		}
+		return tx.Put([]byte(formatBucket), []byte(backendIdentityKey), []byte(identity))
+	})
+	if err != nil {
+		return err
+	}
+	if syncer, ok := engine.(Syncer); ok {
+		return syncer.Sync(ctx)
+	}
+	return nil
+}
 
 // ErrLegacyVolume means chunk refs exist without the versioned volume-format
 // marker. Such a volume cannot be assigned a chunk size or codec registry

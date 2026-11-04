@@ -1,0 +1,77 @@
+package cmd
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestArrayConfigScopesAndOverrides(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "volume.toml")
+	content := `[storage]
+backend_type='array'
+[storage.array]
+id='files'
+level='raid1'
+parallel=2
+[[storage.array.members]]
+id='local'
+type='local'
+path='~/array-files'
+[[storage.array.members]]
+id='cloud'
+type='s3'
+[storage.array.members.s3]
+url='s3://bucket/mirror'
+access_key_id='secret-ak'
+secret_access_key='secret-sk'
+[block.storage]
+backend_type='array'
+[block.storage.array]
+id='blocks'
+level='ec'
+data_shards=2
+parity_shards=1
+[[block.storage.array.members]]
+id='one'
+type='memory'
+[[block.storage.array.members]]
+id='two'
+type='memory'
+[[block.storage.array.members]]
+id='three'
+type='memory'
+`
+	if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mount := &mountCommand{}
+	if err := mount.Init("-c", file, "--array-parallel", "5", "/mnt/test"); err != nil {
+		t.Fatal(err)
+	}
+	a := mount.opts.array
+	if a.ID != "files" || a.Parallel != 5 || len(a.Members) != 2 || a.Members[0].Path != expandUser("~/array-files") || a.Members[1].S3.URL != "s3://bucket/mirror" || a.Members[1].S3.SecretAccessKey != "secret-sk" {
+		t.Fatalf("array config: %+v", a)
+	}
+	block := &blkCommand{}
+	if err := block.Init("-c", file); err != nil {
+		t.Fatal(err)
+	}
+	if block.storage.array.ID != "blocks" || block.storage.array.DataShards != 2 || len(block.storage.array.Members) != 3 {
+		t.Fatal("block array config scope lost")
+	}
+	settings := mount.opts.arrayFlags.GetConfig().AllSettings()
+	redactS3Credentials(settings, "")
+	redacted, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(redacted), "secret-ak") || strings.Contains(string(redacted), "secret-sk") {
+		t.Fatal("array member credentials leaked")
+	}
+	if !strings.Contains(string(redacted), "[redacted]") {
+		t.Fatal("array member credentials missing from test config")
+	}
+}

@@ -77,7 +77,7 @@ func (c *formatCommand) Init(args ...string) error {
 		defaultMetadata = filepath.Join(filepath.Dir(defaultConfig), "blk", "metadata.db")
 	}
 	flags := lfhflag.NewFlagSet("compactfs format", lfhflag.ContinueOnError)
-	flags.ConfigFile(defaultConfig).Name("config")
+	flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", group, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
 	opts.metadataSelection.flags(flags, group)
 	flags.BoolVar(&opts.block, "block", opts.block, "使用 block.storage 配置")

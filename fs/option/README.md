@@ -112,3 +112,13 @@ FUSE/Afero/blk 均复用这一入口，切换导出不需要重配元数据。
 
 跨导出测试覆盖两种引擎的 fixed/FastCDC、raw writeback、backend 同步和最终备份，
 再恢复到另一种引擎并在无原缓存条件下读回数据；另验证失败初始化与并发 Close 的资源释放。
+
+## RAID / EC 与三个导出
+
+用 `backend.ArrayConfig.Open(ctx)` 或 `backend.NewArray(ctx, options)` 创建对象 backend，
+再通过 `WithChunks(&chunk.Store{Backend: objects, Codec: algorithm})` 注入。
+FUSE、Afero、blk 都使用此共享 core；无需单独的协议层 RAID 参数。
+自动元数据备份也写入该阵列。配置示例和容错边界见[后端指导](../backend/README.md#raid-与-ec-对象阵列)。
+
+`array_export_test.go` 验证三个导出在 EC 成员丢失、进程资源重新打开且无原缓存后仍可读回 gzip 数据，
+并拒绝元数据绑定到另一个阵列。FUSE 此处测试 Node/Handle，内核挂载验证另行记录。
