@@ -1,0 +1,390 @@
+{
+  "date": "2026-11-04",
+  "cpu": "Intel Xeon Gold 6336Y, 96 logical CPUs",
+  "units": "MiB/s",
+  "before_clean_sync_optimization": {
+    "source_commit": "1ea9e705e9af8ae8c28c66afb5417863829d66f3",
+    "binary_sha256": "6d3dd3fc4dd089a1d7ec3d057b49775720c74938b5ca055b305c135bffe747bc",
+    "root": "/data1/cpfs-history-60ygq2ud",
+    "filesystem": "/dev/nvme3n1 xfs",
+    "go_version": "go version go1.26.0 linux/amd64",
+    "codec": "CPU gzip level 1; in-process worker",
+    "chunk_size": 4194304,
+    "application_write_size": 262144,
+    "dataset_bytes": 16777216,
+    "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+    "cases": [
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": false,
+        "measurements": [
+          {
+            "write_seconds": 0.007870270001149038,
+            "local_fsync_seconds": 0.004001116001745686,
+            "backend_drain_seconds_including_cli": 0.010665128000255208,
+            "write_mib_s": 2032.9671024836562,
+            "backend_complete_mib_s": 709.9589580608464,
+            "core_write_operations": 64,
+            "encode_operations": 4
+          },
+          {
+            "write_seconds": 0.0069708800001535565,
+            "local_fsync_seconds": 0.0004272619989933446,
+            "backend_drain_seconds_including_cli": 0.010947837999992771,
+            "write_mib_s": 2295.262577988367,
+            "backend_complete_mib_s": 872.1256646279083,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.006488888000603765,
+            "local_fsync_seconds": 0.0004462549986783415,
+            "backend_drain_seconds_including_cli": 0.011022868999134516,
+            "write_mib_s": 2465.753762202594,
+            "backend_complete_mib_s": 890.9672184989483,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 2295.262577988367,
+        "median_backend_complete_mib_s": 872.1256646279083,
+        "disabled_records": 0,
+        "passed": true
+      },
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.901902035002422,
+            "local_fsync_seconds": 0.001138480998633895,
+            "backend_drain_seconds_including_cli": 0.011755814000935061,
+            "write_mib_s": 17.74028595018863,
+            "backend_complete_mib_s": 17.490231951373456,
+            "core_write_operations": 64,
+            "encode_operations": 64
+          },
+          {
+            "write_seconds": 0.654296703,
+            "local_fsync_seconds": 0.0011528779978107195,
+            "backend_drain_seconds_including_cli": 0.011415381999540841,
+            "write_mib_s": 24.45373777162377,
+            "backend_complete_mib_s": 23.99286345482143,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.657716073001211,
+            "local_fsync_seconds": 0.0011333820002619177,
+            "backend_drain_seconds_including_cli": 0.011364631998731056,
+            "write_mib_s": 24.326606353088987,
+            "backend_complete_mib_s": 23.872968817492385,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 24.326606353088987,
+        "median_backend_complete_mib_s": 23.872968817492385,
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "history_stats": {
+          "LastID": 201,
+          "Versions": 201,
+          "MetadataBytes": 44007
+        },
+        "passed": true
+      },
+      {
+        "engine": "pebble",
+        "level": "ec",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.42752653900242876,
+            "local_fsync_seconds": 0.00010802499673445709,
+            "backend_drain_seconds_including_cli": 0.009418104000360472,
+            "write_mib_s": 37.424577284333466,
+            "backend_complete_mib_s": 36.608860147760126,
+            "core_write_operations": 64,
+            "encode_operations": 64
+          },
+          {
+            "write_seconds": 0.2474148729997978,
+            "local_fsync_seconds": 0.0001015109992295038,
+            "backend_drain_seconds_including_cli": 0.008962681000411976,
+            "write_mib_s": 64.66870728508337,
+            "backend_complete_mib_s": 62.38325923417952,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.18250733199965907,
+            "local_fsync_seconds": 8.896100189303979e-05,
+            "backend_drain_seconds_including_cli": 0.008298714998090873,
+            "write_mib_s": 87.66771079657165,
+            "backend_complete_mib_s": 83.81570669480222,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 64.66870728508337,
+        "median_backend_complete_mib_s": 62.38325923417952,
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "history_stats": {
+          "LastID": 201,
+          "Versions": 201,
+          "MetadataBytes": 44007
+        },
+        "passed": true
+      }
+    ]
+  },
+  "after_clean_sync_optimization": {
+    "source_commit": "b98ec1146ca0e15ebe47eb1633b3967af8dd393c",
+    "binary_sha256": "881bb899e0366e7a2ec212f73f9ee50ff49e2f5a7aebc89f77a8d87c13191ec9",
+    "root": "/data1/cpfs-history-4vug3ob6",
+    "filesystem": "/dev/nvme3n1 xfs",
+    "go_version": "go version go1.26.0 linux/amd64",
+    "codec": "CPU gzip level 1; in-process worker",
+    "chunk_size": 4194304,
+    "application_write_size": 262144,
+    "dataset_bytes": 16777216,
+    "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+    "cases": [
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": false,
+        "measurements": [
+          {
+            "write_seconds": 0.008120130001771031,
+            "local_fsync_seconds": 0.0029632519981532823,
+            "backend_drain_seconds_including_cli": 0.01374199900237727,
+            "write_mib_s": 1970.4118033221562,
+            "backend_complete_mib_s": 644.501689561849,
+            "core_write_operations": 64,
+            "encode_operations": 4
+          },
+          {
+            "write_seconds": 0.007306977000553161,
+            "local_fsync_seconds": 0.0009052440000232309,
+            "backend_drain_seconds_including_cli": 0.009605030998500297,
+            "write_mib_s": 2189.6880199279058,
+            "backend_complete_mib_s": 898.0060449742272,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.0075940749993606005,
+            "local_fsync_seconds": 0.0008306470008392353,
+            "backend_drain_seconds_including_cli": 0.009755159997439478,
+            "write_mib_s": 2106.905712854713,
+            "backend_complete_mib_s": 880.0937212946501,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 2106.905712854713,
+        "median_backend_complete_mib_s": 880.0937212946501,
+        "disabled_records": 0,
+        "passed": true
+      },
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.4872988669994811,
+            "local_fsync_seconds": 0.0011709570026141591,
+            "backend_drain_seconds_including_cli": 0.009243217999028275,
+            "write_mib_s": 32.834059513659895,
+            "backend_complete_mib_s": 32.147037850705715,
+            "core_write_operations": 64,
+            "encode_operations": 64
+          },
+          {
+            "write_seconds": 0.2088514099996246,
+            "local_fsync_seconds": 0.0011457569999038242,
+            "backend_drain_seconds_including_cli": 0.01118579200192471,
+            "write_mib_s": 76.60948997197941,
+            "backend_complete_mib_s": 72.33830342189646,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.21230662500238395,
+            "local_fsync_seconds": 0.0011491829973238055,
+            "backend_drain_seconds_including_cli": 0.01131951700153877,
+            "write_mib_s": 75.36269770112138,
+            "backend_complete_mib_s": 71.18219048247964,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 75.36269770112138,
+        "median_backend_complete_mib_s": 71.18219048247964,
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "history_stats": {
+          "LastID": 201,
+          "Versions": 201,
+          "MetadataBytes": 44007
+        },
+        "passed": true
+      },
+      {
+        "engine": "pebble",
+        "level": "ec",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.4259500519983703,
+            "local_fsync_seconds": 0.00010327299969503656,
+            "backend_drain_seconds_including_cli": 0.008343633002368733,
+            "write_mib_s": 37.56308967432927,
+            "backend_complete_mib_s": 36.832670453424335,
+            "core_write_operations": 64,
+            "encode_operations": 64
+          },
+          {
+            "write_seconds": 0.16315597300126683,
+            "local_fsync_seconds": 8.63029999891296e-05,
+            "backend_drain_seconds_including_cli": 0.008163424998201663,
+            "write_mib_s": 98.06567118370694,
+            "backend_complete_mib_s": 93.34578667281684,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          },
+          {
+            "write_seconds": 0.17281805300081032,
+            "local_fsync_seconds": 9.264500113204122e-05,
+            "backend_drain_seconds_including_cli": 0.008908458999940194,
+            "write_mib_s": 92.58292014159527,
+            "backend_complete_mib_s": 87.99952801362035,
+            "core_write_operations": 64,
+            "encode_operations": 0
+          }
+        ],
+        "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+        "median_write_mib_s": 92.58292014159527,
+        "median_backend_complete_mib_s": 87.99952801362035,
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "history_stats": {
+          "LastID": 201,
+          "Versions": 201,
+          "MetadataBytes": 44007
+        },
+        "passed": true
+      }
+    ]
+  },
+  "additional_raw_history_functional_check": {
+    "source_commit": "b98ec1146ca0e15ebe47eb1633b3967af8dd393c",
+    "binary_sha256": "881bb899e0366e7a2ec212f73f9ee50ff49e2f5a7aebc89f77a8d87c13191ec9",
+    "root": "/data1/cpfs-history-5k5p1t5l",
+    "filesystem": "/dev/nvme3n1 xfs",
+    "go_version": "go version go1.26.0 linux/amd64",
+    "codec": "CPU gzip level 1; in-process worker",
+    "chunk_size": 4194304,
+    "application_write_size": 262144,
+    "dataset_bytes": 1048576,
+    "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+    "cases": [
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": false,
+        "measurements": [
+          {
+            "write_seconds": 0.000724011999409413,
+            "local_fsync_seconds": 0.0020249770022928715,
+            "backend_drain_seconds_including_cli": 0.008714924999367213,
+            "write_mib_s": 1381.1925780452734,
+            "backend_complete_mib_s": 87.23024264720648,
+            "core_write_operations": 4,
+            "encode_operations": 1
+          }
+        ],
+        "sha256": "6ce51f3708af96e9331ee6d9096ae1eac2076d8ff159acc6ab56049b19071ba9",
+        "median_write_mib_s": 1381.1925780452734,
+        "median_backend_complete_mib_s": 87.23024264720648,
+        "disabled_records": 0,
+        "passed": true
+      },
+      {
+        "engine": "bbolt",
+        "level": "single",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.02151822699670447,
+            "local_fsync_seconds": 0.001118574000429362,
+            "backend_drain_seconds_including_cli": 0.008909320000384469,
+            "write_mib_s": 46.4722302703262,
+            "backend_complete_mib_s": 31.69961847539572,
+            "core_write_operations": 4,
+            "encode_operations": 4
+          }
+        ],
+        "sha256": "6ce51f3708af96e9331ee6d9096ae1eac2076d8ff159acc6ab56049b19071ba9",
+        "median_write_mib_s": 46.4722302703262,
+        "median_backend_complete_mib_s": 31.69961847539572,
+        "functional_original_sha256": "b15aba2798071f69debad1da32237e8f7dc3a7532c8b9fc090e04484459df3d5",
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "raw_history_survived_compressed_overwrite": true,
+        "history_stats": {
+          "LastID": 13,
+          "Versions": 13,
+          "MetadataBytes": 1815
+        },
+        "passed": true
+      },
+      {
+        "engine": "pebble",
+        "level": "ec",
+        "history": true,
+        "measurements": [
+          {
+            "write_seconds": 0.013575012002547737,
+            "local_fsync_seconds": 8.937199891079217e-05,
+            "backend_drain_seconds_including_cli": 0.008840569000312826,
+            "write_mib_s": 73.6647599141954,
+            "backend_complete_mib_s": 44.43466289048862,
+            "core_write_operations": 4,
+            "encode_operations": 4
+          }
+        ],
+        "sha256": "6ce51f3708af96e9331ee6d9096ae1eac2076d8ff159acc6ab56049b19071ba9",
+        "median_write_mib_s": 73.6647599141954,
+        "median_backend_complete_mib_s": 44.43466289048862,
+        "functional_original_sha256": "792b795d401b10c55bd4ae73741794b89c6c66cec5a1c96de8c90023582cbf14",
+        "overwrite_truncate_rename_unlink_restore": true,
+        "sigkill_acknowledged_write_survived": true,
+        "backup_rebuild_history_without_original_cache": true,
+        "raw_history_survived_compressed_overwrite": true,
+        "history_stats": {
+          "LastID": 13,
+          "Versions": 13,
+          "MetadataBytes": 1815
+        },
+        "passed": true
+      }
+    ]
+  }
+}

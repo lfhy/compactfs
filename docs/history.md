@@ -79,7 +79,7 @@ compactfs mount -c /data1/docs.toml
 
 列表是升序分页，下一页的 --after 使用上一页最后一条 ID。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。
 
-恢复默认使用版本保存的路径、拒绝覆盖。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，可另行恢复父目录属性。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
+恢复默认使用版本保存的路径、拒绝覆盖。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
 
 `list/show/status/prune` 仅打开本地元数据库，不连接 backend、启动 worker 或加载完整 Namespace；checkpoint/restore 复用共享存储配置，自动调度备份关闭且使用本地 raw codec，无需 FPGA。但历史读取仍需原本的 chunk/CDC/阵列配置匹配。
 
@@ -88,3 +88,11 @@ compactfs mount -c /data1/docs.toml
 历史路径只为仍有 mutable/in-flight/staged 引用的 preimage 排空 raw；已确认 backend 的旧内容不重复同步。bbolt 在空队列时直接执行文件 Sync，避免额外空事务，但不会忽略持久化错误。这些优化不降低 preimage 和成功写入的持久化边界。
 
 历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。
+
+## 源码参考与验证
+
+参考目录实际为 `/root/ContextFS`。其中 `src/cas/working_tree.h` 的 base+delta/tombstone 保存目录变化；`write_buffer.h` 与 Linux `cas_write/cas_flush` 将句柄修改合成不可变 blob；`checkpoint.cpp` 在 checkpoint 时同步可达对象后推进 commit/ref，rollback 重建 working tree 并使旧句柄失效。compactfs 复用已有 chunk 引用、元数据事务和备份，当前提供更细的 core 写前版本，成本是每次写入同步 backend；未复制其 C++ 实现或引入分支运行时。
+
+真实 FUSE、raw/gzip 覆盖、SIGKILL、双引擎/EC 备份恢复，以及历史开关前后性能见[实测报告](history-validation-20261104.md)。
+
+restore 发布所选文件的保存状态；重命名后的新路径不会因此自动移走，其他文件也不会自动回滚。若需要还原整个目录树，应逐项选择版本；当前不提供整卷事务撤销。

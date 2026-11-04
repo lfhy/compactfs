@@ -243,7 +243,7 @@ fusermount3 -u /mnt/compactfs
 `history status` 查看记录用量，`history prune` 执行保留清理。以上命令都需同一份 `-c` 配置且存储未被占用。
 版本记录会随元数据备份、迁移和 rebuild 保留；历史清理暂不回收 backend 物理 chunk。
 这是逐文件版本；目录版本不包含整棵子树，块卷版本不保证 guest 应用事务一致。
-配置、SDK 回滚及实际验证见[文件历史](docs/history.md)。
+配置、SDK 回滚见[文件历史](docs/history.md)，开启成本与恢复测试见[实测报告](docs/history-validation-20261104.md)。
 
 ## 元数据选择、备份与迁移
 

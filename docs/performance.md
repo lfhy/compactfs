@@ -220,3 +220,9 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 ## RAID / EC 验证状态
 
 新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。
+
+## 可选逐操作历史的写入成本
+
+2026-11-04，真实 FUSE，CPU gzip，4 MiB raw 窗口，每轮 16 MiB 可压缩数据，单流 256 KiB pwrite、三轮。后两轮命中去重，中位数不代表纯编码速度。bbolt/Local 默认关闭历史时 Write 2106.91 MiB/s、backend 完成 880.09 MiB/s；开启历史时分别 75.36/71.18 MiB/s，确认边界变为每次写都完成 backend。首次实际编码时，开启历史为 32.83/32.15 MiB/s。清除重复同步前开启仅 24.33/23.87 MiB/s；没有通过减少版本或弱化同步提升速度。
+
+这些是小数据集历史策略微基准，不能替换上文 fio 或大文件指标。新建测试卷仍共享 `/data1` 的 NVMe 和宿主页缓存。备份、误删回滚、强杀恢复及 raw 历史校验均通过，详见[文件历史实测](history-validation-20261104.md)与[原始 JSON](history-validation-20261104.json)。

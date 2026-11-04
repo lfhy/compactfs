@@ -44,7 +44,7 @@ if err != nil { return err }
 | chunk 重试默认值 | `WithChunkRetry` | `--chunk-attempts`、`--retry-backoff` |
 | 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
 | 同步至少等待 backend | `WithSyncBackend(true)` | `--sync-mode backend` |
-| 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions/age/bytes`（分别 max-versions、max-age、max-bytes），见[文件历史](../../docs/history.md) |
+| 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions`、`--history-max-age`、`--history-max-bytes`，见[文件历史](../../docs/history.md) |
 | 自动元数据备份 | `WithMetadataBackup` / `WithoutMetadataBackup` | `--metadata-backup` 及 interval/timeout/retain/prefix 参数 |
 
 `WithCache(nil)` 不注入引擎级编码缓存；若直接在 `chunk.Store.Cache` 上另配了缓存，需同时保持其配置一致。

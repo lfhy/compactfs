@@ -163,3 +163,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 共享逐次历史入口为 [fs/option](../fs/option/option.go) 与 [core/history.go](../fs/core/history.go)，覆盖 Handle/File 的写、属性、删除、Rename 和 Discard；blk 的原始几何通过 meta.RestoreOrigin 验证。跨导出备份恢复测试见 fs/option/history_export_test.go。
 
 历史命令与统一 retention 参数在 [cmd/history.go](../cmd/history.go)；cmd/storage.go 为 mount/blk 绑定各自 history TOML，setup.go 引导生成。说明见 docs/history.md。
+
+历史实机验证脚本为 [verify-history.py](../scripts/verify-history.py)，证据见 [history-validation](../docs/history-validation-20261104.md) 及 JSON。

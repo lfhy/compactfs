@@ -20,3 +20,5 @@
 - 由脚本拥有进程/PID 的 FUSE 调用必须显式 --foreground，避免 -c 的默认 daemon 让脚本失去生命周期控制。
 
 - verify-arrays.py 只在新目录运行 setup/new、daemon mount、raw/gzip 读写、按组容错丢成员、array repair 和 metadata rebuild；所有卸载后等待 writer 锁释放。所有成员共用本机 NVMe，结果仅验证功能，不能解释为多盘性能或物理拔盘测试。
+
+- verify-history.py 在新卷真实挂载，比较历史开关，验证覆盖/truncate/rename/unlink、raw preimage 不可变、SIGKILL 与独立 cache 的 backup/rebuild；强杀前核对 PID 命令行属于本次配置，finally 卸载自有挂载。计时之外生成数据，报告记录 dedup 首轮/复用差异，不能当成 fio 或纯编码速度。

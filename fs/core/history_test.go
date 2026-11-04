@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
+	"github.com/lfhy/compactfs/fs/quota"
 )
 
 func newHistoryFixture(t *testing.T, staged bool, options ...option.Option) *FileSystem {
@@ -275,5 +276,64 @@ func TestHistoryConcurrentHandlesPreserveEveryIntermediateVersion(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+func TestHistoryRestoreChecksQuotaAndMissingBackend(t *testing.T) {
+	ctx := context.Background()
+	f := newHistoryFixture(t, true, option.WithQuotaBytes(8))
+	file, err := f.CreateFile(ctx, 1, "file", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(ctx, []byte("data"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.CheckpointFile(ctx, file.Inode(), "saved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Remove(ctx, file.Inode()); err != nil {
+		t.Fatal(err)
+	}
+	full, err := f.CreateFile(ctx, 1, "full", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := full.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.RestoreVersion(ctx, v.ID, 1, "restored", false); !errors.Is(err, quota.ErrExceeded) {
+		t.Fatal("restore bypassed quota", err)
+	}
+	if _, err := f.namespace.Lookup(1, "restored"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatal("failed restore published target", err)
+	}
+	e, err := f.RestoreVersion(ctx, v.ID, 1, "full", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.quota.UsageBytes() != 4 {
+		t.Fatal("replacement quota", f.quota.UsageBytes())
+	}
+	readHistoryFile(t, f, e.Inode, []byte("data"))
+	if err := f.Remove(ctx, e.Inode); err != nil {
+		t.Fatal(err)
+	}
+	key, err := chunk.Key(v.Entry.Chunks[0].Hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.chunks.Backend.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.RestoreVersion(ctx, v.ID, 1, "missing", false); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatal("restored absent backend object", err)
+	}
+	if _, err := f.namespace.Lookup(1, "missing"); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatal("missing object produced live inode", err)
 	}
 }
