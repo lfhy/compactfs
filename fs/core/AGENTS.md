@@ -40,3 +40,5 @@
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - New 在启动 worker 前用 meta.EnsureBackendIdentity 固定 backend.Array 的布局身份；错阵列不能被本地缓存掩盖。普通 backend 的空身份不能与阵列身份互换。
+
+- history.go 在可选 WithHistory 下串行同 inode 修改，先同步 preimage 再修改并同步 backend；关闭无历史锁/记录/尾块排空。SDK RestoreVersion 仅在导出及句柄停止后调用，新 inode 发布并重算配额；历史只存不可变引用，禁止 staged 数据进入历史。

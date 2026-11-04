@@ -22,3 +22,5 @@
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - COMPACTFS_TEST_FUSE=1 的内核分页回归使用两种原生引擎，各 10,000 项六轮；fixture 必须从应用选项后的 storage.Namespace 取得属性，不能继续读被覆盖的内存 Namespace。
+
+- 可选历史由 option.WithHistory 保护；Rename 必须经 core.Rename，不能直接改 Namespace 绕过 preimage。按实际 core 请求记录，内核可合并 write；离线恢复先卸载以清除页/dentry 缓存。

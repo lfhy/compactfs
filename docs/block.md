@@ -218,3 +218,7 @@ CLI 块模式可设置 `--metadata-engine pebble --metadata /data1/compactfs-blk
 TOML 为 `[block.storage] metadata_engine / metadata_cache_bytes`。
 离线维护加 `--block`：`compactfs metadata migrate --block --to /data1/meta-new --to-engine pebble`；
 backup/rebuild/compact 同样使用所选引擎，`format --block` 可检查卷。详见[元数据维护](metadata.md)。
+
+## 可选块镜像历史
+
+共享 `option.WithHistory(option.HistoryConfig{})` 会保护每次块 WriteAt、TRIM 与 WRITE_ZEROES；默认关闭。版本属于 `/.blk/<volume>` 整体镜像，开启后每次写等待 backend，会影响 IOPS。恢复前先停止 guest 使用和 NBD 导出；恢复为新 inode 后由原始 provenance 校验固定几何。guest 应用一致性需冻结/卸载后 checkpoint。见[文件历史](history.md)。

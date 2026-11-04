@@ -314,6 +314,10 @@ func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64,
 // entire chunks bucket for every FUSE chunk write. A nil map keeps the legacy
 // Apply behavior for callers that do not have the previous snapshot.
 func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref) error {
+	return s.applyExtra(ctx, puts, deletes, nextInode, previousChunks, nil)
+}
+
+func (s *EngineStore) applyExtra(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64, previousChunks map[uint64][]chunk.Ref, extra func(Tx) error) error {
 	if s == nil || s.Engine == nil {
 		return errors.New("metadata engine is nil")
 	}
@@ -417,7 +421,12 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 			}
 		}
 		if nextInode > 0 {
-			return putNextInode(tx, nextInode)
+			if err := putNextInode(tx, nextInode); err != nil {
+				return err
+			}
+		}
+		if extra != nil {
+			return extra(tx)
 		}
 		return nil
 	})

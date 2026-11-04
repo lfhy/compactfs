@@ -17,3 +17,5 @@
 - DirectoryPageSize 通过统一 fs/option/core 配置可达，CLI 位于 block.storage.directory_page_size；NBD 本身没有目录枚举，该设置不改变卷数据和同步语义。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+
+- 共享 WithHistory 保护 WriteAt 和 TRIM/WRITE_ZEROES；历史对象是整个稀疏镜像，不保证 guest 应用事务一致。离线恢复分配新 inode，Volume.Open 通过 meta.RestoreOrigin 校验原始不可变几何；不得因新 inode 缺几何而猜测有数据卷可直接初始化。

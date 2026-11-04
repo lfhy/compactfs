@@ -11,13 +11,31 @@ import (
 // own open handles: flush mutable source manifests and do not replace an open
 // destination unless the frontend implements detached-inode lifetime.
 func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
+	if f.history != nil {
+		return f.renameHistory(ctx, inode, newParent, newName)
+	}
+	return f.rename(ctx, inode, newParent, newName)
+}
+
+func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newName string) error {
 	removed, err := f.namespace.RenameReplace(ctx, inode, newParent, newName)
 	if err != nil || removed.Inode == 0 {
 		return err
 	}
+	f.retireReplaced(removed)
+	if f.staging != nil && f.staging.UnderPressure() {
+		return f.syncStagedMetadata(ctx)
+	}
+	return nil
+}
+
+func (f *FileSystem) retireReplaced(removed meta.Entry) {
+	if removed.Inode == 0 {
+		return
+	}
 	f.quota.Remove(removed.Inode)
 	if f.staging == nil || removed.Kind != meta.KindFile {
-		return nil
+		return
 	}
 	state := f.stagedFile(removed.Inode)
 	state.mu.Lock()
@@ -36,13 +54,9 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 		f.forgetStagedFile(removed.Inode, state)
 	}
 	if len(removed.Chunks) == 0 {
-		return nil
+		return
 	}
 	for _, ref := range removed.Chunks {
 		f.retireStaged(ref)
 	}
-	if f.staging.UnderPressure() {
-		return f.syncStagedMetadata(ctx)
-	}
-	return nil
 }

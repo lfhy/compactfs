@@ -159,3 +159,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 `scripts/verify-arrays.py` 在新隔离目录验证全部布局的真实后台 FUSE 挂载、数据校验、按组容错丢成员、离线修复和 backend 元数据重建；docs/storage-arrays-validation-20261104.md/.json 保存证据。
 
 文件历史的二进制版本、inode/路径分页索引及原子新 inode 恢复由 [fs/meta/history.go](../fs/meta/history.go) 实现；备份检查在 maintenance.go 中同时包含历史引用。使用与边界见 [文件历史](../docs/history.md)。
+
+共享逐次历史入口为 [fs/option](../fs/option/option.go) 与 [core/history.go](../fs/core/history.go)，覆盖 Handle/File 的写、属性、删除、Rename 和 Discard；blk 的原始几何通过 meta.RestoreOrigin 验证。跨导出备份恢复测试见 fs/option/history_export_test.go。

@@ -205,6 +205,28 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 	if length == 0 {
 		return nil
 	}
+	if f.h.fs.history != nil {
+		engine := f.h.fs
+		unlock := engine.lockHistory(f.Inode())
+		defer unlock()
+		if err := f.h.flush(ctx); err != nil {
+			return err
+		}
+		if _, err := engine.recordHistory(ctx, f.Inode(), "discard", "", off, length); err != nil {
+			return err
+		}
+		if err := f.discard(ctx, off, length); err != nil {
+			return err
+		}
+		if err := f.h.flush(ctx); err != nil {
+			return err
+		}
+		return engine.syncHistoryMetadata(ctx)
+	}
+	return f.discard(ctx, off, length)
+}
+
+func (f *File) discard(ctx context.Context, off, length int64) error {
 	h := f.h
 	engine := h.fs
 	// Finish local raw publications before removing refs. Background encoders

@@ -34,6 +34,8 @@ type ReadConfig = option.ReadConfig
 // MetadataBackupConfig configures shared automatic backend snapshots.
 type MetadataBackupConfig = option.MetadataBackupConfig
 
+type HistoryConfig = option.HistoryConfig
+
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
 	directoryPageSize int
@@ -68,6 +70,7 @@ type FileSystem struct {
 	decoded           *reader.Cache
 	readAhead         int
 	backup            *meta.BackupService
+	history           *historyState
 	ownedMetadata     meta.Engine
 	closeOnce         sync.Once
 	closeErr          error
@@ -135,6 +138,14 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	}
 	if config.QuotaBytes < 0 {
 		return nil, errors.New("quota bytes must not be negative")
+	}
+	var history *historyState
+	if config.History != nil {
+		retention, err := config.History.Normalize()
+		if err != nil {
+			return nil, err
+		}
+		history = &historyState{retention: retention}
 	}
 	wantedFormat, err := fsformat.New(int64(config.ChunkSize))
 	if err != nil {
@@ -238,6 +249,14 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		syncBackend:       config.SyncBackend,
 		stagedFiles:       make(map[uint64]*stagedFile),
 		stagedBufferLimit: int64(config.WriteQueue),
+		history:           history,
+	}
+	if history != nil {
+		if err := config.Namespace.Store().WalkHistory(context.Background(), func(v meta.HistoryVersion) error {
+			return f.validateHistoryGeometry(v.Entry)
+		}); err != nil {
+			return nil, fmt.Errorf("open history: %w", err)
+		}
 	}
 	pins := make(map[string]int)
 	snapshot := config.Namespace.Snapshot()

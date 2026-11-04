@@ -176,3 +176,7 @@ mkdir -p "$HOME/mnt/compactfs-afero"
 - 路径错误为 `*os.PathError`，Rename 为 `*os.LinkError`，可用 `errors.Is` / `os.IsNotExist` 判断。
 
 `export/afero` 是“把 compactfs 作为 Fs 使用”；`backend.NewAfero` 则是“把已有 Fs 作为对象存储”，两者方向不同。后者配置见[后端指导](../../fs/backend/README.md)。备份与双引擎迁移见[元数据维护](../../docs/metadata.md)，开发规则见 [AGENTS](AGENTS.md)。
+
+## 可选文件历史
+
+在共享 `core.New` 中加 `option.WithHistory(option.HistoryConfig{})`，随后 `afero.WriteFile`、WriteAt、Truncate、Remove、Rename 自动保存操作前版本。默认关闭；开启后每次写等待 backend，频繁小写有额外成本。关闭 Afero 和所有句柄后可通过 `storage.RestoreVersion` 恢复，再创建新 view；同卷 FUSE/NBD 也必须停止。完整用法见[文件历史](../../docs/history.md)。

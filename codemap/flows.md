@@ -194,3 +194,5 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 阵列 List 先检查成员 superblock，再把成功的对象目录计入组可用性；新空替换盘不计为有效目录。丢失整个条带组时返回错误，不允许把部分对象集合当成完整枚举。
 
 历史底层契约：旧内容已在 backend → RecordHistory 二进制记录/双索引/保留事务 → 显式 Sync → 允许修改。记录失败停止修改；操作失败可留下 preimage。恢复时先校验历史与对象，再原子发布新 inode；不能让活动导出继续使用旧页缓存。
+
+WithHistory 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。

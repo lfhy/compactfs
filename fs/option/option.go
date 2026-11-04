@@ -111,6 +111,17 @@ func WithoutMetadataBackup() Option {
 	return func(config *Config) { config.MetadataBackup = nil }
 }
 
+// WithHistory enables durable per-operation preimages shared by all exports.
+// It trades asynchronous write throughput for recoverable intermediate states.
+func WithHistory(history HistoryConfig) Option {
+	return func(config *Config) { copy := history; config.History = &copy }
+}
+
+// WithoutHistory disables future recording; retained versions remain readable.
+func WithoutHistory() Option {
+	return func(config *Config) { config.History = nil }
+}
+
 // WithDirectoryPageSize bounds per-handle metadata pages for FUSE and Afero.
 // Zero selects 256; the largest permitted page is 4096 entries.
 func WithDirectoryPageSize(size int) Option {

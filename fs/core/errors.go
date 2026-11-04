@@ -15,7 +15,7 @@ func Errno(err error) syscall.Errno {
 	if err == nil {
 		return 0
 	}
-	if errors.Is(err, quota.ErrExceeded) {
+	if errors.Is(err, quota.ErrExceeded) || errors.Is(err, meta.ErrHistoryCapacity) {
 		return syscall.ENOSPC
 	}
 	if errors.Is(err, backend.ErrNotFound) || errors.Is(err, meta.ErrNotFound) {

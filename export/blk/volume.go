@@ -110,6 +110,28 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 		}
 		return nil
 	})
+	if errors.Is(err, meta.ErrNotFound) {
+		// History restoration intentionally allocates a fresh inode. Geometry
+		// remains immutable and belongs to the original volume identity.
+		origin, e := namespace.Store().RestoreOrigin(ctx, entry.Inode)
+		if e != nil {
+			return nil, e
+		}
+		if origin != entry.Inode {
+			originKey := make([]byte, 8)
+			binary.BigEndian.PutUint64(originKey, origin)
+			err = engine.View(ctx, func(tx meta.ReadTx) error {
+				stored, e := tx.Get([]byte(geometryBucket), originKey)
+				if e != nil {
+					return e
+				}
+				if string(stored) != string(geometry) {
+					return errors.New("restored block geometry differs from original volume")
+				}
+				return nil
+			})
+		}
+	}
 	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly && len(entry.Chunks) == 0 {
 		err = engine.Update(ctx, func(tx meta.Tx) error { return tx.Put([]byte(geometryBucket), key, geometry) })
 	}

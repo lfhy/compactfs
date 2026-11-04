@@ -39,3 +39,5 @@
 - format bucket 的 backend_identity 扩展键独立固定对象阵列布局；交换、备份和恢复必须保留。既有 chunk 未绑定阵列时拒绝直接改为阵列，不能猜测数据已迁移。
 
 - history.go 保存操作前的完整 inode/chunk 版本和有界保留索引；禁止 staged 引用，RecordHistory 同步后才允许破坏旧状态。历史不装入 Namespace RAM 索引；备份、迁移、恢复和未来 GC 必须遍历历史引用。RestoreEntry 使用新 inode 原子发布，调用方负责停止导出和配额/缓存退休。
+
+- RestoreEntry 同一事务保存 flattened restore origin；blk 等不可变 inode 扩展可据此验证原始几何，但不能将 provenance 当成活动 I/O 重定向。

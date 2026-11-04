@@ -1,0 +1,277 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sync"
+	"syscall"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/quota"
+)
+
+var ErrHistoryDisabled = errors.New("file history is disabled")
+
+type historyState struct {
+	retention meta.HistoryRetention
+	// A rename/restore excludes all file mutations so paths and both sides of
+	// a replacement are captured together. Unrelated writes use striped locks.
+	topology sync.RWMutex
+	files    [64]sync.Mutex
+}
+
+func (f *FileSystem) HistoryEnabled() bool { return f.history != nil }
+
+func (f *FileSystem) lockHistory(inode uint64) func() {
+	f.history.topology.RLock()
+	mu := &f.history.files[inode%uint64(len(f.history.files))]
+	mu.Lock()
+	return func() { mu.Unlock(); f.history.topology.RUnlock() }
+}
+
+func (f *FileSystem) syncHistoryMetadata(ctx context.Context) error {
+	if s, ok := f.namespace.Store().Engine.(meta.Syncer); ok {
+		return s.Sync(ctx)
+	}
+	return nil
+}
+
+func (f *FileSystem) flushHistoryInode(ctx context.Context, inode uint64) error {
+	e, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return err
+	}
+	if e.Kind == meta.KindFile && f.staging != nil {
+		return (&Handle{fs: f, inode: inode}).flush(ctx)
+	}
+	return nil
+}
+
+func (f *FileSystem) historyImage(ctx context.Context, inode uint64, operation, label string, off, length int64) (meta.HistoryVersion, error) {
+	if err := f.flushHistoryInode(ctx, inode); err != nil {
+		return meta.HistoryVersion{}, err
+	}
+	e, err := f.namespace.Get(inode)
+	if err != nil {
+		return meta.HistoryVersion{}, err
+	}
+	p, err := f.namespace.Path(inode)
+	if err != nil {
+		return meta.HistoryVersion{}, err
+	}
+	return meta.HistoryVersion{Operation: operation, Label: label, Path: p, Offset: off, Length: length, Entry: e}, nil
+}
+
+func (f *FileSystem) recordHistory(ctx context.Context, inode uint64, operation, label string, off, length int64) (meta.HistoryVersion, error) {
+	v, err := f.historyImage(ctx, inode, operation, label, off, length)
+	if err != nil {
+		return v, err
+	}
+	result, err := f.namespace.Store().RecordHistory(ctx, []meta.HistoryVersion{v}, f.history.retention)
+	if err != nil {
+		return meta.HistoryVersion{}, err
+	}
+	return result[0], nil
+}
+
+func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error {
+	if len(data) == 0 {
+		return nil
+	}
+	if off < 0 || off > math.MaxInt64-int64(len(data)) {
+		return syscall.EFBIG
+	}
+	f := h.fs
+	unlock := f.lockHistory(h.inode)
+	defer unlock()
+	if err := h.flush(ctx); err != nil {
+		return err
+	}
+	if _, err := f.recordHistory(ctx, h.inode, "write", "", off, int64(len(data))); err != nil {
+		return err
+	}
+	// Another handle may have replaced this manifest since our last operation.
+	// Successful history writes leave no private mutable tail behind.
+	h.mu.Lock()
+	h.entryLoaded = false
+	h.mu.Unlock()
+	if err := h.writeBuffered(ctx, data, off); err != nil {
+		return err
+	}
+	if err := h.flush(ctx); err != nil {
+		return err
+	}
+	return f.syncHistoryMetadata(ctx)
+}
+
+func (f *FileSystem) mutateHistory(ctx context.Context, inode uint64, operation string, mutate func() error) error {
+	unlock := f.lockHistory(inode)
+	defer unlock()
+	// The root cannot be deleted/restored; root attribute changes have no
+	// file history. Regular directories retain their own attributes only.
+	if inode != 1 {
+		if _, err := f.recordHistory(ctx, inode, operation, "", 0, 0); err != nil {
+			return err
+		}
+	}
+	if err := mutate(); err != nil {
+		return err
+	}
+	if operation != "unlink" {
+		if err := f.flushHistoryInode(ctx, inode); err != nil {
+			return err
+		}
+	}
+	return f.syncHistoryMetadata(ctx)
+}
+
+func (f *FileSystem) renameHistory(ctx context.Context, inode, parent uint64, name string) error {
+	f.history.topology.Lock()
+	defer f.history.topology.Unlock()
+	source, err := f.historyImage(ctx, inode, "rename", "", 0, 0)
+	if err != nil {
+		return err
+	}
+	if source.Entry.Parent == parent && source.Entry.Name == name {
+		return nil
+	}
+	versions := []meta.HistoryVersion{source}
+	target, err := f.namespace.Lookup(parent, name)
+	if err == nil {
+		v, e := f.historyImage(ctx, target.Inode, "replace", "", 0, 0)
+		if e != nil {
+			return e
+		}
+		versions = append(versions, v)
+	} else if !errors.Is(err, meta.ErrNotFound) {
+		return err
+	}
+	if _, err := f.namespace.Store().RecordHistory(ctx, versions, f.history.retention); err != nil {
+		return err
+	}
+	if err := f.rename(ctx, inode, parent, name); err != nil {
+		return err
+	}
+	return f.syncHistoryMetadata(ctx)
+}
+
+// HistoryVersions can read retained records even when automatic recording is off.
+func (f *FileSystem) HistoryVersions(ctx context.Context, q meta.HistoryQuery) ([]meta.HistoryVersion, error) {
+	return f.namespace.Store().ListHistory(ctx, q)
+}
+
+// CheckpointFile saves the current complete file/directory image. Ordinary
+// successful history writes have already drained every handle to backend.
+func (f *FileSystem) CheckpointFile(ctx context.Context, inode uint64, label string) (meta.HistoryVersion, error) {
+	if f.history == nil {
+		return meta.HistoryVersion{}, ErrHistoryDisabled
+	}
+	unlock := f.lockHistory(inode)
+	defer unlock()
+	return f.recordHistory(ctx, inode, "checkpoint", label, 0, 0)
+}
+
+func (f *FileSystem) validateHistoryGeometry(entry meta.Entry) error {
+	if entry.Size < 0 {
+		return errors.New("negative history size")
+	}
+	count := entry.Size / int64(f.splitter.Size)
+	if entry.Size%int64(f.splitter.Size) != 0 {
+		count++
+	}
+	if int64(len(entry.Chunks)) > count {
+		return errors.New("history manifest exceeds file size")
+	}
+	for _, ref := range entry.Chunks {
+		if ref.Hash == "" {
+			continue
+		}
+		if ref.RawSize <= 0 || ref.RawSize > int64(f.splitter.Size) {
+			return errors.New("invalid history chunk size")
+		}
+		if err := f.chunks.CheckCodec(ref.Codec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RestoreVersion publishes a saved image with a NEW inode. Stop/detach FUSE,
+// Afero and NBD exports and their handles before using this maintenance API;
+// it does not invalidate kernel pages or frontend handle caches. The CLI holds
+// the offline storage lock. A replace captures the displaced target first.
+// A saved directory restores that directory only, not a recursive tree.
+func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name string, replace bool) (meta.Entry, error) {
+	if f.history == nil {
+		return meta.Entry{}, ErrHistoryDisabled
+	}
+	f.history.topology.Lock()
+	defer f.history.topology.Unlock()
+	v, err := f.namespace.Store().HistoryVersion(ctx, id)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if err := f.validateHistoryGeometry(v.Entry); err != nil {
+		return meta.Entry{}, err
+	}
+	for _, ref := range v.Entry.Chunks {
+		if ref.Hash == "" {
+			continue
+		}
+		leaves, err := chunk.LeafRefs(ref)
+		if err != nil {
+			return meta.Entry{}, err
+		}
+		for _, leaf := range leaves {
+			key, err := chunk.Key(leaf.Hash)
+			if err != nil {
+				return meta.Entry{}, err
+			}
+			info, err := f.chunks.Backend.Stat(ctx, key)
+			if err != nil {
+				return meta.Entry{}, fmt.Errorf("history chunk %s: %w", leaf.Hash, err)
+			}
+			if info.Size != leaf.StoredSize {
+				return meta.Entry{}, fmt.Errorf("history chunk %s size mismatch", leaf.Hash)
+			}
+		}
+	}
+	var displaced meta.Entry
+	target, err := f.namespace.Lookup(parent, name)
+	if err == nil {
+		if !replace {
+			return meta.Entry{}, meta.ErrExists
+		}
+		if _, err := f.recordHistory(ctx, target.Inode, "restore-replace", "", 0, 0); err != nil {
+			return meta.Entry{}, err
+		}
+		displaced = target
+	} else if !errors.Is(err, meta.ErrNotFound) {
+		return meta.Entry{}, err
+	}
+	used := f.quota.UsageBytes()
+	if displaced.Kind == meta.KindFile {
+		used -= displaced.Size
+	}
+	if v.Entry.Kind == meta.KindFile {
+		if v.Entry.Size > math.MaxInt64-used {
+			return meta.Entry{}, quota.ErrExceeded
+		}
+		if limit := f.quota.LimitBytes(); limit > 0 && used+v.Entry.Size > limit {
+			return meta.Entry{}, quota.ErrExceeded
+		}
+	}
+	restored, removed, err := f.namespace.RestoreEntry(ctx, v.Entry, parent, name, replace)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	f.retireReplaced(removed)
+	f.quota.Reconcile(f.namespace.Snapshot())
+	if err := f.syncHistoryMetadata(ctx); err != nil {
+		return meta.Entry{}, err
+	}
+	return restored, nil
+}

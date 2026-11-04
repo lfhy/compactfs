@@ -20,6 +20,7 @@ const (
 	historyInodeBucket    = "history_inodes"
 	historyPathBucket     = "history_paths"
 	historyStateBucket    = "history_state"
+	restoreOriginsBucket  = "restore_origins"
 	historyMagic          = "CPFSHV01"
 	MaxHistoryRecordBytes = 64 << 20
 )
@@ -630,7 +631,14 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	restored.Inode = n.snapshot.NextInode
 	restored.Parent, restored.Name = parent, name
 	previous[restored.Inode] = nil
-	if err = n.store.apply(ctx, []Entry{restored}, deletes, restored.Inode+1, previous); err != nil {
+	origin, originErr := n.store.RestoreOrigin(ctx, source.Inode)
+	if originErr != nil {
+		return Entry{}, Entry{}, originErr
+	}
+	newInode := restored.Inode
+	if err = n.store.applyExtra(ctx, []Entry{restored}, deletes, restored.Inode+1, previous, func(tx Tx) error {
+		return tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin))
+	}); err != nil {
 		return Entry{}, Entry{}, err
 	}
 	n.snapshot.NextInode++
@@ -644,4 +652,32 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	}
 	n.children[parent][name] = restored.Inode
 	return cloneEntry(restored), cloneEntry(displaced), nil
+}
+
+// RestoreOrigin returns an inode's original identity for immutable,
+// inode-bound extension records (for example a block volume's geometry).
+// Restoration records a flattened origin in the same namespace transaction.
+// This is provenance only: it must never redirect live file I/O to an old inode.
+func (s *EngineStore) RestoreOrigin(ctx context.Context, inode uint64) (origin uint64, err error) {
+	origin = inode
+	if b, ok := s.Engine.(Barrier); ok {
+		if err := b.Barrier(ctx); err != nil {
+			return 0, err
+		}
+	}
+	err = s.Engine.View(ctx, func(tx ReadTx) error {
+		value, err := tx.Get([]byte(restoreOriginsBucket), inodeKey(inode))
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if len(value) != 8 || binary.BigEndian.Uint64(value) <= 1 {
+			return errors.New("invalid restore origin")
+		}
+		origin = binary.BigEndian.Uint64(value)
+		return nil
+	})
+	return
 }

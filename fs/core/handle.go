@@ -78,7 +78,11 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 		h.fs.recordHandleError("write", h, syscall.EINVAL)
 		return 0, syscall.EINVAL
 	}
-	if err := h.writeBuffered(ctx, data, off); err != nil {
+	write := h.writeBuffered
+	if h.fs.history != nil {
+		write = h.writeHistory
+	}
+	if err := write(ctx, data, off); err != nil {
 		h.fs.recordHandleError("write", h, err)
 		return 0, Errno(err)
 	}

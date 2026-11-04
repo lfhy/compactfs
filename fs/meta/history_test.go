@@ -216,6 +216,14 @@ func TestRestoreEntryReplacementIsAtomicAndRejectsNonEmptyDirectory(t *testing.T
 	if displaced.Inode != file.Inode || restored.Inode == file.Inode {
 		t.Fatal(restored, displaced)
 	}
+	again, _, err := ns.RestoreEntry(ctx, restored, 1, "again", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := ns.Store().RestoreOrigin(ctx, again.Inode)
+	if err != nil || origin != file.Inode {
+		t.Fatal("restore provenance not flattened", origin, err)
+	}
 	if _, err := ns.Get(file.Inode); !errors.Is(err, ErrNotFound) {
 		t.Fatal("old handle inode still exists", err)
 	}

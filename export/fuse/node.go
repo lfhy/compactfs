@@ -146,7 +146,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEm
 	if !ok || parent.FS != n.FS {
 		return syscall.EXDEV
 	}
-	if err := n.FS.Namespace().Rename(ctx, entry.Inode, parent.Entry.Inode, newName); err != nil {
+	if err := n.FS.Rename(ctx, entry.Inode, parent.Entry.Inode, newName); err != nil {
 		return core.Errno(err)
 	}
 	n.RmChild(name)

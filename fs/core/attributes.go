@@ -75,6 +75,15 @@ func applyAttr(entry *meta.Entry, update AttrUpdate) {
 // SetAttr preserves pending writes and retires truncated raw references through
 // the same durable metadata path used by regular writes.
 func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
+	if f.history != nil {
+		var entry meta.Entry
+		err := f.mutateHistory(ctx, inode, "setattr", func() error { var err error; entry, err = f.setAttr(ctx, inode, update); return err })
+		return entry, err
+	}
+	return f.setAttr(ctx, inode, update)
+}
+
+func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
 	}
@@ -183,6 +192,13 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 // stay in the normal asynchronous metadata commit path without a per-unlink
 // fsync barrier.
 func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
+	if f.history != nil {
+		return f.mutateHistory(ctx, inode, "unlink", func() error { return f.remove(ctx, inode) })
+	}
+	return f.remove(ctx, inode)
+}
+
+func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 	entry, _, err := f.namespace.GetChunk(inode, -1)
 	if err != nil {
 		return err

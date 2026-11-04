@@ -18,3 +18,5 @@
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - RAID/EC 通过 WithChunks 注入 backend.Array，三个导出共用，不新增转发选项。array_export_test.go 覆盖无缓存降级读取与错阵列拒绝；同卷备份同样走阵列。
+
+- WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；显式开启会加强每次 Write 的确认边界到 backend，不只影响 fsync。历史选项值按应用复制；关闭不删除记录，恢复必须停止三种导出。

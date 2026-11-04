@@ -13,3 +13,27 @@
 历史记录不进入 Namespace 的全量 RAM 索引。列表支持 inode 或历史路径索引及游标分页，删除后仍能按原路径查询。元数据 export/import/migrate、backup/rebuild 保留历史 bucket；备份检查和恢复依赖检查包含仅被历史引用的对象，丢失这些对象会拒绝恢复。备份的保留周期和文件历史的保留周期彼此独立。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta`，覆盖两种生产引擎、保留/容量事务回滚、删除后迁移备份恢复、损坏校验及新 inode 原子恢复。
+
+## 共享 Go 选项与 API
+
+```go
+storage, err := core.New(config,
+    option.WithHistory(option.HistoryConfig{MaxVersions: 64}),
+)
+// err 必须检查。之后可以选择任意导出：
+// compactafero.New(storage)、compactfuse.Mount(storage, ...)、blk.Open(ctx, ...)。
+versions, err := storage.HistoryVersions(ctx, meta.HistoryQuery{Path: "/notes.txt", Limit: 100})
+checkpoint, err := storage.CheckpointFile(ctx, inode, "before editing")
+// 停止导出并关闭全部句柄后：
+restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt", true)
+```
+
+自动历史默认关闭。开启后记录实际到达共享 core 的每个非空 Write/WriteAt，以及 SetAttr/Truncate、Remove、替换 Rename、Discard/TRIM 前的状态；第一次写入的 preimage 是空文件。内核或应用可能合并多次 write，因此这里不等同于每次应用系统调用都对应一条历史。显式 checkpoint 保存当前状态，可标注 label。
+
+开启时，同 inode 的修改串行，重命名/恢复与所有被保护修改互斥。每次成功写入都等待 backend 和元数据同步，旧版本仅含已上传不可变对象；后续覆盖和缓存淘汰不会破坏历史。raw 尾块会按调用提交，频繁小写可能反复编码同一个窗口，gzip/FPGA/S3 延迟均会进入前台。关闭时不获取历史锁、不追加记录、不改变异步尾块聚合。
+
+恢复校验所有历史 backend 对象存在且长度正确，然后将完整版本原子发布为新 inode；读取仍执行原有内容校验。替换前保存目标的 restore-replace 版本，逻辑配额仍检查当前卷，历史内容不计入逻辑 quota。替换/恢复不是在线缓存失效协议：调用方必须停止 FUSE/Afero/NBD 和所有句柄；CLI 使用离线存储锁。目录版本仅恢复目录自身，递归恢复需先建父目录再恢复子项，不提供整卷时间点回滚。
+
+NBD 使用 `/.blk/<volume>` 文件的版本。恢复 provenance 与新 inode 同一事务发布，blk 通过原始 inode 校验不可变卷几何，备份和双引擎迁移保留这些扩展记录。恢复期间必须先停止 NBD，guest 应卸载或冻结文件系统后创建 checkpoint，逐次块写历史不保证 guest 应用事务一致。
+
+直接调用 Namespace/Engine 的低层编辑不经过自动历史；创建本身不记录版本，根目录属性不保存版本。关闭 WithHistory 后可继续查询旧版本，再显式启用后可 checkpoint/restore。

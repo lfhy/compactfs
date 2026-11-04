@@ -37,6 +37,11 @@ type MetadataBackupConfig struct {
 	TempDir   string
 }
 
+// HistoryConfig bounds optional PRE-operation versions. Enabling history
+// strengthens each mutating write to backend persistence. Zero values select
+// meta's bounded defaults; nil Config.History leaves the async path unchanged.
+type HistoryConfig = meta.HistoryRetention
+
 // Config is the shared storage configuration, independent of export protocol.
 // The caller owns injected resources and must close the engine before them.
 // Core supplies defaults and validates the final configuration before use.
@@ -73,4 +78,5 @@ type Config struct {
 	// MetadataBackup enables periodic standalone metadata snapshots in Backend.
 	// Nil leaves scheduling to the embedding application.
 	MetadataBackup *MetadataBackupConfig
+	History        *HistoryConfig
 }
