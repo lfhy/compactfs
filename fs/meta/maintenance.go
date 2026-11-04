@@ -123,28 +123,28 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 		return result, errors.New("invalid snapshot volume ID")
 	}
 	seen := make(map[chunk.Ref]bool)
-	for _, entry := range snapshot.Entries {
-		if entry.Inode >= snapshot.NextInode {
-			return result, errors.New("snapshot next inode does not exceed existing inodes")
-		}
+	checkRefs := func(entry Entry, history bool) error {
 		for _, ref := range entry.Chunks {
 			if ref.Hash == "" {
 				continue
 			}
 			if _, err := chunk.Key(ref.Hash); err != nil {
-				return result, err
+				return err
 			}
 			if ref.RawSize <= 0 || uint64(ref.RawSize) > volume.ChunkSize || ref.StoredSize < 0 {
-				return result, errors.New("invalid snapshot chunk size")
+				return errors.New("invalid snapshot chunk size")
 			}
 			if ref.Codec == chunk.StagedCodec {
+				if history {
+					return errors.New("history depends on local raw cache")
+				}
 				result.StagedChunks++
 			} else if _, ok := chunk.LookupCodec(ref.Codec); !ok {
-				return result, fmt.Errorf("unknown snapshot codec %q", ref.Codec)
+				return fmt.Errorf("unknown snapshot codec %q", ref.Codec)
 			}
 			leaves, err := chunk.LeafRefs(ref)
 			if err != nil {
-				return result, err
+				return err
 			}
 			for _, leaf := range leaves {
 				if !seen[leaf] {
@@ -153,7 +153,25 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 				}
 			}
 		}
+		return nil
 	}
+	for _, entry := range snapshot.Entries {
+		if entry.Inode >= snapshot.NextInode {
+			return result, errors.New("snapshot next inode does not exceed existing inodes")
+		}
+		if err := checkRefs(entry, false); err != nil {
+			return result, err
+		}
+	}
+	if err := (&EngineStore{Engine: engine}).WalkHistory(ctx, func(v HistoryVersion) error {
+		if v.Entry.Inode >= snapshot.NextInode {
+			return errors.New("history inode exceeds allocator")
+		}
+		return checkRefs(v.Entry, true)
+	}); err != nil {
+		return result, fmt.Errorf("invalid history: %w", err)
+	}
+
 	return result, nil
 }
 

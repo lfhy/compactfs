@@ -81,3 +81,5 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage 的 metadata_engine/metadata_cache_bytes；meta.Open 自动识别文件/目录，拒绝类型错配。metadata export/import/migrate 与 backup/rebuild 共用二进制镜像，不转 JSON，不复制 backend 对象；恢复原子交换且保留旧 native 库，Linux 之外目录安装暂不支持。
 
 - 新卷引导使用现有 lfhy/flag 和 go-toml/v2 序列化，无 TUI/cgo 依赖；配置先同步临时文件、硬链接 NOREPLACE 发布并同步目录。daemon 使用 os/exec re-exec + Unix Setsid，专用 FD 做就绪握手；父进程不打开元数据库。Makefile 安装 cpfs 相对链接，未修改全局 Go 配置。
+
+文件历史使用现有 bbolt/Pebble bucket 扩展与 SHA-256 二进制记录，复用内容寻址 chunk；无新数据库或缓存依赖。保留限制针对记录数/年龄/序列化记录字节，backend 物理回收尚未实现。

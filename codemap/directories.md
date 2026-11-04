@@ -157,3 +157,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 根 Makefile 提供纯 Go build/test/install，安装 cpfs 相对符号链接。cmd/setup.go 实现 setup/new/mkfs 新卷引导；cmd/daemon.go 和平台文件管理完整参数 re-exec 与 readiness FD。使用说明见 docs/setup.md、docs/storage-arrays.md。
 
 `scripts/verify-arrays.py` 在新隔离目录验证全部布局的真实后台 FUSE 挂载、数据校验、按组容错丢成员、离线修复和 backend 元数据重建；docs/storage-arrays-validation-20261104.md/.json 保存证据。
+
+文件历史的二进制版本、inode/路径分页索引及原子新 inode 恢复由 [fs/meta/history.go](../fs/meta/history.go) 实现；备份检查在 maintenance.go 中同时包含历史引用。使用与边界见 [文件历史](../docs/history.md)。

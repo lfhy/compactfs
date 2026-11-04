@@ -1,0 +1,235 @@
+package meta
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+)
+
+func historyFixture(t *testing.T, kind string) (Engine, *Namespace, Entry) {
+	t.Helper()
+	e, err := Open(Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	ns, err := OpenNamespace(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := ns.Create(context.Background(), 1, "file", KindFile, 0600, 12, 34)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, ns, f
+}
+
+func TestHistoryProductionEnginesRetentionAndAtomicCapacity(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			e, ns, f := historyFixture(t, kind)
+			s := ns.Store()
+			policy := HistoryRetention{MaxVersions: 2}
+			var last HistoryVersion
+			for i := 0; i < 5; i++ {
+				f.Size = int64(i)
+				v, err := s.RecordHistory(ctx, []HistoryVersion{{Operation: "write", Path: "/file", Entry: f}}, policy)
+				if err != nil {
+					t.Fatal(err)
+				}
+				last = v[0]
+			}
+			for _, q := range []HistoryQuery{{}, {Inode: f.Inode}, {Path: "/file"}} {
+				versions, err := s.ListHistory(ctx, q)
+				if err != nil || len(versions) != 2 || versions[0].ID != 4 || versions[1].ID != 5 {
+					t.Fatalf("page %+v: %+v, %v", q, versions, err)
+				}
+				q.After = 4
+				q.Limit = 1
+				versions, err = s.ListHistory(ctx, q)
+				if err != nil || len(versions) != 1 || versions[0].ID != 5 {
+					t.Fatal(versions, err)
+				}
+			}
+			before, _ := s.HistoryStats(ctx)
+			if _, err := s.RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: "/file", Entry: f}}, HistoryRetention{MaxBytes: 1}); !errors.Is(err, ErrHistoryCapacity) {
+				t.Fatal("capacity", err)
+			}
+			after, _ := s.HistoryStats(ctx)
+			if before != after {
+				t.Fatalf("failed transaction changed state: %+v -> %+v", before, after)
+			}
+			if _, err := s.HistoryVersion(ctx, 1); !errors.Is(err, ErrNotFound) {
+				t.Fatal(err)
+			}
+			if err := ns.Remove(ctx, f.Inode); err != nil {
+				t.Fatal(err)
+			}
+			restored, _, err := ns.RestoreEntry(ctx, last.Entry, 1, "restored", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if restored.Inode == f.Inode || restored.Size != 4 || restored.UID != 12 {
+				t.Fatal(restored)
+			}
+			if err := e.(Syncer).Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.WalkHistory(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			removed, err := s.PruneHistory(ctx, HistoryRetention{MaxAge: time.Nanosecond})
+			if err != nil || removed != 2 {
+				t.Fatal(removed, err)
+			}
+			if err := s.WalkHistory(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
+	ctx := context.Background()
+	e, ns, source := backupFixture(t)
+	f, err := ns.Create(ctx, 1, "deleted", KindFile, 0600, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("history survives unlink and total local metadata loss")
+	ref := chunk.Ref{Hash: chunk.Hash(data), RawSize: int64(len(data)), StoredSize: int64(len(data)), Codec: "raw"}
+	f.Size = int64(len(data))
+	f.Chunks = []chunk.Ref{ref}
+	v, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: "/deleted", Entry: f}}, HistoryRetention{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ns.Remove(ctx, f.Inode); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "pebble")
+	if _, err := Migrate(ctx, Options{Path: source}, Options{Path: target, Engine: EnginePebble}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(Options{Path: target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	s := &EngineStore{Engine: next}
+	got, err := s.HistoryVersion(ctx, v[0].ID)
+	if err != nil || !reflect.DeepEqual(got, v[0]) {
+		t.Fatal(got, err)
+	}
+	objects := backend.NewMemory()
+	key, _ := chunk.Key(ref.Hash)
+	if err := objects.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
+		t.Fatal(err)
+	}
+	info, err := (BackupStore{Backend: objects, VolumeID: ns.VolumeID()}).Create(ctx, next.(Snapshotter))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := objects.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "recovered.db")
+	if _, err := RestoreBoltBackup(ctx, objects, info, dest); err == nil {
+		t.Fatal("rebuild accepted missing history object")
+	}
+	if err := objects.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreBoltBackup(ctx, objects, info, dest); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := Open(Options{Path: dest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer recovered.Close()
+	got, err = (&EngineStore{Engine: recovered}).HistoryVersion(ctx, v[0].ID)
+	if err != nil || !reflect.DeepEqual(got, v[0]) {
+		t.Fatal(got, err)
+	}
+}
+
+func TestHistoryRejectsStagedDataAndCorruption(t *testing.T) {
+	ctx := context.Background()
+	e := NewMemoryEngine()
+	ns, err := OpenNamespace(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := ns.Create(ctx, 1, "file", KindFile, 0600, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Size = 1
+	f.Chunks = []chunk.Ref{{Hash: chunk.Hash([]byte("a")), RawSize: 1, StoredSize: 1, Codec: chunk.StagedCodec}}
+	if _, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "write", Path: "/file", Entry: f}}, HistoryRetention{}); err == nil {
+		t.Fatal("stored staged history")
+	}
+	f.Chunks = nil
+	versions, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "write", Path: "/file", Entry: f}}, HistoryRetention{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Update(ctx, func(tx Tx) error {
+		data, err := tx.Get([]byte(historyBucket), inodeKey(versions[0].ID))
+		if err != nil {
+			return err
+		}
+		data = append([]byte(nil), data...)
+		data[25] ^= 1
+		return tx.Put([]byte(historyBucket), inodeKey(versions[0].ID), data)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ns.Store().HistoryVersion(ctx, versions[0].ID); err == nil {
+		t.Fatal("corrupt version accepted")
+	}
+	if err := ns.Store().WalkHistory(ctx, nil); err == nil {
+		t.Fatal("corrupt history passed inspection")
+	}
+}
+
+func TestRestoreEntryReplacementIsAtomicAndRejectsNonEmptyDirectory(t *testing.T) {
+	ctx := context.Background()
+	_, ns, file := historyFixture(t, EngineBolt)
+	file.Size = 123
+	restored, displaced, err := ns.RestoreEntry(ctx, file, 1, "file", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if displaced.Inode != file.Inode || restored.Inode == file.Inode {
+		t.Fatal(restored, displaced)
+	}
+	if _, err := ns.Get(file.Inode); !errors.Is(err, ErrNotFound) {
+		t.Fatal("old handle inode still exists", err)
+	}
+	dir, err := ns.Create(ctx, 1, "dir", KindDirectory, 0700, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ns.Create(ctx, dir.Inode, "child", KindFile, 0600, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ns.RestoreEntry(ctx, dir, 1, "dir", true); !errors.Is(err, ErrNotEmpty) {
+		t.Fatal(err)
+	}
+	if err := ns.Snapshot().Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

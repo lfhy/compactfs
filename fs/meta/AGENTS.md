@@ -37,3 +37,5 @@
 - 引擎打开及迁移统一 Clean 路径，目录末尾斜杠不能改变所有权锁或导入发布位置。Peek 只读识别现有 Pebble manifest，再由 bucket header 排除其他数据库格式；不要假定 Pebble v2 仍使用 CURRENT 文件。
 
 - format bucket 的 backend_identity 扩展键独立固定对象阵列布局；交换、备份和恢复必须保留。既有 chunk 未绑定阵列时拒绝直接改为阵列，不能猜测数据已迁移。
+
+- history.go 保存操作前的完整 inode/chunk 版本和有界保留索引；禁止 staged 引用，RecordHistory 同步后才允许破坏旧状态。历史不装入 Namespace RAM 索引；备份、迁移、恢复和未来 GC 必须遍历历史引用。RestoreEntry 使用新 inode 原子发布，调用方负责停止导出和配额/缓存退休。

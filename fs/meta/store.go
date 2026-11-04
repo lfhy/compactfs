@@ -1250,7 +1250,7 @@ func decodeEntry(data []byte) (Entry, error) {
 		return Entry{}, err
 	}
 	chunkCount, err := read()
-	if err != nil || chunkCount > 1<<32 {
+	if err != nil || chunkCount > uint64(len(data)-offset)/6 {
 		return Entry{}, errors.New("invalid metadata chunk count")
 	}
 	entry.Chunks = make([]chunk.Ref, 0, int(chunkCount))

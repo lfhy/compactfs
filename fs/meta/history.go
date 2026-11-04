@@ -1,0 +1,647 @@
+package meta
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+)
+
+const (
+	historyBucket         = "history_versions"
+	historyInodeBucket    = "history_inodes"
+	historyPathBucket     = "history_paths"
+	historyStateBucket    = "history_state"
+	historyMagic          = "CPFSHV01"
+	MaxHistoryRecordBytes = 64 << 20
+)
+
+var ErrHistoryCapacity = errors.New("history metadata limit cannot retain this operation")
+
+// HistoryRetention bounds retained version records, not physical backend data.
+// Zero fields select 64 versions per inode, seven days, and 256 MiB of records.
+// Expiration runs on append or explicit PruneHistory, not on reads.
+type HistoryRetention struct {
+	MaxVersions int
+	MaxAge      time.Duration
+	MaxBytes    int64
+}
+
+func (r HistoryRetention) Normalize() (HistoryRetention, error) {
+	if r.MaxVersions < 0 || r.MaxAge < 0 || r.MaxBytes < 0 {
+		return r, errors.New("history retention must not be negative")
+	}
+	if r.MaxVersions == 0 {
+		r.MaxVersions = 64
+	}
+	if r.MaxAge == 0 {
+		r.MaxAge = 7 * 24 * time.Hour
+	}
+	if r.MaxBytes == 0 {
+		r.MaxBytes = 256 << 20
+	}
+	return r, nil
+}
+
+// HistoryVersion is an immutable PRE-operation image, or an explicit checkpoint.
+// Entry only refers to immutable backend objects: never to local staged data.
+type HistoryVersion struct {
+	ID        uint64
+	Time      time.Time
+	Operation string
+	Label     string
+	Path      string
+	Offset    int64
+	Length    int64
+	Entry     Entry
+}
+
+// HistoryQuery returns an ascending, bounded page strictly after After.
+// Path refers to the saved absolute path, including names no longer present.
+type HistoryQuery struct {
+	Inode uint64
+	Path  string
+	After uint64
+	Limit int
+}
+
+type HistoryStats struct {
+	LastID        uint64
+	Versions      uint64
+	MetadataBytes int64
+}
+
+func historyState(tx ReadTx) (HistoryStats, error) {
+	data, err := tx.Get([]byte(historyStateBucket), []byte("counters"))
+	if errors.Is(err, ErrNotFound) {
+		return HistoryStats{}, nil
+	}
+	if err != nil {
+		return HistoryStats{}, err
+	}
+	if len(data) != 24 || binary.BigEndian.Uint64(data[16:]) > math.MaxInt64 {
+		return HistoryStats{}, errors.New("invalid history counters")
+	}
+	return HistoryStats{binary.BigEndian.Uint64(data), binary.BigEndian.Uint64(data[8:]), int64(binary.BigEndian.Uint64(data[16:]))}, nil
+}
+
+func putHistoryState(tx Tx, s HistoryStats) error {
+	data := make([]byte, 24)
+	binary.BigEndian.PutUint64(data, s.LastID)
+	binary.BigEndian.PutUint64(data[8:], s.Versions)
+	binary.BigEndian.PutUint64(data[16:], uint64(s.MetadataBytes))
+	return tx.Put([]byte(historyStateBucket), []byte("counters"), data)
+}
+
+func (s *EngineStore) HistoryStats(ctx context.Context) (result HistoryStats, err error) {
+	err = s.Engine.View(ctx, func(tx ReadTx) error { result, err = historyState(tx); return err })
+	return
+}
+
+func historyPathPrefix(p string) []byte { sum := sha256.Sum256([]byte(p)); return sum[:] }
+func historyIndexKey(prefix []byte, id uint64) []byte {
+	return append(append([]byte(nil), prefix...), inodeKey(id)...)
+}
+
+// historyRange supports native Seek in both production engines and a bounded
+// fallback for test/custom engines. It never retains transaction-owned slices.
+func historyRange(tx ReadTx, bucket string, prefix, after []byte, visit func([]byte, []byte) (bool, error)) error {
+	if ranged, ok := tx.(RangeReadTx); ok {
+		return ranged.Range([]byte(bucket), prefix, after, visit)
+	}
+	stop := errors.New("history page complete")
+	err := tx.ForEach([]byte(bucket), prefix, func(k, v []byte) error {
+		if len(after) > 0 && bytes.Compare(k, after) <= 0 {
+			return nil
+		}
+		more, err := visit(k, v)
+		if err != nil {
+			return err
+		}
+		if !more {
+			return stop
+		}
+		return nil
+	})
+	if errors.Is(err, stop) {
+		return nil
+	}
+	return err
+}
+
+// RecordHistory durably appends a group before its destructive mutation.
+// The group and retention/index updates are one transaction. A failure prevents
+// the caller from proceeding; recorded attempts may outlive a failed mutation.
+func (s *EngineStore) RecordHistory(ctx context.Context, versions []HistoryVersion, retention HistoryRetention) ([]HistoryVersion, error) {
+	r, err := retention.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	if len(versions) == 0 {
+		return nil, nil
+	}
+	input := make([]HistoryVersion, len(versions))
+	for i, v := range versions {
+		input[i] = v
+		input[i].Entry = cloneEntry(v.Entry)
+	}
+	var result []HistoryVersion
+	err = s.Engine.Update(ctx, func(tx Tx) error {
+		state, err := historyState(tx)
+		if err != nil {
+			return err
+		}
+		result = make([]HistoryVersion, len(input)) // callbacks may be retried
+		first := state.LastID + 1
+		if first == 0 || uint64(len(input)) > math.MaxUint64-state.LastID {
+			return errors.New("history ID exhausted")
+		}
+		for i, v := range input {
+			v.ID, v.Time = first+uint64(i), time.Now().UTC()
+			data, err := encodeHistory(v)
+			if err != nil {
+				return err
+			}
+			if err := tx.Put([]byte(historyBucket), inodeKey(v.ID), data); err != nil {
+				return err
+			}
+			if err := tx.Put([]byte(historyInodeBucket), historyIndexKey(inodeKey(v.Entry.Inode), v.ID), inodeKey(v.ID)); err != nil {
+				return err
+			}
+			if err := tx.Put([]byte(historyPathBucket), historyIndexKey(historyPathPrefix(v.Path), v.ID), inodeKey(v.ID)); err != nil {
+				return err
+			}
+			state.LastID, state.Versions, state.MetadataBytes = v.ID, state.Versions+1, state.MetadataBytes+int64(len(data))
+			result[i] = v
+		}
+		for _, v := range result {
+			var ids []uint64
+			if err := historyRange(tx, historyInodeBucket, inodeKey(v.Entry.Inode), nil, func(_, value []byte) (bool, error) {
+				if len(value) != 8 {
+					return false, errors.New("invalid history inode index")
+				}
+				ids = append(ids, binary.BigEndian.Uint64(value))
+				return true, nil
+			}); err != nil {
+				return err
+			}
+			for _, id := range ids[:max(0, len(ids)-r.MaxVersions)] {
+				if id >= first {
+					return ErrHistoryCapacity
+				}
+				if err := deleteHistory(tx, id, &state); err != nil {
+					return err
+				}
+			}
+		}
+		if err := pruneHistory(tx, &state, r, first); err != nil {
+			return err
+		}
+		return putHistoryState(tx, state)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if syncer, ok := s.Engine.(Syncer); ok {
+		if err := syncer.Sync(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+func deleteHistory(tx Tx, id uint64, state *HistoryStats) error {
+	data, err := tx.Get([]byte(historyBucket), inodeKey(id))
+	if err != nil {
+		return err
+	}
+	v, err := decodeHistory(data)
+	if err != nil {
+		return err
+	}
+	if state.Versions == 0 || state.MetadataBytes < int64(len(data)) {
+		return errors.New("invalid history accounting")
+	}
+	if err := tx.Delete([]byte(historyBucket), inodeKey(id)); err != nil {
+		return err
+	}
+	if err := tx.Delete([]byte(historyInodeBucket), historyIndexKey(inodeKey(v.Entry.Inode), id)); err != nil {
+		return err
+	}
+	if err := tx.Delete([]byte(historyPathBucket), historyIndexKey(historyPathPrefix(v.Path), id)); err != nil {
+		return err
+	}
+	state.Versions--
+	state.MetadataBytes -= int64(len(data))
+	return nil
+}
+
+func pruneHistory(tx Tx, state *HistoryStats, r HistoryRetention, protectFrom uint64) error {
+	cutoff := time.Now().Add(-r.MaxAge)
+	// Collect a bounded page before deleting: mutating an iterator's current
+	// key is not portable across bbolt and Pebble indexed batches.
+	for {
+		var ids []uint64
+		remaining := state.MetadataBytes
+		err := historyRange(tx, historyBucket, nil, nil, func(key, data []byte) (bool, error) {
+			v, err := decodeHistory(data)
+			if err != nil {
+				return false, err
+			}
+			if len(key) != 8 || binary.BigEndian.Uint64(key) != v.ID {
+				return false, errors.New("invalid history record key")
+			}
+			if (protectFrom != 0 && v.ID >= protectFrom) || (!v.Time.Before(cutoff) && remaining <= r.MaxBytes) {
+				return false, nil
+			}
+			ids = append(ids, v.ID)
+			remaining -= int64(len(data))
+			return len(ids) < 128, nil
+		})
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			break
+		}
+		for _, id := range ids {
+			if err := deleteHistory(tx, id, state); err != nil {
+				return err
+			}
+		}
+	}
+	if state.MetadataBytes > r.MaxBytes {
+		return ErrHistoryCapacity
+	}
+	return nil
+}
+
+// PruneHistory expires old records and enforces global metadata capacity.
+// Per-inode limits are applied as each inode is recorded. It never deletes
+// shared backend chunks; backend garbage collection is a separate concern.
+func (s *EngineStore) PruneHistory(ctx context.Context, retention HistoryRetention) (removed uint64, err error) {
+	r, err := retention.Normalize()
+	if err != nil {
+		return 0, err
+	}
+	err = s.Engine.Update(ctx, func(tx Tx) error {
+		state, err := historyState(tx)
+		if err != nil {
+			return err
+		}
+		before := state.Versions
+		if err := pruneHistory(tx, &state, r, 0); err != nil {
+			return err
+		}
+		removed = before - state.Versions
+		return putHistoryState(tx, state)
+	})
+	if err == nil {
+		if syncer, ok := s.Engine.(Syncer); ok {
+			err = syncer.Sync(ctx)
+		}
+	}
+	return
+}
+
+func (s *EngineStore) HistoryVersion(ctx context.Context, id uint64) (version HistoryVersion, err error) {
+	err = s.Engine.View(ctx, func(tx ReadTx) error {
+		data, e := tx.Get([]byte(historyBucket), inodeKey(id))
+		if e != nil {
+			return e
+		}
+		version, e = decodeHistory(data)
+		if e == nil && version.ID != id {
+			e = errors.New("invalid history record ID")
+		}
+		return e
+	})
+	return
+}
+
+func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result []HistoryVersion, err error) {
+	if q.Limit == 0 {
+		q.Limit = 100
+	}
+	if q.Limit < 1 || q.Limit > 4096 {
+		return nil, errors.New("history page limit must be 1..4096")
+	}
+	if q.Path != "" && (q.Path != path.Clean(q.Path) || !strings.HasPrefix(q.Path, "/")) {
+		return nil, errors.New("history path must be absolute and clean")
+	}
+	err = s.Engine.View(ctx, func(tx ReadTx) error {
+		bucket := historyBucket
+		var prefix, after []byte
+		if q.Inode != 0 {
+			bucket = historyInodeBucket
+			prefix = inodeKey(q.Inode)
+		} else if q.Path != "" {
+			bucket = historyPathBucket
+			prefix = historyPathPrefix(q.Path)
+		}
+		if q.After > 0 {
+			after = historyIndexKey(prefix, q.After)
+		}
+		return historyRange(tx, bucket, prefix, after, func(key, data []byte) (bool, error) {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			if bucket != historyBucket {
+				if len(data) != 8 {
+					return false, errors.New("invalid history index")
+				}
+				var e error
+				data, e = tx.Get([]byte(historyBucket), data)
+				if e != nil {
+					return false, e
+				}
+			}
+			v, e := decodeHistory(data)
+			if e != nil {
+				return false, e
+			}
+			if len(key) != len(prefix)+8 || binary.BigEndian.Uint64(key[len(prefix):]) != v.ID {
+				return false, errors.New("invalid history index ID")
+			}
+			if (q.Path == "" || v.Path == q.Path) && (q.Inode == 0 || v.Entry.Inode == q.Inode) {
+				result = append(result, v)
+			}
+			return len(result) < q.Limit, nil
+		})
+	})
+	return
+}
+
+func validateHistory(v HistoryVersion) error {
+	if v.ID == 0 || v.Time.IsZero() || v.Operation == "" || len(v.Operation) > 64 || len(v.Label) > 4096 || len(v.Path) > 1<<20 || v.Path != path.Clean(v.Path) || !strings.HasPrefix(v.Path, "/") || v.Offset < 0 || v.Length < 0 {
+		return errors.New("invalid history header")
+	}
+	e := v.Entry
+	if e.Inode <= 1 || e.Parent == 0 || e.Size < 0 || path.Base(v.Path) != e.Name {
+		return errors.New("invalid history entry")
+	}
+	if err := validateName(e.Name); err != nil {
+		return err
+	}
+	if e.Kind != KindFile && e.Kind != KindDirectory {
+		return errors.New("invalid history entry kind")
+	}
+	if e.Kind == KindDirectory && (e.Size != 0 || len(e.Chunks) > 0) {
+		return errors.New("invalid history directory")
+	}
+	for _, ref := range e.Chunks {
+		if ref.Hash == "" {
+			if ref != (chunk.Ref{}) {
+				return errors.New("invalid history sparse reference")
+			}
+			continue
+		}
+		if _, err := chunk.Key(ref.Hash); err != nil {
+			return err
+		}
+		if ref.RawSize <= 0 || ref.StoredSize < 0 || ref.Codec == chunk.StagedCodec {
+			return errors.New("history requires immutable backend chunks")
+		}
+		if _, ok := chunk.LookupCodec(ref.Codec); !ok {
+			return fmt.Errorf("unknown history codec %q", ref.Codec)
+		}
+		leaves, err := chunk.LeafRefs(ref)
+		if err != nil {
+			return err
+		}
+		for _, leaf := range leaves {
+			if _, err := chunk.Key(leaf.Hash); err != nil {
+				return err
+			}
+			if leaf.Codec == chunk.StagedCodec {
+				return errors.New("staged history leaf")
+			}
+		}
+	}
+	return nil
+}
+
+func encodeHistory(v HistoryVersion) ([]byte, error) {
+	if err := validateHistory(v); err != nil {
+		return nil, err
+	}
+	entry, err := encodeEntry(v.Entry)
+	if err != nil {
+		return nil, err
+	}
+	data := append([]byte(historyMagic), inodeKey(v.ID)...)
+	data = append(data, inodeKey(uint64(v.Time.UnixNano()))...)
+	data = appendUvarint(data, uint64(v.Offset))
+	data = appendUvarint(data, uint64(v.Length))
+	for _, value := range []string{v.Operation, v.Label, v.Path, string(entry)} {
+		data = appendString(data, value)
+	}
+	if len(data) > MaxHistoryRecordBytes-sha256.Size {
+		return nil, ErrHistoryCapacity
+	}
+	sum := sha256.Sum256(data)
+	return append(data, sum[:]...), nil
+}
+
+func decodeHistory(data []byte) (HistoryVersion, error) {
+	var v HistoryVersion
+	if len(data) < 24+sha256.Size || len(data) > MaxHistoryRecordBytes || string(data[:8]) != historyMagic {
+		return v, errors.New("invalid history record")
+	}
+	sum := sha256.Sum256(data[:len(data)-sha256.Size])
+	if !bytes.Equal(sum[:], data[len(data)-sha256.Size:]) {
+		return v, errors.New("history checksum mismatch")
+	}
+	data = data[:len(data)-sha256.Size]
+	v.ID = binary.BigEndian.Uint64(data[8:])
+	v.Time = time.Unix(0, int64(binary.BigEndian.Uint64(data[16:]))).UTC()
+	data = data[24:]
+	read := func() (uint64, error) {
+		n, size := binary.Uvarint(data)
+		if size <= 0 {
+			return 0, errors.New("invalid history varint")
+		}
+		data = data[size:]
+		return n, nil
+	}
+	off, err := read()
+	if err != nil {
+		return v, err
+	}
+	length, err := read()
+	if err != nil || off > math.MaxInt64 || length > math.MaxInt64 {
+		return v, errors.New("invalid history range")
+	}
+	v.Offset, v.Length = int64(off), int64(length)
+	fields := make([]string, 4)
+	for i := range fields {
+		n, e := read()
+		if e != nil || n > uint64(len(data)) {
+			return v, errors.New("invalid history string")
+		}
+		fields[i] = string(data[:int(n)])
+		data = data[int(n):]
+	}
+	if len(data) != 0 {
+		return v, errors.New("trailing history bytes")
+	}
+	v.Operation, v.Label, v.Path = fields[0], fields[1], fields[2]
+	v.Entry, err = decodeEntry([]byte(fields[3]))
+	if err != nil {
+		return v, err
+	}
+	return v, validateHistory(v)
+}
+
+// WalkHistory validates counters and indexes while streaming retained records.
+// Backups and future reference collectors must include every returned entry.
+func (s *EngineStore) WalkHistory(ctx context.Context, visit func(HistoryVersion) error) error {
+	return s.Engine.View(ctx, func(tx ReadTx) error {
+		state, err := historyState(tx)
+		if err != nil {
+			return err
+		}
+		var count uint64
+		var size int64
+		err = tx.ForEach([]byte(historyBucket), nil, func(key, data []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			v, err := decodeHistory(data)
+			if err != nil {
+				return err
+			}
+			if len(key) != 8 || binary.BigEndian.Uint64(key) != v.ID || v.ID > state.LastID {
+				return errors.New("invalid history key/high water mark")
+			}
+			for bucket, prefix := range map[string][]byte{historyInodeBucket: inodeKey(v.Entry.Inode), historyPathBucket: historyPathPrefix(v.Path)} {
+				id, e := tx.Get([]byte(bucket), historyIndexKey(prefix, v.ID))
+				if e != nil {
+					return e
+				}
+				if !bytes.Equal(id, key) {
+					return errors.New("invalid history index")
+				}
+			}
+			count++
+			size += int64(len(data))
+			if visit != nil {
+				return visit(v)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if count != state.Versions || size != state.MetadataBytes {
+			return errors.New("history counters do not match records")
+		}
+		for _, bucket := range []string{historyInodeBucket, historyPathBucket} {
+			var n uint64
+			if err := tx.ForEach([]byte(bucket), nil, func(_, _ []byte) error { n++; return nil }); err != nil {
+				return err
+			}
+			if n != count {
+				return errors.New("history index count mismatch")
+			}
+		}
+		return nil
+	})
+}
+
+// Path returns the current absolute namespace path without copying manifests.
+func (n *Namespace) Path(inode uint64) (string, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	var names []string
+	for inode != 1 {
+		e, ok := n.snapshot.Entries[inode]
+		if !ok {
+			return "", ErrNotFound
+		}
+		names = append(names, e.Name)
+		inode = e.Parent
+		if len(names) > len(n.snapshot.Entries) {
+			return "", ErrInvalidMove
+		}
+	}
+	for i, j := 0, len(names)-1; i < j; i, j = i+1, j-1 {
+		names[i], names[j] = names[j], names[i]
+	}
+	return "/" + strings.Join(names, "/"), nil
+}
+
+// RestoreEntry atomically publishes a complete image under a fresh inode.
+// Existing handles cannot write through the restored inode. The caller must
+// quiesce exports before replacement and account for the returned displaced file.
+func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint64, name string, replace bool) (restored, displaced Entry, err error) {
+	if err = validateName(name); err != nil {
+		return
+	}
+	if source.Kind != KindFile && source.Kind != KindDirectory {
+		err = errors.New("invalid restore kind")
+		return
+	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	dir, ok := n.snapshot.Entries[parent]
+	if !ok {
+		err = ErrNotFound
+		return
+	}
+	if dir.Kind != KindDirectory {
+		err = ErrNotDirectory
+		return
+	}
+	var deletes []uint64
+	previous := make(map[uint64][]chunk.Ref)
+	if id, ok := n.children[parent][name]; ok {
+		if !replace {
+			err = ErrExists
+			return
+		}
+		displaced = n.snapshot.Entries[id]
+		if displaced.Kind == KindDirectory && source.Kind != KindDirectory {
+			err = ErrIsDirectory
+			return
+		}
+		if displaced.Kind != KindDirectory && source.Kind == KindDirectory {
+			err = ErrNotDirectory
+			return
+		}
+		if len(n.children[id]) != 0 {
+			err = ErrNotEmpty
+			return
+		}
+		deletes = []uint64{id}
+		previous[id] = displaced.Chunks
+	}
+	restored = cloneEntry(source)
+	restored.Inode = n.snapshot.NextInode
+	restored.Parent, restored.Name = parent, name
+	previous[restored.Inode] = nil
+	if err = n.store.apply(ctx, []Entry{restored}, deletes, restored.Inode+1, previous); err != nil {
+		return Entry{}, Entry{}, err
+	}
+	n.snapshot.NextInode++
+	if displaced.Inode != 0 {
+		delete(n.snapshot.Entries, displaced.Inode)
+		delete(n.children, displaced.Inode)
+	}
+	n.snapshot.Entries[restored.Inode] = restored
+	if n.children[parent] == nil {
+		n.children[parent] = make(map[string]uint64)
+	}
+	n.children[parent][name] = restored.Inode
+	return cloneEntry(restored), cloneEntry(displaced), nil
+}
