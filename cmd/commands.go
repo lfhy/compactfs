@@ -71,6 +71,10 @@ type mountOptions struct {
 	zstdLevel          int
 	gzipLevel          int
 	chunkSizeText      string
+	chunkingMode       string
+	chunkMinText       string
+	chunkAvgText       string
+	chunkMaxText       string
 	metadataBackup     bool
 	backupInterval     time.Duration
 	backupTimeout      time.Duration

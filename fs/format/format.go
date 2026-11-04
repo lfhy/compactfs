@@ -12,12 +12,12 @@ const (
 	// Magic identifies the volume-format record stored in metadata.
 	Magic = "CFSFRM01"
 	// CurrentVersion is the only volume-format schema this package writes.
-	CurrentVersion = uint16(1)
+	CurrentVersion = uint16(2)
 	// CodecRegistryVersion freezes the codec-name mapping used by chunk refs.
-	CodecRegistryVersion = uint16(1)
+	CodecRegistryVersion = uint16(2)
 
 	magicBytes   = len(Magic)
-	headerBytes  = magicBytes + 2 + 2 + 8 + 8 + 2
+	headerBytes  = magicBytes + 2 + 2 + 8 + 8 + 2 + 8 + 8 + 8 + 2
 	maxChunkSize = uint64(1 << 30)
 )
 
@@ -37,6 +37,12 @@ type Volume struct {
 	// unit used by file manifests. Reopening with another value would reinterpret
 	// file offsets, so it is fixed when the volume is created.
 	ChunkSize uint64
+	// Chunking and CDC bounds select backend subdivision inside each fixed
+	// raw addressing window. This policy is immutable for the volume.
+	Chunking string
+	ChunkMin uint64
+	ChunkAvg uint64
+	ChunkMax uint64
 	// HashAlgorithm names the raw-content address used by backend object keys.
 	HashAlgorithm string
 	// Features is reserved for backward-compatible, format-defined flags. A
@@ -53,6 +59,7 @@ func New(chunkSize int64) (Volume, error) {
 		Version:       CurrentVersion,
 		CodecRegistry: CodecRegistryVersion,
 		ChunkSize:     uint64(chunkSize),
+		Chunking:      "fixed",
 		HashAlgorithm: "xxh3-128",
 	}
 	return volume, volume.Validate()
@@ -70,6 +77,18 @@ func (v Volume) Validate() error {
 	}
 	if v.ChunkSize == 0 || v.ChunkSize > maxChunkSize {
 		return fmt.Errorf("%w: chunk size %d", ErrInvalidFormat, v.ChunkSize)
+	}
+	switch v.Chunking {
+	case "fixed":
+		if v.ChunkMin != 0 || v.ChunkAvg != 0 || v.ChunkMax != 0 {
+			return fmt.Errorf("%w: fixed chunking has CDC bounds", ErrInvalidFormat)
+		}
+	case "fastcdc":
+		if v.ChunkMin < 1 || v.ChunkMin > v.ChunkAvg || v.ChunkAvg < 64 || v.ChunkAvg > v.ChunkMax || v.ChunkMax > v.ChunkSize || v.ChunkAvg&(v.ChunkAvg-1) != 0 || v.ChunkSize/v.ChunkMin > 65536 {
+			return fmt.Errorf("%w: invalid FastCDC bounds", ErrInvalidFormat)
+		}
+	default:
+		return fmt.Errorf("%w: chunking %q", ErrUnsupported, v.Chunking)
 	}
 	if v.HashAlgorithm != "xxh3-128" {
 		return fmt.Errorf("%w: hash algorithm %q", ErrUnsupported, v.HashAlgorithm)
@@ -101,6 +120,16 @@ func (v Volume) MarshalBinary() ([]byte, error) {
 	offset += 8
 	binary.BigEndian.PutUint64(data[offset:], v.Features)
 	offset += 8
+	mode := uint16(0)
+	if v.Chunking == "fastcdc" {
+		mode = 1
+	}
+	binary.BigEndian.PutUint16(data[offset:], mode)
+	offset += 2
+	for _, size := range []uint64{v.ChunkMin, v.ChunkAvg, v.ChunkMax} {
+		binary.BigEndian.PutUint64(data[offset:], size)
+		offset += 8
+	}
 	binary.BigEndian.PutUint16(data[offset:], uint16(len(v.HashAlgorithm)))
 	offset += 2
 	copy(data[offset:], v.HashAlgorithm)
@@ -111,6 +140,11 @@ func (v Volume) MarshalBinary() ([]byte, error) {
 func (v *Volume) UnmarshalBinary(data []byte) error {
 	if v == nil {
 		return fmt.Errorf("%w: nil destination", ErrInvalidArgument)
+	}
+	if len(data) >= magicBytes+2 && string(data[:magicBytes]) == Magic {
+		if version := binary.BigEndian.Uint16(data[magicBytes:]); version != CurrentVersion {
+			return fmt.Errorf("%w: volume version %d (supported %d)", ErrUnsupported, version, CurrentVersion)
+		}
 	}
 	if len(data) < headerBytes {
 		return fmt.Errorf("%w: %d bytes", ErrInvalidFormat, len(data))
@@ -126,6 +160,19 @@ func (v *Volume) UnmarshalBinary(data []byte) error {
 		Features:      binary.BigEndian.Uint64(data[offset+12:]),
 	}
 	offset += 20
+	switch binary.BigEndian.Uint16(data[offset:]) {
+	case 0:
+		decoded.Chunking = "fixed"
+	case 1:
+		decoded.Chunking = "fastcdc"
+	default:
+		return fmt.Errorf("%w: unknown chunking ID", ErrUnsupported)
+	}
+	offset += 2
+	decoded.ChunkMin = binary.BigEndian.Uint64(data[offset:])
+	decoded.ChunkAvg = binary.BigEndian.Uint64(data[offset+8:])
+	decoded.ChunkMax = binary.BigEndian.Uint64(data[offset+16:])
+	offset += 24
 	hashLength := int(binary.BigEndian.Uint16(data[offset:]))
 	offset += 2
 	if hashLength > len(data)-offset || len(data) != offset+hashLength {
@@ -146,6 +193,6 @@ func (v Volume) Equal(other Volume) bool {
 
 // String is intended for diagnostics; the metadata record remains binary.
 func (v Volume) String() string {
-	return fmt.Sprintf("compactfs-v%d codec-registry-v%d chunk=%d hash=%s features=0x%x",
-		v.Version, v.CodecRegistry, v.ChunkSize, v.HashAlgorithm, v.Features)
+	return fmt.Sprintf("compactfs-v%d codec-registry-v%d window=%d chunking=%s min=%d avg=%d max=%d hash=%s features=0x%x",
+		v.Version, v.CodecRegistry, v.ChunkSize, v.Chunking, v.ChunkMin, v.ChunkAvg, v.ChunkMax, v.HashAlgorithm, v.Features)
 }

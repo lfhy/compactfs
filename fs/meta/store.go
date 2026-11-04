@@ -15,7 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 1
+const CurrentVersion = 2
 
 const (
 	entriesBucket = "entries"
@@ -1063,6 +1063,7 @@ func encodeEntry(entry Entry) ([]byte, error) {
 		data = appendUvarint(data, uint64(ref.StoredSize))
 		data = appendString(data, ref.Codec)
 		data = appendString(data, ref.ContentType)
+		data = appendString(data, ref.Manifest)
 	}
 	return data, nil
 }
@@ -1079,6 +1080,7 @@ func encodeChunkRef(ref chunk.Ref) ([]byte, error) {
 	data = appendUvarint(data, uint64(ref.StoredSize))
 	data = appendString(data, ref.Codec)
 	data = appendString(data, ref.ContentType)
+	data = appendString(data, ref.Manifest)
 	return data, nil
 }
 
@@ -1122,6 +1124,9 @@ func decodeChunkRef(data []byte) (chunk.Ref, error) {
 		return chunk.Ref{}, err
 	}
 	if ref.ContentType, err = readString(); err != nil {
+		return chunk.Ref{}, err
+	}
+	if ref.Manifest, err = readString(); err != nil {
 		return chunk.Ref{}, err
 	}
 	if offset != len(data) {
@@ -1219,6 +1224,9 @@ func decodeEntry(data []byte) (Entry, error) {
 			return Entry{}, err
 		}
 		if ref.ContentType, err = readString(); err != nil {
+			return Entry{}, err
+		}
+		if ref.Manifest, err = readString(); err != nil {
 			return Entry{}, err
 		}
 		entry.Chunks = append(entry.Chunks, ref)

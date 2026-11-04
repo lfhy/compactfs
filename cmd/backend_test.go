@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -229,6 +230,11 @@ func TestS3ConfiguredStorageReopensWithoutCacheAndReportsUsage(t *testing.T) {
 					}
 					data, err := io.ReadAll(r.Body)
 					if err != nil {
+						// Stopping periodic backups cancels an in-flight upload;
+						// the incomplete body must never be stored by this mock.
+						if strings.HasPrefix(key, "integration/metadata/backups/") && errors.Is(err, io.ErrUnexpectedEOF) {
+							return
+						}
 						t.Error(err)
 						w.WriteHeader(400)
 						return

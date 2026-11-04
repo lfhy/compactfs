@@ -1,0 +1,98 @@
+{
+  "evidence": "/data1/compactfs-cdc-validation-xrk839lg",
+  "dataset_bytes_per_file": 67108864,
+  "codec": "cpu-gzip-1",
+  "chunking": "fastcdc",
+  "window": 4194304,
+  "min": 16384,
+  "avg": 65536,
+  "max": 262144,
+  "quota": {
+    "logical_bytes": 134217728,
+    "unique_raw_bytes": 69320580,
+    "unique_stored_bytes": 54014150,
+    "backend_bytes": 54014150,
+    "cache_bytes": 134217803,
+    "quota_limit_bytes": 0,
+    "files": 2,
+    "directories": 1,
+    "referenced_chunks": 1454,
+    "unique_chunks": 759,
+    "backend_objects": 759,
+    "cache_files": 34,
+    "compression_ratio": 1.2833781518361391,
+    "physical_savings_percent": 22.08064329525229
+  },
+  "logical_dedup_savings_percent": 48.3521431684494,
+  "format": {
+    "volume_id": "24825916688f181107f0d29e200406fd",
+    "metadata": "/data1/compactfs-cdc-validation-xrk839lg/metadata.db",
+    "version": 2,
+    "codec_registry": 2,
+    "chunk_size": 4194304,
+    "chunking": "fastcdc",
+    "chunk_min": 16384,
+    "chunk_avg": 65536,
+    "chunk_max": 262144,
+    "hash_algorithm": "xxh3-128",
+    "features": 0,
+    "codecs": [
+      {
+        "name": "compactfs-cdc-v1",
+        "canonical": "compactfs-cdc-v1",
+        "frame": "inline CDC child manifest v1",
+        "chunks": 32,
+        "decoder_available": true
+      }
+    ]
+  },
+  "backups": [
+    {
+      "key": "metadata/backups/24825916688f181107f0d29e200406fd/20261104T065716.573557474Z-57b17d469500d097-25c7bc763d904befca6b4024919c7383744ffc76471df7ec30c3e1a28ab5f6d0.db",
+      "volume_id": "24825916688f181107f0d29e200406fd",
+      "size": 102400,
+      "modified": "2026-11-04T14:57:16.572187849+08:00",
+      "sha256": "25c7bc763d904befca6b4024919c7383744ffc76471df7ec30c3e1a28ab5f6d0"
+    },
+    {
+      "key": "metadata/backups/24825916688f181107f0d29e200406fd/20261104T065716.341259823Z-259525d03b0e61c1-5d8f3b7504208f86c7762d5d78a7d0e365aef034594fc88d8109d2f788830ba5.db",
+      "volume_id": "24825916688f181107f0d29e200406fd",
+      "size": 20480,
+      "modified": "2026-11-04T14:57:16.340187463+08:00",
+      "sha256": "5d8f3b7504208f86c7762d5d78a7d0e365aef034594fc88d8109d2f788830ba5"
+    }
+  ],
+  "compact": {
+    "after_bytes": 131072,
+    "before_bytes": 131072,
+    "metadata": "/data1/compactfs-cdc-validation-xrk839lg/metadata.db",
+    "previous": "/data1/compactfs-cdc-validation-xrk839lg/metadata.db.pre-compact-20261104T065716.603984954"
+  },
+  "rebuild": {
+    "metadata": "/data1/compactfs-cdc-validation-xrk839lg/recovered.db",
+    "previous": "",
+    "snapshot": "metadata/backups/24825916688f181107f0d29e200406fd/20261104T065716.573557474Z-57b17d469500d097-25c7bc763d904befca6b4024919c7383744ffc76471df7ec30c3e1a28ab5f6d0.db",
+    "volume_id": "24825916688f181107f0d29e200406fd"
+  },
+  "sha256_verified": {
+    "base": "7c1e15b886f0ca91cf3c589f25ff90db17032eb107e39c6bab69634d4e4e6bcf",
+    "shifted": "5cef131afc3abba15009246acbee3e9d271462e028ab901480ea7a9dcc22888a"
+  },
+  "binary_sha256": "8eac0d91706eace5994380112caf7969a859a5bed5530e75236b6786e1380ebc",
+  "splitter_benchmark": {
+    "ns_per_4mib": 2721318,
+    "mb_per_second": 1541.28,
+    "bytes_allocated": 192,
+    "allocations": 2,
+    "cpu": "Intel Xeon Gold 6336Y",
+    "gomaxprocs_note": "single b.Loop benchmark; no RunParallel",
+    "codec": "not used",
+    "io": "not used"
+  },
+  "limitations": [
+    "Only correctness, shift deduplication and standalone recovery were mounted; not an fio/mdtest throughput comparison.",
+    "CDC boundaries reset at fixed raw-window anchors.",
+    "The recorded binary format command counts CDC parent refs; the final CLI expands and reports leaf codecs.",
+    "Metadata snapshots and local metadata bytes are excluded from backend chunk usage."
+  ]
+}

@@ -87,7 +87,7 @@ compactfs/
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[cmd/metadata.go](../cmd/metadata.go) |
 | inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
-| hash、Ref、固定分块 | [fs/chunk/chunk.go](../fs/chunk/chunk.go) |
+| hash、Ref、固定窗口、FastCDC 和二进制子块列表 | [fs/chunk/chunk.go](../fs/chunk/chunk.go)、[cdc.go](../fs/chunk/cdc.go)、[manifest.go](../fs/chunk/manifest.go) |
 | 去重、编码、重试、表示识别、codec 注册表 | [fs/chunk/store.go](../fs/chunk/store.go)、[codecs.go](../fs/chunk/codecs.go) |
 | 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |

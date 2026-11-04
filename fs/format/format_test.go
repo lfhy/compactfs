@@ -15,9 +15,9 @@ func TestVolumeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const golden = "43465346524d303100010001000000000040000000000000000000000008787868332d313238"
+	const golden = "43465346524d3031000200020000000000400000000000000000000000000000000000000000000000000000000000000000000000000008787868332d313238"
 	if got := fmt.Sprintf("%x", data); got != golden {
-		t.Fatalf("v1 record = %s, want %s", got, golden)
+		t.Fatalf("v2 record = %s, want %s", got, golden)
 	}
 	var got Volume
 	if err := got.UnmarshalBinary(data); err != nil {
@@ -49,11 +49,12 @@ func TestVolumeRejectsUnsupportedOrMalformedRecords(t *testing.T) {
 	}{
 		{name: "short", data: data[:headerBytes-1], err: ErrInvalidFormat},
 		{name: "magic", data: corrupt(func(value []byte) { value[0] = 'X' }), err: ErrInvalidFormat},
-		{name: "version", data: corrupt(func(value []byte) { value[magicBytes+1] = 2 }), err: ErrUnsupported},
-		{name: "registry", data: corrupt(func(value []byte) { value[magicBytes+3] = 2 }), err: ErrUnsupported},
+		{name: "version", data: corrupt(func(value []byte) { value[magicBytes+1] = 3 }), err: ErrUnsupported},
+		{name: "v1 short record", data: corrupt(func(value []byte) { value[magicBytes+1] = 1 })[:38], err: ErrUnsupported},
+		{name: "registry", data: corrupt(func(value []byte) { value[magicBytes+3] = 3 }), err: ErrUnsupported},
 		{name: "chunk size", data: corrupt(func(value []byte) { clear(value[magicBytes+4 : magicBytes+12]) }), err: ErrInvalidFormat},
 		{name: "features", data: corrupt(func(value []byte) { value[magicBytes+12] = 1 }), err: ErrUnsupported},
-		{name: "hash length", data: corrupt(func(value []byte) { value[magicBytes+20] = 7 }), err: ErrInvalidFormat},
+		{name: "hash length", data: corrupt(func(value []byte) { value[magicBytes+46] = 7 }), err: ErrInvalidFormat},
 		{name: "hash", data: corrupt(func(value []byte) { value[len(value)-1] = 'X' }), err: ErrUnsupported},
 		{name: "trailing", data: append(append([]byte(nil), data...), 0), err: ErrInvalidFormat},
 	}
@@ -72,5 +73,25 @@ func TestNewRejectsInvalidChunkSizes(t *testing.T) {
 		if _, err := New(size); !errors.Is(err, ErrInvalidArgument) {
 			t.Fatalf("chunk size %d: %v", size, err)
 		}
+	}
+}
+
+func TestVolumeCDCRoundTripAndBounds(t *testing.T) {
+	volume, err := New(4 << 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume.Chunking, volume.ChunkMin, volume.ChunkAvg, volume.ChunkMax = "fastcdc", 128<<10, 512<<10, 2<<20
+	data, err := volume.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Volume
+	if err := decoded.UnmarshalBinary(data); err != nil || !decoded.Equal(volume) {
+		t.Fatalf("CDC format roundtrip: %+v %v", decoded, err)
+	}
+	volume.ChunkMax = volume.ChunkSize + 1
+	if err := volume.Validate(); err == nil {
+		t.Fatal("CDC max exceeds window")
 	}
 }

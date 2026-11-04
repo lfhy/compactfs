@@ -12,4 +12,6 @@
 - `codecs.go` 固定 codec 注册表并把 FPGA 生产者名称规范化为实际 wire format；读取按 Ref.Codec 选解码器，未知名称明确失败。
 - 保留格式校验和上层长度检查；发布前哈希核验与逐次读回重哈希是不同保证，后者不是现有通用能力。重试有界且响应取消，写失败不能发布成功引用。
 
+- `cdc.go` 提供固定参数的归一化 Gear/FastCDC v1；`manifest.go` 在固定 raw 窗口内切叶子并内联有序二进制引用。顶层 Hash 对完整窗口，backend 只存叶子；禁止嵌套与 staged 子块，读取检查边界、逐块/整窗 hash 后再输出。固定模式不走 CDC 路径。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/chunk ./codec/... ./fs/core`；关注同 hash 并发、格式切换、raw 回退、文件导入失败与完整性检查。

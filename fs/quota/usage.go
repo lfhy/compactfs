@@ -60,9 +60,15 @@ func Analyze(ctx context.Context, namespace *meta.Namespace, objects backend.Bac
 				if ref.Hash == "" {
 					continue
 				}
-				report.ReferencedChunks++
-				if _, exists := refs[ref.Hash]; !exists {
-					refs[ref.Hash] = ref
+				leaves, err := chunk.LeafRefs(ref)
+				if err != nil {
+					return Report{}, err
+				}
+				for _, leaf := range leaves {
+					report.ReferencedChunks++
+					if _, exists := refs[leaf.Hash]; !exists {
+						refs[leaf.Hash] = leaf
+					}
 				}
 			}
 		}

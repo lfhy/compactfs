@@ -10,4 +10,6 @@
 - 新字段先评估旧读者行为，再增加 feature bit 与解析测试；不要在未升版本时改变已有字节语义。
 - 记录使用明确字节序和长度边界，不引入 JSON 或依赖反射的序列化。
 
+- 当前卷/codec registry v2 固定 raw 窗口、chunking ID 与 CDC min/avg/max；metadata schema v2 增加内联 manifest。旧版当前不兼容，未知模式/范围显式拒绝。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/format`，并检查格式文档、挂载校验和 codec 注册表同步。

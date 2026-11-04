@@ -30,6 +30,10 @@ type formatReport struct {
 	Version       uint16              `json:"version"`
 	CodecRegistry uint16              `json:"codec_registry"`
 	ChunkSize     uint64              `json:"chunk_size"`
+	Chunking      string              `json:"chunking"`
+	ChunkMin      uint64              `json:"chunk_min"`
+	ChunkAvg      uint64              `json:"chunk_avg"`
+	ChunkMax      uint64              `json:"chunk_max"`
 	Hash          string              `json:"hash_algorithm"`
 	Features      uint64              `json:"features"`
 	Codecs        []formatCodecReport `json:"codecs"`
@@ -111,7 +115,13 @@ func (c *formatCommand) Run(args ...string) error {
 	for _, entry := range namespace.Snapshot().Entries {
 		for _, ref := range entry.Chunks {
 			if ref.Hash != "" {
-				counts[ref.Codec]++
+				leaves, err := chunk.LeafRefs(ref)
+				if err != nil {
+					return err
+				}
+				for _, leaf := range leaves {
+					counts[leaf.Codec]++
+				}
 			}
 		}
 	}
@@ -122,6 +132,7 @@ func (c *formatCommand) Run(args ...string) error {
 	sort.Strings(names)
 	report := formatReport{Metadata: path, VolumeID: namespace.VolumeID(), Version: volume.Version, CodecRegistry: volume.CodecRegistry,
 		ChunkSize: volume.ChunkSize, Hash: volume.HashAlgorithm, Features: volume.Features,
+		Chunking: volume.Chunking, ChunkMin: volume.ChunkMin, ChunkAvg: volume.ChunkAvg, ChunkMax: volume.ChunkMax,
 		Codecs: make([]formatCodecReport, 0, len(names))}
 	for _, name := range names {
 		item := formatCodecReport{Name: name, Chunks: counts[name]}
@@ -139,6 +150,10 @@ func (c *formatCommand) Run(args ...string) error {
 	fmt.Printf("卷 ID: %s\n", report.VolumeID)
 	fmt.Printf("codec 注册表: v%d\n", report.CodecRegistry)
 	fmt.Printf("chunk 大小: %s (%d bytes)\n", formatBytes(int64(report.ChunkSize)), report.ChunkSize)
+	fmt.Printf("分块模式: %s\n", report.Chunking)
+	if report.Chunking == "fastcdc" {
+		fmt.Printf("CDC 子块: min=%s avg=%s max=%s\n", formatBytes(int64(report.ChunkMin)), formatBytes(int64(report.ChunkAvg)), formatBytes(int64(report.ChunkMax)))
+	}
 	fmt.Printf("内容哈希: %s\n", report.Hash)
 	fmt.Printf("feature flags: 0x%x\n", report.Features)
 	if len(report.Codecs) == 0 {

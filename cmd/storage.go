@@ -59,6 +59,10 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.IntConfigVar(&opts.zstdLevel, "zstd-level", "compression", "zstd_level", opts.zstdLevel, "zstd 压缩级别，低级别优先吞吐")
 	flags.IntConfigVar(&opts.gzipLevel, "gzip-level", "compression", "gzip_level", opts.gzipLevel, "gzip 压缩级别")
 	flags.StringConfigVar(&opts.chunkSizeText, "chunk-size", chunkGroup, "chunk_size", opts.chunkSizeText, "raw chunk 大小，支持 KiB/MiB/GiB")
+	flags.StringConfigVar(&opts.chunkingMode, "chunking", chunkGroup, "chunking", chunk.Fixed, "分块策略：fixed 或 fastcdc（别名 cdc），创建卷时固定")
+	flags.StringConfigVar(&opts.chunkMinText, "chunk-min", chunkGroup, "chunk_min", "0", "CDC 最小子块，0 自动")
+	flags.StringConfigVar(&opts.chunkAvgText, "chunk-avg", chunkGroup, "chunk_avg", "0", "CDC 目标子块（2 的幂），0 为 raw 窗口的约 1/8")
+	flags.StringConfigVar(&opts.chunkMaxText, "chunk-max", chunkGroup, "chunk_max", "0", "CDC 最大子块，0 自动；不超过 chunk-size")
 	flags.IntConfigVar(&opts.workers, "workers", "writeback", "workers", opts.workers, "本地 raw 写入及后台上传各自的 worker 数，0 使用默认值")
 	flags.IntConfigVar(&opts.writeQueue, "write-queue", "writeback", "write_queue", opts.writeQueue, "本地 raw 写入队列和可变缓冲阈值；无原始写回缓存时为编码队列长度")
 	flags.StringConfigVar(&opts.readCacheText, "read-cache-bytes", "read", "cache_bytes", "128MiB", "共享解压内存缓存容量，0 禁用缓存和预取")
@@ -88,6 +92,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if _, err := storageChunking(opts); err != nil {
+		return err
+	}
 	if opts.backupInterval <= 0 || opts.backupTimeout <= 0 || opts.backupRetention <= 0 {
 		return errors.New("metadata-backup-interval、metadata-backup-timeout 和 metadata-backup-retain 必须为正数")
 	}
@@ -146,6 +153,10 @@ func (r *storageRuntime) Close() error {
 	return r.closeErr
 }
 func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
+	chunking, err := storageChunking(opts)
+	if err != nil {
+		return nil, err
+	}
 	r := &storageRuntime{}
 	defer func() {
 		if err != nil {
@@ -257,6 +268,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		Staging:           staging,
 		SyncBackend:       opts.syncMode == "backend",
 		ChunkSize:         int(chunkSize),
+		Chunking:          chunking,
 		Workers:           opts.workers,
 		WriteQueue:        opts.writeQueue,
 		Read:              &core.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
@@ -271,4 +283,17 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	r.FileSystem, r.Codec = filesystem, primary
 	r.closers = append(r.closers, filesystem.Close)
 	return r, nil
+}
+
+func storageChunking(opts *mountOptions) (chunk.ChunkingOptions, error) {
+	values := []string{opts.chunkSizeText, opts.chunkMinText, opts.chunkAvgText, opts.chunkMaxText}
+	sizes := make([]int, 4)
+	for i, text := range values {
+		size, err := ParseBytes(text)
+		if err != nil || size > int64(^uint(0)>>1) {
+			return chunk.ChunkingOptions{}, errors.New("chunk size 参数无效或超出 int")
+		}
+		sizes[i] = int(size)
+	}
+	return (chunk.ChunkingOptions{Mode: opts.chunkingMode, MinSize: sizes[1], AvgSize: sizes[2], MaxSize: sizes[3]}).Normalize(sizes[0])
 }

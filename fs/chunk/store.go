@@ -131,9 +131,12 @@ func (m *storeMetrics) snapshot() Metrics {
 type Store struct {
 	encodedBuffers encodedBufferPool
 	Backend        backend.Backend
-	Codec          codec.Codec
-	Fallback       codec.Codec
-	Cache          *cache.Cache
+	// Chunking is immutable while the store is serving requests. Core validates
+	// and fixes it in the volume format before starting any worker.
+	Chunking ChunkingOptions
+	Codec    codec.Codec
+	Fallback codec.Codec
+	Cache    *cache.Cache
 	// SkipWriteCache avoids storing a second encoded copy when a durable raw
 	// writeback cache already owns newly written data. Backend reads may still
 	// populate Cache for objects whose raw copy has been evicted.
@@ -187,6 +190,13 @@ func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 var ErrChecksumMismatch = errors.New("chunk checksum mismatch")
 
 func (s *Store) put(ctx context.Context, raw []byte, source *os.File, expectedHash string) (Ref, error) {
+	if s != nil && (s.Chunking.Mode == FastCDC || s.Chunking.Mode == "cdc") && len(raw) > 0 {
+		return s.putContent(ctx, raw, source, expectedHash)
+	}
+	return s.putLeaf(ctx, raw, source, expectedHash)
+}
+
+func (s *Store) putLeaf(ctx context.Context, raw []byte, source *os.File, expectedHash string) (Ref, error) {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return Ref{}, errors.New("chunk store backend and codec are required")
 	}
@@ -471,6 +481,12 @@ func waitRetry(ctx context.Context, backoff time.Duration, attempt int) error {
 func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return errors.New("chunk store backend and codec are required")
+	}
+	if ref.Codec == CDCCodec {
+		return s.getContent(ctx, ref, dst)
+	}
+	if ref.Manifest != "" {
+		return errors.New("leaf chunk has unexpected manifest")
 	}
 	if err := s.CheckCodec(ref.Codec); err != nil {
 		return err

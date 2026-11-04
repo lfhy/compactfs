@@ -18,4 +18,6 @@
 
 - `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
 
+- 当前 metadata schema v2 的 chunk ref 增加 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。

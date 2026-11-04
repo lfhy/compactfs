@@ -42,8 +42,8 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 选择 | 当前实现 | 取舍与约束 |
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
-| 分块 | 固定大小，FUSE 默认 4 MiB、blk 默认 64 KiB | 大块降低对象数量，小块降低随机改写放大；不能只按顺序吞吐选值 |
-| 卷格式 | `fs/format` v1 二进制标记，元数据事务校验和原子发布 | 固定 chunk 边界、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
+| 分块 | raw 窗口默认 FUSE 4 MiB、blk 64 KiB；backend 可选 fixed/FastCDC | CDC 使用跳过 min、归一化 Gear 切分，默认 min/avg/max 约窗口的 1/32、1/8、1/2；边界限定窗口，保持随机写放大有界 |
+| 卷格式 | `fs/format` v2 二进制标记，metadata schema/codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 元数据 | 自有 Engine + 默认 bbolt BoltEngine | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
 | 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |

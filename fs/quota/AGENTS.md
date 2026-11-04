@@ -10,4 +10,6 @@
 - 压缩比、去重后用量、缓存逻辑字节和物理盘占用分别定义；硬链接共享数据不能简单叠加成物理使用量。
 - 分析优先基于已保存的引用与真实对象，正确处理 staged/raw 表示，展示命令和配置留在 cmd。
 
+- CDC 顶层需用 chunk.LeafRefs 展开后按叶子 hash 去重计量；不把窗口 hash 当作 backend 对象，不把同一叶子的多次引用重复计入 UniqueStoredBytes。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/quota ./fs/core ./cmd`；统计口径变化同步 README、quota 输出说明和 `codemap/`。

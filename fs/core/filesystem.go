@@ -47,6 +47,8 @@ type Config struct {
 	// With Staging and the default false, fsync guarantees local durability.
 	SyncBackend bool
 	ChunkSize   int
+	// Chunking controls backend subdivision; raw cache windows stay ChunkSize.
+	Chunking chunk.ChunkingOptions
 
 	Workers           int
 	WriteQueue        int
@@ -112,6 +114,10 @@ func New(config Config) (*FileSystem, error) {
 	if config.ChunkSize <= 0 {
 		return nil, errors.New("chunk size must be greater than zero")
 	}
+	chunking, err := config.Chunking.Normalize(config.ChunkSize)
+	if err != nil {
+		return nil, err
+	}
 	read := ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4, RawRefill: true}
 	if config.Read != nil {
 		read = *config.Read
@@ -144,6 +150,7 @@ func New(config Config) (*FileSystem, error) {
 	if err != nil {
 		return nil, err
 	}
+	wantedFormat.Chunking, wantedFormat.ChunkMin, wantedFormat.ChunkAvg, wantedFormat.ChunkMax = chunking.Mode, uint64(chunking.MinSize), uint64(chunking.AvgSize), uint64(chunking.MaxSize)
 	volumeFormat, err := meta.EnsureFormat(context.Background(), config.Namespace.Store().Engine, wantedFormat)
 	if err != nil {
 		return nil, err
@@ -167,6 +174,7 @@ func New(config Config) (*FileSystem, error) {
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
 	}
+	config.Chunks.Chunking = chunking
 	if config.Chunks.Decoders == nil {
 		if provider, ok := config.Chunks.Codec.(interface{ Decoders() map[string]codec.Codec }); ok {
 			config.Chunks.Decoders = provider.Decoders()
@@ -221,6 +229,17 @@ func New(config Config) (*FileSystem, error) {
 				continue
 			}
 			if ref.Codec != chunk.StagedCodec {
+				leaves, err := chunk.LeafRefs(ref)
+				if err != nil {
+					_ = pool.Close()
+					return nil, fmt.Errorf("chunk %s: %w", ref.Hash, err)
+				}
+				for _, leaf := range leaves {
+					if err := config.Chunks.CheckCodec(leaf.Codec); err != nil {
+						_ = pool.Close()
+						return nil, err
+					}
+				}
 				if _, checked := checkedCodecs[ref.Codec]; checked {
 					continue
 				}

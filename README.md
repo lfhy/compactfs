@@ -47,6 +47,8 @@ CPU 时间减少 31%。内存单路/四路解码、兼容性和复现条件见[�
 MinLZ、S2、Snappy 的速度与空间取舍，以及 FPGA 数据通路限制见[新算法候选实测](docs/algorithm-candidates-20261101.md)。
 MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说明](docs/minlz-worker.md)；250 MHz 板测与 gzip 对照见[MinLZ FPGA 实测](docs/benchmark-minlz-fpga-20261101.md)。新增依赖要求 Go 1.25，仍不使用 cgo。
 
+新卷可以用 `--chunking fastcdc`（别名 `cdc`）启用按内容分块，默认 `fixed`。前台继续以 `--chunk-size` 的 raw 窗口聚合写入，后台按内容切成可变子块、分别去重和压缩；支持 gzip/FPGA/raw，随机改写和稀疏文件复用原缓存路径。参数、边界和 `/data1` 验证见[内容分块说明](docs/chunking.md)。
+
 使用 `--codec none`（别名 `raw`）关闭新数据压缩：跳过预测、算法 worker 和编码缓冲复制，继续使用分块去重、原始写回缓存和异步 backend 提交。旧压缩对象按其记录格式解码，去重命中旧对象时复用已有表示，不会重写历史数据。作为库使用时选择 `codec.Raw{}`。
 
 ## 公开子包
@@ -56,7 +58,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
 - `fs/meta`：可插拔事务引擎、默认 bbolt 数据库、文件树、inode 和 chunk 引用，包名为 `meta`。
 - `fs/format`：版本化卷格式标记，固定 chunk 边界、哈希与 codec 注册表版本。
-- `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
+- `fs/chunk`：chunk 标识、fixed/FastCDC 分块、去重键、有序子块 manifest 与对象提交。
 - `fs/backend`：对象存储契约、本地目录、内存、Afero 与 S3 实现，见[后端使用说明](fs/backend/README.md)。
 - `fs/cache`：可选的编码对象读缓存。
 - `fs/cache/reader`：解码块内存缓存、同块加载合并和有界预取。
@@ -79,7 +81,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。backend 读取使用共享解压缓存、同块请求合并与有界顺序预取，加载和解压在文件锁外执行，详见[读取配置](docs/read.md)。容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
-内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。卷的 chunk 边界、哈希、结构版本和 codec 注册表版本记录在 `format/volume`，每个 chunk 另存实际压缩格式；切换 `--codec` 后仍能解码历史对象。未知格式不会回退到当前算法，详细字节布局见[持久格式](docs/format.md)。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，也不自动认领缺少格式标记的旧 chunk 元数据；测试时使用新建的 backend、metadata 和 cache 目录。产品可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.25。
+内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。卷的 chunk 边界、哈希、结构版本和 codec 注册表版本记录在 `format/volume`，每个 chunk 另存实际压缩格式；切换 `--codec` 后仍能解码历史对象。未知格式不会回退到当前算法，详细字节布局见[持久格式](docs/format.md)。当前写入卷格式、codec 注册表和元数据 schema 均为 v2，不读取 v1 元数据；需要新建卷。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，也不自动认领缺少格式标记的旧 chunk 元数据；测试时使用新建的 backend、metadata 和 cache 目录。产品可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.25。
 
 FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` / `fpga-gzip` 路径在硬件失败时回退 gzip level 1；新多算法 worker 按对应的 CPU 算法回退。gzip、LZ4、Zstd、MinLZ 均支持 `CGO_ENABLED=0`。正式依赖保持 `fpga-gzip v0.0.2`，新多算法 worker 通过临时 modfile 引用新版 SDK；库不修改宿主 `GOMAXPROCS`。XDMA 句柄按 chunk 打开并关闭，便于排空任务和切换固件。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，读取按保存的格式选择解码器。
 
@@ -197,7 +199,11 @@ raw_refill = true # 有界异步回填 raw SSD 缓存
 codec = "gzip"
 gzip_level = 1
 zstd_level = 1
-chunk_size = "4MiB"
+chunk_size = "4MiB" # raw 聚合/寻址窗口
+chunking = "fixed" # 新卷可选 fastcdc
+chunk_min = "0" # CDC 子块参数，0 自动；fixed 保持 0
+chunk_avg = "0"
+chunk_max = "0"
 
 [worker]
 mode = "auto"

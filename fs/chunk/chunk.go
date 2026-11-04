@@ -31,6 +31,9 @@ type Ref struct {
 	StoredSize  int64  `json:"stored_size"`
 	Codec       string `json:"codec"`
 	ContentType string `json:"content_type,omitempty"`
+	// Manifest is a binary immutable list of content-defined child references.
+	// It is non-empty only for CDCCodec; string keeps Ref comparable for CAS.
+	Manifest string `json:"-"`
 }
 
 // Hash returns the canonical 32-character XXH3-128 digest of raw chunk data.

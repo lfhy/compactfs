@@ -1,26 +1,30 @@
-# compactfs v1 持久格式
+# compactfs v2 持久格式
 
 compactfs 固定的是卷结构和 codec 标识，不把整卷锁死为一种压缩算法。新建数据由当前
 `compression.codec` 选择编码器；每个 chunk 引用保存它实际使用的 wire codec，所以切换
 gzip、LZ4、Zstd、MinLZ、FPGA 编码器或 raw 后，旧 chunk 仍按原格式解码。
 
-当前格式为 `compactfs-v1`，codec 注册表为 v1。整数采用大端序；下文的 `uvarint` 是
+当前格式为 `compactfs-v2`，codec 注册表与 metadata schema 均为 v2。整数采用大端序；下文的 `uvarint` 是
 Go `encoding/binary.Uvarint` 所表示的 compact unsigned integer。字符串统一为
-`uvarint 长度 + 原始 UTF-8/ASCII 字节`，不追加 NUL。
+`uvarint 长度 + 原始字节`（名称为 UTF-8/ASCII，manifest 为二进制），不追加 NUL。
 
 ## 卷格式标记
 
-标记保存在元数据引擎的 `format` bucket、`volume` key 中，v1 值是以下 38 字节记录：
+标记保存在元数据引擎的 `format` bucket、`volume` key 中，v2 值是以下 64 字节记录：
 
-| 偏移 | 长度 | 内容 | v1 值 |
+| 偏移 | 长度 | 内容 | v2 值 |
 | ---: | ---: | --- | --- |
-| 0 | 8 | magic | ASCII `CFSFRM01` |
-| 8 | 2 | volume format version | `1` |
-| 10 | 2 | codec registry version | `1` |
-| 12 | 8 | raw chunk size | 1 到 1 GiB |
+| 0 | 8 | magic | ASCII `CFSFRM01`（容器标识） |
+| 8 | 2 | volume format version | `2` |
+| 10 | 2 | codec registry version | `2` |
+| 12 | 8 | raw window size | 1 到 1 GiB |
 | 20 | 8 | feature flags | `0` |
-| 28 | 2 | hash name length | `8` |
-| 30 | 8 | hash algorithm | ASCII `xxh3-128` |
+| 28 | 2 | chunking ID | fixed `0` / fastcdc `1` |
+| 30 | 8 | CDC min | fixed 为 `0` |
+| 38 | 8 | CDC avg | fixed 为 `0` |
+| 46 | 8 | CDC max | fixed 为 `0` |
+| 54 | 2 | hash name length | `8` |
+| 56 | 8 | hash algorithm | ASCII `xxh3-128` |
 
 元数据引擎提供事务校验和原子发布，因此标记体不重复保存校验和。读取端必须同时校验
 magic、版本、chunk 大小、哈希名、feature flags 和尾随字节。未知版本或 feature 位表示
@@ -28,7 +32,8 @@ magic、版本、chunk 大小、哈希名、feature flags 和尾随字节。未�
 
 `chunk_size` 是文件 chunk 索引的寻址单位。用另一个值打开已有卷会把同一索引解释成不同
 文件偏移，所以它和 volume/block 容量一样在创建时固定。`--codec` 可以改变以后写入的
-压缩格式；`--chunk-size` 不可以改变已有卷。
+压缩格式；`--chunk-size` 不可以改变已有卷。chunking 模式和 CDC min/avg/max 也固定在卷中；
+FastCDC 只对子块定义内容边界，原始缓存和 manifest 顶层 index 仍以 raw window 寻址。
 
 第一次 `core.New` 会在任何 chunk 提交前写入标记并同步元数据。若元数据中已有 chunk 引用
 但没有格式标记，程序返回 `meta.ErrLegacyVolume`，不会根据当前配置猜 chunk 大小。需要
@@ -69,7 +74,8 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | bucket | key | value |
 | --- | --- | --- |
 | `format` | `volume` | 上节的卷格式标记 |
-| `state` | `version` | 8 字节 metadata schema version，当前 `1` |
+| `state` | `version` | 8 字节 metadata schema version，当前 `2` |
+| `state` | `volume_id` | 32 字节小写十六进制卷 ID，用于隔离 backend 备份 |
 | `state` | `next_inode` | 8 字节下一 inode |
 | `entries` | 8 字节 inode | 文件或目录属性记录 |
 | `chunks` | 8 字节 inode + 8 字节 index | 一个 chunk 引用 |
@@ -81,15 +87,16 @@ entry record 依次为：`inode、parent、kind、mode、uid、gid、size、mtim
 当前写入把每个 chunk 作为独立 `chunks` 记录。
 
 chunk ref record 依次为 `hash 字符串、raw_size uvarint、stored_size uvarint、codec
-字符串、content_type 字符串`。`raw_size` 是未压缩长度，`stored_size` 是 backend
-对象长度；同一对象的 hash 始终对原始内容计算。
+字符串、content_type 字符串、manifest 二进制字符串`。`raw_size` 是未压缩长度，`stored_size` 是 backend
+对象长度；同一对象的 hash 始终对原始内容计算。CDC 顶层引用的 stored_size 为子块 stored_size 之和，
+没有独立顶层 backend 对象；manifest 内联于该条元数据记录。fixed 叶子引用的 manifest 为空。
 
 block 几何 value 为 20 字节：ASCII `CBV1`、`u64 size`、`u32 chunk size`、
 `u32 sector size`。它与其他元数据一起发布，用于拒绝错误容量的重新导出。
 
 ## Backend 对象
 
-backend 不添加 compactfs 私有对象头。对象 key 固定为：
+叶子 backend 不添加 compactfs 私有对象头。对象 key 固定为：
 
 ```text
 chunks/xxh3-128/<hash[0:2]>/<hash[2:4]>/<32 字符小写 hex hash>
@@ -105,7 +112,7 @@ chunks/xxh3-128/<hash[0:2]>/<hash[2:4]>/<32 字符小写 hex hash>
 | `zstd` | Zstandard frame | 标准 zstd frame |
 | `minlz` | MinLZ stream | 当前 MinLZ 实现生成和消费的流格式 |
 
-codec 注册表 v1 同时接受下列生产者名称：`fpga-gzip` 映射到 `gzip`，`fpga-lz4`
+codec 注册表 v2 同时接受下列生产者名称：`fpga-gzip` 映射到 `gzip`，`fpga-lz4`
 映射到 `lz4`，`fpga-zstd` 映射到 `zstd`，`fpga-minlz` 映射到 `minlz`，
 `fpga-raw` 映射到 `raw`。前缀表示产生该对象的硬件路径，不代表第二套磁盘格式。
 `compactfs-raw-v1` 是尚未上传的本地 raw 引用，必须有匹配的 writeback cache，无法仅靠
@@ -116,10 +123,21 @@ backend 解码。
 标准 frame magic 恢复实际表示；无法识别的压缩 frame 返回错误，不能用当前主 codec
 尝试解码。
 
+## CDC manifest v1
+
+`compactfs-cdc-v1` 选择元数据中内联的有序子块列表，而不是压缩算法。
+manifest 依次是 8 字节 `CFSCDC01`、大端 u32 子块数，再重复：16 字节 XXH3-128、
+大端 u64 raw size、大端 u64 stored size、u8 codec 字符串长度和 codec 字节。
+列表包含 2..65536 个叶子，禁止嵌套 manifest 和 staged 子块。
+子块长度之和必须等于顶层 RawSize，StoredSize 之和也必须匹配；子块 raw size 必须正数，
+stored size 不超过 raw size。叶子均按原来的对象键保存，原始窗口 hash 用于 raw 缓存与整窗校验。
+读出先按顺序解码，检查每个子块长度和 hash，再检查完整窗口 hash，成功后向调用方输出。
+单子块窗口直接记录叶子引用。参数与算法边界见[内容分块](chunking.md)。
+
 ## 挂载规则
 
-1. 打开并重放元数据，读取 `format/volume`。
-2. 请求的 chunk size、哈希和格式版本必须与标记一致，否则拒绝打开。
+1. 打开当前 bbolt 键空间，读取 `format/volume`。
+2. 请求的 raw window size、chunking/CDC 参数、哈希和格式版本必须与标记一致，否则拒绝打开。
 3. `compression.codec` 只决定新 chunk；已有 chunk 由 `Ref.Codec` 选择解码器。
 4. 挂载扫描引用时，未知 codec 返回 `chunk.ErrUnknownCodec`；即使绕过该检查，读取也会在写目标前失败。
 5. 没有格式标记但已有 chunk 的卷拒绝挂载；没有 chunk 的空元数据可以初始化标记。
@@ -132,16 +150,16 @@ compactfs format --metadata /data1/compactfs/metadata.db
 compactfs format --metadata /data1/compactfs/metadata.db --json
 ```
 
-输出列出持久结构参数和所有已引用 codec。`decoder_available=false` 表示当前程序没有该
+输出列出持久结构参数和所有已引用叶子 codec，CDC 引用会展开统计。`decoder_available=false` 表示当前程序没有该
 格式的解码器，或元数据引用了未加入固定注册表的名称。
 
 ## 兼容和升级
 
 - volume format version 控制元数据、entry、chunk ref 和对象寻址的语义。
 - codec registry version 控制 `Ref.Codec` 名称到 wire format 的映射。
-- 读取端保留其声明支持的旧版本；新卷写入当前版本。不能把未知版本回退到“当前默认值”。
+- 当前只支持 v2 卷、codec registry v2 和 metadata schema v2，不提供 v1 兼容或迁移。不能把未知版本回退到“当前默认值”。
 - 增加新算法需要固定实现参数、设置新 codec ID/registry 版本，并提供跨版本读取测试。
 - 修改已有字段宽度、字节序、哈希、chunk 边界含义或原子发布顺序属于不兼容变更，必须
-  升 volume format version 并提供显式迁移工具；不能在 v1 内静默替换。
+  升 volume format version；当前开发阶段不做旧卷迁移，不在原版本内静默替换。
 - 压缩 level、CPU/FPGA 选择、worker 地址、缓存容量和 backend 位置都是运行时配置，
   不属于卷结构标记。

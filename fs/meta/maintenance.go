@@ -142,9 +142,15 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 			} else if _, ok := chunk.LookupCodec(ref.Codec); !ok {
 				return result, fmt.Errorf("unknown snapshot codec %q", ref.Codec)
 			}
-			if !seen[ref] {
-				result.References = append(result.References, ref)
-				seen[ref] = true
+			leaves, err := chunk.LeafRefs(ref)
+			if err != nil {
+				return result, err
+			}
+			for _, leaf := range leaves {
+				if !seen[leaf] {
+					result.References = append(result.References, leaf)
+					seen[leaf] = true
+				}
 			}
 		}
 	}

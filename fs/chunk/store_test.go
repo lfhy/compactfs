@@ -455,7 +455,7 @@ func TestCodecRegistryCanonicalizesFPGAProducerNames(t *testing.T) {
 	if _, ok := CanonicalCodec("future-codec"); ok {
 		t.Fatal("unknown codec entered the fixed registry")
 	}
-	wantNames := []string{"fpga-gzip", "fpga-lz4", "fpga-minlz", "fpga-raw", "fpga-zstd", "gzip", "lz4", "minlz", "raw", "zstd"}
+	wantNames := []string{CDCCodec, "fpga-gzip", "fpga-lz4", "fpga-minlz", "fpga-raw", "fpga-zstd", "gzip", "lz4", "minlz", "raw", "zstd"}
 	registry := CodecRegistry()
 	if len(registry) != len(wantNames) {
 		t.Fatalf("codec registry has %d entries, want %d", len(registry), len(wantNames))

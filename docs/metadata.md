@@ -79,7 +79,8 @@ compactfs rebuild --config /etc/compactfs.toml --snapshot metadata/backups/.../.
 
 默认 `--snapshot latest`。backend 存在多个卷且没有指定 ID 时拒绝猜测。
 先下载到目标目录临时文件，校验 SHA-256、大小、bbolt 页面、文件树、卷 ID、格式和 codec，
-确认所有直接引用的 backend chunk 存在后再替换。任一检查失败，原文件保持可用。
+确认所有 fixed chunk 或 CDC 叶子对象在 backend 存在后再替换；CDC 顶层没有独立对象。
+任一检查失败，原文件保持可用。
 存在的数据库保存为 `metadata.db.pre-rebuild-<时间>`，通过硬链接保留副本后原子 rename，
 不会先移走原文件造成目标路径短暂缺失。
 对象存在检查不等于对全部 chunk 数据重新解压/哈希校验，数据读取时继续执行相应校验。

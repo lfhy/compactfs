@@ -64,10 +64,10 @@ sequenceDiagram
 
 1. 读取最新引用；任务已经被覆盖、截断或删除时不再用旧结果覆盖新状态。
 2. 打开被 pin 的不可变 raw 文件，检查长度，由 `PutFileWithHash` 重新核验内容哈希。
-3. 查询同内容对象；去重命中则复用其实际表示，跳过不必要编码。
+3. fixed 查询同内容对象；FastCDC 在 raw 窗口内按内容切出子块，逐个查询/复用其实际表示。
 4. 新对象进入预测/编码：预测不值得压缩则返回 raw；否则由 CPU 或 FPGA 编码，硬件失败按策略回退 CPU。
 5. 编码结果不小于输入则保存 raw；通过不可变发布或可选文件导入提交 backend。
-6. `ReplaceChunk(expected, replacement)` 条件替换元数据引用，避免覆盖更新的 chunk。
+6. CDC 把有序叶子引用编码进顶层 manifest；单子块窗口直接使用叶子引用。`ReplaceChunk(expected, replacement)` 条件替换元数据引用，避免覆盖更新的 chunk。
 7. 替换持久化后解除旧 raw pin；正常保留 clean 文件作为热缓存，需要空间时再淘汰。
 
 chunk 提交有界重试；一次提交最终失败后，后台队列保留脏数据并退避重试。
@@ -159,4 +159,6 @@ stat/log/sync 命令是其客户端。性能诊断同时观察前台、本地任
 
 core.Snapshot → bbolt 同步与一致镜像 → 在退休锁内给快照 staged 数据增加独立 pin → 释放锁 → 上传 raw 依赖并改写镜像引用 → 页面/文件树校验 → SHA-256 → backend 备份 → 按卷保留。取消和失败释放独立 pin；不修改活动 manifest。备份异步周期运行，退出先封口 raw 后生成最终快照。
 
-compact/rebuild 必须停止挂载并取得存储锁：写同目录临时库、校验并同步、硬链接保留旧文件、原子 rename、同步目录。rebuild 从已列出的备份选卷并检查所有直接 chunk 对象存在；未知格式、缺对象或校验失败不安装。命令和恢复点限制见[维护文档](../docs/metadata.md)。
+compact/rebuild 必须停止挂载并取得存储锁：写同目录临时库、校验并同步、硬链接保留旧文件、原子 rename、同步目录。rebuild 从已列出的备份选卷并检查所有 fixed chunk 或 CDC 叶子对象存在；未知格式、缺对象或校验失败不安装。命令和恢复点限制见[维护文档](../docs/metadata.md)。
+
+FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶层仍按 raw 窗口索引；读取按叶子实际长度重组并核对逐子块及整窗 hash。quota 和 rebuild 展开叶子，避免把无 backend 对象的顶层 hash 当成对象或重复统计共享子块。模式与参数写入 v2 格式，旧卷不自动迁移。

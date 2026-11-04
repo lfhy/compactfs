@@ -25,4 +25,6 @@
 
 - `backup.go` 在快照期间为 staged raw 加独立 pin；持 retireMu 只到 pin 完成，释放后上传并改写副本。周期备份不承诺包含 RAM 尾块，关闭先封口再做最终备份，错误进入 stat/log。
 
+- Config.Chunking 控制后台 fixed/FastCDC；前台 raw 窗口大小不变。New 正规化策略并固化到卷格式，启动 worker 前设置 Store；验证随机覆盖、truncate、稀疏写、重启与备份恢复。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。

@@ -19,4 +19,6 @@
 
 - `metadata.go` 提供 backup create/list、离线 compact/rebuild；命令替换元数据前取得 storage 所有权锁，多卷恢复必须明确选卷。缺本地元数据而存在 backend 备份时拒绝静默初始化。
 
+- mount/blk 的 chunking 与 chunk-min/avg/max 绑定各自 compression/block 配置；format 输出持久策略。raw 窗口仍是 chunk-size，不把 CDC 目标大小混入缓存容量和 NBD 几何。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。
