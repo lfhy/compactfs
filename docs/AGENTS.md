@@ -13,3 +13,5 @@
 - 不提交二进制、profile 或大运行数据；必要证据通过小型摘要和可复现命令说明。
 
 验证：检查 Markdown 本地链接、代码路径与命令参数，运行 `git diff --check`；文档变更无需重新刷卡或格式化设备。
+
+- setup.md 维护新卷引导、setup/new/mkfs 别名、完整参数与 daemon 语义；storage-arrays.md 维护跨介质 RAID/EC 的配置、容错、持久化、修复与验证范围。

@@ -32,3 +32,6 @@
 - metadata_transfer.go 提供离线 metadata export/import/migrate；源/目标锁、路径不嵌套、不覆盖、保留源库。export 用 core 处理 raw 依赖，migrate 裸引擎要求先排空。切换配置不自动执行；新 metadata 路径使用新 raw owner/cache。backup/rebuild 使用通用镜像和所选 native 引擎，compact 使用引擎原生回收。维护前排除活动 writer。
 
 - backend.go 还组装 ArrayConfig：storage.array / block.storage.array 支持 Local/S3/Memory 混合成员。成员数组用 UnmarshalKey 读取，CLI 可覆盖几何参数；所有配置文件入口支持 -c。config show 递归隐藏数组中的 S3 凭据。
+
+- setup.go 提供 setup/new/mkfs：交互或 --yes 创建新配置和新卷，--config-only 延迟初始化；0600 原子 NOREPLACE 发布，不覆盖已有 metadata，初始化在存储锁内再次检查。完整 mount 参数必须保留，位置挂载点和 CLI 覆盖 TOML。
+- daemon.go/daemon_unix.go 用 re-exec+Setsid 后台启动，不在 Go runtime 内直接 fork；继承完整参数/cwd/环境，通过专用 FD 等待实际挂载就绪。显式 -c 默认 daemon，--foreground 可覆盖；所有启动失败/超时必须返回错误并回收本次子进程。

@@ -38,7 +38,7 @@ class Mount:
         self.mountpoint.mkdir(parents=True, exist_ok=True)
         (directory / "config.toml").write_text("")
         self.log = (directory / "mount.log").open("w")
-        command = [str(binary), "mount", "--config", str(directory / "config.toml"),
+        command = [str(binary), "mount", "--foreground", "--config", str(directory / "config.toml"),
                    "--backend", str(directory / "backend"), "--metadata", str(directory / "metadata.db"),
                    "--cache", str(directory / "cache"), "--cache-bytes", "32GiB", "--codec", codec,
                    "--chunk-size", "4MiB", "--workers", "8", "--write-queue", "128",

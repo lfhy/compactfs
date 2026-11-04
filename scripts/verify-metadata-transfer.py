@@ -94,7 +94,7 @@ def verify():
 def mounted(metadata, kind, tag, action=None):
     configure(metadata, kind, tag)
     log = (base / (tag + '.log')).open('w')
-    process = subprocess.Popen([str(binary), 'mount', '--config', str(config), str(mount)], stdout=log, stderr=log)
+    process = subprocess.Popen([str(binary), 'mount', '--foreground', '--config', str(config), str(mount)], stdout=log, stderr=log)
     try:
         for _ in range(400):
             if process.poll() is not None:

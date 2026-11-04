@@ -1,6 +1,6 @@
 # compactfs
 
-compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备和应用内 Afero 三种入口。数据可存本地盘或 S3，NVMe 写回缓存可选，支持 CPU 压缩与匹配固件的 FPGA 加速；构建不需要 cgo。
+compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备和应用内 Afero 三种入口。数据可存本地盘、S3 或混合 RAID/EC 阵列，NVMe 写回缓存可选，支持 CPU 压缩与匹配固件的 FPGA 加速；构建不需要 cgo。
 
 | 使用方式 | 适合的接入场景 | 入口 |
 | --- | --- | --- |
@@ -18,13 +18,32 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 
 FUSE 挂载需要 Linux、`/dev/fuse` 和 `fusermount3`。CPU 模式不需要 FPGA 或 XDMA 驱动；Afero 接入也不依赖 FUSE。
 
-## 快速挂载
+## 创建文件系统并挂载
+
+```bash
+make install                         # 同时安装 compactfs 和 cpfs 链接
+cpfs new -c ~/.compactfs/work.toml    # 交互式创建；setup / mkfs 是同一入口
+cpfs mount -c ~/.compactfs/work.toml  # 实际挂载成功后返回，daemon 留在后台
+```
+
+引导选择本地盘/S3/Memory、RAID0/1/5/6/10/50/60 或 EC、元数据引擎、压缩、缓存和 quota，生成 TOML 并初始化新卷；拒绝覆盖已有配置或元数据。
+`--yes` 支持非交互，`--config-only` 只生成配置。自定义安装位置可用 `make install PREFIX="$HOME/.local"`。
+详见[创建与后台挂载](docs/setup.md)、[混合存储 RAID/EC](docs/storage-arrays.md)。
+
+完整 mount 参数全部保留，CLI 覆盖配置：
+
+```bash
+cpfs mount -c ~/.compactfs/work.toml --workers 8 --read-cache-bytes 256MiB
+cpfs mount -c ~/.compactfs/work.toml --foreground   # 前台调试或 systemd
+```
+
+## 直接使用 mount 参数
 
 终端一运行，进程保持前台：
 
 ```bash
 mkdir -p "$HOME/mnt/compactfs"
-./bin/compactfs mount "$HOME/mnt/compactfs"
+./bin/compactfs mount "$HOME/mnt/compactfs" --foreground
 ```
 
 默认读取 `~/.compactfs/config.toml`，文件不存在也能启动。新卷默认使用 gzip level 1、固定 4 MiB 分块、bbolt 元数据和本地 backend：

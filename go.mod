@@ -15,6 +15,7 @@ require (
 	github.com/lfhy/flag v1.1.2
 	github.com/lfhy/fpga-gzip v0.0.2
 	github.com/minio/minlz v1.2.3
+	github.com/pelletier/go-toml/v2 v2.0.8
 	github.com/pierrec/lz4/v4 v4.1.22
 	github.com/spf13/afero v1.9.5
 	github.com/zeebo/xxh3 v1.1.0
@@ -64,7 +65,6 @@ require (
 	github.com/mattn/go-runewidth v0.0.13 // indirect
 	github.com/matttproud/golang_protobuf_extensions v1.0.4 // indirect
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
-	github.com/pelletier/go-toml/v2 v2.0.8 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/prometheus/client_golang v1.16.0 // indirect
 	github.com/prometheus/client_model v0.3.0 // indirect

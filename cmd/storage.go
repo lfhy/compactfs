@@ -181,6 +181,13 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		return nil, err
 	}
 	r.closers = append(r.closers, func() error { unlock(); return nil })
+	if opts.requireNewVolume {
+		if _, statErr := os.Lstat(opts.metadataPath); statErr == nil {
+			return nil, errors.New("new filesystem metadata already exists; refusing to overwrite")
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return nil, statErr
+		}
+	}
 	objects, err := opts.backendOptions.open(context.Background())
 	if err != nil {
 		return nil, err

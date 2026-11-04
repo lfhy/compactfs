@@ -186,3 +186,5 @@ FUSE raw 适配器在独立 Lookup/GetAttr/Opendir/ReadDir/ReadDirPlus/GetXAttr 
 CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/目标路径 → 取得两把进程锁 → source 一致快照 → 校验镜像 → 目标盘私有 native 库 → 同步/校验 → 原子 NOREPLACE 发布；源库保留。配置和新的 raw 缓存 owner 由操作者在确认后切换。export 可由 core pin/上传快照内 staged 数据；migrate 裸引擎拒绝 staged。
 
 阵列 CLI 配置：lfhy/flag 合并 storage.array（块模式 block.storage.array）与标量参数 → 解析成员数组/展开路径 → 校验不重叠命名空间与几何 → 创建叶 backend → 校验阵列 superblock → core 将 StorageIdentity 绑定到 metadata format bucket → 启动 workers。元数据导出/备份保留布局指纹，错阵列在缓存读取之前拒绝。
+
+创建/挂载：setup/new/mkfs → 交互或 --yes 收集计划 → 校验布局/路径 → 0600 配置原子 NOREPLACE 发布 → 在存储所有权锁内确认 metadata 不存在 → 初始化格式/阵列/空卷及备份 → 关闭。--config-only 在发布配置后返回。mount -c 合并全部原有参数，后台父进程 re-exec 独立会话子进程 → 子进程创建 core/worker/FUSE/diagnostics → readiness FD 确认 → 父进程返回 PID/日志；失败与超时返回非零且回收子进程。--foreground 保留直接前台执行。

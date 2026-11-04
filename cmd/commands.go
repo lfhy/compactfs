@@ -31,6 +31,7 @@ import (
 func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&mountCommand{})
+	root.RegisterCommand(&setupCommand{})
 	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
@@ -46,6 +47,8 @@ func Main(args []string) error {
 	root.AliasCmd("quota", "usage")
 	root.AliasCmd("quota", "stats")
 	root.AliasCmd("config", "cfg")
+	root.AliasCmd("setup", "new")
+	root.AliasCmd("setup", "mkfs")
 	if err := root.Run(args...); errors.Is(err, lfhflag.ErrHelp) {
 		return nil
 	} else {
@@ -58,6 +61,7 @@ func Main(args []string) error {
 // remains the reusable library API.
 type mountCommand struct {
 	opts *mountOptions
+	args []string
 }
 
 type mountOptions struct {
@@ -109,6 +113,11 @@ type mountOptions struct {
 	workerMaxChunk     string
 	prediction         predictionOptions
 	mountpoint         string
+	requireNewVolume   bool
+	daemon             bool
+	foreground         bool
+	daemonLog          string
+	startupTimeout     time.Duration
 }
 
 func (c *mountCommand) Name() string { return "mount" }
@@ -122,17 +131,35 @@ func (c *mountCommand) Init(args ...string) error {
 	if err != nil {
 		return err
 	}
+	flags.StringConfigVar(&opts.mountpoint, "mountpoint", "fuse", "mountpoint", "", "挂载点；也可使用位置参数覆盖")
+	flags.BoolConfigVar(&opts.daemon, "daemon", "daemon", "enabled", configArg(args) != "", "后台挂载；显式 -c 时默认开启")
+	flags.BoolVar(&opts.foreground, "foreground", false, "保持前台，供调试或 systemd 使用")
+	flags.StringConfigVar(&opts.daemonLog, "daemon-log", "daemon", "log_file", "", "后台进程日志路径")
+	flags.DurationConfigVar(&opts.startupTimeout, "startup-timeout", "daemon", "startup_timeout", 60*time.Second, "等待后台实际挂载成功的时间上限")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if len(flags.Args()) != 1 {
-		return errors.New("mount 需要一个挂载点，例如 compactfs mount /mnt/compactfs")
+	if len(flags.Args()) > 1 {
+		return errors.New("mount 只接受一个挂载点")
 	}
-	opts.mountpoint = expandUser(flags.Args()[0])
+	if len(flags.Args()) == 1 {
+		opts.mountpoint = flags.Args()[0]
+	}
+	if opts.mountpoint == "" {
+		return errors.New("mount 需要挂载点：位置参数、--mountpoint 或 fuse.mountpoint")
+	}
+	opts.mountpoint, err = filepath.Abs(expandUser(opts.mountpoint))
+	if err != nil {
+		return err
+	}
+	if opts.startupTimeout <= 0 {
+		return errors.New("startup-timeout 必须大于 0")
+	}
 	if err := validateStorageOptions(opts); err != nil {
 		return err
 	}
 	c.opts = opts
+	c.args = append([]string(nil), args...)
 	return nil
 }
 
@@ -141,6 +168,16 @@ func (c *mountCommand) Run(args ...string) error {
 		return errors.New("mount 参数未初始化")
 	}
 	opts := c.opts
+	if opts.daemon && !opts.foreground {
+		return c.startDaemon()
+	}
+	ready, err := takeMountReadyFile()
+	if err != nil {
+		return err
+	}
+	if ready != nil {
+		defer ready.Close()
+	}
 	if err := os.MkdirAll(opts.mountpoint, 0o755); err != nil {
 		return fmt.Errorf("create mountpoint: %w", err)
 	}
@@ -155,7 +192,6 @@ func (c *mountCommand) Run(args ...string) error {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}
 	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendOptions.description())
-
 	waitDone := make(chan struct{})
 	go func() {
 		server.Wait()
@@ -163,12 +199,17 @@ func (c *mountCommand) Run(args ...string) error {
 	}()
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(signals)
+	if err := signalMountReady(ready); err != nil {
+		_ = server.Unmount()
+		server.Wait()
+		return err
+	}
 	select {
 	case <-signals:
 		_ = server.Unmount()
 	case <-waitDone:
 	}
-	signal.Stop(signals)
 	select {
 	case <-waitDone:
 	case <-time.After(5 * time.Second):
@@ -702,12 +743,12 @@ func formatBytes(value int64) string {
 
 func configArg(args []string) string {
 	for i, arg := range args {
-		if arg == "-config" || arg == "--config" || arg == "-c" {
+		if arg == "-config" || arg == "--config" || arg == "-c" || arg == "--c" {
 			if i+1 < len(args) {
 				return args[i+1]
 			}
 		}
-		for _, prefix := range []string{"-config=", "--config=", "-c="} {
+		for _, prefix := range []string{"-config=", "--config=", "-c=", "--c="} {
 			if strings.HasPrefix(arg, prefix) {
 				return strings.TrimPrefix(arg, prefix)
 			}

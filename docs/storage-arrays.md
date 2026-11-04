@@ -1,0 +1,73 @@
+# Chunk 对象 RAID / EC
+
+阵列位于编码对象与叶 backend 之间：`raw cache → codec → backend.Array → Local/S3/Memory`。
+内容寻址和去重仍由 chunk.Store 负责；编码不小于原数据时保存 raw，再做镜像或 EC。
+元数据在本地 bbolt/Pebble 中，自动备份同样经过阵列保护。
+
+支持 RAID0、RAID1、RAID5、RAID6、RAID10、RAID50、RAID60 和通用 k+m EC。
+成员可以混用不同介质，例如 RAID1 的本地盘 + S3，或 EC 的多个本地盘 + 多个 S3 prefix。
+引导和非交互命令见[创建文件系统](setup.md)，完整布局表、TOML 和 SDK 参数见[backend 指导](../fs/backend/README.md#raid-与-ec-对象阵列)。
+
+| 布局 | 数据占用估算（编码后） | 故障恢复 |
+| --- | --- | --- |
+| RAID0 | 1 倍 | 无冗余 |
+| RAID1 | 成员数倍 | 至少留一完整副本 |
+| RAID5 | n/(n-1) 倍 | 任意 1 成员 |
+| RAID6 | n/(n-2) 倍 | 任意 2 成员 |
+| RAID10 | 2 倍 | 每对最多丢 1 |
+| RAID50 | g/(g-1) 倍，g 为每组宽度 | 每组最多丢 1 |
+| RAID60 | g/(g-2) 倍 | 每组最多丢 2 |
+| EC k+m | (k+m)/k 倍 | 任意 m 成员 |
+
+实际还包括小对象 padding、提交记录、superblock 和 tombstone。
+RAID0 是按对象散列分布；RAID10/50/60 按对象选择固定子组，组内镜像或校验，
+不是磁盘扇区级 mdraid。混合介质的空间均衡取决于对象与成员布局，不会自动按不同成员容量加权。
+
+## 持久化、故障与布局
+
+成员必须是独立命名空间，目录、bucket prefix 不允许相同或互相嵌套。
+同一物理盘上的两个目录不提供磁盘故障保护；S3 不同 prefix 也不自动代表独立服务故障域。
+Memory 内容随进程退出消失，只用于测试。
+
+一个阵列由单 writer 拥有；同实例内部支持并发。
+新写入要求所选组全部成员完成分片和记录持久化，任一失败就报错，
+上层可保留 raw 缓存并重试。混合 S3 的后台排空速度受远端服务约束。
+已提交对象可降级读取；每片 SHA-256 检测损坏并重建，最终再次校验全文。
+已知引用的读取不会因某个成员故障改用错误的对象表示。
+
+阵列 ID、成员 ID/顺序与几何在成员 superblock 中固定，并另外绑定到元数据库；
+仅编辑配置不能切换现有卷的阵列布局。更换故障成员需保留其 ID/位置并使用空命名空间，
+然后调用 `Array.Repair(ctx,key)` 修复逻辑对象。现有版本不提供在线扩缩容或原地 reshape。
+
+`Stat` 会检查组内提交记录并补齐中断复制，所以故障时可能拒绝新写入或去重；
+`Get` 可以从现有有效片恢复。删除先提交 tombstone，避免 fallback 读取使删除对象复活。
+失败上传和历史表示留下的孤立物理片尚无自动 GC。
+List/Stat 返回的 Size 是编码后逻辑对象长度，quota 也不等于加入校验片后的物理账单。
+
+## Go / Afero / FUSE / blk
+
+```go
+objects, err := cfg.Open(ctx) // cfg 是 backend.ArrayConfig
+if err != nil { return err }
+storage, err := core.New(option.Config{},
+    option.WithMetadata(meta.Options{Path: "/data1/my-volume/metadata.db"}),
+    option.WithChunks(&chunk.Store{Backend: objects, Codec: algorithm}),
+    option.WithMetadataBackup(option.MetadataBackupConfig{}),
+)
+// 检查 err，再选择 compactafero.New、compactfuse.Mount 或 blk.Open。
+```
+
+共用选项与生命周期见 [fs/option](../fs/option/README.md)；
+应用应先停止导出、关闭 core，再释放自己拥有的成员资源。
+同一元数据库不能同时由独立 Afero 与 CLI mount 进程写入，切换导出先正常关闭前一个入口。
+
+## 已验证范围
+
+后端测试覆盖全部布局、小对象/多 MiB 对象、成员离线、损坏重建、
+并发不可变发布、失败上传不发布以及成员替换。Local + S3 镜像使用本机签名 S3 协议测试服务，
+没有连接真实外部云服务。三个导出共用 EC 的 gzip 读写、无旧缓存降级读和错阵列拒绝已覆盖。
+
+2026-11-04 在本机 /data1（NVMe XFS）实际执行了 `new → mount -c` 后台挂载、
+gzip 写入、backend sync、卸载；移走整个 RAID5 成员后使用全新 cache、关闭内存读缓存重挂，
+4,962,144 字节文件的 SHA-256 完整一致。
+该检查验证读写与恢复，不代表独立磁盘 RAID 性能：当时三个目录均在同一 NVMe 上。

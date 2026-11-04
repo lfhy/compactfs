@@ -153,3 +153,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 命令引擎统一配置在 cmd/metadata_engine.go；metadata_transfer.go 负责离线 export/import/migrate 和双路径所有权锁，metadata.go 负责 backend 备份及所选引擎 compact/rebuild。metadata_transfer_test.go 验证 CDC/gzip 数据跨引擎转换、恢复和锁边界。
 
 生产引擎 SIGKILL 回归：fs/meta/engine_crash_linux_test.go；真实 FUSE 双引擎目录分页：export/fuse/directory_mount_linux_test.go；完整命令验证工具：scripts/verify-metadata-transfer.py。实测见 docs/verification-metadata-engines-20261104.md 与 JSON。
+
+根 Makefile 提供纯 Go build/test/install，安装 cpfs 相对符号链接。cmd/setup.go 实现 setup/new/mkfs 新卷引导；cmd/daemon.go 和平台文件管理完整参数 re-exec 与 readiness FD。使用说明见 docs/setup.md、docs/storage-arrays.md。

@@ -79,3 +79,5 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 生产 bucket 引擎新增 `meta.PebbleEngine`，沿用 Namespace/chunk schema，与 bbolt 实现相同 Engine 合约；默认 128 MiB block cache、16 MiB MemTable、50 ms WAL 同步间隔。公共交换镜像采用二进制 bbolt 容器，保留全部 bucket；可导入两种引擎。当前 RAM Namespace 仍存在，区别于之前的独立 Pebble Store。
 
 CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage 的 metadata_engine/metadata_cache_bytes；meta.Open 自动识别文件/目录，拒绝类型错配。metadata export/import/migrate 与 backup/rebuild 共用二进制镜像，不转 JSON，不复制 backend 对象；恢复原子交换且保留旧 native 库，Linux 之外目录安装暂不支持。
+
+- 新卷引导使用现有 lfhy/flag 和 go-toml/v2 序列化，无 TUI/cgo 依赖；配置先同步临时文件、硬链接 NOREPLACE 发布并同步目录。daemon 使用 os/exec re-exec + Unix Setsid，专用 FD 做就绪握手；父进程不打开元数据库。Makefile 安装 cpfs 相对链接，未修改全局 Go 配置。

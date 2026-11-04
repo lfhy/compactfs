@@ -69,3 +69,5 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 - 地图描述当前实现；计划能力明确标注。历史基准 JSON 保留原始结果，不为重命名改写证据。
 
 维护入口见[项目地图](codemap/README.md)，目录迁移记录见[目录与包依赖](docs/layout.md)，使用入口见 [README](README.md)。
+
+- Makefile 的 build/test/install 使用 GOWORK=off、纯 Go；install 同时安装 compactfs 并创建相对 cpfs 符号链接，支持 PREFIX/DESTDIR。setup/new/mkfs 创建新卷，拒绝覆盖配置及元数据；mount 保留全部参数。
