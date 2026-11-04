@@ -221,11 +221,26 @@ func TestVolumeGeometryAndReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeStorage()
-	f, _, closeStorage = fixture(t, root, false, 2048)
-	if _, err := Open(ctx, VolumeConfig{FileSystem: f, Name: "disk"}); err == nil {
+	engine, err := meta.OpenLog(filepath.Join(root, "metadata.log"), meta.LogOptions{SyncPolicy: meta.SyncNever})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ns, err := meta.OpenNamespace(ctx, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects, err := backend.NewLocal(filepath.Join(root, "backend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzip, _ := codec.NewGzip(1)
+	if _, err := core.New(core.Config{Namespace: ns, Chunks: &chunk.Store{Backend: objects, Codec: gzip},
+		ChunkSize: 2048, Workers: 2, WriteQueue: 8, Read: &core.ReadConfig{Workers: 2}}); err == nil {
 		t.Fatal("changed chunk geometry accepted")
 	}
-	closeStorage()
+	if err := engine.Close(); err != nil {
+		t.Fatal(err)
+	}
 	f, _, closeStorage = fixture(t, root, false, 1024)
 	defer closeStorage()
 	v, err = Open(ctx, VolumeConfig{FileSystem: f, Name: "disk", ReadOnly: true})

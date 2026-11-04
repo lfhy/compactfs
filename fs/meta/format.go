@@ -1,0 +1,97 @@
+package meta
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	fsformat "github.com/lfhy/compactfs/fs/format"
+)
+
+const (
+	formatBucket = "format"
+	formatKey    = "volume"
+)
+
+// ErrLegacyVolume means chunk refs exist without the versioned volume-format
+// marker. Such a volume cannot be assigned a chunk size or codec registry
+// safely from current defaults.
+var ErrLegacyVolume = errors.New("metadata predates versioned compactfs volume format")
+
+// ReadFormat returns the structural format of an initialized volume. A new or
+// legacy metadata engine reports found=false.
+func ReadFormat(ctx context.Context, engine Engine) (volume fsformat.Volume, found bool, err error) {
+	if engine == nil {
+		return fsformat.Volume{}, false, errors.New("metadata engine is nil")
+	}
+	err = engine.View(ctx, func(view ReadTx) error {
+		value, readErr := view.Get([]byte(formatBucket), []byte(formatKey))
+		if errors.Is(readErr, ErrNotFound) {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+		if decodeErr := volume.UnmarshalBinary(value); decodeErr != nil {
+			return fmt.Errorf("decode volume format: %w", decodeErr)
+		}
+		found = true
+		return nil
+	})
+	return volume, found, err
+}
+
+// EnsureFormat creates the volume-format record once and verifies every later
+// open against it. The metadata writer lock must already be held. A missing
+// marker with existing chunks is rejected instead of guessing their geometry.
+func EnsureFormat(ctx context.Context, engine Engine, expected fsformat.Volume) (fsformat.Volume, error) {
+	if engine == nil {
+		return fsformat.Volume{}, errors.New("metadata engine is nil")
+	}
+	if err := expected.Validate(); err != nil {
+		return fsformat.Volume{}, err
+	}
+	var stored fsformat.Volume
+	if err := engine.Update(ctx, func(tx Tx) error {
+		value, err := tx.Get([]byte(formatBucket), []byte(formatKey))
+		switch {
+		case err == nil:
+			if err := stored.UnmarshalBinary(value); err != nil {
+				return fmt.Errorf("decode volume format: %w", err)
+			}
+			return nil
+		case !errors.Is(err, ErrNotFound):
+			return err
+		}
+		legacy := false
+		if err := tx.ForEach([]byte(chunksBucket), nil, func(_, _ []byte) error {
+			legacy = true
+			return nil
+		}); err != nil {
+			return err
+		}
+		if legacy {
+			return ErrLegacyVolume
+		}
+		encoded, err := expected.MarshalBinary()
+		if err != nil {
+			return err
+		}
+		if err := tx.Put([]byte(formatBucket), []byte(formatKey), encoded); err != nil {
+			return err
+		}
+		stored = expected
+		return nil
+	}); err != nil {
+		return fsformat.Volume{}, err
+	}
+	if !stored.Equal(expected) {
+		return fsformat.Volume{}, fmt.Errorf("volume format differs: stored %s; requested %s", stored.String(), expected.String())
+	}
+	if syncer, ok := engine.(Syncer); ok {
+		if err := syncer.Sync(ctx); err != nil {
+			return fsformat.Volume{}, fmt.Errorf("persist volume format: %w", err)
+		}
+	}
+	return stored, nil
+}

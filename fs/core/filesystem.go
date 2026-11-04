@@ -18,6 +18,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cache/reader"
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
+	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
 	"github.com/lfhy/compactfs/utils"
@@ -65,6 +66,7 @@ type FileSystem struct {
 	chunks    *chunk.Store
 	cache     *cache.Cache
 	splitter  chunk.Splitter
+	format    fsformat.Volume
 
 	pool              *utils.Pool
 	quota             *quota.State
@@ -91,6 +93,10 @@ type FileSystem struct {
 	decoded           *reader.Cache
 	readAhead         int
 }
+
+// Format returns the versioned structural format confirmed when the engine was
+// opened. Compression is selected by each chunk reference's codec.
+func (f *FileSystem) Format() fsformat.Volume { return f.format }
 
 func New(config Config) (*FileSystem, error) {
 	if config.Namespace == nil || config.Chunks == nil {
@@ -129,6 +135,14 @@ func New(config Config) (*FileSystem, error) {
 	}
 	if config.QuotaBytes < 0 {
 		return nil, errors.New("quota bytes must not be negative")
+	}
+	wantedFormat, err := fsformat.New(int64(config.ChunkSize))
+	if err != nil {
+		return nil, err
+	}
+	volumeFormat, err := meta.EnsureFormat(context.Background(), config.Namespace.Store().Engine, wantedFormat)
+	if err != nil {
+		return nil, err
 	}
 	if config.Workers <= 0 {
 		config.Workers = runtime.GOMAXPROCS(0)
@@ -184,6 +198,7 @@ func New(config Config) (*FileSystem, error) {
 		chunks:    config.Chunks,
 		cache:     config.Cache,
 		splitter:  chunk.Splitter{Size: config.ChunkSize},
+		format:    volumeFormat,
 
 		pool:              pool,
 		quota:             quotaState,
@@ -195,9 +210,21 @@ func New(config Config) (*FileSystem, error) {
 	}
 	pins := make(map[string]int)
 	snapshot := config.Namespace.Snapshot()
+	checkedCodecs := make(map[string]struct{})
 	for _, entry := range snapshot.Entries {
 		for _, ref := range entry.Chunks {
+			if ref.Hash == "" {
+				continue
+			}
 			if ref.Codec != chunk.StagedCodec {
+				if _, checked := checkedCodecs[ref.Codec]; checked {
+					continue
+				}
+				if err := config.Chunks.CheckCodec(ref.Codec); err != nil {
+					_ = pool.Close()
+					return nil, fmt.Errorf("chunk %s: %w", ref.Hash, err)
+				}
+				checkedCodecs[ref.Codec] = struct{}{}
 				continue
 			}
 			if config.Staging == nil {

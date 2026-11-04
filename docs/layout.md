@@ -26,6 +26,7 @@ compactfs/
     core/                 各导出入口共享的文件读写引擎
     meta/                 命名空间、事务接口与追加日志引擎
     chunk/                分块、内容寻址、去重与对象提交
+    format/               版本化卷格式、chunk 几何与 codec 注册表标识
     backend/              对象读写接口、本地/内存/Afero/S3 实现
     cache/                编码对象 SSD 读缓存
       reader/             解码块内存缓存、请求合并与预取
@@ -43,6 +44,8 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 
 文件系统的存储组件统一放在 `fs/` 下：`fs/meta` 的 Go 包名为 `meta`，
 `fs/chunk` 负责内容寻址与去重，`fs/backend` 和 `fs/cache` 管理对象与本地缓存。
+`fs/format` 固定卷的持久结构；压缩算法仍由每个 chunk 引用单独记录，
+格式与挂载规则见[卷格式](format.md)。
 这些包直接实现各自职责；`fs/` 仅作目录分组，没有转发包或兼容别名。
 算法包 `codec` 可由独立 worker 使用，通用工具 `utils` 仅依赖标准库。
 

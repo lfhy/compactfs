@@ -31,6 +31,7 @@
 - 脏 raw chunk 必须保留到 backend 提交、元数据引用替换并持久化之后，之后才允许解除 pin。
 - `fsync local` 保证本地可恢复；`fsync backend` 和有写回缓存时的 `compactfs sync` 等待后台提交。不要混淆确认边界。
 - 编码后不更小时存 raw；FPGA 失败可回退对应 CPU 算法；读取按 `chunk.Ref.Codec` 选择解码器。
+- 卷结构由 `fs/format` 版本化标记固定；压缩格式逐 chunk 记录，未知 codec、未知版本或旧卷缺少标记时必须显式拒绝。
 - 修改文件、FD、mmap、缓冲池或取消流程时，说明所有权与释放时机；不能为吞吐跳过完整性检查。
 - Go 实现与 FPGA 固件分开维护；不在算法库中改宿主 `GOMAXPROCS`，进程级调度仅由 worker 命令管理。
 

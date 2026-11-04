@@ -16,7 +16,7 @@ import (
 // normal cache/decode path without performing remote I/O. BackendGetBytes and
 // BackendRangeBytes count requested logical range bytes, not disk sector I/O.
 func (s *Store) OpenRawRange(ctx context.Context, ref Ref, offset, size int64) (*os.File, error) {
-	if ref.Codec != "raw" {
+	if !IsRawCodec(ref.Codec) {
 		return nil, backend.ErrNotSupported
 	}
 	opener, ok := s.Backend.(backend.FileOpener)

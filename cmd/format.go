@@ -1,0 +1,155 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
+	lfhflag "github.com/lfhy/flag"
+)
+
+type formatCommand struct {
+	opts *formatOptions
+}
+
+type formatOptions struct {
+	metadataPath string
+	json         bool
+}
+
+type formatReport struct {
+	Metadata      string              `json:"metadata"`
+	Version       uint16              `json:"version"`
+	CodecRegistry uint16              `json:"codec_registry"`
+	ChunkSize     uint64              `json:"chunk_size"`
+	Hash          string              `json:"hash_algorithm"`
+	Features      uint64              `json:"features"`
+	Codecs        []formatCodecReport `json:"codecs"`
+}
+
+type formatCodecReport struct {
+	Name      string `json:"name"`
+	Canonical string `json:"canonical,omitempty"`
+	Frame     string `json:"frame,omitempty"`
+	Chunks    int64  `json:"chunks"`
+	Available bool   `json:"decoder_available"`
+}
+
+func (c *formatCommand) Name() string { return "format" }
+
+func (c *formatCommand) Help() string {
+	return "查看卷的持久格式版本、chunk 边界、哈希和实际使用的 codec"
+}
+
+func (c *formatCommand) Init(args ...string) error {
+	defaultConfig, err := DefaultConfigPath()
+	if err != nil {
+		return err
+	}
+	_, defaultMetadata, _, err := defaultStoragePaths()
+	if err != nil {
+		return err
+	}
+	opts := &formatOptions{}
+	flags := lfhflag.NewFlagSet("compactfs format", lfhflag.ContinueOnError)
+	flags.ConfigFile(defaultConfig).Name("config")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
+	flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 0 {
+		return errors.New("format 不接受位置参数；使用 --metadata 指定卷")
+	}
+	if strings.TrimSpace(opts.metadataPath) == "" {
+		return errors.New("metadata 路径不能为空")
+	}
+	opts.metadataPath = expandUser(opts.metadataPath)
+	c.opts = opts
+	return nil
+}
+
+func (c *formatCommand) Run(args ...string) error {
+	if c.opts == nil {
+		return errors.New("format 参数未初始化")
+	}
+	path := filepath.Clean(c.opts.metadataPath)
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("open metadata: %w", err)
+	}
+	unlock, err := lockStorageState(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	ctx := context.Background()
+	engine, err := meta.OpenLog(path, meta.LogOptions{StrictRecovery: true})
+	if err != nil {
+		return err
+	}
+	defer engine.Close()
+	volume, found, err := meta.ReadFormat(ctx, engine)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return meta.ErrLegacyVolume
+	}
+	namespace, err := meta.OpenNamespace(ctx, engine)
+	if err != nil {
+		return err
+	}
+	counts := make(map[string]int64)
+	for _, entry := range namespace.Snapshot().Entries {
+		for _, ref := range entry.Chunks {
+			if ref.Hash != "" {
+				counts[ref.Codec]++
+			}
+		}
+	}
+	names := make([]string, 0, len(counts))
+	for name := range counts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	report := formatReport{Metadata: path, Version: volume.Version, CodecRegistry: volume.CodecRegistry,
+		ChunkSize: volume.ChunkSize, Hash: volume.HashAlgorithm, Features: volume.Features,
+		Codecs: make([]formatCodecReport, 0, len(names))}
+	for _, name := range names {
+		item := formatCodecReport{Name: name, Chunks: counts[name]}
+		if name == chunk.StagedCodec {
+			item.Canonical, item.Frame, item.Available = "staged", "pending raw writeback cache", true
+		} else if info, ok := chunk.LookupCodec(name); ok {
+			item.Canonical, item.Frame, item.Available = info.Canonical, info.Frame, true
+		}
+		report.Codecs = append(report.Codecs, item)
+	}
+	if c.opts.json {
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
+	fmt.Printf("卷格式: compactfs v%d\n", report.Version)
+	fmt.Printf("codec 注册表: v%d\n", report.CodecRegistry)
+	fmt.Printf("chunk 大小: %s (%d bytes)\n", formatBytes(int64(report.ChunkSize)), report.ChunkSize)
+	fmt.Printf("内容哈希: %s\n", report.Hash)
+	fmt.Printf("feature flags: 0x%x\n", report.Features)
+	if len(report.Codecs) == 0 {
+		fmt.Println("已引用 codec: 无")
+		return nil
+	}
+	fmt.Println("已引用 codec:")
+	for _, codec := range report.Codecs {
+		state := "缺少解码器"
+		if codec.Available {
+			state = codec.Frame
+		}
+		fmt.Printf("  %s: %d chunks (%s)\n", codec.Name, codec.Chunks, state)
+	}
+	return nil
+}

@@ -152,6 +152,25 @@ type Store struct {
 	metrics      storeMetrics
 }
 
+// CheckCodec reports whether this store can decode a persisted ref name. The
+// check includes caller-provided decoders and the frozen built-in registry; it
+// deliberately does not substitute the current primary encoder.
+func (s *Store) CheckCodec(name string) error {
+	if s == nil || s.Codec == nil {
+		return errors.New("chunk store codec is required")
+	}
+	if s.Decoders != nil && s.Decoders[name] != nil {
+		return nil
+	}
+	if name != "" && s.Fallback != nil && s.Fallback.Name() == name && s.Codec.Name() != name {
+		return nil
+	}
+	if _, known := CanonicalCodec(name); known {
+		return nil
+	}
+	return fmt.Errorf("%w %q", ErrUnknownCodec, name)
+}
+
 // Metrics returns a lock-free cumulative activity snapshot for this store.
 func (s *Store) Metrics() Metrics {
 	if s == nil {
@@ -453,6 +472,9 @@ func (s *Store) Get(ctx context.Context, ref Ref, dst io.Writer) error {
 	if s == nil || s.Backend == nil || s.Codec == nil {
 		return errors.New("chunk store backend and codec are required")
 	}
+	if err := s.CheckCodec(ref.Codec); err != nil {
+		return err
+	}
 	key, err := Key(ref.Hash)
 	if err != nil {
 		return err
@@ -509,8 +531,12 @@ func (w *readCountingWriter) Write(data []byte) (int, error) {
 }
 
 func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst io.Writer, fill bool) (int64, error) {
-	decoder := s.decoder(ref.Codec)
-	if ref.Codec != "raw" {
+	decoder, err := s.decoder(ref.Codec)
+	if err != nil {
+		return 0, err
+	}
+	raw := IsRawCodec(ref.Codec)
+	if !raw {
 		if file, ok := source.(*os.File); ok {
 			if fd, ok := decoder.(codec.FileDecoder); ok {
 				info, err := file.Stat()
@@ -540,7 +566,6 @@ func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst i
 		}
 	}
 	var data []byte
-	var err error
 	release := func() {}
 	if file, ok := source.(*os.File); ok {
 		info, statErr := file.Stat()
@@ -566,7 +591,7 @@ func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst i
 	if fill && s.Cache != nil {
 		s.fillReadCache(ctx, ref.Hash, bytes.NewReader(data), int64(len(data)))
 	}
-	if ref.Codec == "raw" {
+	if raw {
 		_, err = io.Copy(dst, bytes.NewReader(data))
 		return int64(len(data)), err
 	}
@@ -592,45 +617,48 @@ func (s *Store) fillReadCache(ctx context.Context, hash string, source io.Reader
 	}
 }
 
-func (s *Store) decoder(name string) codec.Codec {
+func (s *Store) decoder(name string) (codec.Codec, error) {
 	if s.Decoders != nil {
 		if decoder := s.Decoders[name]; decoder != nil {
-			return decoder
+			return decoder, nil
 		}
 	}
 	if name != "" && s.Fallback != nil && s.Fallback.Name() == name && s.Codec.Name() != name {
-		return s.Fallback
+		return s.Fallback, nil
 	}
-	if name == "gzip" || name == "fpga-gzip" {
-		if decoder, err := codec.NewGzip(0); err == nil {
-			return decoder
+	canonical, known := CanonicalCodec(name)
+	if !known {
+		return nil, fmt.Errorf("%w %q", ErrUnknownCodec, name)
+	}
+	switch canonical {
+	case "raw":
+		return codec.Raw{}, nil
+	case "gzip":
+		decoder, err := codec.NewGzip(0)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if name == "zstd" {
-		if decoder, err := codec.NewZstd(0); err == nil {
-			return decoder
+		return decoder, nil
+	case "zstd":
+		decoder, err := codec.NewZstd(0)
+		if err != nil {
+			return nil, err
 		}
+		return decoder, nil
+	case "lz4":
+		return codec.LZ4{}, nil
+	case "minlz":
+		return &codec.MinLZ{}, nil
+	default:
+		return nil, fmt.Errorf("%w %q", ErrUnknownCodec, name)
 	}
-	if name == "lz4" || name == "fpga-lz4" {
-		return codec.LZ4{}
-	}
-	if name == "minlz" || name == "fpga-minlz" {
-		return &codec.MinLZ{}
-	}
-	if name == "fpga-zstd" {
-		if decoder, err := codec.NewZstd(0); err == nil {
-			return decoder
-		}
-	}
-	return s.Codec
 }
 
 // existingCodec identifies an object found by its raw-content hash. The
-// original format did not store a separate manifest, so raw objects are
-// identified by the invariant that compression is never kept when it is not
-// smaller; gzip, LZ4 and zstd compressed objects are identified by their standard
-// frame magic. Unknown legacy formats retain the current codec as a best-effort
-// compatibility fallback.
+// raw objects are identified by the invariant that compression is never kept
+// when it is not smaller; compressed objects are identified by frame magic for
+// deduplication. An unrecognized compressed frame is rejected rather than
+// decoded with the currently selected codec.
 func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSize int64) (string, error) {
 	if storedSize >= rawSize {
 		return "raw", nil
@@ -657,8 +685,5 @@ func (s *Store) existingCodec(ctx context.Context, key string, storedSize, rawSi
 	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return "", fmt.Errorf("detect stored codec %s: %w", key, readErr)
 	}
-	if s.Codec == nil {
-		return "", errors.New("stored object codec is unknown")
-	}
-	return s.Codec.Name(), nil
+	return "", fmt.Errorf("%w: unrecognized stored frame for %s", ErrUnknownCodec, key)
 }

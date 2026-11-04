@@ -34,6 +34,7 @@ func Main(args []string) error {
 	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
+	root.RegisterCommand(&formatCommand{})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
 	root.RegisterCommand(&logCommand{})

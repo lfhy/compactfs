@@ -43,6 +43,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
 | 分块 | 固定大小，FUSE 默认 4 MiB、blk 默认 64 KiB | 大块降低对象数量，小块降低随机改写放大；不能只按顺序吞吐选值 |
+| 卷格式 | `fs/format` v1 二进制标记，元数据事务 CRC/原子发布 | 固定 chunk 边界、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 元数据 | 自有 Engine + append-only 二进制 LogEngine | 事务 batch、CRC、内存索引、重放与 compact，不用 JSON 快照重写文件树 |
 | 默认日志同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 普通事务写入和持久化确认分开，不能用周期同步替代 fsync 语义 |

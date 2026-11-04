@@ -53,6 +53,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 - `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
 - `fs/meta`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用，包名为 `meta`。
+- `fs/format`：版本化卷格式标记，固定 chunk 边界、哈希与 codec 注册表版本。
 - `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
 - `fs/backend`：对象存储契约、本地目录、内存、Afero 与 S3 实现，见[后端使用说明](fs/backend/README.md)。
 - `fs/cache`：可选的编码对象读缓存。
@@ -76,7 +77,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 
 原始缓存命中时支持按范围读取，并通过 fd 交给 go-fuse 的 splice 路径；4 KiB 热随机读无需整块解压。backend 读取使用共享解压缓存、同块请求合并与有界顺序预取，加载和解压在文件锁外执行，详见[读取配置](docs/read.md)。容量分配和恢复流程见[原始数据写回说明](docs/writeback.md)。
 
-内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，测试时使用新建的 backend、metadata 和 cache 目录。产品可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.25。
+内容寻址统一使用 XXH3-128：单次扫描原始 chunk，生成 32 个十六进制字符，backend 按 `chunks/xxh3-128/ab/cd/<hash>` 分片，`stat` 显示算法名。它是非密码学的 128 位哈希；数据完整性仍由后台重新计算内容哈希及 codec 校验保证。卷的 chunk 边界、哈希、结构版本和 codec 注册表版本记录在 `format/volume`，每个 chunk 另存实际压缩格式；切换 `--codec` 后仍能解码历史对象。未知格式不会回退到当前算法，详细字节布局见[持久格式](docs/format.md)。当前为开发版本，不兼容旧的四路 xxHash64 / SHA-256 存储，也不自动认领缺少格式标记的旧 chunk 元数据；测试时使用新建的 backend、metadata 和 cache 目录。产品可 `CGO_ENABLED=0` 构建，最低 Go 版本为 1.25。
 
 FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` / `fpga-gzip` 路径在硬件失败时回退 gzip level 1；新多算法 worker 按对应的 CPU 算法回退。gzip、LZ4、Zstd、MinLZ 均支持 `CGO_ENABLED=0`。正式依赖保持 `fpga-gzip v0.0.2`，新多算法 worker 通过临时 modfile 引用新版 SDK；库不修改宿主 `GOMAXPROCS`。XDMA 句柄按 chunk 打开并关闭，便于排空任务和切换固件。部署时参考 SDK 的 [XDMA 驱动补丁与安装指导](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。每个 chunk 的 `Ref.Codec` 单独记录表示，读取按保存的格式选择解码器。
 
@@ -88,7 +89,7 @@ FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` 
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`format`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -109,6 +110,10 @@ compactfs config show
 compactfs config set --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
 compactfs config set --quota 100GiB
 compactfs config set --key storage.backend --value /data/compactfs/backend
+
+# 查看持久卷版本、chunk 边界、哈希与已引用 codec；挂载期间需先停止服务
+compactfs format --metadata /data1/compactfs/metadata.log
+compactfs format --metadata /data1/compactfs/metadata.log --json
 
 # 启动一个 FUSE 挂载；backend、metadata、cache、codec 等参数可写入
 # ~/.compactfs/config.toml，也可以在命令行覆盖

@@ -10,8 +10,12 @@
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
 2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 LogEngine 并重放命名空间；S3 bucket 需预先存在。
 3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
-4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core。
+4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core；core 初始化并同步卷格式标记。
 5. 从 staged 引用恢复脏 raw pin 和后台任务，启动 FUSE 或 NBD 导出及控制接口。
+
+已有卷的 `chunk_size`、哈希、volume/codec registry 版本必须与 `format/volume` 完全一致；
+未知格式或带 chunk 却缺少标记的旧卷在服务开始前失败。`--codec` 只改变新写入，历史 chunk
+继续按各自 `Ref.Codec` 解码，未知 codec 在挂载扫描引用时失败。
 
 初始化失败按逆序关闭已有组件。自动 worker 有独立调度参数、存活监督与设备租借，
 不改变宿主 FUSE 进程的 GOMAXPROCS。

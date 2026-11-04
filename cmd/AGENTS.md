@@ -4,7 +4,7 @@
 
 ## 架构与入口
 
-- `commands.go` 提供 `Main`、mount、quota、config 和 codec 选择；`storage.go` 统一 mount/blk 的存储配置与生命周期。
+- `commands.go` 提供 `Main`、mount、quota、format、config 和 codec 选择；`format.go` 在存储所有权锁下展示卷结构参数与实际引用的 codec。
 - `backend.go` 统一 mount/blk/quota 的 Local/S3 选择、参数与 TOML；backend 同时支持本地根目录与 S3 URI，S3 支持显式 AK/SK/token 或 SDK 凭据链、auto/path/virtual 寻址。文件与块模式分别使用 storage.s3 和 block.storage.s3，config show 必须隐藏两组凭据。
 - `blk.go`、`blk_device*.go` 负责块导出命令和设备归属；`worker.go` 配置独立算法进程。
 - `diagnostics.go` 连接 stat/log/sync 控制接口；`prediction.go` 解析预测参数。

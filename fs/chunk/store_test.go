@@ -429,6 +429,44 @@ func (failingCodec) Decode(context.Context, io.Reader, io.Writer) error {
 	return errors.New("not used")
 }
 
+func TestGetRejectsUnknownCodecWithoutFallingBackToCurrentCodec(t *testing.T) {
+	store := &Store{Backend: backend.NewMemory(), Codec: mustGzip(t)}
+	ref := Ref{Hash: Hash([]byte("future encoding")), RawSize: 15, StoredSize: 8, Codec: "future-codec"}
+	var output bytes.Buffer
+	if err := store.Get(context.Background(), ref, &output); !errors.Is(err, ErrUnknownCodec) {
+		t.Fatalf("unknown codec error = %v", err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("unknown codec published %d bytes", output.Len())
+	}
+}
+
+func TestCodecRegistryCanonicalizesFPGAProducerNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"raw": "raw", "fpga-raw": "raw", "gzip": "gzip", "fpga-gzip": "gzip",
+		"lz4": "lz4", "fpga-lz4": "lz4", "zstd": "zstd", "fpga-zstd": "zstd",
+		"minlz": "minlz", "fpga-minlz": "minlz",
+	} {
+		got, ok := CanonicalCodec(name)
+		if !ok || got != want {
+			t.Fatalf("CanonicalCodec(%q) = %q, %t; want %q", name, got, ok, want)
+		}
+	}
+	if _, ok := CanonicalCodec("future-codec"); ok {
+		t.Fatal("unknown codec entered the fixed registry")
+	}
+	wantNames := []string{"fpga-gzip", "fpga-lz4", "fpga-minlz", "fpga-raw", "fpga-zstd", "gzip", "lz4", "minlz", "raw", "zstd"}
+	registry := CodecRegistry()
+	if len(registry) != len(wantNames) {
+		t.Fatalf("codec registry has %d entries, want %d", len(registry), len(wantNames))
+	}
+	for i, want := range wantNames {
+		if registry[i].Name != want {
+			t.Fatalf("codec registry[%d] = %q, want %q", i, registry[i].Name, want)
+		}
+	}
+}
+
 func mustGzip(t *testing.T) codec.Codec {
 	t.Helper()
 	value, err := codec.NewGzip(0)

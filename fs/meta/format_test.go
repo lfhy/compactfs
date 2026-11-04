@@ -1,0 +1,72 @@
+package meta
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	fsformat "github.com/lfhy/compactfs/fs/format"
+)
+
+func TestEnsureFormatPersistsAndRejectsGeometryChanges(t *testing.T) {
+	ctx := context.Background()
+	engine := NewMemoryEngine()
+	want, err := fsformat.New(64 << 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := EnsureFormat(ctx, engine, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(want) {
+		t.Fatalf("created format = %+v, want %+v", got, want)
+	}
+	stored, found, err := ReadFormat(ctx, engine)
+	if err != nil || !found || !stored.Equal(want) {
+		t.Fatalf("read format = %+v, %t, %v", stored, found, err)
+	}
+	if _, err := EnsureFormat(ctx, engine, want); err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	other, err := fsformat.New(128 << 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureFormat(ctx, engine, other); err == nil {
+		t.Fatal("volume reopened with a different chunk size")
+	}
+}
+
+func TestEnsureFormatRefusesChunksWithoutVolumeMarker(t *testing.T) {
+	ctx := context.Background()
+	engine := NewMemoryEngine()
+	if err := engine.Update(ctx, func(tx Tx) error {
+		return tx.Put([]byte(chunksBucket), chunkKey(2, 0), []byte("legacy ref"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want, err := fsformat.New(4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureFormat(ctx, engine, want); !errors.Is(err, ErrLegacyVolume) {
+		t.Fatalf("legacy volume error = %v", err)
+	}
+	if _, found, err := ReadFormat(ctx, engine); err != nil || found {
+		t.Fatalf("legacy volume gained a format: %t, %v", found, err)
+	}
+}
+
+func TestReadFormatRejectsCorruptRecord(t *testing.T) {
+	ctx := context.Background()
+	engine := NewMemoryEngine()
+	if err := engine.Update(ctx, func(tx Tx) error {
+		return tx.Put([]byte(formatBucket), []byte(formatKey), []byte("not a format"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadFormat(ctx, engine); !errors.Is(err, fsformat.ErrInvalidFormat) {
+		t.Fatalf("corrupt record error = %v", err)
+	}
+}

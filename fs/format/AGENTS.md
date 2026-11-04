@@ -1,0 +1,13 @@
+# format：卷格式契约
+
+继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `format.go` 只描述持久卷的结构身份，不持有运行时配置、缓存或 codec 实例。
+- `Volume` 固定格式版本、codec 注册表版本、raw chunk 边界和内容哈希；实际压缩格式由每个 chunk 引用记录。
+- 已发布版本只做兼容扩展；未知版本、未知 feature bit、未知哈希或 codec ID 必须拒绝，不能回退到当前默认算法。
+- 新字段先评估旧读者行为，再增加 feature bit 与解析测试；不要在未升版本时改变已有字节语义。
+- 记录使用明确字节序和长度边界，不引入 JSON 或依赖反射的序列化。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/format`，并检查格式文档、挂载校验和 codec 注册表同步。

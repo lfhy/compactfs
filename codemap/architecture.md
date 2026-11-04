@@ -19,6 +19,7 @@ flowchart TD
     AFERO[export/afero] --> CORE
     AFERO --> META[fs/meta]
     CORE --> META[fs/meta]
+    CORE --> FORMAT[fs/format]
     CORE --> QUOTA[fs/quota]
     CORE --> CHUNK[fs/chunk]
     CORE --> READER[fs/cache/reader]
@@ -26,6 +27,7 @@ flowchart TD
     QUOTA --> META
     QUOTA --> CHUNK
     META --> CHUNK
+    META --> FORMAT
     READER --> CHUNK
     WRITER --> CHUNK
     CHUNK --> CACHE[fs/cache]
@@ -45,6 +47,7 @@ flowchart TD
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
+- `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
 - `utils` 仅依赖标准库，不作为业务包反向导入入口。
@@ -56,9 +59,11 @@ flowchart TD
 | 协议 → core | 将调用和状态码转换为共享文件语义，属性 TTL、splice、NBD 消息留在适配层 |
 | afero → core | 一个适配器中按 inode 共享 core.File、句柄各有偏移；打开标志、路径错误和目录游标留在适配器 |
 | core → meta | 事务更新 inode 和 chunk 引用；后台替换必须比较预期引用，防止旧任务覆盖新数据 |
+| core → format | chunk 大小、哈希和卷版本首次创建时固定；已有卷不一致或格式未知时拒绝打开 |
 | core → writer | raw 文件发布完成后才可作为 staged 引用；pin 保护尚未完成后端确认的数据 |
 | core → reader | 有界解码缓存、同块加载合并；返回内容不可被并发修改或提前复用 |
 | chunk → codec | 编码结果报告真实格式/长度；保存格式决定后续解码，与当前板卡镜像无关 |
+| chunk ref → decoder | 每个 chunk 保存实际 codec；注册表把 FPGA 名称规范化到标准 wire format，未知名称显式失败 |
 | chunk → backend | 原始内容寻址，不可变对象原子发布；相同 hash 的并发写不能互相覆盖表示 |
 | backend → 调用方 | Put 返回前消费输入；可选文件导入不支持时明确返回 ErrNotSupported |
 | worker → 算法 | 版本与能力协商、请求大小/并发/超时有界；不会替文件系统确认 backend 持久化 |
@@ -68,6 +73,7 @@ flowchart TD
 | 状态 | 所在层与恢复依据 |
 | --- | --- |
 | 命名空间和引用 | `fs/meta` 的本地二进制日志，重放构建内存索引 |
+| 卷结构标记 | `format/volume` 元数据记录；固定版本、chunk 边界、哈希和 codec 注册表 |
 | staged 原始块 | `<cache>/writeback`，与元数据实例绑定，按引用恢复 pin 和上传任务 |
 | 已发布对象 | backend 中的 `chunks/xxh3-128/...` 不可变对象 |
 | 编码 SSD 读缓存 | 可从 backend 重建，重启重新计量容量 |
@@ -87,5 +93,5 @@ flowchart TD
 - 元数据日志支持 compact，缓存支持 clean 淘汰；这些能力不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
-- 新算法扩展 encoder/decoder 与 codec 注册；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
+- 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。

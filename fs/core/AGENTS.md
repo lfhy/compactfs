@@ -5,6 +5,7 @@
 ## 架构与入口
 
 - `filesystem.go` 定义配置与生命周期，`handle.go`、`file.go` 提供协议中立的文件访问。
+- `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
 - 嵌入使用的 `File.Stat` 计入未落盘大小；`File.SetAttr`/`Truncate` 与该 File 的待提交写入排序，同 inode 必须共享一个 File。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层时确认本地并关闭句柄，后台上传由引擎继续负责，无 raw 层时仍等待 backend。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。

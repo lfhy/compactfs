@@ -17,6 +17,7 @@ compactfs/
 │   ├── core/
 │   ├── meta/
 │   ├── chunk/
+│   ├── format/
 │   ├── backend/
 │   ├── cache/
 │   │   ├── reader/
@@ -51,6 +52,7 @@ compactfs/
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/meta/` | 命名空间、事务和 append-only 日志，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
+| `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
 | `fs/backend/` | 对象契约、本地、内存、Afero 与 S3 实现 | [AGENTS](../fs/backend/AGENTS.md) |
 | `fs/cache/` | 编码对象的 SSD 读缓存 | [AGENTS](../fs/cache/AGENTS.md) |
 | `fs/cache/reader/` | 解码内存缓存、加载合并与预取 | [AGENTS](../fs/cache/reader/AGENTS.md) |
@@ -74,6 +76,7 @@ compactfs/
 | 算法进程启动参数、预测参数 | [cmd/worker.go](../cmd/worker.go)、[cmd/prediction.go](../cmd/prediction.go) |
 | 块导出、自动挂接和设备别名 | [cmd/blk.go](../cmd/blk.go)、`cmd/blk_device*.go` |
 | stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
+| 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
@@ -84,7 +87,7 @@ compactfs/
 | 元数据契约、日志和内存实现 | [engine.go](../fs/meta/engine.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
 | hash、Ref、固定分块 | [fs/chunk/chunk.go](../fs/chunk/chunk.go) |
-| 去重、编码、重试、表示识别 | [fs/chunk/store.go](../fs/chunk/store.go) |
+| 去重、编码、重试、表示识别、codec 注册表 | [fs/chunk/store.go](../fs/chunk/store.go)、[codecs.go](../fs/chunk/codecs.go) |
 | 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
@@ -118,7 +121,7 @@ compactfs/
 | [verify-writeback-recovery.py](../scripts/verify-writeback-recovery.py) | 原始写回恢复验证 |
 | [verify-refill-recovery.py](../scripts/verify-refill-recovery.py) | 回填后的恢复验证 |
 
-使用说明分别见 [worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
+使用说明分别见 [卷格式](../docs/format.md)、[worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
 [read](../docs/read.md)、[block](../docs/block.md)、[应用内 afero](../export/afero/README.md)、[compressibility](../docs/compressibility.md)。
 历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
 
