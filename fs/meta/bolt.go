@@ -396,8 +396,16 @@ func (e *BoltEngine) Sync(ctx context.Context) error {
 	if e.closed {
 		return errors.New("metadata database is closed")
 	}
-	if err := e.flush(ctx); err != nil {
-		return fmt.Errorf("flush metadata writes: %w", err)
+	if err := e.writeFailure(); err != nil {
+		return err
+	}
+	// An idle queue needs a file sync boundary, not an empty B+tree commit.
+	// Every accepted update increments pending before enqueueing; concurrent
+	// arrivals after this check belong to a later synchronization boundary.
+	if e.pending.Load() != 0 {
+		if err := e.flush(ctx); err != nil {
+			return fmt.Errorf("flush metadata writes: %w", err)
+		}
 	}
 	e.syncMu.Lock()
 	defer e.syncMu.Unlock()

@@ -42,3 +42,5 @@
 - New 在启动 worker 前用 meta.EnsureBackendIdentity 固定 backend.Array 的布局身份；错阵列不能被本地缓存掩盖。普通 backend 的空身份不能与阵列身份互换。
 
 - history.go 在可选 WithHistory 下串行同 inode 修改，先同步 preimage 再修改并同步 backend；关闭无历史锁/记录/尾块排空。SDK RestoreVersion 仅在导出及句柄停止后调用，新 inode 发布并重算配额；历史只存不可变引用，禁止 staged 数据进入历史。
+
+- 历史 preimage 若无 pending/jobs/active 且全部 refs 已在 backend，不重复执行 raw/backend flush；有 staged refs（包括重启恢复）仍必须排空。已由 flushStaged 同步完成的写不要再加一次相同 fsync。

@@ -10,6 +10,37 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
+func TestIdleBoltSyncAvoidsEmptyCommitAndPreservesFailure(t *testing.T) {
+	ctx := context.Background()
+	e, err := OpenBolt(filepath.Join(t.TempDir(), "metadata.db"), BoltOptions{SyncPolicy: SyncNever})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if err := e.Update(ctx, func(tx Tx) error { return tx.Put([]byte("test"), []byte("key"), []byte("value")) }); err != nil {
+		t.Fatal(err)
+	}
+	before := e.db.Stats().TxStats.Write
+	for i := 0; i < 5; i++ {
+		if err := e.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := e.db.Stats().TxStats.Write; after != before {
+		t.Fatalf("idle Sync submitted empty transactions: %d -> %d", before, after)
+	}
+	failure := errors.New("async persistence failed")
+	if err := e.UpdateAsync(ctx, func(Tx) error { return failure }); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Barrier(ctx); !errors.Is(err, failure) {
+		t.Fatal("did not observe failed update", err)
+	}
+	if err := e.Sync(ctx); !errors.Is(err, failure) {
+		t.Fatal("idle Sync hid persistence failure", err)
+	}
+}
+
 func TestBoltEngineTransactionsAndPersistence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "metadata.db")
 	engine, err := OpenBolt(path, BoltOptions{SyncPolicy: SyncAlways})

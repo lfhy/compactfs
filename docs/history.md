@@ -84,3 +84,5 @@ compactfs mount -c /data1/docs.toml
 `list/show/status/prune` 仅打开本地元数据库，不连接 backend、启动 worker 或加载完整 Namespace；checkpoint/restore 复用共享存储配置，自动调度备份关闭且使用本地 raw codec，无需 FPGA。但历史读取仍需原本的 chunk/CDC/阵列配置匹配。
 
 块模式停止 guest 与 NBD 后使用相同命令加 `--block`，路径如 `/.blk/disk`。恢复保持原卷名时可以直接重新打开对应 NBD 卷；单独备份 guest 内某个文件不属于此层能力。
+
+历史路径只为仍有 mutable/in-flight/staged 引用的 preimage 排空 raw；已确认 backend 的旧内容不重复同步。bbolt 在空队列时直接执行文件 Sync，避免额外空事务，但不会忽略持久化错误。这些优化不降低 preimage 和成功写入的持久化边界。

@@ -40,12 +40,35 @@ func (f *FileSystem) syncHistoryMetadata(ctx context.Context) error {
 }
 
 func (f *FileSystem) flushHistoryInode(ctx context.Context, inode uint64) error {
-	e, _, err := f.namespace.GetChunk(inode, -1)
+	e, err := f.namespace.Get(inode)
 	if err != nil {
 		return err
 	}
 	if e.Kind == meta.KindFile && f.staging != nil {
-		return (&Handle{fs: f, inode: inode}).flush(ctx)
+		// Completed history writes already own immutable backend refs. Do not
+		// submit three additional fsyncs for a clean preimage/checkpoint.
+		f.stagedMu.Lock()
+		state := f.stagedFiles[inode]
+		f.stagedMu.Unlock()
+		dirty := false
+		if state != nil {
+			state.mu.Lock()
+			dirty = len(state.pending) > 0 || len(state.jobs) > 0 || len(state.active) > 0
+			err = state.firstErr
+			state.mu.Unlock()
+			if err != nil {
+				return err
+			}
+		}
+		for _, ref := range e.Chunks {
+			if ref.Codec == chunk.StagedCodec {
+				dirty = true
+				break
+			}
+		}
+		if dirty {
+			return (&Handle{fs: f, inode: inode}).flush(ctx)
+		}
 	}
 	return nil
 }
@@ -87,8 +110,10 @@ func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error
 	f := h.fs
 	unlock := f.lockHistory(h.inode)
 	defer unlock()
-	if err := h.flush(ctx); err != nil {
-		return err
+	if f.staging == nil {
+		if err := h.flush(ctx); err != nil {
+			return err
+		}
 	}
 	if _, err := f.recordHistory(ctx, h.inode, "write", "", off, int64(len(data))); err != nil {
 		return err
@@ -104,6 +129,9 @@ func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error
 	if err := h.flush(ctx); err != nil {
 		return err
 	}
+	if f.staging != nil {
+		return nil
+	} // flush already synchronized backend refs
 	return f.syncHistoryMetadata(ctx)
 }
 
