@@ -75,6 +75,7 @@ type mountOptions struct {
 	chunkMinText       string
 	chunkAvgText       string
 	chunkMaxText       string
+	directoryPageSize  int
 	metadataBackup     bool
 	backupInterval     time.Duration
 	backupTimeout      time.Duration

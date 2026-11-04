@@ -99,3 +99,9 @@ func WithMetadataBackup(backup MetadataBackupConfig) Option {
 func WithoutMetadataBackup() Option {
 	return func(config *Config) { config.MetadataBackup = nil }
 }
+
+// WithDirectoryPageSize bounds per-handle metadata pages for FUSE and Afero.
+// Zero selects 256; the largest permitted page is 4096 entries.
+func WithDirectoryPageSize(size int) Option {
+	return func(config *Config) { config.DirectoryPageSize = size }
+}

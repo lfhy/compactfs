@@ -12,3 +12,5 @@
 - CDC 必须显式启用，零配置保持 fixed；备份 nil 关闭，显式开启后采用 core/meta 的默认调度。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd`；涉及资源生命周期或同步边界时追加相关 race。新增选项同步更新 [README](README.md)、各导出示例及 codemap。
+
+- WithDirectoryPageSize/Config.DirectoryPageSize 设置 FUSE/Afero 的每句柄分页，默认 256、最大 4096；CLI mount/blk 绑定各自 storage.directory_page_size。NBD 不使用目录页，但不能再在导出侧另设一套存储参数。

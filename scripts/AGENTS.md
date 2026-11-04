@@ -5,7 +5,7 @@
 ## 架构与开发思路
 
 - `build-fpga-worker.sh` 通过临时 modfile 连接本地 SDK，不改仓库依赖或全局 Go 环境。
-- `benchmark-metadata.go` 与 `benchmark-metadata.py` 测独立文件树的随机 stat/O_PATH lookup、分页目录及 ls，包含原生盘与真实 FUSE；重用目录必须校验归属标记，不调用全局 drop_caches。
+- `benchmark-metadata.go` 与 `benchmark-metadata.py` 测独立文件树的随机 stat/O_PATH lookup、分页目录及 ls，包含原生盘与真实 FUSE；重用目录必须校验归属标记，不调用全局 drop_caches。目录遍历用紧凑位图校验每项名称、去重及完整数量，runner 校验预期操作数；漏项结果不能作为吞吐收益。
 - `benchmark-sdk.py` 提供共享挂载/fio 工具；其余 benchmark/profile 脚本覆盖特定读写、块模式、FPGA 与缓存场景。
 - `verify-writeback-recovery.py`、`verify-refill-recovery.py` 验证恢复和回填边界，不用吞吐指标替代数据校验。
 - 参数化二进制、数据集和工作目录，本机默认大文件工作区使用 `/data1`；在隔离目录保存命令、版本和结果。

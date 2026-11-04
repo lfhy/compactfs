@@ -4,7 +4,7 @@ compactfs 固定的是卷结构和 codec 标识，不把整卷锁死为一种压
 `compression.codec` 选择编码器；每个 chunk 引用保存它实际使用的 wire codec，所以切换
 gzip、LZ4、Zstd、MinLZ、FPGA 编码器或 raw 后，旧 chunk 仍按原格式解码。
 
-当前格式为 `compactfs-v2`，codec 注册表与 metadata schema 均为 v2。整数采用大端序；下文的 `uvarint` 是
+当前格式为 `compactfs-v2`，codec 注册表为 v2、metadata schema 为 v3。整数采用大端序；下文的 `uvarint` 是
 Go `encoding/binary.Uvarint` 所表示的 compact unsigned integer。字符串统一为
 `uvarint 长度 + 原始字节`（名称为 UTF-8/ASCII，manifest 为二进制），不追加 NUL。
 
@@ -42,7 +42,7 @@ FastCDC 只对子块定义内容边界，原始缓存和 manifest 顶层 index �
 ## 元数据数据库
 
 CLI 默认 `meta.BoltEngine` 使用 bbolt B+tree 保存实时键空间。`format/volume`、`entries`、
-`chunks` 和 `state` 各自是 bucket；inode 与 chunk 键仍按大端序编码，value 沿用本文定义的
+`chunks`、`dentries` 和 `state` 各自是 bucket；inode 与 chunk 键仍按大端序编码，value 沿用本文定义的
 二进制记录。打开数据库直接读取当前树，不再重放历史操作。高并发更新由有界异步队列收集，
 按 100 µs 窗口、每事务最多 256 条合入 B+tree；内存命名空间在队列接收后发布。默认每
 50 ms 合并一次 fsync，显式元数据 `Sync` 会在队列尾部建立屏障，等待此前事务并执行
@@ -74,10 +74,11 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | bucket | key | value |
 | --- | --- | --- |
 | `format` | `volume` | 上节的卷格式标记 |
-| `state` | `version` | 8 字节 metadata schema version，当前 `2` |
+| `state` | `version` | 8 字节 metadata schema version，当前 `3` |
 | `state` | `volume_id` | 32 字节小写十六进制卷 ID，用于隔离 backend 备份 |
 | `state` | `next_inode` | 8 字节下一 inode |
 | `entries` | 8 字节 inode | 文件或目录属性记录 |
+| `dentries` | 8 字节 parent inode + name | 8 字节 child inode |
 | `chunks` | 8 字节 inode + 8 字节 index | 一个 chunk 引用 |
 | `compactfs.block.v1` | 8 字节卷 inode | block 几何记录 |
 
@@ -134,6 +135,14 @@ stored size 不超过 raw size。叶子均按原来的对象键保存，原始�
 读出先按顺序解码，检查每个子块长度和 hash，再检查完整窗口 hash，成功后向调用方输出。
 单子块窗口直接记录叶子引用。参数与算法边界见[内容分块](chunking.md)。
 
+## 元数据 schema v3 的目录索引
+
+`dentries` bucket 的 key 为大端 u64 parent inode + 原始文件名字节，value 为大端 u64 child inode。
+entries/chunks 的编码继续按上文定义；文件名不使用完整路径。Create、rename/replace 和 unlink 的
+inode/dentry 更改在同一事务中提交，Snapshot/备份也包含该索引。加载时检查索引完整性和 inode 对应关系。
+目录页从 parent 前缀和排他的最后一个名字 Seek，返回有序且无 chunk 列表的属性，默认每页 256 条。
+本项目仍不支持硬链接；同一 inode 只有一个 parent/name，不能声称支持完整 hardlink 生命周期。
+
 ## 挂载规则
 
 1. 打开当前 bbolt 键空间，读取 `format/volume`。
@@ -157,7 +166,7 @@ compactfs format --metadata /data1/compactfs/metadata.db --json
 
 - volume format version 控制元数据、entry、chunk ref 和对象寻址的语义。
 - codec registry version 控制 `Ref.Codec` 名称到 wire format 的映射。
-- 当前只支持 v2 卷、codec registry v2 和 metadata schema v2，不提供 v1 兼容或迁移。不能把未知版本回退到“当前默认值”。
+- 当前只支持 v2 卷、codec registry v2 和 metadata schema v3，不提供旧 schema 兼容或迁移。不能把未知版本回退到“当前默认值”。
 - 增加新算法需要固定实现参数、设置新 codec ID/registry 版本，并提供跨版本读取测试。
 - 修改已有字段宽度、字节序、哈希、chunk 边界含义或原子发布顺序属于不兼容变更，必须
   升 volume format version；当前开发阶段不做旧卷迁移，不在原版本内静默替换。

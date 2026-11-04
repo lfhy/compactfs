@@ -1,6 +1,6 @@
 # 单机元数据性能调查
 
-本轮先检查现有实现，在独立目录建立基线，再验证可复用的优化；不会直接把现有卷转换成新数据库。
+本轮先检查现有实现，在独立目录建立基线，再验证可复用的优化。开发阶段不提供旧版本升级路径；schema 变化后创建新测试卷，不修改已有用户数据。
 测试数据：`/data1/compactfs-meta-20261104-Th2mUZ`，代码基线 `19a613c`。
 
 ## 现有调用链
@@ -131,3 +131,41 @@ go-fuse 节点仍占主导；NewInode 只允许 FORGET 后回收，不保证内�
 
 纯 Go 全量测试、相关层 race、vet、构建通过。RawBridge 回归用实际 Lookup→Forget→Lookup 验证
 节点能释放并以相同 inode 重建；本轮同时完成真实 FUSE 挂载和百万文件重新读取。
+
+## 第二步优化：持久 dentry 与有界目录页
+
+metadata schema v3 新增 `dentries[parent inode | name] → child inode`，与 inode 在同一事务创建、
+删除和重命名，启动校验二者一致。chunk 编码、卷 format v2、备份/重建数据路径继续使用原实现。
+旧 schema 明确拒绝，不添加迁移和双读。`ReadDirPage` 在名字后 Seek，每次短读事务返回有限属性，
+不复制 manifest。异步更新通过 Barrier 与 RAM 可见性对齐；闲置 Barrier 不写事务，分页不 fsync。
+
+FUSE 和 Afero 均逐页读取，默认 256、范围 1..4096；统一设置
+`option.WithDirectoryPageSize(n)`、`--directory-page-size`、`[storage].directory_page_size`，
+blk 也接受同一配置，但 NBD 没有目录操作。每个句柄保留一页，Afero 的 `Readdir(n<=0)`
+仍按调用方要求返回剩余全部 FileInfo。页面之间允许目录修改，不长期保留数据库快照。
+cookie 是遍历序号，倒退到很早的旧 cookie 可能重新扫描，内存保持有界；rewind 重新读取。
+
+真实百万挂载发现了必须先修的正确性问题：go-fuse v2.12.1 的 `readDirMaybeLookup` 重放部分
+消费的 READDIR 后缀时，如果切换到容量更小的 PLUS 回复，会覆盖 overflow 并遗失后缀。
+[失败记录](benchmark-metadata-directory-rejected-20261104.json) 中百万目录只返回 960,498 项，
+这些吞吐数据无效。新增 raw 回归覆盖不同 buffer、部分消费和模式切换，另有
+`COMPACTFS_TEST_FUSE=1` 真实内核多轮遍历回归。没有改模块缓存或引入私有 go-fuse fork；
+`directory_raw.go` 仅处理目录回复，保留最多一条协议回复的 cookie/name，其他请求与
+Lookup 登记、引用计数、FORGET 全部交回上游。Lookup 刷新 core 属性以涵盖尚未落盘的大小。
+
+[修正后 210 万文件复测](benchmark-metadata-directory-20261104.json)，所有目录按名称、位图
+去重和条目数校验，随机操作也没有错误：
+
+| 场景 | 初始基线 | 有界分页后 |
+| --- | ---: | ---: |
+| 百万单目录首批返回 | 726.93 ms | 2.302 ms |
+| 百万目录完整遍历 | 173,780 项/s | 168,437 项/s |
+| 百万集合随机 stat，1 并发 | 52,118 ops/s | 51,678 ops/s |
+| 百万单目录 ls -ln | 30.371 s | 33.684 s |
+| 1000×1000 完整遍历 | 189,538 项/s | 177,016 项/s |
+
+首批延迟下降约 316 倍，句柄不再复制/排序整个大目录；**完整遍历和随机 stat 没有提速**。
+本次增加逐项校验且使用新的独立数据卷，总吞吐的小幅差异不能全部归因于分页。
+全进程峰值 RSS 3.270 GiB，依然受全量 namespace 和 go-fuse/VFS 引用影响，不能声称内存问题
+已经解决。这一阶段解决大目录首批延迟和句柄内存上界；下一阶段要验证直接访问数据库的方案。
+全量 pure Go、相关层 race、vet、构建及真实 FUSE 回归通过。

@@ -16,6 +16,7 @@ shared := []option.Option{
     option.WithChunkSize(4 << 20),
     option.WithChunking(chunk.ChunkingOptions{Mode: chunk.Fixed}),
     option.WithRead(option.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}),
+    option.WithDirectoryPageSize(256),
     option.WithQuotaBytes(100 << 30),
     option.WithMetadataBackup(option.MetadataBackupConfig{}), // 显式开启，需 bbolt 等支持快照的引擎
 }
@@ -37,6 +38,7 @@ if err != nil { return err }
 | 编码对象磁盘缓存 | `WithCache` | `--cache`、`--cache-bytes` |
 | 持久 raw 写回缓存 | `WithStaging` | `--writeback`、`--writeback-bytes` |
 | 解码内存缓存、预取和 raw 回填 | `WithRead` | `--read-cache-bytes`、`--read-workers`、`--read-ahead`、`--read-raw-refill` |
+| 目录句柄分页 | `WithDirectoryPageSize`（默认 256，最大 4096） | `--directory-page-size`，storage.directory_page_size / block.storage.directory_page_size |
 | 工作并发与有界队列 | `WithWorkers`、`WithWriteQueue` | `--workers`、`--write-queue` |
 | chunk 重试默认值 | `WithChunkRetry` | `--chunk-attempts`、`--retry-backoff` |
 | 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
@@ -91,3 +93,6 @@ CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固�
 CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/option ./fs/core ./export/... ./cmd
 ```
+
+目录分页作用于 FUSE 和 Afero 的有限数量读取，blk 通过同一 core 接收设置，但 NBD 无目录枚举请求。
+Afero Readdir(-1) 明确请求全部剩余结果，返回切片仍按结果数占用内存；Readdir(n>0) 只在句柄保留一页。

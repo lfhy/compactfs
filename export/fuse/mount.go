@@ -46,11 +46,16 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
 	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL}
-	server, err := fusefs.Mount(mountpoint, root, &fusefs.Options{
+	raw := fusefs.NewNodeFS(root, &fusefs.Options{
 		MountOptions:   mountOptions,
 		RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
 	})
+	server, err := gofuse.NewServer(newDirectoryBridge(raw, storage), mountpoint, &mountOptions)
 	if err != nil {
+		return nil, err
+	}
+	go server.Serve()
+	if err := server.WaitMount(); err != nil {
 		return nil, err
 	}
 	if err := storage.StartDiagnostics(mountpoint); err != nil {

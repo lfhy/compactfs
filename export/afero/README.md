@@ -157,3 +157,7 @@ File.Close 失败后句柄可继续检查并重试关闭。FS.Close 开始后所
 - 不实现符号链接、硬链接或额外的 afero 可选链接接口。backend 内部的不可变硬链接导入不等于应用层文件硬链接能力。
 
 开发约定见 [AGENTS](AGENTS.md)，架构与流程见[项目地图](../../codemap/README.md)。
+
+目录分页在创建 core 时通过 `option.WithDirectoryPageSize(256)` 配置（1..4096，零值取默认）。
+Readdir(n>0)、Readdirnames(n>0)、ReadDir(n>0) 只保留一页；请求所有剩余结果仍会按结果数分配返回切片。
+每页有一致读取边界，整个遍历不维持数据库快照；并发修改后的新名字可能出现在后续页，cursor 之前的新名字需 Seek(0, io.SeekStart) 重读。

@@ -44,6 +44,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.ConfigFile(defaultConfig).Name("config")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "bbolt 元数据数据库路径")
+	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
 	backupGroup := storageGroup + ".backup"
 	flags.BoolConfigVar(&opts.metadataBackup, "metadata-backup", backupGroup, "enabled", true, "自动把可独立恢复的元数据快照上传 backend")
 	flags.DurationConfigVar(&opts.backupInterval, "metadata-backup-interval", backupGroup, "interval", 5*time.Minute, "元数据自动备份间隔")
@@ -93,6 +94,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if opts.directoryPageSize < 1 || opts.directoryPageSize > meta.MaxDirectoryPageSize {
+		return errors.New("directory-page-size 必须在 1 到 4096 之间")
+	}
 	if _, err := storageChunking(opts); err != nil {
 		return err
 	}
@@ -264,6 +268,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		option.WithSyncBackend(opts.syncMode == "backend"),
 		option.WithChunkSize(int(chunkSize)),
 		option.WithChunking(chunking),
+		option.WithDirectoryPageSize(opts.directoryPageSize),
 		option.WithWorkers(opts.workers),
 		option.WithWriteQueue(opts.writeQueue),
 		option.WithRead(option.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill}),

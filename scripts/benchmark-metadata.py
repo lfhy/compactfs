@@ -56,6 +56,9 @@ def main():
         value.update(system=system, label=label)
         results['cases'].append(value)
         save()
+        expected = files if action in ('seed', 'readdir', 'readdir-stat') else args.operations
+        if value['errors'] or value['operations'] != expected:
+            raise RuntimeError(f"{action}: expected {expected} items, got {value['operations']}, errors {value['errors']}")
         print(system, label, action, concurrency, round(value['ops_per_second'], 2), flush=True)
     def measure(system, root, mount=None):
         for label, files, dirs in datasets:

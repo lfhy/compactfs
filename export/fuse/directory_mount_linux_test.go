@@ -1,0 +1,76 @@
+//go:build linux
+
+package fuse
+
+import (
+	"context"
+	"fmt"
+	"github.com/lfhy/compactfs/fs/meta"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Opt in on a host with /dev/fuse. Normal unit tests need no mount privileges.
+func TestMountedDirectoryNoGaps(t *testing.T) {
+	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
+		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise kernel directory cookies")
+	}
+	root, _ := metadataFixture(t)
+	ctx := context.Background()
+	const files = 10000
+	for i := 0; i < files; i++ {
+		if _, err := root.FS.Namespace().Create(ctx, 1, fmt.Sprintf("f%09d", i), meta.KindFile, 0644, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mountpoint := filepath.Join(t.TempDir(), "mnt")
+	if err := os.Mkdir(mountpoint, 0700); err != nil {
+		t.Fatal(err)
+	}
+	server, err := Mount(root.FS, mountpoint, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := server.Unmount(); err != nil {
+			t.Error(err)
+		}
+		server.Wait()
+	}()
+	for round := 0; round < 6; round++ {
+		f, err := os.Open(mountpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := 0
+		for {
+			items, err := f.ReadDir(256)
+			for _, entry := range items {
+				want := fmt.Sprintf("f%09d", index)
+				if entry.Name() != want {
+					_ = f.Close()
+					t.Fatalf("round %d: expected %s, got %s", round, want, entry.Name())
+				}
+				index++
+			}
+			if err != nil {
+				if err != io.EOF {
+					t.Fatal(err)
+				}
+				break
+			}
+		}
+		_ = f.Close()
+		if index != files {
+			t.Fatalf("round %d: read %d of %d", round, index, files)
+		}
+		// Warm a non-sequential subset before the next READDIR/PLUS traversal.
+		for i := 0; i < files; i += 17 {
+			if _, err := os.Stat(filepath.Join(mountpoint, fmt.Sprintf("f%09d", i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

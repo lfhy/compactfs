@@ -43,7 +43,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
 | 分块 | raw 窗口默认 FUSE 4 MiB、blk 64 KiB；backend 可选 fixed/FastCDC | CDC 使用跳过 min、归一化 Gear 切分，默认 min/avg/max 约窗口的 1/32、1/8、1/2；边界限定窗口，保持随机写放大有界 |
-| 卷格式 | `fs/format` v2 二进制标记，metadata schema/codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
+| 卷格式 | `fs/format` v2 二进制标记，metadata schema v3、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 元数据 | 自有 Engine + 默认 bbolt BoltEngine | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
 | 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
@@ -67,3 +67,5 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 验证使用 Go 测试/vet、必要的 race/fuzz，以及隔离工作目录下的 fio、mdtest 和完整读回。
 race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 cgo。
+
+目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。bbolt Range 直接 Seek；每页先通过无 fsync 的 Barrier 追平异步写队列，闲置库跳过空事务。FUSE 使用目录 fh 与 READDIRPLUS 属性复用，Afero 有限数量枚举同样分页；每句柄默认 256、最多 4096 条。跨页不持有长期数据库快照，远处 cookie seek 可有界重扫。

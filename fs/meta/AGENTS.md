@@ -18,8 +18,10 @@
 
 - `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
 
-- 当前 metadata schema v2 的 chunk ref 增加 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
+- 当前 metadata schema v3 的 chunk ref 保留 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。
 
 - OpenNamespace 只 Load 一次；LookupAttr 是不复制 manifest 的路径查询，Lookup/Get 继续返回独立的完整引用副本。性能变更须覆盖大 manifest 和并发首写，不能误把属性快照用于数据读取。
+
+- schema v3 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；不迁移旧 schema。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。

@@ -15,15 +15,16 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 2
+const CurrentVersion = 3
 
 const (
-	entriesBucket = "entries"
-	chunksBucket  = "chunks"
-	stateBucket   = "state"
-	stateVersion  = "version"
-	stateNextIno  = "next_inode"
-	stateVolumeID = "volume_id"
+	entriesBucket  = "entries"
+	chunksBucket   = "chunks"
+	dentriesBucket = "dentries"
+	stateBucket    = "state"
+	stateVersion   = "version"
+	stateNextIno   = "next_inode"
+	stateVolumeID  = "volume_id"
 )
 
 type Kind uint8
@@ -160,6 +161,9 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 			return errors.New("invalid metadata state record")
 		}
 		snapshot.Version = int(binary.BigEndian.Uint64(versionBytes))
+		if snapshot.Version != CurrentVersion {
+			return fmt.Errorf("unsupported metadata version %d (supported %d); create a new development volume", snapshot.Version, CurrentVersion)
+		}
 		snapshot.NextInode = binary.BigEndian.Uint64(nextBytes)
 		if err := view.ForEach([]byte(entriesBucket), nil, func(key, value []byte) error {
 			if len(key) != 8 {
@@ -176,6 +180,9 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 			snapshot.Entries[inode] = entry
 			return nil
 		}); err != nil {
+			return err
+		}
+		if err := validateDentries(view, snapshot.Entries); err != nil {
 			return err
 		}
 		return view.ForEach([]byte(chunksBucket), nil, func(key, value []byte) error {
@@ -235,6 +242,15 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 				return err
 			}
 		}
+		var oldDentries [][]byte
+		if err := tx.ForEach([]byte(dentriesBucket), nil, func(key, _ []byte) error { oldDentries = append(oldDentries, append([]byte(nil), key...)); return nil }); err != nil {
+			return err
+		}
+		for _, key := range oldDentries {
+			if err := tx.Delete([]byte(dentriesBucket), key); err != nil {
+				return err
+			}
+		}
 		var oldChunkKeys [][]byte
 		if err := tx.ForEach([]byte(chunksBucket), nil, func(key, _ []byte) error {
 			oldChunkKeys = append(oldChunkKeys, append([]byte(nil), key...))
@@ -258,6 +274,11 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 			return err
 		}
 		for inode, entry := range snapshot.Entries {
+			if entry.Inode != 1 {
+				if err := tx.Put([]byte(dentriesBucket), dentryKey(entry.Parent, entry.Name), inodeKey(inode)); err != nil {
+					return err
+				}
+			}
 			value, err := encodeEntryMetadata(entry)
 			if err != nil {
 				return err
@@ -315,6 +336,9 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 	return updateNamespace(ctx, s.Engine, func(tx Tx) error {
 		for _, inode := range deletes {
 			key := inodeKey(inode)
+			if err := deleteDentry(tx, key); err != nil {
+				return err
+			}
 			if err := tx.Delete([]byte(entriesBucket), key); err != nil {
 				return err
 			}
@@ -340,6 +364,9 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 		}
 		for _, entry := range puts {
 			key := inodeKey(entry.Inode)
+			if err := replaceDentry(tx, entry); err != nil {
+				return err
+			}
 			var existing map[uint64]chunk.Ref
 			legacyRefsPresent := false
 			if previous, known := previousChunks[entry.Inode]; previousChunks != nil && known {

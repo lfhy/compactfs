@@ -26,9 +26,10 @@ type File struct {
 	flag      int
 	offset    int64
 	closed    bool
-	dirLoaded bool
-	dirItems  []os.FileInfo
+	dirPage   []meta.Entry
 	dirOffset int
+	dirCursor string
+	dirEOF    bool
 }
 
 func (f *File) Name() string { return f.name }
@@ -192,7 +193,7 @@ func (f *File) Seek(offset int64, whence int) (int64, error) {
 		if offset != 0 || whence != io.SeekStart {
 			return 0, pathError("seek", f.name, os.ErrInvalid)
 		}
-		f.dirItems, f.dirOffset, f.dirLoaded = nil, 0, false
+		f.dirPage, f.dirOffset, f.dirCursor, f.dirEOF = nil, 0, "", false
 		return 0, nil
 	}
 	var base int64
@@ -265,8 +266,9 @@ func (f *File) Sync() error {
 	return pathError("sync", f.name, f.shared.data.Sync(f.fs.ctx, f.fs.syncBackend))
 }
 
-// directoryItems is called with the handle lock held. The first enumeration
-// captures a sorted snapshot; Seek(0, io.SeekStart) starts a new enumeration.
+// directoryItems is called with the handle lock held. Positive counts retain
+// only one bounded metadata page; count<=0 explicitly asks for all remaining
+// FileInfo values. Pages observe concurrent changes at separate read boundaries.
 func (f *File) directoryItems(count int) ([]os.FileInfo, error) {
 	if err := f.ready(); err != nil {
 		return nil, err
@@ -274,36 +276,47 @@ func (f *File) directoryItems(count int) ([]os.FileInfo, error) {
 	if f.shared.data != nil {
 		return nil, syscall.ENOTDIR
 	}
-	if !f.dirLoaded {
-		f.fs.mu.Lock()
-		defer f.fs.mu.Unlock()
-		if err := f.fs.ready(); err != nil {
-			return nil, err
-		}
-		entries, err := f.fs.storage.Namespace().List(f.inode)
-		if err != nil {
-			return nil, err
-		}
-		items := make([]os.FileInfo, 0, len(entries))
-		for _, entry := range entries {
-			entry, err = f.fs.statEntry(entry)
-			if err != nil {
-				return nil, err
+	pageSize := f.fs.storage.DirectoryPageSize()
+	items := make([]os.FileInfo, 0, min(max(count, 0), pageSize))
+	for count <= 0 || len(items) < count {
+		if f.dirOffset == len(f.dirPage) {
+			if f.dirEOF {
+				break
 			}
-			items = append(items, newInfo(entry, entry.Name))
+			page, err := f.fs.storage.Namespace().ReadDirPage(f.fs.ctx, f.inode, f.dirCursor, pageSize)
+			if err != nil {
+				return items, err
+			}
+			f.dirPage, f.dirOffset = page, 0
+			if len(page) == 0 {
+				f.dirEOF = true
+				break
+			}
+			f.dirCursor = page[len(page)-1].Name
+			f.dirEOF = len(page) < pageSize
 		}
-		f.dirItems, f.dirLoaded = items, true
+		entry := f.dirPage[f.dirOffset]
+		name := entry.Name
+		f.dirOffset++
+		// Open application files may contain unflushed non-staged writes. Refresh
+		// through the adapter, with no FS lock held across a database page read.
+		f.fs.mu.Lock()
+		entry, err := f.fs.statEntry(entry)
+		f.fs.mu.Unlock()
+		if errors.Is(err, meta.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return items, err
+		}
+		if entry.Parent != f.inode || entry.Name != name {
+			continue
+		}
+		items = append(items, newInfo(entry, name))
 	}
-	remaining := len(f.dirItems) - f.dirOffset
-	if remaining == 0 && count > 0 {
+	if len(items) == 0 && count > 0 {
 		return nil, io.EOF
 	}
-	if count <= 0 || count > remaining {
-		count = remaining
-	}
-	items := make([]os.FileInfo, count)
-	copy(items, f.dirItems[f.dirOffset:f.dirOffset+count])
-	f.dirOffset += count
 	return items, nil
 }
 

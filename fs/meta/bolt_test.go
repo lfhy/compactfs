@@ -130,6 +130,7 @@ func TestBoltEngineCommitsAcceptedAsyncUpdateAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	committed := false
+	engine.pending.Add(1) // this test directly injects an accepted update
 	engine.commitUpdates([]*boltUpdate{{
 		ctx:   ctx,
 		async: true,

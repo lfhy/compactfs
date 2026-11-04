@@ -2,6 +2,9 @@ package fuse
 
 import (
 	"context"
+	"fmt"
+	"reflect"
+	"syscall"
 	"testing"
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
@@ -11,9 +14,10 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
-func metadataFixture(t *testing.T) (*Node, gofuse.RawFileSystem) {
+func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawFileSystem) {
 	t.Helper()
 	ctx := context.Background()
 	engine := meta.NewMemoryEngine()
@@ -21,7 +25,7 @@ func metadataFixture(t *testing.T) (*Node, gofuse.RawFileSystem) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage, err := core.New(core.Config{Namespace: ns, Chunks: &chunk.Store{Backend: backend.NewMemory(), Codec: codec.Raw{}}, Read: &core.ReadConfig{}})
+	storage, err := core.New(core.Config{Namespace: ns, Chunks: &chunk.Store{Backend: backend.NewMemory(), Codec: codec.Raw{}}, Read: &core.ReadConfig{}}, options...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,8 +40,8 @@ func metadataFixture(t *testing.T) (*Node, gofuse.RawFileSystem) {
 		t.Fatal(err)
 	}
 	root := &Node{FS: storage, Entry: entry}
-	raw := fusefs.NewNodeFS(root, &fusefs.Options{})
-	return root, raw
+	raw := fusefs.NewNodeFS(root, &fusefs.Options{RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}})
+	return root, newDirectoryBridge(raw, storage)
 }
 
 func TestKernelForgetReleasesMetadataNode(t *testing.T) {
@@ -63,5 +67,182 @@ func TestKernelForgetReleasesMetadataNode(t *testing.T) {
 	again := gofuse.EntryOut{}
 	if status := raw.Lookup(nil, &gofuse.InHeader{NodeId: 1}, "file", &again); !status.Ok() || again.Ino != entry.Inode {
 		t.Fatalf("lookup after forget: %v %+v", status, again)
+	}
+}
+
+func TestDirectoryHandlePagingAndSeek(t *testing.T) {
+	root, _ := metadataFixture(t, option.WithDirectoryPageSize(2))
+	ctx := context.Background()
+	for i := 6; i >= 0; i-- {
+		if _, err := root.FS.Namespace().Create(ctx, 1, fmt.Sprintf("f%d", i), meta.KindFile, 0644, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fh, _, status := root.OpendirHandle(ctx, 0)
+	if status != 0 {
+		t.Fatal(status)
+	}
+	h := fh.(*directoryHandle)
+	for i := 0; i < 5; i++ {
+		entry, status := h.Readdirent(ctx)
+		if status != 0 || entry.Name != fmt.Sprintf("f%d", i) || entry.Off != uint64(i+1) {
+			t.Fatalf("entry %d: %v %v", i, entry, status)
+		}
+		if len(h.page) > 2 {
+			t.Fatal("unbounded handle page")
+		}
+	}
+	if status := h.Seekdir(ctx, 2); status != 0 {
+		t.Fatal(status)
+	}
+	entry, status := h.Readdirent(ctx)
+	if status != 0 || entry.Name != "f2" {
+		t.Fatal(entry, status)
+	}
+	if status := h.Seekdir(ctx, 4); status != 0 {
+		t.Fatal(status)
+	}
+	entry, status = h.Readdirent(ctx)
+	if status != 0 || entry.Name != "f4" {
+		t.Fatal(entry, status)
+	}
+	if status := h.Seekdir(ctx, 0); status != 0 {
+		t.Fatal(status)
+	}
+	entry, status = h.Readdirent(ctx)
+	if status != 0 || entry.Name != "f0" {
+		t.Fatal(entry, status)
+	}
+	current, _ := root.FS.Namespace().LookupAttr(1, "f0")
+	current.Size = 1234
+	current.Mode = 0600
+	if err := root.FS.Namespace().Update(ctx, current); err != nil {
+		t.Fatal(err)
+	}
+	out := gofuse.EntryOut{}
+	if _, status := root.Lookup(ctx, "f0", &out); status != 0 || out.Size != 1234 || out.Mode&0777 != 0600 {
+		t.Fatalf("stale plus attr: %+v %v", out, status)
+	}
+	if err := root.FS.Namespace().Rename(ctx, current.Inode, 1, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, status := root.Lookup(ctx, "f0", &out); status != syscall.ENOENT {
+		t.Fatalf("plus resurrected a moved dentry: %v", status)
+	}
+	h.Releasedir(ctx, 0)
+	if len(h.page) != 0 {
+		t.Fatal("release retained page")
+	}
+}
+
+func TestRawReadDirPlusBufferBoundariesAndReplay(t *testing.T) {
+	root, raw := metadataFixture(t, option.WithDirectoryPageSize(7))
+	ctx := context.Background()
+	var want []string
+	for i := 0; i < 301; i++ {
+		name := fmt.Sprintf("file-%06d", i)
+		want = append(want, name)
+		if _, err := root.FS.Namespace().Create(ctx, 1, name, meta.KindFile, 0644, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := gofuse.OpenOut{}
+	in := gofuse.OpenIn{}
+	in.NodeId = 1
+	if status := raw.OpenDir(nil, &in, &open); !status.Ok() {
+		t.Fatal(status)
+	}
+	release := gofuse.ReleaseIn{Fh: open.Fh}
+	release.NodeId = 1
+	defer raw.ReleaseDir(&release)
+	read := func(off uint64) []gofuse.DirEntry {
+		t.Helper()
+		in := gofuse.ReadIn{Fh: open.Fh, Offset: off}
+		in.NodeId = 1
+		list := gofuse.NewDirEntryList(make([]byte, 430), off)
+		if status := raw.ReadDirPlus(nil, &in, list); !status.Ok() {
+			t.Fatal(status)
+		}
+		entries, attrs, err := gofuse.ParseDirLookupEntries(list.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, entry := range entries {
+			if attrs[i].NodeId == 0 || attrs[i].Ino != entry.Ino || attrs[i].Mode&syscall.S_IFMT != syscall.S_IFREG {
+				t.Fatalf("bad plus reply: %v %+v", entry, attrs[i])
+			}
+		}
+		return entries
+	}
+	first := read(0)
+	replay := read(0)
+	if !reflect.DeepEqual(first, replay) {
+		t.Fatalf("interrupted read replay: %v %v", first, replay)
+	}
+	var got []string
+	var offset uint64
+	for {
+		entries := read(offset)
+		if len(entries) == 0 {
+			break
+		}
+		for _, entry := range entries {
+			got = append(got, entry.Name)
+			offset = entry.Off
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("paged plus lost entries: %d != %d", len(got), len(want))
+	}
+}
+
+func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
+	root, raw := metadataFixture(t, option.WithDirectoryPageSize(31))
+	ctx := context.Background()
+	const files = 3101
+	for i := 0; i < files; i++ {
+		if _, err := root.FS.Namespace().Create(ctx, 1, fmt.Sprintf("f%09d", i), meta.KindFile, 0644, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := gofuse.OpenOut{}
+	in := gofuse.OpenIn{}
+	in.NodeId = 1
+	if status := raw.OpenDir(nil, &in, &open); !status.Ok() {
+		t.Fatal(status)
+	}
+	release := gofuse.ReleaseIn{Fh: open.Fh}
+	release.NodeId = 1
+	defer raw.ReleaseDir(&release)
+	var off uint64
+	step := 0
+	for off < files {
+		input := gofuse.ReadIn{Fh: open.Fh, Offset: off}
+		input.NodeId = 1
+		list := gofuse.NewDirEntryList(make([]byte, 4096+(step%3)*4096), off)
+		var entries []gofuse.DirEntry
+		var err error
+		var status gofuse.Status
+		if step%3 == 0 {
+			status = raw.ReadDir(nil, &input, list)
+			entries, err = gofuse.ParseDirEntries(list.Bytes())
+		} else {
+			status = raw.ReadDirPlus(nil, &input, list)
+			entries, _, err = gofuse.ParseDirLookupEntries(list.Bytes())
+		}
+		if !status.Ok() || err != nil || len(entries) == 0 {
+			t.Fatalf("offset %d: %v %v", off, status, err)
+		}
+		for i, entry := range entries {
+			if entry.Name != fmt.Sprintf("f%09d", int(off)+i) || entry.Off != off+uint64(i)+1 {
+				t.Fatalf("gap at offset %d step %d entry %d: %+v", off, step, i, entry)
+			}
+		}
+		consumed := len(entries)
+		if step%4 != 0 {
+			consumed = 1 + (step % len(entries))
+		}
+		off = entries[consumed-1].Off
+		step++
 	}
 }

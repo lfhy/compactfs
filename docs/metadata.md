@@ -90,3 +90,8 @@ compactfs rebuild --config /etc/compactfs.toml --snapshot metadata/backups/.../.
 本地 metadata 缺失而 backend 已有备份时，mount/blk 提示先 rebuild，避免静默创建空卷。
 确实要在同一 backend 创建独立新卷时显式使用 `--new-volume`。
 重建恢复的是选定备份的时间点，晚于该点的文件名/目录变更无法只靠 chunk 哈希补回。
+
+当前 metadata schema v3 额外保存持久 parent/name 目录索引，目录分页先等待已接收的修改提交，
+不为每一页 fsync。每页使用短事务，避免目录句柄长期阻塞 bbolt mmap 扩容或旧页回收。
+索引和 inode 的原子性随数据库快照一起备份、compact、rebuild；加载会校验索引完整性。
+开发阶段旧 schema 直接拒绝，不自动迁移；请使用新建的测试卷。

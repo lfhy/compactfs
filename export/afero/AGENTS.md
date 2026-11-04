@@ -16,3 +16,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/afero ./fs/option ./fs/core ./fs/meta`，包含实际 afero helpers、io/fs fstest、并发追加、重开与同步失败；fs/option 的跨导出用例覆盖共同选项、阻塞编码器同步和无原缓存的备份恢复。并发变化追加 race。新入口同步更新 codemap 与使用示例。
 
 - 路径遍历使用 Namespace.LookupAttr，避免只查名字却复制完整 chunk 引用；真实 Stat 仍经 core 合并尚未落盘的属性。
+
+- 有限数量的 Readdir/Readdirnames/ReadDir 共用 core.DirectoryPageSize 和 Namespace.ReadDirPage，不预载目录全部 FileInfo。每页单独一致，跨页允许观察并发变化；Seek(0) 重置游标。保留对尚未落盘的打开文件属性的读取，并跳过页读取后已删除/移走的名字。

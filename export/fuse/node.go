@@ -4,7 +4,6 @@ package fuse
 import (
 	"context"
 	"math"
-	"sort"
 	"syscall"
 	"time"
 
@@ -31,6 +30,13 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if err != nil {
 		return nil, core.Errno(err)
 	}
+	entry, err = n.FS.Attr(entry.Inode)
+	if err != nil {
+		return nil, core.Errno(err)
+	}
+	if entry.Parent != n.Entry.Inode || entry.Name != name {
+		return nil, syscall.ENOENT
+	}
 	fillEntry(out, entry, n.attrTTL)
 	return n.newChild(ctx, entry), 0
 }
@@ -50,19 +56,6 @@ func (n *Node) Opendir(_ context.Context) syscall.Errno {
 		return syscall.ENOTDIR
 	}
 	return 0
-}
-
-func (n *Node) Readdir(_ context.Context) (fusefs.DirStream, syscall.Errno) {
-	entries, err := n.FS.Namespace().List(n.Entry.Inode)
-	if err != nil {
-		return nil, core.Errno(err)
-	}
-	items := make([]gofuse.DirEntry, 0, len(entries))
-	for _, entry := range entries {
-		items = append(items, gofuse.DirEntry{Ino: entry.Inode, Name: entry.Name, Mode: typeMode(entry)})
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	return fusefs.NewListDirStream(items), 0
 }
 
 func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
@@ -236,7 +229,7 @@ func mustEntry(entry meta.Entry, err error) meta.Entry {
 var _ fusefs.InodeEmbedder = (*Node)(nil)
 var _ fusefs.NodeLookuper = (*Node)(nil)
 var _ fusefs.NodeGetattrer = (*Node)(nil)
-var _ fusefs.NodeReaddirer = (*Node)(nil)
+var _ fusefs.NodeOpendirHandler = (*Node)(nil)
 var _ fusefs.NodeOpendirer = (*Node)(nil)
 var _ fusefs.NodeOpener = (*Node)(nil)
 var _ fusefs.NodeCreater = (*Node)(nil)

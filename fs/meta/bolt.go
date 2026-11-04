@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -43,6 +44,7 @@ type BoltEngine struct {
 	updates     chan *boltUpdate
 	writerDone  chan struct{}
 	batchWindow time.Duration
+	pending     atomic.Int64
 }
 
 type boltUpdate struct {
@@ -140,15 +142,25 @@ func (e *BoltEngine) updateLoop() {
 	}
 }
 
+func (e *BoltEngine) finishUpdate(update *boltUpdate, err error) {
+	e.pending.Add(-1)
+	if update.done != nil {
+		update.done <- err
+	}
+}
+
 func (e *BoltEngine) commitUpdates(updates []*boltUpdate) {
+	if err := e.writeFailure(); err != nil {
+		for _, update := range updates {
+			e.finishUpdate(update, err)
+		}
+		return
+	}
 	pending := updates[:0]
 	for _, update := range updates {
-		// Async callers publish their in-memory view when the queue accepts the
-		// update. Their request context may be canceled before this grouped
-		// commit runs, but the accepted mutation still has to reach bbolt.
 		if !update.async {
 			if err := update.ctx.Err(); err != nil {
-				update.done <- err
+				e.finishUpdate(update, err)
 				continue
 			}
 		}
@@ -158,7 +170,7 @@ func (e *BoltEngine) commitUpdates(updates []*boltUpdate) {
 		var failed *boltUpdate
 		err := e.db.Update(func(tx *bolt.Tx) error {
 			for _, update := range pending {
-				if err := update.fn(boltTx{tx: tx}); err != nil {
+				if err := update.fn(boltTx{tx}); err != nil {
 					failed = update
 					return err
 				}
@@ -170,23 +182,18 @@ func (e *BoltEngine) commitUpdates(updates []*boltUpdate) {
 				e.recordWriteError(err)
 			}
 			for _, update := range pending {
-				if update.done != nil {
-					update.done <- err
-				}
+				e.finishUpdate(update, err)
 			}
 			return
 		}
 		if failed.async {
 			e.recordWriteError(err)
 			for _, update := range pending {
-				if update != failed && update.done != nil {
-					update.done <- err
-				}
+				e.finishUpdate(update, err)
 			}
 			return
-		} else if failed.done != nil {
-			failed.done <- err
 		}
+		e.finishUpdate(failed, err)
 		for index, update := range pending {
 			if update == failed {
 				pending = append(pending[:index], pending[index+1:]...)
@@ -298,9 +305,11 @@ func (e *BoltEngine) Update(ctx context.Context, fn func(Tx) error) error {
 		return fmt.Errorf("metadata database is unhealthy after a write failure: %w", err)
 	}
 	update := &boltUpdate{ctx: ctx, fn: fn, done: make(chan error, 1)}
+	e.pending.Add(1)
 	select {
 	case e.updates <- update:
 	case <-ctx.Done():
+		e.pending.Add(-1)
 		return ctx.Err()
 	}
 	select {
@@ -327,19 +336,23 @@ func (e *BoltEngine) UpdateAsync(ctx context.Context, fn func(Tx) error) error {
 		return fmt.Errorf("metadata database is unhealthy after a write failure: %w", err)
 	}
 	update := &boltUpdate{ctx: ctx, fn: fn, async: true}
+	e.pending.Add(1)
 	select {
 	case e.updates <- update:
 		return nil
 	case <-ctx.Done():
+		e.pending.Add(-1)
 		return ctx.Err()
 	}
 }
 
 func (e *BoltEngine) flush(ctx context.Context) error {
 	update := &boltUpdate{ctx: ctx, fn: func(Tx) error { return nil }, done: make(chan error, 1)}
+	e.pending.Add(1)
 	select {
 	case e.updates <- update:
 	case <-ctx.Done():
+		e.pending.Add(-1)
 		return ctx.Err()
 	}
 	select {
@@ -351,6 +364,27 @@ func (e *BoltEngine) flush(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// Barrier makes accepted updates visible to database readers without fsync.
+// It is cheap on an idle engine; callers must exclude namespace mutations if
+// they need the persistent dentry index and the RAM namespace at one boundary.
+func (e *BoltEngine) Barrier(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
+	if e.closed {
+		return errors.New("metadata database is closed")
+	}
+	if err := e.writeFailure(); err != nil {
+		return err
+	}
+	if e.pending.Load() == 0 {
+		return nil
+	}
+	return e.flush(ctx)
 }
 
 func (e *BoltEngine) Sync(ctx context.Context) error {
@@ -423,6 +457,32 @@ func (tx boltReadTx) ForEach(bucket, prefix []byte, fn func(key, value []byte) e
 	for key, value := cursor.Seek(prefix); key != nil && bytes.HasPrefix(key, prefix); key, value = cursor.Next() {
 		if err := fn(key, value); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (tx boltReadTx) Range(bucket, prefix, after []byte, fn func([]byte, []byte) (bool, error)) error {
+	b := tx.tx.Bucket(bucket)
+	if b == nil {
+		return nil
+	}
+	start := prefix
+	if bytes.Compare(after, start) > 0 {
+		start = after
+	}
+	cursor := b.Cursor()
+	key, value := cursor.Seek(start)
+	if len(after) > 0 && bytes.Equal(key, after) {
+		key, value = cursor.Next()
+	}
+	for ; key != nil && bytes.HasPrefix(key, prefix); key, value = cursor.Next() {
+		more, err := fn(key, value)
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
 		}
 	}
 	return nil

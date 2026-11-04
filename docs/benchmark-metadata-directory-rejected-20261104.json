@@ -1,0 +1,91 @@
+{
+  "status": "invalid: directory enumeration lost entries; throughput is not an optimization result",
+  "reason": "go-fuse v2.12.1 partial consumption replay loses an unread suffix when READDIR/PLUS changes reply capacity",
+  "binary_sha256": "7fffea9857c92061426e4734f85390990b650ef593f783a92a965e4692148432",
+  "cases": [
+    {
+      "action": "readdir",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/flat-100k",
+      "files": 100000,
+      "directories": 1,
+      "concurrency": 1,
+      "operations": 96602,
+      "seconds": 0.570707141,
+      "ops_per_second": 169267.20039061154,
+      "first_batch_ns": 1663434,
+      "errors": 0,
+      "system": "directory",
+      "label": "flat-100k"
+    },
+    {
+      "action": "readdir-stat",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/flat-100k",
+      "files": 100000,
+      "directories": 1,
+      "concurrency": 1,
+      "operations": 100000,
+      "seconds": 0.569949147,
+      "ops_per_second": 175454.24978063875,
+      "first_batch_ns": 1317045,
+      "errors": 0,
+      "system": "directory",
+      "label": "flat-100k"
+    },
+    {
+      "action": "readdir",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/flat-1m",
+      "files": 1000000,
+      "directories": 1,
+      "concurrency": 1,
+      "operations": 960498,
+      "seconds": 5.783953958,
+      "ops_per_second": 166062.5252162493,
+      "first_batch_ns": 1871705,
+      "errors": 0,
+      "system": "directory",
+      "label": "flat-1m"
+    },
+    {
+      "action": "readdir-stat",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/flat-1m",
+      "files": 1000000,
+      "directories": 1,
+      "concurrency": 1,
+      "operations": 963036,
+      "seconds": 6.401817931,
+      "ops_per_second": 150431.64463278768,
+      "first_batch_ns": 1335928,
+      "errors": 0,
+      "system": "directory",
+      "label": "flat-1m"
+    },
+    {
+      "action": "readdir",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/tree-1m",
+      "files": 1000000,
+      "directories": 1000,
+      "concurrency": 1,
+      "operations": 999474,
+      "seconds": 5.573731329,
+      "ops_per_second": 179318.6540585046,
+      "first_batch_ns": 1816139,
+      "errors": 0,
+      "system": "directory",
+      "label": "tree-1m"
+    },
+    {
+      "action": "readdir-stat",
+      "root": "/data1/compactfs-meta-20261104-Th2mUZ/directory-run/baseline-volume/mnt/tree-1m",
+      "files": 1000000,
+      "directories": 1000,
+      "concurrency": 1,
+      "operations": 999807,
+      "seconds": 5.947244711,
+      "ops_per_second": 168112.6384711833,
+      "first_batch_ns": 1347195,
+      "errors": 0,
+      "system": "directory",
+      "label": "tree-1m"
+    }
+  ]
+}

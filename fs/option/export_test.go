@@ -66,7 +66,7 @@ func TestSharedOptionsAcrossExportsAndBackendRecovery(t *testing.T) {
 		// No export-specific storage option lists or reconfiguration.
 		shared := []option.Option{
 			option.WithChunkSize(testWindow), option.WithChunking(policy.mode),
-			option.WithWorkers(2), option.WithWriteQueue(4),
+			option.WithDirectoryPageSize(17), option.WithWorkers(2), option.WithWriteQueue(4),
 			option.WithRead(option.ReadConfig{}), option.WithQuotaBytes(1 << 20),
 			option.WithSyncBackend(true),
 			option.WithMetadataBackup(option.MetadataBackupConfig{Interval: time.Hour, Timeout: 5 * time.Second, Retention: 2}),
@@ -82,6 +82,9 @@ func TestSharedOptionsAcrossExportsAndBackendRecovery(t *testing.T) {
 				}
 				gate := &gatedEncoder{Codec: gzip, entered: make(chan struct{}), release: make(chan struct{})}
 				storage, closeStorage := openStorage(t, filepath.Join(root, "metadata.db"), objects, gate, true, shared)
+				if storage.DirectoryPageSize() != 17 {
+					t.Fatal("shared directory option was not applied")
+				}
 				write, _, closeExport := openExport(t, kind, storage, true)
 				var once sync.Once
 				unblock := func() { once.Do(func() { close(gate.release) }) }

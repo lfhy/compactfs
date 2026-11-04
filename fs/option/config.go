@@ -54,6 +54,9 @@ type Config struct {
 	// The zero value keeps fixed chunks; FastCDC is explicitly enabled.
 	Chunking chunk.ChunkingOptions
 
+	// DirectoryPageSize bounds attributes retained per directory handle. Zero
+	// selects meta.DefaultDirectoryPageSize; the maximum is meta.MaxDirectoryPageSize.
+	DirectoryPageSize int
 	Workers           int
 	WriteQueue        int
 	ChunkAttempts     int

@@ -36,11 +36,12 @@ type MetadataBackupConfig = option.MetadataBackupConfig
 
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
-	namespace *meta.Namespace
-	chunks    *chunk.Store
-	cache     *cache.Cache
-	splitter  chunk.Splitter
-	format    fsformat.Volume
+	directoryPageSize int
+	namespace         *meta.Namespace
+	chunks            *chunk.Store
+	cache             *cache.Cache
+	splitter          chunk.Splitter
+	format            fsformat.Volume
 
 	pool              *utils.Pool
 	quota             *quota.State
@@ -84,6 +85,12 @@ func New(config Config, options ...option.Option) (*FileSystem, error) {
 	}
 	if config.Namespace == nil || config.Chunks == nil {
 		return nil, errors.New("namespace and chunk store are required")
+	}
+	if config.DirectoryPageSize == 0 {
+		config.DirectoryPageSize = meta.DefaultDirectoryPageSize
+	}
+	if config.DirectoryPageSize < 1 || config.DirectoryPageSize > meta.MaxDirectoryPageSize {
+		return nil, fmt.Errorf("directory page size must be in 1..%d", meta.MaxDirectoryPageSize)
 	}
 	if config.ChunkSize == 0 {
 		config.ChunkSize = chunk.DefaultSize
@@ -183,11 +190,12 @@ func New(config Config, options ...option.Option) (*FileSystem, error) {
 	}
 	quotaState := quota.NewState(config.QuotaBytes, config.Namespace.Snapshot())
 	f := &FileSystem{
-		namespace: config.Namespace,
-		chunks:    config.Chunks,
-		cache:     config.Cache,
-		splitter:  chunk.Splitter{Size: config.ChunkSize},
-		format:    volumeFormat,
+		directoryPageSize: config.DirectoryPageSize,
+		namespace:         config.Namespace,
+		chunks:            config.Chunks,
+		cache:             config.Cache,
+		splitter:          chunk.Splitter{Size: config.ChunkSize},
+		format:            volumeFormat,
 
 		pool:              pool,
 		quota:             quotaState,
@@ -538,3 +546,6 @@ func (f *FileSystem) loadBackendChunk(ctx context.Context, ref chunk.Ref) ([]byt
 	}
 	return data, nil
 }
+
+// DirectoryPageSize is the bounded page shared by FUSE and Afero enumeration.
+func (f *FileSystem) DirectoryPageSize() int { return f.directoryPageSize }

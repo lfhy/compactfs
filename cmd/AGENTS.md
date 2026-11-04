@@ -23,3 +23,5 @@
 - mount/blk 的 chunking 与 chunk-min/avg/max 绑定各自 compression/block 配置；format 输出持久策略。raw 窗口仍是 chunk-size，不把 CDC 目标大小混入缓存容量和 NBD 几何。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。
+
+- directory-page-size 统一绑定 storage.directory_page_size / block.storage.directory_page_size，转换为 option.WithDirectoryPageSize；范围 1..4096，配置优先级与其他 storage 参数一致。

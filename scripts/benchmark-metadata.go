@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -136,6 +137,9 @@ func main() {
 				fail(err)
 				continue
 			}
+			// Verify membership and uniqueness without a per-name Go map.
+			seen := make([]uint64, (perDir+63)/64)
+			unique := 0
 			for {
 				t := time.Now()
 				entries, err := f.ReadDir(*batch)
@@ -143,6 +147,20 @@ func main() {
 					r.FirstBatchNS = time.Since(t).Nanoseconds()
 				}
 				for _, entry := range entries {
+					value := entry.Name()
+					var index uint64
+					var parseErr error
+					if len(value) == 10 {
+						index, parseErr = strconv.ParseUint(value[1:], 10, 64)
+					}
+					if len(value) != 10 || value[0] != 'f' || parseErr != nil || index >= uint64(perDir) {
+						fail(fmt.Errorf("unexpected directory item %q", value))
+					} else if seen[index/64]&(uint64(1)<<(index%64)) != 0 {
+						fail(fmt.Errorf("duplicate directory item %q", value))
+					} else {
+						seen[index/64] |= uint64(1) << (index % 64)
+						unique++
+					}
 					if *action == "readdir-stat" {
 						_, e := entry.Info()
 						fail(e)
@@ -157,6 +175,9 @@ func main() {
 				}
 			}
 			fail(f.Close())
+			if unique != perDir {
+				fail(fmt.Errorf("directory %s returned %d of %d unique files", dir, unique, perDir))
+			}
 		}
 	default:
 		fmt.Fprintln(os.Stderr, "unknown action")
