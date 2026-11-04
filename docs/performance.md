@@ -1,0 +1,218 @@
+# 性能指标总览
+
+本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-04**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
+
+## 测量范围与环境
+
+- 主机：双路 Xeon Gold 6336Y，96 逻辑 CPU；历史报告使用 Go 1.26.0、`CGO_ENABLED=0`。
+- 存储：`/data1`，NVMe `/dev/nvme3n1` 上的 XFS。backend、metadata 和 SSD cache 共用这一块盘；没有覆盖原始 NVMe 设备。
+- 数据吞吐为 **MiB/s**（1 MiB = 1,048,576 字节）；压缩组件为十进制 **GB/s**（1 GB = 1,000,000,000 字节）。压缩吞吐按原文字节数计算。
+- “存储比例”是编码后字节 / 原文字节，越小越省空间；与包含去重收益的卷占用不同。
+- “前台写入”包括该轮 fio 配置的末尾 local fsync；“完整写入”从 fio 进程启动计到 backend 排空，包含启动/统计/同步开销。两者时间边界不同。
+- raw 热读通常命中 SSD raw 缓存及宿主页缓存，不执行解码。空 compactfs cache 读取会访问 backend 并解码，但主机 page cache 未全局清空，不能称为物理盘冷读。
+- 四核 FPGA 结果使用报告指定的扩展 SDK、驱动和固件。正式 `go.mod` 仍为 `fpga-gzip v0.0.2`，仅安装该版本不等于具备相同多核性能。
+
+## 元数据
+
+### 百万文件生命周期：生产 bbolt + FUSE
+
+2026-11-04，mdtest 4.0.0，单进程、深度 4、分支 10、百万个零字节叶文件。固定 4 MiB、codec=raw、16 GiB cache、16 workers、队列 512。bbolt 修改采用有界异步合并，后台每 50 ms 同步；create/unlink 返回不代表逐操作 fsync。
+
+| 操作 | 原 append-only 基线，ops/s | bbolt，ops/s |
+| --- | ---: | ---: |
+| 目录创建 | 24,381 | 29,220 |
+| 文件创建 | 16,036 | 17,653 |
+| 目录 stat | 53,040 | 57,327 |
+| 文件 stat | 54,048 | 53,920 |
+| 文件 open/close | 17,322 | 18,161 |
+| 文件删除 | 9,701 | 24,316 |
+
+bbolt 文件删除提高 2.51 倍；stat 基本持平。冷进程重挂同一百万文件树后，另一次删除为 26,896 文件/s。活跃百万文件的冷进程 FUSE 挂载就绪为 5.226 s，元数据库大小为 285,294,592 字节；删除后页可复用，文件不会自动缩小。
+
+该完整生命周期只测一轮，重挂删除是额外单轮，不是多轮中位数。测试二进制 SHA-256、队列与 fsync 边界见 [bbolt 百万文件报告](benchmark-bbolt-metadata-20261104.md)及[原始 JSON](benchmark-bbolt-metadata-20261104.json)。
+
+### 大目录、随机查询与 XFS 对照
+
+2026-11-04，真实 FUSE，零字节文件；数据集分别为 10 万平目录、百万平目录、1000×1000 分层目录。以下 compactfs 数值来自目录分页和 xattr 优化后的复测，XFS 为同机基线；stat/ReadDir 的 XFS 列来自较早基线，`ls -ln` 为后续复测，不据此计算同轮优化倍率。
+
+| 场景 | XFS | compactfs |
+| --- | ---: | ---: |
+| 10 万集合随机 stat，单并发 | 509,731 ops/s | 79,693 ops/s |
+| 百万集合随机 stat，单并发 | 502,996 ops/s | 50,913 ops/s |
+| 百万单目录完整 ReadDir(256) | 5,496,491 项/s | 169,940 项/s |
+| 百万单目录首批返回 | 0.082 ms | 1.935 ms |
+| 百万单目录 `ls -ln` | 4.381 s | 20.905 s |
+| 1000×1000 完整 ReadDir(256) | 5,343,867 项/s | 170,969 项/s |
+
+首批返回从初始的 726.93 ms 降到约 2 ms；百万目录 `ls -ln` 的同卷前后对照为 35.368 → 20.905 s。完整目录吞吐和随机 stat 没有随之提高。后者大部分请求仍触发 FUSE Lookup；当前 RAM 索引已经命中，增加另一层数据库缓存不能消除内核与 daemon 的往返。
+
+以下为优化后同一百万集合、每案例 20 万次随机请求，延迟单位为 **µs**：
+
+| 操作 | 并发 | ops/s | P50 | P95 | P99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| stat | 1 | 50,913 | 18.589 | 23.063 | 28.235 |
+| stat | 32 | 265,656 | 23.213 | 639.322 | 1,332.887 |
+| stat | 64 | 463,608 | 2.385 | 444.139 | 1,448.661 |
+| stat | 128 | 364,755 | 19.479 | 1,633.494 | 3,897.590 |
+| lookup / openat(O_PATH)+close | 1 | 52,798 | 18.781 | 22.531 | 24.518 |
+| lookup / openat(O_PATH)+close | 32 | 239,196 | 21.244 | 780.813 | 1,612.585 |
+| lookup / openat(O_PATH)+close | 64 | 457,351 | 20.503 | 499.413 | 1,305.980 |
+| lookup / openat(O_PATH)+close | 128 | 319,548 | 19.464 | 2,171.260 | 4,436.942 |
+
+这些是 syscall 负载，含 VFS 缓存与排队，不是独立元数据库 API。并发案例复用挂载，内核命中情况会变化，不能把列间差值全归为数据库并行扩展。READDIRPLUS 已携带属性，百万目录 `ls` 只有一次独立 Getattr；并非再次逐文件查询属性。
+
+条件、源码分析及复现见[元数据性能调查](metadata-performance.md)，数据见[优化后 JSON](benchmark-metadata-xattr-after-20261104.json)与 [XFS/初始基线 JSON](benchmark-metadata-baseline-20261104.json)。这轮未执行 drop_caches；没有原生 ext4 测试卷。
+
+### 独立 Pebble 原型：速度、内存与 L1
+
+**这里测试的是 `fs/meta/pebble` 的按需 I/D 原型，不是 CLI 的生产 PebbleEngine，也不是 FUSE 性能。** 生产 bbolt/Pebble 共用 Namespace 的 RAM 索引，目前选择引擎不会自动获得以下内存表现。
+
+2026-11-04，百万平目录候选集，每个随机案例 20 万请求，以下为第二轮；宿主页缓存保留：
+
+| 独立 API / 进程指标 | RAM Namespace | Pebble only，64 MiB block cache |
+| --- | ---: | ---: |
+| GetAttr，单并发 | 1,892,544 ops/s | 221,602 ops/s |
+| GetAttr P50 / P99 | 0.307 / 0.743 µs | 2.840 / 9.601 µs |
+| Lookup，单并发 | 1,405,011 ops/s | 96,590 ops/s |
+| Lookup P50 / P99 | 0.495 / 1.012 µs | 11.253 / 18.812 µs |
+| GetAttr，32 并发 | 8,625,902 ops/s | 519,491 ops/s |
+| ReadDir(256)，单并发 | 3,149,430 项/s | 446,832 项/s |
+| GetAttr 案例数据库打开 | 1.168 s | 0.004 s |
+| 同案例 GC 后保留堆 | 312.5 MiB | 78.7 MiB |
+| 同案例 HeapObjects | 1,014,020 | 54,905 |
+| 同案例 RSS | 579.6 MiB | 192.5 MiB |
+
+另一组只读 GetAttr 实验，百万条目、32 并发、第三轮结果：
+
+| 方案 | ops/s | RSS | L1 命中率 |
+| --- | ---: | ---: | ---: |
+| Pebble 64 MiB | 543,691 | 213.0 MiB | — |
+| Pebble 64 + FreeCache 64 MiB | 1,295,482 | 408.2 MiB | 64.6% |
+| Pebble 64 + Ristretto 64 MiB cost | 937,814 | 576.6 MiB | 49.4% |
+| Pebble 128 MiB | 3,608,597 | 188.9 MiB | — |
+
+本工作集下扩大 Pebble block cache 比加入独立 L1 更合适，尚未引入生产 L1。GC 次数、暂停、每轮内存和物理读取计数见[原型 JSON](benchmark-metastore-20261104.json)与[缓存 JSON](benchmark-metacache-20261104.json)，不能将不同进程的 RSS 直接作为每条 inode 成本。完整分析见 [Pebble 实验](metadata-pebble.md)。
+
+## FUSE 数据读写
+
+以下均为实际完成 **10 GiB** 的 fio 顺序写入与读回；约 50% 可压缩输入，固定 4 MiB、NVMe raw 写回与本地 backend。顺序请求为单 job、1 MiB、iodepth=32、direct=1。不同日期/版本分行标注，不能视为同一窗口的算法排名。
+
+| 模式 | 测试版本 / 日期 | 前台写 MiB/s | 完整写入至 backend MiB/s | raw 热读 MiB/s |
+| --- | --- | ---: | ---: | ---: |
+| 不压缩 + SSD | c671e27 / 10-31，单轮 | 1,656 | 1,557 | 5,648 |
+| CPU gzip level 1 + SSD | bd52df0 / 10-31，三轮中位数 | 1,695 | 1,594 | — |
+| 四核 FPGA gzip + SSD | e94b312 / 11-01，三轮中位数 | 1,652 | 1,557 | 6,619 |
+
+CPU 最终版空 compactfs cache 的 backend 完整 CRC 读为 2,629 MiB/s。11-01 FPGA 组相同边界的 backend 解压读为 647 MiB/s；该行在后续固定 Huffman 解码优化之前，更新后的真实 NBD/ext4 结果见下文。`—` 表示本摘要不填入其他窗口的热读值。
+
+FPGA 组每轮编码及新 backend 对象数均为 2,560，CPU 编码回退、预测跳过和错误均为 0；每轮结束 dirty/pending 归零，raw 热读与空缓存 backend 读均完整校验。这组的存储比例约 53.64%。
+
+原始报告：[CPU/none 优化与最终选择](benchmark-optimization-20261031.md)、[JSON](benchmark-optimization-20261031.json)；[四核 FPGA 持续压缩与 FUSE](benchmark-fpga-capacity-20261101.md)、[JSON](benchmark-fpga-capacity-20261101.json)。前台覆盖写曾测到 3,041 MiB/s，但含 backend 排空只有 1,619 MiB/s，不能作为新文件持续持久化速度。
+
+## 块设备数据读写
+
+2026-11-02，daemon `160ea24`；实际 10 GiB、单轮、50% 可压缩、关闭预测，四条 NBD 连接；其他 fio 参数同上。每 4 KiB 有独立偏移与 CRC32C，压缩组完整编码 10 GiB，无重复块/CPU 回退，最终排空归零。
+
+原始 NBD 设备上的吞吐如下；对照是在 `/data1` XFS 上创建的 direct I/O 文件，未写原始 NVMe：
+
+| 模式 | chunk | 前台写 MiB/s | 完整写入 MiB/s | 热顺序读 MiB/s | backend 读 MiB/s | 4 KiB 热随机读 IOPS |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| XFS direct 文件 | — | 3,144.96 | — | 5,919.08 | — | 358,904 |
+| NBD none | 64 KiB | 904.51 | 874.67 | 4,229.66 | 3,234.37 | 98,867 |
+| NBD CPU gzip | 64 KiB | 739.24 | 533.57 | 4,137.37 | 1,167.35 | 96,282 |
+| NBD FPGA gzip ×4 | 64 KiB | 758.46 | 403.68 | 4,351.89 | 1,222.54 | 97,371 |
+| NBD none | 4 MiB | 1,680.34 | 1,580.41 | 4,419.51 | 4,452.17 | 127,370 |
+| NBD CPU gzip | 4 MiB | 1,486.86 | 1,409.24 | 4,243.68 | 2,886.95 | 126,440 |
+| NBD FPGA gzip ×4 | 4 MiB | 1,507.43 | 1,424.04 | 4,391.08 | 837.83 | 125,891 |
+
+backend 读前重启进程并禁用 SSD cache，宿主页缓存保留，解压由 CPU 执行。4 MiB 的对象数为 2,560，64 KiB 为 163,840；对象与调度成本对小块尤其明显。该表早于 11-02 的解码优化。
+
+在 NBD 上创建 ext4 后，4 MiB 组完整写入分别为 none 1,597.93、CPU gzip 1,376.08、FPGA gzip 1,396.05 MiB/s。FPGA 编码 worker CPU 时间为 13.27 秒/10 GiB，CPU gzip 为 22.90 秒，下降约 42.1%；存储比例分别为 53.52% / 50.00%。这些单轮速度接近，不能据此认定 FPGA 一定提高文件系统吞吐。
+
+同一份报告的 mdtest（1000 个空文件、3 轮均值）中，原生 XFS 文件创建 100,855/s，ext4/NBD 三种算法约 75,706–77,737/s。这里测的是 Linux ext4 的元数据路径，每秒近百万的热 stat 不能代表大工作集查询，也不能用 NBD/ext4 数值代替 compactfs FUSE 元数据性能。
+
+全部 ext4、64 KiB/4 MiB、CPU/空间数据见[块存储报告](benchmark-block-performance-20261102.md)与 [JSON](benchmark-block-performance-20261102.json)。
+
+## 压缩组件
+
+### CPU 与 FPGA 编码对照
+
+2026-11-01，RAM 输入/输出、约 50% 可压缩数据、64 MiB chunk。CPU 为预热复用的独立纯 Go 编码器，8 路合计；FPGA 为整卡 SDK 调用，三轮中位数。gzip 来自同轮原始对照，LZ4/Zstd FPGA 列采用后续优化固件，其 CPU 对照沿用原始记录。
+
+| 算法 | CPU 1 路 GB/s | CPU 8 路 GB/s | FPGA SDK GB/s | FPGA 核数 | 存储比例：FPGA / CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| gzip level 1 | 0.597 | 4.702 | 6.869 | 4 | 53.629% / 50.123% |
+| LZ4 | 2.311 | 17.096 | 3.714 | 4 | 51.245% / 50.219% |
+| Zstd SpeedFastest | 2.712 | 13.140 | 0.605 | 2 | 50.568% / 50.012% |
+
+CPU 与 FPGA 采用的窗口、块结构和编码策略不同，格式相同不代表压缩比相同。gzip SDK 使用头部/trailer 快速检查；LZ4/Zstd SDK 调用包含完整 CPU 解码校验，所以该列包含校验成本。所有组均在发布结果前完整解压并比较原文，不使用 compactfs 的预测跳过、去重或 CPU 回退。
+
+较接近默认 4 MiB 分块的组件数据为：gzip FPGA 5.631 / CPU 8 路 4.842 GB/s；优化后 LZ4 FPGA 2.143 / CPU 18.153 GB/s；优化后 Zstd FPGA 0.459 / CPU 17.812 GB/s。更大 chunk 的成绩不能直接代入默认文件系统。
+
+条件与三轮范围见[算法对照](benchmark-algorithms-20261101.md)、[原始 JSON](algorithm-performance-20261101.json)、[LZ4/Zstd 优化](algorithm-optimization-20261101.md)与[优化 JSON](algorithm-optimization-20261101.json)。当前 LZ4/Zstd FPGA 仍慢于本机 8 路 CPU；MinLZ 的单独测试见 [MinLZ FPGA 报告](benchmark-minlz-fpga-20261101.md)。
+
+### 四核 gzip 持续容量
+
+同日后续测试，NUMA 0 绑核、8 Go P、四个 FPGA 核、64 MiB chunk，每轮真正编码 **96 GiB**。计时包含 CRC、设备打开关闭、DMA、寄存器访问和结束检查；输入生成、预分配及解码校验在计时外，输出全部保留 RAM。
+
+| 输入 | 轮数 | 压缩速度 GB/s | 存储比例 |
+| --- | ---: | ---: | ---: |
+| 约 50% 可压缩 | 3 | 7.289 / 7.288 / 7.291 | 约 53.64% |
+| 确定性随机 | 1 | 6.985 | 约 105.53% |
+| 重复文本 | 1 | 7.394 | 约 2.778% |
+
+四核各一个 10 GiB member，合计 40 GiB，另测到 7.423 GB/s。所有输出完整标准 gzip 解压并逐字节比较通过；随机组也实际经过 FPGA，没有把 raw 替代当作编码成绩。compactfs 实际遇到压缩后变大时会存 raw。
+
+来源：[持续容量报告](benchmark-fpga-capacity-20261101.md)与 [JSON](benchmark-fpga-capacity-20261101.json)。这是压缩组件吞吐，不代表 FUSE/NBD 或 SSD 已达到 7 GB/s；也没有实测出整条文件系统链路的 8 GB/s。
+
+## 解码速度
+
+2026-11-02，纯 Go 固定 Huffman 快速路径。同一真实 gzip 输入、4 MiB 原文、三轮中位数，吞吐按解压后字节计算：
+
+| 输入 / 并发 | 旧 MiB/s | 优化后 MiB/s |
+| --- | ---: | ---: |
+| FPGA 编码的 gzip，CPU 单路 / 1 P | 260.46 | 405.81 |
+| FPGA 编码的 gzip，CPU 四路 / 4 P | 1,036.75 | 1,616.57 |
+| CPU 编码的 gzip，CPU 单路 / 1 P | 1,068.57 | 1,068.79 |
+
+这张表的 FPGA 指**数据由 FPGA 编码**，解码运行在 CPU 上。预热后每次 FPGA 样本解码的分配从 41,112 B / 13 次降至 80 B / 2 次，首次完整输出缓冲分配另计。
+
+同一份 ext4/NBD 10 GiB 数据，旧→新、新→旧、旧→新交替读回，关闭 raw SSD cache、每轮重启、4 P/4 并发、128 MiB 解码缓存，宿主页缓存保留：
+
+| 指标 | 旧版 7bf36e0 | 优化后 42f6a2e |
+| --- | ---: | ---: |
+| backend 解压完整读，中位数 | 833.94 MiB/s | 1,164.17 MiB/s |
+| worker CPU 时间 / 10 GiB | 44.48 s | 30.62 s |
+
+六次读取均完整 CRC32C 校验，吞吐提高约 39.6%，worker CPU 时间下降约 31.1%。完整方法、分配及原始轮次见[解码优化报告](gzip-decode-20261102.md)与 [JSON](gzip-decode-20261102.json)。
+
+## 复现入口
+
+先构建当前二进制。FUSE 测试需要 Linux FUSE；块测试还需要 root/NBD、fio 与 mkfs.ext4，`--mdtest /path/to/mdtest` 可追加 mdtest。以下脚本会在 `/data1` 创建自己的测试目录，需预留数据与缓存空间；不同版本结果须记录实际 SHA-256，不能把日期报告中的旧成绩标作新 HEAD 的结果。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+CGO_ENABLED=0 GOWORK=off go build -o bin/metadata-bench scripts/benchmark-metadata.go
+
+# 实际 FUSE + XFS，默认包含百万级数据集。
+python3 scripts/benchmark-metadata.py \
+  --binary "$PWD/bin/compactfs" --bench "$PWD/bin/metadata-bench" --label current
+
+# 独立按需 Pebble 原型，不是 FUSE。
+CGO_ENABLED=0 GOWORK=off go run scripts/benchmark-metastore.go --help
+
+# NBD CPU/不压缩，10 GiB；脚本只格式化自己创建的测试卷。
+sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
+  --binary "$PWD/bin/compactfs" --size-mib 10240
+```
+
+四核 FPGA、纯算法容量及旧/新解码交替测试需要报告匹配的 SDK/worker/固件与输入，按对应报告复现。不要为了复测文档更新重刷用户现用设备或修改现有数据卷。
+
+## 已知缺口
+
+- 当前可切换生产 PebbleEngine 已通过跨引擎读写、备份、真实 FUSE 和 SIGKILL 恢复验证，但还没有与生产 bbolt 同窗口的完整性能对照。独立原型数据不能替代它。
+- Afero 的功能、重开及同步有验证，尚无与 FUSE/NBD 同数据集的独立吞吐表；共用 core 不等于协议开销相同。
+- 目前没有清空整机 page cache 的物理冷 SSD 数据；metadata cache miss、进程重启和空 compactfs cache 都不等同于物理盘读取。
+- NBD 上的 ext4 有测，原生 ext4 与 XFS 的百万文件同条件对照未测。早期小规模 mdtest 的百万级热 stat 主要受内核缓存影响。
+- 4 KiB 长期随机写、持续写放大、千万文件长时间 RSS/GC 稳定性仍待测，现有大块顺序吞吐不能代替这些指标。
+- 当前元数据热路径仍有全量 Namespace 索引，FUSE 百万文件随机查询与大目录扫描离原生 XFS 有明显差距。

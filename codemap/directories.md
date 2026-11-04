@@ -31,6 +31,8 @@ compactfs/
 │   └── worker/
 ├── utils/
 ├── scripts/
+├── examples/
+│   └── afero/
 ├── docs/
 └── codemap/
     ├── AGENTS.md / README.md
@@ -53,7 +55,7 @@ compactfs/
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
-| `fs/meta/` | 命名空间、事务和默认 bbolt 数据库，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/meta/` | 命名空间、bbolt/Pebble 生产引擎、事务与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
@@ -68,6 +70,8 @@ compactfs/
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
 | `utils/` | 标准库任务池和持久化工具 | [AGENTS](../utils/AGENTS.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
+| `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
+| `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |
 | `docs/` | 用户说明、实测报告与历史 JSON | [AGENTS](../docs/AGENTS.md) |
 | `codemap/` | 当前目录、架构、流程和技术选型 | [AGENTS](AGENTS.md) |
 
@@ -110,6 +114,7 @@ compactfs/
 | FUSE 挂载、命名空间和读回复 | [mount.go](../export/fuse/mount.go)、[node.go](../export/fuse/node.go)、[handle.go](../export/fuse/handle.go)、`read_*.go` |
 | NBD 传输、持久卷与内核挂接 | [server.go](../export/blk/server.go)、[volume.go](../export/blk/volume.go)、[attach_linux.go](../export/blk/attach_linux.go) |
 | 应用内 afero 接口与所有权 | [export/afero/fs.go](../export/afero/fs.go)、[file.go](../export/afero/file.go)、[path.go](../export/afero/path.go)、[info.go](../export/afero/info.go) |
+| 可运行的 Afero 接入与同卷 FUSE 切换 | [examples/afero/main.go](../examples/afero/main.go)、[使用指导](../export/afero/README.md) |
 | 任务池与目录持久化 | [pool.go](../utils/pool.go)、[durable.go](../utils/durable.go) |
 
 ## 构建和验证工具
@@ -130,7 +135,7 @@ compactfs/
 
 使用说明分别见 [卷格式](../docs/format.md)、[worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
 [read](../docs/read.md)、[block](../docs/block.md)、[应用内 afero](../export/afero/README.md)、[compressibility](../docs/compressibility.md)。
-历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
+元数据、数据 I/O 与编解码的指标入口见[性能总览](../docs/performance.md)。历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
 
 `bin/`、`*.test`、运行缓存、profile 和大数据目录不属于源码树。相邻的 FPGA SDK、
 固件源码及其他独立项目不纳入此仓库，也不通过上级 `go.work` 拼接。
