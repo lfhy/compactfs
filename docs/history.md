@@ -86,3 +86,5 @@ compactfs mount -c /data1/docs.toml
 块模式停止 guest 与 NBD 后使用相同命令加 `--block`，路径如 `/.blk/disk`。恢复保持原卷名时可以直接重新打开对应 NBD 卷；单独备份 guest 内某个文件不属于此层能力。
 
 历史路径只为仍有 mutable/in-flight/staged 引用的 preimage 排空 raw；已确认 backend 的旧内容不重复同步。bbolt 在空队列时直接执行文件 Sync，避免额外空事务，但不会忽略持久化错误。这些优化不降低 preimage 和成功写入的持久化边界。
+
+历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。

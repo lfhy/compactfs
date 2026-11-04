@@ -23,6 +23,9 @@ const (
 	restoreOriginsBucket  = "restore_origins"
 	historyMagic          = "CPFSHV01"
 	MaxHistoryRecordBytes = 64 << 20
+	// A page may return fewer than Limit records to bound manifest memory.
+	// One larger record is returned alone so callers can always advance.
+	MaxHistoryPageBytes = 8 << 20
 )
 
 var ErrHistoryCapacity = errors.New("history metadata limit cannot retain this operation")
@@ -351,6 +354,7 @@ func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result [
 		if q.After > 0 {
 			after = historyIndexKey(prefix, q.After)
 		}
+		pageBytes := 0
 		return historyRange(tx, bucket, prefix, after, func(key, data []byte) (bool, error) {
 			if err := ctx.Err(); err != nil {
 				return false, err
@@ -365,6 +369,9 @@ func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result [
 					return false, e
 				}
 			}
+			if len(result) > 0 && pageBytes+len(data) > MaxHistoryPageBytes {
+				return false, nil
+			}
 			v, e := decodeHistory(data)
 			if e != nil {
 				return false, e
@@ -374,6 +381,7 @@ func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result [
 			}
 			if (q.Path == "" || v.Path == q.Path) && (q.Inode == 0 || v.Entry.Inode == q.Inode) {
 				result = append(result, v)
+				pageBytes += len(data)
 			}
 			return len(result) < q.Limit, nil
 		})

@@ -241,3 +241,53 @@ func TestRestoreEntryReplacementIsAtomicAndRejectsNonEmptyDirectory(t *testing.T
 		t.Fatal(err)
 	}
 }
+
+func TestHistoryPagesBoundLargeFileManifests(t *testing.T) {
+	ctx := context.Background()
+	_, ns, file := historyFixture(t, EngineBolt)
+	ref := chunk.Ref{Hash: chunk.Hash([]byte("a")), RawSize: 1, StoredSize: 1, Codec: "raw"}
+	file.Size = 4096 * 4096
+	file.Chunks = make([]chunk.Ref, 4096)
+	for i := range file.Chunks {
+		file.Chunks[i] = ref
+	}
+	var input []HistoryVersion
+	for i := 0; i < 64; i++ {
+		input = append(input, HistoryVersion{Operation: "write", Path: "/file", Entry: file})
+	}
+	if _, err := ns.Store().RecordHistory(ctx, input, HistoryRetention{}); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	var after uint64
+	pages := 0
+	for {
+		page, err := ns.Store().ListHistory(ctx, HistoryQuery{After: after, Limit: 4096})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		pages++
+		bytes := 0
+		for _, v := range page {
+			if v.ID <= after {
+				t.Fatal("duplicate history page")
+			}
+			data, err := encodeHistory(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bytes += len(data)
+			after = v.ID
+			seen++
+		}
+		if bytes > MaxHistoryPageBytes && len(page) > 1 {
+			t.Fatal("unbounded history page", bytes, len(page))
+		}
+	}
+	if seen != 64 || pages < 2 {
+		t.Fatal("large manifest page did not paginate", seen, pages)
+	}
+}
