@@ -7,6 +7,7 @@
 - `chunk.go` 定义 XXH3-128 内容标识、Ref、分块和 staged 格式；`store.go` 完成去重、编码、重试和后端读写。
 - `file*.go` 处理不可变文件输入与映射，`range.go` 优化 raw 范围读取，`output_pool.go` 约束输出复用。
 - 哈希始终针对原始内容；`PutFileWithHash` 仍需核验，不能把上游给定哈希当成可信数据。
+- RAID/EC 通过 chunk.Store.Backend 注入 backend.Array，位于压缩/去重之下，不在每种 codec 或导出协议复制实现。array_test.go 覆盖压缩引用、混合 Local/Memory、整成员丢失后的解码与修复。
 - 压缩输出不小于原文时保存 raw；去重命中必须识别已存在对象的真实表示，不能按当前编码器猜测。
 - 发布不可变对象不得覆盖并发提交的已有表示；文件导入共享 inode 时，源必须永久保持不可变。
 - `codecs.go` 固定 codec 注册表并把 FPGA 生产者名称规范化为实际 wire format；读取按 Ref.Codec 选解码器，未知名称明确失败。

@@ -101,6 +101,7 @@ compactfs/
 | 去重、编码、重试、表示识别、codec 注册表 | [fs/chunk/store.go](../fs/chunk/store.go)、[codecs.go](../fs/chunk/codecs.go) |
 | 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
+| 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
 | S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |
 | CLI 后端选择与共享配置 | [cmd/backend.go](../cmd/backend.go)、[配置与重开测试](../cmd/backend_test.go) |

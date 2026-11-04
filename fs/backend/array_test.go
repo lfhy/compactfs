@@ -1,0 +1,296 @@
+package backend
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+type arrayFault struct {
+	*Memory
+	down        atomic.Bool
+	failParts   atomic.Bool
+	failRecords atomic.Bool
+}
+
+func (f *arrayFault) check(key string, write bool) error {
+	if f.down.Load() || (write && ((f.failParts.Load() && strings.Contains(key, "/parts/")) || (f.failRecords.Load() && strings.Contains(key, "/objects/")))) {
+		return errors.New("injected member failure")
+	}
+	return nil
+}
+func (f *arrayFault) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if err := f.check(key, false); err != nil {
+		return nil, err
+	}
+	return f.Memory.Get(ctx, key)
+}
+func (f *arrayFault) Stat(ctx context.Context, key string) (Object, error) {
+	if err := f.check(key, false); err != nil {
+		return Object{}, err
+	}
+	return f.Memory.Stat(ctx, key)
+}
+func (f *arrayFault) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	if err := f.check(key, true); err != nil {
+		return err
+	}
+	return f.Memory.Put(ctx, key, r, size)
+}
+func (f *arrayFault) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	if err := f.check(key, true); err != nil {
+		return err
+	}
+	return f.Memory.PutImmutable(ctx, key, r, size)
+}
+func (f *arrayFault) Delete(ctx context.Context, key string) error {
+	if err := f.check(key, true); err != nil {
+		return err
+	}
+	return f.Memory.Delete(ctx, key)
+}
+func (f *arrayFault) List(ctx context.Context, prefix string) ([]Object, error) {
+	if err := f.check(prefix, false); err != nil {
+		return nil, err
+	}
+	return f.Memory.List(ctx, prefix)
+}
+
+func testArray(t *testing.T, level string, n, group, k, m int) (*Array, []*arrayFault) {
+	t.Helper()
+	options := ArrayOptions{ID: "test-array", Level: level, GroupSize: group, DataShards: k, ParityShards: m, TempDir: t.TempDir()}
+	faults := make([]*arrayFault, n)
+	for i := range faults {
+		faults[i] = &arrayFault{Memory: NewMemory()}
+		options.Members = append(options.Members, ArrayMember{ID: string(rune('a' + i)), Backend: faults[i]})
+	}
+	a, err := NewArray(context.Background(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, faults
+}
+func readArray(t *testing.T, a *Array, key string) []byte {
+	t.Helper()
+	r, err := a.Get(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(r)
+	closeErr := r.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	return data
+}
+
+func TestArrayLevelsRecoveryAndRepair(t *testing.T) {
+	cases := []struct {
+		level                string
+		n, group, k, m, fail int
+	}{
+		{"raid0", 3, 0, 0, 0, 0}, {"raid1", 3, 0, 0, 0, 2},
+		{"raid5", 4, 0, 0, 0, 1}, {"raid6", 5, 0, 0, 0, 2},
+		{"raid10", 6, 0, 0, 0, 1}, {"raid50", 6, 3, 0, 0, 1}, {"raid60", 8, 4, 0, 0, 2},
+		{"ec", 6, 0, 4, 2, 2},
+	}
+	ctx := context.Background()
+	for _, c := range cases {
+		t.Run(c.level, func(t *testing.T) {
+			a, faults := testArray(t, c.level, c.n, c.group, c.k, c.m)
+			for _, size := range []int{0, 1, 4097, 3<<20 + 19} {
+				payload := make([]byte, size)
+				for i := range payload {
+					payload[i] = byte(i*31 + size)
+				}
+				key := "chunks/sample"
+				if err := a.Put(ctx, key, bytes.NewReader(payload), int64(size)); err != nil {
+					t.Fatal(err)
+				}
+				if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+					t.Fatal("normal read differs")
+				}
+				record, err := a.readRecord(ctx, key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				indices := a.members(key)
+				// Corrupt full physical pieces, not just remove metadata. Hash
+				// validation must turn them into erasures and use surviving parts.
+				for pos := 0; pos < c.fail; pos++ {
+					if err := faults[indices[pos]].Memory.Put(ctx, record.partKey(pos), strings.NewReader("bad"), 3); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+					t.Fatal("recovery differs")
+				}
+				if err := a.Repair(ctx, key); err != nil {
+					t.Fatal(err)
+				}
+				for pos := 0; pos < c.fail; pos++ {
+					faults[indices[pos]].down.Store(true)
+				}
+				if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+					t.Fatal("degraded read differs")
+				}
+				// Restart with failed members still unavailable.
+				reopened, err := NewArray(ctx, a.options)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := readArray(t, reopened, key); !bytes.Equal(got, payload) {
+					t.Fatal("reopen differs")
+				}
+				for _, f := range faults {
+					f.down.Store(false)
+				}
+				objects, err := a.List(ctx, "chunks/")
+				if err != nil || len(objects) != 1 || objects[0].Size != int64(size) {
+					t.Fatalf("logical list: %+v, %v", objects, err)
+				}
+				if err := a.Delete(ctx, key); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := a.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+					t.Fatal(err)
+				}
+				if err := a.PutImmutable(ctx, key, bytes.NewReader(payload), int64(size)); err != nil {
+					t.Fatal("recreate", err)
+				}
+			}
+			names, err := os.ReadDir(a.options.TempDir)
+			if err != nil || len(names) != 0 {
+				t.Fatalf("temporary files leaked: %+v, %v", names, err)
+			}
+		})
+	}
+}
+
+func TestArrayTooManyFailuresAndStrictWrites(t *testing.T) {
+	ctx := context.Background()
+	a, f := testArray(t, "raid6", 4, 0, 0, 0)
+	key := "data"
+	indices := a.members(key)
+	f[indices[3]].failParts.Store(true)
+	if err := a.PutImmutable(ctx, key, strings.NewReader("payload"), 7); err == nil {
+		t.Fatal("partial write succeeded")
+	}
+	if _, err := a.Stat(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("partial write published: %v", err)
+	}
+	f[indices[3]].failParts.Store(false)
+	f[indices[1]].failRecords.Store(true)
+	if err := a.PutImmutable(ctx, key, strings.NewReader("payload"), 7); err == nil {
+		t.Fatal("partial commit succeeded")
+	}
+	if _, err := a.Stat(ctx, key); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("incomplete commit accepted: %v", err)
+	}
+	f[indices[1]].failRecords.Store(false)
+	if _, err := a.Stat(ctx, key); err != nil {
+		t.Fatal("commit replication retry", err)
+	}
+	for i := 0; i < 3; i++ {
+		f[indices[i]].down.Store(true)
+	}
+	if _, err := a.Get(ctx, key); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatal("unrecoverable read accepted", err)
+	}
+}
+
+func TestArrayImmutableConcurrentRepresentations(t *testing.T) {
+	ctx := context.Background()
+	a, _ := testArray(t, "ec", 5, 0, 3, 2)
+	other, err := NewArray(ctx, a.options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payloads := [][]byte{bytes.Repeat([]byte("first"), 1999), bytes.Repeat([]byte("second"), 2321)}
+	var wg sync.WaitGroup
+	var winners atomic.Int64
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			writer := a
+			if i%2 == 1 {
+				writer = other
+			}
+			data := payloads[i%2]
+			err := writer.PutImmutable(ctx, "same-raw-hash", bytes.NewReader(data), int64(len(data)))
+			if err == nil {
+				winners.Add(1)
+			} else if !errors.Is(err, ErrExists) {
+				t.Error(err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if winners.Load() != 1 {
+		t.Fatal("winners", winners.Load())
+	}
+	got := readArray(t, a, "same-raw-hash")
+	if !bytes.Equal(got, payloads[0]) && !bytes.Equal(got, payloads[1]) {
+		t.Fatal("mixed representations")
+	}
+}
+
+func TestArrayMemberReplacementAndLayout(t *testing.T) {
+	ctx := context.Background()
+	a, f := testArray(t, "raid5", 3, 0, 0, 0)
+	if err := a.Put(ctx, "key", strings.NewReader("recover me"), 10); err != nil {
+		t.Fatal(err)
+	}
+	index := a.members("key")[0]
+	replacement := &arrayFault{Memory: NewMemory()}
+	options := a.options
+	options.Members = append([]ArrayMember(nil), options.Members...)
+	options.Members[index].Backend = replacement
+	next, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(readArray(t, next, "key")) != "recover me" {
+		t.Fatal("replacement lost data")
+	}
+	if err := next.Repair(ctx, "key"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range f {
+		if i != index {
+			options.Members[i].Backend.(*arrayFault).down.Store(true)
+			break
+		}
+	}
+	if string(readArray(t, next, "key")) != "recover me" {
+		t.Fatal("replacement not healed")
+	}
+	for _, x := range f {
+		x.down.Store(false)
+	}
+	options.Members[0], options.Members[1] = options.Members[1], options.Members[0]
+	if _, err := NewArray(ctx, options); !errors.Is(err, ErrArrayLayout) {
+		t.Fatal("member reorder accepted", err)
+	}
+	options = a.options
+	options.ID = "other"
+	if _, err := NewArray(ctx, options); !errors.Is(err, ErrArrayLayout) {
+		t.Fatal("array identity accepted", err)
+	}
+}
+
+func TestArrayListRequiresEveryStripeGroup(t *testing.T) {
+	a, f := testArray(t, "raid10", 4, 0, 0, 0)
+	f[0].down.Store(true)
+	f[1].down.Store(true)
+	if _, err := a.List(context.Background(), ""); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatal(err)
+	}
+}

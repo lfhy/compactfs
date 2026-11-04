@@ -25,6 +25,30 @@ type memoryObject struct {
 
 func NewMemory() *Memory { return &Memory{objects: make(map[string]memoryObject)} }
 
+// PutImmutable publishes one representation under the same lock as Put/Delete.
+func (b *Memory) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	data, err := io.ReadAll(contextReader{ctx: ctx, reader: r})
+	if err != nil {
+		return err
+	}
+	if size >= 0 && int64(len(data)) != size {
+		return errors.New("memory backend object size mismatch")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, exists := b.objects[key]; exists {
+		return ErrExists
+	}
+	b.objects[key] = memoryObject{data: data, modTime: time.Now()}
+	return nil
+}
+
 func (b *Memory) Put(ctx context.Context, key string, r io.Reader, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err

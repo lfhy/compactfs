@@ -57,6 +57,10 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 ## 缓存和队列
 
+RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`，无需 cgo。
+对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
+临时文件承接大对象，有界 stripe 不随备份体积增长；只有所有选定成员持久化成功才确认写入。详见 [backend 指导](../fs/backend/README.md)。
+
 - 公共存储配置使用 fs/option.Config 与有类型的 With*，在 core.New 统一应用；Afero/FUSE/blk 和 CLI 复用，协议参数留在导出层，不新增转发包或运行期重配置流程。
 - raw NVMe writer 与后台压缩分阶段运行，默认 cache 数据预算的 80% 给 raw，20% 给编码对象缓存；脏数据 pin 到元数据确认后才解除。
 - 解码 RAM 缓存默认 128 MiB、4 并发加载、4 块预取，支持关闭；回填 raw SSD 是可跳过的低优先级工作。
