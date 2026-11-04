@@ -42,9 +42,12 @@ type MetadataBackupConfig struct {
 // Core supplies defaults and validates the final configuration before use.
 type Config struct {
 	Namespace *meta.Namespace
-	Chunks    *chunk.Store
-	Cache     *cache.Cache
-	Staging   *writer.Store
+	// Metadata selects a native database opened and owned by core. Use either
+	// Metadata or an injected Namespace, never both. Nil does not open a DB.
+	Metadata *meta.Options
+	Chunks   *chunk.Store
+	Cache    *cache.Cache
+	Staging  *writer.Store
 	// SyncBackend sets the minimum file-sync durability for every export.
 	// With Staging and false, sync may stop at recoverable local storage.
 	// An individual sync request may strengthen this boundary, never weaken it.

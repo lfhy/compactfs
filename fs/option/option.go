@@ -17,7 +17,18 @@ type Option func(*Config)
 
 // WithNamespace injects the authoritative metadata namespace.
 func WithNamespace(namespace *meta.Namespace) Option {
-	return func(config *Config) { config.Namespace = namespace }
+	return func(config *Config) { config.Namespace, config.Metadata = namespace, nil }
+}
+
+// WithMetadata selects a bbolt or Pebble database which core.New opens and
+// core.Close closes. Auto detects an existing database; a new path defaults to
+// bbolt. This replaces an injected namespace without opening any resources here.
+// The application must exclude other writers for the lifetime of the core.
+func WithMetadata(metadata meta.Options) Option {
+	return func(config *Config) {
+		copy := metadata
+		config.Metadata, config.Namespace = &copy, nil
+	}
 }
 
 // WithChunks injects the object store, codec, fallback and optional decoders.

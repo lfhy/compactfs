@@ -38,6 +38,7 @@ type Stats struct {
 	UpdatedAt              time.Time           `json:"updated_at"`
 	UptimeNanos            int64               `json:"uptime_nanos"`
 	CodecName              string              `json:"codec_name,omitempty"`
+	MetadataEngine         string              `json:"metadata_engine"`
 	HashAlgorithm          string              `json:"hash_algorithm"`
 	CodecHealth            string              `json:"codec_health,omitempty"`
 	CodecWorker            *codec.WorkerStatus `json:"codec_worker,omitempty"`
@@ -319,6 +320,9 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		CacheHits: store.CacheHits, CacheMisses: store.CacheMisses,
 		CachePutOperations: store.CachePutOps, CachePutBytes: store.CachePutBytes, CachePutNanos: store.CachePutNanos, CachePutErrors: store.CachePutErrors,
 		DecodeOperations: store.DecodeOps, DecodeBytes: store.DecodeBytes, DecodeNanos: store.DecodeNanos, DecodeErrors: store.DecodeErrors,
+	}
+	if f.namespace != nil {
+		stats.MetadataEngine = meta.EngineName(f.namespace.Store().Engine)
 	}
 	if f.chunks != nil && f.chunks.Codec != nil {
 		stats.CodecName = f.chunks.Codec.Name()

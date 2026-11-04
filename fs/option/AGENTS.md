@@ -14,3 +14,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd`；涉及资源生命周期或同步边界时追加相关 race。新增选项同步更新 [README](README.md)、各导出示例及 codemap。
 
 - WithDirectoryPageSize/Config.DirectoryPageSize 设置 FUSE/Afero 的每句柄分页，默认 256、最大 4096；CLI mount/blk 绑定各自 storage.directory_page_size。NBD 不使用目录页，但不能再在导出侧另设一套存储参数。
+
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。

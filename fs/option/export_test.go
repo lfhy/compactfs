@@ -62,112 +62,123 @@ func TestSharedOptionsAcrossExportsAndBackendRecovery(t *testing.T) {
 		{name: "explicit-fixed", mode: chunk.ChunkingOptions{Mode: chunk.Fixed}},
 		{name: "fastcdc", mode: chunk.ChunkingOptions{Mode: chunk.FastCDC, MinSize: 1024, AvgSize: 4096, MaxSize: 16384}},
 	}
-	for _, policy := range policies {
-		// No export-specific storage option lists or reconfiguration.
-		shared := []option.Option{
-			option.WithChunkSize(testWindow), option.WithChunking(policy.mode),
-			option.WithDirectoryPageSize(17), option.WithWorkers(2), option.WithWriteQueue(4),
-			option.WithRead(option.ReadConfig{}), option.WithQuotaBytes(1 << 20),
-			option.WithSyncBackend(true),
-			option.WithMetadataBackup(option.MetadataBackupConfig{Interval: time.Hour, Timeout: 5 * time.Second, Retention: 2}),
-		}
-		for _, kind := range []string{"afero", "fuse", "blk"} {
-			t.Run(policy.name+"/"+kind, func(t *testing.T) {
-				ctx := context.Background()
-				root := t.TempDir()
-				objects := backend.NewMemory()
-				gzip, err := codec.NewGzip(1)
-				if err != nil {
-					t.Fatal(err)
-				}
-				gate := &gatedEncoder{Codec: gzip, entered: make(chan struct{}), release: make(chan struct{})}
-				storage, closeStorage := openStorage(t, filepath.Join(root, "metadata.db"), objects, gate, true, shared)
-				if storage.DirectoryPageSize() != 17 {
-					t.Fatal("shared directory option was not applied")
-				}
-				write, _, closeExport := openExport(t, kind, storage, true)
-				var once sync.Once
-				unblock := func() { once.Do(func() { close(gate.release) }) }
-				t.Cleanup(unblock)
-				done := make(chan error, 1)
-				go func() { done <- write(data) }()
-				select {
-				case <-gate.entered:
-				case <-time.After(3 * time.Second):
-					t.Fatal("encoding did not start")
-				}
-				select {
-				case err := <-done:
-					t.Fatalf("export weakened the shared sync boundary: %v", err)
-				case <-time.After(20 * time.Millisecond):
-				}
-				unblock()
-				select {
-				case err := <-done:
+	for _, engineKind := range []string{meta.EngineBolt, meta.EnginePebble} {
+		for _, policy := range policies {
+			// No export-specific storage option lists or reconfiguration.
+			shared := []option.Option{
+				option.WithChunkSize(testWindow), option.WithChunking(policy.mode),
+				option.WithDirectoryPageSize(17), option.WithWorkers(2), option.WithWriteQueue(4),
+				option.WithRead(option.ReadConfig{}), option.WithQuotaBytes(1 << 20),
+				option.WithSyncBackend(true),
+				option.WithMetadataBackup(option.MetadataBackupConfig{Interval: time.Hour, Timeout: 5 * time.Second, Retention: 2}),
+			}
+			for _, kind := range []string{"afero", "fuse", "blk"} {
+				t.Run(engineKind+"/"+policy.name+"/"+kind, func(t *testing.T) {
+					ctx := context.Background()
+					root := t.TempDir()
+					objects := backend.NewMemory()
+					gzip, err := codec.NewGzip(1)
 					if err != nil {
 						t.Fatal(err)
 					}
-				case <-time.After(3 * time.Second):
-					t.Fatal("sync did not complete after encoding resumed")
-				}
-				var cdc bool
-				for _, entry := range storage.Namespace().Snapshot().Entries {
-					for _, ref := range entry.Chunks {
-						cdc = cdc || ref.Codec == chunk.CDCCodec
+					gate := &gatedEncoder{Codec: gzip, entered: make(chan struct{}), release: make(chan struct{})}
+					filename := filepath.Join(root, "metadata")
+					configured := append(append([]option.Option(nil), shared...), option.WithMetadata(meta.Options{Path: filename, Engine: engineKind, CacheBytes: 8 << 20}))
+					storage, closeStorage := openStorage(t, filename, objects, gate, true, configured)
+					if storage.StatsSnapshot().MetadataEngine != engineKind {
+						t.Fatal("wrong metadata engine")
 					}
-				}
-				if cdc != (policy.mode.Mode == chunk.FastCDC) {
-					t.Fatalf("wrong chunk layout: CDC=%t", cdc)
-				}
-				volumeID := storage.Namespace().VolumeID()
-				closeExport()
-				closeStorage() // final automatic backup must include the file
-				backups, err := (meta.BackupStore{Backend: objects, VolumeID: volumeID}).List(ctx)
-				if err != nil || len(backups) == 0 {
-					t.Fatalf("automatic backup: %v %v", backups, err)
-				}
-				recovered := filepath.Join(root, "recovered.db")
-				if _, err := meta.RestoreBoltBackup(ctx, objects, backups[0], recovered); err != nil {
-					t.Fatal(err)
-				}
-				// Reuse the policy, overriding backup last; no original raw cache.
-				reopen := append(append([]option.Option(nil), shared...), option.WithoutMetadataBackup())
-				restored, _ := openStorage(t, recovered, objects, gzip, false, reopen)
-				_, read, _ := openExport(t, kind, restored, false)
-				got, err := read(len(data))
-				if err != nil || !bytes.Equal(got, data) {
-					t.Fatalf("cold read from restored backend: bytes=%d err=%v", len(got), err)
-				}
-			})
+					if storage.DirectoryPageSize() != 17 {
+						t.Fatal("shared directory option was not applied")
+					}
+					write, _, closeExport := openExport(t, kind, storage, true)
+					var once sync.Once
+					unblock := func() { once.Do(func() { close(gate.release) }) }
+					t.Cleanup(unblock)
+					done := make(chan error, 1)
+					go func() { done <- write(data) }()
+					select {
+					case <-gate.entered:
+					case <-time.After(3 * time.Second):
+						t.Fatal("encoding did not start")
+					}
+					select {
+					case err := <-done:
+						t.Fatalf("export weakened the shared sync boundary: %v", err)
+					case <-time.After(20 * time.Millisecond):
+					}
+					unblock()
+					select {
+					case err := <-done:
+						if err != nil {
+							t.Fatal(err)
+						}
+					case <-time.After(3 * time.Second):
+						t.Fatal("sync did not complete after encoding resumed")
+					}
+					var cdc bool
+					for _, entry := range storage.Namespace().Snapshot().Entries {
+						for _, ref := range entry.Chunks {
+							cdc = cdc || ref.Codec == chunk.CDCCodec
+						}
+					}
+					if cdc != (policy.mode.Mode == chunk.FastCDC) {
+						t.Fatalf("wrong chunk layout: CDC=%t", cdc)
+					}
+					volumeID := storage.Namespace().VolumeID()
+					closeExport()
+					closeStorage() // final automatic backup must include the file
+					if err := storage.Close(); err != nil {
+						t.Fatal(err)
+					} // idempotent, including owned DB
+					reopened, err := meta.Open(meta.Options{Path: filename, CacheBytes: 8 << 20})
+					if err != nil {
+						t.Fatalf("core retained database ownership: %v", err)
+					}
+					if err := reopened.Close(); err != nil {
+						t.Fatal(err)
+					}
+					backups, err := (meta.BackupStore{Backend: objects, VolumeID: volumeID}).List(ctx)
+					if err != nil || len(backups) == 0 {
+						t.Fatalf("automatic backup: %v %v", backups, err)
+					}
+					recovered := filepath.Join(root, "recovered.db")
+					targetKind := meta.EnginePebble
+					if engineKind == meta.EnginePebble {
+						targetKind = meta.EngineBolt
+					}
+					if _, err := meta.RestoreBackup(ctx, objects, backups[0], meta.Options{Path: recovered, Engine: targetKind, CacheBytes: 8 << 20}); err != nil {
+						t.Fatal(err)
+					}
+					// Reuse the policy, overriding backup last; no original raw cache.
+					reopen := append(append([]option.Option(nil), shared...), option.WithoutMetadataBackup())
+					restored, _ := openStorage(t, recovered, objects, gzip, false, reopen)
+					_, read, _ := openExport(t, kind, restored, false)
+					got, err := read(len(data))
+					if err != nil || !bytes.Equal(got, data) {
+						t.Fatalf("cold read from restored backend: bytes=%d err=%v", len(got), err)
+					}
+				})
+			}
 		}
 	}
 }
 
 func openStorage(t *testing.T, filename string, objects backend.Backend, algorithm codec.Codec, staged bool, shared []option.Option) (*core.FileSystem, func()) {
 	t.Helper()
-	engine, err := meta.OpenBolt(filename, meta.BoltOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	namespace, err := meta.OpenNamespace(context.Background(), engine)
-	if err != nil {
-		_ = engine.Close()
-		t.Fatal(err)
-	}
+	var err error
 	var raw *writer.Store
 	if staged {
 		raw, err = writer.Open(filename+".raw", 4*testWindow, filename)
 		if err != nil {
-			_ = engine.Close()
 			t.Fatal(err)
 		}
 	}
-	storage, err := core.New(option.Config{Namespace: namespace, Chunks: &chunk.Store{Backend: objects, Codec: algorithm}, Staging: raw}, shared...)
+	storage, err := core.New(option.Config{Metadata: &meta.Options{Path: filename, CacheBytes: 8 << 20}, Chunks: &chunk.Store{Backend: objects, Codec: algorithm}, Staging: raw}, shared...)
 	if err != nil {
 		if raw != nil {
 			_ = raw.Close()
 		}
-		_ = engine.Close()
 		t.Fatal(err)
 	}
 	var once sync.Once
@@ -180,9 +191,6 @@ func openStorage(t *testing.T, filename string, objects backend.Backend, algorit
 				if err := raw.Close(); err != nil {
 					t.Error(err)
 				}
-			}
-			if err := engine.Close(); err != nil {
-				t.Error(err)
 			}
 		})
 	}

@@ -68,6 +68,9 @@ type FileSystem struct {
 	decoded           *reader.Cache
 	readAhead         int
 	backup            *meta.BackupService
+	ownedMetadata     meta.Engine
+	closeOnce         sync.Once
+	closeErr          error
 }
 
 // Format returns the versioned structural format confirmed when the engine was
@@ -76,15 +79,18 @@ func (f *FileSystem) Format() fsformat.Volume { return f.format }
 
 // New applies shared options, validates the resulting config and starts the
 // storage engine. Configure it once, then select a FUSE, Afero or blk export.
-func New(config Config, options ...option.Option) (*FileSystem, error) {
+func New(config Config, options ...option.Option) (filesystem *FileSystem, err error) {
 	for _, configure := range options {
 		if configure == nil {
 			return nil, errors.New("nil storage option")
 		}
 		configure(&config)
 	}
-	if config.Namespace == nil || config.Chunks == nil {
-		return nil, errors.New("namespace and chunk store are required")
+	if config.Chunks == nil || (config.Namespace == nil && config.Metadata == nil) {
+		return nil, errors.New("namespace or metadata options, and chunk store are required")
+	}
+	if config.Namespace != nil && config.Metadata != nil {
+		return nil, errors.New("choose injected namespace or metadata options, not both")
 	}
 	if config.DirectoryPageSize == 0 {
 		config.DirectoryPageSize = meta.DefaultDirectoryPageSize
@@ -135,6 +141,22 @@ func New(config Config, options ...option.Option) (*FileSystem, error) {
 		return nil, err
 	}
 	wantedFormat.Chunking, wantedFormat.ChunkMin, wantedFormat.ChunkAvg, wantedFormat.ChunkMax = chunking.Mode, uint64(chunking.MinSize), uint64(chunking.AvgSize), uint64(chunking.MaxSize)
+	var ownedMetadata meta.Engine
+	if config.Metadata != nil {
+		ownedMetadata, err = meta.Open(*config.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, ownedMetadata.Close())
+			}
+		}()
+		config.Namespace, err = meta.OpenNamespace(context.Background(), ownedMetadata)
+		if err != nil {
+			return nil, err
+		}
+	}
 	volumeFormat, err := meta.EnsureFormat(context.Background(), config.Namespace.Store().Engine, wantedFormat)
 	if err != nil {
 		return nil, err
@@ -155,6 +177,11 @@ func New(config Config, options ...option.Option) (*FileSystem, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			_ = pool.Close()
+		}
+	}()
 	if config.Chunks.Cache == nil {
 		config.Chunks.Cache = config.Cache
 	}
@@ -279,6 +306,7 @@ func New(config Config, options ...option.Option) (*FileSystem, error) {
 			return nil, err
 		}
 	}
+	f.ownedMetadata = ownedMetadata
 	return f, nil
 }
 
@@ -288,6 +316,16 @@ func (f *FileSystem) Close() error {
 	if f == nil {
 		return nil
 	}
+	f.closeOnce.Do(func() {
+		f.closeErr = f.close()
+		if f.ownedMetadata != nil {
+			f.closeErr = errors.Join(f.closeErr, f.ownedMetadata.Close())
+		}
+	})
+	return f.closeErr
+}
+
+func (f *FileSystem) close() error {
 	var backupErr error
 	if f.backup != nil {
 		f.backup.Stop()

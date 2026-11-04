@@ -141,3 +141,5 @@ compactfs/
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。
 
 生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
+
+`fs/option.WithMetadata` 配置 bbolt/Pebble；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。

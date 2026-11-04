@@ -14,3 +14,5 @@
 - 新导出协议直接复用共享引擎，确有不同语义时先说明边界，再扩展必要接口。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/... ./fs/core ./cmd`；协议或持久化变化配套实际读回和重开验证，并更新 `codemap/` 流程。
+
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。

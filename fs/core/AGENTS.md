@@ -36,3 +36,5 @@
 - DirectoryPageSize 由 fs/option 统一配置、core 校验（默认 256、最大 4096），供 FUSE/Afero 的目录句柄使用；blk 无目录枚举但共享同一配置入口。
 
 - Stats.fuse_metadata 和 RecordFuseMetadata 为导出适配器提供固定原子请求计数，无名字缓存、无逐请求日志；不引入 go-fuse 类型，不把 READDIRPLUS 内部 Lookup 计为额外内核请求。其他导出保持 0，已有 data/queue 计数不混入这些字段。
+
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。

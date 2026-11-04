@@ -161,3 +161,7 @@ File.Close 失败后句柄可继续检查并重试关闭。FS.Close 开始后所
 目录分页在创建 core 时通过 `option.WithDirectoryPageSize(256)` 配置（1..4096，零值取默认）。
 Readdir(n>0)、Readdirnames(n>0)、ReadDir(n>0) 只保留一页；请求所有剩余结果仍会按结果数分配返回切片。
 每页有一致读取边界，整个遍历不维持数据库快照；并发修改后的新名字可能出现在后续页，cursor 之前的新名字需 Seek(0, io.SeekStart) 重读。
+
+也可用 `option.WithMetadata(meta.Options{Path: path, Engine: "pebble"})` 替代注入 Namespace。
+此时在 Config 中省略 Namespace，由 core 打开数据库并在 Close 时同步关闭；Afero 本身仍不拥有 core。
+`Engine: "auto"` 可识别 bbolt 文件或 Pebble 目录，新库默认 bbolt。备份可跨引擎恢复，详见[元数据维护](../../docs/metadata.md)。

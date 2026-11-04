@@ -113,4 +113,4 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v3、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；CLI 与公共配置的选择入口需同步接入。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v3、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI 选择入口需同步接入。

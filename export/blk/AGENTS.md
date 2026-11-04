@@ -15,3 +15,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/blk ./fs/option ./fs/core ./cmd`；fs/option 覆盖相同选项下的卷读写、同步和无原缓存的备份恢复。真实设备验证使用新建卷，明确盘符归属后再创建测试文件系统；使用说明见[块模式](../../docs/block.md)。
 
 - DirectoryPageSize 通过统一 fs/option/core 配置可达，CLI 位于 block.storage.directory_page_size；NBD 本身没有目录枚举，该设置不改变卷数据和同步语义。
+
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
