@@ -31,7 +31,7 @@ Go 应用可以导入 `github.com/lfhy/compactfs/export/afero`，用 `New(storag
 `compactfs blk` 零配置导出一个 100 GiB 稀疏卷，可直接挂接为 Linux `/dev/nbdN`，在上面创建 ext4/XFS 等文件系统；不需要先挂 FUSE。支持 Unix socket/TCP、多连接、FLUSH、FUA、TRIM、WRITE_ZEROES 和只读导出。启动、配置、持久化边界与 SDK 示例见[块存储指导](docs/block.md)，实机验证见[块设备验证记录](docs/benchmark-block-20261102.md)。
 
 使用 `sudo bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache` 可自动选择空闲 NBD 并发布 `/dev/cpblk01` 设备别名，一条命令完成导出及挂接。
-完整 10 GiB 的不压缩、CPU/四核 FPGA gzip、64 KiB/4 MiB chunk 对比，以及 ext4、mdtest 结果见[块存储性能实测](docs/benchmark-block-performance-20261102.md)。
+完整 10 GiB 的不压缩、CPU/四核 FPGA gzip、64 KiB/4 MiB chunk 对比，以及 ext4、mdtest 结果见[块存储性能实测](docs/benchmark-block-performance-20261102.md)。百万个 0/4 KiB 文件、四层目录、raw FUSE 与原生 XFS 的对照、日志增长和重放开销见[百万小文件实测](docs/benchmark-smallfiles-20261104.md)。
 
 FPGA gzip 读回新增纯 Go 固定 Huffman 快速解码：同一份 10 GiB 数据交替读取三轮，
 关闭 raw SSD cache 后的 ext4 读取中位数从 834 提高到 1164 MiB/s，解码 worker

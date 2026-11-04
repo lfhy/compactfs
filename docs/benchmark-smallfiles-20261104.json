@@ -1,0 +1,110 @@
+{
+  "date": "2026-11-04",
+  "source_commit": "599096419617",
+  "binary_sha256": "6e5ec5611e174f2bb242fa663fbcc126b9500d28fe7e298a6fd3b69d2bd2c6c0",
+  "system": {
+    "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+    "logical_cpus": 96,
+    "memory_bytes": 472208482304,
+    "data_filesystem": "xfs on /dev/nvme3n1",
+    "data_filesystem_bytes": 3838880395264,
+    "mdtest": "4.0.0"
+  },
+  "dataset": {
+    "items": 1000000,
+    "tree_shape": {
+      "depth": 4,
+      "branching_factor": 10,
+      "files_at_leaf_only": true,
+      "leaf_directories": 10000,
+      "total_directories_including_root": 11111
+    },
+    "empty_file_lifecycle": {
+      "compactfs_metadata_bytes_after_cycle": 477345910,
+      "compactfs_mount_restart_seconds": 10.2853426419897
+    },
+    "four_kib_file_lifecycle": {
+      "payload_bytes": 4096000000,
+      "data_packet_type": "random",
+      "compactfs_metadata_bytes_after_cycle": 1104751924,
+      "compactfs_format_replay_seconds": 21.316023110994138,
+      "compactfs_mount_restart_seconds": 25.477483338996535,
+      "compactfs_backend_retained_bytes_after_delete": 4096000000,
+      "compactfs_backend_objects_after_delete": 1000000,
+      "compactfs_cache_retained_bytes_after_delete": 4096000000
+    }
+  },
+  "compactfs": {
+    "codec": "raw",
+    "chunk_size_bytes": 4194304,
+    "cache_bytes": 68719476736,
+    "writeback_bytes": 34359738368,
+    "write_workers": 16,
+    "write_queue": 512,
+    "read_workers": 16,
+    "read_cache_bytes": 1073741824,
+    "sync_mode": "local",
+    "empty_lifecycle_ops_per_second": {
+      "directory_create": 24381.414,
+      "directory_stat": 53039.868,
+      "file_create": 16035.559,
+      "file_stat": 54048.272,
+      "file_read_open_close": 17322.232,
+      "file_remove": 9700.533
+    },
+    "four_kib_lifecycle_ops_per_second": {
+      "directory_create": 24430.612,
+      "file_create_and_write": 5981.336,
+      "directory_stat": 51420.316,
+      "file_stat": 50845.838,
+      "file_read": 7101.657,
+      "file_remove": 8254.480
+    },
+    "four_kib_create": {
+      "wall_seconds": 167.187,
+      "payload_mib_per_second": 23.33,
+      "writeback_directory_syncs": 999998,
+      "writeback_directory_sync_seconds": 58.483237443,
+      "writeback_put_seconds": 145.136405824,
+      "backend_put_seconds": 132.879922971
+    },
+    "four_kib_read": {
+      "wall_seconds": 140.812,
+      "payload_mib_per_second": 27.75,
+      "fuse_read_seconds_for_payload": 27.826591742,
+      "backend_get_operations": 0
+    },
+    "observed_process_rss_bytes_during_four_kib_read": 7957450752
+  },
+  "native_xfs": {
+    "empty_lifecycle_ops_per_second": {
+      "directory_create": 104835.055,
+      "directory_stat": 603436.982,
+      "file_create": 101064.810,
+      "file_stat": 600971.687,
+      "file_read_open_close": 379455.074,
+      "file_remove": 125239.992
+    },
+    "four_kib_lifecycle_ops_per_second": {
+      "directory_create": 98304.290,
+      "file_create_and_write": 60514.423,
+      "directory_stat": 582093.525,
+      "file_stat": 578214.129,
+      "file_read": 180964.985,
+      "file_remove": 46526.659
+    }
+  },
+  "raw_evidence": {
+    "compactfs_empty": "/data1/compactfs-smallfiles-20261104-1m",
+    "native_empty": "/data1/mdtest-native-smallfiles-20261104-1m",
+    "compactfs_four_kib": "/data1/compactfs-smallfiles-4k-20261104-1m",
+    "native_four_kib": "/data1/mdtest-native-smallfiles-4k-20261104-1m"
+  },
+  "limitations": [
+    "One mdtest process and one recorded iteration per target; these are not confidence intervals.",
+    "CompactFS used codec=raw to isolate namespace and chunk plumbing from compression.",
+    "The four-KiB read comparison is cache-warm: the native XFS data remained in page cache and CompactFS served the test from its clean raw cache.",
+    "The compactfs delete rates describe namespace removal. Backend objects and clean raw-cache entries are retained by the current global-GC design.",
+    "The data mount, metadata, backend and cache share one NVMe filesystem."
+  ]
+}
