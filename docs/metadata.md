@@ -95,3 +95,27 @@ compactfs rebuild --config /etc/compactfs.toml --snapshot metadata/backups/.../.
 不为每一页 fsync。每页使用短事务，避免目录句柄长期阻塞 bbolt mmap 扩容或旧页回收。
 索引和 inode 的原子性随数据库快照一起备份、compact、rebuild；加载会校验索引完整性。
 开发阶段旧 schema 直接拒绝，不自动迁移；请使用新建的测试卷。
+
+## 引擎与二进制交换 API
+
+`meta.Open(meta.Options{Path: path, Engine: "bbolt" 或 "pebble"})` 提供同一 Engine 合约。
+`auto` 根据现有普通文件/目录识别；新路径默认 bbolt。bbolt 是文件，Pebble 是独立数据库目录，
+不能通过更改 engine 字符串直接打开另一种格式。生产 Pebble bucket 引擎与 `meta/pebble` 的
+独立低内存研究 Store 不是同一种数据库格式，带格式标记检测，不能混用目录。
+
+两种生产引擎均支持已有 Namespace/chunk、卷格式、范围目录读取与 Snapshotter。
+Pebble 修改用串行 indexed batch，读取用 snapshot；默认每 50 ms 同步 WAL，Sync 明确建立确认边界。
+当前 Namespace 的完整 RAM 索引仍保留，不能将独立原型的内存和查询数据套到这个路径。
+
+`meta.Export(ctx, snapshotter, imagePath)` 生成独立二进制镜像，
+`meta.Import(ctx, imagePath, meta.Options{...})` 导入新路径，
+`meta.Migrate(ctx, sourceOptions, destinationOptions)` 双向转换，
+`meta.RestoreBackup(ctx, backend, backupInfo, destinationOptions)` 可将任意来源的 backend 备份恢复到任一引擎。
+镜像采用 bbolt 二进制容器，保存所有 bucket 而非 JSON，不要求目标也运行 bbolt。
+导出不会覆盖现有镜像，Import/Migrate 也不会覆盖目标库；Migrate 保留源库。
+导入在目标盘私有临时库复制和校验，同步后原子发布，不暴露部分导入。
+Linux 的恢复替换使用原子 exchange 并保留旧库；其他平台尚不支持目录数据库的原子安装。
+
+裸 Engine 迁移若引用本地 raw cache 会被拒绝，先 sync backend；core.FileSystem 的 Snapshot
+仍可 pin/上传残留 raw 并只改写快照。跨引擎数据对象仍位于同一 backend，迁移不复制 backend 内容。
+调用这些维护 API 的应用须取得与挂载相同的独占所有权，不在活动 writer 下替换数据库。

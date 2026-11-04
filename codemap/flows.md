@@ -175,3 +175,5 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；go-fuse bridge 仍负责 Lookup 登记和 FORGET。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
 FUSE raw 适配器在独立 Lookup/GetAttr/Opendir/ReadDir/ReadDirPlus/GetXAttr 回调入口记录原子计数，core Stats 与 cmd stat 输出。PLUS 内部注册 inode 直接调用上游 Lookup，不重复计数。未实现 GetXAttr 返回 ENOSYS，由 Linux 记录不支持并消除逐文件请求。
+
+元数据交换：source.Sync → 一致快照 → 校验 volume/format/引用 → 新目标盘私有库批量复制（~8 MiB 临时记录）→ 校验/同步/关闭 → 原子发布。Export/Import/Migrate 不覆盖已有目标；Restore 校验 checksum/对象后 exchange，保留旧库。数据对象留在 backend，raw 依赖必须先消除。
