@@ -109,3 +109,25 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-metadata.py \
 
 小规模验证可以传 `--small 100 --large 1000 --tree-dirs 10 --operations 1000`。
 基准不清理用户卷，也不删除留下的测试证据；重新使用工作目录必须匹配工具自己的归属标记。
+
+## 第一步优化：查询不建立写入状态
+
+已消除 OpenNamespace 的第二遍全量加载，新增 LookupAttr 供 FUSE/Afero 路径查询使用；保留 Lookup
+获取完整 manifest 的语义。core.Attr 只检查已有 staged 状态，仍合并未落盘的 size/mtime，不能因为
+减少分配而漏报写入。FUSE 改用 NewInode，让内核 FORGET 后释放适配节点；由 bridge 负责登记
+Lookup 返回的节点，去掉一次多余的 AddChild。稳定 inode ID 不变，下一次 lookup 可重建。
+这些属于共享实现修复，无需新增存储 option；FUSE/Afero/blk 现有选项及同步边界保持原语义。
+
+[同一 210 万文件卷复测](benchmark-metadata-memory-20261104.json)：冷进程挂载从 5.213 s 到
+3.811 s（缩短 26.9%）。百万集合单并发 stat 从 52,118 到 51,241 ops/s，差异未显示吞吐改善；
+不能将内存修复包装成 stat 加速。完成全部纯查询后 staged_inodes 始终为 0，新增回归测试也验证
+1000 个 stat 不创建写状态、并发首次写入和尚未落盘的大小仍正确。
+
+峰值 RSS 为 3.199 GiB，基线为 3.141 GiB，没有降低。当前全量 Namespace map 和内核还在引用的
+go-fuse 节点仍占主导；NewInode 只允许 FORGET 后回收，不保证内核立即发出 FORGET。
+末次 Go HeapAlloc 2.403 GiB、HeapObjects 21,591,655、GC 23 次，累计 STW pause 6.76 ms。
+这些是同一 daemon 的总量，不是每百万 KV 的常驻成本；HeapAlloc 在两次 GC 之间也包含待回收对象。
+`compactfs stat --json` 的 memory 字段现在暴露这些计数和 staged_inodes，便于区分后续变化。
+
+纯 Go 全量测试、相关层 race、vet、构建通过。RawBridge 回归用实际 Lookup→Forget→Lookup 验证
+节点能释放并以相同 inode 重建；本轮同时完成真实 FUSE 挂载和百万文件重新读取。

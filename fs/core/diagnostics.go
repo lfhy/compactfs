@@ -54,6 +54,7 @@ type Stats struct {
 	RawRefill              *RawRefillStats     `json:"raw_refill,omitempty"`
 	ReadCache              *reader.Stats       `json:"read_cache,omitempty"`
 	MetadataBackup         *meta.BackupStats   `json:"metadata_backup,omitempty"`
+	Memory                 MemoryStats         `json:"memory"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -124,6 +125,17 @@ type Stats struct {
 
 	LastError   string    `json:"last_error,omitempty"`
 	LastErrorAt time.Time `json:"last_error_at,omitempty"`
+}
+
+// MemoryStats distinguishes Go heap growth from the process RSS reported by
+// the OS. It includes all Go packages in this daemon, not just metadata.
+type MemoryStats struct {
+	HeapAlloc    uint64 `json:"heap_alloc"`
+	HeapObjects  uint64 `json:"heap_objects"`
+	TotalAlloc   uint64 `json:"total_alloc"`
+	NumGC        uint32 `json:"num_gc"`
+	PauseTotalNS uint64 `json:"pause_total_ns"`
+	StagedInodes int    `json:"staged_inodes"`
 }
 
 // LogEntry is one recent write-back or FUSE error event. The ring is kept in
@@ -266,7 +278,7 @@ func (d *diagnostics) logsSnapshot(after uint64, limit int, errorsOnly bool, pat
 	return LogSnapshot{Entries: result, NextSeq: last, Dropped: d.dropped}
 }
 
-// StatsSnapshot returns counters without stopping or pausing the filesystem.
+// StatsSnapshot returns counters without draining the writeback queues.
 func (f *FileSystem) StatsSnapshot() Stats {
 	if f == nil {
 		return Stats{}
@@ -281,7 +293,15 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	if f.chunks != nil {
 		store = f.chunks.Metrics()
 	}
+	var memory runtime.MemStats
+	runtime.ReadMemStats(&memory)
+	f.stagedMu.Lock()
+	stagedInodes := len(f.stagedFiles)
+	f.stagedMu.Unlock()
 	stats := Stats{
+		Memory: MemoryStats{HeapAlloc: memory.HeapAlloc, HeapObjects: memory.HeapObjects,
+			TotalAlloc: memory.TotalAlloc, NumGC: memory.NumGC, PauseTotalNS: memory.PauseTotalNs,
+			StagedInodes: stagedInodes},
 		MountPoint: f.mountPoint, PID: os.Getpid(), StartedAt: started, UpdatedAt: now,
 		HashAlgorithm: chunk.HashAlgorithm,
 		UptimeNanos:   now.Sub(started).Nanoseconds(),

@@ -72,6 +72,7 @@ def main():
                                             seconds=time.monotonic() - started))
             if mount:
                 results.setdefault('process', {})[label] = mount.usage()
+                results.setdefault('memory', {})[label] = mount.stats().get('memory', {})
             save()
     native = directory / 'native'
     if not args.skip_native:

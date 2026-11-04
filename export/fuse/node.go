@@ -27,16 +27,12 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if n.Entry.Kind != meta.KindDirectory {
 		return nil, syscall.ENOTDIR
 	}
-	entry, err := n.FS.Namespace().Lookup(n.Entry.Inode, name)
+	entry, err := n.FS.Namespace().LookupAttr(n.Entry.Inode, name)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
-	child := n.newChild(ctx, entry)
-	if !n.AddChild(name, child, false) {
-		child = n.GetChild(name)
-	}
 	fillEntry(out, entry, n.attrTTL)
-	return child, 0
+	return n.newChild(ctx, entry), 0
 }
 
 func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *gofuse.AttrOut) syscall.Errno {
@@ -197,7 +193,9 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 
 func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
 	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL}
-	return n.NewPersistentInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})
+	// Metadata owns the inode. Kernel FORGET may release this adapter and a
+	// later lookup reconstructs it using the same stable inode number.
+	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})
 }
 
 func fillEntry(out *gofuse.EntryOut, entry meta.Entry, ttl time.Duration) {

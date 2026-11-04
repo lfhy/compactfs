@@ -12,3 +12,5 @@
 - 变更异步 direct I/O、并发写入或协商大小时，验证跨 chunk、乱序写、截断和稀疏区间。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/option ./fs/core ./cmd`；fs/option 通过实际 Node/Handle 检查共同选项与同步，不宣称该测试经过内核挂载。挂载验证使用隔离目录，覆盖 fsync、重挂读回、元数据操作和卸载清理，不干扰已有挂载。
+
+- 数据库支持的动态节点用 NewInode，Lookup 由 go-fuse bridge 登记；不使用永久 inode 抵消内核 FORGET。稳定编号与内存节点生命周期是两回事，覆盖 Lookup→Forget→Lookup。

@@ -21,3 +21,5 @@
 - 当前 metadata schema v2 的 chunk ref 增加 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。
+
+- OpenNamespace 只 Load 一次；LookupAttr 是不复制 manifest 的路径查询，Lookup/Get 继续返回独立的完整引用副本。性能变更须覆盖大 manifest 和并发首写，不能误把属性快照用于数据读取。

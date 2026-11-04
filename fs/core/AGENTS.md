@@ -17,6 +17,8 @@
 
 ## 开发思路
 
+- 属性读取只检查已有 stagedFiles，不能为 stat 新建写状态；仍须合并未落盘的 size/mtime。Stats.memory 报告整个 daemon 的 Go 堆、GC 和 staged inode 数，不能当作 metadata KV 独占内存。
+
 - 只使用核心类型表达读写和属性，不导入 FUSE/NBD；算法和持久化通过各层接口调用。
 - 通用配置定义与构造选项放 fs/option，core 统一校验与填默认值。新增能力同步检查三种 export 的可达性、默认值、CLI/TOML 和指南，不能只接入 mount。
 - SyncBackend 是各导出同步操作的最低持久化边界；File.Sync/CloseLocal 的局部请求不得降低该要求。用阻塞编码器验证配置为 backend 时不能提前确认。

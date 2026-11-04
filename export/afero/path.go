@@ -75,7 +75,7 @@ func (f *FS) lookup(clean string, directory bool) (meta.Entry, error) {
 			if entry.Kind != meta.KindDirectory {
 				return meta.Entry{}, syscall.ENOTDIR
 			}
-			entry, err = f.storage.Namespace().Lookup(entry.Inode, component)
+			entry, err = f.storage.Namespace().LookupAttr(entry.Inode, component)
 			if err != nil {
 				return meta.Entry{}, err
 			}

@@ -14,3 +14,5 @@
 - 不模拟符号链接、atime 或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/afero ./fs/option ./fs/core ./fs/meta`，包含实际 afero helpers、io/fs fstest、并发追加、重开与同步失败；fs/option 的跨导出用例覆盖共同选项、阻塞编码器同步和无原缓存的备份恢复。并发变化追加 race。新入口同步更新 codemap 与使用示例。
+
+- 路径遍历使用 Namespace.LookupAttr，避免只查名字却复制完整 chunk 引用；真实 Stat 仍经 core 合并尚未落盘的属性。

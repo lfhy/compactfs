@@ -40,12 +40,19 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 		return meta.Entry{}, err
 	}
 	if f.staging != nil && entry.Kind == meta.KindFile {
-		state := f.stagedFile(inode)
-		state.mu.Lock()
-		if state.loaded {
-			entry.Size, entry.ModTime = state.size, state.modTime
+		// Reads must not create mutable state for every inode visited. Writers
+		// publish their state before modifying it; the retained pointer remains
+		// valid if an unlink removes it from the map after unlock.
+		f.stagedMu.Lock()
+		state := f.stagedFiles[inode]
+		f.stagedMu.Unlock()
+		if state != nil {
+			state.mu.Lock()
+			if state.loaded {
+				entry.Size, entry.ModTime = state.size, state.modTime
+			}
+			state.mu.Unlock()
 		}
-		state.mu.Unlock()
 	}
 	return entry, nil
 }

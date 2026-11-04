@@ -167,3 +167,5 @@ core.Snapshot → bbolt 同步与一致镜像 → 在退休锁内给快照 stage
 compact/rebuild 必须停止挂载并取得存储锁：写同目录临时库、校验并同步、硬链接保留旧文件、原子 rename、同步目录。rebuild 从已列出的备份选卷并检查所有 fixed chunk 或 CDC 叶子对象存在；未知格式、缺对象或校验失败不安装。命令和恢复点限制见[维护文档](../docs/metadata.md)。
 
 FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶层仍按 raw 窗口索引；读取按叶子实际长度重组并核对逐子块及整窗 hash。quota 和 rebuild 展开叶子，避免把无 backend 对象的顶层 hash 当成对象或重复统计共享子块。模式与参数写入 v2 格式，旧卷不自动迁移。
+
+元数据读取：OpenNamespace 单次装载；路径 LookupAttr 不复制 Chunks；core.Attr 只合并已有写状态。FUSE 使用可由内核 FORGET 回收的动态 inode，持久编号仍来自 Namespace。Stats.memory 区分 Go 堆/GC/写状态数量，RSS 由系统测量。实测见 [元数据调查](../docs/metadata-performance.md)。

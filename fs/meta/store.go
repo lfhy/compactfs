@@ -440,13 +440,19 @@ type Namespace struct {
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
-	store, err := NewStore(ctx, engine)
-	if err != nil {
-		return nil, err
+	if engine == nil {
+		return nil, errors.New("metadata engine is nil")
 	}
+	store := &EngineStore{Engine: engine}
 	snapshot, err := store.Load(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if len(snapshot.Entries) == 0 {
+		snapshot = NewSnapshot()
+		if err := store.Save(ctx, snapshot); err != nil {
+			return nil, err
+		}
 	}
 	volumeID, err := ensureVolumeID(ctx, engine)
 	if err != nil {
@@ -533,26 +539,42 @@ func (n *Namespace) Get(inode uint64) (Entry, error) {
 }
 
 func (n *Namespace) Lookup(parent uint64, name string) (Entry, error) {
-	if name == "." {
-		return n.Get(parent)
-	}
-	if name == ".." {
-		entry, err := n.Get(parent)
-		if err != nil {
-			return Entry{}, err
-		}
-		if entry.Parent == 0 {
-			return entry, nil
-		}
-		return n.Get(entry.Parent)
-	}
+	return n.lookup(parent, name, true)
+}
+
+// LookupAttr resolves one dentry without copying the file's chunk manifest.
+// Use Lookup when the caller also needs the file's content references.
+func (n *Namespace) LookupAttr(parent uint64, name string) (Entry, error) {
+	return n.lookup(parent, name, false)
+}
+
+func (n *Namespace) lookup(parent uint64, name string, chunks bool) (Entry, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	children := n.children[parent]
-	if inode, ok := children[name]; ok {
-		return cloneEntry(n.snapshot.Entries[inode]), nil
+	var inode uint64
+	if name == "." {
+		inode = parent
+	} else if name == ".." {
+		entry, ok := n.snapshot.Entries[parent]
+		if !ok {
+			return Entry{}, ErrNotFound
+		}
+		inode = entry.Parent
+		if inode == 0 {
+			inode = parent
+		}
+	} else {
+		inode = n.children[parent][name]
 	}
-	return Entry{}, ErrNotFound
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	if chunks {
+		return cloneEntry(entry), nil
+	}
+	entry.Chunks = nil
+	return entry, nil
 }
 
 func (n *Namespace) List(parent uint64) ([]Entry, error) {
