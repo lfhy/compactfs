@@ -110,3 +110,5 @@ flowchart TD
 内容分块位于 fs/chunk，保持 core 的固定 raw 窗口寻址、缓存聚合和异步队列不变。元数据 inline manifest 描述有序 CDC 叶子，core 不感知子块编码；quota/备份恢复展开叶子引用。窗口大小、分块策略与上下限由 fs/format v2 固化。
 
 公共选项覆盖 chunk Store/算法、分块、缓存、队列、重试、配额、备份及同步策略；协议专属参数保留在导出的 Options/Config。共享 SyncBackend 是持久化下限，Afero/blk 的局部 false 不能降低到 local。选项与导出覆盖表见 [fs/option](../fs/option/README.md)。
+
+`fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。

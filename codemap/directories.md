@@ -17,6 +17,7 @@ compactfs/
 │   ├── core/
 │   ├── option/
 │   ├── meta/
+│   │   └── pebble/  (独立实验 Store)
 │   ├── chunk/
 │   ├── format/
 │   ├── backend/
@@ -53,6 +54,7 @@ compactfs/
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、事务和默认 bbolt 数据库，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
 | `fs/backend/` | 对象契约、本地、内存、Afero 与 S3 实现 | [AGENTS](../fs/backend/AGENTS.md) |

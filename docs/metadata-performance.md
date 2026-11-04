@@ -169,3 +169,9 @@ Lookup 登记、引用计数、FORGET 全部交回上游。Lookup 刷新 core �
 全进程峰值 RSS 3.270 GiB，依然受全量 namespace 和 go-fuse/VFS 引用影响，不能声称内存问题
 已经解决。这一阶段解决大目录首批延迟和句柄内存上界；下一阶段要验证直接访问数据库的方案。
 全量 pure Go、相关层 race、vet、构建及真实 FUSE 回归通过。
+
+## 独立 Pebble 原型与缓存实验
+
+已完成[真实实现、百万文件基准与 L1 对比](metadata-pebble.md)。Pebble 在实验包中是权威状态，不加载全量 map；当前主存储路径仍是 bbolt，文件内容引用、quota、backend 备份/重建未迁入实验包。
+
+使用新增名称/位图校验工具也[重新测量了 XFS 与第一步版本](benchmark-metadata-verified-baseline-20261104.json)，避免把漏项当成优化。历史报告保留，首批延迟与完整吞吐分开分析。

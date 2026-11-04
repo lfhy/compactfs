@@ -1,0 +1,1171 @@
+{
+  "binary_sha256": "c20b2af86f62a1e1ae81f6c13b91d31b1af770b6217061be425b53136490a13d",
+  "versions": {
+    "pebble": "v2.1.7",
+    "freecache": "v1.2.7",
+    "ristretto/v2": "v2.4.2"
+  },
+  "notes": "Immutable dataset; only GetAttr cached; no production mutable L1. Independent APIs, not FUSE. Different uniform random queries each round. Host page cache warm.",
+  "cases": [
+    {
+      "concurrency": 1,
+      "files": 1000000,
+      "l1": "none",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 29560,
+            "VmRSS:": 29560,
+            "heap_alloc": 4614288,
+            "heap_objects": 7748,
+            "num_gc": 1,
+            "pause_total_ns": 747319,
+            "total_alloc": 5073584
+          },
+          "block_cache_after": {
+            "Size": 66327624,
+            "Count": 18039,
+            "Hits": 2707464,
+            "Misses": 292578
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 23
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 228922.0812644503,
+          "p50_ns": 2909,
+          "p95_ns": 8573,
+          "p99_ns": 9706,
+          "retained_memory": {
+            "VmHWM:": 211616,
+            "VmRSS:": 211616,
+            "heap_alloc": 88961272,
+            "heap_objects": 54910,
+            "num_gc": 28,
+            "pause_total_ns": 5193533,
+            "total_alloc": 1926582376
+          },
+          "round": 0,
+          "seconds": 4.368298569,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 208952,
+            "VmRSS:": 207332,
+            "heap_alloc": 88972192,
+            "heap_objects": 54989,
+            "num_gc": 28,
+            "pause_total_ns": 5193533,
+            "total_alloc": 1926593296
+          },
+          "block_cache_after": {
+            "Size": 66328558,
+            "Count": 17974,
+            "Hits": 5423086,
+            "Misses": 576956
+          },
+          "block_cache_before": {
+            "Size": 66327624,
+            "Count": 18039,
+            "Hits": 2707464,
+            "Misses": 292578
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 228389.02169875448,
+          "p50_ns": 2908,
+          "p95_ns": 8669,
+          "p99_ns": 9930,
+          "retained_memory": {
+            "VmHWM:": 212308,
+            "VmRSS:": 212308,
+            "heap_alloc": 89188712,
+            "heap_objects": 55001,
+            "num_gc": 51,
+            "pause_total_ns": 9362287,
+            "total_alloc": 3790532800
+          },
+          "round": 1,
+          "seconds": 4.37849417,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 208952,
+            "VmRSS:": 201624,
+            "heap_alloc": 89199584,
+            "heap_objects": 55079,
+            "num_gc": 51,
+            "pause_total_ns": 9362287,
+            "total_alloc": 3790543672
+          },
+          "block_cache_after": {
+            "Size": 66328622,
+            "Count": 18048,
+            "Hits": 8137957,
+            "Misses": 862085
+          },
+          "block_cache_before": {
+            "Size": 66328558,
+            "Count": 17974,
+            "Hits": 5423086,
+            "Misses": 576956
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 227717.53606129152,
+          "p50_ns": 2943,
+          "p95_ns": 8756,
+          "p99_ns": 9960,
+          "retained_memory": {
+            "VmHWM:": 215120,
+            "VmRSS:": 215120,
+            "heap_alloc": 89459552,
+            "heap_objects": 55078,
+            "num_gc": 74,
+            "pause_total_ns": 13145361,
+            "total_alloc": 5659440704
+          },
+          "round": 2,
+          "seconds": 4.391405323,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 1,
+      "files": 1000000,
+      "l1": "freecache",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 51348,
+            "VmRSS:": 51348,
+            "heap_alloc": 72564688,
+            "heap_objects": 7053,
+            "num_gc": 5,
+            "pause_total_ns": 1310231,
+            "total_alloc": 73710184
+          },
+          "block_cache_after": {
+            "Size": 66328696,
+            "Count": 18095,
+            "Hits": 1703849,
+            "Misses": 193369
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 39
+          },
+          "hits": 367608,
+          "l1_metrics": {
+            "entries": 631412,
+            "hits": 367608,
+            "misses": 632392
+          },
+          "misses": 632392,
+          "operations": 1000000,
+          "ops_per_second": 300756.8562528473,
+          "p50_ns": 2992,
+          "p95_ns": 8692,
+          "p99_ns": 9765,
+          "retained_memory": {
+            "VmHWM:": 378876,
+            "VmRSS:": 378876,
+            "heap_alloc": 189877344,
+            "heap_objects": 55496,
+            "num_gc": 15,
+            "pause_total_ns": 2849267,
+            "total_alloc": 1441241776
+          },
+          "round": 0,
+          "seconds": 3.324944982,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 378948,
+            "VmRSS:": 378948,
+            "heap_alloc": 189889752,
+            "heap_objects": 55580,
+            "num_gc": 15,
+            "pause_total_ns": 2849267,
+            "total_alloc": 1441254184
+          },
+          "block_cache_after": {
+            "Size": 66330478,
+            "Count": 18027,
+            "Hits": 2663805,
+            "Misses": 297537
+          },
+          "block_cache_before": {
+            "Size": 66328696,
+            "Count": 18095,
+            "Hits": 1703849,
+            "Misses": 193369
+          },
+          "hits": 645292,
+          "l1_metrics": {
+            "entries": 645120,
+            "hits": 1012900,
+            "misses": 987100
+          },
+          "misses": 354708,
+          "operations": 1000000,
+          "ops_per_second": 434162.1228774836,
+          "p50_ns": 658,
+          "p95_ns": 8932,
+          "p99_ns": 10135,
+          "retained_memory": {
+            "VmHWM:": 406176,
+            "VmRSS:": 406176,
+            "heap_alloc": 189949624,
+            "heap_objects": 55428,
+            "num_gc": 20,
+            "pause_total_ns": 3654735,
+            "total_alloc": 2180271120
+          },
+          "round": 1,
+          "seconds": 2.303287061,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 402720,
+            "VmRSS:": 398756,
+            "heap_alloc": 189962112,
+            "heap_objects": 55513,
+            "num_gc": 20,
+            "pause_total_ns": 3654735,
+            "total_alloc": 2180283608
+          },
+          "block_cache_after": {
+            "Size": 66329704,
+            "Count": 18069,
+            "Hits": 3622444,
+            "Misses": 402431
+          },
+          "block_cache_before": {
+            "Size": 66330478,
+            "Count": 18027,
+            "Hits": 2663805,
+            "Misses": 297537
+          },
+          "hits": 645489,
+          "l1_metrics": {
+            "entries": 645120,
+            "hits": 1658389,
+            "misses": 1341611
+          },
+          "misses": 354511,
+          "operations": 1000000,
+          "ops_per_second": 409379.5114492093,
+          "p50_ns": 700,
+          "p95_ns": 9181,
+          "p99_ns": 10406,
+          "retained_memory": {
+            "VmHWM:": 405136,
+            "VmRSS:": 405136,
+            "heap_alloc": 190047072,
+            "heap_objects": 55571,
+            "num_gc": 25,
+            "pause_total_ns": 4483429,
+            "total_alloc": 2924077152
+          },
+          "round": 2,
+          "seconds": 2.442721172,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 1,
+      "files": 1000000,
+      "l1": "ristretto",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 40712,
+            "VmRSS:": 40712,
+            "heap_alloc": 29660680,
+            "heap_objects": 8813,
+            "num_gc": 3,
+            "pause_total_ns": 1352999,
+            "total_alloc": 30780096
+          },
+          "block_cache_after": {
+            "Size": 66328682,
+            "Count": 18046,
+            "Hits": 1768874,
+            "Misses": 198670
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 39
+          },
+          "hits": 344166,
+          "l1_metrics": {
+            "hits": 344166,
+            "misses": 655834,
+            "remaining_cost": 72,
+            "sets_dropped": 0,
+            "sets_rejected": 118958
+          },
+          "misses": 655834,
+          "operations": 1000000,
+          "ops_per_second": 258338.8454489996,
+          "p50_ns": 3432,
+          "p95_ns": 9975,
+          "p99_ns": 11831,
+          "retained_memory": {
+            "VmHWM:": 552684,
+            "VmRSS:": 552684,
+            "heap_alloc": 278226800,
+            "heap_objects": 62159,
+            "num_gc": 16,
+            "pause_total_ns": 3739981,
+            "total_alloc": 1788384392
+          },
+          "round": 0,
+          "seconds": 3.870885148,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 549336,
+            "VmRSS:": 546224,
+            "heap_alloc": 278239208,
+            "heap_objects": 62243,
+            "num_gc": 16,
+            "pause_total_ns": 3739981,
+            "total_alloc": 1788396800
+          },
+          "block_cache_after": {
+            "Size": 66328436,
+            "Count": 17951,
+            "Hits": 3144511,
+            "Misses": 340718
+          },
+          "block_cache_before": {
+            "Size": 66328682,
+            "Count": 18046,
+            "Hits": 1768874,
+            "Misses": 198670
+          },
+          "hits": 494105,
+          "l1_metrics": {
+            "hits": 838271,
+            "misses": 1161729,
+            "remaining_cost": 72,
+            "sets_dropped": 0,
+            "sets_rejected": 462196
+          },
+          "misses": 505895,
+          "operations": 1000000,
+          "ops_per_second": 320121.05964332196,
+          "p50_ns": 2867,
+          "p95_ns": 9953,
+          "p99_ns": 11897,
+          "retained_memory": {
+            "VmHWM:": 576908,
+            "VmRSS:": 576908,
+            "heap_alloc": 278223800,
+            "heap_objects": 62180,
+            "num_gc": 21,
+            "pause_total_ns": 4695778,
+            "total_alloc": 2869166328
+          },
+          "round": 1,
+          "seconds": 3.123818224,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 572072,
+            "VmRSS:": 567308,
+            "heap_alloc": 278236224,
+            "heap_objects": 62264,
+            "num_gc": 21,
+            "pause_total_ns": 4695778,
+            "total_alloc": 2869178752
+          },
+          "block_cache_after": {
+            "Size": 66327500,
+            "Count": 17953,
+            "Hits": 4521625,
+            "Misses": 481835
+          },
+          "block_cache_before": {
+            "Size": 66328436,
+            "Count": 17951,
+            "Hits": 3144511,
+            "Misses": 340718
+          },
+          "hits": 493923,
+          "l1_metrics": {
+            "hits": 1332194,
+            "misses": 1667806,
+            "remaining_cost": 72,
+            "sets_dropped": 0,
+            "sets_rejected": 850301
+          },
+          "misses": 506077,
+          "operations": 1000000,
+          "ops_per_second": 320246.91088068404,
+          "p50_ns": 2849,
+          "p95_ns": 10057,
+          "p99_ns": 12390,
+          "retained_memory": {
+            "VmHWM:": 575604,
+            "VmRSS:": 575604,
+            "heap_alloc": 278382920,
+            "heap_objects": 62636,
+            "num_gc": 25,
+            "pause_total_ns": 5415218,
+            "total_alloc": 3937340352
+          },
+          "round": 2,
+          "seconds": 3.12259062,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 1,
+      "files": 1000000,
+      "l1": "none",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 134217728,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 27372,
+            "VmRSS:": 27372,
+            "heap_alloc": 4624696,
+            "heap_objects": 7579,
+            "num_gc": 1,
+            "pause_total_ns": 1002194,
+            "total_alloc": 5119704
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 2979004,
+            "Misses": 21038
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 22
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 367332.2391588334,
+          "p50_ns": 2484,
+          "p95_ns": 3316,
+          "p99_ns": 7083,
+          "retained_memory": {
+            "VmHWM:": 175828,
+            "VmRSS:": 175828,
+            "heap_alloc": 118266536,
+            "heap_objects": 69683,
+            "num_gc": 7,
+            "pause_total_ns": 2219991,
+            "total_alloc": 171440392
+          },
+          "round": 0,
+          "seconds": 2.7223311580000003,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 175960,
+            "VmRSS:": 175960,
+            "heap_alloc": 118277392,
+            "heap_objects": 69761,
+            "num_gc": 7,
+            "pause_total_ns": 2219991,
+            "total_alloc": 171451248
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 5979004,
+            "Misses": 21038
+          },
+          "block_cache_before": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 2979004,
+            "Misses": 21038
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 369186.64749597566,
+          "p50_ns": 2613,
+          "p95_ns": 3330,
+          "p99_ns": 3733,
+          "retained_memory": {
+            "VmHWM:": 180380,
+            "VmRSS:": 180380,
+            "heap_alloc": 118232528,
+            "heap_objects": 69676,
+            "num_gc": 8,
+            "pause_total_ns": 2421439,
+            "total_alloc": 196506368
+          },
+          "round": 1,
+          "seconds": 2.708657008,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 180384,
+            "VmRSS:": 180384,
+            "heap_alloc": 118243400,
+            "heap_objects": 69754,
+            "num_gc": 8,
+            "pause_total_ns": 2421439,
+            "total_alloc": 196517240
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 8979004,
+            "Misses": 21038
+          },
+          "block_cache_before": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 5979004,
+            "Misses": 21038
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 376961.1614107038,
+          "p50_ns": 2546,
+          "p95_ns": 3220,
+          "p99_ns": 3630,
+          "retained_memory": {
+            "VmHWM:": 180780,
+            "VmRSS:": 180780,
+            "heap_alloc": 118244624,
+            "heap_objects": 69705,
+            "num_gc": 9,
+            "pause_total_ns": 3270120,
+            "total_alloc": 221574640
+          },
+          "round": 2,
+          "seconds": 2.652793185,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 32,
+      "files": 1000000,
+      "l1": "none",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 38040,
+            "VmRSS:": 38040,
+            "heap_alloc": 4605176,
+            "heap_objects": 8083,
+            "num_gc": 1,
+            "pause_total_ns": 956191,
+            "total_alloc": 5020776
+          },
+          "block_cache_after": {
+            "Size": 66326934,
+            "Count": 18030,
+            "Hits": 2707445,
+            "Misses": 292597
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 13
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 539933.1822536216,
+          "p50_ns": 16188,
+          "p95_ns": 241841,
+          "p99_ns": 785936,
+          "retained_memory": {
+            "VmHWM:": 216076,
+            "VmRSS:": 216076,
+            "heap_alloc": 89229440,
+            "heap_objects": 55885,
+            "num_gc": 29,
+            "pause_total_ns": 8480779,
+            "total_alloc": 1922466112
+          },
+          "round": 0,
+          "seconds": 1.8520810220000001,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 213184,
+            "VmRSS:": 211468,
+            "heap_alloc": 89240312,
+            "heap_objects": 55964,
+            "num_gc": 29,
+            "pause_total_ns": 8480779,
+            "total_alloc": 1922476984
+          },
+          "block_cache_after": {
+            "Size": 66330052,
+            "Count": 18027,
+            "Hits": 5421589,
+            "Misses": 578453
+          },
+          "block_cache_before": {
+            "Size": 66326934,
+            "Count": 18030,
+            "Hits": 2707445,
+            "Misses": 292597
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 539342.3352761997,
+          "p50_ns": 16215,
+          "p95_ns": 239691,
+          "p99_ns": 799238,
+          "retained_memory": {
+            "VmHWM:": 216708,
+            "VmRSS:": 216708,
+            "heap_alloc": 89422184,
+            "heap_objects": 56158,
+            "num_gc": 52,
+            "pause_total_ns": 15254838,
+            "total_alloc": 3791528576
+          },
+          "round": 1,
+          "seconds": 1.854109968,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 213184,
+            "VmRSS:": 196508,
+            "heap_alloc": 89433056,
+            "heap_objects": 56236,
+            "num_gc": 52,
+            "pause_total_ns": 15254838,
+            "total_alloc": 3791539448
+          },
+          "block_cache_after": {
+            "Size": 66328562,
+            "Count": 18161,
+            "Hits": 8136284,
+            "Misses": 863758
+          },
+          "block_cache_before": {
+            "Size": 66330052,
+            "Count": 18027,
+            "Hits": 5421589,
+            "Misses": 578453
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 543690.8903987273,
+          "p50_ns": 16371,
+          "p95_ns": 236761,
+          "p99_ns": 762136,
+          "retained_memory": {
+            "VmHWM:": 218140,
+            "VmRSS:": 218140,
+            "heap_alloc": 89765096,
+            "heap_objects": 56157,
+            "num_gc": 75,
+            "pause_total_ns": 22020511,
+            "total_alloc": 5657593056
+          },
+          "round": 2,
+          "seconds": 1.839280403,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 32,
+      "files": 1000000,
+      "l1": "freecache",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 49116,
+            "VmRSS:": 49116,
+            "heap_alloc": 72570728,
+            "heap_objects": 7067,
+            "num_gc": 5,
+            "pause_total_ns": 1586601,
+            "total_alloc": 73787736
+          },
+          "block_cache_after": {
+            "Size": 66330941,
+            "Count": 18106,
+            "Hits": 1703072,
+            "Misses": 193942
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 39
+          },
+          "hits": 367676,
+          "l1_metrics": {
+            "entries": 631166,
+            "hits": 367676,
+            "misses": 632324
+          },
+          "misses": 632324,
+          "operations": 1000000,
+          "ops_per_second": 767316.3320992383,
+          "p50_ns": 5801,
+          "p95_ns": 165792,
+          "p99_ns": 699742,
+          "retained_memory": {
+            "VmHWM:": 387260,
+            "VmRSS:": 387260,
+            "heap_alloc": 190269736,
+            "heap_objects": 56775,
+            "num_gc": 15,
+            "pause_total_ns": 4474389,
+            "total_alloc": 1442256904
+          },
+          "round": 0,
+          "seconds": 1.303243471,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 387324,
+            "VmRSS:": 387324,
+            "heap_alloc": 190282144,
+            "heap_objects": 56859,
+            "num_gc": 15,
+            "pause_total_ns": 4474389,
+            "total_alloc": 1442269312
+          },
+          "block_cache_after": {
+            "Size": 66327494,
+            "Count": 18081,
+            "Hits": 2665171,
+            "Misses": 298718
+          },
+          "block_cache_before": {
+            "Size": 66330941,
+            "Count": 18106,
+            "Hits": 1703072,
+            "Misses": 193942
+          },
+          "hits": 644375,
+          "l1_metrics": {
+            "entries": 645120,
+            "hits": 1012051,
+            "misses": 987949
+          },
+          "misses": 355625,
+          "operations": 1000000,
+          "ops_per_second": 1275889.5533863448,
+          "p50_ns": 782,
+          "p95_ns": 103357,
+          "p99_ns": 486311,
+          "retained_memory": {
+            "VmHWM:": 416664,
+            "VmRSS:": 416664,
+            "heap_alloc": 190241848,
+            "heap_objects": 56692,
+            "num_gc": 20,
+            "pause_total_ns": 5873974,
+            "total_alloc": 2183698504
+          },
+          "round": 1,
+          "seconds": 0.7837669,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 413836,
+            "VmRSS:": 408664,
+            "heap_alloc": 190254272,
+            "heap_objects": 56776,
+            "num_gc": 20,
+            "pause_total_ns": 5873974,
+            "total_alloc": 2183710928
+          },
+          "block_cache_after": {
+            "Size": 66329062,
+            "Count": 18057,
+            "Hits": 3622531,
+            "Misses": 403013
+          },
+          "block_cache_before": {
+            "Size": 66327494,
+            "Count": 18081,
+            "Hits": 2665171,
+            "Misses": 298718
+          },
+          "hits": 646115,
+          "l1_metrics": {
+            "entries": 645120,
+            "hits": 1658166,
+            "misses": 1341834
+          },
+          "misses": 353885,
+          "operations": 1000000,
+          "ops_per_second": 1295482.408513531,
+          "p50_ns": 785,
+          "p95_ns": 103711,
+          "p99_ns": 456505,
+          "retained_memory": {
+            "VmHWM:": 418048,
+            "VmRSS:": 418048,
+            "heap_alloc": 190249792,
+            "heap_objects": 56739,
+            "num_gc": 25,
+            "pause_total_ns": 7253607,
+            "total_alloc": 2922066360
+          },
+          "round": 2,
+          "seconds": 0.771913222,
+          "set_queue_drops": 0
+        }
+      ]
+    },
+    {
+      "concurrency": 32,
+      "files": 1000000,
+      "l1": "ristretto",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 67108864,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 40748,
+            "VmRSS:": 40748,
+            "heap_alloc": 29734992,
+            "heap_objects": 8968,
+            "num_gc": 3,
+            "pause_total_ns": 1484366,
+            "total_alloc": 30836088
+          },
+          "block_cache_after": {
+            "Size": 66325776,
+            "Count": 18047,
+            "Hits": 1907627,
+            "Misses": 208486
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 39
+          },
+          "hits": 294643,
+          "l1_metrics": {
+            "hits": 294643,
+            "misses": 705357,
+            "remaining_cost": 72,
+            "sets_dropped": 165080,
+            "sets_rejected": 1260
+          },
+          "misses": 705357,
+          "operations": 1000000,
+          "ops_per_second": 679068.3525539918,
+          "p50_ns": 6973,
+          "p95_ns": 171403,
+          "p99_ns": 688688,
+          "retained_memory": {
+            "VmHWM:": 513424,
+            "VmRSS:": 513424,
+            "heap_alloc": 278378256,
+            "heap_objects": 63183,
+            "num_gc": 17,
+            "pause_total_ns": 5958704,
+            "total_alloc": 1843544432
+          },
+          "round": 0,
+          "seconds": 1.472605808,
+          "set_queue_drops": 165080
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 513488,
+            "VmRSS:": 513488,
+            "heap_alloc": 278390664,
+            "heap_objects": 63267,
+            "num_gc": 17,
+            "pause_total_ns": 5958704,
+            "total_alloc": 1843556840
+          },
+          "block_cache_after": {
+            "Size": 66327607,
+            "Count": 18007,
+            "Hits": 3287000,
+            "Misses": 349195
+          },
+          "block_cache_before": {
+            "Size": 66325776,
+            "Count": 18047,
+            "Hits": 1907627,
+            "Misses": 208486
+          },
+          "hits": 493306,
+          "l1_metrics": {
+            "hits": 787949,
+            "misses": 1212051,
+            "remaining_cost": 72,
+            "sets_dropped": 454147,
+            "sets_rejected": 32585
+          },
+          "misses": 506694,
+          "operations": 1000000,
+          "ops_per_second": 919588.5177952264,
+          "p50_ns": 4362,
+          "p95_ns": 128773,
+          "p99_ns": 553591,
+          "retained_memory": {
+            "VmHWM:": 593340,
+            "VmRSS:": 593340,
+            "heap_alloc": 278487136,
+            "heap_objects": 63581,
+            "num_gc": 21,
+            "pause_total_ns": 7201563,
+            "total_alloc": 2891397288
+          },
+          "round": 1,
+          "seconds": 1.087442895,
+          "set_queue_drops": 289067
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 590072,
+            "VmRSS:": 588412,
+            "heap_alloc": 278499560,
+            "heap_objects": 63665,
+            "num_gc": 21,
+            "pause_total_ns": 7201563,
+            "total_alloc": 2891409712
+          },
+          "block_cache_after": {
+            "Size": 66330105,
+            "Count": 18016,
+            "Hits": 4664660,
+            "Misses": 489244
+          },
+          "block_cache_before": {
+            "Size": 66327607,
+            "Count": 18007,
+            "Hits": 3287000,
+            "Misses": 349195
+          },
+          "hits": 494097,
+          "l1_metrics": {
+            "hits": 1282046,
+            "misses": 1717954,
+            "remaining_cost": 72,
+            "sets_dropped": 712863,
+            "sets_rejected": 103775
+          },
+          "misses": 505903,
+          "operations": 1000000,
+          "ops_per_second": 937813.8505416232,
+          "p50_ns": 4206,
+          "p95_ns": 125768,
+          "p99_ns": 564696,
+          "retained_memory": {
+            "VmHWM:": 590420,
+            "VmRSS:": 590420,
+            "heap_alloc": 278648560,
+            "heap_objects": 63777,
+            "num_gc": 25,
+            "pause_total_ns": 8295112,
+            "total_alloc": 3935583304
+          },
+          "round": 2,
+          "seconds": 1.066309694,
+          "set_queue_drops": 258716
+        }
+      ]
+    },
+    {
+      "concurrency": 32,
+      "files": 1000000,
+      "l1": "none",
+      "l1_budget_bytes": 67108864,
+      "notes": "Read-only Attr experiment; no mutable-cache coherence implied. Host page cache warm.",
+      "pebble_cache_bytes": 134217728,
+      "rounds": [
+        {
+          "before_memory": {
+            "VmHWM:": 29388,
+            "VmRSS:": 29388,
+            "heap_alloc": 4571000,
+            "heap_objects": 7763,
+            "num_gc": 1,
+            "pause_total_ns": 994539,
+            "total_alloc": 5018408
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 2978939,
+            "Misses": 21103
+          },
+          "block_cache_before": {
+            "Size": 14239,
+            "Count": 6,
+            "Hits": 3,
+            "Misses": 20
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 2476400.043784734,
+          "p50_ns": 8306,
+          "p95_ns": 13548,
+          "p99_ns": 110816,
+          "retained_memory": {
+            "VmHWM:": 192532,
+            "VmRSS:": 192532,
+            "heap_alloc": 118515696,
+            "heap_objects": 70331,
+            "num_gc": 7,
+            "pause_total_ns": 2928144,
+            "total_alloc": 171657944
+          },
+          "round": 0,
+          "seconds": 0.403811978,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 192660,
+            "VmRSS:": 192660,
+            "heap_alloc": 118526552,
+            "heap_objects": 70409,
+            "num_gc": 7,
+            "pause_total_ns": 2928144,
+            "total_alloc": 171668800
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 5978939,
+            "Misses": 21103
+          },
+          "block_cache_before": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 2978939,
+            "Misses": 21103
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 3614008.431553951,
+          "p50_ns": 8377,
+          "p95_ns": 11594,
+          "p99_ns": 13760,
+          "retained_memory": {
+            "VmHWM:": 193064,
+            "VmRSS:": 193064,
+            "heap_alloc": 118495928,
+            "heap_objects": 70212,
+            "num_gc": 8,
+            "pause_total_ns": 3074422,
+            "total_alloc": 196858736
+          },
+          "round": 1,
+          "seconds": 0.27670107,
+          "set_queue_drops": 0
+        },
+        {
+          "before_memory": {
+            "VmHWM:": 193064,
+            "VmRSS:": 193064,
+            "heap_alloc": 118506800,
+            "heap_objects": 70290,
+            "num_gc": 8,
+            "pause_total_ns": 3074422,
+            "total_alloc": 196869608
+          },
+          "block_cache_after": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 8978939,
+            "Misses": 21103
+          },
+          "block_cache_before": {
+            "Size": 92518677,
+            "Count": 21005,
+            "Hits": 5978939,
+            "Misses": 21103
+          },
+          "hits": 0,
+          "misses": 1000000,
+          "operations": 1000000,
+          "ops_per_second": 3608597.382222418,
+          "p50_ns": 8424,
+          "p95_ns": 11571,
+          "p99_ns": 13710,
+          "retained_memory": {
+            "VmHWM:": 193472,
+            "VmRSS:": 193472,
+            "heap_alloc": 118518600,
+            "heap_objects": 70262,
+            "num_gc": 9,
+            "pause_total_ns": 3220242,
+            "total_alloc": 221980720
+          },
+          "round": 2,
+          "seconds": 0.27711598,
+          "set_queue_drops": 0
+        }
+      ]
+    }
+  ]
+}

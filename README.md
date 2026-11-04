@@ -256,3 +256,5 @@ quota_bytes = 107374182400
 MIT
 
 目录枚举采用有界分页，公共选项为 `option.WithDirectoryPageSize(256)`；FUSE/blk CLI 使用 `--directory-page-size`，分别从 `[storage]` / `[block.storage]` 的 `directory_page_size` 读取。FUSE 实现 READDIRPLUS 目录句柄与 cookie 重放，Afero 的有限数量 Readdir 不再预载整个目录。实际百万文件基线与限制见[元数据性能调查](docs/metadata-performance.md)。
+
+独立的 [Pebble 元数据原型](fs/meta/pebble/README.md) 及[百万文件/L1 对比报告](docs/metadata-pebble.md)用于验证有界内存方案，尚未接入现有卷的 chunk、备份和三种导出；当前默认元数据引擎继续使用 bbolt。
