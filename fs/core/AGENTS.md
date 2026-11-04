@@ -34,3 +34,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。
 
 - DirectoryPageSize 由 fs/option 统一配置、core 校验（默认 256、最大 4096），供 FUSE/Afero 的目录句柄使用；blk 无目录枚举但共享同一配置入口。
+
+- Stats.fuse_metadata 和 RecordFuseMetadata 为导出适配器提供固定原子请求计数，无名字缓存、无逐请求日志；不引入 go-fuse 类型，不把 READDIRPLUS 内部 Lookup 计为额外内核请求。其他导出保持 0，已有 data/queue 计数不混入这些字段。

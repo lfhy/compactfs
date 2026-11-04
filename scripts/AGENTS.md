@@ -5,7 +5,7 @@
 ## 架构与开发思路
 
 - `build-fpga-worker.sh` 通过临时 modfile 连接本地 SDK，不改仓库依赖或全局 Go 环境。
-- `benchmark-metadata.go` 与 `benchmark-metadata.py` 测独立文件树的随机 stat/O_PATH lookup、分页目录及 ls，包含原生盘与真实 FUSE；重用目录必须校验归属标记，不调用全局 drop_caches。目录遍历用紧凑位图校验每项名称、去重及完整数量，runner 校验预期操作数；漏项结果不能作为吞吐收益。
+- `benchmark-metadata.go` 与 `benchmark-metadata.py` 测独立文件树的随机 stat/O_PATH lookup、分页目录及 ls，包含原生盘与真实 FUSE；重用目录必须校验归属标记，不调用全局 drop_caches。目录遍历用紧凑位图校验每项名称、去重及完整数量，runner 校验预期操作数；漏项结果不能作为吞吐收益。真实挂载案例记录 fuse_metadata 前后计数，区分独立 lookup/getattr 与 READDIRPLUS 内部属性填充及无效 xattr 查询。
 - `benchmark-metastore.go/.py` 比较独立 Pebble 与现有 RAM Namespace API，创建仅接受新目录，查询校验归属和确定 inode，保留冷热 block cache 与 RSS/GC 指标；不称作 FUSE 速度。`benchmark-metacache.go` 仅比较不可变测试数据库上的完整属性 L1，额外依赖通过临时 modfile，不接入生产可变元数据。
 - `benchmark-sdk.py` 提供共享挂载/fio 工具；其余 benchmark/profile 脚本覆盖特定读写、块模式、FPGA 与缓存场景。
 - `verify-writeback-recovery.py`、`verify-refill-recovery.py` 验证恢复和回填边界，不用吞吐指标替代数据校验。

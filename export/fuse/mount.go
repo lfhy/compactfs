@@ -50,7 +50,7 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 		MountOptions:   mountOptions,
 		RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
 	})
-	server, err := gofuse.NewServer(newDirectoryBridge(raw, storage), mountpoint, &mountOptions)
+	server, err := gofuse.NewServer(newRawFileSystem(raw, storage), mountpoint, &mountOptions)
 	if err != nil {
 		return nil, err
 	}

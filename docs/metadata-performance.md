@@ -175,3 +175,39 @@ Lookup 登记、引用计数、FORGET 全部交回上游。Lookup 刷新 core �
 已完成[真实实现、百万文件基准与 L1 对比](metadata-pebble.md)。Pebble 在实验包中是权威状态，不加载全量 map；当前主存储路径仍是 bbolt，文件内容引用、quota、backend 备份/重建未迁入实验包。
 
 使用新增名称/位图校验工具也[重新测量了 XFS 与第一步版本](benchmark-metadata-verified-baseline-20261104.json)，避免把漏项当成优化。历史报告保留，首批延迟与完整吞吐分开分析。
+
+## 第三步优化：消除未实现 xattr 的逐文件往返
+
+`compactfs stat` 人类与 JSON 输出新增 `fuse_metadata`：独立 lookup/getattr/opendir/
+readdir/readdirplus/getxattr 回调次数。固定原子计数，无文件名字缓存，不写逐请求日志。
+READDIRPLUS 为登记 inode 而内部调用的 Lookup 不计为另一条内核请求；其他导出不产生 FUSE 计数。
+它表示 go-fuse 实际交给适配器的请求，不是所有 syscall、磁盘读取或应用的命中次数。
+
+[同卷修改前](benchmark-metadata-xattr-before-20261104.json) 与
+[修改后](benchmark-metadata-xattr-after-20261104.json)，数据和执行次序相同，均完整验证目录项：
+
+| 场景 | 修改前 | 修改后 |
+| --- | ---: | ---: |
+| 10 万文件 ls -ln | 3.513 s | 2.065 s |
+| 该次 GetXAttr 回调增量 | 100,001 | 1 |
+| 100 万文件 ls -ln | 35.368 s | 20.905 s |
+| 该次 GetXAttr 回调增量 | 1,000,001 | 0 |
+| 百万单目录完整 ReadDir | 173,084 项/s | 169,940 项/s |
+| 百万集合随机 stat，1 并发 | 51,200 ops/s | 50,913 ops/s |
+
+`ls -ln` 耗时下降约 41%，纯目录遍历和 stat 没有显示提速。
+导出未实现 xattr，原来上游默认按每项返回 ENODATA，应用遍历时仍逐文件查询。
+现在返回 ENOSYS；Linux 在首次失败后记住本挂载不支持 getxattr，应用收到 EOPNOTSUPP。
+百万案例的 0 是因为此前 10 万案例已经建立了这个挂载级状态，并非首次查询也不需要请求。
+机制来自 [Linux v6.12 fs/fuse/xattr.c 的 fuse_getxattr](https://github.com/torvalds/linux/blob/v6.12/fs/fuse/xattr.c)。
+真正实现 xattr 时必须移除这个能力应答；目前没有改权限、codec、持久化边界或扩大 TTL。
+
+这一百万目录的 ls 仍产生 41,668 个 READDIRPLUS 请求，独立 Getattr 只有 1 次；所以已利用 PLUS
+带出的属性，没有再逐项向 daemon stat。剩余 20.9 s 包括 Linux 返回、ls 本身 syscall、排序和格式化，
+不能简单认为每个慢点都在数据库。相同本机 XFS 复测为 4.381 s，差距约 4.8 倍。
+
+随机百万集合的 20 万 stat 中约 191,580 次是独立 Lookup，独立 Getattr 为 0；默认 1 s TTL 和
+宽工作集让大部分名称重查。NS 已走 RAM，没有触发 bbolt Get，不应通过加 L1 声称解决它。
+真实挂载测试另外确认单个未修改 inode 在 TTL 内连续 stat 不增加 lookup/getattr，内核缓存确实生效。
+GetXAttr 能力回归在不同 inode 连续调用 50 次，daemon 最多收到一次；raw 计数回归确认 PLUS 内部
+Lookup 不重复计数。全量 pure Go、相关 race、vet、构建及实际百万 FUSE 读取通过。

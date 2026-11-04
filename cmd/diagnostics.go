@@ -31,7 +31,7 @@ type statOptions struct {
 func (c *statCommand) Name() string { return "stat" }
 
 func (c *statCommand) Help() string {
-	return "查看挂载的实时队列、压缩、缓存和 backend 统计"
+	return "查看挂载的元数据请求、实时队列、压缩、缓存和 backend 统计"
 }
 
 func (c *statCommand) Init(args ...string) error {
@@ -248,6 +248,9 @@ func printStats(stats core.Stats) {
 			fmt.Printf("codec: %s\n", stats.CodecName)
 		}
 	}
+	m := stats.FuseMetadata
+	fmt.Printf("FUSE 元数据请求: lookup %d，getattr %d，opendir %d，readdir %d，readdirplus %d，getxattr %d\n",
+		m.LookupRequests, m.GetattrRequests, m.OpenDirRequests, m.ReadDirRequests, m.ReadDirPlusRequests, m.GetXattrRequests)
 	fmt.Printf("FUSE: 读 %d 次/%s (%s)，写 %d 次/%s (%s)，flush %d (%s)，fsync %d (%s)，release %d (%s)\n",
 		stats.ReadOperations, formatBytes(stats.ReadBytes), formatDuration(stats.ReadNanos),
 		stats.WriteOperations, formatBytes(stats.WriteBytes), formatDuration(stats.WriteNanos),

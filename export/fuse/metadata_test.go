@@ -41,7 +41,7 @@ func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawF
 	}
 	root := &Node{FS: storage, Entry: entry}
 	raw := fusefs.NewNodeFS(root, &fusefs.Options{RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}})
-	return root, newDirectoryBridge(raw, storage)
+	return root, newRawFileSystem(raw, storage)
 }
 
 func TestKernelForgetReleasesMetadataNode(t *testing.T) {
@@ -244,5 +244,41 @@ func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 		}
 		off = entries[consumed-1].Off
 		step++
+	}
+}
+
+func TestRawMetadataRequestAccounting(t *testing.T) {
+	root, raw := metadataFixture(t)
+	if _, err := root.FS.Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	header := gofuse.InHeader{NodeId: 1}
+	entry := gofuse.EntryOut{}
+	if status := raw.Lookup(nil, &header, "file", &entry); !status.Ok() {
+		t.Fatal(status)
+	}
+	attr := gofuse.AttrOut{}
+	if status := raw.GetAttr(nil, &gofuse.GetAttrIn{InHeader: gofuse.InHeader{NodeId: entry.NodeId}}, &attr); !status.Ok() {
+		t.Fatal(status)
+	}
+	open := gofuse.OpenOut{}
+	if status := raw.OpenDir(nil, &gofuse.OpenIn{InHeader: header}, &open); !status.Ok() {
+		t.Fatal(status)
+	}
+	defer raw.ReleaseDir(&gofuse.ReleaseIn{InHeader: header, Fh: open.Fh})
+	input := gofuse.ReadIn{InHeader: header, Fh: open.Fh}
+	if status := raw.ReadDirPlus(nil, &input, gofuse.NewDirEntryList(make([]byte, 8192), 0)); !status.Ok() {
+		t.Fatal(status)
+	}
+	if status := raw.ReadDir(nil, &input, gofuse.NewDirEntryList(make([]byte, 8192), 0)); !status.Ok() {
+		t.Fatal(status)
+	}
+	if _, status := raw.GetXAttr(nil, &header, "user.test", nil); status != gofuse.ENOSYS {
+		t.Fatal("unsupported xattrs must be remembered by the kernel", status)
+	}
+	got := root.FS.StatsSnapshot().FuseMetadata
+	want := core.FuseMetadataStats{LookupRequests: 1, GetattrRequests: 1, OpenDirRequests: 1, ReadDirRequests: 1, ReadDirPlusRequests: 1, GetXattrRequests: 1}
+	if got != want {
+		t.Fatalf("internal READDIRPLUS lookup counted as independent request: got %+v want %+v", got, want)
 	}
 }

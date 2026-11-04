@@ -164,6 +164,8 @@ compactfs log --path example.bin /mnt/compactfs
 compactfs sync --timeout 10m /mnt/compactfs
 ```
 
+`stat` 的 `fuse_metadata` 报告独立 lookup/getattr/opendir/readdir/readdirplus/getxattr 请求，READDIRPLUS 内部属性填充不重复计为 Lookup。比较操作前后计数可以区分 VFS 缓存命中和实际 daemon 请求；FUSE 当前未实现 xattr，GetXAttr 返回不支持并由内核记忆。
+
 `stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告导入文件的数据量，`codec_worker.file_output_requests/bytes` 报告共享输出文件请求和编码字节，`write_buffer_allocations/reuses` 报告原始缓冲复用，`encode_buffer_allocations/reuses/pool_bytes` 报告 FUSE 编码输出缓冲的分配、复用和空闲容量，`read_cache` 报告共享解压缓存、并发合并和预取。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
 配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.db` 和 `~/.compactfs/cache`：

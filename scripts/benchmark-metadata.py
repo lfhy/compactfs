@@ -49,11 +49,15 @@ def main():
         report.write_text(json.dumps(results, indent=2) + '\n')
     datasets = [('flat-100k', args.small, 1), ('flat-1m', args.large, 1),
                 ('tree-1m', args.large, args.tree_dirs)]
-    def case(system, label, root, files, dirs, action, concurrency=1):
+    def case(system, label, root, files, dirs, action, concurrency=1, mount=None):
+        metadata_before = mount.stats().get('fuse_metadata', {}) if mount else None
         command = [str(args.bench), '-root', str(root), '-files', str(files), '-directories', str(dirs),
                    '-action', action, '-concurrency', str(concurrency), '-operations', str(args.operations)]
         value = json.loads(subprocess.check_output(command, text=True))
         value.update(system=system, label=label)
+        if mount:
+            value['fuse_metadata_before'] = metadata_before
+            value['fuse_metadata_after'] = mount.stats().get('fuse_metadata', {})
         results['cases'].append(value)
         save()
         expected = files if action in ('seed', 'readdir', 'readdir-stat') else args.operations
@@ -64,15 +68,18 @@ def main():
         for label, files, dirs in datasets:
             for action in ('stat', 'lookup'):
                 for concurrency in (1, 32, 64, 128):
-                    case(system, label, root / label, files, dirs, action, concurrency)
+                    case(system, label, root / label, files, dirs, action, concurrency, mount)
             for action in ('readdir', 'readdir-stat'):
-                case(system, label, root / label, files, dirs, action)
+                case(system, label, root / label, files, dirs, action, mount=mount)
             if dirs == 1:
+                metadata_before = mount.stats().get('fuse_metadata', {}) if mount else None
                 started = time.monotonic()
                 subprocess.run(['ls', '-ln', '--color=never', str(root / label / 'd000000')],
                                stdout=subprocess.DEVNULL, check=True)
                 results['cases'].append(dict(system=system, label=label, action='ls-ln',
-                                            seconds=time.monotonic() - started))
+                                            seconds=time.monotonic() - started,
+                                            fuse_metadata_before=metadata_before,
+                                            fuse_metadata_after=mount.stats().get('fuse_metadata', {}) if mount else None))
             if mount:
                 results.setdefault('process', {})[label] = mount.usage()
                 results.setdefault('memory', {})[label] = mount.stats().get('memory', {})

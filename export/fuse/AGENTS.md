@@ -15,4 +15,6 @@
 
 - 数据库支持的动态节点用 NewInode，Lookup 由 go-fuse bridge 登记；不使用永久 inode 抵消内核 FORGET。稳定编号与内存节点生命周期是两回事，覆盖 Lookup→Forget→Lookup。
 
-- directory.go 实现有界目录页、Seekdir、Releasedir 和 Fsyncdir；directory_raw.go 只接管 READDIR/PLUS 回复及打开句柄登记，规避 go-fuse v2.12.1 在部分消费后切换模式时丢失重放后缀的问题。每 fh 保留一页和最多一条协议回复，不能增长为全目录缓存；Lookup/属性与 inode 登记、引用计数、FORGET 继续走上游 bridge。cookie 是遍历序号，上一回复内的 seek 按最后消费名称继续，远处 seek 有界重扫，rewind 重新读取。真实内核回归用 COMPACTFS_TEST_FUSE=1 启用，同时覆盖不同 buffer 大小与部分消费。
+- directory.go 实现有界目录页、Seekdir、Releasedir 和 Fsyncdir；raw.go 处理 READDIR/PLUS 回复、打开句柄登记和元数据请求计数，规避 go-fuse v2.12.1 在部分消费后切换模式时丢失重放后缀的问题。每 fh 保留一页和最多一条协议回复，不能增长为全目录缓存；Lookup/属性与 inode 登记、引用计数、FORGET 继续走上游 bridge。cookie 是遍历序号，上一回复内的 seek 按最后消费名称继续，远处 seek 有界重扫，rewind 重新读取。真实内核回归用 COMPACTFS_TEST_FUSE=1 启用，同时覆盖不同 buffer 大小与部分消费。
+
+- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。

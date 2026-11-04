@@ -4,12 +4,15 @@ package fuse
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/lfhy/compactfs/fs/meta"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // Opt in on a host with /dev/fuse. Normal unit tests need no mount privileges.
@@ -39,6 +42,36 @@ func TestMountedDirectoryNoGaps(t *testing.T) {
 		}
 		server.Wait()
 	}()
+	// The first lookup fills the kernel entry/attr cache. Repeated stat of an
+	// unchanged inode should not need independent metadata callbacks within TTL.
+	path := filepath.Join(mountpoint, "f000000000")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	before := root.FS.StatsSnapshot().FuseMetadata
+	started := time.Now()
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := root.FS.StatsSnapshot().FuseMetadata
+	if time.Since(started) < 500*time.Millisecond && (after.LookupRequests != before.LookupRequests || after.GetattrRequests != before.GetattrRequests) {
+		t.Fatalf("kernel cache missed inside TTL: before %+v after %+v", before, after)
+	}
+	// ENOSYS must disable future GetXAttr requests across the mount. Userspace
+	// observes EOPNOTSUPP, rather than an absent attribute on each individual file.
+	before = root.FS.StatsSnapshot().FuseMetadata
+	for i := 0; i < 50; i++ {
+		path := filepath.Join(mountpoint, fmt.Sprintf("f%09d", i))
+		if _, err := unix.Getxattr(path, "user.compactfs_test", nil); !errors.Is(err, unix.EOPNOTSUPP) {
+			t.Fatal("getxattr capability", err)
+		}
+	}
+	after = root.FS.StatsSnapshot().FuseMetadata
+	if after.GetXattrRequests-before.GetXattrRequests > 1 {
+		t.Fatal("kernel retried unsupported xattrs per inode", before, after)
+	}
 	for round := 0; round < 6; round++ {
 		f, err := os.Open(mountpoint)
 		if err != nil {

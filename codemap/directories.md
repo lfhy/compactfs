@@ -138,4 +138,4 @@ compactfs/
 元数据源码研究、实际 FUSE/XFS 基线及复现工具见 [metadata-performance](../docs/metadata-performance.md)、
 [benchmark-metadata.go](../scripts/benchmark-metadata.go) 与 [benchmark-metadata.py](../scripts/benchmark-metadata.py)。
 
-FUSE 目录实现：`directory.go` 提供分页游标，`directory_raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。
+FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。

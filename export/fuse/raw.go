@@ -7,12 +7,13 @@ import (
 	"github.com/lfhy/compactfs/fs/core"
 )
 
-// directoryBridge owns only directory replies. go-fuse v2.12.1's bridge can
+// rawFileSystem adapts metadata replies and records request counts.
+// go-fuse v2.12.1's bridge can
 // discard the unread suffix when a partial READDIR reply is replayed into a
 // smaller READDIRPLUS buffer. Its overflow then skips past that suffix. Keep
 // the database cursor at the last emitted item instead; LOOKUP and every
 // other request still use the upstream bridge and its inode/FORGET tracking.
-type directoryBridge struct {
+type rawFileSystem struct {
 	gofuse.RawFileSystem
 	storage *core.FileSystem
 	mu      sync.Mutex
@@ -27,11 +28,12 @@ type rawDirectory struct {
 	response []gofuse.DirEntry // at most one wire reply, never a whole directory
 }
 
-func newDirectoryBridge(raw gofuse.RawFileSystem, storage *core.FileSystem) *directoryBridge {
-	return &directoryBridge{RawFileSystem: raw, storage: storage, dirs: make(map[uint64]*rawDirectory)}
+func newRawFileSystem(raw gofuse.RawFileSystem, storage *core.FileSystem) *rawFileSystem {
+	return &rawFileSystem{RawFileSystem: raw, storage: storage, dirs: make(map[uint64]*rawDirectory)}
 }
 
-func (b *directoryBridge) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, out *gofuse.OpenOut) gofuse.Status {
+func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, out *gofuse.OpenOut) gofuse.Status {
+	b.storage.RecordFuseMetadata("opendir")
 	if status := b.RawFileSystem.OpenDir(cancel, input, out); !status.Ok() {
 		return status
 	}
@@ -53,7 +55,7 @@ func (b *directoryBridge) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, 
 	return gofuse.OK
 }
 
-func (b *directoryBridge) ReleaseDir(input *gofuse.ReleaseIn) {
+func (b *rawFileSystem) ReleaseDir(input *gofuse.ReleaseIn) {
 	b.mu.Lock()
 	dir := b.dirs[input.Fh]
 	delete(b.dirs, input.Fh)
@@ -68,15 +70,17 @@ func (b *directoryBridge) ReleaseDir(input *gofuse.ReleaseIn) {
 	b.RawFileSystem.ReleaseDir(input)
 }
 
-func (b *directoryBridge) ReadDir(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
+func (b *rawFileSystem) ReadDir(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
+	b.storage.RecordFuseMetadata("readdir")
 	return b.readDirectory(cancel, input, out, false)
 }
 
-func (b *directoryBridge) ReadDirPlus(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
+func (b *rawFileSystem) ReadDirPlus(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
+	b.storage.RecordFuseMetadata("readdirplus")
 	return b.readDirectory(cancel, input, out, true)
 }
 
-func (b *directoryBridge) readDirectory(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList, plus bool) gofuse.Status {
+func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList, plus bool) gofuse.Status {
 	b.mu.Lock()
 	dir := b.dirs[input.Fh]
 	b.mu.Unlock()
@@ -135,4 +139,19 @@ func (b *directoryBridge) readDirectory(cancel <-chan struct{}, input *gofuse.Re
 			b.RawFileSystem.Lookup(cancel, &input.InHeader, e.Name, attr)
 		}
 	}
+}
+
+func (b *rawFileSystem) Lookup(cancel <-chan struct{}, header *gofuse.InHeader, name string, out *gofuse.EntryOut) gofuse.Status {
+	b.storage.RecordFuseMetadata("lookup")
+	return b.RawFileSystem.Lookup(cancel, header, name, out)
+}
+func (b *rawFileSystem) GetAttr(cancel <-chan struct{}, input *gofuse.GetAttrIn, out *gofuse.AttrOut) gofuse.Status {
+	b.storage.RecordFuseMetadata("getattr")
+	return b.RawFileSystem.GetAttr(cancel, input, out)
+}
+func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string, dest []byte) (uint32, gofuse.Status) {
+	b.storage.RecordFuseMetadata("getxattr")
+	// xattrs are not implemented by this export. ENOSYS lets Linux remember
+	// that capability for the mount, rather than asking for every file.
+	return 0, gofuse.ENOSYS
 }

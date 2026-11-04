@@ -25,3 +25,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。
 
 - directory-page-size 统一绑定 storage.directory_page_size / block.storage.directory_page_size，转换为 option.WithDirectoryPageSize；范围 1..4096，配置优先级与其他 storage 参数一致。
+
+- stat 的人类/JSON 输出包含独立 FUSE metadata callback 计数，解释查询前后增量；不能把 daemon 未收到请求的 VFS 命中计为数据库命中。

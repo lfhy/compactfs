@@ -55,6 +55,7 @@ type Stats struct {
 	ReadCache              *reader.Stats       `json:"read_cache,omitempty"`
 	MetadataBackup         *meta.BackupStats   `json:"metadata_backup,omitempty"`
 	Memory                 MemoryStats         `json:"memory"`
+	FuseMetadata           FuseMetadataStats   `json:"fuse_metadata"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -163,6 +164,7 @@ type LogSnapshot struct {
 }
 
 type diagnostics struct {
+	metadata          [6]atomic.Uint64
 	fuseOperations    atomic.Int64
 	readOperations    atomic.Int64
 	readBytes         atomic.Int64
@@ -362,6 +364,11 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	}
 	if d == nil {
 		return stats
+	}
+	stats.FuseMetadata = FuseMetadataStats{
+		LookupRequests: d.metadata[0].Load(), GetattrRequests: d.metadata[1].Load(),
+		OpenDirRequests: d.metadata[2].Load(), ReadDirRequests: d.metadata[3].Load(),
+		ReadDirPlusRequests: d.metadata[4].Load(), GetXattrRequests: d.metadata[5].Load(),
 	}
 	stats.FuseOperations = d.fuseOperations.Load()
 	stats.ReadOperations = d.readOperations.Load()
@@ -584,4 +591,42 @@ func writeJSON(w http.ResponseWriter, value any) {
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		return
 	}
+}
+
+// FuseMetadataStats counts requests delivered by go-fuse to the protocol adapter.
+// Internal LOOKUPs used to populate READDIRPLUS are not counted as independent
+// kernel LOOKUPs. Other exports leave these protocol-specific counters at zero.
+type FuseMetadataStats struct {
+	LookupRequests      uint64 `json:"lookup_requests"`
+	GetattrRequests     uint64 `json:"getattr_requests"`
+	OpenDirRequests     uint64 `json:"opendir_requests"`
+	ReadDirRequests     uint64 `json:"readdir_requests"`
+	ReadDirPlusRequests uint64 `json:"readdirplus_requests"`
+	GetXattrRequests    uint64 `json:"getxattr_requests"`
+}
+
+// RecordFuseMetadata counts one supported metadata callback without per-name
+// allocations or logging. Calls handled inside go-fuse itself are not included.
+func (f *FileSystem) RecordFuseMetadata(operation string) {
+	if f == nil || f.diag == nil {
+		return
+	}
+	var index int
+	switch operation {
+	case "lookup":
+		index = 0
+	case "getattr":
+		index = 1
+	case "opendir":
+		index = 2
+	case "readdir":
+		index = 3
+	case "readdirplus":
+		index = 4
+	case "getxattr":
+		index = 5
+	default:
+		return
+	}
+	f.diag.metadata[index].Add(1)
 }
