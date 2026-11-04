@@ -59,7 +59,7 @@ compactfs/
 | `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
-| `fs/backend/` | 对象契约、本地、内存、Afero 与 S3 实现 | [AGENTS](../fs/backend/AGENTS.md) |
+| `fs/backend/` | 对象契约、Local/Memory/Afero/S3 和 RAID/EC 阵列 | [AGENTS](../fs/backend/AGENTS.md) |
 | `fs/cache/` | 编码对象的 SSD 读缓存 | [AGENTS](../fs/cache/AGENTS.md) |
 | `fs/cache/reader/` | 解码内存缓存、加载合并与预取 | [AGENTS](../fs/cache/reader/AGENTS.md) |
 | `fs/cache/writer/` | 持久 raw 缓存、pin、恢复和 clean 淘汰 | [AGENTS](../fs/cache/writer/AGENTS.md) |
@@ -155,3 +155,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 生产引擎 SIGKILL 回归：fs/meta/engine_crash_linux_test.go；真实 FUSE 双引擎目录分页：export/fuse/directory_mount_linux_test.go；完整命令验证工具：scripts/verify-metadata-transfer.py。实测见 docs/verification-metadata-engines-20261104.md 与 JSON。
 
 根 Makefile 提供纯 Go build/test/install，安装 cpfs 相对符号链接。cmd/setup.go 实现 setup/new/mkfs 新卷引导；cmd/daemon.go 和平台文件管理完整参数 re-exec 与 readiness FD。使用说明见 docs/setup.md、docs/storage-arrays.md。
+
+`scripts/verify-arrays.py` 在新隔离目录验证全部布局的真实后台 FUSE 挂载、数据校验、按组容错丢成员、离线修复和 backend 元数据重建；docs/storage-arrays-validation-20261104.md/.json 保存证据。

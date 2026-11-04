@@ -216,3 +216,7 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 - NBD 上的 ext4 有测，原生 ext4 与 XFS 的百万文件同条件对照未测。早期小规模 mdtest 的百万级热 stat 主要受内核缓存影响。
 - 4 KiB 长期随机写、持续写放大、千万文件长时间 RSS/GC 稳定性仍待测，现有大块顺序吞吐不能代替这些指标。
 - 当前元数据热路径仍有全量 Namespace 索引，FUSE 百万文件随机查询与大目录扫描离原生 XFS 有明显差距。
+
+## RAID / EC 验证状态
+
+新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。

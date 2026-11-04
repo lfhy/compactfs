@@ -267,7 +267,8 @@ sudo ./bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cach
 | 主题 | 指导 |
 | --- | --- |
 | Afero、异步缓存与应用内配置 | [Afero](export/afero/README.md)、[共享 option](fs/option/README.md) |
-| 本地盘、Afero 对象 backend、S3 | [Backend](fs/backend/README.md) |
+| 创建新卷、配置和后台挂载 | [Setup / new / mkfs](docs/setup.md) |
+| 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |

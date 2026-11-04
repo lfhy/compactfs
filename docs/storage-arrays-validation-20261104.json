@@ -1,0 +1,134 @@
+{
+  "source_commit": "018b2b7bc9dc3f7c352ef04fd3bc182230e02f93",
+  "root": "/data1/cpfs-arrays-41a4831_",
+  "binary": "/root/compactfs/bin/compactfs",
+  "binary_sha256": "ace1f738cfc75fe5de62e2a6f46671e01706132b5431743492a6e01a7447e56e",
+  "filesystem": "/dev/nvme3n1 xfs",
+  "dataset_bytes": 8668228,
+  "sha256": "9528fe74eaa4d1635db5ff941826c4fe840e77a18146e8f9ac803d3c51701738",
+  "codec": "gzip",
+  "scope": "functional; local members share /data1; no throughput claim",
+  "cases": [
+    {
+      "level": "single",
+      "healthy_read": true,
+      "lost_members": [],
+      "degraded_read": null,
+      "repaired_objects": null,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.46,
+      "passed": true
+    },
+    {
+      "level": "raid0",
+      "healthy_read": true,
+      "lost_members": [],
+      "degraded_read": null,
+      "repaired_objects": null,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.481,
+      "passed": true
+    },
+    {
+      "level": "raid1",
+      "healthy_read": true,
+      "lost_members": [
+        0
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "duplicate_mount_rejected": true,
+      "elapsed_seconds": 0.719,
+      "passed": true
+    },
+    {
+      "level": "raid5",
+      "healthy_read": true,
+      "lost_members": [
+        0
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.73,
+      "passed": true
+    },
+    {
+      "level": "raid6",
+      "healthy_read": true,
+      "lost_members": [
+        0,
+        1
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.757,
+      "passed": true
+    },
+    {
+      "level": "raid10",
+      "healthy_read": true,
+      "lost_members": [
+        0,
+        2
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.714,
+      "passed": true
+    },
+    {
+      "level": "raid50",
+      "healthy_read": true,
+      "lost_members": [
+        0,
+        3
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.749,
+      "passed": true
+    },
+    {
+      "level": "raid60",
+      "healthy_read": true,
+      "lost_members": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.774,
+      "passed": true
+    },
+    {
+      "level": "ec",
+      "healthy_read": true,
+      "lost_members": [
+        0,
+        1
+      ],
+      "degraded_read": true,
+      "repaired_objects": 6,
+      "metadata_rebuild": true,
+      "encoded_bytes": 4221800,
+      "elapsed_seconds": 0.755,
+      "passed": true
+    }
+  ]
+}

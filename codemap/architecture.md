@@ -97,7 +97,7 @@ flowchart TD
 
 ## 已实现范围与扩展点
 
-- backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
+- backend 当前实现为 Local、Memory、Afero、S3、Array 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
 - 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
 - 元数据事务和缓存 clean 淘汰不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。

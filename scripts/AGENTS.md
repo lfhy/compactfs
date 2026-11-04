@@ -18,3 +18,5 @@
 验证：改动 Shell 用 `bash -n`，Python 做语法检查且不生成仓库内缓存；执行脚本前先阅读其挂载/设备操作，按受影响功能选择小规模验证。
 
 - 由脚本拥有进程/PID 的 FUSE 调用必须显式 --foreground，避免 -c 的默认 daemon 让脚本失去生命周期控制。
+
+- verify-arrays.py 只在新目录运行 setup/new、daemon mount、raw/gzip 读写、按组容错丢成员、array repair 和 metadata rebuild；所有卸载后等待 writer 锁释放。所有成员共用本机 NVMe，结果仅验证功能，不能解释为多盘性能或物理拔盘测试。

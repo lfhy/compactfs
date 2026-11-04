@@ -15,3 +15,5 @@
 验证：检查 Markdown 本地链接、代码路径与命令参数，运行 `git diff --check`；文档变更无需重新刷卡或格式化设备。
 
 - setup.md 维护新卷引导、setup/new/mkfs 别名、完整参数与 daemon 语义；storage-arrays.md 维护跨介质 RAID/EC 的配置、容错、持久化、修复与验证范围。
+
+- storage-arrays-validation-20261104.md/.json 记录 9 布局真实 FUSE 的完整性/降级/修复/重建证据；脚本耗时不换算成吞吐，不能沿用旧单 backend 指标声称阵列性能。

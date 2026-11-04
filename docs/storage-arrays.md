@@ -79,10 +79,8 @@ storage, err := core.New(option.Config{},
 并发不可变发布、失败上传不发布以及成员替换。Local + S3 镜像使用本机签名 S3 协议测试服务，
 没有连接真实外部云服务。三个导出共用 EC 的 gzip 读写、无旧缓存降级读和错阵列拒绝已覆盖。
 
-2026-11-04 在本机 /data1（NVMe XFS）实际执行了 `new → mount -c` 后台挂载、
-gzip 写入、backend sync、卸载；移走整个 RAID5 成员后使用全新 cache、关闭内存读缓存重挂，
-4,962,144 字节文件的 SHA-256 完整一致。
-该检查验证读写与恢复，不代表独立磁盘 RAID 性能：当时三个目录均在同一 NVMe 上。
+2026-11-04 在 /data1（NVMe XFS）完成全部 9 种布局的真实 FUSE 流程：后台挂载、raw/gzip 写入、显式 backend sync、按容错能力移走成员、新缓存降级读、离线修复、从 backend 重建 metadata.db，再重挂读写。RAID10/50 对每个组分别丢失 1 个成员，RAID60 对每组分别丢失 2 个成员，校验全部通过。
+复现、完整结果和限制见[实机验证记录](storage-arrays-validation-20261104.md)及[原始 JSON](storage-arrays-validation-20261104.json)。
 
 成员在启动时无法打开（例如本地目录 I/O 失败）也可以降级读取；它不会被当成可写空目录。介质/凭据恢复后须重新打开配置执行离线修复，再重挂。所有成员均不可用时拒绝启动。
 
