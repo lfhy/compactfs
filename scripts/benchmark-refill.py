@@ -30,7 +30,7 @@ def main():
     binary, source = args.binary.resolve(), args.source.resolve()
     root = Path(tempfile.mkdtemp(prefix='compactfs-raw-refill-', dir=args.parent.resolve()))
     (root / 'backend').symlink_to(source / 'backend', target_is_directory=True)
-    shutil.copy2(source / 'metadata.log', root / 'metadata.log')
+    shutil.copy2(source / 'metadata.db', root / 'metadata.db')
     report = dict(directory=str(root), binary=str(binary), binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                   source=str(source), refill=args.refill, cache_state='fresh compactfs caches, OS page cache retained', results=[])
     mount = bench.Mount(binary, root, 'gzip', 'deflate', 'local', ['--read-raw-refill=' + args.refill])

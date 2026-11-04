@@ -404,7 +404,7 @@ func defaultStoragePaths() (backendRoot, metadataPath, cacheRoot string, err err
 		return "", "", "", err
 	}
 	root := filepath.Dir(configPath)
-	return filepath.Join(root, "backend"), filepath.Join(root, "metadata.log"), filepath.Join(root, "cache"), nil
+	return filepath.Join(root, "backend"), filepath.Join(root, "metadata.db"), filepath.Join(root, "cache"), nil
 }
 
 type quotaCommand struct {
@@ -440,7 +440,7 @@ func (c *quotaCommand) Init(args ...string) error {
 		flags := lfhflag.NewFlagSet("compactfs quota "+c.action, lfhflag.ContinueOnError)
 		flags.ConfigFile(defaultConfig).Name("config")
 		opts.backendOptions.flags(flags, "storage", defaultBackend)
-		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
+		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "bbolt 元数据数据库路径")
 		flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录")
 		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "0", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
 		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
@@ -530,9 +530,9 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 		return err
 	}
 	var namespace *meta.Namespace
-	var engine *meta.LogEngine
+	var engine meta.Engine
 	if opts.metadataPath != "" {
-		engine, err = meta.OpenLog(opts.metadataPath, meta.LogOptions{})
+		engine, err = meta.OpenBolt(opts.metadataPath, meta.BoltOptions{})
 		if err != nil {
 			return err
 		}

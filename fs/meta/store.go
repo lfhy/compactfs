@@ -293,7 +293,23 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 	if s == nil || s.Engine == nil {
 		return errors.New("metadata engine is nil")
 	}
-	return s.Engine.Update(ctx, func(tx Tx) error {
+	// An asynchronous engine retains this callback after apply returns. Copy
+	// every mutable input so later namespace updates cannot change values while
+	// the grouped transaction is encoding them.
+	clonedPuts := make([]Entry, len(puts))
+	for index, entry := range puts {
+		clonedPuts[index] = cloneEntry(entry)
+	}
+	puts = clonedPuts
+	deletes = append([]uint64(nil), deletes...)
+	if previousChunks != nil {
+		clonedPrevious := make(map[uint64][]chunk.Ref, len(previousChunks))
+		for inode, refs := range previousChunks {
+			clonedPrevious[inode] = append([]chunk.Ref(nil), refs...)
+		}
+		previousChunks = clonedPrevious
+	}
+	return updateNamespace(ctx, s.Engine, func(tx Tx) error {
 		for _, inode := range deletes {
 			key := inodeKey(inode)
 			if err := tx.Delete([]byte(entriesBucket), key); err != nil {
@@ -371,22 +387,49 @@ func (s *EngineStore) apply(ctx context.Context, puts []Entry, deletes []uint64,
 			}
 		}
 		if nextInode > 0 {
-			value := make([]byte, 8)
-			binary.BigEndian.PutUint64(value, nextInode)
-			return tx.Put([]byte(stateBucket), []byte(stateNextIno), value)
+			return putNextInode(tx, nextInode)
 		}
 		return nil
 	})
 }
 
-// Namespace is the in-memory inode index backed by an append-only Engine.
-// Lookups and directory listings do not hit the backend; mutations append
-// only the changed records before publishing them to the index.
+func updateNamespace(ctx context.Context, engine Engine, fn func(Tx) error) error {
+	if async, ok := engine.(AsyncUpdater); ok {
+		return async.UpdateAsync(ctx, fn)
+	}
+	return engine.Update(ctx, fn)
+}
+
+// putNextInode only advances the allocator. Concurrent batched creates can
+// reach the key in allocation order, and a later callback must never move the
+// durable high-water mark backwards.
+func putNextInode(tx Tx, next uint64) error {
+	current, err := tx.Get([]byte(stateBucket), []byte(stateNextIno))
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if err == nil && len(current) == 8 && binary.BigEndian.Uint64(current) >= next {
+		return nil
+	}
+	value := make([]byte, 8)
+	binary.BigEndian.PutUint64(value, next)
+	return tx.Put([]byte(stateBucket), []byte(stateNextIno), value)
+}
+
+// Namespace is the in-memory inode index backed by a transactional Engine.
+// Lookups and directory listings do not hit the backend; mutations persist only
+// changed records through a grouped engine update before publishing the new
+// in-memory mapping.
 type Namespace struct {
-	store    *EngineStore
-	mu       sync.RWMutex
-	snapshot Snapshot
-	children map[uint64]map[string]uint64
+	store *EngineStore
+	// mutationMu admits concurrent creates while excluding structural and
+	// chunk-manifest mutations during the bbolt commit window. mu protects the
+	// in-memory maps, which remain authoritative for path reads.
+	mutationMu sync.RWMutex
+	mu         sync.RWMutex
+	snapshot   Snapshot
+	children   map[uint64]map[string]uint64
+	dirLocks   [256]sync.Mutex
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
@@ -405,6 +448,8 @@ func (n *Namespace) Load(ctx context.Context) error {
 	if n == nil || n.store == nil {
 		return errors.New("metadata namespace is nil")
 	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	snapshot, err := n.store.Load(ctx)
 	if err != nil {
 		return err
@@ -472,29 +517,39 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
+	n.mutationMu.RLock()
+	defer n.mutationMu.RUnlock()
+	dirLock := &n.dirLocks[parent&255]
+	dirLock.Lock()
+	defer dirLock.Unlock()
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	parentEntry, ok := n.snapshot.Entries[parent]
 	if !ok {
+		n.mu.Unlock()
 		return Entry{}, ErrNotFound
 	}
 	if parentEntry.Kind != KindDirectory {
+		n.mu.Unlock()
 		return Entry{}, ErrNotDirectory
 	}
 	if _, exists := n.children[parent][name]; exists {
+		n.mu.Unlock()
 		return Entry{}, ErrExists
 	}
 	inode := n.snapshot.NextInode
 	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: time.Now().UTC()}
+	n.snapshot.NextInode = inode + 1
+	n.mu.Unlock()
 	if err := n.store.apply(ctx, []Entry{entry}, nil, inode+1, map[uint64][]chunk.Ref{inode: nil}); err != nil {
 		return Entry{}, err
 	}
+	n.mu.Lock()
 	n.snapshot.Entries[inode] = entry
 	if n.children[parent] == nil {
 		n.children[parent] = make(map[string]uint64)
 	}
 	n.children[parent][name] = inode
-	n.snapshot.NextInode = inode + 1
+	n.mu.Unlock()
 	return cloneEntry(entry), nil
 }
 
@@ -532,6 +587,8 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	if update.Size < 0 || update.Count < 0 || update.Index < -1 || (update.Index >= 0 && update.Index >= update.Count) {
 		return nil, errors.New("invalid file chunk update")
 	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
@@ -561,7 +618,8 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 			return nil, err
 		}
 	}
-	err = n.store.Engine.Update(ctx, func(tx Tx) error {
+	oldCount := len(entry.Chunks)
+	err = updateNamespace(ctx, n.store.Engine, func(tx Tx) error {
 		if err := tx.Put([]byte(entriesBucket), inodeKey(inode), value); err != nil {
 			return err
 		}
@@ -570,7 +628,7 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 				return err
 			}
 		}
-		for index := update.Count; index < len(entry.Chunks); index++ {
+		for index := update.Count; index < oldCount; index++ {
 			if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(index))); err != nil {
 				return err
 			}
@@ -597,6 +655,8 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 // ReplaceChunk atomically replaces exactly one expected reference. It leaves
 // attributes and other chunk slots untouched, including concurrent changes.
 func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, expected, replacement chunk.Ref) (bool, error) {
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
@@ -610,7 +670,7 @@ func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, e
 	if err != nil {
 		return false, err
 	}
-	if err := n.store.Engine.Update(ctx, func(tx Tx) error { return tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(index)), value) }); err != nil {
+	if err := updateNamespace(ctx, n.store.Engine, func(tx Tx) error { return tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(index)), value) }); err != nil {
 		return false, err
 	}
 	entry.Chunks[index] = replacement
@@ -624,6 +684,8 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 	if err := validateName(entry.Name); err != nil && entry.Inode != 1 {
 		return err
 	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.updateLocked(ctx, entry)
@@ -632,6 +694,8 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 // Modify changes the latest inode atomically. Background chunk replacement
 // must not overwrite a concurrent write, rename, chmod, or truncation.
 func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry) error) (Entry, error) {
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
@@ -689,6 +753,8 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 }
 
 func (n *Namespace) Remove(ctx context.Context, inode uint64) error {
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if inode == 1 {
@@ -730,6 +796,8 @@ func (n *Namespace) rename(ctx context.Context, inode, newParent uint64, newName
 	if err := ctx.Err(); err != nil {
 		return Entry{}, err
 	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]

@@ -60,7 +60,7 @@ func (c *formatCommand) Init(args ...string) error {
 	opts := &formatOptions{}
 	flags := lfhflag.NewFlagSet("compactfs format", lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
-	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "append-only metadata 日志路径")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "bbolt 元数据数据库路径")
 	flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -90,7 +90,7 @@ func (c *formatCommand) Run(args ...string) error {
 	}
 	defer unlock()
 	ctx := context.Background()
-	engine, err := meta.OpenLog(path, meta.LogOptions{StrictRecovery: true})
+	engine, err := meta.OpenBolt(path, meta.BoltOptions{SyncPolicy: meta.SyncAlways})
 	if err != nil {
 		return err
 	}

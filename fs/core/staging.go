@@ -25,6 +25,7 @@ type stagedFile struct {
 	active    map[int]*pendingChunk
 	jobs      map[*pendingChunk]struct{}
 	firstErr  error
+	removed   bool
 }
 
 func (f *FileSystem) stagedFile(inode uint64) *stagedFile {
@@ -36,6 +37,14 @@ func (f *FileSystem) stagedFile(inode uint64) *stagedFile {
 		f.stagedFiles[inode] = state
 	}
 	return state
+}
+
+func (f *FileSystem) forgetStagedFile(inode uint64, state *stagedFile) {
+	f.stagedMu.Lock()
+	if f.stagedFiles[inode] == state {
+		delete(f.stagedFiles, inode)
+	}
+	f.stagedMu.Unlock()
 }
 
 func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (meta.Entry, error) {

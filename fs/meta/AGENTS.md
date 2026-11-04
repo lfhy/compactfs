@@ -5,13 +5,15 @@
 ## 架构与开发思路
 
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
-- `log.go` 用校验过的二进制 batch 追加日志并维护内存索引；`store.go` 管理 inode、目录及分块引用。
+- `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
+- `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
 - `punch.go` 实现打洞相关元数据修改，不能把大文件的每次局部写退化为整份 manifest 重写。
-- 事务成功后才发布内存视图；重放、尾部损坏处理、compact 和目录持久化必须保持事务原子性。
+- 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 100 µs 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。
+- 默认 `SyncInterval` 每 50 ms 建立一次 fsync 边界；显式 `Sync` 在队列尾部插入屏障，等待此前事务并执行 `db.Sync`。普通 create/unlink 成功不承诺崩溃持久，文件 fsync 和 `compactfs sync` 才建立确认边界。
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - `RenameReplace` 在同一事务移动源并删除目标，返回被替换引用供 core 退休；普通 Rename 保留目标存在时报错，两个入口都禁止目录环。
-- 引擎是扩展点；当前命令默认打开本地日志，不把尚未接入的远程元数据引擎描述为已实现能力。
+- 引擎是扩展点；当前命令默认打开本地 bbolt，不把尚未接入的远程元数据引擎描述为已实现能力。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 选择，日志格式变化明确记录。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。

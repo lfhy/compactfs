@@ -13,7 +13,7 @@ CLI 挂载时，算法默认由独立的常驻 worker 进程执行。Linux 原�
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 
-压缩后 chunk 通过内容哈希去重并保存到 backend。文件元数据通过可插拔 `meta.Engine` 持久化；当前默认是本地的纯 Go append-only 二进制日志，读路径使用内存索引，后台可以 compact 回收旧记录。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest；事务提交前不会发布内存索引。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重并保存到 backend。文件元数据通过可插拔 `meta.Engine` 持久化；当前 CLI 默认使用本地嵌入式 bbolt B+tree，不再重放无限增长的 append-only 操作历史。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest。高并发命名空间更新先进入有界异步队列，随后按 100 µs 窗口、最多 256 条合入一个 bbolt 事务；内存索引在队列接收后发布，后台每 50 ms 合并 fsync，显式 `fsync` 或 `compactfs sync` 会穿过队列并等待数据库同步。旧 `metadata.log` 不自动读取或迁移，需要新建 `metadata.db`。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
 backend 提供 Local、Memory、Afero 和 S3。CLI 默认使用本地磁盘，可通过
 `--backend s3://bucket/instance` 选择 S3 或兼容服务；也支持独立 bucket/prefix 参数。
@@ -52,7 +52,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 目录与依赖边界见[项目结构说明](docs/layout.md)。
 
 - `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
-- `fs/meta`：可插拔事务引擎、append-only 日志、文件树、inode 和 chunk 引用，包名为 `meta`。
+- `fs/meta`：可插拔事务引擎、默认 bbolt 数据库、文件树、inode 和 chunk 引用，包名为 `meta`。
 - `fs/format`：版本化卷格式标记，固定 chunk 边界、哈希与 codec 注册表版本。
 - `fs/chunk`：chunk 标识、固定分块、去重键与对象提交。
 - `fs/backend`：对象存储契约、本地目录、内存、Afero 与 S3 实现，见[后端使用说明](fs/backend/README.md)。
@@ -69,7 +69,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 - `export/blk`：稀疏块卷与 NBD 服务端、客户端及内核挂接，无需 cgo 或 `nbd-client`。
 - `export/afero`：应用内 afero.Fs/File 适配、路径与打开句柄管理，可桥接标准库 io/fs。
 
-有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并记录 append-only 元数据，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
+有 SSD cache 时默认启用原始数据写回：小请求先合并成 raw chunk，由本地工作池并发哈希、持久化到 NVMe 并提交 staged 元数据事务，再由另一个后台队列压缩和上传。本地写入队列有界，压缩队列只持有磁盘引用；缓存尚有空间时，前台无需等待压缩队列排空。FUSE 启用异步 direct I/O 和并发 direct writes，并跟踪乱序写入的覆盖范围。
 
 不同 chunk 的缓存落盘可以并行，同一 hash 合并写入；原始缓冲池最多保留 64 MiB 空闲内存供复用（chunk 更大时保留一块）。复用缓冲按写入覆盖范围补零，完整覆盖可跳过清零，稀疏区域在读取或提交前初始化。缓存复用分片目录 FD，并合并并发目录同步，持久化完成后才发布引用。后台通过只读文件映射提交原始数据，继续校验内容哈希。raw 表示与本地 backend 位于同一文件系统时，backend 直接以独立硬链接接收不可变文件，避免同盘再写一份；不满足条件时自动退回普通提交。删除干净缓存不影响 backend 对象。
 
@@ -94,10 +94,10 @@ FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
 compactfs quota show --backend /data/compactfs/backend \
-  --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
+  --metadata /data/compactfs/metadata.db --cache /data1/compactfs-cache
 
 # 只查看压缩比，或输出机器可读 JSON
-compactfs quota ratio --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log
+compactfs quota ratio --backend /data/compactfs/backend --metadata /data/compactfs/metadata.db
 compactfs quota show --config /etc/compactfs.toml --backend /data/compactfs/backend --json
 
 # 设置 FUSE 逻辑容量上限；0 表示取消上限。省略 --config 会写 ~/.compactfs/config.toml
@@ -107,24 +107,24 @@ compactfs quota set --config /etc/compactfs.toml --limit 0
 # 查看和修改默认配置
 compactfs config path
 compactfs config show
-compactfs config set --backend /data/compactfs/backend --metadata /data/compactfs/metadata.log --cache /data1/compactfs-cache
+compactfs config set --backend /data/compactfs/backend --metadata /data/compactfs/metadata.db --cache /data1/compactfs-cache
 compactfs config set --quota 100GiB
 compactfs config set --key storage.backend --value /data/compactfs/backend
 
 # 查看持久卷版本、chunk 边界、哈希与已引用 codec；挂载期间需先停止服务
-compactfs format --metadata /data1/compactfs/metadata.log
-compactfs format --metadata /data1/compactfs/metadata.log --json
+compactfs format --metadata /data1/compactfs/metadata.db
+compactfs format --metadata /data1/compactfs/metadata.db --json
 
 # 启动一个 FUSE 挂载；backend、metadata、cache、codec 等参数可写入
 # ~/.compactfs/config.toml，也可以在命令行覆盖
 compactfs mount /mnt/compactfs
 compactfs mount --backend /data1/compactfs/backend \
-  --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache \
+  --metadata /data1/compactfs/metadata.db --cache /data1/compactfs/cache \
   --cache-bytes 200GiB --codec gzip /mnt/compactfs
 
 # 不压缩，仍保留 NVMe 原始缓存、去重和异步提交
 compactfs mount --codec none --backend /data1/compactfs/backend \
-  --metadata /data1/compactfs/metadata.log --cache /data1/compactfs/cache /mnt/compactfs
+  --metadata /data1/compactfs/metadata.db --cache /data1/compactfs/cache /mnt/compactfs
 
 # 也可将不压缩设为默认模式
 compactfs config set --key compression.codec --value none
@@ -161,13 +161,13 @@ compactfs sync --timeout 10m /mnt/compactfs
 
 `stat` 会报告原始缓存的 dirty/clean 用量、容量等待时间、`fsync` 模式及后台 pending 深度；编码对象 cache 的计数与原始写回缓存分别输出。结合 `encode_nanos`、`backend_put_nanos` 可以区分前台缓存写入与后台压缩/提交；`backend_import_bytes` 报告导入文件的数据量，`codec_worker.file_output_requests/bytes` 报告共享输出文件请求和编码字节，`write_buffer_allocations/reuses` 报告原始缓冲复用，`encode_buffer_allocations/reuses/pool_bytes` 报告 FUSE 编码输出缓冲的分配、复用和空闲容量，`read_cache` 报告共享解压缓存、并发合并和预取。`log` 保留最近 4096 个事件和重试错误；`/goroutines` 端点可用于抓取 Go goroutine 栈。
 
-配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.log` 和 `~/.compactfs/cache`：
+配置文件可以只写需要覆盖的项；完全不写时会使用 `~/.compactfs/backend`、`~/.compactfs/metadata.db` 和 `~/.compactfs/cache`：
 
 ```toml
 [storage]
 backend_type = "local" # 或 s3，S3 配置放入 [storage.s3]
 backend = "/data/compactfs/backend"
-metadata = "/data/compactfs/metadata.log"
+metadata = "/data/compactfs/metadata.db"
 cache = "/data1/compactfs-cache"
 cache_bytes = "100GiB"
 
@@ -214,7 +214,9 @@ quota_bytes = 107374182400
 
 此前的 [XXH3 基准](docs/benchmark-xxh3-20261031.md)记录了内容哈希更换的收益；[缓存并发与文件复用基准](docs/benchmark-cache-20261031.md)记录了同盘 raw 设备写入量从约 20.14 GiB 降到 10.11 GiB 的过程。不同时间段存在波动，前后提升均以各自同轮对照计算。
 
-最新 [FPGA 持续压缩与挂载复测](docs/benchmark-fpga-capacity-20261101.md)：EOP 固件配合 XDMA 修补后，四核 64 MiB chunk、每轮 96 GiB 的 RAM 压缩为 50% 输入约 7.29 GB/s、随机 6.99 GB/s、文本 7.39 GB/s，全部输出解压比较通过。compactfs 的 `/data1` 10 GiB 三轮前台写入中位数为 1652 MiB/s、含 backend 排空为 1557 MiB/s，CPU 回退为 0。两种测试口径分别报告；正式 SDK 依赖仍为 v0.0.2，新版 SDK 由独立 worker 接入。
+最新 [bbolt 百万小文件元数据基准](docs/benchmark-bbolt-metadata-20261104.md)：百万零字节卷的目录创建、文件创建和文件删除分别约 2.92 万、1.77 万和 2.43 万 ops/s；活跃百万文件从新进程挂载约 5.23 s，空命名空间格式检查约 0.015 s，替代了随历史增长的日志重放。
+
+[FPGA 持续压缩与挂载复测](docs/benchmark-fpga-capacity-20261101.md)：EOP 固件配合 XDMA 修补后，四核 64 MiB chunk、每轮 96 GiB 的 RAM 压缩为 50% 输入约 7.29 GB/s、随机 6.99 GB/s、文本 7.39 GB/s，全部输出解压比较通过。compactfs 的 `/data1` 10 GiB 三轮前台写入中位数为 1652 MiB/s、含 backend 排空为 1557 MiB/s，CPU 回退为 0。两种测试口径分别报告；正式 SDK 依赖仍为 v0.0.2，新版 SDK 由独立 worker 接入。
 
 此前的 FPGA [四核接入基准](docs/benchmark-fpga-multicore-20261101.md)：10 GiB 交替对照的含后台排空吞吐从单核 426 提高到四核 1364 MiB/s，加入按状态复位后另测三轮中位数 1476 MiB/s。完整 CRC、强杀恢复和四核边界验证通过；独立 worker 的本地新版 SDK 构建方法见该文档。
 
@@ -224,7 +226,7 @@ quota_bytes = 107374182400
 
 ## 元数据设计参考
 
-元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把事务记录追加到日志并在内存中维护索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或事务型 KV 时，应继续实现 `meta.Engine` 的原子 `View` / `Update` 语义。
+元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把实时键空间保存在 bbolt B+tree，并为热路径维护同一份内存索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或其他事务型 KV 时，应继续实现 `meta.Engine` 的原子 `View` / `Update` 语义。
 
 参考资料：
 

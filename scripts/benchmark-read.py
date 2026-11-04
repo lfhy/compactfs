@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read a closed benchmark fixture through fresh compactfs caches on /data1.
 
-The source must contain backend/ and a clean, closed metadata.log, with all
+The source must contain backend/ and a clean, closed metadata.db, with all
 chunks committed. Each mount copies metadata and uses new empty SSD/RAM
 caches; backend objects are shared read-only. OS page cache is not dropped.
 """
@@ -33,8 +33,8 @@ def main():
     if any(mode not in ("local", "disabled") for mode in modes):
         parser.error("modes must contain local and/or disabled")
     binary, source = args.binary.resolve(), args.source.resolve()
-    if not (source / "backend").is_dir() or not (source / "metadata.log").is_file():
-        parser.error("source must contain backend/ and closed metadata.log")
+    if not (source / "backend").is_dir() or not (source / "metadata.db").is_file():
+        parser.error("source must contain backend/ and closed metadata.db")
     spec = importlib.util.spec_from_file_location("benchmark_sdk", Path(__file__).with_name("benchmark-sdk.py"))
     bench = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bench)
@@ -49,7 +49,7 @@ def main():
             directory = root / (str(repeat + 1) + "-" + mode)
             directory.mkdir()
             (directory / "backend").symlink_to(source / "backend", target_is_directory=True)
-            shutil.copy2(source / "metadata.log", directory / "metadata.log")
+            shutil.copy2(source / "metadata.db", directory / "metadata.db")
             mount = bench.Mount(binary, directory, "gzip", "deflate", mode, args.mount_arg)
             try:
                 result = bench.fio_phase(mount, mount.mountpoint / args.file,

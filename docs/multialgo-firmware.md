@@ -34,7 +34,7 @@ CGO_ENABLED=0 GOWORK=off go build -o bin/compactfs .
 bin/compactfs mount --codec fpga-auto \
   --worker-binary "$PWD/bin/compactfs-fpga-worker" \
   --fpga-cores 4 --worker-max-procs 8 --worker-concurrency 4 \
-  --backend /data1/compactfs/backend --metadata /data1/compactfs/metadata.log \
+  --backend /data1/compactfs/backend --metadata /data1/compactfs/metadata.db \
   --cache /data1/compactfs/cache --cache-bytes 100GiB /mnt/compactfs
 ```
 

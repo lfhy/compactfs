@@ -32,7 +32,7 @@ python3 scripts/benchmark-read.py --binary ./bin/compactfs \
   --source /data1/benchmark/cpu --parent /data1 --repeat 3
 ```
 
-源目录需要 `backend/`、已关闭的 `metadata.log` 和已提交的 `data-50.bin` 引用。每次挂载复制元数据并使用全新 SSD/内存缓存，backend 对象供读取复用，不清空 OS page cache；因此指标表示 compactfs 缓存未命中，不能作为物理冷盘吞吐。默认读完整 10 GiB，逐 MiB 校验 fio CRC32C，同时覆盖启用和禁用原始写回两条路径。
+源目录需要 `backend/`、已关闭的 `metadata.db` 和已提交的 `data-50.bin` 引用。每次挂载复制元数据并使用全新 SSD/内存缓存，backend 对象供读取复用，不清空 OS page cache；因此指标表示 compactfs 缓存未命中，不能作为物理冷盘吞吐。默认读完整 10 GiB，逐 MiB 校验 fio CRC32C，同时覆盖启用和禁用原始写回两条路径。
 
 启用 raw 写回缓存时，`raw_refill=true` 默认把 backend 解压结果异步回填到同一个 NVMe raw 缓存。回填只持有不可变切片，由单个 worker 执行，正在写入及排队的数据合计最多 8 个 chunk（默认 32 MiB），队列满则跳过，不阻塞读请求。后台校验 XXH3-128，使用临时文件、文件 fsync、原子 rename 和目录 fsync 后发布为 clean 数据；不会修改命名空间、增加脏数据或占用逻辑 quota。
 

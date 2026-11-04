@@ -27,7 +27,7 @@ def main():
     root=Path(tempfile.mkdtemp(prefix='compactfs-refill-recovery-',dir=args.parent.resolve()))
     source,binary=args.source.resolve(),args.binary.resolve()
     (root/'backend').symlink_to(source/'backend',target_is_directory=True)
-    shutil.copy2(source/'metadata.log',root/'metadata.log')
+    shutil.copy2(source/'metadata.db',root/'metadata.db')
     report=dict(directory=str(root),source=str(source),binary=str(binary))
     mount=bench.Mount(binary,root,'gzip','deflate','local')
     command=['fio','--name=interrupted-read','--filename='+str(mount.mountpoint/args.file),'--size='+str(args.size_mib)+'M',

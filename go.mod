@@ -1,6 +1,6 @@
 module github.com/lfhy/compactfs
 
-go 1.25
+go 1.25.0
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.47.5
@@ -16,7 +16,8 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.22
 	github.com/spf13/afero v1.9.5
 	github.com/zeebo/xxh3 v1.1.0
-	golang.org/x/sys v0.30.0
+	go.etcd.io/bbolt v1.5.0
+	golang.org/x/sys v0.45.0
 )
 
 require github.com/klauspost/cpuid/v2 v2.2.10 // indirect
@@ -47,7 +48,7 @@ require (
 	github.com/rivo/uniseg v0.2.0 // indirect
 	github.com/spf13/cast v1.5.1 // indirect
 	github.com/spf13/jwalterweatherman v1.1.0 // indirect
-	github.com/spf13/pflag v1.0.5 // indirect
+	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/spf13/viper v1.16.0 // indirect
 	github.com/subosito/gotenv v1.4.2 // indirect
 	golang.org/x/text v0.9.0 // indirect

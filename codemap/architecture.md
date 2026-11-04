@@ -43,7 +43,7 @@ flowchart TD
     CORE --> UTILS
 ```
 
-- `cmd` 是组装层，选择 backend、元数据引擎、缓存和算法，再交给导出协议。
+- `cmd` 是组装层，选择 backend、默认 bbolt 元数据引擎、缓存和算法，再交给导出协议。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
@@ -72,7 +72,7 @@ flowchart TD
 
 | 状态 | 所在层与恢复依据 |
 | --- | --- |
-| 命名空间和引用 | `fs/meta` 的本地二进制日志，重放构建内存索引 |
+| 命名空间和引用 | `fs/meta` 的本地 bbolt B+tree，同时构建热路径内存索引 |
 | 卷结构标记 | `format/volume` 元数据记录；固定版本、chunk 边界、哈希和 codec 注册表 |
 | staged 原始块 | `<cache>/writeback`，与元数据实例绑定，按引用恢复 pin 和上传任务 |
 | 已发布对象 | backend 中的 `chunks/xxh3-128/...` 不可变对象 |
@@ -89,8 +89,8 @@ flowchart TD
 ## 已实现范围与扩展点
 
 - backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
-- 命令当前直接打开本地 LogEngine。Engine 可扩展为其他事务引擎，但没有自动将元数据日志复制进 backend 的流程，也没有分布式多写者协调。
-- 元数据日志支持 compact，缓存支持 clean 淘汰；这些能力不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
+- 命令当前直接打开本地 BoltEngine。Engine 可扩展为其他事务引擎，但没有自动将元数据数据库复制进 backend 的流程，也没有分布式多写者协调。
+- 元数据事务和缓存 clean 淘汰不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。

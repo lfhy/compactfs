@@ -8,7 +8,7 @@
 `main.go` → `cmd.Main` → 对应命令。mount/blk 共用 `storageFlags`、校验和 `openStorage`：
 
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
-2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 LogEngine 并重放命名空间；S3 bucket 需预先存在。
+2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 BoltEngine 并装载命名空间；S3 bucket 需预先存在。
 3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
 4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core；core 初始化并同步卷格式标记。
 5. 从 staged 引用恢复脏 raw pin 和后台任务，启动 FUSE 或 NBD 导出及控制接口。
@@ -19,6 +19,11 @@
 
 初始化失败按逆序关闭已有组件。自动 worker 有独立调度参数、存活监督与设备租借，
 不改变宿主 FUSE 进程的 GOMAXPROCS。
+
+命名空间热路径通过 `AsyncUpdater` 写入容量 512 的队列。单个 writer 收集 100 µs 内的
+并发修改，每次最多合并 256 条到一个 bbolt 事务；队列接收后立即发布内存索引。后台每
+50 ms 执行一次元数据同步，显式 `Sync` 在队列尾部插入屏障，等待此前事务并调用
+`db.Sync`。异步事务失败会记录首个错误并毒化引擎，后续写和同步都返回该错误。
 
 mount 与 quota 读取 storage/backend_type 和 storage.s3，blk 读取
 block.storage/backend_type 和 block.storage.s3；命令参数覆盖对应配置。
@@ -77,7 +82,7 @@ Get 命中返回独立缓存 FD，未命中先流式填充完整对象，失败/
 填充与发布互斥，避免旧读回填覆盖失效；每次构造使用独立命名空间，重开不误用残留缓存。
 S3 复用可 seek 的输入，其他输入以有界内存复制到临时文件，验证长度和 Content-MD5 后
 执行条件 PUT；412 后读取已存在对象的实际表示，其他失败保持 staged 引用与 pin。
-请求及重试结束才关闭、删除上传临时文件；元数据日志与 raw 缓存继续在本地恢复。
+请求及重试结束才关闭、删除上传临时文件；元数据数据库与 raw 缓存继续在本地恢复。
 
 ## 未启用 raw 写回
 
@@ -135,6 +140,7 @@ FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后
 | 操作 | 成功所确认的边界 |
 | --- | --- |
 | 普通 Write | 按当前路径接收/入队成功，不等于 crash-safe |
+| 普通 unlink/rmdir | 元数据进入合并写队列；chunk pin 的退休由维护、压力或显式同步建立持久化屏障后执行 |
 | 有 raw 层的 local fsync | 本地 raw 与元数据可恢复，不等待压缩排空 |
 | backend fsync | 当前文件相应后台提交及元数据持久化完成 |
 | `compactfs sync` | 有 raw 写回层时封口并等待全部后台任务；无该层时此控制操作不支持 |
@@ -145,6 +151,6 @@ FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后
 FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传任务，后续挂载从 staged 引用恢复。
 不要将这一行为与显式 sync 或 `core.File.Close` 等待后端的语义混为一谈。
 
-日志重放只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
+bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
 控制接口由 `fs/core/diagnostics.go` 提供 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，
 stat/log/sync 命令是其客户端。性能诊断同时观察前台、本地任务、后台积压与设备 IO。

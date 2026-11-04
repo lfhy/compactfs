@@ -22,7 +22,7 @@ Go `encoding/binary.Uvarint` 所表示的 compact unsigned integer。字符串�
 | 28 | 2 | hash name length | `8` |
 | 30 | 8 | hash algorithm | ASCII `xxh3-128` |
 
-元数据事务自身提供 CRC 和原子发布，因此标记体不重复保存校验和。读取端必须同时校验
+元数据引擎提供事务校验和原子发布，因此标记体不重复保存校验和。读取端必须同时校验
 magic、版本、chunk 大小、哈希名、feature flags 和尾随字节。未知版本或 feature 位表示
 当前程序不能安全解释该卷，必须拒绝挂载。
 
@@ -34,9 +34,17 @@ magic、版本、chunk 大小、哈希名、feature flags 和尾随字节。未�
 但没有格式标记，程序返回 `meta.ErrLegacyVolume`，不会根据当前配置猜 chunk 大小。需要
 继续使用这种旧测试卷时，应新建卷并迁移数据。
 
-## 元数据日志
+## 元数据数据库
 
-默认 `meta.LogEngine` 是追加式二进制日志。每条记录由 20 字节头和负载组成：
+CLI 默认 `meta.BoltEngine` 使用 bbolt B+tree 保存实时键空间。`format/volume`、`entries`、
+`chunks` 和 `state` 各自是 bucket；inode 与 chunk 键仍按大端序编码，value 沿用本文定义的
+二进制记录。打开数据库直接读取当前树，不再重放历史操作。高并发更新由有界异步队列收集，
+按 100 µs 窗口、每事务最多 256 条合入 B+tree；内存命名空间在队列接收后发布。默认每
+50 ms 合并一次 fsync，显式元数据 `Sync` 会在队列尾部建立屏障，等待此前事务并执行
+`db.Sync`；异步写失败会毒化引擎并向后续写和同步返回错误。数据库不在每次事务后复制完整
+freelist，而是在打开时从 B+tree 重建空闲页。CLI 不读取或迁移旧的 `metadata.log`。
+
+`meta.LogEngine` 仍作为 `meta.Engine` 的测试和库级实现保留。其记录由 20 字节头和负载组成：
 
 | 偏移 | 长度 | 内容 |
 | ---: | ---: | --- |
@@ -120,8 +128,8 @@ backend 解码。
 元数据已被占用，停止服务后再执行：
 
 ```bash
-compactfs format --metadata /data1/compactfs/metadata.log
-compactfs format --metadata /data1/compactfs/metadata.log --json
+compactfs format --metadata /data1/compactfs/metadata.db
+compactfs format --metadata /data1/compactfs/metadata.db --json
 ```
 
 输出列出持久结构参数和所有已引用 codec。`decoder_available=false` 表示当前程序没有该

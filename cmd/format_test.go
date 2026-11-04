@@ -16,8 +16,8 @@ import (
 
 func TestFormatCommandReportsPersistedVolumeFormat(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "metadata.log")
-	engine, err := meta.OpenLog(path, meta.LogOptions{SyncPolicy: meta.SyncAlways})
+	path := filepath.Join(t.TempDir(), "metadata.db")
+	engine, err := meta.OpenBolt(path, meta.BoltOptions{SyncPolicy: meta.SyncAlways})
 	if err != nil {
 		t.Fatal(err)
 	}

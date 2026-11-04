@@ -21,7 +21,6 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 	}
 	state := f.stagedFile(removed.Inode)
 	state.mu.Lock()
-	defer state.mu.Unlock()
 	for index, pending := range state.pending {
 		f.rawBuffers.put(pending.raw, pending.mapped)
 		delete(state.pending, index)
@@ -30,8 +29,20 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 	}
 	state.active = make(map[int]*pendingChunk)
 	state.loaded = false
+	state.removed = true
+	idle := len(state.jobs) == 0
+	state.mu.Unlock()
+	if idle {
+		f.forgetStagedFile(removed.Inode, state)
+	}
+	if len(removed.Chunks) == 0 {
+		return nil
+	}
 	for _, ref := range removed.Chunks {
 		f.retireStaged(ref)
 	}
-	return f.syncStagedMetadata(ctx)
+	if f.staging.UnderPressure() {
+		return f.syncStagedMetadata(ctx)
+	}
+	return nil
 }

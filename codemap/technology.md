@@ -43,16 +43,17 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
 | 分块 | 固定大小，FUSE 默认 4 MiB、blk 默认 64 KiB | 大块降低对象数量，小块降低随机改写放大；不能只按顺序吞吐选值 |
-| 卷格式 | `fs/format` v1 二进制标记，元数据事务 CRC/原子发布 | 固定 chunk 边界、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
+| 卷格式 | `fs/format` v1 二进制标记，元数据事务校验和原子发布 | 固定 chunk 边界、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
-| 元数据 | 自有 Engine + append-only 二进制 LogEngine | 事务 batch、CRC、内存索引、重放与 compact，不用 JSON 快照重写文件树 |
-| 默认日志同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 普通事务写入和持久化确认分开，不能用周期同步替代 fsync 语义 |
+| 元数据 | 自有 Engine + 默认 bbolt BoltEngine | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
+| 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
+| 默认元数据同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 队列尾部屏障等待此前事务再执行 `db.Sync`；`NoFreelistSync` 避免每次提交复制增长的 freelist，异步写失败毒化引擎 |
 | backend | 自有 Backend，Local/Memory/Afero/S3/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
 | S3 SDK | AWS SDK Go v2：core v1.47.5、config v1.33.13、credentials v1.20.13、s3 v1.114.6；smithy-go v1.28.7 | 显式 AK/SK/token 或默认凭据链、SigV4、自定义 endpoint、S3 URI 与 auto/path/virtual 寻址；显式 Content-MD5 避免依赖可选 checksum trailer，单 PUT 上限 5 GiB，非 seek 输入落临时文件而非整对象内存 |
 | 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
 
-目前没有独立全局 backend GC；日志 compact、raw clean 淘汰和释放文件引用是不同机制。
-元数据日志的默认路径仍是本地配置项，不能把“Backend 接口能存元数据”写成已自动远端保存。
+目前没有独立全局 backend GC；元数据事务、raw clean 淘汰和释放文件引用是不同机制。
+元数据数据库的默认路径仍是本地配置项，不能把“Backend 接口能存元数据”写成已自动远端保存。
 
 ## 缓存和队列
 

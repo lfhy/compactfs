@@ -30,7 +30,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	storageGroup, chunkGroup, quotaGroup := "storage", "compression", "fuse"
 	if blockMode {
 		root := filepath.Join(filepath.Dir(defaultConfig), "blk")
-		defaultBackend, defaultMetadata, defaultCache = filepath.Join(root, "backend"), filepath.Join(root, "metadata.log"), filepath.Join(root, "cache")
+		defaultBackend, defaultMetadata, defaultCache = filepath.Join(root, "backend"), filepath.Join(root, "metadata.db"), filepath.Join(root, "cache")
 		storageGroup, chunkGroup, quotaGroup = "block.storage", "block", "block"
 	}
 	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
@@ -40,7 +40,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
-	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "append-only metadata 日志路径")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "bbolt 元数据数据库路径")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
 	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
@@ -148,7 +148,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if err != nil {
 		return nil, err
 	}
-	engine, err := meta.OpenLog(opts.metadataPath, meta.LogOptions{})
+	engine, err := meta.OpenBolt(opts.metadataPath, meta.BoltOptions{})
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -170,7 +171,10 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 	return updated, jobs, nil
 }
 
-// Remove retires raw data only after the namespace deletion is durable.
+// Remove retires raw data only after the namespace deletion is durable. Files
+// without chunk references do not pin cache data, so their namespace update can
+// stay in the normal asynchronous metadata commit path without a per-unlink
+// fsync barrier.
 func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 	entry, _, err := f.namespace.GetChunk(inode, -1)
 	if err != nil {
@@ -179,14 +183,16 @@ func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 	if f.staging != nil && entry.Kind == meta.KindFile {
 		state := f.stagedFile(inode)
 		state.mu.Lock()
-		defer state.mu.Unlock()
 		latest, err := f.namespace.Get(inode)
 		if err != nil {
+			state.mu.Unlock()
 			return err
 		}
 		if err := f.namespace.Remove(ctx, inode); err != nil {
+			state.mu.Unlock()
 			return err
 		}
+		refs := append([]chunk.Ref(nil), latest.Chunks...)
 		for index, pending := range state.pending {
 			f.rawBuffers.put(pending.raw, pending.mapped)
 			delete(state.pending, index)
@@ -195,11 +201,20 @@ func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 		}
 		state.active = make(map[int]*pendingChunk)
 		state.loaded = false
-		for _, ref := range latest.Chunks {
+		state.removed = true
+		idle := len(state.jobs) == 0
+		state.mu.Unlock()
+		if idle {
+			f.forgetStagedFile(inode, state)
+		}
+		if len(refs) == 0 {
+			return nil
+		}
+		for _, ref := range refs {
 			f.retireStaged(ref)
 		}
-		if err := f.syncStagedMetadata(ctx); err != nil {
-			return err
+		if f.staging.UnderPressure() {
+			return f.syncStagedMetadata(ctx)
 		}
 	} else if err := f.namespace.Remove(ctx, inode); err != nil {
 		return err

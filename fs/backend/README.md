@@ -107,7 +107,7 @@ Region 优先使用显式配置和 SDK 配置，均为空时使用 `us-east-1`�
   Get 返回流由调用方关闭，不提供本地 FD 或文件硬链接导入能力。
 - 访问需要对象的 GetObject、PutObject、DeleteObject 权限以及 bucket 的 ListBucket 权限；
   Stat/删除存在检查通过 HeadObject 完成。服务端加密等额外策略需配套授权。
-- 切换对象后端不迁移元数据或 raw 缓存。恢复仍需要对应的本地元数据日志；
+- 切换对象后端不迁移元数据或 raw 缓存。恢复仍需要对应的本地元数据数据库；
   条件对象发布也不提供多个命名空间写进程之间的协调。
 
 S3 自动化测试使用真实 SDK 连接本地 HTTP/TLS 测试服务，覆盖签名、校验、条件竞争、
@@ -145,7 +145,7 @@ mount 与 quota 使用 `[storage]` / `[storage.s3]`；blk 使用
 ```toml
 [storage]
 backend_type = "s3"
-metadata = "/data/compactfs/metadata.log"
+metadata = "/data/compactfs/metadata.db"
 cache = "/data1/compactfs-cache"
 
 [storage.s3]
@@ -160,7 +160,7 @@ region = "us-east-1"
 
 [block.storage]
 backend_type = "s3"
-metadata = "/data/compactfs/blk-metadata.log"
+metadata = "/data/compactfs/blk-metadata.db"
 cache = "/data1/compactfs-blk-cache"
 
 [block.storage.s3]

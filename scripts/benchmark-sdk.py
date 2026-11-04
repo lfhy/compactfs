@@ -39,7 +39,7 @@ class Mount:
         (directory / "config.toml").write_text("")
         self.log = (directory / "mount.log").open("w")
         command = [str(binary), "mount", "--config", str(directory / "config.toml"),
-                   "--backend", str(directory / "backend"), "--metadata", str(directory / "metadata.log"),
+                   "--backend", str(directory / "backend"), "--metadata", str(directory / "metadata.db"),
                    "--cache", str(directory / "cache"), "--cache-bytes", "32GiB", "--codec", codec,
                    "--chunk-size", "4MiB", "--workers", "8", "--write-queue", "128",
                    "--worker-mode", "auto", "--worker-max-procs", "4", "--worker-concurrency", "4",
@@ -93,7 +93,7 @@ class Mount:
     def quota(self):
         # Open the metadata engine only after the mount has closed it.
         return json.loads(run([str(self.binary), "quota", "show", "--config", str(self.directory / "config.toml"),
-                               "--backend", str(self.directory / "backend"), "--metadata", str(self.directory / "metadata.log"),
+                               "--backend", str(self.directory / "backend"), "--metadata", str(self.directory / "metadata.db"),
                                "--cache", str(self.directory / "cache"), "--json"],
                               capture_output=True, timeout=30).stdout)
 

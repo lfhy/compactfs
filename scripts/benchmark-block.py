@@ -56,7 +56,7 @@ class Volume:
         config = directory / "empty.toml"
         config.write_text("")
         args = [binary, "blk", "--config", config, "--backend", directory / "backend",
-                "--metadata", directory / "metadata.log", "--cache", str(directory / "cache") if cache else "",
+                "--metadata", directory / "metadata.db", "--cache", str(directory / "cache") if cache else "",
                 "--cache-bytes", "32GiB", "--size", "32GiB", "--codec", codec,
                 "--chunk-size", chunk, "--workers", "8", "--write-queue", "128",
                 "--worker-check", "none", "--worker-concurrency", "4",

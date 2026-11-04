@@ -215,7 +215,11 @@ func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, ino
 	}
 	delete(state.jobs, job)
 	close(job.done)
+	forget := state.removed && len(state.jobs) == 0
 	state.mu.Unlock()
+	if forget {
+		f.forgetStagedFile(inode, state)
+	}
 }
 
 func (f *FileSystem) waitRawStaged(ctx context.Context, state *stagedFile) error {

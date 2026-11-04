@@ -276,7 +276,7 @@ mode = 'local'
 cache_bytes = '0'
 [writeback]
 sync_mode = 'backend'
-`, filepath.Join(root, "metadata.log"), cacheRoot, server.URL, algorithm)
+`, filepath.Join(root, "metadata.db"), cacheRoot, server.URL, algorithm)
 			if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}

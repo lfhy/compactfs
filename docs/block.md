@@ -79,7 +79,7 @@ sudo ./compactfs blk detach /dev/nbd0
 
 ## 卷、配置与目录
 
-默认读取 `~/.compactfs/config.toml`。块模式使用独立的存储路径，默认不会与 FUSE 模式共用元数据日志或缓存：
+默认读取 `~/.compactfs/config.toml`。块模式使用独立的存储路径，默认不会与 FUSE 模式共用元数据数据库或缓存：
 
 | 项目 | 默认值 / 配置键 |
 | --- | --- |
@@ -91,7 +91,7 @@ sudo ./compactfs blk detach /dev/nbd0
 | 自动挂接设备 | 默认关闭，`block.device`；例如 `/dev/cpblk01` |
 | backend | `~/.compactfs/blk/backend`，`block.storage.backend` |
 | backend 类型 | 默认 `local`（别名 `disk`），或 `s3`；`block.storage.backend_type` |
-| 元数据 | `~/.compactfs/blk/metadata.log`，`block.storage.metadata` |
+| 元数据 | `~/.compactfs/blk/metadata.db`，`block.storage.metadata` |
 | SSD cache | `~/.compactfs/blk/cache`，`block.storage.cache` |
 | cache 上限 | 100 GiB，`block.storage.cache_bytes` |
 | NBD 并发 / 连接上限 | 32 / 128，`block.io_workers` / `block.max_connections` |

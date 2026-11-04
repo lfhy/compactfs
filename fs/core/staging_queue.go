@@ -171,7 +171,12 @@ func (q *stagedQueue) maintain() {
 					q.fs.diag.error(LogEntry{Kind: "writeback", Operation: "checkpoint", Inode: inode}, err)
 				}
 			}
+			forget := state.removed && len(state.jobs) == 0
 			state.mu.Unlock()
+			if forget {
+				q.fs.forgetStagedFile(inode, state)
+				continue
+			}
 			if err := q.fs.submitRawStaged(q.ctx, state, inode, jobs); err != nil && q.ctx.Err() == nil {
 				q.fs.diag.error(LogEntry{Kind: "raw-cache", Operation: "submit", Inode: inode}, err)
 			}

@@ -25,7 +25,7 @@ def main():
     # Each immutable source inode may be shared, but the writable object namespace
     # is private. Never direct overwrite benchmarks at a source backend symlink.
     shutil.copytree(source/'backend',root/'backend',copy_function=os.link)
-    shutil.copy2(source/'metadata.log',root/'metadata.log')
+    shutil.copy2(source/'metadata.db',root/'metadata.db')
     report=dict(directory=str(root),source=str(source),binary=str(binary),binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),cache_state='fresh compactfs SSD/RAM; OS cache retained')
     mount=bench.Mount(binary,root,'gzip','deflate','local',['--read-raw-refill=false'])
     try:

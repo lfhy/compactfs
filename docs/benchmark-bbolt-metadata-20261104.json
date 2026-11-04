@@ -1,0 +1,82 @@
+{
+  "date": "2026-11-04",
+  "binary_sha256": "a84efd0234942e01c90eea22e0154c04b35f8c7b2070a4af47ca8ee140179187",
+  "system": {
+    "kernel": "6.12.0-211.69.1.el10_2.x86_64",
+    "go": "go1.26.0",
+    "data_filesystem": "xfs on /dev/nvme3n1",
+    "mdtest": "4.0.0"
+  },
+  "dataset": {
+    "items": 1000000,
+    "file_bytes": 0,
+    "depth": 4,
+    "branching_factor": 10,
+    "files_at_leaf_only": true,
+    "leaf_directories": 10000
+  },
+  "compactfs": {
+    "codec": "raw",
+    "chunk_size_bytes": 4194304,
+    "cache_bytes": 17179869184,
+    "write_workers": 16,
+    "write_queue": 512,
+    "read_workers": 16,
+    "sync_mode": "local",
+    "metadata_engine": "bbolt",
+    "metadata_async_queue": 512,
+    "metadata_batch_window_microseconds": 100,
+    "metadata_batch_max_updates": 256,
+    "metadata_sync_interval_milliseconds": 50
+  },
+  "full_lifecycle_ops_per_second": {
+    "directory_create": 29219.754,
+    "directory_stat": 57326.952,
+    "directory_remove": 27052.112,
+    "file_create": 17652.640,
+    "file_stat": 53919.948,
+    "file_read_open_close": 18160.895,
+    "file_remove": 24315.866,
+    "tree_remove": 8008.724
+  },
+  "focused_ops_per_second": {
+    "file_remove_fresh_mount": 26895.543,
+    "directory_remove_fresh_mount": 26981.482
+  },
+  "restart": {
+    "active_million_files_format_reload_seconds": 4.267,
+    "active_million_files_cold_process_mount_seconds": 5.226,
+    "empty_namespace_format_reload_seconds": 0.015
+  },
+  "metadata_database": {
+    "active_million_files_bytes": 285294592,
+    "after_two_lifecycles_bytes": 285294592,
+    "after_single_lifecycle_observed_bytes": 151027712
+  },
+  "append_only_baseline": {
+    "source_commit": "599096419617",
+    "empty_lifecycle_ops_per_second": {
+      "directory_create": 24381.414,
+      "directory_stat": 53039.868,
+      "file_create": 16035.559,
+      "file_stat": 54048.272,
+      "file_read_open_close": 17322.232,
+      "file_remove": 9700.533
+    },
+    "metadata_bytes_after_full_lifecycle": 477345910,
+    "mount_restart_seconds": 10.2853426419897
+  },
+  "microbenchmarks": {
+    "bbolt_sync_update_ns_per_op": 1060931,
+    "bbolt_parallel_grouped_update_ns_per_op": 12499,
+    "bbolt_async_queue_accept_ns_per_op": 1446
+  },
+  "raw_evidence": "/data1/compactfs-bbolt-final-1m-20261104",
+  "limitations": [
+    "One mdtest process and one recorded full lifecycle; focused operations are single confirmation runs.",
+    "The focused delete run followed the full lifecycle on the same mounted volume.",
+    "The cold-process mount ran after the active database had been read by the format command, so OS page cache was warm.",
+    "The zero-byte dataset isolates metadata and does not measure chunk packing, compression, or backend object count.",
+    "File removal rates describe namespace removal; current global backend and clean raw-cache retention behavior is unchanged."
+  ]
+}

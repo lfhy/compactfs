@@ -34,6 +34,14 @@ type Syncer interface {
 	Sync(ctx context.Context) error
 }
 
+// AsyncUpdater accepts an atomic metadata mutation without waiting for the
+// storage commit. Callers use Sync as the durability barrier. The function must
+// remain idempotent because a grouped implementation may retry a batch after a
+// different callback fails.
+type AsyncUpdater interface {
+	UpdateAsync(ctx context.Context, fn func(Tx) error) error
+}
+
 // Compactor is implemented by engines that can asynchronously reclaim old
 // log records without changing the namespace API.
 type Compactor interface {

@@ -50,7 +50,7 @@ compactfs/
 | `export/afero/` | 应用内 afero.Fs/File、路径、打开标志与共享句柄 | [AGENTS](../export/afero/AGENTS.md) |
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
-| `fs/meta/` | 命名空间、事务和 append-only 日志，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/meta/` | 命名空间、事务和默认 bbolt 数据库，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
 | `fs/backend/` | 对象契约、本地、内存、Afero 与 S3 实现 | [AGENTS](../fs/backend/AGENTS.md) |
@@ -84,7 +84,7 @@ compactfs/
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与控制端点 | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
-| 元数据契约、日志和内存实现 | [engine.go](../fs/meta/engine.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
+| 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
 | hash、Ref、固定分块 | [fs/chunk/chunk.go](../fs/chunk/chunk.go) |
 | 去重、编码、重试、表示识别、codec 注册表 | [fs/chunk/store.go](../fs/chunk/store.go)、[codecs.go](../fs/chunk/codecs.go) |
