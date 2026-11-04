@@ -43,7 +43,8 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
-	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "bbolt 元数据数据库路径")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
+	opts.metadataSelection.flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
 	backupGroup := storageGroup + ".backup"
 	flags.BoolConfigVar(&opts.metadataBackup, "metadata-backup", backupGroup, "enabled", true, "自动把可独立恢复的元数据快照上传 backend")
@@ -94,6 +95,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
+		return err
+	}
 	if opts.directoryPageSize < 1 || opts.directoryPageSize > meta.MaxDirectoryPageSize {
 		return errors.New("directory-page-size 必须在 1 到 4096 之间")
 	}
@@ -158,6 +162,10 @@ func (r *storageRuntime) Close() error {
 	return r.closeErr
 }
 func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
+	metadata, err := opts.metadataSelection.options(opts.metadataPath)
+	if err != nil {
+		return nil, err
+	}
 	chunking, err := storageChunking(opts)
 	if err != nil {
 		return nil, err
@@ -189,16 +197,6 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 		return nil, statErr
 	}
-	engine, err := meta.OpenBolt(opts.metadataPath, meta.BoltOptions{})
-	if err != nil {
-		return nil, err
-	}
-	r.closers = append(r.closers, engine.Close)
-	namespace, err := meta.OpenNamespace(context.Background(), engine)
-	if err != nil {
-		return nil, err
-	}
-
 	var localCache *cache.Cache
 	var staging *writer.Store
 	if opts.cacheRoot != "" {
@@ -263,6 +261,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		store.Decoders = provider.Decoders()
 	}
 	shared := []option.Option{
+		option.WithMetadata(metadata),
 		option.WithCache(localCache),
 		option.WithStaging(staging),
 		option.WithSyncBackend(opts.syncMode == "backend"),
@@ -280,7 +279,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 			Interval: opts.backupInterval, Timeout: opts.backupTimeout, Retention: opts.backupRetention, Prefix: opts.backupPrefix,
 		}))
 	}
-	filesystem, err := core.New(option.Config{Namespace: namespace, Chunks: store}, shared...)
+	filesystem, err := core.New(option.Config{Chunks: store}, shared...)
 	if err != nil {
 		return nil, err
 	}

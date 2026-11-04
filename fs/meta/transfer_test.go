@@ -133,7 +133,7 @@ func TestMigrationFailuresNeverPublishOrTouchSource(t *testing.T) {
 	if _, err := os.Stat(destination); !os.IsNotExist(err) {
 		t.Fatal("failed migration left destination", err)
 	}
-	if err := transferPaths("/tmp/source", "/tmp/source/child"); err == nil {
+	if err := ValidateTransferPaths("/tmp/source", "/tmp/source/child"); err == nil {
 		t.Fatal("nested target accepted")
 	}
 	if _, err := Migrate(ctx, Options{Path: source}, Options{Path: source}); err == nil {

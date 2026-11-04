@@ -32,7 +32,7 @@ if err != nil { return err }
 
 | 能力 | 共享 Go 选项 | mount / blk CLI |
 | --- | --- | --- |
-| 本地元数据引擎 | `WithMetadata(meta.Options{Path: path, Engine: "pebble"})` 或 `Config.Metadata` | CLI 选择入口见元数据维护文档 |
+| 本地元数据引擎 | `WithMetadata(meta.Options{Path: path, Engine: "pebble"})` 或 `Config.Metadata` | `--metadata-engine`、`--metadata-cache-bytes`，storage/block.storage 同名下划线键 |
 | 命名空间与对象/算法 Store | `WithNamespace`、`WithChunks` 或 `Config.Namespace/Chunks` | `--metadata`、backend、codec/worker 参数 |
 | raw 寻址窗口 | `WithChunkSize` | `--chunk-size` |
 | fixed / FastCDC | `WithChunking` | `--chunking`、`--chunk-min/avg/max` |

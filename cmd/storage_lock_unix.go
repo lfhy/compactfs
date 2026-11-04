@@ -12,6 +12,7 @@ import (
 )
 
 func lockStorageState(metadataPath string) (func(), error) {
+	metadataPath = filepath.Clean(metadataPath)
 	if err := utils.MkdirAll(filepath.Dir(metadataPath), 0o700); err != nil {
 		return nil, err
 	}

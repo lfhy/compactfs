@@ -28,7 +28,7 @@ Close 排除所有进行中的操作。默认 block cache 64 MiB，MemTable 16 M
 每层 Bloom 10 bits/key，文件句柄软限制 256。CacheBytes **不是 RSS 上限**。
 
 没有添加 L1，也没有启动扫描 inode/dentry。Pebble 是这个实验包的唯一权威存储；
-当前 CLI 的权威元数据仍为 bbolt + Namespace，未将实验包冒充已上线的替换实现。
+CLI 另提供生产 meta.PebbleEngine，与 bbolt 共用现有 Namespace；它仍加载全量索引，不是本实验的 I/D 按需格式。本文历史实测保持不变，不能据此推断生产切换后的性能。
 
 ## 与当前 RAM 索引比较
 

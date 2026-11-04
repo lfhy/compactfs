@@ -13,14 +13,14 @@ CLI 挂载时，算法默认由独立的常驻 worker 进程执行。Linux 原�
 挂载自动拉起和监督 worker，也可连接外部服务；指定独立 worker 二进制后可以单独升级算法，无需卸载 FUSE。
 启动、升级、协议兼容性和实机验证见[算法 worker 指导](docs/worker.md)。
 
-压缩后 chunk 通过内容哈希去重并保存到 backend。文件元数据通过可插拔 `meta.Engine` 持久化；当前 CLI 默认使用本地嵌入式 bbolt B+tree，不再重放无限增长的 append-only 操作历史。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest。高并发命名空间更新先进入有界异步队列，随后按 100 µs 窗口、最多 256 条合入一个 bbolt 事务；内存索引在队列接收后发布，后台每 50 ms 合并 fsync，显式 `fsync` 或 `compactfs sync` 会穿过队列并等待数据库同步。旧 `metadata.log` 不自动读取或迁移，需要新建 `metadata.db`。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
+压缩后 chunk 通过内容哈希去重并保存到 backend。文件元数据通过可插拔 `meta.Engine` 持久化；CLI 支持本地 bbolt/Pebble，auto 新库默认 bbolt，不再重放无限增长的 append-only 操作历史。inode 属性、目录索引和文件 chunk 引用按独立二进制记录保存，更新一个 chunk 不会重写整个文件 manifest。bbolt 的高并发命名空间更新先进入有界异步队列，随后按 100 µs 窗口、最多 256 条合入一个 bbolt 事务；内存索引在队列接收后发布，后台每 50 ms 合并 fsync，显式 `fsync` 或 `compactfs sync` 会穿过队列并等待数据库同步。旧 `metadata.log` 不自动读取或迁移，需要新建 `metadata.db`。压缩 codec 支持纯 Go gzip/LZ4/Zstd/MinLZ 和 FPGA 算法；FUSE 和存储路径不依赖 cgo。
 
 backend 提供 Local、Memory、Afero 和 S3。CLI 默认使用本地磁盘，可通过
 `--backend s3://bucket/instance` 选择 S3 或兼容服务；也支持独立 bucket/prefix 参数。
 mount、blk 和 quota 共用 AK/SK/token、endpoint 和寻址格式配置。活动元数据与写回缓存保存在本地；元数据默认定期生成可独立恢复的 backend 快照，
 构造接口、凭据与 TOML 示例见[后端使用说明](fs/backend/README.md)。
 
-元数据自动备份、离线空间回收和丢库恢复见[元数据维护](docs/metadata.md)：默认每 5 分钟备份、每卷保留 7 份；`backup list/create`、`compact`、`rebuild` 提供显式维护入口。
+元数据自动备份、离线空间回收和丢库恢复见[元数据维护](docs/metadata.md)：默认每 5 分钟备份、每卷保留 7 份；`metadata export/import/migrate` 支持 bbolt/Pebble 双向转换，`backup list/create`、`compact`、`rebuild` 提供显式维护入口。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
@@ -94,7 +94,7 @@ FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` 
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`format`、`backup`、`compact`、`rebuild`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`format`、`metadata`、`backup`、`compact`、`rebuild`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -244,7 +244,7 @@ quota_bytes = 107374182400
 
 ## 元数据设计参考
 
-元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把实时键空间保存在 bbolt B+tree，并为热路径维护同一份内存索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或其他事务型 KV 时，应继续实现 `meta.Engine` 的原子 `View` / `Update` 语义。
+元数据层参考了 JuiceFS 的分层方式，但没有复制其实现：文件名到 inode、inode 属性和 chunk/slice 位置分别建索引，更新通过事务提交，数据对象保持不可变。当前本地引擎把实时键空间保存在 bbolt B+tree 或 Pebble LSM，并为热路径维护同一份内存索引；事务视图只保存本次写入和删除，不会为每次更新复制整个命名空间。后续接入 Redis、SQL 或其他事务型 KV 时，应继续实现 `meta.Engine` 的原子 `View` / `Update` 语义。
 
 参考资料：
 
@@ -259,8 +259,19 @@ MIT
 
 目录枚举采用有界分页，公共选项为 `option.WithDirectoryPageSize(256)`；FUSE/blk CLI 使用 `--directory-page-size`，分别从 `[storage]` / `[block.storage]` 的 `directory_page_size` 读取。FUSE 实现 READDIRPLUS 目录句柄与 cookie 重放，Afero 的有限数量 Readdir 不再预载整个目录。实际百万文件基线与限制见[元数据性能调查](docs/metadata-performance.md)。
 
-独立的 [Pebble 元数据原型](fs/meta/pebble/README.md) 及[百万文件/L1 对比报告](docs/metadata-pebble.md)用于验证有界内存方案，尚未接入现有卷的 chunk、备份和三种导出；当前默认元数据引擎继续使用 bbolt。
+独立的 [Pebble 元数据原型](fs/meta/pebble/README.md) 及[百万文件/L1 对比报告](docs/metadata-pebble.md)用于验证有界内存方案，仍是独立的按需查询原型。CLI 可选的生产 Pebble bucket 引擎沿用现有 Namespace/chunk/备份与三种导出，仍有全量 RAM 索引，不能套用该原型的指标。
 
 嵌入应用可通过 `option.WithMetadata(meta.Options{Path: path, Engine: "pebble"})` 选择原生 Pebble，
 同一 core 可用于 Afero/FUSE/blk，数据库在 core.Close 时同步关闭。bbolt/Pebble 支持统一二进制交换镜像与跨引擎恢复；
 当前 Namespace 仍保留 RAM 索引，区别于独立的按需查询原型，见[公共选项](fs/option/README.md)和[元数据维护](docs/metadata.md)。
+
+选择 Pebble 新库或离线双向迁移：
+
+```bash
+compactfs mount --metadata /data1/compactfs/meta-pebble --metadata-engine pebble /mnt/compactfs
+# 停止写入、sync backend 并卸载后，将已有 bbolt 转为新 Pebble 目录
+compactfs metadata migrate --metadata /data1/compactfs/metadata.db --to /data1/compactfs/meta-pebble --to-engine pebble
+```
+
+迁移保留源库，目标必须不存在；迁移后更新 metadata/engine 配置，并使用新 raw 缓存目录，backend 保持一致。
+导出/导入、跨引擎备份恢复与完整步骤见[元数据维护](docs/metadata.md)。

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,6 +23,7 @@ type metadataCommand struct {
 }
 type metadataOptions struct {
 	backendOptions
+	metadataSelection
 	metadata string
 	prefix   string
 	volumeID string
@@ -37,9 +39,9 @@ func (c *metadataCommand) Help() string {
 	case "backup":
 		return "离线创建或列出 backend 元数据备份（create、list）"
 	case "compact":
-		return "离线压缩 metadata.db 回收空闲页，保留替换前副本"
+		return "离线回收元数据空间：bbolt 重建并保留旧库，Pebble 原生 compact"
 	default:
-		return "校验并从 backend 元数据备份恢复 metadata.db（需停止挂载）"
+		return "校验并从 backend 备份恢复为 bbolt/Pebble（需停止挂载）"
 	}
 }
 
@@ -101,7 +103,8 @@ func (c *metadataCommand) Init(args ...string) error {
 	flags := lfhflag.NewFlagSet("compactfs "+c.name, lfhflag.ContinueOnError)
 	flags.ConfigFile(config).Name("config")
 	opts.backendOptions.flags(flags, group, root)
-	flags.StringConfigVar(&opts.metadata, "metadata", group, "metadata", metadata, "本地 metadata.db 路径")
+	flags.StringConfigVar(&opts.metadata, "metadata", group, "metadata", metadata, "本地元数据文件或目录")
+	opts.metadataSelection.flags(flags, group)
 	flags.StringConfigVar(&opts.prefix, "metadata-backup-prefix", group+".backup", "prefix", meta.DefaultBackupPrefix, "backend 元数据备份前缀")
 	flags.StringVar(&opts.volumeID, "volume-id", "", "指定备份所属卷；backend 有多个卷时必须指定")
 	flags.StringVar(&opts.snapshot, "snapshot", "latest", "恢复的备份对象键，或 latest")
@@ -117,6 +120,9 @@ func (c *metadataCommand) Init(args ...string) error {
 	opts.metadata = expandUser(opts.metadata)
 	if strings.TrimSpace(opts.metadata) == "" {
 		return errors.New("metadata 路径不能为空")
+	}
+	if _, err := opts.metadataSelection.options(opts.metadata); err != nil {
+		return err
 	}
 	if c.name != "compact" {
 		if err := opts.backendOptions.validate(); err != nil {
@@ -135,6 +141,10 @@ func (c *metadataCommand) Run(...string) error {
 		return c.create()
 	}
 	opts := c.opts
+	selection, err := opts.metadataSelection.options(opts.metadata)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), opts.timeout)
 	defer cancel()
 	if c.name == "compact" {
@@ -143,19 +153,19 @@ func (c *metadataCommand) Run(...string) error {
 			return err
 		}
 		defer unlock()
-		before, err := os.Stat(opts.metadata)
+		before, err := metadataDiskSize(opts.metadata)
 		if err != nil {
 			return err
 		}
-		previous, err := meta.CompactBoltFile(ctx, opts.metadata)
+		previous, err := meta.CompactMetadata(ctx, selection)
 		if err != nil {
 			return err
 		}
-		after, err := os.Stat(opts.metadata)
+		after, err := metadataDiskSize(opts.metadata)
 		if err != nil {
 			return err
 		}
-		return printMetadataResult(opts.json, map[string]any{"metadata": opts.metadata, "before_bytes": before.Size(), "after_bytes": after.Size(), "previous": previous})
+		return printMetadataResult(opts.json, map[string]any{"metadata": opts.metadata, "before_bytes": before, "after_bytes": after, "previous": previous})
 	}
 	objects, err := opts.backendOptions.open(ctx)
 	if err != nil {
@@ -201,11 +211,30 @@ func (c *metadataCommand) Run(...string) error {
 		return err
 	}
 	defer unlock()
-	previous, err := meta.RestoreBoltBackup(ctx, objects, selected, opts.metadata)
+	previous, err := meta.RestoreBackup(ctx, objects, selected, selection)
 	if err != nil {
 		return err
 	}
 	return printMetadataResult(opts.json, map[string]any{"metadata": opts.metadata, "snapshot": selected.Key, "volume_id": selected.VolumeID, "previous": previous})
+}
+
+func metadataDiskSize(path string) (int64, error) {
+	var size int64
+	err := filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		size += info.Size()
+		return nil
+	})
+	return size, err
 }
 
 func (c *metadataCommand) create() error {
@@ -239,7 +268,7 @@ func printMetadataResult(asJSON bool, result map[string]any) error {
 	if asJSON {
 		return json.NewEncoder(os.Stdout).Encode(result)
 	}
-	for _, key := range []string{"metadata", "volume_id", "snapshot", "before_bytes", "after_bytes", "previous"} {
+	for _, key := range []string{"metadata", "metadata_engine", "volume_id", "snapshot", "before_bytes", "after_bytes", "previous"} {
 		if value, ok := result[key]; ok {
 			fmt.Printf("%s: %v\n", key, value)
 		}

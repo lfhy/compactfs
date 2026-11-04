@@ -1,8 +1,71 @@
-# 元数据备份、压缩与重建
+# 元数据引擎、迁移、备份与重建
 
-`metadata.db` 是文件名、目录、inode、属性和 chunk 引用的权威索引。
+本地元数据是文件名、目录、inode、属性和 chunk 引用的权威索引。bbolt 使用单个文件，Pebble 使用数据库目录。
 只扫描内容哈希对象无法还原文件名、目录层次和原来的文件偏移。
 CLI 的 mount/blk 默认自动备份元数据到当前 backend；旧 `metadata.log` 不读取、不迁移。
+
+## 选择引擎
+
+mount、blk、backup/compact/rebuild、format、quota 支持 `--metadata-engine auto|bbolt|pebble`，
+以及 `--metadata-cache-bytes 128MiB`（Pebble block cache；0 选默认值）。
+默认 auto：已存在的普通文件识别为 bbolt，目录识别为 Pebble；新路径使用 bbolt。
+路径与显式类型不一致会报错，修改配置不能直接转换已有数据库。
+
+```toml
+[storage]
+metadata = "/data1/compactfs/meta-pebble"
+metadata_engine = "pebble"
+metadata_cache_bytes = "128MiB"
+```
+
+块模式使用 `[block.storage]` 的同名字段；维护命令用 `--block`，或直接指定元数据路径。
+`compactfs format --json` 与挂载 `stat --json` 都返回实际 `metadata_engine`。
+Pebble 的缓存预算不含 MemTable、Namespace、Go runtime 和数据缓存，不能当作总 RSS 上限。
+当前生产引擎共用 Namespace 的 RAM 索引，选择 Pebble 不会自动变成按需查询；
+`fs/meta/pebble` 仍是独立的低内存研究实现，不可直接使用其数据库目录。
+
+## 双向导出与迁移
+
+先停止写入，`compactfs sync <挂载点或 blk 状态目录>` 等待 backend，再卸载 FUSE 或停止 blk。
+迁移期间源库和目标都禁止挂载，命令对两者取得与运行进程相同的所有权锁。
+
+```bash
+# bbolt → Pebble；保留源库，只创建新目标
+compactfs metadata migrate --config /etc/compactfs.toml \
+  --metadata /data1/compactfs/metadata.db \
+  --to /data1/compactfs/meta-pebble --to-engine pebble
+
+# Pebble → bbolt
+compactfs metadata migrate --metadata /data1/compactfs/meta-pebble \
+  --to /data1/compactfs/meta-bbolt.db --to-engine bbolt
+
+# 可独立复制和保存的元数据二进制镜像；配置须匹配源卷 chunk/CDC/cache/backend
+compactfs metadata export --config /etc/compactfs.toml --output /data1/backups/volume.db
+
+# 同一镜像可选择任一引擎导入（目标必须不存在）
+compactfs metadata import --input /data1/backups/volume.db \
+  --metadata /data1/compactfs/imported-pebble --metadata-engine pebble
+
+# 确认迁移结果后切换后续挂载使用的配置；--config 可指定独立配置文件
+compactfs config set --key storage.metadata --value /data1/compactfs/meta-pebble
+compactfs config set --key storage.metadata_engine --value pebble
+compactfs config set --key storage.cache --value /data1/compactfs/cache-pebble
+```
+
+metadata export/import/migrate 支持 `--block`、`--timeout` 和 `--json`。
+导出、导入及迁移均不覆盖已有目标；失败不会暴露半导入库，源路径与目标不能相同或互相包含。
+CLI 不会自动改写配置。新元数据路径应使用新的 raw 缓存目录，原缓存 owner 与旧元数据路径绑定；
+迁移后从同一 backend 读回，源库与原缓存保留供核对。不要同时挂载迁移前后的副本进行写入。
+
+保留卷 ID、inode 编号、属性、目录索引、format、fixed/CDC chunk 引用及扩展 bucket 的键值。
+迁移不改 codec、不重新压缩数据、不复制 backend 对象；换 backend 时还须单独复制其对象。
+裸引擎 migrate 遇到 staged 引用会拒绝，须先排空；export 通过 core 能 pin/上传残留 raw，
+但也需要原 cache/backend 配置，不能恢复从未落盘的 RAM 写入。
+
+镜像保留为二进制 bbolt 容器，不是 JSON。Import 先检查镜像，再在目标磁盘创建原生库、校验、同步后原子发布；
+需要镜像、临时工作库和最终库的磁盘空间，当前是离线全量迁移，没有增量追赶或在线双写。
+export JSON 的 size/sha256 是镜像字节数/摘要；migrate 中 path 是新库路径，其 size/sha256 仍描述转换所用镜像，
+不能用它校验 Pebble 目录或重建后的 bbolt 文件。backend 备份的 SHA-256 在 rebuild 时会验证。
 
 ## 自动备份
 
@@ -28,11 +91,11 @@ prefix = "metadata/backups"
 
 对象键为 `metadata/backups/<volume-id>/<UTC时间>-<随机数>-<SHA256>.db`。
 volume ID 在新命名空间中随机生成并持久保存；不同卷独立保留备份。
-使用 bbolt `Tx.WriteTo` 的一致只读事务快照，先写临时文件再上传，不直接复制正在修改的 mmap 文件。
+两种引擎都输出统一的二进制 bbolt 镜像：bbolt 使用 `Tx.WriteTo`；Pebble 持有一致 Snapshot、以约 8 MiB 的有界批次复制记录到私有镜像。先写临时文件再上传，不直接复制活动 mmap、WAL 或 SST 目录。
 快照中 staged 引用的 raw 数据取得独立 pin，上传为 backend chunk，再只修改快照中的引用。
 最终发布的备份没有本地 raw 缓存依赖，原卷可继续写入。
 生成快照期间的额外 pin 在成功、失败或取消后都释放；pin 不会随 backend 网络速度阻塞元数据退休锁。
-实现依据见 [bbolt 的 Hot backups](https://github.com/etcd-io/bbolt#hot-backups)。
+bbolt 的实现依据见 [Hot backups](https://github.com/etcd-io/bbolt#hot-backups)。
 
 恢复点只包含已发布到元数据的写入；RAM 中尚未封口的写入不在其中。
 `fsync local` 仍然只确认本地持久化，不等待远端备份。
@@ -63,10 +126,11 @@ compactfs backup list --block --config /etc/compactfs.toml
 compactfs compact --metadata /data1/compactfs/metadata.db
 ```
 
-compact 检查数据库页面、命名空间和卷格式，使用 bbolt Compact 重写活跃键到同目录临时库，
+bbolt compact 检查数据库页面、命名空间和卷格式，使用 bbolt Compact 重写活跃键到同目录临时库，
 同步、再次校验后原子替换。保留 `metadata.db.pre-compact-<时间>` 供回滚；
 输出替换前后字节数。删除空闲页会缩小新数据库文件，回滚副本仍占磁盘空间，确认后由操作者删除。
-不是在线 compact，也不做 backend chunk GC。
+Pebble 使用原生 Flush/Compact，不复制整个库，不另外生成 pre-compact 副本；SST/WAL 总大小不一定立即变小。
+两种引擎都要求离线并持有所有权锁，也不做 backend chunk GC。
 
 ## rebuild：从 backend 恢复
 
@@ -80,11 +144,12 @@ compactfs rebuild --config /etc/compactfs.toml --snapshot metadata/backups/.../.
 ```
 
 默认 `--snapshot latest`。backend 存在多个卷且没有指定 ID 时拒绝猜测。
-先下载到目标目录临时文件，校验 SHA-256、大小、bbolt 页面、文件树、卷 ID、格式和 codec，
+先下载临时二进制镜像，校验 SHA-256、大小、bbolt 页面、文件树、卷 ID、格式和 codec，
 确认所有 fixed chunk 或 CDC 叶子对象在 backend 存在后再替换；CDC 顶层没有独立对象。
 任一检查失败，原文件保持可用。
-存在的数据库保存为 `metadata.db.pre-rebuild-<时间>`，通过硬链接保留副本后原子 rename，
-不会先移走原文件造成目标路径短暂缺失。
+在目标磁盘构建、校验并同步所选引擎的新库；Linux 用原子 RENAME_EXCHANGE 替换活动路径，
+旧文件或目录保存为 `<metadata>.pre-rebuild-<时间>`，不先移走旧库造成路径短暂缺失。
+通过 `--metadata-engine pebble` 可把 bbolt 来源备份恢复为新 Pebble 目录，反向亦可；已有目标须保持其原生类型，要换引擎请指定新路径。
 对象存在检查不等于对全部 chunk 数据重新解压/哈希校验，数据读取时继续执行相应校验。
 
 本地 metadata 缺失而 backend 已有备份时，mount/blk 提示先 rebuild，避免静默创建空卷。

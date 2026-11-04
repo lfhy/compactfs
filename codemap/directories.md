@@ -143,3 +143,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
 
 `fs/option.WithMetadata` 配置 bbolt/Pebble；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。
+
+命令引擎统一配置在 cmd/metadata_engine.go；metadata_transfer.go 负责离线 export/import/migrate 和双路径所有权锁，metadata.go 负责 backend 备份及所选引擎 compact/rebuild。metadata_transfer_test.go 验证 CDC/gzip 数据跨引擎转换、恢复和锁边界。

@@ -237,7 +237,12 @@ func importImage(ctx context.Context, image string, destination Options, replace
 	return previous, err
 }
 
-func transferPaths(source, destination string) error {
+// ValidateTransferPaths rejects equal or nested source/destination paths,
+// resolving existing symlink parents. Call before acquiring maintenance locks.
+func ValidateTransferPaths(source, destination string) error {
+	if strings.TrimSpace(source) == "" || strings.TrimSpace(destination) == "" {
+		return errors.New("source and destination paths are required")
+	}
 	src, err := filepath.Abs(source)
 	if err != nil {
 		return err
@@ -279,7 +284,7 @@ func transferPaths(source, destination string) error {
 // The returned Path names the new database; Size/SHA256 describe the interchange
 // image used for conversion, rather than the engine's native files.
 func Migrate(ctx context.Context, source, destination Options) (ImageInfo, error) {
-	if err := transferPaths(source.Path, destination.Path); err != nil {
+	if err := ValidateTransferPaths(source.Path, destination.Path); err != nil {
 		return ImageInfo{}, err
 	}
 	if _, err := os.Stat(source.Path); err != nil {

@@ -20,23 +20,26 @@ type formatCommand struct {
 }
 
 type formatOptions struct {
+	metadataSelection
 	metadataPath string
+	block        bool
 	json         bool
 }
 
 type formatReport struct {
-	VolumeID      string              `json:"volume_id"`
-	Metadata      string              `json:"metadata"`
-	Version       uint16              `json:"version"`
-	CodecRegistry uint16              `json:"codec_registry"`
-	ChunkSize     uint64              `json:"chunk_size"`
-	Chunking      string              `json:"chunking"`
-	ChunkMin      uint64              `json:"chunk_min"`
-	ChunkAvg      uint64              `json:"chunk_avg"`
-	ChunkMax      uint64              `json:"chunk_max"`
-	Hash          string              `json:"hash_algorithm"`
-	Features      uint64              `json:"features"`
-	Codecs        []formatCodecReport `json:"codecs"`
+	VolumeID       string              `json:"volume_id"`
+	Metadata       string              `json:"metadata"`
+	MetadataEngine string              `json:"metadata_engine"`
+	Version        uint16              `json:"version"`
+	CodecRegistry  uint16              `json:"codec_registry"`
+	ChunkSize      uint64              `json:"chunk_size"`
+	Chunking       string              `json:"chunking"`
+	ChunkMin       uint64              `json:"chunk_min"`
+	ChunkAvg       uint64              `json:"chunk_avg"`
+	ChunkMax       uint64              `json:"chunk_max"`
+	Hash           string              `json:"hash_algorithm"`
+	Features       uint64              `json:"features"`
+	Codecs         []formatCodecReport `json:"codecs"`
 }
 
 type formatCodecReport struct {
@@ -63,9 +66,21 @@ func (c *formatCommand) Init(args ...string) error {
 		return err
 	}
 	opts := &formatOptions{}
+	for _, arg := range args {
+		if arg == "--block" || arg == "--block=true" {
+			opts.block = true
+		}
+	}
+	group := "storage"
+	if opts.block {
+		group = "block.storage"
+		defaultMetadata = filepath.Join(filepath.Dir(defaultConfig), "blk", "metadata.db")
+	}
 	flags := lfhflag.NewFlagSet("compactfs format", lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config")
-	flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "bbolt 元数据数据库路径")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", group, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
+	opts.metadataSelection.flags(flags, group)
+	flags.BoolVar(&opts.block, "block", opts.block, "使用 block.storage 配置")
 	flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -77,6 +92,9 @@ func (c *formatCommand) Init(args ...string) error {
 		return errors.New("metadata 路径不能为空")
 	}
 	opts.metadataPath = expandUser(opts.metadataPath)
+	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
+		return err
+	}
 	c.opts = opts
 	return nil
 }
@@ -95,7 +113,12 @@ func (c *formatCommand) Run(args ...string) error {
 	}
 	defer unlock()
 	ctx := context.Background()
-	engine, err := meta.OpenBolt(path, meta.BoltOptions{SyncPolicy: meta.SyncAlways})
+	selection, err := c.opts.metadataSelection.options(path)
+	if err != nil {
+		return err
+	}
+	selection.SyncPolicy = meta.SyncAlways
+	engine, err := meta.Open(selection)
 	if err != nil {
 		return err
 	}
@@ -131,7 +154,8 @@ func (c *formatCommand) Run(args ...string) error {
 	}
 	sort.Strings(names)
 	report := formatReport{Metadata: path, VolumeID: namespace.VolumeID(), Version: volume.Version, CodecRegistry: volume.CodecRegistry,
-		ChunkSize: volume.ChunkSize, Hash: volume.HashAlgorithm, Features: volume.Features,
+		MetadataEngine: meta.EngineName(engine),
+		ChunkSize:      volume.ChunkSize, Hash: volume.HashAlgorithm, Features: volume.Features,
 		Chunking: volume.Chunking, ChunkMin: volume.ChunkMin, ChunkAvg: volume.ChunkAvg, ChunkMax: volume.ChunkMax,
 		Codecs: make([]formatCodecReport, 0, len(names))}
 	for _, name := range names {
@@ -148,6 +172,7 @@ func (c *formatCommand) Run(args ...string) error {
 	}
 	fmt.Printf("卷格式: compactfs v%d\n", report.Version)
 	fmt.Printf("卷 ID: %s\n", report.VolumeID)
+	fmt.Printf("元数据引擎: %s\n", report.MetadataEngine)
 	fmt.Printf("codec 注册表: v%d\n", report.CodecRegistry)
 	fmt.Printf("chunk 大小: %s (%d bytes)\n", formatBytes(int64(report.ChunkSize)), report.ChunkSize)
 	fmt.Printf("分块模式: %s\n", report.Chunking)

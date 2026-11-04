@@ -14,7 +14,7 @@
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - `RenameReplace` 在同一事务移动源并删除目标，返回被替换引用供 core 退休；普通 Rename 保留目标存在时报错，两个入口都禁止目录环。
 - Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v3。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
-- 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 选择，日志格式变化明确记录。
+- 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。
 
 - `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
 
@@ -29,3 +29,5 @@
 - pebble/ 是独立 inode/dentry 原型，只有 Pebble 按需查询与 block cache，不加载全量索引；默认同步 WAL，NoSync 显式选择。尚未接入当前 Namespace 的 chunk/backup/quota 契约和三种导出，不能在 CLI 中冒充可用替换。实测与限制见 docs/metadata-pebble.md。
 
 - transfer.go 将所有 bucket（包含扩展键）转换成公共二进制 bbolt 镜像，和现有备份标准化共用。Export/Import/Migrate 保留卷 ID、format、稳定 inode 及 chunk；拒绝未落 backend 的裸 staged 引用。导入先在目标盘临时库完整校验、同步，再 NOREPLACE 发布；Linux rebuild 用 EXCHANGE 保留旧库。调用方排除活动 writer，迁移源与目标不得相同或嵌套，失败不能发布半库。
+
+- ValidateTransferPaths 解析已有 symlink 父路径，CLI 在取得两个维护锁前拒绝相同/嵌套路径；Import/Migrate 不覆盖目标。engine 选择与原型路径严格区分。

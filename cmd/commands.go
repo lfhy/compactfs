@@ -38,6 +38,7 @@ func Main(args []string) error {
 	root.RegisterCommand(&metadataCommand{name: "backup"})
 	root.RegisterCommand(&metadataCommand{name: "compact"})
 	root.RegisterCommand(&metadataCommand{name: "rebuild"})
+	root.RegisterCommand(&metadataTransferCommand{})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
 	root.RegisterCommand(&logCommand{})
@@ -61,6 +62,7 @@ type mountCommand struct {
 
 type mountOptions struct {
 	backendOptions
+	metadataSelection
 	metadataPath       string
 	cacheRoot          string
 	cacheBytesText     string
@@ -454,7 +456,8 @@ func (c *quotaCommand) Init(args ...string) error {
 		flags := lfhflag.NewFlagSet("compactfs quota "+c.action, lfhflag.ContinueOnError)
 		flags.ConfigFile(defaultConfig).Name("config")
 		opts.backendOptions.flags(flags, "storage", defaultBackend)
-		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "bbolt 元数据数据库路径")
+		flags.StringConfigVar(&opts.metadataPath, "metadata", "storage", "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
+		opts.metadataSelection.flags(flags, "storage")
 		flags.StringConfigVar(&opts.cacheRoot, "cache", "storage", "cache", defaultCache, "可选 SSD cache 目录")
 		flags.StringConfigVar(&opts.limitText, "limit", "fuse", "quota_bytes", "0", "quota 上限，支持 KiB/MiB/GiB；0 表示不限")
 		flags.BoolVar(&opts.json, "json", false, "以 JSON 输出")
@@ -465,6 +468,9 @@ func (c *quotaCommand) Init(args ...string) error {
 			return err
 		}
 		opts.metadataPath = expandUser(opts.metadataPath)
+		if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
+			return err
+		}
 		opts.cacheRoot = expandUser(opts.cacheRoot)
 		c.show = opts
 	case "set":
@@ -518,6 +524,7 @@ func (c *quotaCommand) Run(args ...string) error {
 
 type showOptions struct {
 	backendOptions
+	metadataSelection
 	metadataPath string
 	cacheRoot    string
 	limitText    string
@@ -546,7 +553,16 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 	var namespace *meta.Namespace
 	var engine meta.Engine
 	if opts.metadataPath != "" {
-		engine, err = meta.OpenBolt(opts.metadataPath, meta.BoltOptions{})
+		unlock, err := lockStorageState(opts.metadataPath)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		selection, err := opts.metadataSelection.options(opts.metadataPath)
+		if err != nil {
+			return err
+		}
+		engine, err = meta.Open(selection)
 		if err != nil {
 			return err
 		}

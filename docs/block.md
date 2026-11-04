@@ -213,3 +213,8 @@ CGO_ENABLED=0 GOWORK=off go test ./...
 应用内块卷也可通过 `option.WithMetadata(meta.Options{Path: path, Engine: "pebble"})` 为 core 选择 Pebble；
 原有 bbolt 可用 Engine="bbolt"，auto 识别已有数据库。blk.Open 复用此 core，不另外配置数据库。
 core 拥有该选项创建的数据库，调用方仍须在关闭卷后关闭 core；参见[公共选项](../fs/option/README.md)。
+
+CLI 块模式可设置 `--metadata-engine pebble --metadata /data1/compactfs-blk/meta-pebble`，
+TOML 为 `[block.storage] metadata_engine / metadata_cache_bytes`。
+离线维护加 `--block`：`compactfs metadata migrate --block --to /data1/meta-new --to-engine pebble`；
+backup/rebuild/compact 同样使用所选引擎，`format --block` 可检查卷。详见[元数据维护](metadata.md)。

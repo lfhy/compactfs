@@ -50,7 +50,7 @@ flowchart TD
     CORE --> UTILS
 ```
 
-- `cmd` 是组装层，选择 backend、默认 bbolt 元数据引擎、缓存和算法，再交给导出协议。
+- `cmd` 是组装层，选择 backend、本地 bbolt/Pebble 元数据引擎（auto 新库默认 bbolt）、缓存和算法，再交给导出协议。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
@@ -81,7 +81,7 @@ flowchart TD
 
 | 状态 | 所在层与恢复依据 |
 | --- | --- |
-| 命名空间和引用 | `fs/meta` 的本地 bbolt B+tree，同时构建热路径内存索引 |
+| 命名空间和引用 | `fs/meta` 的本地 bbolt B+tree 或 Pebble LSM，同时构建热路径内存索引 |
 | 卷结构标记 | `format/volume` 元数据记录；固定版本、chunk 边界、哈希和 codec 注册表 |
 | staged 原始块 | `<cache>/writeback`，与元数据实例绑定，按引用恢复 pin 和上传任务 |
 | 已发布对象 | backend 中的 `chunks/xxh3-128/...` 不可变对象 |
@@ -98,7 +98,7 @@ flowchart TD
 ## 已实现范围与扩展点
 
 - backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
-- 命令当前直接打开本地 BoltEngine。Engine 可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
+- 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
 - 元数据事务和缓存 clean 淘汰不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
@@ -113,4 +113,4 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v3、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI 选择入口需同步接入。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v3、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。

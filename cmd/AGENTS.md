@@ -27,3 +27,6 @@
 - directory-page-size 统一绑定 storage.directory_page_size / block.storage.directory_page_size，转换为 option.WithDirectoryPageSize；范围 1..4096，配置优先级与其他 storage 参数一致。
 
 - stat 的人类/JSON 输出包含独立 FUSE metadata callback 计数，解释查询前后增量；不能把 daemon 未收到请求的 VFS 命中计为数据库命中。
+
+- metadata_engine（auto/bbolt/pebble）与 metadata_cache_bytes 由 metadata_engine.go 统一绑定 storage/block.storage；mount/blk 用 WithMetadata 交给 core 管理，format/quota/维护命令用相同 meta.Options。auto 不转换旧库，已有路径类型不匹配直接报错。
+- metadata_transfer.go 提供离线 metadata export/import/migrate；源/目标锁、路径不嵌套、不覆盖、保留源库。export 用 core 处理 raw 依赖，migrate 裸引擎要求先排空。切换配置不自动执行；新 metadata 路径使用新 raw owner/cache。backup/rebuild 使用通用镜像和所选 native 引擎，compact 使用引擎原生回收。维护前排除活动 writer。
