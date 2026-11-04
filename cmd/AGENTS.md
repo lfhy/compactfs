@@ -35,3 +35,5 @@
 
 - setup.go 提供 setup/new/mkfs：交互或 --yes 创建新配置和新卷，--config-only 延迟初始化；0600 原子 NOREPLACE 发布，不覆盖已有 metadata，初始化在存储锁内再次检查。完整 mount 参数必须保留，位置挂载点和 CLI 覆盖 TOML。
 - daemon.go/daemon_unix.go 用 re-exec+Setsid 后台启动，不在 Go runtime 内直接 fork；继承完整参数/cwd/环境，通过专用 FD 等待实际挂载就绪。显式 -c 默认 daemon，--foreground 可覆盖；所有启动失败/超时必须返回错误并回收本次子进程。
+
+- array_command.go 提供离线 array repair --all/--key，--block 使用块配置；取得 metadata writer 锁后只打开 backend，不启动 core/codec worker，已有库必须匹配布局。缺失本地库时可先修复对象再 rebuild；失败报告已完成数量，不冒充全阵列修复成功。

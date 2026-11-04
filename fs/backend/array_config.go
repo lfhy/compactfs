@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,7 +64,8 @@ func (c ArrayConfig) Validate() error {
 			for old := range locations {
 				if strings.HasPrefix(old, "local:") {
 					oldPath := strings.TrimPrefix(old, "local:")
-					if p == oldPath || strings.HasPrefix(p, oldPath+string(os.PathSeparator)) || strings.HasPrefix(oldPath, p+string(os.PathSeparator)) {
+					sep := string(os.PathSeparator)
+					if p == oldPath || strings.HasPrefix(p, strings.TrimSuffix(oldPath, sep)+sep) || strings.HasPrefix(oldPath, strings.TrimSuffix(p, sep)+sep) {
 						return errors.New("local array members must use separate, non-nested directories")
 					}
 				}
@@ -75,7 +77,7 @@ func (c ArrayConfig) Validate() error {
 			if err != nil {
 				return err
 			}
-			location = fmt.Sprintf("s3:%s/%s/%s", normalized.Endpoint, normalized.Bucket, normalized.Prefix)
+			location = strings.TrimRight(fmt.Sprintf("s3:%s/%s/%s", strings.TrimRight(normalized.Endpoint, "/"), normalized.Bucket, normalized.Prefix), "/")
 			for old := range locations {
 				// Nested prefixes would make physical inventories overlap.
 				if strings.HasPrefix(old, "s3:") && (strings.HasPrefix(old, location+"/") || strings.HasPrefix(location, old+"/")) {
@@ -105,6 +107,7 @@ func (c ArrayConfig) Open(ctx context.Context) (*Array, error) {
 		}
 	}
 	o := c.options()
+	var memberErrors []error
 	for i, m := range c.Members {
 		var b Backend
 		var err error
@@ -117,12 +120,35 @@ func (c ArrayConfig) Open(ctx context.Context) (*Array, error) {
 			b = NewMemory()
 		}
 		if err != nil {
-			return nil, fmt.Errorf("open member %s: %w", m.ID, err)
+			// Existing arrays must still open for degraded reads if a leaf
+			// cannot even be constructed (e.g. an inaccessible failed disk).
+			failure := fmt.Errorf("open member %s: %w", m.ID, err)
+			memberErrors = append(memberErrors, failure)
+			b = unavailableArrayMember{failure}
 		}
 		o.Members[i].Backend = b
 	}
-	return NewArray(ctx, o)
+	array, err := NewArray(ctx, o)
+	if err != nil {
+		return nil, errors.Join(append([]error{err}, memberErrors...)...)
+	}
+	return array, nil
 }
+
+// A member that failed construction cannot be treated as an empty namespace.
+// Reopen the config after fixing its storage/credentials before repairing it.
+type unavailableArrayMember struct{ err error }
+
+func (b unavailableArrayMember) Put(context.Context, string, io.Reader, int64) error { return b.err }
+func (b unavailableArrayMember) PutImmutable(context.Context, string, io.Reader, int64) error {
+	return b.err
+}
+func (b unavailableArrayMember) Get(context.Context, string) (io.ReadCloser, error) {
+	return nil, b.err
+}
+func (b unavailableArrayMember) Stat(context.Context, string) (Object, error)   { return Object{}, b.err }
+func (b unavailableArrayMember) Delete(context.Context, string) error           { return b.err }
+func (b unavailableArrayMember) List(context.Context, string) ([]Object, error) { return nil, b.err }
 
 // Resolve the existing ancestor before appending a not-yet-created leaf.
 func resolveMemberPath(path string) (string, error) {

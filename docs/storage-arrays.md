@@ -37,9 +37,21 @@ Memory 内容随进程退出消失，只用于测试。
 
 阵列 ID、成员 ID/顺序与几何在成员 superblock 中固定，并另外绑定到元数据库；
 仅编辑配置不能切换现有卷的阵列布局。更换故障成员需保留其 ID/位置并使用空命名空间，
-然后调用 `Array.Repair(ctx,key)` 修复逻辑对象。现有版本不提供在线扩缩容或原地 reshape。
+然后离线修复全部对象：
 
-`Stat` 会检查组内提交记录并补齐中断复制，所以故障时可能拒绝新写入或去重；
+```bash
+fusermount3 -u /mnt/my-volume
+# 保留成员 ID/顺序，仅将故障成员 path/prefix 改到空的新存储：
+cpfs array repair -c /data1/my-volume.toml --all --timeout 1h
+# 块模式：追加 --block；单对象：用 --key 'chunks/...' 代替 --all。
+cpfs mount -c /data1/my-volume.toml
+```
+
+修复命令取得元数据所有权锁，活动挂载时拒绝执行，不启动编码 worker。
+本地元数据丢失时也能先修复 backend 再用 rebuild 恢复；存在元数据则核对阵列身份。
+SDK 的对应入口为 `Array.Repair(ctx,key)`。现有版本不提供在线扩缩容或原地 reshape。
+
+`Stat` 会检查全部所选分片存在及长度，再检查组内提交记录并补齐中断复制，所以故障时可能拒绝新写入或去重；
 `Get` 可以从现有有效片恢复。删除先提交 tombstone，避免 fallback 读取使删除对象复活。
 失败上传和历史表示留下的孤立物理片尚无自动 GC。
 List/Stat 返回的 Size 是编码后逻辑对象长度，quota 也不等于加入校验片后的物理账单。
@@ -71,3 +83,5 @@ storage, err := core.New(option.Config{},
 gzip 写入、backend sync、卸载；移走整个 RAID5 成员后使用全新 cache、关闭内存读缓存重挂，
 4,962,144 字节文件的 SHA-256 完整一致。
 该检查验证读写与恢复，不代表独立磁盘 RAID 性能：当时三个目录均在同一 NVMe 上。
+
+成员在启动时无法打开（例如本地目录 I/O 失败）也可以降级读取；它不会被当成可写空目录。介质/凭据恢复后须重新打开配置执行离线修复，再重挂。所有成员均不可用时拒绝启动。

@@ -14,16 +14,77 @@ import (
 
 type arrayFault struct {
 	*Memory
-	down        atomic.Bool
-	failParts   atomic.Bool
-	failRecords atomic.Bool
+	down            atomic.Bool
+	failParts       atomic.Bool
+	failRecords     atomic.Bool
+	failSuperblocks atomic.Bool
 }
 
 func (f *arrayFault) check(key string, write bool) error {
-	if f.down.Load() || (write && ((f.failParts.Load() && strings.Contains(key, "/parts/")) || (f.failRecords.Load() && strings.Contains(key, "/objects/")))) {
+	if f.down.Load() || (write && ((f.failParts.Load() && strings.Contains(key, "/parts/")) || (f.failRecords.Load() && strings.Contains(key, "/objects/")) || (f.failSuperblocks.Load() && key == arrayPrefix+"superblock"))) {
 		return errors.New("injected member failure")
 	}
 	return nil
+}
+
+func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
+	data := []byte("must preserve full mirror durability")
+	for _, key := range []string{"chunks/a", "chunks/b"} {
+		if err := a.PutImmutable(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Replace a member, repair just one object, and leave another without a part.
+	faults[0].Memory = NewMemory()
+	if err := a.Repair(ctx, "chunks/a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Stat(ctx, "chunks/b"); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("missing part accepted as durable dedup: %v", err)
+	}
+	if err := a.PutImmutable(ctx, "chunks/b", bytes.NewReader(data), int64(len(data))); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("immutable dedup masked missing part: %v", err)
+	}
+	if got := readArray(t, a, "chunks/b"); !bytes.Equal(got, data) {
+		t.Fatal("degraded read failed")
+	}
+	if err := a.Repair(ctx, "chunks/b"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Stat(ctx, "chunks/b"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestArrayInterruptedInitializationAndForeignReplacement(t *testing.T) {
+	ctx := context.Background()
+	first, second := &arrayFault{Memory: NewMemory()}, &arrayFault{Memory: NewMemory()}
+	options := ArrayOptions{ID: "retry-init", Level: "raid1", TempDir: t.TempDir(), Members: []ArrayMember{{ID: "a", Backend: first}, {ID: "b", Backend: second}}}
+	second.failSuperblocks.Store(true)
+	if _, err := NewArray(ctx, options); err == nil {
+		t.Fatal("initial superblock failure ignored")
+	}
+	second.failSuperblocks.Store(false)
+	a, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("published after init retry")
+	if err := a.PutImmutable(ctx, "object", bytes.NewReader(data), int64(len(data))); err != nil {
+		t.Fatal(err)
+	}
+	first.Memory = NewMemory()
+	if err := first.Memory.Put(ctx, "foreign-file", strings.NewReader("secret"), 6); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Repair(ctx, "object"); !errors.Is(err, ErrArrayLayout) {
+		t.Fatalf("foreign namespace accepted: %v", err)
+	}
+	if _, err := first.Memory.Stat(ctx, arrayPrefix+"superblock"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("foreign member was initialized")
+	}
 }
 func (f *arrayFault) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err := f.check(key, false); err != nil {

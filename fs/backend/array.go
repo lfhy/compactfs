@@ -78,6 +78,7 @@ func arrayGeometry(o ArrayOptions) (*Array, error) {
 		ids[m.ID] = true
 	}
 	a := &Array{options: o}
+	a.options.Members = append([]ArrayMember(nil), o.Members...)
 	a.options.Level = strings.ToLower(o.Level)
 	a.width = n
 	switch a.options.Level {
@@ -186,6 +187,33 @@ func NewArray(ctx context.Context, options ArrayOptions) (*Array, error) {
 				return nil, err
 			}
 		}
+	} else if missing > 0 && valid+missing == len(a.options.Members) {
+		// A crash during initial superblock publication must be retryable.
+		// Resume automatically only when every namespace is otherwise empty.
+		empty := true
+		for _, m := range a.options.Members {
+			objects, listErr := m.Backend.List(ctx, "")
+			if listErr != nil {
+				empty = false
+				break
+			}
+			for _, object := range objects {
+				if object.Key != arrayPrefix+"superblock" {
+					empty = false
+					break
+				}
+			}
+			if !empty {
+				break
+			}
+		}
+		if empty {
+			for i := range a.options.Members {
+				if err := a.initializeMember(ctx, i); err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
 	return a, nil
 }
@@ -211,7 +239,44 @@ func (a *Array) memberRecord(ctx context.Context, index int) ([]byte, error) {
 func (a *Array) initializeMember(ctx context.Context, index int) error {
 	b := a.options.Members[index].Backend
 	data := a.superblock(index)
-	err := b.(ImmutablePutter).PutImmutable(ctx, arrayPrefix+"superblock", bytes.NewReader(data), int64(len(data)))
+	old, err := a.memberRecord(ctx, index)
+	if err == nil {
+		if !bytes.Equal(old, data) {
+			return ErrArrayLayout
+		}
+		return nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	// An empty replacement is safe. If just its superblock was lost, accept
+	// only parts/manifests belonging to this exact layout, never foreign data.
+	objects, err := b.List(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, object := range objects {
+		if strings.HasPrefix(object.Key, arrayPrefix+"parts/"+hex.EncodeToString(a.fingerprint[:])+"/") {
+			continue
+		}
+		if strings.HasPrefix(object.Key, arrayPrefix+"objects/") {
+			r, err := b.Get(ctx, object.Key)
+			if err != nil {
+				return err
+			}
+			body, readErr := io.ReadAll(io.LimitReader(contextReader{ctx, r}, (64<<10)+1))
+			readErr = errors.Join(readErr, r.Close())
+			if readErr != nil {
+				return readErr
+			}
+			record, parseErr := a.parseRecord(body, "")
+			if parseErr == nil && arrayRecordKey(record.key) == object.Key {
+				continue
+			}
+		}
+		return fmt.Errorf("%w: replacement member namespace contains foreign objects", ErrArrayLayout)
+	}
+	err = b.(ImmutablePutter).PutImmutable(ctx, arrayPrefix+"superblock", bytes.NewReader(data), int64(len(data)))
 	if errors.Is(err, ErrExists) {
 		old, readErr := a.memberRecord(ctx, index)
 		if readErr != nil {
@@ -294,7 +359,7 @@ func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return err
 	}
 	if immutable && old != nil && !old.deleted {
-		if err := a.replicateRecord(ctx, old, false); err != nil {
+		if err := a.ensureCommitted(ctx, old); err != nil {
 			return err
 		}
 		return ErrExists
@@ -347,7 +412,7 @@ func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, im
 		if winner.deleted {
 			return errors.New("concurrent array deletion; retry write")
 		}
-		if err := a.replicateRecord(ctx, winner, false); err != nil {
+		if err := a.ensureCommitted(ctx, winner); err != nil {
 			return err
 		}
 		return ErrExists
@@ -463,6 +528,28 @@ func (a *Array) replicateRecord(ctx context.Context, record *arrayRecord, overwr
 	return nil
 }
 
+// ensureCommitted checks that all parts still exist before acknowledging dedup.
+// Repairing one object may have restored a member superblock, while its other
+// objects are still missing. Replicating just records would mask that loss.
+func (a *Array) ensureCommitted(ctx context.Context, record *arrayRecord) error {
+	if err := a.parallel(a.members(record.key), func(pos, index int) error {
+		if err := a.checkMember(ctx, index); err != nil {
+			return err
+		}
+		object, err := a.options.Members[index].Backend.Stat(ctx, record.partKey(pos))
+		if err != nil {
+			return err
+		}
+		if object.Size != record.partSize {
+			return errors.New("array part size mismatch; repair required")
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("%w: incomplete object parts: %w", ErrArrayUnavailable, err)
+	}
+	return a.replicateRecord(ctx, record, false)
+}
+
 // Stat also completes interrupted commit-record replication. It never lets a
 // failed partial write be accepted as a fully redundant deduplication hit.
 func (a *Array) Stat(ctx context.Context, key string) (Object, error) {
@@ -481,7 +568,7 @@ func (a *Array) Stat(ctx context.Context, key string) (Object, error) {
 	if record.deleted {
 		return Object{}, ErrNotFound
 	}
-	if err := a.replicateRecord(ctx, record, false); err != nil {
+	if err := a.ensureCommitted(ctx, record); err != nil {
 		return Object{}, err
 	}
 	return record.object(), nil

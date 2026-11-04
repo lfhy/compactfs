@@ -32,6 +32,7 @@ func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&mountCommand{})
 	root.RegisterCommand(&setupCommand{})
+	root.RegisterCommand(&arrayCommand{})
 	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
