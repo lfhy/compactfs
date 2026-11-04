@@ -85,3 +85,5 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 文件历史使用现有 bbolt/Pebble bucket 扩展与 SHA-256 二进制记录，复用内容寻址 chunk；无新数据库或缓存依赖。保留限制针对记录数/年龄/序列化记录字节，backend 物理回收尚未实现。
 
 历史选项当前采用逐操作同步 backend 的可靠模式，完整 manifest 记录成本随文件 chunk 数增长；不引入 raw 历史 pin/uploader。默认关闭时保留现有吞吐；开启的小写开销须单独测量，不能套用异步 NVMe fio 指标。
+
+历史 CLI/TOML 继续采用 lfhy/flag；无新增依赖或后台服务。显式维护命令不启动 FPGA，只按各 chunk 的 codec 读取，列表无需后端网络。

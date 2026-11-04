@@ -165,6 +165,12 @@ cache = "/data1/compactfs/cache"      # 空字符串关闭磁盘缓存
 cache_bytes = "100GiB"
 directory_page_size = 256
 
+[storage.history]
+enabled = false                    # 逐次修改前版本；开启后每次写等待 backend
+max_versions = 64
+max_age = "168h"
+max_bytes = "256MiB"                # 记录上限，不含历史 chunk 数据
+
 [storage.backup]
 enabled = true
 interval = "5m"
@@ -217,6 +223,27 @@ FUSE / Afero / NBD → core → raw NVMe 写回（可选）
 - 后台提交成功且元数据持久化后，raw 数据才可作为 clean 缓存淘汰；失败会保留脏数据并重试。恢复和容量反压见[写回指导](docs/writeback.md)。
 
 FPGA 需要匹配的 XDMA shell/固件，并非任意 FPGA 都能直接使用。gzip 可以用 `--codec fpga`；四核及多算法 worker 的构建、设备配置和 CPU 回退见 [FPGA 接入](docs/benchmark-fpga-multicore-20261101.md)、[多算法指导](docs/multialgo-firmware.md)及 [XDMA 驱动安装](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。正式 SDK 依赖为 `fpga-gzip v0.0.2`；扩展 worker 的性能依赖报告指定的新版 SDK、驱动和固件。
+
+## 可选历史版本与误删恢复
+
+创建卷时加 `compactfs new --history ...`，或已有卷挂载时加 `--history`。
+SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/blk 都生效。
+默认关闭；开启后保存实际到达 core 的写入、截断、删除和替换前版本，每次写等待压缩、backend 和元数据同步，会降低写入吞吐。历史与当前文件共享不可变 chunk。
+
+```bash
+# 先卸载，等待 daemon 退出释放存储锁
+fusermount3 -u /mnt/compactfs
+./bin/compactfs history list -c volume.toml --path /notes.txt
+# 从列表选择版本 ID；默认拒绝覆盖，加 --replace 可回滚现存文件
+./bin/compactfs history restore -c volume.toml --version 42 --parents
+./bin/compactfs mount -c volume.toml
+```
+
+也可 `history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
+`history status` 查看记录用量，`history prune` 执行保留清理。以上命令都需同一份 `-c` 配置且存储未被占用。
+版本记录会随元数据备份、迁移和 rebuild 保留；历史清理暂不回收 backend 物理 chunk。
+这是逐文件版本；目录版本不包含整棵子树，块卷版本不保证 guest 应用事务一致。
+配置、SDK 回滚及实际验证见[文件历史](docs/history.md)。
 
 ## 元数据选择、备份与迁移
 

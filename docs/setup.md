@@ -109,3 +109,7 @@ fusermount3 -u /mnt/my-volume
 
 本地 raw 写回同步和 backend 提交的边界不变：
 `fsync local` 确认本地恢复，`cpfs sync` 或 `--sync-mode backend` 等待压缩和阵列全部所选成员提交。
+
+## 可选逐次历史
+
+引导默认关闭修改历史，也可 `new --yes --history` 显式开启；生成 `[storage.history]` 的 enabled/max_versions/max_age/max_bytes。`--history-max-versions`、`--history-max-age`、`--history-max-bytes` 可在创建或完整 mount/blk 参数中设置。开启会让每次实际 core 写等待 backend，保留操作前内容；恢复用离线 `history restore`。使用与性能边界见[文件历史](history.md)。

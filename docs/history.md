@@ -37,3 +37,50 @@ restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt",
 NBD 使用 `/.blk/<volume>` 文件的版本。恢复 provenance 与新 inode 同一事务发布，blk 通过原始 inode 校验不可变卷几何，备份和双引擎迁移保留这些扩展记录。恢复期间必须先停止 NBD，guest 应卸载或冻结文件系统后创建 checkpoint，逐次块写历史不保证 guest 应用事务一致。
 
 直接调用 Namespace/Engine 的低层编辑不经过自动历史；创建本身不记录版本，根目录属性不保存版本。关闭 WithHistory 后可继续查询旧版本，再显式启用后可 checkpoint/restore。
+
+## CLI 和 setup
+
+新卷交互引导会询问是否记录历史，默认 false。非交互：
+
+```bash
+compactfs new --yes -c /data1/docs.toml --root /data1/docs-state \
+  --mountpoint /mnt/docs --history --history-max-versions 64
+compactfs mount -c /data1/docs.toml
+```
+
+现有卷也可在下一次 mount/blk 启动时加 `--history`，或保存：
+
+```toml
+[storage.history]
+enabled = true
+max_versions = 64
+max_age = "168h"
+max_bytes = "256MiB"
+```
+
+块模式使用 `[block.storage.history]`，同样支持全部 `--history*` 标量参数。CLI 参数优先于 TOML；`--history=false` 仅关闭未来记录，已有版本保留。`config set -c volume.toml --key storage.history.enabled --value true` 也可修改配置，下次启动生效。默认 nil/false 保持原异步路径。
+
+所有 history 命令先取得元数据 writer 锁，活动挂载/块服务会拒绝访问。先卸载/停止并等 daemon 释放锁，再操作：
+
+```bash
+fusermount3 -u /mnt/docs
+compactfs history list -c /data1/docs.toml --path /notes.txt
+compactfs history list -c /data1/docs.toml --inode 123 --after 20 --limit 100 --json
+compactfs history show -c /data1/docs.toml --version 42 --json
+compactfs history checkpoint -c /data1/docs.toml --path /notes.txt --label before-edit
+compactfs history restore -c /data1/docs.toml --version 42
+# 原路径仍存在时，显式允许替换；也可另存而不替换
+compactfs history restore -c /data1/docs.toml --version 42 --replace
+compactfs history restore -c /data1/docs.toml --version 42 --to /recovered/notes.txt --parents
+compactfs history status -c /data1/docs.toml
+compactfs history prune -c /data1/docs.toml
+compactfs mount -c /data1/docs.toml
+```
+
+列表是升序分页，下一页的 --after 使用上一页最后一条 ID。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。
+
+恢复默认使用版本保存的路径、拒绝覆盖。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，可另行恢复父目录属性。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
+
+`list/show/status/prune` 仅打开本地元数据库，不连接 backend、启动 worker 或加载完整 Namespace；checkpoint/restore 复用共享存储配置，自动调度备份关闭且使用本地 raw codec，无需 FPGA。但历史读取仍需原本的 chunk/CDC/阵列配置匹配。
+
+块模式停止 guest 与 NBD 后使用相同命令加 `--block`，路径如 `/.blk/disk`。恢复保持原卷名时可以直接重新打开对应 NBD 卷；单独备份 guest 内某个文件不属于此层能力。

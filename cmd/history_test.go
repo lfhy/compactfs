@@ -1,0 +1,168 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestHistoryCLIConfigRecoveryAndOwnership(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	config := filepath.Join(root, "volume.toml")
+	setup := &setupCommand{}
+	if err := setup.Init("--yes", "--config-only", "-c", config, "--root", filepath.Join(root, "state"), "--codec", "gzip", "--history", "--history-max-versions", "12", "--cache", "none"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.run(bytes.NewReader(nil), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	mount := &mountCommand{}
+	if err := mount.Init("-c", config, "--worker-mode", "local"); err != nil {
+		t.Fatal(err)
+	}
+	if !mount.opts.historyEnabled || mount.opts.historyVersions != 12 {
+		t.Fatal("setup lost history")
+	}
+	runtime, err := openStorage(mount.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	f, err := runtime.FileSystem.CreateFile(ctx, 1, "notes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt(ctx, []byte("original notes"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt(ctx, []byte("overwritten!!!"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	list := &historyCommand{}
+	if err := list.Init("list", "-c", config, "--path", "/notes", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := list.run(&out); err == nil {
+		t.Fatal("history bypassed active writer")
+	}
+	if err := runtime.FileSystem.Remove(ctx, f.Inode()); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := list.run(&out); err != nil {
+		t.Fatal(err)
+	}
+	var rows []historyRow
+	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[1].Operation != "write" || rows[2].Operation != "unlink" {
+		t.Fatal(rows)
+	}
+	restore := &historyCommand{}
+	if err := restore.Init("restore", "-c", config, "--version", fmt.Sprint(rows[1].ID), "--to", "/recovered/notes", "--parents"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore.run(&bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore.run(&bytes.Buffer{}); err == nil {
+		t.Fatal("restore overwrote target without --replace")
+	}
+	if err := restore.Init("restore", "-c", config, "--version", fmt.Sprint(rows[1].ID), "--to", "/recovered/notes", "--replace"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore.run(&bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"status", "show", "checkpoint", "prune"} {
+		c := &historyCommand{}
+		args := []string{action, "-c", config, "--json"}
+		switch action {
+		case "show":
+			args = append(args, "--version", fmt.Sprint(rows[1].ID))
+		case "checkpoint":
+			args = append(args, "--path", "/recovered/notes", "--label", "ready")
+		}
+		if err := c.Init(args...); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.run(&bytes.Buffer{}); err != nil {
+			t.Fatal(action, err)
+		}
+	}
+	runtime, err = openStorage(mount.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	dir, err := runtime.FileSystem.Namespace().Lookup(1, "recovered")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotFile, err := runtime.FileSystem.OpenFile(ctx, dir.Inode, "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len("original notes"))
+	if _, err := gotFile.ReadAt(ctx, got, 0); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "original notes" {
+		t.Fatal(string(got))
+	}
+	if err := gotFile.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHistoryStorageScopesOverridesAndValidation(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "config.toml")
+	text := "[storage.history]\nenabled=true\nmax_versions=9\nmax_age='24h'\nmax_bytes='8MiB'\n[block.storage.history]\nenabled=false\nmax_versions=3\n"
+	if err := os.WriteFile(config, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	mount := &mountCommand{}
+	if err := mount.Init("-c", config, "/unused", "--history=false", "--history-max-versions", "7"); err != nil {
+		t.Fatal(err)
+	}
+	if mount.opts.historyEnabled || mount.opts.historyVersions != 7 {
+		t.Fatal("CLI override lost")
+	}
+	block := &blkCommand{}
+	if err := block.Init("-c", config); err != nil {
+		t.Fatal(err)
+	}
+	if block.storage.historyEnabled || block.storage.historyVersions != 3 {
+		t.Fatal("storage scopes leaked")
+	}
+	for _, args := range [][]string{{"--history-max-versions", "-1"}, {"--history-max-age", "-1s"}, {"--history-max-bytes", "bad"}} {
+		c := &mountCommand{}
+		if err := c.Init(append([]string{"-c", config, "/unused"}, args...)...); err == nil {
+			t.Fatal("invalid retention accepted", args)
+		}
+	}
+	c := &historyCommand{}
+	missing := filepath.Join(root, "missing.db")
+	if err := c.Init("restore", "--metadata", missing, "--version", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.run(&bytes.Buffer{}); err == nil {
+		t.Fatal("created missing metadata")
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("maintenance created metadata")
+	}
+}

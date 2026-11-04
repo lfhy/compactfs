@@ -39,3 +39,5 @@
 - array_command.go 提供离线 array repair --all/--key，--block 使用块配置；取得 metadata writer 锁后只打开 backend，不启动 core/codec worker，已有库必须匹配布局。缺失本地库时可先修复对象再 rebuild；失败报告已完成数量，不冒充全阵列修复成功。
 
 - config show 的递归凭据隐藏不依赖配置通过校验；错误类型的 AK/SK/token 也必须隐藏，不能比较不可比较的 map/slice 导致 panic。
+
+- history.go 提供离线 list/show/status/prune（仅 native DB）和 checkpoint/restore（共享 core，使用 CPU raw，不启动备份/FPGA）。所有操作取得 writer 锁并拒绝缺失 DB；--block 选择独立配置，--replace 才允许覆盖，--parents 可建缺少的目录。setup 引导和完整 mount/blk 均绑定 storage.history 的统一选项，默认关闭。

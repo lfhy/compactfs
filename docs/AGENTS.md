@@ -17,3 +17,5 @@
 - setup.md 维护新卷引导、setup/new/mkfs 别名、完整参数与 daemon 语义；storage-arrays.md 维护跨介质 RAID/EC 的配置、容错、持久化、修复与验证范围。
 
 - storage-arrays-validation-20261104.md/.json 记录 9 布局真实 FUSE 的完整性/降级/修复/重建证据；脚本耗时不换算成吞吐，不能沿用旧单 backend 指标声称阵列性能。
+
+- history.md 维护可选逐次 preimage、保留/备份、SDK 和离线 CLI；必须说明每次写等待 backend 的成本、目录/guest 一致性边界和物理 GC 未实现。

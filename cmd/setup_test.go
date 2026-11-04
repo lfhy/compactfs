@@ -69,7 +69,7 @@ func TestSetupHybridInteractiveAndEOF(t *testing.T) {
 	// metadata engine, cache path, cache bytes and quota.
 	input := strings.Join([]string{filepath.Join(root, "state"), filepath.Join(root, "mnt"), "raid1", "2",
 		filepath.Join(root, "disk"), "s3://bucket/tenant", "https://s3.example.com", "region-1", "path",
-		"gzip", "pebble", "none", "64MiB", "8GiB"}, "\n") + "\n"
+		"gzip", "pebble", "none", "64MiB", "8GiB", "false"}, "\n") + "\n"
 	c.configOnly = true
 	if err := c.run(strings.NewReader(input), io.Discard); err != nil {
 		t.Fatal(err)

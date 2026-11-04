@@ -1,0 +1,296 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+func storageHistory(o *mountOptions) (meta.HistoryRetention, error) {
+	size, err := ParseBytes(o.historyBytesText)
+	if err != nil {
+		return meta.HistoryRetention{}, fmt.Errorf("history-max-bytes: %w", err)
+	}
+	return (meta.HistoryRetention{MaxVersions: o.historyVersions, MaxAge: o.historyAge, MaxBytes: size}).Normalize()
+}
+
+type historyCommand struct {
+	action                        string
+	storage                       *mountOptions
+	block, json, replace, parents bool
+	path, to, label               string
+	inode, version, after         uint64
+	limit                         int
+	timeout                       time.Duration
+}
+
+func (*historyCommand) Name() string { return "history" }
+func (*historyCommand) Help() string {
+	return "离线查询/恢复文件历史：list、show、checkpoint、restore、prune、status"
+}
+
+func (c *historyCommand) Init(args ...string) error {
+	c.action = "list"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		c.action, args = args[0], args[1:]
+	}
+	switch c.action {
+	case "list", "show", "checkpoint", "restore", "prune", "status":
+	default:
+		return errors.New("history 子命令为 list、show、checkpoint、restore、prune、status")
+	}
+	for _, arg := range args {
+		if arg == "--block" || arg == "--block=true" {
+			c.block = true
+		}
+	}
+	storage, flags, err := storageFlags("compactfs history "+c.action, c.block)
+	if err != nil {
+		return err
+	}
+	c.storage = storage
+	flags.BoolVar(&c.block, "block", c.block, "使用 block.storage 配置；先停止 NBD")
+	flags.BoolVar(&c.json, "json", false, "输出 JSON")
+	flags.StringVar(&c.path, "path", "", "卷内绝对历史路径，例如 /notes.txt 或 /.blk/disk")
+	flags.Uint64Var(&c.inode, "inode", 0, "按原 inode 查询，或 checkpoint 当前 inode")
+	flags.Uint64Var(&c.version, "version", 0, "show/restore 的版本 ID")
+	flags.Uint64Var(&c.after, "after", 0, "只返回此 ID 之后的版本（升序）")
+	flags.IntVar(&c.limit, "limit", 100, "列表分页上限，1..4096")
+	flags.StringVar(&c.to, "to", "", "恢复到卷内绝对路径；默认使用版本原路径")
+	flags.StringVar(&c.label, "label", "", "checkpoint 说明")
+	flags.BoolVar(&c.replace, "replace", false, "允许替换兼容目标，替换前保存目标版本")
+	flags.BoolVar(&c.parents, "parents", false, "恢复时创建缺少的父目录（0755）")
+	flags.DurationVar(&c.timeout, "timeout", 10*time.Minute, "本次历史操作超时")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 0 {
+		return errors.New("history 不接受位置路径，请用 --path、--version 和 --to")
+	}
+	if c.limit < 1 || c.limit > 4096 || c.timeout <= 0 {
+		return errors.New("limit 必须 1..4096，timeout 必须为正")
+	}
+	for _, p := range []string{c.path, c.to} {
+		if p != "" && (!strings.HasPrefix(p, "/") || p != path.Clean(p)) {
+			return errors.New("路径须为卷内 clean 绝对路径，如 /dir/file")
+		}
+	}
+	if (c.action == "show" || c.action == "restore") && c.version == 0 {
+		return errors.New("需要 --version ID")
+	}
+	if c.action == "checkpoint" && c.path == "" && c.inode == 0 {
+		return errors.New("checkpoint 需要 --path 或 --inode")
+	}
+	// Maintenance never requires the original FPGA/codec worker and never
+	// starts an automatic backup scheduler. Recorded refs carry their codecs.
+	storage.codecName, storage.workerMode, storage.metadataBackup = "none", "local", false
+	storage.requireExistingVolume = true
+	return validateStorageOptions(storage)
+}
+
+func (c *historyCommand) Run(...string) error { return c.run(os.Stdout) }
+
+func (c *historyCommand) run(output io.Writer) (err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	if c.action == "checkpoint" || c.action == "restore" {
+		c.storage.historyEnabled = true // explicit operation, does not edit config
+		runtime, openErr := openStorage(c.storage)
+		if openErr != nil {
+			return openErr
+		}
+		defer func() { err = errors.Join(err, runtime.Close()) }()
+		f := runtime.FileSystem
+		if c.action == "checkpoint" {
+			inode := c.inode
+			if inode == 0 {
+				entry, e := historyLookup(f.Namespace(), c.path)
+				if e != nil {
+					return e
+				}
+				inode = entry.Inode
+			}
+			v, err := f.CheckpointFile(ctx, inode, c.label)
+			if err != nil {
+				return err
+			}
+			return c.printVersion(output, v)
+		}
+		v, err := f.Namespace().Store().HistoryVersion(ctx, c.version)
+		if err != nil {
+			return err
+		}
+		destination := c.to
+		if destination == "" {
+			destination = v.Path
+		}
+		parent, name, err := historyParent(ctx, f.Namespace(), destination, c.parents)
+		if err != nil {
+			return err
+		}
+		restored, err := f.RestoreVersion(ctx, c.version, parent, name, c.replace)
+		if err != nil {
+			return err
+		}
+		result := struct {
+			Version uint64 `json:"version"`
+			Path    string `json:"path"`
+			Inode   uint64 `json:"inode"`
+		}{c.version, destination, restored.Inode}
+		if c.json {
+			return json.NewEncoder(output).Encode(result)
+		}
+		_, err = fmt.Fprintf(output, "已恢复版本 %d → %s（新 inode %d）\n", result.Version, result.Path, result.Inode)
+		return err
+	}
+	// Listing, inspection and pruning need only the local metadata DB, no
+	// backend connection, compression process, writeback queue or RAM index.
+	unlock, err := lockStorageState(c.storage.metadataPath)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := os.Stat(c.storage.metadataPath); err != nil {
+		return err
+	}
+	opts, err := c.storage.metadataSelection.options(c.storage.metadataPath)
+	if err != nil {
+		return err
+	}
+	engine, err := meta.Open(opts)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, engine.Close()) }()
+	store := &meta.EngineStore{Engine: engine}
+	if _, found, e := meta.ReadFormat(ctx, engine); e != nil {
+		return e
+	} else if !found {
+		return meta.ErrLegacyVolume
+	}
+	switch c.action {
+	case "status":
+		stats, err := store.HistoryStats(ctx)
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return json.NewEncoder(output).Encode(stats)
+		}
+		_, err = fmt.Fprintf(output, "历史版本：%d\n记录大小：%s（不含 chunk/索引/数据库页）\n最新 ID：%d\n", stats.Versions, formatBytes(stats.MetadataBytes), stats.LastID)
+		return err
+	case "show":
+		v, err := store.HistoryVersion(ctx, c.version)
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return json.NewEncoder(output).Encode(v)
+		}
+		return c.printVersion(output, v)
+	case "prune":
+		r, err := storageHistory(c.storage)
+		if err != nil {
+			return err
+		}
+		count, err := store.PruneHistory(ctx, r)
+		if err != nil {
+			return err
+		}
+		if c.json {
+			return json.NewEncoder(output).Encode(map[string]uint64{"removed": count})
+		}
+		_, err = fmt.Fprintf(output, "已清理 %d 条历史记录；未删除共享 backend 对象\n", count)
+		return err
+	default:
+		versions, err := store.ListHistory(ctx, meta.HistoryQuery{Inode: c.inode, Path: c.path, After: c.after, Limit: c.limit})
+		if err != nil {
+			return err
+		}
+		rows := make([]historyRow, 0, len(versions))
+		for _, v := range versions {
+			rows = append(rows, newHistoryRow(v))
+		}
+		if c.json {
+			return json.NewEncoder(output).Encode(rows)
+		}
+		for _, v := range versions {
+			if err := c.printVersion(output, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+type historyRow struct {
+	ID        uint64    `json:"id"`
+	Time      time.Time `json:"time"`
+	Operation string    `json:"operation"`
+	Path      string    `json:"path"`
+	Inode     uint64    `json:"inode"`
+	Size      int64     `json:"size"`
+	Offset    int64     `json:"offset"`
+	Length    int64     `json:"length"`
+	Label     string    `json:"label,omitempty"`
+}
+
+func newHistoryRow(v meta.HistoryVersion) historyRow {
+	return historyRow{v.ID, v.Time, v.Operation, v.Path, v.Entry.Inode, v.Entry.Size, v.Offset, v.Length, v.Label}
+}
+func (c *historyCommand) printVersion(w io.Writer, v meta.HistoryVersion) error {
+	if c.json {
+		return json.NewEncoder(w).Encode(newHistoryRow(v))
+	}
+	_, err := fmt.Fprintf(w, "%d\t%s\t%s\t%d bytes\tinode=%d\t%s\t%s\n", v.ID, v.Time.Format(time.RFC3339Nano), v.Operation, v.Entry.Size, v.Entry.Inode, v.Path, v.Label)
+	return err
+}
+
+func historyLookup(ns *meta.Namespace, p string) (meta.Entry, error) {
+	entry, err := ns.Get(1)
+	if err != nil {
+		return entry, err
+	}
+	for _, name := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
+		if name == "" {
+			continue
+		}
+		entry, err = ns.LookupAttr(entry.Inode, name)
+		if err != nil {
+			return meta.Entry{}, err
+		}
+	}
+	return entry, nil
+}
+
+func historyParent(ctx context.Context, ns *meta.Namespace, p string, parents bool) (uint64, string, error) {
+	if p == "/" || p == "" {
+		return 0, "", errors.New("不能恢复为根目录")
+	}
+	parent := uint64(1)
+	for _, name := range strings.Split(strings.TrimPrefix(path.Dir(p), "/"), "/") {
+		if name == "" {
+			continue
+		}
+		entry, err := ns.LookupAttr(parent, name)
+		if errors.Is(err, meta.ErrNotFound) && parents {
+			entry, err = ns.Create(ctx, parent, name, meta.KindDirectory, 0755, 0, 0)
+		}
+		if err != nil {
+			return 0, "", err
+		}
+		if entry.Kind != meta.KindDirectory {
+			return 0, "", meta.ErrNotDirectory
+		}
+		parent = entry.Inode
+	}
+	return parent, path.Base(p), nil
+}

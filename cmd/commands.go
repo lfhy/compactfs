@@ -33,6 +33,7 @@ func Main(args []string) error {
 	root.RegisterCommand(&mountCommand{})
 	root.RegisterCommand(&setupCommand{})
 	root.RegisterCommand(&arrayCommand{})
+	root.RegisterCommand(&historyCommand{})
 	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
@@ -68,57 +69,62 @@ type mountCommand struct {
 type mountOptions struct {
 	backendOptions
 	metadataSelection
-	metadataPath       string
-	cacheRoot          string
-	cacheBytesText     string
-	writebackEnabled   bool
-	writebackBytesText string
-	syncMode           string
-	codecName          string
-	zstdLevel          int
-	gzipLevel          int
-	chunkSizeText      string
-	chunkingMode       string
-	chunkMinText       string
-	chunkAvgText       string
-	chunkMaxText       string
-	directoryPageSize  int
-	metadataBackup     bool
-	backupInterval     time.Duration
-	backupTimeout      time.Duration
-	backupRetention    int
-	backupPrefix       string
-	newVolume          bool
-	workers            int
-	writeQueue         int
-	readCacheText      string
-	readWorkers        int
-	readRawRefill      bool
-	readAhead          int
-	chunkAttempts      int
-	retryBackoff       time.Duration
-	quotaText          string
-	allowOther         bool
-	maxWrite           int
-	fpgaUserDevice     string
-	fpgaH2CDevice      string
-	fpgaC2HDevice      string
-	fpgaCores          int
-	fpgaOpenGuard      func() error
-	workerMode         string
-	workerSocket       string
-	workerBinary       string
-	workerProcs        int
-	workerConcurrency  int
-	workerTimeout      time.Duration
-	workerMaxChunk     string
-	prediction         predictionOptions
-	mountpoint         string
-	requireNewVolume   bool
-	daemon             bool
-	foreground         bool
-	daemonLog          string
-	startupTimeout     time.Duration
+	metadataPath          string
+	cacheRoot             string
+	cacheBytesText        string
+	writebackEnabled      bool
+	writebackBytesText    string
+	syncMode              string
+	codecName             string
+	zstdLevel             int
+	gzipLevel             int
+	chunkSizeText         string
+	chunkingMode          string
+	chunkMinText          string
+	chunkAvgText          string
+	chunkMaxText          string
+	directoryPageSize     int
+	metadataBackup        bool
+	backupInterval        time.Duration
+	backupTimeout         time.Duration
+	backupRetention       int
+	backupPrefix          string
+	historyEnabled        bool
+	historyVersions       int
+	historyAge            time.Duration
+	historyBytesText      string
+	newVolume             bool
+	workers               int
+	writeQueue            int
+	readCacheText         string
+	readWorkers           int
+	readRawRefill         bool
+	readAhead             int
+	chunkAttempts         int
+	retryBackoff          time.Duration
+	quotaText             string
+	allowOther            bool
+	maxWrite              int
+	fpgaUserDevice        string
+	fpgaH2CDevice         string
+	fpgaC2HDevice         string
+	fpgaCores             int
+	fpgaOpenGuard         func() error
+	workerMode            string
+	workerSocket          string
+	workerBinary          string
+	workerProcs           int
+	workerConcurrency     int
+	workerTimeout         time.Duration
+	workerMaxChunk        string
+	prediction            predictionOptions
+	mountpoint            string
+	requireNewVolume      bool
+	requireExistingVolume bool
+	daemon                bool
+	foreground            bool
+	daemonLog             string
+	startupTimeout        time.Duration
 }
 
 func (c *mountCommand) Name() string { return "mount" }

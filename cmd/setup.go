@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
 	lfhflag "github.com/lfhy/flag"
 	"github.com/pelletier/go-toml/v2"
@@ -26,6 +28,10 @@ type setupCommand struct {
 	data, parity, group                                                        int
 	yes, configOnly                                                            bool
 	s3                                                                         backend.S3Config
+	history                                                                    bool
+	historyVersions                                                            int
+	historyAge                                                                 time.Duration
+	historyBytes                                                               string
 }
 
 func (*setupCommand) Name() string { return "setup" }
@@ -56,6 +62,10 @@ func (c *setupCommand) Init(args ...string) error {
 	f.StringVar(&c.cachePath, "cache", "", "可选缓存目录；默认 root/cache，none 禁用")
 	f.StringVar(&c.cacheBytes, "cache-bytes", "100GiB", "本地缓存容量")
 	f.StringVar(&c.quota, "quota", "0", "文件系统逻辑容量上限，0 不限")
+	f.BoolVar(&c.history, "history", false, "启用逐次修改历史；写入等待 backend，默认关闭")
+	f.IntVar(&c.historyVersions, "history-max-versions", 64, "每文件保留版本数")
+	f.DurationVar(&c.historyAge, "history-max-age", 7*24*time.Hour, "历史保留时间")
+	f.StringVar(&c.historyBytes, "history-max-bytes", "256MiB", "全卷历史记录容量，不含旧 chunk")
 	f.StringVar(&c.s3.Endpoint, "s3-endpoint", "", "S3 兼容服务 endpoint（应用到所有 S3 成员）")
 	f.StringVar(&c.s3.Region, "s3-region", "", "S3 region，空则 AWS 默认配置")
 	f.StringVar(&c.s3.AddressingStyle, "s3-addressing-style", "auto", "auto、path 或 virtual")
@@ -176,6 +186,15 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 				return err
 			}
 		}
+		history := strconv.FormatBool(c.history)
+		if err := ask("记录修改前版本（每次写等待 backend，影响吞吐）true/false", &history); err != nil {
+			return err
+		}
+		value, err := strconv.ParseBool(history)
+		if err != nil {
+			return fmt.Errorf("history: %w", err)
+		}
+		c.history = value
 	}
 	settings, err := c.settings()
 	if err != nil {
@@ -355,6 +374,15 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	}
 	storage := map[string]any{"metadata": filepath.Join(c.root, "metadata.db"), "metadata_engine": c.engine,
 		"cache": c.cachePath, "cache_bytes": c.cacheBytes, "backup": map[string]any{"enabled": true, "interval": "5m", "retain": 7}}
+	historyBytes, err := ParseBytes(c.historyBytes)
+	if err != nil {
+		return nil, err
+	}
+	retention, err := (meta.HistoryRetention{MaxVersions: c.historyVersions, MaxAge: c.historyAge, MaxBytes: historyBytes}).Normalize()
+	if err != nil {
+		return nil, err
+	}
+	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes}
 	if c.level == "single" {
 		if len(members) != 1 || c.data != 0 || c.parity != 0 || c.group != 0 {
 			return nil, errors.New("single 只接受一个成员，且不使用 RAID/EC 几何参数")

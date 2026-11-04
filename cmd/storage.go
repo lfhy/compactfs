@@ -52,6 +52,11 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.DurationConfigVar(&opts.backupTimeout, "metadata-backup-timeout", backupGroup, "timeout", 10*time.Minute, "一次元数据备份的时间上限")
 	flags.IntConfigVar(&opts.backupRetention, "metadata-backup-retain", backupGroup, "retain", 7, "每卷保留的元数据备份数")
 	flags.StringConfigVar(&opts.backupPrefix, "metadata-backup-prefix", backupGroup, "prefix", meta.DefaultBackupPrefix, "backend 元数据备份前缀")
+	historyGroup := storageGroup + ".history"
+	flags.BoolConfigVar(&opts.historyEnabled, "history", historyGroup, "enabled", false, "记录逐次修改前版本；每次写等待 backend，默认关闭")
+	flags.IntConfigVar(&opts.historyVersions, "history-max-versions", historyGroup, "max_versions", 64, "每 inode 保留历史版本数；0 默认")
+	flags.DurationConfigVar(&opts.historyAge, "history-max-age", historyGroup, "max_age", 7*24*time.Hour, "历史记录保留时间；0 默认")
+	flags.StringConfigVar(&opts.historyBytesText, "history-max-bytes", historyGroup, "max_bytes", "256MiB", "全卷历史记录容量（不含旧 chunk），0 默认")
 	flags.BoolVar(&opts.newVolume, "new-volume", false, "显式在已有备份的 backend 创建新卷；元数据丢失时应使用 rebuild")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
@@ -95,6 +100,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if _, err := storageHistory(opts); err != nil {
+		return err
+	}
 	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
 		return err
 	}
@@ -181,6 +189,11 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		return nil, err
 	}
 	r.closers = append(r.closers, func() error { unlock(); return nil })
+	if opts.requireExistingVolume {
+		if _, err := os.Stat(opts.metadataPath); err != nil {
+			return nil, fmt.Errorf("existing filesystem metadata required: %w", err)
+		}
+	}
 	if opts.requireNewVolume {
 		if _, statErr := os.Lstat(opts.metadataPath); statErr == nil {
 			return nil, errors.New("new filesystem metadata already exists; refusing to overwrite")
@@ -285,6 +298,13 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		shared = append(shared, option.WithMetadataBackup(option.MetadataBackupConfig{
 			Interval: opts.backupInterval, Timeout: opts.backupTimeout, Retention: opts.backupRetention, Prefix: opts.backupPrefix,
 		}))
+	}
+	if opts.historyEnabled {
+		history, err := storageHistory(opts)
+		if err != nil {
+			return nil, err
+		}
+		shared = append(shared, option.WithHistory(history))
 	}
 	filesystem, err := core.New(option.Config{Chunks: store}, shared...)
 	if err != nil {
