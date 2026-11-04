@@ -17,4 +17,6 @@
 - 业务能力下沉到对应公开包，命令只做校验、组装和结果展示。
 - worker 的 `GOMAXPROCS` 仅影响算法子进程；设备别名只能清理由当前进程创建的对象。
 
+- `metadata.go` 提供 backup create/list、离线 compact/rebuild；命令替换元数据前取得 storage 所有权锁，多卷恢复必须明确选卷。缺本地元数据而存在 backend 备份时拒绝静默初始化。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。

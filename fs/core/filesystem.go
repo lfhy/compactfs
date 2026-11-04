@@ -58,6 +58,9 @@ type Config struct {
 	// QuotaBytes limits the sum of logical file sizes in the namespace. Zero is
 	// unlimited; compressed backend bytes are reported separately by quota.
 	QuotaBytes int64
+	// MetadataBackup enables periodic standalone metadata snapshots in Backend.
+	// Nil leaves scheduling to the embedding application.
+	MetadataBackup *MetadataBackupConfig
 }
 
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
@@ -92,6 +95,7 @@ type FileSystem struct {
 	rawRefill         *rawRefiller
 	decoded           *reader.Cache
 	readAhead         int
+	backup            *meta.BackupService
 }
 
 // Format returns the versioned structural format confirmed when the engine was
@@ -265,6 +269,12 @@ func New(config Config) (*FileSystem, error) {
 		}
 		f.readAhead = read.Ahead
 	}
+	if config.MetadataBackup != nil {
+		if err := f.startMetadataBackup(*config.MetadataBackup); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+	}
 	return f, nil
 }
 
@@ -273,6 +283,10 @@ func New(config Config) (*FileSystem, error) {
 func (f *FileSystem) Close() error {
 	if f == nil {
 		return nil
+	}
+	var backupErr error
+	if f.backup != nil {
+		f.backup.Stop()
 	}
 	f.stopControl()
 	if f.rawRefill != nil {
@@ -291,6 +305,9 @@ func (f *FileSystem) Close() error {
 			err = f.syncStagedMetadata(ctx)
 		}
 		cancel()
+		if f.backup != nil && err == nil {
+			backupErr = f.backup.Close()
+		}
 		f.stagedQueue.stop()
 		// An in-flight upload may replace a ref after the first local sync.
 		// Drain those final retirements before releasing the cache process lock.
@@ -308,12 +325,19 @@ func (f *FileSystem) Close() error {
 		}
 		f.releaseStagedMemory()
 		f.rawBuffers.close()
-		return err
+		return errors.Join(err, backupErr)
 	}
 	if f.pool == nil {
+		if f.backup != nil {
+			return f.backup.Close()
+		}
 		return nil
 	}
-	return f.pool.Wait()
+	poolErr := f.pool.Wait()
+	if f.backup != nil && poolErr == nil {
+		backupErr = f.backup.Close()
+	}
+	return errors.Join(poolErr, backupErr)
 }
 
 func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off int64) ([]byte, error) {

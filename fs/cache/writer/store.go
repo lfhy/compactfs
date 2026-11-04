@@ -396,6 +396,26 @@ func (s *Store) Unpin(key string) {
 	s.signalLocked()
 }
 
+// Pin protects an already published object while an independent metadata
+// snapshot is prepared. The caller must Unpin after copying/uploading it.
+func (s *Store) Pin(key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return os.ErrClosed
+	}
+	value := s.items[key]
+	if value == nil {
+		return fmt.Errorf("missing snapshot raw chunk %s", key)
+	}
+	if value.element != nil {
+		s.lru.Remove(value.element)
+		value.element = nil
+	}
+	value.pins++
+	return nil
+}
+
 // OpenChunk opens under the eviction lock. An unlinked clean object remains
 // readable through the returned fd until the caller closes it.
 func (s *Store) OpenChunk(key string) (*os.File, bool, error) {

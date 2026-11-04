@@ -23,6 +23,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cache/reader"
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 const diagnosticLogCapacity = 4096
@@ -52,6 +53,7 @@ type Stats struct {
 	RawErrors              int64               `json:"raw_errors"`
 	RawRefill              *RawRefillStats     `json:"raw_refill,omitempty"`
 	ReadCache              *reader.Stats       `json:"read_cache,omitempty"`
+	MetadataBackup         *meta.BackupStats   `json:"metadata_backup,omitempty"`
 
 	FuseOperations    int64 `json:"fuse_operations"`
 	ReadOperations    int64 `json:"read_operations"`
@@ -314,6 +316,10 @@ func (f *FileSystem) StatsSnapshot() Stats {
 	stats.RawPendingJobs = f.rawPendingJobs.Load()
 	stats.RawPendingBytes = f.rawPendingBytes.Load()
 	stats.RawErrors = f.rawErrors.Load()
+	if f.backup != nil {
+		backup := f.backup.Stats()
+		stats.MetadataBackup = &backup
+	}
 	if f.rawRefill != nil {
 		r := f.rawRefill.snapshot()
 		stats.RawRefill = &r

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cache"
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -41,6 +43,13 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.ConfigFile(defaultConfig).Name("config")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "bbolt 元数据数据库路径")
+	backupGroup := storageGroup + ".backup"
+	flags.BoolConfigVar(&opts.metadataBackup, "metadata-backup", backupGroup, "enabled", true, "自动把可独立恢复的元数据快照上传 backend")
+	flags.DurationConfigVar(&opts.backupInterval, "metadata-backup-interval", backupGroup, "interval", 5*time.Minute, "元数据自动备份间隔")
+	flags.DurationConfigVar(&opts.backupTimeout, "metadata-backup-timeout", backupGroup, "timeout", 10*time.Minute, "一次元数据备份的时间上限")
+	flags.IntConfigVar(&opts.backupRetention, "metadata-backup-retain", backupGroup, "retain", 7, "每卷保留的元数据备份数")
+	flags.StringConfigVar(&opts.backupPrefix, "metadata-backup-prefix", backupGroup, "prefix", meta.DefaultBackupPrefix, "backend 元数据备份前缀")
+	flags.BoolVar(&opts.newVolume, "new-volume", false, "显式在已有备份的 backend 创建新卷；元数据丢失时应使用 rebuild")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
 	flags.BoolConfigVar(&opts.writebackEnabled, "writeback", "writeback", "enabled", true, "启用原始 chunk 的 NVMe 异步写回缓存（需要 --cache）")
@@ -79,6 +88,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if opts.backupInterval <= 0 || opts.backupTimeout <= 0 || opts.backupRetention <= 0 {
+		return errors.New("metadata-backup-interval、metadata-backup-timeout 和 metadata-backup-retain 必须为正数")
+	}
 	if opts.fpgaCores < 1 || opts.fpgaCores > 4 {
 		return errors.New("fpga-cores 必须在 1 到 4 之间")
 	}
@@ -119,6 +131,7 @@ func validateStorageOptions(opts *mountOptions) error {
 type storageRuntime struct {
 	FileSystem *core.FileSystem
 	Codec      codec.Codec
+	backend    backend.Backend
 	closers    []func() error
 	once       sync.Once
 	closeErr   error
@@ -147,6 +160,18 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	objects, err := opts.backendOptions.open(context.Background())
 	if err != nil {
 		return nil, err
+	}
+	r.backend = objects
+	if _, statErr := os.Stat(opts.metadataPath); errors.Is(statErr, os.ErrNotExist) && !opts.newVolume {
+		backups, listErr := (meta.BackupStore{Backend: objects, Prefix: opts.backupPrefix}).List(context.Background())
+		if listErr != nil {
+			return nil, fmt.Errorf("check remote metadata backups: %w", listErr)
+		}
+		if len(backups) > 0 {
+			return nil, errors.New("本地 metadata.db 缺失，但 backend 存在元数据备份；先用 compactfs rebuild 恢复，创建独立新卷请显式指定 --new-volume")
+		}
+	} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return nil, statErr
 	}
 	engine, err := meta.OpenBolt(opts.metadataPath, meta.BoltOptions{})
 	if err != nil {
@@ -221,6 +246,10 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
 		store.Decoders = provider.Decoders()
 	}
+	var backupConfig *core.MetadataBackupConfig
+	if opts.metadataBackup {
+		backupConfig = &core.MetadataBackupConfig{Interval: opts.backupInterval, Timeout: opts.backupTimeout, Retention: opts.backupRetention, Prefix: opts.backupPrefix}
+	}
 	filesystem, err := core.New(core.Config{
 		Namespace:         namespace,
 		Chunks:            store,
@@ -234,6 +263,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		ChunkAttempts:     opts.chunkAttempts,
 		ChunkRetryBackoff: opts.retryBackoff,
 		QuotaBytes:        quotaBytes,
+		MetadataBackup:    backupConfig,
 	})
 	if err != nil {
 		return nil, err

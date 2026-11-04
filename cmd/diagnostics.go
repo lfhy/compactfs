@@ -208,6 +208,12 @@ func diagnosticRequest(mountpoint, endpoint string, query url.Values, output any
 func printStats(stats core.Stats) {
 	fmt.Printf("存储实例: %s  PID: %d  运行: %s\n", stats.MountPoint, stats.PID, formatDuration(stats.UptimeNanos))
 	fmt.Printf("内容哈希: %s\n", stats.HashAlgorithm)
+	if b := stats.MetadataBackup; b != nil {
+		fmt.Printf("元数据备份: volume=%s 完成=%d errors=%d running=%t 最近=%s\n", b.VolumeID, b.Completed, b.Errors, b.Running, b.LastKey)
+		if b.LastError != "" {
+			fmt.Printf("元数据备份错误: %s\n", b.LastError)
+		}
+	}
 	if r := stats.RawRefill; r != nil {
 		fmt.Printf("异步 raw 回填: 完成 %d/%s，待处理 %d/%s，跳过 %d，errors %d\n", r.Completed, formatBytes(r.Bytes), r.Pending, formatBytes(r.PendingBytes), r.Skipped, r.Errors)
 	}

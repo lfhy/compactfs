@@ -16,4 +16,6 @@
 - 引擎是扩展点；当前命令默认打开本地 bbolt，不把尚未接入的远程元数据引擎描述为已实现能力。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 选择，日志格式变化明确记录。
 
+- `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。

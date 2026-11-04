@@ -25,6 +25,7 @@ type formatOptions struct {
 }
 
 type formatReport struct {
+	VolumeID      string              `json:"volume_id"`
 	Metadata      string              `json:"metadata"`
 	Version       uint16              `json:"version"`
 	CodecRegistry uint16              `json:"codec_registry"`
@@ -119,7 +120,7 @@ func (c *formatCommand) Run(args ...string) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	report := formatReport{Metadata: path, Version: volume.Version, CodecRegistry: volume.CodecRegistry,
+	report := formatReport{Metadata: path, VolumeID: namespace.VolumeID(), Version: volume.Version, CodecRegistry: volume.CodecRegistry,
 		ChunkSize: volume.ChunkSize, Hash: volume.HashAlgorithm, Features: volume.Features,
 		Codecs: make([]formatCodecReport, 0, len(names))}
 	for _, name := range names {
@@ -135,6 +136,7 @@ func (c *formatCommand) Run(args ...string) error {
 		return json.NewEncoder(os.Stdout).Encode(report)
 	}
 	fmt.Printf("卷格式: compactfs v%d\n", report.Version)
+	fmt.Printf("卷 ID: %s\n", report.VolumeID)
 	fmt.Printf("codec 注册表: v%d\n", report.CodecRegistry)
 	fmt.Printf("chunk 大小: %s (%d bytes)\n", formatBytes(int64(report.ChunkSize)), report.ChunkSize)
 	fmt.Printf("内容哈希: %s\n", report.Hash)

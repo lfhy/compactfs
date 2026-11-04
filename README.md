@@ -17,8 +17,10 @@ CLI 挂载时，算法默认由独立的常驻 worker 进程执行。Linux 原�
 
 backend 提供 Local、Memory、Afero 和 S3。CLI 默认使用本地磁盘，可通过
 `--backend s3://bucket/instance` 选择 S3 或兼容服务；也支持独立 bucket/prefix 参数。
-mount、blk 和 quota 共用 AK/SK/token、endpoint 和寻址格式配置。元数据与写回缓存仍保存在本地，
+mount、blk 和 quota 共用 AK/SK/token、endpoint 和寻址格式配置。活动元数据与写回缓存保存在本地；元数据默认定期生成可独立恢复的 backend 快照，
 构造接口、凭据与 TOML 示例见[后端使用说明](fs/backend/README.md)。
+
+元数据自动备份、离线空间回收和丢库恢复见[元数据维护](docs/metadata.md)：默认每 5 分钟备份、每卷保留 7 份；`backup list/create`、`compact`、`rebuild` 提供显式维护入口。
 
 项目仍在逐步实现中。当前仓库约定：根目录 `main.go` 是 daemon 入口，不使用 `internal` 包，所有可复用组件都放在公开子包中。
 
@@ -89,7 +91,7 @@ FPGA codec 需要匹配且已验证的 XDMA / packetizer 协议。原有 `fpga` 
 
 ## CLI 与 quota
 
-根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`format`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
+根目录的 `main.go` 提供 `mount`、`blk`、`worker`、`quota`、`format`、`backup`、`compact`、`rebuild`、`config`、`stat`、`log` 和 `sync` 子命令。零配置时默认读取 `~/.compactfs/config.toml`，目录不存在时会在 `config set` 时自动创建，也可以用 `--config` 指定其他文件：
 
 ```bash
 # 查看逻辑用量、去重后的 chunk 用量、backend/cache 用量和压缩比
@@ -170,6 +172,13 @@ backend = "/data/compactfs/backend"
 metadata = "/data/compactfs/metadata.db"
 cache = "/data1/compactfs-cache"
 cache_bytes = "100GiB"
+
+[storage.backup]
+enabled = true
+interval = "5m"
+timeout = "10m"
+retain = 7
+prefix = "metadata/backups"
 
 [writeback]
 enabled = true

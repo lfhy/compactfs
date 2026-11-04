@@ -2,7 +2,9 @@ package meta
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"sort"
@@ -21,6 +23,7 @@ const (
 	stateBucket   = "state"
 	stateVersion  = "version"
 	stateNextIno  = "next_inode"
+	stateVolumeID = "volume_id"
 )
 
 type Kind uint8
@@ -422,6 +425,10 @@ func putNextInode(tx Tx, next uint64) error {
 // in-memory mapping.
 type Namespace struct {
 	store *EngineStore
+	// volumeID is generated once and recorded in the metadata keyspace. Remote
+	// backup snapshots are namespaced by this identifier so independent volumes
+	// can safely share one backend.
+	volumeID string
 	// mutationMu admits concurrent creates while excluding structural and
 	// chunk-manifest mutations during the bbolt commit window. mu protects the
 	// in-memory maps, which remain authoritative for path reads.
@@ -441,7 +448,61 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Namespace{store: store, snapshot: snapshot, children: buildChildren(snapshot)}, nil
+	volumeID, err := ensureVolumeID(ctx, engine)
+	if err != nil {
+		return nil, err
+	}
+	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot)}, nil
+}
+
+// VolumeID returns the stable identifier used to scope remote metadata backups.
+func (n *Namespace) VolumeID() string { return n.volumeID }
+
+func ensureVolumeID(ctx context.Context, engine Engine) (string, error) {
+	var current string
+	err := engine.View(ctx, func(tx ReadTx) error {
+		value, err := tx.Get([]byte(stateBucket), []byte(stateVolumeID))
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		current = string(value)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if current != "" {
+		if len(current) != 32 {
+			return "", errors.New("metadata volume id is invalid")
+		}
+		if _, err := hex.DecodeString(current); err != nil {
+			return "", errors.New("metadata volume id is invalid")
+		}
+		return current, nil
+	}
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", fmt.Errorf("generate metadata volume id: %w", err)
+	}
+	current = hex.EncodeToString(raw[:])
+	if err := engine.Update(ctx, func(tx Tx) error {
+		if value, err := tx.Get([]byte(stateBucket), []byte(stateVolumeID)); err == nil {
+			if !validVolumeID(string(value)) {
+				return errors.New("metadata volume id is invalid")
+			}
+			current = string(value)
+			return nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		return tx.Put([]byte(stateBucket), []byte(stateVolumeID), []byte(current))
+	}); err != nil {
+		return "", err
+	}
+	return current, nil
 }
 
 func (n *Namespace) Load(ctx context.Context) error {

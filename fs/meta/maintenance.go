@@ -1,0 +1,339 @@
+package meta
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/utils"
+	bolt "go.etcd.io/bbolt"
+)
+
+type BoltInspection struct {
+	VolumeID     string
+	StagedChunks int64
+	References   []chunk.Ref
+}
+
+type readOnlyBolt struct{ db *bolt.DB }
+
+func (r readOnlyBolt) View(ctx context.Context, fn func(ReadTx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.db.View(func(tx *bolt.Tx) error { return fn(boltReadTx{tx}) })
+}
+func (readOnlyBolt) Update(context.Context, func(Tx) error) error {
+	return errors.New("read-only metadata image")
+}
+func (readOnlyBolt) Close() error { return nil }
+
+// StagedBoltReferences enumerates local-cache dependencies of a freshly
+// generated snapshot; full page/namespace validation is done before publishing.
+func StagedBoltReferences(ctx context.Context, filename string) ([]chunk.Ref, error) {
+	db, err := bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	var refs []chunk.Ref
+	seen := make(map[string]bool)
+	err = db.View(func(tx *bolt.Tx) error {
+		return (boltReadTx{tx}).ForEach([]byte(chunksBucket), nil, func(_, value []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			ref, err := decodeChunkRef(value)
+			if err != nil {
+				return err
+			}
+			if ref.Codec == chunk.StagedCodec && !seen[ref.Hash] {
+				refs = append(refs, ref)
+				seen[ref.Hash] = true
+			}
+			return nil
+		})
+	})
+	return refs, err
+}
+
+// InspectBoltFile checks bbolt pages, the namespace, format marker, codecs and
+// the volume ID without creating or modifying a database.
+func InspectBoltFile(ctx context.Context, filename string) (result BoltInspection, err error) {
+	// bbolt can panic on deeply damaged page headers. Maintenance treats this
+	// as invalid input and leaves the live database untouched.
+	defer func() {
+		if value := recover(); value != nil {
+			err = fmt.Errorf("corrupt bbolt metadata: %v", value)
+		}
+	}()
+	db, err := bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return result, err
+	}
+	defer db.Close()
+	if err := db.View(func(tx *bolt.Tx) error {
+		var first error
+		for checkErr := range tx.Check() {
+			if first == nil {
+				first = checkErr
+			}
+		}
+		if first != nil {
+			return first
+		}
+		return ctx.Err()
+	}); err != nil {
+		return result, err
+	}
+	engine := readOnlyBolt{db}
+	volume, found, err := ReadFormat(ctx, engine)
+	if err != nil {
+		return result, err
+	}
+	if !found {
+		return result, ErrLegacyVolume
+	}
+	snapshot, err := (&EngineStore{Engine: engine}).Load(ctx)
+	if err != nil {
+		return result, err
+	}
+	if err := snapshot.Validate(); err != nil {
+		return result, err
+	}
+	if err := engine.View(ctx, func(tx ReadTx) error {
+		id, err := tx.Get([]byte(stateBucket), []byte(stateVolumeID))
+		if err != nil {
+			return err
+		}
+		result.VolumeID = string(id)
+		return nil
+	}); err != nil {
+		return result, err
+	}
+	if !validVolumeID(result.VolumeID) {
+		return result, errors.New("invalid snapshot volume ID")
+	}
+	seen := make(map[chunk.Ref]bool)
+	for _, entry := range snapshot.Entries {
+		if entry.Inode >= snapshot.NextInode {
+			return result, errors.New("snapshot next inode does not exceed existing inodes")
+		}
+		for _, ref := range entry.Chunks {
+			if ref.Hash == "" {
+				continue
+			}
+			if _, err := chunk.Key(ref.Hash); err != nil {
+				return result, err
+			}
+			if ref.RawSize <= 0 || uint64(ref.RawSize) > volume.ChunkSize || ref.StoredSize < 0 {
+				return result, errors.New("invalid snapshot chunk size")
+			}
+			if ref.Codec == chunk.StagedCodec {
+				result.StagedChunks++
+			} else if _, ok := chunk.LookupCodec(ref.Codec); !ok {
+				return result, fmt.Errorf("unknown snapshot codec %q", ref.Codec)
+			}
+			if !seen[ref] {
+				result.References = append(result.References, ref)
+				seen[ref] = true
+			}
+		}
+	}
+	return result, nil
+}
+
+// RewriteBoltReferences rewrites references in an OFFLINE snapshot only. The
+// callback resolves local raw references into immutable backend objects.
+func RewriteBoltReferences(ctx context.Context, filename string, fn func(chunk.Ref) (chunk.Ref, error)) error {
+	db, err := bolt.Open(filename, 0o600, &bolt.Options{Timeout: time.Second, NoFreelistSync: true})
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	type change struct {
+		key []byte
+		ref chunk.Ref
+	}
+	var changes []change
+	if err := db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket([]byte(chunksBucket))
+		if bucket == nil {
+			return nil
+		}
+		return bucket.ForEach(func(key, value []byte) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			ref, err := decodeChunkRef(value)
+			if err != nil {
+				return err
+			}
+			if ref.Codec == chunk.StagedCodec {
+				changes = append(changes, change{key: append([]byte(nil), key...), ref: ref})
+			}
+			return nil
+		})
+	}); err != nil {
+		return err
+	}
+	for start := 0; start < len(changes); start += 256 {
+		end := start + 256
+		if end > len(changes) {
+			end = len(changes)
+		}
+		for i := start; i < end; i++ {
+			changes[i].ref, err = fn(changes[i].ref)
+			if err != nil {
+				return err
+			}
+		}
+		if err := db.Update(func(tx *bolt.Tx) error {
+			for _, item := range changes[start:end] {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				value, err := encodeChunkRef(item.ref)
+				if err != nil {
+					return err
+				}
+				if err := tx.Bucket([]byte(chunksBucket)).Put(item.key, value); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	return db.Sync()
+}
+
+// CompactBoltFile reclaims free pages into a new file and atomically replaces
+// the original. The caller must hold storage ownership and stop every opener.
+// A pre-compact copy is retained until explicitly removed by the operator.
+func CompactBoltFile(ctx context.Context, filename string) (previous string, err error) {
+	if _, err := InspectBoltFile(ctx, filename); err != nil {
+		return "", err
+	}
+	source, err := bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return "", err
+	}
+	defer source.Close()
+	file, err := os.CreateTemp(filepath.Dir(filename), ".compactfs-compact-*.db")
+	if err != nil {
+		return "", err
+	}
+	temporary := file.Name()
+	_ = file.Close()
+	defer os.Remove(temporary)
+	dest, err := bolt.Open(temporary, 0o600, &bolt.Options{NoFreelistSync: true})
+	if err != nil {
+		return "", err
+	}
+	err = bolt.Compact(dest, source, 64<<20)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
+		err = dest.Sync()
+	}
+	err = errors.Join(err, dest.Close(), source.Close())
+	if err != nil {
+		return "", err
+	}
+	if _, err := InspectBoltFile(ctx, temporary); err != nil {
+		return "", err
+	}
+	return installBoltFile(ctx, temporary, filename, "pre-compact")
+}
+
+func installBoltFile(ctx context.Context, temporary, destination, reason string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	previous := ""
+	if info, err := os.Lstat(destination); err == nil {
+		if !info.Mode().IsRegular() {
+			return "", errors.New("metadata destination must be a regular file")
+		}
+		previous = destination + "." + reason + "-" + time.Now().UTC().Format("20060102T150405.000000000")
+		// Linking first preserves rollback without a crash window in which the
+		// original pathname disappears. The subsequent Rename is atomic.
+		if err := os.Link(destination, previous); err != nil {
+			return "", fmt.Errorf("preserve previous metadata: %w", err)
+		}
+		if err := utils.SyncDir(filepath.Dir(destination)); err != nil {
+			return previous, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err := os.Rename(temporary, destination); err != nil {
+		return previous, err
+	}
+	return previous, utils.SyncDir(filepath.Dir(destination))
+}
+
+// RestoreBoltBackup restores a selected standalone snapshot after checking its
+// SHA-256, pages, namespace, volume ID, and the existence of its backend objects.
+// An existing database is preserved; the caller holds the storage ownership lock.
+func RestoreBoltBackup(ctx context.Context, objects backend.Backend, info BackupInfo, destination string) (string, error) {
+	if objects == nil || !validVolumeID(info.VolumeID) || len(info.SHA256) != 64 {
+		return "", errors.New("invalid metadata backup selection")
+	}
+	if err := utils.MkdirAll(filepath.Dir(destination), 0o700); err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(filepath.Dir(destination), ".compactfs-rebuild-*.db")
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	defer os.Remove(file.Name())
+	input, err := objects.Get(ctx, info.Key)
+	if err != nil {
+		return "", err
+	}
+	defer input.Close()
+	hash := sha256.New()
+	size, err := io.Copy(io.MultiWriter(file, hash), contextReader{ctx, input})
+	if err != nil {
+		return "", err
+	}
+	if size != info.Size || hex.EncodeToString(hash.Sum(nil)) != info.SHA256 {
+		return "", errors.New("metadata backup checksum or size mismatch")
+	}
+	if err := file.Sync(); err != nil {
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		return "", err
+	}
+	inspection, err := InspectBoltFile(ctx, file.Name())
+	if err != nil {
+		return "", err
+	}
+	if inspection.VolumeID != info.VolumeID || inspection.StagedChunks != 0 {
+		return "", errors.New("backup belongs to another volume or depends on local raw cache")
+	}
+	for _, ref := range inspection.References {
+		key, err := chunk.Key(ref.Hash)
+		if err != nil {
+			return "", err
+		}
+		if _, err := objects.Stat(ctx, key); err != nil {
+			return "", fmt.Errorf("backup chunk %s unavailable: %w", ref.Hash, err)
+		}
+	}
+	return installBoltFile(ctx, file.Name(), destination, "pre-rebuild")
+}

@@ -23,4 +23,6 @@
 - 缓冲复用与稀疏写必须正确补零；读锁外加载仍要保持对象/FD 生命周期，不能泄漏旧内容。
 - local/backend 同步、正常关闭保留脏任务与重新挂载恢复分别验证；缓存满时允许有界反压。
 
+- `backup.go` 在快照期间为 staged raw 加独立 pin；持 retireMu 只到 pin 完成，释放后上传并改写副本。周期备份不承诺包含 RAM 尾块，关闭先封口再做最终备份，错误进入 stat/log。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。

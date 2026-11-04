@@ -35,6 +35,9 @@ func Main(args []string) error {
 	root.RegisterCommand(&workerCommand{})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&formatCommand{})
+	root.RegisterCommand(&metadataCommand{name: "backup"})
+	root.RegisterCommand(&metadataCommand{name: "compact"})
+	root.RegisterCommand(&metadataCommand{name: "rebuild"})
 	root.RegisterCommand(&configCommand{})
 	root.RegisterCommand(&statCommand{})
 	root.RegisterCommand(&logCommand{})
@@ -68,6 +71,12 @@ type mountOptions struct {
 	zstdLevel          int
 	gzipLevel          int
 	chunkSizeText      string
+	metadataBackup     bool
+	backupInterval     time.Duration
+	backupTimeout      time.Duration
+	backupRetention    int
+	backupPrefix       string
+	newVolume          bool
 	workers            int
 	writeQueue         int
 	readCacheText      string

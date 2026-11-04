@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -243,6 +244,42 @@ func (e *BoltEngine) View(ctx context.Context, fn func(ReadTx) error) error {
 		}
 		return fn(boltReadTx{tx: tx})
 	})
+}
+
+// Snapshot writes a transactionally consistent copy of the live database. It
+// first applies queued updates and fsyncs the database, then streams a read
+// transaction to w so callers can upload it without copying a live mmap file.
+func (e *BoltEngine) Snapshot(ctx context.Context, w io.Writer) error {
+	if w == nil {
+		return errors.New("metadata snapshot writer is nil")
+	}
+	if err := e.Sync(ctx); err != nil {
+		return err
+	}
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
+	if e.closed {
+		return errors.New("metadata database is closed")
+	}
+	return e.db.View(func(tx *bolt.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, err := tx.WriteTo(contextWriter{ctx: ctx, writer: w})
+		return err
+	})
+}
+
+type contextWriter struct {
+	ctx    context.Context
+	writer io.Writer
+}
+
+func (w contextWriter) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.writer.Write(p)
 }
 
 // Update commits one atomic bbolt transaction. Independent callers are grouped

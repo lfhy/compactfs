@@ -154,3 +154,9 @@ FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传
 bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
 控制接口由 `fs/core/diagnostics.go` 提供 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，
 stat/log/sync 命令是其客户端。性能诊断同时观察前台、本地任务、后台积压与设备 IO。
+
+## 元数据远端恢复点
+
+core.Snapshot → bbolt 同步与一致镜像 → 在退休锁内给快照 staged 数据增加独立 pin → 释放锁 → 上传 raw 依赖并改写镜像引用 → 页面/文件树校验 → SHA-256 → backend 备份 → 按卷保留。取消和失败释放独立 pin；不修改活动 manifest。备份异步周期运行，退出先封口 raw 后生成最终快照。
+
+compact/rebuild 必须停止挂载并取得存储锁：写同目录临时库、校验并同步、硬链接保留旧文件、原子 rename、同步目录。rebuild 从已列出的备份选卷并检查所有直接 chunk 对象存在；未知格式、缺对象或校验失败不安装。命令和恢复点限制见[维护文档](../docs/metadata.md)。

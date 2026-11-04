@@ -212,7 +212,7 @@ func TestS3ConfiguredStorageReopensWithoutCacheAndReportsUsage(t *testing.T) {
 					return
 				}
 				key := strings.TrimPrefix(r.URL.Path, "/bucket/")
-				if !strings.HasPrefix(key, "integration/chunks/") {
+				if !strings.HasPrefix(key, "integration/chunks/") && !strings.HasPrefix(key, "integration/metadata/backups/") {
 					t.Errorf("unexpected backend object namespace: %q", key)
 					w.WriteHeader(400)
 					return
@@ -220,7 +220,7 @@ func TestS3ConfiguredStorageReopensWithoutCacheAndReportsUsage(t *testing.T) {
 				data, exists := objects[key]
 				switch r.Method {
 				case http.MethodPut:
-					if r.Header.Get("If-None-Match") != "*" {
+					if strings.HasPrefix(key, "integration/chunks/") && r.Header.Get("If-None-Match") != "*" {
 						t.Error("chunk upload was not conditional")
 					}
 					if exists {
@@ -244,6 +244,8 @@ func TestS3ConfiguredStorageReopensWithoutCacheAndReportsUsage(t *testing.T) {
 						downloads++
 						_, _ = w.Write(data)
 					}
+				case http.MethodDelete:
+					delete(objects, key)
 				default:
 					t.Errorf("unexpected S3 request method: %s", r.Method)
 					w.WriteHeader(405)
@@ -359,7 +361,13 @@ sync_mode = 'backend'
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if downloads == 0 || report.BackendObjects != int64(len(objects)) {
+			var chunkObjects int64
+			for key := range objects {
+				if strings.HasPrefix(key, "integration/chunks/") {
+					chunkObjects++
+				}
+			}
+			if downloads == 0 || report.BackendObjects != chunkObjects {
 				t.Fatalf("backend was not used after restart or for quota: downloads=%d report=%+v", downloads, report)
 			}
 		})
