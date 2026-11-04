@@ -190,3 +190,5 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 创建/挂载：setup/new/mkfs → 交互或 --yes 收集计划 → 校验布局/路径 → 0600 配置原子 NOREPLACE 发布 → 在存储所有权锁内确认 metadata 不存在 → 初始化格式/阵列/空卷及备份 → 关闭。--config-only 在发布配置后返回。mount -c 合并全部原有参数，后台父进程 re-exec 独立会话子进程 → 子进程创建 core/worker/FUSE/diagnostics → readiness FD 确认 → 父进程返回 PID/日志；失败与超时返回非零且回收子进程。--foreground 保留直接前台执行。
 
 阵列离线恢复：卸载并取得 metadata writer 锁 → 打开相同 ID/布局 → 若本地 metadata 存在则核对身份 → List 逻辑对象 → 校验并解码有效数据片 → 为每个对象重建全部数据/校验片 → 补齐提交记录。单对象修复不代表其他对象已完整；Stat/去重会逐片检查存在与长度。缺失 superblock 的非空成员只能认领同布局的物理片/有效记录，外来文件拒绝接管。
+
+阵列 List 先检查成员 superblock，再把成功的对象目录计入组可用性；新空替换盘不计为有效目录。丢失整个条带组时返回错误，不允许把部分对象集合当成完整枚举。

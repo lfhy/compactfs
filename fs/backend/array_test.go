@@ -355,3 +355,20 @@ func TestArrayListRequiresEveryStripeGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestArrayListRejectsEmptyReplacementStripeGroup(t *testing.T) {
+	ctx := context.Background()
+	a, members := testArray(t, "raid10", 4, 0, 0, 0)
+	for _, key := range []string{"first", "second", "third"} {
+		if err := a.PutImmutable(ctx, key, strings.NewReader(key), int64(len(key))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Unlike an offline backend, a blank replacement returns a successful empty
+	// List. It still cannot prove the lost group's inventory is empty.
+	members[0].Memory = NewMemory()
+	members[1].Memory = NewMemory()
+	if _, err := a.List(ctx, ""); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("incomplete inventory reported success: %v", err)
+	}
+}

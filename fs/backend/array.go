@@ -138,7 +138,7 @@ func arrayGeometry(o ArrayOptions) (*Array, error) {
 }
 
 // NewArray checks persistent member identities. Entirely empty arrays are
-// initialized; a missing member in an existing array stays degraded until Repair.
+// initialized; a missing member in a nonempty array stays degraded until Repair.
 // Wrong IDs, order or geometry are rejected, including when data is still cached.
 func NewArray(ctx context.Context, options ArrayOptions) (*Array, error) {
 	a, err := arrayGeometry(options)
@@ -634,6 +634,11 @@ func (a *Array) List(ctx context.Context, prefix string) ([]Object, error) {
 	keys := make(map[string]bool)
 	available := make([]bool, len(a.options.Members)/a.width)
 	for index, member := range a.options.Members {
+		// A newly created empty replacement is not a valid inventory. Counting
+		// it could silently hide all objects from a lost RAID0/10/50/60 group.
+		if err := a.checkMember(ctx, index); err != nil {
+			continue
+		}
 		objects, err := member.Backend.List(ctx, arrayPrefix+"objects/")
 		if err != nil {
 			continue
