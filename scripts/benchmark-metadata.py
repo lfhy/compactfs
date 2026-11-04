@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Isolated XFS/FUSE metadata baseline; never drops global Linux caches."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+from importlib.util import module_from_spec, spec_from_file_location
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--binary', type=Path, required=True)
+    parser.add_argument('--bench', type=Path, required=True, help='compiled benchmark-metadata.go')
+    parser.add_argument('--directory', type=Path, help='new workspace; defaults to mkdtemp under /data1')
+    parser.add_argument('--reuse', action='store_true', help='reuse this tool\'s previously seeded volume')
+    parser.add_argument('--skip-native', action='store_true')
+    parser.add_argument('--label', default='compactfs')
+    parser.add_argument('--small', type=int, default=100000)
+    parser.add_argument('--large', type=int, default=1000000)
+    parser.add_argument('--tree-dirs', type=int, default=1000)
+    parser.add_argument('--operations', type=int, default=200000)
+    args = parser.parse_args()
+    args.binary, args.bench = args.binary.resolve(), args.bench.resolve()
+    if args.directory:
+        directory = args.directory.resolve()
+        if args.reuse:
+            if (directory / '.metadata-benchmark-owner').read_text() != 'compactfs metadata benchmark\n':
+                raise RuntimeError('workspace ownership marker mismatch')
+        else:
+            directory.mkdir(parents=True, exist_ok=False)
+    elif args.reuse:
+        parser.error('--reuse requires --directory')
+    else:
+        directory = Path(tempfile.mkdtemp(prefix='compactfs-metadata-', dir='/data1'))
+    (directory / '.metadata-benchmark-owner').write_text('compactfs metadata benchmark\n')
+    spec = spec_from_file_location('benchmark_sdk', Path(__file__).with_name('benchmark-sdk.py'))
+    sdk = module_from_spec(spec)
+    spec.loader.exec_module(sdk)
+    results = {'binary_sha256': hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+               'directory': str(directory), 'cases': [],
+               'cache_notes': 'No global cache drops. Remount resets FUSE process and mount cache; host page cache remains warm.'}
+    report = directory / (args.label + '.json')
+    def save():
+        report.write_text(json.dumps(results, indent=2) + '\n')
+    datasets = [('flat-100k', args.small, 1), ('flat-1m', args.large, 1),
+                ('tree-1m', args.large, args.tree_dirs)]
+    def case(system, label, root, files, dirs, action, concurrency=1):
+        command = [str(args.bench), '-root', str(root), '-files', str(files), '-directories', str(dirs),
+                   '-action', action, '-concurrency', str(concurrency), '-operations', str(args.operations)]
+        value = json.loads(subprocess.check_output(command, text=True))
+        value.update(system=system, label=label)
+        results['cases'].append(value)
+        save()
+        print(system, label, action, concurrency, round(value['ops_per_second'], 2), flush=True)
+    def measure(system, root, mount=None):
+        for label, files, dirs in datasets:
+            for action in ('stat', 'lookup'):
+                for concurrency in (1, 32, 64, 128):
+                    case(system, label, root / label, files, dirs, action, concurrency)
+            for action in ('readdir', 'readdir-stat'):
+                case(system, label, root / label, files, dirs, action)
+            if dirs == 1:
+                started = time.monotonic()
+                subprocess.run(['ls', '-ln', '--color=never', str(root / label / 'd000000')],
+                               stdout=subprocess.DEVNULL, check=True)
+                results['cases'].append(dict(system=system, label=label, action='ls-ln',
+                                            seconds=time.monotonic() - started))
+            if mount:
+                results.setdefault('process', {})[label] = mount.usage()
+            save()
+    native = directory / 'native'
+    if not args.skip_native:
+        if not args.reuse:
+            native.mkdir()
+            for label, files, dirs in datasets:
+                case('native', label, native / label, files, dirs, 'seed', 32)
+        measure('native', native)
+    volume = directory / 'baseline-volume'
+    if not args.reuse:
+        volume.mkdir()
+    mount = None
+    try:
+        started = time.monotonic()
+        mount = sdk.Mount(args.binary, volume, 'raw', 'none',
+                          mount_args=['--metadata-backup=false', '--worker-mode', 'local'])
+        results['mount_seconds'] = time.monotonic() - started
+        results['mount_usage'] = mount.usage()
+        save()
+        if not args.reuse:
+            for label, files, dirs in datasets:
+                case(args.label, label, mount.mountpoint / label, files, dirs, 'seed', 32)
+            subprocess.run([str(args.binary), 'sync', '--json', str(mount.mountpoint)],
+                           check=True, stdout=subprocess.DEVNULL)
+            results['after_seed_usage'] = mount.usage()
+            mount.close()
+            mount = None
+            started = time.monotonic()
+            mount = sdk.Mount(args.binary, volume, 'raw', 'none',
+                              mount_args=['--metadata-backup=false', '--worker-mode', 'local'])
+            results['populated_mount_seconds'] = time.monotonic() - started
+            results['remount_usage'] = mount.usage()
+            save()
+        measure(args.label, mount.mountpoint, mount)
+        results['final_stat'] = mount.stats()
+        save()
+    finally:
+        if mount:
+            mount.close()
+    print(report, flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,111 @@
+# 单机元数据性能调查
+
+本轮先检查现有实现，在独立目录建立基线，再验证可复用的优化；不会直接把现有卷转换成新数据库。
+测试数据：`/data1/compactfs-meta-20261104-Th2mUZ`，代码基线 `19a613c`。
+
+## 现有调用链
+
+```text
+Linux dentry/inode cache（Entry/Attr 默认 1 s）
+  → go-fuse/v2 v2.12.1 的 fs.Node + RawBridge
+  → export/fuse.Node.Lookup / Getattr / Readdir
+  → fs/core.Attr（合并尚未落盘的 raw 写入大小）
+  → fs/meta.Namespace（完整 inode map + parent/name 子项 map）
+  → 修改进入有界异步队列 → bbolt 分组事务 → 50 ms fsync / 显式 Sync
+```
+
+现有 metadata schema v2 已是紧凑二进制、稳定 inode 和独立 chunk 记录，并非 JSON。
+但 dentry 目前只在 RAM 中，数据库 entries 记录带 parent/name；启动扫描全部 entries/chunks 建索引。
+OpenNamespace 经 NewStore.Load 后又 Load 一次，存在重复扫描、解码和分配。
+Lookup 复制完整 Chunks，即使调用者仅需属性；Getattr 已使用 GetChunk(inode,-1) 避免此复制。
+Namespace.List 克隆整个目录的 Entry（含 Chunks）并排序，FUSE 再转换完整 DirEntry 列表并再次排序。
+Afero 的 Readdir(n) 首次也加载整个目录和所有 FileInfo，n 并未限制初次工作量。
+
+启用 raw cache 时，core.Attr 调用 stagedFile，给仅被查询的 inode 建立写状态和三个 map；
+这会使只读遍历也增长写状态表。Namespace.mu 的全局读锁、结构写锁和 go-fuse inode 生命周期
+同样可能影响并发，但需基准区分，不能把所有开销归因于 bbolt。
+
+现有 RawBridge **已经能处理 READDIRPLUS**。当前适配器没有 FileLookuper，桥接器于是逐项再次
+调用 Node.Lookup，未复用刚读取的 Entry。当前没有数据库目录游标，也没有有界 L1；完整 map 是常驻索引，
+不应把它称作有容量限制的缓存。替换 bbolt 而继续 Load 全量 map，无法兑现低内存目标。
+
+## 阅读的上游源码
+
+- [go-fuse v2.12.1 fs/api.go](https://github.com/hanwen/go-fuse/blob/v2.12.1/fs/api.go)：
+  NodeOpendirHandler、FileReaddirenter、FileLookuper、FileSeekdirer、FileReleasedirer。
+  [fs/bridge.go](https://github.com/hanwen/go-fuse/blob/v2.12.1/fs/bridge.go) 的 readDirMaybeLookup
+  负责 READDIR/PLUS、溢出重放和 cookie；实现 FileLookuper 才能复用目录句柄属性。
+  EntryTimeout/AttrTimeout 可以复用 VFS 缓存，但不能通过延长 TTL 掩盖失效或一致性问题。
+- JuiceFS 阅读的是 `ef423267a0a3e1636689b6332da286331a101f5c`：
+  [pkg/meta/tkv.go](https://github.com/juicedata/juicefs/blob/ef423267a0a3e1636689b6332da286331a101f5c/pkg/meta/tkv.go)
+  中 inodeKey/entryKey、doLookup、fillAttr、kvDirHandler/getDirFetcher 将 dentry 与 inode 分开，
+  用 parent/name 范围、最后一个名字作为 cursor，并处理 cursor 恰被删除的情况；plus 批量获取属性。
+  [pkg/meta/base.go](https://github.com/juicedata/juicefs/blob/ef423267a0a3e1636689b6332da286331a101f5c/pkg/meta/base.go)
+  的 dirHandler 只保存当前 batch，顺序读取复用 cursor，非顺序 offset 则重新定位。
+  [pkg/vfs/vfs.go](https://github.com/juicedata/juicefs/blob/ef423267a0a3e1636689b6332da286331a101f5c/pkg/vfs/vfs.go)
+  将 handler 绑定目录 fh；[pkg/fs/fs.go](https://github.com/juicedata/juicefs/blob/ef423267a0a3e1636689b6332da286331a101f5c/pkg/fs/fs.go)
+  的 lookup 分别检查 entry/attr 过期。不能直接照搬其额外缓存和分布式组件。
+- [Pebble v2.1.7](https://github.com/cockroachdb/pebble/tree/v2.1.7)：读取 options.go、db.go、
+  batch.go、snapshot.go、iterator.go、internal/cache/clockpro.go。
+  Get 的 value 必须在 closer.Close 前解码/复制，迭代值也受生命周期限制；LowerBound/UpperBound 与 SeekGE
+  可以实现有界目录页。Block cache 复用 SST 解压块，MemTable/WAL/批次与缓存不是同一部分内存。
+  **WriteBatch 不是数据库事务**：需要串行化写入检查和提交，多键读取需要 Snapshot，不能仅靠 batch
+  防止重名创建、rename 竞争或读到新旧混合的 dentry/inode。
+
+## 缓存选择
+
+| 方案 | 值得验证的收益 | 额外代价和一致性问题 |
+| --- | --- | --- |
+| Pebble only | 无额外属性副本，直接评估 block cache/MemTable | dentry + inode 通常两次 Get；并发配对须读 snapshot |
+| 普通/分片 map | 热读简单；分片可减少锁竞争 | Entry/字符串/指针增加 GC，必须自行限制容量和淘汰；不保留全量索引作为新方案 |
+| FreeCache | 固定主要字节区、分片、紧凑编码 | Get 默认复制 value，仍需编解码；条目可被淘汰，修改后必须可靠失效 |
+| Ristretto | 计费容量、准入和淘汰适合倾斜热点 | Set 经过异步缓冲，可能拒绝；普通 Del 不足以解决并发旧值回填，不能承担权威读取 |
+| BigCache | byte queue 降低逐值指针扫描 | 需配置 HardMaxCacheSize，默认并非严格内存上限；仍有索引及复制开销 |
+| Otter | 类型化热点缓存、容量和过期策略 | Go 对象成本仍存在；entry 数上限不等于 RSS 字节上限 |
+
+对应源码：[FreeCache](https://github.com/coocood/freecache/blob/master/cache.go)、
+[Ristretto](https://github.com/dgraph-io/ristretto/blob/main/cache.go)、
+[BigCache](https://github.com/allegro/bigcache/blob/main/bigcache.go)、[Otter](https://github.com/maypok86/otter)。
+先测试 Pebble only；独立 L1 只有在 KV 查询确实成为端到端瓶颈时才考虑接入。
+
+## 基线与复现
+
+[2026-11-04 原始结果](benchmark-metadata-baseline-20261104.json)；主机 Xeon Gold 6336Y、96 logical CPU，
+Go 1.26.0、Linux 6.12.0-211.73.1.el10_2.x86_64，`/data1` 是 `/dev/nvme3n1` 的 XFS。
+测试卷含 10 万平目录文件、100 万平目录文件、1000×1000 分层文件，共 210 万个零字节文件。
+codec=raw，fixed 4 MiB，原有 raw cache/writeback 开启，独立算法进程关闭，自动备份关闭以避免干扰。
+seed 只测 create/close 返回；随后显式 compactfs sync，卸载再挂载。
+
+| 场景 | XFS | compactfs 基线 |
+| --- | ---: | ---: |
+| 10 万集合随机 stat，1 并发 | 509,731 ops/s | 85,296 ops/s |
+| 100 万集合随机 stat，1 并发 | 502,996 ops/s | 52,118 ops/s |
+| 百万单目录 ReadDir(256) | 5,496,491 项/s | 173,780 项/s |
+| 同目录首批返回 | 0.082 ms | 726.93 ms |
+| 百万单目录 ls -ln | 4.358 s | 30.371 s |
+| 1000×1000 ReadDir(256) | 5,343,867 项/s | 189,538 项/s |
+
+每次随机查询 20 万次，也覆盖 32/64/128 并发；完整延迟 P50/P95/P99 见 JSON。
+lookup 使用 openat(O_PATH)+close，可能全在 VFS 命中，不能将其吞吐当成数据库 Lookup。
+ReadDir(256) 也是内核自行选择 READDIR/PLUS；目录遍历不是一次一项的独立 syscall。
+ls -ln 包含排序、格式化和属性 syscall，输出丢到 /dev/null，避免终端刷新影响。
+
+210 万文件冷进程挂载 5.213 s、就绪时峰值 RSS 1.953 GiB，全部查询后峰值 3.141 GiB。
+RSS 包含整个 daemon（全量索引、raw 状态、go-fuse 已引用 inode、mmap 等），不是每条 KV 的成本。
+本轮没有 drop_caches：重新挂载只清空该 FUSE 挂载和进程缓存，宿主页缓存仍热；
+不能把它称作冷 SSD 读取。XFS 也不是无缓存裸盘基准；未发现可直接使用的 ext4 测试卷。
+未影响已有 `/mnt/model` 挂载，所有数据留在新建测试目录。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o /data1/compactfs-bench .
+CGO_ENABLED=0 GOWORK=off go build -o /data1/metadata-bench scripts/benchmark-metadata.go
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-metadata.py \
+  --binary /data1/compactfs-bench --bench /data1/metadata-bench --label before
+# 使用输出工作目录，换新二进制复测同一卷：
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/benchmark-metadata.py \
+  --binary /data1/compactfs-after --bench /data1/metadata-bench \
+  --directory /data1/<上一步工作目录> --reuse --skip-native --label after
+```
+
+小规模验证可以传 `--small 100 --large 1000 --tree-dirs 10 --operations 1000`。
+基准不清理用户卷，也不删除留下的测试证据；重新使用工作目录必须匹配工具自己的归属标记。

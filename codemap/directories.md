@@ -131,3 +131,6 @@ compactfs/
 
 `bin/`、`*.test`、运行缓存、profile 和大数据目录不属于源码树。相邻的 FPGA SDK、
 固件源码及其他独立项目不纳入此仓库，也不通过上级 `go.work` 拼接。
+
+元数据源码研究、实际 FUSE/XFS 基线及复现工具见 [metadata-performance](../docs/metadata-performance.md)、
+[benchmark-metadata.go](../scripts/benchmark-metadata.go) 与 [benchmark-metadata.py](../scripts/benchmark-metadata.py)。

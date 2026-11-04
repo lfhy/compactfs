@@ -1,0 +1,183 @@
+//go:build ignore
+
+// Run with: CGO_ENABLED=0 GOWORK=off go run scripts/benchmark-metadata.go -h
+// Paths must be isolated test directories. This tool never drops global caches.
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+type report struct {
+	Action       string  `json:"action"`
+	Root         string  `json:"root"`
+	Files        int     `json:"files"`
+	Directories  int     `json:"directories"`
+	Concurrency  int     `json:"concurrency"`
+	Operations   int64   `json:"operations"`
+	Seconds      float64 `json:"seconds"`
+	OpsPerSecond float64 `json:"ops_per_second"`
+	P50NS        int64   `json:"p50_ns,omitempty"`
+	P95NS        int64   `json:"p95_ns,omitempty"`
+	P99NS        int64   `json:"p99_ns,omitempty"`
+	FirstBatchNS int64   `json:"first_batch_ns,omitempty"`
+	Errors       int64   `json:"errors"`
+	FirstError   string  `json:"first_error,omitempty"`
+}
+
+func main() {
+	action := flag.String("action", "stat", "seed, stat, lookup (openat O_PATH), readdir, or readdir-stat")
+	root := flag.String("root", "", "owned isolated test directory")
+	files := flag.Int("files", 100000, "total file count")
+	dirs := flag.Int("directories", 1, "number of directories (files distributed evenly)")
+	operations := flag.Int("operations", 100000, "number of random stat/lookup operations")
+	parallel := flag.Int("concurrency", 1, "worker count")
+	batch := flag.Int("batch", 256, "directory page size")
+	flag.Parse()
+	if *root == "" || *files < 1 || *dirs < 1 || *files%*dirs != 0 || *parallel < 1 || *operations < 1 || *batch < 1 {
+		fmt.Fprintln(os.Stderr, "root required; positive sizes; files must be divisible by directories")
+		os.Exit(2)
+	}
+	r := report{Action: *action, Root: *root, Files: *files, Directories: *dirs, Concurrency: *parallel}
+	count, failures := atomic.Int64{}, atomic.Int64{}
+	var firstErr string
+	var errMu sync.Mutex
+	fail := func(err error) {
+		if err != nil {
+			failures.Add(1)
+			errMu.Lock()
+			if firstErr == "" {
+				firstErr = err.Error()
+			}
+			errMu.Unlock()
+		}
+	}
+	perDir := *files / *dirs
+	name := func(index int) string {
+		return filepath.Join(*root, fmt.Sprintf("d%06d", index/perDir), fmt.Sprintf("f%09d", index%perDir))
+	}
+	var latencies []int64
+	if *action == "stat" || *action == "lookup" {
+		latencies = make([]int64, *operations)
+	}
+	started := time.Now()
+	switch *action {
+	case "seed":
+		if err := os.MkdirAll(*root, 0755); err != nil {
+			fail(err)
+			break
+		}
+		for i := 0; i < *dirs; i++ {
+			if err := os.Mkdir(filepath.Join(*root, fmt.Sprintf("d%06d", i)), 0755); err != nil {
+				fail(err)
+			}
+		}
+		var wg sync.WaitGroup
+		for w := 0; w < *parallel; w++ {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				for i := worker; i < *files; i += *parallel {
+					f, err := os.OpenFile(name(i), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+					if err == nil {
+						err = f.Close()
+					}
+					fail(err)
+					count.Add(1)
+				}
+			}(w)
+		}
+		wg.Wait()
+	case "stat", "lookup":
+		var wg sync.WaitGroup
+		for w := 0; w < *parallel; w++ {
+			wg.Add(1)
+			go func(worker int) {
+				defer wg.Done()
+				state := uint64(20261104 + worker)
+				for i := worker; i < *operations; i += *parallel {
+					state = state*6364136223846793005 + 1442695040888963407
+					p := name(int((state >> 16) % uint64(*files)))
+					t := time.Now()
+					var err error
+					if *action == "stat" {
+						_, err = os.Stat(p)
+					} else {
+						var fd int
+						fd, err = unix.Openat(unix.AT_FDCWD, p, unix.O_PATH|unix.O_CLOEXEC, 0)
+						if err == nil {
+							err = unix.Close(fd)
+						}
+					}
+					latencies[i] = time.Since(t).Nanoseconds()
+					fail(err)
+					count.Add(1)
+				}
+			}(w)
+		}
+		wg.Wait()
+	case "readdir", "readdir-stat":
+		for d := 0; d < *dirs; d++ {
+			dir := filepath.Join(*root, fmt.Sprintf("d%06d", d))
+			f, err := os.Open(dir)
+			if err != nil {
+				fail(err)
+				continue
+			}
+			for {
+				t := time.Now()
+				entries, err := f.ReadDir(*batch)
+				if r.FirstBatchNS == 0 {
+					r.FirstBatchNS = time.Since(t).Nanoseconds()
+				}
+				for _, entry := range entries {
+					if *action == "readdir-stat" {
+						_, e := entry.Info()
+						fail(e)
+					}
+					count.Add(1)
+				}
+				if err != nil {
+					if err != io.EOF {
+						fail(err)
+					}
+					break
+				}
+			}
+			fail(f.Close())
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "unknown action")
+		os.Exit(2)
+	}
+	r.Seconds = time.Since(started).Seconds()
+	r.Operations = count.Load()
+	r.OpsPerSecond = float64(r.Operations) / r.Seconds
+	r.Errors = failures.Load()
+	r.FirstError = firstErr
+	if len(latencies) > 0 {
+		sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+		r.P50NS = latencies[len(latencies)*50/100]
+		r.P95NS = latencies[len(latencies)*95/100]
+		r.P99NS = latencies[len(latencies)*99/100]
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
+		panic(err)
+	}
+	runtime.KeepAlive(latencies)
+	if r.Errors != 0 {
+		os.Exit(1)
+	}
+}
