@@ -6,13 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/lfhy/compactfs/fs/meta"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
+	"golang.org/x/sys/unix"
 )
 
 // Opt in on a host with /dev/fuse. Normal unit tests need no mount privileges.
@@ -20,7 +22,15 @@ func TestMountedDirectoryNoGaps(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise kernel directory cookies")
 	}
-	root, _ := metadataFixture(t)
+	for _, kind := range []string{meta.EngineBolt, meta.EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			testMountedDirectoryNoGaps(t, kind)
+		})
+	}
+}
+
+func testMountedDirectoryNoGaps(t *testing.T, kind string) {
+	root, _ := metadataFixture(t, option.WithMetadata(meta.Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20}))
 	ctx := context.Background()
 	const files = 10000
 	for i := 0; i < files; i++ {

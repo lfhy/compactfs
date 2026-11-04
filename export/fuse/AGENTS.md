@@ -20,3 +20,5 @@
 - stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+
+- COMPACTFS_TEST_FUSE=1 的内核分页回归使用两种原生引擎，各 10,000 项六轮；fixture 必须从应用选项后的 storage.Namespace 取得属性，不能继续读被覆盖的内存 Namespace。

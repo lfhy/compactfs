@@ -36,7 +36,7 @@ func TestEngineMigrationExportAndBackupBothDirections(t *testing.T) {
 	}
 	for _, kind := range []string{EnginePebble, EngineBolt} {
 		target := filepath.Join(root, kind)
-		info, err := Migrate(ctx, Options{Path: source}, Options{Path: target, Engine: kind})
+		info, err := Migrate(ctx, Options{Path: source}, Options{Path: target + string(os.PathSeparator), Engine: kind})
 		if err != nil {
 			t.Fatal("migrate", kind, err)
 		}
@@ -136,6 +136,17 @@ func TestMigrationFailuresNeverPublishOrTouchSource(t *testing.T) {
 	if err := ValidateTransferPaths("/tmp/source", "/tmp/source/child"); err == nil {
 		t.Fatal("nested target accepted")
 	}
+	if err := ValidateTransferPaths("/", "/tmp/child"); err == nil {
+		t.Fatal("filesystem root containment accepted")
+	}
+	parent := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateTransferPaths(parent, filepath.Join(alias, "child")); err == nil {
+		t.Fatal("symlink parent hid a nested target")
+	}
 	if _, err := Migrate(ctx, Options{Path: source}, Options{Path: source}); err == nil {
 		t.Fatal("migration into itself accepted")
 	}
@@ -148,5 +159,62 @@ func TestMigrationFailuresNeverPublishOrTouchSource(t *testing.T) {
 	}
 	if _, err := os.Stat(destination); !os.IsNotExist(err) {
 		t.Fatal("corrupt import published a target")
+	}
+}
+
+func TestRestoreVerificationLeavesNativeTargetUntouched(t *testing.T) {
+	ctx := context.Background()
+	e, ns, _ := backupFixture(t)
+	entry, err := ns.Create(ctx, 1, "required", KindFile, 0600, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry.Size = 4
+	entry.Chunks = []chunk.Ref{{Hash: chunk.Hash([]byte("data")), Codec: "raw", RawSize: 4, StoredSize: 4}}
+	if err := ns.Update(ctx, entry); err != nil {
+		t.Fatal(err)
+	}
+	image := filepath.Join(t.TempDir(), "image.db")
+	if _, err := Export(ctx, e, image); err != nil {
+		t.Fatal(err)
+	}
+	objects := backend.NewMemory() // Required data object is deliberately absent.
+	info, err := (BackupStore{Backend: objects, VolumeID: ns.VolumeID()}).Create(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			target := Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20}
+			if err := Import(ctx, image, target); err != nil {
+				t.Fatal(err)
+			}
+			tampered := info
+			tampered.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+			for _, invalid := range []BackupInfo{tampered, info} {
+				if _, err := RestoreBackup(ctx, objects, invalid, target); err == nil {
+					t.Fatal("unverified backup replaced target")
+				}
+				reopened, err := Open(target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				namespace, err := OpenNamespace(ctx, reopened)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := namespace.Lookup(1, "required")
+				if err != nil || got.Inode != entry.Inode || len(got.Chunks) != 1 || got.Chunks[0] != entry.Chunks[0] || namespace.VolumeID() != ns.VolumeID() {
+					t.Fatal("failed restore modified native DB", got, err)
+				}
+				if err := reopened.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			previous, err := filepath.Glob(target.Path + ".pre-rebuild-*")
+			if err != nil || len(previous) != 0 {
+				t.Fatal("failed verification installed a new database", previous, err)
+			}
+		})
 	}
 }

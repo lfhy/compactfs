@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -158,6 +159,20 @@ func TestPebbleSerializesReadModifyWriteAndCancellation(t *testing.T) {
 }
 
 func TestPebbleRejectsForeignDatabase(t *testing.T) {
+	t.Run("unrelated-directory", func(t *testing.T) {
+		directory := t.TempDir()
+		if err := os.WriteFile(filepath.Join(directory, "user-data"), []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if engine, err := Open(Options{Path: directory}); err == nil {
+			_ = engine.Close()
+			t.Fatal("initialized an unrelated nonempty directory")
+		}
+		entries, err := os.ReadDir(directory)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "user-data" {
+			t.Fatal("directory modified", entries, err)
+		}
+	})
 	path := filepath.Join(t.TempDir(), "foreign")
 	db, err := pdb.Open(path, &pdb.Options{})
 	if err != nil {

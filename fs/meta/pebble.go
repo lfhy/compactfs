@@ -6,12 +6,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
 	pdb "github.com/cockroachdb/pebble/v2"
 	"github.com/cockroachdb/pebble/v2/bloom"
+	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -43,6 +45,7 @@ func OpenPebble(directory string, options PebbleOptions) (*PebbleEngine, error) 
 	if directory == "" || options.CacheBytes < 0 || options.SyncInterval < 0 || options.SyncPolicy > SyncNever {
 		return nil, errors.New("invalid Pebble metadata options")
 	}
+	directory = filepath.Clean(directory)
 	if options.CacheBytes == 0 {
 		options.CacheBytes = 128 << 20
 	}
@@ -51,6 +54,18 @@ func OpenPebble(directory string, options PebbleOptions) (*PebbleEngine, error) 
 	}
 	if options.SyncInterval == 0 {
 		options.SyncInterval = 50 * time.Millisecond
+	}
+	if entries, err := os.ReadDir(directory); err == nil && len(entries) > 0 {
+		// Do not initialize an unrelated directory before checking its format.
+		description, err := pdb.Peek(directory, vfs.Default)
+		if err != nil {
+			return nil, err
+		}
+		if !description.Exists {
+			return nil, errors.New("nonempty metadata directory is not a Pebble database")
+		}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	if err := utils.MkdirAll(filepath.Dir(directory), 0700); err != nil {
 		return nil, err

@@ -184,3 +184,5 @@ Linux 的恢复替换使用原子 exchange 并保留旧库；其他平台尚不�
 裸 Engine 迁移若引用本地 raw cache 会被拒绝，先 sync backend；core.FileSystem 的 Snapshot
 仍可 pin/上传残留 raw 并只改写快照。跨引擎数据对象仍位于同一 backend，迁移不复制 backend 内容。
 调用这些维护 API 的应用须取得与挂载相同的独占所有权，不在活动 writer 下替换数据库。
+
+真实挂载双向迁移、跨引擎恢复和百万文件 SIGKILL 验证见[验证记录](verification-metadata-engines-20261104.md)。

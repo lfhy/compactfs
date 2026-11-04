@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -46,6 +47,7 @@ func (o Options) Kind() (string, error) {
 	if strings.TrimSpace(o.Path) == "" || o.CacheBytes < 0 || o.SyncInterval < 0 {
 		return "", errors.New("metadata path required; cache and interval must not be negative")
 	}
+	o.Path = filepath.Clean(o.Path)
 	info, err := os.Lstat(o.Path)
 	if errors.Is(err, os.ErrNotExist) {
 		if kind == EngineAuto {
@@ -77,6 +79,7 @@ func Open(options Options) (Engine, error) {
 	if options.SyncPolicy > SyncNever {
 		return nil, errors.New("unknown metadata sync policy")
 	}
+	options.Path = filepath.Clean(options.Path)
 	if kind == EnginePebble {
 		return OpenPebble(options.Path, PebbleOptions{CacheBytes: options.CacheBytes, SyncPolicy: options.SyncPolicy, SyncInterval: options.SyncInterval})
 	}

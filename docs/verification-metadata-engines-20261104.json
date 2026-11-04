@@ -1,0 +1,389 @@
+{
+  "base": "/data1/compactfs-engine-verification-20261104-ZZijz5",
+  "base_commit": "9dcda7b00f8a63a00986d08c9d7e40073a1136ac",
+  "codec": "gzip",
+  "chunk_size": 65536,
+  "chunking": "fastcdc",
+  "storage": "/data1 XFS NVMe",
+  "phases": [
+    {
+      "phase": "initial",
+      "engine": "bbolt",
+      "verified_files": 2002,
+      "verified_bytes": 18087168,
+      "fuse_metadata": {
+        "lookup_requests": 4045,
+        "getattr_requests": 2048,
+        "opendir_requests": 84,
+        "readdir_requests": 0,
+        "readdirplus_requests": 288,
+        "getxattr_requests": 0
+      },
+      "metadata_backup": null,
+      "read_cache": null,
+      "pending_jobs": 0,
+      "queue_errors": 0
+    },
+    {
+      "phase": "migrated",
+      "engine": "pebble",
+      "verified_files": 2002,
+      "verified_bytes": 18181581,
+      "fuse_metadata": {
+        "lookup_requests": 9,
+        "getattr_requests": 45,
+        "opendir_requests": 84,
+        "readdir_requests": 0,
+        "readdirplus_requests": 290,
+        "getxattr_requests": 0
+      },
+      "metadata_backup": null,
+      "read_cache": null,
+      "pending_jobs": 0,
+      "queue_errors": 0
+    },
+    {
+      "phase": "returned",
+      "engine": "bbolt",
+      "verified_files": 2002,
+      "verified_bytes": 18181581,
+      "fuse_metadata": {
+        "lookup_requests": 0,
+        "getattr_requests": 43,
+        "opendir_requests": 84,
+        "readdir_requests": 0,
+        "readdirplus_requests": 290,
+        "getxattr_requests": 0
+      },
+      "metadata_backup": null,
+      "read_cache": null,
+      "pending_jobs": 0,
+      "queue_errors": 0
+    },
+    {
+      "phase": "imported",
+      "engine": "pebble",
+      "verified_files": 2002,
+      "verified_bytes": 18181581,
+      "fuse_metadata": {
+        "lookup_requests": 0,
+        "getattr_requests": 43,
+        "opendir_requests": 84,
+        "readdir_requests": 0,
+        "readdirplus_requests": 290,
+        "getxattr_requests": 0
+      },
+      "metadata_backup": null,
+      "read_cache": null,
+      "pending_jobs": 0,
+      "queue_errors": 0
+    },
+    {
+      "phase": "rebuilt",
+      "engine": "bbolt",
+      "verified_files": 2002,
+      "verified_bytes": 18181581,
+      "fuse_metadata": {
+        "lookup_requests": 0,
+        "getattr_requests": 43,
+        "opendir_requests": 84,
+        "readdir_requests": 0,
+        "readdirplus_requests": 290,
+        "getxattr_requests": 0
+      },
+      "metadata_backup": null,
+      "read_cache": null,
+      "pending_jobs": 0,
+      "queue_errors": 0
+    }
+  ],
+  "backup": {
+    "key": "metadata/backups/253c2fb8e258fa3976a3e6426a53c647/20261104T092737.605029301Z-916212ad198f86c1-14423cd689d1b80b55a8282324fa1a5c1aeb97f25be9bb133a2aef6745c93d2d.db",
+    "volume_id": "253c2fb8e258fa3976a3e6426a53c647",
+    "size": 1048576,
+    "modified": "2026-11-04T09:27:37.605029301Z",
+    "sha256": "14423cd689d1b80b55a8282324fa1a5c1aeb97f25be9bb133a2aef6745c93d2d"
+  },
+  "export": {
+    "path": "/data1/compactfs-engine-verification-20261104-ZZijz5/image.db",
+    "volume_id": "253c2fb8e258fa3976a3e6426a53c647",
+    "size": 1048576,
+    "sha256": "14423cd689d1b80b55a8282324fa1a5c1aeb97f25be9bb133a2aef6745c93d2d"
+  },
+  "passed": true,
+  "commands": [
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009977214000173262,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "sync",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.01663585200003581,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009406215000126394,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "metadata",
+        "migrate",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--metadata",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/original.db",
+        "--to",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/pebble",
+        "--to-engine",
+        "pebble",
+        "--json"
+      ],
+      "seconds": 0.033937276999495225,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009013427999889245,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "sync",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.013384558998950524,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.006979936999414349,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "backup",
+        "create",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--json"
+      ],
+      "seconds": 0.11621965799895406,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "metadata",
+        "export",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--output",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/image.db",
+        "--json"
+      ],
+      "seconds": 0.10194292999949539,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "metadata",
+        "migrate",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--metadata",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/pebble",
+        "--to",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/returned.db",
+        "--to-engine",
+        "bbolt",
+        "--json"
+      ],
+      "seconds": 0.04823200400096539,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "metadata",
+        "import",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--input",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/image.db",
+        "--metadata",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/imported-pebble",
+        "--metadata-engine",
+        "pebble",
+        "--json"
+      ],
+      "seconds": 0.02141121700151416,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "rebuild",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--metadata",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/rebuilt.db",
+        "--metadata-engine",
+        "bbolt",
+        "--volume-id",
+        "253c2fb8e258fa3976a3e6426a53c647",
+        "--json"
+      ],
+      "seconds": 0.037154227999053546,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009492080000200076,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "sync",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.020885555999484495,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.0075617350012180395,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "format",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--json"
+      ],
+      "seconds": 0.012009296999167418,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.008459119000690407,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "sync",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.013778492000710685,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009421396000107052,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "format",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--json"
+      ],
+      "seconds": 0.027798618999440805,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.009338743999251164,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "sync",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.020853444000749732,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "stat",
+        "--json",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/mnt"
+      ],
+      "seconds": 0.007407126999169122,
+      "returncode": 0
+    },
+    {
+      "args": [
+        "format",
+        "--config",
+        "/data1/compactfs-engine-verification-20261104-ZZijz5/volume.toml",
+        "--json"
+      ],
+      "seconds": 0.010288179999406566,
+      "returncode": 0
+    }
+  ],
+  "native_engine_crash_tests": {
+    "files_per_engine": 1000000,
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "passed": true,
+    "test": "TestNativeEngineCrashRecovery",
+    "bbolt_total_test_seconds": 5.92,
+    "pebble_total_test_seconds": 32.12,
+    "note": "Includes setup, SIGKILL and validation; not reopen latency or an engine throughput benchmark. No power-loss simulation."
+  },
+  "kernel_directory_tests": {
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "entries_per_directory": 10000,
+    "complete_rounds_per_engine": 6,
+    "passed": true,
+    "test": "TestMountedDirectoryNoGaps"
+  }
+}

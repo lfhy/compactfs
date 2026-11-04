@@ -35,7 +35,7 @@ func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawF
 		}
 		_ = engine.Close()
 	})
-	entry, err := ns.Get(1)
+	entry, err := storage.Namespace().Get(1)
 	if err != nil {
 		t.Fatal(err)
 	}

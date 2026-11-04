@@ -31,3 +31,7 @@
 - transfer.go 将所有 bucket（包含扩展键）转换成公共二进制 bbolt 镜像，和现有备份标准化共用。Export/Import/Migrate 保留卷 ID、format、稳定 inode 及 chunk；拒绝未落 backend 的裸 staged 引用。导入先在目标盘临时库完整校验、同步，再 NOREPLACE 发布；Linux rebuild 用 EXCHANGE 保留旧库。调用方排除活动 writer，迁移源与目标不得相同或嵌套，失败不能发布半库。
 
 - ValidateTransferPaths 解析已有 symlink 父路径，CLI 在取得两个维护锁前拒绝相同/嵌套路径；Import/Migrate 不覆盖目标。engine 选择与原型路径严格区分。
+
+- engine_crash_linux_test.go 单独验证生产 bbolt/Pebble：Sync 后 SIGKILL，重开核对 format、稳定 inode、chunk 引用和 rename/unlink；默认千项，COMPACTFS_META_CRASH_FILES 可扩到百万。不能套用独立原型的测试当作生产已验证。auto 遇到无 Pebble manifest 的非空目录直接拒绝，不先在其中创建 Pebble 文件。
+
+- 引擎打开及迁移统一 Clean 路径，目录末尾斜杠不能改变所有权锁或导入发布位置。Peek 只读识别现有 Pebble manifest，再由 bucket header 排除其他数据库格式；不要假定 Pebble v2 仍使用 CURRENT 文件。

@@ -9,6 +9,7 @@
 - `benchmark-metastore.go/.py` 比较独立 Pebble 与现有 RAM Namespace API，创建仅接受新目录，查询校验归属和确定 inode，保留冷热 block cache 与 RSS/GC 指标；不称作 FUSE 速度。`benchmark-metacache.go` 仅比较不可变测试数据库上的完整属性 L1，额外依赖通过临时 modfile，不接入生产可变元数据。
 - `benchmark-sdk.py` 提供共享挂载/fio 工具；其余 benchmark/profile 脚本覆盖特定读写、块模式、FPGA 与缓存场景。
 - `verify-writeback-recovery.py`、`verify-refill-recovery.py` 验证恢复和回填边界，不用吞吐指标替代数据校验。
+- `verify-metadata-transfer.py` 用新隔离目录实际挂载 bbolt/Pebble，核对双向迁移、export/import、跨引擎备份恢复后的内容、inode、权限和目录。每次换原生库使用新 raw owner/cache；结束卸载自有挂载并保存 JSON/日志，不称作冷盘性能。
 - 参数化二进制、数据集和工作目录，本机默认大文件工作区使用 `/data1`；在隔离目录保存命令、版本和结果。
 - 明确数据归属，finally/退出处理只清理本脚本创建的进程、挂载、socket 和空闲设备；不得对已有卷自动 mkfs。
 - fio 数据生成、write 返回、本地 fsync、backend 排空分别测量；读回校验必须从报告说明的缓存层实际发生。

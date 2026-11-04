@@ -123,6 +123,7 @@ func Export(ctx context.Context, source Snapshotter, destination string) (ImageI
 	if source == nil || strings.TrimSpace(destination) == "" {
 		return ImageInfo{}, errors.New("snapshot source and output path are required")
 	}
+	destination = filepath.Clean(destination)
 	if err := utils.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 		return ImageInfo{}, err
 	}
@@ -172,6 +173,10 @@ func Import(ctx context.Context, image string, destination Options) error {
 }
 
 func importImage(ctx context.Context, image string, destination Options, replace bool) (string, error) {
+	if strings.TrimSpace(destination.Path) == "" {
+		return "", errors.New("metadata destination path is required")
+	}
+	destination.Path = filepath.Clean(destination.Path)
 	if _, err := os.Lstat(destination.Path); err == nil && !replace {
 		return "", fmt.Errorf("metadata destination already exists: %s", destination.Path)
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -273,7 +278,11 @@ func ValidateTransferPaths(source, destination string) error {
 		}
 	}
 	src, dst = canonical(src), canonical(dst)
-	if src == dst || strings.HasPrefix(dst, src+string(os.PathSeparator)) || strings.HasPrefix(src, dst+string(os.PathSeparator)) {
+	contains := func(parent, child string) bool {
+		relative, err := filepath.Rel(parent, child)
+		return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator))
+	}
+	if contains(src, dst) || contains(dst, src) {
 		return errors.New("source and destination metadata paths must be distinct and must not contain one another")
 	}
 	return nil
@@ -287,6 +296,7 @@ func Migrate(ctx context.Context, source, destination Options) (ImageInfo, error
 	if err := ValidateTransferPaths(source.Path, destination.Path); err != nil {
 		return ImageInfo{}, err
 	}
+	source.Path, destination.Path = filepath.Clean(source.Path), filepath.Clean(destination.Path)
 	if _, err := os.Stat(source.Path); err != nil {
 		return ImageInfo{}, err
 	}
