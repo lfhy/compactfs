@@ -23,6 +23,8 @@ prefix = "metadata/backups"
 `--metadata-backup-interval`、`--metadata-backup-timeout`、`--metadata-backup-retain`
 和 `--metadata-backup-prefix`；例如 `--metadata-backup=false` 关闭自动调度。
 库用户通过 `core.Config.MetadataBackup` 显式启用，nil 不启动调度。
+统一选项为 `option.WithMetadataBackup(option.MetadataBackupConfig{})`，通过 `core.New` 应用于 Afero/FUSE/blk；
+`WithoutMetadataBackup()` 关闭调度，详见[公共选项](../fs/option/README.md)。
 
 对象键为 `metadata/backups/<volume-id>/<UTC时间>-<随机数>-<SHA256>.db`。
 volume ID 在新命名空间中随机生成并持久保存；不同卷独立保留备份。

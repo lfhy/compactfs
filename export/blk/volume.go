@@ -22,6 +22,8 @@ const (
 	geometryBucket = "compactfs.block.v1"
 )
 
+// VolumeConfig contains block-specific settings. Shared storage options
+// (chunking, caches, quota and backups) are configured with fs/option in core.New.
 type VolumeConfig struct {
 	FileSystem *core.FileSystem
 	Name       string
@@ -31,6 +33,7 @@ type VolumeConfig struct {
 	ReadOnly bool
 	// SyncBackend makes FLUSH/FUA wait for backend persistence. Otherwise the
 	// durable local raw cache is sufficient, as for mount --sync-mode=local.
+	// A shared option.WithSyncBackend(true) also requires backend persistence.
 	SyncBackend bool
 }
 

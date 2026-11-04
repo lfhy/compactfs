@@ -11,6 +11,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
+// Options contains FUSE-specific settings. Shared storage options (chunking,
+// caches, quota and backups) are configured with fs/option in core.New.
 type Options struct {
 	AttrTTL time.Duration
 	Mount   gofuse.MountOptions

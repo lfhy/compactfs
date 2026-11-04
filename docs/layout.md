@@ -24,7 +24,8 @@ compactfs/
     durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
-    meta/                 命名空间、事务接口与追加日志引擎
+    option/               三种导出共用的存储配置和 With* 选项
+    meta/                 命名空间、事务接口与 bbolt 元数据引擎
     chunk/                分块、内容寻址、去重与对象提交
     format/               版本化卷格式、chunk 几何与 codec 注册表标识
     backend/              对象读写接口、本地/内存/Afero/S3 实现
@@ -46,7 +47,9 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 `fs/chunk` 负责内容寻址与去重，`fs/backend` 和 `fs/cache` 管理对象与本地缓存。
 `fs/format` 固定卷的持久结构；压缩算法仍由每个 chunk 引用单独记录，
 格式与挂载规则见[卷格式](format.md)。
-这些包直接实现各自职责；`fs/` 仅作目录分组，没有转发包或兼容别名。
+`fs/option` 统一配置类型和 `With*`，在 `core.New` 中应用，再选择具体导出；见[选项指导](../fs/option/README.md)。
+core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的类型别名。
+这些包直接实现各自职责；`fs/` 仅作目录分组，没有额外的转发 Go 包。
 算法包 `codec` 可由独立 worker 使用，通用工具 `utils` 仅依赖标准库。
 
 ## 缓存与任务池
@@ -80,6 +83,7 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 | `fs/readcache.go`、`cache/readcache`、`cache/reader` | `fs/cache/reader`，包名 `reader` |
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
 | 共享文件引擎 `fs`、顶层 `core` | `fs/core` |
+| `core.Config` 等共享配置类型 | 定义在 `fs/option`，core 保留类型别名；`core.New(config, options...)` 应用通用选项 |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
 | `disk.MkdirAll`、`disk.SyncDir` | `utils.MkdirAll`、`utils.SyncDir` |
 

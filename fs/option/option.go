@@ -1,0 +1,101 @@
+package option
+
+import (
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/fs/cache/writer"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Option updates a storage configuration before core.New starts its workers.
+// Options apply from left to right after Config; the last setting wins.
+// A list can be reused with any export, but injected resources keep their own
+// ownership rules and a chunk.Store belongs to one live engine.
+type Option func(*Config)
+
+// WithNamespace injects the authoritative metadata namespace.
+func WithNamespace(namespace *meta.Namespace) Option {
+	return func(config *Config) { config.Namespace = namespace }
+}
+
+// WithChunks injects the object store, codec, fallback and optional decoders.
+// The option does not modify or copy the store; core initializes it once.
+func WithChunks(store *chunk.Store) Option {
+	return func(config *Config) { config.Chunks = store }
+}
+
+// WithChunkSize selects the raw addressing window in bytes; zero uses the
+// core default. Existing volumes require their original window size.
+func WithChunkSize(size int) Option {
+	return func(config *Config) { config.ChunkSize = size }
+}
+
+// WithChunking selects fixed or content-defined backend chunks for a new
+// volume. Core normalizes the bounds and verifies them when reopening.
+func WithChunking(chunking chunk.ChunkingOptions) Option {
+	return func(config *Config) { config.Chunking = chunking }
+}
+
+// WithCache sets the engine's encoded-object disk cache. Nil supplies no cache;
+// it does not clear a separate cache already configured directly on Chunks.
+func WithCache(encoded *cache.Cache) Option {
+	return func(config *Config) { config.Cache = encoded }
+}
+
+// WithStaging sets the durable raw writeback cache. Nil selects direct backend
+// writes; removing an existing raw cache requires draining its dirty data first.
+func WithStaging(raw *writer.Store) Option {
+	return func(config *Config) { config.Staging = raw }
+}
+
+// WithRead sets decoded caching and prefetch. ReadConfig{} disables both.
+func WithRead(read ReadConfig) Option {
+	return func(config *Config) {
+		copy := read
+		config.Read = &copy
+	}
+}
+
+// WithWorkers selects local raw and background upload concurrency.
+func WithWorkers(workers int) Option {
+	return func(config *Config) { config.Workers = workers }
+}
+
+// WithWriteQueue selects the bounded raw/encoding queue capacity.
+func WithWriteQueue(size int) Option {
+	return func(config *Config) { config.WriteQueue = size }
+}
+
+// WithChunkRetry sets retry defaults for a Store whose own retry fields are zero.
+func WithChunkRetry(attempts int, backoff time.Duration) Option {
+	return func(config *Config) {
+		config.ChunkAttempts, config.ChunkRetryBackoff = attempts, backoff
+	}
+}
+
+// WithQuotaBytes limits logical file sizes; zero is unlimited.
+func WithQuotaBytes(size int64) Option {
+	return func(config *Config) { config.QuotaBytes = size }
+}
+
+// WithSyncBackend requires file syncs in every export to wait for backend
+// persistence. False permits local durability when a raw cache is configured.
+func WithSyncBackend(enabled bool) Option {
+	return func(config *Config) { config.SyncBackend = enabled }
+}
+
+// WithMetadataBackup opts in to automatic backend snapshots. A zero config
+// selects the backup defaults; the metadata engine must support snapshots.
+func WithMetadataBackup(backup MetadataBackupConfig) Option {
+	return func(config *Config) {
+		copy := backup
+		config.MetadataBackup = &copy
+	}
+}
+
+// WithoutMetadataBackup disables a previously configured backup scheduler.
+func WithoutMetadataBackup() Option {
+	return func(config *Config) { config.MetadataBackup = nil }
+}

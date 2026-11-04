@@ -32,7 +32,7 @@ data, err := afero.ReadFile(view, "documents/hello.txt")
 
 ## 创建持久存储引擎
 
-应用通过公开包组装引擎；下面使用本地日志和 backend，默认 gzip level 1：
+应用通过公开包组装引擎；下面使用 bbolt 元数据和本地 backend，默认 gzip level 1：
 
 ```go
 import (
@@ -46,10 +46,11 @@ import (
     "github.com/lfhy/compactfs/fs/chunk"
     "github.com/lfhy/compactfs/fs/core"
     "github.com/lfhy/compactfs/fs/meta"
+    "github.com/lfhy/compactfs/fs/option"
 )
 
 ctx := context.Background()
-engine, err := meta.OpenLog(filepath.Join(root, "metadata.log"), meta.LogOptions{})
+engine, err := meta.OpenBolt(filepath.Join(root, "metadata.db"), meta.BoltOptions{})
 if err != nil { return err }
 defer engine.Close()
 namespace, err := meta.OpenNamespace(ctx, engine)
@@ -60,12 +61,15 @@ algorithm, err := codec.NewGzip(1)
 if err != nil { return err }
 encoded, err := cache.New(filepath.Join(root, "encoded-cache"), 1 << 30)
 if err != nil { return err }
-storage, err := core.New(core.Config{
+storage, err := core.New(option.Config{
     Namespace: namespace,
     Chunks: &chunk.Store{Backend: objects, Codec: algorithm},
     Cache: encoded, // 编码对象的本地磁盘缓存，1 GiB 上限。
-    Read: &core.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4},
-})
+},
+    option.WithRead(option.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}),
+    option.WithChunking(chunk.ChunkingOptions{Mode: chunk.Fixed}), // 默认固定分块
+    option.WithMetadataBackup(option.MetadataBackupConfig{}), // 显式开启 backend 快照
+)
 if err != nil { return err }
 defer storage.Close()
 view, err := compactafero.New(storage)
@@ -74,7 +78,7 @@ defer view.Close()
 ```
 
 上例没有 raw 缓存，文件同步/关闭会等待 backend。需要异步压缩时，在 `core.New` 前
-打开 `fs/cache/writer.Store`，将其设为 `Config.Staging`；owner 使用元数据日志的绝对路径，
+打开 `fs/cache/writer.Store`，通过 `option.WithStaging(raw)` 注入；owner 使用 metadata.db 的绝对路径，
 raw 容量至少容纳一个 chunk。上例的编码读缓存通过 `Config.Cache` 注入，设为 nil 可关闭。
 原始层不依赖 FUSE，应用内同样先本地持久化，再由后台编码上传，详见[写回说明](../../docs/writeback.md)。
 FPGA 或独立算法进程通过 `chunk.Store.Codec` 注入，连接方式见[worker 指导](../../docs/worker.md)。
@@ -83,11 +87,26 @@ FPGA 或独立算法进程通过 `chunk.Store.Codec` 注入，连接方式见[wo
 
 | 缓存 | 选项 | 默认值与关闭方式 |
 | --- | --- | --- |
-| 编码对象本地磁盘缓存 | `core.Config.Cache`，用 `cache.New(root, bytes)` 创建 | 默认不启用，nil 关闭 |
-| 原始 chunk 持久写回缓存 | `core.Config.Staging`，用 `writer.Open(root, bytes, owner)` 创建 | 默认不启用，nil 关闭；脏数据不可直接删除 |
-| 解码内存缓存与顺序预取 | `core.Config.Read` | nil 为 128 MiB/4 workers/4 块预取；`&core.ReadConfig{}` 关闭缓存与预取 |
+| 编码对象本地磁盘缓存 | `option.WithCache` / `option.Config.Cache`，用 `cache.New(root, bytes)` 创建 | 默认不启用；Store.Cache 单独配置时保持一致 |
+| 原始 chunk 持久写回缓存 | `option.WithStaging` / `option.Config.Staging`，用 `writer.Open(root, bytes, owner)` 创建 | 默认不启用，nil 关闭；脏数据不可直接删除 |
+| 解码内存缓存与顺序预取 | `option.WithRead` / `option.Config.Read` | nil 为 128 MiB/4 workers/4 块预取；`WithRead(option.ReadConfig{})` 关闭缓存与预取 |
 
-`compactafero.Options` 控制 context 和同步边界，缓存由创建 core 时的配置决定。
+`compactafero.Options` 控制 context 和额外同步要求，存储能力统一在 core 创建时配置。
+CDC、备份、配额、缓存和重试等使用 [fs/option](../../fs/option/README.md) 的同一组选项；
+换成 FUSE 或 blk 导出时复用配置代码。`core.Config` 等原类型是公共配置的别名，仍可使用。
+
+默认 fixed 不执行 CDC。需要内容分块时，在 `core.New` 中显式选择：
+
+```go
+option.WithChunking(chunk.ChunkingOptions{Mode: chunk.FastCDC,
+    MinSize: 64 << 10, AvgSize: 256 << 10, MaxSize: 1 << 20})
+```
+
+`option.WithMetadataBackup(option.MetadataBackupConfig{})` 选用默认自动备份策略；
+库用户省略时不调度，`option.WithoutMetadataBackup()` 可覆盖之前的开启选项。
+备份包含在 core 的生命周期内，`view.Close` 不会停止它，随后应关闭 core。
+分块参数须匹配卷格式，详见[内容分块](../../docs/chunking.md)与[元数据维护](../../docs/metadata.md)。
+
 如果对象 backend 本身也是 Afero，另有可选的 `backend.AferoOptions` 对象缓存，
 详见[后端用法](../../fs/backend/README.md)；通常选择一处编码对象缓存即可。
 
@@ -120,6 +139,9 @@ view, err := compactafero.New(storage, compactafero.Options{
 | File.Sync、File.Close、O_SYNC 写入 | raw 与元数据本地可恢复，压缩仍可后台执行 | 等待该文件后端持久化 |
 | FS.Close | 关闭所有适配句柄，本地状态可恢复 | 关闭句柄并等待后台提交 |
 | FS.Sync(ctx) | 显式排空到 backend | 同样排空到 backend，无 raw 缓存也可调用 |
+
+共享 `option.WithSyncBackend(true)` 会要求上述同步操作至少等待 backend；
+适配器 `Options.SyncBackend=false` 不能降低该要求。
 
 File.Close 失败后句柄可继续检查并重试关闭。FS.Close 开始后所有适配句柄失效，
 未成功同步的状态仍可通过再次 FS.Close 重试。使用带取消的 Options.Context 时，先关闭再取消；

@@ -1,0 +1,93 @@
+# 各导出共用的存储选项
+
+`github.com/lfhy/compactfs/fs/option` 定义公共 `Config` 与 `With*` 选项。
+在 `core.New` 中配置一次，再选择 Afero、FUSE 或 blk 导出；切换导出时复用同一份配置代码。
+本包不打开资源、不启动 worker，不依赖 core 或具体导出协议。
+
+```go
+import (
+    "github.com/lfhy/compactfs/fs/chunk"
+    "github.com/lfhy/compactfs/fs/core"
+    "github.com/lfhy/compactfs/fs/option"
+)
+
+// namespace 与 chunks 由应用创建；chunks 包含 backend、codec 和可选 CPU 回退。
+shared := []option.Option{
+    option.WithChunkSize(4 << 20),
+    option.WithChunking(chunk.ChunkingOptions{Mode: chunk.Fixed}),
+    option.WithRead(option.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}),
+    option.WithQuotaBytes(100 << 30),
+    option.WithMetadataBackup(option.MetadataBackupConfig{}), // 显式开启，需 bbolt 等支持快照的引擎
+}
+storage, err := core.New(option.Config{Namespace: namespace, Chunks: chunks}, shared...)
+if err != nil { return err }
+// 停止并关闭导出后，再关闭 storage；最后关闭 raw cache、metadata 和算法资源。
+```
+
+选项从左到右覆盖 Config 中的同名设置，最后一个生效；校验与默认值在 core 中统一处理。
+`core.Config`、`core.ReadConfig` 和 `core.MetadataBackupConfig` 是这里类型的别名，原来的结构体配置仍可使用。
+共享的配置值可复用，实际 namespace、chunk.Store、缓存等资源仍遵守各自所有权约束。
+每个活跃引擎独占自己的 chunk.Store；不要把一个正在服务的 Store 重新交给另一个 core 初始化。
+
+| 能力 | 共享 Go 选项 | mount / blk CLI |
+| --- | --- | --- |
+| 命名空间与对象/算法 Store | `WithNamespace`、`WithChunks` 或 `Config.Namespace/Chunks` | `--metadata`、backend、codec/worker 参数 |
+| raw 寻址窗口 | `WithChunkSize` | `--chunk-size` |
+| fixed / FastCDC | `WithChunking` | `--chunking`、`--chunk-min/avg/max` |
+| 编码对象磁盘缓存 | `WithCache` | `--cache`、`--cache-bytes` |
+| 持久 raw 写回缓存 | `WithStaging` | `--writeback`、`--writeback-bytes` |
+| 解码内存缓存、预取和 raw 回填 | `WithRead` | `--read-cache-bytes`、`--read-workers`、`--read-ahead`、`--read-raw-refill` |
+| 工作并发与有界队列 | `WithWorkers`、`WithWriteQueue` | `--workers`、`--write-queue` |
+| chunk 重试默认值 | `WithChunkRetry` | `--chunk-attempts`、`--retry-backoff` |
+| 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
+| 同步至少等待 backend | `WithSyncBackend(true)` | `--sync-mode backend` |
+| 自动元数据备份 | `WithMetadataBackup` / `WithoutMetadataBackup` | `--metadata-backup` 及 interval/timeout/retain/prefix 参数 |
+
+`WithCache(nil)` 不注入引擎级编码缓存；若直接在 `chunk.Store.Cache` 上另配了缓存，需同时保持其配置一致。
+`WithChunkRetry` 为 Store 中未设置的重试字段填默认值；Store 自身显式设置的值优先。
+`WithRead(option.ReadConfig{})` 关闭解码缓存和预取；省略 Read 则采用 core 的默认值。
+
+默认仍为固定分块。需要内容分块时，把共享选项中的 WithChunking 改为：
+
+```go
+option.WithChunking(chunk.ChunkingOptions{
+    Mode: chunk.FastCDC,
+    MinSize: 64 << 10,
+    AvgSize: 256 << 10,
+    MaxSize: 1 << 20,
+})
+```
+
+CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固定，详见[内容分块](../../docs/chunking.md)。
+库用户省略 MetadataBackup 默认不启动调度；显式 `WithMetadataBackup(option.MetadataBackupConfig{})`
+选择 5 分钟、10 分钟超时、保留 7 份，详见[元数据维护](../../docs/metadata.md)。CLI 默认开启备份。
+
+## 选择导出
+
+| 导出 | 共享引擎入口 | 留在导出层的选项 |
+| --- | --- | --- |
+| Afero | `compactafero.New(storage, compactafero.Options{...})` | 接口 Context、额外的 SyncBackend 要求 |
+| FUSE | `compactfuse.Mount(storage, mountpoint, compactfuse.Options{...})` | 挂载参数、AttrTTL |
+| blk | `blk.Open(ctx, blk.VolumeConfig{FileSystem: storage, ...})` | 卷名、大小、只读、额外同步要求；NBD 网络参数在 blk.Config |
+
+`WithSyncBackend(true)` 是所有导出的最低确认边界；Afero Options 或 blk VolumeConfig
+中的 false 不能把它降回 local。共享设置为 false 时，单个适配器或请求仍可要求更强的 backend 同步。
+普通 Write 不因此变成同步压缩，要求作用于 fsync / File.Sync / FLUSH / FUA 等同步操作。
+
+各适配器保持原来的生命周期：先停用导出和句柄，再关闭 core，最后关闭注入的资源。
+同 inode 不能交给多个独立前端同时维护可变内容；切换导出前应停止旧入口并完成所需同步。
+新建另一引擎时重用选项值并重新提供该引擎独占的资源，不能借选项在线改已有卷策略。
+
+## 新能力维护
+
+新增共享能力必须提供 Config 字段及相应选项，逐项检查三种导出、CLI/TOML、默认值、持久化边界与示例；
+更新根、fs/option 和各 export 的 AGENTS.md 与 codemap。协议专属参数保留在各自导出包。
+
+`export_test.go` 使用同一组选项验证默认 fixed、显式 fixed、FastCDC 三种配置，
+通过 Afero、FUSE Node/Handle、blk 卷实际读写，以阻塞编码器检查 backend 同步，
+并验证自动备份恢复到新数据库、无原 raw 缓存时的完整读回。FUSE 用例不挂内核文件系统，blk 用例不挂接 NBD 设备。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/option ./fs/core ./export/... ./cmd
+```

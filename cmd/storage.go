@@ -16,6 +16,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -257,26 +258,24 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
 		store.Decoders = provider.Decoders()
 	}
-	var backupConfig *core.MetadataBackupConfig
-	if opts.metadataBackup {
-		backupConfig = &core.MetadataBackupConfig{Interval: opts.backupInterval, Timeout: opts.backupTimeout, Retention: opts.backupRetention, Prefix: opts.backupPrefix}
+	shared := []option.Option{
+		option.WithCache(localCache),
+		option.WithStaging(staging),
+		option.WithSyncBackend(opts.syncMode == "backend"),
+		option.WithChunkSize(int(chunkSize)),
+		option.WithChunking(chunking),
+		option.WithWorkers(opts.workers),
+		option.WithWriteQueue(opts.writeQueue),
+		option.WithRead(option.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill}),
+		option.WithChunkRetry(opts.chunkAttempts, opts.retryBackoff),
+		option.WithQuotaBytes(quotaBytes),
 	}
-	filesystem, err := core.New(core.Config{
-		Namespace:         namespace,
-		Chunks:            store,
-		Cache:             localCache,
-		Staging:           staging,
-		SyncBackend:       opts.syncMode == "backend",
-		ChunkSize:         int(chunkSize),
-		Chunking:          chunking,
-		Workers:           opts.workers,
-		WriteQueue:        opts.writeQueue,
-		Read:              &core.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill},
-		ChunkAttempts:     opts.chunkAttempts,
-		ChunkRetryBackoff: opts.retryBackoff,
-		QuotaBytes:        quotaBytes,
-		MetadataBackup:    backupConfig,
-	})
+	if opts.metadataBackup {
+		shared = append(shared, option.WithMetadataBackup(option.MetadataBackupConfig{
+			Interval: opts.backupInterval, Timeout: opts.backupTimeout, Retention: opts.backupRetention, Prefix: opts.backupPrefix,
+		}))
+	}
+	filesystem, err := core.New(option.Config{Namespace: namespace, Chunks: store}, shared...)
 	if err != nil {
 		return nil, err
 	}

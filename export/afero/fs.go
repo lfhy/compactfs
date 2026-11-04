@@ -19,8 +19,8 @@ import (
 )
 
 // Options controls the lifetime context and durability boundary of the adapter.
-// Configure encoded, raw writeback and decoded caches in core.Config before New;
-// the adapter shares those caches and does not own or reconfigure the engine.
+// Configure shared storage settings with fs/option in core.New; the adapter
+// shares the engine and does not own or reconfigure it.
 type Options struct {
 	// Context is used for interface methods which cannot accept a context.
 	// Nil means context.Background. Close the adapter before cancelling it.
@@ -28,6 +28,7 @@ type Options struct {
 	// SyncBackend makes File.Sync, File.Close and FS.Close wait for backend
 	// persistence. The default confirms local raw data and metadata when a raw
 	// cache is configured; without that cache all syncs wait for the backend.
+	// A shared option.WithSyncBackend(true) also requires backend persistence.
 	SyncBackend bool
 }
 

@@ -86,18 +86,20 @@ sudo ./compactfs blk detach /dev/nbd0
 | export 名称 | `disk0`，`block.name` |
 | 逻辑容量 | 新卷 100 GiB；`block.size = "0"` 自动保持已有容量 |
 | chunk | 64 KiB，`block.chunk_size` |
+| 分块策略 | 默认 fixed；`block.chunking`，CDC 大小为 `block.chunk_min/avg/max` |
 | Unix socket | `~/.compactfs/blk/nbd.sock`，`block.unix` |
 | TCP | 默认关闭，`block.tcp` |
 | 自动挂接设备 | 默认关闭，`block.device`；例如 `/dev/cpblk01` |
 | backend | `~/.compactfs/blk/backend`，`block.storage.backend` |
 | backend 类型 | 默认 `local`（别名 `disk`），或 `s3`；`block.storage.backend_type` |
 | 元数据 | `~/.compactfs/blk/metadata.db`，`block.storage.metadata` |
+| 元数据备份 | 默认开启，`block.storage.backup.*` |
 | SSD cache | `~/.compactfs/blk/cache`，`block.storage.cache` |
 | cache 上限 | 100 GiB，`block.storage.cache_bytes` |
 | NBD 并发 / 连接上限 | 32 / 128，`block.io_workers` / `block.max_connections` |
 | 最大 READ/WRITE 请求 | 32 MiB，`block.max_request` |
 
-`compression.*`、`worker.*`、`writeback.*`、`read.*` 和 `fpga.*` 与文件模式共享配置实现。命令行仍统一通过 `github.com/lfhy/flag` 解析，覆盖配置文件。修改默认值例如：
+算法的 `compression.*`、`worker.*`、`writeback.*`、`read.*` 和 `fpga.*` 与文件模式共享配置实现；chunk 大小和分块策略使用上表的 block 配置。命令行仍统一通过 `github.com/lfhy/flag` 解析，覆盖配置文件。修改默认值例如：
 
 ```bash
 ./compactfs config set --key block.storage.cache --value /data1/compactfs-blk-cache
@@ -115,6 +117,12 @@ sudo ./compactfs blk detach /dev/nbd0
 容量与 chunk 大小记录在二进制元数据中。已有卷不能通过 `--size` 改变大小，修改 chunk 大小也会被拒绝；`--size 0` 自动读取已有值。切换压缩算法则可以继续读取历史 chunk。稀疏卷不会预先分配整个容量的数据文件，但当前 namespace 的内存 manifest 仍会随最高已写入 chunk 索引增长，超大稀疏卷需要考虑该内存开销。
 
 同一份元数据的 mount/blk 服务由进程锁保护，只允许一个存储所有者。CLI 每个服务导出一个卷；需要多个独立服务时，分别设置 `--metadata`、`--cache` 和监听地址。库的 `blk.Server` 可以注册多个 `Export`，共享同一个存储实例。
+
+作为库使用时，分块、缓存、备份、配额、重试等统一通过 [fs/option](../fs/option/README.md)
+在 `core.New` 时设置，再交给 `blk.Open(ctx, blk.VolumeConfig{FileSystem: storage, ...})`。
+与 Afero/FUSE 复用同一份选项代码；VolumeConfig 保留卷名、大小、只读等块参数。
+共享 `option.WithSyncBackend(true)` 要求 FLUSH/FUA 等待 backend，VolumeConfig 中的 false 不能削弱该要求。
+CLI 同样可用 `--chunking fixed|fastcdc`，默认 fixed；CDC 与备份分别见[分块说明](chunking.md)和[元数据维护](metadata.md)。
 
 ## 持久化与并发
 

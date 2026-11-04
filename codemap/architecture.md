@@ -13,12 +13,18 @@ flowchart TD
     MAIN[main.go] --> CMD[cmd]
     CMD --> FUSE[export/fuse]
     CMD --> BLK[export/blk]
+    CMD --> OPTION[fs/option]
     CMD --> WORKER[codec/worker]
     FUSE --> CORE[fs/core]
     BLK --> CORE
     AFERO[export/afero] --> CORE
     AFERO --> META[fs/meta]
     CORE --> META[fs/meta]
+    CORE --> OPTION
+    OPTION --> META
+    OPTION --> CHUNK[fs/chunk]
+    OPTION --> CACHE[fs/cache]
+    OPTION --> WRITER[fs/cache/writer]
     CORE --> FORMAT[fs/format]
     CORE --> QUOTA[fs/quota]
     CORE --> CHUNK[fs/chunk]
@@ -46,6 +52,7 @@ flowchart TD
 
 - `cmd` 是组装层，选择 backend、默认 bbolt 元数据引擎、缓存和算法，再交给导出协议。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
+- `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core` 用 `Handle`、`File`、`ReadResult`、`AttrUpdate` 表达文件语义，不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
@@ -58,6 +65,7 @@ flowchart TD
 | 边界 | 契约 |
 | --- | --- |
 | 协议 → core | 将调用和状态码转换为共享文件语义，属性 TTL、splice、NBD 消息留在适配层 |
+| option → core 初始化 | 配置只在启动前应用，不打开资源；调用方拥有注入资源，core 统一默认值、校验及卷格式核对，运行中不改分块策略 |
 | afero → core | 一个适配器中按 inode 共享 core.File、句柄各有偏移；打开标志、路径错误和目录游标留在适配器 |
 | core → meta | 事务更新 inode 和 chunk 引用；后台替换必须比较预期引用，防止旧任务覆盖新数据 |
 | core → format | chunk 大小、哈希和卷版本首次创建时固定；已有卷不一致或格式未知时拒绝打开 |
@@ -90,7 +98,7 @@ flowchart TD
 ## 已实现范围与扩展点
 
 - backend 当前实现为 Local、Memory、Afero、S3 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3 选择，默认仍为 Local，Memory 与自定义 Afero 由嵌入应用注入。
-- 命令当前直接打开本地 BoltEngine。Engine 可扩展为其他事务引擎，但没有自动将元数据数据库复制进 backend 的流程，也没有分布式多写者协调。
+- 命令当前直接打开本地 BoltEngine。Engine 可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
 - 元数据事务和缓存 clean 淘汰不等于已实现全局 backend 垃圾回收。TRIM/删文件释放引用也不承诺立即回收物理对象空间。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
@@ -100,3 +108,5 @@ flowchart TD
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 
 内容分块位于 fs/chunk，保持 core 的固定 raw 窗口寻址、缓存聚合和异步队列不变。元数据 inline manifest 描述有序 CDC 叶子，core 不感知子块编码；quota/备份恢复展开叶子引用。窗口大小、分块策略与上下限由 fs/format v2 固化。
+
+公共选项覆盖 chunk Store/算法、分块、缓存、队列、重试、配额、备份及同步策略；协议专属参数保留在导出的 Options/Config。共享 SyncBackend 是持久化下限，Afero/blk 的局部 false 不能降低到 local。选项与导出覆盖表见 [fs/option](../fs/option/README.md)。

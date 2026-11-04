@@ -10,6 +10,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 	"github.com/spf13/afero"
 )
 
@@ -24,8 +25,12 @@ func ExampleNew() {
 	if err != nil {
 		panic(err)
 	}
-	storage, err := core.New(core.Config{Namespace: namespace,
-		Chunks: &chunk.Store{Backend: backend.NewMemory(), Codec: algorithm}})
+	shared := []option.Option{
+		option.WithChunking(chunk.ChunkingOptions{Mode: chunk.Fixed}),
+		option.WithQuotaBytes(100 << 20),
+	}
+	storage, err := core.New(option.Config{Namespace: namespace,
+		Chunks: &chunk.Store{Backend: backend.NewMemory(), Codec: algorithm}}, shared...)
 	if err != nil {
 		panic(err)
 	}

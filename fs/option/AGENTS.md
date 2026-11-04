@@ -1,0 +1,14 @@
+# option：共享存储配置与选项
+
+继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
+
+## 架构与开发思路
+
+- `Config`、`ReadConfig` 和 `MetadataBackupConfig` 是 FUSE、Afero、blk 共用的存储配置；`Option` 在 `core.New` 启动引擎前应用，按传入顺序覆盖同名设置。
+- 生产代码不依赖 core、export 或 cmd，不创建引擎、不打开资源、不启动后台任务；默认值、跨字段校验和卷格式核对由 core 完成。跨导出集成测试使用外部 option_test 包。
+- `With*` 只设置配置；资源指针由调用方提供并保留所有权，不能为修改 codec/backend 复制含锁和计数器的 chunk.Store，也不能修改已经运行的引擎。
+- 可重用的选项不能在应用后共享可变的 Read/MetadataBackup 配置副本；缓存、命名空间、chunk.Store 等实际资源仍须遵守各自的并发与单所有者约束。
+- 新增通用能力必须在这里提供明确选项，并检查 `export/fuse`、`export/afero`、`export/blk`、CLI/TOML 的可达性、默认值、持久化边界及验证覆盖；协议专属参数留在对应导出包。
+- CDC 必须显式启用，零配置保持 fixed；备份 nil 关闭，显式开启后采用 core/meta 的默认调度。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd`；涉及资源生命周期或同步边界时追加相关 race。新增选项同步更新 [README](README.md)、各导出示例及 codemap。

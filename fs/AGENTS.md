@@ -5,6 +5,7 @@
 ## 分层与依赖
 
 - `core` 协调文件读写、缓存、配额和后台提交；`meta` 提供命名空间与事务引擎。
+- `option` 定义三种导出共用的配置类型与 `With*`；不依赖 core/export，不打开资源。新增共享能力先补通用选项，再核对 FUSE/Afero/blk 与 CLI/TOML。
 - `format` 固定卷版本、chunk 边界、哈希和 codec 注册表标识；实际压缩格式仍逐 chunk 记录。
 - `chunk` 处理内容寻址、去重和对象表示；`backend` 提供不可变对象存储接口及实现。
 - `cache` 是编码对象缓存，`cache/reader` 是解码内存缓存，`cache/writer` 是持久 raw 缓存。

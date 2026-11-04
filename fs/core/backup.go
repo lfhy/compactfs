@@ -6,19 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 )
-
-type MetadataBackupConfig struct {
-	Interval  time.Duration
-	Timeout   time.Duration
-	Retention int
-	Prefix    string
-	TempDir   string
-}
 
 func (f *FileSystem) startMetadataBackup(config MetadataBackupConfig) error {
 	if _, ok := f.namespace.Store().Engine.(meta.Snapshotter); !ok {

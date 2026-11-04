@@ -20,50 +20,19 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 	"github.com/lfhy/compactfs/fs/quota"
 	"github.com/lfhy/compactfs/utils"
 )
 
-// ReadConfig controls decoded caching and raw SSD refill. Nil in Config
-// selects 128 MiB, four concurrent loads and four chunks of sequential read
-// ahead. CacheBytes=0 disables this cache and read ahead. Ahead=0 disables only
-// read ahead. The byte limit includes cached data and reserved raw load bytes;
-// callers can retain returned slices until their read replies complete.
-type ReadConfig struct {
-	CacheBytes int64
-	Workers    int
-	Ahead      int
-	// RawRefill asynchronously retains decoded backend data in the optional
-	// raw SSD cache. Nil Config.Read enables it; explicit ReadConfig opts in.
-	RawRefill bool
-}
+// Config is the protocol-independent storage configuration from fs/option.
+type Config = option.Config
 
-type Config struct {
-	Namespace *meta.Namespace
-	Chunks    *chunk.Store
-	Cache     *cache.Cache
-	Staging   *writer.Store
-	// SyncBackend makes file fsync wait for encoding and backend persistence.
-	// With Staging and the default false, fsync guarantees local durability.
-	SyncBackend bool
-	ChunkSize   int
-	// Chunking controls backend subdivision; raw cache windows stay ChunkSize.
-	Chunking chunk.ChunkingOptions
+// ReadConfig configures the shared decoded cache and raw refill.
+type ReadConfig = option.ReadConfig
 
-	Workers           int
-	WriteQueue        int
-	ChunkAttempts     int
-	ChunkRetryBackoff time.Duration
-	// Read controls decoded backend caching and sequential read ahead. Nil
-	// selects bounded defaults, independently of the optional SSD cache.
-	Read *ReadConfig
-	// QuotaBytes limits the sum of logical file sizes in the namespace. Zero is
-	// unlimited; compressed backend bytes are reported separately by quota.
-	QuotaBytes int64
-	// MetadataBackup enables periodic standalone metadata snapshots in Backend.
-	// Nil leaves scheduling to the embedding application.
-	MetadataBackup *MetadataBackupConfig
-}
+// MetadataBackupConfig configures shared automatic backend snapshots.
+type MetadataBackupConfig = option.MetadataBackupConfig
 
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
@@ -104,7 +73,15 @@ type FileSystem struct {
 // opened. Compression is selected by each chunk reference's codec.
 func (f *FileSystem) Format() fsformat.Volume { return f.format }
 
-func New(config Config) (*FileSystem, error) {
+// New applies shared options, validates the resulting config and starts the
+// storage engine. Configure it once, then select a FUSE, Afero or blk export.
+func New(config Config, options ...option.Option) (*FileSystem, error) {
+	for _, configure := range options {
+		if configure == nil {
+			return nil, errors.New("nil storage option")
+		}
+		configure(&config)
+	}
 	if config.Namespace == nil || config.Chunks == nil {
 		return nil, errors.New("namespace and chunk store are required")
 	}

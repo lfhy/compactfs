@@ -115,11 +115,15 @@ flowchart LR
 
 ## 嵌入式文件操作
 
+应用先创建 namespace、chunk.Store、可选缓存等资源，将公共 fs/option 传入 core.New。
+选项从左到右覆盖基础 Config，core 填默认值、核对卷格式并启动任务，然后选择 Afero/FUSE/blk 导出。
+CLI mount/blk 也把解析后的参数转换成同一组选项；换导出不需要复制一套存储配置和管线。
+
 应用可以用 `export/afero.New(core)` 取得 afero.Fs：路径解析 → 元数据定位 inode →
 适配器内共享 core.File → chunk/cache/codec/backend。每个句柄独立保存偏移与目录游标，
 追加写在 inode 锁内选择最新末尾位置并写入；普通定位 IO 不持有全局命名空间锁。
-raw 写回、编码磁盘、解码内存缓存分别由 core.Config.Staging、Cache、Read 注入，
-导出 Options 只控制 context 与同步边界，不改变已创建引擎的缓存配置。
+raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、WithCache、WithRead 注入，
+也可使用对应 Config 字段；core 的原配置类型是公共类型别名。导出 Options 只控制协议参数、context 与额外同步要求，不改变已创建引擎的配置。
 
 `core.File` 可以在应用内直接读写。未启用 raw 缓存时，同一 inode 的使用者应共享
 一个 File，避免各自维护可变 manifest。`File.Stat` 包含未落盘的大小且不复制完整引用表；
@@ -132,6 +136,7 @@ raw 写回、编码磁盘、解码内存缓存分别由 core.Config.Staging、Ca
 
 afero 默认 File.Sync/Close、O_SYNC 和 FS.Close 在有 raw 缓存时只确认本地持久化，
 可通过 Options.SyncBackend 等待 backend。FS.Sync(ctx) 总是排空至后端，也支持没有 raw 缓存的引擎。
+共享 option.WithSyncBackend(true) 使这些操作至少等待 backend，并同样约束 blk FLUSH/FUA 和 FUSE Fsync；局部 false 不能降低该要求。
 FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后台上传继续由 core 管理。
 停止写入并完成所需同步后，依次关闭 view、core、raw、metadata 和算法资源。
 

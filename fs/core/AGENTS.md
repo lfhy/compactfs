@@ -4,10 +4,10 @@
 
 ## 架构与入口
 
-- `filesystem.go` 定义配置与生命周期，`handle.go`、`file.go` 提供协议中立的文件访问。
+- `filesystem.go` 定义生命周期并应用 fs/option；Config/ReadConfig/MetadataBackupConfig 是共享类型的别名，`handle.go`、`file.go` 提供协议中立的文件访问。
 - `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
 - 嵌入使用的 `File.Stat` 计入未落盘大小；`File.SetAttr`/`Truncate` 与该 File 的待提交写入排序，同 inode 必须共享一个 File。
-- `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层时确认本地并关闭句柄，后台上传由引擎继续负责，无 raw 层时仍等待 backend。
+- `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
@@ -18,6 +18,8 @@
 ## 开发思路
 
 - 只使用核心类型表达读写和属性，不导入 FUSE/NBD；算法和持久化通过各层接口调用。
+- 通用配置定义与构造选项放 fs/option，core 统一校验与填默认值。新增能力同步检查三种 export 的可达性、默认值、CLI/TOML 和指南，不能只接入 mount。
+- SyncBackend 是各导出同步操作的最低持久化边界；File.Sync/CloseLocal 的局部请求不得降低该要求。用阻塞编码器验证配置为 backend 时不能提前确认。
 - 前台 raw 队列与后台磁盘引用队列分开；不能让压缩直接阻塞每次前台写入。
 - 保护并发覆盖：上传完成仅在预期引用仍匹配时替换元数据；同步替换后再解除旧 raw pin。
 - 缓冲复用与稀疏写必须正确补零；读锁外加载仍要保持对象/FD 生命周期，不能泄漏旧内容。

@@ -56,6 +56,7 @@ MinLZ CPU 编码、FPGA worker、回退和历史对象读取见[MinLZ 使用说�
 目录与依赖边界见[项目结构说明](docs/layout.md)。
 
 - `fs/core`：共享文件读写引擎，供导出协议和应用内接口复用，不使用 go-fuse 或 afero 类型。
+- `fs/option`：三种导出共用的配置与 `With*` 选项；分块、缓存、备份、配额及同步等在 core 创建时配置一次，见[选项对照与示例](fs/option/README.md)。
 - `fs/meta`：可插拔事务引擎、默认 bbolt 数据库、文件树、inode 和 chunk 引用，包名为 `meta`。
 - `fs/format`：版本化卷格式标记，固定 chunk 边界、哈希与 codec 注册表版本。
 - `fs/chunk`：chunk 标识、fixed/FastCDC 分块、去重键、有序子块 manifest 与对象提交。

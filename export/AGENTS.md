@@ -5,6 +5,8 @@
 ## 架构与开发思路
 
 - 三种入口都使用 `fs/core`，不各自维护一套文件内容、缓存或上传调度。
+- 分块、算法/对象 Store、缓存、备份、重试、配额和同步策略通过 `fs/option` 在创建 core 时配置一次。新增能力逐项核对 FUSE、Afero、blk 的配置入口、默认值、确认边界及真实读写验证，并更新三个子目录的指南/示例；不适用的协议能力说明原因。
+- 导出自己的 Options/Config 只放协议参数和接口上下文；不能在适配器中改已运行引擎的分块或缓存。导出同步要求可以强于 core，但不能弱于 option.WithSyncBackend(true)。
 - afero 提供应用内 Fs/File 适配，管理路径、句柄偏移与打开标志；调用方保留 core 及依赖资源的所有权。
 - FUSE 的 inode/reply/splice 留在 `fuse/`；NBD 的协议、卷适配和 Linux 挂接合并在 `blk/`。
 - 协议差异在适配器转换，不把 go-fuse 类型带回 core，也不让 blk 依赖 FUSE。

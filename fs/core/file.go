@@ -168,6 +168,7 @@ func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 
 // Sync makes all writes on this shared file durable. backend=false may stop
 // at recoverable local raw storage; backend=true also waits for encoding/upload.
+// Config.SyncBackend establishes a minimum that backend=false cannot weaken.
 func (f *File) Sync(ctx context.Context, backend bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -179,6 +180,7 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 
 func (f *File) sync(ctx context.Context, backend bool) error {
 	engine := f.h.fs
+	backend = backend || engine.syncBackend
 	if engine.staging != nil {
 		return f.h.flushStaged(ctx, true, backend)
 	}
@@ -272,7 +274,8 @@ func (f *File) Close(ctx context.Context) error {
 
 // CloseLocal closes the handle after its data and metadata are recoverable.
 // With a raw cache, encoding and backend uploads remain owned by FileSystem;
-// without that cache this waits for the backend. A failed close may be retried.
+// without that cache or with Config.SyncBackend this waits for the backend.
+// A failed close may be retried.
 func (f *File) CloseLocal(ctx context.Context) error {
 	return f.close(ctx, false)
 }

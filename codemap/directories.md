@@ -15,6 +15,7 @@ compactfs/
 │   └── afero/
 ├── fs/
 │   ├── core/
+│   ├── option/
 │   ├── meta/
 │   ├── chunk/
 │   ├── format/
@@ -50,6 +51,7 @@ compactfs/
 | `export/afero/` | 应用内 afero.Fs/File、路径、打开标志与共享句柄 | [AGENTS](../export/afero/AGENTS.md) |
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
+| `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、事务和默认 bbolt 数据库，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
@@ -78,6 +80,7 @@ compactfs/
 | stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
+| 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |

@@ -27,6 +27,7 @@
 ## 架构与正确性
 
 - `export/fuse`、`export/blk`、`export/afero` 复用 `fs/core`；核心存储不导入 go-fuse、afero 或具体导出协议。
+- 通用存储配置和 `With*` 选项统一放 `fs/option`，在 core 创建前应用。新增能力时必须检查 FUSE、Afero、blk 三种导出的可达性，以及 CLI/TOML、默认值、同步边界和示例；同一步更新对应 AGENTS 与 codemap。协议专属参数留在各自导出包，不在多个适配器重复实现存储选项。
 - 本地 raw 缓存落盘和后台压缩上传是两个阶段；保持有界内存、独立队列和容量反压。
 - 脏 raw chunk 必须保留到 backend 提交、元数据引用替换并持久化之后，之后才允许解除 pin。
 - `fsync local` 保证本地可恢复；`fsync backend` 和有写回缓存时的 `compactfs sync` 等待后台提交。不要混淆确认边界。

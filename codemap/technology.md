@@ -57,6 +57,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 ## 缓存和队列
 
+- 公共存储配置使用 fs/option.Config 与有类型的 With*，在 core.New 统一应用；Afero/FUSE/blk 和 CLI 复用，协议参数留在导出层，不新增转发包或运行期重配置流程。
 - raw NVMe writer 与后台压缩分阶段运行，默认 cache 数据预算的 80% 给 raw，20% 给编码对象缓存；脏数据 pin 到元数据确认后才解除。
 - 解码 RAM 缓存默认 128 MiB、4 并发加载、4 块预取，支持关闭；回填 raw SSD 是可跳过的低优先级工作。
 - Afero backend 可通过 AferoOptions 注入 fs/cache 或设置 CacheRoot/CacheBytes；复用有界磁盘缓存与完整流式发布，不使用无容量约束的 afero CacheOnReadFs。默认关闭，实例间不复用热对象；应用内 afero 导出继续由 core.Config 组装三类缓存。

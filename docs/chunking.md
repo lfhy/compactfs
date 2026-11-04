@@ -57,6 +57,7 @@ storage, err := core.New(core.Config{
 
 导入路径为 `github.com/lfhy/compactfs/fs/core` 和 `github.com/lfhy/compactfs/fs/chunk`。
 不启用内容分块时省略 `Chunking` 或指定 `Mode: chunk.Fixed`。
+也可使用 `fs/option.WithChunking` 在 core 创建时设置，Afero、FUSE、blk 复用同一组选项，见[公共选项](../fs/option/README.md)。
 直接使用 `chunk.Store` 时，在并发使用前设置已 Normalize 的 `ChunkingOptions`，运行期间不修改它。
 
 ## 数据路径与边界
