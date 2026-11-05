@@ -4,24 +4,52 @@ compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备
 
 | 使用方式 | 适合的接入场景 | 入口 |
 | --- | --- | --- |
-| FUSE | 像普通目录一样读写文件 | `compactfs mount` |
+| FUSE | 像普通目录一样读写文件 | `cpfs mount` |
 | Afero | Go 应用直接使用 `afero.Fs`，无需挂载 | [`export/afero`](export/afero/README.md) |
-| NBD | 提供块设备，在其上使用 ext4/XFS 或虚拟机磁盘 | [`compactfs blk`](docs/block.md) |
+| NBD | 提供块设备，在其上使用 ext4/XFS 或虚拟机磁盘 | [`cpfs blk`](docs/block.md) |
 
-## 构建
+## 快速使用
 
-需要 Go 1.25 或更高版本，依赖要求以 [go.mod](go.mod) 为准。在仓库根目录执行：
+需要 Go 1.25 或更高版本；FUSE 挂载需要 Linux、`/dev/fuse` 和 `fusermount3`。在仓库根目录安装：
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+make install
+# 无系统目录写权限时：
+# make install PREFIX="$HOME/.local"
+# export PATH="$HOME/.local/bin:$PATH"
 ```
 
-FUSE 挂载需要 Linux、`/dev/fuse` 和 `fusermount3`。CPU 模式不需要 FPGA 或 XDMA 驱动；Afero 接入也不依赖 FUSE。
+安装会创建 `cpfs` → `compactfs` 符号链接，下面统一使用 `cpfs`。构建保持 `CGO_ENABLED=0 GOWORK=off`；只编译可用 `make build`。CPU 模式不需要 FPGA 或 XDMA 驱动；Afero 接入不依赖 FUSE。
+
+创建一个本地 gzip 文件系统，后台挂载，写入文件后同步并卸载：
+
+```bash
+cpfs new --yes --mountpoint "$HOME/mnt/cpfs"
+cpfs mount
+
+printf 'hello compactfs\n' > "$HOME/mnt/cpfs/hello.txt"
+cat "$HOME/mnt/cpfs/hello.txt"
+cpfs stat "$HOME/mnt/cpfs"
+cpfs log --tail 20 "$HOME/mnt/cpfs"
+cpfs sync --timeout 10m "$HOME/mnt/cpfs"
+fusermount3 -u "$HOME/mnt/cpfs"
+```
+
+首次创建会保存 `~/.compactfs/config.toml`，默认将元数据、backend 和缓存放在 `~/.compactfs/volumes/config/`。后续只需 `cpfs mount`，不用再次 `new`。已有默认配置时直接挂载，或用 `-c` 创建另一个卷；`new` 拒绝覆盖已有配置和元数据。
+
+把存储放到 NVMe（本机为 `/data1`）并使用独立配置：
+
+```bash
+cpfs new --yes -c ~/.compactfs/work.toml \
+  --root /data1/cpfs-work --mountpoint "$HOME/mnt/cpfs-work"
+cpfs mount -c ~/.compactfs/work.toml
+```
+
+维护这个卷时同样指定 `-c ~/.compactfs/work.toml`；挂载期间可直接用挂载点运行 `cpfs stat`、`cpfs log` 和 `cpfs sync`。应用内接入见下方 [Afero 快速使用](#在-go-应用中使用-afero)。
 
 ## 创建文件系统并挂载
 
 ```bash
-make install                         # 同时安装 compactfs 和 cpfs 链接
 cpfs new                             # 默认创建 ~/.compactfs/config.toml；setup / mkfs 同义
 cpfs mount                           # 默认读取该配置；挂载成功后返回，daemon 留在后台
 ```
@@ -45,10 +73,10 @@ cpfs mount -c ~/.compactfs/work.toml --foreground   # 前台调试或 systemd
 
 ```bash
 mkdir -p "$HOME/mnt/compactfs"
-./bin/compactfs mount "$HOME/mnt/compactfs" --foreground
+cpfs mount "$HOME/mnt/compactfs" --foreground
 ```
 
-默认读取 `~/.compactfs/config.toml`，文件不存在也能启动。新卷默认使用 gzip level 1、固定 4 MiB 分块、bbolt 元数据和本地 backend：
+默认读取 `~/.compactfs/config.toml`，文件不存在也能启动。没有配置文件时，新卷默认使用 gzip level 1、固定 4 MiB 分块、bbolt 元数据和本地 backend，路径如下；通过 `new` 创建的卷则使用生成配置里的路径：
 
 | 内容 | 默认位置 |
 | --- | --- |
@@ -61,13 +89,13 @@ mkdir -p "$HOME/mnt/compactfs"
 ```bash
 printf 'hello compactfs\n' > "$HOME/mnt/compactfs/hello.txt"
 cat "$HOME/mnt/compactfs/hello.txt"
-./bin/compactfs stat "$HOME/mnt/compactfs"
-./bin/compactfs log --tail 50 "$HOME/mnt/compactfs"
-./bin/compactfs sync --timeout 10m "$HOME/mnt/compactfs"
+cpfs stat "$HOME/mnt/compactfs"
+cpfs log --tail 50 "$HOME/mnt/compactfs"
+cpfs sync --timeout 10m "$HOME/mnt/compactfs"
 fusermount3 -u "$HOME/mnt/compactfs"
 ```
 
-`stat --watch` 持续显示队列、缓存和压缩指标；`log --follow --errors` 跟踪后台错误。挂载期间用这两个命令诊断；离线用量与压缩比用 `quota show` / `quota ratio`。
+`cpfs stat --watch` 持续显示队列、缓存和压缩指标；`cpfs log --follow --errors` 跟踪后台错误。挂载期间用这两个命令诊断；离线用量与压缩比用 `cpfs quota show` / `cpfs quota ratio`。
 
 ## 在 Go 应用中使用 Afero
 
@@ -130,7 +158,7 @@ Afero 和 FUSE 复用同一种文件卷格式。上面的示例退出后，先�
 
 ```bash
 mkdir -p "$HOME/mnt/compactfs-afero"
-./bin/compactfs mount \
+cpfs mount \
   --backend-type local \
   --backend /data1/compactfs-afero-demo/backend \
   --metadata /data1/compactfs-afero-demo/metadata.db \
@@ -146,7 +174,7 @@ mkdir -p "$HOME/mnt/compactfs-afero"
 ```bash
 cat "$HOME/mnt/compactfs-afero/documents/hello.txt"
 printf 'written through FUSE\n' > "$HOME/mnt/compactfs-afero/documents/from-fuse.txt"
-./bin/compactfs sync --timeout 10m "$HOME/mnt/compactfs-afero"
+cpfs sync --timeout 10m "$HOME/mnt/compactfs-afero"
 fusermount3 -u "$HOME/mnt/compactfs-afero"
 ```
 
@@ -154,7 +182,7 @@ fusermount3 -u "$HOME/mnt/compactfs-afero"
 
 ## 配置
 
-CLI 参数覆盖 TOML 中的同名设置；未设置项使用默认值。下面适合将存储放到 `/data1`，可保存为 `~/.compactfs/config.toml`，也可保存到其他位置后用 `mount --config /path/to/volume.toml`：
+CLI 参数覆盖 TOML 中的同名设置；未设置项使用默认值。下面适合将存储放到 `/data1`，可保存为 `~/.compactfs/config.toml`，也可保存到其他位置后用 `cpfs mount -c /path/to/volume.toml`：
 
 ```toml
 [storage]
@@ -201,13 +229,13 @@ quota_bytes = 107374182400           # 100 GiB 逻辑文件大小上限；0 不�
 使用 `config` 修改默认配置，无需手工编辑：
 
 ```bash
-./bin/compactfs config path
-./bin/compactfs config show
-./bin/compactfs config set --backend /data1/compactfs/backend \
+cpfs config path
+cpfs config show
+cpfs config set --backend /data1/compactfs/backend \
   --metadata /data1/compactfs/metadata.db --cache /data1/compactfs/cache
-./bin/compactfs config set --key compression.codec --value gzip
-./bin/compactfs config set --key storage.metadata_engine --value auto
-./bin/compactfs quota set --limit 100GiB
+cpfs config set --key compression.codec --value gzip
+cpfs config set --key storage.metadata_engine --value auto
+cpfs quota set --limit 100GiB
 ```
 
 修改配置在下次启动生效。quota 按逻辑文件大小计费，与压缩后的实际占用分开统计。S3 的 endpoint、bucket、prefix 和凭据配置见[后端指导](fs/backend/README.md)。块模式的路径与引擎配置放在 `[block.storage]`，不能直接套用 `[storage]`，详见[块模式配置](docs/block.md)。
@@ -224,42 +252,41 @@ FUSE / Afero / NBD → core → raw NVMe 写回（可选）
 - 默认固定分块；[FastCDC](docs/chunking.md) 是显式选项，会增加扫描与小对象成本。分块参数固定在卷格式中。
 - `--codec none` 关闭新数据压缩，保留去重和缓存。压缩后不更小则保存 raw，读取按每个 chunk 的格式解码。
 - CLI 默认使用独立[算法 worker](docs/worker.md)，支持单独更新。SDK 由调用方注入 codec，不改宿主 `GOMAXPROCS`。
-- 有 raw 缓存时，普通写入只确认接收，`fsync local` 确认 raw 和元数据本地可恢复；`compactfs sync` / `view.Sync(ctx)` 等待 backend。需要每次文件同步都等待 backend 时用 `--sync-mode backend` / `option.WithSyncBackend(true)`。
+- 有 raw 缓存时，普通写入只确认接收，`fsync local` 确认 raw 和元数据本地可恢复；`cpfs sync` / `view.Sync(ctx)` 等待 backend。需要每次文件同步都等待 backend 时用 `--sync-mode backend` / `option.WithSyncBackend(true)`。
 - 后台提交成功且元数据持久化后，raw 数据才可作为 clean 缓存淘汰；失败会保留脏数据并重试。恢复和容量反压见[写回指导](docs/writeback.md)。
 
 FPGA 需要匹配的 XDMA shell/固件，并非任意 FPGA 都能直接使用。gzip 可以用 `--codec fpga`；四核及多算法 worker 的构建、设备配置和 CPU 回退见 [FPGA 接入](docs/benchmark-fpga-multicore-20261101.md)、[多算法指导](docs/multialgo-firmware.md)及 [XDMA 驱动安装](https://github.com/lfhy/fpga-gzip/blob/main/docs/driver-install.md)。正式 SDK 依赖为 `fpga-gzip v0.0.2`；扩展 worker 的性能依赖报告指定的新版 SDK、驱动和固件。
 
 ## 可选历史版本与误删恢复
 
-创建卷时加 `compactfs new --history ...`，或已有卷挂载时加 `--history`。
+创建卷时加 `cpfs new --history ...`，或已有卷挂载时加 `--history`。
 SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/blk 都生效。
 默认关闭；保存实际到达 core 的写入、截断、删除和替换前版本。高吞吐选择 `--history --history-mode journal`，以有界本地增量日志保护每次写，fsync 确认本地持久、sync/备份确认 backend；需要 raw cache。`--history-mode backend` 保留逐次远端确认的严格模式，仍为默认值。Afero 使用 `HistoryConfig{Mode: "journal"}`，配置的 Staging 需持久化。历史与当前文件共享不可变 chunk。
 
 ```bash
 # 先卸载，等待 daemon 退出释放存储锁
 fusermount3 -u /mnt/compactfs
-./bin/compactfs history list /notes.txt
+cpfs history list /notes.txt
 # 目录默认递归，包含子文件及已删除路径
-./bin/compactfs history list /projects
+cpfs history list /projects
 # 查看版本的完整属性和数据引用
-./bin/compactfs history show /notes.txt --version 42 --json
+cpfs history show /notes.txt --version 42 --json
 # 回滚现存文件；替换前会保护当前版本，默认拒绝覆盖
-./bin/compactfs history rollback /notes.txt --version 42 --replace
+cpfs history rollback /notes.txt --version 42 --replace
 # 按时间递归回滚目录；先预览选中的各文件版本
-./bin/compactfs history rollback /projects \
+cpfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace --dry-run
-./bin/compactfs history rollback /projects \
+cpfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace
-./bin/compactfs mount
+cpfs mount
 ```
 
-`make install` 后也可直接运行 `cpfs history list/show/rollback`。
-误删后使用 `history restore --version 42 --parents` 恢复原路径；restore 与 rollback 共用实现。
+误删后使用 `cpfs history restore /notes.txt --version 42 --parents` 恢复原路径；restore 与 rollback 共用实现。
 `--path` 是卷内路径（如 `/notes.txt`），版本 ID 从 list 获取；`--to /recovered/notes.txt --parents`
 可另存历史内容。list 支持 `--inode`、`--after`、`--limit` 分页和 `--json`。
 
-也可 `history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
-`history status` 查看记录用量，`history prune` 执行保留清理。以上命令省略 `-c` 时均读取 `~/.compactfs/config.toml`；其他卷使用 `-c /path/to/volume.toml`，操作前停止对应卷的导出并释放存储锁。
+也可 `cpfs history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
+`cpfs history status` 查看记录用量，`cpfs history prune` 执行保留清理。以上命令省略 `-c` 时均读取 `~/.compactfs/config.toml`；其他卷使用 `-c /path/to/volume.toml`，操作前停止对应卷的导出并释放存储锁。
 版本记录会随元数据备份、迁移和 rebuild 保留；历史清理暂不回收 backend 物理 chunk。
 时间回滚为每个历史路径选择不晚于指定时间的最新保留镜像，包含子目录和已删除文件；不删除后来新增的文件，不承诺整棵树的原子快照。`--to /recovered/projects` 可另存目录树。目录 checkpoint 默认递归，逐项保存；单个目录版本号只代表该目录自身。块卷版本不保证 guest 应用事务一致。
 配置、SDK 回滚见[文件历史](docs/history.md)，journal/严格模式的速度、内存和目录时间回滚实测见[11 月 5 日报告](docs/history-performance-20261105.md)；旧严格模式控制数据保留在[11 月 4 日报告](docs/history-validation-20261104.md)。
@@ -270,15 +297,15 @@ fusermount3 -u /mnt/compactfs
 
 CLI 默认启动、每 5 分钟及正常关闭时备份元数据到 backend，保留最近 7 份。SDK 需显式使用 `WithMetadataBackup`。**对象数据和元数据备份都需要保留**；只扫描 chunk 无法重建文件名和目录树。
 
-离线操作前停止写入、`compactfs sync`，再卸载并等待进程退出。以下示例使用独立配置文件：
+离线操作前停止写入、`cpfs sync`，再卸载并等待进程退出。以下示例使用独立配置文件：
 
 ```bash
-./bin/compactfs backup create --config /path/to/volume.toml
-./bin/compactfs backup list --config /path/to/volume.toml
-./bin/compactfs metadata export --config /path/to/volume.toml --output /data1/volume-image.db
-./bin/compactfs metadata import --input /data1/volume-image.db \
+cpfs backup create --config /path/to/volume.toml
+cpfs backup list --config /path/to/volume.toml
+cpfs metadata export --config /path/to/volume.toml --output /data1/volume-image.db
+cpfs metadata import --input /data1/volume-image.db \
   --metadata /data1/compactfs/imported-pebble --metadata-engine pebble
-./bin/compactfs metadata migrate --config /path/to/volume.toml \
+cpfs metadata migrate --config /path/to/volume.toml \
   --to /data1/compactfs/meta-pebble --to-engine pebble
 ```
 
@@ -289,7 +316,7 @@ CLI 默认启动、每 5 分钟及正常关闭时备份元数据到 backend，�
 Linux 上可以一条命令导出并挂接为设备，使用独立的块卷存储目录：
 
 ```bash
-sudo ./bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
+sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 ```
 
 默认创建 100 GiB 稀疏卷。新卷初始化、已有卷重挂、FLUSH/FUA、TRIM 和 SDK 接入见[块存储指导](docs/block.md)。块卷的内容是磁盘镜像；FUSE/Afero 文件卷的互通方式不适用于直接把块卷当作文件树挂载。

@@ -12,6 +12,7 @@
 - 产品和常规测试保持 `CGO_ENABLED=0`；race 工具使用 `CGO_ENABLED=1`。
 - 使用 `GOWORK=off`；不创建上级 `go.work`，不修改全局 Go 配置或现有 `GOPROXY`。
 - 默认配置为 `~/.compactfs/config.toml`，配置文件与参数统一通过 `github.com/lfhy/flag` 解析。
+- README 的 CLI 示例统一使用 `cpfs`，安装说明解释它指向 `compactfs` 的符号链接；构建产物、模块名及配置路径使用各自真实名称。
 
 ## 一步一 commit
 
