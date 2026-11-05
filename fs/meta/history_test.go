@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,62 @@ func historyFixture(t *testing.T, kind string) (Engine, *Namespace, Entry) {
 		t.Fatal(err)
 	}
 	return e, ns, f
+}
+
+func TestHistorySubtreePaginationAndPruning(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			_, ns, file := historyFixture(t, kind)
+			paths := []string{"/docs", "/docs/a", "/docs/sub/b", "/docs2/no", "/docs/sub", "/lost"}
+			for i, p := range paths {
+				e := file
+				e.Inode += uint64(i)
+				e.Name = p[strings.LastIndexByte(p, '/')+1:]
+				if _, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: p, Entry: e}}, HistoryRetention{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var ids []uint64
+			for after := uint64(0); ; {
+				page, err := ns.Store().ListHistory(ctx, HistoryQuery{Path: "/docs", Recursive: true, After: after, Limit: 2})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(page) == 0 {
+					break
+				}
+				for _, v := range page {
+					ids = append(ids, v.ID)
+					after = v.ID
+				}
+			}
+			if !reflect.DeepEqual(ids, []uint64{1, 2, 3, 5}) {
+				t.Fatal(ids)
+			}
+			page, err := ns.Store().ListHistory(ctx, HistoryQuery{Path: "/docs"})
+			if err != nil || len(page) != 1 || page[0].ID != 1 {
+				t.Fatal(page, err)
+			}
+			page, err = ns.Store().ListHistory(ctx, HistoryQuery{Path: "/", Recursive: true})
+			if err != nil || len(page) != len(paths) {
+				t.Fatal(page, err)
+			}
+			if err := ns.Store().WalkHistory(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			if count, err := ns.Store().PruneHistory(ctx, HistoryRetention{MaxAge: time.Nanosecond}); err != nil || count != uint64(len(paths)) {
+				t.Fatal(count, err)
+			}
+			page, err = ns.Store().ListHistory(ctx, HistoryQuery{Path: "/docs", Recursive: true})
+			if err != nil || len(page) != 0 {
+				t.Fatal(page, err)
+			}
+			if err := ns.Store().WalkHistory(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 func TestHistoryProductionEnginesRetentionAndAtomicCapacity(t *testing.T) {

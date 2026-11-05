@@ -82,10 +82,14 @@ max_bytes = "256MiB"
 
 ```bash
 fusermount3 -u /mnt/docs
-compactfs history list -c /data1/docs.toml --path /notes.txt
+compactfs history list /notes.txt -c /data1/docs.toml
+# 目录默认递归，包含子目录、子文件和已删除路径
+compactfs history list /projects -c /data1/docs.toml
+compactfs history versions /projects -c /data1/docs.toml --after 20 --limit 100
+compactfs history list /projects -c /data1/docs.toml --recursive=false
 compactfs history list -c /data1/docs.toml --inode 123 --after 20 --limit 100 --json
-compactfs history show -c /data1/docs.toml --version 42 --json
-compactfs history rollback -c /data1/docs.toml --version 42 --replace
+compactfs history show /notes.txt -c /data1/docs.toml --version 42 --json
+compactfs history rollback /notes.txt -c /data1/docs.toml --version 42 --replace
 compactfs history checkpoint -c /data1/docs.toml --path /notes.txt --label before-edit
 compactfs history restore -c /data1/docs.toml --version 42
 # 原路径仍存在时，显式允许替换；也可另存而不替换
@@ -96,7 +100,9 @@ compactfs history prune -c /data1/docs.toml
 compactfs mount -c /data1/docs.toml
 ```
 
-列表是升序分页，下一页的 --after 使用上一页最后一条 ID。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。
+路径是卷内绝对路径，例如挂载点 /mnt/docs 下的 projects 对应 /projects；不是宿主目录路径。位置路径和 --path 等价，每次只接受一个路径。文件查询自身；目录默认包含所有后代，不要求目录仍然存在。--recursive=false 只查询指定路径，/ 查询全卷历史；/projects 不会匹配 /projects-old。versions 是 list 的别名。show/rollback 指定路径时必须与版本原路径一致，另存使用 --to。
+
+列表是 ID 升序分页，下一页的 --after 使用上一页最后一条 ID。递归查询通过持久祖先路径索引定位，不扫描无关目录，不把整个目录装入内存；追加和清理在同一事务维护索引。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。新增索引的开发格式不兼容缺少 tree_index 标记的旧历史库，拒绝静默返回不完整目录结果；无历史的卷不受影响。
 
 `rollback` 与 `restore` 是同一实现的子命令别名，均要求 `--version ID`，支持 `--to`、`--replace`、`--parents`、`--json`、`--block`。恢复默认使用版本保存的路径、拒绝覆盖；回滚现有文件请加 `--replace`，替换前保存目标版本。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
 

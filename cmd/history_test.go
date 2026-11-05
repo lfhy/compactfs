@@ -199,3 +199,29 @@ func TestHistoryVersionCommandsRequireVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryPathArguments(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(config, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"list", "/docs", "-c", config},
+		{"versions", "-c", config, "/docs"},
+		{"/docs", "-c", config},
+		{"list", "--path", "/docs", "-c", config},
+	} {
+		c := &historyCommand{}
+		if err := c.Init(args...); err != nil || c.path != "/docs" || !c.recursive || c.action != "list" {
+			t.Fatal(args, c.path, c.action, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"list", "/a", "/b"}, {"list", "/a", "--path", "/b"},
+		{"list", "./relative"}, {"list", "/a/../b"},
+	} {
+		if err := (&historyCommand{}).Init(append(args, "-c", config)...); err == nil {
+			t.Fatal("accepted invalid paths", args)
+		}
+	}
+}

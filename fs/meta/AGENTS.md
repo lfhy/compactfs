@@ -53,3 +53,5 @@
 - bbolt 对同步 Update/Barrier 立即提交已有 batch，不等待合并定时器；异步请求保留 100 µs 合并窗口，遇同步请求即结束收集。RecordHistory 对每个 inode 只执行一次保留索引扫描，组内重复写不重复扫描；事务原子性与 Sync 保持。
 
 - 历史校验分开遍历 base/patch，直接 ValidateHash，普通叶子不创建 LeafRefs/后端路径；CDC 仍完整展开校验。编码预留有界容量，解码直接读取 entry 二进制片段，不做 bytes→string→bytes。CPFSHV02 字节布局与校验范围不变；BenchmarkHistoryRecord 的吞吐是序列化字节，不能当成文件数据速度。
+
+- HistoryQuery.Recursive 使用 history_subtrees 的 ancestor SHA256 + ID 索引，逐祖先索引同条记录，根查询复用主表。分页保持 ID 升序与 8 MiB 页边界；追加/删除/保留原子更新，WalkHistory 校验缺失/多余索引。history_state.tree_index=1 标记开发格式，旧非空历史库缺标记时拒绝新增和递归查询，不做升级兼容，不允许静默遗漏旧条目。

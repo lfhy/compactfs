@@ -236,11 +236,13 @@ SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/bl
 ```bash
 # 先卸载，等待 daemon 退出释放存储锁
 fusermount3 -u /mnt/compactfs
-./bin/compactfs history list -c volume.toml --path /notes.txt
+./bin/compactfs history list /notes.txt -c volume.toml
+# 目录默认递归，包含子文件及已删除路径
+./bin/compactfs history list /projects -c volume.toml
 # 查看版本的完整属性和数据引用
-./bin/compactfs history show -c volume.toml --version 42 --json
+./bin/compactfs history show /notes.txt -c volume.toml --version 42 --json
 # 回滚现存文件；替换前会保护当前版本，默认拒绝覆盖
-./bin/compactfs history rollback -c volume.toml --version 42 --replace
+./bin/compactfs history rollback /notes.txt -c volume.toml --version 42 --replace
 ./bin/compactfs mount -c volume.toml
 ```
 

@@ -44,6 +44,7 @@ type historyCommand struct {
 	action                        string
 	storage                       *mountOptions
 	block, json, replace, parents bool
+	recursive                     bool
 	path, to, label               string
 	inode, version, after         uint64
 	limit                         int
@@ -57,11 +58,11 @@ func (*historyCommand) Help() string {
 
 func (c *historyCommand) Init(args ...string) error {
 	c.action = "list"
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") && !strings.HasPrefix(args[0], "/") {
 		c.action, args = args[0], args[1:]
 	}
 	switch c.action {
-	case "list", "show", "checkpoint", "restore", "rollback", "prune", "status":
+	case "list", "versions", "show", "checkpoint", "restore", "rollback", "prune", "status":
 	default:
 		return errors.New("history 子命令为 list、show、rollback、restore、checkpoint、prune、status")
 	}
@@ -77,10 +78,14 @@ func (c *historyCommand) Init(args ...string) error {
 	if c.action == "rollback" {
 		c.action = "restore" // same offline lock, preimage and replacement checks
 	}
+	if c.action == "versions" {
+		c.action = "list"
+	}
 	c.storage = storage
 	flags.BoolVar(&c.block, "block", c.block, "使用 block.storage 配置；先停止 NBD")
 	flags.BoolVar(&c.json, "json", false, "输出 JSON")
 	flags.StringVar(&c.path, "path", "", "卷内绝对历史路径，例如 /notes.txt 或 /.blk/disk")
+	flags.BoolVar(&c.recursive, "recursive", true, "路径为目录时包含所有子目录和子文件；false 只查询自身")
 	flags.Uint64Var(&c.inode, "inode", 0, "按原 inode 查询，或 checkpoint 当前 inode")
 	flags.Uint64Var(&c.version, "version", 0, "show/rollback/restore 的版本 ID")
 	flags.Uint64Var(&c.after, "after", 0, "只返回此 ID 之后的版本（升序）")
@@ -93,8 +98,14 @@ func (c *historyCommand) Init(args ...string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if len(flags.Args()) != 0 {
-		return errors.New("history 不接受位置路径，请用 --path、--version 和 --to")
+	if len(flags.Args()) > 1 {
+		return errors.New("history 只接受一个卷内路径，例如 history list /dir -c volume.toml")
+	}
+	if len(flags.Args()) == 1 {
+		if c.path != "" && c.path != flags.Args()[0] {
+			return errors.New("位置路径与 --path 冲突")
+		}
+		c.path = flags.Args()[0]
 	}
 	if c.limit < 1 || c.limit > 4096 || c.timeout <= 0 {
 		return errors.New("limit 必须 1..4096，timeout 必须为正")
@@ -148,6 +159,9 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 		v, err := f.Namespace().Store().HistoryVersion(ctx, c.version)
 		if err != nil {
 			return err
+		}
+		if c.path != "" && v.Path != c.path {
+			return fmt.Errorf("版本 %d 属于 %s，与指定路径 %s 不符", v.ID, v.Path, c.path)
 		}
 		destination := c.to
 		if destination == "" {
@@ -235,6 +249,9 @@ func (c *historyCommand) runStore(ctx context.Context, output io.Writer, store *
 		if err != nil {
 			return err
 		}
+		if c.path != "" && v.Path != c.path {
+			return fmt.Errorf("版本 %d 属于 %s，与指定路径 %s 不符", v.ID, v.Path, c.path)
+		}
 		if c.json {
 			return json.NewEncoder(output).Encode(v)
 		}
@@ -258,7 +275,7 @@ func (c *historyCommand) runStore(ctx context.Context, output io.Writer, store *
 		_, err = fmt.Fprintf(output, "已清理 %d 条历史记录；未删除共享 backend 对象\n", count)
 		return err
 	default:
-		versions, err := store.ListHistory(ctx, meta.HistoryQuery{Inode: c.inode, Path: c.path, After: c.after, Limit: c.limit})
+		versions, err := store.ListHistory(ctx, meta.HistoryQuery{Inode: c.inode, Path: c.path, After: c.after, Limit: c.limit, Recursive: c.recursive})
 		if err != nil {
 			return err
 		}

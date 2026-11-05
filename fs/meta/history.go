@@ -19,6 +19,7 @@ const (
 	historyBucket         = "history_versions"
 	historyInodeBucket    = "history_inodes"
 	historyPathBucket     = "history_paths"
+	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
 	historyMagic          = "CPFSHV02"
@@ -105,6 +106,8 @@ type HistoryQuery struct {
 	Path  string
 	After uint64
 	Limit int
+	// Recursive includes Path and all saved descendant paths, even after unlink.
+	Recursive bool
 }
 
 type HistoryStats struct {
@@ -141,6 +144,34 @@ func (s *EngineStore) HistoryStats(ctx context.Context) (result HistoryStats, er
 }
 
 func historyPathPrefix(p string) []byte { sum := sha256.Sum256([]byte(p)); return sum[:] }
+
+// Each saved path is indexed under itself and its ancestors. Root queries use
+// historyBucket directly. This keeps ID pagination local to the requested tree
+// without scanning unrelated records or loading a full directory into memory.
+func historyAncestors(p string, visit func([]byte) error) error {
+	for p != "/" {
+		if err := visit(historyPathPrefix(p)); err != nil {
+			return err
+		}
+		p = path.Dir(p)
+	}
+	return nil
+}
+
+func requireHistoryTreeIndex(tx ReadTx, state HistoryStats) error {
+	if state.Versions == 0 {
+		return nil
+	}
+	version, err := tx.Get([]byte(historyStateBucket), []byte("tree_index"))
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if err != nil || !bytes.Equal(version, []byte{1}) {
+		return errors.New("history subtree index missing or unsupported; use a new development volume")
+	}
+	return nil
+}
+
 func historyIndexKey(prefix []byte, id uint64) []byte {
 	return append(append([]byte(nil), prefix...), inodeKey(id)...)
 }
@@ -276,6 +307,12 @@ func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersi
 		if err != nil {
 			return err
 		}
+		if err := requireHistoryTreeIndex(tx, state); err != nil {
+			return err
+		}
+		if err := tx.Put([]byte(historyStateBucket), []byte("tree_index"), []byte{1}); err != nil {
+			return err
+		}
 		result = make([]HistoryVersion, len(input)) // callbacks may be retried
 		first := state.LastID + 1
 		if first == 0 || uint64(len(input)) > math.MaxUint64-state.LastID {
@@ -297,6 +334,11 @@ func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersi
 				return err
 			}
 			if err := tx.Put([]byte(historyPathBucket), historyIndexKey(historyPathPrefix(v.Path), v.ID), inodeKey(v.ID)); err != nil {
+				return err
+			}
+			if err := historyAncestors(v.Path, func(prefix []byte) error {
+				return tx.Put([]byte(historyTreeBucket), historyIndexKey(prefix, v.ID), inodeKey(v.ID))
+			}); err != nil {
 				return err
 			}
 			state.LastID, state.Versions, state.MetadataBytes = v.ID, state.Versions+1, state.MetadataBytes+int64(len(data))
@@ -370,6 +412,11 @@ func deleteHistory(tx Tx, id uint64, state *HistoryStats) error {
 		return err
 	}
 	if err := tx.Delete([]byte(historyPathBucket), historyIndexKey(historyPathPrefix(v.Path), id)); err != nil {
+		return err
+	}
+	if err := historyAncestors(v.Path, func(prefix []byte) error {
+		return tx.Delete([]byte(historyTreeBucket), historyIndexKey(prefix, id))
+	}); err != nil {
 		return err
 	}
 	state.Versions--
@@ -471,13 +518,25 @@ func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result [
 		return nil, errors.New("history path must be absolute and clean")
 	}
 	err = s.Engine.View(ctx, func(tx ReadTx) error {
+		if q.Recursive && q.Path != "" {
+			state, err := historyState(tx)
+			if err != nil {
+				return err
+			}
+			if err := requireHistoryTreeIndex(tx, state); err != nil {
+				return err
+			}
+		}
 		bucket := historyBucket
 		var prefix, after []byte
 		if q.Inode != 0 {
 			bucket = historyInodeBucket
 			prefix = inodeKey(q.Inode)
-		} else if q.Path != "" {
+		} else if q.Path != "" && !(q.Recursive && q.Path == "/") {
 			bucket = historyPathBucket
+			if q.Recursive {
+				bucket = historyTreeBucket
+			}
 			prefix = historyPathPrefix(q.Path)
 		}
 		if q.After > 0 {
@@ -508,7 +567,8 @@ func (s *EngineStore) ListHistory(ctx context.Context, q HistoryQuery) (result [
 			if len(key) != len(prefix)+8 || binary.BigEndian.Uint64(key[len(prefix):]) != v.ID {
 				return false, errors.New("invalid history index ID")
 			}
-			if (q.Path == "" || v.Path == q.Path) && (q.Inode == 0 || v.Entry.Inode == q.Inode) {
+			matchesPath := q.Path == "" || v.Path == q.Path || (q.Recursive && (q.Path == "/" || strings.HasPrefix(v.Path, q.Path+"/")))
+			if matchesPath && (q.Inode == 0 || v.Entry.Inode == q.Inode) {
 				result = append(result, v)
 				pageBytes += len(data)
 			}
@@ -725,7 +785,11 @@ func (s *EngineStore) WalkHistory(ctx context.Context, visit func(HistoryVersion
 		if err != nil {
 			return err
 		}
+		if err := requireHistoryTreeIndex(tx, state); err != nil {
+			return err
+		}
 		var count uint64
+		var treeCount uint64
 		var size int64
 		err = tx.ForEach([]byte(historyBucket), nil, func(key, data []byte) error {
 			if err := ctx.Err(); err != nil {
@@ -746,6 +810,19 @@ func (s *EngineStore) WalkHistory(ctx context.Context, visit func(HistoryVersion
 				if !bytes.Equal(id, key) {
 					return errors.New("invalid history index")
 				}
+			}
+			if err := historyAncestors(v.Path, func(prefix []byte) error {
+				id, err := tx.Get([]byte(historyTreeBucket), historyIndexKey(prefix, v.ID))
+				if err != nil {
+					return err
+				}
+				if !bytes.Equal(id, key) {
+					return errors.New("invalid history subtree index")
+				}
+				treeCount++
+				return nil
+			}); err != nil {
+				return err
 			}
 			count++
 			size += int64(len(data))
@@ -768,6 +845,13 @@ func (s *EngineStore) WalkHistory(ctx context.Context, visit func(HistoryVersion
 			if n != count {
 				return errors.New("history index count mismatch")
 			}
+		}
+		var actualTreeCount uint64
+		if err := tx.ForEach([]byte(historyTreeBucket), nil, func(_, _ []byte) error { actualTreeCount++; return nil }); err != nil {
+			return err
+		}
+		if actualTreeCount != treeCount {
+			return errors.New("history subtree index count mismatch")
 		}
 		return nil
 	})
