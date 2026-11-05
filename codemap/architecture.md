@@ -103,7 +103,7 @@ flowchart TD
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
-- 多机的 Meta/Data/Compress 分离、节点发现、异构压缩调度及一致性方案见[分布式设计草案](../docs/distributed-design.md)：Meta 拟用同步一主一从，隔离旧主后手动提升，受限事务按同步发布前缀读取，数据副本独立确认；单 Meta 仅作开发拓扑，自动切换另需仲裁/fencing。均为规划；当前没有 server、远程 mount、跨机 worker 或集群一致性协议，固定 Array 也不提供在线扩容。
+- 多机的 Meta/Data/Compress 分离、节点发现、异构压缩调度及一致性方案见[分布式设计草案](../docs/distributed-design.md)：拟将文件 namespace、持久 placement、服务 registry 分开，Data 主动注册通告地址；Meta 同步一主一从、隔离后手动提升，数据副本独立确认。单 Meta 仅作开发拓扑，自动切换另需仲裁/fencing。均为规划；当前没有 server、远程 mount、跨机 worker 或集群一致性协议，固定 Array 也不提供在线扩容。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。

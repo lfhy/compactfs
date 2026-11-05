@@ -196,6 +196,54 @@ Data 的删除、迁移与写主交接核对当前 epoch、已确认管理任务
 彼此配置全部地址，Control 接入层负责把经过授权的服务地址分发给需要它们的调用方。
 Meta、Data、Compress 和 mount 都使用同一套集群身份及版本检查。
 
+### 谁找到 Data，以及注册信息放在哪里
+
+Data 主动连接已配置的 Meta/Control seed，通过 Registry RPC 注册自己可达的服务地址。
+Meta 不预先写死全部 Data 地址，也不扫描网络发现节点。`Meta` 作为服务进程可同时承载
+文件 MetadataService 和集群 RegistryService；它们是独立接口，不把注册状态塞进 inode/dentry。
+
+| 状态 | 关系示例 | 所属与持久边界 |
+| --- | --- | --- |
+| 文件元数据 | `inode -> chunk 内容及表示引用` | Meta namespace；按文件事务同步复制 |
+| 数据布局 | `shardID -> [nodeID-a, nodeID-b, nodeID-c]` | Control placement；归属变更持久发布 |
+| 服务注册 | `nodeID -> instanceID, endpoint, roles, capabilities` | Control registry；成员接纳及批准描述持久化，在线状态有期限 |
+| 本地对象位置 | `objectID -> 本机文件/盘内位置` | Data 自身的对象存储或索引，不交给文件 namespace 管理 |
+
+第一版 Registry 与 Meta 同进程，持久成员及批准的服务描述可共用底层事务引擎的独立
+bucket/keyspace，随主从日志复制；无需单独部署注册中心。实时心跳、排队和速率在独立
+运行表更新，不能每次都改一遍成员持久记录。运行时服务记录丢失可以重新注册，数据布局不可据此重建。
+切主后保留已批准成员与布局，再重新验证实例/在线状态。
+
+代码职责上，注册逻辑放在拟议的 `fs/cluster/` Control 能力中，不向 `fs/meta.Namespace`
+添加节点注册方法；`cmd/` 负责将文件元数据服务与注册服务组装到同一个 server 进程。
+
+以下字段与 RPC 是拟议示例：
+
+```text
+Data 本机监听：0.0.0.0:7444
+Data 对外通告：10.0.0.12:7444
+Data 已知入口：meta-a:7443, meta-b:7443
+
+Data -> Registry.Register(nodeID=data-02, instanceID=..., endpoint=10.0.0.12:7444)
+Registry -> 接纳结果、注册租约、当前服务表版本
+
+Client -> Metadata：取得文件引用和副本 nodeID
+Client -> Registry：解析 nodeID，订阅并缓存地址更新
+Client -> Data 的通告地址：直接读写对象
+```
+
+Data 先启动监听、完成本地存储校验，再登记可服务状态；Registry 校验身份与地址，
+通过后才向调用方公布为可用候选。`0.0.0.0` 是监听通配地址，不能作为远端连接目标；
+有多网卡、容器或 NAT 时显式配置通告地址，不能只把 Register 连接的来源 IP 当作服务地址。
+调用方仍需能路由到该端点，并在连接时验证节点/实例身份；连接失败触发重解析或副本切换。
+同一端口可以承载多个 gRPC service，也可按部署隔离端口，不需要为注册中心新增一种存储所有权。
+
+地址解析结果可随文件读取计划一起返回以节省 RPC，仍保持逻辑上独立；客户端按带版本的
+服务表缓存连接信息，不逐 chunk 查询注册中心。注册表示可以找到服务，成为某分片的存储
+副本还需独立的接纳/布局事务。心跳失联不能删除持久 placement 或改变旧对象归属。
+
+### 注册、订阅与生命周期
+
 1. 管理员显式生成集群身份、CA 信任及初始 Meta 引导配置。新节点配置至少一个 seed，
    通过受信任 TLS 验证其身份，再以 mTLS 和加入授权注册。没有可用 seed 或本地状态丢失时，
    保持未加入状态并退避重试，不能自行建立另一个同名集群。
@@ -306,7 +354,8 @@ Client/Data 保留原文及上传保护，直到副本与元数据确认；计�
 
 Meta 保存文件到不可变内容的引用，单独的分片表把内容映射到数据副本组。
 不把 IP 地址写入每个 `chunk.Ref`，也不把数据节点成员顺序固定进内容标识。
-节点迁移或更换地址应改变分片表，不必重写所有文件 manifest。
+更换 IP/端口只更新 Registry 的 nodeID 地址解析；实际数据归属变化才更新 placement，
+两者都不必重写所有文件 manifest。Data 不直接写 Meta 数据库，只能经授权 RPC 提交注册或副本结果。
 
 需要区分四类版本或身份：
 
