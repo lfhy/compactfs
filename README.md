@@ -296,7 +296,7 @@ sudo ./bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cach
 
 ## 性能
 
-[性能指标总览](docs/performance.md)汇总元数据、FUSE/NBD 数据读写、CPU/FPGA 压缩和解码，并链接逐轮原始报告。这些是对应版本的实测，测试日期为 2026-10-31 至 2026-11-04，各行测量范围不同：
+[性能指标总览](docs/performance.md)汇总元数据、FUSE/NBD 数据读写、CPU/FPGA 压缩和解码，并链接逐轮原始报告。这些是对应版本的实测，测试日期为 2026-10-31 至 2026-11-05，各行测量范围不同：
 
 | 测试 | 结果 | 测量范围 |
 | --- | ---: | --- |
@@ -318,6 +318,7 @@ sudo ./bin/compactfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cach
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
+| SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |
 | 目录、架构、流程、技术选型 | [Codemap](codemap/README.md)、[开发约定](AGENTS.md) |
 

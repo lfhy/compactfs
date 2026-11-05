@@ -53,6 +53,8 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | S3 SDK | AWS SDK Go v2：core v1.47.5、config v1.33.13、credentials v1.20.13、s3 v1.114.6；smithy-go v1.28.7 | 显式 AK/SK/token 或默认凭据链、SigV4、自定义 endpoint、S3 URI 与 auto/path/virtual 寻址；显式 Content-MD5 避免依赖可选 checksum trailer，单 PUT 上限 5 GiB，非 seek 输入落临时文件而非整对象内存 |
 | 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
 
+[SPDK 实验](../docs/spdk-20261105.md)是独立的开发基准，不是 Go 运行依赖或已实现 backend。文件 AIO bdev 保留 XFS/内核 NVMe；原生 NVMe 驱动接管与对象索引、分配、提交和恢复需要单独验证，产品继续保持纯 Go。
+
 目前没有独立全局 backend GC；元数据事务、raw clean 淘汰和释放文件引用是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。
 

@@ -1,6 +1,6 @@
 # 性能指标总览
 
-本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-04**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
+本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-05**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
 
 ## 测量范围与环境
 
@@ -220,6 +220,14 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 ## RAID / EC 验证状态
 
 新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。
+
+## SPDK 与 Local backend 对照
+
+2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe，**原生 NVMe 直通尚未测量**。
+
+4 KiB/QD128 随机读为 359,384/439,767 IOPS；fio 改用完成队列轮询后为 421,105 IOPS。随机写 SPDK 吞吐提高约 10%；尾延迟另用 fio 总延迟补测，避免把 CLAT 与 SPDK bdev 延迟混用。不能据此承诺 compactfs 提升同样倍率。
+
+独立测当前 Local.PutImmutable，每例 4 GiB、4 MiB 唯一对象，包含文件/目录同步；8 CPU、32 并发中位数为 **3,193.81 MiB/s**，累计 60 GiB 对象读回校验通过。它没有计入压缩、去重、元数据或 FUSE。条件、单核/多核、尾延迟和原始 JSON 见 [SPDK 报告](spdk-20261105.md)。
 
 ## 可选逐操作历史的写入成本
 

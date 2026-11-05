@@ -125,6 +125,8 @@ compactfs/
 | --- | --- |
 | [build-fpga-worker.sh](../scripts/build-fpga-worker.sh) | 临时 modfile 构建本地扩展 SDK worker |
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
+| [benchmark-spdk.py](../scripts/benchmark-spdk.py) | 隔离 regular file 的 fio/SPDK AIO 对照，禁止 PCI 接管 |
+| [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
 | [benchmark-fpga.py](../scripts/benchmark-fpga.py) | FPGA codec 对照基准 |
 | [benchmark-fpga-dma.go](../scripts/benchmark-fpga-dma.go) | 独立 DMA 数据路径诊断工具，不是产品入口 |
 | [benchmark-block.py](../scripts/benchmark-block.py) | 新建 NBD 卷、文件系统与读写/元数据验证 |
