@@ -32,7 +32,7 @@ cat "$HOME/mnt/cpfs/hello.txt"
 cpfs stat "$HOME/mnt/cpfs"
 cpfs log --tail 20 "$HOME/mnt/cpfs"
 cpfs sync --timeout 10m "$HOME/mnt/cpfs"
-fusermount3 -u "$HOME/mnt/cpfs"
+cpfs umount
 ```
 
 首次创建会保存 `~/.compactfs/config.toml`，默认将元数据、backend 和缓存放在 `~/.compactfs/volumes/config/`。后续只需 `cpfs mount`，不用再次 `new`。已有默认配置时直接挂载，或用 `-c` 创建另一个卷；`new` 拒绝覆盖已有配置和元数据。
@@ -46,6 +46,28 @@ cpfs mount -c ~/.compactfs/work.toml
 ```
 
 维护这个卷时同样指定 `-c ~/.compactfs/work.toml`；挂载期间可直接用挂载点运行 `cpfs stat`、`cpfs log` 和 `cpfs sync`。应用内接入见下方 [Afero 快速使用](#在-go-应用中使用-afero)。
+
+### 开机挂载与卸载
+
+```bash
+cpfs service enable                    # 默认 ~/.compactfs/config.toml
+cpfs service enable -c ~/.compactfs/work.toml
+cpfs service disable -c ~/.compactfs/work.toml
+
+cpfs umount -c ~/.compactfs/work.toml   # 根据配置里的挂载点卸载
+cpfs umount "$HOME/mnt/cpfs-work"      # 也可直接指定挂载点
+```
+
+`service enable` 为当前用户注册 crontab `@reboot`，下次启动自动后台挂载；立即挂载用 `cpfs mount`。`disable` 只取消开机挂载。需要安装 crontab 并运行 cron/crond；重复启用会更新同一配置的任务，保留其他任务。
+
+也可在创建或本次挂载成功后直接注册，`-auto-mount` 与 `--auto-mount` 都支持：
+
+```bash
+cpfs new --yes --auto-mount --mountpoint "$HOME/mnt/cpfs"  # 首次创建时使用
+cpfs mount -c ~/.compactfs/work.toml --auto-mount
+```
+
+`cpfs umount` 先同步 backend 再卸载，默认超时 10 分钟，可用 `--timeout 30m` 调整；同步失败会保留挂载。启动日志、cron 环境与完整用法见[开机挂载指导](docs/setup.md#开机自动挂载)。
 
 ## 创建文件系统并挂载
 
@@ -92,7 +114,7 @@ cat "$HOME/mnt/compactfs/hello.txt"
 cpfs stat "$HOME/mnt/compactfs"
 cpfs log --tail 50 "$HOME/mnt/compactfs"
 cpfs sync --timeout 10m "$HOME/mnt/compactfs"
-fusermount3 -u "$HOME/mnt/compactfs"
+cpfs umount "$HOME/mnt/compactfs"
 ```
 
 `cpfs stat --watch` 持续显示队列、缓存和压缩指标；`cpfs log --follow --errors` 跟踪后台错误。挂载期间用这两个命令诊断；离线用量与压缩比用 `cpfs quota show` / `cpfs quota ratio`。
@@ -175,7 +197,7 @@ cpfs mount \
 cat "$HOME/mnt/compactfs-afero/documents/hello.txt"
 printf 'written through FUSE\n' > "$HOME/mnt/compactfs-afero/documents/from-fuse.txt"
 cpfs sync --timeout 10m "$HOME/mnt/compactfs-afero"
-fusermount3 -u "$HOME/mnt/compactfs-afero"
+cpfs umount "$HOME/mnt/compactfs-afero"
 ```
 
 卸载且挂载进程退出后，应用重新打开同一卷即可读取 `documents/from-fuse.txt`。该例为 FUSE 新建了一个缓存目录；如果应用原先启用了 raw 写回，切换前先停止写入并执行 `view.Sync(ctx)`。使用自定义 CDC 或 raw 窗口时，FUSE 必须传入相同分块参数。一个卷同一时刻只能有一个写入实例，不能让两个进程同时打开元数据库。
@@ -265,7 +287,7 @@ SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/bl
 
 ```bash
 # 先卸载，等待 daemon 退出释放存储锁
-fusermount3 -u /mnt/compactfs
+cpfs umount /mnt/compactfs
 cpfs history list /notes.txt
 # 目录默认递归，包含子文件及已删除路径
 cpfs history list /projects

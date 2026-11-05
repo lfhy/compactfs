@@ -1,0 +1,230 @@
+{
+  "root": "/data1/cpfs-service-verified-hM5BX1FH",
+  "host_crontab_unchanged": true,
+  "binary_sha256": "59cb01719cd2c32b5cf0b1c3f8ddf9a2f33182fb2bdb8142da8cbf34b8e1ae7a",
+  "test_mount_remaining": false,
+  "commands": [
+    {
+      "command": [
+        "cpfs",
+        "new",
+        "--yes",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml",
+        "--root",
+        "/data1/cpfs-service-verified-hM5BX1FH/data",
+        "--mountpoint",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\"
+      ],
+      "returncode": 0,
+      "stdout": "\u914d\u7f6e\u5df2\u4fdd\u5b58\uff1a/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml\n\u65b0\u6587\u4ef6\u7cfb\u7edf\u5df2\u521d\u59cb\u5316\uff1a689749c89a6c500a8039faa22aaa0594\n\u6302\u8f7d\uff1acpfs mount -c \"/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\\\.toml\"\n",
+      "stderr": "compactfs worker pid=1867772 version=dev protocol=1 socket=/tmp/compactfs-worker-868740740/codec.sock\n"
+    },
+    {
+      "command": [
+        "cpfs",
+        "service",
+        "enable",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u542f\u7528\u5f00\u673a\u6302\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml\uff08\u5f53\u524d\u7528\u6237 crontab @reboot\uff09\n\u542f\u52a8\u65e5\u5fd7\uff1a/data1/cpfs-service-verified-hM5BX1FH/home/.compactfs/run/service-2e9ea433959b4035d2a4604e6941a09c59b283e692c151dadfe451660f79ea1a.log\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "service",
+        "enable",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u542f\u7528\u5f00\u673a\u6302\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml\uff08\u5f53\u524d\u7528\u6237 crontab @reboot\uff09\n\u542f\u52a8\u65e5\u5fd7\uff1a/data1/cpfs-service-verified-hM5BX1FH/home/.compactfs/run/service-2e9ea433959b4035d2a4604e6941a09c59b283e692c151dadfe451660f79ea1a.log\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/usr/bin/crontab",
+        "-T",
+        "/data1/cpfs-service-verified-hM5BX1FH/table"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "No syntax issues were found in the crontab file.\n"
+    },
+    {
+      "command": [
+        "/bin/sh",
+        "-c",
+        "/bin/sh -c 'cd '\\''/data1/cpfs-service-verified-hM5BX1FH/working '\\''\\'\\'''\\'' space'%'slash\\'\\'' && exec '\\''/root/compactfs/bin/compactfs'\\'' '\\''mount'\\'' '\\''--config=/data1/cpfs-service-verified-hM5BX1FH/volume '\\''\\'\\'''\\'' percent'%'slash\\.toml'\\'' '\\''--daemon=true'\\'' '\\''--foreground=false'\\'' '\\''--auto-mount=false'\\'' '\\''--new-volume=false'\\'' >>'\\''/data1/cpfs-service-verified-hM5BX1FH/home/.compactfs/run/service-2e9ea433959b4035d2a4604e6941a09c59b283e692c151dadfe451660f79ea1a.log'\\'' 2>&1' # compactfs-auto-mount:2e9ea433959b4035d2a4604e6941a09c59b283e692c151dadfe451660f79ea1a"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "umount",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml",
+        "--timeout",
+        "30s"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u5378\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "mount",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml",
+        "-auto-mount"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u542f\u7528\u5f00\u673a\u6302\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml\uff08\u5f53\u524d\u7528\u6237 crontab @reboot\uff09\n\u542f\u52a8\u65e5\u5fd7\uff1a/data1/cpfs-service-verified-hM5BX1FH/home/.compactfs/run/service-2e9ea433959b4035d2a4604e6941a09c59b283e692c151dadfe451660f79ea1a.log\n",
+      "stderr": "compactfs mounted /data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\ (daemon pid=1868027, log=/data1/cpfs-service-verified-hM5BX1FH/data/mount.log)\n"
+    },
+    {
+      "command": [
+        "cpfs",
+        "service",
+        "disable",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u7981\u7528\u5f00\u673a\u6302\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml\uff08\u5f53\u524d\u6302\u8f7d\u4e0d\u53d7\u5f71\u54cd\uff09\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "sync",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\",
+        "--timeout",
+        "30s"
+      ],
+      "returncode": 0,
+      "stdout": "\u540e\u7aef\u540c\u6b65\u5b8c\u6210\uff1apending 0 jobs/0 B\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "umount",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\",
+        "--timeout",
+        "1s"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "\u540c\u6b65\u5931\u8d25\uff0c\u4fdd\u7559\u5f53\u524d\u6302\u8f7d: \u8fde\u63a5 compactfs \u6302\u8f7d\u8bca\u65ad\u63a5\u53e3\u5931\u8d25\uff08/data1/cpfs-service-verified-hM5BX1FH/home/.compactfs/run/c-173bfe855c07c3bf42c227d3.sock\uff09: Post \"http://compactfs.local/sync\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)\n",
+      "expected_failure": true
+    },
+    {
+      "command": [
+        "cpfs",
+        "sync",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\",
+        "--timeout",
+        "30s"
+      ],
+      "returncode": 0,
+      "stdout": "\u540e\u7aef\u540c\u6b65\u5b8c\u6210\uff1apending 0 jobs/0 B\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "umount",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\",
+        "--timeout",
+        "30s"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u5378\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "mount",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml"
+      ],
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "compactfs mounted /data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\ (daemon pid=1868276, log=/data1/cpfs-service-verified-hM5BX1FH/data/mount.log)\n"
+    },
+    {
+      "command": [
+        "cpfs",
+        "umount",
+        "/data1/cpfs-service-verified-hM5BX1FH/mount-alias",
+        "--timeout",
+        "30s"
+      ],
+      "returncode": 0,
+      "stdout": "\u5df2\u5378\u8f7d\uff1a/data1/cpfs-service-verified-hM5BX1FH/mount point%slash\\\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "cpfs",
+        "mount",
+        "-c",
+        "/data1/cpfs-service-verified-hM5BX1FH/volume ' percent%slash\\.toml",
+        "/data1/cpfs-service-verified-hM5BX1FH/not-a-directory",
+        "--auto-mount"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "daemon \u672a\u786e\u8ba4\u6302\u8f7d\u6210\u529f: EOF\uff1b\u65e5\u5fd7\uff1a/data1/cpfs-service-verified-hM5BX1FH/data/mount.log\n",
+      "expected_failure": true
+    },
+    {
+      "command": [
+        "cpfs",
+        "umount",
+        "/data1"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "/data1 \u4e0d\u662f compactfs FUSE \u6302\u8f7d\u70b9\n",
+      "expected_failure": true
+    }
+  ],
+  "date": "2026-11-05",
+  "source_base_commit": "3641aa345e6631decb85e3352620e2b60d62915f",
+  "source_dirty": true,
+  "real_server_reboot_tested": false,
+  "execution": "isolated HOME and fake crontab for writes; real crontab -T; exact Cronie-decoded @reboot command with PATH=/usr/bin:/bin; real Linux FUSE",
+  "assertions": {
+    "idempotent_enable": true,
+    "cron_syntax": true,
+    "exact_boot_command_mounted": true,
+    "special_characters_in_config_cwd_mountpoint": true,
+    "file_readback_after_remount": true,
+    "disable_leaves_current_mount": true,
+    "umount_config": true,
+    "umount_positional_path": true,
+    "umount_symlink_to_mountpoint": true,
+    "immediate_remount_after_cli_umount": true,
+    "backend_sync_failure_preserves_mount": true,
+    "backend_recovery_then_unmount": true,
+    "failed_daemon_start_does_not_register": true,
+    "refuses_unmount_of_xfs": true
+  },
+  "checks": {
+    "pure_go_tests": "?   \tgithub.com/lfhy/compactfs\t[no test files]\nok  \tgithub.com/lfhy/compactfs/cmd\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/decoder\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/encoder\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/worker\t0.529s\n?   \tgithub.com/lfhy/compactfs/examples/afero\t[no test files]\nok  \tgithub.com/lfhy/compactfs/export/afero\t(cached)\nok  \tgithub.com/lfhy/compactfs/export/blk\t(cached)\nok  \tgithub.com/lfhy/compactfs/export/fuse\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/backend\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache/reader\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache/writer\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/chunk\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/core\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/format\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/meta\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/meta/pebble\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/option\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/quota\t(cached)\nok  \tgithub.com/lfhy/compactfs/utils\t(cached)\n",
+    "go_vet": "CGO_ENABLED=0 GOWORK=off go vet ./... passed",
+    "race": "ok  \tgithub.com/lfhy/compactfs/cmd\t2.404s\n",
+    "help": "cpfs service --help and cpfs umount --help passed"
+  },
+  "runner_sha256": "b20558270a340693c7fc4bdf25e9ddd8fd8d6e2ea7e8ff437e2d40b7c1fd53ba"
+}

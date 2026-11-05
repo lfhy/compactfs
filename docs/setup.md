@@ -100,7 +100,9 @@ cpfs mount /mnt/direct --daemon                  # 参数式启动也可后台�
 cpfs stat /mnt/my-volume
 cpfs log /mnt/my-volume --tail 50
 cpfs sync /mnt/my-volume --timeout 10m
-fusermount3 -u /mnt/my-volume
+cpfs umount -c /data1/my-volume.toml
+# 或按实际挂载点卸载：
+cpfs umount /mnt/my-volume
 ```
 
 不显式指定配置且配置中没有 daemon 设置时，参数式 mount 保持前台行为。
@@ -108,6 +110,63 @@ fusermount3 -u /mnt/my-volume
 `~/.compactfs/run/mount-<挂载点散列>.log`，setup 则设置为卷 root 下的 `mount.log`。
 可以用 `--daemon-log` / `daemon.log_file` 调整，`--startup-timeout` / `daemon.startup_timeout` 设置启动等待时间，默认 60s。
 关闭终端不影响已成功启动的后台挂载；正常卸载后会关闭 worker、排空写入并完成最终元数据备份。
+
+`cpfs umount` 读取配置中的 `[fuse].mountpoint`，位置参数优先；省略 `-c` 使用默认配置。
+Linux 上核对 `/proc/self/mountinfo` 中的 compactfs 身份，先通过诊断接口等待 backend 同步成功，
+再调用 `fusermount3 -u`；不会卸载其他文件系统，不做 lazy/force 卸载。同步失败或超时保留挂载并报错。
+卸载 CLI 创建的卷时等待同一程序的挂载进程释放存储后退出，便于立即重挂。
+总超时默认 10 分钟，例如 `cpfs umount /mnt/my-volume --timeout 30m`。
+操作前先停止应用写入；进程崩溃或诊断接口不可用时会拒绝跳过同步，故障恢复可按实际情况使用系统 `fusermount3 -u`。
+
+## 开机自动挂载
+
+已保存配置的文件系统使用当前用户的 crontab：
+
+```bash
+cpfs service enable                       # 默认 ~/.compactfs/config.toml
+cpfs service enable -c /data1/my-volume.toml
+crontab -l                                # 查看 @reboot 任务
+
+cpfs mount -c /data1/my-volume.toml          # 立即挂载
+cpfs umount -c /data1/my-volume.toml         # 仅卸载当前挂载
+cpfs service disable -c /data1/my-volume.toml
+```
+
+`enable` 只注册开机任务，不会立即挂载；`disable` 只移除该配置的任务，不卸载当前卷。
+配置路径按绝对路径标识，一份配置最多保留一条 compactfs 任务；重复 enable 更新它，保留其他卷及用户已有任务。
+disable 不需要配置文件仍然存在或内容有效。省略 `-c` 时同样管理默认配置。
+使用挂载所属用户执行命令；`sudo` 会改为 root 的 crontab、HOME 和默认配置。
+
+也可通过创建/挂载参数注册：
+
+```bash
+cpfs new --yes -c /data1/another.toml --root /data1/another \
+  --mountpoint /mnt/another --auto-mount
+cpfs mount -c /data1/another.toml --auto-mount
+```
+
+`-auto-mount` 与 `--auto-mount` 等价，默认关闭；`--auto-mount=false` 仅跳过此次注册，
+取消已有任务使用 `service disable`。new/setup/mkfs 在配置创建及初始化成功后注册，
+`--config-only` 则在配置保存后注册；注册失败保留已创建的配置并报错，可单独重试 enable。
+mount 在 FUSE/诊断接口实际就绪后注册；后台启动失败不会留下新任务。
+若挂载已成功但更新 crontab 失败，会明确报告当前挂载仍在运行。
+
+生成的 `@reboot` 命令使用实际程序和配置的绝对路径，保留注册时的工作目录；mount 的显式参数也会保存。
+启动时强制 daemon、关闭 auto-mount 和 new-volume 的一次性副作用；不会在每次开机时重复修改 crontab。
+程序、配置及工作目录需要长期保留，建议先 `make install`；更新安装位置后重新 enable。
+执行完整参数会将它们写入用户 crontab，S3 凭据优先使用配置文件或 AWS 凭据文件。
+
+父进程的开机输出追加到 `~/.compactfs/run/service-<配置路径 SHA-256>.log`，enable 会显示实际路径；
+daemon 自身日志仍按 `daemon.log_file` / `--daemon-log` 配置。
+系统需要安装 crontab，并已启用 cron/crond。cron 不加载交互 shell 配置，
+不会复制当前 shell 中的临时 AWS Token、PATH 等环境变量；确保该用户能在 cron 环境访问 FUSE、backend、凭据及 FPGA 驱动。
+`@reboot` 在 cron 启动阶段运行，不提供磁盘、网络或 XDMA 的依赖排序，也没有自动重试；
+外部挂载和设备要由系统启动流程先准备好。语法与环境语义见 [Cronie crontab 手册](https://github.com/cronie-crond/cronie/blob/master/man/crontab.5)。
+
+本机验证使用隔离 crontab 替身，真实 `crontab -T` 检查生成语法，并在精简环境执行生成的启动命令：
+真实 FUSE 读写、两种 umount、立即重挂、禁用后继续运行、backend 同步失败保留挂载、启动失败不注册均通过。
+带空格、引号、百分号和反斜杠的配置/工作目录也已验证。未重启整台服务器，也未改动已有用户 crontab。
+命令、二进制 SHA-256、预期失败和测试结果见[验证记录](service-validation-20261105.json)。
 
 本地 raw 写回同步和 backend 提交的边界不变：
 `fsync local` 确认本地恢复，`cpfs sync` 或 `--sync-mode backend` 等待压缩和阵列全部所选成员提交。

@@ -32,6 +32,8 @@ func Main(args []string) error {
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
 	root.RegisterCommand(&mountCommand{})
 	root.RegisterCommand(&setupCommand{})
+	root.RegisterCommand(&serviceCommand{})
+	root.RegisterCommand(&unmountCommand{})
 	root.RegisterCommand(&arrayCommand{})
 	root.RegisterCommand(&historyCommand{})
 	root.RegisterCommand(&blkCommand{})
@@ -51,6 +53,7 @@ func Main(args []string) error {
 	root.AliasCmd("config", "cfg")
 	root.AliasCmd("setup", "new")
 	root.AliasCmd("setup", "mkfs")
+	root.AliasCmd("umount", "unmount")
 	if err := root.Run(args...); errors.Is(err, lfhflag.ErrHelp) {
 		return nil
 	} else {
@@ -62,8 +65,11 @@ func Main(args []string) error {
 // the command useful for benchmarks and small deployments while the fs package
 // remains the reusable library API.
 type mountCommand struct {
-	opts *mountOptions
-	args []string
+	opts       *mountOptions
+	args       []string
+	autoMount  bool
+	bootEntry  *autoMountEntry
+	configPath string
 }
 
 type mountOptions struct {
@@ -144,6 +150,7 @@ func (c *mountCommand) Init(args ...string) error {
 	flags.StringConfigVar(&opts.mountpoint, "mountpoint", "fuse", "mountpoint", "", "挂载点；也可使用位置参数覆盖")
 	flags.BoolConfigVar(&opts.daemon, "daemon", "daemon", "enabled", configArg(args) != "", "后台挂载；显式 -c 时默认开启")
 	flags.BoolVar(&opts.foreground, "foreground", false, "保持前台，供调试或 systemd 使用")
+	flags.BoolVar(&c.autoMount, "auto-mount", false, "挂载成功后向当前用户 crontab 添加 @reboot；需已保存配置")
 	flags.StringConfigVar(&opts.daemonLog, "daemon-log", "daemon", "log_file", "", "后台进程日志路径")
 	flags.DurationConfigVar(&opts.startupTimeout, "startup-timeout", "daemon", "startup_timeout", 60*time.Second, "等待后台实际挂载成功的时间上限")
 	if err := flags.Parse(args); err != nil {
@@ -170,6 +177,20 @@ func (c *mountCommand) Init(args ...string) error {
 	}
 	c.opts = opts
 	c.args = append([]string(nil), args...)
+	c.bootEntry = nil
+	if c.autoMount {
+		c.configPath = flags.GetConfig().GetConfigPath()
+		if c.configPath == "" {
+			c.configPath, err = DefaultConfigPath()
+			if err != nil {
+				return err
+			}
+		}
+		c.bootEntry, err = prepareAutoMount(c.configPath, c.args)
+		if err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -179,7 +200,15 @@ func (c *mountCommand) Run(args ...string) error {
 	}
 	opts := c.opts
 	if opts.daemon && !opts.foreground {
-		return c.startDaemon()
+		if err := c.startDaemon(); err != nil {
+			return err
+		}
+		if c.bootEntry != nil {
+			if err := updateAutoMount(c.configPath, c.bootEntry, os.Stdout); err != nil {
+				return fmt.Errorf("当前挂载已启动，但注册开机挂载失败: %w", err)
+			}
+		}
+		return nil
 	}
 	ready, err := takeMountReadyFile()
 	if err != nil {
@@ -202,6 +231,13 @@ func (c *mountCommand) Run(args ...string) error {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}
 	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendOptions.description())
+	if c.bootEntry != nil {
+		if err := updateAutoMount(c.configPath, c.bootEntry, os.Stdout); err != nil {
+			_ = server.Unmount()
+			server.Wait()
+			return err
+		}
+	}
 	waitDone := make(chan struct{})
 	go func() {
 		server.Wait()

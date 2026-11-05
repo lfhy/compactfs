@@ -27,6 +27,7 @@ type setupCommand struct {
 	members                                                                    []string
 	data, parity, group                                                        int
 	yes, configOnly                                                            bool
+	autoMount                                                                  bool
 	s3                                                                         backend.S3Config
 	history                                                                    bool
 	historyVersions                                                            int
@@ -53,6 +54,7 @@ func (c *setupCommand) Init(args ...string) error {
 	f.SetConfigFlagName("setup-input") // keep the output path out of config loading
 	f.BoolVar(&c.yes, "yes", false, "非交互创建，使用给定参数及默认值")
 	f.BoolVar(&c.configOnly, "config-only", false, "仅保存配置，第一次 mount 时初始化卷")
+	f.BoolVar(&c.autoMount, "auto-mount", false, "创建成功后用当前用户 crontab @reboot 启用开机挂载")
 	f.StringVar(&c.root, "root", "", "本地元数据、缓存和临时文件的根目录")
 	f.StringVar(&c.mountpoint, "mountpoint", "", "默认 FUSE 挂载点")
 	f.StringVar(&c.level, "level", "single", "single、raid0/1/5/6/10/50/60 或 ec")
@@ -242,7 +244,16 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 			break
 		}
 	}
-	fmt.Fprintf(output, "挂载：compactfs mount -c %q\n", c.path)
+	if c.autoMount {
+		entry, err := prepareAutoMount(c.path, nil)
+		if err == nil {
+			err = updateAutoMount(c.path, entry, output)
+		}
+		if err != nil {
+			return fmt.Errorf("配置已保存，但启用开机挂载失败；可重试 cpfs service enable -c %q: %w", c.path, err)
+		}
+	}
+	fmt.Fprintf(output, "挂载：cpfs mount -c %q\n", c.path)
 	return nil
 }
 func askSetupInt(ask func(string, *string) error, label string, target *int) error {

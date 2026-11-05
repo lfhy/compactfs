@@ -22,16 +22,9 @@ func (c *mountCommand) startDaemon() error {
 	if err != nil {
 		return err
 	}
-	args := append([]string(nil), c.args...)
-	// The final foreground override must be before a literal "--".
-	end := len(args)
-	for i, arg := range args {
-		if arg == "--" {
-			end = i
-			break
-		}
-	}
-	args = append(args[:end], append([]string{"--foreground=true"}, args[end:]...)...)
+	// The parent registers only after readiness; the child must not register a
+	// second time. Overrides stay before a literal "--".
+	args := mountOverrides(c.args, "--foreground=true", "--auto-mount=false")
 	command := exec.Command(binary, append([]string{"mount"}, args...)...)
 	logPath := expandUser(c.opts.daemonLog)
 	if logPath == "" {

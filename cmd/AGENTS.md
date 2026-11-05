@@ -36,6 +36,8 @@
 
 - setup.go 提供 setup/new/mkfs：交互或 --yes 创建新配置和新卷，--config-only 延迟初始化；0600 原子 NOREPLACE 发布，不覆盖已有 metadata，初始化在存储锁内再次检查。完整 mount 参数必须保留，位置挂载点和 CLI 覆盖 TOML。
 - daemon.go/daemon_unix.go 用 re-exec+Setsid 后台启动，不在 Go runtime 内直接 fork；继承完整参数/cwd/环境，通过专用 FD 等待实际挂载就绪。显式 -c 默认 daemon，--foreground 可覆盖；所有启动失败/超时必须返回错误并回收本次子进程。
+- service.go 管理当前用户 crontab @reboot；service enable/disable 与 setup/mount 的 --auto-mount 复用。按绝对配置路径去重，保留其他任务，读表失败不得当空表覆盖；跨进程锁序列化本程序修改。cron 与 shell 分别处理百分号/引号，拒绝换行/NUL，保存实际程序、配置、cwd 与显式参数，开机强制 daemon 并关闭 auto-mount/new-volume。enable 不立即挂载，disable 不卸载，默认不碰 crontab；测试只用替身，不能注册测试卷到真实用户 crontab。
+- unmount.go/unmount_linux.go 提供 umount（别名 unmount），从默认/指定配置的 fuse.mountpoint 或位置参数选目标；Linux 核对 compactfs mountinfo 身份和同步期间 mount ID，backend sync 失败不卸载。成功后等待同一程序的 CLI 挂载进程退出；不 kill/lazy/force。service 和 umount 是 CLI 生命周期功能，不加入 core 的存储 option。
 
 - array_command.go 提供离线 array repair --all/--key，--block 使用块配置；取得 metadata writer 锁后只打开 backend，不启动 core/codec worker，已有库必须匹配布局。缺失本地库时可先修复对象再 rebuild；失败报告已完成数量，不冒充全阵列修复成功。
 
