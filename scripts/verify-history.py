@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import signal
 import statistics
@@ -26,12 +27,14 @@ def main():
     parser.add_argument("--mib", type=int, default=16)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--history-mode", choices=["backend", "journal", "both"], default="backend")
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--data", choices=["compressible", "random"], default="compressible")
     args = parser.parse_args()
     binary = Path(args.binary).resolve()
     if not binary.is_file() or not Path("/dev/fuse").exists() or not shutil.which("fusermount3"):
         parser.error("need built binary, /dev/fuse and fusermount3")
-    if args.mib < 1 or args.runs < 1:
-        parser.error("mib/runs must be positive")
+    if args.mib < 1 or args.runs < 1 or args.workers < 1:
+        parser.error("mib/runs/workers must be positive")
     if args.directory:
         root = Path(args.directory).resolve()
         root.mkdir(parents=True, exist_ok=False)
@@ -46,10 +49,11 @@ def main():
               "filesystem": subprocess.check_output(["findmnt", "-T", str(root), "-n", "-o", "SOURCE,FSTYPE"], text=True).strip(),
               "go_version": subprocess.check_output(["go", "version"], text=True).strip(),
               "codec": "CPU gzip level 1; in-process worker", "chunk_size": 4 << 20,
-              "workers": 2, "cache_bytes": 256 << 20, "read_cache_bytes": 0,
+              "workers": args.workers, "cache_bytes": 256 << 20, "read_cache_bytes": 0,
               "read_raw_refill": False, "history_max_versions": 512,
               "application_write_size": 256 << 10, "dataset_bytes": args.mib << 20,
-              "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+              "data": args.data, "random_seed": 20261105 if args.data == "random" else None,
+              "scope": f"single stream, {args.data} generated data; warm host caches, fresh volume; no general fio claim",
               "cases": []}
     print(f"WORKDIR {root}", flush=True)
 
@@ -91,7 +95,7 @@ def main():
         def mount_volume():
             nonlocal mounted
             run(["mount", "-c", config, "--cache", cache, "--metadata-backup=false", "--worker-mode", "local",
-                 "--workers", "2", "--read-cache-bytes", "0", "--read-raw-refill=false"])
+                 "--workers", str(args.workers), "--read-cache-bytes", "0", "--read-raw-refill=false"])
             mounted = True
 
         def unmount():
@@ -113,9 +117,13 @@ def main():
             # Allocate/generate all test data before starting the I/O timer.
             block = 256 << 10
             parts = []
+            generator = random.Random(20261105)
             for i in range((args.mib << 20) // block):
-                pattern = f"block {i:08d}: compactfs history gzip payload\n".encode()
-                parts.append((pattern * ((block + len(pattern) - 1) // len(pattern)))[:block])
+                if args.data == "random":
+                    parts.append(generator.randbytes(block))
+                else:
+                    pattern = f"block {i:08d}: compactfs history gzip payload\n".encode()
+                    parts.append((pattern * ((block + len(pattern) - 1) // len(pattern)))[:block])
             payload = b"".join(parts)
             digest = hashlib.sha256(payload).hexdigest()
             item["sha256"] = digest

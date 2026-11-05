@@ -26,3 +26,5 @@
 - verify-history.py --history-mode backend/journal/both 可比较两种历史模式；journal 功能用例先建立不可压缩 raw baseline 再覆盖，不能把 packed 对象的压缩比例误认为原始单次请求的 codec。不同 Write 确认边界单列，不冒充等价持久性倍数。
 
 - history 报告记录 dirty 状态、构建 hash、分阶段 checkpoint、编码字节及 daemon 的堆/分配/GC；排空后、校验读回前采集 stats，避免把读回开销归入写入。重复轮次去重单列，长于日志容量的数据集用于检查持续反压。
+
+- verify-history.py --workers 调整各配置统一的 CPU 并发；--data random 在计时前用固定种子生成同内容，核对不可压缩日志/raw 回退，不能套用可压缩数据的提升倍数。
