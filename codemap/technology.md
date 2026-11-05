@@ -87,3 +87,6 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 历史选项当前采用逐操作同步 backend 的可靠模式，完整 manifest 记录成本随文件 chunk 数增长；不引入 raw 历史 pin/uploader。默认关闭时保留现有吞吐；开启的小写开销须单独测量，不能套用异步 NVMe fio 指标。
 
 历史 CLI/TOML 继续采用 lfhy/flag；无新增依赖或后台服务。显式维护命令不启动 FPGA，只按各 chunk 的 codec 读取，列表无需后端网络。
+## 有界历史日志原语
+
+`fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。本原语尚未接入 core 历史路径，不改变现有同步承诺。
