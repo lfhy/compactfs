@@ -211,6 +211,4 @@ journal 写入：同 inode gate → 首次 base/backend + metadata active epoch 
 
 checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借用窗口引用（优先从保留 raw 读取，校验 hash 和日志内容），跨 epoch 不对齐也不另造对象；一次仅缓存一个校验窗口。包含覆盖的 inode 继续打包日志。生成各 preimage 时合并同对象连续范围，冻结独立 patch 切片后才生成下一版本。
 
-第一遍只读记录头确定追加资格，第二遍按需解码并验证内容；借用 raw 窗口使用独占复用缓冲，不能覆盖共享 backend decoded cache。stat.history 记录成功 checkpoint 各阶段墙钟累计值；benchmark 在读回前保存这些差值和堆分配/GC。
-
-纯追加的单窗口压缩记录可以先重编码已校验最终原文；压缩字节与日志完全相同即可安全复用，省去长重复模式的解码展开。不同有效编码或跨窗口仍解码比对，不要求升级前后编码器输出完全相同。
+第一遍只读记录头确定追加资格，第二遍验证解码内容；借用 raw 窗口使用独占复用缓冲，不能覆盖共享 backend decoded cache。stat.history 记录成功 checkpoint 各阶段墙钟累计值；benchmark 在读回前保存这些差值和堆分配/GC。

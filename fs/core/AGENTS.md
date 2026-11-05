@@ -53,6 +53,4 @@
 
 - checkpoint 对整个 inode epoch 先判断纯追加；仅此情况可借最终 backend 窗口，逐窗口 hash 校验并比对日志原文，保留单窗口缓冲，不因 epoch 与窗口未对齐而重复压缩。混合覆盖或内容不匹配回到增量打包；合并相邻同 ref/连续源与目标范围时不得修改已发布版本的 patch 切片。fixed/CDC 的各中间版本与无历史相同上传次数均须验证。
 
-- journal 第一遍只校验记录头/CRC 和追加资格，第二遍按需解码；raw 窗口读取复用独占缓冲，backend decoded slice 可能共享，禁止把它当可写缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。
-
-- 单窗口压缩日志可重编码已验 hash 的最终原文，与日志压缩字节完全相等时免解码；否则（不同有效编码、跨窗口、内容不同）必须解码后比对/打包。该快路径不依赖编码器长期确定性，不能只用日志 CRC 或原文长度认定内容相同。
+- journal 第一遍只校验记录头/CRC 和追加资格，第二遍才解码；raw 窗口读取复用独占缓冲，backend decoded slice 可能共享，禁止把它当可写缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。

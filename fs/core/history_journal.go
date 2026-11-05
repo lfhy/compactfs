@@ -325,11 +325,11 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 }
 
 type journalWrite struct {
-	inode                   uint64
-	offset, oldSize, length int64
-	oldTime, newTime, when  time.Time
-	data                    []byte // borrowed only during Scan callback
-	patches                 []meta.HistoryPatch
+	inode                  uint64
+	offset, oldSize        int64
+	oldTime, newTime, when time.Time
+	data                   []byte // borrowed only during Scan callback
+	patches                []meta.HistoryPatch
 }
 
 func journalWriteInfo(data []byte, limit int64) (journalWrite, error) {
@@ -344,7 +344,6 @@ func journalWriteInfo(data []byte, limit int64) (journalWrite, error) {
 	w.inode = binary.LittleEndian.Uint64(data[1:])
 	w.offset = int64(binary.LittleEndian.Uint64(data[9:]))
 	w.oldSize = int64(binary.LittleEndian.Uint64(data[17:]))
-	w.length = rawLength
 	w.oldTime = time.Unix(0, int64(binary.LittleEndian.Uint64(data[25:]))).UTC()
 	w.newTime = time.Unix(0, int64(binary.LittleEndian.Uint64(data[33:]))).UTC()
 	w.when = time.Unix(0, int64(binary.LittleEndian.Uint64(data[41:]))).UTC()
@@ -603,24 +602,20 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		}
 	}
 	// A single verified raw window is enough even across unaligned epochs.
-	// Prefer retained raw cache over decoding the backend copy.
+	// readRef prefers the retained raw cache over decoding the backend copy.
 	var cached chunk.Ref
 	var current []byte
 	var windowBuffer []byte
-	var comparisonBuffer []byte
-	borrow := func(w journalWrite, entry meta.Entry, compressed bool) ([]meta.HistoryPatch, error) {
-		if compressed && w.offset%int64(f.splitter.Size)+w.length > int64(f.splitter.Size) {
-			return nil, nil // decode once for writes spanning several windows
-		}
+	borrow := func(w journalWrite, entry meta.Entry) ([]meta.HistoryPatch, error) {
 		var patches []meta.HistoryPatch
-		for consumed := 0; int64(consumed) < w.length; {
+		for consumed := 0; consumed < len(w.data); {
 			offset := w.offset + int64(consumed)
 			index, within := int(offset/int64(f.splitter.Size)), offset%int64(f.splitter.Size)
 			if index >= len(entry.Chunks) {
 				return nil, nil // incomplete/failed mutation: retain the log payload
 			}
 			ref := entry.Chunks[index]
-			count := min(w.length-int64(consumed), int64(f.splitter.Size)-within)
+			count := min(int64(len(w.data)-consumed), int64(f.splitter.Size)-within)
 			if ref.Hash == "" || ref.Codec == chunk.StagedCodec || within+count > ref.RawSize {
 				return nil, nil
 			}
@@ -635,23 +630,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 				}
 				cached = ref
 			}
-			if compressed {
-				// Re-encoding a verified existing range is much cheaper than
-				// expanding very repetitive journal data. Equal encoded bytes
-				// prove the same plaintext. Other valid encodings fall back to
-				// decode-and-compare; correctness never needs determinism.
-				length := minlz.MaxEncodedLen(int(count))
-				if length <= 0 {
-					return nil, nil
-				}
-				if cap(comparisonBuffer) < length {
-					comparisonBuffer = make([]byte, length)
-				}
-				encoded := minlz.TryEncode(comparisonBuffer, current[within:within+count], minlz.LevelSuperFast)
-				if len(encoded) == 0 || !bytes.Equal(encoded, w.data) {
-					return nil, nil
-				}
-			} else if !bytes.Equal(current[within:within+count], w.data[consumed:consumed+int(count)]) {
+			if !bytes.Equal(current[within:within+count], w.data[consumed:consumed+int(count)]) {
 				return nil, nil
 			}
 			patches = append(patches, meta.HistoryPatch{Offset: offset, DataOffset: within, Length: count, Ref: ref})
@@ -681,15 +660,18 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		if len(data) > 0 && data[0] == 1 {
 			return nil
 		}
-		w, err := journalWriteInfo(data, j.limit)
+		w, err := decodeJournalWrite(data, decoded, j.limit)
 		if err != nil {
 			return err
+		}
+		if data[0] == 3 {
+			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists || len(writes) >= maxJournalWrites {
 			return errors.New("invalid journal write sequence")
 		}
 		if entry, eligible := final[w.inode]; eligible {
-			patches, err := borrow(w, entry, data[0] == 3)
+			patches, err := borrow(w, entry)
 			if err != nil {
 				return err
 			}
@@ -697,24 +679,6 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 				w.patches, w.data = patches, nil
 				writes = append(writes, w)
 				return nil
-			}
-		}
-		if data[0] == 3 {
-			w.data, err = minlz.Decode(decoded, w.data)
-			if err != nil {
-				return err
-			}
-			decoded = w.data
-			if entry, eligible := final[w.inode]; eligible {
-				patches, err := borrow(w, entry, false)
-				if err != nil {
-					return err
-				}
-				if len(patches) != 0 {
-					w.patches, w.data = patches, nil
-					writes = append(writes, w)
-					return nil
-				}
 			}
 		}
 		payload := w.data
