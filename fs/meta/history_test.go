@@ -108,7 +108,9 @@ func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
 	ref := chunk.Ref{Hash: chunk.Hash(data), RawSize: int64(len(data)), StoredSize: int64(len(data)), Codec: "raw"}
 	f.Size = int64(len(data))
 	f.Chunks = []chunk.Ref{ref}
-	v, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: "/deleted", Entry: f}}, HistoryRetention{})
+	patchData := []byte("packed historical delta")
+	patchRef := chunk.Ref{Hash: chunk.Hash(patchData), RawSize: int64(len(patchData)), StoredSize: int64(len(patchData)), Codec: "raw"}
+	v, err := ns.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: "/deleted", Entry: f, Patches: []HistoryPatch{{Offset: 2, DataOffset: 3, Length: 4, Ref: patchRef}}}}, HistoryRetention{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +139,10 @@ func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
 	if err := objects.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
 		t.Fatal(err)
 	}
+	patchKey, _ := chunk.Key(patchRef.Hash)
+	if err := objects.Put(ctx, patchKey, bytes.NewReader(patchData), int64(len(patchData))); err != nil {
+		t.Fatal(err)
+	}
 	info, err := (BackupStore{Backend: objects, VolumeID: ns.VolumeID()}).Create(ctx, next.(Snapshotter))
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +157,15 @@ func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
 	if err := objects.Put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
 		t.Fatal(err)
 	}
+	if err := objects.Delete(ctx, patchKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreBoltBackup(ctx, objects, info, dest); err == nil {
+		t.Fatal("accepted missing packed history delta")
+	}
+	if err := objects.Put(ctx, patchKey, bytes.NewReader(patchData), int64(len(patchData))); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := RestoreBoltBackup(ctx, objects, info, dest); err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +177,36 @@ func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
 	got, err = (&EngineStore{Engine: recovered}).HistoryVersion(ctx, v[0].ID)
 	if err != nil || !reflect.DeepEqual(got, v[0]) {
 		t.Fatal(got, err)
+	}
+}
+
+func TestHistoryJournalEpochAtomicIdempotence(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			_, ns, entry := historyFixture(t, kind)
+			s := ns.Store()
+			epoch := [16]byte{1, 3, 7}
+			v := HistoryVersion{Operation: "write", Path: "/file", Entry: entry}
+			if err := s.RecordHistoryJournal(ctx, epoch, []HistoryVersion{v}, HistoryRetention{MaxBytes: 1}); !errors.Is(err, ErrHistoryCapacity) {
+				t.Fatal(err)
+			}
+			if yes, err := s.HistoryJournalCommitted(ctx, epoch); err != nil || yes {
+				t.Fatal(yes, err)
+			}
+			for i := 0; i < 2; i++ {
+				if err := s.RecordHistoryJournal(ctx, epoch, []HistoryVersion{v}, HistoryRetention{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stats, err := s.HistoryStats(ctx)
+			if err != nil || stats.Versions != 1 {
+				t.Fatal(stats, err)
+			}
+			if yes, err := s.HistoryJournalCommitted(ctx, epoch); err != nil || !yes {
+				t.Fatal(yes, err)
+			}
+		})
 	}
 }
 

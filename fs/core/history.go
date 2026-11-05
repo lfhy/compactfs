@@ -227,6 +227,21 @@ func (f *FileSystem) validateHistoryGeometry(entry meta.Entry) error {
 	return nil
 }
 
+func (f *FileSystem) validateHistoryVersion(v meta.HistoryVersion) error {
+	if err := f.validateHistoryGeometry(v.Entry); err != nil {
+		return err
+	}
+	for _, patch := range v.Patches {
+		if patch.Ref.RawSize <= 0 || patch.Ref.RawSize > int64(f.splitter.Size) {
+			return errors.New("invalid history delta object size")
+		}
+		if err := f.chunks.CheckCodec(patch.Ref.Codec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RestoreVersion publishes a saved image with a NEW inode. Stop/detach FUSE,
 // Afero and NBD exports and their handles before using this maintenance API;
 // it does not invalidate kernel pages or frontend handle caches. The CLI holds
@@ -242,10 +257,10 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	if err := f.validateHistoryGeometry(v.Entry); err != nil {
+	if err := f.validateHistoryVersion(v); err != nil {
 		return meta.Entry{}, err
 	}
-	for _, ref := range v.Entry.Chunks {
+	for _, ref := range v.References() {
 		if ref.Hash == "" {
 			continue
 		}
@@ -265,6 +280,12 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 			if info.Size != leaf.StoredSize {
 				return meta.Entry{}, fmt.Errorf("history chunk %s size mismatch", leaf.Hash)
 			}
+		}
+	}
+	if len(v.Patches) != 0 {
+		v.Entry, err = f.materializeHistory(ctx, v)
+		if err != nil {
+			return meta.Entry{}, err
 		}
 	}
 	var displaced meta.Entry

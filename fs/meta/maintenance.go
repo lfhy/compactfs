@@ -167,7 +167,9 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 		if v.Entry.Inode >= snapshot.NextInode {
 			return errors.New("history inode exceeds allocator")
 		}
-		return checkRefs(v.Entry, true)
+		entry := v.Entry
+		entry.Chunks = v.References()
+		return checkRefs(entry, true)
 	}); err != nil {
 		return result, fmt.Errorf("invalid history: %w", err)
 	}

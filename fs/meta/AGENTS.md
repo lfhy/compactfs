@@ -45,3 +45,5 @@
 - Bolt.Sync 在 pending=0 时直接同步文件，避免空 B+tree 事务和 batch 窗口；仍检查 sticky write failure。并发到来的新更新不能被错误算成已经确认，已有更新由 pending/队列屏障覆盖。
 
 - ListHistory 除条数外限制每页 8 MiB 编码记录（超大单条独占一页，最大 64 MiB）；大 manifest 不能让 limit=4096 一次放大为巨量堆内存。少于 limit 不表示结束，以空页为 EOF。
+
+- 历史二进制 CPFSHV02 可用 Patches 在不可变 base manifest 上回放打包对象的范围；属性描述最终保存状态。validate/backup/迁移/GC 必须同时包含 base 和 delta 引用。RecordHistoryJournal 将版本与单个最近 epoch 标记同事务提交，重复消费不产生副本；普通 RecordHistory 仍强制 Sync，不改变前台写语义。

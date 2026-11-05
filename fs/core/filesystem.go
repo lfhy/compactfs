@@ -253,7 +253,7 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	}
 	if history != nil {
 		if err := config.Namespace.Store().WalkHistory(context.Background(), func(v meta.HistoryVersion) error {
-			return f.validateHistoryGeometry(v.Entry)
+			return f.validateHistoryVersion(v)
 		}); err != nil {
 			return nil, fmt.Errorf("open history: %w", err)
 		}

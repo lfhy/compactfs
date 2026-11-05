@@ -21,7 +21,8 @@ const (
 	historyPathBucket     = "history_paths"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV01"
+	historyMagic          = "CPFSHV02"
+	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.
 	// One larger record is returned alone so callers can always advance.
@@ -56,7 +57,8 @@ func (r HistoryRetention) Normalize() (HistoryRetention, error) {
 }
 
 // HistoryVersion is an immutable PRE-operation image, or an explicit checkpoint.
-// Entry only refers to immutable backend objects: never to local staged data.
+// Entry and Patches only refer to immutable backend objects. Patches replay
+// writes over Entry.Chunks in order; Entry attributes describe the saved image.
 type HistoryVersion struct {
 	ID        uint64
 	Time      time.Time
@@ -66,6 +68,34 @@ type HistoryVersion struct {
 	Offset    int64
 	Length    int64
 	Entry     Entry
+	Patches   []HistoryPatch
+}
+
+// HistoryPatch overlays a byte range from a packed immutable data object.
+// Keeping ranges avoids re-encoding the entire window for each small write.
+type HistoryPatch struct {
+	Offset     int64
+	DataOffset int64
+	Length     int64
+	Ref        chunk.Ref
+}
+
+// References includes base windows and packed delta objects, for backup/GC.
+func (v HistoryVersion) References() []chunk.Ref {
+	refs := append([]chunk.Ref(nil), v.Entry.Chunks...)
+	for _, p := range v.Patches {
+		refs = append(refs, p.Ref)
+	}
+	return refs
+}
+
+func (v HistoryVersion) MarshalBinary() ([]byte, error) { return encodeHistory(v) }
+func (v *HistoryVersion) UnmarshalBinary(data []byte) error {
+	decoded, err := decodeHistory(data)
+	if err == nil {
+		*v = decoded
+	}
+	return err
 }
 
 // HistoryQuery returns an ascending, bounded page strictly after After.
@@ -145,20 +175,63 @@ func historyRange(tx ReadTx, bucket string, prefix, after []byte, visit func([]b
 // The group and retention/index updates are one transaction. A failure prevents
 // the caller from proceeding; recorded attempts may outlive a failed mutation.
 func (s *EngineStore) RecordHistory(ctx context.Context, versions []HistoryVersion, retention HistoryRetention) ([]HistoryVersion, error) {
+	return s.recordHistory(ctx, versions, retention, nil)
+}
+
+// HistoryJournalCommitted tests the last atomically applied local journal.
+// Only one journal/owner may consume this store; the marker has bounded size.
+func (s *EngineStore) HistoryJournalCommitted(ctx context.Context, epoch [16]byte) (bool, error) {
+	var committed bool
+	err := s.Engine.View(ctx, func(tx ReadTx) error {
+		data, err := tx.Get([]byte(historyJournalBucket), []byte("epoch"))
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if len(data) != 16 {
+			return errors.New("invalid history journal epoch")
+		}
+		committed = bytes.Equal(data, epoch[:])
+		return nil
+	})
+	return committed, err
+}
+
+// RecordHistoryJournal commits a sealed epoch's versions and marker together.
+// Retrying the same epoch never records duplicate versions.
+func (s *EngineStore) RecordHistoryJournal(ctx context.Context, epoch [16]byte, versions []HistoryVersion, retention HistoryRetention) error {
+	_, err := s.recordHistory(ctx, versions, retention, &epoch)
+	return err
+}
+
+func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersion, retention HistoryRetention, epoch *[16]byte) ([]HistoryVersion, error) {
 	r, err := retention.Normalize()
 	if err != nil {
 		return nil, err
 	}
-	if len(versions) == 0 {
+	if len(versions) == 0 && epoch == nil {
 		return nil, nil
 	}
 	input := make([]HistoryVersion, len(versions))
 	for i, v := range versions {
 		input[i] = v
 		input[i].Entry = cloneEntry(v.Entry)
+		input[i].Patches = append([]HistoryPatch(nil), v.Patches...)
 	}
 	var result []HistoryVersion
 	err = s.Engine.Update(ctx, func(tx Tx) error {
+		if epoch != nil {
+			previous, err := tx.Get([]byte(historyJournalBucket), []byte("epoch"))
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if bytes.Equal(previous, epoch[:]) {
+				result = nil
+				return nil
+			}
+		}
 		state, err := historyState(tx)
 		if err != nil {
 			return err
@@ -169,7 +242,10 @@ func (s *EngineStore) RecordHistory(ctx context.Context, versions []HistoryVersi
 			return errors.New("history ID exhausted")
 		}
 		for i, v := range input {
-			v.ID, v.Time = first+uint64(i), time.Now().UTC()
+			v.ID = first + uint64(i)
+			if v.Time.IsZero() {
+				v.Time = time.Now().UTC()
+			}
 			data, err := encodeHistory(v)
 			if err != nil {
 				return err
@@ -208,6 +284,11 @@ func (s *EngineStore) RecordHistory(ctx context.Context, versions []HistoryVersi
 		}
 		if err := pruneHistory(tx, &state, r, first); err != nil {
 			return err
+		}
+		if epoch != nil {
+			if err := tx.Put([]byte(historyJournalBucket), []byte("epoch"), epoch[:]); err != nil {
+				return err
+			}
 		}
 		return putHistoryState(tx, state)
 	})
@@ -403,10 +484,15 @@ func validateHistory(v HistoryVersion) error {
 	if e.Kind != KindFile && e.Kind != KindDirectory {
 		return errors.New("invalid history entry kind")
 	}
-	if e.Kind == KindDirectory && (e.Size != 0 || len(e.Chunks) > 0) {
+	if e.Kind == KindDirectory && (e.Size != 0 || len(e.Chunks) > 0 || len(v.Patches) > 0) {
 		return errors.New("invalid history directory")
 	}
-	for _, ref := range e.Chunks {
+	for _, patch := range v.Patches {
+		if patch.Offset < 0 || patch.Offset > e.Size || patch.Length <= 0 || patch.Length > e.Size-patch.Offset || patch.DataOffset < 0 || patch.DataOffset > patch.Ref.RawSize || patch.Length > patch.Ref.RawSize-patch.DataOffset {
+			return errors.New("invalid history patch range")
+		}
+	}
+	for _, ref := range v.References() {
 		if ref.Hash == "" {
 			if ref != (chunk.Ref{}) {
 				return errors.New("invalid history sparse reference")
@@ -452,6 +538,17 @@ func encodeHistory(v HistoryVersion) ([]byte, error) {
 	data = appendUvarint(data, uint64(v.Length))
 	for _, value := range []string{v.Operation, v.Label, v.Path, string(entry)} {
 		data = appendString(data, value)
+	}
+	data = appendUvarint(data, uint64(len(v.Patches)))
+	for _, patch := range v.Patches {
+		ref, err := encodeChunkRef(patch.Ref)
+		if err != nil {
+			return nil, err
+		}
+		data = appendUvarint(data, uint64(patch.Offset))
+		data = appendUvarint(data, uint64(patch.DataOffset))
+		data = appendUvarint(data, uint64(patch.Length))
+		data = appendString(data, string(ref))
 	}
 	if len(data) > MaxHistoryRecordBytes-sha256.Size {
 		return nil, ErrHistoryCapacity
@@ -499,13 +596,44 @@ func decodeHistory(data []byte) (HistoryVersion, error) {
 		fields[i] = string(data[:int(n)])
 		data = data[int(n):]
 	}
-	if len(data) != 0 {
-		return v, errors.New("trailing history bytes")
-	}
 	v.Operation, v.Label, v.Path = fields[0], fields[1], fields[2]
 	v.Entry, err = decodeEntry([]byte(fields[3]))
 	if err != nil {
 		return v, err
+	}
+	count, err := read()
+	if err != nil || count > uint64(len(data))/5 {
+		return v, errors.New("invalid history patch count")
+	}
+	if count != 0 {
+		v.Patches = make([]HistoryPatch, 0, int(count))
+	}
+	for i := uint64(0); i < count; i++ {
+		offset, err := read()
+		if err != nil || offset > math.MaxInt64 {
+			return v, errors.New("invalid history patch offset")
+		}
+		within, err := read()
+		if err != nil || within > math.MaxInt64 {
+			return v, errors.New("invalid history data offset")
+		}
+		length, err := read()
+		if err != nil || length > math.MaxInt64 {
+			return v, errors.New("invalid history patch length")
+		}
+		n, err := read()
+		if err != nil || n > uint64(len(data)) {
+			return v, errors.New("invalid history patch reference")
+		}
+		ref, err := decodeChunkRef(data[:int(n)])
+		if err != nil {
+			return v, err
+		}
+		data = data[int(n):]
+		v.Patches = append(v.Patches, HistoryPatch{int64(offset), int64(within), int64(length), ref})
+	}
+	if len(data) != 0 {
+		return v, errors.New("trailing history bytes")
 	}
 	return v, validateHistory(v)
 }

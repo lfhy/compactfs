@@ -89,6 +89,8 @@ compactfs mount -c /data1/docs.toml
 
 历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。
 
+历史二进制记录 `CPFSHV02` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。当前常规写入仍产生完整引用版本，增量日志写入模式将在接入后单独说明。本次开发格式不兼容先前的 `CPFSHV01` 测试记录。
+
 ## 源码参考与验证
 
 参考目录实际为 `/root/ContextFS`。其中 `src/cas/working_tree.h` 的 base+delta/tombstone 保存目录变化；`write_buffer.h` 与 Linux `cas_write/cas_flush` 将句柄修改合成不可变 blob；`checkpoint.cpp` 在 checkpoint 时同步可达对象后推进 commit/ref，rollback 重建 working tree 并使旧句柄失效。compactfs 复用已有 chunk 引用、元数据事务和备份，当前提供更细的 core 写前版本，成本是每次写入同步 backend；未复制其 C++ 实现或引入分支运行时。
