@@ -92,6 +92,7 @@ cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-ot
 ```
 
 支持 `--fmask`、`--dmask` 和默认开启的 `--default-permissions`；默认 UID/GID 为 -1，使用原始属主与实际创建者。
+未指定 `allow-other` 时 root 默认开启、普通用户默认关闭；new 保存当前解析值，显式 CLI/TOML 值优先。
 具体权限、setgid/sticky、chmod/chown 和 Go 接入见 [FUSE 权限](fuse-permissions.md)。
 
 ## 后台进程与卸载

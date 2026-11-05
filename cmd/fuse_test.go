@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -42,13 +43,49 @@ default_permissions = true
 		t.Fatal(err)
 	}
 	opts, err = c.opts.fuseConfig.options()
-	if err != nil || opts.UID != nil || opts.GID != nil || opts.Umask != 0 || opts.DisablePermissions || opts.Mount.AllowOther {
+	if err != nil || opts.UID != nil || opts.GID != nil || opts.Umask != 0 || opts.DisablePermissions || opts.Mount.AllowOther != (os.Geteuid() == 0) {
 		t.Fatalf("defaults: %+v %v", opts, err)
 	}
 	for _, args := range [][]string{{"--uid=-2"}, {"--gid=-2"}, {"--uid=4294967295"}, {"--gid=4294967296"}, {"--umask=888"}, {"--fmask=1000"}, {"--dmask=-1"}, {"--umask="}, {"--umask=+22"}} {
 		if err := c.Init(append([]string{"/mnt/test-permissions"}, args...)...); err == nil {
 			t.Fatalf("invalid flags accepted: %v", args)
 		}
+	}
+}
+
+func TestSetupAllowOtherDefaultAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"default", nil, os.Geteuid() == 0},
+		{"enabled", []string{"--allow-other=true"}, true},
+		{"disabled", []string{"--allow-other=false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "volume.toml")
+			setup := &setupCommand{}
+			if err := setup.Init(append([]string{"--yes", "--config-only", "-c", file}, tc.args...)...); err != nil {
+				t.Fatal(err)
+			}
+			if err := setup.run(strings.NewReader(""), io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			mount := &mountCommand{}
+			if err := mount.Init("-c", file); err != nil {
+				t.Fatal(err)
+			}
+			if mount.opts.allowOther != tc.want || !mount.opts.defaultPermissions {
+				t.Fatalf("saved config: allow_other=%t want=%t default_permissions=%t", mount.opts.allowOther, tc.want, mount.opts.defaultPermissions)
+			}
+			if err := mount.Init("-c", file, "--allow-other="+strconv.FormatBool(!tc.want)); err != nil {
+				t.Fatal(err)
+			}
+			if mount.opts.allowOther == tc.want {
+				t.Fatal("explicit CLI did not override saved config")
+			}
+		})
 	}
 }
 

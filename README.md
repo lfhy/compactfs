@@ -97,6 +97,7 @@ cpfs mount -c ~/.compactfs/work.toml --uid 1000 --gid 1000 --umask 027 --allow-o
 
 `uid/gid` 默认 `-1`，保留各文件属主，新建文件使用实际创建者；显式指定时固定挂载的属主视图。
 `umask` 同时限制文件和目录，`fmask/dmask` 可分别追加限制；也可在 `cpfs new` 中保存。
+root 运行时默认开启 `allow-other`，普通用户默认关闭；配置和显式 `--allow-other=true/false` 可覆盖，文件权限检查保持开启。
 支持 chmod/chown、setgid 继承和 sticky 目录，具体语义及 Go 接入见 [FUSE 权限](docs/fuse-permissions.md)。
 
 ## 直接使用 mount 参数
@@ -261,7 +262,8 @@ gid = -1
 umask = "000"                       # 八进制字符串；可设 "027"
 fmask = "000"                       # 仅文件的额外掩码
 dmask = "000"                       # 仅目录的额外掩码
-allow_other = false
+# 未配置 allow_other 时：root 默认 true，普通用户默认 false。
+# allow_other = false                # 取消注释可显式关闭
 default_permissions = true          # 内核执行基础权限检查
 ```
 

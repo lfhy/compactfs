@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -20,7 +21,7 @@ type fuseConfig struct {
 }
 
 func (o *fuseConfig) flags(f *lfhflag.FlagSet) {
-	f.BoolConfigVar(&o.allowOther, "allow-other", "fuse", "allow_other", false, "允许其他用户访问挂载点；仍检查文件权限")
+	f.BoolConfigVar(&o.allowOther, "allow-other", "fuse", "allow_other", os.Geteuid() == 0, "允许其他用户访问挂载点；root 默认开启，普通用户默认关闭，仍检查文件权限")
 	f.BoolConfigVar(&o.defaultPermissions, "default-permissions", "fuse", "default_permissions", true, "由内核检查 UID/GID 和文件权限")
 	f.Int64ConfigVar(&o.uid, "uid", "fuse", "uid", -1, "固定挂载视图的 UID；-1 保留文件属主，新建时使用调用者")
 	f.Int64ConfigVar(&o.gid, "gid", "fuse", "gid", -1, "固定挂载视图的 GID；-1 保留文件属组，新建时使用调用者或 setgid 父目录")

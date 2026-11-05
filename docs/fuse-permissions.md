@@ -10,7 +10,7 @@
 | `--umask` | `umask` | `"000"` | 文件和目录共同的 rwx 权限掩码 |
 | `--fmask` | `fmask` | `"000"` | 文件额外掩码，与 umask 按位或 |
 | `--dmask` | `dmask` | `"000"` | 目录额外掩码，与 umask 按位或 |
-| `--allow-other` | `allow_other` | `false` | 允许挂载用户以外的用户访问；文件权限继续生效 |
+| `--allow-other` | `allow_other` | root 为 `true`，普通用户为 `false` | 允许挂载用户以外的用户访问；文件权限继续生效 |
 | `--default-permissions` | `default_permissions` | `true` | 由 Linux 内核检查属主、属组与权限 |
 
 UID/GID 支持 `0..4294967294`；`0` 明确表示 root，`-1` 表示不固定。
@@ -26,7 +26,10 @@ cpfs mount -c ~/.compactfs/work.toml \
 ```
 
 `--allow-other` 控制是否允许其他身份进入 FUSE，`--umask 077` 再用文件权限限制访问。
-例如 root 启动 daemon、UID 1000 的应用访问时，需要 `--allow-other`。
+未配置时按实际有效 UID 判断：root 启动默认开启，普通用户默认关闭；使用 sudo 后按 root 默认值处理。
+`--allow-other=false` 或 `[fuse].allow_other = false` 可显式关闭；显式 true 同样覆盖普通用户的默认值。
+new/setup/mkfs 把创建时解析出的值保存到配置，后续 mount 遵守该配置；已有配置中的 false 仍生效，可通过 `--allow-other` 覆盖。
+例如 root 启动 daemon、UID 1000 的应用访问时，默认已经允许该身份进入 FUSE，具体读写继续受 mode/UID/GID 限制。
 非 root 挂载用户要开启该选项，系统 `/etc/fuse.conf` 需包含 `user_allow_other`；程序不会自动修改它。
 这里的 UID/GID 不改变 daemon 运行身份，也不改变 backend/cache 在宿主机上的属主。
 

@@ -197,6 +197,8 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 FUSE 权限：cmd/fuse.go 合并 CLI 与 fuse 配置 → 校验 UID/GID 和八进制掩码 → export/fuse.Mount 复制不可变策略、启用 default_permissions 和 NullPermissions → Lookup/Getattr/READDIRPLUS 返回相同的有效属性，由内核检查 DAC/补充组/sticky。Create/Mkdir 使用实际 Caller 或显式身份覆盖，并读取实时父目录继承 setgid；创建/chmod 的有效模式持久化，挂载本身不批量改写原属主或模式。新卷根属主由初始化进程有效身份产生；该 FUSE 策略不进入共享 core/Afero/NBD 的数据路径。
 
+CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，普通用户=false），显式 TOML/参数继续覆盖，default_permissions 始终独立。new/setup/mkfs 保存解析后的布尔值；后台和开机挂载沿用配置与显式参数，不根据文件属主猜挂载进程身份。
+
 阵列离线恢复：卸载并取得 metadata writer 锁 → 打开相同 ID/布局 → 若本地 metadata 存在则核对身份 → List 逻辑对象 → 校验并解码有效数据片 → 为每个对象重建全部数据/校验片 → 补齐提交记录。单对象修复不代表其他对象已完整；Stat/去重会逐片检查存在与长度。缺失 superblock 的非空成员只能认领同布局的物理片/有效记录，外来文件拒绝接管。
 
 阵列 List 先检查成员 superblock，再把成功的对象目录计入组可用性；新空替换盘不计为有效目录。丢失整个条带组时返回错误，不允许把部分对象集合当成完整枚举。

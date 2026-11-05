@@ -10,6 +10,7 @@
 - `diagnostics.go` 连接 stat/log/sync 控制接口；`prediction.go` 解析预测参数。
 - `storage_lock_*.go` 防止同一元数据状态被多个写进程同时占用。
 - fuse.go 统一 mount 与 setup/new/mkfs 的 FUSE 专属权限参数/TOML：uid/gid 默认 -1、掩码为八进制字符串、default_permissions 默认 true；不把挂载身份映射作为 daemon 降权或 core/Afero/blk 共享存储 option。完整参数随 daemon 和 @reboot 保留，创建配置前校验 ID/掩码范围。
+- allow-other 的 CLI 默认值按有效 UID 判断：root 开启、普通用户关闭，CLI/TOML 显式值优先。setup/new/mkfs 保存解析后的值；回归须分别以 root/非 root 运行并核对默认、显式开关及配置覆盖，不修改宿主 /etc/fuse.conf。
 
 ## 开发思路
 
