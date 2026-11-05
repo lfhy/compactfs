@@ -95,6 +95,7 @@ type mountOptions struct {
 	historyBytesText      string
 	historyMode           string
 	historyJournalBytes   string
+	historyJournalCodec   string
 	newVolume             bool
 	workers               int
 	writeQueue            int

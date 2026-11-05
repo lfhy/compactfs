@@ -48,6 +48,9 @@ type HistoryConfig struct {
 	MaxBytes     int64
 	Mode         string
 	JournalBytes int64
+	// JournalCodec is minlz (default) or raw. This only encodes local log
+	// records; the selected backend chunk algorithm remains independent.
+	JournalCodec string
 }
 
 func (h HistoryConfig) Normalize() (meta.HistoryRetention, error) {

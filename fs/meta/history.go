@@ -219,8 +219,9 @@ func (s *EngineStore) ActiveHistoryJournal(ctx context.Context) (epoch [16]byte,
 	return
 }
 
-// BeginHistoryJournal is ordered after namespace creation and before the first
-// append. Its synced epoch binds recovery to the matching original cache.
+// BeginHistoryJournal commits the epoch after namespace creation and before
+// the first append. Like ordinary buffered writes it does not add an fsync;
+// the core's local/backend sync must synchronize both metadata and the log.
 func (s *EngineStore) BeginHistoryJournal(ctx context.Context, epoch [16]byte) error {
 	err := s.Engine.Update(ctx, func(tx Tx) error {
 		previous, err := tx.Get([]byte(historyJournalBucket), []byte("active"))
@@ -234,9 +235,6 @@ func (s *EngineStore) BeginHistoryJournal(ctx context.Context, epoch [16]byte) e
 	})
 	if err != nil {
 		return err
-	}
-	if syncer, ok := s.Engine.(Syncer); ok {
-		return syncer.Sync(ctx)
 	}
 	return nil
 }
@@ -304,7 +302,12 @@ func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersi
 			state.LastID, state.Versions, state.MetadataBytes = v.ID, state.Versions+1, state.MetadataBytes+int64(len(data))
 			result[i] = v
 		}
+		pruned := make(map[uint64]bool)
 		for _, v := range result {
+			if pruned[v.Entry.Inode] {
+				continue
+			}
+			pruned[v.Entry.Inode] = true
 			var ids []uint64
 			if err := historyRange(tx, historyInodeBucket, inodeKey(v.Entry.Inode), nil, func(_, value []byte) (bool, error) {
 				if len(value) != 8 {

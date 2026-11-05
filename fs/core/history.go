@@ -118,6 +118,12 @@ func (h *Handle) writeBackendHistory(ctx context.Context, data []byte, off int64
 	f := h.fs
 	unlock := f.lockHistory(h.inode)
 	defer unlock()
+	return h.writeBackendHistoryLocked(ctx, data, off)
+}
+
+// The caller holds the inode stripe or the exclusive topology gate.
+func (h *Handle) writeBackendHistoryLocked(ctx context.Context, data []byte, off int64) error {
+	f := h.fs
 	if f.staging == nil {
 		if err := h.flush(ctx); err != nil {
 			return err

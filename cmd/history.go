@@ -30,7 +30,10 @@ func storageHistory(o *mountOptions) (option.HistoryConfig, error) {
 	if journalBytes < 1024 || journalBytes > 1<<30 {
 		return option.HistoryConfig{}, errors.New("history-journal-bytes 必须 1KiB..1GiB")
 	}
-	h := option.HistoryConfig{MaxVersions: o.historyVersions, MaxAge: o.historyAge, MaxBytes: size, Mode: o.historyMode, JournalBytes: journalBytes}
+	if o.historyJournalCodec != "raw" && o.historyJournalCodec != "minlz" {
+		return option.HistoryConfig{}, errors.New("history-journal-codec 必须 minlz 或 raw")
+	}
+	h := option.HistoryConfig{MaxVersions: o.historyVersions, MaxAge: o.historyAge, MaxBytes: size, Mode: o.historyMode, JournalBytes: journalBytes, JournalCodec: o.historyJournalCodec}
 	if _, err := h.Normalize(); err != nil {
 		return option.HistoryConfig{}, err
 	}

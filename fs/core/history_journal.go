@@ -13,6 +13,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/minio/minlz"
 )
 
 const journalWriteHeader = 53
@@ -23,7 +24,7 @@ var errJournalFallback = errors.New("history image requires backend mode")
 
 type journalFile struct {
 	baseBytes int64
-	writes    int
+	patches   int64
 }
 type historyJournal struct {
 	log           *writer.Journal
@@ -37,6 +38,41 @@ type historyJournal struct {
 	done          chan struct{}
 	ready         bool
 	failed        bool
+	rawBytes      int64
+	codec         string
+	encodeBuffer  []byte
+	checkpoints   int64
+}
+
+// HistoryIOStats separates local log space and work from backend chunk metrics.
+type HistoryIOStats struct {
+	Mode                string `json:"mode"`
+	JournalCodec        string `json:"journal_codec,omitempty"`
+	JournalBytes        int64  `json:"journal_bytes"`
+	JournalLogicalBytes int64  `json:"journal_logical_bytes"`
+	JournalLimit        int64  `json:"journal_limit"`
+	BufferedWrites      int    `json:"buffered_writes"`
+	EncodeBufferBytes   int    `json:"encode_buffer_bytes"`
+	Checkpoints         int64  `json:"checkpoints"`
+}
+
+func (f *FileSystem) historyIOStats() *HistoryIOStats {
+	if f.history == nil {
+		return nil
+	}
+	s := &HistoryIOStats{Mode: "backend"}
+	if j := f.history.journal; j != nil {
+		j.mu.Lock()
+		s.Mode, s.JournalCodec = "journal", j.codec
+		if s.JournalCodec == "" {
+			s.JournalCodec = "minlz"
+		}
+		s.JournalLogicalBytes, s.JournalLimit, s.BufferedWrites = j.rawBytes+32, j.limit, j.writes
+		s.EncodeBufferBytes, s.Checkpoints = cap(j.encodeBuffer), j.checkpoints
+		j.mu.Unlock()
+		s.JournalBytes = j.log.Bytes()
+	}
+	return s
 }
 
 func (f *FileSystem) startHistoryJournal(config *HistoryConfig) error {
@@ -60,6 +96,7 @@ func (f *FileSystem) startHistoryJournal(config *HistoryConfig) error {
 		return err
 	}
 	j := &historyJournal{log: log, files: make(map[uint64]*journalFile), limit: limit, done: make(chan struct{})}
+	j.codec = config.JournalCodec
 	f.history.journal = j
 	// A journal in a replacement/empty cache cannot recover an active epoch.
 	if found && log.ID() != active {
@@ -113,10 +150,16 @@ func (h *Handle) writeJournalHistory(ctx context.Context, data []byte, off int64
 		err := h.appendJournalWrite(ctx, data, off)
 		unlock()
 		if errors.Is(err, errJournalFallback) {
-			if err := f.syncHistoryJournal(ctx, true); err != nil {
-				return err
+			// Keep the checkpoint and fallback mutation under one gate. A new
+			// journal write between them would otherwise redo an older state
+			// over the already-confirmed backend fallback after a crash.
+			f.history.topology.Lock()
+			err = f.checkpointHistoryJournalLocked(ctx)
+			if err == nil {
+				err = h.writeBackendHistoryLocked(ctx, data, off)
 			}
-			return h.writeBackendHistory(ctx, data, off)
+			f.history.topology.Unlock()
+			return err
 		}
 		if !errors.Is(err, writer.ErrJournalFull) {
 			return err
@@ -144,6 +187,10 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		j.mu.Unlock()
 		return errJournalFallback
 	}
+	if j.rawBytes+payload+8 > j.limit-32 {
+		j.mu.Unlock()
+		return writer.ErrJournalFull
+	}
 	if file == nil {
 		v, err := f.historyImage(ctx, h.inode, "checkpoint", "", 0, 0)
 		if err != nil {
@@ -160,6 +207,10 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		if int64(len(base))+payload+16 > j.limit-32 || int64(len(base))+256 > min(int64(8<<20), f.history.retention.MaxBytes) {
 			j.mu.Unlock()
 			return errJournalFallback
+		}
+		if j.rawBytes+int64(len(base))+payload+16 > j.limit-32 {
+			j.mu.Unlock()
+			return writer.ErrJournalFull
 		}
 		if err := j.log.Reserve(int64(len(base))); err != nil {
 			j.mu.Unlock()
@@ -185,6 +236,7 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		}
 		file = &journalFile{baseBytes: int64(len(base))}
 		j.files[h.inode] = file
+		j.rawBytes += int64(len(base)) + 8
 	} else {
 		if err := j.log.Reserve(payload); err != nil {
 			j.mu.Unlock()
@@ -197,7 +249,7 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		parts := min(chunk.MaxParts, f.splitter.Size/f.chunks.Chunking.MinSize)
 		refBytes += int64(parts) * 64
 	}
-	estimate := file.baseBytes + 256 + int64(file.writes)*refBytes*2
+	estimate := file.baseBytes + 256 + file.patches*refBytes
 	if j.metadataBytes+estimate > min(int64(8<<20), f.history.retention.MaxBytes) {
 		j.log.Release(payload)
 		j.mu.Unlock()
@@ -205,7 +257,8 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 	}
 	j.metadataBytes += estimate
 	j.writes++
-	file.writes++
+	file.patches += int64((len(data)+f.splitter.Size-1)/f.splitter.Size + 1)
+	j.rawBytes += payload + 8
 	j.mu.Unlock()
 	old, err := f.Attr(h.inode)
 	if err != nil {
@@ -237,12 +290,24 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		binary.LittleEndian.PutUint64(header[1+8*i:], value)
 	}
 	binary.LittleEndian.PutUint32(header[49:], uint32(len(data)))
-	if err := j.log.Append(header[:], data); err != nil {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	stored := data
+	if j.codec != "raw" && len(data) >= 256 {
+		length := minlz.MaxEncodedLen(len(data))
+		if length > 0 {
+			if cap(j.encodeBuffer) < length {
+				j.encodeBuffer = make([]byte, length)
+			}
+			if encoded := minlz.TryEncode(j.encodeBuffer, data, minlz.LevelSuperFast); len(encoded) > 0 && len(encoded) < len(data) {
+				stored, header[0] = encoded, 3
+			}
+		}
+	}
+	if err := j.log.AppendReserved(payload, header[:], stored); err != nil {
 		return err
 	}
-	j.mu.Lock()
 	j.lastWrite = time.Now()
-	j.mu.Unlock()
 	return nil
 }
 
@@ -254,10 +319,14 @@ type journalWrite struct {
 	patches                []meta.HistoryPatch
 }
 
-func decodeJournalWrite(data []byte) (journalWrite, error) {
+func decodeJournalWrite(data, decoded []byte, limit int64) (journalWrite, error) {
 	var w journalWrite
-	if len(data) < journalWriteHeader || data[0] != 2 || int64(binary.LittleEndian.Uint32(data[49:])) != int64(len(data)-journalWriteHeader) {
+	if len(data) < journalWriteHeader || (data[0] != 2 && data[0] != 3) {
 		return w, errors.New("invalid history journal write")
+	}
+	rawLength := int64(binary.LittleEndian.Uint32(data[49:]))
+	if rawLength <= 0 || rawLength > limit-journalWriteHeader {
+		return w, errors.New("invalid history journal decoded length")
 	}
 	w.inode = binary.LittleEndian.Uint64(data[1:])
 	w.offset = int64(binary.LittleEndian.Uint64(data[9:]))
@@ -266,6 +335,18 @@ func decodeJournalWrite(data []byte) (journalWrite, error) {
 	w.newTime = time.Unix(0, int64(binary.LittleEndian.Uint64(data[33:]))).UTC()
 	w.when = time.Unix(0, int64(binary.LittleEndian.Uint64(data[41:]))).UTC()
 	w.data = data[journalWriteHeader:]
+	if data[0] == 3 {
+		ok, n, err := minlz.IsMinLZ(w.data)
+		if err != nil || !ok || int64(n) != rawLength {
+			return w, errors.New("invalid minlz journal length")
+		}
+		w.data, err = minlz.Decode(decoded, w.data)
+		if err != nil {
+			return w, err
+		}
+	} else if int64(len(w.data)) != rawLength {
+		return w, errors.New("invalid raw journal length")
+	}
 	if w.inode <= 1 || w.oldSize < 0 || w.offset < 0 || len(w.data) == 0 || w.offset > math.MaxInt64-int64(len(w.data)) {
 		return w, errors.New("invalid history journal range")
 	}
@@ -332,13 +413,17 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 	}
 	f.quota.Reconcile(f.namespace.Snapshot())
 	lastTimes := make(map[uint64]time.Time)
+	var decoded []byte
 	if err := j.log.Scan(ctx, func(data []byte) error {
 		if len(data) > 0 && data[0] == 1 {
 			return nil
 		}
-		w, err := decodeJournalWrite(data)
+		w, err := decodeJournalWrite(data, decoded, j.limit)
 		if err != nil {
 			return err
+		}
+		if data[0] == 3 {
+			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists {
 			return errors.New("journal write has no base")
@@ -437,6 +522,8 @@ func (f *FileSystem) checkpointHistoryJournalLocked(ctx context.Context) error {
 	j.mu.Lock()
 	j.files = make(map[uint64]*journalFile)
 	j.writes, j.metadataBytes = 0, 0
+	j.rawBytes = 0
+	j.checkpoints++
 	j.failed = false
 	j.mu.Unlock()
 	return nil
@@ -449,6 +536,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 	pack := make([]byte, 0, f.splitter.Size)
 	type patchIndex struct{ write, patch int }
 	var pending []patchIndex
+	var decoded []byte
 	flush := func() error {
 		if len(pack) == 0 {
 			return nil
@@ -475,9 +563,12 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 			bases[v.Entry.Inode] = v
 			return nil
 		}
-		w, err := decodeJournalWrite(data)
+		w, err := decodeJournalWrite(data, decoded, j.limit)
 		if err != nil {
 			return err
+		}
+		if data[0] == 3 {
+			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists || len(writes) >= maxJournalWrites {
 			return errors.New("invalid journal write sequence")

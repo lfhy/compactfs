@@ -20,3 +20,5 @@
 - RAID/EC 通过 WithChunks 注入 backend.Array，三个导出共用，不新增转发选项。array_export_test.go 覆盖无缓存降级读取与错阵列拒绝；同卷备份同样走阵列。
 
 - WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；Mode 默认 backend，逐次确认远端；journal 需要持久 Staging，有界追加增量并遵循普通 fsync 边界，JournalBytes 默认 64 MiB。值按应用复制；未提交日志不能直接禁用，先 backend sync。跨导出测试覆盖两模式、CDC、双引擎和无原缓存备份恢复。
+
+- HistoryConfig.JournalCodec=minlz/raw 仅控制本地日志 block，默认轻量 MinLZ 只保留更小的输出；按原文计 JournalBytes，主 chunk/worker 算法保持独立，不能误报其吞吐为 gzip 编码吞吐。

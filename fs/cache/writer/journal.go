@@ -36,6 +36,7 @@ type Journal struct {
 	reserved int64
 	dirty    bool
 	err      error
+	small    [4096]byte
 }
 
 // OpenJournal shares the raw store's exclusive owner lock. The caller must
@@ -102,6 +103,16 @@ func (j *Journal) Release(payload int64) {
 // Slices need only stay valid until Append returns, avoiding a Go heap copy
 // of the request's data. A write failure poisons this journal until reopen.
 func (j *Journal) Append(parts ...[]byte) error {
+	var reserved int64
+	for _, p := range parts {
+		reserved += int64(len(p))
+	}
+	return j.AppendReserved(reserved, parts...)
+}
+
+// AppendReserved consumes a prior reservation even if encoding reduced the
+// payload. Actual bytes must not exceed the original reserved payload size.
+func (j *Journal) AppendReserved(reserved int64, parts ...[]byte) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	var length int64
@@ -110,10 +121,10 @@ func (j *Journal) Append(parts ...[]byte) error {
 		length += int64(len(p))
 		sum = crc32.Update(sum, journalCRC, p)
 	}
-	if length+journalFrameSize > j.reserved {
+	if reserved < length || reserved+journalFrameSize > j.reserved {
 		return errors.New("history journal append lacks reservation")
 	}
-	j.reserved -= length + journalFrameSize
+	j.reserved -= reserved + journalFrameSize
 	if j.err != nil {
 		return j.err
 	}
@@ -121,6 +132,24 @@ func (j *Journal) Append(parts ...[]byte) error {
 	binary.LittleEndian.PutUint32(header[:4], uint32(length))
 	binary.LittleEndian.PutUint32(header[4:], sum)
 	offset := j.used
+	if length+journalFrameSize <= int64(len(j.small)) {
+		buffer := j.small[:int(length)+journalFrameSize]
+		copy(buffer, header[:])
+		i := journalFrameSize
+		for _, p := range parts {
+			i += copy(buffer[i:], p)
+		}
+		n, err := j.file.WriteAt(buffer, offset)
+		if err == nil && n != len(buffer) {
+			err = io.ErrShortWrite
+		}
+		if err != nil {
+			j.err = err
+			return err
+		}
+		j.used, j.dirty = offset+int64(n), true
+		return nil
+	}
 	for _, p := range append([][]byte{header[:]}, parts...) {
 		n, err := j.file.WriteAt(p, offset)
 		if err == nil && n != len(p) {

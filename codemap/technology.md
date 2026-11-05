@@ -92,3 +92,5 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 `fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。core 显式 journal 模式使用它，默认 backend 逐次确认仍保持。
 
 历史记录 CPFSHV02 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
+
+本地历史日志使用既有 `github.com/minio/minlz` 的 SuperFast block，raw 可关闭，不与 backend minlz stream/chunk 格式混用。记录自带类型，CRC 覆盖已存内容，先验证 decoded length 和原文预算；复用编码/解码缓冲。原文/物理预算及 stat.history 同时保留，压缩不是放大队列的理由。

@@ -18,7 +18,7 @@
 
 ```go
 storage, err := core.New(config,
-    option.WithHistory(option.HistoryConfig{Mode: "journal", MaxVersions: 64, JournalBytes: 64 << 20}),
+    option.WithHistory(option.HistoryConfig{Mode: "journal", MaxVersions: 64, JournalBytes: 64 << 20, JournalCodec: "minlz"}),
 )
 // err 必须检查。之后可以选择任意导出：
 // compactafero.New(storage)、compactfuse.Mount(storage, ...)、blk.Open(ctx, ...)。
@@ -39,7 +39,11 @@ restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt",
 
 journal 遵循普通 buffered I/O：未 fsync 的 Write 不承诺断电持久，每 50 ms 尝试同步一次日志；SIGKILL 后完整日志记录会被回放。应用需要可靠确认时调用文件 Sync/fsync，要求远端确认则选择 backend sync。`WithSyncBackend(true)`、NBD FUA/FLUSH 的更强要求仍生效，不能借历史模式降低它们。
 
-每个日志 epoch 默认最多 64 MiB，独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 8 MiB 临时版本编码估算。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次，将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重），提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。
+每个日志 epoch 默认最多 64 MiB（按编码前数据和记录头计量，压缩后仍不扩大预算），独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 8 MiB 临时版本编码估算。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次，将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重），提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。
+
+本地日志默认使用现有纯 Go MinLZ SuperFast block，仅在变小时采用，不能压缩则写 raw；这一小步在 Write 内完成以减少复制到内核和 SSD 的字节，backend 仍按选择的 gzip/FPGA 等算法异步压缩。`--history-journal-codec raw` 可关闭；它不改变卷和 chunk 的算法。CRC32C 校验实际日志帧，解码先检查原文长度及预算，编码/解码缓冲有界复用。
+
+`compactfs stat /mnt/docs --json` 的 `history` 显示物理/原文日志用量、预算、待提交写数、编码缓冲和 checkpoint 次数；后台错误进入 `log`。
 
 epoch 的 base 必须已在 backend；首次写已有脏文件时会先排空一次。单次请求或 base manifest 大于日志预算时回退严格 backend 写，不静默跳过历史。截断、删除、改名、TRIM 等破坏性操作先处理日志，再沿用严格 preimage 路径。默认关闭时不获取历史锁、不追加记录、不改变异步尾块聚合。
 
@@ -65,7 +69,8 @@ compactfs mount -c /data1/docs.toml
 [storage.history]
 enabled = true
 mode = "journal"                  # backend 为逐次远端确认
-journal_bytes = "64MiB"           # 独立本地日志额度
+journal_bytes = "64MiB"           # 独立本地日志原文额度
+journal_codec = "minlz"           # 本地日志轻量编码；raw 可关闭
 max_versions = 64
 max_age = "168h"
 max_bytes = "256MiB"
@@ -112,4 +117,4 @@ compactfs mount -c /data1/docs.toml
 
 restore 发布所选文件的保存状态；重命名后的新路径不会因此自动移走，其他文件也不会自动回滚。若需要还原整个目录树，应逐项选择版本；当前不提供整卷事务撤销。
 
-未处理日志的 epoch 会先绑定到元数据库；换缓存、禁用 journal 或裸元数据迁移时显式拒绝遗漏日志。请先在原配置上 `compactfs sync` 并正常卸载，再切换模式或迁移。原缓存丢失且尚未 backend sync 的历史无法由旧的远端备份凭空重建；只有完成的 backend 快照是独立恢复点。
+未处理日志的 epoch 在首条记录前提交到元数据库，local/backend fsync 同步这个绑定与日志；换缓存、禁用 journal 或裸元数据迁移时显式拒绝遗漏日志。请先在原配置上 `compactfs sync` 并正常卸载，再切换模式或迁移。原缓存丢失且尚未 backend sync 的历史无法由旧的远端备份凭空重建；只有完成的 backend 快照是独立恢复点。

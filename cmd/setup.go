@@ -34,6 +34,7 @@ type setupCommand struct {
 	historyBytes                                                               string
 	historyMode                                                                string
 	historyJournalBytes                                                        string
+	historyJournalCodec                                                        string
 }
 
 func (*setupCommand) Name() string { return "setup" }
@@ -70,6 +71,7 @@ func (c *setupCommand) Init(args ...string) error {
 	f.StringVar(&c.historyBytes, "history-max-bytes", "256MiB", "全卷历史记录容量，不含旧 chunk")
 	f.StringVar(&c.historyMode, "history-mode", "backend", "历史模式：backend 或 journal")
 	f.StringVar(&c.historyJournalBytes, "history-journal-bytes", "64MiB", "journal 模式的本地日志上限")
+	f.StringVar(&c.historyJournalCodec, "history-journal-codec", "minlz", "本地日志编码：minlz 或 raw；不改变 backend 算法")
 	f.StringVar(&c.s3.Endpoint, "s3-endpoint", "", "S3 兼容服务 endpoint（应用到所有 S3 成员）")
 	f.StringVar(&c.s3.Region, "s3-region", "", "S3 region，空则 AWS 默认配置")
 	f.StringVar(&c.s3.AddressingStyle, "s3-addressing-style", "auto", "auto、path 或 virtual")
@@ -396,7 +398,10 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if err != nil || journalBytes < 1024 || journalBytes > 1<<30 {
 		return nil, errors.New("history-journal-bytes 必须 1KiB..1GiB")
 	}
-	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes, "mode": c.historyMode, "journal_bytes": journalBytes}
+	if c.historyJournalCodec != "minlz" && c.historyJournalCodec != "raw" {
+		return nil, errors.New("history-journal-codec 必须 minlz 或 raw")
+	}
+	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes, "mode": c.historyMode, "journal_bytes": journalBytes, "journal_codec": c.historyJournalCodec}
 	if c.level == "single" {
 		if len(members) != 1 || c.data != 0 || c.parity != 0 || c.group != 0 {
 			return nil, errors.New("single 只接受一个成员，且不使用 RAID/EC 几何参数")

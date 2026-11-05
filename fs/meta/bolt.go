@@ -124,7 +124,22 @@ func (e *BoltEngine) updateLoop() {
 	for first := range e.updates {
 		updates := []*boltUpdate{first}
 		timer := time.NewTimer(e.batchWindow)
-		collect := true
+		collect := first.async
+		if !collect {
+			// A synchronous caller is a barrier. Merge work already queued,
+			// without adding a batch timer to its critical path.
+			for len(updates) < 256 {
+				select {
+				case update, ok := <-e.updates:
+					if !ok {
+						goto commit
+					}
+					updates = append(updates, update)
+				default:
+					goto commit
+				}
+			}
+		}
 		for collect && len(updates) < 256 {
 			select {
 			case update, ok := <-e.updates:
@@ -133,10 +148,14 @@ func (e *BoltEngine) updateLoop() {
 					break
 				}
 				updates = append(updates, update)
+				if !update.async {
+					collect = false
+				}
 			case <-timer.C:
 				collect = false
 			}
 		}
+	commit:
 		timer.Stop()
 		e.commitUpdates(updates)
 	}

@@ -15,3 +15,5 @@
 - `Pin` 给一致元数据快照额外保护已存在 raw；每次成功 Pin 必须在备份成功、失败和取消路径对应 Unpin，不能把临时快照 pin 当成活动命名空间引用。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cache/writer ./fs/core`；覆盖容量耗尽/取消、失败回滚、目录同步、同 hash 并发和重开恢复。约束见[写回说明](../../../docs/writeback.md)。
+
+- AppendReserved 可消费比实际编码帧更大的原文预留；不能把差额遗留为永久 reservation。小帧合并到复用 4 KiB 缓冲做一次 WriteAt，大帧直接写切片，CRC 覆盖实际存储内容，Sync 语义相同。

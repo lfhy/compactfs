@@ -55,6 +55,7 @@ type Stats struct {
 	RawRefill              *RawRefillStats     `json:"raw_refill,omitempty"`
 	ReadCache              *reader.Stats       `json:"read_cache,omitempty"`
 	MetadataBackup         *meta.BackupStats   `json:"metadata_backup,omitempty"`
+	History                *HistoryIOStats     `json:"history,omitempty"`
 	Memory                 MemoryStats         `json:"memory"`
 	FuseMetadata           FuseMetadataStats   `json:"fuse_metadata"`
 
@@ -339,6 +340,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		}
 	}
 	stats.SyncMode = "backend"
+	stats.History = f.historyIOStats()
 	stats.RawPendingJobs = f.rawPendingJobs.Load()
 	stats.RawPendingBytes = f.rawPendingBytes.Load()
 	stats.RawErrors = f.rawErrors.Load()

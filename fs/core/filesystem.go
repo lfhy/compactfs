@@ -141,6 +141,9 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	}
 	var history *historyState
 	if config.History != nil {
+		if config.History.JournalCodec != "" && config.History.JournalCodec != "raw" && config.History.JournalCodec != "minlz" {
+			return nil, errors.New("history journal codec must be minlz or raw")
+		}
 		if config.History.Mode != "" && config.History.Mode != "backend" && config.History.Mode != "journal" {
 			return nil, errors.New("history mode must be backend or journal")
 		}

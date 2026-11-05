@@ -59,6 +59,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.StringConfigVar(&opts.historyBytesText, "history-max-bytes", historyGroup, "max_bytes", "256MiB", "全卷历史记录容量（不含旧 chunk），0 默认")
 	flags.StringConfigVar(&opts.historyMode, "history-mode", historyGroup, "mode", "backend", "历史写入模式：backend 逐次确认，journal 本地增量异步提交")
 	flags.StringConfigVar(&opts.historyJournalBytes, "history-journal-bytes", historyGroup, "journal_bytes", "64MiB", "本地增量日志上限；仅 journal 模式")
+	flags.StringConfigVar(&opts.historyJournalCodec, "history-journal-codec", historyGroup, "journal_codec", "minlz", "本地日志轻量编码：minlz 或 raw；不改变 backend 算法")
 	flags.BoolVar(&opts.newVolume, "new-volume", false, "显式在已有备份的 backend 创建新卷；元数据丢失时应使用 rebuild")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")

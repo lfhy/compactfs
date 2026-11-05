@@ -48,4 +48,6 @@
 
 - 历史二进制 CPFSHV02 可用 Patches 在不可变 base manifest 上回放打包对象的范围；属性描述最终保存状态。validate/backup/迁移/GC 必须同时包含 base 和 delta 引用。RecordHistoryJournal 将版本与单个最近 epoch 标记同事务提交，重复消费不产生副本；普通 RecordHistory 仍强制 Sync，不改变前台写语义。
 
-- BeginHistoryJournal 在 active 键绑定原缓存 epoch，创建 inode 与绑定均 Sync 后才允许首条日志；RecordHistoryJournal 同一事务清 active 并记最近 committed epoch。Inspect/裸迁移拒绝 active 镜像，必须经 core checkpoint 标准化；不能导出缺本地日志的伪独立备份。
+- BeginHistoryJournal 在 active 键绑定原缓存 epoch，创建 inode 与绑定均提交后才允许首条日志，local/backend fsync 再同步两者（普通 journal Write 不承诺掉电持久）；RecordHistoryJournal 同一事务清 active 并记最近 committed epoch。Inspect/裸迁移拒绝 active 镜像，必须经 core checkpoint 标准化；不能导出缺本地日志的伪独立备份。
+
+- bbolt 对同步 Update/Barrier 立即提交已有 batch，不等待合并定时器；异步请求保留 100 µs 合并窗口，遇同步请求即结束收集。RecordHistory 对每个 inode 只执行一次保留索引扫描，组内重复写不重复扫描；事务原子性与 Sync 保持。

@@ -42,4 +42,4 @@
 
 - history.go 提供离线 list/show/status/prune（backend 模式仅 native DB；journal 模式先用 core 回放/提交原缓存日志）和 checkpoint/restore（共享 core，使用 CPU raw，不启动备份/FPGA）。所有操作取得 writer 锁并拒绝缺失 DB；--block 选择独立配置，--replace 才允许覆盖，--parents 可建缺少的目录。setup 引导和完整 mount/blk 均绑定 storage.history 的统一选项，默认关闭。
 
-- --history-mode backend/journal 与 --history-journal-bytes 统一绑定 storage.history/block.storage.history，setup/new 也保留完整选项。模式默认 backend；journal 是显式不同的 fsync 边界，CLI 不能暗改默认持久性。维护使用 CPU raw，处理 pending 日志后方能列出完整版本。
+- --history-mode backend/journal、--history-journal-codec minlz/raw 与 --history-journal-bytes 统一绑定 storage.history/block.storage.history，setup/new 也保留完整选项。模式默认 backend；journal 是显式不同的 fsync 边界，CLI 不能暗改默认持久性。维护使用 CPU raw，处理 pending 日志后方能列出完整版本。

@@ -169,6 +169,7 @@ directory_page_size = 256
 enabled = false                    # 逐次修改前版本；默认关闭
 mode = "backend"                   # journal 为本地增量异步模式
 journal_bytes = "64MiB"
+journal_codec = "minlz"             # 日志轻量编码，不改变 backend 算法
 max_versions = 64
 max_age = "168h"
 max_bytes = "256MiB"                # 记录上限，不含历史 chunk 数据

@@ -134,3 +134,36 @@ func TestJournalHistoryOrdersDiscardTruncateRenameAndUnlink(t *testing.T) {
 	}
 	t.Fatal("discard version missing")
 }
+
+func TestJournalCompressionKeepsUncompressedBudgetBounded(t *testing.T) {
+	ctx := context.Background()
+	for _, coding := range []string{"raw", "minlz"} {
+		t.Run(coding, func(t *testing.T) {
+			f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal", JournalCodec: coding, JournalBytes: 8192, MaxVersions: 100}))
+			file, err := f.CreateFile(ctx, 1, "budget", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := bytes.Repeat([]byte("x"), 1024)
+			for i := 0; i < 64; i++ {
+				if _, err := file.WriteAt(ctx, data, int64(i*len(data))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stats := f.StatsSnapshot().History
+			if stats == nil || stats.Checkpoints < 8 || stats.JournalLogicalBytes > stats.JournalLimit {
+				t.Fatalf("unbounded uncompressed journal: %+v", stats)
+			}
+			if coding == "minlz" && stats.JournalBytes >= stats.JournalLogicalBytes {
+				t.Fatalf("journal did not shrink: %+v", stats)
+			}
+			if err := file.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			versions, err := f.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode(), Limit: 100})
+			if err != nil || len(versions) != 64 {
+				t.Fatalf("history=%d, %v", len(versions), err)
+			}
+		})
+	}
+}

@@ -113,3 +113,32 @@ func TestJournalRejectsCompleteCorruption(t *testing.T) {
 		t.Fatal("accepted corrupt complete record")
 	}
 }
+
+func TestJournalEncodedAppendReleasesOriginalReservation(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "raw"), 1<<20, "journal-shrink")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	j, err := s.OpenJournal(4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if err := j.Reserve(3000); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.AppendReserved(3000, []byte("encoded")); err != nil {
+		t.Fatal(err)
+	}
+	if j.Bytes() != journalHeaderSize+journalFrameSize+7 {
+		t.Fatal("did not account encoded length")
+	}
+	if err := j.Reserve(3000); err != nil {
+		t.Fatal(err)
+	}
+	j.Release(3000)
+	if err := j.Reset(); err != nil {
+		t.Fatal(err)
+	}
+}
