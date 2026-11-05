@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -12,6 +13,46 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 )
+
+// BenchmarkHistoryRecord isolates manifest serialization/validation from SSD
+// latency. SetBytes counts serialized bytes, not the referenced file's data.
+func BenchmarkHistoryRecord(b *testing.B) {
+	for _, windows := range []int{128, 1024} {
+		b.Run(fmt.Sprint(windows), func(b *testing.B) {
+			ref := chunk.Ref{Hash: chunk.Hash([]byte("history benchmark")), RawSize: 4 << 20, StoredSize: 4096, Codec: "gzip"}
+			v := HistoryVersion{ID: 1, Time: time.Now().UTC(), Operation: "write", Path: "/file",
+				Entry: Entry{Inode: 2, Parent: 1, Name: "file", Kind: KindFile, Size: int64(windows) * ref.RawSize, Chunks: make([]chunk.Ref, windows)}}
+			for i := range v.Entry.Chunks {
+				v.Entry.Chunks[i] = ref
+			}
+			for i := 0; i < 16; i++ {
+				v.Patches = append(v.Patches, HistoryPatch{Offset: int64(i) << 18, Length: 1 << 18, Ref: ref})
+			}
+			encoded, err := v.MarshalBinary()
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.Run("encode", func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(encoded)))
+				for b.Loop() {
+					if data, err := v.MarshalBinary(); err != nil || len(data) != len(encoded) {
+						b.Fatal(len(data), err)
+					}
+				}
+			})
+			b.Run("decode", func(b *testing.B) {
+				b.ReportAllocs()
+				b.SetBytes(int64(len(encoded)))
+				for b.Loop() {
+					if err := new(HistoryVersion).UnmarshalBinary(encoded); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		})
+	}
+}
 
 func historyFixture(t *testing.T, kind string) (Engine, *Namespace, Entry) {
 	t.Helper()

@@ -4,7 +4,6 @@ package chunk
 import (
 	"encoding/hex"
 	"errors"
-	"fmt"
 
 	"github.com/zeebo/xxh3"
 )
@@ -43,17 +42,25 @@ func Hash(data []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-// Key returns the sharded backend key for a content hash.
-func Key(hash string) (string, error) {
+// ValidateHash checks the canonical content digest without constructing a key.
+func ValidateHash(hash string) error {
 	if len(hash) != HashSize*2 {
-		return "", errors.New("chunk hash must be a 32-character lowercase XXH3-128 hex string")
+		return errors.New("chunk hash must be a 32-character lowercase XXH3-128 hex string")
 	}
 	for _, c := range hash {
 		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
-			return "", errors.New("invalid XXH3-128 chunk hash: expected lowercase hex")
+			return errors.New("invalid XXH3-128 chunk hash: expected lowercase hex")
 		}
 	}
-	return fmt.Sprintf("chunks/%s/%s/%s/%s", HashAlgorithm, hash[:2], hash[2:4], hash), nil
+	return nil
+}
+
+// Key returns the sharded backend key for a content hash.
+func Key(hash string) (string, error) {
+	if err := ValidateHash(hash); err != nil {
+		return "", err
+	}
+	return "chunks/" + HashAlgorithm + "/" + hash[:2] + "/" + hash[2:4] + "/" + hash, nil
 }
 
 // Splitter cuts data into fixed-size, non-overlapping spans. Fixed chunks make

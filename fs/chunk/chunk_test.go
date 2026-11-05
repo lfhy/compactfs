@@ -33,5 +33,8 @@ func TestKeyRejectsInvalidAndObsoleteDigests(t *testing.T) {
 		if key, err := Key(hash); err == nil {
 			t.Errorf("invalid hash %q accepted as %q", hash, key)
 		}
+		if err := ValidateHash(hash); err == nil {
+			t.Errorf("invalid hash %q passed validation", hash)
+		}
 	}
 }

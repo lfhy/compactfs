@@ -45,6 +45,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 分块 | raw 窗口默认 FUSE 4 MiB、blk 64 KiB；backend 可选 fixed/FastCDC | CDC 使用跳过 min、归一化 Gear 切分，默认 min/avg/max 约窗口的 1/32、1/8、1/2；边界限定窗口，保持随机写放大有界 |
 | 卷格式 | `fs/format` v2 二进制标记，metadata schema v3、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
+| 引用校验 | chunk.ValidateHash + codec/manifest 校验 | 元数据历史直接校验 digest，普通叶子不构造路径/叶子副本；CDC 完整校验，格式与校验和不变 |
 | 元数据 | 自有 Engine + bbolt/Pebble（auto 新库默认 bbolt） | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
 | 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
 | 默认元数据同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 队列尾部屏障等待此前事务再执行 `db.Sync`；`NoFreelistSync` 避免每次提交复制增长的 freelist，异步写失败毒化引擎 |

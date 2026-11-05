@@ -540,33 +540,51 @@ func validateHistory(v HistoryVersion) error {
 			return errors.New("invalid history patch range")
 		}
 	}
-	for _, ref := range v.References() {
-		if ref.Hash == "" {
-			if ref != (chunk.Ref{}) {
-				return errors.New("invalid history sparse reference")
-			}
-			continue
-		}
-		if _, err := chunk.Key(ref.Hash); err != nil {
+	for _, ref := range e.Chunks {
+		if err := validateHistoryRef(ref); err != nil {
 			return err
 		}
-		if ref.RawSize <= 0 || ref.StoredSize < 0 || ref.Codec == chunk.StagedCodec {
-			return errors.New("history requires immutable backend chunks")
-		}
-		if _, ok := chunk.LookupCodec(ref.Codec); !ok {
-			return fmt.Errorf("unknown history codec %q", ref.Codec)
-		}
-		leaves, err := chunk.LeafRefs(ref)
-		if err != nil {
+	}
+	for _, patch := range v.Patches {
+		if err := validateHistoryRef(patch.Ref); err != nil {
 			return err
 		}
-		for _, leaf := range leaves {
-			if _, err := chunk.Key(leaf.Hash); err != nil {
-				return err
-			}
-			if leaf.Codec == chunk.StagedCodec {
-				return errors.New("staged history leaf")
-			}
+	}
+	return nil
+}
+
+func validateHistoryRef(ref chunk.Ref) error {
+	if ref.Hash == "" {
+		if ref != (chunk.Ref{}) {
+			return errors.New("invalid history sparse reference")
+		}
+		return nil
+	}
+	if err := chunk.ValidateHash(ref.Hash); err != nil {
+		return err
+	}
+	if ref.RawSize <= 0 || ref.StoredSize < 0 || ref.Codec == chunk.StagedCodec {
+		return errors.New("history requires immutable backend chunks")
+	}
+	if _, ok := chunk.LookupCodec(ref.Codec); !ok {
+		return fmt.Errorf("unknown history codec %q", ref.Codec)
+	}
+	if ref.Codec != chunk.CDCCodec {
+		if ref.Manifest != "" {
+			return errors.New("leaf chunk has a CDC manifest")
+		}
+		return nil
+	}
+	leaves, err := chunk.LeafRefs(ref)
+	if err != nil {
+		return err
+	}
+	for _, leaf := range leaves {
+		if err := chunk.ValidateHash(leaf.Hash); err != nil {
+			return err
+		}
+		if leaf.Codec == chunk.StagedCodec {
+			return errors.New("staged history leaf")
 		}
 	}
 	return nil
@@ -580,13 +598,21 @@ func encodeHistory(v HistoryVersion) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data := append([]byte(historyMagic), inodeKey(v.ID)...)
+	capacity := 128 + len(entry) + len(v.Operation) + len(v.Label) + len(v.Path)
+	for _, patch := range v.Patches {
+		capacity += 96 + len(patch.Ref.Manifest) + len(patch.Ref.ContentType)
+	}
+	capacity = min(capacity, MaxHistoryRecordBytes)
+	data := append(make([]byte, 0, capacity), historyMagic...)
+	data = append(data, inodeKey(v.ID)...)
 	data = append(data, inodeKey(uint64(v.Time.UnixNano()))...)
 	data = appendUvarint(data, uint64(v.Offset))
 	data = appendUvarint(data, uint64(v.Length))
-	for _, value := range []string{v.Operation, v.Label, v.Path, string(entry)} {
+	for _, value := range []string{v.Operation, v.Label, v.Path} {
 		data = appendString(data, value)
 	}
+	data = appendUvarint(data, uint64(len(entry)))
+	data = append(data, entry...)
 	data = appendUvarint(data, uint64(len(v.Patches)))
 	for _, patch := range v.Patches {
 		ref, err := encodeChunkRef(patch.Ref)
@@ -635,7 +661,7 @@ func decodeHistory(data []byte) (HistoryVersion, error) {
 		return v, errors.New("invalid history range")
 	}
 	v.Offset, v.Length = int64(off), int64(length)
-	fields := make([]string, 4)
+	var fields [3]string
 	for i := range fields {
 		n, e := read()
 		if e != nil || n > uint64(len(data)) {
@@ -645,10 +671,15 @@ func decodeHistory(data []byte) (HistoryVersion, error) {
 		data = data[int(n):]
 	}
 	v.Operation, v.Label, v.Path = fields[0], fields[1], fields[2]
-	v.Entry, err = decodeEntry([]byte(fields[3]))
+	entryLength, err := read()
+	if err != nil || entryLength > uint64(len(data)) {
+		return v, errors.New("invalid history entry length")
+	}
+	v.Entry, err = decodeEntry(data[:int(entryLength)])
 	if err != nil {
 		return v, err
 	}
+	data = data[int(entryLength):]
 	count, err := read()
 	if err != nil || count > uint64(len(data))/5 {
 		return v, errors.New("invalid history patch count")
