@@ -197,7 +197,7 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
 
-历史 CLI：setup/new 的 --history → storage.history（块模式 block.storage.history）→ mount/blk 统一 WithHistory。离线 history list 用索引分页；restore --version 用保存路径或 --to 解析目标，--parents 可建目录，--replace 才允许替换，成功 Sync 后重新挂载。
+历史 CLI：setup/new 的 --history → storage.history（块模式 block.storage.history）→ mount/blk 统一 WithHistory。离线 history list 用索引分页，show --version 查看详情；rollback/restore --version 共用实现，用保存路径或 --to 解析目标，--parents 可建目录，--replace 才允许替换，成功 Sync 后重新挂载。
 
 历史 clean-preimage 快路径先检查共享 raw pending/jobs/active 与 staged refs；全为不可变 backend 引用时跳过重复 flush，记录事务本身仍 Sync。bbolt Sync 空队列跳过空更新事务，保留实际文件同步和写失败检查。
 

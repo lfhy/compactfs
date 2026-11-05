@@ -85,6 +85,7 @@ fusermount3 -u /mnt/docs
 compactfs history list -c /data1/docs.toml --path /notes.txt
 compactfs history list -c /data1/docs.toml --inode 123 --after 20 --limit 100 --json
 compactfs history show -c /data1/docs.toml --version 42 --json
+compactfs history rollback -c /data1/docs.toml --version 42 --replace
 compactfs history checkpoint -c /data1/docs.toml --path /notes.txt --label before-edit
 compactfs history restore -c /data1/docs.toml --version 42
 # 原路径仍存在时，显式允许替换；也可另存而不替换
@@ -97,7 +98,7 @@ compactfs mount -c /data1/docs.toml
 
 列表是升序分页，下一页的 --after 使用上一页最后一条 ID。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。
 
-恢复默认使用版本保存的路径、拒绝覆盖。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
+`rollback` 与 `restore` 是同一实现的子命令别名，均要求 `--version ID`，支持 `--to`、`--replace`、`--parents`、`--json`、`--block`。恢复默认使用版本保存的路径、拒绝覆盖；回滚现有文件请加 `--replace`，替换前保存目标版本。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
 
 `backend` 模式的 `list/show/status/prune` 仅打开本地元数据库。`journal` 模式先用共享 core 回放、提交本地日志，因此需要原 raw cache、backend 和完整 Namespace；维护命令使用 CPU raw，无需原 FPGA，恢复重放时产生的对象可能以 raw 存储。checkpoint/restore 同样复用 core、关闭自动备份。历史读取仍需 chunk/CDC/阵列配置匹配。
 

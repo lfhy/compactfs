@@ -71,7 +71,7 @@ func TestHistoryCLIConfigRecoveryAndOwnership(t *testing.T) {
 		t.Fatal(rows)
 	}
 	restore := &historyCommand{}
-	if err := restore.Init("restore", "-c", config, "--version", fmt.Sprint(rows[1].ID), "--to", "/recovered/notes", "--parents"); err != nil {
+	if err := restore.Init("rollback", "-c", config, "--version", fmt.Sprint(rows[1].ID), "--to", "/recovered/notes", "--parents"); err != nil {
 		t.Fatal(err)
 	}
 	if err := restore.run(&bytes.Buffer{}); err != nil {
@@ -181,7 +181,7 @@ func TestHistoryStorageScopesOverridesAndValidation(t *testing.T) {
 	}
 	c := &historyCommand{}
 	missing := filepath.Join(root, "missing.db")
-	if err := c.Init("restore", "--metadata", missing, "--version", "1"); err != nil {
+	if err := c.Init("rollback", "--metadata", missing, "--version", "1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.run(&bytes.Buffer{}); err == nil {
@@ -189,5 +189,13 @@ func TestHistoryStorageScopesOverridesAndValidation(t *testing.T) {
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Fatal("maintenance created metadata")
+	}
+}
+
+func TestHistoryVersionCommandsRequireVersion(t *testing.T) {
+	for _, action := range []string{"show", "restore", "rollback"} {
+		if err := (&historyCommand{}).Init(action, "-c", filepath.Join(t.TempDir(), "missing.toml")); err == nil {
+			t.Fatalf("%s accepted a missing version", action)
+		}
 	}
 }

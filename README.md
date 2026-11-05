@@ -237,10 +237,17 @@ SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/bl
 # 先卸载，等待 daemon 退出释放存储锁
 fusermount3 -u /mnt/compactfs
 ./bin/compactfs history list -c volume.toml --path /notes.txt
-# 从列表选择版本 ID；默认拒绝覆盖，加 --replace 可回滚现存文件
-./bin/compactfs history restore -c volume.toml --version 42 --parents
+# 查看版本的完整属性和数据引用
+./bin/compactfs history show -c volume.toml --version 42 --json
+# 回滚现存文件；替换前会保护当前版本，默认拒绝覆盖
+./bin/compactfs history rollback -c volume.toml --version 42 --replace
 ./bin/compactfs mount -c volume.toml
 ```
+
+`make install` 后也可直接运行 `cpfs history list/show/rollback`。
+误删后使用 `history restore -c volume.toml --version 42 --parents` 恢复原路径；restore 与 rollback 共用实现。
+`--path` 是卷内路径（如 `/notes.txt`），版本 ID 从 list 获取；`--to /recovered/notes.txt --parents`
+可另存历史内容。list 支持 `--inode`、`--after`、`--limit` 分页和 `--json`。
 
 也可 `history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
 `history status` 查看记录用量，`history prune` 执行保留清理。以上命令都需同一份 `-c` 配置且存储未被占用。

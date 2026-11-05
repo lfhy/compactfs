@@ -52,7 +52,7 @@ type historyCommand struct {
 
 func (*historyCommand) Name() string { return "history" }
 func (*historyCommand) Help() string {
-	return "离线查询/恢复文件历史：list、show、checkpoint、restore、prune、status"
+	return "文件历史子命令：list、show、rollback（restore）、checkpoint、prune、status；先卸载"
 }
 
 func (c *historyCommand) Init(args ...string) error {
@@ -61,9 +61,9 @@ func (c *historyCommand) Init(args ...string) error {
 		c.action, args = args[0], args[1:]
 	}
 	switch c.action {
-	case "list", "show", "checkpoint", "restore", "prune", "status":
+	case "list", "show", "checkpoint", "restore", "rollback", "prune", "status":
 	default:
-		return errors.New("history 子命令为 list、show、checkpoint、restore、prune、status")
+		return errors.New("history 子命令为 list、show、rollback、restore、checkpoint、prune、status")
 	}
 	for _, arg := range args {
 		if arg == "--block" || arg == "--block=true" {
@@ -74,12 +74,15 @@ func (c *historyCommand) Init(args ...string) error {
 	if err != nil {
 		return err
 	}
+	if c.action == "rollback" {
+		c.action = "restore" // same offline lock, preimage and replacement checks
+	}
 	c.storage = storage
 	flags.BoolVar(&c.block, "block", c.block, "使用 block.storage 配置；先停止 NBD")
 	flags.BoolVar(&c.json, "json", false, "输出 JSON")
 	flags.StringVar(&c.path, "path", "", "卷内绝对历史路径，例如 /notes.txt 或 /.blk/disk")
 	flags.Uint64Var(&c.inode, "inode", 0, "按原 inode 查询，或 checkpoint 当前 inode")
-	flags.Uint64Var(&c.version, "version", 0, "show/restore 的版本 ID")
+	flags.Uint64Var(&c.version, "version", 0, "show/rollback/restore 的版本 ID")
 	flags.Uint64Var(&c.after, "after", 0, "只返回此 ID 之后的版本（升序）")
 	flags.IntVar(&c.limit, "limit", 100, "列表分页上限，1..4096")
 	flags.StringVar(&c.to, "to", "", "恢复到卷内绝对路径；默认使用版本原路径")
