@@ -15,7 +15,6 @@ import (
 	"syscall"
 	"time"
 
-	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/export/fuse"
@@ -75,6 +74,7 @@ type mountCommand struct {
 type mountOptions struct {
 	backendOptions
 	metadataSelection
+	fuseConfig
 	metadataPath          string
 	cacheRoot             string
 	cacheBytesText        string
@@ -112,8 +112,6 @@ type mountOptions struct {
 	chunkAttempts         int
 	retryBackoff          time.Duration
 	quotaText             string
-	allowOther            bool
-	maxWrite              int
 	fpgaUserDevice        string
 	fpgaH2CDevice         string
 	fpgaC2HDevice         string
@@ -172,6 +170,9 @@ func (c *mountCommand) Init(args ...string) error {
 	if opts.startupTimeout <= 0 {
 		return errors.New("startup-timeout 必须大于 0")
 	}
+	if _, err := opts.fuseConfig.options(); err != nil {
+		return err
+	}
 	if err := validateStorageOptions(opts); err != nil {
 		return err
 	}
@@ -226,7 +227,11 @@ func (c *mountCommand) Run(args ...string) error {
 	}
 	defer storage.Close()
 	filesystem, primary := storage.FileSystem, storage.Codec
-	server, err := fuse.Mount(filesystem, opts.mountpoint, fuse.Options{Mount: gofuse.MountOptions{AllowOther: opts.allowOther, MaxWrite: opts.maxWrite, FsName: "compactfs", Name: "compactfs"}})
+	fuseOptions, err := opts.fuseConfig.options()
+	if err != nil {
+		return err
+	}
+	server, err := fuse.Mount(filesystem, opts.mountpoint, fuseOptions)
 	if err != nil {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}

@@ -20,6 +20,7 @@
 - setup.md 维护新卷引导、setup/new/mkfs 别名、完整参数与 daemon 语义；storage-arrays.md 维护跨介质 RAID/EC 的配置、容错、持久化、修复与验证范围。
 - setup.md 还维护 service enable/disable 的当前用户 cron @reboot、--auto-mount 的成功注册时机，以及 umount 按配置/位置路径同步卸载；记录 cron 环境和依赖排序限制，不能把执行生成命令的测试称为服务器重启验证。
 - service-validation-20261105.json 保留隔离 crontab、精简环境启动、实际挂载/重挂与同步失败拒绝卸载的证据；真实 crontab 只校验语法，不安装测试卷任务。
+- fuse-permissions.md 维护 mount/new 的 UID/GID、八进制掩码、default_permissions、allow_other、chmod/chown 与 SDK；明确挂载视图/持久化与 Afero/blk 边界。权限验证须使用不同实际凭据，记录非 root 初始化/挂载和双元数据引擎结果。
 
 - storage-arrays-validation-20261104.md/.json 记录 9 布局真实 FUSE 的完整性/降级/修复/重建证据；脚本耗时不换算成吞吐，不能沿用旧单 backend 指标声称阵列性能。
 

@@ -9,6 +9,7 @@
 - `blk.go`、`blk_device*.go` 负责块导出命令和设备归属；`worker.go` 配置独立算法进程。
 - `diagnostics.go` 连接 stat/log/sync 控制接口；`prediction.go` 解析预测参数。
 - `storage_lock_*.go` 防止同一元数据状态被多个写进程同时占用。
+- fuse.go 统一 mount 与 setup/new/mkfs 的 FUSE 专属权限参数/TOML：uid/gid 默认 -1、掩码为八进制字符串、default_permissions 默认 true；不把挂载身份映射作为 daemon 降权或 core/Afero/blk 共享存储 option。完整参数随 daemon 和 @reboot 保留，创建配置前校验 ID/掩码范围。
 
 ## 开发思路
 

@@ -71,7 +71,7 @@ CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固�
 | 导出 | 共享引擎入口 | 留在导出层的选项 |
 | --- | --- | --- |
 | Afero | `compactafero.New(storage, compactafero.Options{...})` | 接口 Context、额外的 SyncBackend 要求 |
-| FUSE | `compactfuse.Mount(storage, mountpoint, compactfuse.Options{...})` | 挂载参数、AttrTTL |
+| FUSE | `compactfuse.Mount(storage, mountpoint, compactfuse.Options{...})` | 挂载参数、AttrTTL、UID/GID 映射及权限掩码；[权限指导](../../docs/fuse-permissions.md) |
 | blk | `blk.Open(ctx, blk.VolumeConfig{FileSystem: storage, ...})` | 卷名、大小、只读、额外同步要求；NBD 网络参数在 blk.Config |
 
 `WithSyncBackend(true)` 是所有导出的最低确认边界；Afero Options 或 blk VolumeConfig

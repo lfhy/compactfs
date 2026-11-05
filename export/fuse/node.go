@@ -17,9 +17,10 @@ import (
 // the embedded go-fuse inode only holds kernel-side references and children.
 type Node struct {
 	fusefs.Inode
-	FS      *core.FileSystem
-	attrTTL time.Duration
-	Entry   meta.Entry
+	FS          *core.FileSystem
+	attrTTL     time.Duration
+	Entry       meta.Entry
+	permissions permissions
 }
 
 func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
@@ -37,7 +38,7 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if entry.Parent != n.Entry.Inode || entry.Name != name {
 		return nil, syscall.ENOENT
 	}
-	fillEntry(out, entry, n.attrTTL)
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return n.newChild(ctx, entry), 0
 }
 
@@ -46,7 +47,7 @@ func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *gofuse.AttrO
 	if err != nil {
 		return core.Errno(err)
 	}
-	fillAttr(&out.Attr, entry)
+	fillAttr(&out.Attr, n.permissions.attr(entry))
 	out.SetTimeout(n.attrTTL)
 	return 0
 }
@@ -78,13 +79,17 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindFile, mode&0o7777, 0, 0)
+	mode, uid, gid, status := n.createAttributes(ctx, meta.KindFile, mode)
+	if status != 0 {
+		return nil, nil, 0, status
+	}
+	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindFile, mode, uid, gid)
 	if err != nil {
 		return nil, nil, 0, core.Errno(err)
 	}
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
-	fillEntry(out, entry, n.attrTTL)
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	flags := uint32(0)
 	if n.FS.HasWriteback() {
 		flags = gofuse.FOPEN_DIRECT_IO | gofuse.FOPEN_PARALLEL_DIRECT_WRITES
@@ -97,13 +102,17 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode&0o7777, 0, 0)
+	mode, uid, gid, status := n.createAttributes(ctx, meta.KindDirectory, mode)
+	if status != 0 {
+		return nil, status
+	}
+	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode, uid, gid)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
-	fillEntry(out, entry, n.attrTTL)
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return child, 0
 }
 
@@ -165,12 +174,19 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 		update.Size = &size
 	}
 	if value, ok := in.GetMode(); ok {
+		value = n.permissions.mode(n.Entry.Kind, value)
 		update.Mode = &value
 	}
 	if value, ok := in.GetUID(); ok {
+		if n.permissions.fixUID && value != n.permissions.uid {
+			return syscall.EPERM
+		}
 		update.UID = &value
 	}
 	if value, ok := in.GetGID(); ok {
+		if n.permissions.fixGID && value != n.permissions.gid {
+			return syscall.EPERM
+		}
 		update.GID = &value
 	}
 	if value, ok := in.GetMTime(); ok {
@@ -180,12 +196,13 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 	if err != nil {
 		return core.Errno(err)
 	}
-	fillAttr(&out.Attr, entry)
+	fillAttr(&out.Attr, n.permissions.attr(entry))
+	out.SetTimeout(n.attrTTL)
 	return 0
 }
 
 func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
-	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL}
+	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions}
 	// Metadata owns the inode. Kernel FORGET may release this adapter and a
 	// later lookup reconstructs it using the same stable inode number.
 	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})

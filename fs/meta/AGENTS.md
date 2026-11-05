@@ -7,6 +7,7 @@
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
+- 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
 - `punch.go` 实现打洞相关元数据修改，不能把大文件的每次局部写退化为整份 manifest 重写。
 - 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 100 µs 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。

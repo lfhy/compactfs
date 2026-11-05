@@ -85,6 +85,15 @@ cpfs mount /mnt/direct \
 已初始化卷的 chunk 大小、分块策略、阵列 ID/几何等固定项仍必须匹配；
 参数覆盖不会把已有数据自动转换为另一种格式。
 
+基础权限也可通过 mount/new 参数设置并保存到 `[fuse]`：
+
+```bash
+cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-other
+```
+
+支持 `--fmask`、`--dmask` 和默认开启的 `--default-permissions`；默认 UID/GID 为 -1，使用原始属主与实际创建者。
+具体权限、setgid/sticky、chmod/chown 和 Go 接入见 [FUSE 权限](fuse-permissions.md)。
+
 ## 后台进程与卸载
 
 显式 `-c /path/config.toml` / `--config` 挂载默认后台运行；

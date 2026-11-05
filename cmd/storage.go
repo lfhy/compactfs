@@ -36,7 +36,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 		defaultBackend, defaultMetadata, defaultCache = filepath.Join(root, "backend"), filepath.Join(root, "metadata.db"), filepath.Join(root, "cache")
 		storageGroup, chunkGroup, quotaGroup = "block.storage", "block", "block"
 	}
-	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, maxWrite: 1 << 20}
+	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond}
 	if blockMode {
 		opts.chunkSizeText = "64KiB"
 	}
@@ -96,8 +96,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.StringConfigVar(&opts.workerMaxChunk, "worker-max-chunk", "worker", "max_chunk", "64MiB", "算法 worker 最大 raw chunk 大小")
 	opts.prediction.flags(flags, "worker-")
 	if !blockMode {
-		flags.BoolConfigVar(&opts.allowOther, "allow-other", "fuse", "allow_other", false, "允许其他用户访问挂载点")
-		flags.IntConfigVar(&opts.maxWrite, "max-write", "fuse", "max_write", opts.maxWrite, "FUSE 单次读写协商上限")
+		opts.fuseConfig.flags(flags)
 	}
 	return opts, flags, nil
 }

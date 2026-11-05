@@ -40,7 +40,7 @@ func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawF
 		t.Fatal(err)
 	}
 	root := &Node{FS: storage, Entry: entry}
-	raw := fusefs.NewNodeFS(root, &fusefs.Options{RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}})
+	raw := fusefs.NewNodeFS(root, &fusefs.Options{RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}, NullPermissions: true})
 	return root, newRawFileSystem(raw, storage)
 }
 

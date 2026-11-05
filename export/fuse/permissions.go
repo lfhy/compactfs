@@ -1,0 +1,83 @@
+package fuse
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"syscall"
+
+	gofuse "github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Shared immutable mount policy; no per-inode permission or identity cache.
+type permissions struct {
+	uid, gid       uint32
+	fixUID, fixGID bool
+	fmask, dmask   uint32
+}
+
+func newPermissions(options Options) (permissions, error) {
+	for _, mask := range []struct {
+		name  string
+		value uint32
+	}{{"umask", options.Umask}, {"fmask", options.Fmask}, {"dmask", options.Dmask}} {
+		if mask.value & ^uint32(0o777) != 0 {
+			return permissions{}, fmt.Errorf("%s must be between 000 and 777", mask.name)
+		}
+	}
+	p := permissions{fmask: options.Umask | options.Fmask, dmask: options.Umask | options.Dmask}
+	if options.UID != nil {
+		p.uid, p.fixUID = *options.UID, true
+		if p.uid == ^uint32(0) {
+			return permissions{}, fmt.Errorf("UID must not be the reserved value 4294967295")
+		}
+	}
+	if options.GID != nil {
+		p.gid, p.fixGID = *options.GID, true
+		if p.gid == ^uint32(0) {
+			return permissions{}, fmt.Errorf("GID must not be the reserved value 4294967295")
+		}
+	}
+	return p, nil
+}
+
+func (p permissions) mode(kind meta.Kind, mode uint32) uint32 {
+	mask := p.fmask
+	if kind == meta.KindDirectory {
+		mask = p.dmask
+	}
+	return mode & 0o7777 &^ mask
+}
+
+func (p permissions) attr(entry meta.Entry) meta.Entry {
+	entry.Mode = p.mode(entry.Kind, entry.Mode)
+	if p.fixUID {
+		entry.UID = p.uid
+	}
+	if p.fixGID {
+		entry.GID = p.gid
+	}
+	return entry
+}
+
+func (n *Node) createAttributes(ctx context.Context, kind meta.Kind, mode uint32) (uint32, uint32, uint32, syscall.Errno) {
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	if caller, ok := gofuse.FromContext(ctx); ok {
+		uid, gid = caller.Uid, caller.Gid
+	}
+	parent, err := n.FS.Attr(n.Entry.Inode)
+	if err != nil {
+		return 0, 0, 0, core.Errno(err)
+	}
+	parent = n.permissions.attr(parent)
+	if parent.Mode&syscall.S_ISGID != 0 {
+		gid = parent.GID
+		if kind == meta.KindDirectory {
+			mode |= syscall.S_ISGID
+		}
+	}
+	entry := n.permissions.attr(meta.Entry{Kind: kind, Mode: mode, UID: uid, GID: gid})
+	return entry.Mode, entry.UID, entry.GID, 0
+}

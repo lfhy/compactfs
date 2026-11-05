@@ -23,6 +23,7 @@ import (
 // setupCommand is also exposed as new/mkfs. It never overwrites an existing
 // config or metadata path. Leaf storage is opened only after the plan is saved.
 type setupCommand struct {
+	fuseConfig
 	path, root, mountpoint, level, codec, engine, cachePath, cacheBytes, quota string
 	members                                                                    []string
 	data, parity, group                                                        int
@@ -67,6 +68,7 @@ func (c *setupCommand) Init(args ...string) error {
 	f.StringVar(&c.cachePath, "cache", "", "可选缓存目录；默认 root/cache，none 禁用")
 	f.StringVar(&c.cacheBytes, "cache-bytes", "100GiB", "本地缓存容量")
 	f.StringVar(&c.quota, "quota", "0", "文件系统逻辑容量上限，0 不限")
+	c.fuseConfig.flags(f)
 	f.BoolVar(&c.history, "history", false, "启用逐次修改历史；写入等待 backend，默认关闭")
 	f.IntVar(&c.historyVersions, "history-max-versions", 64, "每文件保留版本数")
 	f.DurationVar(&c.historyAge, "history-max-age", 7*24*time.Hour, "历史保留时间")
@@ -310,6 +312,9 @@ func (c *setupCommand) defaultMemberCount() int {
 	}
 }
 func (c *setupCommand) settings() (map[string]any, error) {
+	if _, err := c.fuseConfig.options(); err != nil {
+		return nil, err
+	}
 	c.normalizeGeometry()
 	var err error
 	if c.root == "" {
@@ -436,9 +441,11 @@ func (c *setupCommand) settings() (map[string]any, error) {
 		}
 		storage["backend_type"], storage["array"] = "array", array
 	}
+	fuseSettings := c.fuseConfig.settings()
+	fuseSettings["mountpoint"], fuseSettings["quota_bytes"] = c.mountpoint, c.quota
 	return map[string]any{
 		"storage":     storage,
-		"fuse":        map[string]any{"mountpoint": c.mountpoint, "quota_bytes": c.quota},
+		"fuse":        fuseSettings,
 		"compression": map[string]any{"codec": c.codec, "gzip_level": 1, "chunk_size": "4MiB", "chunking": "fixed"},
 		"writeback":   map[string]any{"enabled": c.cachePath != "", "sync_mode": "local"},
 		"worker":      map[string]any{"mode": "auto"},

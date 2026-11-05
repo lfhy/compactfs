@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -59,7 +60,7 @@ func NewSnapshot() Snapshot {
 		Version:   CurrentVersion,
 		NextInode: 2,
 		Entries: map[uint64]Entry{
-			1: {Inode: 1, Kind: KindDirectory, Mode: 0o755, ModTime: now},
+			1: {Inode: 1, Kind: KindDirectory, Mode: 0o755, UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), ModTime: now},
 		},
 	}
 }

@@ -85,6 +85,7 @@ compactfs/
 | 块导出、自动挂接和设备别名 | [cmd/blk.go](../cmd/blk.go)、`cmd/blk_device*.go` |
 | stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
 | crontab 开机挂载与同步卸载 | [cmd/service.go](../cmd/service.go)、[cmd/unmount.go](../cmd/unmount.go)、`cmd/unmount_*.go`；[使用说明](../docs/setup.md#开机自动挂载) |
+| FUSE 属主、权限掩码与内核 DAC | [cmd/fuse.go](../cmd/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |

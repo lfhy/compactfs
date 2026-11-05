@@ -1,0 +1,233 @@
+{
+  "timestamp_utc": "2026-11-05T06:52:26.086983+00:00",
+  "source_base": "3a7ed75",
+  "source_dirty": true,
+  "base": "/data1/cpfs-permissions-validation/run-q_66h6f6",
+  "assertions": [
+    {
+      "test": "fixed_uid_gid_and_masks_via_config",
+      "result": {
+        "uid": 12001,
+        "gid": 12002,
+        "file_mode": "0o640",
+        "dir_mode": "0o750"
+      }
+    },
+    {
+      "test": "owner_allowed_stranger_denied",
+      "passed": true
+    },
+    {
+      "test": "daemon_unmount_and_remount_preserves_data_and_modes",
+      "passed": true
+    },
+    {
+      "test": "CLI_overrides_do_not_rewrite_existing_inode_ownership",
+      "passed": true
+    },
+    {
+      "test": "nonroot_new_mount_create_chmod_and_sync_unmount",
+      "passed": true
+    }
+  ],
+  "commands": [
+    {
+      "args": [
+        "new",
+        "--yes",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml",
+        "--root",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/state",
+        "--mountpoint",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/mnt",
+        "--codec",
+        "none",
+        "--cache-bytes",
+        "32MiB",
+        "--uid=12001",
+        "--gid=12002",
+        "--umask=027",
+        "--fmask=111",
+        "--allow-other"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "配置已保存：/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml\n新文件系统已初始化：9778a8ac35e13f909fed1ab2330e9445\n挂载：cpfs mount -c \"/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml\"",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "mount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "compactfs mounted /data1/cpfs-permissions-validation/run-q_66h6f6/mnt (daemon pid=1882020, log=/data1/cpfs-permissions-validation/run-q_66h6f6/state/mount.log)"
+    },
+    {
+      "args": [
+        "umount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "已卸载：/data1/cpfs-permissions-validation/run-q_66h6f6/mnt",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "mount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "compactfs mounted /data1/cpfs-permissions-validation/run-q_66h6f6/mnt (daemon pid=1882118, log=/data1/cpfs-permissions-validation/run-q_66h6f6/state/mount.log)"
+    },
+    {
+      "args": [
+        "umount",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/mnt"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "已卸载：/data1/cpfs-permissions-validation/run-q_66h6f6/mnt",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "mount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml",
+        "--uid=-1",
+        "--gid=-1",
+        "--umask=000",
+        "--fmask=000"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "compactfs mounted /data1/cpfs-permissions-validation/run-q_66h6f6/mnt (daemon pid=1882220, log=/data1/cpfs-permissions-validation/run-q_66h6f6/state/mount.log)"
+    },
+    {
+      "args": [
+        "umount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/fixed.toml"
+      ],
+      "uid": 0,
+      "returncode": 0,
+      "stdout": "已卸载：/data1/cpfs-permissions-validation/run-q_66h6f6/mnt",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "new",
+        "--yes",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/volume.toml",
+        "--root",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/state",
+        "--mountpoint",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/mnt",
+        "--codec",
+        "none",
+        "--cache-bytes",
+        "32MiB"
+      ],
+      "uid": 65534,
+      "returncode": 0,
+      "stdout": "配置已保存：/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/volume.toml\n新文件系统已初始化：853f449ed58b620f8d9ce84253865d90\n挂载：cpfs mount -c \"/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/volume.toml\"",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "mount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/volume.toml"
+      ],
+      "uid": 65534,
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "compactfs mounted /data1/cpfs-permissions-validation/run-q_66h6f6/user-home/mnt (daemon pid=1882343, log=/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/state/mount.log)"
+    },
+    {
+      "args": [
+        "umount",
+        "-c",
+        "/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/volume.toml"
+      ],
+      "uid": 65534,
+      "returncode": 0,
+      "stdout": "已卸载：/data1/cpfs-permissions-validation/run-q_66h6f6/user-home/mnt",
+      "stderr": ""
+    }
+  ],
+  "existing_user_mounts_or_configs_modified": false,
+  "measured_binary_sha256": "e472c76b5c7b5181b39e603ac294d08cb3cc5c01e2e902b8e5de2739b868d148",
+  "platform": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "build": {
+    "CGO_ENABLED": "0",
+    "GOWORK": "off"
+  },
+  "cli_storage": {
+    "codec": "none",
+    "cache_bytes": "32MiB",
+    "writeback": true
+  },
+  "kernel_tests": {
+    "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run '^TestMountedPermissions$' -count=1 -v",
+    "output": "=== RUN   TestMountedPermissions\n=== RUN   TestMountedPermissions/bbolt\n=== RUN   TestMountedPermissions/pebble\n2026/11/05 14:48:47 Found 0 WALs\n--- PASS: TestMountedPermissions (0.04s)\n    --- PASS: TestMountedPermissions/bbolt (0.02s)\n    --- PASS: TestMountedPermissions/pebble (0.02s)\nPASS\nok  \tgithub.com/lfhy/compactfs/export/fuse\t0.048s\n",
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "raw_writeback": false,
+    "credentials": [
+      {
+        "uid": 12001,
+        "gid": 12002,
+        "groups": []
+      },
+      {
+        "uid": 12004,
+        "gid": 12005,
+        "groups": [
+          12003
+        ]
+      }
+    ]
+  },
+  "scope": {
+    "posix_acl": false,
+    "xattr": false,
+    "daemon_identity_changed_by_uid_flag": false,
+    "host_fuse_config_modified": false,
+    "nonroot_mount_account": "nobody (65534:65534)"
+  },
+  "go_tests": {
+    "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+    "output": "?   \tgithub.com/lfhy/compactfs\t[no test files]\nok  \tgithub.com/lfhy/compactfs/cmd\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/decoder\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/encoder\t(cached)\nok  \tgithub.com/lfhy/compactfs/codec/worker\t0.541s\n?   \tgithub.com/lfhy/compactfs/examples/afero\t[no test files]\nok  \tgithub.com/lfhy/compactfs/export/afero\t0.740s\nok  \tgithub.com/lfhy/compactfs/export/blk\t0.207s\nok  \tgithub.com/lfhy/compactfs/export/fuse\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/backend\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache/reader\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/cache/writer\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/chunk\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/core\t1.680s\nok  \tgithub.com/lfhy/compactfs/fs/format\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/meta\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/meta/pebble\t(cached)\nok  \tgithub.com/lfhy/compactfs/fs/option\t1.327s\nok  \tgithub.com/lfhy/compactfs/fs/quota\t0.008s\nok  \tgithub.com/lfhy/compactfs/utils\t(cached)\n"
+  },
+  "additional_checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "passed": true,
+      "output": ""
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./cmd ./export/fuse ./fs/meta",
+      "passed": true,
+      "output": "ok  \tgithub.com/lfhy/compactfs/cmd\t2.475s\nok  \tgithub.com/lfhy/compactfs/export/fuse\t1.681s\nok  \tgithub.com/lfhy/compactfs/fs/meta\t2.764s\n"
+    },
+    {
+      "command": "Markdown local links, bash -n, gofmt and git diff --check",
+      "passed": true
+    }
+  ]
+}

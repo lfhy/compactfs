@@ -16,6 +16,14 @@ import (
 type Options struct {
 	AttrTTL time.Duration
 	Mount   gofuse.MountOptions
+	// UID/GID, when set, fix the ownership exposed by this mount, including
+	// newly created entries. Nil preserves stored ownership and the creator's IDs.
+	UID, GID *uint32
+	// Masks remove rwx bits from replies, creation and chmod. Specific masks
+	// combine with Umask; existing metadata is not rewritten by mounting.
+	Umask, Fmask, Dmask uint32
+	// Kernel permission checks are enabled by default, including with AllowOther.
+	DisablePermissions bool
 }
 
 // Mount exports an existing storage engine. Stop the returned server before
@@ -23,6 +31,10 @@ type Options struct {
 func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofuse.Server, error) {
 	if storage == nil || mountpoint == "" {
 		return nil, errors.New("storage and mountpoint are required")
+	}
+	permissions, err := newPermissions(options)
+	if err != nil {
+		return nil, err
 	}
 	if options.AttrTTL <= 0 {
 		options.AttrTTL = time.Second
@@ -35,6 +47,10 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 		return nil, errors.New("storage root is not a directory")
 	}
 	mountOptions := options.Mount
+	mountOptions.Options = append([]string(nil), mountOptions.Options...)
+	if !options.DisablePermissions {
+		mountOptions.Options = append(mountOptions.Options, "default_permissions")
+	}
 	mountOptions.ExtraCapabilities |= gofuse.CAP_ASYNC_DIO
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
@@ -45,10 +61,11 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 	if mountOptions.MaxReadAhead == 0 {
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
-	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL}
+	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions}
 	raw := fusefs.NewNodeFS(root, &fusefs.Options{
-		MountOptions:   mountOptions,
-		RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
+		MountOptions:    mountOptions,
+		RootStableAttr:  &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
+		NullPermissions: true,
 	})
 	server, err := gofuse.NewServer(newRawFileSystem(raw, storage), mountpoint, &mountOptions)
 	if err != nil {
