@@ -24,3 +24,5 @@
 - verify-history.py 在新卷真实挂载，比较历史开关，验证覆盖/truncate/rename/unlink、raw preimage 不可变、SIGKILL 与独立 cache 的 backup/rebuild；强杀前核对 PID 命令行属于本次配置，finally 卸载自有挂载。计时之外生成数据，报告记录 dedup 首轮/复用差异，不能当成 fio 或纯编码速度。
 
 - verify-history.py --history-mode backend/journal/both 可比较两种历史模式；journal 功能用例先建立不可压缩 raw baseline 再覆盖，不能把 packed 对象的压缩比例误认为原始单次请求的 codec。不同 Write 确认边界单列，不冒充等价持久性倍数。
+
+- history 报告记录 dirty 状态、构建 hash、分阶段 checkpoint、编码字节及 daemon 的堆/分配/GC；排空后、校验读回前采集 stats，避免把读回开销归入写入。重复轮次去重单列，长于日志容量的数据集用于检查持续反压。

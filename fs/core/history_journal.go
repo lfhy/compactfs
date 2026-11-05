@@ -43,6 +43,11 @@ type historyJournal struct {
 	codec         string
 	encodeBuffer  []byte
 	checkpoints   int64
+	checkpointNS  int64
+	backendNS     int64
+	packNS        int64
+	metadataNS    int64
+	resetNS       int64
 }
 
 // HistoryIOStats separates local log space and work from backend chunk metrics.
@@ -55,6 +60,11 @@ type HistoryIOStats struct {
 	BufferedWrites      int    `json:"buffered_writes"`
 	EncodeBufferBytes   int    `json:"encode_buffer_bytes"`
 	Checkpoints         int64  `json:"checkpoints"`
+	CheckpointNanos     int64  `json:"checkpoint_nanos"`
+	BackendWaitNanos    int64  `json:"backend_wait_nanos"`
+	PackNanos           int64  `json:"pack_nanos"`
+	MetadataNanos       int64  `json:"metadata_nanos"`
+	ResetNanos          int64  `json:"reset_nanos"`
 }
 
 func (f *FileSystem) historyIOStats() *HistoryIOStats {
@@ -70,6 +80,8 @@ func (f *FileSystem) historyIOStats() *HistoryIOStats {
 		}
 		s.JournalLogicalBytes, s.JournalLimit, s.BufferedWrites = j.rawBytes+32, j.limit, j.writes
 		s.EncodeBufferBytes, s.Checkpoints = cap(j.encodeBuffer), j.checkpoints
+		s.CheckpointNanos, s.BackendWaitNanos = j.checkpointNS, j.backendNS
+		s.PackNanos, s.MetadataNanos, s.ResetNanos = j.packNS, j.metadataNS, j.resetNS
 		j.mu.Unlock()
 		s.JournalBytes = j.log.Bytes()
 	}
@@ -320,7 +332,7 @@ type journalWrite struct {
 	patches                []meta.HistoryPatch
 }
 
-func decodeJournalWrite(data, decoded []byte, limit int64) (journalWrite, error) {
+func journalWriteInfo(data []byte, limit int64) (journalWrite, error) {
 	var w journalWrite
 	if len(data) < journalWriteHeader || (data[0] != 2 && data[0] != 3) {
 		return w, errors.New("invalid history journal write")
@@ -341,17 +353,21 @@ func decodeJournalWrite(data, decoded []byte, limit int64) (journalWrite, error)
 		if err != nil || !ok || int64(n) != rawLength {
 			return w, errors.New("invalid minlz journal length")
 		}
-		w.data, err = minlz.Decode(decoded, w.data)
-		if err != nil {
-			return w, err
-		}
 	} else if int64(len(w.data)) != rawLength {
 		return w, errors.New("invalid raw journal length")
 	}
-	if w.inode <= 1 || w.oldSize < 0 || w.offset < 0 || len(w.data) == 0 || w.offset > math.MaxInt64-int64(len(w.data)) {
+	if w.inode <= 1 || w.oldSize < 0 || w.offset < 0 || w.offset > math.MaxInt64-rawLength {
 		return w, errors.New("invalid history journal range")
 	}
 	return w, nil
+}
+
+func decodeJournalWrite(data, decoded []byte, limit int64) (journalWrite, error) {
+	w, err := journalWriteInfo(data, limit)
+	if err == nil && data[0] == 3 {
+		w.data, err = minlz.Decode(decoded, w.data)
+	}
+	return w, err
 }
 
 func decodeJournalBase(data []byte) (meta.HistoryVersion, error) {
@@ -478,12 +494,15 @@ func (f *FileSystem) checkpointHistoryJournalLocked(ctx context.Context) error {
 		return nil
 	}
 	j := f.history.journal
+	started := time.Now()
 	if err := j.log.Sync(); err != nil {
 		return err
 	}
+	backendStarted := time.Now()
 	if err := f.syncBackendData(ctx); err != nil {
 		return err
 	}
+	backendNS := time.Since(backendStarted).Nanoseconds()
 	if j.log.Empty() {
 		_, active, err := f.namespace.Store().ActiveHistoryJournal(ctx)
 		if err != nil || !active {
@@ -494,7 +513,9 @@ func (f *FileSystem) checkpointHistoryJournalLocked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var packNS, metadataNS int64
 	if !committed {
+		packStarted := time.Now()
 		versions, err := f.packHistoryJournal(ctx)
 		if err != nil {
 			return err
@@ -513,10 +534,14 @@ func (f *FileSystem) checkpointHistoryJournalLocked(ctx context.Context) error {
 		for i, k := 0, len(keep)-1; i < k; i, k = i+1, k-1 {
 			keep[i], keep[k] = keep[k], keep[i]
 		}
+		packNS = time.Since(packStarted).Nanoseconds()
+		metadataStarted := time.Now()
 		if err := f.namespace.Store().RecordHistoryJournal(ctx, j.log.ID(), keep, f.history.retention); err != nil {
 			return err
 		}
+		metadataNS = time.Since(metadataStarted).Nanoseconds()
 	}
+	resetStarted := time.Now()
 	if err := j.log.Reset(); err != nil {
 		return err
 	}
@@ -525,6 +550,11 @@ func (f *FileSystem) checkpointHistoryJournalLocked(ctx context.Context) error {
 	j.writes, j.metadataBytes = 0, 0
 	j.rawBytes = 0
 	j.checkpoints++
+	j.checkpointNS += time.Since(started).Nanoseconds()
+	j.backendNS += backendNS
+	j.packNS += packNS
+	j.metadataNS += metadataNS
+	j.resetNS += time.Since(resetStarted).Nanoseconds()
 	j.failed = false
 	j.mu.Unlock()
 	return nil
@@ -549,12 +579,9 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 			bases[v.Entry.Inode], appendOnly[v.Entry.Inode] = v, true
 			return nil
 		}
-		w, err := decodeJournalWrite(data, decoded, j.limit)
+		w, err := journalWriteInfo(data, j.limit)
 		if err != nil {
 			return err
-		}
-		if data[0] == 3 {
-			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists {
 			return errors.New("invalid journal write sequence")
@@ -578,6 +605,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 	// readRef prefers the retained raw cache over decoding the backend copy.
 	var cached chunk.Ref
 	var current []byte
+	var windowBuffer []byte
 	borrow := func(w journalWrite, entry meta.Entry) ([]meta.HistoryPatch, error) {
 		var patches []meta.HistoryPatch
 		for consumed := 0; consumed < len(w.data); {
@@ -593,7 +621,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 			}
 			if ref != cached {
 				var err error
-				current, err = f.readRef(ctx, entry.Inode, index, ref)
+				current, windowBuffer, err = f.readHistoryWindow(ctx, ref, windowBuffer)
 				if err != nil {
 					return nil, err
 				}
@@ -706,6 +734,37 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		bases[w.inode] = v
 	}
 	return versions, nil
+}
+
+// readHistoryWindow reuses an owned buffer for raw-cache reads. Backend decoded
+// data may be shared, so it must never become that mutable buffer on the next
+// window. The caller verifies the hash before borrowing any reference.
+func (f *FileSystem) readHistoryWindow(ctx context.Context, ref chunk.Ref, buffer []byte) ([]byte, []byte, error) {
+	if ref.RawSize <= 0 || ref.RawSize > int64(f.splitter.Size) {
+		return nil, buffer, errors.New("invalid history raw window size")
+	}
+	file, found, err := f.staging.OpenChunk(ref.Hash)
+	if err != nil {
+		return nil, buffer, err
+	}
+	if !found {
+		data, err := f.readBackendChunk(ctx, ref)
+		return data, buffer, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, buffer, err
+	}
+	if info.Size() != ref.RawSize {
+		return nil, buffer, errors.New("history raw window size mismatch")
+	}
+	if cap(buffer) < f.splitter.Size {
+		buffer = make([]byte, f.splitter.Size)
+	}
+	data := buffer[:ref.RawSize]
+	_, err = file.ReadAt(data, 0)
+	return data, buffer, err
 }
 
 func (f *FileSystem) stopHistoryJournal() error {

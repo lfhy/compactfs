@@ -210,3 +210,5 @@ journal 写入：同 inode gate → 首次 base/backend + metadata active epoch 
 小日志帧合并一次 WriteAt；预留和 epoch 工作预算按原文计算，压缩不增加回放工作上限。元数据同步 Update/Barrier 提前结束异步 batch 收集，历史 group 按 inode 去重保留扫描；事务和显式 fsync 顺序不变。
 
 checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借用窗口引用（优先从保留 raw 读取，校验 hash 和日志内容），跨 epoch 不对齐也不另造对象；一次仅缓存一个校验窗口。包含覆盖的 inode 继续打包日志。生成各 preimage 时合并同对象连续范围，冻结独立 patch 切片后才生成下一版本。
+
+第一遍只读记录头确定追加资格，第二遍验证解码内容；借用 raw 窗口使用独占复用缓冲，不能覆盖共享 backend decoded cache。stat.history 记录成功 checkpoint 各阶段墙钟累计值；benchmark 在读回前保存这些差值和堆分配/GC。

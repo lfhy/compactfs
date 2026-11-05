@@ -14,6 +14,7 @@ import shutil
 import signal
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -39,10 +40,14 @@ def main():
     (root / "owner.json").write_text(json.dumps({"kind": "compactfs-history-verification-v1"}))
     repo = Path(__file__).resolve().parent.parent
     report = {"source_commit": subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip(),
+              "source_dirty": bool(subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True).strip()),
+              "command": sys.argv, "binary": str(binary),
               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "root": str(root),
               "filesystem": subprocess.check_output(["findmnt", "-T", str(root), "-n", "-o", "SOURCE,FSTYPE"], text=True).strip(),
               "go_version": subprocess.check_output(["go", "version"], text=True).strip(),
               "codec": "CPU gzip level 1; in-process worker", "chunk_size": 4 << 20,
+              "workers": 2, "cache_bytes": 256 << 20, "read_cache_bytes": 0,
+              "read_raw_refill": False, "history_max_versions": 512,
               "application_write_size": 256 << 10, "dataset_bytes": args.mib << 20,
               "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
               "cases": []}
@@ -129,15 +134,24 @@ def main():
                     drained = time.perf_counter()
                 finally:
                     os.close(file)
+                stats_after = json.loads(run(["stat", mount, "--json"]).stdout)
                 if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
                     raise RuntimeError("benchmark data corruption")
-                stats_after = json.loads(run(["stat", mount, "--json"]).stdout)
                 item["measurements"].append({"write_seconds": written-started,
                     "local_fsync_seconds": fsynced-written, "backend_drain_seconds_including_cli": drained-fsynced,
                     "write_mib_s": len(payload)/(1 << 20)/(written-started),
                     "backend_complete_mib_s": len(payload)/(1 << 20)/(drained-started),
                     "core_write_operations": stats_after["write_operations"]-stats_before["write_operations"],
-                    "encode_operations": stats_after["encode_operations"]-stats_before["encode_operations"]})
+                    "encode_operations": stats_after["encode_operations"]-stats_before["encode_operations"],
+                    "encode_bytes": stats_after["encode_bytes"]-stats_before["encode_bytes"],
+                    "encode_nanos": stats_after["encode_nanos"]-stats_before["encode_nanos"],
+                    "put_operations": stats_after["put_operations"]-stats_before["put_operations"],
+                    "memory_after": stats_after["memory"],
+                    "memory_delta": {key: stats_after["memory"][key]-stats_before["memory"][key]
+                                     for key in ["total_alloc", "num_gc", "pause_total_ns"]},
+                    "history_checkpoint_delta": {key: stats_after["history"][key]-stats_before["history"][key]
+                                                 for key in ["checkpoints", "checkpoint_nanos", "backend_wait_nanos", "pack_nanos", "metadata_nanos", "reset_nanos"]}
+                                                 if history and mode == "journal" else None})
             item["median_write_mib_s"] = statistics.median(m["write_mib_s"] for m in item["measurements"])
             item["median_backend_complete_mib_s"] = statistics.median(m["backend_complete_mib_s"] for m in item["measurements"])
             if not history:
