@@ -385,7 +385,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 | 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
-| 多机存储架构（设计草案，未实现） | [Meta/Data 分离、客户端直连与落地阶段](docs/distributed-design.md) |
+| 多机存储架构（设计草案，未实现） | [Meta/Data/Compress 分离、节点发现、异构调度与落地阶段](docs/distributed-design.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
 | SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |
