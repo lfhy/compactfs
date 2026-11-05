@@ -157,7 +157,7 @@ cpfs history checkpoint /projects -c volume.toml --label before-edit --json
 
 参考目录实际为 `/root/ContextFS`。其中 `src/cas/working_tree.h` 的 base+delta/tombstone 保存目录变化；`write_buffer.h` 与 Linux `cas_write/cas_flush` 将句柄修改合成不可变 blob；`checkpoint.cpp` 在 checkpoint 时同步可达对象后推进 commit/ref，rollback 重建 working tree 并使旧句柄失效。compactfs 复用已有 chunk 引用、元数据事务和备份，当前提供更细的 core 写前版本和可选本地增量日志；未复制其 C++ 实现或引入分支运行时。
 
-真实 FUSE、raw/gzip 覆盖、SIGKILL、双引擎/EC 备份恢复，以及历史开关前后性能见[实测报告](history-validation-20261104.md)。
+真实 FUSE、raw/gzip 覆盖、SIGKILL、双引擎/EC 备份恢复、journal 性能和路径/时间回滚见[11 月 5 日实测报告](history-performance-20261105.md)。旧严格模式控制数据见[11 月 4 日报告](history-validation-20261104.md)。
 
 restore --version 发布所选文件的保存状态；重命名后的新路径不会因此自动移走。目录可用 restore 路径 --at 递归选择镜像，不提供整卷事务撤销或对新建路径的反向删除。
 

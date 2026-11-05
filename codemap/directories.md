@@ -169,4 +169,6 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 历史实机验证脚本为 [verify-history.py](../scripts/verify-history.py)，证据见 [history-validation](../docs/history-validation-20261104.md) 及 JSON。
 
+可选 journal、按路径递归查询/时间恢复及新旧版本控制的实测入口为 [history-performance-20261105](../docs/history-performance-20261105.md)，配对 JSON 保留 15 份原始运行报告与序列化样本，不改写旧报告。
+
 [core/history_journal.go](../fs/core/history_journal.go) 协调有界增量日志、fsync、打包和恢复；[writer/journal.go](../fs/cache/writer/journal.go) 负责 CRC 帧和原子 epoch，metadata active/committed 标记防止错缓存与重复消费；[history_delta.go](../fs/core/history_delta.go) 在离线恢复时只物化受修改窗口。

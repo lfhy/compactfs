@@ -1,0 +1,4352 @@
+{
+  "date": "2026-11-05",
+  "scope": "Real FUSE optional per-operation history; CPU gzip level 1; not standalone codec, fio, mdtest or FPGA throughput.",
+  "latest_source_commit": "c5a6c1222b4d6ef522f971a7726e9f9254926606",
+  "archived_latest_binary": "/data1/cpfs-history-7l8xufr2/compactfs-measured",
+  "latest_binary_build_info": "bin/compactfs: go1.26.0\n\tpath\tgithub.com/lfhy/compactfs\n\tmod\tgithub.com/lfhy/compactfs\tv0.0.0-20261105030513-25926e58edb2+dirty\t\n\tdep\tgithub.com/RaduBerinde/axisds\tv0.1.0\th1:YItk/RmU5nvlsv/awo2Fjx97Mfpt4JfgtEVAGPrLdz8=\n\tdep\tgithub.com/RaduBerinde/btreemap\tv0.0.0-20250419174037-3d62b7205d54\th1:bsU8Tzxr/PNz75ayvCnxKZWEYdLMPDkUgticP4a4Bvk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.47.5\th1:5yA+A+BiXbDq1ZLbYwPViwhEGDMdR0MEhL8Jh2LnLS4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.25\th1:MW0Iql1SOTgQPj8mCxrU/eH/K/AIDWi08ItOsXaWRLU=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.33.13\th1:u52x6ISQOx172tpwM0VRxhJzEsTJYpMcEYUGM2A1wrw=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.20.13\th1:j4z41OtspmQ3ftQycaDunJ26b69a9SHfaSVUPqgRv8k=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.20.5\th1:iXjy2SFhGYNB1jWZBhQqq8HbhsbPF23w+/zbMvPXsTg=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.5.8\th1:gzIWc3DTPfPbWKrQnmL6BV6WD7NPD1htxzgdk/bQ/Z4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.8.8\th1:PWv+vG8aCLS8qd+HPdYhK7Vees90aKHWFFQ1AGYD/8E=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.5.8\th1:WOp5De9iWdEHDPh2Kb0tBP3vGBm/dVAuRGh4a4tqduo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.23\th1:MCIR6iZaCKO4UE0hUvoWWLI6JVjppopV64JfAJaMjng=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.11.9\th1:GACgECI422Xt5n4Pojr3O0aocPv8lfH4PJe2Aon5Wv8=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.14.8\th1:+PMpWlJYOn2tm7sm6OZ/ZLd4jStl17T7wjNapd1Rczs=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.20.8\th1:RS1Wt+K0r4X0ci9Vf4JYTUfHzsQihYA2LgGJeEneKpk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.114.6\th1:to7+Vr3rLkpYRwVKJ5QRriI0eE306vrVN/6TnVHgxvY=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/signin\tv1.12.1\th1:WZLC+k/CZx11kZGQDqu9mpA8yhiXGX2I//jhuJE1FDo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.39.1\th1:4VB/dnDo7pmXSLQMszSoBzWndENuc7mzwTpD6lQn77A=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.44.1\th1:w8yui2ZqdHmGwVBDGvazoIvKw/DnLENBLkYnN8q8iqo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.51.6\th1:BVjKrtRUtSYKztBCCfE1oAB+d3ViKcW2cKZfserOqMQ=\n\tdep\tgithub.com/aws/smithy-go\tv1.28.7\th1:h/n1SHrwVtaDYLz8mR1/Kq4Xh4RaFbFW7bOYckg9mfE=\n\tdep\tgithub.com/beorn7/perks\tv1.0.1\th1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=\n\tdep\tgithub.com/cespare/xxhash/v2\tv2.2.0\th1:DC2CZ1Ep5Y4k3ZQ899DldepgrayRUGE6BBZ/cd9Cj44=\n\tdep\tgithub.com/cockroachdb/crlib\tv0.0.0-20241112164430-1264a2edc35b\th1:SHlYZ/bMx7frnmeqCu+xm0TCxXLzX3jQIVuFbnFGtFU=\n\tdep\tgithub.com/cockroachdb/errors\tv1.11.3\th1:5bA+k2Y6r+oz/6Z/RFlNeVCesGARKuC6YymtcDrbC/I=\n\tdep\tgithub.com/cockroachdb/logtags\tv0.0.0-20230118201751-21c54148d20b\th1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=\n\tdep\tgithub.com/cockroachdb/pebble/v2\tv2.1.7\th1:hFQnbsniSWg9BVcNKMuaUufYPiVXY6uJvaY9grbQ9+U=\n\tdep\tgithub.com/cockroachdb/redact\tv1.1.5\th1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=\n\tdep\tgithub.com/cockroachdb/swiss\tv0.0.0-20260820225851-333444432258\th1:IJ+uNItEm0qx9FE2AgIc1PMsCUtk8nbSIzhQE1t5GWw=\n\tdep\tgithub.com/cockroachdb/tokenbucket\tv0.0.0-20230807174530-cc333fc44b06\th1:zuQyyAKVxetITBuuhv3BI9cMrmStnpT18zmgmTxunpo=\n\tdep\tgithub.com/fatih/color\tv1.13.0\th1:8LOYc1KYPPmyKMuN8QV2DNRWNbLo6LZ0iLs8+mlH53w=\n\tdep\tgithub.com/fsnotify/fsnotify\tv1.6.0\th1:n+5WquG0fcWoWp6xPWfHdbskMCQaFnG6PfBrh1Ky4HY=\n\tdep\tgithub.com/getsentry/sentry-go\tv0.27.0\th1:Pv98CIbtB3LkMWmXi4Joa5OOcwbmnX88sF5qbK3r3Ps=\n\tdep\tgithub.com/gogo/protobuf\tv1.3.2\th1:Ov1cvc58UF3b5XjBnZv7+opcTcQFZebYjWzi34vdm4Q=\n\tdep\tgithub.com/golang/protobuf\tv1.5.3\th1:KhyjKVUg7Usr/dYsdSqoFveMYd5ko72D+zANwlG1mmg=\n\tdep\tgithub.com/golang/snappy\tv0.0.5-0.20231225225746-43d5d4cd4e0e\th1:4bw4WeyTYPp0smaXiJZCNnLrvVBqirQVreixayXezGc=\n\tdep\tgithub.com/hanwen/go-fuse/v2\tv2.12.1\th1:b6NXOPCraS9NvN4vtHZXDN1nsNKdoDlyafWxWnuO30Q=\n\tdep\tgithub.com/hashicorp/hcl\tv1.0.0\th1:0Anlzjpi4vEasTeNFn2mLJgTSwt0+6sfsiTG8qcWGx4=\n\tdep\tgithub.com/klauspost/compress\tv1.20.1\th1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=\n\tdep\tgithub.com/klauspost/cpuid/v2\tv2.2.10\th1:tBs3QSyvjDyFTq3uoc/9xFpCuOsJQFNPiAhYdw2skhE=\n\tdep\tgithub.com/klauspost/reedsolomon\tv1.12.4\th1:5aDr3ZGoJbgu/8+j45KtUJxzYm8k08JGtB9Wx1VQ4OA=\n\tdep\tgithub.com/kr/pretty\tv0.3.1\th1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=\n\tdep\tgithub.com/kr/text\tv0.2.0\th1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=\n\tdep\tgithub.com/lfhy/flag\tv1.1.2\th1:e4ol4Cj85yacPrhzbQXr/MUZBxqKdgsTGJb5F5Wo3o4=\n\tdep\tgithub.com/lfhy/fpga-gzip\tv0.0.2\th1:pRXAuUBD7uH+xGEdMjAornWqYDGdw4l83EAFkIOgNv4=\n\tdep\tgithub.com/magiconair/properties\tv1.8.7\th1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=\n\tdep\tgithub.com/mattn/go-colorable\tv0.1.13\th1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=\n\tdep\tgithub.com/mattn/go-isatty\tv0.0.17\th1:BTarxUcIeDqL27Mc+vyvdWYSL28zpIhv3RoTdsLMPng=\n\tdep\tgithub.com/mattn/go-runewidth\tv0.0.13\th1:lTGmDsbAYt5DmK6OnoV7EuIF1wEIFAcxld6ypU4OSgU=\n\tdep\tgithub.com/matttproud/golang_protobuf_extensions\tv1.0.4\th1:mmDVorXM7PCGKw94cs5zkfA9PSy5pEvNWRP0ET0TIVo=\n\tdep\tgithub.com/minio/minlz\tv1.2.3\th1:xUNhxBd8AlRJbJIsFkVmrN96gk9as9PjheVh3f9x90s=\n\tdep\tgithub.com/mitchellh/mapstructure\tv1.5.0\th1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyuac5Z2hdY=\n\tdep\tgithub.com/pelletier/go-toml/v2\tv2.0.8\th1:0ctb6s9mE31h0/lhu+J6OPmVeDxJn+kYnJc2jZR9tGQ=\n\tdep\tgithub.com/pierrec/lz4/v4\tv4.1.22\th1:cKFw6uJDK+/gfw5BcDL0JL5aBsAFdsIT18eRtLj7VIU=\n\tdep\tgithub.com/pkg/errors\tv0.9.1\th1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=\n\tdep\tgithub.com/prometheus/client_golang\tv1.16.0\th1:yk/hx9hDbrGHovbci4BY+pRMfSuuat626eFsHb7tmT8=\n\tdep\tgithub.com/prometheus/client_model\tv0.3.0\th1:UBgGFHqYdG/TPFD1B1ogZywDqEkwp3fBMvqdiQ7Xew4=\n\tdep\tgithub.com/prometheus/common\tv0.42.0\th1:EKsfXEYo4JpWMHH5cg+KOUWeuJSov1Id8zGR8eeI1YM=\n\tdep\tgithub.com/prometheus/procfs\tv0.10.1\th1:kYK1Va/YMlutzCGazswoHKo//tZVlFpKYh+PymziUAg=\n\tdep\tgithub.com/rivo/uniseg\tv0.2.0\th1:S1pD9weZBuJdFmowNwbpi7BJ8TNftyUImj/0WQi72jY=\n\tdep\tgithub.com/rogpeppe/go-internal\tv1.9.0\th1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=\n\tdep\tgithub.com/spf13/afero\tv1.9.5\th1:stMpOSZFs//0Lv29HduCmli3GUfpFoF3Y1Q/aXj/wVM=\n\tdep\tgithub.com/spf13/cast\tv1.5.1\th1:R+kOtfhWQE6TVQzY+4D7wJLBgkdVasCEFxSUBYBYIlA=\n\tdep\tgithub.com/spf13/jwalterweatherman\tv1.1.0\th1:ue6voC5bR5F8YxI5S67j9i582FU4Qvo2bmqnqMYADFk=\n\tdep\tgithub.com/spf13/pflag\tv1.0.10\th1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=\n\tdep\tgithub.com/spf13/viper\tv1.16.0\th1:rGGH0XDZhdUOryiDWjmIvUSWpbNqisK8Wk0Vyefw8hc=\n\tdep\tgithub.com/subosito/gotenv\tv1.4.2\th1:X1TuBLAMDFbaTAChgCBLu3DU3UPyELpnF2jjJ2cz/S8=\n\tdep\tgithub.com/zeebo/xxh3\tv1.1.0\th1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=\n\tdep\tgo.etcd.io/bbolt\tv1.5.0\th1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=\n\tdep\tgolang.org/x/exp\tv0.0.0-20230626212559-97b1e661b5df\th1:UA2aFVmmsIlefxMk29Dp2juaUSth8Pyn3Tq5Y5mJGME=\n\tdep\tgolang.org/x/sys\tv0.45.0\th1:dO4czNzziLiiXplLQgBCEpCvXQ3dnkn0SdaZSYdQ+FY=\n\tdep\tgolang.org/x/text\tv0.14.0\th1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=\n\tdep\tgoogle.golang.org/protobuf\tv1.33.0\th1:uNO2rsAINq/JlFpSdYEKIZ0uKD/R9cpdv0T+yoGwGmI=\n\tdep\tgopkg.in/ini.v1\tv1.67.0\th1:Dgnx+6+nfE+IfzjUEISNeydPJh9AXNNsWbGP9KzCsOA=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=25926e58edb2ca7c45baad898bd660110a921978\n\tbuild\tvcs.time=2026-11-05T03:05:13Z\n\tbuild\tvcs.modified=true\n",
+  "build_note": "Binary was built before the c5a6c12 commit with the same code; its embedded VCS stamp is 25926e5+dirty. source_commit/source_dirty in the runner describe the working tree when the run started; binary_sha256 identifies the measured artifact.",
+  "serialization_microbench": {
+    "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run '^$' -bench '^BenchmarkHistoryRecord$' -benchmem -count=2",
+    "capture": "Transcribed from tool stdout during this session; serialized record bytes, not file-data throughput. Synthetic manifests use 16 delta patches.",
+    "before_source": "88024b8 plus benchmark-only test",
+    "after_source": "96c227a",
+    "samples": [
+      {
+        "windows": 128,
+        "operation": "encode",
+        "before_ns": [
+          123638,
+          123999
+        ],
+        "after_ns": [
+          31135,
+          31710
+        ],
+        "before_B": [
+          124644,
+          124639
+        ],
+        "after_B": [
+          35200,
+          35200
+        ],
+        "before_allocs": [
+          1347,
+          1347
+        ],
+        "after_allocs": [
+          43,
+          43
+        ]
+      },
+      {
+        "windows": 128,
+        "operation": "decode",
+        "before_ns": [
+          119206,
+          119183
+        ],
+        "after_ns": [
+          30004,
+          30479
+        ],
+        "before_B": [
+          100904,
+          100902
+        ],
+        "after_B": [
+          17872,
+          17872
+        ],
+        "before_allocs": [
+          1592,
+          1592
+        ],
+        "after_allocs": [
+          293,
+          293
+        ]
+      },
+      {
+        "windows": 1024,
+        "operation": "encode",
+        "before_ns": [
+          833685,
+          832583
+        ],
+        "after_ns": [
+          206156,
+          204873
+        ],
+        "before_B": [
+          836769,
+          836767
+        ],
+        "after_B": [
+          263040,
+          263040
+        ],
+        "before_allocs": [
+          9418,
+          9418
+        ],
+        "after_allocs": [
+          50,
+          50
+        ]
+      },
+      {
+        "windows": 1024,
+        "operation": "decode",
+        "before_ns": [
+          834547,
+          828937
+        ],
+        "after_ns": [
+          204785,
+          206284
+        ],
+        "before_B": [
+          694153,
+          694134
+        ],
+        "after_B": [
+          121168,
+          121168
+        ],
+        "before_allocs": [
+          11449,
+          11449
+        ],
+        "after_allocs": [
+          2085,
+          2085
+        ]
+      }
+    ]
+  },
+  "runs": {
+    "baseline_16_workers2": {
+      "source_file": "/data1/cpfs-history-baseline-kpvd5_5u/case-16/result.json",
+      "source_file_sha256": "9d9f37d19e44e526bd16a5d13950181e195c4c2d5929ef84afcb87593f79855a",
+      "report": {
+        "source_commit": "517694f5b5a0b7deef887f7ffb86615c34ac79d2",
+        "binary_sha256": "8468f0ce177ca299b308ff58a03c73b39831374c0b9e04537c02ba2851cc81cd",
+        "root": "/data1/cpfs-history-baseline-kpvd5_5u/case-16",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "application_write_size": 262144,
+        "dataset_bytes": 16777216,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "measurements": [
+              {
+                "write_seconds": 0.007824590007658117,
+                "local_fsync_seconds": 0.002224644005764276,
+                "backend_drain_seconds_including_cli": 0.011774462996982038,
+                "write_mib_s": 2044.8355740480217,
+                "backend_complete_mib_s": 733.1480084411002,
+                "core_write_operations": 64,
+                "encode_operations": 4
+              },
+              {
+                "write_seconds": 0.0060946989979129285,
+                "local_fsync_seconds": 0.0007899689953774214,
+                "backend_drain_seconds_including_cli": 0.008460598008241504,
+                "write_mib_s": 2625.2321903803695,
+                "backend_complete_mib_s": 1042.6668392977213,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.007967708006617613,
+                "local_fsync_seconds": 0.0004178709932602942,
+                "backend_drain_seconds_including_cli": 0.01068053100607358,
+                "write_mib_s": 2008.1057170658278,
+                "backend_complete_mib_s": 839.1853395897538,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.007273082010215148,
+                "local_fsync_seconds": 0.0007539910002378747,
+                "backend_drain_seconds_including_cli": 0.00886991000152193,
+                "write_mib_s": 2199.892697143765,
+                "backend_complete_mib_s": 946.9146053269238,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.006723307000356726,
+                "local_fsync_seconds": 0.0005190379888517782,
+                "backend_drain_seconds_including_cli": 0.009495491001871414,
+                "write_mib_s": 2379.781259304546,
+                "backend_complete_mib_s": 955.9180773743312,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2199.892697143765,
+            "median_backend_complete_mib_s": 946.9146053269238,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 0.4816344900027616,
+                "local_fsync_seconds": 0.0011492719931993634,
+                "backend_drain_seconds_including_cli": 0.010416483011795208,
+                "write_mib_s": 33.22021228153378,
+                "backend_complete_mib_s": 32.44118420855282,
+                "core_write_operations": 64,
+                "encode_operations": 64
+              },
+              {
+                "write_seconds": 0.20271982401027344,
+                "local_fsync_seconds": 0.0010590359888738021,
+                "backend_drain_seconds_including_cli": 0.009720735004520975,
+                "write_mib_s": 78.92666678316154,
+                "backend_complete_mib_s": 74.94159415021419,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.2042340019979747,
+                "local_fsync_seconds": 0.0002771559957182035,
+                "backend_drain_seconds_including_cli": 0.009638489005737938,
+                "write_mib_s": 78.34150946206628,
+                "backend_complete_mib_s": 74.71410868140504,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.21006583199778106,
+                "local_fsync_seconds": 0.00025395599368494004,
+                "backend_drain_seconds_including_cli": 0.009758762011188082,
+                "write_mib_s": 76.16659905057291,
+                "backend_complete_mib_s": 72.70131505231674,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.2056296549999388,
+                "local_fsync_seconds": 0.0011379039933672175,
+                "backend_drain_seconds_including_cli": 0.009176450010272674,
+                "write_mib_s": 77.80978867082553,
+                "backend_complete_mib_s": 74.0932803546073,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 77.80978867082553,
+            "median_backend_complete_mib_s": 74.0932803546073,
+            "functional_original_sha256": "f8070165a09a39de9e56cd00d38e52a4a00af44006ebf012dd49205d07012951",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 72511
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 0.40708586999971885,
+                "local_fsync_seconds": 0.0001107279967982322,
+                "backend_drain_seconds_including_cli": 0.010737160002463497,
+                "write_mib_s": 39.30374689745692,
+                "backend_complete_mib_s": 38.283578901609154,
+                "core_write_operations": 64,
+                "encode_operations": 64
+              },
+              {
+                "write_seconds": 0.16226263099815696,
+                "local_fsync_seconds": 7.908300904091448e-05,
+                "backend_drain_seconds_including_cli": 0.00940530099614989,
+                "write_mib_s": 98.60557481150255,
+                "backend_complete_mib_s": 93.16027995996392,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.17084483199869283,
+                "local_fsync_seconds": 9.423399751540273e-05,
+                "backend_drain_seconds_including_cli": 0.00793335199705325,
+                "write_mib_s": 93.65223292281044,
+                "backend_complete_mib_s": 89.4492296772259,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.1821524419938214,
+                "local_fsync_seconds": 0.00010663000284694135,
+                "backend_drain_seconds_including_cli": 0.00933006800187286,
+                "write_mib_s": 87.83851495409937,
+                "backend_complete_mib_s": 83.51204040125566,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.1680222959985258,
+                "local_fsync_seconds": 8.015899220481515e-05,
+                "backend_drain_seconds_including_cli": 0.009536142999422736,
+                "write_mib_s": 95.22545746036216,
+                "backend_complete_mib_s": 90.07051497269131,
+                "core_write_operations": 64,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 93.65223292281044,
+            "median_backend_complete_mib_s": 89.4492296772259,
+            "functional_original_sha256": "f8f77eca8ee93d9269e0bc80f122375ff84a2af2b97d126a1818ae46002a8aba",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 72511
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "baseline_512_workers2": {
+      "source_file": "/data1/cpfs-history-baseline-kpvd5_5u/case-512/result.json",
+      "source_file_sha256": "cc9f080369e212a29aa6a20a55cca3b4af7d48d05ebb975f5e6eec2a9f60b7e6",
+      "report": {
+        "source_commit": "517694f5b5a0b7deef887f7ffb86615c34ac79d2",
+        "binary_sha256": "8468f0ce177ca299b308ff58a03c73b39831374c0b9e04537c02ba2851cc81cd",
+        "root": "/data1/cpfs-history-baseline-kpvd5_5u/case-512",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "measurements": [
+              {
+                "write_seconds": 0.19742560999293346,
+                "local_fsync_seconds": 0.020887366001261398,
+                "backend_drain_seconds_including_cli": 0.09959757499746047,
+                "write_mib_s": 2593.381882007741,
+                "backend_complete_mib_s": 1610.5159089653469,
+                "core_write_operations": 2048,
+                "encode_operations": 128
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2593.381882007741,
+            "median_backend_complete_mib_s": 1610.5159089653469,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 15.965803363011219,
+                "local_fsync_seconds": 0.001301236989093013,
+                "backend_drain_seconds_including_cli": 0.009189642005367205,
+                "write_mib_s": 32.0685397633154,
+                "backend_complete_mib_s": 32.04748186558957,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 32.0685397633154,
+            "median_backend_complete_mib_s": 32.04748186558957,
+            "functional_original_sha256": "47e06fcd60b6179c00a5fdb581dccc4aab824b93ee134c376ec29cf0afa45eb4",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2763735
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 14.050464480009396,
+                "local_fsync_seconds": 0.00012062399764545262,
+                "backend_drain_seconds_including_cli": 0.008200972995837219,
+                "write_mib_s": 36.440076463554576,
+                "backend_complete_mib_s": 36.41850705997446,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 36.440076463554576,
+            "median_backend_complete_mib_s": 36.41850705997446,
+            "functional_original_sha256": "468c9ebea1d8264c9d33da0b21691ec910444dfa7649d8af0d135c798c1a7b82",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2763735
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "baseline_512_workers8": {
+      "source_file": "/data1/cpfs-history-baseline-kpvd5_5u/case-512-workers8/result.json",
+      "source_file_sha256": "05faf5790473b5309afd8d276a5c3e10139dc0e728e84da816b001f32967c5a4",
+      "report": {
+        "source_commit": "517694f5b5a0b7deef887f7ffb86615c34ac79d2",
+        "binary_sha256": "8468f0ce177ca299b308ff58a03c73b39831374c0b9e04537c02ba2851cc81cd",
+        "root": "/data1/cpfs-history-baseline-kpvd5_5u/case-512-workers8",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "measurements": [
+              {
+                "write_seconds": 0.21266001999902073,
+                "local_fsync_seconds": 0.0023040040105115622,
+                "backend_drain_seconds_including_cli": 0.01065153899253346,
+                "write_mib_s": 2407.598757878221,
+                "backend_complete_mib_s": 2269.3469953369845,
+                "core_write_operations": 2048,
+                "encode_operations": 128
+              },
+              {
+                "write_seconds": 0.2507872369897086,
+                "local_fsync_seconds": 0.2796528300095815,
+                "backend_drain_seconds_including_cli": 0.011220328000490554,
+                "write_mib_s": 2041.5711985415373,
+                "backend_complete_mib_s": 945.2417136759783,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 0.35828763400786556,
+                "local_fsync_seconds": 0.07075826400250662,
+                "backend_drain_seconds_including_cli": 0.010334865990444086,
+                "write_mib_s": 1429.0194564425294,
+                "backend_complete_mib_s": 1165.2763205606534,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2041.5711985415373,
+            "median_backend_complete_mib_s": 1165.2763205606534,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 16.101430702998186,
+                "local_fsync_seconds": 0.0004137900104979053,
+                "backend_drain_seconds_including_cli": 0.009863801999017596,
+                "write_mib_s": 31.798416516158557,
+                "backend_complete_mib_s": 31.77813243792689,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              },
+              {
+                "write_seconds": 10.064237797007081,
+                "local_fsync_seconds": 0.0006713570037391037,
+                "backend_drain_seconds_including_cli": 0.009550719987601042,
+                "write_mib_s": 50.87320175922903,
+                "backend_complete_mib_s": 50.821583132356444,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 9.386127402991406,
+                "local_fsync_seconds": 0.0006533650011988357,
+                "backend_drain_seconds_including_cli": 0.011582462000660598,
+                "write_mib_s": 54.548588359968676,
+                "backend_complete_mib_s": 54.47757098449225,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 50.87320175922903,
+            "median_backend_complete_mib_s": 50.821583132356444,
+            "functional_original_sha256": "83e3982ed557b3a2f1e94c8144352b5fc8f93d3ef1427bceae4017441a130f75",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8288693
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "measurements": [
+              {
+                "write_seconds": 13.047129261001828,
+                "local_fsync_seconds": 8.13410006230697e-05,
+                "backend_drain_seconds_including_cli": 0.00897306899423711,
+                "write_mib_s": 39.242349007024856,
+                "backend_complete_mib_s": 39.21513459843314,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              },
+              {
+                "write_seconds": 7.393835805007257,
+                "local_fsync_seconds": 7.694499799981713e-05,
+                "backend_drain_seconds_including_cli": 0.00828062200162094,
+                "write_mib_s": 69.24687178653103,
+                "backend_complete_mib_s": 69.16868747799099,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              },
+              {
+                "write_seconds": 6.495216732000699,
+                "local_fsync_seconds": 7.34570057829842e-05,
+                "backend_drain_seconds_including_cli": 0.008392746996833012,
+                "write_mib_s": 78.82723873977496,
+                "backend_complete_mib_s": 78.72462496067459,
+                "core_write_operations": 2048,
+                "encode_operations": 0
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 69.24687178653103,
+            "median_backend_complete_mib_s": 69.16868747799099,
+            "functional_original_sha256": "40a07c0ad58bfc87b8d57f491141c89e5792cd18c0dc70d8ddd1649c586edc7b",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8288693
+            },
+            "passed": true
+          }
+        ],
+        "runner_override": {
+          "workers": 8,
+          "note": "Original 517694f runner executed in memory with only the mount worker argument changed from 2 to 8; original binary and checkout unchanged."
+        }
+      }
+    },
+    "journal_16_workers2": {
+      "source_file": "/data1/cpfs-history-uboc7lvp/result.json",
+      "source_file_sha256": "73b792d2635042ae3a1a5e4d59b1230d9e1f46b8c9b8aad89aa5b1f66180bf9a",
+      "report": {
+        "source_commit": "8d7473999ce50210f43fca824a598ce1afb6bfa6",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "both",
+          "--mib",
+          "16",
+          "--runs",
+          "5"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "5afecbace9dfbd0f00a22c72f386c6a630f28fc61697e9e6d54f275fe7adae84",
+        "root": "/data1/cpfs-history-uboc7lvp",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 16777216,
+        "data": "compressible",
+        "random_seed": null,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.006339483996271156,
+                "local_fsync_seconds": 0.004614353005308658,
+                "backend_drain_seconds_including_cli": 0.009876812997390516,
+                "write_mib_s": 2523.864719811754,
+                "backend_complete_mib_s": 768.0989311802987,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 15407856,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 10021624,
+                  "heap_objects": 10261,
+                  "total_alloc": 10960528,
+                  "num_gc": 2,
+                  "pause_total_ns": 991273,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 3081968,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.006314716010820121,
+                "local_fsync_seconds": 0.0003914970002369955,
+                "backend_drain_seconds_including_cli": 0.00991164099832531,
+                "write_mib_s": 2533.7639844110754,
+                "backend_complete_mib_s": 962.8198677739264,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 13003488,
+                  "heap_objects": 9602,
+                  "total_alloc": 15601752,
+                  "num_gc": 3,
+                  "pause_total_ns": 1136974,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 229296,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.006325548005406745,
+                "local_fsync_seconds": 0.00037572698784060776,
+                "backend_drain_seconds_including_cli": 0.008876107007381506,
+                "write_mib_s": 2529.425116420592,
+                "backend_complete_mib_s": 1027.1302327537503,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 16376448,
+                  "heap_objects": 11687,
+                  "total_alloc": 18974712,
+                  "num_gc": 3,
+                  "pause_total_ns": 1136974,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 162688,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.005816890989081003,
+                "local_fsync_seconds": 0.0007605480059282854,
+                "backend_drain_seconds_including_cli": 0.00883723700826522,
+                "write_mib_s": 2750.610253833862,
+                "backend_complete_mib_s": 1037.9718650331122,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 17611472,
+                  "heap_objects": 13764,
+                  "total_alloc": 20209736,
+                  "num_gc": 3,
+                  "pause_total_ns": 1136974,
+                  "staged_inodes": 4
+                },
+                "memory_delta": {
+                  "total_alloc": 151520,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.005440622000605799,
+                "local_fsync_seconds": 0.0003299449890619144,
+                "backend_drain_seconds_including_cli": 0.008492201013723388,
+                "write_mib_s": 2940.8402197797313,
+                "backend_complete_mib_s": 1121.8018827899223,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 17787784,
+                  "heap_objects": 15842,
+                  "total_alloc": 20386048,
+                  "num_gc": 3,
+                  "pause_total_ns": 1136974,
+                  "staged_inodes": 5
+                },
+                "memory_delta": {
+                  "total_alloc": 145720,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2533.7639844110754,
+            "median_backend_complete_mib_s": 1027.1302327537503,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.3711513489979552,
+                "local_fsync_seconds": 9.452400263398886e-05,
+                "backend_drain_seconds_including_cli": 0.010005875999922864,
+                "write_mib_s": 43.10909833198033,
+                "backend_complete_mib_s": 41.96702058927082,
+                "core_write_operations": 64,
+                "encode_operations": 64,
+                "encode_bytes": 142606336,
+                "encode_nanos": 130066485,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 11331840,
+                  "heap_objects": 8982,
+                  "total_alloc": 303975176,
+                  "num_gc": 36,
+                  "pause_total_ns": 5873631,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 296100800,
+                  "num_gc": 34,
+                  "pause_total_ns": 4908132
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.1530244539899286,
+                "local_fsync_seconds": 7.201801054179668e-05,
+                "backend_drain_seconds_including_cli": 0.010197313997196034,
+                "write_mib_s": 104.558451821387,
+                "backend_complete_mib_s": 97.98290793642724,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 17105704,
+                  "heap_objects": 9041,
+                  "total_alloc": 596899040,
+                  "num_gc": 69,
+                  "pause_total_ns": 10713083,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 291778728,
+                  "num_gc": 33,
+                  "pause_total_ns": 4839452
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.15153839699632954,
+                "local_fsync_seconds": 8.589199569541961e-05,
+                "backend_drain_seconds_including_cli": 0.011265784996794537,
+                "write_mib_s": 105.58380131464332,
+                "backend_complete_mib_s": 98.22575193316085,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 17112712,
+                  "heap_objects": 9095,
+                  "total_alloc": 891142992,
+                  "num_gc": 104,
+                  "pause_total_ns": 16152898,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 292061576,
+                  "num_gc": 35,
+                  "pause_total_ns": 5439815
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.15498366500833072,
+                "local_fsync_seconds": 7.547499262727797e-05,
+                "backend_drain_seconds_including_cli": 0.011168833007104695,
+                "write_mib_s": 103.23668626070989,
+                "backend_complete_mib_s": 96.25335441721316,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 17125856,
+                  "heap_objects": 9153,
+                  "total_alloc": 1187583496,
+                  "num_gc": 138,
+                  "pause_total_ns": 21248361,
+                  "staged_inodes": 4
+                },
+                "memory_delta": {
+                  "total_alloc": 292056504,
+                  "num_gc": 33,
+                  "pause_total_ns": 4979208
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.1468811770027969,
+                "local_fsync_seconds": 9.946599311660975e-05,
+                "backend_drain_seconds_including_cli": 0.00905328500084579,
+                "write_mib_s": 108.93158896524453,
+                "backend_complete_mib_s": 102.5418010391452,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 11338152,
+                  "heap_objects": 9222,
+                  "total_alloc": 1481726808,
+                  "num_gc": 172,
+                  "pause_total_ns": 26559612,
+                  "staged_inodes": 5
+                },
+                "memory_delta": {
+                  "total_alloc": 291972704,
+                  "num_gc": 34,
+                  "pause_total_ns": 5311251
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 104.558451821387,
+            "median_backend_complete_mib_s": 97.98290793642724,
+            "functional_original_sha256": "a47b49be8e66cbe2740c98cb9173e6fd436b238bd5c050fba7f7408c961d34df",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 72840
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.4192244950099848,
+                "local_fsync_seconds": 9.525100176688284e-05,
+                "backend_drain_seconds_including_cli": 0.01053020398830995,
+                "write_mib_s": 38.16570880386873,
+                "backend_complete_mib_s": 37.2222911739264,
+                "core_write_operations": 64,
+                "encode_operations": 64,
+                "encode_bytes": 142606336,
+                "encode_nanos": 130803215,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 14030736,
+                  "heap_objects": 10455,
+                  "total_alloc": 317675064,
+                  "num_gc": 32,
+                  "pause_total_ns": 5786409,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 306936440,
+                  "num_gc": 30,
+                  "pause_total_ns": 4666703
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.17697555299673695,
+                "local_fsync_seconds": 8.018099470064044e-05,
+                "backend_drain_seconds_including_cli": 0.00960879800550174,
+                "write_mib_s": 90.40796725350538,
+                "backend_complete_mib_s": 85.71526593098226,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 24660560,
+                  "heap_objects": 10905,
+                  "total_alloc": 617403248,
+                  "num_gc": 56,
+                  "pause_total_ns": 9333284,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 296488464,
+                  "num_gc": 24,
+                  "pause_total_ns": 3546875
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.1822298939950997,
+                "local_fsync_seconds": 9.040700388140976e-05,
+                "backend_drain_seconds_including_cli": 0.009624134996556677,
+                "write_mib_s": 87.80118151432526,
+                "backend_complete_mib_s": 83.35745663589832,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 20840632,
+                  "heap_objects": 10573,
+                  "total_alloc": 916819992,
+                  "num_gc": 80,
+                  "pause_total_ns": 12650776,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 296204104,
+                  "num_gc": 24,
+                  "pause_total_ns": 3317492
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.18340979500499088,
+                "local_fsync_seconds": 9.633599256630987e-05,
+                "backend_drain_seconds_including_cli": 0.010931081007583998,
+                "write_mib_s": 87.23634416343256,
+                "backend_complete_mib_s": 82.28877504979313,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 15065064,
+                  "heap_objects": 10680,
+                  "total_alloc": 1216214504,
+                  "num_gc": 103,
+                  "pause_total_ns": 16788789,
+                  "staged_inodes": 4
+                },
+                "memory_delta": {
+                  "total_alloc": 296192024,
+                  "num_gc": 23,
+                  "pause_total_ns": 4138013
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.17813121899962425,
+                "local_fsync_seconds": 8.739100303500891e-05,
+                "backend_drain_seconds_including_cli": 0.010705723005230539,
+                "write_mib_s": 89.82142540681626,
+                "backend_complete_mib_s": 84.6899906711954,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 24757448,
+                  "heap_objects": 11245,
+                  "total_alloc": 1514658288,
+                  "num_gc": 126,
+                  "pause_total_ns": 21242936,
+                  "staged_inodes": 5
+                },
+                "memory_delta": {
+                  "total_alloc": 296273768,
+                  "num_gc": 23,
+                  "pause_total_ns": 4454147
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 87.80118151432526,
+            "median_backend_complete_mib_s": 83.35745663589832,
+            "functional_original_sha256": "bd0e0446620b263a9b4ac76719de22352bb8afd86d326da51740292a3d640617",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 72840
+            },
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.008787107013631612,
+                "local_fsync_seconds": 0.0016663389978930354,
+                "backend_drain_seconds_including_cli": 0.014404278001165949,
+                "write_mib_s": 1820.8495668914563,
+                "backend_complete_mib_s": 643.6631121912662,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 15421415,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 10627032,
+                  "heap_objects": 11180,
+                  "total_alloc": 13192560,
+                  "num_gc": 3,
+                  "pause_total_ns": 1397118,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 4253680,
+                  "num_gc": 1,
+                  "pause_total_ns": 132689
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 5655691,
+                  "backend_wait_nanos": 72177,
+                  "pack_nanos": 4098079,
+                  "metadata_nanos": 882368,
+                  "reset_nanos": 599015
+                }
+              },
+              {
+                "write_seconds": 0.0077509039983851835,
+                "local_fsync_seconds": 0.00046728299639653414,
+                "backend_drain_seconds_including_cli": 0.01376200100639835,
+                "write_mib_s": 2064.2753417321937,
+                "backend_complete_mib_s": 727.928259719207,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 14676080,
+                  "heap_objects": 16108,
+                  "total_alloc": 17241608,
+                  "num_gc": 3,
+                  "pause_total_ns": 1397118,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 796632,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3473031,
+                  "backend_wait_nanos": 56137,
+                  "pack_nanos": 2538605,
+                  "metadata_nanos": 690033,
+                  "reset_nanos": 184571
+                }
+              },
+              {
+                "write_seconds": 0.007818555997801013,
+                "local_fsync_seconds": 0.00038243300514295697,
+                "backend_drain_seconds_including_cli": 0.013574876997154206,
+                "write_mib_s": 2046.4136861717222,
+                "backend_complete_mib_s": 734.7583788368216,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 16554368,
+                  "heap_objects": 20632,
+                  "total_alloc": 19119896,
+                  "num_gc": 3,
+                  "pause_total_ns": 1397118,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 777176,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3013852,
+                  "backend_wait_nanos": 53863,
+                  "pack_nanos": 2140029,
+                  "metadata_nanos": 623732,
+                  "reset_nanos": 192749
+                }
+              },
+              {
+                "write_seconds": 0.007846288004657254,
+                "local_fsync_seconds": 0.00044534199696499854,
+                "backend_drain_seconds_including_cli": 0.013086849998217076,
+                "write_mib_s": 2039.1808190704978,
+                "backend_complete_mib_s": 748.4161642979411,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 17347176,
+                  "heap_objects": 25179,
+                  "total_alloc": 19912704,
+                  "num_gc": 3,
+                  "pause_total_ns": 1397118,
+                  "staged_inodes": 4
+                },
+                "memory_delta": {
+                  "total_alloc": 761624,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3543672,
+                  "backend_wait_nanos": 83238,
+                  "pack_nanos": 2490211,
+                  "metadata_nanos": 747104,
+                  "reset_nanos": 218476
+                }
+              },
+              {
+                "write_seconds": 0.008320241002365947,
+                "local_fsync_seconds": 0.00042927298636641353,
+                "backend_drain_seconds_including_cli": 0.012072653000359423,
+                "write_mib_s": 1923.0212196317673,
+                "backend_complete_mib_s": 768.411856863025,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 16144272,
+                  "heap_objects": 11266,
+                  "total_alloc": 22995536,
+                  "num_gc": 4,
+                  "pause_total_ns": 1824107,
+                  "staged_inodes": 5
+                },
+                "memory_delta": {
+                  "total_alloc": 3042872,
+                  "num_gc": 1,
+                  "pause_total_ns": 426989
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 4115254,
+                  "backend_wait_nanos": 107854,
+                  "pack_nanos": 3000846,
+                  "metadata_nanos": 790917,
+                  "reset_nanos": 211355
+                }
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2039.1808190704978,
+            "median_backend_complete_mib_s": 734.7583788368216,
+            "functional_original_sha256": "e57f854bff230ea2092eb487ddd9fa82ef6db9b40474499164efe9a0b0d853c3",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 79740
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.007998048007721081,
+                "local_fsync_seconds": 0.001756830999511294,
+                "backend_drain_seconds_including_cli": 0.013100170996040106,
+                "write_mib_s": 2000.488117169848,
+                "backend_complete_mib_s": 700.0640995188833,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 16754257,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 15452928,
+                  "heap_objects": 13311,
+                  "total_alloc": 16923088,
+                  "num_gc": 3,
+                  "pause_total_ns": 1459753,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 6137280,
+                  "num_gc": 1,
+                  "pause_total_ns": 269240
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3393484,
+                  "backend_wait_nanos": 106699,
+                  "pack_nanos": 2494557,
+                  "metadata_nanos": 520249,
+                  "reset_nanos": 233857
+                }
+              },
+              {
+                "write_seconds": 0.008926121998229064,
+                "local_fsync_seconds": 0.0003138910105917603,
+                "backend_drain_seconds_including_cli": 0.013485154995578341,
+                "write_mib_s": 1792.4917453709895,
+                "backend_complete_mib_s": 704.0652019339395,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 18934864,
+                  "heap_objects": 18098,
+                  "total_alloc": 20405024,
+                  "num_gc": 3,
+                  "pause_total_ns": 1459753,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 1299864,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3114447,
+                  "backend_wait_nanos": 158096,
+                  "pack_nanos": 2296552,
+                  "metadata_nanos": 446494,
+                  "reset_nanos": 194572
+                }
+              },
+              {
+                "write_seconds": 0.008956296995165758,
+                "local_fsync_seconds": 0.0005111860082251951,
+                "backend_drain_seconds_including_cli": 0.015055440992000513,
+                "write_mib_s": 1786.4525940392714,
+                "backend_complete_mib_s": 652.4507437615042,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 18647448,
+                  "heap_objects": 11246,
+                  "total_alloc": 24879296,
+                  "num_gc": 4,
+                  "pause_total_ns": 1738099,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 3398280,
+                  "num_gc": 1,
+                  "pause_total_ns": 278346
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 4212570,
+                  "backend_wait_nanos": 193667,
+                  "pack_nanos": 3309679,
+                  "metadata_nanos": 474207,
+                  "reset_nanos": 204140
+                }
+              },
+              {
+                "write_seconds": 0.007730063007329591,
+                "local_fsync_seconds": 0.0006786659942008555,
+                "backend_drain_seconds_including_cli": 0.014454884003498591,
+                "write_mib_s": 2069.840825984072,
+                "backend_complete_mib_s": 699.8019077947422,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 20950944,
+                  "heap_objects": 16032,
+                  "total_alloc": 27182792,
+                  "num_gc": 4,
+                  "pause_total_ns": 1738099,
+                  "staged_inodes": 4
+                },
+                "memory_delta": {
+                  "total_alloc": 1193312,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3582486,
+                  "backend_wait_nanos": 164541,
+                  "pack_nanos": 2652356,
+                  "metadata_nanos": 532141,
+                  "reset_nanos": 210827
+                }
+              },
+              {
+                "write_seconds": 0.007609441003296524,
+                "local_fsync_seconds": 0.00046115599980112165,
+                "backend_drain_seconds_including_cli": 0.012030903992126696,
+                "write_mib_s": 2102.651166237909,
+                "backend_complete_mib_s": 795.9604610521988,
+                "core_write_operations": 64,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 23189424,
+                  "heap_objects": 20783,
+                  "total_alloc": 29421272,
+                  "num_gc": 4,
+                  "pause_total_ns": 1738099,
+                  "staged_inodes": 5
+                },
+                "memory_delta": {
+                  "total_alloc": 1160344,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 3049207,
+                  "backend_wait_nanos": 150792,
+                  "pack_nanos": 2188841,
+                  "metadata_nanos": 453003,
+                  "reset_nanos": 235640
+                }
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2000.488117169848,
+            "median_backend_complete_mib_s": 700.0640995188833,
+            "functional_original_sha256": "36553944b218f32231a08c926c2faaf669e65d28964a18aa05275318b98d9a2b",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 329,
+              "Versions": 329,
+              "MetadataBytes": 79740
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "journal_512_workers2": {
+      "source_file": "/data1/cpfs-history-shkz4wbo/result.json",
+      "source_file_sha256": "de432e9c13027c6afff8c129b61837815ab2be2cc28bbd536f87f6745f6cee9c",
+      "report": {
+        "source_commit": "8d7473999ce50210f43fca824a598ce1afb6bfa6",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "journal",
+          "--mib",
+          "512",
+          "--runs",
+          "3"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "5afecbace9dfbd0f00a22c72f386c6a630f28fc61697e9e6d54f275fe7adae84",
+        "root": "/data1/cpfs-history-shkz4wbo",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "data": "compressible",
+        "random_seed": null,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.20174831099575385,
+                "local_fsync_seconds": 0.0029725259955739602,
+                "backend_drain_seconds_including_cli": 0.09557271799712908,
+                "write_mib_s": 2537.8155458797173,
+                "backend_complete_mib_s": 1704.998297481546,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 450977147,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 10597744,
+                  "heap_objects": 13153,
+                  "total_alloc": 19246520,
+                  "num_gc": 4,
+                  "pause_total_ns": 1464141,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 11373672,
+                  "num_gc": 2,
+                  "pause_total_ns": 447200
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.20604353900125716,
+                "local_fsync_seconds": 0.0018323169933864847,
+                "backend_drain_seconds_including_cli": 0.00875262200133875,
+                "write_mib_s": 2484.911696245307,
+                "backend_complete_mib_s": 2363.493501576905,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 14919496,
+                  "heap_objects": 41177,
+                  "total_alloc": 1844927552,
+                  "num_gc": 119,
+                  "pause_total_ns": 18759065,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 3992288,
+                  "num_gc": 1,
+                  "pause_total_ns": 141623
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.18145652700331993,
+                "local_fsync_seconds": 0.002076418008073233,
+                "backend_drain_seconds_including_cli": 0.008993692987132818,
+                "write_mib_s": 2821.6124735520393,
+                "backend_complete_mib_s": 2659.372257899813,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 14324904,
+                  "heap_objects": 33618,
+                  "total_alloc": 3701246760,
+                  "num_gc": 238,
+                  "pause_total_ns": 36672983,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 4230816,
+                  "num_gc": 1,
+                  "pause_total_ns": 173307
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2537.8155458797173,
+            "median_backend_complete_mib_s": 2363.493501576905,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.5192908739991253,
+                "local_fsync_seconds": 0.002907094996771775,
+                "backend_drain_seconds_including_cli": 0.015255642007105052,
+                "write_mib_s": 985.9599419820777,
+                "backend_complete_mib_s": 952.6403572663688,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 473545061,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 13551056,
+                  "heap_objects": 18169,
+                  "total_alloc": 149879672,
+                  "num_gc": 17,
+                  "pause_total_ns": 3325022,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 141997248,
+                  "num_gc": 15,
+                  "pause_total_ns": 2236717
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 309785071,
+                  "backend_wait_nanos": 133229555,
+                  "pack_nanos": 99571792,
+                  "metadata_nanos": 72950776,
+                  "reset_nanos": 2156571
+                }
+              },
+              {
+                "write_seconds": 0.4244092729932163,
+                "local_fsync_seconds": 0.002794726999127306,
+                "backend_drain_seconds_including_cli": 0.014452433999394998,
+                "write_mib_s": 1206.382689023347,
+                "backend_complete_mib_s": 1159.2721414074933,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 11127912,
+                  "heap_objects": 15660,
+                  "total_alloc": 2150604736,
+                  "num_gc": 151,
+                  "pause_total_ns": 17168400,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 128141024,
+                  "num_gc": 14,
+                  "pause_total_ns": 2170439
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 218995430,
+                  "backend_wait_nanos": 38924724,
+                  "pack_nanos": 102009960,
+                  "metadata_nanos": 73627648,
+                  "reset_nanos": 2280469
+                }
+              },
+              {
+                "write_seconds": 0.4246219549968373,
+                "local_fsync_seconds": 0.002852399993571453,
+                "backend_drain_seconds_including_cli": 0.014771208007005043,
+                "write_mib_s": 1205.7784435659091,
+                "backend_complete_mib_s": 1157.7278390987365,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 19898280,
+                  "heap_objects": 23876,
+                  "total_alloc": 4106391712,
+                  "num_gc": 277,
+                  "pause_total_ns": 33028983,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 129020208,
+                  "num_gc": 13,
+                  "pause_total_ns": 1741994
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 217210547,
+                  "backend_wait_nanos": 38028198,
+                  "pack_nanos": 100293866,
+                  "metadata_nanos": 74647399,
+                  "reset_nanos": 2316843
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 1205.7784435659091,
+            "median_backend_complete_mib_s": 1157.7278390987365,
+            "functional_original_sha256": "a2afea5cb415e8eb26852eb7c9f35db1b1540e9c29484a5a36e4e34ddd44d0c4",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8506715
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.6347401399980299,
+                "local_fsync_seconds": 0.002779627000563778,
+                "backend_drain_seconds_including_cli": 0.015445623997948132,
+                "write_mib_s": 806.6293081789173,
+                "backend_complete_mib_s": 784.1150649938683,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 542785375,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 39847080,
+                  "heap_objects": 42702,
+                  "total_alloc": 200853200,
+                  "num_gc": 15,
+                  "pause_total_ns": 2743351,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 190082552,
+                  "num_gc": 12,
+                  "pause_total_ns": 1789381
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 428890037,
+                  "backend_wait_nanos": 247294841,
+                  "pack_nanos": 98296008,
+                  "metadata_nanos": 76761847,
+                  "reset_nanos": 2103912
+                }
+              },
+              {
+                "write_seconds": 0.4229495439940365,
+                "local_fsync_seconds": 0.002952654002001509,
+                "backend_drain_seconds_including_cli": 0.01666007499443367,
+                "write_mib_s": 1210.5462868337295,
+                "backend_complete_mib_s": 1156.899336539297,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 51581688,
+                  "heap_objects": 23512,
+                  "total_alloc": 2186795904,
+                  "num_gc": 76,
+                  "pause_total_ns": 9706377,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 169516008,
+                  "num_gc": 6,
+                  "pause_total_ns": 793874
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 215207156,
+                  "backend_wait_nanos": 32796300,
+                  "pack_nanos": 100855640,
+                  "metadata_nanos": 77370890,
+                  "reset_nanos": 2086866
+                }
+              },
+              {
+                "write_seconds": 0.41663608700037,
+                "local_fsync_seconds": 0.0028430379898054525,
+                "backend_drain_seconds_including_cli": 0.014131400006590411,
+                "write_mib_s": 1228.8901897246008,
+                "backend_complete_mib_s": 1180.7831463588639,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 91820504,
+                  "heap_objects": 112880,
+                  "total_alloc": 4058661912,
+                  "num_gc": 113,
+                  "pause_total_ns": 14453765,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 151144840,
+                  "num_gc": 3,
+                  "pause_total_ns": 389234
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 212321973,
+                  "backend_wait_nanos": 33750867,
+                  "pack_nanos": 99700471,
+                  "metadata_nanos": 74439734,
+                  "reset_nanos": 2184060
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 1210.5462868337295,
+            "median_backend_complete_mib_s": 1156.899336539297,
+            "functional_original_sha256": "d8b896b2dc9f1eae48e719aad1cec4e0fccb3832efdba17e2de9abbdd7f9a395",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8506715
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "journal_512_workers8": {
+      "source_file": "/data1/cpfs-history-29aafqmi/result.json",
+      "source_file_sha256": "f581400124f8893c4a64ff1fe283d6f5de5c65a381799c0150e71e42f8ba4604",
+      "report": {
+        "source_commit": "8d7473999ce50210f43fca824a598ce1afb6bfa6",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "journal",
+          "--mib",
+          "512",
+          "--runs",
+          "3",
+          "--workers",
+          "8"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "5afecbace9dfbd0f00a22c72f386c6a630f28fc61697e9e6d54f275fe7adae84",
+        "root": "/data1/cpfs-history-29aafqmi",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 8,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "data": "compressible",
+        "random_seed": null,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.2012509469932411,
+                "local_fsync_seconds": 0.001907965008285828,
+                "backend_drain_seconds_including_cli": 0.00903832599578891,
+                "write_mib_s": 2544.087407535008,
+                "backend_complete_mib_s": 2412.8495018699373,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 494090212,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 21136144,
+                  "heap_objects": 17959,
+                  "total_alloc": 36382696,
+                  "num_gc": 5,
+                  "pause_total_ns": 2007439,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 27446760,
+                  "num_gc": 3,
+                  "pause_total_ns": 1084098
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.1873162779957056,
+                "local_fsync_seconds": 0.0020948869932908565,
+                "backend_drain_seconds_including_cli": 0.00875775801250711,
+                "write_mib_s": 2733.344936587615,
+                "backend_complete_mib_s": 2583.65435026417,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 30418336,
+                  "heap_objects": 58979,
+                  "total_alloc": 1922915056,
+                  "num_gc": 91,
+                  "pause_total_ns": 14870632,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 4306928,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.4134697479894385,
+                "local_fsync_seconds": 0.07677180500468239,
+                "backend_drain_seconds_including_cli": 0.010155069001484662,
+                "write_mib_s": 1238.3009941832029,
+                "backend_complete_mib_s": 1023.1883619799823,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 20611144,
+                  "heap_objects": 40017,
+                  "total_alloc": 3825955720,
+                  "num_gc": 177,
+                  "pause_total_ns": 28953475,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 4397632,
+                  "num_gc": 1,
+                  "pause_total_ns": 184557
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2544.087407535008,
+            "median_backend_complete_mib_s": 2412.8495018699373,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.6043171870114747,
+                "local_fsync_seconds": 0.003117833999567665,
+                "backend_drain_seconds_including_cli": 0.014863215998047963,
+                "write_mib_s": 847.2371976246278,
+                "backend_complete_mib_s": 822.7566294591975,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 482247311,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 21030968,
+                  "heap_objects": 22339,
+                  "total_alloc": 150810848,
+                  "num_gc": 15,
+                  "pause_total_ns": 3576188,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 142921344,
+                  "num_gc": 13,
+                  "pause_total_ns": 2298056
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 268594860,
+                  "backend_wait_nanos": 71294111,
+                  "pack_nanos": 117134171,
+                  "metadata_nanos": 76964849,
+                  "reset_nanos": 2009303
+                }
+              },
+              {
+                "write_seconds": 0.5532475510117365,
+                "local_fsync_seconds": 0.0029393549921223894,
+                "backend_drain_seconds_including_cli": 0.014082302994211204,
+                "write_mib_s": 925.4446749266108,
+                "backend_complete_mib_s": 897.8215760580065,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 24632632,
+                  "heap_objects": 43184,
+                  "total_alloc": 2101107632,
+                  "num_gc": 126,
+                  "pause_total_ns": 19136746,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 129043008,
+                  "num_gc": 11,
+                  "pause_total_ns": 1824544
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 240836644,
+                  "backend_wait_nanos": 41652556,
+                  "pack_nanos": 120254438,
+                  "metadata_nanos": 74534108,
+                  "reset_nanos": 2151537
+                }
+              },
+              {
+                "write_seconds": 0.48015956800372805,
+                "local_fsync_seconds": 0.002949814996100031,
+                "backend_drain_seconds_including_cli": 0.0158264719939325,
+                "write_mib_s": 1066.3121889430406,
+                "backend_complete_mib_s": 1026.184017194761,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 26692360,
+                  "heap_objects": 57444,
+                  "total_alloc": 4057356576,
+                  "num_gc": 236,
+                  "pause_total_ns": 35187243,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 129985672,
+                  "num_gc": 10,
+                  "pause_total_ns": 1655674
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 241857139,
+                  "backend_wait_nanos": 41115107,
+                  "pack_nanos": 117537155,
+                  "metadata_nanos": 78961760,
+                  "reset_nanos": 2093153
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 925.4446749266108,
+            "median_backend_complete_mib_s": 897.8215760580065,
+            "functional_original_sha256": "a62618ae8b9911ab0ee73a8ba0d4478ce4ac1923f9098bbb4f565a97ead8b170",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8506715
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.46598860900849104,
+                "local_fsync_seconds": 0.002818527995259501,
+                "backend_drain_seconds_including_cli": 0.014406122994842008,
+                "write_mib_s": 1098.7393041418113,
+                "backend_complete_mib_s": 1059.573572135606,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 516517954,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 45769848,
+                  "heap_objects": 23097,
+                  "total_alloc": 213888584,
+                  "num_gc": 13,
+                  "pause_total_ns": 2747099,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 199886640,
+                  "num_gc": 10,
+                  "pause_total_ns": 1768225
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 250001438,
+                  "backend_wait_nanos": 70828605,
+                  "pack_nanos": 99061233,
+                  "metadata_nanos": 75795492,
+                  "reset_nanos": 2214343
+                }
+              },
+              {
+                "write_seconds": 0.4195693660003599,
+                "local_fsync_seconds": 0.0031928090029396117,
+                "backend_drain_seconds_including_cli": 0.014715523007907905,
+                "write_mib_s": 1220.2988146650364,
+                "backend_complete_mib_s": 1170.3453737815075,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 71247336,
+                  "heap_objects": 62841,
+                  "total_alloc": 2244580352,
+                  "num_gc": 61,
+                  "pause_total_ns": 8473931,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 171975240,
+                  "num_gc": 4,
+                  "pause_total_ns": 519940
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 215970547,
+                  "backend_wait_nanos": 33792970,
+                  "pack_nanos": 100969564,
+                  "metadata_nanos": 76849093,
+                  "reset_nanos": 2082788
+                }
+              },
+              {
+                "write_seconds": 0.42224824299046304,
+                "local_fsync_seconds": 0.0027662760112434626,
+                "backend_drain_seconds_including_cli": 0.015210183992167003,
+                "write_mib_s": 1212.556851329667,
+                "backend_complete_mib_s": 1163.042411109595,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 92463984,
+                  "heap_objects": 78510,
+                  "total_alloc": 4178697248,
+                  "num_gc": 95,
+                  "pause_total_ns": 13207156,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 153685184,
+                  "num_gc": 3,
+                  "pause_total_ns": 399170
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 216940275,
+                  "backend_wait_nanos": 36075184,
+                  "pack_nanos": 100187789,
+                  "metadata_nanos": 74240652,
+                  "reset_nanos": 2137995
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 1212.556851329667,
+            "median_backend_complete_mib_s": 1163.042411109595,
+            "functional_original_sha256": "54f94909b2ff38b0f85244e049faa498a4ead40d48b197e430ac2d7174bd688a",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 6153,
+              "Versions": 1545,
+              "MetadataBytes": 8506715
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "random_512_workers8": {
+      "source_file": "/data1/cpfs-history-40tgusbn/result.json",
+      "source_file_sha256": "9c64066850c8b706ec0f1cf3dc85f9d7f0f7bb61848f25ca2a90521feebb28d0",
+      "report": {
+        "source_commit": "8d7473999ce50210f43fca824a598ce1afb6bfa6",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "journal",
+          "--mib",
+          "512",
+          "--runs",
+          "1",
+          "--workers",
+          "8",
+          "--data",
+          "random"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "5afecbace9dfbd0f00a22c72f386c6a630f28fc61697e9e6d54f275fe7adae84",
+        "root": "/data1/cpfs-history-40tgusbn",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 8,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "data": "random",
+        "random_seed": 20261105,
+        "scope": "single stream, random generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.21009586499712896,
+                "local_fsync_seconds": 0.002022480999585241,
+                "backend_drain_seconds_including_cli": 0.027937838007346727,
+                "write_mib_s": 2436.9827555006696,
+                "backend_complete_mib_s": 2132.834036849218,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 1605532982,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 84492264,
+                  "heap_objects": 49533,
+                  "total_alloc": 106539344,
+                  "num_gc": 6,
+                  "pause_total_ns": 1793973,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 97600360,
+                  "num_gc": 4,
+                  "pause_total_ns": 927046
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 2436.9827555006696,
+            "median_backend_complete_mib_s": 2132.834036849218,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.0041426179959672,
+                "local_fsync_seconds": 0.005381861003115773,
+                "backend_drain_seconds_including_cli": 0.0237647769972682,
+                "write_mib_s": 509.88772991413487,
+                "backend_complete_mib_s": 495.50500697532465,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 1604111806,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 76603680,
+                  "heap_objects": 72657,
+                  "total_alloc": 236275592,
+                  "num_gc": 9,
+                  "pause_total_ns": 3994987,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 228368432,
+                  "num_gc": 7,
+                  "pause_total_ns": 3018122
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 604810028,
+                  "backend_wait_nanos": 134205838,
+                  "pack_nanos": 311575276,
+                  "metadata_nanos": 73755238,
+                  "reset_nanos": 17946805
+                }
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 509.88772991413487,
+            "median_backend_complete_mib_s": 495.50500697532465,
+            "functional_original_sha256": "c99ebf15d9041718b2085fe3788e37dae923669c0e3a80b0b3584752606e991a",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2836415
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.2847158359945752,
+                "local_fsync_seconds": 0.006277648004470393,
+                "backend_drain_seconds_including_cli": 0.04189134998887312,
+                "write_mib_s": 398.5317107916166,
+                "backend_complete_mib_s": 384.12921127485856,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 1763441648,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 68920680,
+                  "heap_objects": 18358,
+                  "total_alloc": 408398896,
+                  "num_gc": 13,
+                  "pause_total_ns": 5265677,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 397652344,
+                  "num_gc": 11,
+                  "pause_total_ns": 4408589
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 879773517,
+                  "backend_wait_nanos": 367529752,
+                  "pack_nanos": 314437261,
+                  "metadata_nanos": 82511582,
+                  "reset_nanos": 14170114
+                }
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 398.5317107916166,
+            "median_backend_complete_mib_s": 384.12921127485856,
+            "functional_original_sha256": "a0fb70b745a286cdd2f43beb7601f53280da4458e97ea5cbdcb07f3c9f8a559c",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2836415
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "iteration_journal": {
+      "source_file": "/data1/cpfs-history-od_rtxrq/result.json",
+      "source_file_sha256": "d408912cffc8430bf2b09a2ca9dab4a3515fb668934a725058f1e1ebdd4dbd61",
+      "report": {
+        "source_commit": "ebc6b3c369c8f07391c24158ab9be657f71b1f80",
+        "binary_sha256": "e36e941daf95d534a82603c9ab1c109019a5300b98a0fd11d82bfb4bdbe4d3c7",
+        "root": "/data1/cpfs-history-od_rtxrq",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.17847779499425087,
+                "local_fsync_seconds": 0.026871556998230517,
+                "backend_drain_seconds_including_cli": 0.09746903000632301,
+                "write_mib_s": 2868.7041994019064,
+                "backend_complete_mib_s": 1690.7824307773412,
+                "core_write_operations": 2048,
+                "encode_operations": 128
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2868.7041994019064,
+            "median_backend_complete_mib_s": 1690.7824307773412,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 10.935293412010651,
+                "local_fsync_seconds": 0.00018863599689211696,
+                "backend_drain_seconds_including_cli": 0.007759642001474276,
+                "write_mib_s": 46.82087445752949,
+                "backend_complete_mib_s": 46.78686759403722,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 46.82087445752949,
+            "median_backend_complete_mib_s": 46.78686759403722,
+            "functional_original_sha256": "5aa06a72cc812080ce15e1e682767bf66277f67be8e323ac343aa2a28aca5f6c",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2764256
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 12.982873231987469,
+                "local_fsync_seconds": 9.80520126176998e-05,
+                "backend_drain_seconds_including_cli": 0.008816032990580425,
+                "write_mib_s": 39.43657084616092,
+                "backend_complete_mib_s": 39.409512140828085,
+                "core_write_operations": 2048,
+                "encode_operations": 2048
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 39.43657084616092,
+            "median_backend_complete_mib_s": 39.409512140828085,
+            "functional_original_sha256": "21e01742d273613465002056563731bd117d4528a2d6e594947314d8b3c979b8",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2764256
+            },
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.2965037230023881,
+                "local_fsync_seconds": 0.0062120490038068965,
+                "backend_drain_seconds_including_cli": 0.08305560699955095,
+                "write_mib_s": 394.90823737423,
+                "backend_complete_mib_s": 369.469313450063,
+                "core_write_operations": 2048,
+                "encode_operations": 248
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 394.90823737423,
+            "median_backend_complete_mib_s": 369.469313450063,
+            "functional_original_sha256": "18cb649ccbf35630c4d1213f576ad11e735935a54b56471b5cc5605cb8788e69",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 5213715
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.4457019409892382,
+                "local_fsync_seconds": 0.00478619200293906,
+                "backend_drain_seconds_including_cli": 0.09563284300384112,
+                "write_mib_s": 354.15322168666256,
+                "backend_complete_mib_s": 331.1513186541999,
+                "core_write_operations": 2048,
+                "encode_operations": 248
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 354.15322168666256,
+            "median_backend_complete_mib_s": 331.1513186541999,
+            "functional_original_sha256": "afcfb60009ffc9a2f1a5bab7f79295fd828f2d42f509cbd475fd9660bdb2b71b",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 5213715
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "iteration_reuse": {
+      "source_file": "/data1/cpfs-history-pwn6jbm0/result.json",
+      "source_file_sha256": "cd7191b69254d7aee5f633684065a74e6af8028a474ec0e70752ac0f05366602",
+      "report": {
+        "source_commit": "5a52c4c58e0276e163133009b51f2f0d3688daea",
+        "binary_sha256": "2dc93c25f7e3dbb46fa45d9515c0c3210c6be4bea871fec344bb6525c2a6af01",
+        "root": "/data1/cpfs-history-pwn6jbm0",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.17967310300446115,
+                "local_fsync_seconds": 0.024388384001213126,
+                "backend_drain_seconds_including_cli": 0.09815427399007604,
+                "write_mib_s": 2849.6196227394557,
+                "backend_complete_mib_s": 1694.1538664728992,
+                "core_write_operations": 2048,
+                "encode_operations": 128
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2849.6196227394557,
+            "median_backend_complete_mib_s": 1694.1538664728992,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.9700105940137291,
+                "local_fsync_seconds": 0.0061047359922667965,
+                "backend_drain_seconds_including_cli": 0.06622833400615491,
+                "write_mib_s": 527.8292867724632,
+                "backend_complete_mib_s": 491.20076005377,
+                "core_write_operations": 2048,
+                "encode_operations": 138
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 527.8292867724632,
+            "median_backend_complete_mib_s": 491.20076005377,
+            "functional_original_sha256": "73152857a01e04b10812f1ccc777fd3e70b5249b9271dd974deffc25bce8463a",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.0665894170087995,
+                "local_fsync_seconds": 0.0030474549857899547,
+                "backend_drain_seconds_including_cli": 0.07627192100335378,
+                "write_mib_s": 480.0347648637657,
+                "backend_complete_mib_s": 446.80693884938097,
+                "core_write_operations": 2048,
+                "encode_operations": 138
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 480.0347648637657,
+            "median_backend_complete_mib_s": 446.80693884938097,
+            "functional_original_sha256": "6348abaf97a8073abcd2d14c70731e01363e4088c41c749e34985f4fe371a060",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "iteration_buffer": {
+      "source_file": "/data1/cpfs-history-ybpdzgv9/result.json",
+      "source_file_sha256": "9a806dd6b82ea1ba9048828dd816e75a5bd0b56a3c797b5d30f62e20ce9dafec",
+      "report": {
+        "source_commit": "88024b8a94900c17e69c50377e4643e3ba92eedf",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "journal",
+          "--mib",
+          "512",
+          "--runs",
+          "1"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "702129e5e71ad9719aa0dc7cd3b7e557d8d1e2fe2a85eec76d5715c9ba14e67f",
+        "root": "/data1/cpfs-history-ybpdzgv9",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.18400083799497224,
+                "local_fsync_seconds": 0.029803903002175502,
+                "backend_drain_seconds_including_cli": 0.09697933800634928,
+                "write_mib_s": 2782.59602281806,
+                "backend_complete_mib_s": 1647.4460391976477,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 464899966,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 12456376,
+                  "heap_objects": 10446,
+                  "total_alloc": 23169112,
+                  "num_gc": 4,
+                  "pause_total_ns": 1633197,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 14242912,
+                  "num_gc": 2,
+                  "pause_total_ns": 630940
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2782.59602281806,
+            "median_backend_complete_mib_s": 1647.4460391976477,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.7142444040073315,
+                "local_fsync_seconds": 0.004851884994423017,
+                "backend_drain_seconds_including_cli": 0.047448095996514894,
+                "write_mib_s": 716.841458088266,
+                "backend_complete_mib_s": 667.9326207590132,
+                "core_write_operations": 2048,
+                "encode_operations": 138,
+                "encode_bytes": 556793856,
+                "encode_nanos": 481625525,
+                "put_operations": 138,
+                "memory_after": {
+                  "heap_alloc": 25732112,
+                  "heap_objects": 154709,
+                  "total_alloc": 378296904,
+                  "num_gc": 28,
+                  "pause_total_ns": 4956648,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 367243976,
+                  "num_gc": 26,
+                  "pause_total_ns": 3864615
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 12,
+                  "checkpoint_nanos": 534284231,
+                  "backend_wait_nanos": 153972151,
+                  "pack_nanos": 156640264,
+                  "metadata_nanos": 216616099,
+                  "reset_nanos": 2601979
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 716.841458088266,
+            "median_backend_complete_mib_s": 667.9326207590132,
+            "functional_original_sha256": "49727ab2faf61d32c921f6c2b12d0d9d6970c40ad9a40073da718c358beb401d",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.8156510960106971,
+                "local_fsync_seconds": 0.002898531995015219,
+                "backend_drain_seconds_including_cli": 0.04893868799263146,
+                "write_mib_s": 627.7193796516216,
+                "backend_complete_mib_s": 590.2096783986858,
+                "core_write_operations": 2048,
+                "encode_operations": 138,
+                "encode_bytes": 556793856,
+                "encode_nanos": 535910897,
+                "put_operations": 138,
+                "memory_after": {
+                  "heap_alloc": 65381952,
+                  "heap_objects": 278512,
+                  "total_alloc": 424660232,
+                  "num_gc": 23,
+                  "pause_total_ns": 4796197,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 409635664,
+                  "num_gc": 20,
+                  "pause_total_ns": 3439159
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 12,
+                  "checkpoint_nanos": 638318081,
+                  "backend_wait_nanos": 251918299,
+                  "pack_nanos": 157215733,
+                  "metadata_nanos": 222205532,
+                  "reset_nanos": 2779559
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 627.7193796516216,
+            "median_backend_complete_mib_s": 590.2096783986858,
+            "functional_original_sha256": "dd6306797c256878d94e647caad9297b5026494c8e0c2aa3f80f5020520e079d",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "iteration_serialization": {
+      "source_file": "/data1/cpfs-history-_csq9hzn/result.json",
+      "source_file_sha256": "32f66a61c22eaa1513d64a93b9329154b1fc1e0d06dfc6784dfd14fc67dadb62",
+      "report": {
+        "source_commit": "96c227a36fcfa58e5b4ca5477b951226da4ca94d",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--history-mode",
+          "both",
+          "--mib",
+          "512",
+          "--runs",
+          "1"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "58c08985a81c3a0b5ab7d017e273bf0724c9b12db170acbbefad56c80a7b2c48",
+        "root": "/data1/cpfs-history-_csq9hzn",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.1790719970013015,
+                "local_fsync_seconds": 0.025007920994539745,
+                "backend_drain_seconds_including_cli": 0.09739375200297218,
+                "write_mib_s": 2859.1851801165694,
+                "backend_complete_mib_s": 1698.3241024067381,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 456921878,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 12658016,
+                  "heap_objects": 13575,
+                  "total_alloc": 21207584,
+                  "num_gc": 4,
+                  "pause_total_ns": 1573790,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 13339792,
+                  "num_gc": 2,
+                  "pause_total_ns": 432987
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2859.1851801165694,
+            "median_backend_complete_mib_s": 1698.3241024067381,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 10.680600637002499,
+                "local_fsync_seconds": 7.226198795251548e-05,
+                "backend_drain_seconds_including_cli": 0.009325151011580601,
+                "write_mib_s": 47.93737893599328,
+                "backend_complete_mib_s": 47.89523792288275,
+                "core_write_operations": 2048,
+                "encode_operations": 2048,
+                "encode_bytes": 4563402752,
+                "encode_nanos": 3853353396,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 17775808,
+                  "heap_objects": 16485,
+                  "total_alloc": 9635343504,
+                  "num_gc": 1103,
+                  "pause_total_ns": 115518177,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 9626418272,
+                  "num_gc": 1101,
+                  "pause_total_ns": 114360969
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 47.93737893599328,
+            "median_backend_complete_mib_s": 47.89523792288275,
+            "functional_original_sha256": "7a60ce895157e9d9217fef935ddb407d23bbfa5c8d63bddbaa8c3940a505017a",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2764256
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 12.67127013100253,
+                "local_fsync_seconds": 0.00012131300172768533,
+                "backend_drain_seconds_including_cli": 0.008115064003504813,
+                "write_mib_s": 40.406367689005414,
+                "backend_complete_mib_s": 40.38012044685222,
+                "core_write_operations": 2048,
+                "encode_operations": 2048,
+                "encode_bytes": 4563402752,
+                "encode_nanos": 3824567991,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 52756536,
+                  "heap_objects": 33717,
+                  "total_alloc": 9854190096,
+                  "num_gc": 522,
+                  "pause_total_ns": 62129335,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 9840226440,
+                  "num_gc": 519,
+                  "pause_total_ns": 61114112
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 40.406367689005414,
+            "median_backend_complete_mib_s": 40.38012044685222,
+            "functional_original_sha256": "abe1bb4210e50bb355d8a2660703f4e9ad8d1512dad58129c40c1333415c78c7",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2764256
+            },
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.5843142369994894,
+                "local_fsync_seconds": 0.003340668001328595,
+                "backend_drain_seconds_including_cli": 0.028040153003530577,
+                "write_mib_s": 876.2408436754339,
+                "backend_complete_mib_s": 831.5804932064012,
+                "core_write_operations": 2048,
+                "encode_operations": 138,
+                "encode_bytes": 556793856,
+                "encode_nanos": 477210923,
+                "put_operations": 138,
+                "memory_after": {
+                  "heap_alloc": 11982624,
+                  "heap_objects": 10269,
+                  "total_alloc": 255285728,
+                  "num_gc": 23,
+                  "pause_total_ns": 3899704,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 247409256,
+                  "num_gc": 21,
+                  "pause_total_ns": 2754345
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 12,
+                  "checkpoint_nanos": 381811533,
+                  "backend_wait_nanos": 143749070,
+                  "pack_nanos": 159556574,
+                  "metadata_nanos": 71328549,
+                  "reset_nanos": 2930051
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 876.2408436754339,
+            "median_backend_complete_mib_s": 831.5804932064012,
+            "functional_original_sha256": "8c81e2a843934fac098c8abb58697fec8323795beea24cf3b716d7bb3d9c6358",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.7433309699990787,
+                "local_fsync_seconds": 0.0036247569951228797,
+                "backend_drain_seconds_including_cli": 0.029131530012818985,
+                "write_mib_s": 688.7914275933298,
+                "backend_complete_mib_s": 659.7196325249912,
+                "core_write_operations": 2048,
+                "encode_operations": 138,
+                "encode_bytes": 556793856,
+                "encode_nanos": 613051592,
+                "put_operations": 138,
+                "memory_after": {
+                  "heap_alloc": 52031632,
+                  "heap_objects": 36810,
+                  "total_alloc": 306473824,
+                  "num_gc": 20,
+                  "pause_total_ns": 3277022,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 295714456,
+                  "num_gc": 18,
+                  "pause_total_ns": 2348821
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 12,
+                  "checkpoint_nanos": 544189307,
+                  "backend_wait_nanos": 305458811,
+                  "pack_nanos": 154912689,
+                  "metadata_nanos": 76040766,
+                  "reset_nanos": 2709160
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 688.7914275933298,
+            "median_backend_complete_mib_s": 659.7196325249912,
+            "functional_original_sha256": "4ac8dcc132f20f3217b1e475061c3051893554dced4e049e27dcc0d1624c283b",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "history_stats": {
+              "LastID": 2057,
+              "Versions": 521,
+              "MetadataBytes": 2815023
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "rollback_cli": {
+      "source_file": "/data1/cpfs-history-cli-03waq_6o/result.json",
+      "source_file_sha256": "e769399829e0e2c0a2838a29fe3ffe14772816da8a710b7f8f3387981f80dc75",
+      "report": {
+        "binary_sha256": "b89a4def740516f6ac21a1d1b452f52f7757cb32f73d91a9c2b7b2a5ff5c97de",
+        "source_commit": "2b78b8bd8f66290ad5c24b1d6d5e022c3d5ec70a",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "config": "/data1/cpfs-history-shkz4wbo/bbolt-single-history-True-journal/volume.toml",
+            "initial_rollback": {
+              "version": 6146,
+              "path": "/alias-check/notes",
+              "inode": 13
+            },
+            "replace_rollback": {
+              "version": 6146,
+              "path": "/alias-check/notes",
+              "inode": 14
+            },
+            "passed": true,
+            "list_show_rollback": true,
+            "rollback_preimage_recoverable": true,
+            "backend_benchmark_sha256_verified": true,
+            "benchmark_files": 3,
+            "benchmark_bytes": 1610612736,
+            "preimage_version": 6156
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "config": "/data1/cpfs-history-shkz4wbo/pebble-ec-history-True-journal/volume.toml",
+            "initial_rollback": {
+              "version": 6146,
+              "path": "/alias-check/notes",
+              "inode": 13
+            },
+            "replace_rollback": {
+              "version": 6146,
+              "path": "/alias-check/notes",
+              "inode": 14
+            },
+            "passed": true,
+            "list_show_rollback": true,
+            "rollback_preimage_recoverable": true,
+            "backend_benchmark_sha256_verified": true,
+            "benchmark_files": 3,
+            "benchmark_bytes": 1610612736,
+            "preimage_version": 6156
+          }
+        ]
+      }
+    },
+    "path_time_fuse_preview": {
+      "source_file": "/data1/cpfs-history-6hg31y3d/result.json",
+      "source_file_sha256": "baa41a2099755f9258a50ec0192c0601b2a83f24f4d60ed585ec26a644e34b24",
+      "report": {
+        "source_commit": "25926e58edb2ca7c45baad898bd660110a921978",
+        "source_dirty": true,
+        "command": [
+          "scripts/verify-history.py",
+          "--mib",
+          "16",
+          "--runs",
+          "1",
+          "--history-mode",
+          "both"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "45e2bd4e23877f036584eb9176cc085a06d86009869411230950620de0e5a634",
+        "root": "/data1/cpfs-history-6hg31y3d",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 16777216,
+        "data": "compressible",
+        "random_seed": null,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.006521507995785214,
+                "local_fsync_seconds": 0.006926902991835959,
+                "backend_drain_seconds_including_cli": 0.008785909012658522,
+                "write_mib_s": 2453.420284133768,
+                "backend_complete_mib_s": 719.6082452622221,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 15383659,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 11128472,
+                  "heap_objects": 10255,
+                  "total_alloc": 12002952,
+                  "num_gc": 2,
+                  "pause_total_ns": 853707,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 4128888,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2453.420284133768,
+            "median_backend_complete_mib_s": 719.6082452622221,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.3249265290069161,
+                "local_fsync_seconds": 0.00010408199159428477,
+                "backend_drain_seconds_including_cli": 0.00871136000205297,
+                "write_mib_s": 49.24190108115007,
+                "backend_complete_mib_s": 47.94122822500198,
+                "core_write_operations": 64,
+                "encode_operations": 64,
+                "encode_bytes": 142606336,
+                "encode_nanos": 130494229,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 11330728,
+                  "heap_objects": 8945,
+                  "total_alloc": 303539536,
+                  "num_gc": 37,
+                  "pause_total_ns": 4581157,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 295669792,
+                  "num_gc": 35,
+                  "pause_total_ns": 3684395
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 49.24190108115007,
+            "median_backend_complete_mib_s": 47.94122822500198,
+            "functional_original_sha256": "b156f3f8b828a32d497b0015c8ce21d9e2e49d61d6748a2bd51308c371eabd86",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:15:42.501345025Z",
+              "selected_ids": {
+                "/timeline": 76,
+                "/timeline/keep": 77,
+                "/timeline/sub": 78,
+                "/timeline/sub/doc": 79
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 86,
+              "Versions": 86,
+              "MetadataBytes": 17262
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.3917351200070698,
+                "local_fsync_seconds": 0.00011800799984484911,
+                "backend_drain_seconds_including_cli": 0.007763460002024658,
+                "write_mib_s": 40.84392535372178,
+                "backend_complete_mib_s": 40.038377985555705,
+                "core_write_operations": 64,
+                "encode_operations": 64,
+                "encode_bytes": 142606336,
+                "encode_nanos": 128637072,
+                "put_operations": 64,
+                "memory_after": {
+                  "heap_alloc": 28055128,
+                  "heap_objects": 11134,
+                  "total_alloc": 320664040,
+                  "num_gc": 23,
+                  "pause_total_ns": 3290557,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 305676584,
+                  "num_gc": 20,
+                  "pause_total_ns": 2379887
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 40.84392535372178,
+            "median_backend_complete_mib_s": 40.038377985555705,
+            "functional_original_sha256": "895147e16e6ab89c42f645ae72992a86b961a156d554538a151b7cd6b9100c76",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:15:44.348301925Z",
+              "selected_ids": {
+                "/timeline": 76,
+                "/timeline/keep": 77,
+                "/timeline/sub": 78,
+                "/timeline/sub/doc": 79
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 86,
+              "Versions": 86,
+              "MetadataBytes": 17262
+            },
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.007913850990007631,
+                "local_fsync_seconds": 0.004161508011748083,
+                "backend_drain_seconds_including_cli": 0.01329090099898167,
+                "write_mib_s": 2021.7717038395451,
+                "backend_complete_mib_s": 630.7591264748878,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 15298069,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 11151888,
+                  "heap_objects": 14545,
+                  "total_alloc": 12028040,
+                  "num_gc": 2,
+                  "pause_total_ns": 785668,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 4151864,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 4476577,
+                  "backend_wait_nanos": 328730,
+                  "pack_nanos": 2655257,
+                  "metadata_nanos": 869705,
+                  "reset_nanos": 618330
+                }
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 2021.7717038395451,
+            "median_backend_complete_mib_s": 630.7591264748878,
+            "functional_original_sha256": "780078058e49df323113c042bd3fe1f03fdb096347de006c58904c15d60c8158",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:15:45.906361717Z",
+              "selected_ids": {
+                "/timeline": 76,
+                "/timeline/keep": 77,
+                "/timeline/sub": 78,
+                "/timeline/sub/doc": 79
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 86,
+              "Versions": 86,
+              "MetadataBytes": 18642
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.008121753999148495,
+                "local_fsync_seconds": 0.005620652998914011,
+                "backend_drain_seconds_including_cli": 0.01925737199780997,
+                "write_mib_s": 1970.0178067049899,
+                "backend_complete_mib_s": 484.8517319464848,
+                "core_write_operations": 64,
+                "encode_operations": 4,
+                "encode_bytes": 16777216,
+                "encode_nanos": 15567337,
+                "put_operations": 4,
+                "memory_after": {
+                  "heap_alloc": 19899008,
+                  "heap_objects": 14903,
+                  "total_alloc": 21176008,
+                  "num_gc": 3,
+                  "pause_total_ns": 980939,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 6147368,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 1,
+                  "checkpoint_nanos": 11869649,
+                  "backend_wait_nanos": 8285599,
+                  "pack_nanos": 2598975,
+                  "metadata_nanos": 743088,
+                  "reset_nanos": 216722
+                }
+              }
+            ],
+            "sha256": "9a7a285c258e44c21bc46116675e518baabc6c5f2f529be1ea4add5efdbca137",
+            "median_write_mib_s": 1970.0178067049899,
+            "median_backend_complete_mib_s": 484.8517319464848,
+            "functional_original_sha256": "fc04136c6a0b8ed2c8cfd13b4ab7880371242d5ce9b01eab1f19ed51365ad702",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:15:47.621191558Z",
+              "selected_ids": {
+                "/timeline": 76,
+                "/timeline/keep": 77,
+                "/timeline/sub": 78,
+                "/timeline/sub/doc": 79
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 86,
+              "Versions": 86,
+              "MetadataBytes": 18642
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "path_time_512_workers2": {
+      "source_file": "/data1/cpfs-history-7l8xufr2/result.json",
+      "source_file_sha256": "655b37e414653ea1ee70bb20100ff3df74e7b2932c2be8c8b6f07ae8577bffbd",
+      "report": {
+        "source_commit": "c5a6c1222b4d6ef522f971a7726e9f9254926606",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--mib",
+          "512",
+          "--runs",
+          "3",
+          "--workers",
+          "2",
+          "--history-mode",
+          "both"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "c08e308dc44655f1d92ee64bafb2ddc3515f36ce4c3a2c188a297bf994bc17a4",
+        "root": "/data1/cpfs-history-7l8xufr2",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "data": "compressible",
+        "random_seed": null,
+        "scope": "single stream, compressible generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.20351213999674655,
+                "local_fsync_seconds": 0.012822175995097496,
+                "backend_drain_seconds_including_cli": 0.10169784000026993,
+                "write_mib_s": 2515.8204321775847,
+                "backend_complete_mib_s": 1609.900100833501,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 463926953,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 11350800,
+                  "heap_objects": 12572,
+                  "total_alloc": 20367112,
+                  "num_gc": 4,
+                  "pause_total_ns": 1915939,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 11436040,
+                  "num_gc": 2,
+                  "pause_total_ns": 769760
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.20010922200162895,
+                "local_fsync_seconds": 0.0019362010061740875,
+                "backend_drain_seconds_including_cli": 0.009666812999057584,
+                "write_mib_s": 2558.6027214469514,
+                "backend_complete_mib_s": 2418.3769897145125,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 24037560,
+                  "heap_objects": 53382,
+                  "total_alloc": 1837352432,
+                  "num_gc": 117,
+                  "pause_total_ns": 14830016,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 3739712,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 0.1997265650134068,
+                "local_fsync_seconds": 0.005696905995137058,
+                "backend_drain_seconds_including_cli": 0.010114970995346084,
+                "write_mib_s": 2563.504759447656,
+                "backend_complete_mib_s": 2375.446325211721,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 26219384,
+                  "heap_objects": 53781,
+                  "total_alloc": 3683741992,
+                  "num_gc": 235,
+                  "pause_total_ns": 26953402,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 3760760,
+                  "num_gc": 0,
+                  "pause_total_ns": 0
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 2558.6027214469514,
+            "median_backend_complete_mib_s": 2375.446325211721,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 11.321036481007468,
+                "local_fsync_seconds": 0.00018685200484469533,
+                "backend_drain_seconds_including_cli": 0.009306837993790396,
+                "write_mib_s": 45.2255410411359,
+                "backend_complete_mib_s": 45.18764720384982,
+                "core_write_operations": 2048,
+                "encode_operations": 2048,
+                "encode_bytes": 4563402752,
+                "encode_nanos": 3890561697,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 29938840,
+                  "heap_objects": 17533,
+                  "total_alloc": 9650711392,
+                  "num_gc": 736,
+                  "pause_total_ns": 90021343,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 9638606720,
+                  "num_gc": 734,
+                  "pause_total_ns": 89052687
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 6.558764310000697,
+                "local_fsync_seconds": 0.00024400200345553458,
+                "backend_drain_seconds_including_cli": 0.008148492997861467,
+                "write_mib_s": 78.06348510180656,
+                "backend_complete_mib_s": 77.96372390712894,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 29912520,
+                  "heap_objects": 18126,
+                  "total_alloc": 22229658944,
+                  "num_gc": 1587,
+                  "pause_total_ns": 191063110,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 9597263400,
+                  "num_gc": 701,
+                  "pause_total_ns": 85331094
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 6.564686484998674,
+                "local_fsync_seconds": 9.541500185150653e-05,
+                "backend_drain_seconds_including_cli": 0.008202899000025354,
+                "write_mib_s": 77.99306199465875,
+                "backend_complete_mib_s": 77.89459669492187,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 29991664,
+                  "heap_objects": 18470,
+                  "total_alloc": 34846931736,
+                  "num_gc": 2412,
+                  "pause_total_ns": 294741136,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 9606635400,
+                  "num_gc": 676,
+                  "pause_total_ns": 88109752
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 77.99306199465875,
+            "median_backend_complete_mib_s": 77.89459669492187,
+            "functional_original_sha256": "9fc2208370e2b74fe7a1d56586d5112a7a1b9efd49e669b1d3fa4f73298869b6",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:18:50.175241573Z",
+              "selected_ids": {
+                "/timeline": 6156,
+                "/timeline/keep": 6157,
+                "/timeline/sub": 6158,
+                "/timeline/sub/doc": 6159
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 6166,
+              "Versions": 1558,
+              "MetadataBytes": 8291920
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 12.748771932005184,
+                "local_fsync_seconds": 9.835899982135743e-05,
+                "backend_drain_seconds_including_cli": 0.00820300199848134,
+                "write_mib_s": 40.160730988892226,
+                "backend_complete_mib_s": 40.13459735163568,
+                "core_write_operations": 2048,
+                "encode_operations": 2048,
+                "encode_bytes": 4563402752,
+                "encode_nanos": 3829288758,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 48993688,
+                  "heap_objects": 33023,
+                  "total_alloc": 9856498304,
+                  "num_gc": 512,
+                  "pause_total_ns": 58709433,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 9841487304,
+                  "num_gc": 509,
+                  "pause_total_ns": 57603259
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 7.004934291995596,
+                "local_fsync_seconds": 9.302500984631479e-05,
+                "backend_drain_seconds_including_cli": 0.009391674000653438,
+                "write_mib_s": 73.09133514429287,
+                "backend_complete_mib_s": 72.99250310773958,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 70897832,
+                  "heap_objects": 35326,
+                  "total_alloc": 22352850928,
+                  "num_gc": 877,
+                  "pause_total_ns": 105119274,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 9572827344,
+                  "num_gc": 292,
+                  "pause_total_ns": 37880410
+                },
+                "history_checkpoint_delta": null
+              },
+              {
+                "write_seconds": 6.136533655997482,
+                "local_fsync_seconds": 8.340799831785262e-05,
+                "backend_drain_seconds_including_cli": 0.008400021004490554,
+                "write_mib_s": 83.4347253191713,
+                "backend_complete_mib_s": 83.31954051840944,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 2048,
+                "memory_after": {
+                  "heap_alloc": 89122128,
+                  "heap_objects": 37132,
+                  "total_alloc": 34669397512,
+                  "num_gc": 1118,
+                  "pause_total_ns": 134782146,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 9538741248,
+                  "num_gc": 192,
+                  "pause_total_ns": 23726383
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 73.09133514429287,
+            "median_backend_complete_mib_s": 72.99250310773958,
+            "functional_original_sha256": "0b799c76544c0157650c5ca1edef4ae74b85579c9f85c8dcb8305bbebac7311f",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:19:25.455196866Z",
+              "selected_ids": {
+                "/timeline": 6156,
+                "/timeline/keep": 6157,
+                "/timeline/sub": 6158,
+                "/timeline/sub/doc": 6159
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 6166,
+              "Versions": 1558,
+              "MetadataBytes": 8291920
+            },
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.5442036280001048,
+                "local_fsync_seconds": 0.002881337990402244,
+                "backend_drain_seconds_including_cli": 0.01460709200182464,
+                "write_mib_s": 940.8243048315389,
+                "backend_complete_mib_s": 911.5314925940967,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 494674484,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 12741440,
+                  "heap_objects": 17633,
+                  "total_alloc": 154414784,
+                  "num_gc": 18,
+                  "pause_total_ns": 3633251,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 145481992,
+                  "num_gc": 16,
+                  "pause_total_ns": 2830287
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 338768113,
+                  "backend_wait_nanos": 156159069,
+                  "pack_nanos": 101851340,
+                  "metadata_nanos": 76269109,
+                  "reset_nanos": 2194449
+                }
+              },
+              {
+                "write_seconds": 0.4423401609965367,
+                "local_fsync_seconds": 0.002855740996892564,
+                "backend_drain_seconds_including_cli": 0.01453581900568679,
+                "write_mib_s": 1157.4802496941006,
+                "backend_complete_mib_s": 1113.6930009686766,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 22972016,
+                  "heap_objects": 26255,
+                  "total_alloc": 2186777720,
+                  "num_gc": 154,
+                  "pause_total_ns": 16752906,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 132283080,
+                  "num_gc": 12,
+                  "pause_total_ns": 1390399
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 233199935,
+                  "backend_wait_nanos": 47349726,
+                  "pack_nanos": 105098143,
+                  "metadata_nanos": 76356202,
+                  "reset_nanos": 2293251
+                }
+              },
+              {
+                "write_seconds": 0.43065813901193906,
+                "local_fsync_seconds": 0.0029315959982341155,
+                "backend_drain_seconds_including_cli": 0.01362429399159737,
+                "write_mib_s": 1188.8780302043842,
+                "backend_complete_mib_s": 1144.8656947163279,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 22789664,
+                  "heap_objects": 47884,
+                  "total_alloc": 4149140880,
+                  "num_gc": 279,
+                  "pause_total_ns": 29411863,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 130245336,
+                  "num_gc": 11,
+                  "pause_total_ns": 1647116
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 225161081,
+                  "backend_wait_nanos": 40927773,
+                  "pack_nanos": 105096939,
+                  "metadata_nanos": 74567340,
+                  "reset_nanos": 2390857
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 1157.4802496941006,
+            "median_backend_complete_mib_s": 1113.6930009686766,
+            "functional_original_sha256": "4733ba5463164ed0f3344296827e25d4ec4c5718e503f9f6860891b1a7bd26c7",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:19:34.601907976Z",
+              "selected_ids": {
+                "/timeline": 6156,
+                "/timeline/keep": 6157,
+                "/timeline/sub": 6158,
+                "/timeline/sub/doc": 6159
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 6166,
+              "Versions": 1558,
+              "MetadataBytes": 8508397
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 0.6663615360012045,
+                "local_fsync_seconds": 0.0029690540104638785,
+                "backend_drain_seconds_including_cli": 0.016734133998397738,
+                "write_mib_s": 768.3516714852439,
+                "backend_complete_mib_s": 746.2852732135049,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 579469853,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 35339632,
+                  "heap_objects": 19128,
+                  "total_alloc": 208232352,
+                  "num_gc": 13,
+                  "pause_total_ns": 2785227,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 193178616,
+                  "num_gc": 10,
+                  "pause_total_ns": 1690105
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 454951731,
+                  "backend_wait_nanos": 266264849,
+                  "pack_nanos": 102498299,
+                  "metadata_nanos": 81152584,
+                  "reset_nanos": 2207816
+                }
+              },
+              {
+                "write_seconds": 0.4403036439907737,
+                "local_fsync_seconds": 0.0030492140067508444,
+                "backend_drain_seconds_including_cli": 0.015931314002955332,
+                "write_mib_s": 1162.8338919918833,
+                "backend_complete_mib_s": 1114.7782379913258,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 62098712,
+                  "heap_objects": 26800,
+                  "total_alloc": 2259070144,
+                  "num_gc": 65,
+                  "pause_total_ns": 9477236,
+                  "staged_inodes": 2
+                },
+                "memory_delta": {
+                  "total_alloc": 174176408,
+                  "num_gc": 5,
+                  "pause_total_ns": 697214
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 231802310,
+                  "backend_wait_nanos": 37215876,
+                  "pack_nanos": 106155605,
+                  "metadata_nanos": 82484684,
+                  "reset_nanos": 2160484
+                }
+              },
+              {
+                "write_seconds": 0.4372473910043482,
+                "local_fsync_seconds": 0.0029421840008581057,
+                "backend_drain_seconds_including_cli": 0.014873148000333458,
+                "write_mib_s": 1170.9618182602453,
+                "backend_complete_mib_s": 1125.119624429811,
+                "core_write_operations": 2048,
+                "encode_operations": 0,
+                "encode_bytes": 0,
+                "encode_nanos": 0,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 67952648,
+                  "heap_objects": 64241,
+                  "total_alloc": 4173652024,
+                  "num_gc": 100,
+                  "pause_total_ns": 13765461,
+                  "staged_inodes": 3
+                },
+                "memory_delta": {
+                  "total_alloc": 155180272,
+                  "num_gc": 3,
+                  "pause_total_ns": 422834
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 227274147,
+                  "backend_wait_nanos": 33928426,
+                  "pack_nanos": 106969950,
+                  "metadata_nanos": 81223240,
+                  "reset_nanos": 2205159
+                }
+              }
+            ],
+            "sha256": "a3c15ec4cecca330d26d106a7d055df2a5c06ba7892453a76dd81f804dad0846",
+            "median_write_mib_s": 1162.8338919918833,
+            "median_backend_complete_mib_s": 1114.7782379913258,
+            "functional_original_sha256": "66e9738d03142a672a931d08e916ca1a037552cd1f1d642a3ef0ca54d454dc19",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:19:44.575827821Z",
+              "selected_ids": {
+                "/timeline": 6156,
+                "/timeline/keep": 6157,
+                "/timeline/sub": 6158,
+                "/timeline/sub/doc": 6159
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 6166,
+              "Versions": 1558,
+              "MetadataBytes": 8508397
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    "path_time_random_512_workers2": {
+      "source_file": "/data1/cpfs-history-83tk79eh/result.json",
+      "source_file_sha256": "7e475c5168ba495bbabaef4e283c9291229b707d3312a2039fc06a2d049a0f2c",
+      "report": {
+        "source_commit": "c5a6c1222b4d6ef522f971a7726e9f9254926606",
+        "source_dirty": false,
+        "command": [
+          "scripts/verify-history.py",
+          "--mib",
+          "512",
+          "--runs",
+          "1",
+          "--workers",
+          "2",
+          "--history-mode",
+          "journal",
+          "--data",
+          "random"
+        ],
+        "binary": "/root/compactfs/bin/compactfs",
+        "binary_sha256": "c08e308dc44655f1d92ee64bafb2ddc3515f36ce4c3a2c188a297bf994bc17a4",
+        "root": "/data1/cpfs-history-83tk79eh",
+        "filesystem": "/dev/nvme3n1 xfs",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "codec": "CPU gzip level 1; in-process worker",
+        "chunk_size": 4194304,
+        "workers": 2,
+        "cache_bytes": 268435456,
+        "read_cache_bytes": 0,
+        "read_raw_refill": false,
+        "history_max_versions": 512,
+        "application_write_size": 262144,
+        "dataset_bytes": 536870912,
+        "data": "random",
+        "random_seed": 20261105,
+        "scope": "single stream, random generated data; warm host caches, fresh volume; no general fio claim",
+        "cases": [
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": false,
+            "history_mode": "backend",
+            "measurements": [
+              {
+                "write_seconds": 0.36671955800557043,
+                "local_fsync_seconds": 0.10075430400320329,
+                "backend_drain_seconds_including_cli": 0.28286442199896555,
+                "write_mib_s": 1396.1622412083698,
+                "backend_complete_mib_s": 682.3588918657908,
+                "core_write_operations": 2048,
+                "encode_operations": 128,
+                "encode_bytes": 536870912,
+                "encode_nanos": 1390123498,
+                "put_operations": 128,
+                "memory_after": {
+                  "heap_alloc": 30763688,
+                  "heap_objects": 52371,
+                  "total_alloc": 37810840,
+                  "num_gc": 4,
+                  "pause_total_ns": 1490080,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 29941480,
+                  "num_gc": 2,
+                  "pause_total_ns": 327259
+                },
+                "history_checkpoint_delta": null
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 1396.1622412083698,
+            "median_backend_complete_mib_s": 682.3588918657908,
+            "disabled_records": 0,
+            "passed": true
+          },
+          {
+            "engine": "bbolt",
+            "level": "single",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 1.199776536988793,
+                "local_fsync_seconds": 0.0062616270006401464,
+                "backend_drain_seconds_including_cli": 0.028627056002733298,
+                "write_mib_s": 426.7461349802864,
+                "backend_complete_mib_s": 414.6873109483464,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 1451297129,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 21940552,
+                  "heap_objects": 18657,
+                  "total_alloc": 173330040,
+                  "num_gc": 12,
+                  "pause_total_ns": 2485640,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 164389152,
+                  "num_gc": 10,
+                  "pause_total_ns": 1649284
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 845802586,
+                  "backend_wait_nanos": 479545256,
+                  "pack_nanos": 240552770,
+                  "metadata_nanos": 73545200,
+                  "reset_nanos": 11362842
+                }
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 426.7461349802864,
+            "median_backend_complete_mib_s": 414.6873109483464,
+            "functional_original_sha256": "bc0c1d460f7d8e80a2704dc6c56ea053950ca98f2c722cdffabe51053f4adc3a",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:21:18.654252998Z",
+              "selected_ids": {
+                "/timeline": 2060,
+                "/timeline/keep": 2061,
+                "/timeline/sub": 2062,
+                "/timeline/sub/doc": 2063
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 2070,
+              "Versions": 534,
+              "MetadataBytes": 2838097
+            },
+            "passed": true
+          },
+          {
+            "engine": "pebble",
+            "level": "ec",
+            "history": true,
+            "history_mode": "journal",
+            "measurements": [
+              {
+                "write_seconds": 2.3158531740045873,
+                "local_fsync_seconds": 0.005903551995288581,
+                "backend_drain_seconds_including_cli": 0.056953888008138165,
+                "write_mib_s": 221.08482772016436,
+                "backend_complete_mib_s": 215.24266002971433,
+                "core_write_operations": 2048,
+                "encode_operations": 136,
+                "encode_bytes": 555745280,
+                "encode_nanos": 1583303524,
+                "put_operations": 136,
+                "memory_after": {
+                  "heap_alloc": 58536800,
+                  "heap_objects": 64319,
+                  "total_alloc": 328562768,
+                  "num_gc": 16,
+                  "pause_total_ns": 3524799,
+                  "staged_inodes": 1
+                },
+                "memory_delta": {
+                  "total_alloc": 317805720,
+                  "num_gc": 14,
+                  "pause_total_ns": 2631598
+                },
+                "history_checkpoint_delta": {
+                  "checkpoints": 9,
+                  "checkpoint_nanos": 2012850221,
+                  "backend_wait_nanos": 1612275731,
+                  "pack_nanos": 240332566,
+                  "metadata_nanos": 78707982,
+                  "reset_nanos": 10319640
+                }
+              }
+            ],
+            "sha256": "2e8b90e37ee4b2a73749141b918f9da0d164100375d99e7ad5cff16fe69bcbc2",
+            "median_write_mib_s": 221.08482772016436,
+            "median_backend_complete_mib_s": 215.24266002971433,
+            "functional_original_sha256": "22a6af814f02288bf06fc842fde60550cf938be4501fdc43de2445002dcff662",
+            "overwrite_truncate_rename_unlink_restore": true,
+            "sigkill_acknowledged_write_survived": true,
+            "backup_rebuild_history_without_original_cache": true,
+            "raw_history_survived_compressed_overwrite": true,
+            "path_time_rollback": {
+              "cutoff": "2026-11-05T03:21:27.080942837Z",
+              "selected_ids": {
+                "/timeline": 2060,
+                "/timeline/keep": 2061,
+                "/timeline/sub": 2062,
+                "/timeline/sub/doc": 2063
+              },
+              "recursive_deleted_paths": true,
+              "dry_run": true,
+              "restored_paths": 4,
+              "copy_paths": 4,
+              "fresh_cache_sha256_verified": true,
+              "new_and_renamed_paths_preserved": true
+            },
+            "history_stats": {
+              "LastID": 2070,
+              "Versions": 534,
+              "MetadataBytes": 2838097
+            },
+            "passed": true
+          }
+        ]
+      }
+    }
+  }
+}

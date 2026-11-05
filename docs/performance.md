@@ -226,3 +226,15 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 2026-11-04，真实 FUSE，CPU gzip，4 MiB raw 窗口，每轮 16 MiB 可压缩数据，单流 256 KiB pwrite、三轮。后两轮命中去重，中位数不代表纯编码速度。bbolt/Local 默认关闭历史时 Write 2106.91 MiB/s、backend 完成 880.09 MiB/s；开启历史时分别 75.36/71.18 MiB/s，确认边界变为每次写都完成 backend。首次实际编码时，开启历史为 32.83/32.15 MiB/s。清除重复同步前开启仅 24.33/23.87 MiB/s；没有通过减少版本或弱化同步提升速度。
 
 这些是小数据集历史策略微基准，不能替换上文 fio 或大文件指标。新建测试卷仍共享 `/data1` 的 NVMe 和宿主页缓存。备份、误删回滚、强杀恢复及 raw 历史校验均通过，详见[文件历史实测](history-validation-20261104.md)与[原始 JSON](history-validation-20261104.json)。
+
+2026-11-05 的显式 journal 模式保留异步窗口聚合，local fsync 确认日志/raw/metadata、backend sync 再确认远端；严格 backend 仍是开启历史的默认值。`c5a6c12`，512 MiB 可压缩数据、两名 worker、CPU gzip level 1、三轮真实 FUSE：
+
+| 存储 / 历史 | 首轮 Write MiB/s | 首轮 backend 完成 MiB/s | 三轮 Write 中位数 | 三轮 backend 中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| bbolt/Local，关闭 | 2515.82 | 1609.90 | 2558.60 | 2375.45 |
+| bbolt/Local，严格 backend | 45.23 | 45.19 | 77.99 | 77.89 |
+| bbolt/Local，journal | 940.82 | 911.53 | 1157.48 | 1113.69 |
+| Pebble/EC(2+1)，严格 backend | 40.16 | 40.13 | 73.09 | 72.99 |
+| Pebble/EC(2+1)，journal | 768.35 | 746.29 | 1162.83 | 1114.78 |
+
+后两轮复用数据，编码次数为 0，中位数不代表首次压缩速度。旧版同规格 bbolt 严格模式首轮 32.07/32.05 MiB/s，新 journal 为约 29.34/28.44 倍；确认边界不同，未达到所有场景稳定 30 倍。保持严格确认时只改善约 1.41 倍。不可压缩 512 MiB 单轮、两名 worker，journal bbolt/Local 为 426.75/414.69 MiB/s，Pebble/EC 为 221.08/215.24 MiB/s。祖先索引、随机数据、内存/GC、逐步提交和恢复证据见[完整报告](history-performance-20261105.md)与[原始 JSON](history-performance-20261105.json)。本轮未使用 FPGA，也未重测 fio/mdtest，不覆盖上文相应历史测量。
