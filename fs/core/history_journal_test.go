@@ -167,3 +167,65 @@ func TestJournalCompressionKeepsUncompressedBudgetBounded(t *testing.T) {
 		})
 	}
 }
+
+func TestJournalAppendEpochReusesUnalignedWindows(t *testing.T) {
+	ctx := context.Background()
+	for _, cdc := range []bool{false, true} {
+		t.Run(fmt.Sprint(cdc), func(t *testing.T) {
+			var plainPuts int64
+			for _, history := range []bool{false, true} {
+				options := []option.Option{option.WithHistory(option.HistoryConfig{Mode: "journal", MaxVersions: 100})}
+				if !history {
+					options = append(options, option.WithoutHistory())
+				}
+				if cdc {
+					options = append(options, option.WithChunking(chunk.ChunkingOptions{Mode: chunk.FastCDC, MinSize: 128, AvgSize: 256, MaxSize: 512}))
+				}
+				f := newHistoryFixture(t, true, options...)
+				file, err := f.CreateFile(ctx, 1, "append", 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var image []byte
+				var images [][]byte
+				for i := 0; i < 36; i++ {
+					images = append(images, bytes.Clone(image))
+					data := bytes.Repeat([]byte{byte(i + 1)}, 173)
+					if _, err := file.WriteAt(ctx, data, int64(len(image))); err != nil {
+						t.Fatal(err)
+					}
+					image = append(image, data...)
+					// Most epochs start/end inside a window, rather than at its
+					// boundary. Packing by epoch would encode shifted copies.
+					if i%3 == 2 {
+						if err := file.Sync(ctx, true); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if err := file.Close(ctx); err != nil {
+					t.Fatal(err)
+				}
+				puts := f.chunks.Metrics().PutOps
+				if !history {
+					plainPuts = puts
+					continue
+				}
+				if puts != plainPuts {
+					t.Fatalf("history repacked existing data: puts=%d, plain=%d", puts, plainPuts)
+				}
+				versions, err := f.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode(), Limit: 100})
+				if err != nil || len(versions) != len(images) {
+					t.Fatalf("versions=%d, %v", len(versions), err)
+				}
+				for i, v := range versions {
+					restored, err := f.RestoreVersion(ctx, v.ID, 1, fmt.Sprintf("prefix-%d", i), false)
+					if err != nil {
+						t.Fatal(i, err)
+					}
+					readHistoryFile(t, f, restored.Inode, images[i])
+				}
+			}
+		})
+	}
+}

@@ -208,3 +208,5 @@ WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操�
 journal 写入：同 inode gate → 首次 base/backend + metadata active epoch 提交 → 容量预留 → 普通 raw 写聚合 → 可选 MinLZ 缩小后 CRC 追加范围数据及写前属性 → 返回（未 fsync 不承诺断电持久）。local fsync 同步日志/metadata/raw；backend sync/idle/容量/备份/关闭持 topology 独占 → raw 最终窗口提交 → 增量按窗口打包/去重 → versions+committed epoch+清 active 一事务 Sync → 原子 Reset。启动发现 active 必须同 mode/原 cache，恢复 base 后 redo，再幂等 checkpoint。
 
 小日志帧合并一次 WriteAt；预留和 epoch 工作预算按原文计算，压缩不增加回放工作上限。元数据同步 Update/Barrier 提前结束异步 batch 收集，历史 group 按 inode 去重保留扫描；事务和显式 fsync 顺序不变。
+
+checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借用窗口引用（优先从保留 raw 读取，校验 hash 和日志内容），跨 epoch 不对齐也不另造对象；一次仅缓存一个校验窗口。包含覆盖的 inode 继续打包日志。生成各 preimage 时合并同对象连续范围，冻结独立 patch 切片后才生成下一版本。
