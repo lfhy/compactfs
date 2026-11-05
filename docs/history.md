@@ -39,7 +39,7 @@ restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt",
 
 journal 遵循普通 buffered I/O：未 fsync 的 Write 不承诺断电持久，每 50 ms 尝试同步一次日志；SIGKILL 后完整日志记录会被回放。应用需要可靠确认时调用文件 Sync/fsync，要求远端确认则选择 backend sync。`WithSyncBackend(true)`、NBD FUA/FLUSH 的更强要求仍生效，不能借历史模式降低它们。
 
-每个日志 epoch 默认最多 64 MiB（按编码前数据和记录头计量，压缩后仍不扩大预算），独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 8 MiB 临时版本编码估算。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次；整个 epoch 纯追加的 inode 经过原文校验后直接复用最终 backend 窗口，避免不对齐导致重复压缩；有覆盖的 inode 将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重）。相邻同对象范围合并，提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。
+每个日志 epoch 默认最多 64 MiB（按编码前数据和记录头计量，压缩后仍不扩大预算），独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 16 MiB 临时版本编码估算（同时受记录容量上限约束）。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次；整个 epoch 纯追加的 inode 经过原文校验后直接复用最终 backend 窗口，避免不对齐导致重复压缩；有覆盖的 inode 将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重）。相邻同对象范围合并，提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。
 
 本地日志默认使用现有纯 Go MinLZ SuperFast block，仅在变小时采用，不能压缩则写 raw；这一小步在 Write 内完成以减少复制到内核和 SSD 的字节，backend 仍按选择的 gzip/FPGA 等算法异步压缩。`--history-journal-codec raw` 可关闭；它不改变卷和 chunk 的算法。CRC32C 校验实际日志帧，解码先检查原文长度及预算，编码/解码缓冲有界复用。
 

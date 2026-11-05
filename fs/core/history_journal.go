@@ -14,12 +14,14 @@ import (
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/utils"
 	"github.com/minio/minlz"
 )
 
 const journalWriteHeader = 53
 const maxJournalWrites = 256
 const maxJournalFiles = 256
+const maxJournalMetadataBytes = 16 << 20
 
 var errJournalFallback = errors.New("history image requires backend mode")
 
@@ -217,7 +219,7 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 			return err
 		}
 		base = append([]byte{1}, base...)
-		if int64(len(base))+payload+16 > j.limit-32 || int64(len(base))+256 > min(int64(8<<20), f.history.retention.MaxBytes) {
+		if int64(len(base))+payload+16 > j.limit-32 || int64(len(base))+256 > min(int64(maxJournalMetadataBytes), f.history.retention.MaxBytes) {
 			j.mu.Unlock()
 			return errJournalFallback
 		}
@@ -263,7 +265,7 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		refBytes += int64(parts) * 64
 	}
 	estimate := file.baseBytes + 256 + file.patches*refBytes
-	if j.metadataBytes+estimate > min(int64(8<<20), f.history.retention.MaxBytes) {
+	if j.metadataBytes+estimate > min(int64(maxJournalMetadataBytes), f.history.retention.MaxBytes) {
 		j.log.Release(payload)
 		j.mu.Unlock()
 		return writer.ErrJournalFull
@@ -602,10 +604,11 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		}
 	}
 	// A single verified raw window is enough even across unaligned epochs.
-	// readRef prefers the retained raw cache over decoding the backend copy.
+	// Prefer retained raw cache over decoding the backend copy.
 	var cached chunk.Ref
 	var current []byte
-	var windowBuffer []byte
+	releaseWindow := func() {}
+	defer func() { releaseWindow() }()
 	borrow := func(w journalWrite, entry meta.Entry) ([]meta.HistoryPatch, error) {
 		var patches []meta.HistoryPatch
 		for consumed := 0; consumed < len(w.data); {
@@ -620,11 +623,13 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 				return nil, nil
 			}
 			if ref != cached {
-				var err error
-				current, windowBuffer, err = f.readHistoryWindow(ctx, ref, windowBuffer)
+				releaseWindow()
+				releaseWindow = func() {}
+				data, release, err := f.readHistoryWindow(ctx, ref)
 				if err != nil {
 					return nil, err
 				}
+				current, releaseWindow = data, release
 				if int64(len(current)) != ref.RawSize || chunk.Hash(current) != ref.Hash {
 					return nil, chunk.ErrChecksumMismatch
 				}
@@ -639,7 +644,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		return patches, nil
 	}
 	var writes []journalWrite
-	pack := make([]byte, 0, f.splitter.Size)
+	var pack []byte
 	type patchIndex struct{ write, patch int }
 	var pending []patchIndex
 	flush := func() error {
@@ -685,6 +690,9 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		w.data = nil
 		index := len(writes)
 		writes = append(writes, w)
+		if pack == nil {
+			pack = make([]byte, 0, f.splitter.Size)
+		}
 		var consumed int64
 		for len(payload) > 0 {
 			count := min(len(payload), cap(pack)-len(pack))
@@ -736,35 +744,31 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 	return versions, nil
 }
 
-// readHistoryWindow reuses an owned buffer for raw-cache reads. Backend decoded
-// data may be shared, so it must never become that mutable buffer on the next
-// window. The caller verifies the hash before borrowing any reference.
-func (f *FileSystem) readHistoryWindow(ctx context.Context, ref chunk.Ref, buffer []byte) ([]byte, []byte, error) {
+// readHistoryWindow borrows at most one immutable raw-cache mapping. Its inode
+// may be unlinked by eviction while mapped; no writer may modify/truncate it.
+// The caller verifies the hash, releases it before the next window or on error,
+// and never retains any data slices inside history records.
+func (f *FileSystem) readHistoryWindow(ctx context.Context, ref chunk.Ref) ([]byte, func(), error) {
 	if ref.RawSize <= 0 || ref.RawSize > int64(f.splitter.Size) {
-		return nil, buffer, errors.New("invalid history raw window size")
+		return nil, nil, errors.New("invalid history raw window size")
 	}
 	file, found, err := f.staging.OpenChunk(ref.Hash)
 	if err != nil {
-		return nil, buffer, err
+		return nil, nil, err
 	}
 	if !found {
 		data, err := f.readBackendChunk(ctx, ref)
-		return data, buffer, err
+		return data, func() {}, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, buffer, err
+		return nil, nil, err
 	}
 	if info.Size() != ref.RawSize {
-		return nil, buffer, errors.New("history raw window size mismatch")
+		return nil, nil, errors.New("history raw window size mismatch")
 	}
-	if cap(buffer) < f.splitter.Size {
-		buffer = make([]byte, f.splitter.Size)
-	}
-	data := buffer[:ref.RawSize]
-	_, err = file.ReadAt(data, 0)
-	return data, buffer, err
+	return utils.FileBytes(file, int(ref.RawSize))
 }
 
 func (f *FileSystem) stopHistoryJournal() error {

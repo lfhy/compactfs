@@ -3,8 +3,9 @@ package chunk
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
+
+	"github.com/lfhy/compactfs/utils"
 )
 
 // PutFile stores one immutable regular file as a chunk. Linux maps its bytes
@@ -39,19 +40,10 @@ func (s *Store) putFile(ctx context.Context, source *os.File, expectedHash strin
 	if !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > int64(^uint(0)>>1) {
 		return Ref{}, errors.New("chunk source must be a bounded immutable regular file")
 	}
-	raw, release, err := fileBytes(source, int(info.Size()))
+	raw, release, err := utils.FileBytes(source, int(info.Size()))
 	if err != nil {
 		return Ref{}, err
 	}
 	defer release()
 	return s.put(ctx, raw, source, expectedHash)
-}
-
-func copyFileBytes(source *os.File, size int) ([]byte, func(), error) {
-	data := make([]byte, size)
-	_, err := source.ReadAt(data, 0)
-	if errors.Is(err, io.EOF) && size == 0 {
-		err = nil
-	}
-	return data, func() {}, err
 }

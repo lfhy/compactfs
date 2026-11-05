@@ -13,6 +13,7 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cache"
+	"github.com/lfhy/compactfs/utils"
 )
 
 // Metrics is a cumulative snapshot of chunk-store activity. Durations are in
@@ -290,7 +291,7 @@ func (s *Store) putOnce(ctx context.Context, raw []byte, source *os.File, hash s
 					storedCodec, storedSize, objectSource = stats.Name, stats.StoredSize, result.File
 					data = nil
 					if s.Cache != nil && !s.SkipWriteCache {
-						mapped, release, err := fileBytes(result.File, int(storedSize))
+						mapped, release, err := utils.FileBytes(result.File, int(storedSize))
 						if err != nil {
 							return Ref{}, err
 						}
@@ -568,7 +569,7 @@ func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst i
 					if err != nil {
 						s.metrics.decodeErrors.Add(1)
 					} else if fill && s.Cache != nil {
-						encoded, release, mapErr := fileBytes(file, int(info.Size()))
+						encoded, release, mapErr := utils.FileBytes(file, int(info.Size()))
 						if mapErr == nil {
 							s.fillReadCache(ctx, ref.Hash, bytes.NewReader(encoded), info.Size())
 							release()
@@ -591,7 +592,7 @@ func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst i
 		if info.Size() < 0 || info.Size() > int64(^uint(0)>>1) {
 			return 0, errors.New("invalid object file size")
 		}
-		data, release, err = fileBytes(file, int(info.Size()))
+		data, release, err = utils.FileBytes(file, int(info.Size()))
 	} else {
 		data, err = io.ReadAll(source)
 	}

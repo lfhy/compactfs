@@ -1,6 +1,6 @@
 # utils
 
-通用工具，包含 `pool.go` 的任务池和 `durable.go` 的本地持久化辅助函数，
+通用工具，包含任务池、本地持久化辅助函数和不可变文件只读视图，
 可独立用于其他 Go 程序，仅依赖标准库。
 
 导入路径：`github.com/lfhy/compactfs/utils`。
@@ -37,3 +37,8 @@ return pool.Wait()
 - `SyncDir(path)`：同步目录项，供创建文件或原子重命名后建立持久化边界。
 
 backend、元数据日志和原始写回缓存共享这两项工具；函数保留原有目录同步语义。
+
+`FileBytes(file, size)` 从 offset 0 借用已验证大小的不可变文件内容，不改变当前 seek offset。
+Linux 优先只读 mmap，失败或其他系统复制。成功后必须调用返回的 release 函数一次；
+之后不可再访问切片。借用期间可以关闭 FD 或移除文件名，不能修改/截断底层 inode。
+chunk 编解码与历史校验共用此工具；这只是文件视图优化，不代表整个文件系统零复制。

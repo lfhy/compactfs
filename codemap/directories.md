@@ -68,7 +68,7 @@ compactfs/
 | `codec/encoder/` | 独立的纯 Go 编码接口与实现 | [AGENTS](../codec/encoder/AGENTS.md) |
 | `codec/decoder/` | 独立的纯 Go 解码接口与实现 | [AGENTS](../codec/decoder/AGENTS.md) |
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
-| `utils/` | 标准库任务池和持久化工具 | [AGENTS](../utils/AGENTS.md) |
+| `utils/` | 标准库任务池、持久化与不可变文件视图 | [AGENTS](../utils/AGENTS.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |
@@ -117,6 +117,7 @@ compactfs/
 | 应用内 afero 接口与所有权 | [export/afero/fs.go](../export/afero/fs.go)、[file.go](../export/afero/file.go)、[path.go](../export/afero/path.go)、[info.go](../export/afero/info.go) |
 | 可运行的 Afero 接入与同卷 FUSE 切换 | [examples/afero/main.go](../examples/afero/main.go)、[使用指导](../export/afero/README.md) |
 | 任务池与目录持久化 | [pool.go](../utils/pool.go)、[durable.go](../utils/durable.go) |
+| chunk/历史校验的只读文件视图 | [file_bytes_linux.go](../utils/file_bytes_linux.go)、[file_bytes.go](../utils/file_bytes.go) |
 
 ## 构建和验证工具
 

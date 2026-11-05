@@ -47,10 +47,10 @@
 
 - history_delta.go 的恢复先验证 base/delta backend 依赖，再逐窗口按顺序回放范围，只重建受影响窗口，校验 packed 对象原文 hash，最后原子发布新 inode。不得忽略 HistoryVersion.Patches；journal 模式产生增量历史，backend 模式仍保存完整引用。
 
-- history_journal.go 的 epoch 有 64 MiB（可配置）、256 次写/256 inode 和 8 MiB 版本估算上限。BeginHistoryJournal 提交原 cache 绑定后追加（Write 不附加 fsync，local/backend 同步必须覆盖绑定）；50 ms 日志同步、1 秒 idle/容量/显式 backend sync/备份/关闭 checkpoint。checkpoint 持 topology 独占锁，压缩打包前先排空最终窗口以利用去重；版本+epoch 原子提交后才能 Reset。丢日志、错缓存、缺 mode 拒绝启动；fsync local 包含日志，SyncBackend 最低要求不可降低。恢复先重置 base 再 redo，失败保留日志重试。
+- history_journal.go 的 epoch 有 64 MiB（可配置）、256 次写/256 inode 和 16 MiB 版本估算上限（同时受 retention.MaxBytes 限制）。BeginHistoryJournal 提交原 cache 绑定后追加（Write 不附加 fsync，local/backend 同步必须覆盖绑定）；50 ms 日志同步、1 秒 idle/容量/显式 backend sync/备份/关闭 checkpoint。checkpoint 持 topology 独占锁，压缩打包前先排空最终窗口以利用去重；版本+epoch 原子提交后才能 Reset。丢日志、错缓存、缺 mode 拒绝启动；fsync local 包含日志，SyncBackend 最低要求不可降低。恢复先重置 base 再 redo，失败保留日志重试。
 
 - journal 记录可用纯 Go MinLZ SuperFast block（JournalCodec 默认 minlz，raw 关闭），仅缩小时采用，backend codec 独立。原文预算和物理预算同时限制，patch 数上界进入临时版本估算；原文长度先校验再解码，缓冲有界复用。stat.history 报两种用量/待写数/编码缓冲/checkpoint。大请求/backend 回退的 checkpoint 与写操作持同一 topology 独占 gate，不能夹入新 epoch 后再覆盖它。
 
 - checkpoint 对整个 inode epoch 先判断纯追加；仅此情况可借最终 backend 窗口，逐窗口 hash 校验并比对日志原文，保留单窗口缓冲，不因 epoch 与窗口未对齐而重复压缩。混合覆盖或内容不匹配回到增量打包；合并相邻同 ref/连续源与目标范围时不得修改已发布版本的 patch 切片。fixed/CDC 的各中间版本与无历史相同上传次数均须验证。
 
-- journal 第一遍只校验记录头/CRC 和追加资格，第二遍才解码；raw 窗口读取复用独占缓冲，backend decoded slice 可能共享，禁止把它当可写缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。
+- journal 第一遍只校验记录头/CRC 和追加资格，第二遍才解码；raw 窗口通过 utils.FileBytes 一次借用一个只读 mmap，失败时复制。先验 hash 再比对日志；换窗口、出错及退出必须 release，不能把借用数据保存在历史记录内。backend decoded slice 同样只读。只有确需打包时才分配 pack 缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。
