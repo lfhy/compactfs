@@ -268,11 +268,13 @@ func (f *FileSystem) validateHistoryVersion(v meta.HistoryVersion) error {
 	return nil
 }
 
-// RestoreVersion publishes a saved image with a NEW inode. Stop/detach FUSE,
+// RestoreVersion publishes a saved file image with a NEW inode. Stop/detach FUSE,
 // Afero and NBD exports and their handles before using this maintenance API;
 // it does not invalidate kernel pages or frontend handle caches. The CLI holds
 // the offline storage lock. A replace captures the displaced target first.
-// A saved directory restores that directory only, not a recursive tree.
+// A saved directory restores that directory only, not a recursive tree. An
+// existing compatible directory keeps its inode and children while attributes
+// are restored, with a protected preimage just like a replaced file.
 func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name string, replace bool) (meta.Entry, error) {
 	if f.history == nil {
 		return meta.Entry{}, ErrHistoryDisabled
@@ -286,8 +288,12 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	return f.restoreHistoryImageLocked(ctx, v, parent, name, replace)
+}
+
+func (f *FileSystem) checkHistoryObjects(ctx context.Context, v meta.HistoryVersion) error {
 	if err := f.validateHistoryVersion(v); err != nil {
-		return meta.Entry{}, err
+		return err
 	}
 	for _, ref := range v.References() {
 		if ref.Hash == "" {
@@ -295,22 +301,32 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 		}
 		leaves, err := chunk.LeafRefs(ref)
 		if err != nil {
-			return meta.Entry{}, err
+			return err
 		}
 		for _, leaf := range leaves {
 			key, err := chunk.Key(leaf.Hash)
 			if err != nil {
-				return meta.Entry{}, err
+				return err
 			}
 			info, err := f.chunks.Backend.Stat(ctx, key)
 			if err != nil {
-				return meta.Entry{}, fmt.Errorf("history chunk %s: %w", leaf.Hash, err)
+				return fmt.Errorf("history chunk %s: %w", leaf.Hash, err)
 			}
 			if info.Size != leaf.StoredSize {
-				return meta.Entry{}, fmt.Errorf("history chunk %s size mismatch", leaf.Hash)
+				return fmt.Errorf("history chunk %s size mismatch", leaf.Hash)
 			}
 		}
 	}
+	return nil
+}
+
+// Caller owns the exclusive history topology gate. A maintenance batch may
+// supply a spooled image whose original history ID was pruned by a replacement.
+func (f *FileSystem) restoreHistoryImageLocked(ctx context.Context, v meta.HistoryVersion, parent uint64, name string, replace bool) (meta.Entry, error) {
+	if err := f.checkHistoryObjects(ctx, v); err != nil {
+		return meta.Entry{}, err
+	}
+	var err error
 	if len(v.Patches) != 0 {
 		v.Entry, err = f.materializeHistory(ctx, v)
 		if err != nil {
@@ -323,8 +339,23 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 		if !replace {
 			return meta.Entry{}, meta.ErrExists
 		}
-		if _, err := f.recordHistory(ctx, target.Inode, "restore-replace", "", 0, 0); err != nil {
+		operation := "restore-replace"
+		directory := target.Kind == meta.KindDirectory && v.Entry.Kind == meta.KindDirectory
+		if directory {
+			operation = "restore-directory"
+		}
+		if _, err := f.recordHistory(ctx, target.Inode, operation, "", 0, 0); err != nil {
 			return meta.Entry{}, err
+		}
+		if directory {
+			restored, err := f.namespace.Modify(ctx, target.Inode, func(e *meta.Entry) error {
+				e.Mode, e.UID, e.GID, e.ModTime = v.Entry.Mode, v.Entry.UID, v.Entry.GID, v.Entry.ModTime
+				return nil
+			})
+			if err != nil {
+				return meta.Entry{}, err
+			}
+			return restored, f.syncHistoryMetadata(ctx)
 		}
 		displaced = target
 	} else if !errors.Is(err, meta.ErrNotFound) {
@@ -347,9 +378,17 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 		return meta.Entry{}, err
 	}
 	f.retireReplaced(removed)
-	f.quota.Reconcile(f.namespace.Snapshot())
+	f.quota.Remove(removed.Inode)
+	if restored.Kind == meta.KindFile {
+		if err := f.quota.Set(restored.Inode, restored.Size); err != nil {
+			// Only an out-of-contract concurrent mutation can invalidate the
+			// quota check above. Keep accounting accurate on that error path.
+			f.quota.Reconcile(f.namespace.Snapshot())
+			return restored, err
+		}
+	}
 	if err := f.syncHistoryMetadata(ctx); err != nil {
-		return meta.Entry{}, err
+		return restored, err
 	}
 	return restored, nil
 }

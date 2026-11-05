@@ -2,6 +2,8 @@
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
 
+- history_tree.go 的 RestoreHistory 为 Path 下每个历史路径选择 Time<=At 的最新保留镜像（时间相同取大 ID），非快照/事件逆演。停止全部导出后使用，独占 topology；按页读取，摘要有 64 MiB 默认预算。先检查整组路径/配额/对象，再将完整镜像写入 0600 临时文件，避免替换前镜像触发 retention 删除后续源版本；一条版本缓冲，退出关闭并删临时文件。目录原地更新属性/保护前镜像，文件新 inode，保留未选中项，逐项确认并返回部分进度，不承诺树级原子性。单文件恢复按新旧 inode 增量更新 quota，不为树的每一项复制全量 Namespace。CheckpointTree 用有限页遍历，每项独立持久，不提供整树 ID。
+
 ## 架构与入口
 
 - `filesystem.go` 定义生命周期并应用 fs/option；Config/ReadConfig/MetadataBackupConfig 是共享类型的别名，`handle.go`、`file.go` 提供协议中立的文件访问。

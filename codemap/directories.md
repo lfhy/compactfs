@@ -161,6 +161,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 文件历史的二进制版本、inode/路径分页索引及原子新 inode 恢复由 [fs/meta/history.go](../fs/meta/history.go) 实现；备份检查在 maintenance.go 中同时包含历史引用。使用与边界见 [文件历史](../docs/history.md)。
 
+[core/history_tree.go](../fs/core/history_tree.go) 提供共享时间选择、递归恢复预览与执行、目录分页 checkpoint；CLI 以卷内路径调用，SDK 对 Afero/FUSE/blk 共用，全部是停止导出后的维护 API。
+
 共享逐次历史入口为 [fs/option](../fs/option/option.go) 与 [core/history.go](../fs/core/history.go)，覆盖 Handle/File 的写、属性、删除、Rename 和 Discard；blk 的原始几何通过 meta.RestoreOrigin 验证。跨导出备份恢复测试见 fs/option/history_export_test.go。
 
 历史命令与统一 retention 参数在 [cmd/history.go](../cmd/history.go)；cmd/storage.go 为 mount/blk 绑定各自 history TOML，setup.go 引导生成。说明见 docs/history.md。

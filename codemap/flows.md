@@ -201,6 +201,8 @@ WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操�
 
 路径历史：history list/versions /dir（或 --path）→ HistoryQuery.Recursive → 持久 ancestor hash + ID 索引 → 有界 ID 升序页。目录无需仍在命名空间，包含已删除后代；根目录用主表，--recursive=false 用原精确路径索引。show/rollback /file --version 必须核对历史路径；tree_index 标记阻止旧开发历史库返回不完整结果。
 
+时间恢复：rollback/restore /dir --at RFC3339 → 原缓存 journal checkpoint → 分页挑各路径 Time<=at 的最新镜像 → 有界摘要排序（父目录先）→ 全组目标/配额检查 → --dry-run 返回；执行时先校验对象并将镜像暂存私有文件 → 逐条回读/校验 → 创建缺失树内父目录 → 目录属性原地恢复或文件新 inode 发布 → 增量 quota → Sync → 计入 completed。替换前保存目标镜像；retention 可以删库中源记录，但临时镜像保护本次恢复。错误清临时文件并返回部分确认进度，不删除未选中项或移动改名后的路径。
+
 历史 clean-preimage 快路径先检查共享 raw pending/jobs/active 与 staged refs；全为不可变 backend 引用时跳过重复 flush，记录事务本身仍 Sync。bbolt Sync 空队列跳过空更新事务，保留实际文件同步和写失败检查。
 
 历史分页同时受记录条数和 8 MiB 编码字节限制，大记录独占一页；以最后 ID 继续直到空页，避免大文件完整 manifest 导致一次查询的内存乘上 4096。

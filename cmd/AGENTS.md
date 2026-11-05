@@ -47,3 +47,5 @@
 - history list/show 查询文件版本；rollback 是 restore 的同一实现别名，保留 writer 锁、--version 必填、--replace 显式覆盖和目标 preimage 保护。回滚不自动卸载用户挂载或降低缓存一致性要求；README 给出卸载/查看/另存或替换/重新挂载的完整步骤。
 
 - history list/versions 接受单个卷内位置路径，等价 --path，默认递归查询历史子路径（含已删），--recursive=false 仅自身；位置路径与旗标冲突须报错。show/rollback 给定路径须和版本原路径一致，另存用 --to，不可忽略路径误恢复其他文件。
+
+- rollback/restore 路径 --at RFC3339 走 core.RestoreHistory，与 --version 互斥；--dry-run 预览，--plan-bytes 有界摘要，--restore-temp-dir 指定镜像临时目录，错误也输出已确认进度。目录按时间递归恢复，单目录 ID 只在 --recursive=false 恢复自身。checkpoint /dir 默认走 CheckpointTree，JSON 按行输出；不冒充整树快照或在线恢复。

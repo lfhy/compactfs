@@ -8,6 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func TestHistoryCLIConfigRecoveryAndOwnership(t *testing.T) {
@@ -223,5 +227,155 @@ func TestHistoryPathArguments(t *testing.T) {
 		if err := (&historyCommand{}).Init(append(args, "-c", config)...); err == nil {
 			t.Fatal("accepted invalid paths", args)
 		}
+	}
+}
+
+func TestHistoryTimeArguments(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(config, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"rollback", "/docs", "--at", "2026-11-05T12:00:00+08:00", "--dry-run"},
+		{"restore", "/docs/a", "--at", "2026-11-05T04:00:00.123Z", "--recursive=false"},
+	} {
+		c := &historyCommand{}
+		if err := c.Init(append(args, "-c", config)...); err != nil || c.at.IsZero() {
+			t.Fatal(args, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"rollback", "/docs", "--at", "2026-11-05 12:00:00"},
+		{"rollback", "/docs", "--at", "2026-11-05T12:00:00"},
+		{"rollback", "--at", "2026-11-05T12:00:00+08:00"},
+		{"rollback", "/docs", "--at", "2026-11-05T12:00:00+08:00", "--version", "1"},
+		{"rollback", "/docs", "--at", "2026-11-05T12:00:00+08:00", "--inode", "2"},
+		{"list", "/docs", "--at", "2026-11-05T12:00:00+08:00"},
+		{"rollback", "/docs", "--version", "1", "--dry-run"},
+		{"rollback", "/docs", "--at", "2026-11-05T12:00:00+08:00", "--plan-bytes", "1"},
+	} {
+		if err := (&historyCommand{}).Init(append(args, "-c", config)...); err == nil {
+			t.Fatal("accepted invalid time options", args)
+		}
+	}
+}
+
+func TestHistoryCLITimeDirectoryRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+		t.Run(engine, func(t *testing.T) {
+			root := t.TempDir()
+			config := filepath.Join(root, "volume.toml")
+			mode := "backend"
+			if engine == meta.EngineBolt {
+				mode = "journal"
+			}
+			setup := &setupCommand{}
+			if err := setup.Init("--yes", "--config-only", "-c", config, "--root", filepath.Join(root, "state"), "--codec", "none", "--history", "--history-mode", mode, "--metadata-engine", engine); err != nil {
+				t.Fatal(err)
+			}
+			if err := setup.run(bytes.NewReader(nil), &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+			mount := &mountCommand{}
+			if err := mount.Init("-c", config, "--worker-mode", "local"); err != nil {
+				t.Fatal(err)
+			}
+			storage, err := openStorage(mount.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir, err := storage.FileSystem.Namespace().Create(ctx, 1, "projects", meta.KindDirectory, 0750, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sub, err := storage.FileSystem.Namespace().Create(ctx, dir.Inode, "sub", meta.KindDirectory, 0700, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := storage.FileSystem.CreateFile(ctx, sub.Inode, "data", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteAt(ctx, []byte("original"), 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := file.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := storage.Close(); err != nil {
+				t.Fatal(err)
+			}
+			run := func(args ...string) ([]byte, error) {
+				c := &historyCommand{}
+				if err := c.Init(append(args, "-c", config)...); err != nil {
+					return nil, err
+				}
+				var b bytes.Buffer
+				err := c.run(&b)
+				return b.Bytes(), err
+			}
+			checkpoints, err := run("checkpoint", "/projects", "--label", "wanted", "--json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoder := json.NewDecoder(bytes.NewReader(checkpoints))
+			var checkpoint historyRow
+			for i := 0; i < 3; i++ {
+				if err := decoder.Decode(&checkpoint); err != nil {
+					t.Fatal("recursive checkpoints", err, string(checkpoints))
+				}
+			}
+			cutoff := time.Now().UTC().Format(time.RFC3339Nano)
+			storage, err = openStorage(mount.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := storage.FileSystem.Remove(ctx, file.Inode()); err != nil {
+				t.Fatal(err)
+			}
+			if err := storage.Close(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := run("versions", "/projects", "--json")
+			var rows []historyRow
+			if err != nil || json.Unmarshal(data, &rows) != nil || len(rows) != 5 {
+				t.Fatal(string(data), err)
+			}
+			for _, action := range []string{"show", "rollback"} {
+				if _, err := run(action, "/wrong", "--version", fmt.Sprint(checkpoint.ID), "--replace"); err == nil {
+					t.Fatal("path mismatch ignored", action)
+				}
+			}
+			data, err = run("rollback", "/projects", "--at", cutoff, "--to", "/copy", "--dry-run", "--json")
+			var result core.HistoryRestoreResult
+			if err != nil || json.Unmarshal(data, &result) != nil || len(result.Items) != 3 || result.Completed != 0 || !result.DryRun {
+				t.Fatal(string(data), err)
+			}
+			data, err = run("rollback", "/projects", "--at", cutoff, "--to", "/copy", "--json")
+			if err != nil || json.Unmarshal(data, &result) != nil || result.Completed != 3 {
+				t.Fatal(string(data), err)
+			}
+			storage, err = openStorage(mount.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer storage.Close()
+			copyDir, err := historyLookup(storage.FileSystem.Namespace(), "/copy/sub")
+			if err != nil {
+				t.Fatal(err)
+			}
+			restored, err := storage.FileSystem.OpenFile(ctx, copyDir.Inode, "data")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]byte, len("original"))
+			if _, err := restored.ReadAt(ctx, got, 0); err != nil || string(got) != "original" {
+				t.Fatal(string(got), err)
+			}
+			if err := restored.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

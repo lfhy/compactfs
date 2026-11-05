@@ -20,4 +20,6 @@
 
 - history.md 维护可选逐次 preimage、保留/备份、SDK 和离线 CLI；必须区分 backend 逐次远端确认和 journal 增量日志的 fsync 边界、checkpoint/缓存绑定及成本、目录/guest 一致性边界和物理 GC 未实现。
 
+- history 的 --at 是各路径最新保留镜像选择，不等于精确任意时间点状态；记录递归范围、预览/预算/临时镜像文件、逐文件原子性和部分失败。--version 目录自身与 --at 子树不得混淆，递归 checkpoint 的 JSON 是逐行对象。
+
 - history-validation-20261104.md/.json 保留严格逐操作历史的同步成本、清除重复 Sync 前后数据和实机恢复证据；明确首次编码与重复去重，不能拿微基准替换已有 fio/FPGA 表格。

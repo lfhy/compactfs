@@ -204,8 +204,9 @@ def main():
                 if notes.read_bytes() != original:
                     raise RuntimeError("overwrite/truncate/rename/unlink recovery failed")
                 item["overwrite_truncate_rename_unlink_restore"] = True
-                # A successful write alone (no user fsync) is durable in history
-                # mode. Kill only the daemon launched for this owned config.
+                # Verify process-crash recovery of a complete write. Journal
+                # mode still needs fsync for a power-loss durability promise.
+                # Kill only the daemon launched for this owned config.
                 file = os.open(notes, os.O_RDWR)
                 write_once(file, changed, 0)
                 os.close(file)
@@ -231,6 +232,53 @@ def main():
                 unmount()
                 item["backup_rebuild_history_without_original_cache"] = True
                 item["raw_history_survived_compressed_overwrite"] = True
+                # File paths, recursive directory selection, and time rollback.
+                mount_volume()
+                timeline = mount / "timeline"
+                (timeline / "sub").mkdir(parents=True)
+                (timeline / "sub" / "doc").write_bytes(original)
+                (timeline / "keep").write_bytes(b"before-cutoff")
+                run(["sync", mount, "--timeout", "60s"])
+                unmount()
+                checkpoints = [json.loads(line) for line in run([
+                    "history", "checkpoint", "/timeline", "-c", config,
+                    "--cache", cache, "--label", "time-test", "--json"]).stdout.splitlines()]
+                if len(checkpoints) != 4:
+                    raise RuntimeError("directory checkpoint missed children")
+                cutoff = checkpoints[-1]["time"]
+                mount_volume()
+                (timeline / "sub" / "doc").write_bytes(changed)
+                (timeline / "sub" / "doc").rename(timeline / "sub" / "renamed")
+                (timeline / "keep").unlink()
+                (timeline / "later").write_bytes(b"created-after-cutoff")
+                run(["sync", mount, "--timeout", "60s"])
+                unmount()
+                historical = json.loads(run(["history", "versions", "/timeline", "-c", config,
+                                              "--cache", cache, "--json"]).stdout)
+                if not any(v["path"] == "/timeline/sub/doc" for v in historical):
+                    raise RuntimeError("recursive history missed removed/renamed file")
+                command = ["history", "rollback", "/timeline", "-c", config,
+                           "--cache", cache, "--at", cutoff, "--json"]
+                preview = json.loads(run([*command, "--to", "/timeline-copy", "--dry-run"]).stdout)
+                expected_ids = {v["path"]: v["id"] for v in checkpoints}
+                if preview["completed"] or {v["path"]: v["version"] for v in preview["items"]} != expected_ids:
+                    raise RuntimeError("time preview selected wrong versions")
+                copied = json.loads(run([*command, "--to", "/timeline-copy"]).stdout)
+                restored = json.loads(run([*command, "--replace"]).stdout)
+                if copied["completed"] != 4 or restored["completed"] != 4:
+                    raise RuntimeError("time rollback did not complete all selected paths")
+                cache = case / "time-rollback-fresh-cache"
+                mount_volume()
+                for directory in [timeline, mount / "timeline-copy"]:
+                    if (directory / "sub" / "doc").read_bytes() != original or (directory / "keep").read_bytes() != b"before-cutoff":
+                        raise RuntimeError("time rollback bytes differ with fresh cache")
+                if (timeline / "later").read_bytes() != b"created-after-cutoff" or (timeline / "sub" / "renamed").read_bytes() != changed:
+                    raise RuntimeError("time rollback changed unselected paths")
+                unmount()
+                item["path_time_rollback"] = {"cutoff": cutoff, "selected_ids": expected_ids,
+                    "recursive_deleted_paths": True, "dry_run": True,
+                    "restored_paths": restored["completed"], "copy_paths": copied["completed"],
+                    "fresh_cache_sha256_verified": True, "new_and_renamed_paths_preserved": True}
                 item["history_stats"] = json.loads(run(["history", "status", "-c", config, "--json"]).stdout)
             item["passed"] = True
             print(json.dumps({k:v for k,v in item.items() if k != "measurements"}), flush=True)

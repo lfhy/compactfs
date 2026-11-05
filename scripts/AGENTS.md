@@ -28,3 +28,5 @@
 - history 报告记录 dirty 状态、构建 hash、分阶段 checkpoint、编码字节及 daemon 的堆/分配/GC；排空后、校验读回前采集 stats，避免把读回开销归入写入。重复轮次去重单列，长于日志容量的数据集用于检查持续反压。
 
 - verify-history.py --workers 调整各配置统一的 CPU 并发；--data random 在计时前用固定种子生成同内容，核对不可压缩日志/raw 回退，不能套用可压缩数据的提升倍数。
+
+- verify-history.py 还在独立 /timeline 子树做逐项 checkpoint、改写/改名/删除、按 RFC3339 时间预览与另存/原地恢复；从全新 compactfs cache 实挂载校验字节，并断言时间后新增路径和改名后路径保留。完成计时后才做这些功能步骤，不能将其耗时算作吞吐。

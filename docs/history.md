@@ -26,6 +26,12 @@ versions, err := storage.HistoryVersions(ctx, meta.HistoryQuery{Path: "/notes.tx
 checkpoint, err := storage.CheckpointFile(ctx, inode, "before editing")
 // 停止导出并关闭全部句柄后：
 restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt", true)
+// 或按时间选择目录及子文件的各自镜像；先用 DryRun 预览：
+result, err := storage.RestoreHistory(ctx, core.HistoryRestoreOptions{
+    Path: "/projects", At: cutoff, Recursive: true,
+    Replace: true, DryRun: true,
+})
+// cutoff 是有明确定义时区的 time.Time；错误时也检查 result.Completed。
 ```
 
 自动历史默认关闭。开启后记录实际到达共享 core 的每个非空 Write/WriteAt，以及 SetAttr/Truncate、Remove、替换 Rename、Discard/TRIM 前的状态；第一次写入的 preimage 是空文件。内核或应用可能合并多次 write，因此这里不等同于每次应用系统调用都对应一条历史。显式 checkpoint 保存当前状态，可标注 label。
@@ -47,7 +53,7 @@ journal 遵循普通 buffered I/O：未 fsync 的 Write 不承诺断电持久，
 
 epoch 的 base 必须已在 backend；首次写已有脏文件时会先排空一次。单次请求或 base manifest 大于日志预算时回退严格 backend 写，不静默跳过历史。截断、删除、改名、TRIM 等破坏性操作先处理日志，再沿用严格 preimage 路径。默认关闭时不获取历史锁、不追加记录、不改变异步尾块聚合。
 
-恢复校验所有历史 backend 对象存在且长度正确，然后将完整版本原子发布为新 inode；读取仍执行原有内容校验。替换前保存目标的 restore-replace 版本，逻辑配额仍检查当前卷，历史内容不计入逻辑 quota。替换/恢复不是在线缓存失效协议：调用方必须停止 FUSE/Afero/NBD 和所有句柄；CLI 使用离线存储锁。目录版本仅恢复目录自身，递归恢复需先建父目录再恢复子项，不提供整卷时间点回滚。
+恢复校验所有历史 backend 对象存在且长度正确，然后将完整文件版本原子发布为新 inode；读取仍执行原有内容校验。替换前保存目标的 restore-replace 版本，逻辑配额仍检查当前卷，历史内容不计入逻辑 quota。替换/恢复不是在线缓存失效协议：调用方必须停止 FUSE/Afero/NBD 和所有句柄；CLI 使用离线存储锁。单个目录版本仅代表目录自身；时间命令可递归选择子项的独立版本，不提供整卷事务撤销。
 
 NBD 使用 `/.blk/<volume>` 文件的版本。恢复 provenance 与新 inode 同一事务发布，blk 通过原始 inode 校验不可变卷几何，备份和双引擎迁移保留这些扩展记录。恢复期间必须先停止 NBD，guest 应卸载或冻结文件系统后创建 checkpoint，逐次块写历史不保证 guest 应用事务一致。
 
@@ -104,7 +110,38 @@ compactfs mount -c /data1/docs.toml
 
 列表是 ID 升序分页，下一页的 --after 使用上一页最后一条 ID。递归查询通过持久祖先路径索引定位，不扫描无关目录，不把整个目录装入内存；追加和清理在同一事务维护索引。按历史路径查询包含已删除或已改名的记录；操作后新路径的历史和原路径分别索引。`show --json` 包括完整属性/chunk 引用，普通 list JSON 只列摘要。新增索引的开发格式不兼容缺少 tree_index 标记的旧历史库，拒绝静默返回不完整目录结果；无历史的卷不受影响。
 
-`rollback` 与 `restore` 是同一实现的子命令别名，均要求 `--version ID`，支持 `--to`、`--replace`、`--parents`、`--json`、`--block`。恢复默认使用版本保存的路径、拒绝覆盖；回滚现有文件请加 `--replace`，替换前保存目标版本。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
+`rollback` 与 `restore` 是同一实现的子命令别名，可选择 `--version ID` 或 `路径 --at 时间`，两者互斥；支持 `--to`、`--replace`、`--parents`、`--json`、`--block`。恢复默认使用版本保存的路径、拒绝覆盖；回滚现有文件请加 `--replace`，替换前保存目标版本。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留。目录递归回滚使用 --at；只恢复一个目录的属性用 --recursive=false --version ID。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
+
+### 文件与目录的时间回滚
+
+```bash
+# 列出整个目录的历史，包括已删子文件
+cpfs history versions /projects -c volume.toml
+# 预览各路径选中版本，并检查现有目标和逻辑配额
+cpfs history rollback /projects -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --replace --dry-run --json
+# 恢复原路径，递归处理子目录和子文件
+cpfs history rollback /projects -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --replace
+# 也可另存整组版本；树内缺少的目录自动建立
+cpfs history restore /projects -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --to /recovered/projects --parents
+# 同样适用于单文件；false 明确只选择这个历史路径
+cpfs history rollback /projects/readme.txt -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --recursive=false --replace
+# 为以后选择恢复点保存当前子树的每项镜像
+cpfs history checkpoint /projects -c volume.toml --label before-edit --json
+```
+
+--at 接受带时区的 RFC3339/RFC3339Nano（Z 或 +08:00），按各路径的镜像时间选择 `Time <= at` 中时间最大的一项，同一时间取 ID 最大。保存的是写前镜像或 checkpoint，并非每次修改后的状态；因此所选镜像可能早于请求时间，不能把这个命令当成“精确重建任意时刻”的完整事件日志。结果展示选中镜像的实际时间。过期或从未记录的路径不能重建；整组没有可选版本则报错。
+
+默认递归包括目录自身、子目录、子文件及历史中已删除的路径。不会删除指定时间以后新增的路径，也不会自动移走改名后的新路径；现有未选中子项保留。目录历史只有属性，树内缺少的中间目录以 0755 创建；有可选目录镜像时恢复其属性。已有目录原地恢复属性并保存 restore-directory 前镜像，保留 inode 和所有子项；文件使用新 inode。文件/目录类型冲突直接报错，不自动删除目标树。根路径 / 可选择全卷各文件历史，但根属性本身没有版本。
+
+选择完成后，先检查所有目标类型、--replace、父目录和逐项配额；实际恢复还在首次命名空间修改前验证全部所选 backend 对象的存在和大小。--dry-run 只做选择与命名空间/配额检查，不检查远端对象；journal 模式开库时仍会恢复/提交原缓存日志。该选项仅用于 --at。
+
+恢复计划只保存路径摘要，默认约 64 MiB 估算预算；--plan-bytes 可设 1 KiB..1 GiB，超限在修改前报错，可缩小目录范围。它不是整个进程的严格 RSS 限额。完整选中镜像顺序写入 0600 临时文件，默认系统临时目录，--restore-temp-dir 可选已有 SSD 目录；这样替换目标触发保留清理后，待恢复镜像仍可读取。临时盘需容纳所选版本的编码元数据，不复制实际文件数据；内存最多额外持有一条完整版本和一个有界列表页，退出清理临时文件。
+
+每个文件独立原子发布，目录操作整体不原子。错误或崩溃可能留下部分恢复和新建父目录；JSON 的 completed 是已确认完成数量，items 的 inode 标识完成项，命令失败仍返回非零退出码。同步失败时最后一项也可能已发布，重新检查目标后重试。CLI 和 SDK 均要求先停止所有导出；这不是在线缓存失效方案。逐项 checkpoint 同样不提供一个整树版本 ID，--json 递归 checkpoint 按行输出每项 JSON 对象，单文件保持单对象。
 
 `backend` 模式的 `list/show/status/prune` 仅打开本地元数据库。`journal` 模式先用共享 core 回放、提交本地日志，因此需要原 raw cache、backend 和完整 Namespace；维护命令使用 CPU raw，无需原 FPGA，恢复重放时产生的对象可能以 raw 存储。checkpoint/restore 同样复用 core、关闭自动备份。历史读取仍需 chunk/CDC/阵列配置匹配。
 
@@ -122,6 +159,6 @@ compactfs mount -c /data1/docs.toml
 
 真实 FUSE、raw/gzip 覆盖、SIGKILL、双引擎/EC 备份恢复，以及历史开关前后性能见[实测报告](history-validation-20261104.md)。
 
-restore 发布所选文件的保存状态；重命名后的新路径不会因此自动移走，其他文件也不会自动回滚。若需要还原整个目录树，应逐项选择版本；当前不提供整卷事务撤销。
+restore --version 发布所选文件的保存状态；重命名后的新路径不会因此自动移走。目录可用 restore 路径 --at 递归选择镜像，不提供整卷事务撤销或对新建路径的反向删除。
 
 未处理日志的 epoch 在首条记录前提交到元数据库，local/backend fsync 同步这个绑定与日志；换缓存、禁用 journal 或裸元数据迁移时显式拒绝遗漏日志。请先在原配置上 `compactfs sync` 并正常卸载，再切换模式或迁移。原缓存丢失且尚未 backend sync 的历史无法由旧的远端备份凭空重建；只有完成的 backend 快照是独立恢复点。

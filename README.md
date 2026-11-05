@@ -243,6 +243,11 @@ fusermount3 -u /mnt/compactfs
 ./bin/compactfs history show /notes.txt -c volume.toml --version 42 --json
 # 回滚现存文件；替换前会保护当前版本，默认拒绝覆盖
 ./bin/compactfs history rollback /notes.txt -c volume.toml --version 42 --replace
+# 按时间递归回滚目录；先预览选中的各文件版本
+./bin/compactfs history rollback /projects -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --replace --dry-run
+./bin/compactfs history rollback /projects -c volume.toml \
+  --at '2026-11-05T12:00:00+08:00' --replace
 ./bin/compactfs mount -c volume.toml
 ```
 
@@ -254,7 +259,7 @@ fusermount3 -u /mnt/compactfs
 也可 `history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
 `history status` 查看记录用量，`history prune` 执行保留清理。以上命令都需同一份 `-c` 配置且存储未被占用。
 版本记录会随元数据备份、迁移和 rebuild 保留；历史清理暂不回收 backend 物理 chunk。
-这是逐文件版本；目录版本不包含整棵子树，块卷版本不保证 guest 应用事务一致。
+时间回滚为每个历史路径选择不晚于指定时间的最新保留镜像，包含子目录和已删除文件；不删除后来新增的文件，不承诺整棵树的原子快照。`--to /recovered/projects` 可另存目录树。目录 checkpoint 默认递归，逐项保存；单个目录版本号只代表该目录自身。块卷版本不保证 guest 应用事务一致。
 配置、SDK 回滚见[文件历史](docs/history.md)，开启成本与恢复测试见[实测报告](docs/history-validation-20261104.md)。
 
 ## 元数据选择、备份与迁移

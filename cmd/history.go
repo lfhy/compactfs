@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
 )
@@ -45,7 +46,10 @@ type historyCommand struct {
 	storage                       *mountOptions
 	block, json, replace, parents bool
 	recursive                     bool
+	dryRun                        bool
 	path, to, label               string
+	atText, planBytes, tempDir    string
+	at                            time.Time
 	inode, version, after         uint64
 	limit                         int
 	timeout                       time.Duration
@@ -88,6 +92,10 @@ func (c *historyCommand) Init(args ...string) error {
 	flags.BoolVar(&c.recursive, "recursive", true, "路径为目录时包含所有子目录和子文件；false 只查询自身")
 	flags.Uint64Var(&c.inode, "inode", 0, "按原 inode 查询，或 checkpoint 当前 inode")
 	flags.Uint64Var(&c.version, "version", 0, "show/rollback/restore 的版本 ID")
+	flags.StringVar(&c.atText, "at", "", "按时间恢复各路径最新保留镜像，RFC3339，例如 2026-11-05T12:00:00+08:00")
+	flags.BoolVar(&c.dryRun, "dry-run", false, "预览 --at 的版本选择和冲突检查，不恢复路径")
+	flags.StringVar(&c.planBytes, "plan-bytes", "64MiB", "时间恢复路径摘要内存估算上限，1KiB..1GiB")
+	flags.StringVar(&c.tempDir, "restore-temp-dir", "", "时间恢复镜像临时目录；默认系统临时目录")
 	flags.Uint64Var(&c.after, "after", 0, "只返回此 ID 之后的版本（升序）")
 	flags.IntVar(&c.limit, "limit", 100, "列表分页上限，1..4096")
 	flags.StringVar(&c.to, "to", "", "恢复到卷内绝对路径；默认使用版本原路径")
@@ -115,8 +123,25 @@ func (c *historyCommand) Init(args ...string) error {
 			return errors.New("路径须为卷内 clean 绝对路径，如 /dir/file")
 		}
 	}
-	if (c.action == "show" || c.action == "restore") && c.version == 0 {
-		return errors.New("需要 --version ID")
+	c.at = time.Time{}
+	if c.atText != "" {
+		var err error
+		c.at, err = time.Parse(time.RFC3339Nano, c.atText)
+		if err != nil || c.at.IsZero() {
+			return errors.New("--at 需要带时区的 RFC3339 时间，例如 2026-11-05T12:00:00+08:00")
+		}
+		if c.action != "restore" || c.path == "" || c.version != 0 || c.inode != 0 {
+			return errors.New("--at 用于 rollback/restore，须指定路径，不能与 --version/--inode 同用")
+		}
+	}
+	if (c.action == "show" || c.action == "restore") && c.version == 0 && c.at.IsZero() {
+		return errors.New("需要 --version ID；按时间回滚使用 路径 --at RFC3339")
+	}
+	if c.dryRun && c.at.IsZero() {
+		return errors.New("--dry-run 需与 --at 同用")
+	}
+	if size, err := ParseBytes(c.planBytes); err != nil || size < 1024 || size > 1<<30 {
+		return errors.New("--plan-bytes 必须为 1KiB..1GiB")
 	}
 	if c.action == "checkpoint" && c.path == "" && c.inode == 0 {
 		return errors.New("checkpoint 需要 --path 或 --inode")
@@ -150,11 +175,27 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 				}
 				inode = entry.Inode
 			}
+			entry, _, e := f.Namespace().GetChunk(inode, -1)
+			if e != nil {
+				return e
+			}
+			if c.recursive && entry.Kind == meta.KindDirectory {
+				return f.CheckpointTree(ctx, inode, c.label, func(v meta.HistoryVersion) error { return c.printVersion(output, v) })
+			}
 			v, err := f.CheckpointFile(ctx, inode, c.label)
 			if err != nil {
 				return err
 			}
 			return c.printVersion(output, v)
+		}
+		if !c.at.IsZero() {
+			budget, _ := ParseBytes(c.planBytes) // checked by Init
+			result, restoreErr := f.RestoreHistory(ctx, core.HistoryRestoreOptions{
+				Path: c.path, At: c.at, To: c.to, Recursive: c.recursive,
+				Replace: c.replace, Parents: c.parents, DryRun: c.dryRun,
+				PlanBytes: budget, TempDir: c.tempDir,
+			})
+			return errors.Join(restoreErr, c.printRestoreResult(output, result))
 		}
 		v, err := f.Namespace().Store().HistoryVersion(ctx, c.version)
 		if err != nil {
@@ -162,6 +203,9 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 		}
 		if c.path != "" && v.Path != c.path {
 			return fmt.Errorf("版本 %d 属于 %s，与指定路径 %s 不符", v.ID, v.Path, c.path)
+		}
+		if v.Entry.Kind == meta.KindDirectory && c.recursive {
+			return errors.New("目录递归回滚请指定 路径 --at 时间；只恢复目录自身使用 --recursive=false --version ID")
 		}
 		destination := c.to
 		if destination == "" {
@@ -315,6 +359,25 @@ func (c *historyCommand) printVersion(w io.Writer, v meta.HistoryVersion) error 
 		return json.NewEncoder(w).Encode(newHistoryRow(v))
 	}
 	_, err := fmt.Fprintf(w, "%d\t%s\t%s\t%d bytes\tinode=%d\t%s\t%s\n", v.ID, v.Time.Format(time.RFC3339Nano), v.Operation, v.Entry.Size, v.Entry.Inode, v.Path, v.Label)
+	return err
+}
+
+func (c *historyCommand) printRestoreResult(w io.Writer, result core.HistoryRestoreResult) error {
+	if c.json {
+		return json.NewEncoder(w).Encode(result)
+	}
+	for i, item := range result.Items {
+		state := "未执行"
+		if result.DryRun {
+			state = "预览"
+		} else if i < result.Completed {
+			state = "已恢复"
+		}
+		if _, err := fmt.Fprintf(w, "%s\t版本=%d\t%s\t%s → %s\n", state, item.Version, item.Time.Format(time.RFC3339Nano), item.Path, item.To); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(w, "选中 %d 个路径，已恢复 %d 个（不删除未选中的文件）\n", len(result.Items), result.Completed)
 	return err
 }
 
