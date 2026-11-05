@@ -199,6 +199,48 @@ func (s *EngineStore) HistoryJournalCommitted(ctx context.Context, epoch [16]byt
 	return committed, err
 }
 
+// ActiveHistoryJournal prevents opening a volume without its unconsumed log.
+func (s *EngineStore) ActiveHistoryJournal(ctx context.Context) (epoch [16]byte, found bool, err error) {
+	err = s.Engine.View(ctx, func(tx ReadTx) error {
+		data, err := tx.Get([]byte(historyJournalBucket), []byte("active"))
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if len(data) != 16 {
+			return errors.New("invalid active history journal")
+		}
+		copy(epoch[:], data)
+		found = true
+		return nil
+	})
+	return
+}
+
+// BeginHistoryJournal is ordered after namespace creation and before the first
+// append. Its synced epoch binds recovery to the matching original cache.
+func (s *EngineStore) BeginHistoryJournal(ctx context.Context, epoch [16]byte) error {
+	err := s.Engine.Update(ctx, func(tx Tx) error {
+		previous, err := tx.Get([]byte(historyJournalBucket), []byte("active"))
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if len(previous) != 0 && !bytes.Equal(previous, epoch[:]) {
+			return errors.New("another history journal is active")
+		}
+		return tx.Put([]byte(historyJournalBucket), []byte("active"), epoch[:])
+	})
+	if err != nil {
+		return err
+	}
+	if syncer, ok := s.Engine.(Syncer); ok {
+		return syncer.Sync(ctx)
+	}
+	return nil
+}
+
 // RecordHistoryJournal commits a sealed epoch's versions and marker together.
 // Retrying the same epoch never records duplicate versions.
 func (s *EngineStore) RecordHistoryJournal(ctx context.Context, epoch [16]byte, versions []HistoryVersion, retention HistoryRetention) error {
@@ -287,6 +329,9 @@ func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersi
 		}
 		if epoch != nil {
 			if err := tx.Put([]byte(historyJournalBucket), []byte("epoch"), epoch[:]); err != nil {
+				return err
+			}
+			if err := tx.Delete([]byte(historyJournalBucket), []byte("active")); err != nil {
 				return err
 			}
 		}

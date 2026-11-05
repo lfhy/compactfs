@@ -193,6 +193,9 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 		defer func() { h.fs.diag.fsyncNanos.Add(time.Since(started).Nanoseconds()) }()
 	}
 	var syncErr error
+	if err := h.fs.syncHistoryJournal(ctx, h.fs.syncBackend); err != nil {
+		return Errno(err)
+	}
 	if h.fs.staging != nil {
 		syncErr = h.flushStaged(ctx, true, h.fs.syncBackend)
 	} else {

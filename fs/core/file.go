@@ -181,6 +181,15 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 func (f *File) sync(ctx context.Context, backend bool) error {
 	engine := f.h.fs
 	backend = backend || engine.syncBackend
+	if err := engine.syncHistoryJournal(ctx, backend); err != nil {
+		return err
+	}
+	return f.syncData(ctx, backend)
+}
+
+func (f *File) syncData(ctx context.Context, backend bool) error {
+	engine := f.h.fs
+	backend = backend || engine.syncBackend
 	if engine.staging != nil {
 		return f.h.flushStaged(ctx, true, backend)
 	}
@@ -207,8 +216,11 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 	}
 	if f.h.fs.history != nil {
 		engine := f.h.fs
-		unlock := engine.lockHistory(f.Inode())
-		defer unlock()
+		engine.history.topology.Lock()
+		defer engine.history.topology.Unlock()
+		if err := engine.checkpointHistoryJournalLocked(ctx); err != nil {
+			return err
+		}
 		if err := f.h.flush(ctx); err != nil {
 			return err
 		}
@@ -231,7 +243,7 @@ func (f *File) discard(ctx context.Context, off, length int64) error {
 	engine := h.fs
 	// Finish local raw publications before removing refs. Background encoders
 	// replace refs with compare-and-swap, so they cannot resurrect a hole.
-	if err := f.sync(ctx, false); err != nil {
+	if err := f.syncData(ctx, false); err != nil {
 		return err
 	}
 	entry, _, err := engine.namespace.GetChunk(f.Inode(), -1)

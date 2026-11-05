@@ -32,6 +32,8 @@ type setupCommand struct {
 	historyVersions                                                            int
 	historyAge                                                                 time.Duration
 	historyBytes                                                               string
+	historyMode                                                                string
+	historyJournalBytes                                                        string
 }
 
 func (*setupCommand) Name() string { return "setup" }
@@ -66,6 +68,8 @@ func (c *setupCommand) Init(args ...string) error {
 	f.IntVar(&c.historyVersions, "history-max-versions", 64, "每文件保留版本数")
 	f.DurationVar(&c.historyAge, "history-max-age", 7*24*time.Hour, "历史保留时间")
 	f.StringVar(&c.historyBytes, "history-max-bytes", "256MiB", "全卷历史记录容量，不含旧 chunk")
+	f.StringVar(&c.historyMode, "history-mode", "backend", "历史模式：backend 或 journal")
+	f.StringVar(&c.historyJournalBytes, "history-journal-bytes", "64MiB", "journal 模式的本地日志上限")
 	f.StringVar(&c.s3.Endpoint, "s3-endpoint", "", "S3 兼容服务 endpoint（应用到所有 S3 成员）")
 	f.StringVar(&c.s3.Region, "s3-region", "", "S3 region，空则 AWS 默认配置")
 	f.StringVar(&c.s3.AddressingStyle, "s3-addressing-style", "auto", "auto、path 或 virtual")
@@ -320,6 +324,9 @@ func (c *setupCommand) settings() (map[string]any, error) {
 			return nil, err
 		}
 	}
+	if c.history && c.historyMode == "journal" && c.cachePath == "" {
+		return nil, errors.New("history journal 需要持久 cache，不能使用 --cache none")
+	}
 	if size, err := ParseBytes(c.cacheBytes); err != nil || size < 8<<20 {
 		return nil, errors.New("cache-bytes 至少为 8MiB")
 	}
@@ -382,7 +389,14 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes}
+	if c.historyMode != "backend" && c.historyMode != "journal" {
+		return nil, errors.New("history-mode 必须 backend 或 journal")
+	}
+	journalBytes, err := ParseBytes(c.historyJournalBytes)
+	if err != nil || journalBytes < 1024 || journalBytes > 1<<30 {
+		return nil, errors.New("history-journal-bytes 必须 1KiB..1GiB")
+	}
+	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes, "mode": c.historyMode, "journal_bytes": journalBytes}
 	if c.level == "single" {
 		if len(members) != 1 || c.data != 0 || c.parity != 0 || c.group != 0 {
 			return nil, errors.New("single 只接受一个成员，且不使用 RAID/EC 几何参数")

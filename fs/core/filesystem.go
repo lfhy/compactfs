@@ -141,6 +141,18 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	}
 	var history *historyState
 	if config.History != nil {
+		if config.History.Mode != "" && config.History.Mode != "backend" && config.History.Mode != "journal" {
+			return nil, errors.New("history mode must be backend or journal")
+		}
+		if config.History.Mode == "journal" && config.Staging == nil {
+			return nil, errors.New("history journal requires a persistent raw writeback cache")
+		}
+		if config.History.JournalBytes < 0 || config.History.JournalBytes > 1<<30 {
+			return nil, errors.New("history journal bytes must be in 0..1GiB")
+		}
+		if config.History.Mode == "journal" && config.History.JournalBytes > 0 && config.History.JournalBytes < 1024 {
+			return nil, errors.New("history journal must fit at least 1KiB")
+		}
 		retention, err := config.History.Normalize()
 		if err != nil {
 			return nil, err
@@ -326,6 +338,10 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		}
 		f.readAhead = read.Ahead
 	}
+	if err := f.startHistoryJournal(config.History); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
 	if config.MetadataBackup != nil {
 		if err := f.startMetadataBackup(*config.MetadataBackup); err != nil {
 			_ = f.Close()
@@ -344,6 +360,9 @@ func (f *FileSystem) Close() error {
 	}
 	f.closeOnce.Do(func() {
 		f.closeErr = f.close()
+		if f.history != nil && f.history.journal != nil {
+			f.closeErr = errors.Join(f.closeErr, f.history.journal.log.Close())
+		}
 		if f.ownedMetadata != nil {
 			f.closeErr = errors.Join(f.closeErr, f.ownedMetadata.Close())
 		}
@@ -356,6 +375,7 @@ func (f *FileSystem) close() error {
 	if f.backup != nil {
 		f.backup.Stop()
 	}
+	historyErr := f.stopHistoryJournal()
 	f.stopControl()
 	if f.rawRefill != nil {
 		f.rawRefill.close()
@@ -393,19 +413,19 @@ func (f *FileSystem) close() error {
 		}
 		f.releaseStagedMemory()
 		f.rawBuffers.close()
-		return errors.Join(err, backupErr)
+		return errors.Join(err, backupErr, historyErr)
 	}
 	if f.pool == nil {
 		if f.backup != nil {
-			return f.backup.Close()
+			return errors.Join(f.backup.Close(), historyErr)
 		}
-		return nil
+		return historyErr
 	}
 	poolErr := f.pool.Wait()
 	if f.backup != nil && poolErr == nil {
 		backupErr = f.backup.Close()
 	}
-	return errors.Join(poolErr, backupErr)
+	return errors.Join(poolErr, backupErr, historyErr)
 }
 
 func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off int64) ([]byte, error) {

@@ -44,7 +44,7 @@ if err != nil { return err }
 | chunk 重试默认值 | `WithChunkRetry` | `--chunk-attempts`、`--retry-backoff` |
 | 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
 | 同步至少等待 backend | `WithSyncBackend(true)` | `--sync-mode backend` |
-| 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions`、`--history-max-age`、`--history-max-bytes`，见[文件历史](../../docs/history.md) |
+| 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions`、`--history-max-age`、`--history-max-bytes`、`--history-mode`、`--history-journal-bytes`，见[文件历史](../../docs/history.md) |
 | 自动元数据备份 | `WithMetadataBackup` / `WithoutMetadataBackup` | `--metadata-backup` 及 interval/timeout/retain/prefix 参数 |
 
 `WithCache(nil)` 不注入引擎级编码缓存；若直接在 `chunk.Store.Cache` 上另配了缓存，需同时保持其配置一致。
@@ -127,11 +127,13 @@ FUSE、Afero、blk 都使用此共享 core；无需单独的协议层 RAID 参�
 ## 文件历史与恢复
 
 ```go
-option.WithHistory(option.HistoryConfig{MaxVersions: 64})
+option.WithHistory(option.HistoryConfig{Mode: "journal", MaxVersions: 64, JournalBytes: 64 << 20})
 ```
 
-在 core.New 启动前加入共享选项，Afero、FUSE、blk 都生效。默认关闭；开启后每次实际到达 core 的 Write/WriteAt、截断、属性修改、删除、替换重命名和 TRIM 保留操作前版本。Write 返回前等待 backend 和元数据同步，代价是逐次压缩、上传及 fsync；不能与原来异步写回的性能预期混用。
+在 core.New 启动前加入共享选项，Afero、FUSE、blk 都生效。默认关闭；开启后每次实际到达 core 的 Write/WriteAt、截断、属性修改、删除、替换重命名和 TRIM 保留操作前版本。Mode=backend 时 Write 返回前等待 backend 和元数据同步；示例选择 journal，保留窗口聚合、追加本地增量，Write 不等待压缩，持久性由 fsync/backend sync 确认。
 
 `storage.CheckpointFile(ctx, inode, label)` 保存当前内容；`storage.HistoryVersions(ctx, meta.HistoryQuery{Path: "/file"})` 分页查询，已删除路径仍可查询。停止导出和所有句柄后，`storage.RestoreVersion(ctx, versionID, parent, name, replace)` 恢复为新 inode；replace=false 拒绝覆盖。直接操作 Namespace 或底层 Engine 不受自动历史保护。关闭 recording 不删除已有记录。
 
 历史保存每个文件的完整引用列表，版本间复用数据对象；不是整个目录树的原子快照，也不是 POSIX unlink-open/hardlink 的补全。块卷保护整个 `/.blk/<name>` 镜像，不能将单个 sector 版本当成 guest 文件系统的一致快照。默认 64 版本/7 天/256 MiB **记录**上限，不包括 backend 历史数据；尚无物理 chunk GC。恢复、备份与限制详见[文件历史](../../docs/history.md)。
+
+HistoryConfig.Mode 默认 backend（每次写远端持久）；journal 需要 Staging，将每次写追加本地日志，fsync 确认本地，Sync/backend/backup/关闭才确认远端历史。日志默认 64 MiB、每 epoch 最多 256 次写，满时 checkpoint 反压；所有导出复用相同逻辑。详细同步、恢复与缓存绑定见[文件历史](../../docs/history.md)。

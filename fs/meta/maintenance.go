@@ -122,6 +122,11 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 	if !validVolumeID(result.VolumeID) {
 		return result, errors.New("invalid snapshot volume ID")
 	}
+	if _, active, err := (&EngineStore{Engine: engine}).ActiveHistoryJournal(ctx); err != nil {
+		return result, err
+	} else if active {
+		return result, errors.New("snapshot has an unconsumed history journal; sync through core before export/backup")
+	}
 	seen := make(map[chunk.Ref]bool)
 	checkRefs := func(entry Entry, history bool) error {
 		for _, ref := range entry.Chunks {

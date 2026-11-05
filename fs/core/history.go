@@ -21,6 +21,7 @@ type historyState struct {
 	// a replacement are captured together. Unrelated writes use striped locks.
 	topology sync.RWMutex
 	files    [64]sync.Mutex
+	journal  *historyJournal
 }
 
 func (f *FileSystem) HistoryEnabled() bool { return f.history != nil }
@@ -101,6 +102,13 @@ func (f *FileSystem) recordHistory(ctx context.Context, inode uint64, operation,
 }
 
 func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error {
+	if h.fs.history.journal != nil {
+		return h.writeJournalHistory(ctx, data, off)
+	}
+	return h.writeBackendHistory(ctx, data, off)
+}
+
+func (h *Handle) writeBackendHistory(ctx context.Context, data []byte, off int64) error {
 	if len(data) == 0 {
 		return nil
 	}
@@ -136,8 +144,11 @@ func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error
 }
 
 func (f *FileSystem) mutateHistory(ctx context.Context, inode uint64, operation string, mutate func() error) error {
-	unlock := f.lockHistory(inode)
-	defer unlock()
+	f.history.topology.Lock()
+	defer f.history.topology.Unlock()
+	if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
+		return err
+	}
 	// The root cannot be deleted/restored; root attribute changes have no
 	// file history. Regular directories retain their own attributes only.
 	if inode != 1 {
@@ -159,6 +170,9 @@ func (f *FileSystem) mutateHistory(ctx context.Context, inode uint64, operation 
 func (f *FileSystem) renameHistory(ctx context.Context, inode, parent uint64, name string) error {
 	f.history.topology.Lock()
 	defer f.history.topology.Unlock()
+	if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
+		return err
+	}
 	source, err := f.historyImage(ctx, inode, "rename", "", 0, 0)
 	if err != nil {
 		return err
@@ -188,6 +202,9 @@ func (f *FileSystem) renameHistory(ctx context.Context, inode, parent uint64, na
 
 // HistoryVersions can read retained records even when automatic recording is off.
 func (f *FileSystem) HistoryVersions(ctx context.Context, q meta.HistoryQuery) ([]meta.HistoryVersion, error) {
+	if err := f.syncHistoryJournal(ctx, true); err != nil {
+		return nil, err
+	}
 	return f.namespace.Store().ListHistory(ctx, q)
 }
 
@@ -197,8 +214,11 @@ func (f *FileSystem) CheckpointFile(ctx context.Context, inode uint64, label str
 	if f.history == nil {
 		return meta.HistoryVersion{}, ErrHistoryDisabled
 	}
-	unlock := f.lockHistory(inode)
-	defer unlock()
+	f.history.topology.Lock()
+	defer f.history.topology.Unlock()
+	if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
+		return meta.HistoryVersion{}, err
+	}
 	return f.recordHistory(ctx, inode, "checkpoint", label, 0, 0)
 }
 
@@ -253,6 +273,9 @@ func (f *FileSystem) RestoreVersion(ctx context.Context, id, parent uint64, name
 	}
 	f.history.topology.Lock()
 	defer f.history.topology.Unlock()
+	if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
+		return meta.Entry{}, err
+	}
 	v, err := f.namespace.Store().HistoryVersion(ctx, id)
 	if err != nil {
 		return meta.Entry{}, err

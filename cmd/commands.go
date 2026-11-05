@@ -93,6 +93,8 @@ type mountOptions struct {
 	historyVersions       int
 	historyAge            time.Duration
 	historyBytesText      string
+	historyMode           string
+	historyJournalBytes   string
 	newVolume             bool
 	workers               int
 	writeQueue            int

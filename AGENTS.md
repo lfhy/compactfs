@@ -72,4 +72,4 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 
 - Makefile 的 build/test/install 使用 GOWORK=off、纯 Go；install 同时安装 compactfs 并创建相对 cpfs 符号链接，支持 PREFIX/DESTDIR。setup/new/mkfs 创建新卷，拒绝覆盖配置及元数据；mount 保留全部参数。
 
-- WithHistory 是显式可靠性选项，默认关闭；开启后每次 core 写等待 backend 及元数据同步，以保证 preimage 不依赖 raw cache。不得把此语义偷偷带入默认异步路径；恢复须停止所有导出和句柄。
+- WithHistory 默认关闭；Mode 默认 backend，逐次远端确认；显式 journal 配合持久 Staging 追加有界增量日志，Write 与 fsync/backend sync 边界分明。未处理 epoch 绑定原缓存，禁止绕过恢复；后台上传前不得丢日志。关闭不影响默认异步路径，恢复须停止所有导出和句柄。

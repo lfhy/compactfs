@@ -36,6 +36,13 @@ func (f *FileSystem) startMetadataBackup(config MetadataBackupConfig) error {
 // rewritten in the copy only. Mutable RAM writes must first be fsynced to be
 // included. New writes and live manifests continue independently.
 func (f *FileSystem) Snapshot(ctx context.Context, output io.Writer) error {
+	if f.history != nil && f.history.journal != nil {
+		f.history.topology.Lock()
+		defer f.history.topology.Unlock()
+		if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
+			return err
+		}
+	}
 	source, ok := f.namespace.Store().Engine.(meta.Snapshotter)
 	if !ok {
 		return errors.New("metadata engine does not support snapshots")

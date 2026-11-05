@@ -1,6 +1,6 @@
 # 文件历史版本
 
-历史版本复用 compactfs 的不可变 chunk：记录文件的属性、原路径及完整 chunk 引用，数据对象继续按内容去重。设计参考了 ContextFS 的不可变对象、checkpoint 和回滚时隔离旧句柄的思路；不引入其 C++ 实现、分支进程或整棵目录树复制。
+历史版本复用 compactfs 的不可变 chunk：记录文件的属性、原路径、base chunk 引用与可选写入增量，数据对象继续按内容去重。设计参考了 ContextFS 的不可变对象、checkpoint 和回滚时隔离旧句柄的思路；不引入其 C++ 实现、分支进程或整棵目录树复制。
 
 ## 元数据与持久化
 
@@ -18,7 +18,7 @@
 
 ```go
 storage, err := core.New(config,
-    option.WithHistory(option.HistoryConfig{MaxVersions: 64}),
+    option.WithHistory(option.HistoryConfig{Mode: "journal", MaxVersions: 64, JournalBytes: 64 << 20}),
 )
 // err 必须检查。之后可以选择任意导出：
 // compactafero.New(storage)、compactfuse.Mount(storage, ...)、blk.Open(ctx, ...)。
@@ -30,7 +30,18 @@ restored, err := storage.RestoreVersion(ctx, checkpoint.ID, parent, "notes.txt",
 
 自动历史默认关闭。开启后记录实际到达共享 core 的每个非空 Write/WriteAt，以及 SetAttr/Truncate、Remove、替换 Rename、Discard/TRIM 前的状态；第一次写入的 preimage 是空文件。内核或应用可能合并多次 write，因此这里不等同于每次应用系统调用都对应一条历史。显式 checkpoint 保存当前状态，可标注 label。
 
-开启时，同 inode 的修改串行，重命名/恢复与所有被保护修改互斥。每次成功写入都等待 backend 和元数据同步，旧版本仅含已上传不可变对象；后续覆盖和缓存淘汰不会破坏历史。raw 尾块会按调用提交，频繁小写可能反复编码同一个窗口，gzip/FPGA/S3 延迟均会进入前台。关闭时不获取历史锁、不追加记录、不改变异步尾块聚合。
+开启时，同 inode 的修改串行，重命名/恢复与所有被保护修改互斥。提供两种明确的写入确认边界：
+
+| 模式 | Write 成功 | 本地 fsync | backend sync / 备份 |
+| --- | --- | --- | --- |
+| `backend`（兼容默认值） | preimage、当前内容均已上传并同步 metadata | 已满足 | 已满足 |
+| `journal`（高吞吐，需要 Staging） | 新数据及写前属性已追加本地增量日志；当前内容继续按窗口聚合 | 日志、raw 和 metadata 持久，可本机恢复 | 打包增量上传，历史版本与 epoch 原子提交；之后回收日志 |
+
+journal 遵循普通 buffered I/O：未 fsync 的 Write 不承诺断电持久，每 50 ms 尝试同步一次日志；SIGKILL 后完整日志记录会被回放。应用需要可靠确认时调用文件 Sync/fsync，要求远端确认则选择 backend sync。`WithSyncBackend(true)`、NBD FUA/FLUSH 的更强要求仍生效，不能借历史模式降低它们。
+
+每个日志 epoch 默认最多 64 MiB，独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 8 MiB 临时版本编码估算。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次，将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重），提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。
+
+epoch 的 base 必须已在 backend；首次写已有脏文件时会先排空一次。单次请求或 base manifest 大于日志预算时回退严格 backend 写，不静默跳过历史。截断、删除、改名、TRIM 等破坏性操作先处理日志，再沿用严格 preimage 路径。默认关闭时不获取历史锁、不追加记录、不改变异步尾块聚合。
 
 恢复校验所有历史 backend 对象存在且长度正确，然后将完整版本原子发布为新 inode；读取仍执行原有内容校验。替换前保存目标的 restore-replace 版本，逻辑配额仍检查当前卷，历史内容不计入逻辑 quota。替换/恢复不是在线缓存失效协议：调用方必须停止 FUSE/Afero/NBD 和所有句柄；CLI 使用离线存储锁。目录版本仅恢复目录自身，递归恢复需先建父目录再恢复子项，不提供整卷时间点回滚。
 
@@ -44,7 +55,7 @@ NBD 使用 `/.blk/<volume>` 文件的版本。恢复 provenance 与新 inode 同
 
 ```bash
 compactfs new --yes -c /data1/docs.toml --root /data1/docs-state \
-  --mountpoint /mnt/docs --history --history-max-versions 64
+  --mountpoint /mnt/docs --history --history-mode journal --history-max-versions 64
 compactfs mount -c /data1/docs.toml
 ```
 
@@ -53,6 +64,8 @@ compactfs mount -c /data1/docs.toml
 ```toml
 [storage.history]
 enabled = true
+mode = "journal"                  # backend 为逐次远端确认
+journal_bytes = "64MiB"           # 独立本地日志额度
 max_versions = 64
 max_age = "168h"
 max_bytes = "256MiB"
@@ -81,7 +94,7 @@ compactfs mount -c /data1/docs.toml
 
 恢复默认使用版本保存的路径、拒绝覆盖。`--parents` 为丢失的父目录建立 0755 目录；这些新目录若后续恢复失败可能仍保留，若需保留目录属性，应先恢复各父目录版本，再恢复文件。目录版本不递归恢复内容。checkpoint/restore 显式操作可在自动 history 关闭的配置上运行，只对本次操作启用，不改写配置。不存在的本地元数据库会报错，不初始化新卷。
 
-`list/show/status/prune` 仅打开本地元数据库，不连接 backend、启动 worker 或加载完整 Namespace；checkpoint/restore 复用共享存储配置，自动调度备份关闭且使用本地 raw codec，无需 FPGA。但历史读取仍需原本的 chunk/CDC/阵列配置匹配。
+`backend` 模式的 `list/show/status/prune` 仅打开本地元数据库。`journal` 模式先用共享 core 回放、提交本地日志，因此需要原 raw cache、backend 和完整 Namespace；维护命令使用 CPU raw，无需原 FPGA，恢复重放时产生的对象可能以 raw 存储。checkpoint/restore 同样复用 core、关闭自动备份。历史读取仍需 chunk/CDC/阵列配置匹配。
 
 块模式停止 guest 与 NBD 后使用相同命令加 `--block`，路径如 `/.blk/disk`。恢复保持原卷名时可以直接重新打开对应 NBD 卷；单独备份 guest 内某个文件不属于此层能力。
 
@@ -89,12 +102,14 @@ compactfs mount -c /data1/docs.toml
 
 历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。
 
-历史二进制记录 `CPFSHV02` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。当前常规写入仍产生完整引用版本，增量日志写入模式将在接入后单独说明。本次开发格式不兼容先前的 `CPFSHV01` 测试记录。
+历史二进制记录 `CPFSHV02` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。journal 模式产生此类增量版本；backend 模式继续产生完整引用版本。本次开发格式不兼容先前的 `CPFSHV01` 测试记录。
 
 ## 源码参考与验证
 
-参考目录实际为 `/root/ContextFS`。其中 `src/cas/working_tree.h` 的 base+delta/tombstone 保存目录变化；`write_buffer.h` 与 Linux `cas_write/cas_flush` 将句柄修改合成不可变 blob；`checkpoint.cpp` 在 checkpoint 时同步可达对象后推进 commit/ref，rollback 重建 working tree 并使旧句柄失效。compactfs 复用已有 chunk 引用、元数据事务和备份，当前提供更细的 core 写前版本，成本是每次写入同步 backend；未复制其 C++ 实现或引入分支运行时。
+参考目录实际为 `/root/ContextFS`。其中 `src/cas/working_tree.h` 的 base+delta/tombstone 保存目录变化；`write_buffer.h` 与 Linux `cas_write/cas_flush` 将句柄修改合成不可变 blob；`checkpoint.cpp` 在 checkpoint 时同步可达对象后推进 commit/ref，rollback 重建 working tree 并使旧句柄失效。compactfs 复用已有 chunk 引用、元数据事务和备份，当前提供更细的 core 写前版本和可选本地增量日志；未复制其 C++ 实现或引入分支运行时。
 
 真实 FUSE、raw/gzip 覆盖、SIGKILL、双引擎/EC 备份恢复，以及历史开关前后性能见[实测报告](history-validation-20261104.md)。
 
 restore 发布所选文件的保存状态；重命名后的新路径不会因此自动移走，其他文件也不会自动回滚。若需要还原整个目录树，应逐项选择版本；当前不提供整卷事务撤销。
+
+未处理日志的 epoch 会先绑定到元数据库；换缓存、禁用 journal 或裸元数据迁移时显式拒绝遗漏日志。请先在原配置上 `compactfs sync` 并正常卸载，再切换模式或迁移。原缓存丢失且尚未 backend sync 的历史无法由旧的远端备份凭空重建；只有完成的 backend 快照是独立恢复点。

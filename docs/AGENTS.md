@@ -18,6 +18,6 @@
 
 - storage-arrays-validation-20261104.md/.json 记录 9 布局真实 FUSE 的完整性/降级/修复/重建证据；脚本耗时不换算成吞吐，不能沿用旧单 backend 指标声称阵列性能。
 
-- history.md 维护可选逐次 preimage、保留/备份、SDK 和离线 CLI；必须说明每次写等待 backend 的成本、目录/guest 一致性边界和物理 GC 未实现。
+- history.md 维护可选逐次 preimage、保留/备份、SDK 和离线 CLI；必须区分 backend 逐次远端确认和 journal 增量日志的 fsync 边界、checkpoint/缓存绑定及成本、目录/guest 一致性边界和物理 GC 未实现。
 
 - history-validation-20261104.md/.json 保留严格逐操作历史的同步成本、清除重复 Sync 前后数据和实机恢复证据；明确首次编码与重复去重，不能拿微基准替换已有 fio/FPGA 表格。

@@ -89,6 +89,6 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 历史 CLI/TOML 继续采用 lfhy/flag；无新增依赖或后台服务。显式维护命令不启动 FPGA，只按各 chunk 的 codec 读取，列表无需后端网络。
 ## 有界历史日志原语
 
-`fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。本原语尚未接入 core 历史路径，不改变现有同步承诺。
+`fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。core 显式 journal 模式使用它，默认 backend 逐次确认仍保持。
 
-历史记录 CPFSHV02 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。普通 Write 暂仍使用严格 backend 历史。
+历史记录 CPFSHV02 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。

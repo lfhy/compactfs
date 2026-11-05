@@ -195,7 +195,7 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 历史底层契约：旧内容已在 backend → RecordHistory 二进制记录/双索引/保留事务 → 显式 Sync → 允许修改。记录失败停止修改；操作失败可留下 preimage。恢复时先校验历史与对象，再原子发布新 inode；不能让活动导出继续使用旧页缓存。
 
-WithHistory 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
+WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
 
 历史 CLI：setup/new 的 --history → storage.history（块模式 block.storage.history）→ mount/blk 统一 WithHistory。离线 history list 用索引分页；restore --version 用保存路径或 --to 解析目标，--parents 可建目录，--replace 才允许替换，成功 Sync 后重新挂载。
 
@@ -203,4 +203,6 @@ WithHistory 写入：同 inode gate → 排空既有 raw → 同步操作前版�
 
 历史分页同时受记录条数和 8 MiB 编码字节限制，大记录独占一页；以最后 ID 继续直到空页，避免大文件完整 manifest 导致一次查询的内存乘上 4096。
 
-增量版本恢复：验证 base 与 packed delta 引用 → 按窗口合并有序范围（允许稀疏、交叠和跨窗口）→ 核对 packed 原文 hash → 生成最终窗口 → 原子发布新 inode。history journal epoch 与整组版本同事务同步提交，重复消费幂等，最近标记不无限增长；目前前台尚未产生此类日志。
+增量版本恢复：验证 base 与 packed delta 引用 → 按窗口合并有序范围（允许稀疏、交叠和跨窗口）→ 核对 packed 原文 hash → 生成最终窗口 → 原子发布新 inode。history journal epoch 与整组版本同事务同步提交，重复消费幂等，最近标记不无限增长；journal 前台产生此类日志。
+
+journal 写入：同 inode gate → 首次 base/backend + metadata active epoch Sync → 容量预留 → 普通 raw 写聚合 → CRC 追加范围数据及写前属性 → 返回（未 fsync 不承诺断电持久）。local fsync 同步日志/metadata/raw；backend sync/idle/容量/备份/关闭持 topology 独占 → raw 最终窗口提交 → 增量按窗口打包/去重 → versions+committed epoch+清 active 一事务 Sync → 原子 Reset。启动发现 active 必须同 mode/原 cache，恢复 base 后 redo，再幂等 checkpoint。

@@ -12,14 +12,29 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
-func storageHistory(o *mountOptions) (meta.HistoryRetention, error) {
+func storageHistory(o *mountOptions) (option.HistoryConfig, error) {
 	size, err := ParseBytes(o.historyBytesText)
 	if err != nil {
-		return meta.HistoryRetention{}, fmt.Errorf("history-max-bytes: %w", err)
+		return option.HistoryConfig{}, fmt.Errorf("history-max-bytes: %w", err)
 	}
-	return (meta.HistoryRetention{MaxVersions: o.historyVersions, MaxAge: o.historyAge, MaxBytes: size}).Normalize()
+	journalBytes, err := ParseBytes(o.historyJournalBytes)
+	if err != nil {
+		return option.HistoryConfig{}, fmt.Errorf("history-journal-bytes: %w", err)
+	}
+	if o.historyMode != "backend" && o.historyMode != "journal" {
+		return option.HistoryConfig{}, errors.New("history-mode 必须 backend 或 journal")
+	}
+	if journalBytes < 1024 || journalBytes > 1<<30 {
+		return option.HistoryConfig{}, errors.New("history-journal-bytes 必须 1KiB..1GiB")
+	}
+	h := option.HistoryConfig{MaxVersions: o.historyVersions, MaxAge: o.historyAge, MaxBytes: size, Mode: o.historyMode, JournalBytes: journalBytes}
+	if _, err := h.Normalize(); err != nil {
+		return option.HistoryConfig{}, err
+	}
+	return h, nil
 }
 
 type historyCommand struct {
@@ -153,6 +168,19 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 	}
 	// Listing, inspection and pruning need only the local metadata DB, no
 	// backend connection, compression process, writeback queue or RAM index.
+	// Journal mode first recovers/drains local deltas through the shared core.
+	if c.storage.historyMode == "journal" {
+		c.storage.historyEnabled = true
+		runtime, openErr := openStorage(c.storage)
+		if openErr != nil {
+			return openErr
+		}
+		defer func() { err = errors.Join(err, runtime.Close()) }()
+		if err := runtime.FileSystem.Sync(ctx); err != nil {
+			return err
+		}
+		return c.runStore(ctx, output, runtime.FileSystem.Namespace().Store())
+	}
 	unlock, err := lockStorageState(c.storage.metadataPath)
 	if err != nil {
 		return err
@@ -171,11 +199,20 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 	}
 	defer func() { err = errors.Join(err, engine.Close()) }()
 	store := &meta.EngineStore{Engine: engine}
+	if _, active, err := store.ActiveHistoryJournal(ctx); err != nil {
+		return err
+	} else if active {
+		return errors.New("存在未提交历史日志，请使用 --history-mode journal 和原 cache 路径恢复")
+	}
 	if _, found, e := meta.ReadFormat(ctx, engine); e != nil {
 		return e
 	} else if !found {
 		return meta.ErrLegacyVolume
 	}
+	return c.runStore(ctx, output, store)
+}
+
+func (c *historyCommand) runStore(ctx context.Context, output io.Writer, store *meta.EngineStore) error {
 	switch c.action {
 	case "status":
 		stats, err := store.HistoryStats(ctx)
@@ -201,7 +238,11 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 		if err != nil {
 			return err
 		}
-		count, err := store.PruneHistory(ctx, r)
+		retention, err := r.Normalize()
+		if err != nil {
+			return err
+		}
+		count, err := store.PruneHistory(ctx, retention)
 		if err != nil {
 			return err
 		}

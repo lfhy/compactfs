@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--directory", help="New, nonexistent test directory")
     parser.add_argument("--mib", type=int, default=16)
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--history-mode", choices=["backend", "journal", "both"], default="backend")
     args = parser.parse_args()
     binary = Path(args.binary).resolve()
     if not binary.is_file() or not Path("/dev/fuse").exists() or not shutil.which("fusermount3"):
@@ -70,11 +71,14 @@ def main():
         if os.pwrite(file, data, offset) != len(data):
             raise RuntimeError("short write")
 
-    for engine, level, history in [("bbolt", "single", False), ("bbolt", "single", True), ("pebble", "ec", True)]:
-        case = root / f"{engine}-{level}-history-{history}"
+    modes = ["backend", "journal"] if args.history_mode == "both" else [args.history_mode]
+    cases = [("bbolt", "single", False, "backend")]
+    cases += [(engine, level, True, mode) for mode in modes for engine, level in [("bbolt", "single"), ("pebble", "ec")]]
+    for engine, level, history, mode in cases:
+        case = root / f"{engine}-{level}-history-{history}-{mode}"
         case.mkdir()
         config, state, mount = case / "volume.toml", case / "state", case / "mnt"
-        item = {"engine": engine, "level": level, "history": history, "measurements": []}
+        item = {"engine": engine, "level": level, "history": history, "history_mode": mode, "measurements": []}
         report["cases"].append(item)
         mounted = False
         cache = state / "cache"
@@ -96,7 +100,7 @@ def main():
                        "--metadata-engine", engine, "--level", level, "--codec", "gzip", "--cache-bytes", "256MiB",
                        "--history-max-versions", "512"]
             if history:
-                command.append("--history")
+                command += ["--history", "--history-mode", mode]
             if level == "ec":
                 command += ["--data-shards", "2", "--parity-shards", "1"]
             run(command)
@@ -152,6 +156,10 @@ def main():
                 changed = b"X" * len(original)
                 file = os.open(notes, os.O_CREAT | os.O_RDWR, 0o600)
                 write_once(file, original, 0)
+                if mode == "journal":
+                    # Establish a raw immutable baseline; the next epoch must
+                    # retain it through compression, unlink and cache loss.
+                    run(["sync", mount, "--timeout", "60s"])
                 write_once(file, changed, 0)
                 os.close(file)
                 blocked = run(["history", "list", "-c", config], success=False)

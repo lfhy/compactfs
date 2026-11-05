@@ -41,8 +41,10 @@
 
 - New 在启动 worker 前用 meta.EnsureBackendIdentity 固定 backend.Array 的布局身份；错阵列不能被本地缓存掩盖。普通 backend 的空身份不能与阵列身份互换。
 
-- history.go 在可选 WithHistory 下串行同 inode 修改，先同步 preimage 再修改并同步 backend；关闭无历史锁/记录/尾块排空。SDK RestoreVersion 仅在导出及句柄停止后调用，新 inode 发布并重算配额；历史只存不可变引用，禁止 staged 数据进入历史。
+- history.go 在可选 WithHistory 下串行同 inode 修改，backend 模式先同步 preimage 再修改并同步 backend；journal 模式由 history_journal.go 先记 base、逐写追加范围，保留原窗口聚合；关闭无历史锁/记录/尾块排空。SDK RestoreVersion 仅在导出及句柄停止后调用，新 inode 发布并重算配额；历史只存不可变引用，禁止 staged 数据进入历史。
 
 - 历史 preimage 若无 pending/jobs/active 且全部 refs 已在 backend，不重复执行 raw/backend flush；有 staged refs（包括重启恢复）仍必须排空。已由 flushStaged 同步完成的写不要再加一次相同 fsync。
 
-- history_delta.go 的恢复先验证 base/delta backend 依赖，再逐窗口按顺序回放范围，只重建受影响窗口，校验 packed 对象原文 hash，最后原子发布新 inode。不得忽略 HistoryVersion.Patches；当前尚未在正常写路径产生增量历史。
+- history_delta.go 的恢复先验证 base/delta backend 依赖，再逐窗口按顺序回放范围，只重建受影响窗口，校验 packed 对象原文 hash，最后原子发布新 inode。不得忽略 HistoryVersion.Patches；journal 模式产生增量历史，backend 模式仍保存完整引用。
+
+- history_journal.go 的 epoch 有 64 MiB（可配置）、256 次写/256 inode 和 8 MiB 版本估算上限。BeginHistoryJournal 同步绑定原 cache，再追加；50 ms 日志同步、1 秒 idle/容量/显式 backend sync/备份/关闭 checkpoint。checkpoint 持 topology 独占锁，压缩打包前先排空最终窗口以利用去重；版本+epoch 原子提交后才能 Reset。丢日志、错缓存、缺 mode 拒绝启动；fsync local 包含日志，SyncBackend 最低要求不可降低。恢复先重置 base 再 redo，失败保留日志重试。

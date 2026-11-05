@@ -19,4 +19,4 @@
 
 - RAID/EC 通过 WithChunks 注入 backend.Array，三个导出共用，不新增转发选项。array_export_test.go 覆盖无缓存降级读取与错阵列拒绝；同卷备份同样走阵列。
 
-- WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；显式开启会加强每次 Write 的确认边界到 backend，不只影响 fsync。历史选项值按应用复制；关闭不删除记录，恢复必须停止三种导出。
+- WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；Mode 默认 backend，逐次确认远端；journal 需要持久 Staging，有界追加增量并遵循普通 fsync 边界，JournalBytes 默认 64 MiB。值按应用复制；未提交日志不能直接禁用，先 backend sync。跨导出测试覆盖两模式、CDC、双引擎和无原缓存备份恢复。

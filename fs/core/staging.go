@@ -273,6 +273,13 @@ func (h *Handle) flushStaged(ctx context.Context, durable, backend bool) error {
 // Sync flushes all mutable tails and waits for backend completion. Ordinary
 // fsync in local mode stops at the durable NVMe cache instead.
 func (f *FileSystem) Sync(ctx context.Context) error {
+	if f.history != nil && f.history.journal != nil {
+		return f.syncHistoryJournal(ctx, true)
+	}
+	return f.syncBackendData(ctx)
+}
+
+func (f *FileSystem) syncBackendData(ctx context.Context) error {
 	if f.staging == nil {
 		return errors.New("backend sync requires the raw writeback cache; use file fsync when writeback is disabled")
 	}

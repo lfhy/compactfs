@@ -24,3 +24,5 @@
 - COMPACTFS_TEST_FUSE=1 的内核分页回归使用两种原生引擎，各 10,000 项六轮；fixture 必须从应用选项后的 storage.Namespace 取得属性，不能继续读被覆盖的内存 Namespace。
 
 - 可选历史由 option.WithHistory 保护；Rename 必须经 core.Rename，不能直接改 Namespace 绕过 preimage。按实际 core 请求记录，内核可合并 write；离线恢复先卸载以清除页/dentry 缓存。
+
+- 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。

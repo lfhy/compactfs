@@ -127,6 +127,31 @@ func TestHistoryCLIConfigRecoveryAndOwnership(t *testing.T) {
 	}
 }
 
+func TestHistoryJournalSetupAndValidation(t *testing.T) {
+	root := t.TempDir()
+	config := filepath.Join(root, "journal.toml")
+	setup := &setupCommand{}
+	if err := setup.Init("--yes", "--config-only", "-c", config, "--root", filepath.Join(root, "state"), "--history", "--history-mode", "journal", "--history-journal-bytes", "8MiB"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Run(); err != nil {
+		t.Fatal(err)
+	}
+	mount := &mountCommand{}
+	if err := mount.Init("-c", config); err != nil {
+		t.Fatal(err)
+	}
+	history, err := storageHistory(mount.opts)
+	if err != nil || history.Mode != "journal" || history.JournalBytes != 8<<20 {
+		t.Fatal(history, err)
+	}
+	for _, args := range [][]string{{"--history-mode", "bad"}, {"--history-journal-bytes", "4"}, {"--history", "--history-mode", "journal", "--writeback=false"}} {
+		if err := (&mountCommand{}).Init(args...); err == nil {
+			t.Fatal("accepted", args)
+		}
+	}
+}
+
 func TestHistoryStorageScopesOverridesAndValidation(t *testing.T) {
 	root := t.TempDir()
 	config := filepath.Join(root, "config.toml")

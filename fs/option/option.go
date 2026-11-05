@@ -111,8 +111,8 @@ func WithoutMetadataBackup() Option {
 	return func(config *Config) { config.MetadataBackup = nil }
 }
 
-// WithHistory enables durable per-operation preimages shared by all exports.
-// It trades asynchronous write throughput for recoverable intermediate states.
+// WithHistory enables per-operation versions shared by all exports. Backend
+// mode confirms every write remotely; journal mode follows the fsync boundary.
 func WithHistory(history HistoryConfig) Option {
 	return func(config *Config) { copy := history; config.History = &copy }
 }

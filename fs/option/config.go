@@ -37,10 +37,22 @@ type MetadataBackupConfig struct {
 	TempDir   string
 }
 
-// HistoryConfig bounds optional PRE-operation versions. Enabling history
-// strengthens each mutating write to backend persistence. Zero values select
-// meta's bounded defaults; nil Config.History leaves the async path unchanged.
-type HistoryConfig = meta.HistoryRetention
+// HistoryConfig bounds optional PRE-operation versions. Mode="backend" (the
+// default) synchronizes every write to backend. Mode="journal" appends local
+// byte deltas, follows the ordinary fsync boundary, and requires Staging.
+// JournalBytes bounds its local log separately from the raw cache (64 MiB by
+// default). Nil Config.History leaves the original asynchronous path unchanged.
+type HistoryConfig struct {
+	MaxVersions  int
+	MaxAge       time.Duration
+	MaxBytes     int64
+	Mode         string
+	JournalBytes int64
+}
+
+func (h HistoryConfig) Normalize() (meta.HistoryRetention, error) {
+	return (meta.HistoryRetention{MaxVersions: h.MaxVersions, MaxAge: h.MaxAge, MaxBytes: h.MaxBytes}).Normalize()
+}
 
 // Config is the shared storage configuration, independent of export protocol.
 // The caller owns injected resources and must close the engine before them.

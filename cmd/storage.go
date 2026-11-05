@@ -57,6 +57,8 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags.IntConfigVar(&opts.historyVersions, "history-max-versions", historyGroup, "max_versions", 64, "每 inode 保留历史版本数；0 默认")
 	flags.DurationConfigVar(&opts.historyAge, "history-max-age", historyGroup, "max_age", 7*24*time.Hour, "历史记录保留时间；0 默认")
 	flags.StringConfigVar(&opts.historyBytesText, "history-max-bytes", historyGroup, "max_bytes", "256MiB", "全卷历史记录容量（不含旧 chunk），0 默认")
+	flags.StringConfigVar(&opts.historyMode, "history-mode", historyGroup, "mode", "backend", "历史写入模式：backend 逐次确认，journal 本地增量异步提交")
+	flags.StringConfigVar(&opts.historyJournalBytes, "history-journal-bytes", historyGroup, "journal_bytes", "64MiB", "本地增量日志上限；仅 journal 模式")
 	flags.BoolVar(&opts.newVolume, "new-volume", false, "显式在已有备份的 backend 创建新卷；元数据丢失时应使用 rebuild")
 	flags.StringConfigVar(&opts.cacheRoot, "cache", storageGroup, "cache", defaultCache, "可选 SSD cache 目录；留空则禁用")
 	flags.StringConfigVar(&opts.cacheBytesText, "cache-bytes", storageGroup, "cache_bytes", opts.cacheBytesText, "cache 容量，支持 KiB/MiB/GiB")
@@ -102,6 +104,9 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 func validateStorageOptions(opts *mountOptions) error {
 	if _, err := storageHistory(opts); err != nil {
 		return err
+	}
+	if opts.historyEnabled && opts.historyMode == "journal" && (!opts.writebackEnabled || opts.cacheRoot == "" || opts.cacheRoot == "none") {
+		return errors.New("history journal 需要启用 writeback 并指定持久 cache")
 	}
 	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
 		return err

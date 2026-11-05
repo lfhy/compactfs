@@ -166,7 +166,9 @@ cache_bytes = "100GiB"
 directory_page_size = 256
 
 [storage.history]
-enabled = false                    # 逐次修改前版本；开启后每次写等待 backend
+enabled = false                    # 逐次修改前版本；默认关闭
+mode = "backend"                   # journal 为本地增量异步模式
+journal_bytes = "64MiB"
 max_versions = 64
 max_age = "168h"
 max_bytes = "256MiB"                # 记录上限，不含历史 chunk 数据
@@ -228,7 +230,7 @@ FPGA 需要匹配的 XDMA shell/固件，并非任意 FPGA 都能直接使用。
 
 创建卷时加 `compactfs new --history ...`，或已有卷挂载时加 `--history`。
 SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/blk 都生效。
-默认关闭；开启后保存实际到达 core 的写入、截断、删除和替换前版本，每次写等待压缩、backend 和元数据同步，会降低写入吞吐。历史与当前文件共享不可变 chunk。
+默认关闭；保存实际到达 core 的写入、截断、删除和替换前版本。高吞吐选择 `--history --history-mode journal`，以有界本地增量日志保护每次写，fsync 确认本地持久、sync/备份确认 backend；需要 raw cache。`--history-mode backend` 保留逐次远端确认的严格模式，仍为默认值。Afero 使用 `HistoryConfig{Mode: "journal"}`，配置的 Staging 需持久化。历史与当前文件共享不可变 chunk。
 
 ```bash
 # 先卸载，等待 daemon 退出释放存储锁

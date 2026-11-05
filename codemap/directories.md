@@ -165,3 +165,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 历史命令与统一 retention 参数在 [cmd/history.go](../cmd/history.go)；cmd/storage.go 为 mount/blk 绑定各自 history TOML，setup.go 引导生成。说明见 docs/history.md。
 
 历史实机验证脚本为 [verify-history.py](../scripts/verify-history.py)，证据见 [history-validation](../docs/history-validation-20261104.md) 及 JSON。
+
+[core/history_journal.go](../fs/core/history_journal.go) 协调有界增量日志、fsync、打包和恢复；[writer/journal.go](../fs/cache/writer/journal.go) 负责 CRC 帧和原子 epoch，metadata active/committed 标记防止错缓存与重复消费；[history_delta.go](../fs/core/history_delta.go) 在离线恢复时只物化受修改窗口。

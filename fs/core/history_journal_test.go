@@ -1,0 +1,136 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
+)
+
+func TestJournalPreservesLocalAndBackendSyncBoundaries(t *testing.T) {
+	for _, backendSync := range []bool{false, true} {
+		t.Run(fmt.Sprint(backendSync), func(t *testing.T) {
+			gate := make(chan struct{})
+			algorithm := &gatedCodec{Codec: codec.Raw{}, gate: gate, entered: make(chan struct{}, 1)}
+			f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal"}), option.WithSyncBackend(backendSync), option.WithChunks(&chunk.Store{Backend: backend.NewMemory(), Codec: algorithm}))
+			defer close(gate) // release before fixture cleanup drains backend
+			ctx := context.Background()
+			file, err := f.CreateFile(ctx, 1, "sync", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteAt(ctx, []byte("journal write must stay asynchronous"), 0); err != nil {
+				t.Fatal(err)
+			}
+			deadline, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+			defer cancel()
+			err = file.Sync(deadline, false)
+			if backendSync && err == nil {
+				t.Fatal("weakened required backend boundary")
+			}
+			if !backendSync && err != nil {
+				t.Fatalf("local sync waited for compression: %v", err)
+			}
+			if !backendSync {
+				if err := f.Sync(deadline); err == nil {
+					t.Fatal("backend sync acknowledged blocked encoder")
+				}
+			}
+		})
+	}
+}
+
+func TestJournalHistoryKeepsEveryIntermediateImageAcrossCheckpoints(t *testing.T) {
+	ctx := context.Background()
+	f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal", JournalBytes: 8192, MaxVersions: 512}))
+	file, err := f.CreateFile(ctx, 1, "journal", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var images [][]byte
+	var image []byte
+	for i := 0; i < 64; i++ {
+		images = append(images, append([]byte(nil), image...))
+		data := bytes.Repeat([]byte{byte(i + 1)}, 173)
+		offset := (i * 113) % 2400
+		for len(image) < offset+len(data) {
+			image = append(image, 0)
+		}
+		copy(image[offset:], data)
+		if _, err := file.WriteAt(ctx, data, int64(offset)); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if err := file.CloseLocal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := f.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode(), Limit: 100})
+	if err != nil || len(versions) != len(images) {
+		t.Fatalf("versions=%d, %v", len(versions), err)
+	}
+	for i, v := range versions {
+		restored, err := f.RestoreVersion(ctx, v.ID, 1, fmt.Sprintf("restored-%d", i), false)
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		readHistoryFile(t, f, restored.Inode, images[i])
+	}
+	readHistoryFile(t, f, file.Inode(), image)
+	if _, active, err := f.namespace.Store().ActiveHistoryJournal(ctx); err != nil || active {
+		t.Fatal(active, err)
+	}
+}
+
+func TestJournalHistoryOrdersDiscardTruncateRenameAndUnlink(t *testing.T) {
+	ctx := context.Background()
+	f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal"}))
+	file, err := f.CreateFile(ctx, 1, "journal", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := bytes.Repeat([]byte("12345678"), 512)
+	if _, err := file.WriteAt(ctx, original, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Discard(ctx, 500, 1800); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(ctx, []byte("changed"), 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(ctx, 600); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.CloseLocal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Rename(ctx, file.Inode(), 1, "moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Remove(ctx, file.Inode()); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := f.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range versions {
+		if v.Operation != "discard" {
+			continue
+		}
+		restored, err := f.RestoreVersion(ctx, v.ID, 1, "restored", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readHistoryFile(t, f, restored.Inode, original)
+		return
+	}
+	t.Fatal("discard version missing")
+}

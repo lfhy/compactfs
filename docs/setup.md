@@ -112,4 +112,4 @@ fusermount3 -u /mnt/my-volume
 
 ## 可选逐次历史
 
-引导默认关闭修改历史，也可 `new --yes --history` 显式开启；生成 `[storage.history]` 的 enabled/max_versions/max_age/max_bytes。`--history-max-versions`、`--history-max-age`、`--history-max-bytes` 可在创建或完整 mount/blk 参数中设置。开启会让每次实际 core 写等待 backend，保留操作前内容；恢复用离线 `history restore`。使用与性能边界见[文件历史](history.md)。
+引导默认关闭修改历史，也可 `new --yes --history` 显式开启；生成 `[storage.history]` 的 enabled/mode/journal_bytes/max_versions/max_age/max_bytes。`--history-max-versions`、`--history-max-age`、`--history-max-bytes` 可在创建或完整 mount/blk 参数中设置。高吞吐用 `--history-mode journal` 配合 raw cache，Write 记本地增量、fsync 确认本地，backend sync/backup 提交远端；默认 backend 仍逐次远端确认，保留操作前内容；恢复用离线 `history restore`。使用与性能边界见[文件历史](history.md)。
