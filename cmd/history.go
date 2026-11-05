@@ -57,7 +57,7 @@ type historyCommand struct {
 
 func (*historyCommand) Name() string { return "history" }
 func (*historyCommand) Help() string {
-	return "文件历史子命令：list、show、rollback（restore）、checkpoint、prune、status；先卸载"
+	return "文件历史：list、show、rollback（restore）、checkpoint、prune、status；默认 ~/.compactfs/config.toml，先卸载"
 }
 
 func (c *historyCommand) Init(args ...string) error {

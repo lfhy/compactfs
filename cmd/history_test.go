@@ -230,6 +230,91 @@ func TestHistoryPathArguments(t *testing.T) {
 	}
 }
 
+func TestHistoryDefaultConfigAndExplicitOverride(t *testing.T) {
+	// Model a user's home in this test only; never edit the real default volume.
+	t.Setenv("HOME", t.TempDir())
+	ctx := context.Background()
+	config, err := DefaultConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := &setupCommand{}
+	if err := setup.Init("--yes", "--config-only", "--codec", "none", "--cache", "none", "--history"); err != nil {
+		t.Fatal(err)
+	}
+	if setup.path != config {
+		t.Fatal("new did not select default config", setup.path, config)
+	}
+	if err := setup.run(bytes.NewReader(nil), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	mount := &mountCommand{}
+	if err := mount.Init("/unused", "--worker-mode", "local"); err != nil {
+		t.Fatal(err)
+	}
+	storage, err := openStorage(mount.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	file, err := storage.FileSystem.CreateFile(ctx, 1, "notes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(ctx, []byte("default config volume"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.Close(); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) []byte {
+		t.Helper()
+		c := &historyCommand{}
+		if err := c.Init(args...); err != nil {
+			t.Fatal(args, err)
+		}
+		if c.storage.metadataPath != mount.opts.metadataPath {
+			t.Fatal("history lost default config", c.storage.metadataPath, mount.opts.metadataPath)
+		}
+		var out bytes.Buffer
+		if err := c.run(&out); err != nil {
+			t.Fatal(args, err)
+		}
+		return out.Bytes()
+	}
+	var saved historyRow
+	if err := json.Unmarshal(run("checkpoint", "/notes", "--json"), &saved); err != nil || saved.Size != int64(len("default config volume")) {
+		t.Fatal(saved, err)
+	}
+	for _, action := range []string{"list", "versions", "status", "prune"} {
+		run(action, "--json")
+	}
+	run("show", "/notes", "--version", fmt.Sprint(saved.ID), "--json")
+	run("rollback", "/notes", "--version", fmt.Sprint(saved.ID), "--to", "/recovered")
+	run("restore", "/notes", "--at", saved.Time.Format(time.RFC3339Nano), "--to", "/preview", "--dry-run")
+
+	// An explicit -c replaces the default; CLI storage values still win over TOML.
+	other := filepath.Join(t.TempDir(), "other.toml")
+	otherMetadata := filepath.Join(t.TempDir(), "other.db")
+	if err := os.WriteFile(other, []byte(fmt.Sprintf("[storage]\nmetadata = %q\n", otherMetadata)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c := &historyCommand{}
+	if err := c.Init("list", "-c", other); err != nil || c.storage.metadataPath != otherMetadata {
+		t.Fatal("explicit config did not override default", err)
+	}
+	cliMetadata := filepath.Join(t.TempDir(), "cli.db")
+	if err := c.Init("list", "-c", other, "--metadata", cliMetadata); err != nil || c.storage.metadataPath != cliMetadata {
+		t.Fatal("CLI did not override config", err)
+	}
+	if err := c.Init("list", "-c", filepath.Join(t.TempDir(), "missing.toml")); err == nil {
+		t.Fatal("explicit missing config silently fell back to default")
+	}
+}
+
 func TestHistoryTimeArguments(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(config, nil, 0600); err != nil {

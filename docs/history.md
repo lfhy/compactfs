@@ -61,12 +61,14 @@ NBD 使用 `/.blk/<volume>` 文件的版本。恢复 provenance 与新 inode 同
 
 ## CLI 和 setup
 
+`-c/--config` 可省略，以下命令默认创建或读取 `~/.compactfs/config.toml`。`cpfs config path` 可查看实际路径；其他卷在创建、挂载和每次维护时使用 `-c /path/to/volume.toml`。
+
 新卷交互引导会询问是否记录历史，默认 false。非交互：
 
 ```bash
-compactfs new --yes -c /data1/docs.toml --root /data1/docs-state \
+compactfs new --yes --root /data1/docs-state \
   --mountpoint /mnt/docs --history --history-mode journal --history-max-versions 64
-compactfs mount -c /data1/docs.toml
+compactfs mount
 ```
 
 现有卷也可在下一次 mount/blk 启动时加 `--history`，或保存：
@@ -82,28 +84,28 @@ max_age = "168h"
 max_bytes = "256MiB"
 ```
 
-块模式使用 `[block.storage.history]`，同样支持全部 `--history*` 标量参数。CLI 参数优先于 TOML；`--history=false` 仅关闭未来记录，已有版本保留。`config set -c volume.toml --key storage.history.enabled --value true` 也可修改配置，下次启动生效。默认 nil/false 保持原异步路径。
+块模式使用 `[block.storage.history]`，同样支持全部 `--history*` 标量参数。CLI 参数优先于 TOML；`--history=false` 仅关闭未来记录，已有版本保留。`config set --key storage.history.enabled --value true` 也可修改配置，下次启动生效。默认 nil/false 保持原异步路径。
 
 所有 history 命令先取得元数据 writer 锁，活动挂载/块服务会拒绝访问。先卸载/停止并等 daemon 释放锁，再操作：
 
 ```bash
 fusermount3 -u /mnt/docs
-compactfs history list /notes.txt -c /data1/docs.toml
+compactfs history list /notes.txt
 # 目录默认递归，包含子目录、子文件和已删除路径
-compactfs history list /projects -c /data1/docs.toml
-compactfs history versions /projects -c /data1/docs.toml --after 20 --limit 100
-compactfs history list /projects -c /data1/docs.toml --recursive=false
-compactfs history list -c /data1/docs.toml --inode 123 --after 20 --limit 100 --json
-compactfs history show /notes.txt -c /data1/docs.toml --version 42 --json
-compactfs history rollback /notes.txt -c /data1/docs.toml --version 42 --replace
-compactfs history checkpoint -c /data1/docs.toml --path /notes.txt --label before-edit
-compactfs history restore -c /data1/docs.toml --version 42
+compactfs history list /projects
+compactfs history versions /projects --after 20 --limit 100
+compactfs history list /projects --recursive=false
+compactfs history list --inode 123 --after 20 --limit 100 --json
+compactfs history show /notes.txt --version 42 --json
+compactfs history rollback /notes.txt --version 42 --replace
+compactfs history checkpoint --path /notes.txt --label before-edit
+compactfs history restore --version 42
 # 原路径仍存在时，显式允许替换；也可另存而不替换
-compactfs history restore -c /data1/docs.toml --version 42 --replace
-compactfs history restore -c /data1/docs.toml --version 42 --to /recovered/notes.txt --parents
-compactfs history status -c /data1/docs.toml
-compactfs history prune -c /data1/docs.toml
-compactfs mount -c /data1/docs.toml
+compactfs history restore --version 42 --replace
+compactfs history restore --version 42 --to /recovered/notes.txt --parents
+compactfs history status
+compactfs history prune
+compactfs mount
 ```
 
 路径是卷内绝对路径，例如挂载点 /mnt/docs 下的 projects 对应 /projects；不是宿主目录路径。位置路径和 --path 等价，每次只接受一个路径。文件查询自身；目录默认包含所有后代，不要求目录仍然存在。--recursive=false 只查询指定路径，/ 查询全卷历史；/projects 不会匹配 /projects-old。versions 是 list 的别名。show/rollback 指定路径时必须与版本原路径一致，另存使用 --to。
@@ -116,21 +118,21 @@ compactfs mount -c /data1/docs.toml
 
 ```bash
 # 列出整个目录的历史，包括已删子文件
-cpfs history versions /projects -c volume.toml
+cpfs history versions /projects
 # 预览各路径选中版本，并检查现有目标和逻辑配额
-cpfs history rollback /projects -c volume.toml \
+cpfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace --dry-run --json
 # 恢复原路径，递归处理子目录和子文件
-cpfs history rollback /projects -c volume.toml \
+cpfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace
 # 也可另存整组版本；树内缺少的目录自动建立
-cpfs history restore /projects -c volume.toml \
+cpfs history restore /projects \
   --at '2026-11-05T12:00:00+08:00' --to /recovered/projects --parents
 # 同样适用于单文件；false 明确只选择这个历史路径
-cpfs history rollback /projects/readme.txt -c volume.toml \
+cpfs history rollback /projects/readme.txt \
   --at '2026-11-05T12:00:00+08:00' --recursive=false --replace
 # 为以后选择恢复点保存当前子树的每项镜像
-cpfs history checkpoint /projects -c volume.toml --label before-edit --json
+cpfs history checkpoint /projects --label before-edit --json
 ```
 
 --at 接受带时区的 RFC3339/RFC3339Nano（Z 或 +08:00），按各路径的镜像时间选择 `Time <= at` 中时间最大的一项，同一时间取 ID 最大。保存的是写前镜像或 checkpoint，并非每次修改后的状态；因此所选镜像可能早于请求时间，不能把这个命令当成“精确重建任意时刻”的完整事件日志。结果展示选中镜像的实际时间。过期或从未记录的路径不能重建；整组没有可选版本则报错。

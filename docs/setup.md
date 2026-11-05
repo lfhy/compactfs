@@ -12,9 +12,11 @@ make install
 # 安装 /usr/local/bin/compactfs，cpfs 是指向 compactfs 的相对符号链接。
 # 可选：make install PREFIX="$HOME/.local"
 
-cpfs new -c "$HOME/.compactfs/work.toml"
-cpfs mount -c "$HOME/.compactfs/work.toml"
+cpfs new       # 默认创建 ~/.compactfs/config.toml
+cpfs mount     # 默认读取 ~/.compactfs/config.toml
 ```
+
+`-c` 是可选参数。`cpfs config path` 查看默认配置的实际路径；创建或操作其他卷时显式传 `-c /path/to/volume.toml`，包括后续的 mount、history、quota 等命令。
 
 引导依次选择本地状态根目录、挂载点、存储布局、成员、算法、元数据引擎、
 缓存及 quota。成员可以混合本地路径、S3 URI 和用于测试的 Memory。

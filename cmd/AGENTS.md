@@ -13,6 +13,7 @@
 ## 开发思路
 
 - 新参数用 `github.com/lfhy/flag` 统一绑定 CLI 与 TOML，保持零配置启动和 FUSE/blk 共用配置逻辑。
+- `-c/--config` 可省略，默认使用 DefaultConfigPath 返回的用户 ~/.compactfs/config.toml；setup/new/mkfs 将它用作输出，其他配置入口用作输入。显式 -c 覆盖默认，CLI 字段覆盖 TOML；显式文件不存在时须报错，不能回退到默认卷。history 的默认加载和真实恢复以隔离用户目录回归验证，文档的默认用法不得让 -c 看起来必填。
 - mount/blk 的通用存储组装转换成 fs/option 的同一组选项；新增能力同时检查公开 Go 配置和 Afero 的使用入口，不能只写命令行开关。选项和各导出对应关系维护在 fs/option/README.md。
 - 构造顺序与逆序关闭成对维护；初始化中途失败也要关闭已创建组件并释放锁。
 - 业务能力下沉到对应公开包，命令只做校验、组装和结果展示。
@@ -44,7 +45,7 @@
 
 - --history-mode backend/journal、--history-journal-codec minlz/raw 与 --history-journal-bytes 统一绑定 storage.history/block.storage.history，setup/new 也保留完整选项。模式默认 backend；journal 是显式不同的 fsync 边界，CLI 不能暗改默认持久性。维护使用 CPU raw，处理 pending 日志后方能列出完整版本。
 
-- history list/show 查询文件版本；rollback 是 restore 的同一实现别名，保留 writer 锁、--version 必填、--replace 显式覆盖和目标 preimage 保护。回滚不自动卸载用户挂载或降低缓存一致性要求；README 给出卸载/查看/另存或替换/重新挂载的完整步骤。
+- history list/show 查询文件版本；rollback 是 restore 的同一实现别名，保留 writer 锁、--version 或路径 --at 的明确选择、--replace 显式覆盖和目标 preimage 保护。回滚不自动卸载用户挂载或降低缓存一致性要求；README 给出卸载/查看/另存或替换/重新挂载的完整步骤。
 
 - history list/versions 接受单个卷内位置路径，等价 --path，默认递归查询历史子路径（含已删），--recursive=false 仅自身；位置路径与旗标冲突须报错。show/rollback 给定路径须和版本原路径一致，另存用 --to，不可忽略路径误恢复其他文件。
 

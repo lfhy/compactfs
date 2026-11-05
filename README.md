@@ -22,9 +22,11 @@ FUSE 挂载需要 Linux、`/dev/fuse` 和 `fusermount3`。CPU 模式不需要 FP
 
 ```bash
 make install                         # 同时安装 compactfs 和 cpfs 链接
-cpfs new -c ~/.compactfs/work.toml    # 交互式创建；setup / mkfs 是同一入口
-cpfs mount -c ~/.compactfs/work.toml  # 实际挂载成功后返回，daemon 留在后台
+cpfs new                             # 默认创建 ~/.compactfs/config.toml；setup / mkfs 同义
+cpfs mount                           # 默认读取该配置；挂载成功后返回，daemon 留在后台
 ```
+
+`-c` 可省略，默认配置为 `~/.compactfs/config.toml`。用 `cpfs config path` 查看实际路径；多卷可用 `cpfs new -c ~/.compactfs/work.toml` 创建，再用 `cpfs mount -c ~/.compactfs/work.toml` 挂载。history、quota 等维护命令同样用 `-c` 切换对应卷。
 
 引导选择本地盘/S3/Memory、RAID0/1/5/6/10/50/60 或 EC、元数据引擎、压缩、缓存和 quota，生成 TOML 并初始化新卷；拒绝覆盖已有配置或元数据。
 `--yes` 支持非交互，`--config-only` 只生成配置。自定义安装位置可用 `make install PREFIX="$HOME/.local"`。
@@ -236,28 +238,28 @@ SDK 使用同一个 `option.WithHistory(option.HistoryConfig{})`，Afero/FUSE/bl
 ```bash
 # 先卸载，等待 daemon 退出释放存储锁
 fusermount3 -u /mnt/compactfs
-./bin/compactfs history list /notes.txt -c volume.toml
+./bin/compactfs history list /notes.txt
 # 目录默认递归，包含子文件及已删除路径
-./bin/compactfs history list /projects -c volume.toml
+./bin/compactfs history list /projects
 # 查看版本的完整属性和数据引用
-./bin/compactfs history show /notes.txt -c volume.toml --version 42 --json
+./bin/compactfs history show /notes.txt --version 42 --json
 # 回滚现存文件；替换前会保护当前版本，默认拒绝覆盖
-./bin/compactfs history rollback /notes.txt -c volume.toml --version 42 --replace
+./bin/compactfs history rollback /notes.txt --version 42 --replace
 # 按时间递归回滚目录；先预览选中的各文件版本
-./bin/compactfs history rollback /projects -c volume.toml \
+./bin/compactfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace --dry-run
-./bin/compactfs history rollback /projects -c volume.toml \
+./bin/compactfs history rollback /projects \
   --at '2026-11-05T12:00:00+08:00' --replace
-./bin/compactfs mount -c volume.toml
+./bin/compactfs mount
 ```
 
 `make install` 后也可直接运行 `cpfs history list/show/rollback`。
-误删后使用 `history restore -c volume.toml --version 42 --parents` 恢复原路径；restore 与 rollback 共用实现。
+误删后使用 `history restore --version 42 --parents` 恢复原路径；restore 与 rollback 共用实现。
 `--path` 是卷内路径（如 `/notes.txt`），版本 ID 从 list 获取；`--to /recovered/notes.txt --parents`
 可另存历史内容。list 支持 `--inode`、`--after`、`--limit` 分页和 `--json`。
 
 也可 `history checkpoint --path /notes.txt --label before-edit` 保存当前状态，
-`history status` 查看记录用量，`history prune` 执行保留清理。以上命令都需同一份 `-c` 配置且存储未被占用。
+`history status` 查看记录用量，`history prune` 执行保留清理。以上命令省略 `-c` 时均读取 `~/.compactfs/config.toml`；其他卷使用 `-c /path/to/volume.toml`，操作前停止对应卷的导出并释放存储锁。
 版本记录会随元数据备份、迁移和 rebuild 保留；历史清理暂不回收 backend 物理 chunk。
 时间回滚为每个历史路径选择不晚于指定时间的最新保留镜像，包含子目录和已删除文件；不删除后来新增的文件，不承诺整棵树的原子快照。`--to /recovered/projects` 可另存目录树。目录 checkpoint 默认递归，逐项保存；单个目录版本号只代表该目录自身。块卷版本不保证 guest 应用事务一致。
 配置、SDK 回滚见[文件历史](docs/history.md)，journal/严格模式的速度、内存和目录时间回滚实测见[11 月 5 日报告](docs/history-performance-20261105.md)；旧严格模式控制数据保留在[11 月 4 日报告](docs/history-validation-20261104.md)。

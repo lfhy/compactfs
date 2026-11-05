@@ -8,6 +8,8 @@
 `main.go` → `cmd.Main` → 对应命令。mount/blk 共用 `storageFlags`、校验和 `openStorage`：
 
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
+
+   `-c/--config` 可省略：setup/new/mkfs 在默认位置创建配置，mount/blk/history/quota 等读取该默认配置；显式配置覆盖默认路径，CLI 参数覆盖 TOML。`config path` 可查看实际位置；显式指定的配置不存在时拒绝回退到另一个卷。
 2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 BoltEngine 并装载命名空间；S3 bucket 需预先存在。
 3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
 4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core；core 初始化并同步卷格式标记。
