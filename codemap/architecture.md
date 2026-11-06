@@ -104,7 +104,8 @@ flowchart TD
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
 - 多机的 Meta/Data/Compress 分离、节点发现、异构压缩调度及一致性方案见[分布式设计草案](../docs/distributed-design.md)：拟将 namespace、placement、registry 分开；Control 发布布局与有界上传计划，Data 独立容量准入及副本确认。Meta 同步一主一从、隔离后手动提升，独立检查点备份、恢复 incarnation 与 Data 权威确认、逐跳读写授权共同定义发布边界；连续归档后续实现。单 Meta 仅作开发拓扑，自动切换另需仲裁/fencing。均为规划；当前没有 server、远程 mount、跨机 worker 或集群一致性协议，固定 Array 也不提供在线扩容。
-- 分布式认证规划为 HMAC-SHA256 会话/批量票据/回执，按节点与用途派生密钥，Data 本地验证并缓存有界计划；TLS 长连接，mTLS 可选。不逐 chunk 回 Meta 验票，票据有效性不替代文件版本/租约检查，认证优化不改变三副本与主从日志确认边界。
+- 分布式认证规划为 HMAC-SHA256 会话/批量票据/回执，按节点与用途派生密钥，Data 本地验证并缓存有界计划；首版服务端 TLS 必开、客户端 mTLS 不列入契约。不逐 chunk 回 Meta 验票，票据有效性不替代文件版本/租约检查，认证优化不改变三副本与主从日志确认边界。
+- 分布式部署规划为稳定节点身份密钥、自签 TLS 证书、SPKI 固定和每身份一份引导文件，不依赖公共 CA/ACME；Registry 发布 endpoint、公钥与 trust/auth 代数，证书可用同一身份密钥重签，密钥更换须显式重新登记，恢复推进 trust/auth 代数。控制面 Protobuf+gRPC，单 TCP TLS1.3/HTTP2 端口、控制和数据独立连接池；首版上传用 client-streaming、下载用 server-streaming，普通 HTTP2 body 仅在 experimental `ServeHTTP` 与端到端基准都通过后保留。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。

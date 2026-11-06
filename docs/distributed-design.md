@@ -18,8 +18,10 @@ Meta、Data、Compress 在职责和协议上解耦，部署时允许合并到同
 同 inode 单客户端写者和保守的 write-through 提交。开发原型可用单 Meta，但不具备双机持久性。
 节点通过已知 seed 接入 Control，订阅成员与能力表；压缩先用本机 worker，可按通用
 成本模型选择远程 Compress。在线扩容和缓存租约放在一致性协议完成之后。
-认证默认采用 HMAC-SHA256 会话及受限票据，目标节点本地验证并批量复用计划；TLS
-长连接保护传输，mTLS 可选。认证缓存不改变文件版本、租约及落盘确认边界。
+控制面采用版本化 Protobuf+gRPC，认证默认采用 HMAC-SHA256 会话及受限票据，目标节点
+本地验证并批量复用计划。TLS 1.3 的 HTTP/2 单端口承载控制连接和分别建立的批量数据连接；
+首版服务端 TLS 必开、客户端 mTLS 不列入验收。节点 TLS 身份密钥自动生成，自签证书按 SPKI 固定，不依赖公共 CA、ACME 或 DNS
+证书发现；每个加入者使用一份集群引导文件完成首次信任交接。认证缓存不改变文件版本、租约及落盘确认边界。
 
 ## 运行结构
 
@@ -58,26 +60,72 @@ chunk 或单客户端网卡不会因增加节点而无限扩展；元数据 QPS 
 
 ## 入口与部署
 
-以下仅表达拟议使用体验，身份、证书、节点持久目录和集群初始化配置写在 TOML 中：
+以下仅表达拟议使用体验，身份、密钥/证书路径、节点持久目录和集群初始化配置写在 TOML 中；
+证书内容由进程自动生成，不要求管理员手写或向外部 CA 申请：
 
 ```bash
 # node-a/b 的配置明确主从复制伙伴、初始主身份及集群信任
-# --join 提供接入地址，不授予主身份或自动提升权限
+# --join-file 提供地址与首次信任，不授予主身份或自动提升权限
 cpfs server --roles=meta,data -c /etc/compactfs/node-a.toml
-cpfs server --roles=meta,data --join node-a:7443 -c /etc/compactfs/node-b.toml
-cpfs server --roles=data,compress --join node-a:7443 -c /etc/compactfs/node-c.toml
+cpfs server --roles=meta,data --join-file /etc/compactfs/node-b.join -c /etc/compactfs/node-b.toml
+cpfs server --roles=data,compress --join-file /etc/compactfs/node-c.join -c /etc/compactfs/node-c.toml
 
 # 可只有加速卡，没有存储副本职责；网络与证书配置在 TOML 中
-cpfs server --roles=compress --join node-a:7443 -c /etc/compactfs/accelerator.toml
+cpfs server --roles=compress --join-file /etc/compactfs/accelerator.join -c /etc/compactfs/accelerator.toml
 
 # 接入地址负责发现集群；不表示所有文件数据都经过 node-a
-cpfs mount /mnt/shared --server node-a:7443 --volume shared
+cpfs mount /mnt/shared --bootstrap /etc/compactfs/workstation-a.join --volume shared
 ```
 
-配置允许多个 seed 地址，返回当前主地址及带版本的成员列表；CLI 的单个 `--join` 或
-`--server` 是指定一个入口的便捷用法。seed 可以是固定 DNS/IP，后续再支持 DNS SRV 等引导来源。
+配置允许多个 seed 地址，返回当前主地址及带版本的成员列表；`--join-file` 和
+`--bootstrap` 携带 seed 与首次信任，`--server node-a:7443` 只作已信任开发环境的地址便捷用法。
+seed 可以是固定 DNS/IP，后续再支持 DNS SRV 等引导来源。
 `clusterID`、`volumeID`、稳定 `nodeID` 必须核对，节点地址只是可变的连接信息。
 客户端不能自动加入同名但身份不同的卷。
+
+### 自动生成证书与首次信任
+
+第一版不为每个主机申请公有证书。每个节点首次启动时在本机持久目录生成独立、稳定的
+TLS 身份密钥和自签证书（优先 Ed25519），证书可到期前用同一公钥重签，但首版不自动轮换
+身份密钥；私钥权限限制为
+服务账户可读，不写入 TOML、元数据库、日志或普通备份。每个节点或客户端各有一份
+`*.join` 引导文件，其中至少有 `clusterID`、一个或多个 seed `endpoint/nodeID`、对应证书的
+SHA-256 SPKI 固定值，以及只属于该身份、短期限且一次性的加入凭据。文件权限限制为管理员/目标账户可读，消费成功后作废，
+不得用同一个文件加入多个节点。不得单写裸地址或从 seed 回复中初次接受一套新信任。
+加入请求同时携带新私钥的持钥证明；Control 接纳后经已固定 TLS 返回该身份的 principal、
+独立 AK/SK 和初始服务快照，AK/SK 与本机私钥分开保存，不能回写进一次性 join 文件。
+
+首次连接使用精确 SPKI 校验，而不是系统 Web PKI。Go 的该路径明确设置
+`InsecureSkipVerify: true` 并安装强制 `VerifyConnection`，因为默认链/主机名验证会先于回调
+拒绝自签证书；回调必须完整检查 SPKI、有效期、serverAuth 用途、`CA:false` 自签结构及
+允许的时钟偏差，并同时核对证书中编码的 clusterID/nodeID、Registry 的固定值和 HMAC
+主体是同一身份。不能只写 `VerifyConnection` 却遗漏上述 TLS 配置，也不能把
+`InsecureSkipVerify` 当成已验身份。证书链来源和主机名/IP 不是身份来源。一次
+`cluster.join` 只允许加入指定集群/节点角色，重放、过期或跨集群使用必须拒绝。加入
+请求在已固定 TLS 通道上再作 HMAC 持钥证明，Control 接纳后把已有
+`nodeID -> endpoints + certSPKIs[] + roles + trustEpoch + authKeyID/authEpoch` 写入权威 Registry。
+
+客户端、Data 和 Compress 通过已认证的 Registry 获得其他节点地址及 SPKI，不使用
+DNS 证书或按 IP 扫描猜测身份。IP、端口或容器地址变化只更新 Registry；稳定 nodeID
+和证书公钥不变。Control 的持久成员记录与 `cluster.join` 共同组成发现输入，地址记录
+本身不是身份或数据归属证明。在线新增节点和客户端的默认操作因此仍是“启动进程、复制
+一份对应身份的引导文件、执行 join”，其他节点证书无需逐个分发。
+
+seed 使用同一稳定身份密钥重签证书，因此现有 join 文件不会因证书到期或地址变化失效。
+首版身份密钥轮换是显式重新登记：新密钥先证明持有，Registry 原子记录新旧 pin 的有界
+重叠，再切换证书并删除旧 pin；恢复和紧急撤权才推进 trustEpoch，并要求相关 Data 持久
+确认、断开旧会话。证书到期且无法用原身份重签、或 join 凭据已过期时，需要新的短期限
+凭据，禁止 TOFU 自动信任。复制目录中的私钥与真实节点在协议层无法区分；首版依赖可信
+主机、每节点独立状态目录和注册 lease/fence 防止并发接管，非导出型密钥需后续硬件支持。
+
+这一自签固定方案省掉 CA 签发、CRL/OCSP 和内部 ACME 的运行链，适合首版受可信运维网络
+保护的部署；它不提供公共 Web PKI 的浏览器兼容性。以后可增加外部 CA 适配器，但节点证书
+都只是传输身份，当前成员资格、角色、HMAC epoch 和文件权限仍由 Control 实时状态决定。
+客户端 mTLS 不列入第一版契约：客户端身份来自 Control 签发的独立 AK/SK 和 HMAC 会话。
+以后启用时必须预登记公钥或独立可信 CA，不能用 `RequireAnyClientCert` 把“持有任意证书”
+当身份，且仍须 Control 授权检查。恢复或撤权必须同时作废旧会话/票据并推进 trust 与 auth
+两个代数，不能只依赖证书期限；
+离线客户端可能保留旧地址/公钥缓存，重要撤权只能在其下一次认证或被隔离后生效。
 
 首个正式版本配置建议：
 
@@ -86,6 +134,8 @@ cpfs mount /mnt/shared --server node-a:7443 --volume shared
 | 元数据 | 一主一从，同步日志复制；主排序和服务读写；隔离旧主后手动提升 |
 | 数据 | 至少三个不同主机，副本数 3，按主机隔离故障域 |
 | 写入确认 | 三份相同编码对象全部持久化，Meta 主从两份完整事务日志落盘，主应用后确认 |
+| 传输入口 | 单 TCP 端口 TLS 1.3/HTTP2；首版 gRPC 控制与 streaming 数据独立连接池，普通 HTTP2 端点待同端口可行性验证 |
+| TLS 信任 | 稳定节点身份密钥、自签证书 SPKI 固定；每个身份独立引导文件，客户端 mTLS 不列入首版 |
 | 降级 | 已提交对象可从有效副本读取；缺少目标副本时写入失败，不自动降低持久性 |
 | 缓存 | 有界读缓存；远程模式不启用客户端脏 raw 或 history journal |
 | 文件并发 | 多客户端读；同 inode 同时只允许一个客户端持有写租约 |
@@ -250,8 +300,8 @@ Data 先启动监听、完成本地存储校验，再登记可服务状态；Reg
 
 ### 注册、订阅与生命周期
 
-1. 管理员显式生成集群身份、CA 信任及初始 Meta 引导配置。新节点配置至少一个 seed，
-   通过受信任 TLS 验证其身份，再以节点 AK/SK 的 HMAC 会话及加入授权注册，mTLS 可选。
+1. 管理员显式生成集群身份、seed 公钥固定及每个身份的加入材料，不生成公共 CA 链。
+   新节点配置至少一个 seed，通过固定 TLS 验证其身份，再以一次性加入凭据完成注册。
    没有可用 seed 或本地状态丢失时，
    保持未加入状态并退避重试，不能自行建立另一个同名集群。
 2. Control 校验 nodeID、角色授权和通告地址，持久登记成员，发放绑定本次进程实例的
@@ -272,6 +322,8 @@ Data 先启动监听、完成本地存储校验，再登记可服务状态；Reg
 | --- | --- |
 | `clusterID, nodeID, instanceID` | 集群与稳定节点身份；每次进程启动的新实例，拒绝旧心跳覆盖新注册 |
 | `roles, advertisedEndpoints` | Meta/Data/Compress 的可达服务地址；与本机 listen/bind 地址分开 |
+| `certSPKIs[], trustEpoch` | 已批准 TLS 公钥及信任代数；同一时刻可保留有界重叠 pin |
+| `authKeyID, authEpoch` | HMAC 会话/票据的服务身份代数；恢复或紧急撤权时推进 |
 | `registrationLeaseID, serviceRevision` | 注册归属、服务表更新与断线续订；与文件 writer fence 分开 |
 | `faultDomain, topologyLabels` | 主机/机架、网络域等部署信息，服务于副本隔离和调度提示 |
 | `storageIncarnation, capacity` | Data 的介质身份和容量；换盘不得沿用旧副本确认 |
@@ -585,7 +637,8 @@ Data 的原文暂存、编码队列、复制队列和客户端在途窗口分别
 2. 校验备份身份、版本、摘要与完整性，在隔离环境恢复选定水位；若支持增量，再回放
    到验证过的连续事务边界。明确报告会丢失哪些备份后变更，不把此操作当成无损主从切换。
 3. 生成新的 recovery incarnation 和授权签名密钥，作废旧 session、token、上传计划及
-   receipts；旧去重结果只作历史记录，不能让旧 incarnation 请求在新历史线上返回执行成功。
+   receipts，并推进证书 trust 代数；旧去重结果只作历史记录，不能让旧 incarnation
+   请求在新历史线上返回执行成功。
 4. 核对实际 Data 身份、磁盘 incarnation、对象表示与当前可达布局。备份中的旧地址、
    placement 和 receipt 只能作为线索；必要时清点对象并重建路由。已有对象校验后可取得
    新恢复确认，无需一律重新上传。
@@ -668,10 +721,46 @@ GC 使用权威根集合与安全代数，根包括活动文件、历史、备�
 
 ## 协议与安全
 
-建议使用版本化 Protobuf + gRPC/TLS：控制操作为短 RPC，数据传输使用有界 streaming。
+控制操作使用版本化 Protobuf+gRPC。首版数据面使用 gRPC streaming：上传为 client-streaming，
+下载为 server-streaming；一个 stream 覆盖一个有界计划，消息 256 KiB 到 1 MiB，不再为每个
+小分片发起 unary RPC。需要在上传同时返回逐对象进度/提交结果时再使用 bidi-streaming。
+控制和批量数据使用同一 TLS/HTTP2 端口上的不同连接池，避免大对象流量共用连接级流控
+窗口而拉高控制 RPC 尾延迟；gRPC 也建议高负载路径使用独立连接，见
+[Performance Best Practices](https://grpc.io/docs/guides/performance/)。
+
+可选数据端点使用同一 TLS/HTTP2 端口上的普通 HTTP 请求体：`PUT/GET /v1/data/...`
+流式收发原文或已编码对象，固定长度、摘要、upload/attempt、读取范围和 HMAC
+认证头在 body 前校验。若实现，采用请求级 `http.Server` 分流，不能按首发连接猜测协议；
+普通 HTTP 请求与服务端证书复用同一 listener。首版只保留原生 gRPC；在增加 HTTP 端点前，
+必须用 gRPC [ServeHTTP](https://pkg.go.dev/google.golang.org/grpc#Server.ServeHTTP) 原型完成
+同端口可行性验证。该接口标注为 experimental，须锁定版本并验证 deadline、cancel、trailers、
+拦截器、统计、流控和优雅退出；不先引入 cmux。若验证不通过，就不能宣称可无缝同端口，
+只能明确增加第二个数据端口或使用外部代理。
+
+同一端口不等于同一条 HTTP/2 连接，也不等于 HTTP 天然更快。两种模式最终都走 HTTP/2
+DATA 帧，各连接同样基于 TCP/TLS 但拥有独立连接级流控窗口；真正可能提高吞吐的是批量请求、256 KiB 到 1 MiB
+消息、受控并行、足够大的实测窗口以及适当增加 TLS 连接，不是更换 URL。首版将以端到端
+持久写入对比 unary、gRPC streaming 和可选 HTTP body；只有吞吐、控制尾延迟、CPU、内存
+和故障行为均改善才保留第二条数据协议。
+
+ALPN 只协商 `h2`，不能区分 gRPC 与普通 HTTP；TLS 下不能使用 `h2c` 标签，见
+[HTTP/2 RFC 9113](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.1)。HTTP/1.1
+不能承载 gRPC；代理降级、错误 `Content-Type`（返回 415）和未完成 TLS 握手都要拒绝或
+明确失败。HTTP/3 使用 QUIC/UDP，无法复用现有 TCP listener，且会新增 UDP 防火墙和
+回退路径，见 [HTTP/3 overview](https://www.rfc-editor.org/rfc/rfc9114.html#section-1.1)，
+放到独立阶段验证。
+
+HTTP/2 stream/connection 窗口的初始协议值为 65,535 字节，是调优起点而非运行期必然上限；
+grpc-go 默认动态 BDP 调整。窗口、并发 stream、TLS 连接数和 256 KiB 到 1 MiB 消息尺寸都按
+目标网络 BDP 实测，限制每节点内存和排队；固定窗口会关闭动态调节，只有基准证明必要时才做，
+也不能无限放大。已编码对象关闭额外 HTTP/gRPC 压缩。上传端点只接受 `PUT`，下载只接受 `GET`；
+路径和 Content-Type 必须同时匹配白名单，除 `identity` 外的 Content-Encoding 拒绝，body
+长度上限在读取前检查，未知类型返回 415。
+应用仍需限制对象、窗口、消息、队列和并发；传输层流控不能替代应用层容量策略。框架接收
+一条 stream 消息也不表示远端已落盘，durable receipt 仍须完整长度、摘要、原子发布和持久化，
+见 [gRPC flow control](https://grpc.io/docs/guides/flow-control/)。
+
 先验证 Go 实现的纯 Go 构建与目标平台；这不是当前 go.mod 已经提供的接口。
-应用仍需限制对象、窗口、消息、队列和并发；传输层流控不能替代应用层容量策略。
-框架接收一条 stream 消息也不表示远端已落盘，见 [gRPC flow control](https://grpc.io/docs/guides/flow-control/)。
 
 最小协议分为：
 
@@ -700,15 +789,16 @@ Data 和 Compress 只接受 Control/Meta 授权的短期、卷/对象/操作限�
 
 1. 每台客户端或服务有独立 AK/SK 和批准角色，SK 不在网络明文发送。默认 TLS 校验服务端
    并加密传输，调用方对服务端挑战作 HMAC 持钥证明，建立绑定实例的长连接会话。
-   mTLS 可作为部署选项，不要求每台客户端持有证书，也不为每个 chunk 重新握手。
+   第一版不要求客户端证书，也不为每个 chunk 重新握手。
    客户端长期 AK/SK 的验证集中在 Meta，Data 不持有全部客户端的长期 SK。
 2. Meta 随有界 ReadPlan/上传计划下发 HMAC 票据和目标节点、计划范围内的短期持钥材料。
    调用方只能证明自己持有该计划权限，不能修改票据或签发其他计划。目标节点从自己专属的
    会话派生材料和票据摘要重建临时密钥，验证挑战响应后建立计划会话，无需回查 Meta。
    复用当前连接挑战，在首个数据请求携带票据与证明，不为每份计划新增握手往返。
 3. Data 首次验证票据认证码、主体及范围后缓存解析结果，绑定 ticketID、摘要、keyID、
-   epoch/incarnation 和期限，设置有界容量。后续流复用计划，只做小型请求 HMAC 与必要的
+   trust/auth epoch、incarnation 和期限，设置有界容量。后续流复用计划，只做小型请求 HMAC 与必要的
    对象、期限、当前 fence 和预算检查，不重查路径 ACL，也不重复解析整个对象列表。
+   Registry 推进代数、撤权或恢复后，Data 拒绝低于当前代数的缓存票据，并关闭匹配的旧会话。
 4. 每条请求的认证输入绑定协议/方法、连接挑战 ID、请求序号、计划摘要、对象、范围和长度；
    有请求体摘要时一并绑定。采用固定版本、字段顺序和长度编码，不拼接任意字符串或 map JSON。
    新连接使用新挑战，有界序号窗口防重复/乱序攻击；重连与重试可用新传输序号复用同一逻辑
@@ -743,7 +833,7 @@ TLS 保护连接及对端身份，应用层仍需核对每次调用的资源权�
 
 | 位置 | 放行条件 |
 | --- | --- |
-| 连接与角色 | HMAC 持钥证明绑定 principal/节点角色及连接实例，TLS 校验服务端并保护传输，mTLS 可选；核对 cluster/volume、协议版本和 recovery incarnation |
+| 连接与角色 | HMAC 持钥证明绑定 principal/节点角色及连接实例，TLS 精确固定服务端 SPKI 并保护传输；核对 cluster/volume、trust/auth 代数和 recovery incarnation |
 | Meta 打开/读取 | 校验卷接入、可信用户映射、路径遍历与文件/句柄读取权限、卷维护状态；返回固定版本的有界 ReadPlan |
 | Meta Begin/Plan | 校验写权限、有效 session、单写者租约及 fence、generation、只读/维护状态、逻辑配额和有界 reservation |
 | Data 收流前 | 本地验证或命中 HMAC 计划缓存，校验会话及请求认证码、操作、对象/长度上限、目标节点及 storage incarnation、布局 epoch、upload/attempt，再做本机容量准入 |
@@ -751,7 +841,7 @@ TLS 保护连接及对端身份，应用层仍需核对每次调用的资源权�
 | Data 读取 | 验证 ReadPlan 凭据限定的卷、对象表示、范围和期限；不因知道 hash 就允许读取，客户端仍校验编码摘要及解码后的长度/内容 |
 | 管理操作 | 独立管理员/服务角色、已持久任务及当前权威与 fence；普通客户端无对象删除、覆盖、修复、驱逐或恢复权限 |
 
-拟议 capability 至少绑定 `keyID / principal / clusterID / recoveryIncarnation / primaryEpoch / volumeID /
+拟议 capability 至少绑定 `keyID / principal / clusterID / trustEpoch / authEpoch / recoveryIncarnation / primaryEpoch / volumeID /
 operation / object-or-bounded-plan / targetNode / storageIncarnation / uploadID / attemptID /
 placementEpoch / limits / expiry`，按操作裁剪字段。写授权绑定原文标识与上界，落盘后的
 receipt 再绑定实际编码表示；读授权绑定固定版本的精确表示集合。对象集合过大时使用有界
@@ -810,7 +900,7 @@ SDK 与导出能力要区分：Afero 可复用集群客户端，权限上下文�
 
 | 阶段 | 可交付结果 | 必须验证 |
 | --- | --- | --- |
-| 1：接口与原型 | 明确一致性契约、Meta 命令、HMAC 会话/票据/receipt、注册/能力、去重和租约；单节点仅作开发拓扑 | 版本/fence 冲突、请求重放与正常重试、跨节点/用途密钥误用、未知格式、错误释放、注册与任务限额 |
+| 1：接口与原型 | 明确一致性契约、Meta 命令、HMAC 会话/票据/receipt、SPKI TLS 引导、注册/能力、去重和租约；单节点仅作开发拓扑 | 版本/fence 冲突、请求重放与正常重试、跨节点/用途密钥误用、join 重放/TOFU、自签校验遗漏、未知格式、错误释放、注册与任务限额 |
 | 2：Meta 同步主从 | 一主一从、完整事务日志/快照、发布前缀、隔离后手动提升、独立检查点备份及恢复门禁；单机仅供开发 | 主从断网停写、旧主隔离、同步确认/应答间崩溃、连续日志与原子 applied sequence、请求结果恢复、备份中断与旧凭据重放 |
 | 3：首个正式分布式版本 | 2 Meta + 至少 3 Data，可选独立 Compress；有界上传计划与本机准入、三副本、逐跳鉴权、write-through、TTL 0 | 多客户端读写、同 inode 争用；过期注册与 Watch、压缩过载/迟到结果、越权读写与去重查询、重复预留、盘满、节点故障与完整性 |
 | 4：容量运维 | 在线加节点、修复/迁移、限速、安全 GC；分片表与对象保护可恢复 | 迁移每阶段宕机、旧布局读写、备份/历史/上传与 GC 竞争，引用零丢失 |
@@ -836,6 +926,11 @@ Backend，但吞吐仍受该网关的 NIC、raw 盘和编码算力限制。若�
 异构调度另记录本机 CPU、本机卡、远程卡三种路径的端到端时间、排队、传输、结果校验、
 CPU 回退和卡利用率；节点发现故障注入包括 seed 全失联、Meta 重启、旧注册 lease、
 通告地址不可达及 Data/Compress 角色分别下线，不用孤立的板卡吞吐证明端到端收益。
+部署与传输验收另覆盖：错误/过期/跨集群 join 文件、TOFU 拒绝、重复 nodeID、双节点公钥
+重叠轮换、IP 改变而 SPKI 不变、证书到期与恢复后 trust 代数、旧 TLS 会话/连接重放；
+单端口确认 ALPN=h2 且 HTTP/1 不能进入 gRPC，控制与数据连接隔离、错误 Content-Type、
+代理降级、慢读、取消和断流。对比 unary/gRPC streaming/可选 HTTP body 时记录 LAN 与高 RTT
+条件下的端到端持久吞吐、控制 p99、窗口/消息/并发、CPU、分配和内存高水位。
 
 扩展收益至少同时报告单节点与三数据节点的持久写入、冷读、并行多文件和单文件上限，
 区分客户端 NIC、Meta QPS、节点编码和副本网络瓶颈。不能用客户端缓存返回速度证明多机扩展。
