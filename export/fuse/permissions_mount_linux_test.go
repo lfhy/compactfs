@@ -25,7 +25,7 @@ func TestMountedPermissions(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			root, _ := metadataFixture(t, option.WithMetadata(meta.Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20}))
 			ctx := context.Background()
-			if _, err := root.FS.Namespace().Modify(ctx, 1, func(e *meta.Entry) error { e.Mode = 0o777; return nil }); err != nil {
+			if _, err := fixtureStorage(root).Namespace().Modify(ctx, 1, func(e *meta.Entry) error { e.Mode = 0o777; return nil }); err != nil {
 				t.Fatal(err)
 			}
 			for _, e := range []meta.Entry{
@@ -35,7 +35,7 @@ func TestMountedPermissions(t *testing.T) {
 				{Name: "shared", Kind: meta.KindDirectory, Mode: 0o1777},
 				{Name: "team", Kind: meta.KindDirectory, Mode: 0o2777, GID: 12003},
 			} {
-				if _, err := root.FS.Namespace().Create(ctx, 1, e.Name, e.Kind, e.Mode, e.UID, e.GID); err != nil {
+				if _, err := fixtureStorage(root).Namespace().Create(ctx, 1, e.Name, e.Kind, e.Mode, e.UID, e.GID); err != nil {
 					t.Fatal(err)
 				}
 			}

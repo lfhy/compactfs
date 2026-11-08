@@ -25,3 +25,5 @@
 - 通过共享 option.WithHistory 开启逐次 WriteAt/截断/删除/替换 preimage，默认关闭；Mode=backend 逐次远端确认，Mode=journal 复用有界增量和既有 Sync/Close 边界。恢复前关闭 FS 和所有句柄，再调用 core.RestoreVersion 或离线 CLI。
 
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
+
+- New 接受 core.Access，同 inode 的共享内容使用 core.DataFile；路径遍历、分页、元数据同步经 Access。RemoveAll 按页收集后序删除项，不要求远端返回完整目录。适配器仍不拥有 Access 生命周期。

@@ -16,11 +16,15 @@ type ReadResult interface {
 	Done()
 }
 
-type readResultData []byte
+// BytesReadResult retains a byte slice until Done. Its producer must not reuse
+// the slice while the consumer is sending the result.
+type BytesReadResult []byte
 
-func (r readResultData) Size() int                            { return len(r) }
-func (r readResultData) Bytes([]byte) ([]byte, syscall.Errno) { return r, 0 }
-func (r readResultData) Done()                                {}
+func (r BytesReadResult) Size() int                            { return len(r) }
+func (r BytesReadResult) Bytes([]byte) ([]byte, syscall.Errno) { return r, 0 }
+func (r BytesReadResult) Done()                                {}
+
+type readResultData = BytesReadResult
 
 // FileReadResult owns a read-only descriptor to an immutable range. Unlinking
 // the source name does not affect the result's lifetime.

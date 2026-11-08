@@ -230,7 +230,7 @@ func (f *File) Stat() (os.FileInfo, error) {
 	if f.shared.data != nil {
 		entry, err = f.shared.data.Stat(f.fs.ctx)
 	} else {
-		entry, err = f.fs.storage.Attr(f.inode)
+		entry, err = f.fs.storage.GetAttr(f.fs.ctx, f.inode)
 	}
 	if err != nil {
 		return nil, pathError("stat", f.name, err)
@@ -283,7 +283,7 @@ func (f *File) directoryItems(count int) ([]os.FileInfo, error) {
 			if f.dirEOF {
 				break
 			}
-			page, err := f.fs.storage.Namespace().ReadDirPage(f.fs.ctx, f.inode, f.dirCursor, pageSize)
+			page, err := f.fs.storage.ReadDirectory(f.fs.ctx, f.inode, f.dirCursor, pageSize)
 			if err != nil {
 				return items, err
 			}

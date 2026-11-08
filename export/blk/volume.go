@@ -4,7 +4,6 @@ package blk
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -17,15 +16,14 @@ import (
 )
 
 const (
-	SectorSize     = 512
-	DefaultSize    = int64(100 << 30)
-	geometryBucket = "compactfs.block.v1"
+	SectorSize  = 512
+	DefaultSize = int64(100 << 30)
 )
 
 // VolumeConfig contains block-specific settings. Shared storage options
 // (chunking, caches, quota and backups) are configured with fs/option in core.New.
 type VolumeConfig struct {
-	FileSystem *core.FileSystem
+	FileSystem core.Access
 	Name       string
 	// Size is fixed at creation. Zero reopens the stored size, or creates a
 	// DefaultSize volume when it does not exist. Existing sizes never change.
@@ -38,7 +36,7 @@ type VolumeConfig struct {
 }
 
 type Volume struct {
-	file        *core.File
+	file        core.DataFile
 	name        string
 	size        int64
 	readOnly    bool
@@ -50,7 +48,6 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if cfg.FileSystem == nil {
 		return nil, errors.New("block volume requires a filesystem")
 	}
-	namespace := cfg.FileSystem.Namespace()
 	if cfg.Name == "" || cfg.Name == "." || cfg.Name == ".." || len(cfg.Name) > 255 || strings.ContainsAny(cfg.Name, "/\x00") {
 		return nil, errors.New("invalid block volume name")
 	}
@@ -61,9 +58,9 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if cs < SectorSize || cs%SectorSize != 0 || uint64(cs) > math.MaxUint32 {
 		return nil, errors.New("block chunk size must be a multiple of 512 and fit uint32")
 	}
-	dir, err := namespace.Lookup(1, ".blk")
+	dir, err := cfg.FileSystem.Lookup(ctx, 1, ".blk")
 	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly {
-		dir, err = namespace.Create(ctx, 1, ".blk", meta.KindDirectory, 0o700, 0, 0)
+		dir, err = cfg.FileSystem.Create(ctx, 1, ".blk", meta.KindDirectory, 0o700, 0, 0)
 	}
 	if err != nil {
 		return nil, err
@@ -71,16 +68,16 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if dir.Kind != meta.KindDirectory {
 		return nil, errors.New(".blk is not a directory")
 	}
-	entry, err := namespace.Lookup(dir.Inode, cfg.Name)
-	var file *core.File
+	entry, err := cfg.FileSystem.Lookup(ctx, dir.Inode, cfg.Name)
+	var file core.DataFile
 	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly {
 		size := cfg.Size
 		if size == 0 {
 			size = DefaultSize
 		}
-		file, err = cfg.FileSystem.CreateFile(ctx, dir.Inode, cfg.Name, size)
+		file, err = cfg.FileSystem.CreateData(ctx, dir.Inode, cfg.Name, size)
 		if err == nil {
-			entry, err = namespace.Get(file.Inode())
+			entry, err = cfg.FileSystem.GetAttr(ctx, file.Inode())
 		}
 	}
 	if err != nil {
@@ -92,59 +89,11 @@ func Open(ctx context.Context, cfg VolumeConfig) (*Volume, error) {
 	if cfg.Size != 0 && cfg.Size != entry.Size {
 		return nil, fmt.Errorf("volume size is fixed at %d bytes; requested %d", entry.Size, cfg.Size)
 	}
-	key := make([]byte, 8)
-	binary.BigEndian.PutUint64(key, entry.Inode)
-	geometry := make([]byte, 20)
-	copy(geometry, "CBV1")
-	binary.BigEndian.PutUint64(geometry[4:], uint64(entry.Size))
-	binary.BigEndian.PutUint32(geometry[12:], uint32(cs))
-	binary.BigEndian.PutUint32(geometry[16:], SectorSize)
-	engine := namespace.Store().Engine
-	err = engine.View(ctx, func(tx meta.ReadTx) error {
-		stored, err := tx.Get([]byte(geometryBucket), key)
-		if err != nil {
-			return err
-		}
-		if string(stored) != string(geometry) {
-			return errors.New("stored block geometry differs: restore the original chunk size and volume size")
-		}
-		return nil
-	})
-	if errors.Is(err, meta.ErrNotFound) {
-		// History restoration intentionally allocates a fresh inode. Geometry
-		// remains immutable and belongs to the original volume identity.
-		origin, e := namespace.Store().RestoreOrigin(ctx, entry.Inode)
-		if e != nil {
-			return nil, e
-		}
-		if origin != entry.Inode {
-			originKey := make([]byte, 8)
-			binary.BigEndian.PutUint64(originKey, origin)
-			err = engine.View(ctx, func(tx meta.ReadTx) error {
-				stored, e := tx.Get([]byte(geometryBucket), originKey)
-				if e != nil {
-					return e
-				}
-				if string(stored) != string(geometry) {
-					return errors.New("restored block geometry differs from original volume")
-				}
-				return nil
-			})
-		}
-	}
-	if errors.Is(err, meta.ErrNotFound) && !cfg.ReadOnly && len(entry.Chunks) == 0 {
-		err = engine.Update(ctx, func(tx meta.Tx) error { return tx.Put([]byte(geometryBucket), key, geometry) })
-	}
-	if err != nil {
-		return nil, fmt.Errorf("block geometry: %w", err)
-	}
-	if s, ok := engine.(meta.Syncer); ok {
-		if err := s.Sync(ctx); err != nil {
-			return nil, err
-		}
+	if err := cfg.FileSystem.EnsureBlockGeometry(ctx, entry.Inode, entry.Size, cfg.ReadOnly); err != nil {
+		return nil, err
 	}
 	if file == nil {
-		file, err = cfg.FileSystem.OpenFile(ctx, dir.Inode, cfg.Name)
+		file, err = cfg.FileSystem.OpenData(ctx, entry.Inode)
 		if err != nil {
 			return nil, err
 		}

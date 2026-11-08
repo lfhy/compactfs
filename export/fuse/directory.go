@@ -26,7 +26,7 @@ type directoryHandle struct {
 }
 
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
-	entry, err := n.FS.Attr(n.Entry.Inode)
+	entry, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
 		return nil, 0, core.Errno(err)
 	}
@@ -47,7 +47,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		if h.eof {
 			return nil, 0
 		}
-		page, err := h.node.FS.Namespace().ReadDirPage(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+		page, err := h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 		if err != nil {
 			return nil, core.Errno(err)
 		}
@@ -111,10 +111,7 @@ func (h *directoryHandle) Releasedir(context.Context, uint32) {
 }
 
 func (h *directoryHandle) Fsyncdir(ctx context.Context, _ uint32) syscall.Errno {
-	if syncer, ok := h.node.FS.Namespace().Store().Engine.(meta.Syncer); ok {
-		return core.Errno(syncer.Sync(ctx))
-	}
-	return core.Errno(ctx.Err())
+	return core.Errno(h.node.FS.SyncMetadata(ctx))
 }
 
 var _ fusefs.FileReaddirenter = (*directoryHandle)(nil)

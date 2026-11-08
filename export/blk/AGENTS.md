@@ -21,3 +21,5 @@
 - 共享 WithHistory 保护 WriteAt 和 TRIM/WRITE_ZEROES；历史对象是整个稀疏镜像，不保证 guest 应用事务一致。离线恢复分配新 inode，Volume.Open 通过 meta.RestoreOrigin 校验原始不可变几何；不得因新 inode 缺几何而猜测有数据卷可直接初始化。
 
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
+
+- VolumeConfig.FileSystem 接受 core.Access，卷句柄使用 core.DataFile；EnsureBlockGeometry 在共享存储端校验创建资格并持久校验几何，包含历史 RestoreOrigin 的原 inode 记录。blk 不读取 Namespace/Store/Engine，远端与本地遵循相同只读、TRIM 和 FLUSH/FUA 边界。

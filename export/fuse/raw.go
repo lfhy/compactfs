@@ -15,7 +15,7 @@ import (
 // other request still use the upstream bridge and its inode/FORGET tracking.
 type rawFileSystem struct {
 	gofuse.RawFileSystem
-	storage *core.FileSystem
+	storage core.Access
 	mu      sync.Mutex
 	dirs    map[uint64]*rawDirectory
 }
@@ -28,7 +28,7 @@ type rawDirectory struct {
 	response []gofuse.DirEntry // at most one wire reply, never a whole directory
 }
 
-func newRawFileSystem(raw gofuse.RawFileSystem, storage *core.FileSystem) *rawFileSystem {
+func newRawFileSystem(raw gofuse.RawFileSystem, storage core.Access) *rawFileSystem {
 	return &rawFileSystem{RawFileSystem: raw, storage: storage, dirs: make(map[uint64]*rawDirectory)}
 }
 
@@ -43,7 +43,7 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
 		return status
 	}
-	entry, err := b.storage.Attr(attr.Ino)
+	entry, err := b.storage.GetAttr(&gofuse.Context{Caller: input.Caller, Cancel: cancel}, attr.Ino)
 	if err != nil {
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
 		return gofuse.Status(core.Errno(err))

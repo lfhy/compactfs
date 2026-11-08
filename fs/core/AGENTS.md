@@ -56,3 +56,5 @@
 - checkpoint 对整个 inode epoch 先判断纯追加；仅此情况可借最终 backend 窗口，逐窗口 hash 校验并比对日志原文，保留单窗口缓冲，不因 epoch 与窗口未对齐而重复压缩。混合覆盖或内容不匹配回到增量打包；合并相邻同 ref/连续源与目标范围时不得修改已发布版本的 patch 切片。fixed/CDC 的各中间版本与无历史相同上传次数均须验证。
 
 - journal 第一遍只校验记录头/CRC 和追加资格，第二遍才解码；raw 窗口通过 utils.FileBytes 一次借用一个只读 mmap，失败时复制。先验 hash 再比对日志；换窗口、出错及退出必须 release，不能把借用数据保存在历史记录内。backend decoded slice 同样只读。只有确需打包时才分配 pack 缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。
+
+- `access.go` 的 Access/DataFile 是 FUSE、Afero、blk 的公共语义边界；本地 FileSystem 直接实现，远程实现不得暴露通用 metadata KV。Lookup/ReadDirectory 仅传属性；OpenData 的同 inode 共享与生命周期由接入方管理。DataFile.Read 的 FD/切片有效至 Done，Release 仅封口排队，不增加 fsync；Close/CloseLocal 保留各自确认边界。`block_geometry.go` 统一块几何持久化与历史原 inode 校验，导出不能直接读写 Engine。

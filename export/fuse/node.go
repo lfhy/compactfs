@@ -17,7 +17,7 @@ import (
 // the embedded go-fuse inode only holds kernel-side references and children.
 type Node struct {
 	fusefs.Inode
-	FS          *core.FileSystem
+	FS          core.Access
 	attrTTL     time.Duration
 	Entry       meta.Entry
 	permissions permissions
@@ -27,11 +27,11 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if n.Entry.Kind != meta.KindDirectory {
 		return nil, syscall.ENOTDIR
 	}
-	entry, err := n.FS.Namespace().LookupAttr(n.Entry.Inode, name)
+	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
-	entry, err = n.FS.Attr(entry.Inode)
+	entry, err = n.FS.GetAttr(ctx, entry.Inode)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
@@ -42,8 +42,8 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	return n.newChild(ctx, entry), 0
 }
 
-func (n *Node) Getattr(_ context.Context, _ fusefs.FileHandle, out *gofuse.AttrOut) syscall.Errno {
-	entry, err := n.FS.Attr(n.Entry.Inode)
+func (n *Node) Getattr(ctx context.Context, _ fusefs.FileHandle, out *gofuse.AttrOut) syscall.Errno {
+	entry, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
 		return core.Errno(err)
 	}
@@ -59,7 +59,7 @@ func (n *Node) Opendir(_ context.Context) syscall.Errno {
 	return 0
 }
 
-func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
+func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
 	if n.Entry.Kind != meta.KindFile {
 		return nil, 0, syscall.EISDIR
 	}
@@ -71,7 +71,7 @@ func (n *Node) Open(_ context.Context, _ uint32) (fusefs.FileHandle, uint32, sys
 	if n.FS.HasWriteback() {
 		flags |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
 	}
-	handle, err := n.FS.Open(n.Entry.Inode)
+	handle, err := n.FS.OpenData(ctx, n.Entry.Inode)
 	if err != nil {
 		return nil, 0, core.Errno(err)
 	}
@@ -83,7 +83,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	if status != 0 {
 		return nil, nil, 0, status
 	}
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindFile, mode, uid, gid)
+	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, meta.KindFile, mode, uid, gid)
 	if err != nil {
 		return nil, nil, 0, core.Errno(err)
 	}
@@ -91,10 +91,13 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	flags := uint32(0)
+	if n.FS.IsRemote() {
+		flags = gofuse.FOPEN_DIRECT_IO
+	}
 	if n.FS.HasWriteback() {
 		flags = gofuse.FOPEN_DIRECT_IO | gofuse.FOPEN_PARALLEL_DIRECT_WRITES
 	}
-	handle, err := n.FS.Open(entry.Inode)
+	handle, err := n.FS.OpenData(ctx, entry.Inode)
 	if err != nil {
 		return nil, nil, 0, core.Errno(err)
 	}
@@ -106,7 +109,7 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 	if status != 0 {
 		return nil, status
 	}
-	entry, err := n.FS.Namespace().Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode, uid, gid)
+	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode, uid, gid)
 	if err != nil {
 		return nil, core.Errno(err)
 	}
@@ -117,7 +120,7 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 }
 
 func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
-	entry, err := n.FS.Namespace().Lookup(n.Entry.Inode, name)
+	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
 		return core.Errno(err)
 	}
@@ -132,7 +135,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 }
 
 func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
-	entry, err := n.FS.Namespace().Lookup(n.Entry.Inode, name)
+	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
 		return core.Errno(err)
 	}
@@ -147,7 +150,7 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 }
 
 func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, _ uint32) syscall.Errno {
-	entry, err := n.FS.Namespace().Lookup(n.Entry.Inode, name)
+	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
 		return core.Errno(err)
 	}
@@ -159,7 +162,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEm
 		return core.Errno(err)
 	}
 	n.RmChild(name)
-	child := parent.newChild(ctx, mustEntry(n.FS.Namespace().Get(entry.Inode)))
+	child := parent.newChild(ctx, mustEntry(n.FS.GetAttr(ctx, entry.Inode)))
 	parent.AddChild(newName, child, true)
 	return 0
 }

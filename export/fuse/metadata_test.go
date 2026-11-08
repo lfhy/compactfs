@@ -17,6 +17,36 @@ import (
 	"github.com/lfhy/compactfs/fs/option"
 )
 
+// fixtureStorage is only for tests which inspect local metadata persistence or
+// diagnostics beyond the export's protocol-neutral Access boundary.
+func fixtureStorage(root *Node) *core.FileSystem { return root.FS.(*core.FileSystem) }
+
+type remoteAccess struct{ core.Access }
+
+func (remoteAccess) IsRemote() bool { return true }
+
+func TestRemoteCreateAndOpenUseDirectIO(t *testing.T) {
+	root, _ := metadataFixture(t)
+	root.FS = remoteAccess{Access: root.FS}
+	child, handle, flags, status := root.Create(context.Background(), "remote", 0, 0o644, &gofuse.EntryOut{})
+	if status != 0 {
+		t.Fatal(status)
+	}
+	if flags&gofuse.FOPEN_DIRECT_IO == 0 {
+		t.Fatal("remote create enabled the kernel page cache")
+	}
+	if status := handle.(*Handle).Release(context.Background()); status != 0 {
+		t.Fatal(status)
+	}
+	opened, flags, status := child.Operations().(*Node).Open(context.Background(), 0)
+	if status != 0 || flags&gofuse.FOPEN_DIRECT_IO == 0 {
+		t.Fatalf("remote open: flags=%x status=%v", flags, status)
+	}
+	if status := opened.(*Handle).Release(context.Background()); status != 0 {
+		t.Fatal(status)
+	}
+}
+
 func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawFileSystem) {
 	t.Helper()
 	ctx := context.Background()
@@ -46,7 +76,7 @@ func metadataFixture(t *testing.T, options ...option.Option) (*Node, gofuse.RawF
 
 func TestKernelForgetReleasesMetadataNode(t *testing.T) {
 	root, raw := metadataFixture(t)
-	entry, err := root.FS.Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0)
+	entry, err := fixtureStorage(root).Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +91,7 @@ func TestKernelForgetReleasesMetadataNode(t *testing.T) {
 	if root.GetChild("file") != nil {
 		t.Fatal("FORGET retained an unreferenced metadata adapter")
 	}
-	if _, err := root.FS.Namespace().Get(entry.Inode); err != nil {
+	if _, err := fixtureStorage(root).Namespace().Get(entry.Inode); err != nil {
 		t.Fatalf("forget removed persisted inode: %v", err)
 	}
 	again := gofuse.EntryOut{}
@@ -74,7 +104,7 @@ func TestDirectoryHandlePagingAndSeek(t *testing.T) {
 	root, _ := metadataFixture(t, option.WithDirectoryPageSize(2))
 	ctx := context.Background()
 	for i := 6; i >= 0; i-- {
-		if _, err := root.FS.Namespace().Create(ctx, 1, fmt.Sprintf("f%d", i), meta.KindFile, 0644, 0, 0); err != nil {
+		if _, err := fixtureStorage(root).Namespace().Create(ctx, 1, fmt.Sprintf("f%d", i), meta.KindFile, 0644, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,17 +143,17 @@ func TestDirectoryHandlePagingAndSeek(t *testing.T) {
 	if status != 0 || entry.Name != "f0" {
 		t.Fatal(entry, status)
 	}
-	current, _ := root.FS.Namespace().LookupAttr(1, "f0")
+	current, _ := fixtureStorage(root).Namespace().LookupAttr(1, "f0")
 	current.Size = 1234
 	current.Mode = 0600
-	if err := root.FS.Namespace().Update(ctx, current); err != nil {
+	if err := fixtureStorage(root).Namespace().Update(ctx, current); err != nil {
 		t.Fatal(err)
 	}
 	out := gofuse.EntryOut{}
 	if _, status := root.Lookup(ctx, "f0", &out); status != 0 || out.Size != 1234 || out.Mode&0777 != 0600 {
 		t.Fatalf("stale plus attr: %+v %v", out, status)
 	}
-	if err := root.FS.Namespace().Rename(ctx, current.Inode, 1, "renamed"); err != nil {
+	if err := fixtureStorage(root).Namespace().Rename(ctx, current.Inode, 1, "renamed"); err != nil {
 		t.Fatal(err)
 	}
 	if _, status := root.Lookup(ctx, "f0", &out); status != syscall.ENOENT {
@@ -142,7 +172,7 @@ func TestRawReadDirPlusBufferBoundariesAndReplay(t *testing.T) {
 	for i := 0; i < 301; i++ {
 		name := fmt.Sprintf("file-%06d", i)
 		want = append(want, name)
-		if _, err := root.FS.Namespace().Create(ctx, 1, name, meta.KindFile, 0644, 0, 0); err != nil {
+		if _, err := fixtureStorage(root).Namespace().Create(ctx, 1, name, meta.KindFile, 0644, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -201,7 +231,7 @@ func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 	ctx := context.Background()
 	const files = 3101
 	for i := 0; i < files; i++ {
-		if _, err := root.FS.Namespace().Create(ctx, 1, fmt.Sprintf("f%09d", i), meta.KindFile, 0644, 0, 0); err != nil {
+		if _, err := fixtureStorage(root).Namespace().Create(ctx, 1, fmt.Sprintf("f%09d", i), meta.KindFile, 0644, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -249,7 +279,7 @@ func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 
 func TestRawMetadataRequestAccounting(t *testing.T) {
 	root, raw := metadataFixture(t)
-	if _, err := root.FS.Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0); err != nil {
+	if _, err := fixtureStorage(root).Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0); err != nil {
 		t.Fatal(err)
 	}
 	header := gofuse.InHeader{NodeId: 1}
@@ -276,7 +306,7 @@ func TestRawMetadataRequestAccounting(t *testing.T) {
 	if _, status := raw.GetXAttr(nil, &header, "user.test", nil); status != gofuse.ENOSYS {
 		t.Fatal("unsupported xattrs must be remembered by the kernel", status)
 	}
-	got := root.FS.StatsSnapshot().FuseMetadata
+	got := fixtureStorage(root).StatsSnapshot().FuseMetadata
 	want := core.FuseMetadataStats{LookupRequests: 1, GetattrRequests: 1, OpenDirRequests: 1, ReadDirRequests: 1, ReadDirPlusRequests: 1, GetXattrRequests: 1}
 	if got != want {
 		t.Fatalf("internal READDIRPLUS lookup counted as independent request: got %+v want %+v", got, want)

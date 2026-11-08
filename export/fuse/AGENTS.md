@@ -4,7 +4,7 @@
 
 ## 架构与开发思路
 
-- `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.Handle`。
+- `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
 - FUSE 类型和属性 TTL 留在这里，文件语义、配额、缓存和后台上传留在 `fs/`。
 - permissions.go 的不可变挂载策略统一处理 UID/GID 覆盖与 umask/fmask/dmask，Lookup/Getattr/Create/Mkdir/Setattr/READDIRPLUS 必须一致。默认增加 default_permissions，NodeFS 必须设置 NullPermissions=true 保留 chmod 000；内核执行 DAC/补充组/sticky 授权，不在数据热路径重复查权限。创建使用 FUSE Caller，setgid 目录继承实时父目录 GID/位；显式固定身份时拒绝 chown 改变对应字段。Options 指针值初始化时复制，不污染共享元数据或 Afero/blk 的视图。
@@ -29,3 +29,5 @@
 - 可选历史由 option.WithHistory 保护；Rename 必须经 core.Rename，不能直接改 Namespace 绕过 preimage。按实际 core 请求记录，内核可合并 write；离线恢复先卸载以清除页/dentry 缓存。
 
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
+
+- Mount/Node 接受 core.Access，Handle 适配 core.DataFile；本地仍沿原 Handle 读结果和 Flush/Fsync/Release 边界，保留 FD 生命周期与异步 close。远端挂载属性/目录项 TTL 固定为 0，Open 和 Create 均 DIRECT_IO；不得让创建路径重新启用内核页缓存。目录同步经 Access.SyncMetadata，不直访 Engine。

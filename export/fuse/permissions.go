@@ -67,7 +67,7 @@ func (n *Node) createAttributes(ctx context.Context, kind meta.Kind, mode uint32
 	if caller, ok := gofuse.FromContext(ctx); ok {
 		uid, gid = caller.Uid, caller.Gid
 	}
-	parent, err := n.FS.Attr(n.Entry.Inode)
+	parent, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
 		return 0, 0, 0, core.Errno(err)
 	}

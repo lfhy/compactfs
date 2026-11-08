@@ -36,7 +36,7 @@ type Options struct {
 // FS per core.FileSystem, and share it (or afero wrappers around it) in the app.
 // Relative and absolute paths address the same virtual root, not the host cwd.
 type FS struct {
-	storage     *core.FileSystem
+	storage     core.Access
 	ctx         context.Context
 	syncBackend bool
 	mu          sync.Mutex
@@ -46,15 +46,15 @@ type FS struct {
 
 type openInode struct {
 	mu     sync.RWMutex
-	data   *core.File // nil for directories
-	refs   int        // protected by FS.mu
-	closed bool       // protected by mu
+	data   core.DataFile // nil for directories
+	refs   int           // protected by FS.mu
+	closed bool          // protected by mu
 }
 
 // New adapts an existing storage engine. It accepts at most one Options value;
 // omitting it selects a background context and local-cache durability.
-func New(storage *core.FileSystem, options ...Options) (*FS, error) {
-	if storage == nil || storage.Namespace() == nil {
+func New(storage core.Access, options ...Options) (*FS, error) {
+	if storage == nil {
 		return nil, errors.New("compactfs storage engine is required")
 	}
 	if len(options) > 1 {
@@ -103,7 +103,7 @@ func (f *FS) OpenFile(name string, flag int, perm os.FileMode) (aferofs.File, er
 		if parentErr != nil {
 			return nil, pathError("open", name, parentErr)
 		}
-		entry, err = f.storage.Namespace().Create(f.ctx, parent.Inode, base, meta.KindFile, unixMode(perm), 0, 0)
+		entry, err = f.storage.Create(f.ctx, parent.Inode, base, meta.KindFile, unixMode(perm), 0, 0)
 		created = err == nil
 	} else if err == nil && flag&(os.O_CREATE|os.O_EXCL) == os.O_CREATE|os.O_EXCL {
 		err = os.ErrExist
@@ -118,7 +118,7 @@ func (f *FS) OpenFile(name string, flag int, perm os.FileMode) (aferofs.File, er
 	if shared == nil {
 		shared = &openInode{}
 		if entry.Kind == meta.KindFile {
-			shared.data, err = f.storage.OpenFile(f.ctx, entry.Parent, entry.Name)
+			shared.data, err = f.storage.OpenData(f.ctx, entry.Inode)
 			if err != nil {
 				if created {
 					err = errors.Join(err, f.storage.Remove(f.ctx, entry.Inode))
@@ -155,7 +155,7 @@ func (f *FS) Mkdir(name string, perm os.FileMode) error {
 		var base string
 		parent, base, err = f.parent(clean)
 		if err == nil {
-			_, err = f.storage.Namespace().Create(f.ctx, parent.Inode, base, meta.KindDirectory, unixMode(perm), 0, 0)
+			_, err = f.storage.Create(f.ctx, parent.Inode, base, meta.KindDirectory, unixMode(perm), 0, 0)
 		}
 	}
 	return pathError("mkdir", name, err)
@@ -176,9 +176,9 @@ func (f *FS) MkdirAll(name string, perm os.FileMode) error {
 		return pathError("mkdir", name, err)
 	}
 	for _, component := range splitPath(clean) {
-		entry, lookupErr := f.storage.Namespace().Lookup(parent.Inode, component)
+		entry, lookupErr := f.storage.Lookup(f.ctx, parent.Inode, component)
 		if errors.Is(lookupErr, meta.ErrNotFound) {
-			entry, lookupErr = f.storage.Namespace().Create(f.ctx, parent.Inode, component, meta.KindDirectory, unixMode(perm), 0, 0)
+			entry, lookupErr = f.storage.Create(f.ctx, parent.Inode, component, meta.KindDirectory, unixMode(perm), 0, 0)
 		}
 		if lookupErr != nil {
 			return pathError("mkdir", name, lookupErr)
@@ -217,7 +217,7 @@ func (f *FS) statEntry(entry meta.Entry) (meta.Entry, error) {
 		defer shared.mu.RUnlock()
 		return shared.data.Stat(f.ctx)
 	}
-	return f.storage.Attr(entry.Inode)
+	return f.storage.GetAttr(f.ctx, entry.Inode)
 }
 
 func (f *FS) Remove(name string) error {
@@ -273,14 +273,21 @@ func (f *FS) RemoveAll(name string) error {
 			}
 		}
 		if entry.Kind == meta.KindDirectory {
-			children, err := f.storage.Namespace().List(entry.Inode)
-			if err != nil {
-				return err
-			}
-			for _, child := range children {
-				if err := collect(child); err != nil {
+			cursor := ""
+			for {
+				children, err := f.storage.ReadDirectory(f.ctx, entry.Inode, cursor, f.storage.DirectoryPageSize())
+				if err != nil {
 					return err
 				}
+				if len(children) == 0 {
+					break
+				}
+				for _, child := range children {
+					if err := collect(child); err != nil {
+						return err
+					}
+				}
+				cursor = children[len(children)-1].Name
 			}
 		}
 		if entry.Inode != 1 {

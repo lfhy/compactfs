@@ -2,13 +2,15 @@ package fuse
 
 import (
 	"context"
+	"errors"
+	"io"
 	"syscall"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
 )
 
-type Handle struct{ file *core.Handle }
+type Handle struct{ file core.DataFile }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadResult, syscall.Errno) {
 	result, status := h.file.Read(ctx, dest, off)
@@ -27,7 +29,11 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadR
 }
 
 func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
-	return h.file.Write(ctx, data, off)
+	n, err := h.file.WriteAt(ctx, data, off)
+	if errors.Is(err, io.ErrShortWrite) {
+		return uint32(n), syscall.EIO
+	}
+	return uint32(n), core.Errno(err)
 }
 
 func (h *Handle) Flush(ctx context.Context) syscall.Errno { return h.file.Flush(ctx) }

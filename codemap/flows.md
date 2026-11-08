@@ -226,3 +226,5 @@ journal 写入：同 inode gate → 首次 base/backend + metadata active epoch 
 checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借用窗口引用（优先从保留 raw 读取，校验 hash 和日志内容），跨 epoch 不对齐也不另造对象；一次仅缓存一个校验窗口。包含覆盖的 inode 继续打包日志。生成各 preimage 时合并同对象连续范围，冻结独立 patch 切片后才生成下一版本。
 
 第一遍只读记录头确定追加资格，第二遍验证解码内容；raw 窗口优先通过共享 utils.FileBytes 借用只读 mmap，失败时复制，换窗口/出错/退出均释放；不把 view 保存到历史对象中，不修改共享 backend decoded cache。只有覆盖增量实际打包时才分配 pack 缓冲。epoch 版本估算上限 16 MiB，同时受保留容量限制。stat.history 记录成功 checkpoint 各阶段墙钟累计值；benchmark 在读回前保存这些差值和堆分配/GC。
+
+三种导出统一依赖 core.Access/DataFile：Lookup/Create/ReadDirectory、GetAttr/SetAttr、打开与数据 I/O、块几何和同步均由存储实现负责。当前本地实现仍调用同一个 Namespace；协议层不再打开元数据 KV 事务。FUSE 远端实现使用零属性/目录项 TTL，Open/Create 都请求 DIRECT_IO；Flush/Release 的异步边界与 Fsync 分开。

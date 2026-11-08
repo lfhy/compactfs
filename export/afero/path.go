@@ -66,7 +66,7 @@ func (f *FS) ready() error {
 
 // lookup is called with FS.mu held so path mutations in this adapter serialize.
 func (f *FS) lookup(clean string, directory bool) (meta.Entry, error) {
-	entry, _, err := f.storage.Namespace().GetChunk(1, -1)
+	entry, err := f.storage.GetAttr(f.ctx, 1)
 	if err != nil {
 		return meta.Entry{}, err
 	}
@@ -75,7 +75,7 @@ func (f *FS) lookup(clean string, directory bool) (meta.Entry, error) {
 			if entry.Kind != meta.KindDirectory {
 				return meta.Entry{}, syscall.ENOTDIR
 			}
-			entry, err = f.storage.Namespace().LookupAttr(entry.Inode, component)
+			entry, err = f.storage.Lookup(f.ctx, entry.Inode, component)
 			if err != nil {
 				return meta.Entry{}, err
 			}
@@ -96,8 +96,5 @@ func (f *FS) parent(clean string) (meta.Entry, string, error) {
 }
 
 func (f *FS) syncMetadata(ctx context.Context) error {
-	if syncer, ok := f.storage.Namespace().Store().Engine.(meta.Syncer); ok {
-		return syncer.Sync(ctx)
-	}
-	return ctx.Err()
+	return f.storage.SyncMetadata(ctx)
 }

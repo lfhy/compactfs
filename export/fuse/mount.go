@@ -1,6 +1,7 @@
 package fuse
 
 import (
+	"context"
 	"errors"
 	"syscall"
 	"time"
@@ -28,7 +29,7 @@ type Options struct {
 
 // Mount exports an existing storage engine. Stop the returned server before
 // closing storage; storage owns writeback and its diagnostics server.
-func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofuse.Server, error) {
+func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Server, error) {
 	if storage == nil || mountpoint == "" {
 		return nil, errors.New("storage and mountpoint are required")
 	}
@@ -36,10 +37,12 @@ func Mount(storage *core.FileSystem, mountpoint string, options Options) (*gofus
 	if err != nil {
 		return nil, err
 	}
-	if options.AttrTTL <= 0 {
+	if storage.IsRemote() {
+		options.AttrTTL = 0
+	} else if options.AttrTTL <= 0 {
 		options.AttrTTL = time.Second
 	}
-	entry, err := storage.Namespace().Get(1)
+	entry, err := storage.GetAttr(context.Background(), 1)
 	if err != nil {
 		return nil, err
 	}

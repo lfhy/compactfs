@@ -1,0 +1,148 @@
+package core
+
+import (
+	"context"
+	"syscall"
+
+	fsformat "github.com/lfhy/compactfs/fs/format"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Access is the shared storage boundary used by all exports. Implementations
+// own namespace transactions and durability; adapters never open metadata KV
+// transactions or maintain a second authoritative namespace.
+type Access interface {
+	VolumeID() string
+	Format() fsformat.Volume
+	IsRemote() bool
+	ChunkSize() int
+	DirectoryPageSize() int
+	HasWriteback() bool
+	GetAttr(context.Context, uint64) (meta.Entry, error)
+	Lookup(context.Context, uint64, string) (meta.Entry, error)
+	Create(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32) (meta.Entry, error)
+	ReadDirectory(context.Context, uint64, string, int) ([]meta.Entry, error)
+	OpenData(context.Context, uint64) (DataFile, error)
+	CreateData(context.Context, uint64, string, int64) (DataFile, error)
+	SetAttr(context.Context, uint64, AttrUpdate) (meta.Entry, error)
+	Remove(context.Context, uint64) error
+	Rename(context.Context, uint64, uint64, string) error
+	EnsureBlockGeometry(context.Context, uint64, int64, bool) error
+	Sync(context.Context) error
+	SyncMetadata(context.Context) error
+	StartDiagnostics(string) error
+	RecordFuseMetadata(string)
+}
+
+// DataFile owns an open inode. Read results retain their buffers/descriptors
+// until Done; Close and CloseLocal retain the established durability boundary.
+// Flush and Release only schedule pending writes, as required by FUSE, while
+// Fsync confirms the filesystem's configured minimum boundary.
+type DataFile interface {
+	Inode() uint64
+	Stat(context.Context) (meta.Entry, error)
+	SetAttr(context.Context, AttrUpdate) (meta.Entry, error)
+	Truncate(context.Context, int64) error
+	Read(context.Context, []byte, int64) (ReadResult, syscall.Errno)
+	ReadAt(context.Context, []byte, int64) (int, error)
+	WriteAt(context.Context, []byte, int64) (int, error)
+	Sync(context.Context, bool) error
+	Discard(context.Context, int64, int64) error
+	Flush(context.Context) syscall.Errno
+	Fsync(context.Context) syscall.Errno
+	Release(context.Context) syscall.Errno
+	Close(context.Context) error
+	CloseLocal(context.Context) error
+}
+
+func (f *FileSystem) VolumeID() string { return f.namespace.VolumeID() }
+func (f *FileSystem) IsRemote() bool   { return false }
+
+func (f *FileSystem) GetAttr(ctx context.Context, inode uint64) (meta.Entry, error) {
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, err
+	}
+	return f.Attr(inode)
+}
+
+func (f *FileSystem) Lookup(ctx context.Context, parent uint64, name string) (meta.Entry, error) {
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, err
+	}
+	return f.namespace.LookupAttr(parent, name)
+}
+
+func (f *FileSystem) Create(ctx context.Context, parent uint64, name string, kind meta.Kind, mode, uid, gid uint32) (meta.Entry, error) {
+	return f.namespace.Create(ctx, parent, name, kind, mode, uid, gid)
+}
+
+func (f *FileSystem) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
+	return f.namespace.ReadDirPage(ctx, parent, cursor, limit)
+}
+
+func (f *FileSystem) OpenData(ctx context.Context, inode uint64) (DataFile, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	h, err := f.Open(inode)
+	if err != nil {
+		return nil, err
+	}
+	return &File{h: h}, nil
+}
+
+func (f *FileSystem) CreateData(ctx context.Context, parent uint64, name string, size int64) (DataFile, error) {
+	return f.CreateFile(ctx, parent, name, size)
+}
+
+func (f *FileSystem) SyncMetadata(ctx context.Context) error {
+	if syncer, ok := f.namespace.Store().Engine.(meta.Syncer); ok {
+		return syncer.Sync(ctx)
+	}
+	return ctx.Err()
+}
+
+// Read leaves ownership of the immutable result with the caller. Holding the
+// File lock is only necessary while constructing it, not while sending it.
+func (f *File) Read(ctx context.Context, dest []byte, off int64) (ReadResult, syscall.Errno) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.closed {
+		return nil, syscall.EBADF
+	}
+	return f.h.Read(ctx, dest, off)
+}
+
+func (f *File) Flush(ctx context.Context) syscall.Errno {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.closed {
+		return syscall.EBADF
+	}
+	return f.h.Flush(ctx)
+}
+
+func (f *File) Fsync(ctx context.Context) syscall.Errno {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return syscall.EBADF
+	}
+	return f.h.Fsync(ctx)
+}
+
+func (f *File) Release(ctx context.Context) syscall.Errno {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return 0
+	}
+	if status := f.h.Release(ctx); status != 0 {
+		return status
+	}
+	f.closed = true
+	return 0
+}
+
+var _ Access = (*FileSystem)(nil)
+var _ DataFile = (*File)(nil)

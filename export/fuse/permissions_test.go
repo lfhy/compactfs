@@ -25,11 +25,11 @@ func TestCreateOwnershipMasksAndSetgid(t *testing.T) {
 	if file.Uid != 1234 || file.Gid != 2345 || file.Mode&0o7777 != 0o664 {
 		t.Fatalf("creator and masks: %+v", file.Attr)
 	}
-	stored, err := root.FS.Namespace().Get(file.Ino)
+	stored, err := fixtureStorage(root).Namespace().Get(file.Ino)
 	if err != nil || stored.UID != 1234 || stored.GID != 2345 || stored.Mode != 0o664 {
 		t.Fatal("persisted creator", stored, err)
 	}
-	if _, err := root.FS.Namespace().Modify(context.Background(), 1, func(e *meta.Entry) error {
+	if _, err := fixtureStorage(root).Namespace().Modify(context.Background(), 1, func(e *meta.Entry) error {
 		e.Mode, e.GID = 0o2777, 3456
 		return nil
 	}); err != nil {
@@ -63,7 +63,7 @@ func TestPermissionRepliesAndChown(t *testing.T) {
 				// Policies copy the IDs: subsequent caller mutations must not affect a mount.
 				uid, gid = 0, 0
 			}
-			entry, err := root.FS.Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0o777, 12, 34)
+			entry, err := fixtureStorage(root).Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0o777, 12, 34)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,7 +108,7 @@ func TestPermissionRepliesAndChown(t *testing.T) {
 			} else if !status.Ok() || attr.Uid != 56 || attr.Gid != 78 {
 				t.Fatalf("chown: %+v %v", attr, status)
 			}
-			stored, err := root.FS.Namespace().Get(entry.Inode)
+			stored, err := fixtureStorage(root).Namespace().Get(entry.Inode)
 			if err != nil || stored.Mode != 0 || (forced && (stored.UID != 12 || stored.GID != 34)) {
 				t.Fatal("mount view changed underlying owner", stored, err)
 			}
