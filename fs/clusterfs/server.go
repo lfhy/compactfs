@@ -1,0 +1,642 @@
+package clusterfs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+type ServerConfig struct {
+	FileSystem                  core.Access
+	ClusterID, NodeID           string
+	Keys                        map[string]cluster.Identity
+	Authority                   *cluster.Authority
+	MaxIO, MaxHandles, MaxPlans int
+	PlanTTL, SessionTTL         time.Duration
+	// Other handles node registration and discovery without exposing storage KV.
+	Other cluster.RPCHandler
+}
+
+type sharedFile struct {
+	mu   sync.Mutex
+	file core.DataFile
+	refs int
+}
+type remoteHandle struct {
+	file               *sharedFile
+	principal, session string
+}
+type session struct {
+	principal string
+	touched   time.Time
+}
+type transferPlan struct {
+	mu      sync.Mutex
+	plan    plan
+	file    *sharedFile
+	offset  int64
+	data    []byte
+	done    bool
+	result  reply
+	session string
+	handle  string
+}
+
+type Server struct {
+	cfg      ServerConfig
+	rpc      *cluster.RPCServer
+	mu       sync.Mutex
+	files    map[uint64]*sharedFile
+	handles  map[string]remoteHandle
+	sessions map[string]session
+	plans    map[string]*transferPlan
+	ctx      context.Context
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	closed   bool
+}
+
+func NewServer(cfg ServerConfig) (*Server, error) {
+	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
+		return nil, errors.New("filesystem, authority, cluster and node identity required")
+	}
+	if cfg.MaxIO <= 0 {
+		cfg.MaxIO = DefaultMaxIO
+	}
+	if cfg.MaxIO > 64<<20 {
+		return nil, errors.New("max IO exceeds 64 MiB")
+	}
+	if cfg.MaxHandles <= 0 {
+		cfg.MaxHandles = 4096
+	}
+	if cfg.MaxPlans <= 0 {
+		cfg.MaxPlans = 64
+	}
+	if cfg.PlanTTL <= 0 {
+		cfg.PlanTTL = 30 * time.Second
+	}
+	if cfg.SessionTTL <= 0 {
+		cfg.SessionTTL = 2 * time.Minute
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, ctx: ctx, cancel: cancel}
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	s.rpc = rpc
+	s.wg.Add(1)
+	go s.reap()
+	return s, nil
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.URL.Path == "/v1/control":
+		s.rpc.ServeHTTP(w, r)
+	case strings.HasPrefix(r.URL.Path, "/v1/files/"):
+		s.transfer(w, r)
+	case r.URL.Path == "/healthz":
+		w.WriteHeader(http.StatusOK)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func hasRole(p cluster.Principal, role string) bool {
+	for _, r := range p.Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+func mutation(method string) bool {
+	switch method {
+	case "create", "create_data", "setattr", "remove", "rename", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+		return true
+	}
+	return false
+}
+
+func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	if strings.HasPrefix(method, "node.") && s.cfg.Other != nil {
+		return s.cfg.Other(ctx, p, method, raw)
+	}
+	if !hasRole(p, "client") && !hasRole(p, "reader") {
+		return nil, cluster.Error(cluster.CodePermissionDenied, "volume access required")
+	}
+	q, err := decodeRequest(raw)
+	if err != nil {
+		return failure(syscall.EINVAL), nil
+	}
+	if mutation(method) && !(method == "block.geometry" && q.ReadOnly) && !hasRole(p, "client") {
+		return nil, cluster.Error(cluster.CodePermissionDenied, "read-only identity")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return failure(syscall.ESHUTDOWN), nil
+	}
+	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
+		return failure(syscall.EACCES), nil
+	}
+	if _, ok := s.sessions[q.Session]; !ok && len(s.sessions) >= s.cfg.MaxHandles {
+		return failure(syscall.EMFILE), nil
+	}
+	s.sessions[q.Session] = session{p.ID, time.Now()}
+	fs := s.cfg.FileSystem
+	switch method {
+	case "volume":
+		return reply{Volume: &VolumeInfo{Version: Version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
+	case "heartbeat":
+		return reply{}, nil
+	case "session.close":
+		return failure(s.closeSession(ctx, q.Session)), nil
+	case "getattr":
+		if f := s.files[q.Inode]; f != nil {
+			f.mu.Lock()
+			e, err := f.file.Stat(ctx)
+			f.mu.Unlock()
+			r := failure(err)
+			r.Entry = stripEntry(e)
+			return r, nil
+		}
+		e, err := fs.GetAttr(ctx, q.Inode)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "lookup":
+		e, err := fs.Lookup(ctx, q.Parent, q.Name)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "readdir":
+		e, err := fs.ReadDirectory(ctx, q.Parent, q.Cursor, q.Limit)
+		r := failure(err)
+		r.Entries = e
+		return r, nil
+	case "create":
+		e, err := fs.Create(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "open", "create_data":
+		if len(s.handles) >= s.cfg.MaxHandles {
+			return failure(syscall.EMFILE), nil
+		}
+		inode := q.Inode
+		var data core.DataFile
+		if method == "create_data" {
+			data, err = fs.CreateData(ctx, q.Parent, q.Name, q.Size)
+			if err != nil {
+				return failure(err), nil
+			}
+			inode = data.Inode()
+		}
+		f := s.files[inode]
+		if f == nil {
+			if len(s.files) >= s.cfg.MaxHandles {
+				for oldID, old := range s.files {
+					if old.refs == 0 {
+						old.mu.Lock()
+						e := old.file.CloseLocal(ctx)
+						old.mu.Unlock()
+						if e == nil {
+							delete(s.files, oldID)
+							break
+						}
+					}
+				}
+				if len(s.files) >= s.cfg.MaxHandles {
+					if data != nil {
+						_ = data.CloseLocal(ctx)
+					}
+					return failure(syscall.EMFILE), nil
+				}
+			}
+			if data == nil {
+				data, err = fs.OpenData(ctx, inode)
+				if err != nil {
+					return failure(err), nil
+				}
+			}
+			f = &sharedFile{file: data}
+			s.files[inode] = f
+		} else if data != nil {
+			_ = data.CloseLocal(ctx)
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return failure(err), nil
+		}
+		s.handles[id] = remoteHandle{f, p.ID, q.Session}
+		f.refs++
+		return reply{Handle: id, Entry: meta.Entry{Inode: inode}}, nil
+	case "setattr":
+		if f := s.files[q.Inode]; f != nil {
+			f.mu.Lock()
+			e, err := f.file.SetAttr(ctx, q.Attr)
+			f.mu.Unlock()
+			r := failure(err)
+			r.Entry = stripEntry(e)
+			return r, nil
+		}
+		e, err := fs.SetAttr(ctx, q.Inode, q.Attr)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "remove":
+		if f := s.files[q.Inode]; f != nil && f.refs > 0 {
+			return failure(syscall.EBUSY), nil
+		}
+		if f := s.files[q.Inode]; f != nil {
+			f.mu.Lock()
+			err = f.file.CloseLocal(ctx)
+			f.mu.Unlock()
+			if err != nil {
+				return failure(err), nil
+			}
+			delete(s.files, q.Inode)
+		}
+		return failure(fs.Remove(ctx, q.Inode)), nil
+	case "rename":
+		// Local handles cache whole entries. Flush/invalidate the source while
+		// excluding HTTP writes, so a later tail flush cannot restore its old name.
+		if source := s.files[q.Inode]; source != nil {
+			source.mu.Lock()
+			defer source.mu.Unlock()
+			if _, err := source.file.SetAttr(ctx, core.AttrUpdate{}); err != nil {
+				return failure(err), nil
+			}
+		}
+		if dst, e := fs.Lookup(ctx, q.Parent, q.Name); e == nil && dst.Inode != q.Inode {
+			if f := s.files[dst.Inode]; f != nil && f.refs > 0 {
+				return failure(syscall.EBUSY), nil
+			}
+			if f := s.files[dst.Inode]; f != nil {
+				f.mu.Lock()
+				err = f.file.CloseLocal(ctx)
+				f.mu.Unlock()
+				if err != nil {
+					return failure(err), nil
+				}
+				delete(s.files, dst.Inode)
+			}
+		}
+		return failure(fs.Rename(ctx, q.Inode, q.Parent, q.Name)), nil
+	case "sync":
+		for _, f := range s.files {
+			f.mu.Lock()
+			err = f.file.Sync(ctx, true)
+			f.mu.Unlock()
+			if err != nil {
+				return failure(err), nil
+			}
+		}
+		if fs.HasWriteback() {
+			return failure(fs.Sync(ctx)), nil
+		}
+		return failure(fs.SyncMetadata(ctx)), nil
+	case "sync_metadata":
+		return failure(fs.SyncMetadata(ctx)), nil
+	case "block.geometry":
+		return failure(fs.EnsureBlockGeometry(ctx, q.Inode, q.Size, q.ReadOnly)), nil
+	}
+	h, ok := s.handles[q.Handle]
+	if !ok || h.principal != p.ID || h.session != q.Session {
+		return failure(syscall.EBADF), nil
+	}
+	f := h.file
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch method {
+	case "file.stat":
+		e, err := f.file.Stat(ctx)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "file.setattr":
+		e, err := f.file.SetAttr(ctx, q.Attr)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "file.truncate":
+		return failure(f.file.Truncate(ctx, q.Size)), nil
+	case "file.discard":
+		return failure(f.file.Discard(ctx, q.Offset, q.Size)), nil
+	case "file.sync":
+		return failure(f.file.Sync(ctx, q.Backend)), nil
+	case "file.flush":
+		e := f.file.Flush(ctx)
+		if e != 0 {
+			return failure(e), nil
+		}
+		return reply{}, nil
+	case "file.fsync":
+		e := f.file.Fsync(ctx)
+		if e != 0 {
+			return failure(e), nil
+		}
+		return reply{}, nil
+	case "file.close", "file.close_local", "file.release":
+		// One shared mutable file survives individual client handles. Close only the
+		// final reference; otherwise sync the requested boundary without invalidating it.
+		var err error
+		if method == "file.release" {
+			if e := f.file.Flush(ctx); e != 0 {
+				err = e
+			}
+
+		} else if f.refs > 1 {
+			err = f.file.Sync(ctx, method == "file.close")
+		} else if method == "file.close" {
+			err = f.file.Close(ctx)
+		} else {
+			err = f.file.CloseLocal(ctx)
+		}
+		if err != nil {
+			return failure(err), nil
+		}
+		delete(s.handles, q.Handle)
+		for id, t := range s.plans {
+			if t.handle == q.Handle {
+				delete(s.plans, id)
+			}
+		}
+		f.refs--
+		if f.refs == 0 && method != "file.release" {
+			delete(s.files, f.file.Inode())
+		}
+		return reply{}, nil
+	case "read.plan", "write.plan":
+		if q.Offset < 0 || q.Size < 0 || q.Size > int64(s.cfg.MaxIO) || q.Offset > int64(^uint64(0)>>1)-q.Size {
+			return failure(syscall.EINVAL), nil
+		}
+		if len(s.plans) >= s.cfg.MaxPlans {
+			return failure(syscall.EAGAIN), nil
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return failure(err), nil
+		}
+		t := &transferPlan{file: f, offset: q.Offset, session: q.Session, handle: q.Handle}
+		object := cluster.ObjectScope{ID: id, Size: q.Size, Hash: q.Hash}
+		operation := "file.write"
+		if method == "read.plan" {
+			t.data = make([]byte, int(q.Size))
+			n, e := f.file.ReadAt(ctx, t.data, q.Offset)
+			if e != nil && !errors.Is(e, io.EOF) {
+				return failure(e), nil
+			}
+			t.data = t.data[:n]
+			object.Size = int64(n)
+			object.Hash = chunk.Hash(t.data)
+			operation = "file.read"
+		} else if chunk.ValidateHash(q.Hash) != nil {
+			return failure(syscall.EINVAL), nil
+		}
+		expires := time.Now().Add(s.cfg.PlanTTL)
+		credentials, err := s.cfg.Authority.Issue(p.ID, cluster.Grant{TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
+		if err != nil {
+			return failure(err), nil
+		}
+		t.plan = plan{id, object, credentials, operation, s.cfg.NodeID, expires}
+		s.plans[id] = t
+		return reply{Plan: &t.plan}, nil
+	}
+	return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown filesystem method")
+}
+
+func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/v1/files/")
+	s.mu.Lock()
+	t := s.plans[id]
+	s.mu.Unlock()
+	if t == nil {
+		http.Error(w, "unknown or consumed plan", http.StatusNotFound)
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !time.Now().Before(t.plan.Expires) {
+		http.Error(w, "expired plan", http.StatusForbidden)
+		return
+	}
+	if _, err := s.cfg.Authority.VerifyRequest(r, s.cfg.NodeID, t.plan.Operation, t.plan.Object); err != nil {
+		http.Error(w, "invalid credentials", http.StatusForbidden)
+		return
+	}
+	if t.plan.Operation == "file.read" && r.Method == http.MethodGet {
+		w.Header().Set("X-Compactfs-Hash", t.plan.Object.Hash)
+		w.Header().Set("Content-Length", fmt.Sprint(len(t.data)))
+		_, _ = w.Write(t.data)
+		s.consume(id, t)
+		return
+	}
+	if t.plan.Operation != "file.write" || r.Method != http.MethodPut {
+		http.Error(w, "wrong method", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.ContentLength != t.plan.Object.Size {
+		http.Error(w, "length mismatch", http.StatusBadRequest)
+		return
+	}
+	body, err := readExact(r.Body, t.plan.Object.Size)
+	if err != nil || int64(len(body)) != t.plan.Object.Size || chunk.Hash(body) != t.plan.Object.Hash {
+		http.Error(w, "integrity check failed", http.StatusBadRequest)
+		return
+	}
+	if err := r.Context().Err(); err != nil {
+		return
+	}
+	if t.done {
+		s.writeAck(w, r, t, t.result)
+		return
+	}
+	s.mu.Lock()
+	_, sessionLive := s.sessions[t.session]
+	_, handleLive := s.handles[t.handle]
+	if s.closed || s.plans[id] != t || !sessionLive || !handleLive {
+		s.mu.Unlock()
+		http.Error(w, "plan revoked", http.StatusGone)
+		return
+	}
+	t.file.mu.Lock()
+	s.mu.Unlock()
+	n, err := t.file.file.WriteAt(r.Context(), body, t.offset)
+	t.file.mu.Unlock()
+	result := failure(err)
+	result.N = n
+	t.done = true
+	t.result = result
+	s.writeAck(w, r, t, result)
+	s.consume(id, t)
+}
+
+func (s *Server) consume(id string, t *transferPlan) {
+	s.mu.Lock()
+	if s.plans[id] == t {
+		delete(s.plans, id)
+	}
+	s.mu.Unlock()
+}
+
+// closeSession is called with s.mu held. The final file is closed locally so
+// lost clients cannot retain unbounded mutable state; backend sync stays explicit.
+func (s *Server) closeSession(ctx context.Context, id string) error {
+	var result error
+	for key, h := range s.handles {
+		if h.session != id {
+			continue
+		}
+		h.file.mu.Lock()
+		if h.file.refs == 1 {
+			if err := h.file.file.CloseLocal(ctx); err != nil {
+				result = errors.Join(result, err)
+				h.file.mu.Unlock()
+				continue
+			}
+			delete(s.files, h.file.file.Inode())
+		}
+		h.file.refs--
+		h.file.mu.Unlock()
+		delete(s.handles, key)
+	}
+	for key, t := range s.plans {
+		if t.session == id {
+			delete(s.plans, key)
+		}
+	}
+	if result == nil {
+		delete(s.sessions, id)
+	}
+	return result
+}
+
+func (s *Server) writeAck(w http.ResponseWriter, r *http.Request, t *transferPlan, result reply) {
+	data, _ := json.Marshal(result)
+	payload := []byte(t.plan.ID + "\n" + r.Header.Get(cluster.HeaderRequestID) + "\n" + string(data))
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Compactfs-Ack", cluster.SignReceipt(t.plan.Credentials.SecretAccessKey, payload))
+	_, _ = w.Write(data)
+}
+
+func (s *Server) reap() {
+	defer s.wg.Done()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case now := <-ticker.C:
+			s.mu.Lock()
+			for id, t := range s.plans {
+				if !now.Before(t.plan.Expires) {
+					delete(s.plans, id)
+				}
+			}
+			for id, v := range s.sessions {
+				if now.Sub(v.touched) > s.cfg.SessionTTL {
+					ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+					_ = s.closeSession(ctx, id)
+					cancel()
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
+}
+
+func (s *Server) Close(ctx context.Context) error {
+	s.cancel()
+	if err := s.rpc.Close(ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	reaped := make(chan struct{})
+	go func() { s.wg.Wait(); close(reaped) }()
+	select {
+	case <-reaped:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// An HTTP write can still own a file lock after the control connections
+	// have stopped. Respect the caller's deadline without abandoning a goroutine
+	// which could later acquire that lock and close storage after we returned.
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	lock := func(mu *sync.Mutex) error {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if mu.TryLock() {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-tick.C:
+			}
+		}
+	}
+	if err := lock(&s.mu); err != nil {
+		return err
+	}
+	defer s.mu.Unlock()
+	s.closed = true
+	s.plans = map[string]*transferPlan{}
+	var result error
+	// Keep failed files and their handles reachable even though RPC is stopped.
+	// A later Close with a fresh context retries each remaining file exactly once.
+	for inode, f := range s.files {
+		if err := lock(&f.mu); err != nil {
+			result = errors.Join(result, err)
+			break
+		}
+		err := f.file.CloseLocal(ctx)
+		f.mu.Unlock()
+		if err != nil {
+			result = errors.Join(result, err)
+			continue
+		}
+		delete(s.files, inode)
+		f.refs = 0
+		for id, h := range s.handles {
+			if h.file == f {
+				delete(s.handles, id)
+			}
+		}
+	}
+	for id := range s.sessions {
+		live := false
+		for _, h := range s.handles {
+			if h.session == id {
+				live = true
+				break
+			}
+		}
+		if !live {
+			delete(s.sessions, id)
+		}
+	}
+	return result
+}

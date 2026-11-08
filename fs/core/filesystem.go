@@ -89,6 +89,9 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		}
 		configure(&config)
 	}
+	if config.Remote != nil {
+		return nil, errors.New("remote storage must be opened with clusterfs.Open")
+	}
 	if config.Chunks == nil || (config.Namespace == nil && config.Metadata == nil) {
 		return nil, errors.New("namespace or metadata options, and chunk store are required")
 	}

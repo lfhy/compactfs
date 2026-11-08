@@ -15,6 +15,10 @@ compactfs/
 │   └── afero/
 ├── fs/
 │   ├── core/
+│   ├── cluster/
+│   ├── clusterdata/
+│   ├── clusterstore/
+│   ├── clusterfs/
 │   ├── option/
 │   ├── meta/
 │   │   └── pebble/  (独立实验 Store)
@@ -53,6 +57,10 @@ compactfs/
 | `export/blk/` | NBD 协议、稀疏卷、客户端和 Linux 挂接 | [AGENTS](../export/blk/AGENTS.md) |
 | `export/afero/` | 应用内 afero.Fs/File、路径、打开标志与共享句柄 | [AGENTS](../export/afero/AGENTS.md) |
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
+| `fs/cluster/` | WebSocket 控制RPC、HMAC/STS、角色配置和租约Registry | [AGENTS](../fs/cluster/AGENTS.md) |
+| `fs/clusterdata/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/clusterdata/AGENTS.md) |
+| `fs/clusterstore/` | RF3 placement、三持久回执与本地位置索引 | [AGENTS](../fs/clusterstore/AGENTS.md) |
+| `fs/clusterfs/` | 单Meta共享文件语义RPC与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、bbolt/Pebble 生产引擎、事务与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
@@ -88,6 +96,7 @@ compactfs/
 | FUSE 属主、权限掩码与内核 DAC | [cmd/fuse.go](../cmd/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
+| 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[运行说明](../docs/distributed-runtime.md)、[真实回归脚本](../scripts/verify-cluster.py) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |

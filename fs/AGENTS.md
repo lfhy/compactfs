@@ -20,3 +20,5 @@
 新增能力放在负责该语义的已有包，通用且只依赖标准库的工具再考虑下沉 utils。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/... ./export/... ./cmd`；涉及并发时对受影响层追加 race，修改流程同步更新 `codemap/`。
+
+- cluster 提供控制 RPC、角色身份、STS 和租约 Registry；clusterdata 负责 HTTP immutable对象与forward；clusterstore 用本地持久索引把 backend 对象发布到三台Data；clusterfs 把共享 core.Access 暴露给远程三个 export。当前单Meta开发拓扑，无主从WAL或自动切换；Data实例与索引备份不能混同namespace单库备份。

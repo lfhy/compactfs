@@ -4,6 +4,7 @@
 package option
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cache"
@@ -11,6 +12,16 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 )
+
+// RemoteConfig selects the authoritative server when opening storage through
+// clusterfs.Open. It is shared by FUSE, Afero and blk; no client namespace or
+// local storage workers are started. CredentialsFile is a role-scoped JSON
+// identity; explicit fields take precedence. Server may override its URL.
+type RemoteConfig struct {
+	Server, CredentialsFile                         string
+	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
+	HTTPClient                                      *http.Client
+}
 
 // ReadConfig controls decoded caching and raw SSD refill. Nil in Config
 // selects 128 MiB, four concurrent loads and four chunks of sequential read
@@ -61,6 +72,7 @@ func (h HistoryConfig) Normalize() (meta.HistoryRetention, error) {
 // The caller owns injected resources and must close the engine before them.
 // Core supplies defaults and validates the final configuration before use.
 type Config struct {
+	Remote    *RemoteConfig
 	Namespace *meta.Namespace
 	// Metadata selects a native database opened and owned by core. Use either
 	// Metadata or an injected Namespace, never both. Nil does not open a DB.

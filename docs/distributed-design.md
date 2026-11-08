@@ -1,5 +1,7 @@
 # 多机存储设计草案
 
+实现进度：已落地单 Meta + Auth/Registry、RF3 Data、独立 Gateway 与共享远程导出。当前文件流经 Meta，未实现下文的主从 WAL、客户端直连计划与远程压缩调度；以[运行说明](distributed-runtime.md)和[回归报告](distributed-validation-20261109.md)为当前能力依据。
+
 状态：2026-11-05 设计提案，尚未实现。本文中的 `server`、`mount --server`、角色和
 RPC 都是拟议接口，不能作为当前 CLI 使用说明。当前实现地图仍以 [codemap](../codemap/README.md) 为准。
 

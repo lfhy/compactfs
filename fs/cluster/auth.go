@@ -1,0 +1,372 @@
+package cluster
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	ProtocolVersion     = 1
+	HeaderAccessKey     = "X-Cpfs-Access-Key"
+	HeaderSecurityToken = "X-Cpfs-Security-Token"
+	HeaderSignature     = "X-Cpfs-Signature"
+	HeaderRequestID     = "X-Cpfs-Request-Id"
+	HeaderOperation     = "X-Cpfs-Operation"
+	HeaderObjectID      = "X-Cpfs-Object-Id"
+	HeaderObjectHash    = "X-Cpfs-Object-Hash"
+	HeaderObjectSize    = "X-Cpfs-Object-Size"
+	HeaderTargetNode    = "X-Cpfs-Target-Node"
+	maxTokenBytes       = 96 << 10
+)
+
+// Credentials are short-lived credentials for exactly one target node and
+// bounded grant. SecretAccessKey must never be logged or sent to a data server.
+// The trusted-network control response carries it to the caller in plaintext.
+type Credentials struct {
+	AccessKeyID     string    `json:"access_key_id"`
+	SecretAccessKey string    `json:"secret_access_key"`
+	SecurityToken   string    `json:"security_token"`
+	Expiration      time.Time `json:"expiration"`
+}
+
+// ObjectScope authorizes one exact immutable object. Hash is XXH3-128, encoded
+// as 32 lowercase hexadecimal characters; it is not cryptographic protection.
+type ObjectScope struct {
+	ID   string `json:"id"`
+	Size int64  `json:"size"`
+	Hash string `json:"hash"`
+}
+
+// Grant must originate from the metadata authority after permission and layout
+// checks. Issuing credentials does not itself protect objects from garbage
+// collection or publish a file version.
+type Grant struct {
+	TargetNodeID       string        `json:"target_node_id"`
+	StorageIncarnation string        `json:"storage_incarnation,omitempty"`
+	Operation          string        `json:"operation"`
+	VolumeID           string        `json:"volume_id,omitempty"`
+	PlanID             string        `json:"plan_id"`
+	UploadID           string        `json:"upload_id,omitempty"`
+	AttemptID          string        `json:"attempt_id,omitempty"`
+	Objects            []ObjectScope `json:"objects"`
+	Expires            time.Time     `json:"expires"`
+}
+
+// NodeKeys are separate offline keys for one node. A node knows only its own
+// keys; the issuing authority knows the corresponding copies. ReceiptKey is
+// exposed for durable-receipt users and is never used to issue credentials.
+type NodeKeys struct {
+	TokenKey   string `json:"token_key"`
+	SecretKey  string `json:"secret_key"`
+	ReceiptKey string `json:"receipt_key"`
+}
+
+type AuthorityConfig struct {
+	ClusterID   string
+	Incarnation string
+	AuthEpoch   uint64
+	Nodes       map[string]NodeKeys
+	MaxTTL      time.Duration
+	MaxObjects  int
+}
+
+type Authority struct {
+	clusterID, incarnation string
+	authEpoch              uint64
+	nodes                  map[string]NodeKeys
+	maxTTL                 time.Duration
+	maxObjects             int
+}
+
+// Claims are authenticated by the token MAC and checked locally by the target.
+type Claims struct {
+	Version     int    `json:"version"`
+	ClusterID   string `json:"cluster_id"`
+	Incarnation string `json:"incarnation"`
+	AuthEpoch   uint64 `json:"auth_epoch"`
+	Principal   string `json:"principal"`
+	AccessKeyID string `json:"access_key_id"`
+	Grant       Grant  `json:"grant"`
+}
+
+func NewAuthority(cfg AuthorityConfig) (*Authority, error) {
+	if cfg.ClusterID == "" || cfg.Incarnation == "" || len(cfg.Nodes) == 0 {
+		return nil, errors.New("cluster, incarnation and node keys are required")
+	}
+	if cfg.MaxTTL <= 0 {
+		cfg.MaxTTL = 5 * time.Minute
+	}
+	if cfg.MaxObjects <= 0 {
+		cfg.MaxObjects = 256
+	}
+	if cfg.MaxObjects > 4096 {
+		return nil, errors.New("max objects exceeds 4096")
+	}
+	if cfg.AuthEpoch == 0 {
+		cfg.AuthEpoch = 1
+	}
+	nodes := make(map[string]NodeKeys, len(cfg.Nodes))
+	usedKeys := make(map[string]struct{}, len(cfg.Nodes)*3)
+	for id, keys := range cfg.Nodes {
+		if id == "" || len(keys.TokenKey) < 32 || len(keys.SecretKey) < 32 || len(keys.ReceiptKey) < 32 {
+			return nil, errors.New("node identity and three keys of at least 32 bytes are required")
+		}
+		if keys.TokenKey == keys.SecretKey || keys.TokenKey == keys.ReceiptKey || keys.SecretKey == keys.ReceiptKey {
+			return nil, errors.New("node key purposes must be independent")
+		}
+		for _, key := range []string{keys.TokenKey, keys.SecretKey, keys.ReceiptKey} {
+			if _, exists := usedKeys[key]; exists {
+				return nil, errors.New("each node and key purpose requires a distinct key")
+			}
+			usedKeys[key] = struct{}{}
+		}
+		nodes[id] = keys
+	}
+	return &Authority{cfg.ClusterID, cfg.Incarnation, cfg.AuthEpoch, nodes, cfg.MaxTTL, cfg.MaxObjects}, nil
+}
+
+// NewSecret returns a high-entropy printable key suitable for an offline
+// identity file. It does not register or authorize a principal.
+func NewSecret() (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:]), nil
+}
+
+func validateGrant(g Grant, maxObjects int) error {
+	if g.TargetNodeID == "" || g.Operation == "" || g.PlanID == "" || g.Expires.IsZero() {
+		return Error(CodeInvalidArgument, "target, operation, plan and expiry are required")
+	}
+	if len(g.Objects) == 0 || len(g.Objects) > maxObjects {
+		return Error(CodeInvalidArgument, "object count exceeds grant bounds")
+	}
+	seen := make(map[string]struct{}, len(g.Objects))
+	for _, obj := range g.Objects {
+		if obj.ID == "" || len(obj.ID) > 4096 || obj.Size < 0 || !validHash(obj.Hash) {
+			return Error(CodeInvalidArgument, "invalid object scope")
+		}
+		if _, ok := seen[obj.ID]; ok {
+			return Error(CodeInvalidArgument, "duplicate object in grant")
+		}
+		seen[obj.ID] = struct{}{}
+	}
+	return nil
+}
+
+func validHash(value string) bool {
+	if len(value) != 32 {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Authority) Issue(principal string, grant Grant) (Credentials, error) {
+	if principal == "" {
+		return Credentials{}, Error(CodeInvalidArgument, "principal is required")
+	}
+	if err := validateGrant(grant, a.maxObjects); err != nil {
+		return Credentials{}, err
+	}
+	if remaining := time.Until(grant.Expires); remaining <= 0 || remaining > a.maxTTL {
+		return Credentials{}, Error(CodeInvalidArgument, "grant expiry exceeds authority bounds")
+	}
+	keys, ok := a.nodes[grant.TargetNodeID]
+	if !ok {
+		return Credentials{}, Error(CodeNotFound, "unknown target node")
+	}
+	id, err := NewSecret()
+	if err != nil {
+		return Credentials{}, err
+	}
+	grant.Objects = append([]ObjectScope(nil), grant.Objects...)
+	claims := Claims{ProtocolVersion, a.clusterID, a.incarnation, a.authEpoch, principal, id, grant}
+	body, err := json.Marshal(claims)
+	if err != nil {
+		return Credentials{}, err
+	}
+	mac := macFields(keys.TokenKey, "cpfs-token-v1", body)
+	token := base64.RawURLEncoding.EncodeToString(body) + "." + base64.RawURLEncoding.EncodeToString(mac)
+	if len(token) > maxTokenBytes {
+		return Credentials{}, Error(CodeInvalidArgument, "grant token exceeds size limit")
+	}
+	secret := base64.RawURLEncoding.EncodeToString(macFields(keys.SecretKey, "cpfs-temporary-secret-v1", body))
+	return Credentials{id, secret, token, grant.Expires}, nil
+}
+
+// VerifyCredentials authenticates token scope for a node and reconstructs its
+// temporary signing secret. It never trusts the caller-provided secret field.
+func (a *Authority) VerifyCredentials(accessKeyID, token, targetNodeID string) (Claims, string, error) {
+	var claims Claims
+	if len(token) == 0 || len(token) > maxTokenBytes {
+		return claims, "", Error(CodeUnauthenticated, "invalid token")
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 2 {
+		return claims, "", Error(CodeUnauthenticated, "invalid token")
+	}
+	body, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return claims, "", Error(CodeUnauthenticated, "invalid token encoding")
+	}
+	provided, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return claims, "", Error(CodeUnauthenticated, "invalid token encoding")
+	}
+	keys, ok := a.nodes[targetNodeID]
+	if !ok || !hmac.Equal(provided, macFields(keys.TokenKey, "cpfs-token-v1", body)) {
+		return claims, "", Error(CodeUnauthenticated, "invalid token signature")
+	}
+	if err := json.Unmarshal(body, &claims); err != nil {
+		return Claims{}, "", Error(CodeUnauthenticated, "invalid token claims")
+	}
+	if claims.Version != ProtocolVersion || claims.ClusterID != a.clusterID || claims.Incarnation != a.incarnation || claims.AuthEpoch != a.authEpoch || claims.AccessKeyID != accessKeyID || claims.Grant.TargetNodeID != targetNodeID || claims.Principal == "" {
+		return Claims{}, "", Error(CodePermissionDenied, "token identity or authority mismatch")
+	}
+	if err := validateGrant(claims.Grant, a.maxObjects); err != nil {
+		return Claims{}, "", Error(CodePermissionDenied, "invalid grant")
+	}
+	if !time.Now().Before(claims.Grant.Expires) {
+		return Claims{}, "", Error(CodeUnauthenticated, "token expired")
+	}
+	secret := base64.RawURLEncoding.EncodeToString(macFields(keys.SecretKey, "cpfs-temporary-secret-v1", body))
+	return claims, secret, nil
+}
+
+// RequestScope contains logical signed fields. URL/Host may change when a
+// gateway forwards a request; the receiving service compares these fields with
+// the resolved route and object rather than trusting them as routing input.
+type RequestScope struct {
+	TargetNodeID string
+	Operation    string
+	Object       ObjectScope
+	RequestID    string
+}
+
+type VerifiedRequest struct {
+	Claims Claims
+	Scope  RequestScope
+}
+
+func SignRequest(req *http.Request, credentials Credentials, scope RequestScope) error {
+	if credentials.AccessKeyID == "" || credentials.SecretAccessKey == "" || credentials.SecurityToken == "" || scope.RequestID == "" || !time.Now().Before(credentials.Expiration) {
+		return Error(CodeUnauthenticated, "missing or expired credentials")
+	}
+	if scope.TargetNodeID == "" || scope.Operation == "" || scope.Object.ID == "" || scope.Object.Size < 0 || !validHash(scope.Object.Hash) {
+		return Error(CodeInvalidArgument, "invalid signed request scope")
+	}
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	req.Header.Set(HeaderAccessKey, credentials.AccessKeyID)
+	req.Header.Set(HeaderSecurityToken, credentials.SecurityToken)
+	req.Header.Set(HeaderRequestID, scope.RequestID)
+	req.Header.Set(HeaderOperation, scope.Operation)
+	req.Header.Set(HeaderObjectID, scope.Object.ID)
+	req.Header.Set(HeaderObjectHash, scope.Object.Hash)
+	req.Header.Set(HeaderObjectSize, strconv.FormatInt(scope.Object.Size, 10))
+	req.Header.Set(HeaderTargetNode, scope.TargetNodeID)
+	req.Header.Set(HeaderSignature, hex.EncodeToString(requestMAC(credentials.SecretAccessKey, req, scope)))
+	return nil
+}
+
+// VerifyRequest validates headers against an independently resolved operation
+// and exact object. The caller must still validate full body length/XXH3 before
+// publishing or delivering bytes; this MAC intentionally does not cover body.
+func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation string, object ObjectScope) (VerifiedRequest, error) {
+	claims, secret, err := a.VerifyCredentials(req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), targetNodeID)
+	if err != nil {
+		return VerifiedRequest{}, err
+	}
+	if claims.Grant.Operation != operation {
+		return VerifiedRequest{}, Error(CodePermissionDenied, "operation outside grant")
+	}
+	found := false
+	for _, candidate := range claims.Grant.Objects {
+		if candidate == object {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return VerifiedRequest{}, Error(CodePermissionDenied, "object outside grant")
+	}
+	size, err := strconv.ParseInt(req.Header.Get(HeaderObjectSize), 10, 64)
+	if err != nil {
+		return VerifiedRequest{}, Error(CodeInvalidArgument, "invalid object size")
+	}
+	scope := RequestScope{req.Header.Get(HeaderTargetNode), req.Header.Get(HeaderOperation), ObjectScope{req.Header.Get(HeaderObjectID), size, req.Header.Get(HeaderObjectHash)}, req.Header.Get(HeaderRequestID)}
+	if scope.TargetNodeID != targetNodeID || scope.Operation != operation || scope.Object != object || scope.RequestID == "" {
+		return VerifiedRequest{}, Error(CodePermissionDenied, "request scope mismatch")
+	}
+	provided, err := hex.DecodeString(req.Header.Get(HeaderSignature))
+	if err != nil || !hmac.Equal(provided, requestMAC(secret, req, scope)) {
+		return VerifiedRequest{}, Error(CodeUnauthenticated, "invalid request signature")
+	}
+	return VerifiedRequest{claims, scope}, nil
+}
+
+func requestMAC(secret string, req *http.Request, scope RequestScope) []byte {
+	return macFields(secret, "cpfs-data-request-v1", []byte(req.Method), []byte(req.Header.Get(HeaderAccessKey)), []byte(req.Header.Get(HeaderSecurityToken)), []byte(scope.TargetNodeID), []byte(scope.Operation), []byte(scope.Object.ID), []byte(strconv.FormatInt(scope.Object.Size, 10)), []byte(scope.Object.Hash), []byte(scope.RequestID))
+}
+
+func macFields(secret, label string, fields ...[]byte) []byte {
+	mac := hmac.New(sha256.New, []byte(secret))
+	writeField(mac, []byte(label))
+	for _, field := range fields {
+		writeField(mac, field)
+	}
+	return mac.Sum(nil)
+}
+
+func writeField(w hash.Hash, data []byte) {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(data)))
+	_, _ = w.Write(length[:])
+	_, _ = w.Write(data)
+}
+
+// SignReceipt authenticates a service-owned receipt payload; it deliberately
+// signs the exact bytes so callers need not assume canonical map JSON.
+func SignReceipt(key string, payload []byte) string {
+	return hex.EncodeToString(macFields(key, "cpfs-durable-receipt-v1", payload))
+}
+func VerifyReceipt(key string, payload []byte, signature string) error {
+	provided, err := hex.DecodeString(signature)
+	if err != nil || !hmac.Equal(provided, macFields(key, "cpfs-durable-receipt-v1", payload)) {
+		return fmt.Errorf("%w: invalid durable receipt", Error(CodeUnauthenticated, "receipt signature mismatch"))
+	}
+	return nil
+}
+
+// SignResponseProof authenticates a bounded response description, excluding
+// body bytes. Keep its purpose separate from durable storage receipts.
+func SignResponseProof(key string, payload []byte) string {
+	return hex.EncodeToString(macFields(key, "cpfs-data-response-v1", payload))
+}
+
+func VerifyResponseProof(key string, payload []byte, signature string) error {
+	provided, err := hex.DecodeString(signature)
+	if err != nil || !hmac.Equal(provided, macFields(key, "cpfs-data-response-v1", payload)) {
+		return Error(CodeUnauthenticated, "response signature mismatch")
+	}
+	return nil
+}

@@ -172,7 +172,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 	if c.storage == nil {
 		return errors.New("blk storage options not initialized")
 	}
-	storage, err := openStorage(c.storage)
+	storage, err := openExportStorage(c.storage)
 	if err != nil {
 		return err
 	}
@@ -217,7 +217,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 		return err
 	}
 	for _, ln := range listeners {
-		fmt.Fprintf(os.Stderr, "compactfs blk export=%s size=%s codec=%s sync=%s listening=%s:%s diagnostics=%s\n", c.name, formatBytes(volume.Size()), storage.Codec.Name(), c.storage.syncMode, ln.Addr().Network(), ln.Addr(), statePath)
+		fmt.Fprintf(os.Stderr, "compactfs blk export=%s size=%s codec=%s sync=%s listening=%s:%s diagnostics=%s\n", c.name, formatBytes(volume.Size()), storage.Description, c.storage.syncMode, ln.Addr().Network(), ln.Addr(), statePath)
 	}
 	if c.device == "" {
 		err = server.Serve(ctx, listeners...)

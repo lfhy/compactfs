@@ -1,0 +1,257 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/clusterdata"
+	lfhflag "github.com/lfhy/flag"
+)
+
+type serverCommand struct {
+	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
+	dataNodes                                                                                                    int
+	lease, heartbeat                                                                                             time.Duration
+	storage                                                                                                      *mountOptions
+}
+
+func (*serverCommand) Name() string { return "server" }
+func (*serverCommand) Help() string {
+	return "集群服务：init 生成独立角色凭据，meta/data/gateway 启动服务"
+}
+func (c *serverCommand) Init(args ...string) error {
+	if len(args) == 0 {
+		return errors.New("server 需要 init、meta、data 或 gateway 子命令")
+	}
+	c.action, args = args[0], args[1:]
+	var flags *lfhflag.FlagSet
+	if c.action == "meta" {
+		var err error
+		c.storage, flags, err = storageFlags("compactfs server meta", false)
+		if err != nil {
+			return err
+		}
+		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
+		flags.DurationVar(&c.lease, "node-lease", 30*time.Second, "数据节点注册租约")
+	} else {
+		flags = lfhflag.NewFlagSet("compactfs server "+c.action, lfhflag.ContinueOnError)
+	}
+	switch c.action {
+	case "init":
+		flags.StringVar(&c.directory, "directory", "", "输出独立角色 JSON 凭据的目录")
+		flags.IntVar(&c.dataNodes, "data-nodes", 3, "预配置 Data 节点数，至少 3")
+		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
+	case "data", "meta":
+		flags.StringVar(&c.config, "cluster-config", "", "server init 生成的本角色 JSON 凭据")
+		port := "127.0.0.1:7410"
+		if c.action == "data" {
+			port = "127.0.0.1:7411"
+		}
+		flags.StringVar(&c.listen, "listen", port, "明文 HTTP/WebSocket 监听地址")
+		if c.action == "data" {
+			flags.StringVar(&c.directory, "directory", "", "Data 持久存储目录；默认角色配置同目录的 nodeID-data")
+			flags.StringVar(&c.advertise, "advertise", "", "注册的内网 http(s) base URL；默认具体监听地址")
+			flags.StringVar(&c.publicDomain, "public-domain", "", "可选对外 base URL，裸域名默认 https")
+			flags.StringVar(&c.metaServer, "meta-server", "", "覆盖角色凭据中的 Meta/Gateway URL")
+			flags.StringVar(&c.capabilities, "capabilities", "storage", "注册能力，逗号分隔；例如 storage,compress:gzip:fpga")
+			flags.DurationVar(&c.heartbeat, "heartbeat", 5*time.Second, "注册和租约续期周期")
+		}
+	case "gateway":
+		flags.StringVar(&c.listen, "listen", "127.0.0.1:7420", "HTTP/WebSocket 监听地址")
+		flags.StringVar(&c.upstream, "upstream", "", "Meta 内网 http(s) base URL；/nodes 转发由 Meta 的 registry 解析")
+	default:
+		return errors.New("server 子命令为 init、meta、data、gateway")
+	}
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if len(flags.Args()) != 0 {
+		return errors.New("server 不接受位置参数")
+	}
+	switch c.action {
+	case "init":
+		if c.directory == "" || c.dataNodes < 3 || c.dataNodes > 64 {
+			return errors.New("init 需要 --directory；data-nodes 范围 3..64")
+		}
+		if _, err := clusterBaseURL(c.metaServer, false); err != nil {
+			return err
+		}
+	case "meta", "data":
+		if c.config == "" || c.listen == "" {
+			return errors.New("服务需要 --cluster-config 与 --listen")
+		}
+		if c.action == "data" && c.heartbeat <= 0 {
+			return errors.New("heartbeat 必须为正数")
+		}
+		if c.action == "meta" {
+			if c.lease <= 0 {
+				return errors.New("node-lease 必须为正数")
+			}
+			if c.storage.remoteServer != "" || c.storage.remoteCredentials != "" {
+				return errors.New("server meta 不能指定客户端 --server")
+			}
+			if err := validateStorageOptions(c.storage); err != nil {
+				return err
+			}
+			size, _ := ParseBytes(c.storage.chunkSizeText)
+			if size > clusterdata.DefaultMaxObjectBytes {
+				return errors.New("server meta 的 chunk-size 目前最多 8MiB，与 Data 对象上限一致")
+			}
+		}
+	case "gateway":
+		if c.listen == "" || c.upstream == "" {
+			return errors.New("gateway 需要 --listen 与 --upstream")
+		}
+		if _, err := clusterBaseURL(c.upstream, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (c *serverCommand) Run(...string) error {
+	if c.action == "init" {
+		return c.initialize()
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if c.action == "gateway" {
+		return c.runGateway(ctx)
+	}
+	cfg, err := cluster.LoadConfig(expandUser(c.config))
+	if err != nil {
+		return err
+	}
+	if cfg.Role != c.action {
+		return fmt.Errorf("%s 配置不能启动 %s 服务", cfg.Role, c.action)
+	}
+	if c.action == "data" {
+		return c.runData(ctx, cfg)
+	}
+	return c.runMeta(ctx, cfg)
+}
+func clusterBaseURL(text string, public bool) (string, error) {
+	if public && !strings.Contains(text, "://") {
+		text = "https://" + text
+	}
+	u, err := url.Parse(text)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("无效 http(s) base URL %q", text)
+	}
+	return strings.TrimRight(u.String(), "/"), nil
+}
+func (c *serverCommand) initialize() error {
+	directory, err := filepath.Abs(expandUser(c.directory))
+	if err != nil {
+		return err
+	}
+	metaServer, err := clusterBaseURL(c.metaServer, false)
+	if err != nil {
+		return err
+	}
+	clusterID, err := cluster.NewSecret()
+	if err != nil {
+		return err
+	}
+	incarnation, err := cluster.NewSecret()
+	if err != nil {
+		return err
+	}
+	base := cluster.Config{Version: cluster.ProtocolVersion, ClusterID: clusterID, Incarnation: incarnation, MetaNodeID: "meta", MetaServer: metaServer, AuthEpoch: 1}
+	meta := base
+	meta.Role = "meta"
+	meta.NodeID = "meta"
+	meta.Identities = map[string]cluster.Identity{}
+	meta.NodeKeys = map[string]cluster.NodeKeys{}
+	newNodeKeys := func() (cluster.NodeKeys, error) {
+		t, err := cluster.NewSecret()
+		if err != nil {
+			return cluster.NodeKeys{}, err
+		}
+		s, err := cluster.NewSecret()
+		if err != nil {
+			return cluster.NodeKeys{}, err
+		}
+		r, err := cluster.NewSecret()
+		return cluster.NodeKeys{TokenKey: t, SecretKey: s, ReceiptKey: r}, err
+	}
+	metaKeys, err := newNodeKeys()
+	if err != nil {
+		return err
+	}
+	meta.NodeKeys["meta"] = metaKeys
+	configs := map[string]cluster.Config{}
+	for _, role := range []string{"client", "reader"} {
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return err
+		}
+		secret, err := cluster.NewSecret()
+		if err != nil {
+			return err
+		}
+		cfg := base
+		cfg.Role = role
+		cfg.AccessKeyID = id
+		cfg.SecretAccessKey = secret
+		configs[role+".json"] = cfg
+		meta.Identities[id] = cluster.Identity{Principal: role, SecretAccessKey: secret, Roles: []string{role}}
+	}
+	for i := 1; i <= c.dataNodes; i++ {
+		nodeID := fmt.Sprintf("data-%d", i)
+		keys, err := newNodeKeys()
+		if err != nil {
+			return err
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return err
+		}
+		secret, err := cluster.NewSecret()
+		if err != nil {
+			return err
+		}
+		cfg := base
+		cfg.Role = "data"
+		cfg.NodeID = nodeID
+		cfg.AccessKeyID = id
+		cfg.SecretAccessKey = secret
+		cfg.OwnKeys = &keys
+		configs[nodeID+".json"] = cfg
+		meta.NodeKeys[nodeID] = keys
+		meta.Identities[id] = cluster.Identity{Principal: nodeID, SecretAccessKey: secret, Roles: []string{"node"}}
+	}
+	configs["meta.json"] = meta
+	for name := range configs {
+		if _, err := os.Lstat(filepath.Join(directory, name)); err == nil {
+			return fmt.Errorf("拒绝覆盖已有角色配置 %s", name)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	created := []string{}
+	for name, cfg := range configs {
+		data, err := jsonMarshalClusterConfig(cfg)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(directory, name)
+		if err := writeNewConfig(path, data); err != nil {
+			for _, owned := range created {
+				_ = os.Remove(owned)
+			}
+			return err
+		}
+		created = append(created, path)
+	}
+	fmt.Fprintf(os.Stdout, "cluster=%s roles=%s\n", clusterID, directory)
+	return nil
+}

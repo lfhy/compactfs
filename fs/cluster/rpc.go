@@ -1,0 +1,649 @@
+package cluster
+
+import (
+	"context"
+	"crypto/hmac"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// Identity is an approved offline principal. Expires is optional for long-term
+// identities and required by callers returning temporary identities.
+type Identity struct {
+	Principal       string    `json:"principal"`
+	SecretAccessKey string    `json:"secret_access_key"`
+	Roles           []string  `json:"roles"`
+	Expires         time.Time `json:"expires,omitempty"`
+}
+
+type Principal struct {
+	ID          string
+	AccessKeyID string
+	Roles       []string
+}
+
+type RPCHandler func(context.Context, Principal, string, json.RawMessage) (any, error)
+type Authenticator func(accessKeyID, securityToken string) (Identity, error)
+
+type RPCServerConfig struct {
+	ClusterID        string
+	NodeID           string
+	Keys             map[string]Identity
+	Authenticate     Authenticator
+	Handler          RPCHandler
+	MaxMessageBytes  int64
+	MaxInflight      int
+	MaxConnections   int
+	WriteQueue       int
+	HandshakeTimeout time.Duration
+	WriteTimeout     time.Duration
+	MaxCallDuration  time.Duration
+	PingInterval     time.Duration
+}
+
+type RPCClientConfig struct {
+	ClusterID        string
+	NodeID           string // Empty accepts the authenticated server's node identity.
+	AccessKeyID      string
+	SecretAccessKey  string
+	SecurityToken    string
+	HTTPClient       *http.Client
+	MaxMessageBytes  int64
+	MaxInflight      int
+	WriteQueue       int
+	HandshakeTimeout time.Duration
+	WriteTimeout     time.Duration
+	PingInterval     time.Duration
+}
+
+type rpcFrame struct {
+	Version       int             `json:"version"`
+	Type          string          `json:"type"`
+	ClusterID     string          `json:"cluster_id,omitempty"`
+	NodeID        string          `json:"node_id,omitempty"`
+	ConnID        string          `json:"conn_id,omitempty"`
+	AccessKeyID   string          `json:"access_key_id,omitempty"`
+	SecurityToken string          `json:"security_token,omitempty"`
+	Sequence      uint64          `json:"seq"`
+	RequestID     string          `json:"request_id,omitempty"`
+	Method        string          `json:"method,omitempty"`
+	Deadline      int64           `json:"deadline,omitempty"`
+	Payload       json.RawMessage `json:"payload,omitempty"`
+	Error         *RPCError       `json:"error,omitempty"`
+	Signature     string          `json:"signature,omitempty"`
+}
+
+func frameMAC(secret, direction string, f rpcFrame) []byte {
+	var code, message string
+	if f.Error != nil {
+		code, message = f.Error.Code, f.Error.Message
+	}
+	return macFields(secret, "cpfs-rpc-v1-"+direction,
+		[]byte(strconv.Itoa(f.Version)), []byte(f.Type), []byte(f.ClusterID), []byte(f.NodeID), []byte(f.ConnID),
+		[]byte(f.AccessKeyID), []byte(f.SecurityToken), []byte(strconv.FormatUint(f.Sequence, 10)),
+		[]byte(f.RequestID), []byte(f.Method), []byte(strconv.FormatInt(f.Deadline, 10)), f.Payload, []byte(code), []byte(message))
+}
+
+func signFrame(secret, direction string, f *rpcFrame) {
+	f.Signature = hex.EncodeToString(frameMAC(secret, direction, *f))
+}
+func validFrame(secret, direction string, f rpcFrame) bool {
+	provided, err := hex.DecodeString(f.Signature)
+	return err == nil && hmac.Equal(provided, frameMAC(secret, direction, f))
+}
+
+func normalizedBounds(message int64, inflight, queue int, writeTimeout, ping time.Duration) (int64, int, int, time.Duration, time.Duration, error) {
+	if message == 0 {
+		message = 4 << 20
+	}
+	if inflight == 0 {
+		inflight = 64
+	}
+	if queue == 0 {
+		queue = 64
+	}
+	if writeTimeout == 0 {
+		writeTimeout = 10 * time.Second
+	}
+	if ping == 0 {
+		ping = 20 * time.Second
+	}
+	if message < 1024 || message > 64<<20 || inflight < 1 || inflight > 4096 || queue < 1 || queue > 4096 || writeTimeout <= 0 || ping <= 0 {
+		return 0, 0, 0, 0, 0, errors.New("invalid RPC resource limits")
+	}
+	return message, inflight, queue, writeTimeout, ping, nil
+}
+
+// RPCServer owns upgraded connections, not the enclosing HTTP server/listener.
+// Its handler must honor context cancellation so Close can drain it.
+type RPCServer struct {
+	cfg        RPCServerConfig
+	mu         sync.Mutex
+	closed     bool
+	conns      map[*websocket.Conn]context.CancelFunc
+	wg         sync.WaitGroup
+	closeOnce  sync.Once
+	closedDone chan struct{}
+}
+
+func NewRPCServer(cfg RPCServerConfig) (*RPCServer, error) {
+	if cfg.ClusterID == "" || cfg.NodeID == "" || cfg.Handler == nil {
+		return nil, errors.New("cluster, node and RPC handler are required")
+	}
+	var err error
+	cfg.MaxMessageBytes, cfg.MaxInflight, cfg.WriteQueue, cfg.WriteTimeout, cfg.PingInterval, err = normalizedBounds(cfg.MaxMessageBytes, cfg.MaxInflight, cfg.WriteQueue, cfg.WriteTimeout, cfg.PingInterval)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.HandshakeTimeout == 0 {
+		cfg.HandshakeTimeout = 5 * time.Second
+	}
+	if cfg.MaxCallDuration == 0 {
+		cfg.MaxCallDuration = 2 * time.Minute
+	}
+	if cfg.MaxConnections == 0 {
+		cfg.MaxConnections = 128
+	}
+	if cfg.HandshakeTimeout <= 0 || cfg.MaxCallDuration <= 0 || cfg.MaxConnections < 1 {
+		return nil, errors.New("invalid RPC connection limits")
+	}
+	keys := make(map[string]Identity, len(cfg.Keys))
+	for id, identity := range cfg.Keys {
+		if id == "" || identity.Principal == "" || len(identity.SecretAccessKey) < 32 {
+			return nil, errors.New("invalid RPC identity")
+		}
+		identity.Roles = append([]string(nil), identity.Roles...)
+		keys[id] = identity
+	}
+	cfg.Keys = keys
+	if len(keys) == 0 && cfg.Authenticate == nil {
+		return nil, errors.New("RPC authentication is required")
+	}
+	return &RPCServer{cfg: cfg, conns: make(map[*websocket.Conn]context.CancelFunc), closedDone: make(chan struct{})}, nil
+}
+
+func (s *RPCServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	unavailable := s.closed || len(s.conns) >= s.cfg.MaxConnections
+	s.mu.Unlock()
+	if unavailable {
+		http.Error(w, "RPC connection capacity unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(s.cfg.MaxMessageBytes)
+	ctx, cancel := context.WithCancel(r.Context())
+	s.mu.Lock()
+	if s.closed || len(s.conns) >= s.cfg.MaxConnections {
+		s.mu.Unlock()
+		cancel()
+		_ = conn.CloseNow()
+		return
+	}
+	s.conns[conn] = cancel
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer func() {
+		cancel()
+		_ = conn.CloseNow()
+		s.mu.Lock()
+		delete(s.conns, conn)
+		s.mu.Unlock()
+		s.wg.Done()
+	}()
+	s.serveConnection(ctx, cancel, conn)
+}
+
+func readFrame(ctx context.Context, conn *websocket.Conn, max int64) (rpcFrame, error) {
+	var f rpcFrame
+	typ, data, err := conn.Read(ctx)
+	if err != nil {
+		return f, err
+	}
+	if typ != websocket.MessageText || int64(len(data)) > max {
+		return f, errors.New("invalid RPC message")
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return f, err
+	}
+	if f.Version != ProtocolVersion {
+		return f, errors.New("unsupported RPC protocol")
+	}
+	return f, nil
+}
+func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame) error {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) > max {
+		return Error(CodeResourceExhausted, "RPC message exceeds size limit")
+	}
+	return conn.Write(ctx, websocket.MessageText, data)
+}
+
+func fitsFrame(max int64, f rpcFrame, clusterID, nodeID, connID string) bool {
+	f.Version, f.ClusterID, f.NodeID, f.ConnID = ProtocolVersion, clusterID, nodeID, connID
+	f.Sequence, f.Signature = math.MaxUint64, strings.Repeat("0", 64)
+	data, err := json.Marshal(f)
+	return err == nil && int64(len(data)) <= max
+}
+
+func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn) {
+	connID, err := NewSecret()
+	if err != nil {
+		return
+	}
+	hello := rpcFrame{Version: ProtocolVersion, Type: "hello", ClusterID: s.cfg.ClusterID, NodeID: s.cfg.NodeID, ConnID: connID}
+	handshake, stopHandshake := context.WithTimeout(ctx, s.cfg.HandshakeTimeout)
+	defer stopHandshake()
+	if err := writeFrame(handshake, conn, s.cfg.MaxMessageBytes, hello); err != nil {
+		return
+	}
+	auth, err := readFrame(handshake, conn, s.cfg.MaxMessageBytes)
+	if err != nil {
+		return
+	}
+	identity, ok := s.cfg.Keys[auth.AccessKeyID]
+	if !ok && s.cfg.Authenticate != nil {
+		identity, err = s.cfg.Authenticate(auth.AccessKeyID, auth.SecurityToken)
+		ok = err == nil
+	}
+	if !ok || identity.Principal == "" || len(identity.SecretAccessKey) < 32 || !identity.Expires.IsZero() && !time.Now().Before(identity.Expires) || auth.Type != "auth" || auth.Sequence != 1 || auth.ConnID != connID || auth.ClusterID != s.cfg.ClusterID || auth.NodeID != s.cfg.NodeID || !validFrame(identity.SecretAccessKey, "client", auth) {
+		return
+	}
+	principal := Principal{identity.Principal, auth.AccessKeyID, append([]string(nil), identity.Roles...)}
+	ready := rpcFrame{Version: ProtocolVersion, Type: "ready", ClusterID: s.cfg.ClusterID, NodeID: s.cfg.NodeID, ConnID: connID, Sequence: 1}
+	signFrame(identity.SecretAccessKey, "server", &ready)
+	if err := writeFrame(handshake, conn, s.cfg.MaxMessageBytes, ready); err != nil {
+		return
+	}
+	stopHandshake()
+
+	out := make(chan rpcFrame, s.cfg.WriteQueue)
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		runWriter(ctx, cancel, conn, out, s.cfg.MaxMessageBytes, s.cfg.WriteTimeout, s.cfg.PingInterval, identity.SecretAccessKey, "server", s.cfg.ClusterID, s.cfg.NodeID, connID, 1)
+	}()
+	var handlers sync.WaitGroup
+	var activeMu sync.Mutex
+	active := make(map[string]context.CancelFunc)
+	defer func() {
+		cancel()
+		_ = conn.CloseNow()
+		activeMu.Lock()
+		for _, stop := range active {
+			stop()
+		}
+		activeMu.Unlock()
+		handlers.Wait()
+		<-writerDone
+	}()
+	respond := func(f rpcFrame) {
+		select {
+		case out <- f:
+		case <-ctx.Done():
+		}
+	}
+	lastSeq := uint64(1)
+	for {
+		f, err := readFrame(ctx, conn, s.cfg.MaxMessageBytes)
+		if err != nil {
+			return
+		}
+		if f.ConnID != connID || f.ClusterID != s.cfg.ClusterID || f.NodeID != s.cfg.NodeID || f.Sequence <= lastSeq || !validFrame(identity.SecretAccessKey, "client", f) {
+			return
+		}
+		lastSeq = f.Sequence
+		if !identity.Expires.IsZero() && !time.Now().Before(identity.Expires) {
+			return
+		}
+		if f.Type == "cancel" {
+			activeMu.Lock()
+			stop := active[f.RequestID]
+			activeMu.Unlock()
+			if stop != nil {
+				stop()
+			}
+			continue
+		}
+		if f.Type != "request" || f.RequestID == "" || len(f.RequestID) > 128 || f.Method == "" || len(f.Method) > 256 {
+			return
+		}
+		activeMu.Lock()
+		if _, duplicate := active[f.RequestID]; duplicate {
+			activeMu.Unlock()
+			return
+		}
+		if len(active) >= s.cfg.MaxInflight {
+			activeMu.Unlock()
+			respond(rpcFrame{Type: "response", RequestID: f.RequestID, Error: Error(CodeResourceExhausted, "RPC inflight limit reached")})
+			continue
+		}
+		deadline := time.Now().Add(s.cfg.MaxCallDuration)
+		if f.Deadline != 0 && time.Unix(0, f.Deadline).Before(deadline) {
+			deadline = time.Unix(0, f.Deadline)
+		}
+		callCtx, stop := context.WithDeadline(ctx, deadline)
+		active[f.RequestID] = stop
+		activeMu.Unlock()
+		handlers.Add(1)
+		go func(f rpcFrame) {
+			defer handlers.Done()
+			defer func() { stop(); activeMu.Lock(); delete(active, f.RequestID); activeMu.Unlock() }()
+			var result any
+			err := callCtx.Err()
+			if err == nil {
+				callPrincipal := principal
+				callPrincipal.Roles = append([]string(nil), principal.Roles...)
+				result, err = s.cfg.Handler(callCtx, callPrincipal, f.Method, f.Payload)
+			}
+			response := rpcFrame{Type: "response", RequestID: f.RequestID}
+			if err != nil {
+				response.Error = rpcFailure(err)
+			} else {
+				response.Payload, err = json.Marshal(result)
+				if err != nil {
+					response.Error = rpcFailure(err)
+				}
+			}
+			// Oversize results become a bounded error without tearing down other RPCs.
+			if !fitsFrame(s.cfg.MaxMessageBytes, response, s.cfg.ClusterID, s.cfg.NodeID, connID) {
+				response.Payload = nil
+				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
+			}
+			respond(response)
+		}(f)
+	}
+}
+
+func rpcFailure(err error) *RPCError {
+	var remote *RPCError
+	if errors.As(err, &remote) {
+		return remote
+	}
+	if errors.Is(err, context.Canceled) {
+		return Error(CodeCanceled, "request canceled")
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return Error(CodeDeadlineExceeded, "request deadline exceeded")
+	}
+	return Error(CodeInternal, err.Error())
+}
+
+func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out <-chan rpcFrame, max int64, timeout, ping time.Duration, secret, direction, cluster, node, connID string, seq uint64) {
+	defer cancel()
+	ticker := time.NewTicker(ping)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case f := <-out:
+			seq++
+			f.Version = ProtocolVersion
+			f.ClusterID = cluster
+			f.NodeID = node
+			f.ConnID = connID
+			f.Sequence = seq
+			signFrame(secret, direction, &f)
+			writeCtx, stop := context.WithTimeout(ctx, timeout)
+			err := writeFrame(writeCtx, conn, max, f)
+			stop()
+			if err != nil {
+				_ = conn.CloseNow()
+				return
+			}
+		case <-ticker.C:
+			pingCtx, stop := context.WithTimeout(ctx, timeout)
+			err := conn.Ping(pingCtx)
+			stop()
+			if err != nil {
+				_ = conn.CloseNow()
+				return
+			}
+		}
+	}
+}
+
+func (s *RPCServer) Close(ctx context.Context) error {
+	s.closeOnce.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		conns := make(map[*websocket.Conn]context.CancelFunc, len(s.conns))
+		for conn, cancel := range s.conns {
+			conns[conn] = cancel
+		}
+		s.mu.Unlock()
+		for conn, cancel := range conns {
+			cancel()
+			_ = conn.CloseNow()
+		}
+		go func() { s.wg.Wait(); close(s.closedDone) }()
+	})
+	select {
+	case <-s.closedDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+type rpcReply struct {
+	payload json.RawMessage
+	err     error
+}
+
+// RPCClient owns its WebSocket and background loops. It does not reconnect or
+// retry operations: a failed call may already have committed at the server.
+type RPCClient struct {
+	cfg            RPCClientConfig
+	conn           *websocket.Conn
+	ctx            context.Context
+	cancel         context.CancelFunc
+	connID, nodeID string
+	out            chan rpcFrame
+	slots          chan struct{}
+	next           atomic.Uint64
+	mu             sync.Mutex
+	pending        map[string]chan rpcReply
+	failure        error
+	wg             sync.WaitGroup
+	closed         chan struct{}
+}
+
+func DialRPC(ctx context.Context, endpoint string, cfg RPCClientConfig) (*RPCClient, error) {
+	if cfg.ClusterID == "" || cfg.AccessKeyID == "" || len(cfg.SecretAccessKey) < 32 {
+		return nil, errors.New("cluster and valid RPC credentials are required")
+	}
+	var err error
+	cfg.MaxMessageBytes, cfg.MaxInflight, cfg.WriteQueue, cfg.WriteTimeout, cfg.PingInterval, err = normalizedBounds(cfg.MaxMessageBytes, cfg.MaxInflight, cfg.WriteQueue, cfg.WriteTimeout, cfg.PingInterval)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.HandshakeTimeout == 0 {
+		cfg.HandshakeTimeout = 5 * time.Second
+	}
+	if cfg.HandshakeTimeout <= 0 {
+		return nil, errors.New("invalid handshake timeout")
+	}
+	if strings.HasPrefix(endpoint, "http://") {
+		endpoint = "ws://" + strings.TrimPrefix(endpoint, "http://")
+	} else if strings.HasPrefix(endpoint, "https://") {
+		endpoint = "wss://" + strings.TrimPrefix(endpoint, "https://")
+	}
+	if cfg.HTTPClient == nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = nil
+		transport.DisableCompression = true
+		cfg.HTTPClient = &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	handshake, stop := context.WithTimeout(ctx, cfg.HandshakeTimeout)
+	defer stop()
+	conn, _, err := websocket.Dial(handshake, endpoint, &websocket.DialOptions{HTTPClient: cfg.HTTPClient, CompressionMode: websocket.CompressionDisabled})
+	if err != nil {
+		return nil, err
+	}
+	conn.SetReadLimit(cfg.MaxMessageBytes)
+	fail := func(err error) (*RPCClient, error) { _ = conn.CloseNow(); return nil, err }
+	hello, err := readFrame(handshake, conn, cfg.MaxMessageBytes)
+	if err != nil {
+		return fail(err)
+	}
+	if hello.Type != "hello" || hello.ClusterID != cfg.ClusterID || hello.ConnID == "" || hello.NodeID == "" || cfg.NodeID != "" && hello.NodeID != cfg.NodeID {
+		return fail(Error(CodeUnauthenticated, "unexpected RPC server identity"))
+	}
+	auth := rpcFrame{Version: ProtocolVersion, Type: "auth", ClusterID: cfg.ClusterID, NodeID: hello.NodeID, ConnID: hello.ConnID, AccessKeyID: cfg.AccessKeyID, SecurityToken: cfg.SecurityToken, Sequence: 1}
+	signFrame(cfg.SecretAccessKey, "client", &auth)
+	if err := writeFrame(handshake, conn, cfg.MaxMessageBytes, auth); err != nil {
+		return fail(err)
+	}
+	ready, err := readFrame(handshake, conn, cfg.MaxMessageBytes)
+	if err != nil {
+		return fail(err)
+	}
+	if ready.Type != "ready" || ready.Sequence != 1 || ready.ConnID != hello.ConnID || ready.NodeID != hello.NodeID || ready.ClusterID != cfg.ClusterID || !validFrame(cfg.SecretAccessKey, "server", ready) {
+		return fail(Error(CodeUnauthenticated, "invalid RPC server proof"))
+	}
+	life, cancel := context.WithCancel(context.Background())
+	client := &RPCClient{cfg: cfg, conn: conn, ctx: life, cancel: cancel, connID: hello.ConnID, nodeID: hello.NodeID, out: make(chan rpcFrame, cfg.WriteQueue), slots: make(chan struct{}, cfg.MaxInflight), pending: make(map[string]chan rpcReply), closed: make(chan struct{})}
+	client.wg.Add(2)
+	go func() {
+		defer client.wg.Done()
+		runWriter(life, client.stop, conn, client.out, cfg.MaxMessageBytes, cfg.WriteTimeout, cfg.PingInterval, cfg.SecretAccessKey, "client", cfg.ClusterID, hello.NodeID, hello.ConnID, 1)
+	}()
+	go func() { defer client.wg.Done(); client.readLoop() }()
+	go func() { client.wg.Wait(); close(client.closed) }()
+	return client, nil
+}
+
+func (c *RPCClient) stop() { c.fail(Error(CodeUnavailable, "RPC connection closed")) }
+func (c *RPCClient) fail(err error) {
+	c.mu.Lock()
+	if c.failure != nil {
+		c.mu.Unlock()
+		return
+	}
+	c.failure = err
+	for id, ch := range c.pending {
+		delete(c.pending, id)
+		ch <- rpcReply{err: err}
+	}
+	c.mu.Unlock()
+	c.cancel()
+	_ = c.conn.CloseNow()
+}
+func (c *RPCClient) readLoop() {
+	lastSeq := uint64(1)
+	for {
+		f, err := readFrame(c.ctx, c.conn, c.cfg.MaxMessageBytes)
+		if err != nil {
+			c.fail(fmt.Errorf("RPC transport: %w", err))
+			return
+		}
+		if f.Type != "response" || f.ConnID != c.connID || f.ClusterID != c.cfg.ClusterID || f.NodeID != c.nodeID || f.Sequence <= lastSeq || !validFrame(c.cfg.SecretAccessKey, "server", f) {
+			c.fail(Error(CodeUnauthenticated, "invalid RPC response"))
+			return
+		}
+		lastSeq = f.Sequence
+		c.mu.Lock()
+		ch := c.pending[f.RequestID]
+		delete(c.pending, f.RequestID)
+		c.mu.Unlock()
+		if ch != nil {
+			reply := rpcReply{payload: f.Payload}
+			if f.Error != nil {
+				reply.err = f.Error
+			}
+			ch <- reply
+		}
+	}
+}
+
+func (c *RPCClient) Call(ctx context.Context, method string, args, result any) error {
+	if method == "" || len(method) > 256 {
+		return Error(CodeInvalidArgument, "RPC method must contain 1..256 bytes")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case c.slots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return Error(CodeUnavailable, "RPC connection closed")
+	}
+	defer func() { <-c.slots }()
+	// Admit before encoding: callers waiting on backpressure must not retain
+	// an additional encoded message outside the bounded inflight budget.
+	payload, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	id := strconv.FormatUint(c.next.Add(1), 10)
+	ch := make(chan rpcReply, 1)
+	c.mu.Lock()
+	if c.failure != nil {
+		err := c.failure
+		c.mu.Unlock()
+		return err
+	}
+	c.pending[id] = ch
+	c.mu.Unlock()
+	defer func() { c.mu.Lock(); delete(c.pending, id); c.mu.Unlock() }()
+	f := rpcFrame{Type: "request", RequestID: id, Method: method, Payload: payload}
+	if deadline, ok := ctx.Deadline(); ok {
+		f.Deadline = deadline.UnixNano()
+	}
+	if !fitsFrame(c.cfg.MaxMessageBytes, f, c.cfg.ClusterID, c.nodeID, c.connID) {
+		return Error(CodeResourceExhausted, "RPC request exceeds size limit")
+	}
+	select {
+	case c.out <- f:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return Error(CodeUnavailable, "RPC connection closed")
+	}
+	select {
+	case reply := <-ch:
+		if reply.err != nil {
+			return reply.err
+		}
+		if result == nil {
+			return nil
+		}
+		return json.Unmarshal(reply.payload, result)
+	case <-ctx.Done():
+		select {
+		case c.out <- rpcFrame{Type: "cancel", RequestID: id}:
+		default:
+		}
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return Error(CodeUnavailable, "RPC connection closed")
+	}
+}
+
+func (c *RPCClient) Close() error          { c.stop(); <-c.closed; return nil }
+func (c *RPCClient) Done() <-chan struct{} { return c.closed }

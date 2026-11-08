@@ -31,3 +31,5 @@
 - verify-history.py --workers 调整各配置统一的 CPU 并发；--data random 在计时前用固定种子生成同内容，核对不可压缩日志/raw 回退，不能套用可压缩数据的提升倍数。
 
 - verify-history.py 还在独立 /timeline 子树做逐项 checkpoint、改写/改名/删除、按 RFC3339 时间预览与另存/原地恢复；从全新 compactfs cache 实挂载校验字节，并断言时间后新增路径和改名后路径保留。完成计时后才做这些功能步骤，不能将其耗时算作吞吐。
+
+- verify-cluster.py 在新 /data1 目录启动1 Meta、3 Data、Gateway与2 FUSE客户端，核对跨客户端写/rename/稀疏/truncate、RF3缺节点拒绝确认与SIGKILL后重开。只停止本次持有PID和mount；保留日志/JSON，回环网络结果不称跨机吞吐。

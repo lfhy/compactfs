@@ -97,3 +97,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 历史记录 CPFSHV02 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
 
 本地历史日志使用既有 `github.com/minio/minlz` 的 SuperFast block，raw 可关闭，不与 backend minlz stream/chunk 格式混用。记录自带类型，CRC 覆盖已存内容，先验证 decoded length 和原文预算；复用编码/解码缓冲。原文/物理预算及 stat.history 同时保留，压缩不是放大队列的理由。
+
+## 集群开发协议
+
+`github.com/coder/websocket v1.8.14` 提供WebSocket握手、帧和取消，fs/cluster使用有界JSON控制信封、序号与完整控制请求/响应HMAC-SHA256；每目标节点独立STS密钥用途隔离。数据走标准net/http原始body，以现有XXH3-128校验，应用明文，公网TLS由Nginx终止。`fs/clusterstore`复用bbolt持久位置索引与rendezvous RF3，不引入新的协调数据库；这是单Meta开发拓扑而非主从一致性。Data利用Local持久FileImporter避免校验临时文件的第二次完整写入，unsupported时回退；确认仍等待3份实体+descriptor、回执和索引同步。性能与限制见[报告](../docs/distributed-validation-20261109.md)。

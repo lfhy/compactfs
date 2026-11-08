@@ -22,3 +22,5 @@
 - WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；Mode 默认 backend，逐次确认远端；journal 需要持久 Staging，有界追加增量并遵循普通 fsync 边界，JournalBytes 默认 64 MiB。值按应用复制；未提交日志不能直接禁用，先 backend sync。跨导出测试覆盖两模式、CDC、双引擎和无原缓存备份恢复。
 
 - HistoryConfig.JournalCodec=minlz/raw 仅控制本地日志 block，默认轻量 MinLZ 只保留更小的输出；按原文计 JournalBytes，主 chunk/worker 算法保持独立，不能误报其吞吐为 gzip 编码吞吐。
+
+- WithRemote/RemoteConfig 统一三个 export 的服务地址和角色凭据；由 clusterfs.Open 选择远程 Access，core.New 显式拒绝 Remote，不能误开本地元数据。远程连接不启动本地 namespace/backend/cache；CLI mount/blk 使用 storage.remote / block.storage.remote。

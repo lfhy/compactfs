@@ -1,0 +1,318 @@
+package clusterdata
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/zeebo/xxh3"
+)
+
+type ServerConfig struct {
+	NodeID             string
+	StorageIncarnation string
+	Backend            backend.Backend
+	StagingDir         string
+	MaxObjectBytes     int64
+	MaxConcurrent      int
+	Authorize          func(*http.Request, Operation, Transfer) error
+	SignReceipt        func(Receipt) (string, error)
+	SignResponse       func(*http.Request, Operation, Transfer, http.Header) error
+}
+
+// Server does not own its Backend. Each active transfer owns one bounded
+// buffer and PUT owns one temporary file, deleted before the handler returns.
+type Server struct {
+	cfg               ServerConfig
+	immutable         backend.ImmutablePutter
+	slots             chan struct{}
+	gets              atomic.Uint64
+	puts              atomic.Uint64
+	readBytes         atomic.Uint64
+	writtenBytes      atomic.Uint64
+	integrityFailures atomic.Uint64
+}
+
+type Stats struct {
+	Gets              uint64 `json:"gets"`
+	Puts              uint64 `json:"puts"`
+	ReadBytes         uint64 `json:"read_bytes"`
+	WrittenBytes      uint64 `json:"written_bytes"`
+	IntegrityFailures uint64 `json:"integrity_failures"`
+	InFlight          int    `json:"in_flight"`
+}
+
+func NewServer(cfg ServerConfig) (*Server, error) {
+	if cfg.NodeID == "" || cfg.StorageIncarnation == "" || cfg.Backend == nil || cfg.Authorize == nil {
+		return nil, errors.New("data server requires node, storage incarnation, backend and authorization")
+	}
+	immutable, ok := cfg.Backend.(backend.ImmutablePutter)
+	if !ok {
+		return nil, errors.New("data server backend must provide immutable publication")
+	}
+	if cfg.MaxObjectBytes == 0 {
+		cfg.MaxObjectBytes = DefaultMaxObjectBytes
+	}
+	if cfg.MaxObjectBytes < 1 || cfg.MaxObjectBytes > 1<<30 {
+		return nil, errors.New("invalid data object limit")
+	}
+	if cfg.MaxConcurrent == 0 {
+		cfg.MaxConcurrent = DefaultConcurrency
+	}
+	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 4096 {
+		return nil, errors.New("invalid data concurrency")
+	}
+	if cfg.StagingDir == "" {
+		cfg.StagingDir = os.TempDir()
+	}
+	if err := os.MkdirAll(cfg.StagingDir, 0o700); err != nil {
+		return nil, err
+	}
+	return &Server{cfg: cfg, immutable: immutable, slots: make(chan struct{}, cfg.MaxConcurrent)}, nil
+}
+
+func (s *Server) Stats() Stats {
+	return Stats{Gets: s.gets.Load(), Puts: s.puts.Load(), ReadBytes: s.readBytes.Load(), WrittenBytes: s.writtenBytes.Load(), IntegrityFailures: s.integrityFailures.Load(), InFlight: len(s.slots)}
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "GET, PUT")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.RawQuery != "" || !strings.HasPrefix(r.URL.Path, "/v1/data/") {
+		http.NotFound(w, r)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/v1/data/")
+	t, err := RequestTransfer(r)
+	if err != nil || t.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil || id != t.Descriptor.ObjectID || t.NodeID != s.cfg.NodeID || t.StorageIncarnation != s.cfg.StorageIncarnation {
+		http.Error(w, "invalid object request", http.StatusBadRequest)
+		return
+	}
+	op := Read
+	if r.Method == http.MethodPut {
+		op = Write
+	}
+	if err := s.cfg.Authorize(r, op, t); err != nil {
+		http.Error(w, "data authorization failed", http.StatusForbidden)
+		return
+	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	default:
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	if op == Write {
+		err = s.put(w, r, t)
+	} else {
+		err = s.get(w, r, t)
+	}
+	if err != nil {
+		writeError(w, err)
+	}
+}
+
+func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
+	if r.Header.Get("Content-Type") != "application/octet-stream" || (r.Header.Get("Content-Encoding") != "" && r.Header.Get("Content-Encoding") != "identity") || r.ContentLength != t.Descriptor.EncodedSize {
+		return ErrInvalid
+	}
+	if t.UploadID == "" || t.AttemptID == "" {
+		return ErrInvalid
+	}
+	tmp, err := os.CreateTemp(s.cfg.StagingDir, "compactfs-data-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
+	h := xxh3.New()
+	buf := make([]byte, 64<<10)
+	n, err := io.CopyBuffer(io.MultiWriter(tmp, h), io.LimitReader(contextReader{r.Context(), r.Body}, t.Descriptor.EncodedSize+1), buf)
+	if err != nil {
+		return err
+	}
+	if n != t.Descriptor.EncodedSize || hashSum(h) != t.Descriptor.EncodedHash {
+		s.integrityFailures.Add(1)
+		return ErrIntegrity
+	}
+	if err := r.Context().Err(); err != nil {
+		return err
+	}
+	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	// The verified staging inode is immutable from here onward. A durable file
+	// import can publish it directly, avoiding a second full disk copy. Storage
+	// backends without that capability retain the bounded streaming path.
+	err = backend.ErrNotSupported
+	if importer, ok := s.cfg.Backend.(backend.FileImporter); ok {
+		err = importer.ImportFile(r.Context(), ObjectKey(t.Descriptor), tmp, n)
+	}
+	if errors.Is(err, backend.ErrNotSupported) {
+		if _, err = tmp.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		err = s.immutable.PutImmutable(r.Context(), ObjectKey(t.Descriptor), contextReader{r.Context(), tmp}, n)
+	}
+	if errors.Is(err, backend.ErrExists) {
+		err = s.verifyExisting(r.Context(), t.Descriptor, buf)
+	}
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(t.Descriptor)
+	err = s.immutable.PutImmutable(r.Context(), descriptorKey(t.Descriptor.ObjectID), bytes.NewReader(b), int64(len(b)))
+	if errors.Is(err, backend.ErrExists) {
+		var existing Descriptor
+		existing, err = s.loadDescriptor(r.Context(), t.Descriptor.ObjectID)
+		if err == nil && existing != t.Descriptor {
+			err = ErrConflict
+		}
+	}
+	if err != nil {
+		return err
+	}
+	receipt := Receipt{Transfer: t, DurableAt: time.Now().UTC()}
+	if s.cfg.SignReceipt != nil {
+		receipt.Signature, err = s.cfg.SignReceipt(receipt)
+		if err != nil {
+			return err
+		}
+	}
+	s.puts.Add(1)
+	s.writtenBytes.Add(uint64(n))
+	w.Header().Set("Content-Type", "application/json")
+	if s.cfg.SignResponse != nil {
+		if err = s.cfg.SignResponse(r, Write, t, w.Header()); err != nil {
+			return err
+		}
+	}
+	return json.NewEncoder(w).Encode(receipt)
+}
+
+func (s *Server) get(w http.ResponseWriter, r *http.Request, t Transfer) error {
+	d, err := s.loadDescriptor(r.Context(), t.Descriptor.ObjectID)
+	if err != nil {
+		return err
+	}
+	if d != t.Descriptor {
+		return ErrConflict
+	}
+	info, err := s.cfg.Backend.Stat(r.Context(), ObjectKey(d))
+	if err != nil {
+		return err
+	}
+	if info.Size != d.EncodedSize {
+		return ErrIntegrity
+	}
+	body, err := s.cfg.Backend.Get(r.Context(), ObjectKey(d))
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	meta, _ := encodeHeader(d)
+	w.Header().Set(DescriptorHeader, meta)
+	w.Header().Set(NodeHeader, s.cfg.NodeID)
+	w.Header().Set(StorageHeader, s.cfg.StorageIncarnation)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", fmt.Sprint(d.EncodedSize))
+	w.Header().Set("Content-Encoding", "identity")
+	if s.cfg.SignResponse != nil {
+		if err = s.cfg.SignResponse(r, Read, t, w.Header()); err != nil {
+			return err
+		}
+	}
+	s.gets.Add(1)
+	n, err := io.CopyBuffer(w, io.LimitReader(contextReader{r.Context(), body}, d.EncodedSize), make([]byte, 64<<10))
+	s.readBytes.Add(uint64(n))
+	if err != nil || n != d.EncodedSize {
+		// Headers/body may already have been sent. Abort rather than append a
+		// JSON/HTTP error to an incomplete object response.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
+}
+
+func (s *Server) loadDescriptor(ctx context.Context, id string) (Descriptor, error) {
+	var d Descriptor
+	r, err := s.cfg.Backend.Get(ctx, descriptorKey(id))
+	if err != nil {
+		return d, err
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, maxMetadataBytes+1))
+	if err != nil {
+		return d, err
+	}
+	if len(b) > maxMetadataBytes {
+		return d, ErrIntegrity
+	}
+	if json.Unmarshal(b, &d) != nil || d.ObjectID != id || d.Validate(s.cfg.MaxObjectBytes) != nil {
+		return d, ErrIntegrity
+	}
+	return d, nil
+}
+
+func (s *Server) verifyExisting(ctx context.Context, d Descriptor, buf []byte) error {
+	r, err := s.cfg.Backend.Get(ctx, ObjectKey(d))
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	h := xxh3.New()
+	n, err := io.CopyBuffer(h, io.LimitReader(contextReader{ctx, r}, d.EncodedSize+1), buf)
+	if err != nil {
+		return err
+	}
+	if n != d.EncodedSize || hashSum(h) != d.EncodedHash {
+		return ErrConflict
+	}
+	return nil
+}
+
+func hashSum(h *xxh3.Hasher) string { b := h.Sum128().Bytes(); return hex.EncodeToString(b[:]) }
+
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	status := http.StatusInternalServerError
+	switch {
+	case errors.Is(err, ErrInvalid):
+		status = http.StatusBadRequest
+	case errors.Is(err, backend.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, ErrConflict):
+		status = http.StatusConflict
+	case errors.Is(err, ErrIntegrity):
+		status = http.StatusUnprocessableEntity
+	case errors.Is(err, context.Canceled):
+		return
+	}
+	http.Error(w, http.StatusText(status), status)
+}
+
+var _ http.Handler = (*Server)(nil)

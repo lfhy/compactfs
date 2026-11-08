@@ -362,6 +362,10 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 默认创建 100 GiB 稀疏卷。新卷初始化、已有卷重挂、FLUSH/FUA、TRIM 和 SDK 接入见[块存储指导](docs/block.md)。块卷的内容是磁盘镜像；FUSE/Afero 文件卷的互通方式不适用于直接把块卷当作文件树挂载。
 
+## 分布式开发入口
+
+已提供 `cpfs server init/meta/data/gateway` 和 `cpfs mount --server URL --cluster-credentials client.json`。单 Meta 内置 Auth/Registry，多个 Data 按对象保存三副本，Gateway 可独立转发 WebSocket 与 HTTP 流；FUSE、Afero、blk 共享远程接口。当前文件流经 Meta，主从一致性、客户端直连与远程压缩调度仍在后续范围，不能作为高可用版本使用。部署、SDK、确认边界与备份限制见[分布式运行说明](docs/distributed-runtime.md)。
+
 ## 性能
 
 [性能指标总览](docs/performance.md)汇总元数据、FUSE/NBD 数据读写、CPU/FPGA 压缩和解码，并链接逐轮原始报告。这些是对应版本的实测，测试日期为 2026-10-31 至 2026-11-05，各行测量范围不同：

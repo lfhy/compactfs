@@ -228,3 +228,7 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 第一遍只读记录头确定追加资格，第二遍验证解码内容；raw 窗口优先通过共享 utils.FileBytes 借用只读 mmap，失败时复制，换窗口/出错/退出均释放；不把 view 保存到历史对象中，不修改共享 backend decoded cache。只有覆盖增量实际打包时才分配 pack 缓冲。epoch 版本估算上限 16 MiB，同时受保留容量限制。stat.history 记录成功 checkpoint 各阶段墙钟累计值；benchmark 在读回前保存这些差值和堆分配/GC。
 
 三种导出统一依赖 core.Access/DataFile：Lookup/Create/ReadDirectory、GetAttr/SetAttr、打开与数据 I/O、块几何和同步均由存储实现负责。当前本地实现仍调用同一个 Namespace；协议层不再打开元数据 KV 事务。FUSE 远端实现使用零属性/目录项 TTL，Open/Create 都请求 DIRECT_IO；Flush/Release 的异步边界与 Fsync 分开。
+
+集群开发启动：server init生成独立角色0600凭据 → Meta先开放注册WS/503 health → Data持久storage incarnation后注册并续租 → 至少3节点后打开RF3位置索引和本地core → 启用clusterfs文件服务；Gateway可先/后启动，仅转发。远端mount/blk或clusterfs.Open(WithRemote)只建立连接，不打开本地Namespace。
+
+文件传输：控制RPC获取精确短期STS计划 → HTTP body完整长度/XXH3校验 → 同inode共享DataFile下排序写入/读取 → backend sync压缩并把同一opaque表示并行上传3 Data → 校验签名持久receipt → 同步位置索引 → 核心替换引用并同步namespace。普通Write ACK只表示Meta接收；启用staging的local fsync只确认Meta本机恢复边界。未完成PUT在实际WriteAt前重新检查会话/句柄/计划门禁；Close先撤销计划，失败保留文件状态供重试。网络错误不自动重放修改。

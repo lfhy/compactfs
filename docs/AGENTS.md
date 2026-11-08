@@ -32,3 +32,5 @@
 - history 的 --at 是各路径最新保留镜像选择，不等于精确任意时间点状态；记录递归范围、预览/预算/临时镜像文件、逐文件原子性和部分失败。--version 目录自身与 --at 子树不得混淆，递归 checkpoint 的 JSON 是逐行对象。
 
 - history-validation-20261104.md/.json 保留严格逐操作历史的同步成本、清除重复 Sync 前后数据和实机恢复证据；明确首次编码与重复去重，不能拿微基准替换已有 fio/FPGA 表格。
+
+- distributed-runtime.md 描述已实现单Meta开发拓扑，与完整design的规划分开；distributed-validation-20261109.md/json保存真实多进程FUSE/RF3故障回归和同确认边界优化证据。namespace与独立placement index尚无协调在线备份，不能把metadata单库快照当完整集群灾备。

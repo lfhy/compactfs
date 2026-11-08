@@ -15,6 +15,11 @@ import (
 // ownership rules and a chunk.Store belongs to one live engine.
 type Option func(*Config)
 
+// WithRemote selects a remote core.Access through clusterfs.Open.
+func WithRemote(remote RemoteConfig) Option {
+	return func(config *Config) { value := remote; config.Remote = &value }
+}
+
 // WithNamespace injects the authoritative metadata namespace.
 func WithNamespace(namespace *meta.Namespace) Option {
 	return func(config *Config) { config.Namespace, config.Metadata = namespace, nil }

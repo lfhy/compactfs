@@ -1,0 +1,14 @@
+# cluster：集群传输与受限认证
+
+继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。
+
+- `rpc.go` 使用标准 HTTP listener 和 WebSocket 提供有界控制 RPC；文件 body 不放入控制消息。
+- 调用者拥有 listener/HTTP server；RPCServer.Close 显式取消并关闭升级连接，HTTP Shutdown 不负责它们。
+- RPCClient 拥有升级连接、读写循环和待处理请求；Close 等待其循环退出。Handler 必须响应 context 取消，取消不能回滚已持久化操作。
+- 长期身份 key 与各节点 token/临时 secret/receipt 用途 key 隔离。STS 仅转换调用方已批准的 grant，不解释文件 ACL，也不提供独立持久性或选主。
+- HMAC 认证完整小型控制消息/描述，数据只由上层使用 XXH3-128 校验。明文可信内网不提供保密；不增加 TLS 或在线秘密封装。
+- 本包是传输/认证基础，不代表完整 Meta 主从、三副本、远程 mount 或分布式一致性已实现。
+- `config.go` 读取严格 JSON 角色凭据；client/reader 不持有节点密钥，data 只持有自身密钥，meta 持有签发和长期身份集合。节点替换磁盘的 incarnation 与集群恢复 incarnation 分开。
+- `registry.go` 维护有界、可过期的节点租约和能力描述；登记 ID 必须等于已认证 node Principal。租约只决定放置和路由，不替换对象索引中的副本身份，也不构成选主或 fencing。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；生命周期、并发与取消追加 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster`。

@@ -54,3 +54,7 @@
 - history list/versions 接受单个卷内位置路径，等价 --path，默认递归查询历史子路径（含已删），--recursive=false 仅自身；位置路径与旗标冲突须报错。show/rollback 给定路径须和版本原路径一致，另存用 --to，不可忽略路径误恢复其他文件。
 
 - rollback/restore 路径 --at RFC3339 走 core.RestoreHistory，与 --version 互斥；--dry-run 预览，--plan-bytes 有界摘要，--restore-temp-dir 指定镜像临时目录，错误也输出已确认进度。目录按时间递归恢复，单目录 ID 只在 --recursive=false 恢复自身。checkpoint /dir 默认走 CheckpointTree，JSON 按行输出；不冒充整树快照或在线恢复。
+
+- `cluster*.go` 组装 server init/meta/data/gateway。init 原子生成不覆盖的 0600 分角色 JSON 凭据；meta 同进程提供 Auth 和租约 Registry，达到三 Data 后才打开注入 RF3 backend 的 core，并分别锁定 metadata 和对象索引。初始化期间 healthz 返回 503。data 以独立目录持久化 storage incarnation，租约登记身份绑定到节点 Principal。gateway 无签名密钥，流式转发 HTTP/WebSocket，并显式拥有和关闭升级连接。能力登记不等于已实现远程压缩调度；v1 不含 Meta 自动主从切换。
+
+- 只有mount/blk允许storage.remote，离线维护拒绝远程配置，openStorage本身也拒绝远程参数，不能退回本地默认卷。server meta校验chunk-size不超过当前Data单对象8MiB上限。

@@ -1,0 +1,500 @@
+// Package clusterstore publishes opaque backend objects to three Data nodes.
+// Its local index has a single metadata writer; Meta replication and fencing
+// are responsibilities of the process which owns this store.
+package clusterstore
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/clusterdata"
+	"github.com/lfhy/compactfs/utils"
+	"github.com/zeebo/xxh3"
+	bolt "go.etcd.io/bbolt"
+)
+
+const Replicas = 3
+
+var (
+	ErrInsufficientNodes = errors.New("three distinct healthy data nodes required")
+	ErrUnavailable       = errors.New("all recorded data replicas unavailable")
+	ErrListLimit         = errors.New("cluster object listing exceeds configured limit")
+	objectsBucket        = []byte("objects-v1")
+	formatBucket         = []byte("format")
+)
+
+// Member comes from a lease-aware registry. Healthy must exclude expired or
+// draining nodes; endpoints are the current internal/public entries of one node.
+type Member struct {
+	NodeID             string   `json:"node_id"`
+	StorageIncarnation string   `json:"storage_incarnation"`
+	Endpoints          []string `json:"endpoints"`
+	Healthy            bool     `json:"healthy"`
+}
+
+type Config struct {
+	Path           string
+	Nodes          func() []Member
+	Client         *clusterdata.Client
+	MaxObjectBytes int64
+	MaxConcurrent  int
+	MaxListEntries int
+}
+
+type Replica struct {
+	NodeID             string `json:"node_id"`
+	StorageIncarnation string `json:"storage_incarnation"`
+}
+type Record struct {
+	Version    int                    `json:"version"`
+	Descriptor clusterdata.Descriptor `json:"descriptor"`
+	Replicas   []Replica              `json:"replicas"`
+	ModTime    time.Time              `json:"mod_time"`
+}
+
+// Store borrows Client and Nodes. Each active Put/Get owns at most one bounded
+// object buffer; concurrent replica uploads read that same immutable buffer.
+type Store struct {
+	cfg   Config
+	db    *bolt.DB
+	slots chan struct{}
+	locks [128]chan struct{}
+}
+
+func Open(cfg Config) (*Store, error) {
+	if cfg.Path == "" || cfg.Nodes == nil || cfg.Client == nil {
+		return nil, errors.New("cluster store requires index path, nodes and client")
+	}
+	if cfg.MaxObjectBytes == 0 {
+		cfg.MaxObjectBytes = clusterdata.DefaultMaxObjectBytes
+	}
+	if cfg.MaxObjectBytes < 1 || cfg.MaxObjectBytes > 1<<30 {
+		return nil, errors.New("invalid cluster store object limit")
+	}
+	if cfg.MaxConcurrent == 0 {
+		cfg.MaxConcurrent = clusterdata.DefaultConcurrency
+	}
+	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 4096 {
+		return nil, errors.New("invalid cluster store concurrency")
+	}
+	if cfg.MaxListEntries == 0 {
+		cfg.MaxListEntries = 100000
+	}
+	if cfg.MaxListEntries < 1 {
+		return nil, errors.New("invalid cluster store list limit")
+	}
+	if err := os.MkdirAll(filepath.Dir(cfg.Path), 0700); err != nil {
+		return nil, err
+	}
+	db, err := bolt.Open(cfg.Path, 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		return nil, err
+	}
+	if err = db.Update(func(tx *bolt.Tx) error {
+		format := tx.Bucket(formatBucket)
+		if format == nil {
+			if k, _ := tx.Cursor().First(); k != nil {
+				return errors.New("unrecognized cluster store index")
+			}
+			var err error
+			format, err = tx.CreateBucket(formatBucket)
+			if err != nil {
+				return err
+			}
+			if err = format.Put([]byte("version"), []byte("compactfs-clusterstore-v1")); err != nil {
+				return err
+			}
+		} else if !bytes.Equal(format.Get([]byte("version")), []byte("compactfs-clusterstore-v1")) {
+			return errors.New("unsupported cluster store index version")
+		}
+		_, err := tx.CreateBucketIfNotExists(objectsBucket)
+		return err
+	}); err == nil {
+		err = db.Sync()
+	}
+	if err == nil {
+		err = utils.SyncDir(filepath.Dir(cfg.Path))
+	}
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	s := &Store{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	for i := range s.locks {
+		s.locks[i] = make(chan struct{}, 1)
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error            { return s.db.Close() }
+func (s *Store) StorageIdentity() string { return "clusterstore/v1:" + filepath.Clean(s.cfg.Path) }
+
+func (s *Store) acquire(ctx context.Context) error {
+	select {
+	case s.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func (s *Store) keyLock(ctx context.Context, key string) (func(), error) {
+	slot := s.locks[xxh3.HashString(key)%uint64(len(s.locks))]
+	select {
+	case slot <- struct{}{}:
+		return func() { <-slot }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+func cleanKey(key string) (string, error) {
+	if key == "" || len(key) > bolt.MaxKeySize || strings.HasPrefix(key, "/") || strings.ContainsAny(key, "\\\x00") || filepath.VolumeName(key) != "" {
+		return "", errors.New("backend key must be a relative non-empty slash path")
+	}
+	key = path.Clean(key)
+	if key == "." || key == ".." || strings.HasPrefix(key, "../") {
+		return "", errors.New("invalid backend key")
+	}
+	return key, nil
+}
+
+// Placement chooses distinct NodeIDs by rendezvous score. Registry duplicates
+// are rejected rather than counting one service twice toward durability.
+func Placement(key string, members []Member) ([]Member, error) {
+	type ranked struct {
+		member Member
+		score  string
+	}
+	choices := make([]ranked, 0, len(members))
+	seen := make(map[string]bool, len(members))
+	for _, m := range members {
+		if !m.Healthy {
+			continue
+		}
+		if m.NodeID == "" || m.StorageIncarnation == "" || len(m.Endpoints) == 0 || len(m.Endpoints) > 2 || seen[m.NodeID] {
+			return nil, errors.New("invalid or duplicate healthy data member")
+		}
+		seen[m.NodeID] = true
+		m.Endpoints = append([]string(nil), m.Endpoints...)
+		choices = append(choices, ranked{m, chunk.Hash([]byte(key + "\x00" + m.NodeID))})
+	}
+	if len(choices) < Replicas {
+		return nil, ErrInsufficientNodes
+	}
+	sort.Slice(choices, func(i, j int) bool {
+		if choices[i].score == choices[j].score {
+			return choices[i].member.NodeID < choices[j].member.NodeID
+		}
+		return choices[i].score > choices[j].score
+	})
+	out := make([]Member, Replicas)
+	for i := range out {
+		out[i] = choices[i].member
+	}
+	return out, nil
+}
+
+func (s *Store) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+	return s.put(ctx, key, r, size, false)
+}
+func (s *Store) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
+	return s.put(ctx, key, r, size, true)
+}
+
+func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
+	key, err := cleanKey(key)
+	if err != nil {
+		return err
+	}
+	if size < 0 || size > s.cfg.MaxObjectBytes {
+		return errors.New("cluster object size must be known and bounded")
+	}
+	if err = s.acquire(ctx); err != nil {
+		return err
+	}
+	defer func() { <-s.slots }()
+	unlock, err := s.keyLock(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if immutable {
+		if _, err = s.record(ctx, key); err == nil {
+			return backend.ErrExists
+		} else if !errors.Is(err, backend.ErrNotFound) {
+			return err
+		}
+	}
+	members, err := Placement(key, s.cfg.Nodes())
+	if err != nil {
+		return err
+	}
+	payload := make([]byte, int(size))
+	if _, err = io.ReadFull(contextReader{ctx, r}, payload); err != nil {
+		return err
+	}
+	var extra [1]byte
+	if n, readErr := io.ReadFull(contextReader{ctx, r}, extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
+		return errors.New("cluster object size mismatch")
+	}
+	d, err := clusterdata.NewDescriptor(chunk.Hash(payload), size, "raw", payload)
+	if err != nil {
+		return err
+	}
+	upload, err := newID()
+	if err != nil {
+		return err
+	}
+	attempt, err := newID()
+	if err != nil {
+		return err
+	}
+	record := Record{Version: 1, Descriptor: d, Replicas: make([]Replica, Replicas)}
+	uploadCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	var firstFailure error
+	var failOnce sync.Once
+	failures := make(chan error, Replicas)
+	for i, m := range members {
+		record.Replicas[i] = Replica{m.NodeID, m.StorageIncarnation}
+		wg.Add(1)
+		go func(m Member) {
+			defer wg.Done()
+			tr := clusterdata.Transfer{Descriptor: d, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: upload, AttemptID: attempt}
+			_, err := s.cfg.Client.Put(uploadCtx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
+			if err != nil {
+				failure := fmt.Errorf("replica %s: %w", m.NodeID, err)
+				// Record the root failure before canceling sibling uploads. Their
+				// context.Canceled errors describe cleanup, not caller cancellation.
+				failOnce.Do(func() {
+					firstFailure = failure
+					cancel()
+				})
+				failures <- failure
+			}
+		}(m)
+	}
+	wg.Wait()
+	close(failures)
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	var all []error
+	for err := range failures {
+		if err != firstFailure && errors.Is(err, context.Canceled) {
+			continue
+		}
+		all = append(all, err)
+	}
+	if len(all) > 0 {
+		return errors.Join(all...)
+	}
+	record.ModTime = time.Now().UTC()
+	encoded, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	err = s.db.Update(func(tx *bolt.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b := tx.Bucket(objectsBucket)
+		if immutable && b.Get([]byte(key)) != nil {
+			return backend.ErrExists
+		}
+		return b.Put([]byte(key), encoded)
+	})
+	if err != nil {
+		return err
+	}
+	return s.db.Sync()
+}
+
+func (s *Store) record(ctx context.Context, key string) (Record, error) {
+	var r Record
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	err := s.db.View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(objectsBucket).Get([]byte(key))
+		if b == nil {
+			return backend.ErrNotFound
+		}
+		if len(b) > 16<<10 {
+			return clusterdata.ErrIntegrity
+		}
+		return json.Unmarshal(b, &r)
+	})
+	if err != nil {
+		return r, err
+	}
+	if err := s.validateRecord(r); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+func (s *Store) validateRecord(r Record) error {
+	if r.Version != 1 || len(r.Replicas) != Replicas || r.Descriptor.Codec != "raw" || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
+		return clusterdata.ErrIntegrity
+	}
+	seen := make(map[string]bool, Replicas)
+	for _, replica := range r.Replicas {
+		if replica.NodeID == "" || replica.StorageIncarnation == "" || seen[replica.NodeID] {
+			return clusterdata.ErrIntegrity
+		}
+		seen[replica.NodeID] = true
+	}
+	return nil
+}
+
+// Get retries recorded replicas, never a replacement disk incarnation which
+// happens to reuse the same NodeID. Bytes are verified before reader delivery.
+func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	key, err := cleanKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.acquire(ctx); err != nil {
+		return nil, err
+	}
+	defer func() { <-s.slots }()
+	r, err := s.record(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	members := s.cfg.Nodes()
+	var failures []error
+	for _, replica := range r.Replicas {
+		if err = ctx.Err(); err != nil {
+			return nil, err
+		}
+		var matched *Member
+		for i := range members {
+			m := &members[i]
+			if m.NodeID == replica.NodeID && m.StorageIncarnation == replica.StorageIncarnation && m.Healthy {
+				if matched != nil {
+					return nil, errors.New("duplicate data node registry entry")
+				}
+				matched = m
+			}
+		}
+		if matched == nil {
+			failures = append(failures, fmt.Errorf("replica %s incarnation unavailable", replica.NodeID))
+			continue
+		}
+		tr := clusterdata.Transfer{Descriptor: r.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation}
+		payload, getErr := s.cfg.Client.Get(ctx, clusterdata.Node{NodeID: matched.NodeID, Endpoints: matched.Endpoints}, tr)
+		if getErr == nil {
+			return io.NopCloser(bytes.NewReader(payload)), nil
+		}
+		failures = append(failures, fmt.Errorf("replica %s: %w", replica.NodeID, getErr))
+	}
+	return nil, errors.Join(append([]error{ErrUnavailable}, failures...)...)
+}
+
+func (s *Store) Stat(ctx context.Context, key string) (backend.Object, error) {
+	key, err := cleanKey(key)
+	if err != nil {
+		return backend.Object{}, err
+	}
+	r, err := s.record(ctx, key)
+	if err != nil {
+		return backend.Object{}, err
+	}
+	return object(key, r), nil
+}
+func object(key string, r Record) backend.Object {
+	return backend.Object{Key: key, Size: r.Descriptor.EncodedSize, ModTime: r.ModTime, ETag: r.Descriptor.EncodedHash}
+}
+
+// Delete deliberately leaves immutable Data objects for future offline GC.
+func (s *Store) Delete(ctx context.Context, key string) error {
+	key, err := cleanKey(key)
+	if err != nil {
+		return err
+	}
+	unlock, err := s.keyLock(ctx, key)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	err = s.db.Update(func(tx *bolt.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b := tx.Bucket(objectsBucket)
+		if b.Get([]byte(key)) == nil {
+			return backend.ErrNotFound
+		}
+		return b.Delete([]byte(key))
+	})
+	if err != nil {
+		return err
+	}
+	return s.db.Sync()
+}
+func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, error) {
+	if prefix != "" {
+		if _, err := cleanKey(strings.TrimSuffix(prefix, "/")); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]backend.Object, 0)
+	err := s.db.View(func(tx *bolt.Tx) error {
+		c := tx.Bucket(objectsBucket).Cursor()
+		for k, v := c.Seek([]byte(prefix)); k != nil && bytes.HasPrefix(k, []byte(prefix)); k, v = c.Next() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(out) >= s.cfg.MaxListEntries {
+				return ErrListLimit
+			}
+			var r Record
+			if len(v) > 16<<10 || json.Unmarshal(v, &r) != nil || s.validateRecord(r) != nil {
+				return clusterdata.ErrIntegrity
+			}
+			out = append(out, object(string(k), r))
+		}
+		return ctx.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+func newID() (string, error) {
+	var b [16]byte
+	_, err := rand.Read(b[:])
+	return hex.EncodeToString(b[:]), err
+}
+
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+var _ backend.Backend = (*Store)(nil)
+var _ backend.ImmutablePutter = (*Store)(nil)

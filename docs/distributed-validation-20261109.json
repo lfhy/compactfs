@@ -1,0 +1,906 @@
+{
+  "date": "2026-11-09",
+  "base_commit": "f761ef6e81df0251e7d88975bea052b35d62916c",
+  "source_status": "base commit plus new distributed runtime working tree; before/after receiver variants were not separate commits",
+  "environment": {
+    "go": "go version go1.26.0 linux/amd64",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "cpu": "Intel Xeon Gold 6336Y @ 2.40 GHz",
+    "logical_cpus": 96,
+    "CGO_ENABLED": 0,
+    "GOWORK": "off"
+  },
+  "filesystem_io_benchmark": {
+    "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/clusterfs -run '^$' -bench BenchmarkFileTransfer -benchtime=20x -count=3",
+    "data": "seeded incompressible raw, 128KiB/4MiB operation, 4MiB chunks, warm reads, no staging, Local+bbolt, one operation in flight, loopback HTTP/WebSocket",
+    "boundaries": "write_return is buffer acceptance and final drain is separate; write_backend synchronizes each write to backend and metadata. No RF3 in this microbenchmark.",
+    "change": "io.ReadAll(io.LimitReader(body,size+1)) -> one exact allocation + io.ReadFull + EOF check, with unchanged XXH3 verification",
+    "variants": {
+      "before": {
+        "raw_go_output": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/clusterfs\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t     31316 ns/op\t4185.45 MB/s\t         0.9306 drain_ms\t  216448 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t    111766 ns/op\t1172.74 MB/s\t         0.8800 drain_ms\t  216448 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t     40352 ns/op\t3248.21 MB/s\t         0.4237 drain_ms\t  216454 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1173281 ns/op\t 111.71 MB/s\t         0.001976 drain_ms\t 4349718 B/op\t     158 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1110084 ns/op\t 118.07 MB/s\t         0.001811 drain_ms\t 4349238 B/op\t     158 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1073046 ns/op\t 122.15 MB/s\t         0.001953 drain_ms\t 4348163 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t     10228 ns/op\t12814.70 MB/s\t         0.002358 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t      9643 ns/op\t13593.01 MB/s\t         0.002444 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t      9620 ns/op\t13624.31 MB/s\t         0.002276 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    573432 ns/op\t 228.57 MB/s\t         0.8645 drain_ms\t  620466 B/op\t     624 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    447788 ns/op\t 292.71 MB/s\t         0.8018 drain_ms\t  615518 B/op\t     623 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    408233 ns/op\t 321.07 MB/s\t         0.6007 drain_ms\t  613007 B/op\t     621 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   1964056 ns/op\t  66.74 MB/s\t         0.1518 drain_ms\t 4836422 B/op\t    1052 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   2095083 ns/op\t  62.56 MB/s\t         0.1277 drain_ms\t 4834860 B/op\t    1052 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   2050786 ns/op\t  63.91 MB/s\t         0.1687 drain_ms\t 4837658 B/op\t    1047 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    601683 ns/op\t 217.84 MB/s\t         0.1567 drain_ms\t  494178 B/op\t     587 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    614985 ns/op\t 213.13 MB/s\t         0.1659 drain_ms\t  493869 B/op\t     587 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    542113 ns/op\t 241.78 MB/s\t         0.1322 drain_ms\t  488253 B/op\t     580 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    528310 ns/op\t7939.10 MB/s\t         1.883 drain_ms\t  419586 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    504170 ns/op\t8319.22 MB/s\t         1.996 drain_ms\t  419586 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    442800 ns/op\t9472.23 MB/s\t         1.963 drain_ms\t  419610 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4754728 ns/op\t 882.13 MB/s\t         0.001607 drain_ms\t 8410432 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4790799 ns/op\t 875.49 MB/s\t         0.001618 drain_ms\t 8409868 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4889129 ns/op\t 857.88 MB/s\t         0.001888 drain_ms\t 8409823 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    280556 ns/op\t14949.97 MB/s\t         0.004276 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    278469 ns/op\t15061.99 MB/s\t         0.003808 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    315995 ns/op\t13273.32 MB/s\t         0.006078 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   4337791 ns/op\t 966.92 MB/s\t         3.007 drain_ms\t10577445 B/op\t     650 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   4472731 ns/op\t 937.75 MB/s\t         4.472 drain_ms\t10574110 B/op\t     652 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   4280670 ns/op\t 979.82 MB/s\t         2.661 drain_ms\t10574432 B/op\t     649 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   8895076 ns/op\t 471.53 MB/s\t         0.1589 drain_ms\t18609968 B/op\t    1065 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   8948467 ns/op\t 468.72 MB/s\t         0.2306 drain_ms\t18606606 B/op\t    1057 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   8234408 ns/op\t 509.36 MB/s\t         0.1835 drain_ms\t18608574 B/op\t    1060 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   5156764 ns/op\t 813.36 MB/s\t         0.1909 drain_ms\t14315066 B/op\t     622 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   5206179 ns/op\t 805.64 MB/s\t         0.2622 drain_ms\t14307113 B/op\t     618 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   5115321 ns/op\t 819.95 MB/s\t         0.3601 drain_ms\t14307670 B/op\t     619 allocs/op\nPASS\nok  \tgithub.com/lfhy/compactfs/fs/clusterfs\t2.956s\n",
+        "groups": {
+          "BenchmarkFileTransfer/bytes=131072/remote=false/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 31316.0,
+                "MB_per_s": 4185.45,
+                "drain_ms": 0.9306,
+                "bytes_per_op": 216448,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 111766.0,
+                "MB_per_s": 1172.74,
+                "drain_ms": 0.88,
+                "bytes_per_op": 216448,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 40352.0,
+                "MB_per_s": 3248.21,
+                "drain_ms": 0.4237,
+                "bytes_per_op": 216454,
+                "allocs_per_op": 1
+              }
+            ],
+            "median_MB_per_s": 3248.21,
+            "median_bytes_per_op": 216448
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 1173281.0,
+                "MB_per_s": 111.71,
+                "drain_ms": 0.001976,
+                "bytes_per_op": 4349718,
+                "allocs_per_op": 158
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 1110084.0,
+                "MB_per_s": 118.07,
+                "drain_ms": 0.001811,
+                "bytes_per_op": 4349238,
+                "allocs_per_op": 158
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 1073046.0,
+                "MB_per_s": 122.15,
+                "drain_ms": 0.001953,
+                "bytes_per_op": 4348163,
+                "allocs_per_op": 157
+              }
+            ],
+            "median_MB_per_s": 118.07,
+            "median_bytes_per_op": 4349238
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 10228.0,
+                "MB_per_s": 12814.7,
+                "drain_ms": 0.002358,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 9643.0,
+                "MB_per_s": 13593.01,
+                "drain_ms": 0.002444,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 9620.0,
+                "MB_per_s": 13624.31,
+                "drain_ms": 0.002276,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              }
+            ],
+            "median_MB_per_s": 13593.01,
+            "median_bytes_per_op": 776
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 573432.0,
+                "MB_per_s": 228.57,
+                "drain_ms": 0.8645,
+                "bytes_per_op": 620466,
+                "allocs_per_op": 624
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 447788.0,
+                "MB_per_s": 292.71,
+                "drain_ms": 0.8018,
+                "bytes_per_op": 615518,
+                "allocs_per_op": 623
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 408233.0,
+                "MB_per_s": 321.07,
+                "drain_ms": 0.6007,
+                "bytes_per_op": 613007,
+                "allocs_per_op": 621
+              }
+            ],
+            "median_MB_per_s": 292.71,
+            "median_bytes_per_op": 615518
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 1964056.0,
+                "MB_per_s": 66.74,
+                "drain_ms": 0.1518,
+                "bytes_per_op": 4836422,
+                "allocs_per_op": 1052
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 2095083.0,
+                "MB_per_s": 62.56,
+                "drain_ms": 0.1277,
+                "bytes_per_op": 4834860,
+                "allocs_per_op": 1052
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 2050786.0,
+                "MB_per_s": 63.91,
+                "drain_ms": 0.1687,
+                "bytes_per_op": 4837658,
+                "allocs_per_op": 1047
+              }
+            ],
+            "median_MB_per_s": 63.91,
+            "median_bytes_per_op": 4836422
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 601683.0,
+                "MB_per_s": 217.84,
+                "drain_ms": 0.1567,
+                "bytes_per_op": 494178,
+                "allocs_per_op": 587
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 614985.0,
+                "MB_per_s": 213.13,
+                "drain_ms": 0.1659,
+                "bytes_per_op": 493869,
+                "allocs_per_op": 587
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 542113.0,
+                "MB_per_s": 241.78,
+                "drain_ms": 0.1322,
+                "bytes_per_op": 488253,
+                "allocs_per_op": 580
+              }
+            ],
+            "median_MB_per_s": 217.84,
+            "median_bytes_per_op": 493869
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 528310.0,
+                "MB_per_s": 7939.1,
+                "drain_ms": 1.883,
+                "bytes_per_op": 419586,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 504170.0,
+                "MB_per_s": 8319.22,
+                "drain_ms": 1.996,
+                "bytes_per_op": 419586,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 442800.0,
+                "MB_per_s": 9472.23,
+                "drain_ms": 1.963,
+                "bytes_per_op": 419610,
+                "allocs_per_op": 1
+              }
+            ],
+            "median_MB_per_s": 8319.22,
+            "median_bytes_per_op": 419586
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 4754728.0,
+                "MB_per_s": 882.13,
+                "drain_ms": 0.001607,
+                "bytes_per_op": 8410432,
+                "allocs_per_op": 157
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4790799.0,
+                "MB_per_s": 875.49,
+                "drain_ms": 0.001618,
+                "bytes_per_op": 8409868,
+                "allocs_per_op": 157
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4889129.0,
+                "MB_per_s": 857.88,
+                "drain_ms": 0.001888,
+                "bytes_per_op": 8409823,
+                "allocs_per_op": 157
+              }
+            ],
+            "median_MB_per_s": 875.49,
+            "median_bytes_per_op": 8409868
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 280556.0,
+                "MB_per_s": 14949.97,
+                "drain_ms": 0.004276,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 278469.0,
+                "MB_per_s": 15061.99,
+                "drain_ms": 0.003808,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 315995.0,
+                "MB_per_s": 13273.32,
+                "drain_ms": 0.006078,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              }
+            ],
+            "median_MB_per_s": 14949.97,
+            "median_bytes_per_op": 776
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 4337791.0,
+                "MB_per_s": 966.92,
+                "drain_ms": 3.007,
+                "bytes_per_op": 10577445,
+                "allocs_per_op": 650
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4472731.0,
+                "MB_per_s": 937.75,
+                "drain_ms": 4.472,
+                "bytes_per_op": 10574110,
+                "allocs_per_op": 652
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4280670.0,
+                "MB_per_s": 979.82,
+                "drain_ms": 2.661,
+                "bytes_per_op": 10574432,
+                "allocs_per_op": 649
+              }
+            ],
+            "median_MB_per_s": 966.92,
+            "median_bytes_per_op": 10574432
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 8895076.0,
+                "MB_per_s": 471.53,
+                "drain_ms": 0.1589,
+                "bytes_per_op": 18609968,
+                "allocs_per_op": 1065
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 8948467.0,
+                "MB_per_s": 468.72,
+                "drain_ms": 0.2306,
+                "bytes_per_op": 18606606,
+                "allocs_per_op": 1057
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 8234408.0,
+                "MB_per_s": 509.36,
+                "drain_ms": 0.1835,
+                "bytes_per_op": 18608574,
+                "allocs_per_op": 1060
+              }
+            ],
+            "median_MB_per_s": 471.53,
+            "median_bytes_per_op": 18608574
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 5156764.0,
+                "MB_per_s": 813.36,
+                "drain_ms": 0.1909,
+                "bytes_per_op": 14315066,
+                "allocs_per_op": 622
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 5206179.0,
+                "MB_per_s": 805.64,
+                "drain_ms": 0.2622,
+                "bytes_per_op": 14307113,
+                "allocs_per_op": 618
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 5115321.0,
+                "MB_per_s": 819.95,
+                "drain_ms": 0.3601,
+                "bytes_per_op": 14307670,
+                "allocs_per_op": 619
+              }
+            ],
+            "median_MB_per_s": 813.36,
+            "median_bytes_per_op": 14307670
+          }
+        }
+      },
+      "after": {
+        "raw_go_output": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/clusterfs\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t     50420 ns/op\t2599.60 MB/s\t         0.9472 drain_ms\t  216448 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t     42994 ns/op\t3048.64 MB/s\t         0.5065 drain_ms\t  216448 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_return-96         \t      20\t     35428 ns/op\t3699.65 MB/s\t         0.6664 drain_ms\t  216448 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1169341 ns/op\t 112.09 MB/s\t         0.001608 drain_ms\t 4348450 B/op\t     158 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1130903 ns/op\t 115.90 MB/s\t         0.001626 drain_ms\t 4348634 B/op\t     158 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96        \t      20\t   1123575 ns/op\t 116.66 MB/s\t         0.001808 drain_ms\t 4348160 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t     10554 ns/op\t12418.65 MB/s\t         0.002342 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t      9255 ns/op\t14162.52 MB/s\t         0.001943 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96            \t      20\t      9911 ns/op\t13225.10 MB/s\t         0.002125 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    395064 ns/op\t 331.77 MB/s\t         0.5908 drain_ms\t  442682 B/op\t     603 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    449064 ns/op\t 291.88 MB/s\t         0.6389 drain_ms\t  441664 B/op\t     603 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_return-96          \t      20\t    474864 ns/op\t 276.02 MB/s\t         0.7670 drain_ms\t  442495 B/op\t     606 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   2220944 ns/op\t  59.02 MB/s\t         0.1546 drain_ms\t 4664877 B/op\t    1034 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   1925565 ns/op\t  68.07 MB/s\t         0.1654 drain_ms\t 4657498 B/op\t    1031 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96         \t      20\t   2009076 ns/op\t  65.24 MB/s\t         0.1435 drain_ms\t 4657261 B/op\t    1030 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    479985 ns/op\t 273.08 MB/s\t         0.1744 drain_ms\t  318321 B/op\t     567 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    509804 ns/op\t 257.10 MB/s\t         0.1813 drain_ms\t  316894 B/op\t     563 allocs/op\nBenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96             \t      20\t    520304 ns/op\t 251.91 MB/s\t         0.1730 drain_ms\t  317126 B/op\t     564 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    505098 ns/op\t8303.94 MB/s\t         2.090 drain_ms\t  419586 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    506256 ns/op\t8284.95 MB/s\t         1.919 drain_ms\t  419610 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96        \t      20\t    496089 ns/op\t8454.74 MB/s\t         1.817 drain_ms\t  419610 B/op\t       1 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4557872 ns/op\t 920.23 MB/s\t         0.002065 drain_ms\t 8409370 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4589055 ns/op\t 913.98 MB/s\t         0.001869 drain_ms\t 8410004 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96       \t      20\t   4453660 ns/op\t 941.77 MB/s\t         0.001671 drain_ms\t 8410213 B/op\t     157 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    322642 ns/op\t12999.89 MB/s\t         0.008354 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    285716 ns/op\t14679.96 MB/s\t         0.005675 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96           \t      20\t    326366 ns/op\t12851.54 MB/s\t         0.003975 drain_ms\t     776 B/op\t       9 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   2863687 ns/op\t1464.65 MB/s\t         2.315 drain_ms\t 4737564 B/op\t     613 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   2922282 ns/op\t1435.28 MB/s\t         2.301 drain_ms\t 4731819 B/op\t     611 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96         \t      20\t   3141564 ns/op\t1335.10 MB/s\t         2.955 drain_ms\t 4737146 B/op\t     615 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   7663894 ns/op\t 547.28 MB/s\t         0.1733 drain_ms\t12786908 B/op\t    1030 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   7453711 ns/op\t 562.71 MB/s\t         0.1502 drain_ms\t12775660 B/op\t    1027 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96        \t      20\t   7697454 ns/op\t 544.90 MB/s\t         0.1428 drain_ms\t12775988 B/op\t    1026 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   3428289 ns/op\t1223.44 MB/s\t         0.1901 drain_ms\t 8480737 B/op\t     584 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   3173030 ns/op\t1321.86 MB/s\t         0.1939 drain_ms\t 8481989 B/op\t     587 allocs/op\nBenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96            \t      20\t   3374006 ns/op\t1243.12 MB/s\t         0.1960 drain_ms\t 8481040 B/op\t     582 allocs/op\nPASS\nok  \tgithub.com/lfhy/compactfs/fs/clusterfs\t2.550s\n",
+        "groups": {
+          "BenchmarkFileTransfer/bytes=131072/remote=false/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 50420.0,
+                "MB_per_s": 2599.6,
+                "drain_ms": 0.9472,
+                "bytes_per_op": 216448,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 42994.0,
+                "MB_per_s": 3048.64,
+                "drain_ms": 0.5065,
+                "bytes_per_op": 216448,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 35428.0,
+                "MB_per_s": 3699.65,
+                "drain_ms": 0.6664,
+                "bytes_per_op": 216448,
+                "allocs_per_op": 1
+              }
+            ],
+            "median_MB_per_s": 3048.64,
+            "median_bytes_per_op": 216448
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=false/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 1169341.0,
+                "MB_per_s": 112.09,
+                "drain_ms": 0.001608,
+                "bytes_per_op": 4348450,
+                "allocs_per_op": 158
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 1130903.0,
+                "MB_per_s": 115.9,
+                "drain_ms": 0.001626,
+                "bytes_per_op": 4348634,
+                "allocs_per_op": 158
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 1123575.0,
+                "MB_per_s": 116.66,
+                "drain_ms": 0.001808,
+                "bytes_per_op": 4348160,
+                "allocs_per_op": 157
+              }
+            ],
+            "median_MB_per_s": 115.9,
+            "median_bytes_per_op": 4348450
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=false/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 10554.0,
+                "MB_per_s": 12418.65,
+                "drain_ms": 0.002342,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 9255.0,
+                "MB_per_s": 14162.52,
+                "drain_ms": 0.001943,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 9911.0,
+                "MB_per_s": 13225.1,
+                "drain_ms": 0.002125,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              }
+            ],
+            "median_MB_per_s": 13225.1,
+            "median_bytes_per_op": 776
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 395064.0,
+                "MB_per_s": 331.77,
+                "drain_ms": 0.5908,
+                "bytes_per_op": 442682,
+                "allocs_per_op": 603
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 449064.0,
+                "MB_per_s": 291.88,
+                "drain_ms": 0.6389,
+                "bytes_per_op": 441664,
+                "allocs_per_op": 603
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 474864.0,
+                "MB_per_s": 276.02,
+                "drain_ms": 0.767,
+                "bytes_per_op": 442495,
+                "allocs_per_op": 606
+              }
+            ],
+            "median_MB_per_s": 291.88,
+            "median_bytes_per_op": 442495
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 2220944.0,
+                "MB_per_s": 59.02,
+                "drain_ms": 0.1546,
+                "bytes_per_op": 4664877,
+                "allocs_per_op": 1034
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 1925565.0,
+                "MB_per_s": 68.07,
+                "drain_ms": 0.1654,
+                "bytes_per_op": 4657498,
+                "allocs_per_op": 1031
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 2009076.0,
+                "MB_per_s": 65.24,
+                "drain_ms": 0.1435,
+                "bytes_per_op": 4657261,
+                "allocs_per_op": 1030
+              }
+            ],
+            "median_MB_per_s": 65.24,
+            "median_bytes_per_op": 4657498
+          },
+          "BenchmarkFileTransfer/bytes=131072/remote=true/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 479985.0,
+                "MB_per_s": 273.08,
+                "drain_ms": 0.1744,
+                "bytes_per_op": 318321,
+                "allocs_per_op": 567
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 509804.0,
+                "MB_per_s": 257.1,
+                "drain_ms": 0.1813,
+                "bytes_per_op": 316894,
+                "allocs_per_op": 563
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 520304.0,
+                "MB_per_s": 251.91,
+                "drain_ms": 0.173,
+                "bytes_per_op": 317126,
+                "allocs_per_op": 564
+              }
+            ],
+            "median_MB_per_s": 257.1,
+            "median_bytes_per_op": 317126
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 505098.0,
+                "MB_per_s": 8303.94,
+                "drain_ms": 2.09,
+                "bytes_per_op": 419586,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 506256.0,
+                "MB_per_s": 8284.95,
+                "drain_ms": 1.919,
+                "bytes_per_op": 419610,
+                "allocs_per_op": 1
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 496089.0,
+                "MB_per_s": 8454.74,
+                "drain_ms": 1.817,
+                "bytes_per_op": 419610,
+                "allocs_per_op": 1
+              }
+            ],
+            "median_MB_per_s": 8303.94,
+            "median_bytes_per_op": 419610
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 4557872.0,
+                "MB_per_s": 920.23,
+                "drain_ms": 0.002065,
+                "bytes_per_op": 8409370,
+                "allocs_per_op": 157
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4589055.0,
+                "MB_per_s": 913.98,
+                "drain_ms": 0.001869,
+                "bytes_per_op": 8410004,
+                "allocs_per_op": 157
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 4453660.0,
+                "MB_per_s": 941.77,
+                "drain_ms": 0.001671,
+                "bytes_per_op": 8410213,
+                "allocs_per_op": 157
+              }
+            ],
+            "median_MB_per_s": 920.23,
+            "median_bytes_per_op": 8410004
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=false/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 322642.0,
+                "MB_per_s": 12999.89,
+                "drain_ms": 0.008354,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 285716.0,
+                "MB_per_s": 14679.96,
+                "drain_ms": 0.005675,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 326366.0,
+                "MB_per_s": 12851.54,
+                "drain_ms": 0.003975,
+                "bytes_per_op": 776,
+                "allocs_per_op": 9
+              }
+            ],
+            "median_MB_per_s": 12999.89,
+            "median_bytes_per_op": 776
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/write_return-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 2863687.0,
+                "MB_per_s": 1464.65,
+                "drain_ms": 2.315,
+                "bytes_per_op": 4737564,
+                "allocs_per_op": 613
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 2922282.0,
+                "MB_per_s": 1435.28,
+                "drain_ms": 2.301,
+                "bytes_per_op": 4731819,
+                "allocs_per_op": 611
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 3141564.0,
+                "MB_per_s": 1335.1,
+                "drain_ms": 2.955,
+                "bytes_per_op": 4737146,
+                "allocs_per_op": 615
+              }
+            ],
+            "median_MB_per_s": 1435.28,
+            "median_bytes_per_op": 4737146
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/write_backend-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 7663894.0,
+                "MB_per_s": 547.28,
+                "drain_ms": 0.1733,
+                "bytes_per_op": 12786908,
+                "allocs_per_op": 1030
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 7453711.0,
+                "MB_per_s": 562.71,
+                "drain_ms": 0.1502,
+                "bytes_per_op": 12775660,
+                "allocs_per_op": 1027
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 7697454.0,
+                "MB_per_s": 544.9,
+                "drain_ms": 0.1428,
+                "bytes_per_op": 12775988,
+                "allocs_per_op": 1026
+              }
+            ],
+            "median_MB_per_s": 547.28,
+            "median_bytes_per_op": 12775988
+          },
+          "BenchmarkFileTransfer/bytes=4194304/remote=true/read_warm-96": {
+            "samples": [
+              {
+                "iterations": 20,
+                "ns_per_op": 3428289.0,
+                "MB_per_s": 1223.44,
+                "drain_ms": 0.1901,
+                "bytes_per_op": 8480737,
+                "allocs_per_op": 584
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 3173030.0,
+                "MB_per_s": 1321.86,
+                "drain_ms": 0.1939,
+                "bytes_per_op": 8481989,
+                "allocs_per_op": 587
+              },
+              {
+                "iterations": 20,
+                "ns_per_op": 3374006.0,
+                "MB_per_s": 1243.12,
+                "drain_ms": 0.196,
+                "bytes_per_op": 8481040,
+                "allocs_per_op": 582
+              }
+            ],
+            "median_MB_per_s": 1243.12,
+            "median_bytes_per_op": 8481040
+          }
+        }
+      }
+    }
+  },
+  "real_process_regression": {
+    "root": "/data1/compactfs-cluster-regression-6ixd_cje",
+    "binary": "/root/compactfs/bin/compactfs",
+    "binary_blake2b": "ae6f0a4eac017855f0e2608d45ac617e6da5864420dcbb3ae2098434da84dd0bce8dec48715acb73e82a3ae9a506be805ee05bac497c5989e1af20bc021c5e15",
+    "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "staging": false,
+    "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+    "checks": [
+      "cross-client read before fsync and backend fsync exact readback",
+      "concurrent disjoint writes, rename visibility, sparse and truncate",
+      "SIGKILL one Data, complete checksum verified read through another replica",
+      "one Data absent: new backend fsync rejects instead of durability downgrade",
+      "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+    ],
+    "measurements": {
+      "write_return_seconds": 0.1751406230032444,
+      "backend_fsync_after_write_seconds": 0.0005205799825489521,
+      "visibility_read_seconds": 0.21485740301432088,
+      "write_validate_backend_seconds": 0.3905242340406403,
+      "write_validate_backend_mib_s": 81.94113760599525,
+      "degraded_fsync_error_seconds": 0.15419481100980192
+    },
+    "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+    "dataset_bytes": 33554432,
+    "data_object_counts": [
+      36,
+      36,
+      36
+    ],
+    "success": true
+  },
+  "real_process_log": "00:16:33 Meta ready\n00:16:33 mount two clients\n00:16:34 sequential write\n00:16:34 cross-client mutations\n00:16:35 kill one Data and read\n00:16:35 reject degraded write\n00:16:35 degraded file open\n00:16:35 degraded write returned; fsync next\n00:16:35 degraded operation error: ConnectionRefusedError(111, 'Connection refused')\n00:16:35 restart Data after rejected write\n00:16:36 unmount and restart Meta\n00:16:36 unmount /data1/compactfs-cluster-regression-6ixd_cje/mount-b\n00:16:36 unmount /data1/compactfs-cluster-regression-6ixd_cje/mount-a\n00:16:37 all checks passed\n00:16:37 unmount /data1/compactfs-cluster-regression-6ixd_cje/mount-c\n{\n  \"root\": \"/data1/compactfs-cluster-regression-6ixd_cje\",\n  \"binary\": \"/root/compactfs/bin/compactfs\",\n  \"binary_blake2b\": \"ae6f0a4eac017855f0e2608d45ac617e6da5864420dcbb3ae2098434da84dd0bce8dec48715acb73e82a3ae9a506be805ee05bac497c5989e1af20bc021c5e15\",\n  \"topology\": \"one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients\",\n  \"codec\": \"raw\",\n  \"chunk_bytes\": 1048576,\n  \"staging\": false,\n  \"sync_boundary\": \"backend RF3 plus local Meta/index fsync; no Meta standby\",\n  \"checks\": [\n    \"cross-client read before fsync and backend fsync exact readback\",\n    \"concurrent disjoint writes, rename visibility, sparse and truncate\",\n    \"SIGKILL one Data, complete checksum verified read through another replica\",\n    \"one Data absent: new backend fsync rejects instead of durability downgrade\",\n    \"SIGKILL Meta after confirmed sync, restart with same index, fresh client readback\"\n  ],\n  \"measurements\": {\n    \"write_return_seconds\": 0.1751406230032444,\n    \"backend_fsync_after_write_seconds\": 0.0005205799825489521,\n    \"visibility_read_seconds\": 0.21485740301432088,\n    \"write_validate_backend_seconds\": 0.3905242340406403,\n    \"write_validate_backend_mib_s\": 81.94113760599525,\n    \"degraded_fsync_error_seconds\": 0.15419481100980192\n  },\n  \"expected_blake2b\": \"a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507\",\n  \"dataset_bytes\": 33554432,\n  \"data_object_counts\": [\n    36,\n    36,\n    36\n  ],\n  \"success\": true\n}\n",
+  "validation": {
+    "full_test": "CGO_ENABLED=0 GOWORK=off go test ./...",
+    "full_vet": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+    "race": "CGO_ENABLED=1 GOWORK=off go test -race ./cmd ./fs/cluster ./fs/clusterdata ./fs/clusterfs ./fs/clusterstore ./fs/core ./export/...",
+    "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+    "status": "all listed commands passed; remote guard changes rechecked with full tests/vet/build, relevant race, and final real FUSE regression"
+  },
+  "rf3_before": "# Source: verbatim Go command output retained in this agent's tool transcript;\n# exported afterward, because the original run did not write a log file.\n# Source baseline: f761ef6e81df0251e7d88975bea052b35d62916c plus the distributed worktree.\n# A complete baseline source snapshot/hash was not retained.\n# Variant: Server stages/XXH3-verifies each body, then streams it to Local.PutImmutable.\n# Payload: 344064 bytes (336 KiB), raw; first 8 bytes change on every operation.\n# Topology: one in-process store, three HTTP Data servers backed by Local on /data1.\n# Boundary: all three durable receipts, then the bbolt index transaction and Sync.\n# Concurrency: one benchmark caller; three replica uploads run concurrently.\n# Auth: benchmark no-op authorize callback, fixed receipt test signature; no STS/HMAC.\n# Cache: no cache drop, new immutable object content per iteration; no compression/hardware.\n# Command: env TMPDIR=/data1/compactfs-cluster-bench.JAOpMU CGO_ENABLED=0 GOWORK=off go test ./fs/clusterstore -run '^$' -bench '^BenchmarkRF3LocalHTTPPut$' -benchtime=500ms -count=3 -benchmem\n# The isolated TMPDIR was removed after benchmark cleanup.\n# Go version was queried afterward in the same environment: go version go1.26.0 linux/amd64.\ngoos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/clusterstore\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkRF3LocalHTTPPut-96    \t     367\t   1530560 ns/op\t 224.80 MB/s\t  941948 B/op\t     745 allocs/op\nBenchmarkRF3LocalHTTPPut-96    \t     349\t   1542280 ns/op\t 223.09 MB/s\t  935764 B/op\t     743 allocs/op\nBenchmarkRF3LocalHTTPPut-96    \t     352\t   1523670 ns/op\t 225.81 MB/s\t  929234 B/op\t     740 allocs/op\nPASS\nok  \tgithub.com/lfhy/compactfs/fs/clusterstore\t2.398s\n",
+  "rf3_after": "# Source: verbatim Go command output retained in this agent's tool transcript;\n# exported afterward, because the original run did not write a log file.\n# Source baseline: f761ef6e81df0251e7d88975bea052b35d62916c plus the distributed worktree.\n# A complete baseline source snapshot/hash was not retained.\n# Variant: Server stages/XXH3-verifies each body, then uses Local's durable FileImporter.\n# Production change between these runs: prefer FileImporter; unsupported falls back to PutImmutable.\n# Payload: 344064 bytes (336 KiB), raw; first 8 bytes change on every operation.\n# Topology: one in-process store, three HTTP Data servers backed by Local on /data1.\n# Boundary: all three durable receipts, then the bbolt index transaction and Sync.\n# Concurrency: one benchmark caller; three replica uploads run concurrently.\n# Auth: benchmark no-op authorize callback, fixed receipt test signature; no STS/HMAC.\n# Cache: no cache drop, new immutable object content per iteration; no compression/hardware.\n# Command: env TMPDIR=/data1/compactfs-cluster-bench.JAOpMU CGO_ENABLED=0 GOWORK=off go test ./fs/clusterstore -run '^$' -bench '^BenchmarkRF3LocalHTTPPut$' -benchtime=500ms -count=3 -benchmem\n# The isolated TMPDIR was removed after benchmark cleanup.\n# Go version was queried afterward in the same environment: go version go1.26.0 linux/amd64.\ngoos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/clusterstore\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkRF3LocalHTTPPut-96    \t     414\t   1354827 ns/op\t 253.95 MB/s\t  830516 B/op\t     714 allocs/op\nBenchmarkRF3LocalHTTPPut-96    \t     412\t   1356707 ns/op\t 253.60 MB/s\t  824670 B/op\t     710 allocs/op\nBenchmarkRF3LocalHTTPPut-96    \t     423\t   1342547 ns/op\t 256.28 MB/s\t  823464 B/op\t     710 allocs/op\nPASS\nok  \tgithub.com/lfhy/compactfs/fs/clusterstore\t2.395s\n",
+  "rf3_same_source_ab": {
+    "raw_output": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/clusterstore\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkRF3LocalHTTPPut-96             \t     391\t   1486194 ns/op\t 231.51 MB/s\t  833017 B/op\t     716 allocs/op\nBenchmarkRF3LocalHTTPPut-96             \t     412\t   1432774 ns/op\t 240.14 MB/s\t  824097 B/op\t     713 allocs/op\nBenchmarkRF3LocalHTTPPut-96             \t     417\t   1472537 ns/op\t 233.65 MB/s\t  824533 B/op\t     713 allocs/op\nBenchmarkRF3LocalHTTPPutStreaming-96    \t     340\t   1694626 ns/op\t 203.03 MB/s\t  927893 B/op\t     740 allocs/op\nBenchmarkRF3LocalHTTPPutStreaming-96    \t     358\t   1654756 ns/op\t 207.92 MB/s\t  927771 B/op\t     740 allocs/op\nBenchmarkRF3LocalHTTPPutStreaming-96    \t     354\t   1710318 ns/op\t 201.17 MB/s\t  925169 B/op\t     739 allocs/op\nPASS\nok  \tgithub.com/lfhy/compactfs/fs/clusterstore\t5.020s\n",
+    "provenance": {
+      "date": "2026-11-09",
+      "raw_output": "/tmp/compactfs-rf3-same-source-ab.txt",
+      "source_files_sha256": "/tmp/compactfs-rf3-evidence-source.sha256",
+      "base_revision": "f761ef6e81df0251e7d88975bea052b35d62916c",
+      "source_state": "distributed worktree; current clusterdata and clusterstore Go source hashes captured immediately before this benchmark",
+      "command": "env TMPDIR=/data1/compactfs-rf3-evidence.0tmeUc CGO_ENABLED=0 GOWORK=off go test ./fs/clusterstore -run '^$' -bench '^BenchmarkRF3LocalHTTPPut(Streaming)?$' -benchtime=500ms -count=3 -benchmem > /tmp/compactfs-rf3-same-source-ab.txt",
+      "go_version": "go1.26.0 linux/amd64",
+      "cpu": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+      "gomaxprocs": 96,
+      "payload_bytes": 344064,
+      "codec": "opaque raw; no compression or accelerator",
+      "dataset": "bytes.Repeat(\"replicated throughput\", 16384), with first eight bytes replaced by a unique iteration counter",
+      "topology": "one in-process store and three HTTP Data servers with Local backends on /data1; same machine",
+      "concurrency": "one sequential benchmark caller; all three replica uploads execute concurrently",
+      "sync_boundary": "three durable Local object and descriptor receipts followed by bbolt index commit and explicit Sync",
+      "integrity": "each Data server verifies complete length and XXH3-128 before durable publication; benchmark receipt checks the exact transfer",
+      "authentication": "benchmark no-op authorize callback and fixed test receipt signature; excludes STS/HMAC costs",
+      "cache": "no cache drop; unique immutable payload content per iteration",
+      "variants": {
+        "BenchmarkRF3LocalHTTPPut": "normal optional FileImporter capability: publish the verified staging inode with durable import",
+        "BenchmarkRF3LocalHTTPPutStreaming": "test-only wrapper hides optional FileImporter, forcing the same durable ImmutablePutter streaming fallback; no new production setting"
+      },
+      "median_throughput_mb_s": {
+        "file_import": 233.65,
+        "streaming": 203.03
+      },
+      "median_latency_ns": {
+        "file_import": 1472537,
+        "streaming": 1694626
+      },
+      "median_allocated_bytes": {
+        "file_import": 824533,
+        "streaming": 927771
+      },
+      "limits": "Local loopback observation, not a cross-machine throughput claim. Variants ran import first then streaming. Host load was not isolated from other work."
+    },
+    "source_sha256_manifest": "b7f2a8f93b310e1352ddb01c452ad00a1b9ae0a95bd22b902b53b40cae64628c  fs/clusterdata/client.go\n661dae49f6530c46eb0a739a84218fe2080701ba40c85e85856e2b1fae6659b2  fs/clusterdata/forward.go\n303b160a7d72a58bc87c8a12b511217fc8f88fbd5342d58424501adbb793335f  fs/clusterdata/protocol.go\n476d8f70b333b73c2ee1718c8f6e00a982a1cd38a3ef89aefd49315f2aa649f5  fs/clusterdata/server.go\n87c40f530c1f25983071315c71dc486178ab582dd1da4354bc609fcee9c9d218  fs/clusterdata/transfer_test.go\ne485bd4814326b487b1de49b8c18ffc267018c5f8052b9a3d8b3cc72120a0a8a  fs/clusterstore/store.go\n3e865944a3afa35b31806d2be6915f1487f0026c1bc78a4faa4fd5f153a6c0d4  fs/clusterstore/store_test.go\n"
+  },
+  "earlier_real_process_regression": {
+    "root": "/data1/compactfs-cluster-regression-ovnq_1zq",
+    "binary": "/root/compactfs/bin/compactfs",
+    "binary_blake2b": "3ef63e60ec27b3a0d06205ed26d3993dc7cb249afc82d38bbf0400621f0d004611377f8d9605c5a89770ba085b9dfa9e39dca27ff6cab7a0ba3174e61af59980",
+    "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "staging": false,
+    "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+    "checks": [
+      "cross-client read before fsync and backend fsync exact readback",
+      "concurrent disjoint writes, rename visibility, sparse and truncate",
+      "SIGKILL one Data, complete checksum verified read through another replica",
+      "one Data absent: new backend fsync rejects instead of durability downgrade",
+      "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+    ],
+    "measurements": {
+      "write_return_seconds": 0.1609288869658485,
+      "backend_fsync_after_write_seconds": 0.00036169798113405704,
+      "visibility_read_seconds": 0.19458899705205113,
+      "write_validate_backend_seconds": 0.35588513797847554,
+      "write_validate_backend_mib_s": 89.91665170894382,
+      "degraded_fsync_error_seconds": 0.1553437450202182
+    },
+    "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+    "dataset_bytes": 33554432,
+    "data_object_counts": [
+      76,
+      76,
+      76
+    ],
+    "success": true
+  },
+  "earlier_real_process_log": "00:09:38 Meta ready\n00:09:38 mount two clients\n00:09:39 sequential write\n00:09:39 cross-client mutations\n00:09:40 kill one Data and read\n00:09:41 reject degraded write\n00:09:41 degraded file open\n00:09:41 degraded write returned; fsync next\n00:09:41 degraded operation error: ConnectionRefusedError(111, 'Connection refused')\n00:09:41 restart Data after rejected write\n00:09:41 unmount and restart Meta\n00:09:41 unmount /data1/compactfs-cluster-regression-ovnq_1zq/mount-b\n00:09:41 unmount /data1/compactfs-cluster-regression-ovnq_1zq/mount-a\n00:09:43 all checks passed\n00:09:43 unmount /data1/compactfs-cluster-regression-ovnq_1zq/mount-c\n{\n  \"root\": \"/data1/compactfs-cluster-regression-ovnq_1zq\",\n  \"binary\": \"/root/compactfs/bin/compactfs\",\n  \"binary_blake2b\": \"3ef63e60ec27b3a0d06205ed26d3993dc7cb249afc82d38bbf0400621f0d004611377f8d9605c5a89770ba085b9dfa9e39dca27ff6cab7a0ba3174e61af59980\",\n  \"topology\": \"one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients\",\n  \"codec\": \"raw\",\n  \"chunk_bytes\": 1048576,\n  \"staging\": false,\n  \"sync_boundary\": \"backend RF3 plus local Meta/index fsync; no Meta standby\",\n  \"checks\": [\n    \"cross-client read before fsync and backend fsync exact readback\",\n    \"concurrent disjoint writes, rename visibility, sparse and truncate\",\n    \"SIGKILL one Data, complete checksum verified read through another replica\",\n    \"one Data absent: new backend fsync rejects instead of durability downgrade\",\n    \"SIGKILL Meta after confirmed sync, restart with same index, fresh client readback\"\n  ],\n  \"measurements\": {\n    \"write_return_seconds\": 0.1609288869658485,\n    \"backend_fsync_after_write_seconds\": 0.00036169798113405704,\n    \"visibility_read_seconds\": 0.19458899705205113,\n    \"write_validate_backend_seconds\": 0.35588513797847554,\n    \"write_validate_backend_mib_s\": 89.91665170894382,\n    \"degraded_fsync_error_seconds\": 0.1553437450202182\n  },\n  \"expected_blake2b\": \"a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507\",\n  \"dataset_bytes\": 33554432,\n  \"data_object_counts\": [\n    76,\n    76,\n    76\n  ],\n  \"success\": true\n}\n",
+  "final_build_regression": {
+    "result": {
+      "root": "/data1/compactfs-cluster-regression-1q1115q6",
+      "binary": "/root/compactfs/bin/compactfs",
+      "binary_blake2b": "ffee01b4bc9f237c158bbf4392d3646b47c7757c1eecf7f0d2e90be6e3b5d86daf46795ee5abc7f26f0dbf60cf0b3bff45e965f9816d863cbcc356b613fc7c57",
+      "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "staging": false,
+      "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+      "checks": [
+        "cross-client read before fsync and backend fsync exact readback",
+        "concurrent disjoint writes, rename visibility, sparse and truncate",
+        "SIGKILL one Data, complete checksum verified read through another replica",
+        "one Data absent: new backend fsync rejects instead of durability downgrade",
+        "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+      ],
+      "measurements": {
+        "write_return_seconds": 0.17202619899762794,
+        "backend_fsync_after_write_seconds": 0.000506519980262965,
+        "visibility_read_seconds": 0.20535485999425873,
+        "write_validate_backend_seconds": 0.3778920979821123,
+        "write_validate_backend_mib_s": 84.68025706511263,
+        "degraded_fsync_error_seconds": 0.15531835204456002
+      },
+      "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+      "dataset_bytes": 33554432,
+      "data_object_counts": [
+        36,
+        36,
+        36
+      ],
+      "success": true
+    },
+    "raw_output": "00:20:50 Meta ready\n00:20:50 mount two clients\n00:20:51 sequential write\n00:20:51 cross-client mutations\n00:20:52 kill one Data and read\n00:20:52 reject degraded write\n00:20:52 degraded file open\n00:20:52 degraded write returned; fsync next\n00:20:53 degraded operation error: ConnectionRefusedError(111, 'Connection refused')\n00:20:53 restart Data after rejected write\n00:20:53 unmount and restart Meta\n00:20:53 unmount /data1/compactfs-cluster-regression-1q1115q6/mount-b\n00:20:53 unmount /data1/compactfs-cluster-regression-1q1115q6/mount-a\n00:20:54 all checks passed\n00:20:54 unmount /data1/compactfs-cluster-regression-1q1115q6/mount-c\n{\n  \"root\": \"/data1/compactfs-cluster-regression-1q1115q6\",\n  \"binary\": \"/root/compactfs/bin/compactfs\",\n  \"binary_blake2b\": \"ffee01b4bc9f237c158bbf4392d3646b47c7757c1eecf7f0d2e90be6e3b5d86daf46795ee5abc7f26f0dbf60cf0b3bff45e965f9816d863cbcc356b613fc7c57\",\n  \"topology\": \"one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients\",\n  \"codec\": \"raw\",\n  \"chunk_bytes\": 1048576,\n  \"staging\": false,\n  \"sync_boundary\": \"backend RF3 plus local Meta/index fsync; no Meta standby\",\n  \"checks\": [\n    \"cross-client read before fsync and backend fsync exact readback\",\n    \"concurrent disjoint writes, rename visibility, sparse and truncate\",\n    \"SIGKILL one Data, complete checksum verified read through another replica\",\n    \"one Data absent: new backend fsync rejects instead of durability downgrade\",\n    \"SIGKILL Meta after confirmed sync, restart with same index, fresh client readback\"\n  ],\n  \"measurements\": {\n    \"write_return_seconds\": 0.17202619899762794,\n    \"backend_fsync_after_write_seconds\": 0.000506519980262965,\n    \"visibility_read_seconds\": 0.20535485999425873,\n    \"write_validate_backend_seconds\": 0.3778920979821123,\n    \"write_validate_backend_mib_s\": 84.68025706511263,\n    \"degraded_fsync_error_seconds\": 0.15531835204456002\n  },\n  \"expected_blake2b\": \"a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507\",\n  \"dataset_bytes\": 33554432,\n  \"data_object_counts\": [\n    36,\n    36,\n    36\n  ],\n  \"success\": true\n}\n"
+  },
+  "runtime_source_index": "100644 4866d4289ec949dd3386e43c2dfd1e2f4b2f76a3 0\tcmd/cluster.go\n100644 b03054fd04e7d60004cc796b98fd2ad5f1563e13 0\tcmd/cluster_auth.go\n100644 d0c6a41850a5c33c9b34a8e1c69be9e88970ceaf 0\tcmd/cluster_data.go\n100644 3b1865694cea88714c54ecb74c19b02f5c3e6f90 0\tcmd/cluster_failure_test.go\n100644 6bfae5c02166aec26b56846d45a9a9c0e555f409 0\tcmd/cluster_gateway.go\n100644 c9f1d414dfafe2aa79a4d3fda06943c7e5f2cef8 0\tcmd/cluster_meta.go\n100644 980b5de0a741eb0bf61d07d9ea9ab2b455ecfb0d 0\tcmd/cluster_test.go\n100644 795f972238e6f7fb8acee7cc19dcebdf26b78521 0\tcmd/commands.go\n100644 f608e4bc44ebfcce8c6f63c72bfd6b89341fbf1e 0\tcmd/remote_test.go\n100644 677e392eda9f83c90ac7958418dc8cf7a71b5d42 0\tcmd/storage.go\n100644 8ec0002165eaad8214fd9b812c640420fa140186 0\tfs/cluster/AGENTS.md\n100644 87ab3a21c80e5c30cba20c96defab6e6e90cae8c 0\tfs/cluster/auth.go\n100644 fe16ef524a99c2a013c2299a6fd8c5983e3c1f87 0\tfs/cluster/auth_test.go\n100644 531919d3dca4f4b3beee53ca6c069a4752aef21e 0\tfs/cluster/config.go\n100644 13c90b15eaa4191ff05bd2eddbc39a303be5f0ed 0\tfs/cluster/errors.go\n100644 0814421a7cdab4d3b81f58fd284f62a174f169b0 0\tfs/cluster/registry.go\n100644 2c79444e87dab0cc3c57d759edb844daabc5bc09 0\tfs/cluster/registry_test.go\n100644 32be711e579676ca5869a983b2515ca38ddc3c2d 0\tfs/cluster/rpc.go\n100644 eb635b5be82eb8990ca88f008bdc1902635caa74 0\tfs/cluster/rpc_test.go\n100644 4378ee9a33464367a9e88b1134f1e06e4836eaaa 0\tfs/clusterdata/AGENTS.md\n100644 d29f999d752dab3e67e1c3a8fda0eab4f506903b 0\tfs/clusterdata/client.go\n100644 86cdfaa993e6c7dc3e55b89257cbdfe16f264513 0\tfs/clusterdata/forward.go\n100644 66e011d5061c666ff7f56f552541edb904d1fe1b 0\tfs/clusterdata/protocol.go\n100644 98d4fc28fe40fd15b2ffb39cc7bc56141f696c42 0\tfs/clusterdata/server.go\n100644 0fd2d3d108969b96358efb4713bd9931ada572c1 0\tfs/clusterdata/transfer_test.go\n100644 54c31661b57008f4a638a213c0995a002c47e5c3 0\tfs/clusterfs/AGENTS.md\n100644 d90e7d0bda100be5a34f927de41b4fdc3b0d24f8 0\tfs/clusterfs/client.go\n100644 aaecd4a5192f37bb89c31ffd1c0c8899cdb58582 0\tfs/clusterfs/close_test.go\n100644 d277c466fecce0aadaa1a7e6cd2c01ed1160a197 0\tfs/clusterfs/guards_test.go\n100644 6cac6051a89d8365b62db0073faec17c13faae1c 0\tfs/clusterfs/integration_test.go\n100644 ec6c04da2b3aac1106e3fddc79da94f1f76536c9 0\tfs/clusterfs/lifecycle_test.go\n100644 4735c8b671bca99fc32286c43735a6af5eb12c4b 0\tfs/clusterfs/open.go\n100644 f7895b768bb69d1a99b582a92ca2392c10153dea 0\tfs/clusterfs/protocol.go\n100644 bd7e65e9ad493d0c37d3782076f799ce7a7a1f58 0\tfs/clusterfs/server.go\n100644 44bf4e6a775ebddbccc19170f59f8891a167a85f 0\tfs/clusterfs/throughput_test.go\n100644 f2f1db09daa99241e32c15301a23928854919d5b 0\tfs/clusterstore/AGENTS.md\n100644 a29003853064a4bb47ce3f056765d4da449b2772 0\tfs/clusterstore/store.go\n100644 b70a3df1b0cd1d72d1faa5872ea90714700f9244 0\tfs/clusterstore/store_test.go\n100644 1c7f0663689eb8082af24b43532509497fefaf71 0\tfs/core/filesystem.go\n100644 ae52ecee23ddec10e73779ccdf2c639c559d9963 0\tfs/option/AGENTS.md\n100644 e8b296079f6e4696affb192fde1dc04d17bbb0d0 0\tfs/option/README.md\n100644 eb543cb94c4e2f327bb60aca3833440de1b97aee 0\tfs/option/array_export_test.go\n100644 820697ee723ab94eade248c55407729cb09fa3e5 0\tfs/option/config.go\n100644 56b27123e8256c64608ba572f70fcc0002144b00 0\tfs/option/export_test.go\n100644 99f6fe622f095ecb571c1db5c7186c286dafb37b 0\tfs/option/history_export_test.go\n100644 4ced77cb46bb48ad043ae61d6f9f75a5e1492f71 0\tfs/option/option.go\n100644 9c8bf0c0acc5a1b2ca5b15f3e039486148a4315a 0\tfs/option/option_test.go\n"
+}

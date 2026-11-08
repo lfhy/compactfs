@@ -14,6 +14,8 @@ import (
 	"github.com/lfhy/compactfs/fs/cache"
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/clusterfs"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
@@ -36,13 +38,15 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 		defaultBackend, defaultMetadata, defaultCache = filepath.Join(root, "backend"), filepath.Join(root, "metadata.db"), filepath.Join(root, "cache")
 		storageGroup, chunkGroup, quotaGroup = "block.storage", "block", "block"
 	}
-	opts := &mountOptions{cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond}
+	opts := &mountOptions{allowRemote: command == "compactfs mount" || command == "compactfs blk", cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond}
 	if blockMode {
 		opts.chunkSizeText = "64KiB"
 	}
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
+	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
+	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
 	opts.metadataSelection.flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
@@ -102,6 +106,29 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 }
 
 func validateStorageOptions(opts *mountOptions) error {
+	if opts.remoteServer != "" || opts.remoteCredentials != "" {
+		if !opts.allowRemote {
+			return errors.New("远程配置仅支持 mount/blk；离线维护不能操作远端卷")
+		}
+		if opts.remoteCredentials == "" {
+			return errors.New("--server 需要 --cluster-credentials")
+		}
+		cfg, e := cluster.LoadConfig(expandUser(opts.remoteCredentials))
+		if e != nil {
+			return e
+		}
+		if cfg.Role != "client" && cfg.Role != "reader" {
+			return errors.New("远程导出需要 client/reader 身份")
+		}
+		if opts.remoteServer == "" {
+			opts.remoteServer = cfg.MetaServer
+		}
+		if opts.newVolume {
+			return errors.New("远程 mount 不允许 --new-volume")
+		}
+		return nil
+	}
+
 	if _, err := storageHistory(opts); err != nil {
 		return err
 	}
@@ -175,6 +202,9 @@ func (r *storageRuntime) Close() error {
 	return r.closeErr
 }
 func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
+	if opts.remoteServer != "" || opts.remoteCredentials != "" {
+		return nil, errors.New("remote configuration requires openExportStorage")
+	}
 	metadata, err := opts.metadataSelection.options(opts.metadataPath)
 	if err != nil {
 		return nil, err
@@ -206,7 +236,10 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 			return nil, statErr
 		}
 	}
-	objects, err := opts.backendOptions.open(context.Background())
+	objects := opts.injectBackend
+	if objects == nil {
+		objects, err = opts.backendOptions.open(context.Background())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -331,4 +364,30 @@ func storageChunking(opts *mountOptions) (chunk.ChunkingOptions, error) {
 		sizes[i] = int(size)
 	}
 	return (chunk.ChunkingOptions{Mode: opts.chunkingMode, MinSize: sizes[1], AvgSize: sizes[2], MaxSize: sizes[3]}).Normalize(sizes[0])
+}
+
+// Local maintenance keeps its concrete core; exports use the shared semantic
+// interface so a remote connection cannot accidentally open local metadata.
+type exportStorage struct {
+	FileSystem  core.Access
+	Description string
+	close       func() error
+}
+
+func (r *exportStorage) Close() error { return r.close() }
+func openExportStorage(opts *mountOptions) (*exportStorage, error) {
+	if opts.remoteServer != "" || opts.remoteCredentials != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: expandUser(opts.remoteCredentials)}))
+		if e != nil {
+			return nil, e
+		}
+		return &exportStorage{FileSystem: remote, Description: "remote", close: remote.Close}, nil
+	}
+	local, e := openStorage(opts)
+	if e != nil {
+		return nil, e
+	}
+	return &exportStorage{FileSystem: local.FileSystem, Description: local.Codec.Name(), close: local.Close}, nil
 }

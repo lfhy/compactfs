@@ -18,6 +18,7 @@ import (
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/export/fuse"
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/quota"
 	lfhflag "github.com/lfhy/flag"
@@ -37,6 +38,7 @@ func Main(args []string) error {
 	root.RegisterCommand(&historyCommand{})
 	root.RegisterCommand(&blkCommand{})
 	root.RegisterCommand(&workerCommand{})
+	root.RegisterCommand(&serverCommand{})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&formatCommand{})
 	root.RegisterCommand(&metadataCommand{name: "backup"})
@@ -72,6 +74,11 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
+	allowRemote       bool
+	remoteServer      string
+	remoteCredentials string
+	injectBackend     backend.Backend
+
 	backendOptions
 	metadataSelection
 	fuseConfig
@@ -221,12 +228,12 @@ func (c *mountCommand) Run(args ...string) error {
 	if err := os.MkdirAll(opts.mountpoint, 0o755); err != nil {
 		return fmt.Errorf("create mountpoint: %w", err)
 	}
-	storage, err := openStorage(opts)
+	storage, err := openExportStorage(opts)
 	if err != nil {
 		return err
 	}
 	defer storage.Close()
-	filesystem, primary := storage.FileSystem, storage.Codec
+	filesystem := storage.FileSystem
 	fuseOptions, err := opts.fuseConfig.options()
 	if err != nil {
 		return err
@@ -235,7 +242,11 @@ func (c *mountCommand) Run(args ...string) error {
 	if err != nil {
 		return fmt.Errorf("mount %s: %w", opts.mountpoint, err)
 	}
-	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, primary.Name(), opts.backendOptions.description())
+	backendDescription := opts.backendOptions.description()
+	if filesystem.IsRemote() {
+		backendDescription = opts.remoteServer
+	}
+	fmt.Fprintf(os.Stderr, "compactfs mounted %s (codec=%s, backend=%s)\n", opts.mountpoint, storage.Description, backendDescription)
 	if c.bootEntry != nil {
 		if err := updateAutoMount(c.configPath, c.bootEntry, os.Stdout); err != nil {
 			_ = server.Unmount()
