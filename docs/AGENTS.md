@@ -7,9 +7,9 @@
 ## 架构与开发思路
 
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。
-- distributed-design.md 保存多机架构提案，明确 Meta/Data/Compress 解耦、节点发现与异构调度；文件 namespace、持久 placement、服务 registry 和 Data 本地对象位置分别描述，地址变更不改文件引用或数据归属。Meta 采用同步主从、隔离后手动提升；独立备份区分检查点与未来连续归档、元数据备份与完整灾备，恢复须更新 incarnation 并确认 Data 门禁。Control 发布副本布局和有界上传计划，Data 本机容量准入；逐跳读写授权、身份先于去重、旧 token 与在途读撤销边界、确认/发布前缀和故障验收必须明确。自动切换另需仲裁/fencing；规划接口必须标记未实现。
-- 分布式认证拟采用 HMAC-SHA256 会话、批量受限票据和回执，目标节点本地验票并有界缓存；首版服务端 TLS 必开、客户端 mTLS 不列入契约。密钥按节点/用途/代数隔离，临时持钥材料不能签发票据；记录防重放与正常重试、密钥轮换、文件视图新鲜度及持久性边界，不用认证缓存代替一致性协议或用微基准证明整体吞吐。
-- 分布式 TLS 引导采用稳定节点身份密钥、自签证书和 SPKI 固定，不依赖公共 CA、ACME、CRL/OCSP 或 DNS 证书名；每个节点/客户端一份 `*.join` 携带集群身份、seed、专属一次性加入凭据，Registry 发布地址、SPKI 与 trust/auth 代数，节点/客户端不逐证书手工分发。Go 精确固定路径须显式 `InsecureSkipVerify` 配合强制完整 `VerifyConnection`，同时核对 SPKI/期限/EKU/证书身份/Registry/HMAC 主体；客户端 mTLS 不列入首版。单 TCP TLS1.3/HTTP2 端口承载 gRPC 控制及独立数据连接；上传 client-streaming、下载 server-streaming 为首版数据面，普通 HTTP2 body 须先验证 experimental `ServeHTTP` 才可同端口，否则明确第二端口/代理。记录同端口流控/窗口、代理降级、证书/密钥重新登记、恢复 trust/auth 代数和端到端持久吞吐门槛，不能把 HTTP/stream 或认证优化当作已证明加速。
+- distributed-design.md 保存 Gateway/Auth/Meta/Data/Compress 多机提案、节点发现与异构调度；namespace、持久 placement、Registry 和 Data 本地位置分别描述，地址变更不改文件引用/归属。Meta 同步主从、隔离后手动提升；独立备份区分检查点/未来归档及元数据/完整灾备，恢复更新 incarnation 并确认 Data 门禁。Meta 发布布局与有界计划，Data 本机准入；身份先于去重、授权/在途读撤销、确认前缀和故障验收必须明确。自动切换另需仲裁/fencing；规划接口必须标记未实现。
+- 分布式认证规划（未实现）采用每身份独立离线 AK/SK、WebSocket AUTH 和小型控制完整请求/响应的 HMAC-SHA256，覆盖 request ID、序号及 Watch streamID。Auth 负责身份、STS 和 Registry；首版与 Meta 同进程合部署，共用拟议的同步主从 WAL，不新增一致性系统。MetaPlan 随附每目标节点一组临时 AK/SK、SecurityToken 和期限，在有效期及计划范围内批次复用；目标节点本地验 HMAC、范围及代数并有界缓存，不逐 chunk 查询 Auth。按身份/节点/用途/代数隔离密钥，临时 SK 不具备签票权；临时凭据允许在可信内网明文分发，不引入 AEAD 或复杂公网防御，不承诺保密。认证缓存不替代版本/租约及持久性边界；恢复和撤权仍须 Data 实际确认。
+- 首版分布式传输规划（未实现）面向可信主机/可信存储内网：标准 net/http 单明文端口承载 WebSocket 控制 RPC 和原始 HTTP body，控制与数据资源有界。Gateway 是可选独立无状态角色，仅 forward 控制 WS 和数据 body，不持长期客户端 SK、namespace 或签票权；Nginx 是唯一公网 TLS 入口，Meta 仅内网服务且默认开启 forward。客户端 `data-route=direct|proxy`，proxy 经接入入口 Gateway 或 Meta 中转；direct 使用同一 Data 的内网 IP:port 与 `--public-domain` 公布的完整 public URL。启动有界探测并缓存；读取只竞速同节点两入口，采用先返回合法响应头的一方、取消另一方，完整 XXH3-128 验证后交付；写入不竞速。bulk 只用现有 XXH3-128 校验原文/编码表示，不新增整份 SHA-256、逐帧 MAC、应用 TLS 或证书；HMAC 认证描述不提供 bulk 抗恶意篡改或保密。记录路由、超时/取消、连接回收及端到端持久吞吐，不把去掉 TLS 或入口竞速当作已证明加速。
 - Markdown 说明测试条件、结论和复现命令，配对 JSON 保留原始测量值、路径及版本。
 - 包重命名可以更新当前复现命令；不要重写历史 JSON、旧二进制版本或原始指标以迎合当前结构。
 - 性能结果注明 MiB/s 或 MB/s、数据集大小/可压缩性、缓存状态、同步边界和后台是否排空。

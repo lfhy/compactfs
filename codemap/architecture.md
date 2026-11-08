@@ -103,9 +103,9 @@ flowchart TD
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
-- 多机的 Meta/Data/Compress 分离、节点发现、异构压缩调度及一致性方案见[分布式设计草案](../docs/distributed-design.md)：拟将 namespace、placement、registry 分开；Control 发布布局与有界上传计划，Data 独立容量准入及副本确认。Meta 同步一主一从、隔离后手动提升，独立检查点备份、恢复 incarnation 与 Data 权威确认、逐跳读写授权共同定义发布边界；连续归档后续实现。单 Meta 仅作开发拓扑，自动切换另需仲裁/fencing。均为规划；当前没有 server、远程 mount、跨机 worker 或集群一致性协议，固定 Array 也不提供在线扩容。
-- 分布式认证规划为 HMAC-SHA256 会话/批量票据/回执，按节点与用途派生密钥，Data 本地验证并缓存有界计划；首版服务端 TLS 必开、客户端 mTLS 不列入契约。不逐 chunk 回 Meta 验票，票据有效性不替代文件版本/租约检查，认证优化不改变三副本与主从日志确认边界。
-- 分布式部署规划为稳定节点身份密钥、自签 TLS 证书、SPKI 固定和每身份一份引导文件，不依赖公共 CA/ACME；Registry 发布 endpoint、公钥与 trust/auth 代数，证书可用同一身份密钥重签，密钥更换须显式重新登记，恢复推进 trust/auth 代数。控制面 Protobuf+gRPC，单 TCP TLS1.3/HTTP2 端口、控制和数据独立连接池；首版上传用 client-streaming、下载用 server-streaming，普通 HTTP2 body 仅在 experimental `ServeHTTP` 与端到端基准都通过后保留。
+- Gateway/Auth/Meta/Data/Compress 分工、发现、异构压缩与一致性见[分布式设计草案](../docs/distributed-design.md)：namespace、placement、Registry 分开；Meta 发布布局与有界计划，Data 独立准入/副本确认。Meta 同步一主一从、隔离后手动提升，检查点备份、恢复 incarnation 与 Data 权威确认、逐跳授权共同定义发布边界；连续归档后续实现。单 Meta 仅开发，自动切换另需仲裁/fencing。均为规划；当前没有 server、远程 mount、跨机 worker 或集群一致性协议，固定 Array 也不提供在线扩容。
+- 分布式认证规划（未实现）采用每身份离线 AK/SK、WebSocket AUTH 和小型控制完整请求/响应的 HMAC-SHA256，绑定 request ID、序号及 Watch streamID。Auth 管身份、STS 和 Registry；首版与 Meta 同进程合部署，共用拟议的同步主从 WAL，不新增一致性系统。每个 MetaPlan 随附按目标节点隔离的临时 AK/SK、SecurityToken 和期限，计划内批次复用，目标节点本地验 HMAC/范围/代数并有界缓存，不逐 chunk 问 Auth。临时 SK 无签票权，凭据允许在可信内网明文分发；不引入 AEAD 或复杂公网防御，也不承诺保密。认证缓存不替代文件版本/租约或三副本与主从日志确认，恢复撤权仍须 Data 实际确认。
+- 首版分布式传输规划（未实现）为标准 net/http 单明文端口的 WebSocket 控制 RPC 与原始 HTTP body，控制与数据资源有界。可选独立无状态 Gateway 只 forward 控制 WS/数据 body，不持长期 client SK、namespace 或签票权；Nginx 是唯一公网 TLS 入口，Meta 仅内网且默认开启 forward。客户端 `data-route=direct|proxy`，proxy 经接入入口 Gateway 或 Meta；direct 使用 Data 内网 IP:port 及 `--public-domain` 公布的完整 public URL，启动有界探测并缓存，读取只竞速同节点两入口，取先返回合法响应头者并取消另一方，完整 XXH3-128 验证后交付，写入不竞速。bulk 原文/编码表示只用现有 XXH3-128，不增加整份 SHA-256、逐帧 MAC、应用 TLS 或证书；HMAC 描述不提供 bulk 抗恶意篡改或保密，性能收益仍须同确认边界下实测。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
