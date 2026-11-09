@@ -39,7 +39,11 @@ func TestAuthNamespaceScopeOverRealRPC(t *testing.T) {
 			t.Fatalf("origin %s: %v", origin, err)
 		}
 		claims, _, err := validator.VerifyCredentials(creds.AccessKeyID, creds.SecurityToken, grant.TargetNodeID)
-		if err != nil || claims.Grant.NamespaceID != grant.NamespaceID || claims.Grant.VolumeID != grant.VolumeID || claims.Version != cluster.NamespaceTokenVersion {
+		expectedVersion := cluster.NamespaceTokenVersion
+		if origin != "meta-a" {
+			expectedVersion = cluster.CredentialTokenVersion
+		}
+		if err != nil || claims.Grant.NamespaceID != grant.NamespaceID || claims.Grant.VolumeID != grant.VolumeID || claims.Version != expectedVersion {
 			t.Fatalf("scope altered during signing: %+v %v", claims, err)
 		}
 	}

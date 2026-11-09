@@ -7,15 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/utils"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -29,6 +28,8 @@ const (
 type Config struct {
 	Identity  cluster.Config
 	StatePath string
+	Gate      func(context.Context) error
+	Other     cluster.RPCHandler
 }
 
 type LookupRequest struct {
@@ -57,12 +58,18 @@ type persistedState struct {
 type Server struct {
 	rpc        *cluster.RPCServer
 	authority  *cluster.Authority
-	identities map[string]cluster.Identity
-	policy     cluster.Config
 	state      persistedState
 	db         *bolt.DB
+	snapshot   snapshotPointer
+	gate       func(context.Context) error
+	other      cluster.RPCHandler
+	applyMu    sync.Mutex
+	mutationMu sync.Mutex
+	commitMu   sync.RWMutex
+	commit     CommitFunc
 	closeOnce  sync.Once
 	closeErr   error
+	closed     atomic.Bool
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -73,76 +80,23 @@ func NewServer(cfg Config) (*Server, error) {
 	if identity.Role != "auth" || identity.NodeID != NodeID || identity.ClusterID == "" || identity.Incarnation == "" || identity.AuthEpoch == 0 || identity.MetaNodeID == "" || cfg.StatePath == "" {
 		return nil, errors.New("Auth role identity, exact authority generation and persistent state path required")
 	}
-	authority, err := identity.Authority()
+	db, snapshot, err := openStore(cfg.StatePath, identity)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{authority: authority, identities: make(map[string]cluster.Identity, len(identity.Identities)), state: persistedState{cluster.ProtocolVersion, identity.ClusterID, identity.AuthEpoch, identity.Incarnation}}
-	for key, value := range identity.Identities {
-		value.Roles = append([]string(nil), value.Roles...)
-		s.identities[key] = value
-	}
-	s.policy = identity
-	s.policy.Identities = s.identities
-	s.policy.Namespaces = make(map[string]string, len(identity.Namespaces))
-	for name, id := range identity.Namespaces {
-		s.policy.Namespaces[name] = id
-	}
-	s.rpc, err = cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: identity.ClusterID, NodeID: NodeID, Keys: s.identities, Handler: s.handle})
-	if err != nil {
-		return nil, err
-	}
-	s.db, err = openGeneration(cfg.StatePath, s.state)
-	if err != nil {
-		_ = s.rpc.Close(context.Background())
-		return nil, err
-	}
-	return s, nil
-}
-
-func openGeneration(path string, next persistedState) (*bolt.DB, error) {
-	if err := utils.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return nil, err
-	}
-	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: 100 * time.Millisecond})
-	if err != nil {
-		return nil, fmt.Errorf("open Auth generation store: %w", err)
-	}
-	err = db.Update(func(tx *bolt.Tx) error {
-		existing := tx.Bucket([]byte("authority"))
-		if name, _ := tx.Cursor().First(); name != nil && (existing == nil || existing.Get([]byte("generation")) == nil) {
-			return errors.New("refusing an existing database without an Auth authority marker")
-		}
-		bucket, err := tx.CreateBucketIfNotExists([]byte("authority"))
-		if err != nil {
-			return err
-		}
-		if data := bucket.Get([]byte("generation")); data != nil {
-			var previous persistedState
-			if err := json.Unmarshal(data, &previous); err != nil {
-				return fmt.Errorf("read Auth generation: %w", err)
-			}
-			if previous.Version != cluster.ProtocolVersion || previous.ClusterID != next.ClusterID || previous.Epoch == 0 || previous.Incarnation == "" {
-				return errors.New("Auth generation store has an incompatible identity")
-			}
-			if next.Epoch < previous.Epoch || next.Epoch == previous.Epoch && next.Incarnation != previous.Incarnation {
-				return errors.New("Auth configuration would roll back or fork the persisted authority generation")
-			}
-		}
-		body, err := json.Marshal(next)
-		if err != nil {
-			return err
-		}
-		return bucket.Put([]byte("generation"), body)
-	})
-	if err == nil {
-		err = utils.SyncDir(filepath.Dir(path))
-	}
+	authority, err := cluster.NewAuthority(cluster.AuthorityConfig{ClusterID: snapshot.header.Generation.ClusterID, Incarnation: snapshot.header.Generation.Incarnation, AuthEpoch: snapshot.header.Generation.Epoch, Nodes: snapshot.header.NodeKeys})
 	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return db, nil
+	s := &Server{db: db, state: snapshot.header.Generation, authority: authority, gate: cfg.Gate, other: cfg.Other}
+	s.snapshot.Store(snapshot)
+	s.rpc, err = cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: identity.ClusterID, NodeID: NodeID, Authenticate: s.lookup, Handler: s.handle})
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -170,11 +124,34 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	allowed := false
-	for _, role := range principal.Roles {
-		allowed = allowed || role == "meta"
+	caller, err := s.lookup(principal.AccessKeyID, "")
+	if err != nil {
+		return nil, err
 	}
-	if !allowed {
+	if strings.HasPrefix(method, "authority.") && s.other != nil {
+		if !hasRole(caller.Roles, "meta") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "metadata service identity required")
+		}
+		return s.other(ctx, principal, method, raw)
+	}
+	if s.gate != nil {
+		if err := s.gate(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if strings.HasPrefix(method, "namespace.") || strings.HasPrefix(method, "key.") {
+		if !hasRole(caller.Roles, "admin") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "administrator identity required")
+		}
+		return s.manage(ctx, method, raw)
+	}
+	if method == "catalog.list" || method == "revocation.list" {
+		if !hasRole(caller.Roles, "meta") && !hasRole(caller.Roles, "admin") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "metadata or administrator identity required")
+		}
+		return s.manage(ctx, method, raw)
+	}
+	if !hasRole(caller.Roles, "meta") {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "metadata service identity required")
 	}
 	switch method {
@@ -186,12 +163,7 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 		if request.SecurityToken != "" {
 			return nil, cluster.Error(cluster.CodeUnauthenticated, "identity lookup accepts only offline identities")
 		}
-		identity, ok := s.identities[request.AccessKeyID]
-		if !ok || !identity.Expires.IsZero() && !time.Now().Before(identity.Expires) {
-			return nil, cluster.Error(cluster.CodeUnauthenticated, "unknown or expired identity")
-		}
-		identity.Roles = append([]string(nil), identity.Roles...)
-		return identity, nil
+		return s.lookup(request.AccessKeyID, request.SecurityToken)
 	case "token.issue":
 		var request IssueRequest
 		if err := decodeRequest(raw, &request); err != nil {
@@ -202,11 +174,7 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 		}
 		// Meta authorizes namespace/placement before this call. Auth does not
 		// accept arbitrary client grant requests or invent a metadata lease.
-		origin, err := s.policy.AuthorizeGrant(request.Principal, request.Grant)
-		if err != nil {
-			return nil, err
-		}
-		return s.authority.Issue(origin.Principal, request.Grant)
+		return s.Issue(ctx, request.Principal, request.Grant)
 	default:
 		return nil, cluster.Error(cluster.CodeNotFound, "unknown Auth method")
 	}
@@ -218,6 +186,87 @@ func (s *Server) Close(ctx context.Context) error {
 	if err := s.rpc.Close(ctx); err != nil {
 		return err
 	}
-	s.closeOnce.Do(func() { s.closeErr = s.db.Close() })
+	s.closeOnce.Do(func() {
+		s.closed.Store(true)
+		s.mutationMu.Lock()
+		defer s.mutationMu.Unlock()
+		s.applyMu.Lock()
+		defer s.applyMu.Unlock()
+		s.closeErr = s.db.Close()
+	})
 	return s.closeErr
+}
+
+func hasRole(roles []string, role string) bool {
+	for _, candidate := range roles {
+		if candidate == role {
+			return true
+		}
+	}
+	return false
+}
+func (s *Server) lookup(accessKeyID, securityToken string) (cluster.Identity, error) {
+	if s.closed.Load() {
+		return cluster.Identity{}, cluster.Error(cluster.CodeUnavailable, "Auth closed")
+	}
+	if securityToken != "" {
+		return cluster.Identity{}, cluster.Error(cluster.CodeUnauthenticated, "identity lookup accepts only offline identities")
+	}
+	snapshot := s.snapshot.Load()
+	if snapshot == nil {
+		return cluster.Identity{}, cluster.Error(cluster.CodeUnavailable, "Auth unavailable")
+	}
+	record, ok := snapshot.credentials[accessKeyID]
+	if !ok || !credentialActive(snapshot.namespaces, record, time.Now()) {
+		return cluster.Identity{}, cluster.Error(cluster.CodeUnauthenticated, "unknown, disabled or expired identity")
+	}
+	return record.identity(), nil
+}
+func (s *Server) Lookup(accessKeyID, securityToken string) (cluster.Identity, error) {
+	if s.gate != nil {
+		if err := s.gate(context.Background()); err != nil {
+			return cluster.Identity{}, err
+		}
+	}
+	return s.lookup(accessKeyID, securityToken)
+}
+func (s *Server) Issue(ctx context.Context, origin string, grant cluster.Grant) (cluster.Credentials, error) {
+	if err := ctx.Err(); err != nil {
+		return cluster.Credentials{}, err
+	}
+	if s.gate != nil {
+		if err := s.gate(ctx); err != nil {
+			return cluster.Credentials{}, err
+		}
+	}
+	snapshot := s.snapshot.Load()
+	if s.closed.Load() || snapshot == nil {
+		return cluster.Credentials{}, cluster.Error(cluster.CodeUnavailable, "Auth closed")
+	}
+	if record, exists := snapshot.credentials[origin]; exists && !credentialActive(snapshot.namespaces, record, time.Now()) {
+		return cluster.Credentials{}, cluster.Error(cluster.CodeUnauthenticated, "origin identity revoked or expired")
+	}
+	ns, ok := snapshot.namespaces[grant.NamespaceID]
+	if !ok || ns.Disabled {
+		return cluster.Credentials{}, cluster.Error(cluster.CodePermissionDenied, "namespace unavailable")
+	}
+	identity, err := snapshot.policy.AuthorizeGrant(origin, grant)
+	if err != nil {
+		return cluster.Credentials{}, err
+	}
+	grant.OriginAccessKeyID, grant.CredentialRevision = "", 0
+	if !hasRole(identity.Roles, "meta") {
+		record, found := snapshot.credentials[origin]
+		if !found {
+			for ak, candidate := range snapshot.credentials {
+				if candidate.Info.Principal == identity.Principal && credentialActive(snapshot.namespaces, candidate, time.Now()) {
+					origin = ak
+					record = candidate
+					break
+				}
+			}
+		}
+		grant.OriginAccessKeyID, grant.CredentialRevision = origin, record.Info.Revision
+	}
+	return s.authority.Issue(identity.Principal, grant)
 }
