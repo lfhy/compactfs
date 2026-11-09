@@ -1,0 +1,223 @@
+package clustermeta
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"time"
+)
+
+// ReadBarrier proves leadership using a new, nonce-bound weighted quorum round.
+// It serializes with proposals and covers the complete captured local log tail,
+// including earlier indeterminate commands. It never reuses a heartbeat ACK.
+// The first barrier of a term may append a noop if no current-term entry is yet
+// committed; steady-state reads add no log entries or native transactions.
+func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-r.ctx.Done():
+		return ErrClosed
+	case <-r.proposal:
+	}
+	defer func() { r.proposal <- struct{}{} }()
+	r.mu.Lock()
+	if err := r.availableLocked(); err != nil {
+		r.mu.Unlock()
+		return err
+	}
+	if r.role != "leader" {
+		r.mu.Unlock()
+		return ErrNotLeader
+	}
+	if err := ctx.Err(); err != nil {
+		r.mu.Unlock()
+		return err
+	}
+	term, target := r.state.Term, r.last
+	currentTermCommitted := false
+	if r.state.Commit > 0 {
+		entry, err := r.entryLocked(r.state.Commit)
+		if err != nil {
+			r.failLocked(err)
+			r.mu.Unlock()
+			return err
+		}
+		currentTermCommitted = entry.Term == term
+	}
+	r.mu.Unlock()
+	if !currentTermCommitted {
+		_, err := r.proposeGateHeld(ctx, nil, true)
+		return err
+	}
+	for {
+		ok, err := r.readQuorumRound(ctx, term, target)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return r.waitReadApplied(ctx, term, target)
+		}
+		r.mu.Lock()
+		if err := r.availableLocked(); err != nil {
+			r.mu.Unlock()
+			return err
+		}
+		if r.role != "leader" || r.state.Term != term {
+			r.mu.Unlock()
+			return ErrNotLeader
+		}
+		changed := r.changed
+		r.mu.Unlock()
+		timer := time.NewTimer(r.cfg.HeartbeatInterval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-r.ctx.Done():
+			timer.Stop()
+			return ErrClosed
+		case <-changed:
+			timer.Stop()
+		case <-timer.C:
+		}
+	}
+}
+func (r *WeightedRaft) readQuorumRound(parent context.Context, term, target uint64) (bool, error) {
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return false, err
+	}
+	readID := hex.EncodeToString(nonce[:])
+	ctx, cancel := context.WithTimeout(parent, r.cfg.RPCTimeout)
+	stopClose := context.AfterFunc(r.ctx, cancel)
+	defer cancel()
+	defer stopClose()
+	r.mu.Lock()
+	if err := r.availableLocked(); err != nil {
+		r.mu.Unlock()
+		return false, err
+	}
+	if r.role != "leader" || r.state.Term != term {
+		r.mu.Unlock()
+		return false, ErrNotLeader
+	}
+	weight := r.members[r.cfg.NodeID].Weight
+	if weight > r.total/2 {
+		r.mu.Unlock()
+		return true, nil
+	}
+	q := r.requestLocked("append")
+	q.ReadID = readID
+	q.PrevLogIndex = target
+	q.LeaderCommit = r.state.Commit
+	if target > 0 {
+		entry, err := r.entryLocked(target)
+		if err != nil {
+			r.failLocked(err)
+			r.mu.Unlock()
+			return false, err
+		}
+		q.PrevLogTerm = entry.Term
+	}
+	results := make(chan weightedVoteResult, len(r.members))
+	pending := 0
+	for id, m := range r.members {
+		if id == r.cfg.NodeID || m.Weight == 0 || r.readInflight[id] {
+			continue
+		}
+		peer := id
+		r.readInflight[peer] = true
+		if r.launchLocked(func() {
+			response, err := r.cfg.Call(ctx, peer, q)
+			r.mu.Lock()
+			r.readInflight[peer] = false
+			r.signalLocked()
+			r.mu.Unlock()
+			results <- weightedVoteResult{peer, response, err}
+		}) {
+			pending++
+		} else {
+			r.readInflight[peer] = false
+		}
+	}
+	r.mu.Unlock()
+	for pending > 0 {
+		select {
+		case <-ctx.Done():
+			if err := parent.Err(); err != nil {
+				return false, err
+			}
+			if r.ctx.Err() != nil {
+				return false, ErrClosed
+			}
+			return false, nil
+		case result := <-results:
+			pending--
+			r.mu.Lock()
+			if err := r.availableLocked(); err != nil {
+				r.mu.Unlock()
+				return false, err
+			}
+			response := result.response
+			valid := result.err == nil && response.NodeID == result.id && response.ConfigHash == r.state.ConfigHash
+			if valid && response.Term > r.state.Term {
+				if err := r.stepDownLocked(response.Term); err != nil {
+					r.mu.Unlock()
+					return false, err
+				}
+			}
+			if r.role != "leader" || r.state.Term != term {
+				r.mu.Unlock()
+				return false, ErrNotLeader
+			}
+			if valid && response.Term == term && response.ReadID == readID && response.Success && response.MatchIndex == target {
+				r.peerVoting[result.id] = response.VotingReady
+				if target > r.match[result.id] {
+					r.match[result.id] = target
+				}
+				if response.VotingReady {
+					weight += r.members[result.id].Weight
+				}
+				r.advanceCommitLocked()
+			}
+			quorum := weight > r.total/2
+			r.mu.Unlock()
+			if quorum {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+func (r *WeightedRaft) waitReadApplied(ctx context.Context, term, target uint64) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r.mu.Lock()
+		if err := r.availableLocked(); err != nil {
+			r.mu.Unlock()
+			return err
+		}
+		if r.role != "leader" || r.state.Term != term {
+			r.mu.Unlock()
+			return ErrNotLeader
+		}
+		if r.state.Commit >= target && r.applied >= target {
+			r.mu.Unlock()
+			return nil
+		}
+		changed := r.changed
+		r.broadcastLocked()
+		r.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-r.ctx.Done():
+			return errors.Join(ErrNotReady, ErrClosed)
+		case <-changed:
+		}
+	}
+}

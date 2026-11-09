@@ -1,0 +1,182 @@
+{
+  "date": "2026-11-09",
+  "scope": "Persistent weighted-Raft linear read fence; not filesystem or bulk-data throughput",
+  "artifact_directory": "/data1/compactfs-weighted-read-20261109-xwiyiB",
+  "baseline_core_commit": "cf6dadd",
+  "go": "go1.26.0 linux/amd64",
+  "cpu": "Intel Xeon Gold 6336Y 2.40GHz",
+  "gomaxprocs": 96,
+  "storage": {
+    "path": "/data1",
+    "filesystem": "xfs",
+    "device": "/dev/nvme3n1"
+  },
+  "setup": {
+    "nodes": 3,
+    "weights": [
+      1,
+      1,
+      1
+    ],
+    "transport": "Real HTTP over loopback; keep-alive; no HMAC/WS in this component benchmark",
+    "concurrency": 1,
+    "operations_per_run": 512,
+    "runs": 3,
+    "cache": "Warm metadata/WAL after election; no page-cache drop; no chunk/codec workload",
+    "delay": "A context-cancellable fixed delay is injected before each peer Call; actual RTT was not separately measured",
+    "sync": "Baseline reads quorum-commit a durable noop and await native Apply; optimized reads use fresh nonce-bound quorum ACKs and await the entire captured commit/apply prefix; proposal durability unchanged"
+  },
+  "binary_sha256": {
+    "baseline": "51569bba603886fec2d3905e03a3fb85d932ae1c75e221ccd5a785fa76b00f8f",
+    "optimized": "9a07c95f1c5f855371f00cc4a4fd095bd94f53f94946949de957a4c8002d7a52"
+  },
+  "optimized_core_sha256": {
+    "fs/clustermeta/weighted_raft_types.go": "893b580556c9976167a3780609316eecd2dc0625d96fdd758fb24eb07d485234",
+    "fs/clustermeta/weighted_raft_protocol.go": "4d9f26c770d381ad78735fb2a8678c7c05ac6e3ced7d59f23ada591814b366f9",
+    "fs/clustermeta/weighted_raft_recovery.go": "2abf7bdb7f8b9c82042c330879260cfd3f298b0e166a15130064278d90dd8209",
+    "fs/clustermeta/weighted_raft_read.go": "254623442e76d97a744917b442be0f1f74d3463f6b9f1f87900c8fab0acb6305"
+  },
+  "baseline": [
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 566155,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 149890,
+      "allocations_per_op": 1178
+    },
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 511045,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 141207,
+      "allocations_per_op": 1131
+    },
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 565779,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 144251,
+      "allocations_per_op": 1152
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 4975268,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 141689,
+      "allocations_per_op": 1150
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 4975219,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 136756,
+      "allocations_per_op": 1141
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 5055668,
+      "file_allocation_growth_bytes_per_op": 448.0,
+      "logical_log_bytes_per_op": 89.8,
+      "log_entries_per_op": 1.0,
+      "allocated_bytes_per_op": 137484,
+      "allocations_per_op": 1150
+    }
+  ],
+  "optimized": [
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 133596,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 34879,
+      "allocations_per_op": 319
+    },
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 130873,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 34362,
+      "allocations_per_op": 321
+    },
+    {
+      "injected_call_delay_ms": 0,
+      "operations": 512,
+      "ns_per_op": 121026,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 33804,
+      "allocations_per_op": 316
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 3294607,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 42582,
+      "allocations_per_op": 384
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 3294149,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 40503,
+      "allocations_per_op": 385
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "operations": 512,
+      "ns_per_op": 3310539,
+      "file_allocation_growth_bytes_per_op": 0.0,
+      "logical_log_bytes_per_op": 0.0,
+      "log_entries_per_op": 0.0,
+      "allocated_bytes_per_op": 41149,
+      "allocations_per_op": 380
+    }
+  ],
+  "medians": [
+    {
+      "injected_call_delay_ms": 0,
+      "baseline_ns": 565779,
+      "optimized_ns": 130873,
+      "speedup": 4.323114775392938
+    },
+    {
+      "injected_call_delay_ms": 3,
+      "baseline_ns": 4975268,
+      "optimized_ns": 3294607,
+      "speedup": 1.5101248798415108
+    }
+  ],
+  "limits": [
+    "512 serial control operations per sample; not a disk bandwidth or whole-filesystem benchmark",
+    "File allocation growth is not actual fsync/write byte traffic",
+    "Single-host loopback and injected delay do not establish cross-host throughput or latency percentiles"
+  ]
+}

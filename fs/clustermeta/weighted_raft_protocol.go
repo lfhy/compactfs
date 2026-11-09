@@ -136,6 +136,7 @@ func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRe
 	r.resetElectionLocked()
 	r.signalLocked()
 	resp := r.responseLocked()
+	resp.ReadID = q.ReadID
 	if q.PrevLogIndex > r.last {
 		resp.ConflictIndex = r.last + 1
 		return resp, nil
@@ -201,6 +202,7 @@ func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRe
 		r.signalLocked()
 	}
 	resp = r.responseLocked()
+	resp.ReadID = q.ReadID
 	resp.Success = true
 	resp.MatchIndex = matched
 	if r.state.Commit > r.applied {
@@ -546,13 +548,6 @@ func (r *WeightedRaft) Propose(ctx context.Context, data []byte) (uint64, error)
 	return r.propose(ctx, data, false)
 }
 
-// ReadBarrier appends a fresh current-term noop and waits for quorum commit and
-// Apply. This covers every prior local log entry, including timed-out writes.
-// A cached leader role or an old quorum acknowledgement can never satisfy it.
-func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
-	_, err := r.propose(ctx, nil, true)
-	return err
-}
 func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (uint64, error) {
 	select {
 	case <-ctx.Done():
@@ -562,6 +557,9 @@ func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (
 	case <-r.proposal:
 	}
 	defer func() { r.proposal <- struct{}{} }()
+	return r.proposeGateHeld(ctx, data, barrier)
+}
+func (r *WeightedRaft) proposeGateHeld(ctx context.Context, data []byte, barrier bool) (uint64, error) {
 	r.mu.Lock()
 	if err := r.availableLocked(); err != nil {
 		r.mu.Unlock()
@@ -602,6 +600,10 @@ func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (
 	r.advanceCommitLocked()
 	r.broadcastLocked()
 	for {
+		if err := r.availableLocked(); err != nil {
+			r.mu.Unlock()
+			return index, errors.Join(ErrIndeterminate, err)
+		}
 		if r.applied >= index {
 			e, err := r.entryLocked(index)
 			if err != nil {
@@ -613,10 +615,6 @@ func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (
 				r.mu.Unlock()
 				return index, nil
 			}
-		}
-		if err := r.availableLocked(); err != nil {
-			r.mu.Unlock()
-			return index, errors.Join(ErrIndeterminate, err)
 		}
 		if r.role != "leader" || r.state.Term != term {
 			r.mu.Unlock()

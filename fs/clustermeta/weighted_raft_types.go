@@ -30,14 +30,13 @@ type WeightedMember struct {
 }
 
 type WeightedRaftConfig struct {
-	MaxBatchBytes                                  int
 	Directory, ClusterID, NodeID                   string
 	Members                                        []WeightedMember
 	Bootstrap                                      bool // Only provision an entirely new cluster; never use to reopen a lost voter disk.
 	Call                                           func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error)
 	Apply                                          func(context.Context, uint64, uint64, []byte) error
 	ElectionTimeout, HeartbeatInterval, RPCTimeout time.Duration
-	MaxEntryBytes, MaxBatchEntries                 int
+	MaxEntryBytes, MaxBatchEntries, MaxBatchBytes  int
 }
 
 type WeightedRaftEntry struct {
@@ -49,6 +48,7 @@ type WeightedRaftEntry struct {
 }
 
 type WeightedRaftRequest struct {
+	ReadID       string              `json:"read_id,omitempty"`
 	Operation    string              `json:"operation"`
 	ClusterID    string              `json:"cluster_id"`
 	ConfigHash   string              `json:"config_hash"`
@@ -63,6 +63,7 @@ type WeightedRaftRequest struct {
 }
 
 type WeightedRaftResponse struct {
+	ReadID        string `json:"read_id,omitempty"`
 	Role          string `json:"role"`
 	LeaderID      string `json:"leader_id"`
 	Commit        uint64 `json:"commit"`
@@ -128,6 +129,7 @@ type WeightedRaft struct {
 	random                                        *rand.Rand
 	next, match                                   map[string]uint64
 	inflight                                      map[string]bool
+	readInflight                                  map[string]bool
 	changed                                       chan struct{}
 	wakeApply                                     chan struct{}
 	wakeReplication                               chan struct{}
@@ -227,7 +229,7 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &WeightedRaft{closeDone: make(chan struct{}), cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
+	r := &WeightedRaft{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
 	r.proposal <- struct{}{}
 	err = db.Update(func(tx *bolt.Tx) error {
 		b, e := tx.CreateBucketIfNotExists(weightedStateBucket)

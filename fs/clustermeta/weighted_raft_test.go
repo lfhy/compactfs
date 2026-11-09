@@ -70,7 +70,8 @@ func (m *weightedTestMachine) snapshot() map[uint64]string {
 }
 
 type weightedHTTPCluster struct {
-	t                  *testing.T
+	responseHook       func(context.Context, string, string, WeightedRaftRequest, WeightedRaftResponse) (WeightedRaftResponse, error)
+	t                  testing.TB
 	mu                 sync.Mutex
 	members            []WeightedMember
 	nodes              map[string]*WeightedRaft
@@ -80,15 +81,16 @@ type weightedHTTPCluster struct {
 	blocked            map[string]bool
 	client             *http.Client
 	maxEntry, maxBatch int
+	rpcDelay           time.Duration
 	batches            map[string][][]int
 	ctx                context.Context
 	cancel             context.CancelFunc
 }
 
-func newWeightedHTTPCluster(t *testing.T, members []WeightedMember) *weightedHTTPCluster {
+func newWeightedHTTPCluster(t testing.TB, members []WeightedMember) *weightedHTTPCluster {
 	return newWeightedHTTPClusterLimits(t, members, 0, 0)
 }
-func newWeightedHTTPClusterLimits(t *testing.T, members []WeightedMember, maxEntry, maxBatch int) *weightedHTTPCluster {
+func newWeightedHTTPClusterLimits(t testing.TB, members []WeightedMember, maxEntry, maxBatch int) *weightedHTTPCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, batches: map[string][][]int{}, t: t, members: members, nodes: map[string]*WeightedRaft{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
@@ -151,6 +153,8 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 	cfg.Call = func(ctx context.Context, target string, req WeightedRaftRequest) (WeightedRaftResponse, error) {
 		c.mu.Lock()
 		blocked := c.blocked[id+":"+target]
+		delay := c.rpcDelay
+		responseHook := c.responseHook
 		server := c.servers[target]
 		if !blocked && req.Operation == "append" && len(req.Entries) > 0 {
 			sizes := []int{}
@@ -162,6 +166,15 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		c.mu.Unlock()
 		if blocked {
 			return WeightedRaftResponse{}, errors.New("partition")
+		}
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return WeightedRaftResponse{}, ctx.Err()
+			case <-timer.C:
+			}
 		}
 		b, _ := json.Marshal(req)
 		q, err := http.NewRequestWithContext(ctx, "POST", server.URL, bytes.NewReader(b))
@@ -179,6 +192,9 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		}
 		var response WeightedRaftResponse
 		err = json.NewDecoder(resp.Body).Decode(&response)
+		if err == nil && responseHook != nil {
+			return responseHook(ctx, id, target, req, response)
+		}
 		return response, err
 	}
 	n, err := OpenWeightedRaft(cfg)
@@ -222,7 +238,7 @@ func (c *weightedHTTPCluster) partition(groups ...[]string) {
 	}
 }
 func (c *weightedHTTPCluster) heal() { c.mu.Lock(); c.blocked = map[string]bool{}; c.mu.Unlock() }
-func weightedWait(t *testing.T, condition func() bool) {
+func weightedWait(t testing.TB, condition func() bool) {
 	t.Helper()
 	deadline := time.NewTimer(8 * time.Second)
 	defer deadline.Stop()

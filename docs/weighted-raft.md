@@ -20,7 +20,7 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 `Propose` 持有单提案 gate，等待 quorum commit 与本机 native Apply 后返回。返回超时不会回滚；已追加时返回非零日志 index 和 indeterminate，之后仍可能提交。调用方必须保留幂等请求和结果对账边界。
 
-`ReadBarrier` 使用同一 gate，每次追加一条新的当前 term noop，等待这一条获得加权 quorum 并在本机完成 Apply。它覆盖此前全部本地日志，包括先前超时的写入。旧的心跳、缓存的 leader 角色或旧 commitIndex 都不能满足本轮屏障。noop 不调用业务 Apply；Raft index 因此不同于业务 seq。
+`ReadBarrier` 使用同一 gate，捕获本机完整日志尾部。当前 term 尚无已提交日志时，先以本次新 noop 建立安全前缀；稳态读取使用本轮新 ReadID 的空 AppendEntries，要求相同 term、精确确认捕获尾部的投票成员权重严格超过一半，再等待这一尾部完整 commit 和 native Apply。旧的心跳、先前轮次的 ACK、缓存 leader 角色或旧 commitIndex 都不能满足本轮屏障。它覆盖先前超时的写入，正常读取不增长 WAL。noop 不调用业务 Apply；Raft index 因此不同于业务 seq。
 
 核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 都重放全部已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。
 
@@ -56,3 +56,5 @@ CGO_ENABLED=0 GOWORK=off go vet ./fs/clustermeta
 ```
 
 测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。它们验证这些实现边界，不代表 snapshot 压缩或在线成员变更已经实现。
+
+控制面读屏障的测量条件与前后对照见 [weighted-raft-validation-20261109.md](weighted-raft-validation-20261109.md)。
