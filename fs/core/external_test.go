@@ -1,0 +1,176 @@
+package core
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
+)
+
+func TestExternalWritePreservesBackendAndJournalPreimages(t *testing.T) {
+	for _, mode := range []string{"backend", "journal"} {
+		for _, staged := range []bool{false, true} {
+			if mode == "journal" && !staged {
+				continue
+			}
+			t.Run(fmt.Sprintf("%s/staged=%t", mode, staged), func(t *testing.T) {
+				ctx := context.Background()
+				fs := newHistoryFixture(t, staged, option.WithHistory(option.HistoryConfig{Mode: mode}))
+				file, err := fs.CreateFile(ctx, 1, "external", 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				original := bytes.Repeat([]byte("old"), 300)
+				if _, err := file.WriteAt(ctx, original, 0); err != nil {
+					t.Fatal(err)
+				}
+				before, err := file.ExternalSnapshot(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				replacement := bytes.Repeat([]byte("new"), 300)
+				ref, err := fs.chunks.Put(ctx, replacement)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := file.CommitExternal(ctx, ExternalVersion(before), int64(len(replacement)), []ExternalChunk{{Index: 0, Ref: ref}}); err != nil {
+					t.Fatal(err)
+				}
+				if err := file.Close(ctx); err != nil {
+					t.Fatal(err)
+				}
+				versions, err := fs.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode()})
+				if err != nil || len(versions) != 2 {
+					t.Fatalf("external write did not retain its predecessor: versions=%d error=%v", len(versions), err)
+				}
+				preimage := versions[len(versions)-1]
+				if ExternalVersion(preimage.Entry) != ExternalVersion(before) {
+					t.Fatal("external history preimage differs from the committed predecessor")
+				}
+				for _, ref := range preimage.References() {
+					if ref.Codec == chunk.StagedCodec {
+						t.Fatal("external history retained a local raw dependency")
+					}
+				}
+				restored, err := fs.RestoreVersion(ctx, preimage.ID, 1, "preimage", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				readHistoryFile(t, fs, restored.Inode, original)
+				readHistoryFile(t, fs, file.Inode(), replacement)
+			})
+		}
+	}
+}
+
+type externalFailEngine struct {
+	meta.Engine
+	remaining atomic.Int32
+}
+
+func (e *externalFailEngine) Update(ctx context.Context, fn func(meta.Tx) error) error {
+	if e.remaining.Add(-1) == 0 {
+		return errors.New("injected metadata publication failure")
+	}
+	return e.Engine.Update(ctx, fn)
+}
+
+func TestExternalWriteFailureKeepsOldReferencesAndHistoryReadable(t *testing.T) {
+	for _, failUpdate := range []int32{1, 2} {
+		t.Run(fmt.Sprint(failUpdate), func(t *testing.T) {
+			ctx := context.Background()
+			fs := newHistoryFixture(t, false)
+			file, err := fs.CreateFile(ctx, 1, "external-failure", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := bytes.Repeat([]byte("durable"), 100)
+			if _, err := file.WriteAt(ctx, original, 0); err != nil {
+				t.Fatal(err)
+			}
+			before, err := file.ExternalSnapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref, err := fs.chunks.Put(ctx, bytes.Repeat([]byte("replace"), 100))
+			if err != nil {
+				t.Fatal(err)
+			}
+			base := fs.namespace.Store().Engine
+			fault := &externalFailEngine{Engine: base}
+			fault.remaining.Store(failUpdate)
+			fs.namespace.Store().Engine = fault
+			_, commitErr := file.CommitExternal(ctx, ExternalVersion(before), before.Size, []ExternalChunk{{Index: 0, Ref: ref}})
+			fs.namespace.Store().Engine = base
+			if commitErr == nil || !strings.Contains(commitErr.Error(), "injected") {
+				t.Fatalf("metadata failure did not reach external publication: %v", commitErr)
+			}
+			after, err := fs.namespace.Get(file.Inode())
+			if err != nil || ExternalVersion(after) != ExternalVersion(before) {
+				t.Fatalf("failed external write changed the authoritative inode: %v", err)
+			}
+			if err := file.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			readHistoryFile(t, fs, file.Inode(), original)
+			versions, err := fs.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if failUpdate == 2 {
+				preimage := versions[len(versions)-1]
+				restored, err := fs.RestoreVersion(ctx, preimage.ID, 1, "failed-write-preimage", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				readHistoryFile(t, fs, restored.Inode, original)
+			}
+		})
+	}
+}
+
+func TestExternalWriteVersionConflictDoesNotReplaceNewerData(t *testing.T) {
+	ctx := context.Background()
+	fs := newHistoryFixture(t, false)
+	file, err := fs.CreateFile(ctx, 1, "versioned-external", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close(ctx)
+	if _, err := file.WriteAt(ctx, []byte("first"), 0); err != nil {
+		t.Fatal(err)
+	}
+	before, err := file.ExternalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(ctx, []byte("newer"), 0); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := fs.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := fs.chunks.Put(ctx, []byte("stale"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.CommitExternal(ctx, ExternalVersion(before), 5, []ExternalChunk{{Index: 0, Ref: ref}}); err == nil {
+		t.Fatal("stale external lease replaced a newer file version")
+	}
+	after, err := fs.HistoryVersions(ctx, meta.HistoryQuery{Inode: file.Inode()})
+	if err != nil || len(after) != len(versions) {
+		t.Fatalf("rejected stale write changed history: versions=%d error=%v", len(after), err)
+	}
+	got := make([]byte, 5)
+	if _, err := file.ReadAt(ctx, got, 0); err != nil || string(got) != "newer" {
+		t.Fatalf("stale write changed published bytes: %q error=%v", got, err)
+	}
+}

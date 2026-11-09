@@ -5,9 +5,13 @@
 - 服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
-- 当前开发拓扑只有一个 Meta 权威；没有主从 WAL、fencing 或完整 POSIX 打开后删除语义。不得声称高可用；打开文件的删除和替换返回 EBUSY。
+- 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。打开文件的删除和替换返回 EBUSY，不提供完整 POSIX unlink-open 语义。
 - 所有身份按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
+- `node.*`、`authority.*`、`backup.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
 
 验证：真实 net/http + WebSocket、跨客户端覆盖与同步、坏签名/过期/截断/取消、关闭恢复；生命周期改动追加 race。
 
 - Close失败保留共享文件与句柄；停止RPC后仍可用新context重试，等待后台任务/文件锁遵守期限。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
+
+- direct 写入：Meta 单 inode 租约/完整版本 → 客户端编码 → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
+- 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 clusterdata 管理，解码和完整窗口校验后才交付。

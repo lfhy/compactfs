@@ -70,10 +70,13 @@ type Record struct {
 // Store borrows Client and Nodes. Each active Put/Get owns at most one bounded
 // object buffer; concurrent replica uploads read that same immutable buffer.
 type Store struct {
-	cfg   Config
-	db    *bolt.DB
-	slots chan struct{}
-	locks [128]chan struct{}
+	cfg        Config
+	db         *bolt.DB
+	slots      chan struct{}
+	locks      [128]chan struct{}
+	commit     CommitFunc
+	identity   string
+	identityMu sync.RWMutex
 }
 
 func Open(cfg Config) (*Store, error) {
@@ -138,11 +141,29 @@ func Open(cfg Config) (*Store, error) {
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
 	}
+	err = s.db.Update(func(tx *bolt.Tx) error {
+		f := tx.Bucket(formatBucket)
+		id := f.Get([]byte("storage-identity"))
+		if len(id) > 0 {
+			s.identity = string(id)
+			return nil
+		}
+		s.identity = "clusterstore/v1:" + filepath.Clean(cfg.Path)
+		return f.Put([]byte("storage-identity"), []byte(s.identity))
+	})
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 
-func (s *Store) Close() error            { return s.db.Close() }
-func (s *Store) StorageIdentity() string { return "clusterstore/v1:" + filepath.Clean(s.cfg.Path) }
+func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) StorageIdentity() string {
+	s.identityMu.RLock()
+	defer s.identityMu.RUnlock()
+	return s.identity
+}
 
 func (s *Store) acquire(ctx context.Context) error {
 	select {
@@ -305,24 +326,7 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return errors.Join(all...)
 	}
 	record.ModTime = time.Now().UTC()
-	encoded, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	err = s.db.Update(func(tx *bolt.Tx) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		b := tx.Bucket(objectsBucket)
-		if immutable && b.Get([]byte(key)) != nil {
-			return backend.ErrExists
-		}
-		return b.Put([]byte(key), encoded)
-	})
-	if err != nil {
-		return err
-	}
-	return s.db.Sync()
+	return s.mutation(ctx, indexMutation{Key: key, Record: &record})
 }
 
 func (s *Store) record(ctx context.Context, key string) (Record, error) {
@@ -350,7 +354,7 @@ func (s *Store) record(ctx context.Context, key string) (Record, error) {
 }
 
 func (s *Store) validateRecord(r Record) error {
-	if r.Version != 1 || len(r.Replicas) != Replicas || r.Descriptor.Codec != "raw" || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
+	if r.Version != 1 || len(r.Replicas) != Replicas || r.Descriptor.Validate(s.cfg.MaxObjectBytes) != nil {
 		return clusterdata.ErrIntegrity
 	}
 	seen := make(map[string]bool, Replicas)
@@ -434,21 +438,12 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 		return err
 	}
 	defer unlock()
-	err = s.db.Update(func(tx *bolt.Tx) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		b := tx.Bucket(objectsBucket)
-		if b.Get([]byte(key)) == nil {
-			return backend.ErrNotFound
-		}
-		return b.Delete([]byte(key))
-	})
-	if err != nil {
+	if _, err := s.record(ctx, key); err != nil {
 		return err
 	}
-	return s.db.Sync()
+	return s.mutation(ctx, indexMutation{Key: key, Delete: true})
 }
+
 func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, error) {
 	if prefix != "" {
 		if _, err := cleanKey(strings.TrimSuffix(prefix, "/")); err != nil {

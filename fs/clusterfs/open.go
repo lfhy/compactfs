@@ -54,5 +54,5 @@ func Open(ctx context.Context, config option.Config, options ...option.Option) (
 			remote.SecretAccessKey = cfg.SecretAccessKey
 		}
 	}
-	return Dial(ctx, ClientConfig{Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient})
+	return Dial(ctx, ClientConfig{Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient, DataRoute: remote.DataRoute})
 }

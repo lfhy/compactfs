@@ -107,6 +107,9 @@ func (c *Client) request(ctx context.Context, method, endpoint string, t Transfe
 		return nil, err
 	}
 	op := Read
+	if method == http.MethodHead {
+		op = Write
+	}
 	if method == http.MethodPut {
 		op = Write
 		r.ContentLength = t.Descriptor.EncodedSize

@@ -3,6 +3,7 @@ package clusterfs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,21 @@ func requirePermissionDenied(t *testing.T, err error) {
 	var rpcErr *cluster.RPCError
 	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodePermissionDenied {
 		t.Fatalf("expected permission denied, got %v", err)
+	}
+}
+
+func TestControlExtensionRPCsRouteToOwningHandler(t *testing.T) {
+	var got string
+	server := &Server{cfg: ServerConfig{Other: func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+		got = method
+		return "ok", nil
+	}}}
+	for _, method := range []string{"node.register", "authority.prepare", "backup.create"} {
+		got = ""
+		value, err := server.handle(context.Background(), cluster.Principal{Roles: []string{"client"}}, method, nil)
+		if err != nil || value != "ok" || got != method {
+			t.Fatalf("route %s: value=%v error=%v", method, value, err)
+		}
 	}
 }
 

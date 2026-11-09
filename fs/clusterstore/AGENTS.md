@@ -11,3 +11,5 @@
 - 一个副本失败时取消兄弟上传属于内部清理；调用方 context 有效时不得把这些 context.Canceled 混入返回值，否则上层可能映射 EINTR 并无限重试 fsync。先记录首个真实失败，回收全部请求，再区分调用方取消与副本失败。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterstore ./fs/clusterdata`，并运行相同包 race。使用真实 Local Data、HTTP 与 bbolt，覆盖三副本提交、重启、故障回退、不足副本、上传失败不发布和取消。
+
+- Prepare/Publish 分离 RF3 规划与持久回执发布，后者由调用方先验签，再核对精确 descriptor/upload/attempt 和三个不同身份。SetCommitter 在共享 Authority gate 中提交确定 mutation；域 marker 与修改同事务持久化，全局 seq 允许其他域和 abort 占位。

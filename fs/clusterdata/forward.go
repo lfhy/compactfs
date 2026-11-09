@@ -69,8 +69,8 @@ func (f *Forwarder) Close() {
 }
 
 func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodPut {
-		w.Header().Set("Allow", "GET, PUT")
+	if r.Method != http.MethodGet && r.Method != http.MethodPut && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, PUT, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -85,6 +85,13 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := Read
+	if r.Method == http.MethodHead {
+		op = Write
+		if r.ContentLength != 0 {
+			http.Error(w, "probe must have no body", http.StatusBadRequest)
+			return
+		}
+	}
 	if r.Method == http.MethodPut {
 		op = Write
 		if r.ContentLength != t.Descriptor.EncodedSize {
@@ -138,6 +145,9 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header()[key] = append([]string(nil), values...)
 	}
 	w.WriteHeader(resp.StatusCode)
+	if r.Method == http.MethodHead {
+		return
+	}
 	limit := f.cfg.MaxObjectBytes + 1
 	if op == Write || resp.StatusCode != http.StatusOK {
 		limit = maxMetadataBytes + 1

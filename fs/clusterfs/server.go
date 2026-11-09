@@ -14,12 +14,17 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
 type ServerConfig struct {
 	FileSystem                  core.Access
+	Store                       *clusterstore.Store
+	DataKeys                    map[string]cluster.NodeKeys
+	Encoder                     string
+	Gate                        func(context.Context) error
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
@@ -61,6 +66,7 @@ type Server struct {
 	files    map[uint64]*sharedFile
 	handles  map[string]remoteHandle
 	sessions map[string]session
+	leases   map[string]*writeLease
 	plans    map[string]*transferPlan
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -91,7 +97,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cfg.SessionTTL = 2 * time.Minute
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, ctx: ctx, cancel: cancel}
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -125,6 +131,9 @@ func hasRole(p cluster.Principal, role string) bool {
 	return false
 }
 func mutation(method string) bool {
+	if strings.HasPrefix(method, "direct.") && method != "direct.read" {
+		return true
+	}
 	switch method {
 	case "create", "create_data", "setattr", "remove", "rename", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
@@ -133,7 +142,11 @@ func mutation(method string) bool {
 }
 
 func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
-	if strings.HasPrefix(method, "node.") && s.cfg.Other != nil {
+	// Registration, authority replication and maintenance RPCs are owned by
+	// their dedicated handlers. Keep the volume method table from mistaking
+	// them for filesystem operations while their handlers enforce their own
+	// role and authority checks.
+	if s.cfg.Other != nil && (strings.HasPrefix(method, "node.") || strings.HasPrefix(method, "authority.") || strings.HasPrefix(method, "backup.")) {
 		return s.cfg.Other(ctx, p, method, raw)
 	}
 	if !hasRole(p, "client") && !hasRole(p, "reader") {
@@ -152,6 +165,11 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if s.closed {
 		return failure(syscall.ESHUTDOWN), nil
 	}
+	if s.cfg.Gate != nil {
+		if err := s.cfg.Gate(ctx); err != nil {
+			return failure(err), nil
+		}
+	}
 	if v, ok := s.sessions[q.Session]; ok && v.principal != p.ID {
 		return failure(syscall.EACCES), nil
 	}
@@ -162,7 +180,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	fs := s.cfg.FileSystem
 	switch method {
 	case "volume":
-		return reply{Volume: &VolumeInfo{Version: Version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
+		return reply{Volume: &VolumeInfo{Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: Version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":
@@ -249,6 +267,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return reply{Handle: id, Entry: meta.Entry{Inode: inode}}, nil
 	case "setattr":
 		if f := s.files[q.Inode]; f != nil {
+			if s.liveLease(f) {
+				return failure(syscall.EAGAIN), nil
+			}
 			f.mu.Lock()
 			e, err := f.file.SetAttr(ctx, q.Attr)
 			f.mu.Unlock()
@@ -275,6 +296,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		return failure(fs.Remove(ctx, q.Inode)), nil
 	case "rename":
+		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
+			return failure(syscall.EAGAIN), nil
+		}
 		// Local handles cache whole entries. Flush/invalidate the source while
 		// excluding HTTP writes, so a later tail flush cannot restore its old name.
 		if source := s.files[q.Inode]; source != nil {
@@ -324,6 +348,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	f := h.file
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if strings.HasPrefix(method, "direct.") {
+		return s.directHandle(ctx, p, method, q, f)
+	}
+	if s.liveLease(f) && (method == "file.setattr" || method == "file.truncate" || method == "file.discard" || method == "write.plan") {
+		return failure(syscall.EAGAIN), nil
+	}
 	switch method {
 	case "file.stat":
 		e, err := f.file.Stat(ctx)
@@ -372,6 +402,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if err != nil {
 			return failure(err), nil
 		}
+		s.revokeLeases(q.Handle, "")
 		delete(s.handles, q.Handle)
 		for id, t := range s.plans {
 			if t.handle == q.Handle {
@@ -423,6 +454,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 }
 
 func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.Gate != nil {
+		if err := s.cfg.Gate(r.Context()); err != nil {
+			http.Error(w, "authority unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	id := strings.TrimPrefix(r.URL.Path, "/v1/files/")
 	s.mu.Lock()
 	t := s.plans[id]
@@ -471,10 +508,17 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	_, sessionLive := s.sessions[t.session]
 	_, handleLive := s.handles[t.handle]
-	if s.closed || s.plans[id] != t || !sessionLive || !handleLive {
+	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) {
 		s.mu.Unlock()
 		http.Error(w, "plan revoked", http.StatusGone)
 		return
+	}
+	if s.cfg.Gate != nil {
+		if err := s.cfg.Gate(r.Context()); err != nil {
+			s.mu.Unlock()
+			http.Error(w, "authority unavailable", 503)
+			return
+		}
 	}
 	t.file.mu.Lock()
 	s.mu.Unlock()
@@ -499,6 +543,7 @@ func (s *Server) consume(id string, t *transferPlan) {
 // closeSession is called with s.mu held. The final file is closed locally so
 // lost clients cannot retain unbounded mutable state; backend sync stays explicit.
 func (s *Server) closeSession(ctx context.Context, id string) error {
+	s.revokeLeases("", id)
 	var result error
 	for key, h := range s.handles {
 		if h.session != id {

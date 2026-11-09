@@ -19,6 +19,7 @@ import (
 // identity; explicit fields take precedence. Server may override its URL.
 type RemoteConfig struct {
 	Server, CredentialsFile                         string
+	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
 }

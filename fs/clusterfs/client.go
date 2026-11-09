@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/core"
@@ -23,21 +24,26 @@ import (
 
 type ClientConfig struct {
 	Server                                          string
+	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
 }
 
 type Client struct {
-	rpc       *cluster.RPCClient
-	http      *http.Client
-	base      string
-	session   string
-	info      VolumeInfo
-	ctx       context.Context
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
-	closeOnce sync.Once
-	closeErr  error
+	routeMu     sync.Mutex
+	writeRoutes map[string]writeRoute
+	route       string
+	encoder     codec.Codec
+	rpc         *cluster.RPCClient
+	http        *http.Client
+	base        string
+	session     string
+	info        VolumeInfo
+	ctx         context.Context
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	closeOnce   sync.Once
+	closeErr    error
 }
 
 func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
@@ -92,6 +98,25 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		return nil, err
 	}
 	c.info = *r.Volume
+	c.route = cfg.DataRoute
+	if c.route == "" {
+		c.route = "direct"
+	}
+	if c.route != "direct" && c.route != "proxy" {
+		cancel()
+		_ = rpc.Close()
+		return nil, errors.New("data route must be direct or proxy")
+	}
+	name := c.info.Encoder
+	if name == "" {
+		name = "raw"
+	}
+	c.encoder, err = chunk.CPUCodec(name)
+	if err != nil {
+		cancel()
+		_ = rpc.Close()
+		return nil, err
+	}
 	c.wg.Add(1)
 	go c.heartbeat()
 	return c, nil
@@ -193,11 +218,12 @@ func (c *Client) RecordFuseMetadata(string)     {}
 // File is a server-owned handle. The server orders operations with all other
 // handles of the same inode; the client keeps no content/attribute cache.
 type File struct {
-	client *Client
-	id     string
-	inode  uint64
-	mu     sync.RWMutex
-	closed bool
+	client  *Client
+	id      string
+	inode   uint64
+	mu      sync.RWMutex
+	closed  bool
+	writeMu sync.Mutex
 }
 
 func (f *File) Inode() uint64 { return f.inode }
@@ -264,6 +290,9 @@ func (f *File) Read(ctx context.Context, p []byte, off int64) (core.ReadResult, 
 }
 
 func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
+	if f.client.info.Direct {
+		return f.directReadAt(ctx, p, off)
+	}
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
@@ -293,6 +322,9 @@ func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	return total, nil
 }
 func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
+	if f.client.info.Direct {
+		return f.directWriteAt(ctx, p, off)
+	}
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}

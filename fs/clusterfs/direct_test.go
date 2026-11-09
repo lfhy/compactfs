@@ -1,0 +1,316 @@
+package clusterfs
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/clusterdata"
+	"github.com/lfhy/compactfs/fs/clusterstore"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+type directFixture struct {
+	server       *Server
+	client, peer *Client
+	fail         *atomic.Bool
+	calls        *atomic.Int64
+	core         *core.FileSystem
+}
+
+func newDirectFixture(t *testing.T, cdc bool, names ...string) *directFixture {
+	t.Helper()
+	ctx := context.Background()
+	keys := map[string]cluster.NodeKeys{}
+	for i, id := range []string{"meta", "d0", "d1", "d2"} {
+		keys[id] = cluster.NodeKeys{TokenKey: strings.Repeat(fmt.Sprint(i)+"t", 32), SecretKey: strings.Repeat(fmt.Sprint(i)+"s", 32), ReceiptKey: strings.Repeat(fmt.Sprint(i)+"r", 32)}
+	}
+	authority, err := cluster.NewAuthority(cluster.AuthorityConfig{ClusterID: "direct", Incarnation: "epoch1", Nodes: keys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members []clusterstore.Member
+	fail := &atomic.Bool{}
+	calls := &atomic.Int64{}
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprint("d", i)
+		k := keys[id]
+		data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: backend.NewMemory(), StagingDir: t.TempDir(), Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {
+			_, err := authority.VerifyRequest(r, tr.NodeID, string(op), clusterdata.TransferObject(tr))
+			return err
+		}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
+			return cluster.SignReceipt(k.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
+		}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
+			_, secret, err := authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), id)
+			if err != nil {
+				return err
+			}
+			h.Set(clusterdata.ResponseSignatureHeader, cluster.SignResponseProof(secret, clusterdata.ResponseProof(r, op, tr, h, 200)))
+			return nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			if id == "d0" && fail.Load() {
+				http.Error(w, "unavailable", 503)
+				return
+			}
+			data.ServeHTTP(w, r)
+		}))
+		t.Cleanup(h.Close)
+		members = append(members, clusterstore.Member{NodeID: id, StorageIncarnation: "disk", Endpoints: []string{h.URL}, Healthy: true})
+	}
+	dataClient, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {
+		cr, e := authority.Issue("meta", cluster.Grant{TargetNodeID: tr.NodeID, StorageIncarnation: tr.StorageIncarnation, Operation: string(op), PlanID: "meta", UploadID: tr.UploadID, AttemptID: tr.AttemptID, Objects: []cluster.ObjectScope{clusterdata.TransferObject(tr)}, Expires: time.Now().Add(time.Minute)})
+		if e != nil {
+			return e
+		}
+		return cluster.SignRequest(r, cr, cluster.RequestScope{TargetNodeID: tr.NodeID, Operation: string(op), Object: clusterdata.TransferObject(tr), RequestID: "id"})
+	}, VerifyReceipt: func(r clusterdata.Receipt) error {
+		return cluster.VerifyReceipt(keys[r.NodeID].ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(dataClient.Close)
+	store, err := clusterstore.Open(clusterstore.Config{Path: filepath.Join(t.TempDir(), "index.db"), Nodes: func() []clusterstore.Member { return members }, Client: dataClient})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	name := "gzip"
+	if len(names) != 0 {
+		name = names[0]
+	}
+	encoder, _ := chunk.CPUCodec(name)
+	ch := &chunk.Store{Backend: store, Codec: encoder}
+	if cdc {
+		ch.Chunking = chunk.ChunkingOptions{Mode: "fastcdc", MinSize: 4 << 10, AvgSize: 16 << 10, MaxSize: 32 << 10}
+	}
+	fs, err := core.New(core.Config{Metadata: &meta.Options{Path: filepath.Join(t.TempDir(), "meta.db"), Engine: meta.EngineBolt}, Chunks: ch, ChunkSize: 64 << 10, Chunking: ch.Chunking, Read: &core.ReadConfig{Workers: 1}, Workers: 1, WriteQueue: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fs.Close() })
+	server, err := NewServer(ServerConfig{FileSystem: fs, Store: store, DataKeys: keys, Encoder: name, Authority: authority, ClusterID: "direct", NodeID: "meta", Keys: map[string]cluster.Identity{"writer": {Principal: "writer", SecretAccessKey: integrationSecret, Roles: []string{"client"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close(context.Background()) })
+	h := httptest.NewServer(server)
+	t.Cleanup(h.Close)
+	dial := func() *Client {
+		c, err := Dial(ctx, ClientConfig{Server: h.URL, ClusterID: "direct", NodeID: "meta", AccessKeyID: "writer", SecretAccessKey: integrationSecret})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		return c
+	}
+	return &directFixture{server, dial(), dial(), fail, calls, fs}
+}
+
+func TestDirectCompleteOverwriteNeedsOnlyRF3Uploads(t *testing.T) {
+	for _, name := range []string{"raw", "gzip"} {
+		t.Run(name, func(t *testing.T) {
+			f := newDirectFixture(t, false, name)
+			ctx := context.Background()
+			file, err := f.client.CreateData(ctx, 1, "overwrite", 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.WriteAt(ctx, bytes.Repeat([]byte{'A'}, 64<<10), 0); err != nil {
+				t.Fatal(err)
+			}
+			before := f.calls.Load()
+			want := bytes.Repeat([]byte{'B'}, 64<<10)
+			if _, err := file.WriteAt(ctx, want, 0); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.calls.Load() - before; got != 3 {
+				t.Fatalf("full overwrite issued %d Data requests, want three PUTs", got)
+			}
+			if _, err := file.WriteAt(ctx, []byte("partial"), 20); err != nil {
+				t.Fatal(err)
+			}
+			copy(want[20:], "partial")
+			peer, err := f.peer.OpenData(ctx, file.Inode())
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]byte, len(want))
+			if n, err := peer.ReadAt(ctx, got, 0); err != nil || n != len(want) || !bytes.Equal(got, want) {
+				t.Fatalf("readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, want))
+			}
+		})
+	}
+}
+
+func TestDirectWritesSelectPublicEndpointAndCacheWithoutReplayingPUT(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	ctx := context.Background()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	unreachable := closed.URL
+	closed.Close()
+	for i := range f.server.cfg.Store.Members() {
+		members := f.server.cfg.Store.Members()
+		members[i].Endpoints = []string{unreachable, members[i].Endpoints[0]}
+	}
+	file, err := f.client.CreateData(ctx, 1, "public-only", 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := f.calls.Load()
+	want := bytes.Repeat([]byte{'A'}, 64<<10)
+	if _, err := file.WriteAt(ctx, want, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.calls.Load() - before; got != 6 {
+		t.Fatalf("first write: %d reachable requests, want HEAD+PUT per Data", got)
+	}
+	before = f.calls.Load()
+	want = bytes.Repeat([]byte{'B'}, 64<<10)
+	if _, err := file.WriteAt(ctx, want, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.calls.Load() - before; got != 3 {
+		t.Fatalf("cached write: %d reachable requests, want one PUT per Data", got)
+	}
+	peer, err := f.peer.OpenData(ctx, file.Inode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(want))
+	if n, err := peer.ReadAt(ctx, got, 0); err != nil || n != len(want) || !bytes.Equal(got, want) {
+		t.Fatalf("public readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, want))
+	}
+}
+func TestDirectRF3SharedSparseOverwriteAndFailure(t *testing.T) {
+	for _, cdc := range []bool{false, true} {
+		t.Run(fmt.Sprint("cdc=", cdc), func(t *testing.T) {
+			f := newDirectFixture(t, cdc)
+			ctx := context.Background()
+			file, err := f.client.CreateData(ctx, 1, "file", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			peer, err := f.peer.OpenData(ctx, file.Inode())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := bytes.Repeat([]byte("content hello world"), 11000)
+			if n, err := file.WriteAt(ctx, want, 0); err != nil || n != len(want) {
+				t.Fatalf("write %d: %v", n, err)
+			}
+			if _, err := peer.WriteAt(ctx, []byte("overwritten"), 4100); err != nil {
+				t.Fatal(err)
+			}
+			copy(want[4100:], []byte("overwritten"))
+			if _, err := file.WriteAt(ctx, []byte("tail"), int64(len(want)+10000)); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, make([]byte, 10000)...)
+			want = append(want, []byte("tail")...)
+			got := make([]byte, len(want)+1)
+			n, err := peer.ReadAt(ctx, got, 0)
+			if n != len(want) || !errors.Is(err, io.EOF) || !bytes.Equal(got[:n], want) {
+				t.Fatalf("read n=%d err=%v equal=%v", n, err, bytes.Equal(got[:n], want))
+			}
+			if f.calls.Load() == 0 {
+				t.Fatal("no direct Data traffic")
+			}
+			f.fail.Store(true)
+			got = make([]byte, len(want))
+			if _, err := peer.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("replica fallback %v", err)
+			}
+			if _, err := file.WriteAt(ctx, []byte("missing-replica-new"), 0); err == nil {
+				t.Fatal("RF2 write acknowledged")
+			}
+			f.fail.Store(false)
+			got = make([]byte, len(want))
+			if _, err := peer.ReadAt(ctx, got, 0); err != nil || !bytes.Equal(got, want) {
+				t.Fatal("failed write changed file")
+			}
+			if err := file.Truncate(ctx, 10); err != nil {
+				t.Fatal(err)
+			}
+			got = make([]byte, 11)
+			n, err = peer.ReadAt(ctx, got, 0)
+			if n != 10 || !errors.Is(err, io.EOF) || !bytes.Equal(got[:n], want[:10]) {
+				t.Fatalf("truncate view %d %v", n, err)
+			}
+		})
+	}
+}
+func TestDirectLeaseRevokesAndBlocksConflicts(t *testing.T) {
+	f := newDirectFixture(t, false)
+	ctx := context.Background()
+	data, err := f.client.CreateData(ctx, 1, "file", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := data.(*File)
+	peer, err := f.peer.OpenData(ctx, file.Inode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := file.call(ctx, "direct.begin", request{Offset: 0, Size: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Truncate(ctx, 20); !errors.Is(err, syscall.EAGAIN) {
+		t.Fatalf("truncate escaped lease: %v", err)
+	}
+	if err := f.peer.Rename(ctx, file.Inode(), 1, "moved"); !errors.Is(err, syscall.EAGAIN) {
+		t.Fatalf("rename escaped lease: %v", err)
+	}
+	if err := file.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := peer.(*File).call(ctx, "direct.commit", request{Lease: r.Direct.ID}); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("stale lease accepted: %v", err)
+	}
+	if _, err := peer.WriteAt(ctx, []byte("okay"), 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuthorityGateRevokesAlreadyIssuedFileTransfer(t *testing.T) {
+	f := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
+	client := f.dial("writer", nil)
+	ctx := context.Background()
+	data, err := client.CreateData(ctx, 1, "file", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := data.(*File)
+	r, err := file.call(ctx, "write.plan", request{Offset: 0, Size: 4, Hash: chunk.Hash([]byte("data"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.server.cfg.Gate = func(context.Context) error { return errors.New("indeterminate authority") }
+	if _, err := client.GetAttr(ctx, file.Inode()); err == nil {
+		t.Fatal("cached RAM metadata served after gate closed")
+	}
+	if _, err := client.transfer(ctx, *r.Plan, []byte("data")); err == nil {
+		t.Fatal("issued transfer bypassed authority gate")
+	}
+	f.server.cfg.Gate = nil
+}

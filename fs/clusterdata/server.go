@@ -86,8 +86,8 @@ func (s *Server) Stats() Stats {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodPut {
-		w.Header().Set("Allow", "GET, PUT")
+	if r.Method != http.MethodGet && r.Method != http.MethodPut && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, PUT, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -102,7 +102,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := Read
-	if r.Method == http.MethodPut {
+	if r.Method == http.MethodPut || r.Method == http.MethodHead {
 		op = Write
 	}
 	if err := s.cfg.Authorize(r, op, t); err != nil {
@@ -117,7 +117,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	if op == Write {
+	if r.Method == http.MethodHead {
+		err = s.probe(w, r, t)
+	} else if op == Write {
 		err = s.put(w, r, t)
 	} else {
 		err = s.get(w, r, t)
@@ -125,6 +127,35 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 	}
+}
+
+// probe authenticates a prospective upload endpoint without touching object
+// storage, staging a body, or issuing a durable receipt. A response signer is
+// required because successful reachability alone does not identify the node.
+func (s *Server) probe(w http.ResponseWriter, r *http.Request, t Transfer) error {
+	if r.ContentLength != 0 || t.UploadID == "" || t.AttemptID == "" || s.cfg.SignResponse == nil {
+		return ErrInvalid
+	}
+	transfer, err := encodeHeader(t)
+	if err != nil {
+		return err
+	}
+	descriptor, err := encodeHeader(t.Descriptor)
+	if err != nil {
+		return err
+	}
+	w.Header().Set(TransferHeader, transfer)
+	w.Header().Set(DescriptorHeader, descriptor)
+	w.Header().Set(NodeHeader, s.cfg.NodeID)
+	w.Header().Set(StorageHeader, s.cfg.StorageIncarnation)
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", "0")
+	w.Header().Set("Content-Encoding", "identity")
+	if err := s.cfg.SignResponse(r, Write, t, w.Header()); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusOK)
+	return nil
 }
 
 func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/core"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -21,6 +22,8 @@ const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
 type VolumeInfo struct {
+	Direct            bool            `json:"direct,omitempty"`
+	Encoder           string          `json:"encoder,omitempty"`
 	Version           int             `json:"version"`
 	VolumeID          string          `json:"volume_id"`
 	Format            fsformat.Volume `json:"format"`
@@ -31,23 +34,28 @@ type VolumeInfo struct {
 }
 
 type request struct {
-	Session  string          `json:"session"`
-	Handle   string          `json:"handle,omitempty"`
-	Inode    uint64          `json:"inode,omitempty"`
-	Parent   uint64          `json:"parent,omitempty"`
-	Name     string          `json:"name,omitempty"`
-	Kind     meta.Kind       `json:"kind,omitempty"`
-	Mode     uint32          `json:"mode,omitempty"`
-	UID      uint32          `json:"uid,omitempty"`
-	GID      uint32          `json:"gid,omitempty"`
-	Cursor   string          `json:"cursor,omitempty"`
-	Limit    int             `json:"limit,omitempty"`
-	Attr     core.AttrUpdate `json:"attr,omitempty"`
-	Offset   int64           `json:"offset,omitempty"`
-	Size     int64           `json:"size,omitempty"`
-	Hash     string          `json:"hash,omitempty"`
-	Backend  bool            `json:"backend,omitempty"`
-	ReadOnly bool            `json:"read_only,omitempty"`
+	Lease      string                  `json:"lease,omitempty"`
+	ObjectID   string                  `json:"object_id,omitempty"`
+	Descriptor *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference  wireRef                 `json:"reference,omitempty"`
+	Receipts   []clusterdata.Receipt   `json:"receipts,omitempty"`
+	Session    string                  `json:"session"`
+	Handle     string                  `json:"handle,omitempty"`
+	Inode      uint64                  `json:"inode,omitempty"`
+	Parent     uint64                  `json:"parent,omitempty"`
+	Name       string                  `json:"name,omitempty"`
+	Kind       meta.Kind               `json:"kind,omitempty"`
+	Mode       uint32                  `json:"mode,omitempty"`
+	UID        uint32                  `json:"uid,omitempty"`
+	GID        uint32                  `json:"gid,omitempty"`
+	Cursor     string                  `json:"cursor,omitempty"`
+	Limit      int                     `json:"limit,omitempty"`
+	Attr       core.AttrUpdate         `json:"attr,omitempty"`
+	Offset     int64                   `json:"offset,omitempty"`
+	Size       int64                   `json:"size,omitempty"`
+	Hash       string                  `json:"hash,omitempty"`
+	Backend    bool                    `json:"backend,omitempty"`
+	ReadOnly   bool                    `json:"read_only,omitempty"`
 }
 
 type plan struct {
@@ -60,14 +68,16 @@ type plan struct {
 }
 
 type reply struct {
-	Errno   uint32       `json:"errno,omitempty"`
-	Message string       `json:"message,omitempty"`
-	Volume  *VolumeInfo  `json:"volume,omitempty"`
-	Entry   meta.Entry   `json:"entry,omitempty"`
-	Entries []meta.Entry `json:"entries,omitempty"`
-	Handle  string       `json:"handle,omitempty"`
-	Plan    *plan        `json:"plan,omitempty"`
-	N       int          `json:"n,omitempty"`
+	Direct  *directPlan   `json:"direct,omitempty"`
+	Object  *directObject `json:"object,omitempty"`
+	Errno   uint32        `json:"errno,omitempty"`
+	Message string        `json:"message,omitempty"`
+	Volume  *VolumeInfo   `json:"volume,omitempty"`
+	Entry   meta.Entry    `json:"entry,omitempty"`
+	Entries []meta.Entry  `json:"entries,omitempty"`
+	Handle  string        `json:"handle,omitempty"`
+	Plan    *plan         `json:"plan,omitempty"`
+	N       int           `json:"n,omitempty"`
 }
 
 func failure(err error) reply {
@@ -95,7 +105,7 @@ func (r reply) err() error {
 	case syscall.ENOTEMPTY:
 		storage = meta.ErrNotEmpty
 	}
-	return errors.Join(status, storage)
+	return fmt.Errorf("%s: %w", r.Message, errors.Join(status, storage))
 }
 
 func stripEntry(e meta.Entry) meta.Entry { e.Chunks = nil; return e }

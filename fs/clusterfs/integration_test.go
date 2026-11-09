@@ -134,7 +134,17 @@ func requireReadAt(t *testing.T, file interface {
 	got := bytes.Repeat([]byte{0xaa}, len(want)+1)
 	n, err := file.ReadAt(got, 0)
 	if n != len(want) || !errors.Is(err, io.EOF) || !bytes.Equal(got[:n], want) {
-		t.Fatalf("readback: bytes=%d want=%d err=%v equal=%v", n, len(want), err, bytes.Equal(got[:n], want))
+		diff := -1
+		for i := 0; i < n && i < len(want); i++ {
+			if got[i] != want[i] {
+				diff = i
+				break
+			}
+		}
+		if diff >= 0 {
+			t.Fatalf("readback: bytes=%d want=%d err=%v first_diff=%d got=%x want=%x", n, len(want), err, diff, got[diff:min(diff+16, n)], want[diff:min(diff+16, len(want))])
+		}
+		t.Fatalf("readback: bytes=%d want=%d err=%v", n, len(want), err)
 	}
 }
 

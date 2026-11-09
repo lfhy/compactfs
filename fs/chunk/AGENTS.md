@@ -17,3 +17,5 @@
 - `cdc.go` 提供固定参数的归一化 Gear/FastCDC v1；`manifest.go` 在固定 raw 窗口内切叶子并内联有序二进制引用。顶层 Hash 对完整窗口，backend 只存叶子；禁止嵌套与 staged 子块，读取检查边界、逐块/整窗 hash 后再输出。固定模式不走 CDC 路径。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/chunk ./codec/... ./fs/core`；关注同 hash 并发、格式切换、raw 回退、文件导入失败与完整性检查。
+
+- ExistingReference 解析去重胜方实际 codec；ManifestReference 复用版本化 CDC 格式。DecodeVerified 只对有界编码表示解码，验证原文长度/XXH3 后交付；未知算法显式失败，不按当前 encoder 猜测。
