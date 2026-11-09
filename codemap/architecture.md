@@ -152,3 +152,5 @@ flowchart TD
 资源调整基础：core.SetResourceLimits在组装方Quiesce后更新quota和三类缓存上限，raw缩容拒绝仍被pin的数据；后台chunk任务可通过fs/option.WithChunkAdmission共用预算。三种export继续只复用core，不实现各自调度。
 
 Data维护基础已实现：clusterstore按稳定容量/权重选择副本，Repair/Rebalance复制完整表示、验durable receipt并CAS发布，旧实体交给GC。GC需要完整当前/历史/备份根与全程publication freeze，按分页和对象/字节/时间预算执行；clusterdata持久inventory/保护租约及精确签名stat/delete，删除在epoch与revocation Guard内完成。
+
+Auth HA使用独立auth WAL和typed身份摘要后才激活，领导代数与STS签票代数独立。Meta监督器持久执行检测→真实fence→全新standby部署→恢复/门禁确认；两个节点不以超时或网关发现代替仲裁。见[HA部署](../docs/auth-ha.md)。

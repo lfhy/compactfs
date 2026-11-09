@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -25,15 +26,16 @@ type PromoteOptions struct {
 	Epoch         uint64
 }
 type FenceProof struct {
-	ID          string    `json:"id"`
-	OldLeaderID string    `json:"old_leader_id"`
-	Command     []string  `json:"command"`
-	Started     time.Time `json:"started"`
-	Finished    time.Time `json:"finished"`
-	Success     bool      `json:"success"`
-	OutputHash  string    `json:"output_hash"`
-	Output      string    `json:"output"`
-	Error       string    `json:"error,omitempty"`
+	ID           string    `json:"id"`
+	TransitionID string    `json:"transition_id,omitempty"`
+	OldLeaderID  string    `json:"old_leader_id"`
+	Command      []string  `json:"command"`
+	Started      time.Time `json:"started"`
+	Finished     time.Time `json:"finished"`
+	Success      bool      `json:"success"`
+	OutputHash   string    `json:"output_hash"`
+	Output       string    `json:"output"`
+	Error        string    `json:"error,omitempty"`
 }
 type boundedOutput struct {
 	bytes.Buffer
@@ -79,8 +81,18 @@ func (a *Authority) Promote(ctx context.Context, opts PromoteOptions) (FenceProo
 		return FenceProof{}, err
 	}
 	proof := FenceProof{ID: id, OldLeaderID: opts.OldLeaderID, Command: append([]string(nil), opts.FenceCommand...), Started: time.Now().UTC()}
+	transition := FailoverTransition{ID: id, ClusterID: s.ClusterID, ReplicaID: s.NodeID, OldLeaderID: opts.OldLeaderID, NewPeerID: opts.NewPeerNodeID, Epoch: opts.Epoch, Incarnation: opts.Incarnation, FenceID: id}
+	if planned, ok := ctx.Value(failoverContextKey{}).(FailoverTransition); ok {
+		if planned.ID == "" || planned.ClusterID != s.ClusterID || planned.ReplicaID != s.NodeID || planned.OldLeaderID != opts.OldLeaderID || planned.NewPeerID != opts.NewPeerNodeID || planned.Epoch != opts.Epoch || planned.Incarnation != opts.Incarnation {
+			return FenceProof{}, ErrDiverged
+		}
+		transition = planned
+		transition.FenceID = id
+	}
+	proof.TransitionID = transition.ID
 	output := &boundedOutput{limit: 64 << 10}
 	command := exec.CommandContext(ctx, opts.FenceCommand[0], opts.FenceCommand[1:]...)
+	command.Env = append(os.Environ(), failoverEnvironment(transition)...)
 	command.Stdout = output
 	command.Stderr = output
 	runErr := command.Run()

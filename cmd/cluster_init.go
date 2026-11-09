@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -173,6 +174,20 @@ func (c *serverCommand) initialize() error {
 	authConfig.NodeID = "auth"
 	authConfig.ReplicaAccessKeyID = ""
 	authConfig.ReplicaSecretAccessKey = ""
+	extraConfigs := map[string][]byte{}
+	if c.initAuthStandby != "" {
+		replicas, e := addAuthReplicaIdentities(&authConfig, c.initAuthServer, c.initAuthStandby)
+		if e != nil {
+			return e
+		}
+		for name, replica := range replicas {
+			body, e := json.MarshalIndent(replica, "", "  ")
+			if e != nil {
+				return e
+			}
+			extraConfigs[name] = append(body, '\n')
+		}
+	}
 	configs["auth.json"] = authConfig
 	configs["meta.json"] = meta
 	for name := range configs {
@@ -180,6 +195,11 @@ func (c *serverCommand) initialize() error {
 			return fmt.Errorf("拒绝覆盖已有角色配置 %s", name)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
+		}
+	}
+	for name := range extraConfigs {
+		if _, err := os.Lstat(filepath.Join(directory, name)); !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("refuse existing Auth HA config %s", name)
 		}
 	}
 	created := []string{}
@@ -190,6 +210,16 @@ func (c *serverCommand) initialize() error {
 		}
 		path := filepath.Join(directory, name)
 		if err := writeNewConfig(path, data); err != nil {
+			for _, owned := range created {
+				_ = os.Remove(owned)
+			}
+			return err
+		}
+		created = append(created, path)
+	}
+	for name, body := range extraConfigs {
+		path := filepath.Join(directory, name)
+		if err := writeNewConfig(path, body); err != nil {
 			for _, owned := range created {
 				_ = os.Remove(owned)
 			}

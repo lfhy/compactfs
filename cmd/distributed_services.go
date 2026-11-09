@@ -114,6 +114,8 @@ func (c *gwCommand) run(ctx context.Context) error {
 
 type authCommand struct {
 	manage                                               *authManageCommand
+	promotion                                            *authPromotionCommand
+	ha                                                   *authHAOptions
 	gatewayOptions                                       GlobalGatewayOptions
 	port                                                 int
 	host, advertise, config, state, key, authorityConfig string
@@ -124,6 +126,10 @@ func (*authCommand) Help() string {
 	return "独立身份认证和 STS 签发服务，通过 -gw 注册"
 }
 func (c *authCommand) Init(args ...string) error {
+	if len(args) > 0 && args[0] == "promote" {
+		c.promotion = &authPromotionCommand{}
+		return c.promotion.Init(args[1:]...)
+	}
 	if len(args) > 0 && (args[0] == "namespace" || args[0] == "key" || args[0] == "backup") {
 		c.manage = &authManageCommand{gatewayOptions: c.gatewayOptions}
 		return c.manage.Init(args...)
@@ -138,6 +144,7 @@ func (c *authCommand) Init(args ...string) error {
 	}
 	originalGateway := c.gatewayOptions
 	f.StringConfigVar(&c.gatewayOptions.Gateway, "gw", "cluster", "gw", gatewayDefault(originalGateway), "接入网关")
+	c.ha = bindAuthHAFlags(f)
 	f.IntConfigVar(&c.port, "port", "auth", "port", 7430, "Auth 监听端口")
 	f.StringConfigVar(&c.host, "host", "auth", "host", "127.0.0.1", "监听 IP")
 	f.StringConfigVar(&c.advertise, "advertise", "auth", "advertise", "", "网关可达的 Auth 地址")
@@ -164,6 +171,9 @@ func (c *authCommand) Run(...string) error {
 	if c.manage != nil {
 		return c.manage.Run()
 	}
+	if c.promotion != nil {
+		return c.promotion.Run()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return c.run(ctx)
@@ -186,6 +196,9 @@ func (c *authCommand) run(ctx context.Context) (result error) {
 	state := expandUser(c.state)
 	if state == "" {
 		state = filepath.Join(filepath.Dir(expandUser(c.config)), fmt.Sprintf("auth-%d.db", c.port))
+	}
+	if c.ha != nil && c.ha.config != "" {
+		return c.runPairedAuth(ctx, cfg, state, c.ha)
 	}
 	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: state})
 	if err != nil {

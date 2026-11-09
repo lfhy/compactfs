@@ -126,7 +126,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct {
+	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}

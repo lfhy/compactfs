@@ -24,6 +24,8 @@ type serverCommand struct {
 	port                                                                                                         int
 	compression                                                                                                  *clusterCompressionOptions
 	backup                                                                                                       *clusterBackupCommand
+	supervisor                                                                                                   *metaSupervisorCommand
+	initAuthServer, initAuthStandby                                                                              string
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
 	dataNodes                                                                                                    int
 	computeNodes                                                                                                 int
@@ -46,6 +48,10 @@ func (c *serverCommand) Init(args ...string) error {
 		return errors.New("server 需要 init、meta、data、compress、gateway、promote 或 backup 子命令")
 	}
 	c.action, args = args[0], args[1:]
+	if c.action == "supervise" {
+		c.supervisor = &metaSupervisorCommand{gatewayOptions: c.gatewayOptions}
+		return c.supervisor.Init(args...)
+	}
 	if c.action == "backup" {
 		c.backup = &clusterBackupCommand{gatewayOptions: c.gatewayOptions}
 		return c.backup.Init(args...)
@@ -73,6 +79,8 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.BoolVar(&c.multiUser, "multi-user", false, "启用静态命名空间隔离")
 		flags.StringVar(&c.initNamespaces, "namespaces", "", "逗号分隔的命名空间名称，自动启用multi-user")
 		flags.IntVar(&c.namespaceKeys, "namespace-keys", 1, "每个命名空间生成的AK/SK组数，1..16")
+		flags.StringVar(&c.initAuthServer, "auth-server", "http://127.0.0.1:7430", "初始Auth主节点地址")
+		flags.StringVar(&c.initAuthStandby, "auth-standby-server", "", "可选备用Auth地址，生成独立HA角色凭据")
 		flags.StringVar(&c.standbyServer, "standby-server", "http://127.0.0.1:7412", "meta-a/b严格同步配置中的备用Meta URL")
 		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
 	case "data", "meta", "compress", "promote":
@@ -217,6 +225,9 @@ func (c *serverCommand) Init(args ...string) error {
 	return nil
 }
 func (c *serverCommand) Run(...string) error {
+	if c.supervisor != nil {
+		return c.supervisor.Run()
+	}
 	if c.action == "backup" {
 		return c.backup.Run()
 	}

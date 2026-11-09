@@ -10,3 +10,5 @@
 - ViewBarrier/Quiesce 覆盖三个镜像的一致捕获；Export 在持有屏障时使用，不重复加 gate。离线恢复拒覆盖，使用新 incarnation 和更高 epoch，默认不可服务。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clustermeta ./fs/meta`；取消、分区、崩溃、重复及坏序号追加相关 race。
+
+- FailoverController持久记录监测/fence/provision/恢复阶段；真实fencer与provisioner共享TransitionID，崩溃重试不得换ID。Auth HA可复用独立auth域WAL，但须在Activate前核对typed身份状态digest，Auth领导代数与Meta/Data签票代数分离。自动监督进程仅拥有自己的child，Linux以Pdeathsig避免孤儿Meta继续持锁。
