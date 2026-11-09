@@ -119,6 +119,8 @@ flowchart TD
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 
+集群协调备份由 `fs/clusterbackup` 独立实现：Meta 先 quiesce 文件入口并排空 backend，再在统一 authority gate 内捕获三库同序号镜像；上传到独立 Local/S3 发生在屏障释放后，manifest 最后发布。离线恢复只发布全新目录，校验镜像、Data 副本身份和对象内容，生成新的 authority incarnation/epoch；恢复不是 fencing，必须完成 Data gate ACK 和 Activate 才能服务。
+
 内容分块位于 fs/chunk，保持 core 的固定 raw 窗口寻址、缓存聚合和异步队列不变。元数据 inline manifest 描述有序 CDC 叶子，core 不感知子块编码；quota/备份恢复展开叶子引用。窗口大小、分块策略与上下限由 fs/format v2 固化。
 
 公共选项覆盖 chunk Store/算法、分块、缓存、队列、重试、配额、备份及同步策略；协议专属参数保留在导出的 Options/Config。共享 SyncBackend 是持久化下限，Afero/blk 的局部 false 不能降低到 local。选项与导出覆盖表见 [fs/option](../fs/option/README.md)。
