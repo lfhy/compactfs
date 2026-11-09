@@ -24,13 +24,20 @@ type serverCommand struct {
 	port                                                                                                         int
 	compression                                                                                                  *clusterCompressionOptions
 	backup                                                                                                       *clusterBackupCommand
-	namespaceBackup                                                                                              *namespaceBackupCommand
+	backupProtection                                                                                             *backupProtectionCommand
 	supervisor                                                                                                   *metaSupervisorCommand
-	initAuthServer, initAuthStandby                                                                              string
+	maintenance                                                                                                  *maintainCommand
+	namespaceBackup                                                                                              *namespaceBackupCommand
+	maintenanceInterval                                                                                          time.Duration
+	dataRequestTimeout                                                                                           time.Duration
+	maintenanceGC                                                                                                bool
+	dataWeight                                                                                                   float64
+	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
 	dataNodes                                                                                                    int
 	computeNodes                                                                                                 int
 	initNamespaces                                                                                               string
+	initAuthServer, initAuthStandby                                                                              string
 	namespaceKeys                                                                                                int
 	multiUser                                                                                                    bool
 	standbyServer, peerServer, authorityDirectory, fenceCommand, newPeerReplica, newIncarnation                  string
@@ -42,22 +49,30 @@ type serverCommand struct {
 
 func (*serverCommand) Name() string { return "server" }
 func (*serverCommand) Help() string {
-	return "集群服务：init 生成角色凭据，meta/data/compress/gateway 启动服务，promote 切换主备，backup 备份恢复"
+	return "集群服务：init、meta/data/compress、supervise/promote、maintain、backup/namespace-backup"
 }
 func (c *serverCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、meta、data、compress、gateway、promote 或 backup 子命令")
+		return errors.New("server 需要 init、meta、data、compress、gateway、supervise、promote、maintain、backup 或 namespace-backup 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "namespace-backup" {
 		c.namespaceBackup = &namespaceBackupCommand{gatewayOptions: c.gatewayOptions}
 		return c.namespaceBackup.Init(args...)
 	}
+	if c.action == "maintain" {
+		c.maintenance = &maintainCommand{gatewayOptions: c.gatewayOptions}
+		return c.maintenance.Init(args...)
+	}
 	if c.action == "supervise" {
 		c.supervisor = &metaSupervisorCommand{gatewayOptions: c.gatewayOptions}
 		return c.supervisor.Init(args...)
 	}
 	if c.action == "backup" {
+		if len(args) > 0 && (args[0] == "protect" || args[0] == "reconcile") {
+			c.backupProtection = &backupProtectionCommand{gatewayOptions: c.gatewayOptions}
+			return c.backupProtection.Init(args...)
+		}
 		c.backup = &clusterBackupCommand{gatewayOptions: c.gatewayOptions}
 		return c.backup.Init(args...)
 	}
@@ -70,6 +85,8 @@ func (c *serverCommand) Init(args ...string) error {
 		}
 		c.compression = bindClusterCompressionFlags(flags, false)
 		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
+		flags.DurationConfigVar(&c.maintenanceInterval, "maintenance-interval", "meta.maintenance", "interval", 10*time.Second, "后台副本修复与平衡间隔，0关闭")
+		flags.BoolConfigVar(&c.maintenanceGC, "maintenance-gc", "meta.maintenance", "gc", false, "显式启用有界GC，须先登记所有旧备份根")
 		flags.DurationVar(&c.lease, "node-lease", 30*time.Second, "数据节点注册租约")
 		flags.StringVar(&c.authorityDirectory, "authority-directory", "", "统一 authority WAL 目录；默认 metadata路径加.authority")
 		flags.StringVar(&c.peerServer, "peer", "", "覆盖配置内同步Meta peer http(s) base URL")
@@ -92,6 +109,11 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.StringVar(&c.standbyServer, "standby-server", "http://127.0.0.1:7412", "meta-a/b严格同步配置中的备用Meta URL")
 		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
 	case "data", "meta", "compress", "promote":
+		if c.action == "data" {
+			flags.DurationConfigVar(&c.dataRequestTimeout, "request-timeout", "data", "request_timeout", 2*time.Minute, "单次数据请求的排队、传输、提交和响应总上限")
+			flags.Float64ConfigVar(&c.dataWeight, "weight", "data", "weight", 0, "放置权重，0按容量")
+			flags.BoolConfigVar(&c.dataDraining, "draining", "data", "draining", false, "只读旧副本并迁出，不再放置新对象")
+		}
 		flags.StringConfigVar(&c.config, "cluster-config", c.action, "credentials", "", "server init 生成的本角色 JSON 凭据")
 		port := "127.0.0.1:7410"
 		if c.action == "data" || c.action == "compress" {
@@ -204,7 +226,13 @@ func (c *serverCommand) Init(args ...string) error {
 		if (c.action == "data" || c.action == "compress") && c.heartbeat <= 0 {
 			return errors.New("heartbeat 必须为正数")
 		}
+		if c.action == "data" && c.dataRequestTimeout <= 0 {
+			return errors.New("request-timeout 必须为正数")
+		}
 		if c.action == "meta" || c.action == "promote" {
+			if c.maintenanceInterval < 0 {
+				return errors.New("maintenance-interval 不能为负数")
+			}
 			if c.lease <= 0 {
 				return errors.New("node-lease 必须为正数")
 			}
@@ -233,8 +261,14 @@ func (c *serverCommand) Init(args ...string) error {
 	return nil
 }
 func (c *serverCommand) Run(...string) error {
+	if c.backupProtection != nil {
+		return c.backupProtection.Run()
+	}
 	if c.namespaceBackup != nil {
 		return c.namespaceBackup.Run()
+	}
+	if c.maintenance != nil {
+		return c.maintenance.Run()
 	}
 	if c.supervisor != nil {
 		return c.supervisor.Run()

@@ -80,8 +80,25 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	if err != nil {
 		return err
 	}
-	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Backend: objects, StagingDir: filepath.Join(directory, "staging"), Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
-		return verifyDataRequest(gate.Authority(), r, op, t)
+	revocations, err := cluster.OpenRevocationGate(filepath.Join(directory, "revocations.db"), gate)
+	if err != nil {
+		return err
+	}
+	var leaseExpires atomic.Int64
+	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Backend: objects, RequestTimeout: c.dataRequestTimeout, MaintenancePath: filepath.Join(directory, "inventory.db"), Guard: func(ctx context.Context, fn func() error) error {
+		return gate.Guard(ctx, func() error { return revocations.Guard(ctx, fn) })
+	}, StagingDir: filepath.Join(directory, "staging"), Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
+		if time.Now().UnixNano() >= leaseExpires.Load() {
+			return cluster.Error(cluster.CodeUnavailable, "node lease expired")
+		}
+		if err := verifyDataRequest(gate.Authority(), r, op, t); err != nil {
+			return err
+		}
+		claims, _, err := gate.Authority().VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), cfg.NodeID)
+		if err != nil {
+			return err
+		}
+		return revocations.Check(claims.Grant)
 	}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
 		return cluster.SignReceipt(cfg.OwnKeys.ReceiptKey, receiptBytes(r)), nil
 	}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
@@ -90,6 +107,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	if err != nil {
 		return err
 	}
+	defer data.Close()
 	listener, err := net.Listen("tcp", c.listen)
 	if err != nil {
 		return err
@@ -111,6 +129,9 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		return err
 	}
 	registration := cluster.NodeRegistration{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Endpoints: []string{advertise}}
+	if err = refreshDataCapacity(directory, &registration, c.dataWeight, c.dataDraining); err != nil {
+		return err
+	}
 	registration.Capabilities = append(registration.Capabilities, namespaceCapability)
 	for _, capability := range strings.Split(c.capabilities, ",") {
 		if capability = strings.TrimSpace(capability); capability != "" {
@@ -126,9 +147,9 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	}
 	stopGateway := c.registerNodeGateway(ctx, cfg, "data", advertise)
 	defer stopGateway()
-	var leaseExpires atomic.Int64
 	mux := http.NewServeMux()
 	mux.Handle("/v1/authority/gate", gate)
+	mux.Handle("/v1/authority/revocations", revocations)
 	mux.Handle("/v1/data/", data)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if time.Now().UnixNano() >= leaseExpires.Load() {
@@ -137,7 +158,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
+	server := newClusterHTTPServer(ctx, mux)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	registrationCtx, stopRegistration := context.WithCancel(ctx)
@@ -152,18 +173,15 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	case <-ctx.Done():
 		err = nil
 	}
+	server.beginClose()
 	stopRegistration()
 	<-registrationDone
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if stopErr := server.Shutdown(shutdown); stopErr != nil {
-		_ = server.Close()
-		err = errors.Join(err, stopErr)
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
+	return errors.Join(err, server.Shutdown(shutdown))
 }
 func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {
 	base := cfg.MetaServer
@@ -181,6 +199,16 @@ func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, re
 		if err == nil {
 			method := "node.register"
 			for ctx.Err() == nil {
+				if c.action == "data" {
+					directory := expandUser(c.directory)
+					if directory == "" {
+						directory = filepath.Join(filepath.Dir(expandUser(c.config)), cfg.NodeID+"-data")
+					}
+					if err = refreshDataCapacity(directory, &registration, c.dataWeight, c.dataDraining); err != nil {
+						fmt.Fprintln(os.Stderr, err)
+						break
+					}
+				}
 				gateState := gate.State()
 				registration.AuthorityEpoch = gateState.Epoch
 				registration.AuthorityIncarnation = gateState.Incarnation

@@ -21,8 +21,8 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/... ./export/... ./cmd`；涉及并发时对受影响层追加 race，修改流程同步更新 `codemap/`。
 
-- cluster 提供 RPC/STS/Registry 和持久 epoch gate；clusterdata 提供不可变对象与签名探测/转发；clusterstore 管 RF3 位置索引；clusterfs 实现共享远程 core.Access、版本租约与直连；clustermeta 以统一 WAL 同步 namespace/placement 主备；clusterbackup 捕获同序号三库。自动选主、集群 GC/修复/迁移尚未实现，fencing 由显式外部命令执行。
+- cluster 提供 RPC/STS/Registry、持久 epoch/revision gate；clusterdata 提供不可变对象、持久inventory/保护租约及签名探测/转发/GC；clusterstore 管 RF3 位置索引、加权修复/迁移与有界GC；clusterfs 实现共享远程 core.Access、版本租约、直连和共享Admission；clustermeta 以统一 WAL 同步 namespace/placement 主备；clusterbackup 捕获协调镜像，支持完整与单空间恢复。cmd监督器自动触发的主备切换仍必须执行真实外部fencing及重建同步副本，不以两个节点的超时充当quorum。
 
-- clusterauth 提供独立身份查询与精确 STS 签发；只接受 Meta，持久代数不回退。它不拥有文件版本/placement，不替代 clustermeta 的提交与门禁。
+- clusterauth 用bbolt事务和不可变内存快照提供身份管理、资源策略与精确STS，签票只接受Meta，admin管理独立授权；主备和备份保持代数/撤销前缀。它不拥有文件版本/placement，不替代clustermeta的提交与门禁。
 
 - clustergateway 维护对等网关成员、服务租约和 HTTP/WS 路由；成员发现不是 quorum 或元数据一致性。租约反熵不得续期，持久 peers 不含长期签票密钥。

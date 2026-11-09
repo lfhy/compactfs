@@ -1,0 +1,92 @@
+{
+  "success": true,
+  "binary_blake2b": "7c433ea57904d84cd4f6d828da2d64ae24826d7ed248cb4924d15c20c5615e0399d10fda38cf44e54fd8bdee7a1c2319e0c740ee878c558e89a934ca3d553f0c",
+  "topology": "two physical hosts: local 3 gateways + Auth + Meta + 2 Data + real FUSE; remote SSH-owned Data-3, direct HTTP bulk",
+  "codec": "raw",
+  "chunk_bytes": 1048576,
+  "sync_boundary": "RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby",
+  "namespaces": true,
+  "remote_host": "192.168.41.100",
+  "root": "/data1/compactfs-gateway-regression-0kzipst7",
+  "remote_root": "/root/compactfs-crosshost-tXJnyLeH",
+  "checks": [
+    "join A/B then C/B creates symmetric three-peer membership; each port-specific TOML persists both peers",
+    "Auth at B, Meta at A and three Data at C are discoverable at every gateway; Data register through C to Meta at A",
+    "two FUSE clients use global -gw without --server; direct write through C and proxy read through B to Data owned by C match after RF3/backend fsync",
+    "real FUSE: two AKs in team-a share writes; equal inode IDs and same paths in team-a/team-b remain isolated; scoped reader reads and rejects truncate/create/rename",
+    "wrong SK and a correct AK/SK carrying the other namespace expectation both fail before FUSE publication",
+    "SIGKILL independent Auth rejects a fresh client connection and rejects a new STS from an existing authenticated FUSE session",
+    "same Auth state reopens and authorizes new STS; RF3 write/read succeeds after Auth restart",
+    "after-auth-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged",
+    "SIGKILL gateway C, restart without join/peers flags, recover peers from gateway-PORT.toml, renew services and read from a fresh FUSE client",
+    "online namespace creation without Meta restart; two AKs share data; quota rejects growth; rotation and namespace disable revoke existing sessions after all Data durable ACK; reenable requires fresh authentication and applies larger quota",
+    "administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access",
+    "after-meta-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged",
+    "online namespace display-name rename preserves its stable storage identity, bytes and existing client config across Meta SIGKILL and restart"
+  ],
+  "namespace_catalog": {
+    "": "",
+    "team-a": "CHsPl4D42viqLhR6aBeDMSZ9AWejVmXkHFbY09hpkig",
+    "team-b": "zy32Ph3ha2Nls3WYiZPQAtqLCGENbrlFcPDqGyUFFjM"
+  },
+  "namespace_volumes": {
+    "client-team-a-1.json": {
+      "namespace_id": "CHsPl4D42viqLhR6aBeDMSZ9AWejVmXkHFbY09hpkig",
+      "volume_id": "80bb20bfa73e5ea91aaf8c095c1fd09e"
+    },
+    "client-team-a-2.json": {
+      "namespace_id": "CHsPl4D42viqLhR6aBeDMSZ9AWejVmXkHFbY09hpkig",
+      "volume_id": "80bb20bfa73e5ea91aaf8c095c1fd09e"
+    },
+    "client-team-b-1.json": {
+      "namespace_id": "zy32Ph3ha2Nls3WYiZPQAtqLCGENbrlFcPDqGyUFFjM",
+      "volume_id": "1c1b1e2c2b2132bc2452bb52cb2ae1fb"
+    },
+    "client-team-b-2.json": {
+      "namespace_id": "zy32Ph3ha2Nls3WYiZPQAtqLCGENbrlFcPDqGyUFFjM",
+      "volume_id": "1c1b1e2c2b2132bc2452bb52cb2ae1fb"
+    },
+    "client.json": {
+      "namespace_id": "",
+      "volume_id": "7d4c271b639d47ad784ea2c4a9fc07a7"
+    },
+    "reader-team-a-1.json": {
+      "namespace_id": "CHsPl4D42viqLhR6aBeDMSZ9AWejVmXkHFbY09hpkig",
+      "volume_id": "80bb20bfa73e5ea91aaf8c095c1fd09e"
+    }
+  },
+  "dataset_bytes": 8388608,
+  "dataset_blake2b": "7026d6803d2fa13cab7c35b9566a82345dd536e6f205492312e0a0e3b4d95e620c7b38b70bfcce32c2e37ab5e3bacf1a3e05900ca96ee384652a7ad131c27353",
+  "data_object_counts": [
+    24,
+    24,
+    24
+  ],
+  "workload_seconds": [
+    0.19579851703019813,
+    0.08171786001184955,
+    0.10338167299050838,
+    0.017455994035117328,
+    0.022109606012236327,
+    0.020698384032584727,
+    0.07070645195199177,
+    0.027529907994903624,
+    0.07680455700028688,
+    0.039451127988286316,
+    0.023945847991853952,
+    0.014876578003168106,
+    0.013955558999441564,
+    0.02396761398995295,
+    0.013950125023256987,
+    0.015410815016366541,
+    0.02977013896452263,
+    0.060370128019712865,
+    0.02803820901317522,
+    0.028225650021340698
+  ],
+  "date": "2026-11-09",
+  "source_revision": "a3a1836 predecessor e0455f1 + integrated runtime working tree",
+  "runner": "scripts/verify-gateway-cluster.py --remote-host 192.168.41.100 --local-address 192.168.68.254 --namespaces --accounts --mib 8",
+  "raw_report": "/data1/compactfs-crosshost-full-final-20261109.json",
+  "measurement_scope": "functional per-workload wall time, not peak sustained throughput"
+}

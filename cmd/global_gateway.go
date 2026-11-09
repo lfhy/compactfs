@@ -179,7 +179,7 @@ func gatewayBooleanFlags() (map[string]bool, error) {
 		}
 	})
 	// Flags owned by individual non-storage command parsers.
-	for _, name := range strings.Fields("h help all block json detail watch follow errors read-only foreground auto-mount recursive dry-run replace parents yes config-only daemon external-auth remote-compression compute-force-remote wait reader disabled multi-user draining") {
+	for _, name := range strings.Fields("h help all block json detail watch follow errors read-only foreground auto-mount recursive dry-run replace parents yes config-only daemon external-auth remote-compression compute-force-remote wait reader disabled multi-user draining maintenance-gc") {
 		booleans[name] = true
 	}
 	return booleans, nil

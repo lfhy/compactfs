@@ -362,13 +362,15 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 默认创建 100 GiB 稀疏卷。新卷初始化、已有卷重挂、FLUSH/FUA、TRIM 和 SDK 接入见[块存储指导](docs/block.md)。块卷的内容是磁盘镜像；FUSE/Afero 文件卷的互通方式不适用于直接把块卷当作文件树挂载。
 
-## 分布式开发入口
+## 分布式部署
 
-支持独立 `cpfs auth -port 7430 -gw localhost:7420` 和对等网关 `cpfs gw -port 7420`；`cpfs gw join -gw A B` 将两端互联组成集群。全局 `-gw` 可从配置加载，服务公共/端口实例配置和持久 peers 见[Auth 与网关部署](docs/gateway-auth.md)。
+`cpfs auth -port 7430 -gw localhost:7420` 启动独立Auth，`cpfs gw -port 7420` 启动网关；`cpfs gw join -gw A B` 将两端对等组建集群。全局 `-gw`、各机HOME下的公共/端口实例配置和三机启动顺序见[Auth与网关部署](docs/gateway-auth.md)。
 
-已提供 `cpfs server init/meta/data/compress/gateway/promote`、`mount --server --data-route direct|proxy` 和 `server backup create/list/restore`。Auth 可独立部署，Meta 保留 Registry 和统一 WAL 同步主备；Data 按对象保存 RF3，客户端可直连或经 Gateway 转发。压缩节点按能力、网络和队列成本调度，失败回退 CPU；协调备份同时保存 namespace、位置索引和 authority。手动切换必须先外部隔离旧主并建立替换同步 standby，没有自动选主。部署与恢复见[运行说明](docs/distributed-runtime.md)，回归和性能见[v1 验证](docs/distributed-v1-validation-20261109.md)。
+Meta用统一WAL同步复制namespace/placement，Data按容量/权重保存RF3，客户端可直连Data或经Gateway转发。压缩节点按能力、网络和队列成本调度，失败回退CPU。可选Auth主备同步账号变更；paired Meta的 `server supervise` 可自动执行真实fencing、部署新standby及恢复门禁，缺少任一步就不激活，见[运行与故障切换](docs/distributed-runtime.md)。
 
-远程挂载通过 AK/SK 的 HMAC 认证。`server init --namespaces team-a,team-b --namespace-keys 2` 可创建隔离空间和多组凭据；空名字/root 为默认空间。挂载读取自己的凭据文件，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
+远程挂载通过AK/SK的HMAC认证。`server init --namespaces team-a,team-b --namespace-keys 2` 初始化隔离空间与多组凭据，空名字/root是默认空间。独立Auth将账号、空间、AK revision和撤销日志事务持久化，再发布内存快照；在线namespace/key管理支持配额、共享资源预算和 `--wait` 撤销门禁确认。挂载只读取自己的0600私有凭据，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
+
+Meta默认后台repair/rebalance，Data可draining迁出；GC须显式启用并登记完整保留根。支持整集群协调备份、只回退选定空间的备份恢复，以及备份保护对账。独立Auth另行备份；灾备恢复永久退休全部用户AK并要求发放新AK，Auth HA必须用一致恢复seed和全新WAL。部署、恢复及各项限制均以指南为准，验证与性能入口为[性能总览](docs/performance.md)。
 
 ## 性能
 

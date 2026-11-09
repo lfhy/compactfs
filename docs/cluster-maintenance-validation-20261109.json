@@ -1,0 +1,2359 @@
+{
+  "date": "2026-11-09",
+  "runner": "scripts/verify-crosshost-maintenance.py",
+  "purpose": "real physical-host RF4 repair and migration, complete FUSE read-back, and bounded short-sample performance comparison",
+  "product_change_for_alignment": false,
+  "results": [
+    {
+      "success": true,
+      "root": "/data1/compactfs-maintenance-_balld27",
+      "binary": "/data1/compactfs-maintenance-smokebin-8b8bko69/compactfs",
+      "binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "physical_hosts": 2,
+      "remote_host": "root@192.168.41.100",
+      "local_address": "192.168.68.254",
+      "remote_root": "/root/compactfs-maintenance-KzLzGoYl",
+      "topology": "one Gateway, independent Auth, single Meta, four Data; RF3; real FUSE",
+      "dataset": "seeded incompressible unique bytes, generated before timing",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "application_write_bytes": 1048576,
+      "cache": "new FUSE mount; application read cache/read-ahead/staging disabled; host OS page cache retained",
+      "sync_boundary": "each Write confirms RF3 immutable objects and local Meta namespace/placement; fsync backend measured separately; no Meta standby",
+      "connection_policy": "persistent product WebSocket and shared HTTP keep-alive transports; same mount reused across concurrency rounds",
+      "background_maintenance_interval": "0",
+      "checks": [
+        "independent real FUSE reader matches all unique random files after backend fsync",
+        "owned remote Data SIGKILL plus lease expiry rebuilds every RF3 placement on remaining three nodes",
+        "returned remote receives signed durable replicas; draining evacuation removes it from all placements; fresh remount after Meta restarts matches every byte"
+      ],
+      "measurements": [
+        {
+          "concurrency": 1,
+          "bytes": 2097152,
+          "wall_seconds": 0.05754596396582201,
+          "mib_per_second_backend": 34.754826614562404,
+          "workers": [
+            {
+              "file": "c1-writer0",
+              "bytes": 2097152,
+              "write_seconds": 0.05531427497044206,
+              "fsync_seconds": 0.00022969202836975455
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": []
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.019999999999999997,
+              "system_seconds": 0.01,
+              "write_bytes": 217088,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.01,
+              "write_bytes": 4456448,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "write_bytes": 1110016,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 3338240,
+              "read_bytes": 0
+            },
+            "mount-write": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.04000000000000001,
+              "system_seconds": 0.019999999999999997,
+              "write_bytes": 4325376,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-2": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-3": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-4": {
+              "objects": 0,
+              "encoded_bytes": 0
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 4,
+              "encoded_bytes": 4187872
+            },
+            "data-2": {
+              "objects": 1,
+              "encoded_bytes": 1048576
+            },
+            "data-3": {
+              "objects": 3,
+              "encoded_bytes": 3139296
+            },
+            "data-4": {
+              "objects": 4,
+              "encoded_bytes": 4187872
+            }
+          }
+        },
+        {
+          "concurrency": 4,
+          "bytes": 8388608,
+          "wall_seconds": 0.061918617982883006,
+          "mib_per_second_backend": 129.20185011576885,
+          "workers": [
+            {
+              "file": "c4-writer0",
+              "bytes": 2097152,
+              "write_seconds": 0.05248855601530522,
+              "fsync_seconds": 0.00021237198961898685
+            },
+            {
+              "file": "c4-writer1",
+              "bytes": 2097152,
+              "write_seconds": 0.05026963696582243,
+              "fsync_seconds": 0.00022282503778114915
+            },
+            {
+              "file": "c4-writer2",
+              "bytes": 2097152,
+              "write_seconds": 0.05872248997911811,
+              "fsync_seconds": 0.0001862290082499385
+            },
+            {
+              "file": "c4-writer3",
+              "bytes": 2097152,
+              "write_seconds": 0.06045594299212098,
+              "fsync_seconds": 0.00018855405505746603
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": []
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.0,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.04000000000000001,
+              "system_seconds": 0.009999999999999998,
+              "write_bytes": 954368,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.0,
+              "write_bytes": 11231232,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.0,
+              "system_seconds": 0.0,
+              "write_bytes": 11186176,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.01,
+              "write_bytes": 13529088,
+              "read_bytes": 0
+            },
+            "mount-write": {
+              "user_seconds": 0.06,
+              "system_seconds": 0.030000000000000002,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.06,
+              "system_seconds": 0.07,
+              "write_bytes": 17457152,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 4,
+              "encoded_bytes": 4187872
+            },
+            "data-2": {
+              "objects": 1,
+              "encoded_bytes": 1048576
+            },
+            "data-3": {
+              "objects": 3,
+              "encoded_bytes": 3139296
+            },
+            "data-4": {
+              "objects": 4,
+              "encoded_bytes": 4187872
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 14,
+              "encoded_bytes": 14660768
+            },
+            "data-2": {
+              "objects": 11,
+              "encoded_bytes": 11515040
+            },
+            "data-3": {
+              "objects": 15,
+              "encoded_bytes": 15702912
+            },
+            "data-4": {
+              "objects": 20,
+              "encoded_bytes": 20939360
+            }
+          }
+        },
+        {
+          "concurrency": 16,
+          "bytes": 33554432,
+          "wall_seconds": 0.14492789801442996,
+          "mib_per_second_backend": 220.79944881843159,
+          "workers": [
+            {
+              "file": "c16-writer0",
+              "bytes": 2097152,
+              "write_seconds": 0.06170400802511722,
+              "fsync_seconds": 0.0009300209931097925
+            },
+            {
+              "file": "c16-writer1",
+              "bytes": 2097152,
+              "write_seconds": 0.07096480100881308,
+              "fsync_seconds": 0.0016270870110020041
+            },
+            {
+              "file": "c16-writer2",
+              "bytes": 2097152,
+              "write_seconds": 0.08267121302196756,
+              "fsync_seconds": 0.0007981800008565187
+            },
+            {
+              "file": "c16-writer3",
+              "bytes": 2097152,
+              "write_seconds": 0.08921058301348239,
+              "fsync_seconds": 0.0007460199994966388
+            },
+            {
+              "file": "c16-writer4",
+              "bytes": 2097152,
+              "write_seconds": 0.08976998802972957,
+              "fsync_seconds": 0.001842296973336488
+            },
+            {
+              "file": "c16-writer5",
+              "bytes": 2097152,
+              "write_seconds": 0.0973304599756375,
+              "fsync_seconds": 0.0010498409974388778
+            },
+            {
+              "file": "c16-writer6",
+              "bytes": 2097152,
+              "write_seconds": 0.10848667100071907,
+              "fsync_seconds": 0.000454105029348284
+            },
+            {
+              "file": "c16-writer7",
+              "bytes": 2097152,
+              "write_seconds": 0.10384294297546148,
+              "fsync_seconds": 0.0005422399844974279
+            },
+            {
+              "file": "c16-writer8",
+              "bytes": 2097152,
+              "write_seconds": 0.0754515950102359,
+              "fsync_seconds": 0.0010614029597491026
+            },
+            {
+              "file": "c16-writer9",
+              "bytes": 2097152,
+              "write_seconds": 0.11388513504061848,
+              "fsync_seconds": 0.0010852279956452549
+            },
+            {
+              "file": "c16-writer10",
+              "bytes": 2097152,
+              "write_seconds": 0.11513093602843583,
+              "fsync_seconds": 0.0009911619708873332
+            },
+            {
+              "file": "c16-writer11",
+              "bytes": 2097152,
+              "write_seconds": 0.12338706903392449,
+              "fsync_seconds": 0.00021413201466202736
+            },
+            {
+              "file": "c16-writer12",
+              "bytes": 2097152,
+              "write_seconds": 0.1260037170141004,
+              "fsync_seconds": 0.0009424819727428257
+            },
+            {
+              "file": "c16-writer13",
+              "bytes": 2097152,
+              "write_seconds": 0.13277247600490227,
+              "fsync_seconds": 0.00022708100732415915
+            },
+            {
+              "file": "c16-writer14",
+              "bytes": 2097152,
+              "write_seconds": 0.1392335359705612,
+              "fsync_seconds": 0.00018928101053461432
+            },
+            {
+              "file": "c16-writer15",
+              "bytes": 2097152,
+              "write_seconds": 0.14094678999390453,
+              "fsync_seconds": 0.00020878901705145836
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": []
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.010000000000000002,
+              "system_seconds": 0.010000000000000002,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.05,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.13000000000000003,
+              "system_seconds": 0.04,
+              "write_bytes": 4009984,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.030000000000000006,
+              "system_seconds": 0.039999999999999994,
+              "write_bytes": 46297088,
+              "read_bytes": 4096
+            },
+            "data-2": {
+              "user_seconds": 0.030000000000000002,
+              "system_seconds": 0.04000000000000001,
+              "write_bytes": 48500736,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.04,
+              "system_seconds": 0.030000000000000002,
+              "write_bytes": 49594368,
+              "read_bytes": 4096
+            },
+            "mount-write": {
+              "user_seconds": 0.2,
+              "system_seconds": 0.09999999999999999,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.24,
+              "system_seconds": 0.26,
+              "write_bytes": 70025216,
+              "read_bytes": 40960
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 14,
+              "encoded_bytes": 14660768
+            },
+            "data-2": {
+              "objects": 11,
+              "encoded_bytes": 11515040
+            },
+            "data-3": {
+              "objects": 15,
+              "encoded_bytes": 15702912
+            },
+            "data-4": {
+              "objects": 20,
+              "encoded_bytes": 20939360
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 55,
+              "encoded_bytes": 57593920
+            },
+            "data-2": {
+              "objects": 54,
+              "encoded_bytes": 56529264
+            },
+            "data-3": {
+              "objects": 59,
+              "encoded_bytes": 61765136
+            },
+            "data-4": {
+              "objects": 84,
+              "encoded_bytes": 87944160
+            }
+          }
+        }
+      ],
+      "maintenance": [
+        {
+          "operation": "repair",
+          "pages": [
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2FiLzkxL2FiOTE3MDk5ZmEzYTY1NTZmYzBmZDE5MGQ5ZjA2Mjlm",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67015024
+              },
+              "wall_seconds": 0.2889064619666897
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "scanned": 20,
+                "repaired": 20,
+                "moved": 0,
+                "copied": 20,
+                "unavailable": 0,
+                "bytes": 20929136
+              },
+              "wall_seconds": 0.09373578196391463
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2FiLzkxL2FiOTE3MDk5ZmEzYTY1NTZmYzBmZDE5MGQ5ZjA2Mjlm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67015024
+              },
+              "wall_seconds": 0.6989147810381837
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 20,
+                "repaired": 0,
+                "moved": 20,
+                "copied": 20,
+                "unavailable": 0,
+                "bytes": 20929136
+              },
+              "wall_seconds": 0.21781632700003684
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2FiLzkxL2FiOTE3MDk5ZmEzYTY1NTZmYzBmZDE5MGQ5ZjA2Mjlm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67015024
+              },
+              "wall_seconds": 0.4708190960227512
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 20,
+                "repaired": 0,
+                "moved": 20,
+                "copied": 20,
+                "unavailable": 0,
+                "bytes": 20929136
+              },
+              "wall_seconds": 0.1561693190014921
+            }
+          ]
+        }
+      ],
+      "started_utc": "2026-11-09T12:47:23Z",
+      "remote_binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "local_kernel": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64",
+      "initial_read_verify_seconds": 0.45273139100754634,
+      "datasets_blake2b": {
+        "c1-writer0": "a64033d554d3a79ec1fe12940b72093521a4d79bd8ee6f3f5499a2d60bd0fb13c20f4d654d73fee78f3c5075acd29d1ffc64d73539c059d11d1eee60c0b5621a",
+        "c4-writer0": "5fa2439413794f8cd29e9f35b4c1fb1f41017dea5662930af0bef5d27dba747fd67ff956a55b998a4d40dfa8cda5c597537153321b104a53b4b1c2b593244340",
+        "c4-writer1": "99e36533e1ab0556bfb9e65cf6c0c2f68c47dedd0ac864194e2768f939a169f2df8db82907ad44890393ab9d2dfc1374accfb110b28f62be5f3e9129974e8411",
+        "c4-writer2": "162ce73ca7e112386f2a506a2ea6729e98c126e17c183276e3b2605975ae25bd603782708052949b084702e5bc05b69d5d7052fe15ded849c27544990e5b043e",
+        "c4-writer3": "d85b9f766b3640eb8a6f5b4200308fff2c26a8e456d2e1eb491b3c71217ff8981e17196dc53de9a9746f46ac27dac4457dfd1d0a971b378ed561a614e50c7fc5",
+        "c16-writer0": "9e39b118c4394581cfccd902a554a2257ac09ca0736cd2596fdccd8ff736add5301952fdaade41ff2e4c4deb5312c4718d0174a67f6497ae81643fcf399c6145",
+        "c16-writer1": "022812bf9557c84555830d32c3e25d439bb20dfd25155e031b4999c354a7435eeb33b06fe8b6990a3f5e1f9074a8ddcfe2563f7cc27faab27bac7a641fd55a86",
+        "c16-writer2": "1d7eae89fec40ad23bbdd33781b6e775da9ffbef88d80d72a6d8673f0ac890f737f915011eaee98ebf81fc77e33532308cb24ed87439aecffa0fc6d5dd3712bf",
+        "c16-writer3": "5385467395cb5ae601d4aa9cb16e3da4ece306645774e608793a7d645b20b126100628b7fd145bb66bfa71506cd11d85fe680fe61bc9d090f0c18a7959fb39d7",
+        "c16-writer4": "21fe49645b1ef8a39a6b42fa23afc5f12989c55708be08f2b457eec8206683d8c1d0a511d11daf3fb2d0257a2217c454a9e2413ed7e1074f3292e3e78d402612",
+        "c16-writer5": "ede1f7b8c30cfe8c4d5082272b9f290b57eb6157c6ab97923c2867fcc0b93dddce20993f966b2ee4e7c93334f627e0db4db060822b5a0a12660556abf2def6ce",
+        "c16-writer6": "354f4644e0c7a50ca9122c6b3604b60cd66896c42c3e29a8d676adcda668ea67025c381d7a385aa75b54aa1bed6fd27d38a394c4b9bf0549c9ffcf33e9d9f55c",
+        "c16-writer7": "e0dac9c233540b506ff341822604e0b844d3c564eab4b101e8f82c27d77662713745ee2499b23c8f539604b69b214e9686c95f2f788ddb430485b8d2430f6994",
+        "c16-writer8": "e086918eb37a6add32ddc4099b524b5b6e3f193ed47bbe2d9ea5ed64abd4b8feb2c6c77dfaa7a4e1c1b802d5b6d28d5a695c77db456cd7217305958b2b975e4b",
+        "c16-writer9": "6779f91e03e8f14cf72ce696d20a9e6359a545af8cfa00c43d1d97c5afbf6eac9e9b5559f5f29a40d4abd67b74e698949c5008cc13e0bdc59e55bff75c1af584",
+        "c16-writer10": "7a5f4e73ef283840857fbf414f766e15f94ba889a753f964791bd7bc16ecddc811a45ab2ebcac14ff813c5b9b4d88e5cc026f067bb6f0e5fce8dc2dfa77c351c",
+        "c16-writer11": "e18c30b49d7481cb219374c988648db5e10530830f3f1d99bd1489d79362ef51274c396bf6fc0c452a9a7ce1072604a4b27bbc623ef39c5b0b592197919fe119",
+        "c16-writer12": "750c0afc0c2a54ed2919f0d1f652f8e3c9ccd38f4228aeceb991a23a48e1876635260c1ad8c08fc6307fdf38e4a2a0244cc42ffa6d4b452e994f424f6ffec7a0",
+        "c16-writer13": "bbe5eb902762d7960cdd4c139bf194f9d4bbc1b618a5745e50bb9188e23710d7dc7326558385fdf14e824cbe67f34ae0ec060308eaed5260911f7042e9d374a2",
+        "c16-writer14": "003f072b9b4521517e7a5000edcdbbd5a0accbf2ff54404e3d93c7d5fa65acf8cb08c5c8aff78e79b62dbbfe2ad4fb1b7b40bf5b14ef279a937beb9cb1ea1d7d",
+        "c16-writer15": "94a5aec8d26789953e568d9fdae226a4bbfac4973767f187bc86356a9a2efc50073c1f12c2e104c82c07b460fbb92022d8955f27a5f2e7ee740383eb41f83358"
+      },
+      "remote_connections_persisted_between_rounds": [],
+      "placement_checks": [
+        {
+          "stage": "initial weighted placement",
+          "records": 84,
+          "replicas_by_node": {
+            "data-4": 84,
+            "data-2": 54,
+            "data-1": 55,
+            "data-3": 59
+          }
+        },
+        {
+          "stage": "remote lost, repaired to three local nodes",
+          "records": 84,
+          "replicas_by_node": {
+            "data-2": 84,
+            "data-1": 84,
+            "data-3": 84
+          }
+        },
+        {
+          "stage": "weighted migration returns remote replicas",
+          "records": 84,
+          "replicas_by_node": {
+            "data-4": 84,
+            "data-2": 54,
+            "data-1": 55,
+            "data-3": 59
+          }
+        },
+        {
+          "stage": "draining remote evacuated to three local nodes",
+          "records": 84,
+          "replicas_by_node": {
+            "data-2": 84,
+            "data-1": 84,
+            "data-3": 84
+          }
+        }
+      ],
+      "final_fresh_read_verify_seconds": 0.31513920903671533,
+      "retained_remote_entities": {
+        "objects": 84
+      },
+      "finished_utc": "2026-11-09T12:48:27Z",
+      "raw_report": "/data1/compactfs-maintenance-_balld27/report.json",
+      "offline_descriptor_shapes": [
+        {
+          "raw_bytes": 1044784,
+          "encoded_bytes": 1044784,
+          "codec": "raw",
+          "records": 2
+        },
+        {
+          "raw_bytes": 1045360,
+          "encoded_bytes": 1045360,
+          "codec": "raw",
+          "records": 40
+        },
+        {
+          "raw_bytes": 1048576,
+          "encoded_bytes": 1048576,
+          "codec": "raw",
+          "records": 42
+        }
+      ]
+    },
+    {
+      "success": true,
+      "root": "/data1/compactfs-maintenance-y6e0ghio",
+      "binary": "/data1/compactfs-maintenance-smokebin-8b8bko69/compactfs",
+      "binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "physical_hosts": 2,
+      "remote_host": "root@192.168.41.100",
+      "local_address": "192.168.68.254",
+      "remote_root": "/root/compactfs-maintenance-9cVYThS7",
+      "topology": "one Gateway, independent Auth, single Meta, four Data; RF3; real FUSE",
+      "dataset": "seeded incompressible unique bytes, generated before timing",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "application_write_bytes": 1048576,
+      "application_buffer": "page-aligned anonymous mmap view",
+      "cache": "new FUSE mount; application read cache/read-ahead/staging disabled; host OS page cache retained",
+      "sync_boundary": "each Write confirms RF3 immutable objects and local Meta namespace/placement; fsync backend measured separately; no Meta standby",
+      "connection_policy": "persistent product WebSocket and shared HTTP keep-alive transports; same mount reused across concurrency rounds",
+      "background_maintenance_interval": "0",
+      "checks": [
+        "independent real FUSE reader matches all unique random files after backend fsync",
+        "owned remote Data SIGKILL plus lease expiry rebuilds every RF3 placement on remaining three nodes",
+        "returned remote receives signed durable replicas; draining evacuation removes it from all placements; fresh remount after Meta restarts matches every byte"
+      ],
+      "measurements": [
+        {
+          "concurrency": 1,
+          "bytes": 8388608,
+          "wall_seconds": 0.08154181501595303,
+          "mib_per_second_backend": 98.10917255686375,
+          "workers": [
+            {
+              "file": "c1-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.07897325098747388,
+              "fsync_seconds": 0.00019701902056112885
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "674973019",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCEC"
+              },
+              {
+                "inode": "674897624",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCEE"
+              },
+              {
+                "inode": "674803432",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCE2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.03,
+              "system_seconds": 0.01,
+              "write_bytes": 430080,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 6692864,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.01,
+              "write_bytes": 5574656,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.01,
+              "write_bytes": 5574656,
+              "read_bytes": 0
+            },
+            "mount-write": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.02,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.05,
+              "system_seconds": 0.03,
+              "write_bytes": 8667136,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-2": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-3": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-4": {
+              "objects": 0,
+              "encoded_bytes": 0
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 6,
+              "encoded_bytes": 6291456
+            },
+            "data-2": {
+              "objects": 5,
+              "encoded_bytes": 5242880
+            },
+            "data-3": {
+              "objects": 5,
+              "encoded_bytes": 5242880
+            },
+            "data-4": {
+              "objects": 8,
+              "encoded_bytes": 8388608
+            }
+          }
+        },
+        {
+          "concurrency": 4,
+          "bytes": 33554432,
+          "wall_seconds": 0.1582463450031355,
+          "mib_per_second_backend": 202.2163608225261,
+          "workers": [
+            {
+              "file": "c4-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.14748574898112565,
+              "fsync_seconds": 0.0011695679859258235
+            },
+            {
+              "file": "c4-writer1",
+              "bytes": 8388608,
+              "write_seconds": 0.15720813197549433,
+              "fsync_seconds": 0.00017886498244479299
+            },
+            {
+              "file": "c4-writer2",
+              "bytes": 8388608,
+              "write_seconds": 0.15084094501798972,
+              "fsync_seconds": 0.0002469539758749306
+            },
+            {
+              "file": "c4-writer3",
+              "bytes": 8388608,
+              "write_seconds": 0.1540210050297901,
+              "fsync_seconds": 0.00017181498697027564
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "674973019",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCEC"
+              },
+              {
+                "inode": "675004371",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD5A"
+              },
+              {
+                "inode": "674987815",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD4E"
+              },
+              {
+                "inode": "675004369",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD50"
+              },
+              {
+                "inode": "674803432",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCE2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.009999999999999998,
+              "system_seconds": 0.009999999999999998,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.009999999999999998,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.06,
+              "system_seconds": 0.02,
+              "write_bytes": 1953792,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.02,
+              "write_bytes": 27078656,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.010000000000000002,
+              "system_seconds": 0.019999999999999997,
+              "write_bytes": 20316160,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.020000000000000004,
+              "system_seconds": 0.01,
+              "write_bytes": 24854528,
+              "read_bytes": 0
+            },
+            "mount-write": {
+              "user_seconds": 0.08,
+              "system_seconds": 0.05,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.09999999999999999,
+              "system_seconds": 0.09000000000000001,
+              "write_bytes": 35008512,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 6,
+              "encoded_bytes": 6291456
+            },
+            "data-2": {
+              "objects": 5,
+              "encoded_bytes": 5242880
+            },
+            "data-3": {
+              "objects": 5,
+              "encoded_bytes": 5242880
+            },
+            "data-4": {
+              "objects": 8,
+              "encoded_bytes": 8388608
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 30,
+              "encoded_bytes": 31457280
+            },
+            "data-2": {
+              "objects": 23,
+              "encoded_bytes": 24117248
+            },
+            "data-3": {
+              "objects": 27,
+              "encoded_bytes": 28311552
+            },
+            "data-4": {
+              "objects": 40,
+              "encoded_bytes": 41943040
+            }
+          }
+        },
+        {
+          "concurrency": 16,
+          "bytes": 134217728,
+          "wall_seconds": 0.2338020849856548,
+          "mib_per_second_backend": 547.4715933686117,
+          "workers": [
+            {
+              "file": "c16-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.21249547903425992,
+              "fsync_seconds": 0.0025885070208460093
+            },
+            {
+              "file": "c16-writer1",
+              "bytes": 8388608,
+              "write_seconds": 0.2280713229556568,
+              "fsync_seconds": 0.00023100303951650858
+            },
+            {
+              "file": "c16-writer2",
+              "bytes": 8388608,
+              "write_seconds": 0.22089389798929915,
+              "fsync_seconds": 0.00047928799176588655
+            },
+            {
+              "file": "c16-writer3",
+              "bytes": 8388608,
+              "write_seconds": 0.22412672999780625,
+              "fsync_seconds": 0.00023460597731173038
+            },
+            {
+              "file": "c16-writer4",
+              "bytes": 8388608,
+              "write_seconds": 0.21953016601037234,
+              "fsync_seconds": 0.0012077849823981524
+            },
+            {
+              "file": "c16-writer5",
+              "bytes": 8388608,
+              "write_seconds": 0.22677857999224216,
+              "fsync_seconds": 0.00020813901210203767
+            },
+            {
+              "file": "c16-writer6",
+              "bytes": 8388608,
+              "write_seconds": 0.22208914899965748,
+              "fsync_seconds": 0.00021776696667075157
+            },
+            {
+              "file": "c16-writer7",
+              "bytes": 8388608,
+              "write_seconds": 0.22738259902689606,
+              "fsync_seconds": 0.0003357529640197754
+            },
+            {
+              "file": "c16-writer8",
+              "bytes": 8388608,
+              "write_seconds": 0.2261447019991465,
+              "fsync_seconds": 0.00037598301423713565
+            },
+            {
+              "file": "c16-writer9",
+              "bytes": 8388608,
+              "write_seconds": 0.22810760600259528,
+              "fsync_seconds": 0.0001861110213212669
+            },
+            {
+              "file": "c16-writer10",
+              "bytes": 8388608,
+              "write_seconds": 0.23053523997077718,
+              "fsync_seconds": 0.0001954460167326033
+            },
+            {
+              "file": "c16-writer11",
+              "bytes": 8388608,
+              "write_seconds": 0.21946670301258564,
+              "fsync_seconds": 0.00044270302169024944
+            },
+            {
+              "file": "c16-writer12",
+              "bytes": 8388608,
+              "write_seconds": 0.21716436103451997,
+              "fsync_seconds": 0.0018625829834491014
+            },
+            {
+              "file": "c16-writer13",
+              "bytes": 8388608,
+              "write_seconds": 0.21927479398436844,
+              "fsync_seconds": 0.00030828401213511825
+            },
+            {
+              "file": "c16-writer14",
+              "bytes": 8388608,
+              "write_seconds": 0.21688504901248962,
+              "fsync_seconds": 0.001806277025025338
+            },
+            {
+              "file": "c16-writer15",
+              "bytes": 8388608,
+              "write_seconds": 0.22756739205215126,
+              "fsync_seconds": 0.00018972100224345922
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "674973019",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCEC"
+              },
+              {
+                "inode": "674952551",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB18"
+              },
+              {
+                "inode": "674952549",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB08"
+              },
+              {
+                "inode": "675010692",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB4C"
+              },
+              {
+                "inode": "674952547",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB00"
+              },
+              {
+                "inode": "675004371",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD5A"
+              },
+              {
+                "inode": "674952553",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB1A"
+              },
+              {
+                "inode": "674944679",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BAFA"
+              },
+              {
+                "inode": "675010694",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB58"
+              },
+              {
+                "inode": "675010688",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB3C"
+              },
+              {
+                "inode": "674987815",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD4E"
+              },
+              {
+                "inode": "674949773",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB36"
+              },
+              {
+                "inode": "675010686",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB34"
+              },
+              {
+                "inode": "675004369",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:AD50"
+              },
+              {
+                "inode": "675010690",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB40"
+              },
+              {
+                "inode": "675010684",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:BB28"
+              },
+              {
+                "inode": "674803432",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:A3FB",
+                "remote": "0000000000000000FFFF0000FE44A8C0:DCE2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.010000000000000002,
+              "system_seconds": 0.020000000000000004,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.049999999999999996,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.22000000000000003,
+              "system_seconds": 0.030000000000000006,
+              "write_bytes": 8626176,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.06999999999999999,
+              "system_seconds": 0.060000000000000005,
+              "write_bytes": 100986880,
+              "read_bytes": 4096
+            },
+            "data-2": {
+              "user_seconds": 0.07,
+              "system_seconds": 0.06,
+              "write_bytes": 98811904,
+              "read_bytes": 8192
+            },
+            "data-3": {
+              "user_seconds": 0.06,
+              "system_seconds": 0.06,
+              "write_bytes": 87539712,
+              "read_bytes": 4096
+            },
+            "mount-write": {
+              "user_seconds": 0.24999999999999997,
+              "system_seconds": 0.19,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.41000000000000003,
+              "system_seconds": 0.39,
+              "write_bytes": 140058624,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 30,
+              "encoded_bytes": 31457280
+            },
+            "data-2": {
+              "objects": 23,
+              "encoded_bytes": 24117248
+            },
+            "data-3": {
+              "objects": 27,
+              "encoded_bytes": 28311552
+            },
+            "data-4": {
+              "objects": 40,
+              "encoded_bytes": 41943040
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 120,
+              "encoded_bytes": 125829120
+            },
+            "data-2": {
+              "objects": 111,
+              "encoded_bytes": 116391936
+            },
+            "data-3": {
+              "objects": 105,
+              "encoded_bytes": 110100480
+            },
+            "data-4": {
+              "objects": 168,
+              "encoded_bytes": 176160768
+            }
+          }
+        }
+      ],
+      "maintenance": [
+        {
+          "operation": "repair",
+          "pages": [
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzRiL2RlLzRiZGViZTg3MmExYjY0ZWYxODg3YzMyODI2Y2EyNzRi",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.29537349398015067
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2I2LzVlL2I2NWU1ZmY2NDcwNTBkZjhhN2IxZjdlYmQ5N2U1ZTRj",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.2770115879829973
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "scanned": 40,
+                "repaired": 40,
+                "moved": 0,
+                "copied": 40,
+                "unavailable": 0,
+                "bytes": 41943040
+              },
+              "wall_seconds": 0.1797648689826019
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzRiL2RlLzRiZGViZTg3MmExYjY0ZWYxODg3YzMyODI2Y2EyNzRi",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.8391973379766569
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2I2LzVlL2I2NWU1ZmY2NDcwNTBkZjhhN2IxZjdlYmQ5N2U1ZTRj",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.8149502070154995
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 40,
+                "repaired": 0,
+                "moved": 40,
+                "copied": 40,
+                "unavailable": 0,
+                "bytes": 41943040
+              },
+              "wall_seconds": 0.4947594779659994
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzRiL2RlLzRiZGViZTg3MmExYjY0ZWYxODg3YzMyODI2Y2EyNzRi",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.4337945790030062
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2I2LzVlL2I2NWU1ZmY2NDcwNTBkZjhhN2IxZjdlYmQ5N2U1ZTRj",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67108864
+              },
+              "wall_seconds": 0.43264086602721363
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 40,
+                "repaired": 0,
+                "moved": 40,
+                "copied": 40,
+                "unavailable": 0,
+                "bytes": 41943040
+              },
+              "wall_seconds": 0.2785052450490184
+            }
+          ]
+        }
+      ],
+      "started_utc": "2026-11-09T12:50:09Z",
+      "remote_binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "local_kernel": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64",
+      "initial_read_verify_seconds": 1.471132801962085,
+      "datasets_blake2b": {
+        "c1-writer0": "2f9bfd0eb1435195413eb82c9c4e59e28aa569db0baa36d539ad87decfe10f41f02a3d00fb8dc92b12e4e667f53e116fabb2d01c7b8a5f4d105e5fbc2d004296",
+        "c4-writer0": "e637175962ca3388ca40ae7665f3f8122613b8c2570be9bfdc15963d2905115fca26c10e9506b501fe2d217d0ca7717bc4d45ad63270770669a6055142f3970e",
+        "c4-writer1": "f6210da9175eb9909df3ea3b26dfd4bbfa6913c582872b38634793a56aa3d727d8ac34f1c5469fa6c2e468400114113531995f18a29209a26233c826e63c3619",
+        "c4-writer2": "c1a7effb43d08451314a99e1702704e38f92a079330f60a027d4b4d5c0c11c411bf41347f7cd3adff464d5a56b704022e649e5331feab1493f5c00a90e5f40c6",
+        "c4-writer3": "c58c37904ba0c2f5446f991a43f4cc7a6758d041a191fe68172660776e95e27547564570909de01a7c2428d023a2e78815993b646a4be572f3ecc41ae64b8f5c",
+        "c16-writer0": "26db5e31c3786f5d096966595b43d02fd09f992fd69614728f2fc2a188a2b8165fd76fb76dee1b63b36bcd01cd5e895b9568452b202f476e6c12a93de123529b",
+        "c16-writer1": "6ea34ce8c94dad1191d6fa93b413853de54c52f1815c0f543b8dcac295ed34d9ff77d656322d3d333e2497ff3227e9efadd6210e1902188c56e60b5ab3d39b27",
+        "c16-writer2": "f6e74532aad64de0c3072dbabf30405c5111bb3001efd505b1c82277e2c1cdbd3fb42f4eab1cb2cbac3eaa24140560a86479429ea0b75194447c85698100cd21",
+        "c16-writer3": "06591175a44eeadf374d9b20cf7a604bd10c1daa7a9d5d330a7bb016219fcfb7450688b5c6f0bfec4d9272977860a6070b909810cb791ae1e6e1d10d1df97194",
+        "c16-writer4": "d32ee1c35295b84c2f995e1626818cbf1082f4b5cf3f3350294e3f0bc66a02f1ad0730a1a98939fca40b16e42eca4e594c3f8c08d1bf49da826e6bea07c83304",
+        "c16-writer5": "3f7bfa88025f4ce342275c38464d99257a9629194fb535da560aadc03e462b4ee3892e74b161a1db2ace4e66c9bf10805150739d57e1c8eccd2ef2b30b87037f",
+        "c16-writer6": "4e279a9e714fcf3c983299dae4980842e1e4f12be11deb6b00030088c80091cc50255760bd1ade0aaa53bc2155fbdfdcad5319f7018a5fcf820e49fd98259643",
+        "c16-writer7": "7cb7f8f04c9eeaadea31b210ea6ae0412f4d727bc22d8b49c7be3459485e66f163e78e1cc469ab1da320e157b467af5bc54e255069ebd8e7f831519ec74d7d98",
+        "c16-writer8": "477a45ede2731c0671a8cd1cef094b942f6b02d6f1e51d88d9d2ad6204092a7503675dc1ee40da175d9261a333692929ab0af11fc42c13144eec5a380046927b",
+        "c16-writer9": "98ec34c741c5099fd5db05fd2db1f6c307d83bec66b3c0756a0032303d07629e96452af1fac2366209bc604047a111cc1fb04be051d9bd678cd485c956b96936",
+        "c16-writer10": "a60a6ebf11b4b97ddb4517985c0da27681f6e85c77d3b3e52e0ffb39867535e0617549f644c4186e4b6efa42c1f3f8a228be113fc65aa4e9f5631bad914bd49c",
+        "c16-writer11": "9abb7f84c9c68bf4dec3574beb452cb1e96467f10e46768a69d020914d817bb118e9c03b15c11ac64f77a8250e4b07e16e51df065da2265df82f17fb80837e59",
+        "c16-writer12": "72dd9dec9ff34835e593263a6d7b6afaed20d74c123fa184ae90da935466fdf44f8cdb7946f6d0d23bbbae7e87ab36a1a31faa0cc9269594a27dcab754a41dbe",
+        "c16-writer13": "315a96b239015cec6f5104f2f463b7f58b21c457bebbb944b8e46982fe7b1346869709ec42da0770a162183f27e9117483f20f3ac01a461553ad9647ae5696e0",
+        "c16-writer14": "7a9abfca2c17261f6eb5b592f9a121456e2fb1c0cfca058bd2590fb8cbe6b287bc1dbb5d1bf6b8d1ffd5dfde075d5d3e85899b0cc33804f7636561523458ab9e",
+        "c16-writer15": "701cd30b02ebe93d43065a3711c2f0be514a79790160ae1f42b5c9755da2242260eba0c5dd2733b6c88e8535b297ae08c7f53d9ee17220da862df2119bc32196"
+      },
+      "remote_connections_persisted_between_rounds": [
+        "674803432",
+        "674973019"
+      ],
+      "placement_checks": [
+        {
+          "stage": "initial weighted placement",
+          "records": 168,
+          "replicas_by_node": {
+            "data-4": 168,
+            "data-1": 120,
+            "data-3": 105,
+            "data-2": 111
+          }
+        },
+        {
+          "stage": "remote lost, repaired to three local nodes",
+          "records": 168,
+          "replicas_by_node": {
+            "data-1": 168,
+            "data-3": 168,
+            "data-2": 168
+          }
+        },
+        {
+          "stage": "weighted migration returns remote replicas",
+          "records": 168,
+          "replicas_by_node": {
+            "data-4": 168,
+            "data-1": 120,
+            "data-3": 105,
+            "data-2": 111
+          }
+        },
+        {
+          "stage": "draining remote evacuated to three local nodes",
+          "records": 168,
+          "replicas_by_node": {
+            "data-1": 168,
+            "data-3": 168,
+            "data-2": 168
+          }
+        }
+      ],
+      "final_fresh_read_verify_seconds": 1.0805611839750782,
+      "retained_remote_entities": {
+        "objects": 168
+      },
+      "finished_utc": "2026-11-09T12:51:18Z",
+      "raw_report": "/data1/compactfs-maintenance-y6e0ghio/report.json",
+      "offline_descriptor_shapes": [
+        {
+          "raw_bytes": 1048576,
+          "encoded_bytes": 1048576,
+          "codec": "raw",
+          "records": 168
+        }
+      ]
+    },
+    {
+      "success": true,
+      "root": "/data1/compactfs-maintenance-0gi98zp4",
+      "binary": "/data1/compactfs-maintenance-smokebin-8b8bko69/compactfs",
+      "binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "physical_hosts": 2,
+      "remote_host": "root@192.168.41.100",
+      "local_address": "192.168.68.254",
+      "remote_root": "/root/compactfs-maintenance-ZWWWTbu2",
+      "topology": "one Gateway, independent Auth, single Meta, four Data; RF3; real FUSE",
+      "dataset": "seeded incompressible unique bytes, generated before timing",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "application_write_bytes": 1048576,
+      "application_buffer": "ordinary Python bytes slices",
+      "cache": "new FUSE mount; application read cache/read-ahead/staging disabled; host OS page cache retained",
+      "sync_boundary": "each Write confirms RF3 immutable objects and local Meta namespace/placement; fsync backend measured separately; no Meta standby",
+      "connection_policy": "persistent product WebSocket and shared HTTP keep-alive transports; same mount reused across concurrency rounds",
+      "background_maintenance_interval": "0",
+      "checks": [
+        "independent real FUSE reader matches all unique random files after backend fsync",
+        "owned remote Data SIGKILL plus lease expiry rebuilds every RF3 placement on remaining three nodes",
+        "returned remote receives signed durable replicas; draining evacuation removes it from all placements; fresh remount after Meta restarts matches every byte"
+      ],
+      "measurements": [
+        {
+          "concurrency": 1,
+          "bytes": 8388608,
+          "wall_seconds": 0.17807532096048817,
+          "mib_per_second_backend": 44.924810225528454,
+          "workers": [
+            {
+              "file": "c1-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.17583172500599176,
+              "fsync_seconds": 0.00020558596588671207
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "675021618",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F8"
+              },
+              {
+                "inode": "674999976",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.0,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.04000000000000001,
+              "system_seconds": 0.02,
+              "write_bytes": 901120,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.01,
+              "write_bytes": 14569472,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.0,
+              "write_bytes": 8929280,
+              "read_bytes": 0
+            },
+            "data-3": {
+              "user_seconds": 0.01,
+              "system_seconds": 0.02,
+              "write_bytes": 12296192,
+              "read_bytes": 0
+            },
+            "mount-write": {
+              "user_seconds": 0.06,
+              "system_seconds": 0.019999999999999997,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.06999999999999999,
+              "system_seconds": 0.06999999999999999,
+              "write_bytes": 17403904,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-2": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-3": {
+              "objects": 0,
+              "encoded_bytes": 0
+            },
+            "data-4": {
+              "objects": 0,
+              "encoded_bytes": 0
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 13,
+              "encoded_bytes": 13608976
+            },
+            "data-2": {
+              "objects": 8,
+              "encoded_bytes": 8378960
+            },
+            "data-3": {
+              "objects": 11,
+              "encoded_bytes": 11515040
+            },
+            "data-4": {
+              "objects": 16,
+              "encoded_bytes": 16751488
+            }
+          }
+        },
+        {
+          "concurrency": 4,
+          "bytes": 33554432,
+          "wall_seconds": 0.26600935898022726,
+          "mib_per_second_backend": 120.2965193505789,
+          "workers": [
+            {
+              "file": "c4-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.2587757059955038,
+              "fsync_seconds": 0.00016926700482144952
+            },
+            {
+              "file": "c4-writer1",
+              "bytes": 8388608,
+              "write_seconds": 0.2648502149968408,
+              "fsync_seconds": 0.00020443403627723455
+            },
+            {
+              "file": "c4-writer2",
+              "bytes": 8388608,
+              "write_seconds": 0.2604078800068237,
+              "fsync_seconds": 0.0002592290402390063
+            },
+            {
+              "file": "c4-writer3",
+              "bytes": 8388608,
+              "write_seconds": 0.2517711649998091,
+              "fsync_seconds": 0.0001826079678721726
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "674994073",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9822"
+              },
+              {
+                "inode": "675069955",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9832"
+              },
+              {
+                "inode": "675021618",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F8"
+              },
+              {
+                "inode": "675053435",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9824"
+              },
+              {
+                "inode": "674999976",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.009999999999999998,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.04000000000000001,
+              "system_seconds": 0.01,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.13,
+              "system_seconds": 0.03,
+              "write_bytes": 3637248,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.039999999999999994,
+              "system_seconds": 0.039999999999999994,
+              "write_bytes": 50589696,
+              "read_bytes": 0
+            },
+            "data-2": {
+              "user_seconds": 0.02,
+              "system_seconds": 0.039999999999999994,
+              "write_bytes": 45060096,
+              "read_bytes": 4096
+            },
+            "data-3": {
+              "user_seconds": 0.030000000000000002,
+              "system_seconds": 0.039999999999999994,
+              "write_bytes": 48439296,
+              "read_bytes": 36864
+            },
+            "mount-write": {
+              "user_seconds": 0.17,
+              "system_seconds": 0.12,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.22999999999999998,
+              "system_seconds": 0.21,
+              "write_bytes": 70025216,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 13,
+              "encoded_bytes": 13608976
+            },
+            "data-2": {
+              "objects": 8,
+              "encoded_bytes": 8378960
+            },
+            "data-3": {
+              "objects": 11,
+              "encoded_bytes": 11515040
+            },
+            "data-4": {
+              "objects": 16,
+              "encoded_bytes": 16751488
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 58,
+              "encoded_bytes": 60727360
+            },
+            "data-2": {
+              "objects": 48,
+              "encoded_bytes": 50251248
+            },
+            "data-3": {
+              "objects": 54,
+              "encoded_bytes": 56536272
+            },
+            "data-4": {
+              "objects": 80,
+              "encoded_bytes": 83757440
+            }
+          }
+        },
+        {
+          "concurrency": 16,
+          "bytes": 134217728,
+          "wall_seconds": 0.4970433840062469,
+          "mib_per_second_backend": 257.5227920112327,
+          "workers": [
+            {
+              "file": "c16-writer0",
+              "bytes": 8388608,
+              "write_seconds": 0.41761911200592294,
+              "fsync_seconds": 0.0016621890245005488
+            },
+            {
+              "file": "c16-writer1",
+              "bytes": 8388608,
+              "write_seconds": 0.4122614249936305,
+              "fsync_seconds": 0.0020743500208482146
+            },
+            {
+              "file": "c16-writer2",
+              "bytes": 8388608,
+              "write_seconds": 0.40641666401643306,
+              "fsync_seconds": 0.003862790996208787
+            },
+            {
+              "file": "c16-writer3",
+              "bytes": 8388608,
+              "write_seconds": 0.4140966080012731,
+              "fsync_seconds": 0.0021999779855832458
+            },
+            {
+              "file": "c16-writer4",
+              "bytes": 8388608,
+              "write_seconds": 0.42624054301995784,
+              "fsync_seconds": 0.0014172999653965235
+            },
+            {
+              "file": "c16-writer5",
+              "bytes": 8388608,
+              "write_seconds": 0.42166577297030017,
+              "fsync_seconds": 0.002483888005372137
+            },
+            {
+              "file": "c16-writer6",
+              "bytes": 8388608,
+              "write_seconds": 0.4261840929975733,
+              "fsync_seconds": 0.001174509001430124
+            },
+            {
+              "file": "c16-writer7",
+              "bytes": 8388608,
+              "write_seconds": 0.4402658000472002,
+              "fsync_seconds": 0.00244392198510468
+            },
+            {
+              "file": "c16-writer8",
+              "bytes": 8388608,
+              "write_seconds": 0.44395908701699227,
+              "fsync_seconds": 0.0002924139844253659
+            },
+            {
+              "file": "c16-writer9",
+              "bytes": 8388608,
+              "write_seconds": 0.44432441203389317,
+              "fsync_seconds": 0.00024149997625499964
+            },
+            {
+              "file": "c16-writer10",
+              "bytes": 8388608,
+              "write_seconds": 0.4530625970219262,
+              "fsync_seconds": 0.0002195339766331017
+            },
+            {
+              "file": "c16-writer11",
+              "bytes": 8388608,
+              "write_seconds": 0.46492286201100796,
+              "fsync_seconds": 0.001915053988341242
+            },
+            {
+              "file": "c16-writer12",
+              "bytes": 8388608,
+              "write_seconds": 0.4679429429816082,
+              "fsync_seconds": 0.0003262300160713494
+            },
+            {
+              "file": "c16-writer13",
+              "bytes": 8388608,
+              "write_seconds": 0.47698529000626877,
+              "fsync_seconds": 0.00023782002972438931
+            },
+            {
+              "file": "c16-writer14",
+              "bytes": 8388608,
+              "write_seconds": 0.47986680298345163,
+              "fsync_seconds": 0.00023080396931618452
+            },
+            {
+              "file": "c16-writer15",
+              "bytes": 8388608,
+              "write_seconds": 0.4927224930142984,
+              "fsync_seconds": 0.0002211210085079074
+            }
+          ],
+          "remote_sockets": {
+            "available": true,
+            "established": [
+              {
+                "inode": "674994073",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9822"
+              },
+              {
+                "inode": "675018359",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B512"
+              },
+              {
+                "inode": "675056747",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B4D4"
+              },
+              {
+                "inode": "675069955",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9832"
+              },
+              {
+                "inode": "675066763",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B506"
+              },
+              {
+                "inode": "675077121",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B500"
+              },
+              {
+                "inode": "675063984",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B4E4"
+              },
+              {
+                "inode": "675021618",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F8"
+              },
+              {
+                "inode": "675066761",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:B4F0"
+              },
+              {
+                "inode": "675053435",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:9824"
+              },
+              {
+                "inode": "674999976",
+                "family": "tcp6",
+                "local": "0000000000000000FFFF00006429A8C0:BD0F",
+                "remote": "0000000000000000FFFF0000FE44A8C0:93F2"
+              }
+            ]
+          },
+          "process_usage_delta": {
+            "gateway": {
+              "user_seconds": 0.030000000000000006,
+              "system_seconds": 0.05,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "auth": {
+              "user_seconds": 0.18,
+              "system_seconds": 0.030000000000000002,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "meta": {
+              "user_seconds": 0.57,
+              "system_seconds": 0.11,
+              "write_bytes": 17080320,
+              "read_bytes": 0
+            },
+            "data-1": {
+              "user_seconds": 0.14,
+              "system_seconds": 0.14,
+              "write_bytes": 190414848,
+              "read_bytes": 4096
+            },
+            "data-2": {
+              "user_seconds": 0.14,
+              "system_seconds": 0.13,
+              "write_bytes": 199409664,
+              "read_bytes": 8192
+            },
+            "data-3": {
+              "user_seconds": 0.14,
+              "system_seconds": 0.12,
+              "write_bytes": 183783424,
+              "read_bytes": 40960
+            },
+            "mount-write": {
+              "user_seconds": 0.62,
+              "system_seconds": 0.38,
+              "write_bytes": 0,
+              "read_bytes": 0
+            },
+            "remote-data-4": {
+              "user_seconds": 0.9400000000000001,
+              "system_seconds": 0.98,
+              "write_bytes": 280129536,
+              "read_bytes": 0
+            }
+          },
+          "object_storage_before": {
+            "data-1": {
+              "objects": 58,
+              "encoded_bytes": 60727360
+            },
+            "data-2": {
+              "objects": 48,
+              "encoded_bytes": 50251248
+            },
+            "data-3": {
+              "objects": 54,
+              "encoded_bytes": 56536272
+            },
+            "data-4": {
+              "objects": 80,
+              "encoded_bytes": 83757440
+            }
+          },
+          "object_storage_after": {
+            "data-1": {
+              "objects": 228,
+              "encoded_bytes": 238723968
+            },
+            "data-2": {
+              "objects": 226,
+              "encoded_bytes": 236605456
+            },
+            "data-3": {
+              "objects": 218,
+              "encoded_bytes": 228223856
+            },
+            "data-4": {
+              "objects": 336,
+              "encoded_bytes": 351776640
+            }
+          }
+        }
+      ],
+      "maintenance": [
+        {
+          "operation": "repair",
+          "pages": [
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzJiL2MwLzJiYzBlZjdmNzk4OWUyNjAzNWUzOTIwNzcxZmQ5Mzlm",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67012384
+              },
+              "wall_seconds": 0.28532350703608245
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzU3LzQ1LzU3NDUyYzk2NjhkNDU2Yjc4NDBhY2ZmMmJhMzI4Mzkx",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67021456
+              },
+              "wall_seconds": 0.28130217001307756
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzgzLzI3LzgzMjc2NDRlOGFlZjBjZGRlOGM1MWMzY2M1NTNhYTdm",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67002160
+              },
+              "wall_seconds": 0.2839717169990763
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2JmLzI1L2JmMjVjNzc3OWMwYjc5ZTcyOGNhMTVhYjhhM2U2Mjgx",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67004224
+              },
+              "wall_seconds": 0.2859894839930348
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2YwLzMzL2YwMzNjNDE4M2Y1OGQ0M2QyZmRhZTZkMGQ1NjYyZDg2",
+                "scanned": 64,
+                "repaired": 64,
+                "moved": 0,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 66988144
+              },
+              "wall_seconds": 0.28214210498845205
+            },
+            {
+              "operation": "repair",
+              "maintenance": {
+                "scanned": 16,
+                "repaired": 16,
+                "moved": 0,
+                "copied": 16,
+                "unavailable": 0,
+                "bytes": 16748272
+              },
+              "wall_seconds": 0.07819132501026616
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzJiL2MwLzJiYzBlZjdmNzk4OWUyNjAzNWUzOTIwNzcxZmQ5Mzlm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67012384
+              },
+              "wall_seconds": 0.7419100920087658
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzU3LzQ1LzU3NDUyYzk2NjhkNDU2Yjc4NDBhY2ZmMmJhMzI4Mzkx",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67021456
+              },
+              "wall_seconds": 0.6795841649873182
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzgzLzI3LzgzMjc2NDRlOGFlZjBjZGRlOGM1MWMzY2M1NTNhYTdm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67002160
+              },
+              "wall_seconds": 0.6652904610382393
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2JmLzI1L2JmMjVjNzc3OWMwYjc5ZTcyOGNhMTVhYjhhM2U2Mjgx",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67004224
+              },
+              "wall_seconds": 0.6550809299806133
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2YwLzMzL2YwMzNjNDE4M2Y1OGQ0M2QyZmRhZTZkMGQ1NjYyZDg2",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 66988144
+              },
+              "wall_seconds": 0.648971990973223
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 16,
+                "repaired": 0,
+                "moved": 16,
+                "copied": 16,
+                "unavailable": 0,
+                "bytes": 16748272
+              },
+              "wall_seconds": 0.16800451301969588
+            }
+          ]
+        },
+        {
+          "operation": "rebalance",
+          "pages": [
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzJiL2MwLzJiYzBlZjdmNzk4OWUyNjAzNWUzOTIwNzcxZmQ5Mzlm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67012384
+              },
+              "wall_seconds": 0.44781218899879605
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzU3LzQ1LzU3NDUyYzk2NjhkNDU2Yjc4NDBhY2ZmMmJhMzI4Mzkx",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67021456
+              },
+              "wall_seconds": 0.44485920801525936
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4LzgzLzI3LzgzMjc2NDRlOGFlZjBjZGRlOGM1MWMzY2M1NTNhYTdm",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67002160
+              },
+              "wall_seconds": 0.4394788139616139
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2JmLzI1L2JmMjVjNzc3OWMwYjc5ZTcyOGNhMTVhYjhhM2U2Mjgx",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 67004224
+              },
+              "wall_seconds": 0.44188636500621215
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "next": "Y2h1bmtzL3h4aDMtMTI4L2YwLzMzL2YwMzNjNDE4M2Y1OGQ0M2QyZmRhZTZkMGQ1NjYyZDg2",
+                "scanned": 64,
+                "repaired": 0,
+                "moved": 64,
+                "copied": 64,
+                "unavailable": 0,
+                "bytes": 66988144
+              },
+              "wall_seconds": 0.4499049300211482
+            },
+            {
+              "operation": "rebalance",
+              "maintenance": {
+                "scanned": 16,
+                "repaired": 0,
+                "moved": 16,
+                "copied": 16,
+                "unavailable": 0,
+                "bytes": 16748272
+              },
+              "wall_seconds": 0.11976051202509552
+            }
+          ]
+        }
+      ],
+      "started_utc": "2026-11-09T12:51:29Z",
+      "remote_binary_blake2b": "dabe1166b7794968275d0c78089712b73e20a72c4bb0405d312743df2e5a608b64bc866f12c0d466f5b00e8622c9abeb15a05dd8c585ab84fe9ef29994f3b758",
+      "local_kernel": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64",
+      "initial_read_verify_seconds": 1.577928809041623,
+      "datasets_blake2b": {
+        "c1-writer0": "2f9bfd0eb1435195413eb82c9c4e59e28aa569db0baa36d539ad87decfe10f41f02a3d00fb8dc92b12e4e667f53e116fabb2d01c7b8a5f4d105e5fbc2d004296",
+        "c4-writer0": "e637175962ca3388ca40ae7665f3f8122613b8c2570be9bfdc15963d2905115fca26c10e9506b501fe2d217d0ca7717bc4d45ad63270770669a6055142f3970e",
+        "c4-writer1": "f6210da9175eb9909df3ea3b26dfd4bbfa6913c582872b38634793a56aa3d727d8ac34f1c5469fa6c2e468400114113531995f18a29209a26233c826e63c3619",
+        "c4-writer2": "c1a7effb43d08451314a99e1702704e38f92a079330f60a027d4b4d5c0c11c411bf41347f7cd3adff464d5a56b704022e649e5331feab1493f5c00a90e5f40c6",
+        "c4-writer3": "c58c37904ba0c2f5446f991a43f4cc7a6758d041a191fe68172660776e95e27547564570909de01a7c2428d023a2e78815993b646a4be572f3ecc41ae64b8f5c",
+        "c16-writer0": "26db5e31c3786f5d096966595b43d02fd09f992fd69614728f2fc2a188a2b8165fd76fb76dee1b63b36bcd01cd5e895b9568452b202f476e6c12a93de123529b",
+        "c16-writer1": "6ea34ce8c94dad1191d6fa93b413853de54c52f1815c0f543b8dcac295ed34d9ff77d656322d3d333e2497ff3227e9efadd6210e1902188c56e60b5ab3d39b27",
+        "c16-writer2": "f6e74532aad64de0c3072dbabf30405c5111bb3001efd505b1c82277e2c1cdbd3fb42f4eab1cb2cbac3eaa24140560a86479429ea0b75194447c85698100cd21",
+        "c16-writer3": "06591175a44eeadf374d9b20cf7a604bd10c1daa7a9d5d330a7bb016219fcfb7450688b5c6f0bfec4d9272977860a6070b909810cb791ae1e6e1d10d1df97194",
+        "c16-writer4": "d32ee1c35295b84c2f995e1626818cbf1082f4b5cf3f3350294e3f0bc66a02f1ad0730a1a98939fca40b16e42eca4e594c3f8c08d1bf49da826e6bea07c83304",
+        "c16-writer5": "3f7bfa88025f4ce342275c38464d99257a9629194fb535da560aadc03e462b4ee3892e74b161a1db2ace4e66c9bf10805150739d57e1c8eccd2ef2b30b87037f",
+        "c16-writer6": "4e279a9e714fcf3c983299dae4980842e1e4f12be11deb6b00030088c80091cc50255760bd1ade0aaa53bc2155fbdfdcad5319f7018a5fcf820e49fd98259643",
+        "c16-writer7": "7cb7f8f04c9eeaadea31b210ea6ae0412f4d727bc22d8b49c7be3459485e66f163e78e1cc469ab1da320e157b467af5bc54e255069ebd8e7f831519ec74d7d98",
+        "c16-writer8": "477a45ede2731c0671a8cd1cef094b942f6b02d6f1e51d88d9d2ad6204092a7503675dc1ee40da175d9261a333692929ab0af11fc42c13144eec5a380046927b",
+        "c16-writer9": "98ec34c741c5099fd5db05fd2db1f6c307d83bec66b3c0756a0032303d07629e96452af1fac2366209bc604047a111cc1fb04be051d9bd678cd485c956b96936",
+        "c16-writer10": "a60a6ebf11b4b97ddb4517985c0da27681f6e85c77d3b3e52e0ffb39867535e0617549f644c4186e4b6efa42c1f3f8a228be113fc65aa4e9f5631bad914bd49c",
+        "c16-writer11": "9abb7f84c9c68bf4dec3574beb452cb1e96467f10e46768a69d020914d817bb118e9c03b15c11ac64f77a8250e4b07e16e51df065da2265df82f17fb80837e59",
+        "c16-writer12": "72dd9dec9ff34835e593263a6d7b6afaed20d74c123fa184ae90da935466fdf44f8cdb7946f6d0d23bbbae7e87ab36a1a31faa0cc9269594a27dcab754a41dbe",
+        "c16-writer13": "315a96b239015cec6f5104f2f463b7f58b21c457bebbb944b8e46982fe7b1346869709ec42da0770a162183f27e9117483f20f3ac01a461553ad9647ae5696e0",
+        "c16-writer14": "7a9abfca2c17261f6eb5b592f9a121456e2fb1c0cfca058bd2590fb8cbe6b287bc1dbb5d1bf6b8d1ffd5dfde075d5d3e85899b0cc33804f7636561523458ab9e",
+        "c16-writer15": "701cd30b02ebe93d43065a3711c2f0be514a79790160ae1f42b5c9755da2242260eba0c5dd2733b6c88e8535b297ae08c7f53d9ee17220da862df2119bc32196"
+      },
+      "remote_connections_persisted_between_rounds": [
+        "674999976",
+        "675021618"
+      ],
+      "placement_checks": [
+        {
+          "stage": "initial weighted placement",
+          "records": 336,
+          "replicas_by_node": {
+            "data-4": 336,
+            "data-1": 228,
+            "data-3": 218,
+            "data-2": 226
+          }
+        },
+        {
+          "stage": "remote lost, repaired to three local nodes",
+          "records": 336,
+          "replicas_by_node": {
+            "data-1": 336,
+            "data-3": 336,
+            "data-2": 336
+          }
+        },
+        {
+          "stage": "weighted migration returns remote replicas",
+          "records": 336,
+          "replicas_by_node": {
+            "data-4": 336,
+            "data-1": 228,
+            "data-3": 218,
+            "data-2": 226
+          }
+        },
+        {
+          "stage": "draining remote evacuated to three local nodes",
+          "records": 336,
+          "replicas_by_node": {
+            "data-1": 336,
+            "data-3": 336,
+            "data-2": 336
+          }
+        }
+      ],
+      "final_fresh_read_verify_seconds": 1.0757687499863096,
+      "retained_remote_entities": {
+        "objects": 336
+      },
+      "finished_utc": "2026-11-09T12:52:42Z",
+      "raw_report": "/data1/compactfs-maintenance-0gi98zp4/report.json",
+      "offline_descriptor_shapes": [
+        {
+          "raw_bytes": 1044784,
+          "encoded_bytes": 1044784,
+          "codec": "raw",
+          "records": 8
+        },
+        {
+          "raw_bytes": 1045360,
+          "encoded_bytes": 1045360,
+          "codec": "raw",
+          "records": 160
+        },
+        {
+          "raw_bytes": 1048576,
+          "encoded_bytes": 1048576,
+          "codec": "raw",
+          "records": 168
+        }
+      ]
+    }
+  ]
+}

@@ -39,3 +39,6 @@
 - verify-gateway-cluster.py 在隔离HOME和/data1运行三网关/独立Auth/Meta/RF3/双FUSE，覆盖对等成员和实例TOML、跨入口direct/proxy、Auth故障拒绝/重启和网关重启；只回收Popen与自有mount，配置凭据留测试目录，不把回环读写称跨机吞吐。
 
 - verify-gateway-cluster.py --namespaces 复用相同自有进程/挂载清理，增加静态team-a/team-b及每空间两组AK/SK；真实FUSE断言同空间多AK共享、跨空间同路径/同inode隔离、reader拒绝修改、错误SK/空间声明在发布挂载前失败，并以同一Auth原状态及Meta原库重启后复核隔离。需要Go工具链，临时SDK probe仅构建在工作目录，以认证RPC核对各空间VolumeID持久且不同AK同空间一致；CGO_ENABLED=0/GOWORK=off、不改全局配置。报告只记namespace/volume ID、校验结果和自有路径，不输出SK，不覆盖历史验证文件。
+
+- verify-gateway-cluster.py --accounts增加真实在线空间/AK管理、配额增长拒绝、轮换/禁用的全Data撤销ACK、重新启用、展示名变更持久化及管理员自轮换；--remote-host/--local-address让Data-3在SSH自有持久目录运行，bulk走真实HTTP，SSH仅生命周期控制。finally结束本次进程，远端stdin EOF监督器结束自己的子进程。计时仅功能负载，不称持续带宽基准。
+- verify-crosshost-maintenance.py在四节点池上验证RF3故障修复、加权回迁、draining迁出及FUSE重挂校验。普通bytes与页对齐mmap保留相同backend确认边界，报告编码字节放大、实际TCP/tcp6连接归属、二进制hash及缓存条件；只管理本次资源，不为性能改宿主网络/内核设置。

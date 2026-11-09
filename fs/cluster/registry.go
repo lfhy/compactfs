@@ -22,6 +22,8 @@ type NodeRegistration struct {
 	Capabilities         []string  `json:"capabilities,omitempty"`
 	CapacityBytes        uint64    `json:"capacity_bytes,omitempty"`
 	UsedBytes            uint64    `json:"used_bytes,omitempty"`
+	Weight               float64   `json:"weight,omitempty"`
+	Draining             bool      `json:"draining,omitempty"`
 	Expires              time.Time `json:"expires"`
 	AuthorityEpoch       uint64    `json:"authority_epoch,omitempty"`
 	AuthorityIncarnation string    `json:"authority_incarnation,omitempty"`

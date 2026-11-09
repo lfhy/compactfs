@@ -324,7 +324,7 @@ func newClusterBackupSource(files *clusterfs.Server, authority *clustermeta.Auth
 	})
 }
 
-func newClusterBackupHandler(source clusterbackup.Source, clusterID, volumeID string) cluster.RPCHandler {
+func newClusterBackupHandler(source clusterbackup.Source, clusterID, volumeID string, protections ...*backupProtectionManager) cluster.RPCHandler {
 	gate := make(chan struct{}, 1)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		admin := false
@@ -367,7 +367,18 @@ func newClusterBackupHandler(source clusterbackup.Source, clusterID, volumeID st
 		if err != nil {
 			return nil, err
 		}
-		info, err := (clusterbackup.Store{Backend: b, Prefix: request.Prefix, Retention: request.Retention, ClusterID: clusterID, VolumeID: volumeID}).Create(ctx, source)
+		store := clusterbackup.Store{Backend: b, Prefix: request.Prefix, Retention: request.Retention, ClusterID: clusterID, VolumeID: volumeID}
+		if len(protections) > 0 && protections[0] != nil {
+			identity, e := backupBackendIdentity(options)
+			if e != nil {
+				return nil, e
+			}
+			store.Hooks, err = protections[0].Hooks(store, identity)
+			if err != nil {
+				return nil, err
+			}
+		}
+		info, err := store.Create(ctx, source)
 		if err != nil {
 			return nil, fmt.Errorf("coordinated backup: %w", err)
 		}

@@ -390,7 +390,26 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 	if err != nil {
 		return err
 	}
-	service, err := compute.NewServer(compute.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Codecs: map[string]codec.Codec{algorithm: primary}, MaxChunkBytes: mustComputeSize(o.maxChunk), MaxConcurrent: o.concurrency, QueueDepth: o.queue, Timeout: o.timeout, Authorize: func(r *http.Request, j compute.Job) error { return verifyComputeRequest(gate.Authority(), r, j) }, SignResponse: func(r *http.Request, result compute.Result, h http.Header) error {
+	revocations, err := cluster.OpenRevocationGate(filepath.Join(directory, "revocations.db"), gate)
+	if err != nil {
+		return err
+	}
+	var leaseExpires atomic.Int64
+	service, err := compute.NewServer(compute.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Codecs: map[string]codec.Codec{algorithm: primary}, MaxChunkBytes: mustComputeSize(o.maxChunk), MaxConcurrent: o.concurrency, QueueDepth: o.queue, Timeout: o.timeout, Guard: func(ctx context.Context, fn func() error) error {
+		return gate.Guard(ctx, func() error { return revocations.Guard(ctx, fn) })
+	}, Authorize: func(r *http.Request, j compute.Job) error {
+		if time.Now().UnixNano() >= leaseExpires.Load() {
+			return cluster.Error(cluster.CodeUnavailable, "node lease expired")
+		}
+		if err := verifyComputeRequest(gate.Authority(), r, j); err != nil {
+			return err
+		}
+		claims, _, err := gate.Authority().VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), cfg.NodeID)
+		if err != nil {
+			return err
+		}
+		return revocations.Check(claims.Grant)
+	}, SignResponse: func(r *http.Request, result compute.Result, h http.Header) error {
 		return signComputeResponse(gate.Authority())(r, result, h)
 	}})
 	if err != nil {
@@ -426,9 +445,9 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 	}
 	stopGateway := c.registerNodeGateway(ctx, cfg, "compute", advertise)
 	defer stopGateway()
-	var leaseExpires atomic.Int64
 	mux := http.NewServeMux()
 	mux.Handle("/v1/authority/gate", gate)
+	mux.Handle("/v1/authority/revocations", revocations)
 	mux.Handle(compute.EncodePath, service)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if time.Now().UnixNano() >= leaseExpires.Load() {
@@ -437,7 +456,7 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 		}
 		w.WriteHeader(200)
 	})
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
+	server := newClusterHTTPServer(ctx, mux)
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	life, stop := context.WithCancel(ctx)
@@ -452,18 +471,15 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 	case <-ctx.Done():
 		err = nil
 	}
+	server.beginClose()
 	stop()
 	<-registered
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if e := server.Shutdown(shutdown); e != nil {
-		_ = server.Close()
-		err = errors.Join(err, e)
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
+	return errors.Join(err, server.Shutdown(shutdown))
 }
 func mustComputeSize(text string) int64 { size, _ := ParseBytes(text); return size }
 func (c *serverCommand) registerCompute(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, service *compute.Server, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {

@@ -89,6 +89,7 @@ type mountOptions struct {
 	remoteDataRoute      string
 	remoteCredentials    string
 	injectBackend        backend.Backend
+	chunkAdmission       func(context.Context) (func(), error)
 	injectMetadata       meta.Engine
 	injectMetadataLocked bool // outer owner holds metadata lock through runtime.Close
 

@@ -229,17 +229,19 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 三种导出统一依赖 core.Access/DataFile：Lookup/Create/ReadDirectory、GetAttr/SetAttr、打开与数据 I/O、块几何和同步均由存储实现负责。当前本地实现仍调用同一个 Namespace；协议层不再打开元数据 KV 事务。FUSE 远端实现使用零属性/目录项 TTL，Open/Create 都请求 DIRECT_IO；Flush/Release 的异步边界与 Fsync 分开。
 
-集群开发启动：server init生成独立角色0600凭据 → Meta先开放注册WS/503 health → Data持久storage incarnation后注册并续租 → 至少3节点后打开RF3位置索引和本地core → 启用clusterfs文件服务；Gateway可先/后启动，仅转发。远端mount/blk或clusterfs.Open(WithRemote)只建立连接，不打开本地Namespace。
+独立模式启动：server init一次生成角色0600凭据 → Gateway建立对等成员 → Auth打开账号DB/内存快照（HA先同步auth WAL与digest）→ Meta开放注册WS/503 health → Data持久storage incarnation后注册并续租 → 至少3节点后打开RF3位置索引和本地core → 启用clusterfs文件服务；兼容内置Auth与固定upstream网关仍可独立验证。远端mount/blk或clusterfs.Open(WithRemote)只建立连接，不打开本地Namespace。
 
-集群备份：admin RPC → 文件服务quiesce活动句柄并drain backend → 统一authority gate内捕获namespace/placement/authority同seq镜像 → 释放门禁后上传独立Local/S3 backend → 最后发布含不可变对象根和XXH3-128的manifest。恢复只写全新目录，校验三镜像与Data副本身份/内容，生成新incarnation/epoch和Meta配置；Data gate ACK前不Ready、不Active。
+集群备份：admin RPC → 文件服务quiesce活动句柄并drain backend → 持久登记保护根与生命周期 → 统一authority gate内捕获namespace/placement/authority同seq镜像 → 释放门禁后上传独立Local/S3 backend → 最后发布含不可变对象根和XXH3-128的manifest。恢复只写全新目录，校验三镜像与Data副本身份/内容，生成新incarnation/epoch和Meta配置；Data gate ACK前不Ready、不Active。
 
 文件传输：控制RPC获取精确短期STS计划 → HTTP body完整长度/XXH3校验 → 同inode共享DataFile下排序写入/读取 → backend sync压缩并把同一opaque表示并行上传3 Data → 校验签名持久receipt → 同步位置索引 → 核心替换引用并同步namespace。普通Write ACK只表示Meta接收；启用staging的local fsync只确认Meta本机恢复边界。未完成PUT在实际WriteAt前重新检查会话/句柄/计划门禁；Close先撤销计划，失败保留文件状态供重试。网络错误不自动重放修改。
 
+Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处理期限，兼容Meta stream受STS/计划较早期限限制。取消时设置连接读写deadline打断阻塞，再join回调并清除deadline。Data/Compute停机：在同一admission锁内置closing → 取消BaseContext与请求 → 停止并等待注册 → 十秒Shutdown，超时Close连接 → join全部已进入handler → 关闭inventory/codec/设备/状态锁；连接关闭不替代handler退出。
+
 直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 
-主备启动/切换：开放注册/复制接口 → 恢复统一WAL并核对所有native域水位 → 更新配置Data gate并收齐精确签名ACK → Activate → 文件服务。旧主隔离后提升备用，持久新epoch/incarnation与fence记录，创建同记录绑定的替换standby配置 → 空库重放同步 → 再激活；Gateway入口需显式切换，旧客户端重新连接。compute登记前同步认证gate，故障仅触发同格式CPU回退。
+主备启动/切换：开放注册/复制接口 → 恢复统一WAL并核对所有native域水位 → 更新配置Data gate并收齐精确签名ACK → Activate → 文件服务。旧主隔离后提升备用，持久新epoch/incarnation与fence记录，创建同记录绑定的替换standby配置 → 空库重放同步 → 再激活；对等Gateway按新leader注册收敛，固定upstream入口需显式切换。客户端只对白名单查询重连，修改不重放，旧句柄ESTALE。compute登记前同步认证gate，故障仅触发同格式CPU回退。
 
-外置认证：Meta 接收客户端握手 → Auth 校验离线身份查询权限并返回身份 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。
+外置认证：Meta 接收客户端握手 → Auth从已提交内存快照查询当前AK/namespace/revision并校验调用Meta权限 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。
 
 网关 Join：A 请求 B → 双方持久 peers → 后台交换完整有界成员/服务集合 → C 加入任一节点后逐步互通。服务只由注册进程续租；gossip 保留 origin/version/Expires，不让下线租约永久存活。入口按 Auth/Meta/Data/compute 服务类型选择 owner，再透明代理控制与流式数据。
 
@@ -247,7 +249,7 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 凭据撤销基础：用户票据v3签入原始AK/revision → 节点以本地内存revision表拒绝disabled/旧revision → 签名控制更新先提交bbolt、再发布内存并ACK cursor。默认/服务票据继续兼容v1/v2，维护票据不冒用用户AK。撤销同步的调用方必须协调完整节点集合后才确认集群边界。
 
-Auth管理CLI通过admin身份调用namespace/key事务；create/rotate只将新SK写入0600且不覆盖的客户端凭据文件，列表不含秘密。离线Auth备份独占数据库，恢复只发布不存在目标且要求更高代数。--wait对Meta请求所有配置Data的持久撤销ACK，失败明确账户变更已提交，不能回滚成旧AK可用。
+Auth管理CLI通过admin身份调用namespace/key事务 → bbolt持久化 → atomic不可变快照；create/rotate只将新SK写入0600新凭据文件。管理自轮换先保存新admin再撤销旧AK，失败保留旧入口。--wait让Meta排空在途用户操作、应用资源策略，再确认所有配置Data及在线Compute的持久撤销ACK；失败明确Auth已提交，不回滚为旧AK可用。
 
 Data/Compute的撤销feed游标与authority代数在同一持久header中绑定；gate推进后先把游标持久重置到0再ACK，旧AK的revision floor和禁用墓碑继续保留。恢复Auth的低序号新撤销不得被历史高游标跳过；安装记录和新游标同事务提交，节点重启按header恢复游标。
 
@@ -258,3 +260,17 @@ Data/Compute的撤销feed游标与authority代数在同一持久header中绑定�
 单namespace备份v3只导出选中scope的逻辑bucket与placement，不携带其他租户WAL。恢复先复制已停服务的当前完整三库到新目录，仅替换目标scope，并以更高代数向保留的统一WAL追加确定恢复批次；其他租户当前逻辑镜像保持，fresh standby可完整重放。运营backup protection取当前/备份并集，避免回滚丢失较新备份保护；对象校验/预算失败不发布目标目录。
 
 Compute Guard从Authorize贯穿有界队列、body读取、codec、响应签名与Flush，将代数/撤销安装与执行确认排序。慢body/慢response受请求超时与ctx取消deadline约束，关闭等待取消回调退出后再回收资源；更新门禁不得先ACK仍排队的旧权限任务。
+
+Auth严格灾备：独占离线快照 → 新目标校验同集群/更高epoch/新incarnation → 按AK排序永久退休所有client/reader、擦SK并追加disabled feed → native marker归0并保存来源审计 → 原子发布新DB。两副本使用同备份和同signing generation、全新HA WAL，旧Auth全部fence；管理/服务后续撤销另做可信对账。用户只能创建新AK，不轮换退休AK。
+
+Auth HA：独立物理auth-a/b复制身份 → 同auth域PREPARE/COMMIT → 两侧原生marker与typed逻辑digest一致 → 仅主Activate/注册Gateway；备用拒绝Lookup/Issue/管理。领导代数不改变Meta/Data签票代数，缺副本不降级管理确认。
+
+Meta监督：持久transition ID → 连续探测失败 → 停止自有备用子进程 → 真fence并取得持久FenceID → 同一记录promote → 幂等provision全新standby → WAL Recover及签票门禁ACK → 主服务。崩溃按阶段续作，Linux parent-death回收自有子进程，不能接管任意PID。
+
+全局资源：Auth catalog策略 → 显式缓存预留扣除 → 全catalog（含禁用/未打开）按weight分剩余 → quiesce统一更新各core上限；后台任务共用进程worker许可、控制请求共用64许可。raw缩容保留pin与临时超量、反压新增，直到原确认链排空。
+
+副本维护：全namespace有界扫描 → 解析健康容量/weight与draining → 完整读/校验旧表示 → 新Data持久receipt验签 → CAS旧placement并统一WAL发布。GC另需显式启用，freeze贯穿全根捕获及inventory/delete，保留当前/历史/备份/有效计划。backup reconcile按backend/key/digest确认manifest保留或已删除后调整持久保护，未知发布不释放。
+
+直连读计划协商：新客户端请求grant_format=2 → Meta按node/incarnation对最多256精确Objects分组 → Auth逐组签票 → 响应临时凭据字典+对象索引；旧客户端缺省inline每对象票，新客户端兼容旧服务。HTTP对象请求仍以单个精确descriptor验证授权，入口代理需容纳有界批量token header。
+
+Auth替换standby：真实fence/Promote后保持inactive → 导出当前完整DB+完整WAL → 校验native marker=auth域水位 → 精确generation身份互换clone为follower → 对照head/seq/digest只读验证 → 整目录NOREPLACE发布 → 两侧Recover/digest后Activate。失败按同FenceID续作，不从旧JSON复活灾备seed。

@@ -130,3 +130,49 @@ func TestInspectBoltNamespaceRejectsUncataloguedBuckets(t *testing.T) {
 		t.Fatal("snapshot silently omitted uncatalogued namespace")
 	}
 }
+
+func TestTrustedCatalogRenamePreservesStableScopeAcrossReopen(t *testing.T) {
+	ctx := context.Background()
+	filename := filepath.Join(t.TempDir(), "catalog.db")
+	base, err := OpenBolt(filename, BoltOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = EnsureNamespaces(ctx, base, map[string]string{"team-a": "stable-a"}); err != nil {
+		t.Fatal(err)
+	}
+	scope, _ := Scope(base, "stable-a")
+	if err = scope.Update(ctx, func(tx Tx) error { return tx.Put([]byte("account-data"), []byte("key"), []byte("preserved")) }); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"": "", "renamed": "stable-a"}
+	if err = ReconcileNamespaces(ctx, base, want); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []map[string]string{{"renamed": "replacement"}, {"": ""}, {"x": "stable-a", "y": "stable-a"}} {
+		if err = ReconcileNamespaces(ctx, base, invalid); err == nil {
+			t.Fatalf("accepted lost or duplicated identity: %v", invalid)
+		}
+	}
+	if err = base.Close(); err != nil {
+		t.Fatal(err)
+	}
+	base, err = OpenBolt(filename, BoltOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer base.Close()
+	if names, err := ReadNamespaces(ctx, base); err != nil || !reflect.DeepEqual(names, want) {
+		t.Fatalf("renamed catalog = %v, %v", names, err)
+	}
+	scope, _ = Scope(base, "stable-a")
+	if err = scope.View(ctx, func(tx ReadTx) error {
+		value, err := tx.Get([]byte("account-data"), []byte("key"))
+		if err == nil && string(value) != "preserved" {
+			t.Fatalf("renaming changed scope data: %q", value)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -237,7 +237,7 @@ type namespaceBackupRequest struct {
 
 // newNamespaceBackupHandler wraps the full handler; source is the same
 // quiesced, protected, coordinated source used by ordinary cluster backups.
-func newNamespaceBackupHandler(source clusterbackup.Source, clusterID string, next cluster.RPCHandler) cluster.RPCHandler {
+func newNamespaceBackupHandler(source clusterbackup.Source, clusterID string, next cluster.RPCHandler, protections ...*backupProtectionManager) cluster.RPCHandler {
 	gate := make(chan struct{}, 1)
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method != "backup.namespace.create" {
@@ -311,7 +311,18 @@ func newNamespaceBackupHandler(source clusterbackup.Source, clusterID string, ne
 			captured := clusterbackup.SourceFunc(func(context.Context, string) (clusterbackup.Checkpoint, error) { return checkpoint, nil })
 			return clusterbackup.NamespaceSource(captured, id).Capture(ctx, directory)
 		})
-		info, err := (clusterbackup.Store{Backend: backend, Prefix: request.Prefix, Retention: request.Retention, ClusterID: clusterID}).Create(ctx, selected)
+		store := clusterbackup.Store{Backend: backend, Prefix: request.Prefix, Retention: request.Retention, ClusterID: clusterID}
+		if len(protections) > 0 && protections[0] != nil {
+			identity, e := backupBackendIdentity(options)
+			if e != nil {
+				return nil, e
+			}
+			store.Hooks, err = protections[0].Hooks(store, identity)
+			if err != nil {
+				return nil, err
+			}
+		}
+		info, err := store.Create(ctx, selected)
 		if err != nil {
 			return nil, err
 		}

@@ -14,6 +14,11 @@ import (
 // Backup protection pins are operational roots, not file history. Selective
 // restore unions them so a later retained backup cannot lose its GC protection.
 var backupProtectionBucket = []byte("\x00compactfs-backup-protections-v1")
+var backupProtectionLifecycleBucket = []byte("\x00compactfs-backup-lifecycle-v1")
+
+func backupOperationalBucket(bucket []byte) bool {
+	return bytes.Equal(bucket, backupProtectionBucket) || bytes.Equal(bucket, backupProtectionLifecycleBucket)
+}
 
 // Buckets enumerates only a scope's local buckets, preserving unknown extension
 // records while excluding the shared catalog and replication watermarks.
@@ -175,17 +180,20 @@ func NamespaceReplacementMutations(ctx context.Context, current, selected, names
 				return errors.New("namespace image requires bucket discovery")
 			}
 			return discovery.Buckets(func(bucket []byte) error {
-				if deleting && bytes.Equal(bucket, backupProtectionBucket) {
+				if deleting && backupOperationalBucket(bucket) {
 					return nil
 				}
 				return tx.ForEach(bucket, nil, func(key, value []byte) error {
 					if err := ctx.Err(); err != nil {
 						return err
 					}
-					if !deleting && currentProtection != nil && bytes.Equal(bucket, backupProtectionBucket) {
+					if !deleting && currentProtection != nil && backupOperationalBucket(bucket) {
 						old, err := currentProtection.Get(bucket, key)
 						if err == nil {
-							if !bytes.Equal(old, value) {
+							// Lifecycle bindings advance from active to published;
+							// retain the current version during file rollback. Object
+							// descriptors are immutable and must still match exactly.
+							if bytes.Equal(bucket, backupProtectionBucket) && !bytes.Equal(old, value) {
 								return errors.New("backup protection pin conflicts with current operational state")
 							}
 							return nil

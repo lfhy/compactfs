@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Owned processes: peer gateways, independent Auth, RF3 and real FUSE.
 
-This is a same-host functional regression, not a physical multi-host benchmark.
+The optional SSH Data host exercises real cross-host HTTP transfers. Workload
+timings describe a functional regression, not sustained physical link capacity.
 Only freshly created directories, Popen-owned processes and mounts are changed.
 """
 import argparse
@@ -12,6 +13,7 @@ from pathlib import Path
 import random
 import re
 import signal
+import shlex
 import socket
 import subprocess
 import tempfile
@@ -28,10 +30,26 @@ def main():
     parser.add_argument('--report')
     parser.add_argument('--namespaces', action='store_true',
                         help='also verify two namespaces, multiple AKs and reader isolation')
+    parser.add_argument('--accounts', action='store_true', help='exercise online namespace creation, quota, rotation and revocation')
+    parser.add_argument('--remote-host', help='SSH host on which Data-3 runs on a fresh persistent directory')
+    parser.add_argument('--local-address', default='127.0.0.1', help='local address reachable from remote Data')
     args = parser.parse_args()
     if args.mib < 1:
         parser.error('--mib must be positive')
+    if args.remote_host and args.local_address == '127.0.0.1':
+        parser.error('--remote-host requires --local-address reachable from that host')
     binary = str(Path(args.binary).resolve())
+    remote_root = None
+    def ssh(argv, **kwargs):
+        return subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', args.remote_host,
+                               shlex.join([str(value) for value in argv])], check=True, **kwargs)
+    if args.remote_host:
+        remote_root = ssh(['mktemp', '-d', '/root/compactfs-crosshost-XXXXXXXX'], capture_output=True, text=True).stdout.strip()
+        if not remote_root.startswith('/root/compactfs-crosshost-'):
+            raise RuntimeError('remote ownership directory validation failed')
+        ssh(['mkdir', '-p', remote_root + '/home/.compactfs'])
+        subprocess.run(['scp', '-q', binary, args.remote_host + ':' + remote_root + '/compactfs'], check=True)
+        ssh(['chmod', '700', remote_root + '/compactfs'])
     root = Path(tempfile.mkdtemp(prefix='compactfs-gateway-regression-', dir=args.work_root))
     (root / 'owner').write_text('verify-gateway-cluster.py\n')
     home = root / 'home'
@@ -55,6 +73,7 @@ def main():
         'sync_boundary': 'RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby',
         'checks': [], 'commands': [],
         'namespaces': args.namespaces,
+        'remote_host': args.remote_host, 'remote_root': remote_root, 'workload_seconds': [],
     }
 
     def step(message):
@@ -79,6 +98,21 @@ def main():
         if result.returncode:
             raise RuntimeError('command failed: ' + repr(argv) + ': ' + result.stderr[-2000:])
         return result
+
+    def start_remote(name, argv):
+        # The remote supervisor terminates only its own child on stdin EOF;
+        # losing the SSH process cannot leave an unowned storage daemon.
+        code = ('import os,sys,subprocess,threading; '
+                'p=subprocess.Popen(sys.argv[1:],stdin=subprocess.DEVNULL); '
+                'threading.Thread(target=lambda:(sys.stdin.buffer.read(),p.terminate() if p.poll() is None else None),daemon=True).start(); '
+                'sys.exit(p.wait())')
+        remote_command = ['env', 'HOME=' + remote_root + '/home', 'python3', '-c', code, remote_root + '/compactfs'] + [str(v) for v in argv]
+        log = open(root / (name + '.log'), 'ab', buffering=0)
+        logs.append(log)
+        process = subprocess.Popen(['ssh', '-T', '-o', 'BatchMode=yes', args.remote_host,
+                                    shlex.join(remote_command)], stdin=subprocess.PIPE, stdout=log, stderr=log)
+        processes.append(process)
+        return process
 
     def start(name, argv):
         log = open(root / (name + '.log'), 'ab', buffering=0)
@@ -123,7 +157,7 @@ def main():
 
     def tcp_ready(value, process):
         def connected():
-            with socket.create_connection(('127.0.0.1', value), timeout=1):
+            with socket.create_connection((args.local_address, value), timeout=1):
                 return True
         wait(connected, 'listener ready ' + str(value), (process,))
 
@@ -179,10 +213,12 @@ def main():
             raise RuntimeError('owned mount cleanup failed: ' + repr(failures))
 
     def workload(code, *values):
+        started = time.monotonic()
         result = subprocess.run(['python3', '-c', code] + [str(value) for value in values],
                                 capture_output=True, text=True, env=env, timeout=30)
         if result.returncode:
             raise RuntimeError('FUSE workload failed: ' + result.stderr[-2000:])
+        report['workload_seconds'].append(time.monotonic() - started)
         return result.stdout.strip()
 
     namespace_mounts = None
@@ -345,10 +381,10 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
 
     try:
         gateway_ports = [port() for _ in range(3)]
-        gateways = ['http://127.0.0.1:' + str(value) for value in gateway_ports]
+        gateways = ['http://' + args.local_address + ':' + str(value) for value in gateway_ports]
         gateway_args, gateway_processes = [], []
         for i, value in enumerate(gateway_ports):
-            argv = ['gw', '-port', value, '--host', '127.0.0.1', '--advertise', gateways[i]]
+            argv = ['gw', '-port', value, '--host', args.local_address, '--advertise', gateways[i]]
             gateway_args.append(argv)
             process = start('gateway-' + str(i), argv)
             gateway_processes.append(process)
@@ -382,24 +418,36 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         if args.namespaces:
             report['namespace_catalog'] = json.loads((root / 'credentials/auth.json').read_text())['namespaces']
         auth_port, meta_port = port(), port()
-        auth_args = ['-gw', gateways[1], 'auth', '-port', auth_port, '--host', '127.0.0.1',
+        auth_args = ['-gw', gateways[1], 'auth', '-port', auth_port, '--host', args.local_address,
                      '--cluster-config', root / 'credentials/auth.json', '--state', root / 'auth/state.db']
         auth = start('auth', auth_args)
         tcp_ready(auth_port, auth)
-        meta_url = 'http://127.0.0.1:' + str(meta_port)
+        meta_url = 'http://' + args.local_address + ':' + str(meta_port)
         meta_args = ['-gw', gateways[0], 'server', 'meta', '-c', empty,
                      '--cluster-config', root / 'credentials/meta.json', '--external-auth',
-                     '--listen', '127.0.0.1:' + str(meta_port), '--metadata', root / 'meta/namespace.db',
+                     '--listen', args.local_address + ':' + str(meta_port), '--metadata', root / 'meta/namespace.db',
                      '--cluster-index', root / 'meta/placement.db', '--cache', '', '--writeback=false',
                      '--metadata-backup=false', '--codec', 'raw', '--worker-mode', 'local',
                      '--chunk-size', '1MiB', '--read-cache-bytes', '0', '--read-ahead', '0', '--sync-mode', 'backend']
         meta = start('meta', meta_args)
         for i in range(1, 4):
-            endpoint = 'http://127.0.0.1:' + str(port())
-            start('data-' + str(i), ['server', 'data', '-gw', gateways[2],
-                  '--cluster-config', root / ('credentials/data-' + str(i) + '.json'),
-                  '--listen', endpoint.removeprefix('http://'), '--advertise', endpoint,
-                  '--directory', root / ('data-' + str(i)), '--heartbeat', '200ms'])
+            credential = root / ('credentials/data-' + str(i) + '.json')
+            if remote_root and i == 3:
+                remote_port = int(ssh(['python3', '-c', 'import socket;s=socket.socket();s.bind(("0.0.0.0",0));print(s.getsockname()[1])'], capture_output=True, text=True).stdout.strip())
+                # Resolve separately from SSH syntax so the advertised endpoint is a plain address.
+                remote_ip = args.remote_host.rsplit('@', 1)[-1]
+                endpoint = 'http://' + remote_ip + ':' + str(remote_port)
+                subprocess.run(['scp', '-q', str(credential), args.remote_host + ':' + remote_root + '/data-3.json'], check=True)
+                ssh(['chmod', '600', remote_root + '/data-3.json'])
+                start_remote('data-3', ['server', 'data', '-gw', gateways[2], '--cluster-config', remote_root + '/data-3.json',
+                             '--listen', '0.0.0.0:' + str(remote_port), '--advertise', endpoint,
+                             '--directory', remote_root + '/data-3', '--heartbeat', '200ms'])
+                report['topology'] = 'two physical hosts: local 3 gateways + Auth + Meta + 2 Data + real FUSE; remote SSH-owned Data-3, direct HTTP bulk'
+            else:
+                endpoint = 'http://' + args.local_address + ':' + str(port())
+                start('data-' + str(i), ['server', 'data', '-gw', gateways[2], '--cluster-config', credential,
+                      '--listen', endpoint.removeprefix('http://'), '--advertise', endpoint,
+                      '--directory', root / ('data-' + str(i)), '--heartbeat', '200ms'])
         step('wait independent Auth, Meta and all Data through any gateway')
         def all_services():
             expected = {('auth', 'auth'), ('meta', 'meta'), ('data', 'data-1'), ('data', 'data-2'), ('data', 'data-3')}
@@ -447,6 +495,51 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
         c, _ = mount('mount-after-gateway-restart', gateways[2])
         workload('import sys; assert open(sys.argv[1]+"/confirmed","rb").read()==open(sys.argv[2],"rb").read(); assert open(sys.argv[1]+"/after-auth","rb").read()==b"Auth restarted"', c, payload_path)
         report['checks'].append('SIGKILL gateway C, restart without join/peers flags, recover peers from gateway-PORT.toml, renew services and read from a fresh FUSE client')
+        if args.accounts:
+            step('online namespace/key creation, live quota, rotation and durable revocation')
+            def manage(group, action, *values):
+                return run(['-gw', gateways[0], 'auth', group, action, '--cluster-config', root / 'credentials/admin.json'] + list(values))
+            manage('namespace', 'create', '--name', 'online', '--quota-bytes', '2097152', '--workers', '2', '--max-inflight', '4')
+            for name in ('online-1.json', 'online-2.json'):
+                manage('key', 'create', '--namespace', 'online', '--out', root / 'credentials' / name)
+            online_a, _ = mount('online-a', gateways[0], credentials='online-1.json')
+            online_b, _ = mount('online-b', gateways[1], credentials='online-2.json')
+            workload('import os,sys; p=sys.argv[1]+"/shared"; f=open(p,"wb",buffering=0); f.write(b"x"*1048576); os.fsync(f.fileno()); f.close()', online_a)
+            workload('import sys; assert open(sys.argv[1]+"/shared","rb").read()==b"x"*1048576', online_b)
+            workload('''import os,sys
+try: os.truncate(sys.argv[1]+"/shared", 3145728)
+except OSError: pass
+else: raise AssertionError("namespace quota was bypassed")
+assert os.stat(sys.argv[1]+"/shared").st_size==1048576
+''', online_b)
+            old_key = json.loads((root / 'credentials/online-1.json').read_text())['access_key_id']
+            manage('key', 'rotate', '--ak', old_key, '--out', root / 'credentials/online-rotated.json', '--wait')
+            workload('''import os,sys
+try: open(sys.argv[1]+"/revoked-create","wb").close()
+except OSError: pass
+else: raise AssertionError("revoked existing session admitted a new write")
+''', online_a)
+            online_c, _ = mount('online-rotated', gateways[2], credentials='online-rotated.json')
+            workload('import sys; assert open(sys.argv[1]+"/shared","rb").read()==b"x"*1048576', online_c)
+            manage('namespace', 'disable', '--namespace', 'online', '--wait')
+            workload('''import sys
+try: open(sys.argv[1]+"/disabled-create","wb").close()
+except OSError: pass
+else: raise AssertionError("disabled namespace admitted a write")
+''', online_b)
+            manage('namespace', 'update', '--namespace', 'online', '--disabled=false', '--quota-bytes', '4194304', '--wait')
+            online_d, _ = mount('online-reenabled', gateways[0], credentials='online-2.json')
+            workload('import os,sys; p=sys.argv[1]+"/shared"; os.truncate(p,3145728); assert os.stat(p).st_size==3145728', online_d)
+            manage('namespace', 'update', '--namespace', 'online', '--name', 'online-renamed', '--wait')
+            online_e, _ = mount('online-renamed', gateways[1], credentials='online-2.json')
+            workload('import sys; d=open(sys.argv[1]+"/shared","rb").read(); assert d==b"x"*1048576+b"\\0"*2097152', online_e)
+            report['checks'].append('online namespace creation without Meta restart; two AKs share data; quota rejects growth; rotation and namespace disable revoke existing sessions after all Data durable ACK; reenable requires fresh authentication and applies larger quota')
+            admin_key = json.loads((root / 'credentials/admin.json').read_text())['access_key_id']
+            manage('key', 'rotate', '--ak', admin_key, '--out', root / 'credentials/admin-rotated.json', '--wait')
+            retired_admin = subprocess.run(command(['-gw', gateways[0], 'auth', 'namespace', 'list', '--cluster-config', root / 'credentials/admin.json']), capture_output=True, text=True, env=env, timeout=30)
+            assert retired_admin.returncode, 'old administrator authenticated after confirmed self rotation'
+            run(['-gw', gateways[0], 'auth', 'namespace', 'list', '--cluster-config', root / 'credentials/admin-rotated.json'])
+            report['checks'].append('administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access')
         if args.namespaces:
             step('restart Meta from its original namespace/placement state and remount each namespace')
             unmount_all()
@@ -455,10 +548,17 @@ assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
             wait(all_services, 'Meta registration renews after restart', (auth, meta))
             ready(meta_url, meta)
             namespace_checks('after-meta-restart')
+            if args.accounts:
+                online_f, _ = mount('online-renamed-after-restart', gateways[2], credentials='online-2.json')
+                workload('import sys; assert open(sys.argv[1]+"/shared","rb").read()==b"x"*1048576+b"\\0"*2097152', online_f)
+                report['checks'].append('online namespace display-name rename preserves its stable storage identity, bytes and existing client config across Meta SIGKILL and restart')
         report['dataset_bytes'] = len(payload)
         report['dataset_blake2b'] = hashlib.blake2b(payload).hexdigest()
         report['gateway_ports'] = gateway_ports
         report['data_object_counts'] = [sum(path.is_file() for path in (root / ('data-' + str(i)) / 'objects/clusterdata/v1/objects').glob('*')) for i in range(1, 4)]
+        if remote_root:
+            count_code = 'from pathlib import Path;import sys;print(sum(p.is_file() for p in Path(sys.argv[1]).glob("*")))'
+            report['data_object_counts'][2] = int(ssh(['python3', '-c', count_code, remote_root + '/data-3/objects/clusterdata/v1/objects'], capture_output=True, text=True).stdout.strip())
         assert all(value > 0 for value in report['data_object_counts']), 'RF3 Data object sets are unexpectedly empty'
         report['success'] = True
         step('all gateway/Auth process checks passed')

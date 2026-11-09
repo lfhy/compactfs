@@ -15,3 +15,7 @@
 - v2 的 namespace DB catalog 必须与 Header 双向完全相等；逐 scope 检查 format、raw/history 依赖及引用，placement 物理键用 ScopedKey，descriptor NamespaceID 必须与物理键一致。对象根列表包含全部 scope，不能用默认空间同 hash 的引用填补其他空间的缺口。离线恢复保留整份 catalog 和所有空间，校验后一次原子发布，不执行单空间物理回滚。
 - manifest v3的Header.Scope只表示一个空间，只有独立逻辑namespace镜像与筛选placement两镜像，不携带可回退其他租户的全局旧WAL；Header.ProtectionID可关联运营保护根。NamespaceSource在现有quiesce+barrier捕获的私有全镜像上筛选，上传前逐引用验证scope；full Restore显式拒绝v3。Prune按cluster/namespace:ID分别保留，默认空间的备份不能挤掉整库备份。
 - RestoreNamespace强制提供已停止Meta/导出且持writer锁的当前完整三库，以当前全库为基础只替换目标scope，保留其他空间最新状态。先验证全部merged对象，再在全新目录复制当前库、通过更高epoch/新incarnation的restore-only authority追加确定namespace/placement WAL，保留整个旧前缀供空standby重放；所有库与根验证完才原子发布。默认完整mutation批次64MiB、最大256MiB，单namespace payload最多4MiB；失败不发布半目录、不修改来源，输出仍inactive，需runtime门禁ACK/Recover/Activate。保护根按current+selected并集，不能回退较新备份的GC保护。
+
+- 新 manifest 的 Objects 只列 namespace 当前/历史真正引用的 descriptor；完整 placement 镜像仍逐条校验 schema/namespace，孤儿记录不成为永久备份根。Restore 兼容旧 manifest 的额外根，但每条必须与镜像 record 完全相等，且额外对象也必须完整验证；缺少必要引用一律拒绝。
+- Store.Hooks 在 manifest PUT 前绑定持久保护，Prune 确认 manifest 缺失和镜像删除后通知释放；Capture 返回已知 ProtectionID 后，无论选择/上传/保留失败均调用 Finish，使用有界独立清理上下文。PUT 报错不能证明远端未发布，Finish 不得直接解除对象保护。NamespaceSource 失败必须保留已知 checkpoint 身份供清理。
+- Full Restore 在原镜像验证后对非引用placement追加确定CAS删除的restore WAL suffix（默认总payload64MiB），更新Header的seq/head/domain并重验三库；不让未来同hash Prepare复用已GC的对象。空standby必须能从完整旧prefix+suffix重放，Data仍逐次RF3确认。存在孤儿记录的follower restore显式拒绝并提示先恢复leader再clone；无孤儿的follower路径保留。单空间替换只重新插入其required根，其他空间当前placement字节不改。

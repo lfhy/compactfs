@@ -55,9 +55,9 @@
 
 - rollback/restore 路径 --at RFC3339 走 core.RestoreHistory，与 --version 互斥；--dry-run 预览，--plan-bytes 有界摘要，--restore-temp-dir 指定镜像临时目录，错误也输出已确认进度。目录按时间递归恢复，单目录 ID 只在 --recursive=false 恢复自身。checkpoint /dir 默认走 CheckpointTree，JSON 按行输出；不冒充整树快照或在线恢复。
 
-- `cluster*.go` 组装 init/meta/data/compress/gateway/promote；init 生成独立0600身份，Meta 保留Registry和统一WAL主备，兼容模式内置Auth，显式网关模式默认使用独立Auth。paired Meta 外层持metadata锁至runtime关闭，注入namespace时不得重复加锁。主备恢复、所有配置Data持久gate ACK后才激活；compute注册/epoch变化也先gate ACK。Gateway无签票密钥并拥有升级连接。无自动选主；promote实际执行外部fencing，替换standby空库全WAL重放，配置发布失败可按同FenceID重试收尾。
+- `cluster*.go` 组装 init/meta/data/compress/gateway/promote；init 生成独立0600身份，Meta 保留Registry和统一WAL主备，兼容模式内置Auth，显式网关模式默认使用独立Auth。paired Meta 外层持metadata锁至runtime关闭，注入namespace时不得重复加锁。主备恢复、所有配置Data持久gate ACK后才激活；compute注册/epoch变化也先gate ACK。Gateway无签票密钥并拥有升级连接。可选Linux supervisor调用真实fence/provision并等待同步与门禁后自动切换；promote实际执行外部fencing，替换standby空库全WAL重放，配置发布失败可按同FenceID重试收尾。
 
-- `cluster_init.go` 的 init 支持可选 --multi-user、--namespaces 和 --namespace-keys；后者为每个默认/命名空间生成1..16组独立client/reader AK/SK，named catalog最多63个加默认空间，ID随机且不由展示名拼路径。保留client.json/reader.json第1组，额外默认组使用client-2.json等，named组使用client-NAME-1.json等；同空间的多组密钥绑定同一Principal/NamespaceID。所有服务保留一致静态catalog，不能逐机重新init或覆盖已有身份。
+- `cluster_init.go` 的 init 支持可选 --multi-user、--namespaces 和 --namespace-keys；后者为每个默认/命名空间生成1..16组独立client/reader AK/SK，named catalog最多63个加默认空间，ID随机且不由展示名拼路径。保留client.json/reader.json第1组，额外默认组使用client-2.json等，named组使用client-NAME-1.json等；同空间的多组密钥绑定同一Principal/NamespaceID。服务保留一致初始catalog，独立Auth启动后以持久账号DB为准并支持在线更新；不能逐机重新init或覆盖已有身份。
 
 - `cluster_backup.go` 提供 `server backup create/list/restore`。create 只接受 admin RPC，在文件服务 quiesce 和统一 authority barrier 内捕获三镜像，释放屏障后才上传独立 Local/S3 backend；restore 先验证 manifest、三库序号及每个对象的完整表示，再写全新目录并发布匹配新 incarnation/epoch 的 Meta 配置。members 文件只含 Data 连接与持久身份；恢复不代替 fencing，不覆盖已有目录或配置。
 
@@ -72,4 +72,11 @@
 - auth backup create离线独占--state并流式写0600新文件；restore仅新DB，要求更高epoch及新incarnation，默认永久退休全部用户AK并保留审计/配额，只能重发新AK。native marker归0并保留RecoverySourceSequence，两Auth使用一致恢复seed与全新HA目录；旧Auth必须全fence，不能接回旧WAL。服务/admin保留用于控制面恢复，后续撤销需最新可信配置/日志对账并轮换管理密钥；CLI输出明确该策略，不用旧JSON复活AK。
 - cluster_namespace_backup.go提供server namespace-backup create/list/restore。create经admin RPC复用完整quiesce/保护根/capture再筛选单scope；list不混淆整库备份；restore取得当前namespace writer锁、校验当前三库代数，以当前所有租户状态为基底，只回退选中空间，输出全新目录与新Meta配置。恢复保留当前WAL前缀并追加确定scope替换记录，空standby可重放全部租户；默认64MiB有界批次、失败不发布半库，仍需停止旧Meta/导出、fencing及新代数Data ACK后启动主备。备份保护根按current+selected并集，不回退已发布的较新备份保护。
 
+- cluster_backup_protection.go 在共享 namespace WAL 保存 pin→物理 backend 身份/manifest key/digest 的生命周期，并复用维护 Serial；capture 的 Begin 已持 Serial，上传回调自行取得。活动/崩溃未完成/未知 PUT 结果保守保留；明确未尝试发布的结束 capture 可释放；已发布备份只有绑定位置的 Get/Stat 均缺失后才跨捕获的全部 scope 释放，部分失败留记录重试。server backup protect 导入 legacy manifest 根，reconcile 有界分页对账；两个 RPC 只允许 admin，位置标识不保存凭据。默认 namespace 离线回滚必须合并 current+selected 的保护及生命周期 bucket，不能回退新保护。
+- 恢复镜像自带的未完成、未绑定 pin 可由 admin 显式 `server backup protect --key` 读取可信完整 manifest 后关联原 ProtectionID；仅非 active 且位置未绑定或完全相同才复用，其他物理副本使用独立 pin，不能覆盖旧位置。无 manifest 的 unknown 状态继续保留，reconcile 不自动猜测发布完成。
+
+- cluster_accounts用一次冻结的entries+sequence完成全节点撤销ACK，不能返回中途周期刷新后的更高游标。在线namespace的缓存/codec/core创建成功后再持久发布catalog；可信Auth改名按稳定ID对账，更新已初始化空间的catalog与备份Header，不提前发布未打开的账户。
+
 - cluster_auth_checkpoint.go在停止的提升路径导出同一native marker的完整Auth DB与完整WAL；克隆为相同HA generation的fresh follower，验证seq/head/digest后以整目录NOREPLACE发布state.db、state.db.authority及配置。目标冲突/取消/失败始终不激活新主，同FenceID重试先只读验证现有材料，不用旧JSONseed覆写退休用户；普通strict灾备归0与精确复制检查点保留marker不能混淆。
+
+- cluster_http_lifecycle.go仅组装Data/Compute的HTTP生命周期：BaseContext继承服务ctx，closing与请求登记在同一锁内，停止后拒绝新请求。先取消全部已登记请求并停止/等待注册，再做10秒有界Shutdown，超时Close连接后仍join全部handler，最后才释放inventory、codec、设备与状态锁；10秒不是强制释放活跃资源的期限。真实TCP半包/取消/keepalive回归覆盖资源关闭必须晚于handler清理。

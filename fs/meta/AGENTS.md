@@ -41,6 +41,8 @@
 
 - history.go 保存操作前的完整 inode/chunk 版本和有界保留索引；禁止 staged 引用，RecordHistory 同步后才允许破坏旧状态。历史不装入 Namespace RAM 索引；备份、迁移、恢复和未来 GC 必须遍历历史引用。RestoreEntry 使用新 inode 原子发布，调用方负责停止导出和配额/缓存退休。
 
+- ReconcileNamespaces仅接受可信Auth目录，允许展示名变化但不得遗漏已持久化的稳定ID；静态配置继续EnsureNamespaces固定名称和ID。在线只同步已初始化scope，不能把尚无format/core的账号提前写进备份catalog。
+
 - RestoreEntry 同一事务保存 flattened restore origin；blk 等不可变 inode 扩展可据此验证原始几何，但不能将 provenance 当成活动 I/O 重定向。
 
 - Bolt.Sync 在 pending=0 时直接同步文件，避免空 B+tree 事务和 batch 窗口；仍检查 sticky write failure。并发到来的新更新不能被错误算成已经确认，已有更新由 pending/队列屏障覆盖。

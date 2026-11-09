@@ -158,8 +158,22 @@ func (s Store) RestoreNamespace(ctx context.Context, key, destination string, op
 	if err != nil {
 		return Restored{}, err
 	}
-	if !reflect.DeepEqual(restoredRoots, info.Manifest.Objects) {
-		return Restored{}, errors.New("selected placement differs from immutable backup roots")
+	if err = s.validateObjectRoots(ctx, selected, restoredRoots, info.Manifest.Objects); err != nil {
+		return Restored{}, err
+	}
+	// Legacy extra roots remain subject to full object validation, even though
+	// they are not dependencies of the merged namespace.
+	selectedRequired := make(map[string]bool, len(restoredRoots))
+	for _, root := range restoredRoots {
+		selectedRequired[root.Key] = true
+	}
+	for _, root := range info.Manifest.Objects {
+		if selectedRequired[root.Key] {
+			continue
+		}
+		if err = options.VerifyObject(ctx, root); err != nil {
+			return Restored{}, fmt.Errorf("verify selected backup object %s: %w", root.Key, err)
+		}
 	}
 	expected := make([]ObjectRoot, 0, len(currentRoots)+len(restoredRoots))
 	for _, root := range currentRoots {
@@ -199,7 +213,11 @@ func (s Store) RestoreNamespace(ctx context.Context, key, destination string, op
 	if used >= options.MaxMutationBytes {
 		return Restored{}, errors.New("namespace replacement exhausted the restore batch limit")
 	}
-	placementPayloads, err := clusterstore.NamespaceReplacementMutations(ctx, placement, selected.PlacementPath, scope.ID, clusterstore.SnapshotLimits{MaxBytes: s.MaxImageBytes, MaxRecords: s.MaxObjects}, options.MaxMutationBytes-used)
+	selectedKeys := make([]string, 0, len(restoredRoots))
+	for _, root := range restoredRoots {
+		selectedKeys = append(selectedKeys, root.Key)
+	}
+	placementPayloads, err := clusterstore.NamespaceReferencedReplacementMutations(ctx, placement, selected.PlacementPath, scope.ID, selectedKeys, clusterstore.SnapshotLimits{MaxBytes: s.MaxImageBytes, MaxRecords: s.MaxObjects}, options.MaxMutationBytes-used)
 	if err != nil {
 		return Restored{}, err
 	}

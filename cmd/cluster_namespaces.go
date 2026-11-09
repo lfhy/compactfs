@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterbackup"
+	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clusterfs"
+	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -41,14 +46,39 @@ func namespaceRegistry(cfg cluster.Config, next cluster.RPCHandler) cluster.RPCH
 // namespaceServices owns the cores and file services; metadata and placement
 // are borrowed from the process owner and close after every core has drained.
 type namespaceServices struct {
-	Files    *clusterfs.Server
-	Runtime  *storageRuntime
-	Volumes  []clusterbackup.Namespace
-	runtimes []*storageRuntime
-	files    []*clusterfs.Server
+	closeMu         sync.Mutex
+	Files           *clusterfs.Server
+	Runtime         *storageRuntime
+	Volumes         []clusterbackup.Namespace
+	runtimes        []*storageRuntime
+	files           []*clusterfs.Server
+	mu              sync.Mutex
+	closed          bool
+	accounts        *accountCache
+	cancel          context.CancelFunc
+	done            chan struct{}
+	volumeMu        sync.RWMutex
+	byID            map[string]*storageRuntime
+	roots           *clusterRoots
+	stopMaintenance func()
 }
 
 func (s *namespaceServices) Close() error {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.stopMaintenance != nil {
+		s.stopMaintenance()
+	}
+	if s.cancel != nil {
+		s.cancel()
+		<-s.done
+	}
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	if s.accounts != nil {
+		defer s.accounts.Close()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var result error
@@ -93,16 +123,87 @@ func ensureConfiguredNamespaces(ctx context.Context, engine meta.Engine, cfg clu
 	return meta.EnsureNamespaces(ctx, engine, desired)
 }
 
-func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error) (_ *namespaceServices, err error) {
-	if err := ensureConfiguredNamespaces(ctx, engine, cfg); err != nil {
+// Only initialized storage identities are persisted during online account
+// refresh. An Auth catalog entry may not have a core or volume format yet.
+// Caller owns services.mu and the shared backup/maintenance serialization gate.
+func (s *namespaceServices) reconcileCatalog(ctx context.Context, engine meta.Engine) error {
+	persisted, err := meta.ReadNamespaces(ctx, engine)
+	if err != nil {
+		return err
+	}
+	names := make(map[string]string)
+	for _, policy := range s.accounts.Policies() {
+		names[policy.ID] = policy.Name
+	}
+	desired := make(map[string]string, len(persisted))
+	for _, id := range persisted {
+		name, ok := names[id]
+		if !ok {
+			return fmt.Errorf("Auth catalog omits persisted namespace ID %q", id)
+		}
+		desired[name] = id
+	}
+	if !maps.Equal(persisted, desired) {
+		if err = meta.ReconcileNamespaces(ctx, engine, desired); err != nil {
+			return err
+		}
+	}
+	s.volumeMu.Lock()
+	for i := range s.Volumes {
+		s.Volumes[i].Name = names[s.Volumes[i].ID]
+	}
+	s.volumeMu.Unlock()
+	return nil
+}
+
+func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, replicas ...*cm.Authority) (_ *namespaceServices, err error) {
+	accounts, err := c.openAccounts(ctx, cfg)
+	if err != nil {
 		return nil, err
 	}
-	services := &namespaceServices{}
+	if accounts != nil {
+		cfg.Namespaces = accounts.Catalog()
+		cfg.MultiUser = true
+	}
+	var catalogErr error
+	if accounts != nil {
+		catalogErr = meta.ReconcileNamespaces(ctx, engine, cfg.Namespaces)
+	} else {
+		catalogErr = ensureConfiguredNamespaces(ctx, engine, cfg)
+	}
+	if catalogErr != nil {
+		if accounts != nil {
+			accounts.Close()
+		}
+		return nil, catalogErr
+	}
+	services := &namespaceServices{accounts: accounts, byID: map[string]*storageRuntime{}}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, services.Close())
 		}
 	}()
+
+	admission, _ := clusterfs.NewAdmission(64)
+	workers := c.storage.workers
+	if workers <= 0 {
+		workers = 8
+	}
+	background, err := clusterfs.NewAdmission(workers)
+	if err != nil {
+		return nil, err
+	}
+	var budgets map[string]namespaceBudget
+	if accounts != nil {
+		budgets, err = namespaceBudgets(c.storage, accounts.Policies())
+		if err != nil {
+			return nil, err
+		}
+	}
+	controlHandler := other
+	if accounts != nil {
+		controlHandler = accounts.Handler(registry, controlHandler)
+	}
 	compute, err := newComputeRPCHandler(authority, registry, c.compression, issuer)
 	if err != nil {
 		return nil, err
@@ -119,9 +220,30 @@ func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.C
 		}
 		return ids[i] < ids[j]
 	})
-	for _, id := range ids {
+	create := func(id string, persist bool) (*clusterfs.Server, error) {
 		opts := *c.storage
 		opts.namespaceID = id
+		if accounts != nil {
+			b, ok := budgets[id]
+			if !ok {
+				return nil, fmt.Errorf("missing namespace budget %q", id)
+			}
+			opts.quotaText = fmt.Sprintf("%d", b.quota)
+			opts.cacheBytesText = fmt.Sprintf("%d", b.disk)
+			opts.writebackBytesText = fmt.Sprintf("%d", b.raw)
+			opts.readCacheText = fmt.Sprintf("%d", b.read)
+			opts.workers = b.workers
+			if err := admission.Configure(id, b.weight, b.inflight); err != nil {
+				return nil, err
+			}
+			if err := background.Configure(id, b.weight, b.workers); err != nil {
+				return nil, err
+			}
+			opts.chunkAdmission = func(ctx context.Context) (func(), error) { return background.Acquire(ctx, id) }
+		} else {
+			_ = admission.Configure(id, 1, 0)
+		}
+
 		opts.injectBackend, err = store.Scope(id)
 		if err != nil {
 			return nil, err
@@ -150,15 +272,34 @@ func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.C
 		if err != nil {
 			return nil, err
 		}
-		services.runtimes = append(services.runtimes, runtime)
-		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: opts.injectBackend.(*clusterstore.Store), DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, Authority: authority, Compute: compute}
+		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: opts.injectBackend.(*clusterstore.Store), DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, Authority: authority, Compute: compute, Admission: admission}
+		if accounts != nil {
+			fileConfig.AuthorizePrincipal = accounts.Authorize
+		}
 		if id == "" {
-			fileConfig.Namespaces, fileConfig.Other = children, other
+			if accounts != nil {
+				fileConfig.BeginPrincipal = accounts.Begin
+			}
+			fileConfig.Namespaces = children
+			fileConfig.Other = func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+				return controlHandler(ctx, p, method, raw)
+			}
 		}
 		files, err := clusterfs.NewServer(fileConfig)
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(err, runtime.Close())
 		}
+		if persist {
+			// Cache/codec setup must succeed before publishing a new storage
+			// identity into the durable catalog used by coordinated backups.
+			if err = ensureConfiguredNamespaces(ctx, engine, cfg); err != nil {
+				cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+				defer stop()
+				return nil, errors.Join(err, files.Close(cleanup), runtime.Close())
+			}
+		}
+		services.runtimes = append(services.runtimes, runtime)
+		services.byID[id] = runtime
 		services.files = append(services.files, files)
 		if id == "" {
 			services.Files, services.Runtime = files, runtime
@@ -173,8 +314,176 @@ func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.C
 					break
 				}
 			}
+			services.volumeMu.Lock()
 			services.Volumes = append(services.Volumes, clusterbackup.Namespace{Name: name, ID: id, VolumeID: runtime.FileSystem.VolumeID(), Format: runtime.FileSystem.Format()})
+			services.volumeMu.Unlock()
 		}
+		return files, nil
+	}
+	for _, id := range ids {
+		if _, err = create(id, false); err != nil {
+			return nil, err
+		}
+	}
+	if snapshot, ok := engine.(meta.Snapshotter); ok {
+		serial := &sync.Mutex{}
+		services.roots = &clusterRoots{services: services, engine: engine, snapshot: snapshot, store: store, serial: serial}
+		if len(replicas) > 0 {
+			services.roots.authority = replicas[0]
+		}
+		protection, e := newBackupProtectionManager(backupProtectionConfig{Engine: engine, Serial: serial, Namespaces: func() []string {
+			volumes := services.SnapshotVolumes()
+			ids := make([]string, len(volumes))
+			for i, volume := range volumes {
+				ids[i] = volume.ID
+			}
+			return ids
+		}, Protect: services.roots.protect})
+		if e != nil {
+			return nil, e
+		}
+		services.roots.protection = protection
+		protectionHandler := newBackupProtectionHandler(protection, cfg.ClusterID, services.Runtime.FileSystem.VolumeID())
+		check := gate
+		if check == nil {
+			check = func(ctx context.Context) error { return ctx.Err() }
+		}
+		maintenance := maintenanceConfig{Store: store, Serial: serial, EnableGC: c.maintenanceGC, Report: func(operation string, _ any, err error) {
+			if err != nil && ctx.Err() == nil {
+				fmt.Fprintf(os.Stderr, "compactfs maintenance %s: %v\n", operation, err)
+			}
+		}, Limits: clusterstore.MaintenanceOptions{Check: check, VerifyReceipt: func(receipt clusterdata.Receipt) error {
+			keys, ok := cfg.NodeKeys[receipt.NodeID]
+			if !ok {
+				return errors.New("unknown receipt signer")
+			}
+			return cluster.VerifyReceipt(keys.ReceiptKey, receiptBytes(receipt), receipt.Signature)
+		}}, GC: clusterstore.GCOptions{Check: check, Freeze: services.Files.Quiesce, Roots: func(ctx context.Context) (clusterstore.GCRoots, error) { return services.roots.capture(ctx, true) }, Validate: func(ctx context.Context, generation string) error {
+			if err := check(ctx); err != nil {
+				return err
+			}
+			if services.roots.generation() != generation {
+				return clusterstore.ErrGCGenerationChanged
+			}
+			return nil
+		}}}
+		handler, e := newMaintenanceHandler(maintenance)
+		if e != nil {
+			return nil, e
+		}
+		next := controlHandler
+		controlHandler = func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			if method == "backup.protect" || method == "backup.protection.reconcile" {
+				return protectionHandler(ctx, p, method, raw)
+			}
+			if method == "authority.maintenance" {
+				return handler(ctx, p, method, raw)
+			}
+			return next(ctx, p, method, raw)
+		}
+		services.stopMaintenance, e = startClusterMaintenance(ctx, maintenance, c.maintenanceInterval)
+		if e != nil {
+			return nil, e
+		}
+	}
+	if accounts != nil {
+		services.Files.SetNamespaceResolver(func(call context.Context, id string) (*clusterfs.Server, error) {
+			services.mu.Lock()
+			defer services.mu.Unlock()
+			if services.closed {
+				return nil, errors.New("namespace services closing")
+			}
+			if f := children[id]; f != nil {
+				return f, nil
+			}
+			if err := accounts.Refresh(call); err != nil {
+				return nil, err
+			}
+			if services.roots != nil {
+				unlock, e := acquireMaintenanceSerial(call, services.roots.serial)
+				if e != nil {
+					return nil, e
+				}
+				defer unlock()
+			}
+			policy, ok := accounts.Policy(id)
+			if !ok || policy.Disabled {
+				return nil, cluster.Error(cluster.CodePermissionDenied, "namespace unavailable")
+			}
+			if err := services.reconcileCatalog(call, engine); err != nil {
+				return nil, err
+			}
+			nextBudgets, err := namespaceBudgets(c.storage, accounts.Policies())
+			if err != nil {
+				return nil, err
+			}
+			if err = services.applyBudgets(call, nextBudgets, admission, background); err != nil {
+				return nil, err
+			}
+			budgets = nextBudgets
+			persisted, e := meta.ReadNamespaces(call, engine)
+			if e != nil {
+				return nil, e
+			}
+			persisted[policy.Name] = id
+			cfg.Namespaces = persisted
+			child, err := create(id, true)
+			if err != nil {
+				return nil, err
+			}
+			if err = services.Files.AddNamespace(id, child); err != nil {
+				return nil, err
+			}
+			return child, nil
+		})
+		accounts.reconcile = func(call context.Context) error {
+			services.mu.Lock()
+			defer services.mu.Unlock()
+			if services.roots != nil {
+				unlock, e := acquireMaintenanceSerial(call, services.roots.serial)
+				if e != nil {
+					return e
+				}
+				defer unlock()
+			}
+			if e := services.reconcileCatalog(call, engine); e != nil {
+				return e
+			}
+			next, e := namespaceBudgets(c.storage, accounts.Policies())
+			if e != nil {
+				return e
+			}
+			if !sameBudgets(budgets, next) {
+				if e = services.applyBudgets(call, next, admission, background); e != nil {
+					return e
+				}
+				budgets = next
+			}
+			return nil
+		}
+		life, cancel := context.WithCancel(ctx)
+		services.cancel = cancel
+		services.done = make(chan struct{})
+		go func() {
+			defer close(services.done)
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-life.Done():
+					return
+				case <-ticker.C:
+					call, stop := context.WithTimeout(life, 5*time.Second)
+					if accounts.Refresh(call) == nil {
+						_ = accounts.reconcile(call)
+						for _, n := range registry.Nodes() {
+							_ = accounts.SyncNode(call, n)
+						}
+					}
+					stop()
+				}
+			}
+		}()
 	}
 	return services, nil
 }

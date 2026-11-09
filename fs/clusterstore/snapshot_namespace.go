@@ -139,6 +139,10 @@ func ExportNamespaceSnapshot(ctx context.Context, source, namespaceID, destinati
 // deleting the target's current objects and then restoring its selected image.
 // It never edits other scopes or either input; maxBytes bounds all payloads.
 func NamespaceReplacementMutations(ctx context.Context, current, selected, namespaceID string, limits SnapshotLimits, maxBytes int) ([][]byte, error) {
+	return namespaceReplacementMutations(ctx, current, selected, namespaceID, limits, maxBytes, nil)
+}
+
+func namespaceReplacementMutations(ctx context.Context, current, selected, namespaceID string, limits SnapshotLimits, maxBytes int, keep map[string]bool) ([][]byte, error) {
 	if !cluster.ValidNamespaceID(namespaceID) || maxBytes <= 0 {
 		return nil, errors.New("namespace and mutation bound required")
 	}
@@ -169,9 +173,18 @@ func NamespaceReplacementMutations(ctx context.Context, current, selected, names
 		if r.Descriptor.NamespaceID != namespaceID {
 			return errors.New("selected placement image contains another namespace")
 		}
+		if keep != nil {
+			if !keep[key] {
+				return nil
+			}
+			delete(keep, key)
+		}
 		return appendMutation(indexMutation{Key: key, Record: &r})
 	}); err != nil {
 		return nil, err
+	}
+	if len(keep) != 0 {
+		return nil, errors.New("referenced placement root absent from selected image")
 	}
 	return payloads, nil
 }

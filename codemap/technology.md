@@ -55,7 +55,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 [SPDK 实验](../docs/spdk-20261105.md)是独立的开发基准，不是 Go 运行依赖或已实现 backend。文件 AIO bdev 保留 XFS/内核 NVMe；原生 NVMe 驱动接管与对象索引、分配、提交和恢复需要单独验证，产品继续保持纯 Go。
 
-目前没有独立全局 backend GC；元数据事务、raw clean 淘汰和释放文件引用是不同机制。
+单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。
 
 ## 缓存和队列
@@ -64,7 +64,7 @@ RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`�
 对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
 临时文件承接大对象，有界 stripe 不随备份体积增长；只有所有选定成员持久化成功才确认写入。详见 [backend 指导](../fs/backend/README.md)。
 
-- 公共存储配置使用 fs/option.Config 与有类型的 With*，在 core.New 统一应用；Afero/FUSE/blk 和 CLI 复用，协议参数留在导出层，不新增转发包或运行期重配置流程。
+- 公共存储配置使用 fs/option.Config 与有类型的 With*，在 core.New 统一应用；Afero/FUSE/blk 和 CLI 复用，协议参数留在导出层，不新增转发包；运行时资源上限由组装方quiesce后调用core的显式SetResourceLimits调整，卷格式仍固定。
 - raw NVMe writer 与后台压缩分阶段运行，默认 cache 数据预算的 80% 给 raw，20% 给编码对象缓存；脏数据 pin 到元数据确认后才解除。
 - 解码 RAM 缓存默认 128 MiB、4 并发加载、4 块预取，支持关闭；回填 raw SSD 是可跳过的低优先级工作。
 - Afero backend 可通过 AferoOptions 注入 fs/cache 或设置 CacheRoot/CacheBytes；复用有界磁盘缓存与完整流式发布，不使用无容量约束的 afero CacheOnReadFs。默认关闭，实例间不复用热对象；应用内 afero 导出继续由 core.Config 组装三类缓存。
@@ -85,7 +85,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 - 新卷引导使用现有 lfhy/flag 和 go-toml/v2 序列化，无 TUI/cgo 依赖；配置先同步临时文件、硬链接 NOREPLACE 发布并同步目录。daemon 使用 os/exec re-exec + Unix Setsid，专用 FD 做就绪握手；父进程不打开元数据库。Makefile 安装 cpfs 相对链接，未修改全局 Go 配置。
 
-文件历史使用现有 bbolt/Pebble bucket 扩展与 SHA-256 二进制记录，复用内容寻址 chunk；无新数据库或缓存依赖。保留限制针对记录数/年龄/序列化记录字节，backend 物理回收尚未实现。
+文件历史使用现有 bbolt/Pebble bucket 扩展与 SHA-256 二进制记录，复用内容寻址 chunk；无新数据库或缓存依赖。保留限制针对记录数/年龄/序列化记录字节，本地backend的历史清理不直接回收物理对象；集群GC将保留的历史引用计入根。
 
 历史选项当前采用逐操作同步 backend 的可靠模式，完整 manifest 记录成本随文件 chunk 数增长；不引入 raw 历史 pin/uploader。默认关闭时保留现有吞吐；开启的小写开销须单独测量，不能套用异步 NVMe fio 指标。
 
@@ -102,10 +102,14 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
-clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务，不自动选主。替换 standby 全前缀重放，外部 fencing 与持久 epoch gate 控制人工切换。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
+clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务。可选Linux supervisor检测故障后自动调用真实fencer与standby provisioner，替换standby完整重放、门禁ACK后激活；不以超时或gossip代替隔离证明，手动切换使用同一协议。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
 
-多用户沿用现有二域WAL：meta.Scope以长度前缀编码bucket，clusterstore.Scope以逻辑key不可出现的NUL前缀编码物理key；view共用数据库、锁、提交器，Close不关闭owner。非默认scope使用descriptor/token/Job/卷响应v2，ObjectID包含NamespaceID；默认v1字节保持兼容。多空间manifest v2仍含三镜像，清单覆盖全部catalog与VolumeID/format。身份由0600 JSON加载，在线账户管理与即时单AK撤权未实现。
+多用户沿用现有二域WAL：meta.Scope以长度前缀编码bucket，clusterstore.Scope以逻辑key不可出现的NUL前缀编码物理key；view共用数据库、锁、提交器，Close不关闭owner。非默认scope使用descriptor/Job/卷响应v2，ObjectID包含NamespaceID；用户STS以v3绑定OriginAK/revision，旧节点拒绝未知版本，默认v1对象字节保持兼容。多空间manifest v2仍含三镜像，清单覆盖全部catalog与VolumeID/format。在线空间/AK由Auth的类型化bbolt事务管理，静态JSON只首次导入。Meta共享全局缓存/后台许可预算，再按显式预留、weight和每空间上限分配；不是每空间复制一份进程总预算。
 
-Auth身份管理使用现有bbolt依赖的版本化namespace/credential/revocation独立bucket；每次事务完成后发布不可变内存快照。Lookup/Issue只查内存；管理写入支持统一WAL的Prepare/Apply，身份JSON只用于首次初始化或原代数库迁移，重启不再覆盖DB。完整离线快照含用途key，恢复要求新目标和更高认证代数，防止旧备份复活被撤销凭据。
+Auth身份管理使用现有bbolt依赖的版本化namespace/credential/revocation独立bucket；每次事务完成后发布不可变内存快照。Lookup/Issue只查内存；管理写入支持统一WAL的Prepare/Apply，身份JSON只用于首次初始化或原代数库迁移，重启不再覆盖DB。完整离线快照含用途key。灾备恢复要求新目标与更高签票代数，永久退休全部client/reader旧AK并擦SK，native marker归0以建新HA seed；服务/admin保留但需最新可信撤销对账和轮换。Auth HA有独立auth WAL域与领导代数，启动比较完整逻辑digest，不能把两个不同bootstrap空WAL误当一致。
+
+AK撤销表复用bbolt持久化revision floor与disabled墓碑，atomic快照服务热路径；用户票v3绑定具体AK/revision。Meta持有用户操作guard直到最后提交，`--wait`在排空后确认全部配置Data及在线Compute门禁。Data/Compute将feed cursor与签票generation绑定，推进generation时重置cursor但保留旧AK floor/墓碑。
+
+RF3选择用稳定容量/显式weight的weighted rendezvous，FreeBytes只做准入、Draining不承接新副本。repair/rebalance完整读回校验、验新receipt后CAS发布。GC要求publication freeze与全空间根，按对象/字节/时间有界；备份保护生命周期绑定backend/key/digest，未知发布保守保留，显式reconcile释放确认删除的备份根。

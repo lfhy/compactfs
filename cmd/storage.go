@@ -341,6 +341,7 @@ func openStorageWithCodec(opts *mountOptions, primary codec.Codec, closeCodec fu
 		option.WithChunking(chunking),
 		option.WithDirectoryPageSize(opts.directoryPageSize),
 		option.WithWorkers(opts.workers),
+		option.WithChunkAdmission(opts.chunkAdmission),
 		option.WithWriteQueue(opts.writeQueue),
 		option.WithRead(option.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill}),
 		option.WithChunkRetry(opts.chunkAttempts, opts.retryBackoff),

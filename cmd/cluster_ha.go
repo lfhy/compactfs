@@ -96,7 +96,9 @@ func storageMembers(registry *cluster.Registry, cfg cluster.Config) []clustersto
 			continue
 		}
 		endpoints := append(append([]string(nil), n.Endpoints...), n.PublicEndpoints...)
-		members = append(members, clusterstore.Member{NodeID: n.NodeID, StorageIncarnation: n.StorageIncarnation, Endpoints: endpoints, Healthy: true})
+		member := clusterstore.Member{NodeID: n.NodeID, StorageIncarnation: n.StorageIncarnation, Endpoints: endpoints, Healthy: true}
+		applyStorageCapacity(&member, n)
+		members = append(members, member)
 	}
 	return members
 }
@@ -443,15 +445,14 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	// The outer owner retains the native metadata lock and both stores until
 	// all namespace cores and file sessions have closed.
 	c.storage.metadataBackup = false
-	services, err := c.openNamespaceServices(life, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check)
+	services, err := c.openNamespaceServices(life, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check, authority)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, services.Close()) }()
 	files, runtime := services.Files, services.Runtime
 	backupMu.Lock()
-	source := newClusterBackupSource(files, authority, namespace, store, runtime.FileSystem.VolumeID(), runtime.FileSystem.Format(), services.Volumes...)
-	backupHandler = newNamespaceBackupHandler(source, cfg.ClusterID, newClusterBackupHandler(source, cfg.ClusterID, runtime.FileSystem.VolumeID()))
+	backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 	backupMu.Unlock()
 	active.Store(files)
 	fmt.Fprintf(os.Stderr, "compactfs paired Meta active replica=%s epoch=%d volume=%s\n", cfg.ReplicaID, cfg.AuthEpoch, runtime.FileSystem.VolumeID())

@@ -33,8 +33,10 @@
 
 - history-validation-20261104.md/.json 保留严格逐操作历史的同步成本、清除重复 Sync 前后数据和实机恢复证据；明确首次编码与重复去重，不能拿微基准替换已有 fio/FPGA 表格。
 
-- distributed-runtime.md 描述已实现同步主备、RF3直连/代理、压缩节点和协调备份；distributed-v1-validation-20261109.md/json记录真实故障切换、恢复、压缩回退和同确认边界性能。初始distributed-validation报告保留历史证据；自动选主和GC/迁移仍标记后续范围，单库快照不是完整集群备份。
+- distributed-runtime.md 描述已实现同步主备、RF3直连/代理、压缩节点和协调备份；distributed-v1-validation-20261109.md/json记录真实故障切换、恢复、压缩回退和同确认边界性能。初始distributed-validation报告保留历史证据；paired Meta可选supervisor必须真实fencing和部署fresh standby，Data按权重/draining后台repair/rebalance，GC显式启用且包含全空间/历史/备份根；单库快照不是完整集群备份。
 
-- gateway-auth.md 维护独立Auth、对等gw join、全局-gw、公共/实例TOML优先级及peers持久化；网关发现不是Meta共识。Auth代数由显式配置重启推进，手动提升/恢复必须同步Auth且保留原状态。gateway-auth-validation报告保存三网关真实进程/FUSE证据，不套用历史吞吐指标。
+- gateway-auth.md 维护独立Auth、对等gw join、全局-gw、公共/实例TOML优先级及peers持久化；网关发现不是Meta共识。Auth签票代数由显式配置重启推进，Auth HA领导代数独立；Meta提升/恢复同步Auth且保留最新DB。Auth严格灾备恢复永久退休全部用户AK、全新HA WAL，admin/服务后续撤销需可信对账。gateway-auth-validation报告保存三网关真实进程/FUSE证据，不套用历史吞吐指标。
 
-- namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线账户CRUD、即时单AK撤权和单空间恢复仍未实现，证据见namespace-validation-20261109。
+- namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线namespace/key管理以Auth DB事务与atomic内存快照发布，AK revision撤销的集群边界以--wait全体持久ACK确认；Meta在线加载空间并共享资源总预算。v3单空间恢复保留其他租户当前状态及WAL，备份保护取当前与选定并集；当前命令来自源码，旧namespace-validation保留历史版本证据。
+
+- distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、显式GC及备份保护生命周期的操作顺序。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别记录跨物理机数据故障回归和人工RTT控制计划对照，不能混称文件吞吐提升。

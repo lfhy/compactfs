@@ -12,10 +12,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/clustermeta"
+	"github.com/lfhy/compactfs/fs/clusterstore"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
@@ -28,6 +28,8 @@ type RestoreOptions struct {
 	// VerifyObject must fetch and verify each complete encoded object using the
 	// manifest's descriptor/replicas, not the lost online placement index.
 	VerifyObject func(context.Context, ObjectRoot) error
+	// MaxMutationBytes bounds the offline suffix which drops unreferenced index rows.
+	MaxMutationBytes int
 }
 
 type Restored struct {
@@ -224,10 +226,10 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	if err != nil {
 		return Restored{}, err
 	}
-	if !reflect.DeepEqual(roots, info.Manifest.Objects) {
-		return Restored{}, errors.New("placement image differs from immutable object root list")
+	if err := s.validateObjectRoots(ctx, c, roots, info.Manifest.Objects); err != nil {
+		return Restored{}, err
 	}
-	for _, root := range roots {
+	for _, root := range info.Manifest.Objects {
 		if err := ctx.Err(); err != nil {
 			return Restored{}, err
 		}
@@ -235,6 +237,24 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 			return Restored{}, fmt.Errorf("verify object %s: %w", root.Key, err)
 		}
 	}
+	if options.MaxMutationBytes == 0 {
+		options.MaxMutationBytes = 64 << 20
+	}
+	if options.MaxMutationBytes < 1024 || options.MaxMutationBytes > 256<<20 {
+		return Restored{}, errors.New("restore mutation limit must be 1KiB..256MiB")
+	}
+	keepKeys := make([]string, 0, len(roots))
+	for _, root := range roots {
+		keepKeys = append(keepKeys, root.Key)
+	}
+	prune, err := clusterstore.SnapshotPruneMutations(ctx, c.PlacementPath, keepKeys, clusterstore.SnapshotLimits{MaxBytes: s.MaxImageBytes, MaxRecords: s.MaxObjects}, options.MaxMutationBytes)
+	if err != nil {
+		return Restored{}, err
+	}
+	if len(prune) > 0 && options.Authority.Role != clustermeta.Leader {
+		return Restored{}, errors.New("checkpoint contains unreferenced placement records; restore as leader, then clone the new follower from that leader")
+	}
+	options.Authority.AppendRecords = len(prune) > 0
 	if options.Authority.Incarnation == "" {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
@@ -263,11 +283,30 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	if status.Ready || status.Active || status.Incarnation != options.Authority.Incarnation || status.Epoch != options.Authority.Epoch || status.Applied != c.Header.Sequence {
 		return Restored{}, errors.New("restored authority did not retain an offline activation gate")
 	}
+	if len(prune) > 0 {
+		mutations := make([]clustermeta.DomainMutation, 0, len(prune))
+		for _, payload := range prune {
+			mutations = append(mutations, clustermeta.DomainMutation{Domain: "placement", Payload: payload})
+		}
+		status, err = appendNamespaceRestore(ctx, tmp, c.NamespacePath, c.PlacementPath, c.Header.ClusterID, options.Authority, mutations, s.MaxObjects)
+		if err != nil {
+			return Restored{}, err
+		}
+		verified := c
+		verified.Header.Incarnation, verified.Header.Epoch, verified.Header.Sequence, verified.Header.HeadHash, verified.Header.DomainApplied = status.Incarnation, status.Epoch, status.Applied, status.HeadHash, status.DomainApplied
+		verified.AuthorityPath = filepath.Join(tmp, "authority-image.db")
+		if _, err = s.validateLocal(ctx, verified); err != nil {
+			return Restored{}, err
+		}
+		if err = os.Remove(verified.AuthorityPath); err != nil {
+			return Restored{}, err
+		}
+	}
 	if err := os.Remove(c.AuthorityPath); err != nil {
 		return Restored{}, err
 	}
 	header := c.Header
-	header.Incarnation, header.Epoch = status.Incarnation, status.Epoch
+	header.Incarnation, header.Epoch, header.Sequence, header.HeadHash, header.DomainApplied = status.Incarnation, status.Epoch, status.Applied, status.HeadHash, status.DomainApplied
 	result := Restored{Version: manifestVersion(c.Header), SourceKey: key, Source: c.Header, Header: header, Authority: status, Created: time.Now().UTC(), ActivationNeeded: true}
 	data, err := json.Marshal(result)
 	if err != nil {

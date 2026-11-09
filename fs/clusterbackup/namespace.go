@@ -25,10 +25,10 @@ func namespaceSource(source Source, namespaceID string, limits clusterstore.Snap
 		}
 		c, err := source.Capture(ctx, directory)
 		if err != nil {
-			return Checkpoint{}, err
+			return c, err
 		}
 		if c.Header.Scope != nil {
-			return Checkpoint{}, errors.New("cannot select an already selected checkpoint")
+			return c, errors.New("cannot select an already selected checkpoint")
 		}
 		var selected *Namespace
 		for _, ns := range c.Header.Namespaces {
@@ -42,15 +42,15 @@ func namespaceSource(source Source, namespaceID string, limits clusterstore.Snap
 			selected = &Namespace{VolumeID: c.Header.VolumeID, Format: c.Header.Format}
 		}
 		if selected == nil {
-			return Checkpoint{}, errors.New("namespace not present in coordinated checkpoint")
+			return c, errors.New("namespace not present in coordinated checkpoint")
 		}
 		names := filepath.Join(directory, "namespace-selected.db")
 		placement := filepath.Join(directory, "placement-selected.db")
 		if _, err = meta.ExportNamespaceImage(ctx, c.NamespacePath, namespaceID, names); err != nil {
-			return Checkpoint{}, err
+			return c, err
 		}
 		if err = clusterstore.ExportNamespaceSnapshot(ctx, c.PlacementPath, namespaceID, placement, limits); err != nil {
-			return Checkpoint{}, err
+			return c, err
 		}
 		c.Header.Scope = selected
 		c.Header.Namespaces = nil
@@ -106,6 +106,7 @@ func (s Store) validateNamespaceLocal(ctx context.Context, c Checkpoint) ([]Obje
 	if err != nil {
 		return nil, err
 	}
+	needed := make(map[string]bool)
 	for _, ref := range inspection.References {
 		logical, err := chunk.Key(ref.Hash)
 		if err != nil {
@@ -119,10 +120,11 @@ func (s Store) validateNamespaceLocal(ctx context.Context, c Checkpoint) ([]Obje
 		if !ok {
 			return nil, fmt.Errorf("selected namespace reference is absent from placement: %s", ref.Hash)
 		}
+		needed[key] = true
 		d := roots[index].Record.Descriptor
 		if d.RawHash != ref.Hash || d.RawSize != ref.RawSize || d.EncodedSize != ref.StoredSize || d.Codec != ref.Codec {
 			return nil, errors.New("selected namespace reference differs from placement")
 		}
 	}
-	return roots, nil
+	return referencedRoots(roots, needed), nil
 }

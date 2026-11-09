@@ -217,3 +217,40 @@ func EnsureNamespaces(ctx context.Context, engine Engine, requested map[string]s
 		return tx.Put(namespaceCatalogBucket, namespaceCatalogKey, data)
 	})
 }
+
+// ReconcileNamespaces replaces display names from a trusted identity catalog.
+// Every persisted stable ID must remain present; removing storage identities is
+// never an implicit consequence of an account rename or configuration change.
+// Static configuration should use EnsureNamespaces, which also fixes names.
+func ReconcileNamespaces(ctx context.Context, engine Engine, requested map[string]string) error {
+	if engine == nil {
+		return errors.New("metadata engine required")
+	}
+	if _, scoped := engine.(*scopedEngine); scoped {
+		return errors.New("namespace catalog requires the unscoped metadata engine")
+	}
+	wanted, err := canonicalNamespaceNames(requested)
+	if err != nil {
+		return err
+	}
+	ids := make(map[string]bool, len(wanted))
+	for _, id := range wanted {
+		ids[id] = true
+	}
+	return engine.Update(ctx, func(tx Tx) error {
+		existing, err := readNamespacesTx(tx)
+		if err != nil {
+			return err
+		}
+		for name, id := range existing {
+			if !ids[id] {
+				return fmt.Errorf("identity catalog omits persisted namespace %q", name)
+			}
+		}
+		data, err := json.Marshal(namespaceCatalog{Version: 1, Names: wanted})
+		if err != nil {
+			return err
+		}
+		return tx.Put(namespaceCatalogBucket, namespaceCatalogKey, data)
+	})
+}

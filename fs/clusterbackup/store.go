@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,19 @@ type Store struct {
 	MaxManifestBytes int64
 	MaxObjects       int
 	MaxBackups       int
+	Hooks            *Hooks
+}
+
+// Hooks borrows the caller's metadata protection lifecycle. BeforePublish must
+// durably bind Info to its protection before the manifest can become visible.
+// AfterPrune runs only after exact manifest absence and image deletion are
+// confirmed. Finish ends process-local upload activity; published is true only
+// if the manifest upload returned success, independently of retention errors.
+// A failed/unknown upload must never cause Finish to discard its object roots.
+type Hooks struct {
+	BeforePublish func(context.Context, Info) error
+	AfterPrune    func(context.Context, Info) error
+	Finish        func(context.Context, string, bool) error
 }
 
 func (s Store) normalized() (Store, error) {
@@ -108,7 +122,7 @@ func imagePaths(c Checkpoint) []struct{ kind, filename string } {
 	return []struct{ kind, filename string }{{"namespace", c.NamespacePath}, {"placement", c.PlacementPath}, {"authority", c.AuthorityPath}}
 }
 
-func (s Store) Create(ctx context.Context, source Source) (Info, error) {
+func (s Store) Create(ctx context.Context, source Source) (created Info, result error) {
 	s, err := s.normalized()
 	if err != nil || source == nil {
 		if err == nil {
@@ -122,6 +136,22 @@ func (s Store) Create(ctx context.Context, source Source) (Info, error) {
 	}
 	defer os.RemoveAll(dir)
 	c, err := source.Capture(ctx, dir)
+	if s.Hooks != nil && s.Hooks.Finish != nil && c.Header.ProtectionID != "" {
+		published := false
+		// Cleanup must still be able to record completion after caller timeout.
+		defer func() {
+			finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			result = errors.Join(result, s.Hooks.Finish(finish, c.Header.ProtectionID, published))
+		}()
+		// Preserve this flag's address through the manifest publication below.
+		return s.createCaptured(ctx, dir, c, err, &published)
+	}
+	return s.createCaptured(ctx, dir, c, err, nil)
+}
+
+func (s Store) createCaptured(ctx context.Context, dir string, c Checkpoint, captureErr error, published *bool) (Info, error) {
+	err := captureErr
 	if err != nil {
 		return Info{}, err
 	}
@@ -173,10 +203,18 @@ func (s Store) Create(ctx context.Context, source Source) (Info, error) {
 	}
 	digest := chunk.Hash(data)
 	key := base + "/manifest-" + digest + ".json"
+	info := Info{Key: key, XXH3: digest, Manifest: m}
+	if s.Hooks != nil && s.Hooks.BeforePublish != nil {
+		if err := s.Hooks.BeforePublish(ctx, info); err != nil {
+			return Info{}, fmt.Errorf("protect checkpoint manifest: %w", err)
+		}
+	}
 	if err := s.put(ctx, key, bytes.NewReader(data), int64(len(data))); err != nil {
 		return Info{}, fmt.Errorf("publish checkpoint manifest: %w", err)
 	}
-	info := Info{Key: key, XXH3: digest, Manifest: m}
+	if published != nil {
+		*published = true
+	}
 	s.ClusterID, s.VolumeID = c.Header.ClusterID, c.Header.VolumeID
 	return info, s.Prune(ctx)
 }
@@ -238,6 +276,7 @@ func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, e
 		}
 		return nil, err
 	}
+	needed := make(map[string]bool)
 	for id, inspection := range inspections {
 		for _, ref := range inspection.References {
 			key, err := chunk.Key(ref.Hash)
@@ -248,13 +287,61 @@ func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, e
 			if err != nil || !found {
 				return nil, fmt.Errorf("namespace %q reference has no checkpoint placement: %s", id, ref.Hash)
 			}
+			needed[key] = true
 			descriptor := roots[index].Record.Descriptor
 			if descriptor.RawHash != ref.Hash || descriptor.RawSize != ref.RawSize || descriptor.EncodedSize != ref.StoredSize || descriptor.Codec != ref.Codec {
 				return nil, fmt.Errorf("namespace %q reference differs from checkpoint placement: %s", id, ref.Hash)
 			}
 		}
 	}
-	return roots, nil
+	return referencedRoots(roots, needed), nil
+}
+
+// referencedRoots retains placement order while excluding objects left by failed
+// publication or older metadata. All placement records are still validated.
+func referencedRoots(roots []ObjectRoot, needed map[string]bool) []ObjectRoot {
+	result := make([]ObjectRoot, 0, len(needed))
+	for _, root := range roots {
+		if needed[root.Key] {
+			result = append(result, root)
+		}
+	}
+	return result
+}
+
+// validateObjectRoots accepts legacy manifests which listed additional placement
+// objects. Every required reference must be listed and every listed object,
+// including an extra, must equal the record in the immutable placement image.
+func (s Store) validateObjectRoots(ctx context.Context, c Checkpoint, required, listed []ObjectRoot) error {
+	byKey := make(map[string]ObjectRoot, len(listed))
+	for _, root := range listed {
+		if _, exists := byKey[root.Key]; exists {
+			return errors.New("duplicate immutable object root")
+		}
+		byKey[root.Key] = root
+	}
+	for _, root := range required {
+		listed, exists := byKey[root.Key]
+		if !exists || !reflect.DeepEqual(listed.Record, root.Record) {
+			return errors.New("required reference differs from immutable object root list")
+		}
+	}
+	err := clusterstore.WalkSnapshotRecords(ctx, c.PlacementPath, clusterstore.SnapshotLimits{MaxBytes: s.MaxImageBytes, MaxRecords: s.MaxObjects}, func(key string, record clusterstore.Record) error {
+		if listed, exists := byKey[key]; exists {
+			if !reflect.DeepEqual(listed.Record, record) {
+				return errors.New("immutable object root differs from placement image")
+			}
+			delete(byKey, key)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(byKey) != 0 {
+		return errors.New("immutable object root is absent from placement image")
+	}
+	return nil
 }
 
 // Load discovers a checkpoint from its immutable manifest alone. The caller
@@ -401,8 +488,25 @@ func (s Store) Prune(ctx context.Context) error {
 		if err := s.Backend.Delete(ctx, info.Key); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return err
 		}
+		if _, err := s.Backend.Stat(ctx, info.Key); !errors.Is(err, backend.ErrNotFound) {
+			if err == nil {
+				err = errors.New("pruned backup manifest is still present")
+			}
+			return err
+		}
 		for _, image := range info.Manifest.Images {
 			if err := s.Backend.Delete(ctx, image.Key); err != nil && !errors.Is(err, backend.ErrNotFound) {
+				return err
+			}
+			if _, err := s.Backend.Stat(ctx, image.Key); !errors.Is(err, backend.ErrNotFound) {
+				if err == nil {
+					err = errors.New("pruned backup image is still present")
+				}
+				return err
+			}
+		}
+		if s.Hooks != nil && s.Hooks.AfterPrune != nil {
+			if err := s.Hooks.AfterPrune(ctx, info); err != nil {
 				return err
 			}
 		}

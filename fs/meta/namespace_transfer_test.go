@@ -40,6 +40,9 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 			t.Fatal(err)
 		}
 		if err = view.Update(ctx, func(tx Tx) error {
+			if err := tx.Put(backupProtectionLifecycleBucket, []byte("old-pin"), []byte("pending")); err != nil {
+				return err
+			}
 			if err := tx.Put(backupProtectionBucket, []byte("old-pin/object"), []byte("old-descriptor")); err != nil {
 				return err
 			}
@@ -84,6 +87,12 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 	for _, id := range []string{"a", "aa"} {
 		view, _ := Scope(engine, id)
 		if err = view.Update(ctx, func(tx Tx) error {
+			if err := tx.Put(backupProtectionLifecycleBucket, []byte("old-pin"), []byte("published")); err != nil {
+				return err
+			}
+			if err := tx.Put(backupProtectionLifecycleBucket, []byte("new-pin"), []byte("new-binding")); err != nil {
+				return err
+			}
 			if err := tx.Put(backupProtectionBucket, []byte("new-pin/object"), []byte("new-descriptor")); err != nil {
 				return err
 			}
@@ -124,6 +133,12 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 	for _, id := range []string{"a", "aa"} {
 		view, _ := Scope(merged, id)
 		view.View(ctx, func(tx ReadTx) error {
+			for key, want := range map[string]string{"old-pin": "published", "new-pin": "new-binding"} {
+				got, err := tx.Get(backupProtectionLifecycleBucket, []byte(key))
+				if err != nil || string(got) != want {
+					t.Fatalf("scope %s rewound operational lifecycle %s: %s, %v", id, key, got, err)
+				}
+			}
 			for _, pin := range []string{"old-pin/object", "new-pin/object"} {
 				if _, err := tx.Get(backupProtectionBucket, []byte(pin)); err != nil {
 					t.Fatalf("operational protection %s lost in %s", pin, id)
