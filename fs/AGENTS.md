@@ -24,3 +24,5 @@
 - cluster 提供 RPC/STS/Registry 和持久 epoch gate；clusterdata 提供不可变对象与签名探测/转发；clusterstore 管 RF3 位置索引；clusterfs 实现共享远程 core.Access、版本租约与直连；clustermeta 以统一 WAL 同步 namespace/placement 主备；clusterbackup 捕获同序号三库。自动选主、集群 GC/修复/迁移尚未实现，fencing 由显式外部命令执行。
 
 - clusterauth 提供独立身份查询与精确 STS 签发；只接受 Meta，持久代数不回退。它不拥有文件版本/placement，不替代 clustermeta 的提交与门禁。
+
+- clustergateway 维护对等网关成员、服务租约和 HTTP/WS 路由；成员发现不是 quorum 或元数据一致性。租约反熵不得续期，持久 peers 不含长期签票密钥。
