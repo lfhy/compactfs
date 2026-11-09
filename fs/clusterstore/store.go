@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -39,13 +40,18 @@ var (
 	formatBucket         = []byte("format")
 )
 
-// Member comes from a lease-aware registry. Healthy must exclude expired or
-// draining nodes; endpoints are the current internal/public entries of one node.
+// Member comes from a lease-aware registry. Draining members remain readable
+// but accept no new placement. Capacity and FreeBytes are bytes; zero Capacity
+// preserves the legacy unknown-capacity behavior. Weight zero means automatic.
 type Member struct {
 	NodeID             string   `json:"node_id"`
 	StorageIncarnation string   `json:"storage_incarnation"`
 	Endpoints          []string `json:"endpoints"`
 	Healthy            bool     `json:"healthy"`
+	Capacity           int64    `json:"capacity,omitempty"`
+	FreeBytes          int64    `json:"free_bytes,omitempty"`
+	Weight             float64  `json:"weight,omitempty"`
+	Draining           bool     `json:"draining,omitempty"`
 }
 
 type Config struct {
@@ -55,6 +61,9 @@ type Config struct {
 	MaxObjectBytes int64
 	MaxConcurrent  int
 	MaxListEntries int
+	// PrepareTTL bounds unpublished plans and their GC retention. It must cover
+	// the caller's maximum data/metadata publication lease (default ten minutes).
+	PrepareTTL time.Duration
 }
 
 type Replica struct {
@@ -77,13 +86,17 @@ type Store struct {
 }
 
 type storeState struct {
-	cfg        Config
-	db         *bolt.DB
-	slots      chan struct{}
-	locks      [128]chan struct{}
-	commit     CommitFunc
-	identity   string
-	identityMu sync.RWMutex
+	cfg              Config
+	db               *bolt.DB
+	slots            chan struct{}
+	locks            [128]chan struct{}
+	commit           CommitFunc
+	identity         string
+	identityMu       sync.RWMutex
+	maintenance      chan struct{}
+	prepareMu        sync.Mutex
+	prepared         map[string]preparedProtection
+	nextPrepareSweep time.Time
 }
 
 func Open(cfg Config) (*Store, error) {
@@ -107,6 +120,12 @@ func Open(cfg Config) (*Store, error) {
 	}
 	if cfg.MaxListEntries < 1 {
 		return nil, errors.New("invalid cluster store list limit")
+	}
+	if cfg.PrepareTTL == 0 {
+		cfg.PrepareTTL = 10 * time.Minute
+	}
+	if cfg.PrepareTTL < 0 || cfg.PrepareTTL > 24*time.Hour {
+		return nil, errors.New("invalid prepared-object protection TTL")
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.Path), 0700); err != nil {
 		return nil, err
@@ -144,7 +163,7 @@ func Open(cfg Config) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{storeState: &storeState{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent)}}
+	s := &Store{storeState: &storeState{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent), maintenance: make(chan struct{}, 1), prepared: make(map[string]preparedProtection)}}
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
 	}
@@ -211,9 +230,24 @@ func cleanKey(key string) (string, error) {
 // Placement chooses distinct NodeIDs by rendezvous score. Registry duplicates
 // are rejected rather than counting one service twice toward durability.
 func Placement(key string, members []Member) ([]Member, error) {
+	return placementSize(key, members, 0)
+}
+func placementSize(key string, members []Member, size int64) ([]Member, error) {
+	choices, err := rankedMembers(key, members, size)
+	if err != nil {
+		return nil, err
+	}
+	if len(choices) < Replicas {
+		return nil, ErrInsufficientNodes
+	}
+	return choices[:Replicas], nil
+}
+
+func rankedMembers(key string, members []Member, size int64) ([]Member, error) {
 	type ranked struct {
 		member Member
-		score  string
+		score  float64
+		hash   string
 	}
 	choices := make([]ranked, 0, len(members))
 	seen := make(map[string]bool, len(members))
@@ -221,23 +255,42 @@ func Placement(key string, members []Member) ([]Member, error) {
 		if !m.Healthy {
 			continue
 		}
-		if m.NodeID == "" || m.StorageIncarnation == "" || len(m.Endpoints) == 0 || len(m.Endpoints) > 2 || seen[m.NodeID] {
+		if m.NodeID == "" || m.StorageIncarnation == "" || len(m.Endpoints) == 0 || len(m.Endpoints) > 2 || seen[m.NodeID] || m.Capacity < 0 || m.FreeBytes < 0 || math.IsNaN(m.Weight) || math.IsInf(m.Weight, 0) || m.Weight < 0 || m.Capacity > 0 && m.FreeBytes > m.Capacity {
 			return nil, errors.New("invalid or duplicate healthy data member")
 		}
 		seen[m.NodeID] = true
+		if m.Draining || m.Capacity > 0 && (m.FreeBytes == 0 || m.FreeBytes < size) {
+			continue
+		}
 		m.Endpoints = append([]string(nil), m.Endpoints...)
-		choices = append(choices, ranked{m, chunk.Hash([]byte(key + "\x00" + m.NodeID))})
-	}
-	if len(choices) < Replicas {
-		return nil, ErrInsufficientNodes
+		weight := m.Weight
+		if weight == 0 {
+			weight = 1
+			if m.Capacity > 0 {
+				weight = float64(m.Capacity) / float64(1<<30)
+			}
+		}
+		hash := chunk.Hash([]byte(key + "\x00" + m.NodeID))
+		b, _ := hex.DecodeString(hash[:16])
+		var value uint64
+		for _, v := range b {
+			value = value<<8 | uint64(v)
+		}
+		// Using the high 53 bits preserves the old descending hash ordering at
+		// equal weights, with the complete hash as the tie breaker.
+		u := (float64(value>>11) + 0.5) / float64(uint64(1)<<53)
+		choices = append(choices, ranked{m, -math.Log(u) / weight, hash})
 	}
 	sort.Slice(choices, func(i, j int) bool {
 		if choices[i].score == choices[j].score {
+			if choices[i].hash != choices[j].hash {
+				return choices[i].hash > choices[j].hash
+			}
 			return choices[i].member.NodeID < choices[j].member.NodeID
 		}
-		return choices[i].score > choices[j].score
+		return choices[i].score < choices[j].score
 	})
-	out := make([]Member, Replicas)
+	out := make([]Member, len(choices))
 	for i := range out {
 		out[i] = choices[i].member
 	}
@@ -275,7 +328,7 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 			return err
 		}
 	}
-	members, err := Placement(key, s.cfg.Nodes())
+	members, err := placementSize(key, s.cfg.Nodes(), size)
 	if err != nil {
 		return err
 	}

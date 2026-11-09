@@ -38,8 +38,11 @@ var (
 type Operation string
 
 const (
-	Read  Operation = "read"
-	Write Operation = "write"
+	Read      Operation = "read"
+	Write     Operation = "write"
+	Inventory Operation = "data:inventory"
+	Stat      Operation = "data:stat"
+	Delete    Operation = "data:delete"
 )
 
 // Descriptor identifies an exact encoded representation independently of its

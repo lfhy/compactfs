@@ -16,6 +16,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/zeebo/xxh3"
+	bolt "go.etcd.io/bbolt"
 )
 
 type ServerConfig struct {
@@ -28,6 +29,15 @@ type ServerConfig struct {
 	Authorize          func(*http.Request, Operation, Transfer) error
 	SignReceipt        func(Receipt) (string, error)
 	SignResponse       func(*http.Request, Operation, Transfer, http.Header) error
+	// MaintenancePath enables a durable object catalog and authenticated GC.
+	// Caller must stop HTTP handlers before Close. Empty disables management.
+	MaintenancePath string
+	ProtectionTTL   time.Duration
+	MinGCAge        time.Duration
+	Gate            func(context.Context) error
+	// Guard holds the authority/revocation read guard throughout destructive
+	// deletion. Authority and key updates must take its corresponding write lock.
+	Guard func(context.Context, func() error) error
 }
 
 // Server does not own its Backend. Each active transfer owns one bounded
@@ -41,6 +51,8 @@ type Server struct {
 	readBytes         atomic.Uint64
 	writtenBytes      atomic.Uint64
 	integrityFailures atomic.Uint64
+	inventory         *bolt.DB
+	objectLocks       [128]chan struct{}
 }
 
 type Stats struct {
@@ -78,7 +90,26 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if err := os.MkdirAll(cfg.StagingDir, 0o700); err != nil {
 		return nil, err
 	}
-	return &Server{cfg: cfg, immutable: immutable, slots: make(chan struct{}, cfg.MaxConcurrent)}, nil
+	if cfg.ProtectionTTL == 0 {
+		cfg.ProtectionTTL = 10 * time.Minute
+	}
+	if cfg.MinGCAge == 0 {
+		cfg.MinGCAge = 10 * time.Minute
+	}
+	if cfg.ProtectionTTL < 0 || cfg.MinGCAge < 0 {
+		return nil, ErrInvalid
+	}
+	if cfg.MaintenancePath != "" && (cfg.Guard == nil || cfg.SignResponse == nil) {
+		return nil, errors.New("data maintenance requires generation guard and signed responses")
+	}
+	s := &Server{cfg: cfg, immutable: immutable, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	for i := range s.objectLocks {
+		s.objectLocks[i] = make(chan struct{}, 1)
+	}
+	if err := s.openInventory(); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Server) Stats() Stats {
@@ -86,6 +117,9 @@ func (s *Server) Stats() Stats {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.serveManagement(w, r) {
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodPut && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, PUT, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -109,6 +143,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "data authorization failed", http.StatusForbidden)
 		return
 	}
+	if s.cfg.Gate != nil {
+		if err := s.cfg.Gate(r.Context()); err != nil {
+			http.Error(w, "data authority unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -120,6 +160,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodHead {
 		err = s.probe(w, r, t)
 	} else if op == Write {
+		unlock, lockErr := s.lockObject(r.Context(), t.Descriptor.ObjectID)
+		if lockErr != nil {
+			writeError(w, lockErr)
+			return
+		}
+		defer unlock()
 		err = s.put(w, r, t)
 	} else {
 		err = s.get(w, r, t)
@@ -186,6 +232,23 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
+	// Persist the exact descriptor intent first. A crash after publishing bytes
+	// therefore leaves a discoverable, precisely authorized GC candidate.
+	b, _ := json.Marshal(t.Descriptor)
+	err = s.immutable.PutImmutable(r.Context(), descriptorKey(t.Descriptor.ObjectID), bytes.NewReader(b), int64(len(b)))
+	if errors.Is(err, backend.ErrExists) {
+		var existing Descriptor
+		existing, err = s.loadDescriptor(r.Context(), t.Descriptor.ObjectID)
+		if err == nil && existing != t.Descriptor {
+			err = ErrConflict
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true); err != nil {
+		return err
+	}
 	// The verified staging inode is immutable from here onward. A durable file
 	// import can publish it directly, avoiding a second full disk copy. Storage
 	// backends without that capability retain the bounded streaming path.
@@ -205,16 +268,7 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	if err != nil {
 		return err
 	}
-	b, _ := json.Marshal(t.Descriptor)
-	err = s.immutable.PutImmutable(r.Context(), descriptorKey(t.Descriptor.ObjectID), bytes.NewReader(b), int64(len(b)))
-	if errors.Is(err, backend.ErrExists) {
-		var existing Descriptor
-		existing, err = s.loadDescriptor(r.Context(), t.Descriptor.ObjectID)
-		if err == nil && existing != t.Descriptor {
-			err = ErrConflict
-		}
-	}
-	if err != nil {
+	if err := s.recordInventory(r.Context(), t.Descriptor, time.Now().UTC(), true); err != nil {
 		return err
 	}
 	receipt := Receipt{Transfer: t, DurableAt: time.Now().UTC()}

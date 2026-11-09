@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	bolt "go.etcd.io/bbolt"
 )
@@ -23,6 +24,7 @@ type indexMutation struct {
 	Key      string  `json:"key"`
 	Record   *Record `json:"record,omitempty"`
 	Delete   bool    `json:"delete,omitempty"`
+	Expected string  `json:"expected,omitempty"`
 }
 
 // SetCommitter must be called before exposing the store or starting core.
@@ -70,6 +72,9 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 		// applies domains in journal order; Recover checks the full replicated
 		// prefix and this native watermark before activation.
 		b := tx.Bucket(objectsBucket)
+		if m.Expected != "" && chunk.Hash(b.Get([]byte(m.Key))) != m.Expected {
+			return ErrPlacementChanged
+		}
 		if m.Identity != "" {
 			if err := f.Put([]byte("storage-identity"), []byte(m.Identity)); err != nil {
 				return err
@@ -130,11 +135,12 @@ func (s *Store) Lookup(ctx context.Context, key string) (Record, error) { return
 func (s *Store) Members() []Member                                      { return s.cfg.Nodes() }
 
 type Prepared struct {
-	Key       string `json:"key"`
-	Record    Record `json:"record"`
-	UploadID  string `json:"upload_id"`
-	AttemptID string `json:"attempt_id"`
-	Existing  bool   `json:"existing"`
+	Key       string    `json:"key"`
+	Record    Record    `json:"record"`
+	UploadID  string    `json:"upload_id"`
+	AttemptID string    `json:"attempt_id"`
+	Existing  bool      `json:"existing"`
+	Expires   time.Time `json:"expires"`
 }
 
 func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descriptor) (Prepared, error) {
@@ -149,7 +155,8 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 		return Prepared{}, errors.New("descriptor outside placement namespace")
 	}
 	if r, e := s.record(ctx, key); e == nil {
-		return Prepared{Key: key, Record: r, Existing: true}, nil
+		expires, err := s.protectPrepared(r.Descriptor)
+		return Prepared{Key: key, Record: r, Existing: true, Expires: expires}, err
 	} else if !errors.Is(e, backend.ErrNotFound) {
 		return Prepared{}, e
 	}
@@ -157,7 +164,7 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 	if err != nil {
 		return Prepared{}, err
 	}
-	members, err := Placement(physical, s.cfg.Nodes())
+	members, err := placementSize(physical, s.cfg.Nodes(), d.EncodedSize)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -173,12 +180,16 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 	for _, m := range members {
 		r.Replicas = append(r.Replicas, Replica{m.NodeID, m.StorageIncarnation})
 	}
-	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt}, nil
+	expires, err := s.protectPrepared(d)
+	return Prepared{Key: key, Record: r, UploadID: upload, AttemptID: attempt, Expires: expires}, err
 }
 
 // Publish must receive cryptographically verified durable receipts from the
 // authority. It checks exact planned transfers and all three distinct replicas.
 func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.Receipt) (Record, error) {
+	if p.Expires.IsZero() || !time.Now().Before(p.Expires) {
+		return Record{}, errors.New("prepared publication lease expired")
+	}
 	physical, err := s.scopedKey(p.Key)
 	if err != nil {
 		return Record{}, err

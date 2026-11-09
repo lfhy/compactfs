@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/lfhy/compactfs/utils"
 )
@@ -28,11 +29,12 @@ type AuthorityGateState struct {
 // verifier. Node keys remain offline; changing authority epochs never exports
 // them to clients or replaces storage incarnation identity.
 type PersistentGate struct {
-	mu        sync.RWMutex
-	path      string
-	cfg       Config
-	state     AuthorityGateState
-	authority *Authority
+	mu         sync.RWMutex
+	operations sync.RWMutex
+	path       string
+	cfg        Config
+	state      AuthorityGateState
+	authority  *Authority
 }
 
 func OpenPersistentGate(path string, cfg Config) (*PersistentGate, error) {
@@ -113,6 +115,8 @@ func VerifyGateSignature(key string, body []byte, signature string) error {
 	return VerifyResponseProof(key, append([]byte("cpfs-authority-gate-v1\n"), body...), signature)
 }
 func (g *PersistentGate) Update(next AuthorityGateState) error {
+	g.operations.Lock()
+	defer g.operations.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	current := g.state
@@ -156,6 +160,23 @@ func (g *PersistentGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set(HeaderGateSignature, GateSignature(g.cfg.OwnKeys.TokenKey, reply))
 	_, _ = w.Write(reply)
+}
+
+// Guard orders a destructive operation before an epoch change. The callback
+// may call Authority/State; it must not recursively update this gate.
+func (g *PersistentGate) Guard(ctx context.Context, fn func() error) error {
+	for !g.operations.TryRLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
+	defer g.operations.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn()
 }
 func InstallAuthorityGate(ctx context.Context, client *http.Client, endpoint string, keys NodeKeys, next AuthorityGateState) error {
 	body, err := json.Marshal(next)

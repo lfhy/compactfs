@@ -21,3 +21,5 @@
 - 非默认 Grant.NamespaceID 进入完整票据 MAC 并使用 token version 2，让旧节点拒绝；默认空间继续 version 1。验证时要求 token 版本与 namespace 是否为空完全匹配，不能降级或改 scope。对象/卷的最终对应关系仍由上层 Meta/Data 核对。
 
 - 用户STS的origin AK和持久credential revision以token v3绑定；Persistent RevocationGate事务落盘后更新内存，凭据撤销不能因Data重启失效。节点用途key签名安装与精确cursor ACK防止回退；撤销只阻止后续请求准入，不撤回已传出的字节。
+
+- PersistentGate/RevocationGate.Guard以独立操作锁将不可逆节点删除与代数/撤销安装排序，callback可读取当前Authority/State但不得递归更新门禁。

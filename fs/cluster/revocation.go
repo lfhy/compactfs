@@ -31,11 +31,12 @@ type RevocationUpdate struct {
 // RevocationGate owns an in-memory admission table backed by a transactional
 // local database. No disk or network lookup occurs on the data hot path.
 type RevocationGate struct {
-	mu       sync.RWMutex
-	path     string
-	gate     *PersistentGate
-	sequence uint64
-	entries  map[string]CredentialRevocation
+	operations sync.RWMutex
+	mu         sync.RWMutex
+	path       string
+	gate       *PersistentGate
+	sequence   uint64
+	entries    map[string]CredentialRevocation
 }
 
 var revocationBucket = []byte("credential-revisions-v1")
@@ -86,6 +87,8 @@ func (g *RevocationGate) Check(grant Grant) error {
 func (g *RevocationGate) Sequence() uint64 { g.mu.RLock(); defer g.mu.RUnlock(); return g.sequence }
 
 func (g *RevocationGate) Update(u RevocationUpdate) error {
+	g.operations.Lock()
+	defer g.operations.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if u.Authority != g.gate.State() || u.Since != g.sequence || len(u.Entries) > 10000 {
@@ -167,6 +170,21 @@ func (g *RevocationGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}{state, g.Sequence()})
 	w.Header().Set(HeaderGateSignature, GateSignature(g.gate.cfg.OwnKeys.TokenKey, reply))
 	_, _ = w.Write(reply)
+}
+
+func (g *RevocationGate) Guard(ctx context.Context, fn func() error) error {
+	for !g.operations.TryRLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Millisecond):
+		}
+	}
+	defer g.operations.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn()
 }
 
 // InstallRevocations first reads an authenticated cursor, then installs only
