@@ -4,6 +4,7 @@
 package option
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -96,6 +97,9 @@ type Config struct {
 	// selects meta.DefaultDirectoryPageSize; the maximum is meta.MaxDirectoryPageSize.
 	DirectoryPageSize int
 	Workers           int
+	// ChunkAdmission optionally shares a process-wide background chunk budget.
+	// Each accepted task must release its permit, including on failure.
+	ChunkAdmission    func(context.Context) (func(), error)
 	WriteQueue        int
 	ChunkAttempts     int
 	ChunkRetryBackoff time.Duration

@@ -102,6 +102,18 @@ func (q *State) LimitBytes() int64 {
 	return q.limit
 }
 
+// SetLimit preserves current usage. Reducing the limit below usage permits
+// reads and shrinking/deletion while denying further growth.
+func (q *State) SetLimit(limit int64) error {
+	if limit < 0 {
+		return errors.New("quota limit must not be negative")
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.limit = limit
+	return nil
+}
+
 func (q *State) UsageBytes() int64 {
 	if q == nil {
 		return 0

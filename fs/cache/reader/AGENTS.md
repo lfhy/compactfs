@@ -11,3 +11,5 @@
 - API 和策略可独立使用，不反向依赖 core、协议或后台上传队列。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cache/reader ./fs/core`；并发合并、预算、关闭和取消修改追加相关 race 测试。配置见[读取说明](../../../docs/read.md)。
+
+- Resize可禁用缓存，已有flight保留结果给原等待者但不得重新占用超出新预算的缓存；容量检查在锁内，唤醒等待者。ErrCapacity由core改走后端读取，不能变成EIO。

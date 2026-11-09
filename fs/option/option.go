@@ -1,6 +1,7 @@
 package option
 
 import (
+	"context"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cache"
@@ -77,6 +78,10 @@ func WithRead(read ReadConfig) Option {
 // WithWorkers selects local raw and background upload concurrency.
 func WithWorkers(workers int) Option {
 	return func(config *Config) { config.Workers = workers }
+}
+
+func WithChunkAdmission(admit func(context.Context) (func(), error)) Option {
+	return func(config *Config) { config.ChunkAdmission = admit }
 }
 
 // WithWriteQueue selects the bounded raw/encoding queue capacity.

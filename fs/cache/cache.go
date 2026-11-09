@@ -30,6 +30,18 @@ type Cache struct {
 	bytes    int64
 }
 
+// Resize evicts only recoverable encoded objects; readers retain their own FD.
+func (c *Cache) Resize(capacity int64) error {
+	if capacity <= 0 {
+		return errors.New("cache capacity must be positive")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.maxBytes = capacity
+	c.evictLocked()
+	return nil
+}
+
 type item struct {
 	key  string
 	size int64

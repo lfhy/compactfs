@@ -28,3 +28,5 @@
 - RemoteConfig.DataRoute 默认为 direct，proxy 经接入服务的 /nodes 转发；三个 export 和 mount/blk 共享参数，不引入客户端 Namespace。
 
 - RemoteConfig.NamespaceID仅核对已认证归属，不能选择其他空间；凭据文件自动传递固定scope到clusterfs.Client，同一Remote入口用于FUSE/Afero/blk。客户端不创建本地metadata.Namespace。
+
+- WithChunkAdmission是所有export共用的可选后台chunk准入回调，构造前应用；nil保持原路径。多namespace组装方共享全局预算并绑定各自scope，不在FUSE/Afero/blk重复实现。

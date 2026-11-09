@@ -14,6 +14,32 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
+func TestResizeNeverEvictsPinnedRaw(t *testing.T) {
+	s, err := Open(t.TempDir(), 64, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	data := bytes.Repeat([]byte("x"), 32)
+	key := chunk.Hash(data)
+	if err = s.PutPin(context.Background(), key, data); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Resize(16); err == nil {
+		t.Fatal("shrunk below pinned raw")
+	}
+	if s.Stats().UsedBytes != 32 {
+		t.Fatal("dirty raw disappeared")
+	}
+	s.Unpin(key)
+	if err = s.Resize(16); err != nil {
+		t.Fatal(err)
+	}
+	if s.Stats().UsedBytes > 16 {
+		t.Fatal("clean cache was not trimmed")
+	}
+}
+
 func TestConcurrentSameContentSharesCapacityAndPins(t *testing.T) {
 	const writers = 32
 	data := bytes.Repeat([]byte("shared"), 1<<15)

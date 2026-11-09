@@ -11,6 +11,35 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
+func TestResizeDuringLoadPreservesOwnedResultWithoutCaching(t *testing.T) {
+	started, finish := make(chan struct{}), make(chan struct{})
+	c, err := New(Config{CacheBytes: 1024, Workers: 1}, func(context.Context, chunk.Ref) ([]byte, error) {
+		close(started)
+		<-finish
+		return make([]byte, 1024), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	done := make(chan error, 1)
+	go func() { _, err := c.Get(context.Background(), chunk.Ref{Hash: "resize", RawSize: 1024}); done <- err }()
+	<-started
+	if err = c.Resize(0); err != nil {
+		t.Fatal(err)
+	}
+	close(finish)
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	if s := c.Snapshot(); s.UsedBytes != 0 || s.ReservedBytes != 0 {
+		t.Fatalf("shrunk cache retained load: %+v", s)
+	}
+	if _, err = c.Get(context.Background(), chunk.Ref{Hash: "another", RawSize: 1024}); !errors.Is(err, ErrCapacity) {
+		t.Fatalf("oversized request: %v", err)
+	}
+}
+
 func waitReadCondition(t *testing.T, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)

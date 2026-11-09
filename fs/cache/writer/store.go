@@ -40,6 +40,30 @@ type Stats struct {
 	DirectoryCoalesced int64 `json:"directory_coalesced"`
 }
 
+// Resize preserves every pin. Callers drain backend work before reducing the
+// reservation; a capacity below still-pinned usage is rejected.
+func (s *Store) Resize(capacity int64) error {
+	if capacity <= 0 {
+		return errors.New("raw cache capacity must be positive")
+	}
+	s.putMu.Lock()
+	defer s.putMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous := s.capacity
+	s.capacity = capacity
+	if err := s.evictLocked(0); err != nil {
+		s.capacity = previous
+		return err
+	}
+	if s.used > capacity {
+		s.capacity = previous
+		return syscall.ENOSPC
+	}
+	s.signalLocked()
+	return nil
+}
+
 type item struct {
 	key     string
 	size    int64
@@ -214,13 +238,13 @@ func (s *Store) PutPin(ctx context.Context, key string, data []byte) error {
 	if _, err := chunk.Key(key); err != nil {
 		return err
 	}
-	if int64(len(data)) > s.capacity {
-		return syscall.ENOSPC
-	}
 	started := time.Now()
 	defer func() { s.putNanos.Add(time.Since(started).Nanoseconds()) }()
 	s.putMu.RLock()
 	defer s.putMu.RUnlock()
+	if int64(len(data)) > s.capacity {
+		return syscall.ENOSPC
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err

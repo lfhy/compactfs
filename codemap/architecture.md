@@ -148,3 +148,5 @@ flowchart TD
 `fs/clustergateway` 提供对等 Join 与有界反熵，所有网关交换成员与原始过期时间的服务租约。转发按 service owner 到目标网关再到本机服务，HTTP stream/WS 不经过 Auth；hop 上限防循环，失败不重放修改。只路由 Meta 已声明的 leader/epoch，不参与选主，管理 API 默认面向可信内网，可配置共享 mesh key。
 
 当前多机运行图见[部署架构](../docs/gateway-auth.md)，可选用户隔离见[命名空间](../docs/namespace-multiuser.md)。Identity/Principal绑定NamespaceID，Meta认证后选择独立core与文件服务；metadata和placement共用物理库但分别对bucket/key加空间前缀，仍共用namespace/placement两域WAL。Data descriptor/ObjectID、STS、Compute Job和签收回执绑定空间，默认空间保留v1布局。协调备份v2用三镜像及完整空间清单；独立Auth身份JSON另行保留。
+
+资源调整基础：core.SetResourceLimits在组装方Quiesce后更新quota和三类缓存上限，raw缩容拒绝仍被pin的数据；后台chunk任务可通过fs/option.WithChunkAdmission共用预算。三种export继续只复用core，不实现各自调度。

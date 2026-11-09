@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/reader"
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
@@ -85,7 +86,10 @@ func (f *FileSystem) readBackendChunk(ctx context.Context, ref chunk.Ref) ([]byt
 		return nil, errors.New("invalid backend raw chunk size")
 	}
 	if f.decoded != nil {
-		return f.decoded.Get(ctx, ref)
+		raw, err := f.decoded.Get(ctx, ref)
+		if !errors.Is(err, reader.ErrCapacity) {
+			return raw, err
+		}
 	}
 	return f.loadBackendChunk(ctx, ref)
 }

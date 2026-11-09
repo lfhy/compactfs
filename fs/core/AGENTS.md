@@ -61,3 +61,5 @@
 - `access.go` 的 Access/DataFile 是 FUSE、Afero、blk 的公共语义边界；本地 FileSystem 直接实现，远程实现不得暴露通用 metadata KV。Lookup/ReadDirectory 仅传属性；OpenData 的同 inode 共享与生命周期由接入方管理。DataFile.Read 的 FD/切片有效至 Done，Release 仅封口排队，不增加 fsync；Close/CloseLocal 保留各自确认边界。`block_geometry.go` 统一块几何持久化与历史原 inode 校验，导出不能直接读写 Engine。
 
 - ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。
+
+- SetResourceLimits只供组装方在Quiesce后在线调整已有namespace的quota/cache；不创建新缓存、不重建core。缩小quota保留已有用量和句柄；解码块超过新cache容量直接后端读取。ChunkAdmission通过fs/option传入，跨core共用后台chunk任务预算，失败/取消不丢raw。

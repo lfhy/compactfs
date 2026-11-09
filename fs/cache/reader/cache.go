@@ -10,6 +10,8 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
+var ErrCapacity = errors.New("chunk does not fit decoded cache")
+
 // Config controls capacity, load concurrency and sequential read ahead.
 // Callers schedule sequential prefetch; the cache enforces capacity and
 // preserves a load slot for foreground demand.
@@ -64,6 +66,28 @@ type Cache struct {
 	load    func(context.Context, chunk.Ref) ([]byte, error)
 }
 
+// Resize changes admission immediately. Existing loads retain their reserved
+// bytes until completion and remain visible in Stats; no data slice is reused.
+func (c *Cache) Resize(capacity int64) error {
+	if capacity < 0 {
+		return errors.New("read cache capacity must not be negative")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stats.CapacityBytes = capacity
+	for c.stats.UsedBytes > capacity && c.lru.Len() > 0 {
+		e := c.lru.Back()
+		v := e.Value.(*decodedEntry)
+		delete(c.items, v.ref)
+		c.lru.Remove(e)
+		c.stats.UsedBytes -= int64(len(v.data))
+		c.stats.Evictions++
+	}
+	close(c.changed)
+	c.changed = make(chan struct{})
+	return nil
+}
+
 func New(config Config, load func(context.Context, chunk.Ref) ([]byte, error)) (*Cache, error) {
 	if config.CacheBytes <= 0 || config.Workers <= 0 || config.Ahead < 0 || load == nil {
 		return nil, errors.New("read cache requires positive capacity and workers, nonnegative ahead, and a loader")
@@ -95,14 +119,18 @@ func (c *Cache) Prefetch(ref chunk.Ref) {
 }
 
 func (c *Cache) start(ctx context.Context, ref chunk.Ref, prefetch bool) (*decodedFlight, []byte, error) {
-	if ref.RawSize <= 0 || ref.RawSize > c.stats.CapacityBytes {
-		return nil, nil, errors.New("chunk does not fit decoded cache")
+	if ref.RawSize <= 0 {
+		return nil, nil, errors.New("invalid decoded chunk size")
 	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
 		c.mu.Lock()
+		if ref.RawSize > c.stats.CapacityBytes {
+			c.mu.Unlock()
+			return nil, nil, ErrCapacity
+		}
 		if c.closed {
 			c.mu.Unlock()
 			return nil, nil, context.Canceled
@@ -191,7 +219,7 @@ func (c *Cache) run(ref chunk.Ref, flight *decodedFlight) {
 	delete(c.flights, ref)
 	c.stats.ReservedBytes -= ref.RawSize
 	flight.data, flight.err = data, err
-	if err == nil && !c.closed {
+	if err == nil && !c.closed && c.stats.UsedBytes+int64(len(data)) <= c.stats.CapacityBytes {
 		element := c.lru.PushFront(&decodedEntry{ref: ref, data: data, prefetched: flight.prefetched})
 		c.items[ref] = element
 		c.stats.UsedBytes += int64(len(data))

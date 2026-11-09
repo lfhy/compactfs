@@ -12,3 +12,5 @@
 - 编码 cache 的自动清理必须避开 `<cache>/writeback` 与其绑定信息，预算分配由 cmd 负责。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cache/... ./fs/chunk ./fs/core`；调整容量策略同步更新[写回说明](../../docs/writeback.md)与 `codemap/`。
+
+- Resize仅淘汰可从backend恢复的编码对象，已经返回的FD保持调用方所有权；raw pin不能在此层处理。

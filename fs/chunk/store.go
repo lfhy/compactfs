@@ -130,6 +130,7 @@ func (m *storeMetrics) snapshot() Metrics {
 // deduplication. The hash is always over raw bytes, so codec changes do not
 // silently alias incompatible data.
 type Store struct {
+	Admission      func(context.Context) (func(), error)
 	encodedBuffers encodedBufferPool
 	Backend        backend.Backend
 	// Chunking is immutable while the store is serving requests. Core validates
@@ -184,6 +185,13 @@ func (s *Store) Metrics() Metrics {
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
+	if s.Admission != nil {
+		release, err := s.Admission(ctx)
+		if err != nil {
+			return Ref{}, err
+		}
+		defer release()
+	}
 	return s.put(ctx, raw, nil, "")
 }
 
