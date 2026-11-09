@@ -251,10 +251,6 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	if err != nil {
 		return Restored{}, err
 	}
-	if len(prune) > 0 && options.Authority.Role != clustermeta.Leader {
-		return Restored{}, errors.New("checkpoint contains unreferenced placement records; restore as leader, then clone the new follower from that leader")
-	}
-	options.Authority.AppendRecords = len(prune) > 0
 	if options.Authority.Incarnation == "" {
 		var nonce [16]byte
 		if _, err := rand.Read(nonce[:]); err != nil {
@@ -271,11 +267,22 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	if options.Authority.Incarnation == c.Header.Incarnation || options.Authority.Epoch <= c.Header.Epoch {
 		return Restored{}, errors.New("restore requires a new incarnation and greater epoch")
 	}
+	// Both independently restored roles must append exactly the same suffix.
+	// Only an offline leader may append; a requested follower uses the peer's
+	// temporary identity, then clones that complete generation back to itself.
+	targetAuthority := options.Authority
+	targetAuthority.AppendRecords = false
+	offlineAuthority := targetAuthority
+	offlineAuthority.AppendRecords = len(prune) > 0
+	if len(prune) > 0 && targetAuthority.Role == clustermeta.Follower {
+		offlineAuthority.NodeID, offlineAuthority.PeerNodeID = targetAuthority.PeerNodeID, targetAuthority.NodeID
+		offlineAuthority.Role = clustermeta.Leader
+	}
 	source, err := os.Open(c.AuthorityPath)
 	if err != nil {
 		return Restored{}, err
 	}
-	status, err := clustermeta.RestoreRecord(contextReader{ctx, source}, filepath.Join(tmp, "authority"), options.Authority)
+	status, err := clustermeta.RestoreRecord(contextReader{ctx, source}, filepath.Join(tmp, "authority"), offlineAuthority)
 	err = errors.Join(err, source.Close())
 	if err != nil {
 		return Restored{}, err
@@ -288,7 +295,7 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 		for _, payload := range prune {
 			mutations = append(mutations, clustermeta.DomainMutation{Domain: "placement", Payload: payload})
 		}
-		status, err = appendNamespaceRestore(ctx, tmp, c.NamespacePath, c.PlacementPath, c.Header.ClusterID, options.Authority, mutations, s.MaxObjects)
+		status, err = appendNamespaceRestore(ctx, tmp, c.NamespacePath, c.PlacementPath, c.Header.ClusterID, offlineAuthority, mutations, s.MaxObjects)
 		if err != nil {
 			return Restored{}, err
 		}
@@ -297,6 +304,12 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 		verified.AuthorityPath = filepath.Join(tmp, "authority-image.db")
 		if _, err = s.validateLocal(ctx, verified); err != nil {
 			return Restored{}, err
+		}
+		if targetAuthority.Role == clustermeta.Follower {
+			status, err = cloneRestoredFollower(ctx, tmp, verified.AuthorityPath, targetAuthority)
+			if err != nil {
+				return Restored{}, err
+			}
 		}
 		if err = os.Remove(verified.AuthorityPath); err != nil {
 			return Restored{}, err
@@ -337,4 +350,31 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 		return result, err
 	}
 	return result, nil
+}
+
+// cloneRestoredFollower replaces only this restore's unpublished authority.
+// The exact-generation clone validates the complete sealed leader journal and
+// changes role/peer identity without changing the prefix, head or native state.
+func cloneRestoredFollower(ctx context.Context, directory, image string, target clustermeta.RestoreOptions) (clustermeta.Status, error) {
+	source, err := os.Open(image)
+	if err != nil {
+		return clustermeta.Status{}, err
+	}
+	clone := filepath.Join(directory, "authority-follower")
+	status, err := clustermeta.ReplicaRestoreExactGeneration(contextReader{ctx, source}, clone, target)
+	err = errors.Join(err, source.Close())
+	if err != nil {
+		return clustermeta.Status{}, err
+	}
+	if status.Role != clustermeta.Follower || status.Ready || status.Active || status.Pending || status.NodeID != target.NodeID || status.PeerNodeID != target.PeerNodeID || status.Epoch != target.Epoch || status.Incarnation != target.Incarnation {
+		return clustermeta.Status{}, errors.New("restored follower acquired an unexpected identity or admission")
+	}
+	authority := filepath.Join(directory, "authority")
+	if err = os.RemoveAll(authority); err != nil {
+		return clustermeta.Status{}, err
+	}
+	if err = os.Rename(clone, authority); err != nil {
+		return clustermeta.Status{}, err
+	}
+	return status, utils.SyncDir(directory)
 }

@@ -18,4 +18,4 @@
 
 - 新 manifest 的 Objects 只列 namespace 当前/历史真正引用的 descriptor；完整 placement 镜像仍逐条校验 schema/namespace，孤儿记录不成为永久备份根。Restore 兼容旧 manifest 的额外根，但每条必须与镜像 record 完全相等，且额外对象也必须完整验证；缺少必要引用一律拒绝。
 - Store.Hooks 在 manifest PUT 前绑定持久保护，Prune 确认 manifest 缺失和镜像删除后通知释放；Capture 返回已知 ProtectionID 后，无论选择/上传/保留失败均调用 Finish，使用有界独立清理上下文。PUT 报错不能证明远端未发布，Finish 不得直接解除对象保护。NamespaceSource 失败必须保留已知 checkpoint 身份供清理。
-- Full Restore 在原镜像验证后对非引用placement追加确定CAS删除的restore WAL suffix（默认总payload64MiB），更新Header的seq/head/domain并重验三库；不让未来同hash Prepare复用已GC的对象。空standby必须能从完整旧prefix+suffix重放，Data仍逐次RF3确认。存在孤儿记录的follower restore显式拒绝并提示先恢复leader再clone；无孤儿的follower路径保留。单空间替换只重新插入其required根，其他空间当前placement字节不改。
+- Full Restore 在原镜像验证后对非引用placement追加确定CAS删除的restore WAL suffix（默认总payload64MiB），更新Header的seq/head/domain并重验三库；不让未来同hash Prepare复用已GC的对象。空standby必须能从完整旧prefix+suffix重放，Data仍逐次RF3确认。leader/follower可各自从同一manifest、相同新epoch/incarnation独立恢复；有孤儿的follower先以身份互换的临时offline leader追加相同suffix，再ExactGeneration克隆回目标follower，保持完整head/payload/native水位一致且never-active。单空间替换只重新插入其required根，其他空间当前placement字节不改。

@@ -5,9 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/backend"
@@ -18,7 +16,7 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-func TestFullRestoreFollowerWithOrphansRequiresLeaderClone(t *testing.T) {
+func TestFullRestoreCleanFollowerRemainsInactive(t *testing.T) {
 	f := newBackupFixture(t)
 	ctx := context.Background()
 	options := restoreOptions(f)
@@ -27,24 +25,12 @@ func TestFullRestoreFollowerWithOrphansRequiresLeaderClone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.store.Restore(ctx, clean.Key, filepath.Join(f.root, "clean-follower"), options); err != nil {
+	restored, err := f.store.Restore(ctx, clean.Key, filepath.Join(f.root, "clean-follower"), options)
+	if err != nil {
 		t.Fatalf("clean follower restore changed: %v", err)
 	}
-	payload := []byte("unreferenced but durable before checkpoint")
-	key, _ := chunk.Key(chunk.Hash(payload))
-	if err = f.index[0].Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
-		t.Fatal(err)
-	}
-	backup, err := f.store.Create(ctx, f.source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	destination := filepath.Join(f.root, "orphan-follower")
-	if _, err = f.store.Restore(ctx, backup.Key, destination, options); err == nil || !strings.Contains(err.Error(), "clone") {
-		t.Fatalf("orphan follower restore not rejected with repair path: %v", err)
-	}
-	if _, err = os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("failed follower restore published %v", err)
+	if restored.Authority.Role != clustermeta.Follower || restored.Authority.Active || restored.Authority.Ready || restored.Header.Sequence != clean.Manifest.Header.Sequence {
+		t.Fatalf("clean follower authority changed: %+v", restored.Authority)
 	}
 }
 

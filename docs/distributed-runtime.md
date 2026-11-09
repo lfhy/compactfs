@@ -198,12 +198,23 @@ cpfs server backup list --backend /data1/cpfs-independent-backups \
 ]
 ```
 
+两份恢复使用同一个 manifest 和相同的新代数。以下示例假设备份和旧门禁 epoch 均为 1；实际操作时为 `RECOVERY_EPOCH` 选择更高值，并为 `RECOVERY_INC` 选择本次恢复的新名称。分别在两个 Meta 所在主机执行对应命令，路径只属于该次恢复：
+
 ```bash
+RECOVERY_EPOCH=2
+RECOVERY_INC=meta-restore-20261109
 cpfs server backup restore --backend /data1/cpfs-independent-backups \
   --prefix cluster/backups --key MANIFEST_KEY \
   --cluster-config credentials/meta-a.json --members recover/data-members.json \
-  --directory recover/volume --output-config recover/meta.json \
-  --node-id meta-a --peer-node-id meta-b --role leader
+  --directory recover/meta-a --output-config recover/meta-a.json \
+  --node-id meta-a --peer-node-id meta-b --role leader \
+  --new-epoch "$RECOVERY_EPOCH" --new-incarnation "$RECOVERY_INC"
+cpfs server backup restore --backend /data1/cpfs-independent-backups \
+  --prefix cluster/backups --key MANIFEST_KEY \
+  --cluster-config credentials/meta-b.json --members recover/data-members.json \
+  --directory recover/meta-b --output-config recover/meta-b.json \
+  --node-id meta-b --peer-node-id meta-a --role follower \
+  --new-epoch "$RECOVERY_EPOCH" --new-incarnation "$RECOVERY_INC"
 ```
 
 restore 只写全新目录，不修改备份源。它校验三镜像、namespace/placement 的引用和同序号、三个 Data 的持久身份，并对每个对象至少读取一个完整副本来验证 descriptor、长度和 XXH3-128；随后写入新的 authority incarnation 和更高 epoch。`--output-config` 以 0600 且不覆盖方式生成与新 authority 一致的 Meta 配置。
@@ -213,14 +224,19 @@ manifest 的对象集合只包含当前文件和历史版本实际引用的表�
 用恢复配置启动时应显式指向恢复目录：
 
 ```bash
-cpfs server meta -c storage.toml --cluster-config recover/meta.json \
-  --external-auth=false \
-  --metadata recover/volume/namespace.db \
-  --cluster-index recover/volume/placement.db \
-  --authority-directory recover/volume/authority
+cpfs server meta -c storage.toml --cluster-config recover/meta-b.json \
+  --external-auth=false --listen 127.0.0.1:7415 --peer http://127.0.0.1:7410 \
+  --metadata recover/meta-b/namespace.db \
+  --cluster-index recover/meta-b/placement.db \
+  --authority-directory recover/meta-b/authority
+cpfs server meta -c storage.toml --cluster-config recover/meta-a.json \
+  --external-auth=false --listen 127.0.0.1:7410 --peer http://127.0.0.1:7415 \
+  --metadata recover/meta-a/namespace.db \
+  --cluster-index recover/meta-a/placement.db \
+  --authority-directory recover/meta-a/authority
 ```
 
-恢复后的 authority 仍不 Ready；Meta 必须完成 Data gate 更新和持久 ACK、Recover 与 Activate 后才重新服务。需要裁去未引用 placement 时只允许先恢复 leader，再让使用匹配新 incarnation/epoch 配置的全新 standby 完整重放该 leader 的 WAL；直接把这类原镜像另行恢复成 follower 会被拒绝。无需裁剪的镜像可按同一个新 incarnation/epoch 和各自角色恢复两份；主备对端地址必须可达。备份不替代 fencing，也不能证明旧主已经隔离。
+恢复后的 authority 仍不 Ready；Meta 必须完成 Data gate 更新和持久 ACK、Recover 与 Activate 后才重新服务。两份恢复即使需要裁去未引用 placement，也会生成相同的确定 WAL 后缀、head 和 native 水位；follower 在本次私有暂存目录完成同代数克隆，始终保持 inactive。启动示例沿用本页回环端口；真实多机替换为互相可达的 listen/peer 地址，并保持原来的稳定 Gateway 入口。备份不替代 fencing，也不能证明旧主已经隔离。
 
 上面的恢复启动命令仍采用本页内置 Auth 兼容模式。独立模式改用外置 Auth 配置，并按[Auth 备份与恢复材料](gateway-auth.md#备份与恢复材料)同步其代数；协调 manifest 不包含外置Auth数据库，需单独执行Auth备份并保管初始角色材料。旧Auth备份恢复会永久退休全部用户AK，必须发放新AK；不能用原JSON复活凭据。
 

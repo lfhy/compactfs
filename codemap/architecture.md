@@ -163,7 +163,7 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 
 备份对象保护与manifest生命周期同库持久化，绑定物理backend身份、key、digest；reconcile只在确认已发布manifest被删除后释放，未完成/未知保守保留。单空间恢复合并当前与选定备份保护，不回退其他租户的根。
 
-备份manifest只要求当前/历史实际引用的对象。整库恢复会在保留的WAL前缀后追加有界CAS删除记录，裁去镜像内未引用placement，避免同hash新写误用已被GC删除的位置；需要裁剪时先恢复leader再从完整新WAL重建standby，不能直接恢复原follower镜像。单空间恢复只安装选中scope实际引用的位置，保留其他空间当前索引。
+备份manifest只要求当前/历史实际引用的对象。整库恢复会在保留的WAL前缀后追加有界CAS删除记录，裁去镜像内未引用placement，避免同hash新写误用已被GC删除的位置；leader/follower可按相同新epoch/incarnation各自从同一manifest恢复；需要裁剪的follower先以互换身份的临时offline leader写同一确定suffix，再精确同generation克隆为目标follower，保留相同完整WAL/head/native水位且不激活。单空间恢复只安装选中scope实际引用的位置，保留其他空间当前索引。
 
 直连读计划可协商grant_format=2，按Data NodeID/storage incarnation批量签发精确对象集合STS，最多256 Objects；响应字典只传同一临时凭据一次。旧客户端仍用inline单对象票，新客户端接受旧服务器，完整对象授权与XXH3验证保持，见[读计划协议](../fs/clusterfs/README.md)。
 
