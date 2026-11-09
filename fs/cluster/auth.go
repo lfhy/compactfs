@@ -19,18 +19,19 @@ import (
 )
 
 const (
-	ProtocolVersion       = 1
-	NamespaceTokenVersion = 2
-	HeaderAccessKey       = "X-Cpfs-Access-Key"
-	HeaderSecurityToken   = "X-Cpfs-Security-Token"
-	HeaderSignature       = "X-Cpfs-Signature"
-	HeaderRequestID       = "X-Cpfs-Request-Id"
-	HeaderOperation       = "X-Cpfs-Operation"
-	HeaderObjectID        = "X-Cpfs-Object-Id"
-	HeaderObjectHash      = "X-Cpfs-Object-Hash"
-	HeaderObjectSize      = "X-Cpfs-Object-Size"
-	HeaderTargetNode      = "X-Cpfs-Target-Node"
-	maxTokenBytes         = 96 << 10
+	ProtocolVersion        = 1
+	NamespaceTokenVersion  = 2
+	CredentialTokenVersion = 3
+	HeaderAccessKey        = "X-Cpfs-Access-Key"
+	HeaderSecurityToken    = "X-Cpfs-Security-Token"
+	HeaderSignature        = "X-Cpfs-Signature"
+	HeaderRequestID        = "X-Cpfs-Request-Id"
+	HeaderOperation        = "X-Cpfs-Operation"
+	HeaderObjectID         = "X-Cpfs-Object-Id"
+	HeaderObjectHash       = "X-Cpfs-Object-Hash"
+	HeaderObjectSize       = "X-Cpfs-Object-Size"
+	HeaderTargetNode       = "X-Cpfs-Target-Node"
+	maxTokenBytes          = 96 << 10
 )
 
 // Credentials are short-lived credentials for exactly one target node and
@@ -64,6 +65,8 @@ type Grant struct {
 	Operation          string        `json:"operation"`
 	VolumeID           string        `json:"volume_id,omitempty"`
 	NamespaceID        string        `json:"namespace_id,omitempty"`
+	OriginAccessKeyID  string        `json:"origin_access_key_id,omitempty"`
+	CredentialRevision uint64        `json:"credential_revision,omitempty"`
 	PlanID             string        `json:"plan_id"`
 	UploadID           string        `json:"upload_id,omitempty"`
 	AttemptID          string        `json:"attempt_id,omitempty"`
@@ -155,6 +158,9 @@ func NewSecret() (string, error) {
 }
 
 func validateGrant(g Grant, maxObjects int) error {
+	if (g.OriginAccessKeyID == "") != (g.CredentialRevision == 0) || len(g.OriginAccessKeyID) > 256 {
+		return Error(CodeInvalidArgument, "credential origin and revision must be bound together")
+	}
 	if !ValidNamespaceID(g.NamespaceID) {
 		return Error(CodeInvalidArgument, "invalid namespace ID")
 	}
@@ -212,6 +218,9 @@ func (a *Authority) Issue(principal string, grant Grant) (Credentials, error) {
 	if grant.NamespaceID != "" {
 		version = NamespaceTokenVersion
 	}
+	if grant.OriginAccessKeyID != "" {
+		version = CredentialTokenVersion
+	}
 	claims := Claims{version, a.clusterID, a.incarnation, a.authEpoch, principal, id, grant}
 	body, err := json.Marshal(claims)
 	if err != nil {
@@ -255,6 +264,9 @@ func (a *Authority) VerifyCredentials(accessKeyID, token, targetNodeID string) (
 	version := ProtocolVersion
 	if claims.Grant.NamespaceID != "" {
 		version = NamespaceTokenVersion
+	}
+	if claims.Grant.OriginAccessKeyID != "" {
+		version = CredentialTokenVersion
 	}
 	if claims.Version != version || claims.ClusterID != a.clusterID || claims.Incarnation != a.incarnation || claims.AuthEpoch != a.authEpoch || claims.AccessKeyID != accessKeyID || claims.Grant.TargetNodeID != targetNodeID || claims.Principal == "" {
 		return Claims{}, "", Error(CodePermissionDenied, "token identity or authority mismatch")

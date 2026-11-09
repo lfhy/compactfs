@@ -19,3 +19,5 @@
 
 - Config 的可选静态 namespace catalog 将展示名映射到不变 opaque ID，空名称/root 为默认空 ID；服务身份不带用户 scope。RPC Principal.NamespaceID 只来自已认证 Identity，客户端声明不改变归属。AuthorizeGrant 以原始 AK 核对角色、有效期和 namespace；多用户客户端禁止用可重名 Principal 替代 AK，后台仅唯一 Meta 服务身份可显式选择已登记 scope。
 - 非默认 Grant.NamespaceID 进入完整票据 MAC 并使用 token version 2，让旧节点拒绝；默认空间继续 version 1。验证时要求 token 版本与 namespace 是否为空完全匹配，不能降级或改 scope。对象/卷的最终对应关系仍由上层 Meta/Data 核对。
+
+- 用户STS的origin AK和持久credential revision以token v3绑定；Persistent RevocationGate事务落盘后更新内存，凭据撤销不能因Data重启失效。节点用途key签名安装与精确cursor ACK防止回退；撤销只阻止后续请求准入，不撤回已传出的字节。
