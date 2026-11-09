@@ -21,8 +21,12 @@ type ServerConfig struct {
 	MaxConcurrent      int
 	QueueDepth         int
 	Timeout            time.Duration
-	Authorize          func(*http.Request, Job) error
-	SignResponse       func(*http.Request, Result, http.Header) error
+	// Guard serializes this complete request with authority/revocation updates.
+	// It must retain admission until fn returns and must not recursively lock
+	// operations used by Authorize/SignResponse. Static authorization may omit it.
+	Guard        func(context.Context, func() error) error
+	Authorize    func(*http.Request, Job) error
+	SignResponse func(*http.Request, Result, http.Header) error
 }
 type Server struct {
 	cfg          ServerConfig
@@ -95,12 +99,58 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, ErrInvalid.Error(), http.StatusBadRequest)
 		return
 	}
-	if err = s.cfg.Authorize(r, j); err != nil {
+	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.Timeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	finishIO := boundServerIO(ctx, w)
+	defer finishIO()
+	serve := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.serveEncode(w, r, j)
+		return nil
+	}
+	if s.cfg.Guard != nil {
+		err = s.cfg.Guard(ctx, serve)
+	} else {
+		err = serve()
+	}
+	if err != nil && ctx.Err() == nil {
+		http.Error(w, "compute admission failed", http.StatusForbidden)
+	}
+}
+
+// HTTP owns r.Body and the underlying connection. The cancellation callback
+// interrupts blocked network reads/writes; cleanup joins it before clearing the
+// per-request deadlines, so a reused connection cannot inherit a stale callback.
+func boundServerIO(ctx context.Context, w http.ResponseWriter) func() {
+	control := http.NewResponseController(w)
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = control.SetReadDeadline(deadline)
+		_ = control.SetWriteDeadline(deadline)
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		_ = control.SetReadDeadline(time.Now())
+		_ = control.SetWriteDeadline(time.Now())
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+		_ = control.SetReadDeadline(time.Time{})
+		_ = control.SetWriteDeadline(time.Time{})
+	}
+}
+
+func (s *Server) serveEncode(w http.ResponseWriter, r *http.Request, j Job) {
+	if err := s.cfg.Authorize(r, j); err != nil {
 		http.Error(w, "compute authorization failed", http.StatusForbidden)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.Timeout)
-	defer cancel()
+	ctx := r.Context()
 	release, err := s.limit.acquire(ctx)
 	if err != nil {
 		s.rejected.Add(1)
@@ -143,12 +193,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err = ctx.Err(); err != nil {
 		return
 	}
+	if _, err = w.Write(encodedBytes); err != nil {
+		s.failed.Add(1)
+		panic(http.ErrAbortHandler)
+	}
+	// Small encoded results can otherwise remain in net/http's response buffer
+	// after Write returns. Publish the complete response before Guard releases.
+	if err = http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.failed.Add(1)
+		panic(http.ErrAbortHandler)
+	}
 	s.completed.Add(1)
 	s.rawBytes.Add(uint64(len(raw)))
 	s.encodedBytes.Add(uint64(len(encodedBytes)))
-	if _, err = w.Write(encodedBytes); err != nil {
-		panic(http.ErrAbortHandler)
-	}
 }
 
 // encode never publishes a partial encoder output. Overflow/no saving chooses

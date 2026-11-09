@@ -254,3 +254,5 @@ Auth管理CLI通过admin身份调用namespace/key事务；create/rotate只将新
 服务配置的短-c别名在各FlagSet创建时只注册一次，ConfigFiles多层路径绑定不得重复追加别名；Data/Compress与其他服务保持同一config入口。
 
 单namespace备份v3只导出选中scope的逻辑bucket与placement，不携带其他租户WAL。恢复先复制已停服务的当前完整三库到新目录，仅替换目标scope，并以更高代数向保留的统一WAL追加确定恢复批次；其他租户当前逻辑镜像保持，fresh standby可完整重放。运营backup protection取当前/备份并集，避免回滚丢失较新备份保护；对象校验/预算失败不发布目标目录。
+
+Compute Guard从Authorize贯穿有界队列、body读取、codec、响应签名与Flush，将代数/撤销安装与执行确认排序。慢body/慢response受请求超时与ctx取消deadline约束，关闭等待取消回调退出后再回收资源；更新门禁不得先ACK仍排队的旧权限任务。
