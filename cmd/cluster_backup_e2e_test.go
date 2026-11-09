@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,15 +56,30 @@ func (s *backupService) stop(t *testing.T) {
 	}
 }
 
+var backupTestAddresses = struct {
+	sync.Mutex
+	used map[string]bool
+}{used: map[string]bool{}}
+
 func backupFreeAddress(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		address := l.Addr().String()
+		// A previously launched goroutine may not have bound its listener
+		// yet. Do not hand the same address to another owned test service.
+		backupTestAddresses.Lock()
+		duplicate := backupTestAddresses.used[address]
+		backupTestAddresses.used[address] = true
+		backupTestAddresses.Unlock()
+		_ = l.Close()
+		if !duplicate {
+			return address
+		}
 	}
-	address := l.Addr().String()
-	_ = l.Close()
-	return address
 }
 
 func backupWaitReady(t *testing.T, endpoint string) {
