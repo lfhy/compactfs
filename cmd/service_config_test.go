@@ -13,6 +13,20 @@ import (
 	lfhflag "github.com/lfhy/flag"
 )
 
+func TestStorageNodesAcceptShortConfigAlias(t *testing.T) {
+	serviceConfigHome(t)
+	path := filepath.Join(t.TempDir(), "empty.toml")
+	serviceConfigWrite(t, path, "")
+	for _, role := range []string{"data", "compress"} {
+		t.Run(role, func(t *testing.T) {
+			c := &serverCommand{}
+			if err := c.Init(role, "-c", path, "--cluster-config", "unused.json"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func serviceConfigHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()

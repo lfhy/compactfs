@@ -70,6 +70,9 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.StringVar(&c.peerServer, "peer", "", "覆盖配置内同步Meta peer http(s) base URL")
 	} else {
 		flags = lfhflag.NewFlagSet("compactfs server "+c.action, lfhflag.ContinueOnError)
+		if c.action != "init" {
+			flags.ConfigFiles().Name("config").Alias("c")
+		}
 	}
 	switch c.action {
 	case "init":
