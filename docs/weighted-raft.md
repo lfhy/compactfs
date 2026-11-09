@@ -1,0 +1,58 @@
+# 固定成员加权 Raft 核心
+
+[clustermeta](../fs/clustermeta/) 的 `WeightedRaft` 负责一份确定顺序的持久日志、加权选举和提交。它接收组装方提供的认证 RPC 与 native Apply 回调，复用同一日志承载 namespace 和 placement；Auth 可以使用另一个独立 group。发现节点不等于修改投票成员。
+
+## 权重、优先级与法定人数
+
+每个固定成员包含 `ID`、`Weight` 和 `Priority`。配置按 ID 排序计算哈希，哈希覆盖 ClusterID 及全部成员字段；双方配置不同的 RPC 在修改 term 或投票前被拒绝。成员为空时规范化为本机、权重 1、优先级 100。
+
+设总权重为 W，选举与提交都必须取得严格大于 W/2 的权重。比如权重 `5,1,1` 时，权重 5 的节点可以独立构成 quorum，另外两台不能。容错能力因此取决于失去的权重，不能用机器数量解释：只在一台上确认的写入也只有一份该日志的持久副本。
+
+`Weight=0` 是 learner，不投票、不贡献提交权重。`Priority=0` 的正权重成员仍可投票，但不发起选举。正优先级影响随机选举等待时间，不改变每一票的份额，也不会抢占仍在发送有效心跳的稳定 leader。当前实现是固定配置，不能通过修改配置文件并重启来在线改变成员、权重或优先级；配置不匹配会明确拒绝。
+
+加权 quorum 保持交集：如果两个集合都严格大于总权重一半，它们至少共享一个正权重成员。协议同时要求持久化每 term 最多一票、候选日志足够新，以及仅用当前 term 的日志推进 commit；单独有交集不能替代这些约束。
+
+## 持久化与读写边界
+
+核心拥有 `weighted-raft.db`，在 bbolt 中保存 term、votedFor、commit、投票恢复状态以及完整日志。每条日志带 XXH3 校验，启动扫描检查连续索引、term 顺序、固定身份与配置哈希；损坏返回错误，不把坏日志当成空盘。网络身份认证由 Call/Handle 的组装层负责，XXH3 不是认证签名。
+
+PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再回应。AppendEntries 校验 PrevLogIndex/Term，只能替换未提交尾部，不能覆盖 committed prefix。leader 仅以当前 term 日志的加权多数持久 ACK 推进 commit。恢复态节点的 ACK 不贡献提交权重。
+
+`Propose` 持有单提案 gate，等待 quorum commit 与本机 native Apply 后返回。返回超时不会回滚；已追加时返回非零日志 index 和 indeterminate，之后仍可能提交。调用方必须保留幂等请求和结果对账边界。
+
+`ReadBarrier` 使用同一 gate，每次追加一条新的当前 term noop，等待这一条获得加权 quorum 并在本机完成 Apply。它覆盖此前全部本地日志，包括先前超时的写入。旧的心跳、缓存的 leader 角色或旧 commitIndex 都不能满足本轮屏障。noop 不调用业务 Apply；Raft index 因此不同于业务 seq。
+
+核心只对 committed command 串行调用 Apply。Apply 必须把数据修改和 native marker 放进同一持久事务；失败会关闭服务准入。每次 Start 都重放全部已提交 WAL，允许 native 空库重新构建，回调必须按 marker 幂等处理。核心不拥有 native 数据库，也不允许 Apply 递归调用 Propose、ReadBarrier 或 Close。
+
+## 首次初始化与空盘恢复
+
+`InitializeWeightedRaft(cfg)` 离线预建初始 voting identity，输出 `cfg.Directory/weighted-raft.db`，拒绝覆盖已有文件，不启动选举。Apply 和 Call 可以留空。`Bootstrap=true` 仅供这个首次预建过程和明确的隔离测试使用，运行进程不能用它把丢盘节点重新变成初始 voter。
+
+组装方安装每节点的一次性 bootstrap DB 后，必须在 Start 或任何网络准入前持久消费源文件，防止以后丢盘时再次复制同一份初始 term/vote。核心本身不管理配置目录中的 bootstrap 材料。
+
+运行时发现 WAL 缺失会创建 `VotingReady=false` 的恢复态：可以接收日志和执行 native Apply，但不能投票、参选或贡献提交权重。恢复需要同时满足：
+
+1. 排除自己后，存活的持久 voter 权重仍严格超过总权重一半，并在本轮 probe 中确认相同 term 与 leader。
+2. 该 leader 已经提交当前 term 的日志。
+3. 本机已从该 leader 追到这一 committed prefix，并完成 native Apply。
+4. 在同一个持久事务中，将 votedFor 绑定为该 term 的已认证 leader，再打开 VotingReady。否则延迟到达的同 term RequestVote 可能利用丢失的原投票获得第二票。
+
+恢复不能借自己的丢失权重证明自己安全。权重 `5,1,1` 的权重 5 节点丢盘后，另外两台不足 quorum，自动恢复必须停下；不能把它们的同意伪装成多数。该情况需要明确的灾备恢复流程。正常 `1,1,1` 剩余两台形成多数时，可以安全重建第三台。
+
+## 生命周期与实现范围
+
+Open 只打开和验证磁盘；Start 先重放 committed WAL，再开始选举和复制。Call/Apply 必须响应 context 取消。Close 取消内部任务，等待 RPC、选举和 Apply 退出后关闭 bbolt；并发 Close 等待同一次关闭结果。
+
+日志目前完整保留，不做 snapshot 安装或压缩，也没有在线 weighted membership change。落后节点从保留的完整 WAL 重建。追赶受 MaxBatchEntries 与 MaxBatchBytes 双重限制；MaxBatchBytes 默认 8 MiB，单条大日志可以独占一批，但仍受 MaxEntryBytes 限制。RPC 组装方还必须为 JSON/base64 封装预留消息上限。
+
+namespace、placement 的 native marker 和一致快照仍由 Authority 组装层协调。不能把两个独立时点的 native 文件称为同一个 checkpoint；本核心也没有承诺对多个独立数据库提供跨库原子事务。FUSE、Afero 与 blk 的远程入口复用上层 core 和同一元数据门禁，不另设导出协议的共识路径。
+
+## 验证
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/clustermeta
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/clustermeta -run Weighted -count=3
+CGO_ENABLED=0 GOWORK=off go vet ./fs/clustermeta
+```
+
+测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。它们验证这些实现边界，不代表 snapshot 压缩或在线成员变更已经实现。

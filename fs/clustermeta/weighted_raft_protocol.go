@@ -1,0 +1,636 @@
+package clustermeta
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+func (r *WeightedRaft) requestLocked(op string) WeightedRaftRequest {
+	return WeightedRaftRequest{Operation: op, ClusterID: r.cfg.ClusterID, ConfigHash: r.state.ConfigHash, NodeID: r.cfg.NodeID, Term: r.state.Term}
+}
+func (r *WeightedRaft) responseLocked() WeightedRaftResponse {
+	resp := WeightedRaftResponse{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
+	if r.state.Commit > 0 {
+		entry, err := r.entryLocked(r.state.Commit)
+		if err == nil {
+			resp.CommitTerm = entry.Term
+		}
+	}
+	return resp
+}
+func (r *WeightedRaft) stepDownLocked(term uint64) error {
+	if term > r.state.Term {
+		r.state.Term = term
+		r.state.VotedFor = ""
+		if err := r.persistLocked(nil, 0); err != nil {
+			return err
+		}
+	}
+	r.role = "follower"
+	r.leader = ""
+	r.signalLocked()
+	return nil
+}
+func (r *WeightedRaft) notifyApply() {
+	select {
+	case r.wakeApply <- struct{}{}:
+	default:
+	}
+}
+func (r *WeightedRaft) notifyReplication() {
+	select {
+	case r.wakeReplication <- struct{}{}:
+	default:
+	}
+}
+func (r *WeightedRaft) launchLocked(fn func()) bool {
+	if r.closed || r.ctx.Err() != nil {
+		return false
+	}
+	r.wg.Add(1)
+	go func() { defer r.wg.Done(); fn() }()
+	return true
+}
+
+// Handle must only receive an authenticated physical member ID in from. A
+// configuration hash mismatch is rejected before it can change term or disk.
+func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRequest) (WeightedRaftResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return WeightedRaftResponse{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.availableLocked(); err != nil {
+		return r.responseLocked(), err
+	}
+	member, ok := r.members[from]
+	if !ok || from == r.cfg.NodeID || q.NodeID != from || q.ClusterID != r.cfg.ClusterID || q.ConfigHash != r.state.ConfigHash {
+		return r.responseLocked(), ErrDiverged
+	}
+	if q.Operation == "probe" {
+		return r.responseLocked(), nil
+	}
+	if q.Operation != "pre_vote" && q.Operation != "vote" && q.Operation != "append" {
+		return r.responseLocked(), errors.New("unknown weighted raft operation")
+	}
+	if q.Term == 0 {
+		return r.responseLocked(), ErrSequence
+	}
+	if q.Operation == "pre_vote" {
+		resp := r.responseLocked()
+		local := r.members[r.cfg.NodeID]
+		resp.VoteGranted = r.state.VotingReady && local.Weight > 0 && member.Weight > 0 && member.Priority > 0 && q.Term > r.state.Term && r.role != "leader" && (r.heardLeader.IsZero() || time.Since(r.heardLeader) >= r.cfg.ElectionTimeout) && r.upToDateLocked(q.LastLogIndex, q.LastLogTerm)
+		return resp, nil
+	}
+	if q.Term < r.state.Term {
+		return r.responseLocked(), nil
+	}
+	if q.Term > r.state.Term {
+		if err := r.stepDownLocked(q.Term); err != nil {
+			return r.responseLocked(), err
+		}
+	}
+	if q.Operation == "vote" {
+		resp := r.responseLocked()
+		local := r.members[r.cfg.NodeID]
+		if r.state.VotingReady && local.Weight > 0 && member.Weight > 0 && member.Priority > 0 && (r.state.VotedFor == "" || r.state.VotedFor == from) && r.upToDateLocked(q.LastLogIndex, q.LastLogTerm) {
+			r.state.VotedFor = from
+			if err := r.persistLocked(nil, 0); err != nil {
+				return r.responseLocked(), err
+			}
+			r.resetElectionLocked()
+			r.activity++
+			resp = r.responseLocked()
+			resp.VoteGranted = true
+		}
+		return resp, nil
+	}
+	if member.Weight == 0 || member.Priority == 0 {
+		return r.responseLocked(), errors.New("ineligible weighted raft leader")
+	}
+	if len(q.Entries) > r.cfg.MaxBatchEntries {
+		return r.responseLocked(), errors.New("weighted raft append batch exceeds limit")
+	}
+	limit := r.cfg.MaxBatchBytes
+	totalBytes := 0
+	previousTerm := q.PrevLogTerm
+	for i, e := range q.Entries {
+		totalBytes += len(e.Data)
+		if e.Index != q.PrevLogIndex+uint64(i)+1 || e.Term < previousTerm || e.Term > q.Term || (totalBytes > limit && len(q.Entries) > 1) {
+			return r.responseLocked(), ErrSequence
+		}
+		if err := r.validateEntry(e); err != nil {
+			return r.responseLocked(), err
+		}
+		previousTerm = e.Term
+	}
+	if q.PrevLogIndex == 0 && q.PrevLogTerm != 0 {
+		return r.responseLocked(), ErrSequence
+	}
+	r.role = "follower"
+	r.leader = from
+	r.heardLeader = time.Now()
+	r.activity++
+	r.resetElectionLocked()
+	r.signalLocked()
+	resp := r.responseLocked()
+	if q.PrevLogIndex > r.last {
+		resp.ConflictIndex = r.last + 1
+		return resp, nil
+	}
+	if q.PrevLogIndex > 0 {
+		e, err := r.entryLocked(q.PrevLogIndex)
+		if err != nil {
+			r.failLocked(err)
+			return resp, err
+		}
+		if e.Term != q.PrevLogTerm {
+			resp.ConflictIndex = q.PrevLogIndex
+			for resp.ConflictIndex > 1 {
+				prior, err := r.entryLocked(resp.ConflictIndex - 1)
+				if err != nil {
+					r.failLocked(err)
+					return resp, err
+				}
+				if prior.Term != e.Term {
+					break
+				}
+				resp.ConflictIndex--
+			}
+			return resp, nil
+		}
+	}
+	var additions []WeightedRaftEntry
+	var truncate uint64
+	for i, e := range q.Entries {
+		if e.Index > r.last {
+			additions = q.Entries[i:]
+			break
+		}
+		existing, err := r.entryLocked(e.Index)
+		if err != nil {
+			r.failLocked(err)
+			return resp, err
+		}
+		if existing.Term != e.Term || existing.Checksum != e.Checksum {
+			if e.Index <= r.state.Commit {
+				return resp, fmt.Errorf("%w: committed weighted raft prefix conflict", ErrDiverged)
+			}
+			truncate = e.Index
+			additions = q.Entries[i:]
+			break
+		}
+	}
+	oldCommit := r.state.Commit
+	matched := q.PrevLogIndex + uint64(len(q.Entries))
+	if q.LeaderCommit > r.state.Commit {
+		commit := q.LeaderCommit
+		if commit > matched {
+			commit = matched
+		}
+		if commit > r.state.Commit {
+			r.state.Commit = commit
+		}
+	}
+	if len(additions) > 0 || truncate > 0 || r.state.Commit != oldCommit {
+		if err := r.persistLocked(additions, truncate); err != nil {
+			return r.responseLocked(), err
+		}
+		r.signalLocked()
+	}
+	resp = r.responseLocked()
+	resp.Success = true
+	resp.MatchIndex = matched
+	if r.state.Commit > r.applied {
+		r.notifyApply()
+	}
+	return resp, nil
+}
+func (r *WeightedRaft) upToDateLocked(index, term uint64) bool {
+	return term > r.lastTerm || (term == r.lastTerm && index >= r.last)
+}
+
+func (r *WeightedRaft) run(parent context.Context) {
+	defer r.wg.Done()
+	ticker := time.NewTicker(r.cfg.HeartbeatInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.ctx.Done():
+			return
+		case <-parent.Done():
+			r.mu.Lock()
+			if !r.closed {
+				r.failLocked(parent.Err())
+			}
+			r.mu.Unlock()
+			return
+		case <-ticker.C:
+		case <-r.wakeReplication:
+		}
+		r.mu.Lock()
+		if r.availableLocked() != nil {
+			r.mu.Unlock()
+			continue
+		}
+		if !r.state.VotingReady {
+			if !r.recovering {
+				r.recovering = true
+				r.launchLocked(r.recoverVoting)
+			}
+		} else if r.role == "leader" {
+			r.broadcastLocked()
+		} else if !r.campaigning && time.Now().After(r.deadline) {
+			m := r.members[r.cfg.NodeID]
+			if m.Weight > 0 && m.Priority > 0 {
+				r.campaigning = true
+				r.resetElectionLocked()
+				r.launchLocked(r.campaign)
+			}
+		}
+		r.mu.Unlock()
+	}
+}
+func (r *WeightedRaft) runApply() {
+	defer r.wg.Done()
+	for {
+		select {
+		case <-r.ctx.Done():
+			return
+		case <-r.wakeApply:
+			if r.applyCommitted(r.ctx) != nil {
+				return
+			}
+		}
+	}
+}
+
+func (r *WeightedRaft) campaign() {
+	defer func() { r.mu.Lock(); r.campaigning = false; r.mu.Unlock() }()
+	r.mu.Lock()
+	if r.availableLocked() != nil || r.role == "leader" {
+		r.mu.Unlock()
+		return
+	}
+	base := r.state.Term
+	if base == ^uint64(0) {
+		r.failLocked(errors.New("weighted raft term exhausted"))
+		r.mu.Unlock()
+		return
+	}
+	activity := r.activity
+	q := r.requestLocked("pre_vote")
+	q.Term = base + 1
+	q.LastLogIndex = r.last
+	q.LastLogTerm = r.lastTerm
+	r.mu.Unlock()
+	if !r.collectVotes(q, base) {
+		return
+	}
+	r.mu.Lock()
+	if r.availableLocked() != nil || r.role == "leader" || r.state.Term != base || r.activity != activity {
+		r.mu.Unlock()
+		return
+	}
+	r.state.Term++
+	r.state.VotedFor = r.cfg.NodeID
+	r.role = "candidate"
+	r.leader = ""
+	r.resetElectionLocked()
+	if err := r.persistLocked(nil, 0); err != nil {
+		r.mu.Unlock()
+		return
+	}
+	q = r.requestLocked("vote")
+	q.LastLogIndex = r.last
+	q.LastLogTerm = r.lastTerm
+	r.signalLocked()
+	r.mu.Unlock()
+	if !r.collectVotes(q, q.Term) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.availableLocked() != nil || r.role != "candidate" || r.state.Term != q.Term {
+		return
+	}
+	r.role = "leader"
+	r.leader = r.cfg.NodeID
+	if r.last == ^uint64(0) {
+		r.failLocked(errors.New("weighted raft log index exhausted"))
+		return
+	}
+	e := WeightedRaftEntry{Index: r.last + 1, Term: r.state.Term, Kind: "noop"}
+	e.Checksum = weightedEntryChecksum(e)
+	if r.persistLocked([]WeightedRaftEntry{e}, 0) != nil {
+		return
+	}
+	for id := range r.members {
+		r.next[id] = r.last + 1
+		r.match[id] = 0
+		r.peerVoting[id] = false
+	}
+	r.match[r.cfg.NodeID] = r.last
+	r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
+	r.signalLocked()
+	r.advanceCommitLocked()
+	r.broadcastLocked()
+}
+
+type weightedVoteResult struct {
+	id       string
+	response WeightedRaftResponse
+	err      error
+}
+
+func (r *WeightedRaft) collectVotes(q WeightedRaftRequest, expected uint64) bool {
+	r.mu.Lock()
+	weight := r.members[r.cfg.NodeID].Weight
+	if weight > r.total/2 {
+		r.mu.Unlock()
+		return true
+	}
+	results := make(chan weightedVoteResult, len(r.members))
+	pending := 0
+	for id, m := range r.members {
+		if id == r.cfg.NodeID || m.Weight == 0 {
+			continue
+		}
+		target := id
+		pending++
+		r.launchLocked(func() {
+			ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
+			defer cancel()
+			resp, err := r.cfg.Call(ctx, target, q)
+			results <- weightedVoteResult{target, resp, err}
+		})
+	}
+	r.mu.Unlock()
+	timer := time.NewTimer(r.cfg.RPCTimeout)
+	defer timer.Stop()
+	for pending > 0 {
+		select {
+		case <-r.ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		case result := <-results:
+			pending--
+			r.mu.Lock()
+			if result.err == nil && result.response.NodeID == result.id && result.response.ConfigHash == r.state.ConfigHash {
+				if result.response.Term > r.state.Term {
+					_ = r.stepDownLocked(result.response.Term)
+				}
+				if r.state.Term == expected && result.response.VoteGranted && ((q.Operation == "vote" && result.response.Term == q.Term) || (q.Operation == "pre_vote" && result.response.Term < q.Term)) {
+					weight += r.members[result.id].Weight
+				}
+			}
+			valid := r.availableLocked() == nil && r.state.Term == expected && r.role != "leader"
+			quorum := weight > r.total/2
+			r.mu.Unlock()
+			if !valid {
+				return false
+			}
+			if quorum {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (r *WeightedRaft) broadcastLocked() {
+	if r.role != "leader" || r.availableLocked() != nil {
+		return
+	}
+	term := r.state.Term
+	for id := range r.members {
+		if id == r.cfg.NodeID || r.inflight[id] {
+			continue
+		}
+		target := id
+		r.inflight[target] = true
+		if !r.launchLocked(func() { r.replicatePeer(target, term) }) {
+			r.inflight[target] = false
+		}
+	}
+}
+func (r *WeightedRaft) replicatePeer(target string, term uint64) {
+	defer func() { r.mu.Lock(); r.inflight[target] = false; r.mu.Unlock() }()
+	ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
+	defer cancel()
+	for {
+		r.mu.Lock()
+		if r.availableLocked() != nil || r.role != "leader" || r.state.Term != term {
+			r.mu.Unlock()
+			return
+		}
+		next := r.next[target]
+		if next < 1 {
+			next = 1
+		}
+		if next > r.last+1 {
+			next = r.last + 1
+		}
+		q := r.requestLocked("append")
+		q.PrevLogIndex = next - 1
+		if q.PrevLogIndex > 0 {
+			e, err := r.entryLocked(q.PrevLogIndex)
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				return
+			}
+			q.PrevLogTerm = e.Term
+		}
+		q.LeaderCommit = r.state.Commit
+		limit := r.cfg.MaxBatchBytes
+		bytes := 0
+		for index := next; index <= r.last && len(q.Entries) < r.cfg.MaxBatchEntries; index++ {
+			e, err := r.entryLocked(index)
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				return
+			}
+			if len(q.Entries) > 0 && bytes+len(e.Data) > limit {
+				break
+			}
+			q.Entries = append(q.Entries, e)
+			bytes += len(e.Data)
+		}
+		r.mu.Unlock()
+		resp, err := r.cfg.Call(ctx, target, q)
+		r.mu.Lock()
+		if err != nil || resp.NodeID != target || resp.ConfigHash != r.state.ConfigHash {
+			r.mu.Unlock()
+			return
+		}
+		if resp.Term > r.state.Term {
+			_ = r.stepDownLocked(resp.Term)
+			r.mu.Unlock()
+			return
+		}
+		if r.role != "leader" || r.state.Term != term || resp.Term != term {
+			r.mu.Unlock()
+			return
+		}
+		if resp.Success {
+			matched := q.PrevLogIndex + uint64(len(q.Entries))
+			if resp.MatchIndex != matched {
+				r.mu.Unlock()
+				return
+			}
+			r.peerVoting[target] = resp.VotingReady
+			if matched > r.match[target] {
+				r.match[target] = matched
+			}
+			r.next[target] = matched + 1
+			r.advanceCommitLocked()
+			more := matched < r.last
+			r.mu.Unlock()
+			if !more {
+				return
+			}
+		} else {
+			candidate := next - 1
+			if resp.ConflictIndex > 0 && resp.ConflictIndex < candidate {
+				candidate = resp.ConflictIndex
+			}
+			if candidate < 1 {
+				candidate = 1
+			}
+			r.next[target] = candidate
+			r.mu.Unlock()
+		}
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+func (r *WeightedRaft) advanceCommitLocked() {
+	for index := r.last; index > r.state.Commit; index-- {
+		entry, err := r.entryLocked(index)
+		if err != nil {
+			r.failLocked(err)
+			return
+		}
+		if entry.Term != r.state.Term {
+			continue
+		}
+		weight := uint64(0)
+		for id, m := range r.members {
+			if r.peerVoting[id] && r.match[id] >= index {
+				weight += m.Weight
+			}
+		}
+		if weight > r.total/2 {
+			r.state.Commit = index
+			if r.persistLocked(nil, 0) != nil {
+				return
+			}
+			r.signalLocked()
+			r.notifyApply()
+			r.notifyReplication()
+			return
+		}
+	}
+}
+
+// Propose serializes one command until its durable weighted-quorum commit and
+// local native Apply. A timeout never rolls back a possibly committed command;
+// the returned nonzero index identifies the indeterminate proposal.
+func (r *WeightedRaft) Propose(ctx context.Context, data []byte) (uint64, error) {
+	return r.propose(ctx, data, false)
+}
+
+// ReadBarrier appends a fresh current-term noop and waits for quorum commit and
+// Apply. This covers every prior local log entry, including timed-out writes.
+// A cached leader role or an old quorum acknowledgement can never satisfy it.
+func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
+	_, err := r.propose(ctx, nil, true)
+	return err
+}
+func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (uint64, error) {
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-r.ctx.Done():
+		return 0, ErrClosed
+	case <-r.proposal:
+	}
+	defer func() { r.proposal <- struct{}{} }()
+	r.mu.Lock()
+	if err := r.availableLocked(); err != nil {
+		r.mu.Unlock()
+		return 0, err
+	}
+	if r.role != "leader" {
+		r.mu.Unlock()
+		return 0, ErrNotLeader
+	}
+	if err := ctx.Err(); err != nil {
+		r.mu.Unlock()
+		return 0, err
+	}
+	if len(data) > r.cfg.MaxEntryBytes {
+		r.mu.Unlock()
+		return 0, errors.New("weighted raft proposal exceeds entry limit")
+	}
+	term := r.state.Term
+	index := r.last + 1
+	if index == 0 {
+		r.failLocked(errors.New("weighted raft log index exhausted"))
+		r.mu.Unlock()
+		return 0, r.fatal
+	}
+	kind := "command"
+	if barrier {
+		kind = "noop"
+	}
+	entry := WeightedRaftEntry{Index: index, Term: term, Kind: kind, Data: append([]byte(nil), data...)}
+	entry.Checksum = weightedEntryChecksum(entry)
+	if err := r.persistLocked([]WeightedRaftEntry{entry}, 0); err != nil {
+		r.mu.Unlock()
+		return index, errors.Join(ErrIndeterminate, err)
+	}
+	r.match[r.cfg.NodeID] = r.last
+	r.peerVoting[r.cfg.NodeID] = r.state.VotingReady
+	r.signalLocked()
+	r.advanceCommitLocked()
+	r.broadcastLocked()
+	for {
+		if r.applied >= index {
+			e, err := r.entryLocked(index)
+			if err != nil {
+				r.failLocked(err)
+				r.mu.Unlock()
+				return index, errors.Join(ErrIndeterminate, err)
+			}
+			if e.Checksum == entry.Checksum && (!barrier || (r.role == "leader" && r.state.Term == term)) {
+				r.mu.Unlock()
+				return index, nil
+			}
+		}
+		if err := r.availableLocked(); err != nil {
+			r.mu.Unlock()
+			return index, errors.Join(ErrIndeterminate, err)
+		}
+		if r.role != "leader" || r.state.Term != term {
+			r.mu.Unlock()
+			return index, errors.Join(ErrIndeterminate, ErrNotLeader)
+		}
+		changed := r.changed
+		r.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return index, errors.Join(ErrIndeterminate, ctx.Err())
+		case <-r.ctx.Done():
+			return index, errors.Join(ErrIndeterminate, ErrClosed)
+		case <-changed:
+		}
+		r.mu.Lock()
+	}
+}
