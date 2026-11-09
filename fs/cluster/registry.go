@@ -15,14 +15,16 @@ import (
 // expired node is excluded from placement; existing replica identities remain
 // in the storage index until an explicit repair changes them.
 type NodeRegistration struct {
-	NodeID             string    `json:"node_id"`
-	StorageIncarnation string    `json:"storage_incarnation"`
-	Endpoints          []string  `json:"endpoints"`
-	PublicEndpoints    []string  `json:"public_endpoints,omitempty"`
-	Capabilities       []string  `json:"capabilities,omitempty"`
-	CapacityBytes      uint64    `json:"capacity_bytes,omitempty"`
-	UsedBytes          uint64    `json:"used_bytes,omitempty"`
-	Expires            time.Time `json:"expires"`
+	NodeID               string    `json:"node_id"`
+	StorageIncarnation   string    `json:"storage_incarnation"`
+	Endpoints            []string  `json:"endpoints"`
+	PublicEndpoints      []string  `json:"public_endpoints,omitempty"`
+	Capabilities         []string  `json:"capabilities,omitempty"`
+	CapacityBytes        uint64    `json:"capacity_bytes,omitempty"`
+	UsedBytes            uint64    `json:"used_bytes,omitempty"`
+	Expires              time.Time `json:"expires"`
+	AuthorityEpoch       uint64    `json:"authority_epoch,omitempty"`
+	AuthorityIncarnation string    `json:"authority_incarnation,omitempty"`
 }
 
 type Registry struct {

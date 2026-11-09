@@ -12,3 +12,5 @@
 - `registry.go` 维护有界、可过期的节点租约和能力描述；登记 ID 必须等于已认证 node Principal。租约只决定放置和路由，不替换对象索引中的副本身份，也不构成选主或 fencing。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；生命周期、并发与取消追加 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster`。
+
+- PersistentGate 持久保存 epoch/incarnation，只有带本节点用途密钥签名的更新才能前进；同 epoch 不换 incarnation，重启不回退。返回已签名的精确 ACK；切换后旧 STS 不再通过。

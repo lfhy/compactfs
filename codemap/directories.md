@@ -19,6 +19,7 @@ compactfs/
 │   ├── clusterdata/
 │   ├── clusterstore/
 │   ├── clusterfs/
+│   ├── clustermeta/
 │   ├── option/
 │   ├── meta/
 │   │   └── pebble/  (独立实验 Store)
@@ -61,6 +62,7 @@ compactfs/
 | `fs/clusterdata/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/clusterdata/AGENTS.md) |
 | `fs/clusterstore/` | RF3 placement、三持久回执与本地位置索引 | [AGENTS](../fs/clusterstore/AGENTS.md) |
 | `fs/clusterfs/` | 单Meta共享文件语义RPC与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md) |
+| `fs/clustermeta/` | namespace/placement 共用同步双副本 authority WAL、fencing 与恢复门禁 | [AGENTS](../fs/clustermeta/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、bbolt/Pebble 生产引擎、事务与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |

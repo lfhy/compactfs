@@ -115,6 +115,8 @@ flowchart TD
 - 首版分布式传输规划（未实现）为标准 net/http 单明文端口的 WebSocket 控制 RPC 与原始 HTTP body，控制与数据资源有界。可选独立无状态 Gateway 只 forward 控制 WS/数据 body，不持长期 client SK、namespace 或签票权；Nginx 是唯一公网 TLS 入口，Meta 仅内网且默认开启 forward。客户端 `data-route=direct|proxy`，proxy 经接入入口 Gateway 或 Meta；direct 使用 Data 内网 IP:port 及 `--public-domain` 公布的完整 public URL，启动有界探测并缓存，读取只竞速同节点两入口，取先返回合法响应头者并取消另一方，完整 XXH3-128 验证后交付，写入不竞速。bulk 原文/编码表示只用现有 XXH3-128，不增加整份 SHA-256、逐帧 MAC、应用 TLS 或证书；HMAC 描述不提供 bulk 抗恶意篡改或保密，性能收益仍须同确认边界下实测。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
+集群 `fs/clustermeta` 为 namespace 与 placement 提供统一全局 WAL；PREPARE 和 COMMIT 均由双副本持久确认，同 hash 与水位验证后才发布。结果不确定期间关闭读写，人工提升先执行外部 fencing，使用新 epoch/incarnation、替换同步 standby 和所有 Data 持久门禁 ACK 后重新服务。`meta.ReplicatedEngine` 只应用确定 edits，不重跑业务 callback。
+
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 
 内容分块位于 fs/chunk，保持 core 的固定 raw 窗口寻址、缓存聚合和异步队列不变。元数据 inline manifest 描述有序 CDC 叶子，core 不感知子块编码；quota/备份恢复展开叶子引用。窗口大小、分块策略与上下限由 fs/format v2 固化。

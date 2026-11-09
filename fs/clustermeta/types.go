@@ -1,0 +1,93 @@
+// Package clustermeta supplies one ordered, synchronous two-node authority
+// journal shared by namespace and object placement state machines. It does
+// not provide automatic leader election or turn an external fence into proof
+// of physical isolation: the configured fencer must actually isolate the peer.
+package clustermeta
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+const Version = 1
+
+type Role string
+
+const (
+	Leader   Role = "leader"
+	Follower Role = "follower"
+)
+
+var (
+	ErrNotLeader     = errors.New("metadata authority is not the active leader")
+	ErrNotReady      = errors.New("metadata authority requires recovery and activation")
+	ErrIndeterminate = errors.New("metadata commit outcome is indeterminate; recovery required")
+	ErrDiverged      = errors.New("metadata authority histories diverged")
+	ErrSequence      = errors.New("invalid metadata authority sequence")
+	ErrFenceRequired = errors.New("successful external fencing is required")
+	ErrClosed        = errors.New("metadata authority is closed")
+)
+
+type ApplyFunc func(context.Context, uint64, []byte) error
+
+// PrepareFunc runs under the common authority gate against the last committed
+// state. It must not recursively call Commit, Transact or ViewBarrier.
+type PrepareFunc func(context.Context, uint64) ([]byte, error)
+type Peer interface {
+	Call(context.Context, Request) (Response, error)
+}
+type Config struct {
+	Directory, ClusterID, NodeID, PeerNodeID, Incarnation string
+	Epoch                                                 uint64
+	Role                                                  Role
+	Peer                                                  Peer
+	MaxEntryBytes                                         int
+	ReplicationTimeout                                    time.Duration
+}
+type Status struct {
+	Version       int               `json:"version"`
+	ClusterID     string            `json:"cluster_id"`
+	NodeID        string            `json:"node_id"`
+	PeerNodeID    string            `json:"peer_node_id"`
+	Incarnation   string            `json:"incarnation"`
+	Epoch         uint64            `json:"epoch"`
+	Role          Role              `json:"role"`
+	Last          uint64            `json:"last"`
+	Committed     uint64            `json:"committed"`
+	Applied       uint64            `json:"applied"`
+	HeadHash      string            `json:"head_hash"`
+	Ready         bool              `json:"ready"`
+	Active        bool              `json:"active"`
+	Pending       bool              `json:"pending"`
+	FenceID       string            `json:"fence_id,omitempty"`
+	DomainApplied map[string]uint64 `json:"domain_applied,omitempty"`
+}
+type Result struct {
+	Sequence    uint64 `json:"sequence"`
+	Epoch       uint64 `json:"epoch"`
+	Incarnation string `json:"incarnation"`
+}
+type Entry struct {
+	Sequence    uint64 `json:"sequence"`
+	Epoch       uint64 `json:"epoch"`
+	Incarnation string `json:"incarnation"`
+	Domain      string `json:"domain"`
+	Payload     []byte `json:"payload"`
+	Previous    string `json:"previous"`
+	Hash        string `json:"hash"`
+	Decision    string `json:"decision,omitempty"`
+}
+type Request struct {
+	Operation   string `json:"operation"`
+	ClusterID   string `json:"cluster_id"`
+	NodeID      string `json:"node_id"`
+	Epoch       uint64 `json:"epoch"`
+	Incarnation string `json:"incarnation"`
+	Entry       *Entry `json:"entry,omitempty"`
+	Sequence    uint64 `json:"sequence,omitempty"`
+}
+type Response struct {
+	Status Status `json:"status"`
+	Entry  *Entry `json:"entry,omitempty"`
+}

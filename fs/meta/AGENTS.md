@@ -56,3 +56,5 @@
 - 历史校验分开遍历 base/patch，直接 ValidateHash，普通叶子不创建 LeafRefs/后端路径；CDC 仍完整展开校验。编码预留有界容量，解码直接读取 entry 二进制片段，不做 bytes→string→bytes。CPFSHV02 字节布局与校验范围不变；BenchmarkHistoryRecord 的吞吐是序列化字节，不能当成文件数据速度。
 
 - HistoryQuery.Recursive 使用 history_subtrees 的 ancestor SHA256 + ID 索引，逐祖先索引同条记录，根查询复用主表。分页保持 ID 升序与 8 MiB 页边界；追加/删除/保留原子更新，WalkHistory 校验缺失/多余索引。history_state.tree_index=1 标记开发格式，旧非空历史库缺标记时拒绝新增和递归查询，不做升级兼容，不允许静默遗漏旧条目。
+
+- ReplicatedEngine 将确定 bucket edits 与 native replay marker 原子落盘，通过共享 clustermeta Authority 串行复制；不实现 AsyncUpdater。仅同步双副本确认后发布 Namespace RAM；marker 是本域最后一次全局 seq，允许其他域/abort 消耗序号。base 归 wrapper 所有，Authority 由组装方关闭。
