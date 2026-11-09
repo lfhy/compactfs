@@ -194,6 +194,9 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	if err != nil {
 		return Restored{}, err
 	}
+	if info.Manifest.Header.Scope != nil {
+		return Restored{}, errors.New("single namespace checkpoint requires RestoreNamespace with the current offline cluster state")
+	}
 	if err := os.MkdirAll(filepath.Dir(destination), 0700); err != nil {
 		return Restored{}, err
 	}

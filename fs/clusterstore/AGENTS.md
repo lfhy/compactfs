@@ -22,3 +22,4 @@
 - GC 必须由调用方 Freeze 覆盖根捕获、索引 CAS 与全部网络 inventory/delete，阻止 Prepare/Publish、metadata 和保留根发布。Roots 包含所有空间当前/历史及持久备份根，Validate 比较同一 authority/catalog generation；单独在网络外检查序号不构成安全门禁。先 CAS 清理非根索引、重捕获自身提交后的 generation，再按 Data mark epoch/最小年龄/保护租约删除精确实体。只给 descriptor 的根保守保留其全部物理副本，包含旧备份可能指向的旧 placement。
 - GCOptions.PlacementCursor/NodeID/Cursor 从 GCReport.NextPlacement/NextNode/NextCursor 续扫，避免大卷前段活对象导致后段饥饿；每轮受对象数、字节数和时间限制。Repair/Rebalance 分别用 MaintenanceReport.Next。调用方取消并 join 后台维护后才可 Close Store/Client。
 - Prepare 有有界内存保护集和 Expires；PrepareTTL 默认十分钟，必须覆盖调用方最长发布租约。Publish 拒绝过期计划；GC 保留尚有效的未 Publish descriptor。重启后旧会话不允许重新发布，Data 自身持久保护租约仍覆盖在途上传。
+- snapshot_namespace.go提供不可变/离线索引的单scope筛选镜像，保留原namespace物理键、descriptor与全局format/applied水位，用约8MiB记录批次复制并0600 NOREPLACE发布。NamespaceReplacementMutations输出正常indexMutation删除/写入记录，按总字节有界且不改输入/其他scope；只在新代数未发布目录的离线restore WAL中应用，不能用来修改活动Meta索引。

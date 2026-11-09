@@ -18,6 +18,7 @@ import (
 
 const Version = 1
 const NamespaceVersion = 2
+const SingleNamespaceVersion = 3
 const DefaultPrefix = "cluster/backups"
 
 // Namespace identifies one independently scoped volume in the shared image.
@@ -39,6 +40,8 @@ type Header struct {
 	DomainApplied map[string]uint64 `json:"domain_applied"`
 	Format        fsformat.Volume   `json:"format"`
 	Namespaces    []Namespace       `json:"namespaces,omitempty"`
+	Scope         *Namespace        `json:"scope,omitempty"`
+	ProtectionID  string            `json:"protection_id,omitempty"`
 }
 
 // Checkpoint paths belong to the private directory supplied to Capture. The
@@ -105,6 +108,9 @@ func cleanRelative(s string) bool {
 }
 
 func (h Header) Validate() error {
+	if h.ProtectionID != "" && !component(h.ProtectionID) {
+		return errors.New("invalid backup protection identity")
+	}
 	if !component(h.ClusterID) || !component(h.Incarnation) || chunk.ValidateHash(h.VolumeID) != nil || h.Epoch == 0 {
 		return errors.New("invalid cluster checkpoint identity")
 	}
@@ -121,6 +127,14 @@ func (h Header) Validate() error {
 	}
 	if err := h.Format.Validate(); err != nil {
 		return err
+	}
+	if h.Scope != nil {
+		ns := h.Scope
+		name, err := cluster.CanonicalNamespace(ns.Name)
+		if err != nil || name != ns.Name || !cluster.ValidNamespaceID(ns.ID) || (ns.Name == "") != (ns.ID == "") || ns.VolumeID != h.VolumeID || ns.Format != h.Format || len(h.Namespaces) != 0 {
+			return errors.New("invalid single namespace checkpoint scope")
+		}
+		return nil
 	}
 	if len(h.Namespaces) > 64 {
 		return errors.New("too many namespaces in checkpoint")
@@ -147,6 +161,9 @@ func (h Header) Validate() error {
 }
 
 func manifestVersion(h Header) int {
+	if h.Scope != nil {
+		return SingleNamespaceVersion
+	}
 	if len(h.Namespaces) > 0 {
 		return NamespaceVersion
 	}

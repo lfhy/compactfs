@@ -24,6 +24,7 @@ type serverCommand struct {
 	port                                                                                                         int
 	compression                                                                                                  *clusterCompressionOptions
 	backup                                                                                                       *clusterBackupCommand
+	namespaceBackup                                                                                              *namespaceBackupCommand
 	supervisor                                                                                                   *metaSupervisorCommand
 	initAuthServer, initAuthStandby                                                                              string
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -48,6 +49,10 @@ func (c *serverCommand) Init(args ...string) error {
 		return errors.New("server 需要 init、meta、data、compress、gateway、promote 或 backup 子命令")
 	}
 	c.action, args = args[0], args[1:]
+	if c.action == "namespace-backup" {
+		c.namespaceBackup = &namespaceBackupCommand{gatewayOptions: c.gatewayOptions}
+		return c.namespaceBackup.Init(args...)
+	}
 	if c.action == "supervise" {
 		c.supervisor = &metaSupervisorCommand{gatewayOptions: c.gatewayOptions}
 		return c.supervisor.Init(args...)
@@ -228,6 +233,9 @@ func (c *serverCommand) Init(args ...string) error {
 	return nil
 }
 func (c *serverCommand) Run(...string) error {
+	if c.namespaceBackup != nil {
+		return c.namespaceBackup.Run()
+	}
 	if c.supervisor != nil {
 		return c.supervisor.Run()
 	}

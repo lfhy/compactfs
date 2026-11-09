@@ -13,3 +13,5 @@
 
 - 多空间继续共享 namespace/placement 两个 WAL 域与三镜像；Header.Namespaces 完整列出 canonical 名称、固定 ID、独立 VolumeID/Format，非空列表使用 manifest v2（默认旧单卷仍 v1）。调用方先按稳定顺序 quiesce 全部文件入口，再进入唯一 authority barrier；捕获与上传分离。
 - v2 的 namespace DB catalog 必须与 Header 双向完全相等；逐 scope 检查 format、raw/history 依赖及引用，placement 物理键用 ScopedKey，descriptor NamespaceID 必须与物理键一致。对象根列表包含全部 scope，不能用默认空间同 hash 的引用填补其他空间的缺口。离线恢复保留整份 catalog 和所有空间，校验后一次原子发布，不执行单空间物理回滚。
+- manifest v3的Header.Scope只表示一个空间，只有独立逻辑namespace镜像与筛选placement两镜像，不携带可回退其他租户的全局旧WAL；Header.ProtectionID可关联运营保护根。NamespaceSource在现有quiesce+barrier捕获的私有全镜像上筛选，上传前逐引用验证scope；full Restore显式拒绝v3。Prune按cluster/namespace:ID分别保留，默认空间的备份不能挤掉整库备份。
+- RestoreNamespace强制提供已停止Meta/导出且持writer锁的当前完整三库，以当前全库为基础只替换目标scope，保留其他空间最新状态。先验证全部merged对象，再在全新目录复制当前库、通过更高epoch/新incarnation的restore-only authority追加确定namespace/placement WAL，保留整个旧前缀供空standby重放；所有库与根验证完才原子发布。默认完整mutation批次64MiB、最大256MiB，单namespace payload最多4MiB；失败不发布半目录、不修改来源，输出仍inactive，需runtime门禁ACK/Recover/Activate。保护根按current+selected并集，不能回退较新备份的GC保护。

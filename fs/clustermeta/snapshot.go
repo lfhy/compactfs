@@ -19,6 +19,9 @@ type RestoreOptions struct {
 	NodeID, PeerNodeID, Incarnation string
 	Epoch                           uint64
 	Role                            Role
+	// AppendRecords reserves this fresh, inactive leader for one deterministic
+	// offline restore batch. Recover remains closed until the batch is sealed.
+	AppendRecords bool
 }
 
 // Export writes the complete journal and header. The caller must hold an
@@ -85,6 +88,9 @@ func inspectSnapshotFile(filename string) (status Status, err error) {
 	if status.Version != Version || status.ClusterID == "" || status.NodeID == "" || status.PeerNodeID == "" || status.NodeID == status.PeerNodeID || status.Incarnation == "" || status.Epoch == 0 || status.Role != Leader && status.Role != Follower {
 		return status, errors.New("invalid or unsupported authority snapshot identity")
 	}
+	if err := db.View(func(tx *bolt.Tx) error { return checkRestoreComplete(tx) }); err != nil {
+		return status, err
+	}
 	a := &Authority{db: db, state: status, cfg: Config{MaxEntryBytes: 64 << 20}}
 	if err := a.validateJournal(); err != nil {
 		return status, err
@@ -138,7 +144,7 @@ func InspectRecord(r io.Reader) (Status, error) {
 // incarnation and strictly greater epoch. It retains history/sequence but
 // requires Recover, Data gate acknowledgements and Activate before serving.
 func RestoreRecord(r io.Reader, directory string, opts RestoreOptions) (result Status, err error) {
-	if directory == "" || opts.NodeID == "" || opts.PeerNodeID == "" || opts.NodeID == opts.PeerNodeID || opts.Incarnation == "" || opts.Epoch == 0 || opts.Role != Leader && opts.Role != Follower {
+	if directory == "" || opts.NodeID == "" || opts.PeerNodeID == "" || opts.NodeID == opts.PeerNodeID || opts.Incarnation == "" || opts.Epoch == 0 || opts.Role != Leader && opts.Role != Follower || opts.AppendRecords && opts.Role != Leader {
 		return result, errors.New("fresh authority directory and complete restore identity required")
 	}
 	if err := os.Mkdir(directory, 0700); err != nil {
@@ -171,7 +177,20 @@ func RestoreRecord(r io.Reader, directory string, opts RestoreOptions) (result S
 	if err != nil {
 		return result, err
 	}
-	err = db.Update(func(tx *bolt.Tx) error { return putState(tx, status) })
+	err = db.Update(func(tx *bolt.Tx) error {
+		if err := putState(tx, status); err != nil {
+			return err
+		}
+		bucket := tx.Bucket(stateBucket)
+		if !opts.AppendRecords {
+			return bucket.Delete(restoreBatchKey)
+		}
+		body, err := json.Marshal(restoreBatchState{Version: 1, Epoch: status.Epoch, Incarnation: status.Incarnation, BaseSequence: status.Applied})
+		if err != nil {
+			return err
+		}
+		return bucket.Put(restoreBatchKey, body)
+	})
 	if err == nil {
 		err = db.Sync()
 	}

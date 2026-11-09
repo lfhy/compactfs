@@ -69,3 +69,4 @@
 
 - cluster_init.go生成可选namespace与多组初始AK/SK；cluster_namespaces.go按认证空间组装独立core/缓存，借用同DB的meta/placement scope，默认router拥有子服务生命周期。关闭先停全部文件服务再关cores和根DB；全部quiesce后一次authority barrier捕获v2协调备份。默认空间保留旧布局；MultiUser拒绝namespace:v2能力缺失的Data/Compute及遗漏持久catalog的配置。没有交互密码。
 - cluster_auth_manage.go提供auth namespace/key管理，admin身份经独立Auth真实RPC授权。key create/rotate仅将SK写入0600且拒绝覆盖的--out配置，列表不含SK；CLI不轮换服务AK。--wait必须等待Meta向配置Data及在线compute安装持久撤销门禁，失败说明Auth已提交但ACK未齐。auth backup create离线独占--state并流式写0600新文件；restore仅新DB，要求匹配更高epoch及新incarnation的Auth配置，保留备份中撤销记录与节点票据密钥，不用启动JSON复活AK。
+- cluster_namespace_backup.go提供server namespace-backup create/list/restore。create经admin RPC复用完整quiesce/保护根/capture再筛选单scope；list不混淆整库备份；restore取得当前namespace writer锁、校验当前三库代数，以当前所有租户状态为基底，只回退选中空间，输出全新目录与新Meta配置。恢复保留当前WAL前缀并追加确定scope替换记录，空standby可重放全部租户；默认64MiB有界批次、失败不发布半库，仍需停止旧Meta/导出、fencing及新代数Data ACK后启动主备。备份保护根按current+selected并集，不回退已发布的较新备份保护。

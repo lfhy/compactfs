@@ -252,3 +252,5 @@ Auth管理CLI通过admin身份调用namespace/key事务；create/rotate只将新
 控制连接断开后，clusterfs客户端仅对volume/getattr/lookup/readdir/heartbeat/compute.members等只读调用重认证重试一次，核对cluster、namespace与VolumeID并建立新session。旧句柄generation失配返回ESTALE；未知结果的修改与上传/发布计划不重放。
 
 服务配置的短-c别名在各FlagSet创建时只注册一次，ConfigFiles多层路径绑定不得重复追加别名；Data/Compress与其他服务保持同一config入口。
+
+单namespace备份v3只导出选中scope的逻辑bucket与placement，不携带其他租户WAL。恢复先复制已停服务的当前完整三库到新目录，仅替换目标scope，并以更高代数向保留的统一WAL追加确定恢复批次；其他租户当前逻辑镜像保持，fresh standby可完整重放。运营backup protection取当前/备份并集，避免回滚丢失较新备份保护；对象校验/预算失败不发布目标目录。

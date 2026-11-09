@@ -290,7 +290,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		if strings.HasPrefix(method, "authority.") {
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
-		if method == "backup.create" {
+		if method == "backup.create" || method == "backup.namespace.create" {
 			backupMu.RLock()
 			handler := backupHandler
 			backupMu.RUnlock()
@@ -450,7 +450,8 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	defer func() { result = errors.Join(result, services.Close()) }()
 	files, runtime := services.Files, services.Runtime
 	backupMu.Lock()
-	backupHandler = newClusterBackupHandler(newClusterBackupSource(files, authority, namespace, store, runtime.FileSystem.VolumeID(), runtime.FileSystem.Format(), services.Volumes...), cfg.ClusterID, runtime.FileSystem.VolumeID())
+	source := newClusterBackupSource(files, authority, namespace, store, runtime.FileSystem.VolumeID(), runtime.FileSystem.Format(), services.Volumes...)
+	backupHandler = newNamespaceBackupHandler(source, cfg.ClusterID, newClusterBackupHandler(source, cfg.ClusterID, runtime.FileSystem.VolumeID()))
 	backupMu.Unlock()
 	active.Store(files)
 	fmt.Fprintf(os.Stderr, "compactfs paired Meta active replica=%s epoch=%d volume=%s\n", cfg.ReplicaID, cfg.AuthEpoch, runtime.FileSystem.VolumeID())

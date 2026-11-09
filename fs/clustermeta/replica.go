@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	bolt "go.etcd.io/bbolt"
 )
 
 // HandleRPC can be composed into a control server. Authentication must map the
@@ -131,6 +132,9 @@ func (a *Authority) Recover(ctx context.Context) error {
 		return err
 	}
 	defer a.release()
+	if err := a.db.View(func(tx *bolt.Tx) error { return checkRestoreComplete(tx) }); err != nil {
+		return err
+	}
 	s := a.Status()
 	s.Active = false
 	s.Ready = false

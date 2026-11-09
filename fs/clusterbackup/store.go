@@ -102,6 +102,9 @@ func (s Store) put(ctx context.Context, key string, r io.Reader, size int64) err
 }
 
 func imagePaths(c Checkpoint) []struct{ kind, filename string } {
+	if c.Header.Scope != nil {
+		return []struct{ kind, filename string }{{"namespace", c.NamespacePath}, {"placement", c.PlacementPath}}
+	}
 	return []struct{ kind, filename string }{{"namespace", c.NamespacePath}, {"placement", c.PlacementPath}, {"authority", c.AuthorityPath}}
 }
 
@@ -179,6 +182,9 @@ func (s Store) Create(ctx context.Context, source Source) (Info, error) {
 }
 
 func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, error) {
+	if c.Header.Scope != nil {
+		return s.validateNamespaceLocal(ctx, c)
+	}
 	namespaces := c.Header.Namespaces
 	if len(namespaces) == 0 {
 		namespaces = []Namespace{{VolumeID: c.Header.VolumeID, Format: c.Header.Format}}
@@ -291,7 +297,11 @@ func (s Store) Load(ctx context.Context, key string) (Info, error) {
 }
 
 func (s Store) validateManifest(key string, m Manifest) error {
-	if m.Version != manifestVersion(m.Header) || !component(m.ID) || m.Created.IsZero() || m.Header.Validate() != nil || len(m.Images) != 3 || len(m.Objects) > s.MaxObjects {
+	wantImages := 3
+	if m.Header.Scope != nil {
+		wantImages = 2
+	}
+	if m.Version != manifestVersion(m.Header) || !component(m.ID) || m.Created.IsZero() || m.Header.Validate() != nil || len(m.Images) != wantImages || len(m.Objects) > s.MaxObjects {
 		return errors.New("invalid or unsupported checkpoint manifest")
 	}
 	if s.ClusterID != "" && s.ClusterID != m.Header.ClusterID || s.VolumeID != "" && s.VolumeID != m.Header.VolumeID {
@@ -303,6 +313,9 @@ func (s Store) validateManifest(key string, m Manifest) error {
 	}
 	seen := make(map[string]bool)
 	for _, image := range m.Images {
+		if m.Header.Scope != nil && image.Kind == "authority" {
+			return errors.New("single namespace backup cannot contain a global authority image")
+		}
 		if image.Kind != "namespace" && image.Kind != "placement" && image.Kind != "authority" || seen[image.Kind] || image.Size < 1 || image.Size > s.MaxImageBytes || chunk.ValidateHash(image.XXH3) != nil || image.Key != base+"/"+image.Kind+"-"+image.XXH3+".db" {
 			return errors.New("invalid checkpoint image descriptor")
 		}
@@ -310,6 +323,9 @@ func (s Store) validateManifest(key string, m Manifest) error {
 	}
 	seen = make(map[string]bool)
 	namespaceIDs := map[string]bool{"": true}
+	if m.Header.Scope != nil {
+		namespaceIDs = map[string]bool{m.Header.Scope.ID: true}
+	}
 	for _, ns := range m.Header.Namespaces {
 		namespaceIDs[ns.ID] = true
 	}
@@ -372,7 +388,16 @@ func (s Store) Prune(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, info := range backups[min(s.Retention, len(backups)):] {
+	counts := make(map[string]int)
+	for _, info := range backups {
+		kind := "cluster"
+		if info.Manifest.Header.Scope != nil {
+			kind = "namespace:" + info.Manifest.Header.Scope.ID
+		}
+		counts[kind]++
+		if counts[kind] <= s.Retention {
+			continue
+		}
 		if err := s.Backend.Delete(ctx, info.Key); err != nil && !errors.Is(err, backend.ErrNotFound) {
 			return err
 		}
