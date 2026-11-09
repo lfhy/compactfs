@@ -67,4 +67,5 @@
 
 - `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。service_config.go 使用正式依赖 `github.com/lfhy/flag v1.1.3` 的原生 ConfigFiles，按默认值、全局配置、服务公共文件、端口实例、显式-c、CLI的顺序覆盖，不再维护旧版兼容解析。端口选择与实例校验共用该原生配置入口，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。
 
-- cluster_init.go生成可选namespace与多组离线AK/SK；cluster_namespaces.go按认证空间组装独立core/缓存，借用同DB的meta/placement scope，默认router拥有子服务生命周期。关闭先停全部文件服务再关cores和根DB；全部quiesce后一次authority barrier捕获v2协调备份。默认空间保留旧布局；MultiUser拒绝namespace:v2能力缺失的Data/Compute及遗漏持久catalog的配置。无交互密码、在线账户CRUD或单AK即时撤权。
+- cluster_init.go生成可选namespace与多组初始AK/SK；cluster_namespaces.go按认证空间组装独立core/缓存，借用同DB的meta/placement scope，默认router拥有子服务生命周期。关闭先停全部文件服务再关cores和根DB；全部quiesce后一次authority barrier捕获v2协调备份。默认空间保留旧布局；MultiUser拒绝namespace:v2能力缺失的Data/Compute及遗漏持久catalog的配置。没有交互密码。
+- cluster_auth_manage.go提供auth namespace/key管理，admin身份经独立Auth真实RPC授权。key create/rotate仅将SK写入0600且拒绝覆盖的--out配置，列表不含SK；CLI不轮换服务AK。--wait必须等待Meta向配置Data及在线compute安装持久撤销门禁，失败说明Auth已提交但ACK未齐。auth backup create离线独占--state并流式写0600新文件；restore仅新DB，要求匹配更高epoch及新incarnation的Auth配置，保留备份中撤销记录与节点票据密钥，不用启动JSON复活AK。

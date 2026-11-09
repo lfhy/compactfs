@@ -32,3 +32,16 @@ RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中
 明文身份查询响应包含长期身份密钥，仅适用于既定可信内部网络，不应记录响应内容。独立 Gateway 只转发这些消息，无需持有密钥；公网 TLS 可由入口代理终止。
 
 回归测试使用真实 HTTP/WebSocket 和 bbolt，覆盖管理门禁、同空间多 AK、reader、撤销和轮换、旧 JSON 重启、迁移、失败提交、幂等重放、备份恢复与并发 lookup/update，并保留取消、关闭和重连验证。
+
+管理命令使用独立的 admin 角色配置；新客户端密钥只保存到指定文件：
+
+```bash
+cpfs auth namespace create -gw http://127.0.0.1:7420 --cluster-config ./admin.json --name team-c --quota-bytes 107374182400
+cpfs auth key create -gw http://127.0.0.1:7420 --cluster-config ./admin.json --namespace team-c --principal alice --out ./alice.json
+cpfs auth key rotate -gw http://127.0.0.1:7420 --cluster-config ./admin.json --ak OLD_AK --out ./alice-new.json --wait
+cpfs auth namespace update -gw http://127.0.0.1:7420 --cluster-config ./admin.json --namespace team-c --disabled=false
+```
+
+`namespace list` 和 `key list --namespace team-c` 输出无 SK 的 JSON。`namespace update` 省略的资源项保持原值，`--name` 修改展示名，ID 与已有客户端归属保持不变。`--wait` 经 `--meta-server` 或 `-gw` 等待撤销门禁；如 ACK 未齐，命令明确报告 Auth 已提交，不能据此继续信任旧票。轮换前应确认新输出文件路径可用，服务 AK 不由该 CLI 轮换。
+
+停止对应 Auth 后可运行 `cpfs auth backup create --state ./auth.db --out ./auth.image`。恢复使用 `cpfs auth backup restore --in ./auth.image --state ./new/auth.db --cluster-config ./auth-new-generation.json`；该配置必须属于同一集群，明确指定更高 epoch 和不同 incarnation。备份和恢复不会自动启动服务、fence 旧主或更新 Data 门禁。

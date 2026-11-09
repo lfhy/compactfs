@@ -246,3 +246,5 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 多用户：init生成固定NamespaceID与每空间多组AK/SK → Auth Lookup返回AK归属 → Meta按认证Principal选择独立文件服务 → 签名卷响应核对期望NamespaceID → scoped metadata/placement及Data对象授权。签发带原始AK，Auth再次核对权限/归属；空间不匹配不回退默认。管理员备份按固定顺序quiesce所有文件服务后进入一次authority barrier，v2清单逐空间验证并整库恢复。
 
 凭据撤销基础：用户票据v3签入原始AK/revision → 节点以本地内存revision表拒绝disabled/旧revision → 签名控制更新先提交bbolt、再发布内存并ACK cursor。默认/服务票据继续兼容v1/v2，维护票据不冒用用户AK。撤销同步的调用方必须协调完整节点集合后才确认集群边界。
+
+Auth管理CLI通过admin身份调用namespace/key事务；create/rotate只将新SK写入0600且不覆盖的客户端凭据文件，列表不含秘密。离线Auth备份独占数据库，恢复只发布不存在目标且要求更高代数。--wait对Meta请求所有配置Data的持久撤销ACK，失败明确账户变更已提交，不能回滚成旧AK可用。

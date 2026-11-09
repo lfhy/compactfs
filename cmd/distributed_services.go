@@ -113,6 +113,7 @@ func (c *gwCommand) run(ctx context.Context) error {
 }
 
 type authCommand struct {
+	manage                                               *authManageCommand
 	gatewayOptions                                       GlobalGatewayOptions
 	port                                                 int
 	host, advertise, config, state, key, authorityConfig string
@@ -123,6 +124,10 @@ func (*authCommand) Help() string {
 	return "独立身份认证和 STS 签发服务，通过 -gw 注册"
 }
 func (c *authCommand) Init(args ...string) error {
+	if len(args) > 0 && (args[0] == "namespace" || args[0] == "key" || args[0] == "backup") {
+		c.manage = &authManageCommand{gatewayOptions: c.gatewayOptions}
+		return c.manage.Init(args...)
+	}
 	f, info, err := serviceFlagSet("auth", 7430, args)
 	if err != nil {
 		return err
@@ -156,6 +161,9 @@ func (c *authCommand) Init(args ...string) error {
 	return nil
 }
 func (c *authCommand) Run(...string) error {
+	if c.manage != nil {
+		return c.manage.Run()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return c.run(ctx)

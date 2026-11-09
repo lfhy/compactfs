@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	bolt "go.etcd.io/bbolt"
@@ -159,6 +160,27 @@ func TestFailedCommitAndReplayDoNotPublishUnpersistedIdentity(t *testing.T) {
 	if seq, _ := s.AppliedSequence(ctx); seq != 0 {
 		t.Fatal("failed commit advanced sequence")
 	}
+	var invalid mutation
+	if err = decodeRecord(payload, &invalid); err != nil {
+		t.Fatal(err)
+	}
+	invalid.Namespaces[0].Record.Policy.QuotaBytes = -1
+	corrupt, _ := encodeRecord(invalid)
+	if err = replica.Apply(ctx, 8, corrupt); err == nil {
+		t.Fatal("invalid persisted policy accepted")
+	}
+	if catalog, _ := replica.Catalog(ctx); len(catalog) != 1 {
+		t.Fatal("failed transaction published a policy")
+	}
+	if err = replica.db.View(func(tx *bolt.Tx) error {
+		snapshot, err := readSnapshot(tx)
+		if err == nil && len(snapshot.namespaces) != 1 {
+			t.Fatal("failed transaction changed database")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	// The exact prepared payload is sufficient for a fresh replica; revisions
 	// prevent applying it against a different identity database.
 	if err = replica.Apply(ctx, 9, payload); err != nil {
@@ -184,6 +206,34 @@ func TestFailedCommitAndReplayDoNotPublishUnpersistedIdentity(t *testing.T) {
 	cancel()
 	if _, err = s.CreateKey(canceled, KeyRequest{Principal: "canceled"}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestRevokedAdminConnectionAndCredentialExpiryBoundTickets(t *testing.T) {
+	ctx := context.Background()
+	cfg := adminConfig(t)
+	server, http := testServer(t, cfg)
+	admin := testClient(t, cfg, http.URL, "admin-ak")
+	deadline := time.Now().Add(30 * time.Second)
+	key, err := admin.CreateKey(ctx, KeyRequest{Principal: "short-lived", Expires: deadline})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := server.Issue(ctx, key.AccessKeyID, testGrant())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ticket.Expiration.Equal(deadline) {
+		t.Fatalf("ticket outlives credential: %s versus %s", ticket.Expiration, deadline)
+	}
+	if err = admin.DisableKey(ctx, "admin-ak"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = admin.Catalog(ctx); err == nil {
+		t.Fatal("revoked admin reused authenticated control session")
+	}
+	if _, err = admin.CreateNamespace(ctx, NamespacePolicy{Name: "revoked-admin"}); err == nil {
+		t.Fatal("revoked admin mutated persistent catalog")
 	}
 }
 

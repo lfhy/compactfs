@@ -254,6 +254,9 @@ func (s *Server) Issue(ctx context.Context, origin string, grant cluster.Grant) 
 	if err != nil {
 		return cluster.Credentials{}, err
 	}
+	if !identity.Expires.IsZero() && grant.Expires.After(identity.Expires) {
+		grant.Expires = identity.Expires
+	}
 	grant.OriginAccessKeyID, grant.CredentialRevision = "", 0
 	if !hasRole(identity.Roles, "meta") {
 		record, found := snapshot.credentials[origin]
