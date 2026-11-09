@@ -48,7 +48,7 @@ func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
 	}
 	r.mu.Unlock()
 	if !currentTermCommitted {
-		_, err := r.proposeGateHeld(ctx, nil, true)
+		_, err := r.proposeGateHeld(ctx, 0, nil, true)
 		return err
 	}
 	for {

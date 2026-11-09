@@ -15,6 +15,9 @@ import (
 // HandleRPC can be composed into a control server. Authentication must map the
 // configured peer's offline identity to its physical node ID and role "meta".
 func (a *Authority) HandleRPC(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	if a.cfg.Weighted {
+		return a.handleWeightedRPC(ctx, p, method, raw)
+	}
 	allowed := false
 	for _, role := range p.Roles {
 		if role == "meta" {
@@ -38,6 +41,9 @@ func (a *Authority) HandleRPC(ctx context.Context, p cluster.Principal, method s
 // Exchange implements the persisted replica state machine. It is also useful
 // for explicit fault-injection peers; production callers use authenticated RPC.
 func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
+	if a.cfg.Weighted {
+		return Response{}, errors.New("legacy replication is unavailable for a weighted Raft group")
+	}
 	if err := a.acquire(ctx); err != nil {
 		return Response{}, err
 	}
@@ -128,6 +134,9 @@ func (a *Authority) Exchange(ctx context.Context, r Request) (Response, error) {
 // Recover replays only durable decisions and reconciles the entire authority
 // prefix before marking it ready. It never activates client service.
 func (a *Authority) Recover(ctx context.Context) error {
+	if a.cfg.Weighted {
+		return errors.New("weighted Raft recovery is automatic after StartWeightedRaft")
+	}
 	if err := a.acquire(ctx); err != nil {
 		return err
 	}

@@ -96,7 +96,7 @@ func storageMembers(registry *cluster.Registry, cfg cluster.Config) []clustersto
 			continue
 		}
 		endpoints := append(append([]string(nil), n.Endpoints...), n.PublicEndpoints...)
-		member := clusterstore.Member{NodeID: n.NodeID, StorageIncarnation: n.StorageIncarnation, Endpoints: endpoints, Healthy: true}
+		member := clusterstore.Member{NodeID: n.NodeID, Region: n.Region, StorageIncarnation: n.StorageIncarnation, Endpoints: endpoints, Healthy: true}
 		applyStorageCapacity(&member, n)
 		members = append(members, member)
 	}

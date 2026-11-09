@@ -239,7 +239,7 @@ Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处
 
 直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 
-主备启动/切换：开放注册/复制接口 → 恢复统一WAL并核对所有native域水位 → 更新配置Data gate并收齐精确签名ACK → Activate → 文件服务。旧主隔离后提升备用，持久新epoch/incarnation与fence记录，创建同记录绑定的替换standby配置 → 空库重放同步 → 再激活；对等Gateway按新leader注册收敛，固定upstream入口需显式切换。客户端只对白名单查询重连，修改不重放，旧句柄ESTALE。compute登记前同步认证gate，故障仅触发同格式CPU回退。
+Raft启动/切换：安装并持久消费一次性投票材料 → 注册确定Apply域 → 重放已commit全WAL并核对native水位 → PreVote/持久单term单票与加权多数选举 → 当前term提交/读屏障 → 接收节点注册并确认持久门禁 → RF3 Data就绪 → 激活并从已应用状态创建core。Gateway即时更新role/term，仅路由当前leader。失主或不确定提交使旧会话退休；只读可重连，修改不重放。空盘不投票，排除自身取得存活多数证据、追齐commit/apply并绑定该term投票后才恢复权重。
 
 外置认证：Meta 接收客户端握手 → Auth从已提交内存快照查询当前AK/namespace/revision并校验调用Meta权限 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。
 
@@ -261,16 +261,18 @@ Data/Compute的撤销feed游标与authority代数在同一持久header中绑定�
 
 Compute Guard从Authorize贯穿有界队列、body读取、codec、响应签名与Flush，将代数/撤销安装与执行确认排序。慢body/慢response受请求超时与ctx取消deadline约束，关闭等待取消回调退出后再回收资源；更新门禁不得先ACK仍排队的旧权限任务。
 
-Auth严格灾备：独占离线快照 → 新目标校验同集群/更高epoch/新incarnation → 按AK排序永久退休所有client/reader、擦SK并追加disabled feed → native marker归0并保存来源审计 → 原子发布新DB。两副本使用同备份和同signing generation、全新HA WAL，旧Auth全部fence；管理/服务后续撤销另做可信对账。用户只能创建新AK，不轮换退休AK。
+Auth严格灾备：独占离线快照 → 新目标校验同集群/更高epoch/新incarnation → 按AK排序永久退休所有client/reader、擦SK并追加disabled feed → native marker归0并保存来源审计 → 原子发布新DB。全部成员使用同备份和同signing generation、全新 Raft 组与 WAL，旧Auth全部隔离；管理/服务后续撤销另做可信对账。用户只能创建新AK，不轮换退休AK。
 
-Auth HA：独立物理auth-a/b复制身份 → 同auth域PREPARE/COMMIT → 两侧原生marker与typed逻辑digest一致 → 仅主Activate/注册Gateway；备用拒绝Lookup/Issue/管理。领导代数不改变Meta/Data签票代数，缺副本不降级管理确认。
+Auth HA：独立物理成员身份 → 固定成员加权 Raft 复制确定 auth mutation → 多数权重持久化及本机 native Apply → 仅 leader 通过新 quorum 屏障后开放 Lookup/Issue/管理。Gateway 传播成员 Role/Term，发现不授予领导；选举 term 不改变 Meta/Data 签票代数。
 
-Meta监督：持久transition ID → 连续探测失败 → 停止自有备用子进程 → 真fence并取得持久FenceID → 同一记录promote → 幂等provision全新standby → WAL Recover及签票门禁ACK → 主服务。崩溃按阶段续作，Linux parent-death回收自有子进程，不能接管任意PID。
+跨区域转发：服务注册稳定ID/Region/私网Endpoint到owner GW → 对等网关传播有界租约 → 客户端或Raft使用ServiceEndpoint前缀 → ingress按owner转发并签有界hop头 → owner剥前缀连接私网服务 → 端到端HMAC RPC/原始HTTP流完整验签校验。网关数量不贡献投票；region不进入对象ID或认证。
 
 全局资源：Auth catalog策略 → 显式缓存预留扣除 → 全catalog（含禁用/未打开）按weight分剩余 → quiesce统一更新各core上限；后台任务共用进程worker许可、控制请求共用64许可。raw缩容保留pin与临时超量、反压新增，直到原确认链排空。
 
-副本维护：全namespace有界扫描 → 解析健康容量/weight与draining → 完整读/校验旧表示 → 新Data持久receipt验签 → CAS旧placement并统一WAL发布。GC另需显式启用，freeze贯穿全根捕获及inventory/delete，保留当前/历史/备份/有效计划。backup reconcile按backend/key/digest确认manifest保留或已删除后调整持久保护，未知发布不释放。
+副本维护：全namespace有界扫描 → 解析 region、健康容量/weight与draining → 完整读/校验旧表示 → 新Data持久receipt验签 → CAS旧placement并统一WAL发布。Raft runtime 拒绝在线物理 GC，尚未实现跨 leader 删除 fencing。backup reconcile按backend/key/digest确认manifest保留或已删除后调整持久保护，未知发布不释放。
 
 直连读计划协商：新客户端请求grant_format=2 → Meta按node/incarnation对最多256精确Objects分组 → Auth逐组签票 → 响应临时凭据字典+对象索引；旧客户端缺省inline每对象票，新客户端兼容旧服务。HTTP对象请求仍以单个精确descriptor验证授权，入口代理需容纳有界批量token header。
 
-Auth替换standby：真实fence/Promote后保持inactive → 导出当前完整DB+完整WAL → 校验native marker=auth域水位 → 精确generation身份互换clone为follower → 对照head/seq/digest只读验证 → 整目录NOREPLACE发布 → 两侧Recover/digest后Activate。失败按同FenceID续作，不从旧JSON复活灾备seed。
+Auth恢复：严格离线Restore退休用户AK并归零native marker → raft-init在新目录生成独立GroupID/更高Consensus.Generation及一次性材料 → 各节点相同可信seed启动 → 首条共识日志记录完整typed状态 → 后续变更多数提交后native与内存原子发布。节点丢盘从首条seed+全WAL重建，不从旧JSON复活已退休账号。
+
+Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 → 新epoch/incarnation及确定placement清理suffix；单空间恢复以当前全库为基础保留其他租户 → server raft-init --journal冻结完整稳定应用日志 → 有界生成新组各成员term1 committed genesis → 空namespace/placement重放 → 新quorum屏障与Data门禁持久ACK → 开放客户端。省略journal仅创建空卷组，不恢复旧卷。

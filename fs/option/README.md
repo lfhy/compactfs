@@ -140,6 +140,6 @@ HistoryConfig.Mode 默认 backend（每次写远端持久）；journal 需要 St
 
 JournalCodec 默认 minlz，仅压缩本地日志且仅在变小时采用，raw 关闭；backend 算法独立。日志按原文记预算，避免高压缩率导致回放工作无界；stat.history 区分两种字节数。
 
-远程卷使用 `clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: "http://meta:7410", CredentialsFile: "client.json", DataRoute: "direct"}))`，返回同一个 `core.Access`，可传给 FUSE、Afero 和 blk；停止导出后调用返回值的 Close。远端决定 chunk、缓存、压缩和 fsync 最低边界；客户端不创建本地元数据。CLI 使用 `--server`、`--cluster-credentials`、`--data-route direct|proxy`（TOML `storage.remote`，blk 为 `block.storage.remote`）。支持同步主备和显式 fencing 切换，见[运行说明](../../docs/distributed-runtime.md)。
+远程卷使用 `clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: "http://gateway:7420", CredentialsFile: "client.json", DataRoute: "direct"}))`，返回同一个 `core.Access`，可传给 FUSE、Afero 和 blk；停止导出后调用返回值的 Close。远端决定 chunk、缓存、压缩和 fsync 最低边界；客户端不创建本地元数据。CLI 使用 `--server`、`--cluster-credentials`、`--data-route direct|proxy`（TOML `storage.remote`，blk 为 `block.storage.remote`）。Meta/Auth 默认使用独立加权 Raft 自动选主，Gateway 提供入口和跨区域转发，见[运行说明](../../docs/distributed-runtime.md)。
 
 远程凭据可绑定独立命名空间，`clusterfs.Open` 自动将 JSON 中的 NamespaceID 与签名卷响应核对。直接传 AK/SK 时同时设置 `RemoteConfig.NamespaceID`；该字段只核对归属。FUSE、Afero、blk 复用同一认证边界，见[多用户隔离](../../docs/namespace-multiuser.md)。

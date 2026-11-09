@@ -545,10 +545,19 @@ func (r *WeightedRaft) advanceCommitLocked() {
 // local native Apply. A timeout never rolls back a possibly committed command;
 // the returned nonzero index identifies the indeterminate proposal.
 func (r *WeightedRaft) Propose(ctx context.Context, data []byte) (uint64, error) {
-	return r.propose(ctx, data, false)
+	return r.propose(ctx, 0, data, false)
 }
 
-func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (uint64, error) {
+// ProposeInTerm rejects a payload prepared under a different leadership term.
+// The expected term is checked after acquiring the proposal gate and under the
+// state mutex immediately before append; a stale payload never enters the WAL.
+func (r *WeightedRaft) ProposeInTerm(ctx context.Context, expectedTerm uint64, data []byte) (uint64, error) {
+	if expectedTerm == 0 {
+		return 0, ErrNotLeader
+	}
+	return r.propose(ctx, expectedTerm, data, false)
+}
+func (r *WeightedRaft) propose(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
 	select {
 	case <-ctx.Done():
 		return 0, ctx.Err()
@@ -557,15 +566,15 @@ func (r *WeightedRaft) propose(ctx context.Context, data []byte, barrier bool) (
 	case <-r.proposal:
 	}
 	defer func() { r.proposal <- struct{}{} }()
-	return r.proposeGateHeld(ctx, data, barrier)
+	return r.proposeGateHeld(ctx, expectedTerm, data, barrier)
 }
-func (r *WeightedRaft) proposeGateHeld(ctx context.Context, data []byte, barrier bool) (uint64, error) {
+func (r *WeightedRaft) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
 	r.mu.Lock()
 	if err := r.availableLocked(); err != nil {
 		r.mu.Unlock()
 		return 0, err
 	}
-	if r.role != "leader" {
+	if r.role != "leader" || expectedTerm != 0 && r.state.Term != expectedTerm {
 		r.mu.Unlock()
 		return 0, ErrNotLeader
 	}

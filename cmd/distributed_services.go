@@ -20,11 +20,11 @@ import (
 )
 
 type gwCommand struct {
-	gatewayOptions                                 GlobalGatewayOptions
-	action, target, host, advertise, upstream, key string
-	port                                           int
-	peers                                          []string
-	instancePath                                   string
+	gatewayOptions                                         GlobalGatewayOptions
+	action, target, host, advertise, upstream, key, region string
+	port                                                   int
+	peers                                                  []string
+	instancePath                                           string
 }
 
 func (*gwCommand) Name() string { return "gw" }
@@ -46,6 +46,7 @@ func (c *gwCommand) Init(args ...string) error {
 	f.IntConfigVar(&c.port, "port", "gateway", "port", 7420, "网关监听端口")
 	f.StringConfigVar(&c.host, "host", "gateway", "host", "127.0.0.1", "监听 IP")
 	f.StringConfigVar(&c.advertise, "advertise", "gateway", "advertise", "", "其他网关可达的本机 HTTP(S) 地址")
+	f.StringConfigVar(&c.region, "region", "gateway", "region", "", "可选网络区域标识；空服务区域继承此值")
 	f.StringConfigVar(&c.upstream, "upstream", "gateway", "upstream", "", "可选旧版 Meta 上游")
 	f.StringConfigVar(&c.key, "mesh-key", "cluster", "mesh_key", "", "可信内网可选的网关管理共享密钥")
 	f.StringsConfigVar(&c.peers, "peers", "gateway", "peers", "", "启动时连接的对等网关地址")
@@ -98,7 +99,7 @@ func (c *gwCommand) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	gateway, err := clustergateway.New(clustergateway.Config{Advertise: address, Upstream: c.upstream, Key: c.key, Peers: c.peers, OnPeers: func(peers []string) error { return saveGatewayPeers(c.instancePath, peers) }})
+	gateway, err := clustergateway.New(clustergateway.Config{Advertise: address, Region: c.region, Upstream: c.upstream, Key: c.key, Peers: c.peers, OnPeers: func(peers []string) error { return saveGatewayPeers(c.instancePath, peers) }})
 	if err != nil {
 		return err
 	}
@@ -113,6 +114,7 @@ func (c *gwCommand) run(ctx context.Context) error {
 }
 
 type authCommand struct {
+	raftRecovery                                         *authRaftInitCommand
 	manage                                               *authManageCommand
 	promotion                                            *authPromotionCommand
 	ha                                                   *authHAOptions
@@ -126,6 +128,10 @@ func (*authCommand) Help() string {
 	return "独立身份认证和 STS 签发服务，通过 -gw 注册"
 }
 func (c *authCommand) Init(args ...string) error {
+	if len(args) > 0 && args[0] == "raft-init" {
+		c.raftRecovery = &authRaftInitCommand{}
+		return c.raftRecovery.Init(args[1:]...)
+	}
 	if len(args) > 0 && args[0] == "promote" {
 		c.promotion = &authPromotionCommand{}
 		return c.promotion.Init(args[1:]...)
@@ -168,6 +174,9 @@ func (c *authCommand) Init(args ...string) error {
 	return nil
 }
 func (c *authCommand) Run(...string) error {
+	if c.raftRecovery != nil {
+		return c.raftRecovery.Run()
+	}
 	if c.manage != nil {
 		return c.manage.Run()
 	}
@@ -197,6 +206,9 @@ func (c *authCommand) run(ctx context.Context) (result error) {
 	if state == "" {
 		state = filepath.Join(filepath.Dir(expandUser(c.config)), fmt.Sprintf("auth-%d.db", c.port))
 	}
+	if cfg.Consensus != nil {
+		return c.runRaftAuth(ctx, cfg, state)
+	}
 	if c.ha != nil && c.ha.config != "" {
 		return c.runPairedAuth(ctx, cfg, state, c.ha)
 	}
@@ -218,7 +230,7 @@ func (c *authCommand) run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	stop := registerGatewayService(ctx, c.gatewayOptions.Gateway, c.key, clustergateway.Registration{ID: "auth", Kind: "auth", Endpoint: address, ClusterID: cfg.ClusterID, Epoch: cfg.AuthEpoch})
+	stop := registerGatewayService(ctx, c.gatewayOptions.Gateway, c.key, clustergateway.Registration{ID: "auth", Kind: "auth", Role: "leader", Endpoint: address, ClusterID: cfg.ClusterID, Epoch: cfg.AuthEpoch, Region: cfg.Region})
 	defer stop()
 	fmt.Fprintf(os.Stderr, "compactfs auth listen=%s gateway=%s epoch=%d\n", listener.Addr(), c.gatewayOptions.Gateway, cfg.AuthEpoch)
 	return serveClusterListener(ctx, listener, auth)
@@ -355,13 +367,13 @@ func (c *serverCommand) registerMetaGateway(ctx context.Context, addr net.Addr, 
 	if role == "" {
 		role = "leader"
 	}
-	return registerGatewayService(ctx, gatewayDefault(c.gatewayOptions), c.gatewayKey, clustergateway.Registration{ID: id, Kind: "meta", Endpoint: endpoint, ClusterID: cfg.ClusterID, Role: role, Epoch: cfg.AuthEpoch}), nil
+	return registerGatewayService(ctx, gatewayDefault(c.gatewayOptions), c.gatewayKey, clustergateway.Registration{ID: id, Kind: "meta", Endpoint: endpoint, ClusterID: cfg.ClusterID, Role: role, Epoch: cfg.AuthEpoch, Region: cfg.Region}), nil
 }
 func (c *serverCommand) registerNodeGateway(ctx context.Context, cfg cluster.Config, kind, endpoint string) func() {
 	if !c.gatewayOptions.Explicit {
 		return func() {}
 	}
-	return registerGatewayService(ctx, gatewayDefault(c.gatewayOptions), c.gatewayKey, clustergateway.Registration{ID: cfg.NodeID, Kind: kind, Endpoint: endpoint, ClusterID: cfg.ClusterID})
+	return registerGatewayService(ctx, gatewayDefault(c.gatewayOptions), c.gatewayKey, clustergateway.Registration{ID: cfg.NodeID, Kind: kind, Endpoint: endpoint, ClusterID: cfg.ClusterID, Region: cfg.Region})
 }
 
 func applyGatewayToStorage(opts *mountOptions, gateway GlobalGatewayOptions, explicitServer bool) {

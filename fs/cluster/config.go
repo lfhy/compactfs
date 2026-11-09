@@ -17,10 +17,13 @@ import (
 type Config struct {
 	Version                int                 `json:"version"`
 	Role                   string              `json:"role"`
+	Region                 string              `json:"region,omitempty"`
 	ClusterID              string              `json:"cluster_id"`
 	Incarnation            string              `json:"incarnation"`
 	MetaNodeID             string              `json:"meta_node_id"`
 	MetaServer             string              `json:"meta_server"`
+	MetaServers            []string            `json:"meta_servers,omitempty"`
+	Consensus              *ConsensusConfig    `json:"consensus,omitempty"`
 	NodeID                 string              `json:"node_id,omitempty"`
 	AccessKeyID            string              `json:"access_key_id,omitempty"`
 	SecretAccessKey        string              `json:"secret_access_key,omitempty"`
@@ -67,6 +70,9 @@ func (c Config) Validate() error {
 		return errors.New("invalid cluster config identity or version")
 	}
 	if err := c.validateNamespaces(); err != nil {
+		return err
+	}
+	if err := c.validateConsensus(); err != nil {
 		return err
 	}
 	switch c.Role {

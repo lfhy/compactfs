@@ -26,6 +26,7 @@ func TestPairedMetaWaitsForEveryConfiguredDataBeforeActivation(t *testing.T) {
 	if err := initialize.Run(); err != nil {
 		t.Fatal(err)
 	}
+	materializePairedTestConfigs(t, credentials, aURL, bURL)
 	toml := filepath.Join(root, "empty.toml")
 	if err := os.WriteFile(toml, nil, 0600); err != nil {
 		t.Fatal(err)

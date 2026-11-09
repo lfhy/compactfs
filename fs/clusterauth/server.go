@@ -30,6 +30,9 @@ type Config struct {
 	StatePath string
 	Gate      func(context.Context) error
 	Other     cluster.RPCHandler
+	// ReplicaKeys authenticate only physical consensus peers. These fixed
+	// bootstrap keys cannot call ordinary identity, signing or admin methods.
+	ReplicaKeys map[string]cluster.Identity
 }
 
 type LookupRequest struct {
@@ -56,20 +59,21 @@ type persistedState struct {
 // Server owns RPC connections and its exclusive authority-generation store.
 // The caller owns the enclosing HTTP server and listener.
 type Server struct {
-	rpc        *cluster.RPCServer
-	authority  *cluster.Authority
-	state      persistedState
-	db         *bolt.DB
-	snapshot   snapshotPointer
-	gate       func(context.Context) error
-	other      cluster.RPCHandler
-	applyMu    sync.Mutex
-	mutationMu sync.Mutex
-	commitMu   sync.RWMutex
-	commit     CommitFunc
-	closeOnce  sync.Once
-	closeErr   error
-	closed     atomic.Bool
+	rpc         *cluster.RPCServer
+	authority   *cluster.Authority
+	state       persistedState
+	db          *bolt.DB
+	snapshot    snapshotPointer
+	gate        func(context.Context) error
+	other       cluster.RPCHandler
+	replicaKeys map[string]cluster.Identity
+	applyMu     sync.Mutex
+	mutationMu  sync.Mutex
+	commitMu    sync.RWMutex
+	commit      CommitFunc
+	closeOnce   sync.Once
+	closeErr    error
+	closed      atomic.Bool
 }
 
 func NewServer(cfg Config) (*Server, error) {
@@ -89,9 +93,18 @@ func NewServer(cfg Config) (*Server, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Server{db: db, state: snapshot.header.Generation, authority: authority, gate: cfg.Gate, other: cfg.Other}
+	replicaKeys := make(map[string]cluster.Identity, len(cfg.ReplicaKeys))
+	for ak, id := range cfg.ReplicaKeys {
+		if ak == "" || id.Principal == "" || len(id.SecretAccessKey) < 32 || !hasRole(id.Roles, "meta") || id.NamespaceID != "" {
+			_ = db.Close()
+			return nil, errors.New("invalid physical Auth consensus identity")
+		}
+		id.Roles = append([]string(nil), id.Roles...)
+		replicaKeys[ak] = id
+	}
+	s := &Server{db: db, state: snapshot.header.Generation, authority: authority, gate: cfg.Gate, other: cfg.Other, replicaKeys: replicaKeys}
 	s.snapshot.Store(snapshot)
-	s.rpc, err = cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: identity.ClusterID, NodeID: NodeID, Authenticate: s.lookup, Handler: s.handle})
+	s.rpc, err = cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: identity.ClusterID, NodeID: NodeID, Authenticate: s.authenticate, Handler: s.handle, MaxMessageBytes: 64 << 20})
 	if err != nil {
 		_ = db.Close()
 		return nil, err
@@ -124,20 +137,29 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	caller, err := s.lookup(principal.AccessKeyID, "")
-	if err != nil {
-		return nil, err
-	}
 	if strings.HasPrefix(method, "authority.") && s.other != nil {
+		caller, err := s.authenticate(principal.AccessKeyID, "")
+		if err != nil {
+			return nil, err
+		}
 		if !hasRole(caller.Roles, "meta") {
 			return nil, cluster.Error(cluster.CodePermissionDenied, "metadata service identity required")
 		}
 		return s.other(ctx, principal, method, raw)
 	}
+	if _, physical := s.replicaKeys[principal.AccessKeyID]; physical {
+		return nil, cluster.Error(cluster.CodePermissionDenied, "physical Auth replica identity is transport-only")
+	}
 	if s.gate != nil {
 		if err := s.gate(ctx); err != nil {
 			return nil, err
 		}
+	}
+	// A quorum read gate may catch this replica up past a caller revocation.
+	// Authorize from the snapshot published after that barrier, not before it.
+	caller, err := s.lookup(principal.AccessKeyID, "")
+	if err != nil {
+		return nil, err
 	}
 	if strings.HasPrefix(method, "namespace.") || strings.HasPrefix(method, "key.") {
 		if !hasRole(caller.Roles, "admin") {
@@ -179,6 +201,22 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 		return nil, cluster.Error(cluster.CodeNotFound, "unknown Auth method")
 	}
 }
+
+func (s *Server) authenticate(accessKeyID, securityToken string) (cluster.Identity, error) {
+	if s.closed.Load() {
+		return cluster.Identity{}, cluster.Error(cluster.CodeUnavailable, "Auth closed")
+	}
+	if securityToken == "" {
+		if identity, ok := s.replicaKeys[accessKeyID]; ok {
+			return identity, nil
+		}
+	}
+	return s.lookup(accessKeyID, securityToken)
+}
+
+// Drain cancels and joins the RPC layer while retaining database ownership.
+// Consensus owners stop background Apply after Drain and before Close.
+func (s *Server) Drain(ctx context.Context) error { return s.rpc.Close(ctx) }
 
 // Close cancels and joins RPC calls before releasing the state file. A timed
 // out RPC close keeps the database owned so callers may retry with a new ctx.

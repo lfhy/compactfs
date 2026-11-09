@@ -366,11 +366,11 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 `cpfs auth -port 7430 -gw localhost:7420` 启动独立Auth，`cpfs gw -port 7420` 启动网关；`cpfs gw join -gw A B` 将两端对等组建集群。全局 `-gw`、各机HOME下的公共/端口实例配置和三机启动顺序见[Auth与网关部署](docs/gateway-auth.md)。
 
-Meta用统一WAL同步复制namespace/placement，Data按容量/权重保存RF3，客户端可直连Data或经Gateway转发。压缩节点按能力、网络和队列成本调度，失败回退CPU。可选Auth主备同步账号变更；paired Meta的 `server supervise` 可自动执行真实fencing、部署新standby及恢复门禁，缺少任一步就不激活，见[运行与故障切换](docs/distributed-runtime.md)。
+Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身成为单节点，多机初始化可指定成员的投票份额和选主优先级。选举、写入和线性化读均要求严格加权多数，支持自动换主、日志追赶与空盘重建。Meta 的 namespace/placement 共用一条日志，Data 保存 RF3。公网只需公开各区域 Gateway，复制 RPC 和数据流经 owner 网关转发，region 用于区域发现及副本放置。见[加权 Raft 部署与架构](docs/weighted-deployment.md)。
 
 远程挂载通过AK/SK的HMAC认证。`server init --namespaces team-a,team-b --namespace-keys 2` 初始化隔离空间与多组凭据，空名字/root是默认空间。独立Auth将账号、空间、AK revision和撤销日志事务持久化，再发布内存快照；在线namespace/key管理支持配额、共享资源预算和 `--wait` 撤销门禁确认。挂载只读取自己的0600私有凭据，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
 
-Meta默认后台repair/rebalance，Data可draining迁出；GC须显式启用并登记完整保留根。支持整集群协调备份、只回退选定空间的备份恢复，以及备份保护对账。独立Auth另行备份；灾备恢复永久退休全部用户AK并要求发放新AK，Auth HA必须用一致恢复seed和全新WAL。部署、恢复及各项限制均以指南为准，验证与性能入口为[性能总览](docs/performance.md)。
+Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚未开放跨 leader 物理 GC。支持协调备份与保护根，独立 Auth 另行备份；严格恢复永久退休用户旧 AK。固定成员暂不支持在线变更票权，完整 WAL 暂不压缩。恢复边界见[Auth Raft](docs/weighted-auth.md)，真实故障与重建证据见[跨机回归](docs/weighted-crosshost-validation-20261109.md)。
 
 ## 性能
 
@@ -395,7 +395,7 @@ Meta默认后台repair/rebalance，Data可draining迁出；GC须显式启用并�
 | 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
-| 多机存储架构与后续范围 | [Auth 与网关部署及架构图](docs/gateway-auth.md)、[主备与恢复](docs/distributed-runtime.md)、[多用户隔离](docs/namespace-multiuser.md)、[早期提案](docs/distributed-design.md) |
+| 多机存储架构与后续范围 | [加权 Raft 与跨区域网关](docs/weighted-deployment.md)、[共识规则](docs/weighted-raft.md)、[Auth 恢复](docs/weighted-auth.md)、[多用户隔离](docs/namespace-multiuser.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
 | SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |

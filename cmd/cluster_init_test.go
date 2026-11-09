@@ -64,7 +64,7 @@ func TestClusterInitNamespacesAndMultipleCredentialGroups(t *testing.T) {
 			}
 		}
 	}
-	for _, role := range []string{"auth", "meta-a", "meta-b", "data-1", "compute-1"} {
+	for _, role := range []string{"auth", "meta-a", "auth-a", "data-1", "compute-1"} {
 		cfg, err := cluster.LoadConfig(filepath.Join(dir, role+".json"))
 		if err != nil || !cfg.MultiUser || len(cfg.NamespaceIDs()) != 3 || cfg.NamespaceID != "" {
 			t.Fatalf("service catalog %s: %v", role, err)

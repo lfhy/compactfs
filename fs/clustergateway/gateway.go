@@ -29,6 +29,7 @@ const (
 
 type Config struct {
 	Advertise, StatePath, Upstream, ClusterID, Key string
+	Region                                         string
 	Peers                                          []string
 	// OnPeers persists an updated peer set before it becomes visible. It runs
 	// serially under the gateway lock and must not call back into the gateway.
@@ -47,6 +48,8 @@ type Registration struct {
 	ClusterID string        `json:"cluster_id"`
 	Role      string        `json:"role,omitempty"`
 	Epoch     uint64        `json:"epoch,omitempty"`
+	Term      uint64        `json:"term,omitempty"`
+	Region    string        `json:"region,omitempty"`
 	TTL       time.Duration `json:"ttl,omitempty"`
 }
 
@@ -58,6 +61,8 @@ type Service struct {
 	ClusterID string    `json:"cluster_id"`
 	Role      string    `json:"role,omitempty"`
 	Epoch     uint64    `json:"epoch,omitempty"`
+	Term      uint64    `json:"term,omitempty"`
+	Region    string    `json:"region,omitempty"`
 	Owner     string    `json:"owner"`
 	Version   uint64    `json:"version"`
 	Expires   time.Time `json:"expires"`
@@ -67,8 +72,43 @@ type State struct {
 	Version   int       `json:"version"`
 	Address   string    `json:"address"`
 	ClusterID string    `json:"cluster_id,omitempty"`
+	Region    string    `json:"region,omitempty"`
 	Peers     []string  `json:"peers"`
 	Services  []Service `json:"services"`
+	// Authorities remembers observed leadership generations, independently of
+	// lease expiry. It suppresses routing to an older leader, not elects one.
+	Authorities map[string]AuthorityTerm `json:"authorities,omitempty"`
+}
+
+type AuthorityTerm struct {
+	Epoch uint64 `json:"epoch,omitempty"`
+	Term  uint64 `json:"term,omitempty"`
+}
+
+func (a AuthorityTerm) compare(b AuthorityTerm) int {
+	if a.Epoch < b.Epoch || a.Epoch == b.Epoch && a.Term < b.Term {
+		return -1
+	}
+	if a == b {
+		return 0
+	}
+	return 1
+}
+
+func authorityKind(kind string) bool { return kind == "meta" || kind == "auth" }
+
+func serviceTerm(s Service) AuthorityTerm { return AuthorityTerm{Epoch: s.Epoch, Term: s.Term} }
+
+func validateAuthorities(terms map[string]AuthorityTerm, clusterID string) error {
+	if len(terms) > 2 || len(terms) > 0 && clusterID == "" {
+		return errors.New("invalid authority discovery state")
+	}
+	for kind := range terms {
+		if !authorityKind(kind) {
+			return errors.New("invalid authority discovery kind")
+		}
+	}
+	return nil
 }
 
 // Gateway owns its anti-entropy loop and HTTP transport. The enclosing HTTP
@@ -79,6 +119,7 @@ type Gateway struct {
 	clusterID       string
 	peers           map[string]struct{}
 	services        map[string]Service
+	authorities     map[string]AuthorityTerm
 	sequence        uint64
 	closed, running bool
 	stop            chan struct{}
@@ -99,6 +140,9 @@ func normalizeAddress(address string) (string, error) {
 
 func New(cfg Config) (*Gateway, error) {
 	var err error
+	if len(cfg.Region) > 128 || strings.TrimSpace(cfg.Region) != cfg.Region {
+		return nil, errors.New("invalid gateway region")
+	}
 	if cfg.StatePath != "" && cfg.OnPeers != nil {
 		return nil, errors.New("gateway state path and peer persistence callback are mutually exclusive")
 	}
@@ -139,7 +183,7 @@ func New(cfg Config) (*Gateway, error) {
 	transport.MaxIdleConns = 128
 	transport.MaxIdleConnsPerHost = 32
 	transport.ResponseHeaderTimeout = 30 * time.Second
-	g := &Gateway{cfg: cfg, clusterID: cfg.ClusterID, peers: map[string]struct{}{}, services: map[string]Service{}, stop: make(chan struct{}), done: make(chan struct{}), transport: transport, client: &http.Client{Transport: transport}}
+	g := &Gateway{cfg: cfg, clusterID: cfg.ClusterID, peers: map[string]struct{}{}, services: map[string]Service{}, authorities: map[string]AuthorityTerm{}, stop: make(chan struct{}), done: make(chan struct{}), transport: transport, client: &http.Client{Transport: transport}}
 	if cfg.StatePath != "" {
 		data, err := os.ReadFile(cfg.StatePath)
 		if err == nil {
@@ -152,6 +196,12 @@ func New(cfg Config) (*Gateway, error) {
 			}
 			if state.ClusterID != "" {
 				g.clusterID = state.ClusterID
+			}
+			if err := validateAuthorities(state.Authorities, state.ClusterID); err != nil {
+				return nil, err
+			}
+			for kind, term := range state.Authorities {
+				g.authorities[kind] = term
 			}
 			for _, peer := range state.Peers {
 				if normalized, err := normalizeAddress(peer); err != nil || peer != normalized || peer == cfg.Advertise {
@@ -185,13 +235,16 @@ func validateService(s Service, maxTTL time.Duration) error {
 	if s.ID == "" || len(s.ID) > 128 || strings.ContainsAny(s.ID, "/\\") || s.ClusterID == "" || len(s.ClusterID) > 256 || s.Version == 0 || s.Expires.IsZero() || time.Until(s.Expires) > maxTTL+time.Second {
 		return errors.New("invalid service identity or lease")
 	}
+	if len(s.Region) > 128 || strings.TrimSpace(s.Region) != s.Region {
+		return errors.New("invalid service region")
+	}
 	switch s.Kind {
 	case "auth", "meta", "data", "compute":
 	default:
 		return errors.New("unsupported service kind")
 	}
-	if s.Kind == "meta" && s.Role != "leader" && s.Role != "follower" {
-		return errors.New("metadata service requires an explicit authority role")
+	if authorityKind(s.Kind) && s.Role != "leader" && s.Role != "follower" {
+		return errors.New("authority service requires an explicit role")
 	}
 	if _, err := normalizeAddress(s.Endpoint); err != nil {
 		return err
@@ -213,7 +266,10 @@ func (g *Gateway) expireLocked() {
 
 func (g *Gateway) stateLocked() State {
 	g.expireLocked()
-	s := State{Version: ProtocolVersion, Address: g.cfg.Advertise, ClusterID: g.clusterID, Peers: make([]string, 0, len(g.peers)), Services: make([]Service, 0, len(g.services))}
+	s := State{Version: ProtocolVersion, Address: g.cfg.Advertise, ClusterID: g.clusterID, Region: g.cfg.Region, Peers: make([]string, 0, len(g.peers)), Services: make([]Service, 0, len(g.services)), Authorities: make(map[string]AuthorityTerm, len(g.authorities))}
+	for kind, term := range g.authorities {
+		s.Authorities[kind] = term
+	}
 	for peer := range g.peers {
 		s.Peers = append(s.Peers, peer)
 	}
@@ -292,7 +348,11 @@ func (g *Gateway) Register(r Registration) (Service, error) {
 	if version <= g.sequence {
 		version = g.sequence + 1
 	}
-	s := Service{ID: r.ID, Kind: r.Kind, Endpoint: endpoint, ClusterID: r.ClusterID, Role: r.Role, Epoch: r.Epoch, Owner: g.cfg.Advertise, Version: version, Expires: time.Now().Add(ttl)}
+	region := r.Region
+	if region == "" {
+		region = g.cfg.Region
+	}
+	s := Service{ID: r.ID, Kind: r.Kind, Endpoint: endpoint, ClusterID: r.ClusterID, Role: r.Role, Epoch: r.Epoch, Term: r.Term, Region: region, Owner: g.cfg.Advertise, Version: version, Expires: time.Now().Add(ttl)}
 	if err := validateService(s, g.cfg.Lease); err != nil {
 		return Service{}, err
 	}
@@ -300,13 +360,31 @@ func (g *Gateway) Register(r Registration) (Service, error) {
 		return Service{}, errors.New("gateway belongs to a different cluster")
 	}
 	key := serviceKey(s.Kind, s.ID)
+	if previous, ok := g.services[key]; ok && authorityKind(s.Kind) && serviceTerm(s).compare(serviceTerm(previous)) < 0 {
+		return Service{}, errors.New("stale authority service registration")
+	}
 	if _, ok := g.services[key]; !ok && len(g.services) >= g.cfg.MaxServices {
 		return Service{}, errors.New("gateway service capacity reached")
 	}
+	oldCluster := g.clusterID
+	oldTerm, hadTerm := g.authorities[s.Kind]
+	changed := false
+	if authorityKind(s.Kind) && (!hadTerm || serviceTerm(s).compare(oldTerm) > 0) {
+		g.authorities[s.Kind] = serviceTerm(s)
+		changed = true
+	}
 	if g.clusterID == "" {
 		g.clusterID = s.ClusterID
+		changed = true
+	}
+	if changed {
 		if err := g.persistLocked(); err != nil {
-			g.clusterID = ""
+			g.clusterID = oldCluster
+			if hadTerm {
+				g.authorities[s.Kind] = oldTerm
+			} else {
+				delete(g.authorities, s.Kind)
+			}
 			return Service{}, err
 		}
 	}
@@ -322,6 +400,9 @@ func netClosed() error { return errors.New("gateway closed") }
 func (g *Gateway) merge(state State) error {
 	if state.Version != ProtocolVersion || len(state.Peers) > g.cfg.MaxPeers || len(state.Services) > g.cfg.MaxServices {
 		return errors.New("invalid gateway state bounds")
+	}
+	if err := validateAuthorities(state.Authorities, state.ClusterID); err != nil {
+		return err
 	}
 	if address, err := normalizeAddress(state.Address); err != nil || address != state.Address {
 		return errors.New("invalid peer address")
@@ -373,8 +454,32 @@ func (g *Gateway) merge(state State) error {
 	if len(keys) > g.cfg.MaxServices {
 		return errors.New("gateway service capacity reached")
 	}
-	oldPeers, oldCluster := g.peers, g.clusterID
+	oldPeers, oldCluster, oldAuthorities := g.peers, g.clusterID, g.authorities
+	nextAuthorities := make(map[string]AuthorityTerm, 2)
+	for kind, term := range g.authorities {
+		nextAuthorities[kind] = term
+	}
+	observe := func(kind string, term AuthorityTerm) {
+		if !authorityKind(kind) {
+			return
+		}
+		if old, ok := nextAuthorities[kind]; !ok || term.compare(old) > 0 {
+			nextAuthorities[kind] = term
+		}
+	}
+	for kind, term := range state.Authorities {
+		observe(kind, term)
+	}
+	for _, s := range state.Services {
+		observe(s.Kind, serviceTerm(s))
+	}
 	changed := len(nextPeers) != len(g.peers)
+	for kind, term := range nextAuthorities {
+		if old, ok := g.authorities[kind]; !ok || old != term {
+			changed = true
+		}
+	}
+	g.authorities = nextAuthorities
 	g.peers = nextPeers
 	if g.clusterID == "" && state.ClusterID != "" {
 		g.clusterID = state.ClusterID
@@ -382,7 +487,7 @@ func (g *Gateway) merge(state State) error {
 	}
 	if changed {
 		if err := g.persistLocked(); err != nil {
-			g.peers, g.clusterID = oldPeers, oldCluster
+			g.peers, g.clusterID, g.authorities = oldPeers, oldCluster, oldAuthorities
 			return err
 		}
 	}
@@ -392,7 +497,8 @@ func (g *Gateway) merge(state State) error {
 		}
 		key := serviceKey(s.Kind, s.ID)
 		previous, ok := g.services[key]
-		if !ok || s.Version > previous.Version || s.Version == previous.Version && s.Owner > previous.Owner {
+		termOrder := serviceTerm(s).compare(serviceTerm(previous))
+		if !ok || authorityKind(s.Kind) && termOrder > 0 || (!authorityKind(s.Kind) || termOrder == 0) && (s.Version > previous.Version || s.Version == previous.Version && s.Owner > previous.Owner) {
 			g.services[key] = s
 		}
 	}

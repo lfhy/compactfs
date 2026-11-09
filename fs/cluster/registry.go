@@ -16,6 +16,7 @@ import (
 // in the storage index until an explicit repair changes them.
 type NodeRegistration struct {
 	NodeID               string    `json:"node_id"`
+	Region               string    `json:"region,omitempty"`
 	StorageIncarnation   string    `json:"storage_incarnation"`
 	Endpoints            []string  `json:"endpoints"`
 	PublicEndpoints      []string  `json:"public_endpoints,omitempty"`
@@ -57,6 +58,9 @@ func validEndpoint(endpoint string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && len(endpoint) <= 4096
 }
 func validateNode(n NodeRegistration) error {
+	if len(n.Region) > 128 || strings.TrimSpace(n.Region) != n.Region {
+		return Error(CodeInvalidArgument, "invalid node region")
+	}
 	if n.NodeID == "" || len(n.NodeID) > 128 || strings.ContainsAny(n.NodeID, "/\\") || n.StorageIncarnation == "" || len(n.StorageIncarnation) > 256 || len(n.Endpoints) != 1 || len(n.PublicEndpoints) > 1 || len(n.Capabilities) > 32 {
 		return Error(CodeInvalidArgument, "invalid node registration")
 	}

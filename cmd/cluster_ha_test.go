@@ -21,6 +21,7 @@ import (
 func promoteFixture(t *testing.T) (*serverCommand, cluster.Config, string) {
 	t.Helper()
 	roles := initializedCluster(t)
+	materializePairedTestConfigs(t, roles, "http://127.0.0.1:7410", "http://127.0.0.1:7412")
 	root := t.TempDir()
 	toml := filepath.Join(root, "empty.toml")
 	if err := os.WriteFile(toml, nil, 0600); err != nil {

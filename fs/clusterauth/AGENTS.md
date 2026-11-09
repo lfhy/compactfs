@@ -7,7 +7,7 @@
 - 独立 RPC 位于 `/v1/auth/control`，认证节点 ID 固定为 `auth`。`identity.lookup`、`token.issue` 均要求已认证的 `meta` 角色；客户端、reader 和普通 node 不能查询身份密钥或绕过 Meta 自行签票。
 - `identity.lookup` 只接受长期 AK，任何非空 security token 都拒绝；未知或过期身份不能返回。Meta 的外置认证模式必须实际使用该查询，不能让完整静态身份集合短路它。
 - 签发必须匹配启动配置中精确 epoch/incarnation。RPC 不能推进代数；部署者显式更新 Auth 配置并重启才能接受新代数。持久状态防配置回退和同 epoch 换 incarnation，启动期间独占 bbolt 状态文件。
-- Auth 的代数确认不替代 Meta 双副本确认、外部 fencing 或 Data/compute 的持久 gate。已发 STS 的有效期和节点代数验证继续生效；没有新增 Auth 自动选主或分布式共识。
+- Auth 的签票代数确认不替代 Meta 共识提交或 Data/compute 的持久 gate。clusterauth本包不实现选主；cmd.AuthServer为默认weighted Raft组装固定成员复制、自动接管和quorum读门禁，旧双副本模式的提升仍需外部fencing。Auth选举term与STS签票generation分开，已经发出的STS仍按有效期和节点门禁校验。
 - 调用者拥有 HTTP server/listener；Server 拥有升级连接与状态库，Close 先排空 RPC 再释放库。RPC close 超时须保留状态所有权并允许重试。
 - Client 拥有有界、懒建立、并发复用的 RPC；Close 取消并等待在途调用与握手。调用失败不自动重放 token.issue，下一次显式调用可以重连。Lookup 的缺省超时与 Close 取消同样有界。
 - 明文只适用于既定可信网络；身份查询响应含长期密钥，不得输出到日志。Gateway 只转发，不缓存身份密钥或取得签票能力。
@@ -23,3 +23,6 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterauth` 和 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth`。覆盖实际 HTTP/WebSocket、客户端拒绝、精确 grant 验证、过期身份、代数恢复拒绝、并发取消与关闭；状态校验失败不得修改已有非 Auth 数据库。
 
 - InspectCheckpoint仅只读打开已停止DB，要求精确signing generation并返回native sequence/逻辑digest，不得使用会seed或推进generation的NewServer检查运维材料。Auth HA替换需完整native DB和同检查点完整WAL，保留退休/feed/审计和native marker；不能在新generation仅凭旧JSON恢复fresh standby。
+
+- ReplicationSeed提供至多32MiB、按键顺序编码的完整typed种子，包含header、节点用途密钥、namespace、全部凭据/墓碑、撤销feed和来源审计。Raft首条auth域日志提交该记录；Apply与native marker同事务，成功后才发布内存。新盘由完整日志重建，不用旧JSON覆盖已提交状态；已有非零native历史不能被静默重编号导入新组，本机Retired记录也不能由初始seed清除或复活。
+- Config.ReplicaKeys仅为固定物理Auth成员认证authority.*运输：不依赖可撤销用户目录，不允许identity.lookup、token.issue或admin方法。普通请求先执行Gate的quorum read/applied barrier，再重新lookup当前调用方，不能拿追赶前的旧admin角色授权。Drain只关闭并join RPC而保留DB，组装方随后停止Raft后台Apply，最后Close释放DB。

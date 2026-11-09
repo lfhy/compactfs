@@ -483,59 +483,9 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 }
 func mustComputeSize(text string) int64 { size, _ := ParseBytes(text); return size }
 func (c *serverCommand) registerCompute(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, service *compute.Server, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {
-	base := cfg.MetaServer
-	if c.metaServer != "" {
-		base = c.metaServer
-	}
-	base, err := clusterBaseURL(base, false)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
 	algorithm, _ := computeWireName(c.compression.codecName)
-	for ctx.Err() == nil {
-		client, err := cluster.DialRPC(ctx, base+"/v1/control", cfg.RPCConfig())
-		if err == nil {
-			method := "node.register"
-			for ctx.Err() == nil {
-				gateState := gate.State()
-				registration.AuthorityEpoch = gateState.Epoch
-				registration.AuthorityIncarnation = gateState.Incarnation
-				registration.Capabilities = computeCapabilities(algorithm, c.compression, service.Stats())
-				callCtx, cancel := context.WithTimeout(ctx, c.heartbeat)
-				var reply cluster.NodeRegistration
-				err = client.Call(callCtx, method, registration, &reply)
-				cancel()
-				if err != nil {
-					break
-				}
-				leaseExpires.Store(reply.Expires.UnixNano())
-				method = "node.heartbeat"
-				timer := time.NewTimer(c.heartbeat)
-				select {
-				case <-ctx.Done():
-					timer.Stop()
-				case <-client.Done():
-					timer.Stop()
-					err = errors.New("compute registration closed")
-				case <-timer.C:
-				}
-				if err != nil {
-					break
-				}
-			}
-			_ = client.Close()
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		fmt.Fprintf(os.Stderr, "compactfs compress registration retry: %v\n", err)
-		timer := time.NewTimer(time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
+	c.registerNode(ctx, cfg, registration, leaseExpires, gate, func(registration *cluster.NodeRegistration) error {
+		registration.Capabilities = computeCapabilities(algorithm, c.compression, service.Stats())
+		return nil
+	})
 }

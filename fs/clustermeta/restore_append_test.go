@@ -214,3 +214,44 @@ func TestOfflineAppendRejectsOrdinaryInactiveLeader(t *testing.T) {
 		t.Fatal("unauthorized offline append changed WAL")
 	}
 }
+
+func TestWeightedOfflineAppendMustSealBeforeStartingRaft(t *testing.T) {
+	ctx := context.Background()
+	cfg := Config{Directory: filepath.Join(t.TempDir(), "source"), ClusterID: "cluster", NodeID: "a", PeerNodeID: "raft:old", Epoch: 1, Incarnation: "old", Role: Follower, Weighted: true}
+	source, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var image bytes.Buffer
+	err = source.Export(&image)
+	closeErr := source.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	cfg.Directory = filepath.Join(t.TempDir(), "restored")
+	cfg.Epoch, cfg.Incarnation, cfg.Role = 2, "restored", Leader
+	if _, err = RestoreRecord(bytes.NewReader(image.Bytes()), cfg.Directory, RestoreOptions{NodeID: cfg.NodeID, PeerNodeID: cfg.PeerNodeID, Epoch: cfg.Epoch, Incarnation: cfg.Incarnation, Role: cfg.Role, AppendRecords: true}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	native := newRestoreNative()
+	native.register(t, a)
+	if err = a.StartWeightedRaft(ctx, WeightedRaftConfig{ClusterID: "new-group", NodeID: "a"}, func(context.Context, Status) error { return nil }); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("unsealed restore started consensus: %v", err)
+	}
+	if err = a.AppendRestoreRecords(ctx, []DomainMutation{{"namespace", []byte("tenant=recovered")}}); err != nil {
+		t.Fatal(err)
+	}
+	image.Reset()
+	if err = a.Export(&image); err != nil {
+		t.Fatal(err)
+	}
+	status, err := InspectRecord(bytes.NewReader(image.Bytes()))
+	if err != nil || status.Consensus != "weighted-raft" || status.Applied != 1 || status.Active || status.Ready || native.values["namespace"]["tenant"] != "recovered" {
+		t.Fatalf("sealed weighted restore: %+v / %v", status, err)
+	}
+}

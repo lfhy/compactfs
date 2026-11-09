@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
@@ -131,8 +132,31 @@ func (s *Store) mutation(ctx context.Context, m indexMutation) error {
 
 // Lookup returns an immutable placement record. Endpoint changes are resolved
 // from Registry without rewriting the persisted replica identities.
-func (s *Store) Lookup(ctx context.Context, key string) (Record, error) { return s.record(ctx, key) }
-func (s *Store) Members() []Member                                      { return s.cfg.Nodes() }
+func (s *Store) Lookup(ctx context.Context, key string) (Record, error) {
+	r, err := s.record(ctx, key)
+	if err != nil {
+		return r, err
+	}
+	return s.preferRegion(r, s.cfg.Nodes()), nil
+}
+
+func (s *Store) preferRegion(r Record, members []Member) Record {
+	if s.cfg.Region == "" {
+		return r
+	}
+	local := map[string]bool{}
+	for _, m := range members {
+		if m.Region == s.cfg.Region && m.Healthy {
+			local[m.NodeID+"\x00"+m.StorageIncarnation] = true
+		}
+	}
+	r.Replicas = append([]Replica(nil), r.Replicas...)
+	sort.SliceStable(r.Replicas, func(i, j int) bool {
+		return local[r.Replicas[i].NodeID+"\x00"+r.Replicas[i].StorageIncarnation] && !local[r.Replicas[j].NodeID+"\x00"+r.Replicas[j].StorageIncarnation]
+	})
+	return r
+}
+func (s *Store) Members() []Member { return s.cfg.Nodes() }
 
 type Prepared struct {
 	Key       string    `json:"key"`

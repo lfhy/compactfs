@@ -61,6 +61,7 @@ func TestRecoveryRequiresEveryRecordedDataIdentity(t *testing.T) {
 
 func TestRecoveryConfigUsesNewAuthorityIdentityAndDataSet(t *testing.T) {
 	dir := initializedCluster(t)
+	materializePairedTestConfigs(t, dir, "http://127.0.0.1:7410", "http://127.0.0.1:7412")
 	source, err := cluster.LoadConfig(filepath.Join(dir, "meta-a.json"))
 	if err != nil {
 		t.Fatal(err)

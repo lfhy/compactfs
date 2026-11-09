@@ -160,8 +160,8 @@ func (c *clusterBackupCommand) Run(...string) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Role != "meta" || cfg.ReplicaID == "" || cfg.AuthorityRole == "" {
-		return errors.New("离线恢复校验 Data 对象需要原 paired Meta 的角色配置与节点密钥")
+	if cfg.Role != "meta" || cfg.ReplicaID == "" || cfg.AuthorityRole == "" && cfg.Consensus == nil {
+		return errors.New("离线恢复校验 Data 对象需要原 Meta 成员配置与节点密钥")
 	}
 	output := expandUser(c.outputConfig)
 	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
@@ -220,6 +220,21 @@ func clusterControlEndpoint(base string) (string, error) {
 }
 
 func recoveryClusterConfig(cfg cluster.Config, members []clusterstore.Member, nodeID, peerID, role, incarnation string, epoch uint64) (cluster.Config, error) {
+	if cfg.Consensus != nil {
+		// Raft's physical membership and transport identities survive the data
+		// recovery. raft-init --journal separately provisions the new group;
+		// paired restore IDs and roles must not leak into its service identity.
+		cfg.AuthEpoch, cfg.Incarnation = epoch, incarnation
+		cfg.AuthorityRole, cfg.PeerReplicaID, cfg.PeerServer = "", "", ""
+		cfg.DataNodeIDs = nil
+		for _, member := range members {
+			cfg.DataNodeIDs = append(cfg.DataNodeIDs, member.NodeID)
+		}
+		if err := cfg.Validate(); err != nil {
+			return cluster.Config{}, fmt.Errorf("restored metadata does not form a valid Raft Meta config: %w", err)
+		}
+		return cfg, nil
+	}
 	identities := make(map[string]cluster.Identity, len(cfg.Identities))
 	for key, identity := range cfg.Identities {
 		switch identity.Principal {

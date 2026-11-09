@@ -42,3 +42,4 @@
 
 - verify-gateway-cluster.py --accounts增加真实在线空间/AK管理、配额增长拒绝、轮换/禁用的全Data撤销ACK、重新启用、展示名变更持久化及管理员自轮换；--remote-host/--local-address让Data-3在SSH自有持久目录运行，bulk走真实HTTP，SSH仅生命周期控制。finally结束本次进程，远端stdin EOF监督器结束自己的子进程。计时仅功能负载，不称持续带宽基准。
 - verify-crosshost-maintenance.py在四节点池上验证RF3故障修复、加权回迁、draining迁出及FUSE重挂校验。普通bytes与页对齐mmap保留相同backend确认边界，报告编码字节放大、实际TCP/tcp6连接归属、二进制hash及缓存条件；只管理本次资源，不为性能改宿主网络/内核设置。
+- verify-weighted-cluster.py在本机/data1和SSH远端新/root目录部署3Meta/单成员独立Raft Auth/2GW/3Data及spare；仅GW监听NIC，Meta成员使用固定服务路由，私网服务只loopback。用真实SDK proxy读写、SIGKILL已核对归属的Meta主、远程Meta空盘quorum恢复、仅authority目录丢失而native/marker保留的恢复、Data故障后RF3修复及停机applied副本的只读placement检验；保存两GW自有PID的/proc TCP归属，SSH不隧道bulk。远端stdin EOF只终止自身子进程，os.read避免解释器退出buffer锁；结束只停本次Popen/核对PID，保留日志/数据，不修改宿主网络。等实际files health与GW角色/term收敛后再发起新操作，绝不把结果未知的write重试包装成通过。

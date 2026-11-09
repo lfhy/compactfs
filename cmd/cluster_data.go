@@ -184,68 +184,14 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	return errors.Join(err, server.Shutdown(shutdown))
 }
 func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {
-	base := cfg.MetaServer
-	if c.metaServer != "" {
-		base = c.metaServer
-	}
-	base, err := clusterBaseURL(base, false)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return
-	}
-	endpoint := base + "/v1/control"
-	for ctx.Err() == nil {
-		client, err := cluster.DialRPC(ctx, endpoint, cfg.RPCConfig())
-		if err == nil {
-			method := "node.register"
-			for ctx.Err() == nil {
-				if c.action == "data" {
-					directory := expandUser(c.directory)
-					if directory == "" {
-						directory = filepath.Join(filepath.Dir(expandUser(c.config)), cfg.NodeID+"-data")
-					}
-					if err = refreshDataCapacity(directory, &registration, c.dataWeight, c.dataDraining); err != nil {
-						fmt.Fprintln(os.Stderr, err)
-						break
-					}
-				}
-				gateState := gate.State()
-				registration.AuthorityEpoch = gateState.Epoch
-				registration.AuthorityIncarnation = gateState.Incarnation
-				callCtx, cancel := context.WithTimeout(ctx, c.heartbeat)
-				var reply cluster.NodeRegistration
-				err = client.Call(callCtx, method, registration, &reply)
-				cancel()
-				if err != nil {
-					break
-				}
-				leaseExpires.Store(reply.Expires.UnixNano())
-				method = "node.heartbeat"
-				timer := time.NewTimer(c.heartbeat)
-				select {
-				case <-ctx.Done():
-					timer.Stop()
-				case <-client.Done():
-					timer.Stop()
-					err = errors.New("registration connection closed")
-				case <-timer.C:
-				}
-				if err != nil {
-					break
-				}
-			}
-			_ = client.Close()
+	c.registerNode(ctx, cfg, registration, leaseExpires, gate, func(registration *cluster.NodeRegistration) error {
+		if c.action != "data" {
+			return nil
 		}
-		if ctx.Err() != nil {
-			return
+		directory := expandUser(c.directory)
+		if directory == "" {
+			directory = filepath.Join(filepath.Dir(expandUser(c.config)), cfg.NodeID+"-data")
 		}
-		fmt.Fprintf(os.Stderr, "compactfs data node=%s registration retry: %v\n", cfg.NodeID, err)
-		timer := time.NewTimer(time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
+		return refreshDataCapacity(directory, registration, c.dataWeight, c.dataDraining)
+	})
 }

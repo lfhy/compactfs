@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +13,22 @@ import (
 func (c *serverCommand) initialize() error {
 	if c.namespaceKeys < 1 || c.namespaceKeys > 16 {
 		return errors.New("namespace-keys 范围为 1..16")
+	}
+	if c.raftInit == nil {
+		c.raftInit = &clusterRaftInitOptions{}
+	}
+	if c.raftInit.metaMembers == "" {
+		c.raftInit.metaMembers = "meta-a@" + c.metaServer + "@1@100"
+	}
+	if c.raftInit.authMembers == "" {
+		endpoint := c.initAuthServer
+		if endpoint == "" {
+			endpoint = "http://127.0.0.1:7430"
+		}
+		c.raftInit.authMembers = "auth-a@" + endpoint + "@1@100"
+	}
+	if c.initAuthStandby != "" {
+		return errors.New("auth-raft-members 与 auth-standby-server 不能同时使用")
 	}
 	namespaces := map[string]string{"": ""}
 	if c.initNamespaces != "" {
@@ -157,9 +172,6 @@ func (c *serverCommand) initialize() error {
 	if err := addComputeIdentities(base, &meta, configs, c.computeNodes); err != nil {
 		return err
 	}
-	if err := addMetadataReplicaIdentities(&meta, configs, c.standbyServer); err != nil {
-		return err
-	}
 	meta.ReplicaAccessKeyID, err = cluster.NewSecret()
 	if err != nil {
 		return err
@@ -174,52 +186,33 @@ func (c *serverCommand) initialize() error {
 	authConfig.NodeID = "auth"
 	authConfig.ReplicaAccessKeyID = ""
 	authConfig.ReplicaSecretAccessKey = ""
-	extraConfigs := map[string][]byte{}
-	if c.initAuthStandby != "" {
-		replicas, e := addAuthReplicaIdentities(&authConfig, c.initAuthServer, c.initAuthStandby)
-		if e != nil {
-			return e
-		}
-		for name, replica := range replicas {
-			body, e := json.MarshalIndent(replica, "", "  ")
-			if e != nil {
-				return e
-			}
-			extraConfigs[name] = append(body, '\n')
-		}
+	if err := addRaftReplicaConfigs(&meta, &authConfig, configs, c.raftInit); err != nil {
+		return err
 	}
 	configs["auth.json"] = authConfig
 	configs["meta.json"] = meta
-	for name := range configs {
+	files, err := raftBootstrapImages(configs)
+	if err != nil {
+		return err
+	}
+	for name, cfg := range configs {
+		data, err := jsonMarshalClusterConfig(cfg)
+		if err != nil {
+			return err
+		}
+		files[name] = data
+	}
+	for name := range files {
 		if _, err := os.Lstat(filepath.Join(directory, name)); err == nil {
 			return fmt.Errorf("拒绝覆盖已有角色配置 %s", name)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	for name := range extraConfigs {
-		if _, err := os.Lstat(filepath.Join(directory, name)); !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("refuse existing Auth HA config %s", name)
-		}
-	}
 	created := []string{}
-	for name, cfg := range configs {
-		data, err := jsonMarshalClusterConfig(cfg)
-		if err != nil {
-			return err
-		}
+	for name, data := range files {
 		path := filepath.Join(directory, name)
 		if err := writeNewConfig(path, data); err != nil {
-			for _, owned := range created {
-				_ = os.Remove(owned)
-			}
-			return err
-		}
-		created = append(created, path)
-	}
-	for name, body := range extraConfigs {
-		path := filepath.Join(directory, name)
-		if err := writeNewConfig(path, body); err != nil {
 			for _, owned := range created {
 				_ = os.Remove(owned)
 			}

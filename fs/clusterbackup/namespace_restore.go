@@ -249,12 +249,12 @@ func (s Store) RestoreNamespace(ctx context.Context, key, destination string, op
 	if err != nil {
 		return Restored{}, err
 	}
-	_, err = clustermeta.RestoreRecord(contextReader{ctx, source}, filepath.Join(temporary, "authority"), options.Authority)
+	restored, err := clustermeta.RestoreRecord(contextReader{ctx, source}, filepath.Join(temporary, "authority"), options.Authority)
 	err = errors.Join(err, source.Close())
 	if err != nil {
 		return Restored{}, err
 	}
-	status, err := appendNamespaceRestore(ctx, temporary, namespace, placement, current.Header.ClusterID, options.Authority, mutations, s.MaxObjects)
+	status, err := appendNamespaceRestore(ctx, temporary, namespace, placement, current.Header.ClusterID, options.Authority, restored.Consensus == "weighted-raft", mutations, s.MaxObjects)
 	if err != nil {
 		return Restored{}, err
 	}
@@ -322,8 +322,8 @@ func copyNamespaceImage(ctx context.Context, source, destination string, max int
 	return errors.Join(err, to.Close())
 }
 
-func appendNamespaceRestore(ctx context.Context, directory, namespace, placement, clusterID string, options clustermeta.RestoreOptions, mutations []clustermeta.DomainMutation, maxObjects int) (clustermeta.Status, error) {
-	authority, err := clustermeta.Open(clustermeta.Config{Directory: filepath.Join(directory, "authority"), ClusterID: clusterID, NodeID: options.NodeID, PeerNodeID: options.PeerNodeID, Incarnation: options.Incarnation, Epoch: options.Epoch, Role: clustermeta.Leader, MaxEntryBytes: 64 << 20})
+func appendNamespaceRestore(ctx context.Context, directory, namespace, placement, clusterID string, options clustermeta.RestoreOptions, weighted bool, mutations []clustermeta.DomainMutation, maxObjects int) (clustermeta.Status, error) {
+	authority, err := clustermeta.Open(clustermeta.Config{Directory: filepath.Join(directory, "authority"), ClusterID: clusterID, NodeID: options.NodeID, PeerNodeID: options.PeerNodeID, Incarnation: options.Incarnation, Epoch: options.Epoch, Role: clustermeta.Leader, MaxEntryBytes: 64 << 20, Weighted: weighted})
 	if err != nil {
 		return clustermeta.Status{}, err
 	}
@@ -358,6 +358,9 @@ func appendNamespaceRestore(ctx context.Context, directory, namespace, placement
 		return clustermeta.Status{}, err
 	}
 	status := authority.Status()
+	// No Raft engine is started in this unpublished restore directory. Report
+	// its reserved offline identity, rather than a runtime election result.
+	status.Role = options.Role
 	if status.Ready || status.Active || status.Pending {
 		return clustermeta.Status{}, errors.New("namespace restore authority unexpectedly active or unfinished")
 	}

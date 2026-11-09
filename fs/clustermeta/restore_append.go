@@ -70,7 +70,7 @@ func mutationDigest(mutations []DomainMutation) string {
 // copied by RestoreRecord(..., AppendRecords:true). All domains and native
 // watermarks must already be registered against copies of the current DBs.
 // It deliberately requires no peer: the destination remains unpublished and
-// inactive until a fresh standby replays the full WAL, Recover and Activate.
+// inactive until a fresh consensus group replays the full WAL and activates.
 // A crash is resumed using the identical complete batch; committed entries and
 // applied markers are never erased. An ordinary inactive leader cannot use it.
 func (a *Authority) AppendRestoreRecords(ctx context.Context, mutations []DomainMutation) error {
@@ -78,7 +78,7 @@ func (a *Authority) AppendRestoreRecords(ctx context.Context, mutations []Domain
 		return err
 	}
 	defer a.release()
-	s := a.Status()
+	s, raft := a.snapshotState()
 	a.mu.RLock()
 	peer := a.peer
 	for domain := range s.DomainApplied {
@@ -94,7 +94,7 @@ func (a *Authority) AppendRestoreRecords(ctx context.Context, mutations []Domain
 		}
 	}
 	a.mu.RUnlock()
-	if s.Role != Leader || s.Active || s.Ready || peer != nil {
+	if s.Role != Leader || s.Active || s.Ready || peer != nil || raft != nil {
 		return ErrNotReady
 	}
 	var batch restoreBatchState

@@ -26,15 +26,17 @@ var (
 const filename = "authority.db"
 
 type Authority struct {
-	cfg        Config
-	db         *bolt.DB
-	gate       chan struct{}
-	mu         sync.RWMutex
-	state      Status
-	peer       Peer
-	domains    map[string]ApplyFunc
-	watermarks map[string]func(context.Context) (uint64, error)
-	closed     bool
+	cfg         Config
+	db          *bolt.DB
+	gate        chan struct{}
+	mu          sync.RWMutex
+	state       Status
+	peer        Peer
+	domains     map[string]ApplyFunc
+	watermarks  map[string]func(context.Context) (uint64, error)
+	closed      bool
+	raft        *authorityRaft
+	raftApplyMu sync.Mutex
 }
 
 func Open(cfg Config) (*Authority, error) {
@@ -73,12 +75,18 @@ func Open(cfg Config) (*Authority, error) {
 		data := state.Get(stateKey)
 		if data == nil {
 			a.state = Status{Version: Version, ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, PeerNodeID: cfg.PeerNodeID, Incarnation: cfg.Incarnation, Epoch: cfg.Epoch, Role: cfg.Role}
+			if cfg.Weighted {
+				a.state.Consensus = "weighted-raft"
+			}
 			return putState(tx, a.state)
 		}
 		if err := json.Unmarshal(data, &a.state); err != nil {
 			return err
 		}
 		s := a.state
+		if (s.Consensus == "weighted-raft") != cfg.Weighted {
+			return errors.New("authority consensus mode differs from persistent journal; use a fresh group")
+		}
 		if s.Version != Version || s.ClusterID != cfg.ClusterID || s.NodeID != cfg.NodeID || s.PeerNodeID != cfg.PeerNodeID || s.Incarnation != cfg.Incarnation || s.Epoch != cfg.Epoch || s.Role != cfg.Role {
 			return errors.New("authority identity differs from persistent journal")
 		}
@@ -167,19 +175,39 @@ func (a *Authority) acquire(ctx context.Context) error {
 	return nil
 }
 func (a *Authority) release() { a.gate <- struct{}{} }
-func (a *Authority) Status() Status {
+func (a *Authority) snapshotState() (Status, *authorityRaft) {
 	a.mu.RLock()
-	defer a.mu.RUnlock()
 	s := a.state
+	r := a.raft
 	if s.DomainApplied != nil {
 		s.DomainApplied = make(map[string]uint64, len(a.state.DomainApplied))
 		for k, v := range a.state.DomainApplied {
 			s.DomainApplied[k] = v
 		}
 	}
+	a.mu.RUnlock()
+	return s, r
+}
+func (a *Authority) Status() Status {
+	s, r := a.snapshotState()
+	if a.cfg.Weighted {
+		s.Active, s.Ready, s.Role = false, false, Follower
+		if r != nil {
+			r.decorate(&s)
+		}
+	}
+	return s
+}
+func (a *Authority) persistentState(s Status) Status {
+	if a.cfg.Weighted {
+		s.Role, s.Active, s.Ready = a.cfg.Role, false, false
+		s.Term, s.LeaderID = 0, ""
+		s.Activation = 0
+	}
 	return s
 }
 func (a *Authority) saveState(s Status) error {
+	s = a.persistentState(s)
 	if err := a.db.Update(func(tx *bolt.Tx) error { return putState(tx, s) }); err != nil {
 		return err
 	}
@@ -197,8 +225,8 @@ func (a *Authority) Register(domain string, apply ApplyFunc) error {
 	if a.closed {
 		return ErrClosed
 	}
-	if a.state.Active {
-		return errors.New("cannot register a domain after activation")
+	if a.state.Active || a.raft != nil {
+		return errors.New("cannot register a domain after consensus starts or activation")
 	}
 	if _, ok := a.domains[domain]; ok {
 		return errors.New("authority domain already registered")
@@ -213,7 +241,7 @@ func (a *Authority) RegisterWatermark(domain string, read func(context.Context) 
 	if a.closed {
 		return ErrClosed
 	}
-	if a.state.Active || a.domains[domain] == nil || read == nil {
+	if a.state.Active || a.raft != nil || a.domains[domain] == nil || read == nil {
 		return errors.New("watermark requires an inactive registered domain")
 	}
 	a.watermarks[domain] = read
@@ -294,6 +322,7 @@ func (a *Authority) storeEntry(e Entry) error {
 	if err != nil {
 		return err
 	}
+	s = a.persistentState(s)
 	if err = a.db.Update(func(tx *bolt.Tx) error {
 		if err := tx.Bucket(entriesBucket).Put(seqKey(e.Sequence), data); err != nil {
 			return err
@@ -368,6 +397,9 @@ func (a *Authority) Commit(ctx context.Context, domain string, payload []byte) (
 	return a.Transact(ctx, domain, func(context.Context, uint64) ([]byte, error) { return payload, nil })
 }
 func (a *Authority) Transact(ctx context.Context, domain string, prepare PrepareFunc) (Result, error) {
+	if a.cfg.Weighted {
+		return a.weightedTransact(ctx, domain, prepare, false)
+	}
 	if err := a.acquire(ctx); err != nil {
 		return Result{}, err
 	}
@@ -431,6 +463,9 @@ func (a *Authority) Transact(ctx context.Context, domain string, prepare Prepare
 	return Result{e.Sequence, s.Epoch, s.Incarnation}, nil
 }
 func (a *Authority) ViewBarrier(ctx context.Context, fn func(Status) error) error {
+	if a.cfg.Weighted {
+		return a.weightedView(ctx, fn)
+	}
 	if fn == nil {
 		return errors.New("authority view callback required")
 	}
@@ -454,6 +489,9 @@ func (a *Authority) Quiesce(ctx context.Context, fn func(Status) error) error {
 // Check waits for an in-progress commit, then checks service admission. It
 // releases the gate before callbacks which may themselves transact.
 func (a *Authority) Check(ctx context.Context) error {
+	if a.cfg.Weighted {
+		return a.weightedView(ctx, func(Status) error { return nil })
+	}
 	if err := a.acquire(ctx); err != nil {
 		return err
 	}
@@ -512,6 +550,9 @@ func (a *Authority) Activate(ctx context.Context, installDataGates func(context.
 	return a.saveState(s)
 }
 func (a *Authority) Close() error {
+	if a.cfg.Weighted {
+		a.stopWeighted()
+	}
 	<-a.gate
 	defer a.release()
 	a.mu.Lock()

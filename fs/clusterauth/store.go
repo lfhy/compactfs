@@ -408,6 +408,9 @@ func (s *Server) Apply(ctx context.Context, seq uint64, payload []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if isReplicationSeed(payload) {
+		return s.applyReplicationSeed(ctx, seq, payload)
+	}
 	if seq == 0 || len(payload) > 4<<20 {
 		return errors.New("invalid Auth mutation sequence or size")
 	}

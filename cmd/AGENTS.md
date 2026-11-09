@@ -80,3 +80,12 @@
 - cluster_auth_checkpoint.go在停止的提升路径导出同一native marker的完整Auth DB与完整WAL；克隆为相同HA generation的fresh follower，验证seq/head/digest后以整目录NOREPLACE发布state.db、state.db.authority及配置。目标冲突/取消/失败始终不激活新主，同FenceID重试先只读验证现有材料，不用旧JSONseed覆写退休用户；普通strict灾备归0与精确复制检查点保留marker不能混淆。
 
 - cluster_http_lifecycle.go仅组装Data/Compute的HTTP生命周期：BaseContext继承服务ctx，closing与请求登记在同一锁内，停止后拒绝新请求。先取消全部已登记请求并停止/等待注册，再做10秒有界Shutdown，超时Close连接后仍join全部handler，最后才释放inventory、codec、设备与状态锁；10秒不是强制释放活跃资源的期限。真实TCP半包/取消/keepalive回归覆盖资源关闭必须晚于handler清理。
+
+- cluster_raft_init.go使init默认生成独立单节点Meta/Auth weighted Raft组；显式--meta-raft-members/--auth-raft-members使用ID@baseURL@weight@priority的CSV。每成员独立Replica AK/SK，meta.json/auth.json指向对应首成员，非Meta凭据包含完整MetaServers种子；全体Auth角色的typed seed必须相同。每成员同时生成0600一次性<id>.raft-bootstrap.db，所有配置和初始hard-state统一拒绝覆盖、失败清理本次产物，不能在运行时以空盘直接恢复投票权。
+- cluster_auth_raft.go的typed AuthServer在HTTP/复制接口就绪后启动共识，首条auth日志提交完整typed seed，普通Lookup/Issue/Admin均要求quorum屏障；动态网关租约公布物理ID、实时Role、Term和独立Consensus.Generation，不把发现当选举。停机先停止HTTP并Drain全部RPC，后停止Raft后台Apply，再关账号DB；Auth term变化不改STS signing generation。空Members从实际advertise地址加入本机，保留配置中的稳定GroupID和离线供给的独立物理身份。
+- cluster_raft_recovery.go提供typed auth/server raft-init：仅在原voters已停止并隔离后创建离线新组材料，保留原身份/节点用途密钥/STS代数，生成新GroupID、递增discovery generation与各成员一次性hard-state；整目录0700/文件0600原子NOREPLACE，不修改nativeDB或旧WAL。Auth严格restore各副本使用同一备份/新signing generation，首条typed seed必须包含永久退休记录。Meta --journal冻结并校验匹配ClusterID/signing generation的完整稳定日志，逐成员有界生成包含全应用历史的RaftWAL，以便空native数据库重建；省略journal仅为空卷材料。
+
+- cluster_gateway_dynamic.go续租时读取Meta/Auth实时角色和Raft term；物理副本ID独立，不能缓存启动角色。cluster_node_failover.go只为Data/Compute重连幂等node.register/heartbeat，按显式Meta、配置MetaServer、MetaServers及显式网关去重尝试，每次新连接先register；RPC握手/调用有界，停止取消并join，不能用于重放任何存储修改。Meta端仍须执行当前quorum门禁，发现地址不代表领导授权。
+- Data/Compute 注册从网关 Discover 学习实际 Advertise 和 Region，将 ServiceEndpoint 公网前缀追加到 PublicEndpoints，不能直接把localhost的-gw种子发布给其他主机；显式 Config.Region 优先。Gateway 的 --region/[gateway].region 为空服务继承标签，跨公网仅需要公开网关端口，副本/数据私网端口经 owner 路由。
+
+- typed MetaServer先接收quorum门禁下的节点注册、安装持久门禁，再等待RF3后开放文件服务，不能让注册等待Active造成启动循环。文件/forward/后台issuer均使用Active门禁。新term或不确定结果后Activation改变须关闭旧文件服务并重建core；正常Commit/Apply水位差不退休。先停请求、后停Raft Apply、最后关借用native DB；多路复制RPC单次取消不能关闭整条健康WS。

@@ -30,6 +30,7 @@ func TestPairedMetaExternalAuthFailureAndRecovery(t *testing.T) {
 	if err := initialize.Run(); err != nil {
 		t.Fatal(err)
 	}
+	materializePairedTestConfigs(t, credentials, "http://"+addresses[0], "http://"+addresses[1])
 	load := func(name string) cluster.Config {
 		t.Helper()
 		cfg, err := cluster.LoadConfig(filepath.Join(credentials, name+".json"))

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func decodeBody(w http.ResponseWriter, r *http.Request, out any) error {
@@ -122,56 +123,79 @@ func (g *Gateway) manage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (g *Gateway) route(r *http.Request) (target, path string, err error) {
+func (g *Gateway) route(r *http.Request) (target, path string, remote bool, err error) {
 	kind, id := "meta", ""
+	prefix := ""
+	exact := false
 	path = r.URL.Path
-	if strings.HasPrefix(path, "/v1/auth/") {
+	if strings.HasPrefix(path, ServicePrefix) {
+		kind, id, prefix, err = physicalServiceRoute(path)
+		if err != nil {
+			return "", "", false, err
+		}
+		exact = true
+	}
+	if !exact && strings.HasPrefix(path, "/v1/auth/") {
 		kind = "auth"
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) >= 4 && parts[0] == "nodes" && parts[1] != "" && parts[2] == "v1" {
+	if !exact && len(parts) >= 4 && parts[0] == "nodes" && parts[1] != "" && parts[2] == "v1" {
 		switch parts[3] {
 		case "data":
 			kind = "data"
 		case "compute":
 			kind = "compute"
 		default:
-			return "", "", errors.New("unknown node route")
+			return "", "", false, errors.New("unknown node route")
 		}
 		id = parts[1]
+		prefix = "/nodes/" + id
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
-		return "", "", netClosed()
+		return "", "", false, netClosed()
 	}
 	g.expireLocked()
 	var chosen *Service
 	for _, s := range g.services {
-		if s.Kind != kind || id != "" && s.ID != id || kind == "meta" && s.Role != "leader" {
+		if s.Kind != kind || id != "" && s.ID != id {
 			continue
 		}
-		if chosen == nil || s.Epoch > chosen.Epoch || s.Epoch == chosen.Epoch && s.ID < chosen.ID {
+		if !exact && authorityKind(kind) && s.Role != "leader" {
+			continue
+		}
+		if floor, ok := g.authorities[kind]; !exact && ok && serviceTerm(s).compare(floor) < 0 {
+			continue
+		}
+		local := g.cfg.Region != "" && s.Region == g.cfg.Region
+		chosenLocal := chosen != nil && g.cfg.Region != "" && chosen.Region == g.cfg.Region
+		if chosen == nil || serviceTerm(s).compare(serviceTerm(*chosen)) > 0 || serviceTerm(s) == serviceTerm(*chosen) && (local && !chosenLocal || local == chosenLocal && s.ID < chosen.ID) {
 			copy := s
 			chosen = &copy
 		}
 	}
 	if chosen == nil {
-		if g.cfg.Upstream != "" {
-			return g.cfg.Upstream, path, nil
+		_, observedAuthority := g.authorities[kind]
+		if g.cfg.Upstream != "" && !observedAuthority && !exact {
+			return g.cfg.Upstream, path, false, nil
 		}
-		return "", "", errors.New("service lease unavailable")
+		return "", "", false, errors.New("service lease unavailable")
 	}
 	if chosen.Owner != g.cfg.Advertise {
-		return chosen.Owner, path, nil
+		return chosen.Owner, path, true, nil
 	}
 	if id != "" {
-		path = strings.TrimPrefix(path, "/nodes/"+id)
+		path = strings.TrimPrefix(path, prefix)
 	}
-	return chosen.Endpoint, path, nil
+	return chosen.Endpoint, path, false, nil
 }
 
 func (g *Gateway) forward(w http.ResponseWriter, r *http.Request) {
+	if err := g.verifyForward(r); err != nil {
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return
+	}
 	hops := r.Header.Get(HopHeader)
 	visited := []string{}
 	if hops != "" {
@@ -191,7 +215,7 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid gateway hop history", http.StatusBadRequest)
 		return
 	}
-	target, path, err := g.route(r)
+	target, path, remote, err := g.route(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
@@ -214,8 +238,11 @@ func (g *Gateway) forward(w http.ResponseWriter, r *http.Request) {
 		out.URL.RawPath = ""
 		director(out)
 		out.Header.Set(HopHeader, strings.Join(append(visited, g.cfg.Advertise), ","))
-		// Never forward a mesh administration key to an application service.
-		out.Header.Del(KeyHeader)
+		clearForwardCredentials(out.Header)
+		if remote && g.cfg.Key != "" {
+			out.Header.Set(ForwardTimeHeader, strconv.FormatInt(time.Now().Unix(), 10))
+			out.Header.Set(ForwardSignatureHeader, forwardMAC(g.cfg.Key, target, out))
+		}
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) {
 		http.Error(w, "cluster service unavailable", http.StatusBadGateway)

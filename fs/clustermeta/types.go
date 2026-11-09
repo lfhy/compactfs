@@ -44,6 +44,9 @@ type Config struct {
 	Peer                                                  Peer
 	MaxEntryBytes                                         int
 	ReplicationTimeout                                    time.Duration
+	// Weighted selects a fixed-membership weighted Raft authority. It cannot
+	// reopen a journal created by the legacy paired protocol (or vice versa).
+	Weighted bool
 }
 type Status struct {
 	Version       int               `json:"version"`
@@ -62,6 +65,11 @@ type Status struct {
 	Pending       bool              `json:"pending"`
 	FenceID       string            `json:"fence_id,omitempty"`
 	DomainApplied map[string]uint64 `json:"domain_applied,omitempty"`
+	Consensus     string            `json:"consensus,omitempty"`
+	Term          uint64            `json:"term,omitempty"`
+	LeaderID      string            `json:"leader_id,omitempty"`
+	Activation    uint64            `json:"activation,omitempty"`
+	VotingReady   bool              `json:"voting_ready,omitempty"`
 }
 type Result struct {
 	Sequence    uint64 `json:"sequence"`

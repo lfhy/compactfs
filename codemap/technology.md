@@ -102,14 +102,14 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
-clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务。可选Linux supervisor检测故障后自动调用真实fencer与standby provisioner，替换standby完整重放、门禁ACK后激活；不以超时或gossip代替隔离证明，手动切换使用同一协议。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
+clustermeta 复用 bbolt 实现固定成员加权 Raft：持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。应用 WAL 与 native marker/edits 同事务，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。当前保留全日志，不支持在线票权变更或日志压缩，见[共识说明](../docs/weighted-raft.md)。clusterbackup独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
 
 多用户沿用现有二域WAL：meta.Scope以长度前缀编码bucket，clusterstore.Scope以逻辑key不可出现的NUL前缀编码物理key；view共用数据库、锁、提交器，Close不关闭owner。非默认scope使用descriptor/Job/卷响应v2，ObjectID包含NamespaceID；用户STS以v3绑定OriginAK/revision，旧节点拒绝未知版本，默认v1对象字节保持兼容。多空间manifest v2仍含三镜像，清单覆盖全部catalog与VolumeID/format。在线空间/AK由Auth的类型化bbolt事务管理，静态JSON只首次导入。Meta共享全局缓存/后台许可预算，再按显式预留、weight和每空间上限分配；不是每空间复制一份进程总预算。
 
-Auth身份管理使用现有bbolt依赖的版本化namespace/credential/revocation独立bucket；每次事务完成后发布不可变内存快照。Lookup/Issue只查内存；管理写入支持统一WAL的Prepare/Apply，身份JSON只用于首次初始化或原代数库迁移，重启不再覆盖DB。完整离线快照含用途key。灾备恢复要求新目标与更高签票代数，永久退休全部client/reader旧AK并擦SK，native marker归0以建新HA seed；服务/admin保留但需最新可信撤销对账和轮换。Auth HA有独立auth WAL域与领导代数，启动比较完整逻辑digest，不能把两个不同bootstrap空WAL误当一致。
+Auth身份管理复用bbolt的namespace/credential/revocation typed bucket；事务完成后发布不可变内存快照。Lookup/Issue先经共识读屏障，再查内存并重新核对调用者身份。独立Auth Raft首条完整seed包括退休和撤销前缀，后续管理日志可重建空native DB。严格灾备提高签票代数并永久退休用户AK；离线raft-init生成新GroupID、提高Consensus.Generation和一次性投票材料，服务/admin后续撤销仍需可信对账。
 
 AK撤销表复用bbolt持久化revision floor与disabled墓碑，atomic快照服务热路径；用户票v3绑定具体AK/revision。Meta持有用户操作guard直到最后提交，`--wait`在排空后确认全部配置Data及在线Compute门禁。Data/Compute将feed cursor与签票generation绑定，推进generation时重置cursor但保留旧AK floor/墓碑。
 
-RF3选择用稳定容量/显式weight的weighted rendezvous，FreeBytes只做准入、Draining不承接新副本。repair/rebalance完整读回校验、验新receipt后CAS发布。GC要求publication freeze与全空间根，按对象/字节/时间有界；备份保护生命周期绑定backend/key/digest，未知发布保守保留，显式reconcile释放确认删除的备份根。
+RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous补齐；FreeBytes只做准入、Draining不承接新副本。repair/rebalance完整读回校验、验新receipt后CAS发布。当前Raft runtime拒绝在线物理GC，跨leader删除fencing尚未实现；底层GC仍要求publication freeze、全空间根及对象/字节/时间预算。备份保护生命周期绑定backend/key/digest，未知发布保守保留，显式reconcile释放确认删除的备份根。

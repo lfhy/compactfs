@@ -33,6 +33,7 @@ func testGateway(t *testing.T, configure func(*Config)) (*Gateway, *httptest.Ser
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- g.Run(ctx) }()
+	eventually(t, func() bool { g.mu.Lock(); defer g.mu.Unlock(); return g.running })
 	t.Cleanup(func() {
 		cancel()
 		_ = g.Close()
@@ -96,7 +97,7 @@ func TestSymmetricMeshConvergesAndRoutesServicesByOwner(t *testing.T) {
 	}))
 	defer backend.Close()
 	for _, r := range []Registration{
-		{ID: "auth", Kind: "auth", Endpoint: backend.URL, ClusterID: "cluster"},
+		{ID: "auth", Kind: "auth", Role: "leader", Endpoint: backend.URL, ClusterID: "cluster"},
 		{ID: "meta-a", Kind: "meta", Endpoint: backend.URL, ClusterID: "cluster", Role: "leader", Epoch: 2},
 		{ID: "data-1", Kind: "data", Endpoint: backend.URL, ClusterID: "cluster"},
 		{ID: "compute-1", Kind: "compute", Endpoint: backend.URL, ClusterID: "cluster"},
@@ -252,7 +253,7 @@ func TestWebSocketUpgradeAndRequestCancellationAcrossPeers(t *testing.T) {
 	if err := a.Join(context.Background(), bs.URL); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []Registration{{ID: "auth", Kind: "auth", ClusterID: "cluster", Endpoint: backend.URL}, {ID: "meta", Kind: "meta", Role: "leader", ClusterID: "cluster", Endpoint: backend.URL}} {
+	for _, r := range []Registration{{ID: "auth", Kind: "auth", Role: "leader", ClusterID: "cluster", Endpoint: backend.URL}, {ID: "meta", Kind: "meta", Role: "leader", ClusterID: "cluster", Endpoint: backend.URL}} {
 		if _, err := b.Register(r); err != nil {
 			t.Fatal(err)
 		}

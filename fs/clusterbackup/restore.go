@@ -295,7 +295,7 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 		for _, payload := range prune {
 			mutations = append(mutations, clustermeta.DomainMutation{Domain: "placement", Payload: payload})
 		}
-		status, err = appendNamespaceRestore(ctx, tmp, c.NamespacePath, c.PlacementPath, c.Header.ClusterID, offlineAuthority, mutations, s.MaxObjects)
+		status, err = appendNamespaceRestore(ctx, tmp, c.NamespacePath, c.PlacementPath, c.Header.ClusterID, offlineAuthority, status.Consensus == "weighted-raft", mutations, s.MaxObjects)
 		if err != nil {
 			return Restored{}, err
 		}

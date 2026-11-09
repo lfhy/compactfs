@@ -1,41 +1,15 @@
-# Auth 主备与 Meta 自动切换
+# Auth 与 Meta 的自动故障恢复
 
-Auth 使用独立 bbolt 身份库和内存快照；主备以统一 WAL 同步管理变更。
-备用不可查询身份、签票或接受账户修改；启动同时核对 WAL 水位与完整身份状态摘要，不能将不同 bootstrap 的两个空日志库误认为一致。
+Meta 和 Auth 分别运行独立加权 Raft 组。`cpfs server init` 默认建立各自的单成员组；要获得故障容错，在首次初始化时为每组配置足够的投票成员。部署命令、成员地址与网关拓扑见[加权 Raft 部署](weighted-deployment.md)，Auth 身份库和灾备步骤见[Auth Raft](weighted-auth.md)。
 
-```bash
-cpfs server init --directory ./cluster --auth-server http://auth-a:7430 --auth-standby-server http://auth-b:7430
-cpfs auth --cluster-config ./cluster/auth.json --ha-config ./cluster/auth-a-ha.json --state ./auth-a.db --host 0.0.0.0 --port 7430 --advertise http://auth-a:7430 -gw http://gateway:7420
-cpfs auth --cluster-config ./cluster/auth.json --ha-config ./cluster/auth-b-ha.json --state ./auth-b.db --host 0.0.0.0 --port 7430 --advertise http://auth-b:7430 -gw http://gateway:7420
-```
+选举、管理变更提交和线性化读都需要严格超过组内总票权的一半。Auth follower 只接收已认证的复制请求，不查询账号、不签票、不接受管理写入。Meta 少数派不能发新计划、续节点租约或发布文件版本；网关按明确 leader 与共识 generation/term 路由，发现不授予领导权。
 
-两台 Auth 使用相同 bootstrap，独占各自数据库及复制 WAL。Auth 独立领导 epoch/incarnation 用于复制、fencing 和网关择主；Meta/Data 校验 STS 使用另一套签票 AuthEpoch/incarnation。Auth 切换只推进领导代数，已签且未撤销票据沿用 TTL；即时撤销通过 OriginAK/revision 门禁完成。统一废弃所有旧票必须协调推进 Meta/Data 的签票代数并获得全部持久门禁 ACK。
+主节点故障后，存活多数自动选举，无需手动提升或外部切主脚本。成员正常重启保留状态；单个磁盘丢失后须先获得其他成员的 quorum 恢复证明，再追齐完整提交前缀、持久绑定投票状态。不能删除状态后重新使用初始投票文件，也不能用不同初始账号表拼接已有 Auth 历史。
 
-`cpfs auth promote` 必须在本机备用停止后使用真实外部 fencing 命令，发布全新同步备用配置。备用不可用时管理写入不确认；恢复必须重新核对前缀与状态摘要。网关依据 Auth 的物理 replica ID 与领导 epoch 选择主服务，RPC 仍认证逻辑节点 `auth`。
+共识 generation/term 与 STS 的 AuthEpoch/incarnation 分开。普通 Auth 或 Meta 换主不推进业务签票代数；已批准且未撤销的不可变数据流可在有效期内完成。立即撤销依赖 OriginAK/revision 持久门禁，统一失效旧票据则需要协调更新签票代数并取得节点确认。
 
-提升时的 replacement 目录是一个完整检查点：`auth.json`、`ha.json`、`state.db`、`state.db.authority/` 和 `promotion.json` 一起原子发布。将整个目录分发到新备用，并使用其中的 DB 和 WAL 启动：
+客户端只自动重试可安全重放的查询，重新认证并核对命名空间、卷与格式。结果未知的修改不重放；旧句柄返回 `ESTALE`，应用需要重新打开并核对结果。
 
-```bash
-cpfs auth --cluster-config ./replacement/auth.json --ha-config ./replacement/ha.json \
-  --state ./replacement/state.db --host 0.0.0.0 --port 7430 \
-  --advertise http://new-auth-standby:7430 -gw http://gateway:7420
-```
+完整组丢失多数或所有可信日志时，进入离线灾备流程。Auth 严格恢复永久退休备份中的用户 AK、保留账号和配额，并为新组保留一致恢复 seed；服务/admin 身份仍须以最新可信撤销记录对账。Meta 使用经过校验的完整应用 journal，通过 `server raft-init --journal` 生成新共识 genesis；完整备份与单空间恢复到三份空 native 的正常及 race 回归已通过，步骤见[Meta Raft 灾备恢复](weighted-meta-recovery.md)。
 
-不能只分发两个 JSON 后从空 DB 重建。尤其灾备恢复后的复制基线包含已退休用户 AK 和撤销前缀，原初始化 JSON 不包含这些状态。新主在备用的完整前缀和身份摘要确认前保持 inactive；发布失败可用同一个 FenceID 续作。
-
-Meta 可使用 `cpfs server supervise` 管理自己创建的子进程。它检测持续不可达，执行真实 fencing，再调用幂等 provisioning 命令创建全新备用；追平 WAL、恢复状态并获得全部 Data 门禁确认后才开放新主。两个 Meta 不自行构成多数派，网关发现也不提供仲裁。
-
-监督器参数与 Meta 参数用 `--` 分开，外部命令均为 JSON 参数数组，不交给 shell：
-
-```bash
-cpfs server supervise \
-  --fence-command '["/opt/cpfs/fence", "meta-a"]' \
-  --provision-command '["/opt/cpfs/provision-standby"]' \
-  --replacement-config ./meta-a.json --replacement-directory ./fresh-standby \
-  --peer http://new-standby:7410 --promoted-server http://meta-b:7412 \
-  -- --cluster-config ./meta-b.json --metadata ./meta-b.db --listen 0.0.0.0:7412 --advertise http://meta-b:7412
-```
-
-fencer/provisioner 收到持久 `CPFS_FAILOVER_ID`、epoch、incarnation 等环境信息，必须按同一 ID 幂等处理。Linux 监督器崩溃会结束其自身子进程，随后可从持久阶段续作；其他平台拒绝自动监督。仅靠网络超时不能证明旧主停止，无法完成真实 fencing 时继续拒绝服务。
-
-客户端只自动重试可安全重放的查询，重认证并核对卷和命名空间。未知结果的修改不会重放；旧句柄返回 ESTALE，应用需要重新打开。
+真实两物理机的 Meta 自动换主、空盘恢复及 RF3 修复记录见[跨机验证](weighted-crosshost-validation-20261109.md)。该记录使用单成员 Auth，不证明 Auth 多节点的跨机容错；Auth 多节点真实 HTTP 测试范围见[Auth 验证](weighted-auth.md)。

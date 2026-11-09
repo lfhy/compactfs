@@ -45,6 +45,7 @@ var (
 // preserves the legacy unknown-capacity behavior. Weight zero means automatic.
 type Member struct {
 	NodeID             string   `json:"node_id"`
+	Region             string   `json:"region,omitempty"`
 	StorageIncarnation string   `json:"storage_incarnation"`
 	Endpoints          []string `json:"endpoints"`
 	Healthy            bool     `json:"healthy"`
@@ -56,6 +57,7 @@ type Member struct {
 
 type Config struct {
 	Path           string
+	Region         string
 	Nodes          func() []Member
 	Client         *clusterdata.Client
 	MaxObjectBytes int64
@@ -294,7 +296,27 @@ func rankedMembers(key string, members []Member, size int64) ([]Member, error) {
 	for i := range out {
 		out[i] = choices[i].member
 	}
-	return out, nil
+	// Prefer independent network regions before adding another replica to an
+	// already selected region. The weighted ranking within each pass is stable;
+	// an empty label is one unknown region, rather than a distinct fault domain.
+	spread := make([]Member, 0, len(out))
+	usedRegions := map[string]bool{}
+	for _, m := range out {
+		if !usedRegions[m.Region] {
+			spread = append(spread, m)
+			usedRegions[m.Region] = true
+		}
+	}
+	seenNodes := map[string]bool{}
+	for _, m := range spread {
+		seenNodes[m.NodeID] = true
+	}
+	for _, m := range out {
+		if !seenNodes[m.NodeID] {
+			spread = append(spread, m)
+		}
+	}
+	return spread, nil
 }
 
 func (s *Store) Put(ctx context.Context, key string, r io.Reader, size int64) error {
@@ -462,6 +484,7 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	members := s.cfg.Nodes()
+	r = s.preferRegion(r, members)
 	var failures []error
 	for _, replica := range r.Replicas {
 		if err = ctx.Err(); err != nil {

@@ -23,6 +23,8 @@ type serverCommand struct {
 	authServer, gatewayKey                                                                                       string
 	port                                                                                                         int
 	compression                                                                                                  *clusterCompressionOptions
+	raftInit                                                                                                     *clusterRaftInitOptions
+	raftInitRecovery                                                                                             *metaRaftInitCommand
 	backup                                                                                                       *clusterBackupCommand
 	backupProtection                                                                                             *backupProtectionCommand
 	supervisor                                                                                                   *metaSupervisorCommand
@@ -53,9 +55,13 @@ func (*serverCommand) Help() string {
 }
 func (c *serverCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、meta、data、compress、gateway、supervise、promote、maintain、backup 或 namespace-backup 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、maintain、backup 或 namespace-backup 子命令")
 	}
 	c.action, args = args[0], args[1:]
+	if c.action == "raft-init" {
+		c.raftInitRecovery = &metaRaftInitCommand{}
+		return c.raftInitRecovery.Init(args...)
+	}
 	if c.action == "namespace-backup" {
 		c.namespaceBackup = &namespaceBackupCommand{gatewayOptions: c.gatewayOptions}
 		return c.namespaceBackup.Init(args...)
@@ -98,6 +104,7 @@ func (c *serverCommand) Init(args ...string) error {
 	}
 	switch c.action {
 	case "init":
+		c.raftInit = bindClusterRaftInitFlags(flags)
 		flags.StringVar(&c.directory, "directory", "", "输出独立角色 JSON 凭据的目录")
 		flags.IntVar(&c.dataNodes, "data-nodes", 3, "预配置 Data 节点数，至少 3")
 		flags.IntVar(&c.computeNodes, "compute-nodes", 1, "预配置压缩节点数，0 禁用")
@@ -261,6 +268,9 @@ func (c *serverCommand) Init(args ...string) error {
 	return nil
 }
 func (c *serverCommand) Run(...string) error {
+	if c.raftInitRecovery != nil {
+		return c.raftInitRecovery.Run()
+	}
 	if c.backupProtection != nil {
 		return c.backupProtection.Run()
 	}
@@ -299,6 +309,9 @@ func (c *serverCommand) Run(...string) error {
 	}
 	if c.action == "data" {
 		return c.runData(ctx, cfg)
+	}
+	if cfg.Consensus != nil {
+		return (&MetaServer{command: c, Identity: cfg}).Run(ctx)
 	}
 	if cfg.ReplicaID != "" || cfg.AuthorityRole != "" {
 		return c.runPairedMeta(ctx, cfg)

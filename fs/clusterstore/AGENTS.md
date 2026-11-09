@@ -4,7 +4,7 @@
 
 - 作为 backend.Backend 适配器，复用 clusterdata，不修改现有 chunk 编码；存入的 payload 是 opaque raw 表示。
 - 本地 bbolt 索引属于唯一 Meta writer。外部进程锁、主从复制和 fencing 由组装层承担；本包不声称提供跨 Meta 共识。
-- weighted rendezvous 选择三个不同且 Healthy、非 Draining 的 NodeID；零容量/权重保留旧均权顺序，显式 Weight 优先，否则已知 Capacity 按稳定总容量加权。FreeBytes 只做分配准入，不把心跳时的空间变化变成反复迁移；不足三个显式失败。所有持久 receipt 成功后才能提交并同步索引。
+- weighted rendezvous选择三个不同且Healthy、非Draining的NodeID，先分散Region再按加权排名补齐RF3；空Region属于同一未知区域。显式Weight优先，否则按稳定总容量加权；FreeBytes仅准入。读取可优先同区有效副本，但不能修改持久记录或将新盘incarnation当成原副本。所有receipt验签且持久后才通过共识提交索引。
 - 索引记录 NodeID 和 storage incarnation；读取重新解析当前入口并校验 incarnation，按副本故障回退，每次完整验证。
 - Put 可更新索引到新实体，PutImmutable 不覆盖既有索引。Delete 只删除索引，不删除实体。元数据枚举设置上限，超限显式失败。
 - 输入归调用方，返回前消费且不关闭；Get 返回已校验内存 reader，调用方拥有。并发及对象长度有界；Close 前调用方停止新操作。

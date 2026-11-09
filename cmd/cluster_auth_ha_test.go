@@ -44,6 +44,10 @@ func testAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T, disaster bool)
 	}
 	addresses := [2]string{backupFreeAddress(t), backupFreeAddress(t)}
 	urls := [2]string{"http://" + addresses[0], "http://" + addresses[1]}
+	// This suite explicitly exercises the two-replica protocol. Initialization
+	// now creates Raft by default; construct the paired identity in the fixture.
+	identity.Consensus = nil
+	identity.ReplicaID, identity.ReplicaAccessKeyID, identity.ReplicaSecretAccessKey = "", "", ""
 	roles, err := addAuthReplicaIdentities(&identity, urls[0], urls[1])
 	if err != nil {
 		t.Fatal(err)
@@ -333,6 +337,8 @@ func TestAuthPairedRejectsDifferentBootstrapAtEqualWAL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	identity.Consensus = nil
+	identity.ReplicaID, identity.ReplicaAccessKeyID, identity.ReplicaSecretAccessKey = "", "", ""
 	addresses := [2]string{backupFreeAddress(t), backupFreeAddress(t)}
 	roles, err := addAuthReplicaIdentities(&identity, "http://"+addresses[0], "http://"+addresses[1])
 	if err != nil {

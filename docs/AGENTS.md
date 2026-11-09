@@ -6,8 +6,10 @@
 
 ## 架构与开发思路
 
+- 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。全WAL暂不压缩、在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
+
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。
-- distributed-design.md 保存 Gateway/Auth/Meta/Data/Compress 多机提案、节点发现与异构调度；namespace、持久 placement、Registry 和 Data 本地位置分别描述，地址变更不改文件引用/归属。Meta 同步主从、隔离后手动提升；独立备份区分检查点/未来归档及元数据/完整灾备，恢复更新 incarnation 并确认 Data 门禁。Meta 发布布局与有界计划，Data 本机准入；身份先于去重、授权/在途读撤销、确认前缀和故障验收必须明确。自动切换另需仲裁/fencing；规划接口必须标记未实现。
+- distributed-design.md 保存 Gateway/Auth/Meta/Data/Compress 最初多机提案；当前部署以 weighted-deployment.md 和源码为准。namespace、持久 placement、Registry 和 Data 本地位置分别描述，地址变更不改文件引用/归属。Meta/Auth 各自使用固定成员加权 Raft；独立备份区分元数据与完整灾备，离线新组恢复更新 incarnation 并确认 Data 门禁。Meta 发布布局与有界计划，Data 本机准入；身份先于去重、授权/在途读撤销、确认前缀和故障验收必须明确，规划接口必须标记未实现。
 - 分布式认证使用每身份独立离线 AK/SK、WebSocket AUTH 和小型控制完整请求/响应的 HMAC-SHA256，覆盖 request ID、序号及 Watch streamID。独立Auth负责身份和STS，网关发现服务，Meta保留持久门禁与Registry；兼容部署仍可内置Auth。MetaPlan 随附每目标节点一组临时 AK/SK、SecurityToken 和期限，在有效期及计划范围内批次复用；目标节点本地验 HMAC、范围及代数并有界缓存，不逐 chunk 查询 Auth。按身份/节点/用途/代数隔离密钥，临时 SK 不具备签票权；临时凭据允许在可信内网明文分发，不引入 AEAD 或复杂公网防御，不承诺保密。认证缓存不替代版本/租约及持久性边界；恢复和撤权仍须 Data 实际确认。
 - 首版分布式传输面向可信主机/可信存储内网：标准 net/http 单明文端口承载 WebSocket 控制 RPC 和原始 HTTP body，控制与数据资源有界。Gateway 转发控制 WS 和数据 body，持久化peers但不持长期客户端 SK、namespace 或签票权；Nginx 是唯一公网 TLS 入口，Meta 仅内网服务且默认开启 forward。客户端 `data-route=direct|proxy`，proxy 经接入入口 Gateway 或 Meta 中转；direct 使用同一 Data 的内网 IP:port 与 `--public-domain` 公布的完整 public URL。双入口写入前有界签名 HEAD 探测并缓存；读取只竞速同节点两入口，采用先返回合法响应头的一方、取消另一方，完整 XXH3-128 验证后交付；写入 body 不竞速或自动重放。bulk 只用现有 XXH3-128 校验原文/编码表示，不新增整份 SHA-256、逐帧 MAC、应用 TLS 或证书；HMAC 认证描述不提供 bulk 抗恶意篡改或保密。记录路由、超时/取消、连接回收及端到端持久吞吐，不把去掉 TLS 或入口竞速当作已证明加速。
 - Markdown 说明测试条件、结论和复现命令，配对 JSON 保留原始测量值、路径及版本。
@@ -33,12 +35,16 @@
 
 - history-validation-20261104.md/.json 保留严格逐操作历史的同步成本、清除重复 Sync 前后数据和实机恢复证据；明确首次编码与重复去重，不能拿微基准替换已有 fio/FPGA 表格。
 
-- distributed-runtime.md 描述已实现同步主备、RF3直连/代理、压缩节点和协调备份；distributed-v1-validation-20261109.md/json记录真实故障切换、恢复、压缩回退和同确认边界性能。初始distributed-validation报告保留历史证据；paired Meta可选supervisor必须真实fencing和部署fresh standby，Data按权重/draining后台repair/rebalance，GC显式启用且包含全空间/历史/备份根；单库快照不是完整集群备份。
+- distributed-runtime.md 描述当前加权 Raft、RF3直连/代理、压缩节点和协调备份。distributed-v1-validation-20261109.md/json 与初始 distributed-validation 保留旧实现原始证据，不作为当前 Raft 自动切换的验证。Data 按 region、权重和 draining 后台 repair/rebalance；Raft runtime 拒绝在线物理 GC，单库快照不是完整集群备份。
 
 - gateway-auth.md 维护独立Auth、对等gw join、全局-gw、公共/实例TOML优先级及peers持久化；网关发现不是Meta共识。Auth签票代数由显式配置重启推进，Auth HA领导代数独立；Meta提升/恢复同步Auth且保留最新DB。Auth严格灾备恢复永久退休全部用户AK、全新HA WAL，admin/服务后续撤销需可信对账。gateway-auth-validation报告保存三网关真实进程/FUSE证据，不套用历史吞吐指标。
 
 - namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线namespace/key管理以Auth DB事务与atomic内存快照发布，AK revision撤销的集群边界以--wait全体持久ACK确认；Meta在线加载空间并共享资源总预算。v3单空间恢复保留其他租户当前状态及WAL，备份保护取当前与选定并集；当前命令来自源码，旧namespace-validation保留历史版本证据。
 
-- distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、显式GC及备份保护生命周期的操作顺序。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别记录跨物理机数据故障回归和人工RTT控制计划对照，不能混称文件吞吐提升。
+- distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、GC限制及备份保护生命周期的操作顺序。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别保留此前跨物理机数据故障回归和人工RTT控制计划对照，不能混称当前文件吞吐提升。
+
+- weighted-auth.md维护默认typed AuthServer的独立Raft组、真实投票权重与priority、一次性初始hard-state及丢盘quorum恢复。初始化默认本机单成员，不承诺容错；Auth选举term、发现Consensus.Generation与STS generation分开，少数派关闭账号读写和新签票。离线raft-init整目录发布新共识材料，不隐式复制nativeDB，Auth灾备必须永久退休旧用户AK且使用新signing generation。回归注明真实HTTP与跨物理机故障的差别，不用新说明改写旧paired验证记录。
+- weighted-meta-recovery.md维护协调备份→稳定新代数authority日志→server raft-init --journal→空native多副本重建的离线恢复流程。省略journal只创建空卷材料，不得声称恢复元数据；必须隔离原voters，Auth/Data签票代数对齐及持久ACK后才恢复客户端流量。
 
 - distributed-release-validation-20261109维护最终代码检查与跨机复验的不同源码版本/二进制hash，保留原失败和性能样本，不能把功能短测重新解释为峰值吞吐。
+- weighted-crosshost-validation-20261109记录真实两机3Meta、单成员Raft Auth、仅GW公开端口的HMAC WS与HTTP bulk、自动换主/空盘恢复及RF3 spare修复；原始JSON/log保留在/data1并保留各失败尝试。注明等权成员、priority、Auth单成员、SDK新会话、去重与缓存边界，不把功能计时称为吞吐或网络分区的完整证明。
