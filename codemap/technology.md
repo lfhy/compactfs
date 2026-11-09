@@ -11,7 +11,7 @@
 | FUSE | `github.com/hanwen/go-fuse/v2 v2.12.1` | 纯 Go 协议适配、并发 direct I/O 和 Linux splice；只留在导出/组装层 |
 | NBD | `export/blk` 自实现 | Unix/TCP、多连接、FLUSH/FUA/TRIM/WRITE_ZEROES；Linux ioctl 挂接，无 nbd-client 依赖 |
 | 应用内文件系统 | `github.com/spf13/afero v1.9.5`，`export/afero` 自有适配 | 直接依赖保持既有版本，复用 core；Fs/File 兼容及 NewIOFS 桥接，不需要挂载 |
-| 配置与参数 | `github.com/lfhy/flag v1.1.2` | TOML 与 CLI 统一解析，默认 ~/.compactfs/config.toml |
+| 配置与参数 | `github.com/lfhy/flag v1.1.3` | TOML 与 CLI 统一解析，原生 ConfigFiles 提供服务分层配置，默认 ~/.compactfs/config.toml |
 | 系统接口 | `golang.org/x/sys v0.30.0`、标准库 | Linux mmap、FD 传递与设备接口；平台差异通过 build constraints 隔离 |
 | worker 通信 | 标准库 HTTP over Unix socket，协议版本 1 | 常驻进程、能力协商和有界二进制 body；Linux 可选 SCM_RIGHTS FD 输入/输出 |
 
@@ -104,4 +104,4 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务，不自动选主。替换 standby 全前缀重放，外部 fencing 与持久 epoch gate 控制人工切换。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
 
-独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务公共和端口TOML用lfhy/flag统一解析；本地新版ConfigFiles可原生分层，正式v1.1.2保留等价兼容层，不提交本地replace。
+独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。

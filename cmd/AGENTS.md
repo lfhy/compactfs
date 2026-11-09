@@ -63,4 +63,4 @@
 
 - mount/blk 的 --data-route direct|proxy 共用 RemoteConfig；direct 每次 Write 已等待 RF3 与元数据提交。server compress 的 worker/FPGA 参数复用现有算法基础，网络/队列成本可配置，失败回退 CPU。真实进程测试由 CPFS_COMPUTE_BINARY 显式指定产品二进制，缺少变量时不冒充进程验证。
 
-- `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。服务配置层次由 service_config.go 统一处理，公共/端口实例/显式-c/CLI有明确优先级，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。正式flag未发布ConfigFiles前保持兼容解析，临时modfile验证本地新版，不改全局Go配置。
+- `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。service_config.go 使用正式依赖 `github.com/lfhy/flag v1.1.3` 的原生 ConfigFiles，按默认值、全局配置、服务公共文件、端口实例、显式-c、CLI的顺序覆盖，不再维护旧版兼容解析。端口选择与实例校验共用该原生配置入口，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。

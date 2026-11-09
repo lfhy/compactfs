@@ -13,7 +13,7 @@ require (
 	github.com/hanwen/go-fuse/v2 v2.12.1
 	github.com/klauspost/compress v1.20.1
 	github.com/klauspost/reedsolomon v1.12.4
-	github.com/lfhy/flag v1.1.2
+	github.com/lfhy/flag v1.1.3
 	github.com/lfhy/fpga-gzip v0.0.2
 	github.com/minio/minlz v1.2.3
 	github.com/pelletier/go-toml/v2 v2.0.8

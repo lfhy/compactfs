@@ -19,14 +19,7 @@ type serviceConfigInfo struct {
 	Port         int
 	PublicPath   string
 	InstancePath string
-	kind         string
 	globalPath   string
-	explicitPath string
-	disable      bool
-}
-
-type layeredServiceFlags interface {
-	ConfigFiles(...string) *lfhflag.ConfigFileBuilder
 }
 
 func serviceInstancePath(kind string, port int) (string, error) {
@@ -54,7 +47,7 @@ func serviceFlagSet(kind string, defaultPort int, args []string) (*lfhflag.FlagS
 		return nil, nil, err
 	}
 	f := lfhflag.NewFlagSet("compactfs "+kind, lfhflag.ContinueOnError)
-	f.ConfigFile("").Name("config").Alias("c")
+	f.ConfigFiles().Name("config").Alias("c")
 	return f, info, nil
 }
 
@@ -72,29 +65,29 @@ func loadServiceConfig(kind string, defaultPort int, args []string) (*serviceCon
 	if kind == "gw" {
 		kind = "gateway"
 	}
-	info := &serviceConfigInfo{Port: defaultPort, kind: kind, globalPath: global, PublicPath: filepath.Join(filepath.Dir(global), kind+".toml"), InstancePath: instance}
+	info := &serviceConfigInfo{Port: defaultPort, globalPath: global, PublicPath: filepath.Join(filepath.Dir(global), kind+".toml"), InstancePath: instance}
 	if serviceHelpRequested(args) {
 		return info, nil
 	}
 	selector := lfhflag.NewFlagSet("compactfs service config", lfhflag.ContinueOnError)
 	selector.SetOutput(io.Discard)
-	selector.ConfigFile("").Name("config").Alias("c")
+	selector.ConfigFiles(global, info.PublicPath).Name("config").Alias("c")
 	selector.IntConfigVar(&info.Port, "port", kind, "port", defaultPort, "instance port")
 	filtered := serviceSelectorArgs(args)
-	if err := info.parseCompatible(selector, filtered, []string{global, info.PublicPath}); err != nil {
+	if err := selector.Parse(filtered); err != nil {
 		return nil, err
 	}
-	explicit := false
-	selector.Visit(func(flag *lfhflag.Flag) { explicit = explicit || flag.Name == "config" })
-	if explicit {
-		info.explicitPath = selector.Lookup("config").Value.String()
-		info.disable = info.explicitPath == ""
-	}
+	disabled := false
+	selector.Visit(func(flag *lfhflag.Flag) {
+		if flag.Name == "config" && flag.Value.String() == "" {
+			disabled = true
+		}
+	})
 	info.InstancePath, err = serviceInstancePath(kind, info.Port)
 	if err != nil {
 		return nil, err
 	}
-	if !info.disable {
+	if !disabled {
 		reader := lfhflag.NewFlagSet("compactfs instance selector", lfhflag.ContinueOnError)
 		reader.SetOutput(io.Discard)
 		reader.ConfigFile(info.InstancePath)
@@ -163,108 +156,8 @@ func serviceHelpRequested(args []string) bool {
 }
 
 func (i *serviceConfigInfo) Parse(flags *lfhflag.FlagSet, args []string) error {
-	paths := []string{i.globalPath, i.PublicPath, i.InstancePath}
-	if native, ok := any(flags).(layeredServiceFlags); ok {
-		native.ConfigFiles(paths...).Name("config")
-		return flags.Parse(args)
-	}
-	return i.parseCompatible(flags, args, paths)
-}
-
-// delayConfigValue lets the ordinary parser validate and record -c while the
-// compatibility path defers file loading until all layers can be applied.
-type delayConfigValue struct {
-	lfhflag.Value
-	delayed bool
-}
-
-func (v *delayConfigValue) String() string {
-	if v == nil || v.Value == nil || v.delayed {
-		return ""
-	}
-	return v.Value.String()
-}
-
-func (i *serviceConfigInfo) parseCompatible(flags *lfhflag.FlagSet, args, paths []string) error {
-	flags.ConfigFile("").Name("config")
-	if flags.Lookup("config") == nil {
-		flags.String("config", i.InstancePath, "service config override")
-	}
-	if flags.Lookup("c") == nil {
-		flags.Alias("config", "c")
-	}
-	configFlag := flags.Lookup("config")
-	proxy := &delayConfigValue{Value: configFlag.Value, delayed: true}
-	configFlag.Value = proxy
-	err := flags.Parse(args)
-	proxy.delayed = false
-	configFlag.Value = proxy.Value
-	if err != nil {
-		return err
-	}
-	cli := map[string]bool{}
-	flags.Visit(func(flag *lfhflag.Flag) { cli[flag.Name] = true })
-	if cli["config"] {
-		if configFlag.Value.String() == "" {
-			return nil
-		}
-		paths = append(append([]string(nil), paths...), configFlag.Value.String())
-	}
-	snapshots := make([]map[string]any, len(paths))
-	highest := ""
-	for at := len(paths) - 1; at >= 0; at-- {
-		path := paths[at]
-		if _, err := os.Stat(path); err != nil {
-			if errors.Is(err, os.ErrNotExist) && !(cli["config"] && at == len(paths)-1) {
-				continue
-			}
-			return fmt.Errorf("read service config %s: %w", path, err)
-		}
-		reader := lfhflag.NewFlagSet("service config layer", lfhflag.ContinueOnError)
-		reader.SetOutput(io.Discard)
-		reader.ConfigFile(path)
-		if err := reader.Parse(nil); err != nil {
-			return err
-		}
-		snapshots[at] = reader.GetConfig().AllSettings()
-		if highest == "" {
-			highest = path
-		}
-	}
-	config := flags.GetConfig()
-	merged := map[string]any{}
-	for _, values := range snapshots {
-		if values != nil {
-			mergeServiceSettings(merged, values)
-		}
-	}
-	// Merge once into a fresh Viper map: incremental Viper merges can retain
-	// an old table when a later source replaces it with a scalar.
-	view := lfhflag.NewFlagSet("service config view", lfhflag.ContinueOnError)
-	view.ConfigFile("")
-	config.Viper = view.GetConfig().Viper
-	if err := config.MergeConfigMap(merged); err != nil {
-		return err
-	}
-	config.SetConfigFile(highest)
-	var bindErr error
-	flags.VisitAll(func(flag *lfhflag.Flag) {
-		key := strings.Trim(strings.Join([]string{flag.ConfigTitle, flag.ConfigKey}, "."), ".")
-		if bindErr != nil || cli[flag.Name] || key == "" || !config.IsSet(key) {
-			return
-		}
-		// v1.1.2 appends CSV into StringSlice and cannot read native arrays.
-		// Assign the final native array once, preserving comma-bearing URLs.
-		if value, ok := flag.Value.(*lfhflag.StringSlice); ok {
-			*value = append(lfhflag.StringSlice{}, config.GetStringSlice(key)...)
-			return
-		}
-		bindErr = flags.Set(flag.Name, config.ReadConfigToString(flag.ConfigTitle, flag.ConfigKey))
-		if bindErr != nil {
-			bindErr = fmt.Errorf("invalid service config key %s: %w", key, bindErr)
-		}
-	})
-	return bindErr
+	flags.ConfigFiles(i.globalPath, i.PublicPath, i.InstancePath).Name("config")
+	return flags.Parse(args)
 }
 
 // saveGatewayPeers rewrites only this instance's peers while preserving all
@@ -353,19 +246,4 @@ func saveGatewayPeers(instancePath string, peers []string) error {
 		return err
 	}
 	return utils.SyncDir(filepath.Dir(path))
-}
-
-func mergeServiceSettings(dst, source map[string]any) {
-	for key, value := range source {
-		if table, ok := value.(map[string]any); ok {
-			previous, ok := dst[key].(map[string]any)
-			if !ok {
-				previous = map[string]any{}
-			}
-			mergeServiceSettings(previous, table)
-			dst[key] = previous
-		} else {
-			dst[key] = value
-		}
-	}
 }

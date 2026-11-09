@@ -37,7 +37,7 @@ type serviceConfigValues struct {
 	peers                []string
 }
 
-func parseServiceConfigValues(t *testing.T, kind string, port int, args []string, compatible bool) (serviceConfigValues, *serviceConfigInfo, *lfhflag.FlagSet, error) {
+func parseServiceConfigValues(t *testing.T, kind string, port int, args []string) (serviceConfigValues, *serviceConfigInfo, *lfhflag.FlagSet, error) {
 	t.Helper()
 	flags, info, err := serviceFlagSet(kind, port, args)
 	if err != nil {
@@ -51,11 +51,7 @@ func parseServiceConfigValues(t *testing.T, kind string, port int, args []string
 	flags.StringConfigVar(&values.key, "mesh-key", "cluster", "mesh_key", "default-key", "key")
 	flags.StringConfigVar(&values.value, "value", kind, "value", "default-value", "value")
 	flags.StringsConfigVar(&values.peers, "peers", kind, "peers", "default-peer", "peers")
-	if compatible {
-		err = info.parseCompatible(flags, args, []string{info.globalPath, info.PublicPath, info.InstancePath})
-	} else {
-		err = info.Parse(flags, args)
-	}
+	err = info.Parse(flags, args)
 	return values, info, flags, err
 }
 
@@ -67,19 +63,17 @@ func TestServiceConfigLayersSelectInstanceAndPreserveMergedSettings(t *testing.T
 	explicit := filepath.Join(directory, "explicit.toml")
 	serviceConfigWrite(t, explicit, "[gateway]\nport=7542\nhost='explicit-host'\npeers=['https://peer.example/a,b','http://second:7420']\n[extra.nested]\nfourth='explicit'\n")
 	args := []string{"-c", explicit, "-host", "cli-host"}
-	for _, compatible := range []bool{false, true} {
-		values, info, flags, err := parseServiceConfigValues(t, "gateway", 7420, args, compatible)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := serviceConfigValues{port: 7542, host: "cli-host", gw: "public:7420", key: "global-key", value: "instance-value", peers: []string{"https://peer.example/a,b", "http://second:7420"}}
-		if !reflect.DeepEqual(values, want) || info.Port != 7542 || info.InstancePath != filepath.Join(directory, "gateway-7542.toml") || info.PublicPath != filepath.Join(directory, "gateway.toml") {
-			t.Fatalf("layered values compatible=%t: %+v info=%+v", compatible, values, info)
-		}
-		for _, key := range []string{"extra.keep", "extra.nested.first", "extra.nested.second", "extra.nested.third", "extra.nested.fourth"} {
-			if !flags.GetConfig().IsSet(key) {
-				t.Fatalf("merged config lost %s compatible=%t", key, compatible)
-			}
+	values, info, flags, err := parseServiceConfigValues(t, "gateway", 7420, args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := serviceConfigValues{port: 7542, host: "cli-host", gw: "public:7420", key: "global-key", value: "instance-value", peers: []string{"https://peer.example/a,b", "http://second:7420"}}
+	if !reflect.DeepEqual(values, want) || info.Port != 7542 || info.InstancePath != filepath.Join(directory, "gateway-7542.toml") || info.PublicPath != filepath.Join(directory, "gateway.toml") {
+		t.Fatalf("layered values: %+v info=%+v", values, info)
+	}
+	for _, key := range []string{"extra.keep", "extra.nested.first", "extra.nested.second", "extra.nested.third", "extra.nested.fourth"} {
+		if !flags.GetConfig().IsSet(key) {
+			t.Fatalf("merged config lost %s", key)
 		}
 	}
 }
@@ -90,19 +84,17 @@ func TestServiceConfigDefaultsCLISelectionAndDisabledFiles(t *testing.T) {
 	serviceConfigWrite(t, filepath.Join(directory, "auth.toml"), "[auth]\nport=7432\nhost='public'\n")
 	serviceConfigWrite(t, filepath.Join(directory, "auth-7432.toml"), "[auth]\nport=7432\nhost='instance'\n")
 	serviceConfigWrite(t, filepath.Join(directory, "auth-7433.toml"), "[auth]\nport=7433\nhost='cli-instance'\n")
-	for _, compatible := range []bool{false, true} {
-		values, info, _, err := parseServiceConfigValues(t, "auth", 7430, nil, compatible)
-		if err != nil || values.port != 7432 || values.host != "instance" || info.Port != 7432 {
-			t.Fatalf("public port selection compatible=%t: %+v info=%+v err=%v", compatible, values, info, err)
-		}
-		values, info, _, err = parseServiceConfigValues(t, "auth", 7430, []string{"-port", "7433"}, compatible)
-		if err != nil || values.port != 7433 || values.host != "cli-instance" || info.Port != 7433 {
-			t.Fatalf("CLI port selection compatible=%t: %+v info=%+v err=%v", compatible, values, info, err)
-		}
-		values, info, _, err = parseServiceConfigValues(t, "auth", 7430, []string{"-c="}, compatible)
-		if err != nil || values.port != 7430 || values.host != "default-host" || info.Port != 7430 {
-			t.Fatalf("disabled file layers compatible=%t: %+v info=%+v err=%v", compatible, values, info, err)
-		}
+	values, info, _, err := parseServiceConfigValues(t, "auth", 7430, nil)
+	if err != nil || values.port != 7432 || values.host != "instance" || info.Port != 7432 {
+		t.Fatalf("public port selection: %+v info=%+v err=%v", values, info, err)
+	}
+	values, info, _, err = parseServiceConfigValues(t, "auth", 7430, []string{"-port", "7433"})
+	if err != nil || values.port != 7433 || values.host != "cli-instance" || info.Port != 7433 {
+		t.Fatalf("CLI port selection: %+v info=%+v err=%v", values, info, err)
+	}
+	values, info, _, err = parseServiceConfigValues(t, "auth", 7430, []string{"-c="})
+	if err != nil || values.port != 7430 || values.host != "default-host" || info.Port != 7430 {
+		t.Fatalf("disabled file layers: %+v info=%+v err=%v", values, info, err)
 	}
 }
 
@@ -122,24 +114,22 @@ func TestServiceConfigRejectsWrongInstanceAndExplicitMissingFile(t *testing.T) {
 	}
 }
 
-func TestServiceConfigMapScalarOverridesMatchNativeAndCompatibility(t *testing.T) {
+func TestServiceConfigMapScalarAndEmptyArrayOverrides(t *testing.T) {
 	directory := serviceConfigHome(t)
 	serviceConfigWrite(t, filepath.Join(directory, "config.toml"), "[extra]\nvalue='table-before'\n[gateway]\npeers=['global']\n[cluster]\ngw='lower-host:7420'\n")
 	serviceConfigWrite(t, filepath.Join(directory, "gateway.toml"), "extra='replaced-by-scalar'\ncluster='also-replaced'\n[gateway]\npeers=[]\n")
-	for _, compatible := range []bool{false, true} {
-		values, _, flags, err := parseServiceConfigValues(t, "gateway", 7420, nil, compatible)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := flags.GetConfig().Get("extra"); got != "replaced-by-scalar" {
-			t.Fatalf("table was not replaced compatible=%t: %#v", compatible, got)
-		}
-		if len(values.peers) != 0 {
-			t.Fatalf("empty array did not replace defaults compatible=%t: %#v", compatible, values.peers)
-		}
-		if values.gw != DefaultGatewayURL {
-			t.Fatalf("lower child key survived parent table replacement compatible=%t: %q", compatible, values.gw)
-		}
+	values, _, flags, err := parseServiceConfigValues(t, "gateway", 7420, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := flags.GetConfig().Get("extra"); got != "replaced-by-scalar" {
+		t.Fatalf("table was not replaced: %#v", got)
+	}
+	if len(values.peers) != 0 {
+		t.Fatalf("empty array did not replace defaults: %#v", values.peers)
+	}
+	if values.gw != DefaultGatewayURL {
+		t.Fatalf("lower child key survived parent table replacement: %q", values.gw)
 	}
 }
 
@@ -148,12 +138,10 @@ func TestServiceConfigHelpDoesNotReadBrokenFiles(t *testing.T) {
 	for _, name := range []string{"config.toml", "auth.toml", "auth-7430.toml"} {
 		serviceConfigWrite(t, filepath.Join(directory, name), "broken TOML {{")
 	}
-	for _, compatible := range []bool{false, true} {
-		for _, args := range [][]string{{"--help"}, {"-h"}, {"--host", "-h", "--help"}, {"-c", filepath.Join(directory, "missing.toml"), "--help"}} {
-			_, _, _, err := parseServiceConfigValues(t, "auth", 7430, args, compatible)
-			if !errors.Is(err, lfhflag.ErrHelp) {
-				t.Fatalf("help read broken config compatible=%t args=%v err=%v", compatible, args, err)
-			}
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--host", "-h", "--help"}, {"-c", filepath.Join(directory, "missing.toml"), "--help"}} {
+		_, _, _, err := parseServiceConfigValues(t, "auth", 7430, args)
+		if !errors.Is(err, lfhflag.ErrHelp) {
+			t.Fatalf("help read broken config args=%v err=%v", args, err)
 		}
 	}
 	for _, args := range [][]string{{"--host", "-h"}, {"--", "--help"}, {"--value=--help"}} {
