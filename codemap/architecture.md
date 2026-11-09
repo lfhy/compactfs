@@ -17,6 +17,10 @@ flowchart TD
     CMD --> WORKER[codec/worker]
     CMD --> CLUSTERFS[fs/clusterfs]
     CMD --> CLUSTERSTORE[fs/clusterstore]
+    CMD --> CLUSTERAUTH[fs/clusterauth]
+    CMD --> CLUSTERGW[fs/clustergateway]
+    CLUSTERAUTH --> CLUSTER
+    CLUSTERGW --> UTILS
     CLUSTERFS --> CORE
     CLUSTERFS --> CLUSTER[fs/cluster]
     CLUSTERSTORE --> CLUSTERDATA[fs/clusterdata]
@@ -142,3 +146,5 @@ flowchart TD
 独立 Auth 包 `fs/clusterauth` 通过受认证 RPC 为 Meta 查询调用方身份、签发已批准的精确 Grant；`clusterfs` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
 
 `fs/clustergateway` 提供对等 Join 与有界反熵，所有网关交换成员与原始过期时间的服务租约。转发按 service owner 到目标网关再到本机服务，HTTP stream/WS 不经过 Auth；hop 上限防循环，失败不重放修改。只路由 Meta 已声明的 leader/epoch，不参与选主，管理 API 默认面向可信内网，可配置共享 mesh key。
+
+当前多机运行图与各角色启动地址见[部署架构](../docs/gateway-auth.md)。可选多用户仍为[设计](../docs/namespace-multiuser.md)：一个用户对应一个固定NamespaceID，空名字/root为默认空间，每空间可有多组AK/SK。计划在认证后选定独立卷runtime，并把空间绑定贯穿inode、STS、Data对象和维护操作；当前Identity/Principal及文件服务尚无该隔离，不能将core的文件树Namespace视为已支持租户。

@@ -36,3 +36,5 @@
 - distributed-runtime.md 描述已实现同步主备、RF3直连/代理、压缩节点和协调备份；distributed-v1-validation-20261109.md/json记录真实故障切换、恢复、压缩回退和同确认边界性能。初始distributed-validation报告保留历史证据；自动选主和GC/迁移仍标记后续范围，单库快照不是完整集群备份。
 
 - gateway-auth.md 维护独立Auth、对等gw join、全局-gw、公共/实例TOML优先级及peers持久化；网关发现不是Meta共识。Auth代数由显式配置重启推进，手动提升/恢复必须同步Auth且保留原状态。gateway-auth-validation报告保存三网关真实进程/FUSE证据，不套用历史吞吐指标。
+
+- namespace-multiuser.md 是尚未实现的可选多用户设计：空名字与root指向固定默认NamespaceID，每空间可有多组AK/SK，关闭多用户不关闭现有HMAC认证。声明与会话、inode、STS、Data/Compute、去重及备份恢复均须绑定空间；拟议参数不能混入现行部署命令，历史单卷测试不证明租户隔离。

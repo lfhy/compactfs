@@ -1,12 +1,26 @@
 # 分布式运行与部署
 
-v1 包含独立 Gateway、Meta 主备、RF3 Data 和可选压缩服务。独立 Auth 与对等网关模式见[Auth 与网关部署](gateway-auth.md)。下面保留兼容部署：Auth/Registry 放在 Meta 内，Gateway 只转发 WebSocket 控制 RPC 与同端口 HTTP stream，不保存签票密钥或元数据。Meta 不需要暴露公网；公网 TLS 证书由 Nginx 等入口代理管理，服务本身使用明文。
+v1 包含独立 Auth、对等 Gateway、Meta 主备、RF3 Data 和可选压缩服务。现行三机部署、配置分发与启动步骤见[Auth 与网关部署](gateway-auth.md)。本页说明共同的持久性与恢复协议，并保留内置 Auth 的兼容部署示例：身份认证、签票和 Data/Compute Registry 放在 Meta 内，旧 `server gateway --upstream` 只转发 WebSocket 控制 RPC 与同端口 HTTP stream。独立模式由 Auth 管身份和签票、Gateway 发现服务，Meta 仍保留 Data/Compute Registry 和版本、租约权威；两种网关均不保存签票密钥或元数据。Meta 不需要暴露公网；公网 TLS 证书由 Nginx 等入口代理管理，服务本身使用明文。
 
 Meta 管理 namespace、对象位置和写租约，Data 保存不可变编码对象；位置记录只保存稳定 NodeID/storage incarnation，连接地址从注册租约解析。每个对象通过 rendezvous 放到三个不同的健康 Data，容量和流量可由更多 Data 分担。压缩节点只计算，结果仍经过 RF3 上传与 Meta 提交。
+
+当前 AK/SK HMAC 和整卷读写/只读授权已实现。可选多用户、命名空间隔离和同一用户多组 AK/SK 的方案见[多用户设计](namespace-multiuser.md)。其中 `--namespace`、`--ak`、`--ask-sk` 尚未实现，不能加到本页运行命令中。规划中空名称与 `root` 是同一默认空间的名称，不授予跨 namespace 超级权限，也不替代 Linux UID/GID 权限。
 
 ## 最小主备拓扑
 
 以下命令使用 `cpfs`（安装时指向 `compactfs` 的符号链接），各前台服务在独立终端运行。仅对新测试目录操作：
+
+```mermaid
+flowchart LR
+    C[客户端] --> G[兼容 Gateway 固定 upstream]
+    G --> M[Meta 主：内置 Auth / Registry]
+    M <-->|同步 WAL| S[Meta 备用]
+    C -->|direct 数据| D[RF3 Data]
+    M -->|proxy forward| D
+    M --> K[可选 Compress]
+```
+
+这是同机回环验证拓扑；真实多机应按[现行部署指南](gateway-auth.md)配置具体地址。Meta 命令明确关闭外置 Auth，避免已有 `[cluster].gw` 配置自动切换模式；空的 `storage.toml` 不会清除服务配置低层字段。
 
 ```bash
 mkdir /data1/cpfs-cluster-demo
@@ -17,12 +31,14 @@ cpfs server init --directory credentials --data-nodes 3 --compute-nodes 1 \
 
 cpfs server gateway --listen 127.0.0.1:7420 --upstream http://127.0.0.1:7410
 cpfs server meta -c storage.toml --cluster-config credentials/meta-b.json \
-  --listen 127.0.0.1:7415 --metadata meta-b/namespace.db \
+  --external-auth=false --listen 127.0.0.1:7415 --peer http://127.0.0.1:7410 \
+  --metadata meta-b/namespace.db \
   --cluster-index meta-b/placement.db --authority-directory meta-b/authority \
   --cache '' --writeback=false --metadata-backup=false \
   --codec gzip --worker-mode local --chunk-size 1MiB --sync-mode backend
 cpfs server meta -c storage.toml --cluster-config credentials/meta-a.json \
-  --listen 127.0.0.1:7410 --metadata meta-a/namespace.db \
+  --external-auth=false --listen 127.0.0.1:7410 --peer http://127.0.0.1:7415 \
+  --metadata meta-a/namespace.db \
   --cluster-index meta-a/placement.db --authority-directory meta-a/authority \
   --cache '' --writeback=false --metadata-backup=false \
   --codec gzip --worker-mode local --chunk-size 1MiB --sync-mode backend
@@ -44,7 +60,7 @@ cpfs mount -c storage.toml --foreground --server http://127.0.0.1:7420 \
 
 多机部署时使用各机器可达的 `--listen` 和 `--advertise http://内网IP:端口`。各 Data 与压缩节点通过 `--meta-server` 或角色文件中的稳定 Gateway/DNS 入口注册、续租并公布能力。地址只保存在租约里；磁盘更换会产生新 storage incarnation，不能继承旧盘的副本身份。
 
-角色 JSON 以 0600 创建并拒绝覆盖。client/reader 只持自身 AK/SK，Data/compute 只持自己的用途密钥；Meta 持有身份集合和签票能力。Gateway 不另建 Auth 或 Registry。`reader.json` 只读，`admin.json` 才能申请在线备份。
+角色 JSON 以 0600 创建并拒绝覆盖，只初始化一次再按角色分发。client/reader 只持自身 AK/SK，Data/compute 只持自己的身份和用途密钥；本节兼容模式的 Meta 持有身份集合并本地签票，固定 upstream Gateway 不另建 Auth 或 Registry。`reader.json` 只读，`admin.json` 才能申请在线备份。各机器的默认配置和凭据路径取决于运行用户的 HOME，默认回环网关不会自动寻找远端节点。
 
 ## 直连、公网入口与确认边界
 
@@ -73,7 +89,7 @@ cpfs server promote -c storage.toml --cluster-config credentials/meta-b.json \
 
 fencer 必须实际隔离旧主，命令退出成功才允许持久提升；传入 shell 字符串或自行声明“已隔离”不构成 fencing。新主使用更高 epoch 和新 incarnation。`replacement-a` 必须是全新目录，含同一提升记录绑定的 `meta.json`/`promotion.json`；以该配置启动替换 standby，并显式指定 `replacement-a/namespace.db`、`replacement-a/placement.db`、`replacement-a/authority`。空库通过 WAL 完整重放，不覆盖旧主库。提升在配置发布期间中断可用同参数重试收尾，不重复 fencing 或换 epoch。
 
-新主会等待替换同步 standby，重新更新所有 Data 的持久 gate 并验证 ACK，然后才服务。压缩节点注册和 epoch 变化时也先更新 gate，旧 STS 会被拒绝；压缩服务不可用时回退 CPU。将 Gateway upstream 或稳定 DNS 切至新主，并重新挂载/连接客户端；现有会话不自动迁移。备份恢复同样需要旧主隔离。
+新主会等待替换同步 standby，重新更新所有 Data 的持久 gate 并验证 ACK，然后才服务。压缩节点注册和 epoch 变化时也先更新 gate，旧 STS 会被拒绝；压缩服务不可用时回退 CPU。兼容固定 upstream 部署将 Gateway upstream 或稳定 DNS 切至新主，并重新挂载/连接客户端；现有会话不自动迁移。独立 Auth 模式还必须保留原 Auth 状态，以提升配置的新 epoch/incarnation 重启 Auth；对等网关按服务重新注册收敛，操作见[外置 Auth 切换](gateway-auth.md#权威故障与切换)。备份恢复同样需要旧主隔离。
 
 ## 压缩服务与调度
 
@@ -132,12 +148,15 @@ restore 只写全新目录，不修改备份源。它校验三镜像、namespace
 
 ```bash
 cpfs server meta -c storage.toml --cluster-config recover/meta.json \
+  --external-auth=false \
   --metadata recover/volume/namespace.db \
   --cluster-index recover/volume/placement.db \
   --authority-directory recover/volume/authority
 ```
 
 恢复后的 authority 仍不 Ready；Meta 必须完成 Data gate 更新和持久 ACK、Recover 与 Activate 后才重新服务。恢复主从两份时要给两者指定同一个新 incarnation/epoch 和各自的原角色配置，并保持对端地址可达。备份不替代 fencing，也不能证明旧主已经隔离。
+
+上面的恢复启动命令仍采用本页内置 Auth 兼容模式。独立模式改用外置 Auth 配置，并按[Auth 备份与恢复材料](gateway-auth.md#备份与恢复材料)同步其代数；协调 manifest 不包含外置 Auth 身份文件与状态数据库，需单独保管。
 
 ## 当前限制和验证
 

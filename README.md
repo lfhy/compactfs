@@ -366,7 +366,9 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 支持独立 `cpfs auth -port 7430 -gw localhost:7420` 和对等网关 `cpfs gw -port 7420`；`cpfs gw join -gw A B` 将两端互联组成集群。全局 `-gw` 可从配置加载，服务公共/端口实例配置和持久 peers 见[Auth 与网关部署](docs/gateway-auth.md)。
 
-已提供 `cpfs server init/meta/data/compress/gateway/promote`、`mount --server --data-route direct|proxy` 和 `server backup create/list/restore`。Meta 内置 Auth/Registry，通过统一 WAL 同步主备；Data 按对象保存 RF3，客户端可直连或经 Gateway 转发。压缩节点按能力、网络和队列成本调度，失败回退 CPU；协调备份同时保存 namespace、位置索引和 authority。手动切换必须先外部隔离旧主并建立替换同步 standby，没有自动选主。部署与恢复见[运行说明](docs/distributed-runtime.md)，回归和性能见[v1 验证](docs/distributed-v1-validation-20261109.md)。
+已提供 `cpfs server init/meta/data/compress/gateway/promote`、`mount --server --data-route direct|proxy` 和 `server backup create/list/restore`。Auth 可独立部署，Meta 保留 Registry 和统一 WAL 同步主备；Data 按对象保存 RF3，客户端可直连或经 Gateway 转发。压缩节点按能力、网络和队列成本调度，失败回退 CPU；协调备份同时保存 namespace、位置索引和 authority。手动切换必须先外部隔离旧主并建立替换同步 standby，没有自动选主。部署与恢复见[运行说明](docs/distributed-runtime.md)，回归和性能见[v1 验证](docs/distributed-v1-validation-20261109.md)。
+
+当前远程挂载通过 AK/SK 的 HMAC 认证。可选多用户、空名字/root 默认空间和每空间多组 AK/SK 的隔离方案见[命名空间设计](docs/namespace-multiuser.md)；该方案尚未实现。
 
 ## 性能
 
@@ -391,7 +393,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 | 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
-| 多机存储架构与后续范围 | [设计与边界](docs/distributed-design.md)、[已实现部署](docs/distributed-runtime.md) |
+| 多机存储架构与后续范围 | [Auth 与网关部署及架构图](docs/gateway-auth.md)、[主备与恢复](docs/distributed-runtime.md)、[可选多用户设计](docs/namespace-multiuser.md)、[早期提案](docs/distributed-design.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
 | SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |

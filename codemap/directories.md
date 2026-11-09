@@ -107,6 +107,7 @@ compactfs/
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
 | 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/distributed_services.go)、[全局入口](../cmd/global_gateway.go)、[配置层次](../cmd/service_config.go)、[部署说明](../docs/gateway-auth.md) |
+| 可选多用户与多 AK/SK（设计，尚未实现） | [命名空间、挂载认证与隔离边界](../docs/namespace-multiuser.md) |
 | 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[协调备份](../cmd/cluster_backup.go)、[运行说明](../docs/distributed-runtime.md)、[真实回归脚本](../scripts/verify-cluster.py)、[主备切换](../scripts/verify-cluster-ha.py) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |

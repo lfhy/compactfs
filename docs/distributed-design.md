@@ -1,9 +1,8 @@
 # 多机存储设计草案
 
-实现进度：已落地单 Meta + Auth/Registry、RF3 Data、独立 Gateway 与共享远程导出。当前文件流经 Meta，未实现下文的主从 WAL、客户端直连计划与远程压缩调度；以[运行说明](distributed-runtime.md)和[回归报告](distributed-validation-20261109.md)为当前能力依据。
+当前实现入口：独立 Auth、对等 Gateway、Meta 同步主备 WAL、RF3 Data、客户端直连/代理计划与远程压缩已落地。可运行步骤及当前架构见[Auth 与网关部署](gateway-auth.md)和[主备/恢复说明](distributed-runtime.md)，验证范围见[v1 回归](distributed-v1-validation-20261109.md)及[网关/Auth 回归](gateway-auth-validation-20261109.md)。可选多用户与每命名空间多 AK/SK 的新增方案见[命名空间设计](namespace-multiuser.md)，尚未实现。
 
-状态：2026-11-05 设计提案，尚未实现。本文中的 `server`、`mount --server`、角色和
-RPC 都是拟议接口，不能作为当前 CLI 使用说明。当前实现地图仍以 [codemap](../codemap/README.md) 为准。
+状态：下文保留 2026-11-05 的早期设计提案，不作为当前 CLI 使用说明。包括合并角色启动、Auth 负责服务发现、客户端直接登录 Auth 在内的描述已被后续设计替代；当前由 Gateway 发现服务、Meta 向独立 Auth 查询身份并申请 STS。下文未落地接口不能直接执行，当前实现地图以 [codemap](../codemap/README.md) 为准。
 
 ## 目标与主要决定
 
