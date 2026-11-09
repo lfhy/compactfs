@@ -18,6 +18,7 @@ import (
 
 const (
 	Version                     = 1
+	ScopedVersion               = 2
 	DefaultMaxObjectBytes int64 = 8 << 20
 	DefaultConcurrency          = 16
 	TransferHeader              = "X-Compactfs-Transfer"
@@ -45,6 +46,7 @@ const (
 // replica node or upload attempt. RawHash remains the existing content ID.
 type Descriptor struct {
 	Version     int    `json:"version"`
+	NamespaceID string `json:"namespace_id,omitempty"`
 	ObjectID    string `json:"object_id"`
 	RawHash     string `json:"raw_hash"`
 	RawSize     int64  `json:"raw_size"`
@@ -55,7 +57,17 @@ type Descriptor struct {
 }
 
 func NewDescriptor(rawHash string, rawSize int64, codec string, encoded []byte) (Descriptor, error) {
-	d := Descriptor{Version: Version, RawHash: rawHash, RawSize: rawSize, Codec: codec, WireVersion: 1, EncodedHash: chunk.Hash(encoded), EncodedSize: int64(len(encoded))}
+	return NewScopedDescriptor("", rawHash, rawSize, codec, encoded)
+}
+
+// NewScopedDescriptor binds identical encoded bytes to a namespace-specific
+// immutable object identity. Empty namespace preserves the original v1 ID.
+func NewScopedDescriptor(namespaceID, rawHash string, rawSize int64, codec string, encoded []byte) (Descriptor, error) {
+	version := Version
+	if namespaceID != "" {
+		version = ScopedVersion
+	}
+	d := Descriptor{Version: version, NamespaceID: namespaceID, RawHash: rawHash, RawSize: rawSize, Codec: codec, WireVersion: 1, EncodedHash: chunk.Hash(encoded), EncodedSize: int64(len(encoded))}
 	d.ObjectID = d.ID()
 	return d, d.Validate(0)
 }
@@ -68,7 +80,7 @@ func (d Descriptor) ID() string {
 }
 
 func (d Descriptor) Validate(max int64) error {
-	if d.Version != Version || d.WireVersion != 1 || d.RawSize < 0 || d.EncodedSize < 0 {
+	if (d.Version != Version || d.NamespaceID != "") && (d.Version != ScopedVersion || d.NamespaceID == "") || ValidateNamespaceID(d.NamespaceID) != nil || d.WireVersion != 1 || d.RawSize < 0 || d.EncodedSize < 0 {
 		return fmt.Errorf("%w: unsupported version or negative size", ErrInvalid)
 	}
 	if max > 0 && (d.RawSize > max || d.EncodedSize > max) {
@@ -83,6 +95,20 @@ func (d Descriptor) Validate(max int64) error {
 	}
 	if canonical == "raw" && (d.RawHash != d.EncodedHash || d.RawSize != d.EncodedSize) {
 		return fmt.Errorf("%w: inconsistent raw representation", ErrInvalid)
+	}
+	return nil
+}
+
+// ValidateNamespaceID accepts an opaque bounded identity, never a filesystem
+// path. Empty identifies the legacy default namespace.
+func ValidateNamespaceID(id string) error {
+	if len(id) > 128 {
+		return fmt.Errorf("%w: invalid namespace identity", ErrInvalid)
+	}
+	for _, ch := range id {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+			return fmt.Errorf("%w: invalid namespace identity", ErrInvalid)
+		}
 	}
 	return nil
 }

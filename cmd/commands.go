@@ -83,6 +83,7 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
+	namespaceID          string // server-owned storage scope; never a client selector
 	allowRemote          bool
 	remoteServer         string
 	remoteDataRoute      string

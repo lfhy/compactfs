@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -70,6 +71,12 @@ type Record struct {
 // Store borrows Client and Nodes. Each active Put/Get owns at most one bounded
 // object buffer; concurrent replica uploads read that same immutable buffer.
 type Store struct {
+	*storeState
+	namespaceID string
+	borrowed    bool
+}
+
+type storeState struct {
 	cfg        Config
 	db         *bolt.DB
 	slots      chan struct{}
@@ -137,7 +144,7 @@ func Open(cfg Config) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	s := &Store{storeState: &storeState{cfg: cfg, db: db, slots: make(chan struct{}, cfg.MaxConcurrent)}}
 	for i := range s.locks {
 		s.locks[i] = make(chan struct{}, 1)
 	}
@@ -158,10 +165,18 @@ func Open(cfg Config) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if s.borrowed {
+		return nil
+	}
+	return s.db.Close()
+}
 func (s *Store) StorageIdentity() string {
 	s.identityMu.RLock()
 	defer s.identityMu.RUnlock()
+	if s.namespaceID != "" {
+		return s.identity + ":namespace:" + base64.RawURLEncoding.EncodeToString([]byte(s.namespaceID))
+	}
 	return s.identity
 }
 
@@ -237,7 +252,7 @@ func (s *Store) PutImmutable(ctx context.Context, key string, r io.Reader, size 
 }
 
 func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
-	key, err := cleanKey(key)
+	key, err := s.scopedKey(key)
 	if err != nil {
 		return err
 	}
@@ -254,7 +269,7 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 	}
 	defer unlock()
 	if immutable {
-		if _, err = s.record(ctx, key); err == nil {
+		if _, err = s.recordStorage(ctx, key); err == nil {
 			return backend.ErrExists
 		} else if !errors.Is(err, backend.ErrNotFound) {
 			return err
@@ -272,7 +287,7 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 	if n, readErr := io.ReadFull(contextReader{ctx, r}, extra[:]); n != 0 || !errors.Is(readErr, io.EOF) {
 		return errors.New("cluster object size mismatch")
 	}
-	d, err := clusterdata.NewDescriptor(chunk.Hash(payload), size, "raw", payload)
+	d, err := clusterdata.NewScopedDescriptor(s.namespaceID, chunk.Hash(payload), size, "raw", payload)
 	if err != nil {
 		return err
 	}
@@ -330,6 +345,14 @@ func (s *Store) put(ctx context.Context, key string, r io.Reader, size int64, im
 }
 
 func (s *Store) record(ctx context.Context, key string) (Record, error) {
+	physical, err := s.scopedKey(key)
+	if err != nil {
+		return Record{}, err
+	}
+	return s.recordStorage(ctx, physical)
+}
+
+func (s *Store) recordStorage(ctx context.Context, key string) (Record, error) {
 	var r Record
 	if err := ctx.Err(); err != nil {
 		return r, err
@@ -349,6 +372,9 @@ func (s *Store) record(ctx context.Context, key string) (Record, error) {
 	}
 	if err := s.validateRecord(r); err != nil {
 		return r, err
+	}
+	if r.Descriptor.NamespaceID != s.namespaceID {
+		return Record{}, clusterdata.ErrIntegrity
 	}
 	return r, nil
 }
@@ -370,7 +396,7 @@ func (s *Store) validateRecord(r Record) error {
 // Get retries recorded replicas, never a replacement disk incarnation which
 // happens to reuse the same NodeID. Bytes are verified before reader delivery.
 func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
-	key, err := cleanKey(key)
+	key, err := s.scopedKey(key)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +404,7 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 		return nil, err
 	}
 	defer func() { <-s.slots }()
-	r, err := s.record(ctx, key)
+	r, err := s.recordStorage(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -413,15 +439,15 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 }
 
 func (s *Store) Stat(ctx context.Context, key string) (backend.Object, error) {
-	key, err := cleanKey(key)
+	logical, err := cleanKey(key)
 	if err != nil {
 		return backend.Object{}, err
 	}
-	r, err := s.record(ctx, key)
+	r, err := s.record(ctx, logical)
 	if err != nil {
 		return backend.Object{}, err
 	}
-	return object(key, r), nil
+	return object(logical, r), nil
 }
 func object(key string, r Record) backend.Object {
 	return backend.Object{Key: key, Size: r.Descriptor.EncodedSize, ModTime: r.ModTime, ETag: r.Descriptor.EncodedHash}
@@ -429,7 +455,7 @@ func object(key string, r Record) backend.Object {
 
 // Delete deliberately leaves immutable Data objects for future offline GC.
 func (s *Store) Delete(ctx context.Context, key string) error {
-	key, err := cleanKey(key)
+	key, err := s.scopedKey(key)
 	if err != nil {
 		return err
 	}
@@ -438,7 +464,7 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 		return err
 	}
 	defer unlock()
-	if _, err := s.record(ctx, key); err != nil {
+	if _, err := s.recordStorage(ctx, key); err != nil {
 		return err
 	}
 	return s.mutation(ctx, indexMutation{Key: key, Delete: true})
@@ -451,20 +477,31 @@ func (s *Store) List(ctx context.Context, prefix string) ([]backend.Object, erro
 		}
 	}
 	out := make([]backend.Object, 0)
+	physicalPrefix := prefix
+	if s.namespaceID != "" {
+		physicalPrefix = namespaceKeyPrefix + base64.RawURLEncoding.EncodeToString([]byte(s.namespaceID)) + "/" + prefix
+	}
 	err := s.db.View(func(tx *bolt.Tx) error {
 		c := tx.Bucket(objectsBucket).Cursor()
-		for k, v := c.Seek([]byte(prefix)); k != nil && bytes.HasPrefix(k, []byte(prefix)); k, v = c.Next() {
+		for k, v := c.Seek([]byte(physicalPrefix)); k != nil && bytes.HasPrefix(k, []byte(physicalPrefix)); k, v = c.Next() {
 			if err := ctx.Err(); err != nil {
 				return err
+			}
+			namespace, logical, err := splitScopedKey(string(k))
+			if err != nil {
+				return clusterdata.ErrIntegrity
+			}
+			if namespace != s.namespaceID {
+				continue
 			}
 			if len(out) >= s.cfg.MaxListEntries {
 				return ErrListLimit
 			}
 			var r Record
-			if len(v) > 16<<10 || json.Unmarshal(v, &r) != nil || s.validateRecord(r) != nil {
+			if len(v) > 16<<10 || json.Unmarshal(v, &r) != nil || s.validateRecord(r) != nil || r.Descriptor.NamespaceID != s.namespaceID {
 				return clusterdata.ErrIntegrity
 			}
-			out = append(out, object(string(k), r))
+			out = append(out, object(logical, r))
 		}
 		return ctx.Err()
 	})

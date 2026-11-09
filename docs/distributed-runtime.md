@@ -4,7 +4,9 @@ v1 包含独立 Auth、对等 Gateway、Meta 主备、RF3 Data 和可选压缩�
 
 Meta 管理 namespace、对象位置和写租约，Data 保存不可变编码对象；位置记录只保存稳定 NodeID/storage incarnation，连接地址从注册租约解析。每个对象通过 rendezvous 放到三个不同的健康 Data，容量和流量可由更多 Data 分担。压缩节点只计算，结果仍经过 RF3 上传与 Meta 提交。
 
-当前 AK/SK HMAC 和整卷读写/只读授权已实现。可选多用户、命名空间隔离和同一用户多组 AK/SK 的方案见[多用户设计](namespace-multiuser.md)。其中 `--namespace`、`--ak`、`--ask-sk` 尚未实现，不能加到本页运行命令中。规划中空名称与 `root` 是同一默认空间的名称，不授予跨 namespace 超级权限，也不替代 Linux UID/GID 权限。
+挂载按私有凭据中的 AK/SK 做 HMAC 认证，读写/只读权限限于所属空间。空名称和 `root` 是默认空间，没有跨用户权限；用户与宿主 Linux UID/GID 分开管理。
+
+可选多用户已支持：初始化增加 `--namespaces team-a,team-b --namespace-keys 2`，每个挂载读取所属空间的凭据文件。不同空间隔离文件树、对象和授权，共用现有两域主备 WAL；协调备份 v2 覆盖全部空间，见[多用户部署与架构](namespace-multiuser.md)。
 
 ## 最小主备拓扑
 

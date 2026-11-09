@@ -10,3 +10,6 @@
 - 在线入口只接受 admin 控制 RPC；调用方必须先在共享文件服务 quiesce 中排空活动句柄和 backend，再进入统一 authority barrier。备份上传不得占用该屏障。离线恢复的 members 至少覆盖三个不同 Data nodeID/storage incarnation，并逐对象验证一个完整副本；输出配置必须匹配恢复后的新 incarnation/epoch，且不覆盖原配置。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterbackup ./fs/clusterstore ./fs/clustermeta`；生命周期追加同包 race。真实 Local、双 DB、一致性屏障、失败上传/恢复、损坏/未知格式和源保留须覆盖。
+
+- 多空间继续共享 namespace/placement 两个 WAL 域与三镜像；Header.Namespaces 完整列出 canonical 名称、固定 ID、独立 VolumeID/Format，非空列表使用 manifest v2（默认旧单卷仍 v1）。调用方先按稳定顺序 quiesce 全部文件入口，再进入唯一 authority barrier；捕获与上传分离。
+- v2 的 namespace DB catalog 必须与 Header 双向完全相等；逐 scope 检查 format、raw/history 依赖及引用，placement 物理键用 ScopedKey，descriptor NamespaceID 必须与物理键一致。对象根列表包含全部 scope，不能用默认空间同 hash 的引用填补其他空间的缺口。离线恢复保留整份 catalog 和所有空间，校验后一次原子发布，不执行单空间物理回滚。

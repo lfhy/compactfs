@@ -151,7 +151,7 @@ func authorizeCompute(authority *cluster.Authority) func(*http.Request, compute.
 }
 func authorizeComputeWithIssuer(authority *cluster.Authority, issuer cluster.Issuer) func(*http.Request, compute.Job) error {
 	return func(r *http.Request, j compute.Job) error {
-		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{computeObject(j)}, Expires: time.Now().Add(time.Minute)})
+		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{NamespaceID: j.NamespaceID, TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{computeObject(j)}, Expires: time.Now().Add(time.Minute)})
 		if err != nil {
 			return err
 		}
@@ -170,7 +170,7 @@ func verifyComputeRequest(authority *cluster.Authority, r *http.Request, j compu
 	if err != nil {
 		return err
 	}
-	if verified.Claims.Grant.StorageIncarnation != j.StorageIncarnation || verified.Claims.Grant.PlanID != j.RequestID || j.Operation != compute.EncodeOperation {
+	if verified.Claims.Grant.NamespaceID != j.NamespaceID || verified.Claims.Grant.StorageIncarnation != j.StorageIncarnation || verified.Claims.Grant.PlanID != j.RequestID || j.Operation != compute.EncodeOperation {
 		return cluster.Error(cluster.CodePermissionDenied, "compute scope mismatch")
 	}
 	_, secret, err := authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), j.NodeID)
@@ -207,7 +207,7 @@ func verifyComputeResponse(authority *cluster.Authority) func(*http.Response, co
 }
 
 func computeCapabilities(algorithm string, options *clusterCompressionOptions, stats compute.ServerStats) []string {
-	return []string{"compute", "compute:" + algorithm, "compute:rate:" + strconv.FormatFloat(options.encodeMiB*(1<<20), 'f', 0, 64), "compute:network:" + strconv.FormatFloat(options.networkMiB*(1<<20), 'f', 0, 64), "compute:active:" + strconv.Itoa(stats.Active), "compute:queue:" + strconv.FormatInt(stats.QueueDepth, 10), "compute:concurrency:" + strconv.Itoa(stats.MaxConcurrent), "compute:rtt:" + strconv.FormatInt(int64(options.rtt), 10)}
+	return []string{namespaceCapability, "compute", "compute:" + algorithm, "compute:rate:" + strconv.FormatFloat(options.encodeMiB*(1<<20), 'f', 0, 64), "compute:network:" + strconv.FormatFloat(options.networkMiB*(1<<20), 'f', 0, 64), "compute:active:" + strconv.Itoa(stats.Active), "compute:queue:" + strconv.FormatInt(stats.QueueDepth, 10), "compute:concurrency:" + strconv.Itoa(stats.MaxConcurrent), "compute:rtt:" + strconv.FormatInt(int64(options.rtt), 10)}
 }
 func computeMember(n cluster.NodeRegistration) (compute.Member, bool) {
 	m := compute.Member{NodeID: n.NodeID, StorageIncarnation: n.StorageIncarnation}
@@ -270,7 +270,7 @@ func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry
 	}
 	maximum, _ := ParseBytes(options.maxChunk)
 	minimum, _ := ParseBytes(options.minBytes)
-	value, err := compute.New(compute.Config{Local: local, Nodes: func() []compute.Member {
+	value, err := compute.New(compute.Config{NamespaceID: storage.namespaceID, Local: local, Nodes: func() []compute.Member {
 		nodes := registry.Nodes()
 		members := make([]compute.Member, 0, len(nodes))
 		for _, n := range nodes {

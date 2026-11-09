@@ -1,5 +1,5 @@
-// Package clusterfs exposes one authoritative core over WebSocket control RPC
-// and bounded HTTP file transfers. It is a single-Meta development topology.
+// Package clusterfs exposes authoritative namespace cores over WebSocket control
+// RPC and bounded HTTP file transfers, with an injected metadata authority gate.
 package clusterfs
 
 import (
@@ -18,10 +18,12 @@ import (
 )
 
 const Version = 1
+const NamespaceVersion = 2
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
 type VolumeInfo struct {
+	NamespaceID       string          `json:"namespace_id,omitempty"`
 	Direct            bool            `json:"direct,omitempty"`
 	Encoder           string          `json:"encoder,omitempty"`
 	Version           int             `json:"version"`

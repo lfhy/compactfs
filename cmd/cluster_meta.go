@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clusterfs"
 	"github.com/lfhy/compactfs/fs/clusterstore"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result error) {
@@ -31,7 +32,8 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 	if err != nil {
 		return err
 	}
-	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: authKeys, Authenticate: authenticate, Handler: registry.Handle})
+	registration := namespaceRegistry(cfg, registry.Handle)
+	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: authKeys, Authenticate: authenticate, Handler: registration})
 	if err != nil {
 		return err
 	}
@@ -155,29 +157,26 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 	if err := store.BindAuthorityIdentity(ctx); err != nil {
 		return err
 	}
-	c.storage.injectBackend = store
-	remoteCodec, closeRemoteCodec, err := newMetaCompression(authority, registry, c.storage, c.compression, issuer)
+	unlockMetadata, err := lockStorageState(metadata)
 	if err != nil {
 		return err
 	}
-	runtime, err := openStorageWithCodec(c.storage, remoteCodec, closeRemoteCodec)
+	defer unlockMetadata()
+	selection, err := c.storage.metadataSelection.options(metadata)
 	if err != nil {
 		return err
 	}
-	defer func() { result = errors.Join(result, runtime.Close()) }()
-	compute, err := newComputeRPCHandler(authority, registry, c.compression, issuer)
+	namespace, err := meta.Open(selection)
 	if err != nil {
 		return err
 	}
-	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: authKeys, Authenticate: authenticate, Issue: issuer, Authority: authority, Other: registry.Handle, Compute: compute})
+	defer func() { result = errors.Join(result, namespace.Close()) }()
+	services, err := c.openNamespaceServices(ctx, cfg, namespace, store, authority, registry, issuer, authenticate, authKeys, registration, nil)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		result = errors.Join(result, files.Close(closeCtx))
-	}()
+	defer func() { result = errors.Join(result, services.Close()) }()
+	files, runtime := services.Files, services.Runtime
 	active.Store(files)
 	fmt.Fprintf(os.Stderr, "compactfs meta ready cluster=%s volume=%s replicas=%d metadata=%s index=%s\n", cfg.ClusterID, runtime.FileSystem.VolumeID(), clusterstore.Replicas, metadata, index)
 	select {

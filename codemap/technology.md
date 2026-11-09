@@ -105,3 +105,5 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务，不自动选主。替换 standby 全前缀重放，外部 fencing 与持久 epoch gate 控制人工切换。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
+
+多用户沿用现有二域WAL：meta.Scope以长度前缀编码bucket，clusterstore.Scope以逻辑key不可出现的NUL前缀编码物理key；view共用数据库、锁、提交器，Close不关闭owner。非默认scope使用descriptor/token/Job/卷响应v2，ObjectID包含NamespaceID；默认v1字节保持兼容。多空间manifest v2仍含三镜像，清单覆盖全部catalog与VolumeID/format。身份由0600 JSON加载，在线账户管理与即时单AK撤权未实现。

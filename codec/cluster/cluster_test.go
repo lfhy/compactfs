@@ -36,7 +36,7 @@ func newAuth(t testing.TB) *authHarness {
 	return &authHarness{a}
 }
 func (a *authHarness) authorize(r *http.Request, j compute.Job) error {
-	grant := control.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []control.ObjectScope{{ID: j.RequestID, Size: j.RawSize, Hash: j.RawHash}}, Expires: time.Now().Add(time.Minute)}
+	grant := control.Grant{NamespaceID: j.NamespaceID, TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []control.ObjectScope{{ID: j.RequestID, Size: j.RawSize, Hash: j.RawHash}}, Expires: time.Now().Add(time.Minute)}
 	credentials, err := a.authority.Issue("metadata-writer", grant)
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func (a *authHarness) verifyRequest(r *http.Request, j compute.Job) error {
 	if err != nil {
 		return err
 	}
-	if v.Claims.Grant.StorageIncarnation != j.StorageIncarnation {
+	if v.Claims.Grant.NamespaceID != j.NamespaceID || v.Claims.Grant.StorageIncarnation != j.StorageIncarnation {
 		return errors.New("incarnation grant mismatch")
 	}
 	_, secret, err := a.authority.VerifyCredentials(r.Header.Get(control.HeaderAccessKey), r.Header.Get(control.HeaderSecurityToken), j.NodeID)

@@ -18,6 +18,8 @@ import (
 // local storage workers are started. CredentialsFile is a role-scoped JSON
 // identity; explicit fields take precedence. Server may override its URL.
 type RemoteConfig struct {
+	// NamespaceID asserts the authenticated namespace; it cannot select another one.
+	NamespaceID                                     string
 	Server, CredentialsFile                         string
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string

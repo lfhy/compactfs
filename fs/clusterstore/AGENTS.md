@@ -15,3 +15,6 @@
 - Prepare/Publish 分离 RF3 规划与持久回执发布，后者由调用方先验签，再核对精确 descriptor/upload/attempt 和三个不同身份。SetCommitter 在共享 Authority gate 中提交确定 mutation；域 marker 与修改同事务持久化，全局 seq 允许其他域和 abort 占位。
 
 - Snapshot/CheckSnapshot 导出和校验有界原生索引镜像；只有持共同 Authority barrier 时才可与 namespace/authority 配对为协调检查点。恢复核对域水位与副本持久身份。
+- Scope(namespaceID) 返回借用同一个 rootState 的 view；数据库、对象槽、key lock、committer 和 placement authority 水位只保留一份，不能复制含锁 Store 或为每个 scope 新增 authority 域。view Close 不关闭 root，调用方须先停止所有 view 后再关闭 root。
+- 默认空 scope 保留旧逻辑键与 descriptor v1；其他 scope 使用无法被普通 backend key 伪造的 NUL 前缀物理键与 descriptor v2。StorageIdentity 追加 scope；Put 自动创建绑定描述，Prepare/Publish 要求计划描述匹配当前 view。Get/Lookup/Stat/List/Delete 只访问本 scope，List 返回逻辑键。
+- WalkRecords、Snapshot 和 WalkSnapshotRecords 是全 namespace 维护接口，返回物理键；备份用 ScopedKey/UnscopeKey 与 descriptor.NamespaceID 核对引用。Apply 在同一事务核对物理键/描述 scope，拒绝后不得推进 domain marker。服务端 ACL 由调用方实施，Scope 只提供持久存储隔离。

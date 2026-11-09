@@ -229,7 +229,7 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 				return err
 			}
 		}
-		d, err := clusterdata.NewDescriptor(leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
+		d, err := clusterdata.NewScopedDescriptor(f.client.info.NamespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
 		if err != nil {
 			return err
 		}

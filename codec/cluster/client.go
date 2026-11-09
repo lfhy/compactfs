@@ -33,6 +33,7 @@ type Member struct {
 	RoundTrip             time.Duration
 }
 type Config struct {
+	NamespaceID           string
 	Local                 codec.Codec
 	Nodes                 func() []Member
 	HTTPClient            *http.Client
@@ -78,6 +79,9 @@ type Stats struct {
 }
 
 func New(cfg Config) (*Codec, error) {
+	if !validNamespaceID(cfg.NamespaceID) {
+		return nil, ErrInvalid
+	}
 	if cfg.Local == nil || cfg.Nodes == nil || cfg.Authorize == nil || cfg.VerifyResponse == nil {
 		return nil, errors.New("remote codec requires CPU codec, discovery, request authorization and response verification")
 	}
@@ -293,6 +297,10 @@ func (c *Codec) remote(ctx context.Context, m Member, raw []byte, rawHash string
 		return nil, "", nil, err
 	}
 	j := Job{Version: Version, Operation: EncodeOperation, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, RequestID: hex.EncodeToString(id[:]), Algorithm: c.algorithm, RawHash: rawHash, RawSize: int64(len(raw))}
+	j.NamespaceID = c.cfg.NamespaceID
+	if j.NamespaceID != "" {
+		j.Version = 2
+	}
 	u, err := endpointURL(m.Endpoint)
 	if err != nil {
 		return nil, "", nil, err

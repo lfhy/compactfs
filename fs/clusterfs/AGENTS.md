@@ -2,11 +2,11 @@
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
 
-- 服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
+- 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
 - 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。打开文件的删除和替换返回 EBUSY，不提供完整 POSIX unlink-open 语义。
-- 所有身份按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
+- 身份在所属命名空间内按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
 - `node.*`、`authority.*`、`backup.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
 
 验证：真实 net/http + WebSocket、跨客户端覆盖与同步、坏签名/过期/截断/取消、关闭恢复；生命周期改动追加 race。
@@ -19,3 +19,5 @@
 - compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。
 
 - ServerConfig.Issue / ComputeServerConfig.Issue 可将精确计划交给独立 Auth；RPC Authenticate 查询不应被本地全量 Keys 绕过。所有签发调用传递请求 context，Auth 失败不得退回本地签票或发布引用；Authority 仍用于本地校验已签票据。
+
+- ServerConfig.NamespaceID绑定认证Principal；默认Server的Namespaces路由表仅由组装方提供，客户端不能选其他scope。卷响应签名并核对NamespaceID，HTTP按已验STS scope路由且再核对VolumeID/PlanID；每scope独立会话/句柄/租约。Close拥有子服务，Quiesce固定顺序持所有文件锁后才进入authority barrier。direct descriptor与compute Job绑定scope，签票传原始AK。

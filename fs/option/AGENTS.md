@@ -26,3 +26,5 @@
 - WithRemote/RemoteConfig 统一三个 export 的服务地址和角色凭据；由 clusterfs.Open 选择远程 Access，core.New 显式拒绝 Remote，不能误开本地元数据。远程连接不启动本地 namespace/backend/cache；CLI mount/blk 使用 storage.remote / block.storage.remote。
 
 - RemoteConfig.DataRoute 默认为 direct，proxy 经接入服务的 /nodes 转发；三个 export 和 mount/blk 共享参数，不引入客户端 Namespace。
+
+- RemoteConfig.NamespaceID仅核对已认证归属，不能选择其他空间；凭据文件自动传递固定scope到clusterfs.Client，同一Remote入口用于FUSE/Afero/blk。客户端不创建本地metadata.Namespace。

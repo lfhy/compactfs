@@ -18,11 +18,12 @@ import (
 // backend drain. Wrap this in SourceFunc to acquire that outer gate, returning
 // before Store.Create uploads any image to the backup backend.
 type CaptureConfig struct {
-	Authority *clustermeta.Authority
-	Namespace meta.Snapshotter
-	Placement *clusterstore.Store
-	VolumeID  string
-	Format    fsformat.Volume
+	Authority  *clustermeta.Authority
+	Namespace  meta.Snapshotter
+	Placement  *clusterstore.Store
+	VolumeID   string
+	Format     fsformat.Volume
+	Namespaces []Namespace
 }
 
 func (c CaptureConfig) Capture(ctx context.Context, directory string) (checkpoint Checkpoint, err error) {
@@ -31,7 +32,7 @@ func (c CaptureConfig) Capture(ctx context.Context, directory string) (checkpoin
 	}
 	err = c.Authority.ViewBarrier(ctx, func(status clustermeta.Status) error {
 		checkpoint = Checkpoint{
-			Header:        Header{ClusterID: status.ClusterID, VolumeID: c.VolumeID, Incarnation: status.Incarnation, Epoch: status.Epoch, Sequence: status.Applied, HeadHash: status.HeadHash, DomainApplied: status.DomainApplied, Format: c.Format},
+			Header:        Header{ClusterID: status.ClusterID, VolumeID: c.VolumeID, Incarnation: status.Incarnation, Epoch: status.Epoch, Sequence: status.Applied, HeadHash: status.HeadHash, DomainApplied: status.DomainApplied, Format: c.Format, Namespaces: append([]Namespace(nil), c.Namespaces...)},
 			NamespacePath: filepath.Join(directory, "namespace.db"), PlacementPath: filepath.Join(directory, "placement.db"), AuthorityPath: filepath.Join(directory, "authority.db"),
 		}
 		if err := checkpoint.Header.Validate(); err != nil {

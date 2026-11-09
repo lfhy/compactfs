@@ -2,7 +2,7 @@
 
 本指南描述当前已实现的独立 Auth、对等 Gateway、同步 Meta 主备和 RF3 Data 部署。`cpfs gw` 启动网关，`cpfs auth` 管理离线身份并签发 Meta 批准的 STS；Meta 继续管理文件版本、写租约和持久 placement。兼容的内置 Auth 部署及主备、备份协议见[分布式运行说明](distributed-runtime.md)。
 
-当前挂载使用角色凭据文件中的 AK/SK 做 HMAC 认证，支持整卷读写或只读角色。可选用户、命名空间和同一用户的多组 AK/SK 见[多用户与命名空间设计](namespace-multiuser.md)，其中 namespace 隔离、`--namespace`、`--ak`、`--ask-sk` 均为规划，不能用于当前 CLI。设计中的空名称与 `root` 指向同一默认空间，不赋予跨 namespace 的超级权限；它们也不等同于运行进程的 Linux root 用户。
+挂载使用角色凭据文件中的 AK/SK 做 HMAC 认证，支持读写或只读角色。`server init --namespaces team-a,team-b --namespace-keys 2` 可初始化隔离空间和多组凭据；各挂载读取自己的私有凭据文件，不需要交互密码。空名称和 `root` 同属默认空间，没有跨用户权限；配置、架构及当前范围见[多用户与命名空间](namespace-multiuser.md)。
 
 ## 当前运行结构
 

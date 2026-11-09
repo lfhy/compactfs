@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,6 +27,9 @@ type serverCommand struct {
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
 	dataNodes                                                                                                    int
 	computeNodes                                                                                                 int
+	initNamespaces                                                                                               string
+	namespaceKeys                                                                                                int
+	multiUser                                                                                                    bool
 	standbyServer, peerServer, authorityDirectory, fenceCommand, newPeerReplica, newIncarnation                  string
 	replacementConfig, replacementDirectory, promotedServer                                                      string
 	newEpoch                                                                                                     uint64
@@ -69,6 +70,9 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.StringVar(&c.directory, "directory", "", "输出独立角色 JSON 凭据的目录")
 		flags.IntVar(&c.dataNodes, "data-nodes", 3, "预配置 Data 节点数，至少 3")
 		flags.IntVar(&c.computeNodes, "compute-nodes", 1, "预配置压缩节点数，0 禁用")
+		flags.BoolVar(&c.multiUser, "multi-user", false, "启用静态命名空间隔离")
+		flags.StringVar(&c.initNamespaces, "namespaces", "", "逗号分隔的命名空间名称，自动启用multi-user")
+		flags.IntVar(&c.namespaceKeys, "namespace-keys", 1, "每个命名空间生成的AK/SK组数，1..16")
 		flags.StringVar(&c.standbyServer, "standby-server", "http://127.0.0.1:7412", "meta-a/b严格同步配置中的备用Meta URL")
 		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
 	case "data", "meta", "compress", "promote":
@@ -254,135 +258,6 @@ func clusterBaseURL(text string, public bool) (string, error) {
 		return "", fmt.Errorf("无效 http(s) base URL %q", text)
 	}
 	return strings.TrimRight(u.String(), "/"), nil
-}
-func (c *serverCommand) initialize() error {
-	directory, err := filepath.Abs(expandUser(c.directory))
-	if err != nil {
-		return err
-	}
-	metaServer, err := clusterBaseURL(c.metaServer, false)
-	if err != nil {
-		return err
-	}
-	clusterID, err := cluster.NewSecret()
-	if err != nil {
-		return err
-	}
-	incarnation, err := cluster.NewSecret()
-	if err != nil {
-		return err
-	}
-	base := cluster.Config{Version: cluster.ProtocolVersion, ClusterID: clusterID, Incarnation: incarnation, MetaNodeID: "meta", MetaServer: metaServer, AuthEpoch: 1}
-	meta := base
-	meta.Role = "meta"
-	meta.NodeID = "meta"
-	meta.Identities = map[string]cluster.Identity{}
-	meta.NodeKeys = map[string]cluster.NodeKeys{}
-	newNodeKeys := func() (cluster.NodeKeys, error) {
-		t, err := cluster.NewSecret()
-		if err != nil {
-			return cluster.NodeKeys{}, err
-		}
-		s, err := cluster.NewSecret()
-		if err != nil {
-			return cluster.NodeKeys{}, err
-		}
-		r, err := cluster.NewSecret()
-		return cluster.NodeKeys{TokenKey: t, SecretKey: s, ReceiptKey: r}, err
-	}
-	metaKeys, err := newNodeKeys()
-	if err != nil {
-		return err
-	}
-	meta.NodeKeys["meta"] = metaKeys
-	configs := map[string]cluster.Config{}
-	for _, role := range []string{"client", "reader", "admin"} {
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return err
-		}
-		secret, err := cluster.NewSecret()
-		if err != nil {
-			return err
-		}
-		cfg := base
-		cfg.Role = role
-		cfg.AccessKeyID = id
-		cfg.SecretAccessKey = secret
-		configs[role+".json"] = cfg
-		meta.Identities[id] = cluster.Identity{Principal: role, SecretAccessKey: secret, Roles: []string{role}}
-	}
-	for i := 1; i <= c.dataNodes; i++ {
-		nodeID := fmt.Sprintf("data-%d", i)
-		keys, err := newNodeKeys()
-		if err != nil {
-			return err
-		}
-		id, err := cluster.NewSecret()
-		if err != nil {
-			return err
-		}
-		secret, err := cluster.NewSecret()
-		if err != nil {
-			return err
-		}
-		cfg := base
-		cfg.Role = "data"
-		cfg.NodeID = nodeID
-		cfg.AccessKeyID = id
-		cfg.SecretAccessKey = secret
-		cfg.OwnKeys = &keys
-		configs[nodeID+".json"] = cfg
-		meta.NodeKeys[nodeID] = keys
-		meta.Identities[id] = cluster.Identity{Principal: nodeID, SecretAccessKey: secret, Roles: []string{"node"}}
-		meta.DataNodeIDs = append(meta.DataNodeIDs, nodeID)
-	}
-	if err := addComputeIdentities(base, &meta, configs, c.computeNodes); err != nil {
-		return err
-	}
-	if err := addMetadataReplicaIdentities(&meta, configs, c.standbyServer); err != nil {
-		return err
-	}
-	meta.ReplicaAccessKeyID, err = cluster.NewSecret()
-	if err != nil {
-		return err
-	}
-	meta.ReplicaSecretAccessKey, err = cluster.NewSecret()
-	if err != nil {
-		return err
-	}
-	meta.Identities[meta.ReplicaAccessKeyID] = cluster.Identity{Principal: "meta", SecretAccessKey: meta.ReplicaSecretAccessKey, Roles: []string{"meta"}}
-	authConfig := meta
-	authConfig.Role = "auth"
-	authConfig.NodeID = "auth"
-	authConfig.ReplicaAccessKeyID = ""
-	authConfig.ReplicaSecretAccessKey = ""
-	configs["auth.json"] = authConfig
-	configs["meta.json"] = meta
-	for name := range configs {
-		if _, err := os.Lstat(filepath.Join(directory, name)); err == nil {
-			return fmt.Errorf("拒绝覆盖已有角色配置 %s", name)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	created := []string{}
-	for name, cfg := range configs {
-		data, err := jsonMarshalClusterConfig(cfg)
-		if err != nil {
-			return err
-		}
-		path := filepath.Join(directory, name)
-		if err := writeNewConfig(path, data); err != nil {
-			for _, owned := range created {
-				_ = os.Remove(owned)
-			}
-			return err
-		}
-		created = append(created, path)
-	}
-	fmt.Fprintf(os.Stdout, "cluster=%s roles=%s\n", clusterID, directory)
-	return nil
 }
 
 func cliOptionPresent(args []string, name string) bool {

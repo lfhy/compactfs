@@ -11,12 +11,23 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 )
 
 const Version = 1
+const NamespaceVersion = 2
 const DefaultPrefix = "cluster/backups"
+
+// Namespace identifies one independently scoped volume in the shared image.
+// Empty Name/ID is the default namespace; root is only its external alias.
+type Namespace struct {
+	Name     string          `json:"name"`
+	ID       string          `json:"id"`
+	VolumeID string          `json:"volume_id"`
+	Format   fsformat.Volume `json:"format"`
+}
 
 type Header struct {
 	ClusterID     string            `json:"cluster_id"`
@@ -27,6 +38,7 @@ type Header struct {
 	HeadHash      string            `json:"head_hash"`
 	DomainApplied map[string]uint64 `json:"domain_applied"`
 	Format        fsformat.Volume   `json:"format"`
+	Namespaces    []Namespace       `json:"namespaces,omitempty"`
 }
 
 // Checkpoint paths belong to the private directory supplied to Capture. The
@@ -107,7 +119,38 @@ func (h Header) Validate() error {
 			return errors.New("invalid checkpoint domain sequence")
 		}
 	}
-	return h.Format.Validate()
+	if err := h.Format.Validate(); err != nil {
+		return err
+	}
+	if len(h.Namespaces) > 64 {
+		return errors.New("too many namespaces in checkpoint")
+	}
+	names, ids, volumes := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	root := false
+	for _, ns := range h.Namespaces {
+		name, err := cluster.CanonicalNamespace(ns.Name)
+		if err != nil || name != ns.Name || names[ns.Name] || ids[ns.ID] || volumes[ns.VolumeID] || !cluster.ValidNamespaceID(ns.ID) || chunk.ValidateHash(ns.VolumeID) != nil || ns.Format.Validate() != nil || (ns.Name == "") != (ns.ID == "") {
+			return errors.New("invalid or duplicate namespace checkpoint identity")
+		}
+		names[ns.Name], ids[ns.ID], volumes[ns.VolumeID] = true, true, true
+		if ns.ID == "" {
+			root = true
+			if ns.VolumeID != h.VolumeID || ns.Format != h.Format {
+				return errors.New("default namespace differs from checkpoint header")
+			}
+		}
+	}
+	if len(h.Namespaces) > 0 && !root {
+		return errors.New("namespace checkpoint omits the default namespace")
+	}
+	return nil
+}
+
+func manifestVersion(h Header) int {
+	if len(h.Namespaces) > 0 {
+		return NamespaceVersion
+	}
+	return Version
 }
 
 type contextReader struct {

@@ -1,6 +1,7 @@
 package meta
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,12 +14,14 @@ import (
 
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
+	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/utils"
 	bolt "go.etcd.io/bbolt"
 )
 
 type BoltInspection struct {
 	VolumeID     string
+	Format       fsformat.Volume
 	StagedChunks int64
 	References   []chunk.Ref
 }
@@ -67,7 +70,17 @@ func StagedBoltReferences(ctx context.Context, filename string) ([]chunk.Ref, er
 
 // InspectBoltFile checks bbolt pages, the namespace, format marker, codecs and
 // the volume ID without creating or modifying a database.
-func InspectBoltFile(ctx context.Context, filename string) (result BoltInspection, err error) {
+func InspectBoltFile(ctx context.Context, filename string) (BoltInspection, error) {
+	return inspectBoltNamespace(ctx, filename, "", false)
+}
+
+// InspectBoltNamespace validates one namespace view and the complete scope
+// catalog without changing the image. Nondefault views require catalog entries.
+func InspectBoltNamespace(ctx context.Context, filename, namespaceID string) (BoltInspection, error) {
+	return inspectBoltNamespace(ctx, filename, namespaceID, true)
+}
+
+func inspectBoltNamespace(ctx context.Context, filename, namespaceID string, shared bool) (result BoltInspection, err error) {
 	// bbolt can panic on deeply damaged page headers. Maintenance treats this
 	// as invalid input and leaves the live database untouched.
 	defer func() {
@@ -94,7 +107,46 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 	}); err != nil {
 		return result, err
 	}
-	engine := readOnlyBolt{db}
+	base := readOnlyBolt{db}
+	names, err := ReadNamespaces(ctx, base)
+	if err != nil {
+		return result, err
+	}
+	if !shared && len(names) > 1 {
+		return result, errors.New("shared namespace metadata requires all-namespace backup or maintenance")
+	}
+	ids := make(map[string]bool, len(names))
+	for _, id := range names {
+		ids[id] = true
+	}
+	if !ids[namespaceID] {
+		return result, errors.New("namespace absent from metadata catalog")
+	}
+	if err := db.View(func(tx *bolt.Tx) error {
+		return tx.ForEach(func(bucket []byte, _ *bolt.Bucket) error {
+			if !bytes.HasPrefix(bucket, []byte("\x00compactfs-scope-")) {
+				return nil
+			}
+			if !bytes.HasPrefix(bucket, scopeBucketPrefix) {
+				return errors.New("unsupported metadata scope format")
+			}
+			tail := bucket[len(scopeBucketPrefix):]
+			if len(tail) < 2 {
+				return errors.New("invalid scoped metadata bucket")
+			}
+			n := int(tail[0])<<8 | int(tail[1])
+			if n == 0 || len(tail) <= 2+n || !ids[string(tail[2:2+n])] {
+				return errors.New("metadata bucket belongs to an unknown namespace")
+			}
+			return nil
+		})
+	}); err != nil {
+		return result, err
+	}
+	engine, err := Scope(base, namespaceID)
+	if err != nil {
+		return result, err
+	}
 	volume, found, err := ReadFormat(ctx, engine)
 	if err != nil {
 		return result, err
@@ -102,6 +154,7 @@ func InspectBoltFile(ctx context.Context, filename string) (result BoltInspectio
 	if !found {
 		return result, ErrLegacyVolume
 	}
+	result.Format = volume
 	snapshot, err := (&EngineStore{Engine: engine}).Load(ctx)
 	if err != nil {
 		return result, err
@@ -190,6 +243,13 @@ func RewriteBoltReferences(ctx context.Context, filename string, fn func(chunk.R
 		return err
 	}
 	defer db.Close()
+	names, err := ReadNamespaces(ctx, readOnlyBolt{db})
+	if err != nil {
+		return err
+	}
+	if len(names) > 1 {
+		return errors.New("shared namespace metadata requires all-namespace maintenance")
+	}
 	type change struct {
 		key []byte
 		ref chunk.Ref

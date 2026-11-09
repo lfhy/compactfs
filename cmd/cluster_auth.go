@@ -28,7 +28,7 @@ func verifyDataRequest(authority *cluster.Authority, r *http.Request, op cluster
 		return err
 	}
 	g := verified.Claims.Grant
-	if g.StorageIncarnation != t.StorageIncarnation || g.UploadID != t.UploadID || g.AttemptID != t.AttemptID {
+	if g.NamespaceID != t.Descriptor.NamespaceID || g.StorageIncarnation != t.StorageIncarnation || g.UploadID != t.UploadID || g.AttemptID != t.AttemptID {
 		return cluster.Error(cluster.CodePermissionDenied, "transfer incarnation or attempt mismatch")
 	}
 	return nil
@@ -46,7 +46,7 @@ func authorizeDataClientWithIssuer(authority *cluster.Authority, issuer cluster.
 		if t.UploadID != "" {
 			planID = t.UploadID
 		}
-		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), PlanID: planID, UploadID: t.UploadID, AttemptID: t.AttemptID, Objects: []cluster.ObjectScope{transferObject(t)}, Expires: time.Now().Add(time.Minute)})
+		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{NamespaceID: t.Descriptor.NamespaceID, TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), PlanID: planID, UploadID: t.UploadID, AttemptID: t.AttemptID, Objects: []cluster.ObjectScope{transferObject(t)}, Expires: time.Now().Add(time.Minute)})
 		if err != nil {
 			return err
 		}

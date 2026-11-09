@@ -480,6 +480,15 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 	if engine == nil {
 		return nil, errors.New("metadata engine is nil")
 	}
+	if _, scoped := engine.(*scopedEngine); !scoped {
+		names, err := ReadNamespaces(ctx, engine)
+		if err != nil {
+			return nil, err
+		}
+		if len(names) > 1 {
+			return nil, errors.New("shared namespace metadata must be opened through an explicit namespace scope")
+		}
+	}
 	store := &EngineStore{Engine: engine}
 	snapshot, err := store.Load(ctx)
 	if err != nil {

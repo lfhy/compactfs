@@ -9,10 +9,12 @@
 | `Server.Close(ctx)` | 取消并等待 RPC，随后释放状态文件；超时可重试 |
 | `NewClient(ClientConfig{Endpoint, RPC, Epoch, Incarnation, Timeout})` | 接受 Auth/Gateway base URL 或完整控制 URL，使用 Meta 服务身份 |
 | `Client.Lookup(ak, securityToken)` | 仅查询未过期长期身份，拒绝非空 token |
-| `Client.Issue(ctx, principal, grant)` | 请求签发已批准的精确 grant，不自动重放 |
+| `Client.Issue(ctx, originAK, grant)` | 以原始客户端 AK 请求签发已批准 grant，不自动重放 |
 | `Client.Close()` | 取消并等待调用和握手，关闭共享连接 |
 
 RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中的 RPC NodeID。`identity.lookup` 和 `token.issue` 仅允许 `meta` 角色，普通文件客户端无法直接查询身份密钥或提交任意 STS 请求。服务身份和 Gateway 路由均不能替代最终 Data 的授权检查。
+
+可选静态多用户配置沿用 `cluster.Config` 的 namespace catalog：`Lookup` 返回身份登记的 NamespaceID，`Issue` 再核对原始 AK 的归属、有效期和 client/reader 权限。多组 AK 可共享同一 Principal/NamespaceID，但不能用可重名的 Principal 替代 AK 请求签票；只有旧默认模式的唯一 Principal 与后台唯一 Meta 服务身份保留兼容调用。Meta 服务可为已登记空间提交明确 scope，普通身份不能跨空间。非默认空间票据使用 version 2，namespace 参加 MAC；旧 Data 拒绝该版本。Auth 不决定 grant 的对象或卷是否对应已提交文件，这仍是 Meta 和目标节点的职责。
 
 状态文件沿用现有 bbolt 依赖，持久记录集群 ID、epoch 和 incarnation。运行中的服务只接受与启动配置完全一致的代数；请求者无法提升它。手动提升或灾备恢复后，需要将 Auth 配置显式更新至新的 Meta epoch/incarnation，并使用同一个状态文件重启。旧配置回退、同 epoch 不同 incarnation、其他集群或无 Auth 标记的已有数据库都会被拒绝。
 

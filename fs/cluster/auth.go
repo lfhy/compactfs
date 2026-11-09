@@ -19,17 +19,18 @@ import (
 )
 
 const (
-	ProtocolVersion     = 1
-	HeaderAccessKey     = "X-Cpfs-Access-Key"
-	HeaderSecurityToken = "X-Cpfs-Security-Token"
-	HeaderSignature     = "X-Cpfs-Signature"
-	HeaderRequestID     = "X-Cpfs-Request-Id"
-	HeaderOperation     = "X-Cpfs-Operation"
-	HeaderObjectID      = "X-Cpfs-Object-Id"
-	HeaderObjectHash    = "X-Cpfs-Object-Hash"
-	HeaderObjectSize    = "X-Cpfs-Object-Size"
-	HeaderTargetNode    = "X-Cpfs-Target-Node"
-	maxTokenBytes       = 96 << 10
+	ProtocolVersion       = 1
+	NamespaceTokenVersion = 2
+	HeaderAccessKey       = "X-Cpfs-Access-Key"
+	HeaderSecurityToken   = "X-Cpfs-Security-Token"
+	HeaderSignature       = "X-Cpfs-Signature"
+	HeaderRequestID       = "X-Cpfs-Request-Id"
+	HeaderOperation       = "X-Cpfs-Operation"
+	HeaderObjectID        = "X-Cpfs-Object-Id"
+	HeaderObjectHash      = "X-Cpfs-Object-Hash"
+	HeaderObjectSize      = "X-Cpfs-Object-Size"
+	HeaderTargetNode      = "X-Cpfs-Target-Node"
+	maxTokenBytes         = 96 << 10
 )
 
 // Credentials are short-lived credentials for exactly one target node and
@@ -62,6 +63,7 @@ type Grant struct {
 	StorageIncarnation string        `json:"storage_incarnation,omitempty"`
 	Operation          string        `json:"operation"`
 	VolumeID           string        `json:"volume_id,omitempty"`
+	NamespaceID        string        `json:"namespace_id,omitempty"`
 	PlanID             string        `json:"plan_id"`
 	UploadID           string        `json:"upload_id,omitempty"`
 	AttemptID          string        `json:"attempt_id,omitempty"`
@@ -153,6 +155,9 @@ func NewSecret() (string, error) {
 }
 
 func validateGrant(g Grant, maxObjects int) error {
+	if !ValidNamespaceID(g.NamespaceID) {
+		return Error(CodeInvalidArgument, "invalid namespace ID")
+	}
 	if g.TargetNodeID == "" || g.Operation == "" || g.PlanID == "" || g.Expires.IsZero() {
 		return Error(CodeInvalidArgument, "target, operation, plan and expiry are required")
 	}
@@ -203,7 +208,11 @@ func (a *Authority) Issue(principal string, grant Grant) (Credentials, error) {
 		return Credentials{}, err
 	}
 	grant.Objects = append([]ObjectScope(nil), grant.Objects...)
-	claims := Claims{ProtocolVersion, a.clusterID, a.incarnation, a.authEpoch, principal, id, grant}
+	version := ProtocolVersion
+	if grant.NamespaceID != "" {
+		version = NamespaceTokenVersion
+	}
+	claims := Claims{version, a.clusterID, a.incarnation, a.authEpoch, principal, id, grant}
 	body, err := json.Marshal(claims)
 	if err != nil {
 		return Credentials{}, err
@@ -243,7 +252,11 @@ func (a *Authority) VerifyCredentials(accessKeyID, token, targetNodeID string) (
 	if err := json.Unmarshal(body, &claims); err != nil {
 		return Claims{}, "", Error(CodeUnauthenticated, "invalid token claims")
 	}
-	if claims.Version != ProtocolVersion || claims.ClusterID != a.clusterID || claims.Incarnation != a.incarnation || claims.AuthEpoch != a.authEpoch || claims.AccessKeyID != accessKeyID || claims.Grant.TargetNodeID != targetNodeID || claims.Principal == "" {
+	version := ProtocolVersion
+	if claims.Grant.NamespaceID != "" {
+		version = NamespaceTokenVersion
+	}
+	if claims.Version != version || claims.ClusterID != a.clusterID || claims.Incarnation != a.incarnation || claims.AuthEpoch != a.authEpoch || claims.AccessKeyID != accessKeyID || claims.Grant.TargetNodeID != targetNodeID || claims.Principal == "" {
 		return Claims{}, "", Error(CodePermissionDenied, "token identity or authority mismatch")
 	}
 	if err := validateGrant(claims.Grant, a.maxObjects); err != nil {

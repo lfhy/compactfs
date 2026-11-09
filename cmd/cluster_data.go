@@ -111,6 +111,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		return err
 	}
 	registration := cluster.NodeRegistration{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Endpoints: []string{advertise}}
+	registration.Capabilities = append(registration.Capabilities, namespaceCapability)
 	for _, capability := range strings.Split(c.capabilities, ",") {
 		if capability = strings.TrimSpace(capability); capability != "" {
 			registration.Capabilities = append(registration.Capabilities, capability)

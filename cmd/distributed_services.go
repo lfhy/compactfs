@@ -276,7 +276,21 @@ func registerGatewayService(parent context.Context, gateway, key string, registr
 // STS. Physical Meta replication identities remain local for recovery.
 func (c *serverCommand) metaAuthentication(cfg cluster.Config) (cluster.Issuer, cluster.Authenticator, map[string]cluster.Identity, func() error, error) {
 	if !c.externalAuth {
-		return nil, nil, cfg.Identities, func() error { return nil }, nil
+		authority, err := cfg.Authority()
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		issue := func(ctx context.Context, origin string, grant cluster.Grant) (cluster.Credentials, error) {
+			if err := ctx.Err(); err != nil {
+				return cluster.Credentials{}, err
+			}
+			identity, err := cfg.AuthorizeGrant(origin, grant)
+			if err != nil {
+				return cluster.Credentials{}, err
+			}
+			return authority.Issue(identity.Principal, grant)
+		}
+		return issue, nil, cfg.Identities, func() error { return nil }, nil
 	}
 	endpoint := c.authServer
 	if endpoint == "" {

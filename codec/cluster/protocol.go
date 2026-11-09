@@ -34,6 +34,7 @@ var (
 )
 
 type Job struct {
+	NamespaceID        string `json:"namespace_id,omitempty"`
 	Version            int    `json:"version"`
 	Operation          string `json:"operation"`
 	NodeID             string `json:"node_id"`
@@ -52,13 +53,29 @@ type Result struct {
 }
 
 func (j Job) Validate(max int64) error {
-	if j.Version != Version || j.Operation != EncodeOperation || j.NodeID == "" || len(j.NodeID) > 128 || j.StorageIncarnation == "" || len(j.StorageIncarnation) > 256 || j.RequestID == "" || len(j.RequestID) > 128 || j.RawSize < 0 || j.RawSize > max || !validHash(j.RawHash) {
+	version := Version
+	if j.NamespaceID != "" {
+		version = 2
+	}
+	if !validNamespaceID(j.NamespaceID) || j.Version != version || j.Operation != EncodeOperation || j.NodeID == "" || len(j.NodeID) > 128 || j.StorageIncarnation == "" || len(j.StorageIncarnation) > 256 || j.RequestID == "" || len(j.RequestID) > 128 || j.RawSize < 0 || j.RawSize > max || !validHash(j.RawHash) {
 		return ErrInvalid
 	}
 	if name, ok := wireName(j.Algorithm); !ok || name != j.Algorithm {
 		return ErrInvalid
 	}
 	return nil
+}
+
+func validNamespaceID(id string) bool {
+	if len(id) > 128 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 func (r Result) Validate(max int64) error {
 	if r.Version != Version || r.Job.Validate(max) != nil || !validHash(r.EncodedHash) || r.EncodedSize < 0 || r.EncodedSize > r.Job.RawSize || (r.Codec != r.Job.Algorithm && r.Codec != "raw") {

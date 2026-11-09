@@ -146,7 +146,7 @@ func (s Store) Create(ctx context.Context, source Source) (Info, error) {
 	now := time.Now().UTC()
 	id := now.Format("20060102T150405.000000000Z") + "-" + hex.EncodeToString(nonce[:])
 	base := path.Join(s.Prefix, c.Header.ClusterID, c.Header.VolumeID, id)
-	m := Manifest{Version: Version, ID: id, Created: now, Header: c.Header, Objects: roots}
+	m := Manifest{Version: manifestVersion(c.Header), ID: id, Created: now, Header: c.Header, Objects: roots}
 	for _, item := range imagePaths(c) {
 		size, digest, err := hashFile(ctx, item.filename)
 		if err != nil {
@@ -179,15 +179,27 @@ func (s Store) Create(ctx context.Context, source Source) (Info, error) {
 }
 
 func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, error) {
-	inspection, err := meta.InspectBoltFile(ctx, c.NamespacePath)
-	if err != nil {
-		return nil, fmt.Errorf("namespace image: %w", err)
+	namespaces := c.Header.Namespaces
+	if len(namespaces) == 0 {
+		namespaces = []Namespace{{VolumeID: c.Header.VolumeID, Format: c.Header.Format}}
 	}
-	if inspection.VolumeID != c.Header.VolumeID || inspection.StagedChunks != 0 {
-		return nil, errors.New("checkpoint depends on local raw cache or has a different volume ID; drain backend before capture")
+	catalog, err := readImageNamespaces(ctx, c.NamespacePath)
+	if err != nil || len(catalog) != len(namespaces) {
+		return nil, errors.New("checkpoint namespace catalog differs from header")
 	}
-	if err := checkNamespaceFormat(ctx, c.NamespacePath, c.Header.Format); err != nil {
-		return nil, err
+	inspections := make(map[string]meta.BoltInspection, len(namespaces))
+	for _, ns := range namespaces {
+		if id, ok := catalog[ns.Name]; !ok || id != ns.ID {
+			return nil, errors.New("checkpoint namespace omitted or has a different catalog identity")
+		}
+		inspection, err := meta.InspectBoltNamespace(ctx, c.NamespacePath, ns.ID)
+		if err != nil {
+			return nil, fmt.Errorf("namespace %q image: %w", ns.Name, err)
+		}
+		if inspection.VolumeID != ns.VolumeID || inspection.Format != ns.Format || inspection.StagedChunks != 0 {
+			return nil, errors.New("checkpoint depends on local raw cache or has a different namespace volume/format; drain backend before capture")
+		}
+		inspections[ns.ID] = inspection
 	}
 	if err := checkNamespaceSequence(ctx, c.NamespacePath, c.Header.DomainApplied["namespace"]); err != nil {
 		return nil, err
@@ -196,10 +208,18 @@ func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, e
 		return nil, err
 	}
 	var roots []ObjectRoot
-	keys := make(map[string]bool)
+	keys := make(map[string]int)
 	err = clusterstore.WalkSnapshotRecords(ctx, c.PlacementPath, clusterstore.SnapshotLimits{MaxBytes: s.MaxImageBytes, MaxRecords: s.MaxObjects}, func(key string, record clusterstore.Record) error {
+		id, logical, err := clusterstore.UnscopeKey(key)
+		expected, keyErr := chunk.Key(record.Descriptor.RawHash)
+		if err != nil || keyErr != nil || expected != logical || record.Descriptor.NamespaceID != id {
+			return errors.New("checkpoint placement object has a different namespace")
+		}
+		if _, ok := inspections[id]; !ok {
+			return errors.New("checkpoint placement object belongs to an unknown namespace")
+		}
 		roots = append(roots, ObjectRoot{Key: key, Record: record})
-		keys[key] = true
+		keys[key] = len(roots) - 1
 		return nil
 	})
 	if err != nil {
@@ -212,10 +232,20 @@ func (s Store) validateLocal(ctx context.Context, c Checkpoint) ([]ObjectRoot, e
 		}
 		return nil, err
 	}
-	for _, ref := range inspection.References {
-		key, err := chunk.Key(ref.Hash)
-		if err != nil || !keys[key] {
-			return nil, fmt.Errorf("namespace reference has no checkpoint placement: %s", ref.Hash)
+	for id, inspection := range inspections {
+		for _, ref := range inspection.References {
+			key, err := chunk.Key(ref.Hash)
+			if err == nil {
+				key, err = clusterstore.ScopedKey(id, key)
+			}
+			index, found := keys[key]
+			if err != nil || !found {
+				return nil, fmt.Errorf("namespace %q reference has no checkpoint placement: %s", id, ref.Hash)
+			}
+			descriptor := roots[index].Record.Descriptor
+			if descriptor.RawHash != ref.Hash || descriptor.RawSize != ref.RawSize || descriptor.EncodedSize != ref.StoredSize || descriptor.Codec != ref.Codec {
+				return nil, fmt.Errorf("namespace %q reference differs from checkpoint placement: %s", id, ref.Hash)
+			}
 		}
 	}
 	return roots, nil
@@ -261,7 +291,7 @@ func (s Store) Load(ctx context.Context, key string) (Info, error) {
 }
 
 func (s Store) validateManifest(key string, m Manifest) error {
-	if m.Version != Version || !component(m.ID) || m.Created.IsZero() || m.Header.Validate() != nil || len(m.Images) != 3 || len(m.Objects) > s.MaxObjects {
+	if m.Version != manifestVersion(m.Header) || !component(m.ID) || m.Created.IsZero() || m.Header.Validate() != nil || len(m.Images) != 3 || len(m.Objects) > s.MaxObjects {
 		return errors.New("invalid or unsupported checkpoint manifest")
 	}
 	if s.ClusterID != "" && s.ClusterID != m.Header.ClusterID || s.VolumeID != "" && s.VolumeID != m.Header.VolumeID {
@@ -279,8 +309,14 @@ func (s Store) validateManifest(key string, m Manifest) error {
 		seen[image.Kind] = true
 	}
 	seen = make(map[string]bool)
+	namespaceIDs := map[string]bool{"": true}
+	for _, ns := range m.Header.Namespaces {
+		namespaceIDs[ns.ID] = true
+	}
 	for _, root := range m.Objects {
-		if !cleanRelative(root.Key) || seen[root.Key] || root.Record.Descriptor.Validate(1<<30) != nil {
+		id, logical, err := clusterstore.UnscopeKey(root.Key)
+		expected, keyErr := chunk.Key(root.Record.Descriptor.RawHash)
+		if err != nil || keyErr != nil || !cleanRelative(logical) || logical != expected || !namespaceIDs[id] || root.Record.Descriptor.NamespaceID != id || seen[root.Key] || root.Record.Descriptor.Validate(1<<30) != nil {
 			return errors.New("invalid checkpoint object root")
 		}
 		seen[root.Key] = true

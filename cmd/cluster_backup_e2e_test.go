@@ -19,6 +19,9 @@ import (
 	"github.com/lfhy/compactfs/fs/clusterfs"
 	"github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
 type backupService struct {
@@ -92,12 +95,24 @@ func backupMetaCommand(t *testing.T, toml, config, address, directory string) *s
 }
 
 func TestPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T) {
+	for _, multiUser := range []bool{false, true} {
+		t.Run(fmt.Sprintf("multi-user=%t", multiUser), func(t *testing.T) {
+			testPairedMetaOnlineBackupIndependentRestoreAndRestart(t, multiUser)
+		})
+	}
+}
+
+func testPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T, multiUser bool) {
 	root := t.TempDir()
 	credentials := filepath.Join(root, "credentials")
 	aAddress, bAddress := backupFreeAddress(t), backupFreeAddress(t)
 	aURL, bURL := "http://"+aAddress, "http://"+bAddress
 	initialize := &serverCommand{}
-	if err := initialize.Init("init", "--directory", credentials, "--compute-nodes", "0", "--meta-server", aURL, "--standby-server", bURL); err != nil {
+	initArgs := []string{"init", "--directory", credentials, "--compute-nodes", "0", "--meta-server", aURL, "--standby-server", bURL}
+	if multiUser {
+		initArgs = append(initArgs, "--namespaces", "team-a,team-b", "--namespace-keys", "2")
+	}
+	if err := initialize.Init(initArgs...); err != nil {
 		t.Fatal(err)
 	}
 	if err := initialize.Run(); err != nil {
@@ -178,6 +193,9 @@ func TestPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T) {
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if multiUser {
+		verifyPairedNamespaceFiles(t, aURL, credentials, true)
+	}
 	archives := filepath.Join(root, "independent-backups")
 	create := &clusterBackupCommand{}
 	if err := create.Init("create", "--cluster-config", filepath.Join(credentials, "admin.json"), "--server", aURL, "--backend", archives); err != nil {
@@ -193,6 +211,9 @@ func TestPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T) {
 	infos, err := (clusterbackup.Store{Backend: objects}).List(ctx)
 	if err != nil || len(infos) != 1 {
 		t.Fatalf("independent manifest discovery: count=%d error=%v", len(infos), err)
+	}
+	if multiUser && (infos[0].Manifest.Version != 2 || len(infos[0].Manifest.Header.Namespaces) != 3) {
+		t.Fatalf("multi-user checkpoint omitted namespaces: %+v", infos[0].Manifest.Header)
 	}
 	metaServices[0].stop(t)
 	metaServices[1].stop(t)
@@ -238,6 +259,9 @@ func TestPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T) {
 		metaServices[i] = startBackupService(t, func(ctx context.Context) error { return c.runPairedMeta(ctx, cfg) })
 	}
 	backupWaitReady(t, aURL)
+	if multiUser {
+		verifyPairedNamespaceFiles(t, aURL, credentials, false)
+	}
 	client = dial()
 	defer client.Close()
 	entry, err := client.Lookup(ctx, 1, "backup-restart")
@@ -270,5 +294,65 @@ func TestPairedMetaOnlineBackupIndependentRestoreAndRestart(t *testing.T) {
 	}
 	if !status.Ready || !status.Active || status.Incarnation != incarnation || status.Epoch != 2 || status.Applied <= infos[0].Manifest.Header.Sequence {
 		t.Fatalf("restored authority did not safely reactivate: %+v", status)
+	}
+}
+
+// Exercise the same paths/inode numbers through both direct and proxy clients,
+// then repeat after both live metadata roots have been lost and restored.
+func verifyPairedNamespaceFiles(t *testing.T, endpoint, credentials string, create bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	var firstVolume string
+	for i, namespace := range []string{"team-a", "team-b"} {
+		want := bytes.Repeat([]byte(namespace+" scoped paired payload"), 3500)
+		for key := 1; key <= 2; key++ {
+			identityPath := filepath.Join(credentials, fmt.Sprintf("client-%s-%d.json", namespace, key))
+			route := []string{"direct", "proxy"}[key-1]
+			client, err := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: endpoint, CredentialsFile: identityPath, DataRoute: route}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i == 0 && key == 1 {
+				firstVolume = client.VolumeID()
+			}
+			if i == 1 && client.VolumeID() == firstVolume {
+				t.Fatal("namespaces share a volume ID")
+			}
+			var file core.DataFile
+			if create && key == 1 {
+				file, err = client.CreateData(ctx, 1, "same-path", 0)
+				if err == nil {
+					_, err = file.WriteAt(ctx, want, 0)
+				}
+				if err == nil {
+					err = file.Sync(ctx, true)
+				}
+			} else {
+				var entry meta.Entry
+				entry, err = client.Lookup(ctx, 1, "same-path")
+				if err == nil {
+					file, err = client.OpenData(ctx, entry.Inode)
+				}
+			}
+			if err != nil {
+				client.Close()
+				t.Fatal(err)
+			}
+			got := make([]byte, len(want))
+			n, err := file.ReadAt(ctx, got, 0)
+			if err != nil || n != len(want) || !bytes.Equal(got, want) {
+				t.Fatalf("namespace %s key%d restored=%t data mismatch: n=%d error=%v", namespace, key, !create, n, err)
+			}
+			if _, err := client.Lookup(ctx, 1, "backup-restart"); !errors.Is(err, meta.ErrNotFound) {
+				t.Fatalf("default namespace exposed to %s: %v", namespace, err)
+			}
+			if err := file.Close(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := client.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

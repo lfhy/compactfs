@@ -37,4 +37,4 @@
 
 - gateway-auth.md 维护独立Auth、对等gw join、全局-gw、公共/实例TOML优先级及peers持久化；网关发现不是Meta共识。Auth代数由显式配置重启推进，手动提升/恢复必须同步Auth且保留原状态。gateway-auth-validation报告保存三网关真实进程/FUSE证据，不套用历史吞吐指标。
 
-- namespace-multiuser.md 是尚未实现的可选多用户设计：空名字与root指向固定默认NamespaceID，每空间可有多组AK/SK，关闭多用户不关闭现有HMAC认证。声明与会话、inode、STS、Data/Compute、去重及备份恢复均须绑定空间；拟议参数不能混入现行部署命令，历史单卷测试不证明租户隔离。
+- namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线账户CRUD、即时单AK撤权和单空间恢复仍未实现，证据见namespace-validation-20261109。

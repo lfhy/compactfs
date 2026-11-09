@@ -20,6 +20,11 @@ import (
 )
 
 type ServerConfig struct {
+	// NamespaceID is derived from the authenticated identity, never a request path.
+	NamespaceID string
+	// Namespaces contains additional, independently owned file services. The
+	// default service routes authenticated requests and owns their lifecycle.
+	Namespaces                  map[string]*Server
 	FileSystem                  core.Access
 	Store                       *clusterstore.Store
 	DataKeys                    map[string]cluster.NodeKeys
@@ -81,6 +86,11 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.FileSystem == nil || cfg.Authority == nil || cfg.ClusterID == "" || cfg.NodeID == "" {
 		return nil, errors.New("filesystem, authority, cluster and node identity required")
 	}
+	for id, child := range cfg.Namespaces {
+		if id == cfg.NamespaceID || child == nil || child.cfg.NamespaceID != id || len(child.cfg.Namespaces) != 0 || child.cfg.ClusterID != cfg.ClusterID || child.cfg.NodeID != cfg.NodeID {
+			return nil, errors.New("invalid namespace file service")
+		}
+	}
 	if cfg.MaxIO <= 0 {
 		cfg.MaxIO = DefaultMaxIO
 	}
@@ -117,7 +127,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/control":
 		s.rpc.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/v1/files/"):
-		s.transfer(w, r)
+		claims, _, err := s.cfg.Authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), s.cfg.NodeID)
+		if err != nil {
+			http.Error(w, "invalid credentials", http.StatusForbidden)
+			return
+		}
+		target := s.namespace(claims.Grant.NamespaceID)
+		if target == nil {
+			http.Error(w, "namespace unavailable", http.StatusForbidden)
+			return
+		}
+		target.transfer(w, r)
 	case r.URL.Path == "/healthz":
 		w.WriteHeader(http.StatusOK)
 	default:
@@ -151,6 +171,12 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	// role and authority checks.
 	if s.cfg.Other != nil && (strings.HasPrefix(method, "node.") || strings.HasPrefix(method, "authority.") || strings.HasPrefix(method, "backup.")) {
 		return s.cfg.Other(ctx, p, method, raw)
+	}
+	if p.NamespaceID != s.cfg.NamespaceID {
+		if target := s.namespace(p.NamespaceID); target != nil {
+			return target.handle(ctx, p, method, raw)
+		}
+		return nil, cluster.Error(cluster.CodePermissionDenied, "namespace unavailable")
 	}
 	if !hasRole(p, "client") && !hasRole(p, "reader") {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "volume access required")
@@ -194,7 +220,11 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	fs := s.cfg.FileSystem
 	switch method {
 	case "volume":
-		return reply{Volume: &VolumeInfo{Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: Version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
+		version := Version
+		if s.cfg.NamespaceID != "" {
+			version = NamespaceVersion
+		}
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":
@@ -456,7 +486,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(syscall.EINVAL), nil
 		}
 		expires := time.Now().Add(s.cfg.PlanTTL)
-		credentials, err := s.issue(ctx, p.ID, cluster.Grant{TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
+		credentials, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
 		if err != nil {
 			return failure(err), nil
 		}
@@ -488,7 +518,8 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "expired plan", http.StatusForbidden)
 		return
 	}
-	if _, err := s.cfg.Authority.VerifyRequest(r, s.cfg.NodeID, t.plan.Operation, t.plan.Object); err != nil {
+	verified, err := s.cfg.Authority.VerifyRequest(r, s.cfg.NodeID, t.plan.Operation, t.plan.Object)
+	if err != nil || verified.Claims.Grant.NamespaceID != s.cfg.NamespaceID || verified.Claims.Grant.VolumeID != s.cfg.FileSystem.VolumeID() || verified.Claims.Grant.PlanID != t.plan.ID {
 		http.Error(w, "invalid credentials", http.StatusForbidden)
 		return
 	}
@@ -626,6 +657,11 @@ func (s *Server) Close(ctx context.Context) error {
 	s.cancel()
 	if err := s.rpc.Close(ctx); err != nil {
 		return err
+	}
+	for _, child := range s.namespaceChildren() {
+		if err := child.Close(ctx); err != nil {
+			return err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err

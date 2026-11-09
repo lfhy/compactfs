@@ -97,7 +97,7 @@ func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clustersto
 			continue
 		}
 		t := clusterdata.Transfer{Descriptor: rec.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-		cr, err := s.issue(ctx, p.ID, cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
+		cr, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
 		if err != nil {
 			return nil, err
 		}
@@ -299,6 +299,18 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 // Quiesce blocks control calls and HTTP mutations, drains mutable file owners,
 // then runs capture. The callback may acquire the unified authority barrier.
 func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
+	children := s.namespaceChildren()
+	var quiesce func(int) error
+	quiesce = func(i int) error {
+		if i == len(children) {
+			return s.quiesce(ctx, capture)
+		}
+		return children[i].Quiesce(ctx, func() error { return quiesce(i + 1) })
+	}
+	return quiesce(0)
+}
+
+func (s *Server) quiesce(ctx context.Context, capture func() error) error {
 	if err := lockContext(ctx, &s.mu); err != nil {
 		return err
 	}

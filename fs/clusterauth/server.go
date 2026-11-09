@@ -58,6 +58,7 @@ type Server struct {
 	rpc        *cluster.RPCServer
 	authority  *cluster.Authority
 	identities map[string]cluster.Identity
+	policy     cluster.Config
 	state      persistedState
 	db         *bolt.DB
 	closeOnce  sync.Once
@@ -80,6 +81,12 @@ func NewServer(cfg Config) (*Server, error) {
 	for key, value := range identity.Identities {
 		value.Roles = append([]string(nil), value.Roles...)
 		s.identities[key] = value
+	}
+	s.policy = identity
+	s.policy.Identities = s.identities
+	s.policy.Namespaces = make(map[string]string, len(identity.Namespaces))
+	for name, id := range identity.Namespaces {
+		s.policy.Namespaces[name] = id
 	}
 	s.rpc, err = cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: identity.ClusterID, NodeID: NodeID, Keys: s.identities, Handler: s.handle})
 	if err != nil {
@@ -195,7 +202,11 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 		}
 		// Meta authorizes namespace/placement before this call. Auth does not
 		// accept arbitrary client grant requests or invent a metadata lease.
-		return s.authority.Issue(request.Principal, request.Grant)
+		origin, err := s.policy.AuthorizeGrant(request.Principal, request.Grant)
+		if err != nil {
+			return nil, err
+		}
+		return s.authority.Issue(origin.Principal, request.Grant)
 	default:
 		return nil, cluster.Error(cluster.CodeNotFound, "unknown Auth method")
 	}

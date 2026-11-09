@@ -10,5 +10,6 @@
 - Client.Probe 最多竞速两个已批准入口，HEAD 使用 Write grant 并验证完整 transfer 回显与签名响应；首个合法结果胜出后取消并等待败方。Data HEAD 不访问对象后端、不生成 staging、receipt 或写入计数；PUT 仍只执行一次。只读 grant 不得用于写入预探测。
 - Forwarder 只按已批准 nodeID 解析目标，有界流式转发，不接收用户给定 URL；转发完成不是文件提交成功。
 - 明文与 XXH3 面向可信存储网络，不提供密码学数据保密或防篡改；认证由注入回调和上层 STS 协议负责。
+- Descriptor v1 必须是空 NamespaceID，保持既有 JSON/ObjectID；非空 NamespaceID 使用 v2，纳入描述、对象 ID、精确响应和 durable receipt 签名。禁止将 v1 加 scope 或 v2 去 scope 后重新哈希冒充合法格式。Data 不做 namespace ACL，注入的授权检查必须同时核对票据与 descriptor 的 namespace。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterdata`，并追加相同包 race；用 Local 后端覆盖持久恢复、截断/损坏、取消和双入口失败回退。

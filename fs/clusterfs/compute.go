@@ -78,7 +78,7 @@ func NewComputeHandler(cfg ComputeServerConfig) (cluster.RPCHandler, error) {
 			return ComputeMembers{Version: Version, Members: members, Policy: cfg.Policy}, nil
 		case "compute.plan":
 			var j compute.Job
-			if json.Unmarshal(raw, &j) != nil || j.Validate(cfg.Policy.MaxChunkBytes) != nil {
+			if json.Unmarshal(raw, &j) != nil || j.Validate(cfg.Policy.MaxChunkBytes) != nil || j.NamespaceID != p.NamespaceID {
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid compute job")
 			}
 			approved := false
@@ -97,11 +97,11 @@ func NewComputeHandler(cfg ComputeServerConfig) (cluster.RPCHandler, error) {
 				return nil, cluster.Error(cluster.CodePermissionDenied, "compute node incarnation or algorithm unavailable")
 			}
 			object := cluster.ObjectScope{ID: j.RequestID, Hash: j.RawHash, Size: j.RawSize}
-			grant := cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{object}, Expires: time.Now().Add(cfg.TTL)}
+			grant := cluster.Grant{NamespaceID: p.NamespaceID, TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{object}, Expires: time.Now().Add(cfg.TTL)}
 			var credentials cluster.Credentials
 			var err error
 			if cfg.Issue != nil {
-				credentials, err = cfg.Issue(ctx, p.ID, grant)
+				credentials, err = cfg.Issue(ctx, p.AccessKeyID, grant)
 			} else {
 				credentials, err = cfg.Authority.Issue(p.ID, grant)
 			}
@@ -144,7 +144,7 @@ func initComputeEncoder(ctx context.Context, c *Client) error {
 	}
 	state := &computeClientState{client: c, members: discovered.Members}
 	p := discovered.Policy
-	value, err := compute.New(compute.Config{Local: c.encoder, Nodes: state.nodes, HTTPClient: c.http, MaxChunkBytes: p.MaxChunkBytes, MaxConcurrent: p.MaxConcurrent, QueueDepth: p.QueueDepth, RemoteTimeout: p.RemoteTimeout, MinBytes: p.MinBytes, LocalBytesPerSecond: p.LocalBytesPerSecond, NetworkBytesPerSecond: p.NetworkBytesPerSecond, RoundTrip: p.RoundTrip, EstimatedRatio: p.EstimatedRatio, ForceRemote: p.ForceRemote, Authorize: state.authorize, VerifyResponse: state.verify})
+	value, err := compute.New(compute.Config{NamespaceID: c.info.NamespaceID, Local: c.encoder, Nodes: state.nodes, HTTPClient: c.http, MaxChunkBytes: p.MaxChunkBytes, MaxConcurrent: p.MaxConcurrent, QueueDepth: p.QueueDepth, RemoteTimeout: p.RemoteTimeout, MinBytes: p.MinBytes, LocalBytesPerSecond: p.LocalBytesPerSecond, NetworkBytesPerSecond: p.NetworkBytesPerSecond, RoundTrip: p.RoundTrip, EstimatedRatio: p.EstimatedRatio, ForceRemote: p.ForceRemote, Authorize: state.authorize, VerifyResponse: state.verify})
 	if err != nil {
 		return err
 	}

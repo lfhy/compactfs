@@ -139,6 +139,15 @@ func checkNamespaceSequence(ctx context.Context, filename string, expected uint6
 	return nil
 }
 
+func readImageNamespaces(ctx context.Context, filename string) (map[string]string, error) {
+	db, err := bolt.Open(filename, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	return meta.ReadNamespaces(ctx, snapshotEngine{db})
+}
+
 func (s Store) download(ctx context.Context, image Image, filename string) error {
 	r, err := s.Backend.Get(ctx, image.Key)
 	if err != nil {
@@ -256,7 +265,7 @@ func (s Store) Restore(ctx context.Context, key, destination string, options Res
 	}
 	header := c.Header
 	header.Incarnation, header.Epoch = status.Incarnation, status.Epoch
-	result := Restored{Version: Version, SourceKey: key, Source: c.Header, Header: header, Authority: status, Created: time.Now().UTC(), ActivationNeeded: true}
+	result := Restored{Version: manifestVersion(c.Header), SourceKey: key, Source: c.Header, Header: header, Authority: status, Created: time.Now().UTC(), ActivationNeeded: true}
 	data, err := json.Marshal(result)
 	if err != nil {
 		return Restored{}, err

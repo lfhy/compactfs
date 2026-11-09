@@ -23,6 +23,7 @@ import (
 )
 
 type ClientConfig struct {
+	NamespaceID                                     string
 	Server                                          string
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
@@ -87,10 +88,10 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		_ = rpc.Close()
 		return nil, err
 	}
-	if r.Volume == nil || r.Volume.Version != Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 {
+	if r.Volume == nil || (r.Volume.Version != Version && r.Volume.Version != NamespaceVersion) || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != cfg.NamespaceID || (r.Volume.NamespaceID != "" && r.Volume.Version != NamespaceVersion) {
 		cancel()
 		_ = rpc.Close()
-		return nil, errors.New("unsupported remote volume")
+		return nil, errors.New("unsupported remote volume or namespace mismatch")
 	}
 	if err := r.Volume.Format.Validate(); err != nil {
 		cancel()

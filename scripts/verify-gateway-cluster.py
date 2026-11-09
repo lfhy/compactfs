@@ -26,6 +26,8 @@ def main():
     parser.add_argument('--work-root', default='/data1')
     parser.add_argument('--mib', type=int, default=4)
     parser.add_argument('--report')
+    parser.add_argument('--namespaces', action='store_true',
+                        help='also verify two namespaces, multiple AKs and reader isolation')
     args = parser.parse_args()
     if args.mib < 1:
         parser.error('--mib must be positive')
@@ -52,6 +54,7 @@ def main():
         'codec': 'raw', 'chunk_bytes': 1048576,
         'sync_boundary': 'RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby',
         'checks': [], 'commands': [],
+        'namespaces': args.namespaces,
     }
 
     def step(message):
@@ -132,11 +135,11 @@ def main():
                 return True
         return False
 
-    def mount(name, url, expect_failure=False, data_route='direct'):
+    def mount(name, url, expect_failure=False, data_route='direct', credentials='client.json'):
         point = root / name
         point.mkdir()
         process = start(name, ['-gw', url, 'mount', '-c', empty, '--foreground',
-                               '--cluster-credentials', root / 'credentials/client.json',
+                               '--cluster-credentials', root / 'credentials' / credentials,
                                '--data-route', data_route, point])
         mounts.append((point, process))
         deadline = time.monotonic() + 30
@@ -147,13 +150,14 @@ def main():
                 raise RuntimeError('mount exited: ' + name + '; see owned log')
             if mounted(point):
                 if expect_failure:
-                    raise AssertionError('fresh FUSE client authenticated while Auth was stopped')
+                    raise AssertionError('fresh FUSE client unexpectedly mounted: ' + name)
                 return point, process
             time.sleep(0.05)
         stop(process)
         raise RuntimeError('FUSE mount timeout: ' + name)
 
     def unmount_all():
+        nonlocal namespace_mounts
         failures = []
         for point, process in reversed(mounts):
             try:
@@ -170,6 +174,7 @@ def main():
                     if retry.returncode:
                         failures.append(repr(error))
         mounts.clear()
+        namespace_mounts = None
         if failures:
             raise RuntimeError('owned mount cleanup failed: ' + repr(failures))
 
@@ -179,6 +184,164 @@ def main():
         if result.returncode:
             raise RuntimeError('FUSE workload failed: ' + result.stderr[-2000:])
         return result.stdout.strip()
+
+    namespace_mounts = None
+
+    def volume_ids():
+        # Query authenticated volume metadata without implementing WebSocket or
+        # HMAC again in Python. The small SDK probe lives in this owned workdir.
+        probe = root / 'volume-probe'
+        if not probe.exists():
+            source = root / 'volume-probe.go'
+            source.write_text('''package main
+import (
+ "context"
+ "encoding/json"
+ "fmt"
+ "os"
+ "path/filepath"
+ "time"
+ "github.com/lfhy/compactfs/fs/cluster"
+ "github.com/lfhy/compactfs/fs/clusterfs"
+)
+func main() {
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
+ defer cancel()
+ result:=map[string]map[string]string{}
+ for _,name:=range os.Args[3:] {
+  cfg,err:=cluster.LoadConfig(filepath.Join(os.Args[2],name))
+  if err!=nil { fmt.Fprintln(os.Stderr,err);os.Exit(1) }
+  client,err:=clusterfs.Dial(ctx,clusterfs.ClientConfig{Server:os.Args[1],ClusterID:cfg.ClusterID,NodeID:cfg.MetaNodeID,NamespaceID:cfg.NamespaceID,AccessKeyID:cfg.AccessKeyID,SecretAccessKey:cfg.SecretAccessKey})
+  if err!=nil { fmt.Fprintln(os.Stderr,err);os.Exit(1) }
+  result[name]=map[string]string{"namespace_id":cfg.NamespaceID,"volume_id":client.VolumeID()}
+  if err:=client.Close();err!=nil { fmt.Fprintln(os.Stderr,err);os.Exit(1) }
+ }
+ if err:=json.NewEncoder(os.Stdout).Encode(result);err!=nil { fmt.Fprintln(os.Stderr,err);os.Exit(1) }
+}
+''')
+            build_env = os.environ.copy()
+            build_env.update({'CGO_ENABLED': '0', 'GOWORK': 'off'})
+            result = subprocess.run(['go', 'build', '-trimpath', '-o', str(probe), str(source)],
+                                    cwd=Path(__file__).resolve().parent.parent,
+                                    env=build_env, capture_output=True, text=True, timeout=120)
+            if result.returncode:
+                raise RuntimeError('volume SDK probe build failed: ' + result.stderr[-2000:])
+        names = ['client.json', 'client-team-a-1.json', 'client-team-a-2.json',
+                 'reader-team-a-1.json', 'client-team-b-1.json', 'client-team-b-2.json']
+        result = subprocess.run([str(probe), gateways[1], str(root / 'credentials')] + names,
+                                capture_output=True, text=True, env=env, timeout=35)
+        if result.returncode:
+            raise RuntimeError('volume SDK probe failed: ' + result.stderr[-2000:])
+        values = json.loads(result.stdout)
+        first = values['client-team-a-1.json']['volume_id']
+        assert values['client-team-a-2.json']['volume_id'] == first
+        assert values['reader-team-a-1.json']['volume_id'] == first
+        second = values['client-team-b-1.json']['volume_id']
+        assert values['client-team-b-2.json']['volume_id'] == second
+        assert len({values['client.json']['volume_id'], first, second}) == 3
+        return values
+
+    def namespace_checks(stage):
+        nonlocal namespace_mounts
+        if namespace_mounts is None:
+            step('mount team-a with two AKs, team-b and scoped reader')
+            namespace_mounts = (
+                mount('namespace-a-first-' + stage, gateways[0], credentials='client-team-a-1.json')[0],
+                mount('namespace-a-second-' + stage, gateways[1], data_route='proxy', credentials='client-team-a-2.json')[0],
+                mount('namespace-b-' + stage, gateways[2], credentials='client-team-b-1.json')[0],
+                mount('namespace-reader-' + stage, gateways[2], data_route='proxy', credentials='reader-team-a-1.json')[0],
+            )
+        first, second, other, reader = namespace_mounts
+        if stage == 'initial':
+            result = workload('''import errno,json,os,sys
+a,a2,b,reader=sys.argv[1:]
+payload_a=b"namespace-A"*8192
+payload_b=b"namespace-B"*8192
+def write(root,name,payload):
+ with open(root+"/"+name,"wb",buffering=0) as f:
+  assert f.write(payload)==len(payload)
+  os.fsync(f.fileno())
+write(a,"same-path",payload_a)
+write(b,"same-path",payload_b)
+inode_a=os.stat(a+"/same-path").st_ino
+inode_b=os.stat(b+"/same-path").st_ino
+assert inode_a==inode_b,"isolation test requires equal inode IDs in two runtimes"
+assert open(a2+"/same-path","rb").read()==payload_a
+assert open(b+"/same-path","rb").read()==payload_b
+assert open(reader+"/same-path","rb").read()==payload_a
+write(a2,"second-key",b"shared namespace, distinct AK")
+assert open(a+"/second-key","rb").read()==b"shared namespace, distinct AK"
+assert not os.path.exists(b+"/second-key")
+for action in (
+ lambda: os.open(reader+"/same-path",os.O_WRONLY|os.O_TRUNC),
+ lambda: os.open(reader+"/reader-must-not-create",os.O_WRONLY|os.O_CREAT,0o600),
+ lambda: os.rename(reader+"/same-path",reader+"/reader-renamed"),
+):
+ try:
+  value=action()
+  if isinstance(value,int): os.close(value)
+ except OSError as error:
+  assert error.errno in (errno.EACCES,errno.EPERM,errno.EROFS),error
+ else:
+  raise AssertionError("reader mutated its namespace")
+os.rename(a2+"/same-path",a2+"/renamed-A")
+assert not os.path.exists(a+"/same-path")
+assert open(a+"/renamed-A","rb").read()==payload_a
+assert open(b+"/same-path","rb").read()==payload_b
+assert not os.path.exists(b+"/renamed-A")
+print(json.dumps({"inode_a":inode_a,"inode_b":inode_b,"payload_bytes_each":len(payload_a)}))
+''', first, second, other, reader)
+            report['namespace_measurements'] = json.loads(result)
+            report['checks'].append('real FUSE: two AKs in team-a share writes; equal inode IDs and same paths in team-a/team-b remain isolated; scoped reader reads and rejects truncate/create/rename')
+
+            original = json.loads((root / 'credentials/client-team-a-1.json').read_text())
+            invalid = dict(original)
+            invalid['secret_access_key'] = 'incorrect-secret-for-owned-regression-only' * 2
+            bad_path = root / 'credentials/invalid-sk.json'
+            bad_path.write_text(json.dumps(invalid))
+            bad_path.chmod(0o600)
+            _, code = mount('namespace-invalid-sk', gateways[1], expect_failure=True, credentials=bad_path.name)
+            report['namespace_wrong_sk_returncode'] = code
+            invalid = dict(original)
+            invalid['namespace_id'] = original['namespaces']['team-b']
+            bad_path = root / 'credentials/invalid-namespace.json'
+            bad_path.write_text(json.dumps(invalid))
+            bad_path.chmod(0o600)
+            _, code = mount('namespace-invalid-claim', gateways[0], expect_failure=True, credentials=bad_path.name)
+            report['namespace_wrong_claim_returncode'] = code
+            report['checks'].append('wrong SK and a correct AK/SK carrying the other namespace expectation both fail before FUSE publication')
+            report['namespace_volumes'] = volume_ids()
+        else:
+            workload('''import errno,os,sys
+a,a2,b,reader=sys.argv[1:]
+assert open(a+"/renamed-A","rb").read()==b"namespace-A"*8192
+assert open(b+"/same-path","rb").read()==b"namespace-B"*8192
+assert not os.path.exists(b+"/renamed-A")
+assert not os.path.exists(a+"/same-path")
+with open(a2+"/after-auth","wb",buffering=0) as f:
+ assert f.write(b"A-after-auth") == 12
+ os.fsync(f.fileno())
+with open(b+"/after-auth","wb",buffering=0) as f:
+ assert f.write(b"B-after-auth") == 12
+ os.fsync(f.fileno())
+assert open(a+"/after-auth","rb").read()==b"A-after-auth"
+assert open(reader+"/after-auth","rb").read()==b"A-after-auth"
+assert open(b+"/after-auth","rb").read()==b"B-after-auth"
+try:
+ with open(reader+"/after-auth","r+b",buffering=0) as f: f.write(b"forbidden")
+except OSError as error: assert error.errno in (errno.EACCES,errno.EPERM,errno.EROFS)
+else: raise AssertionError("reader gained write access after Auth restart")
+assert open(a+"/after-auth","rb").read()==b"A-after-auth"
+''', first, second, other, reader)
+            fresh_a, _ = mount('namespace-' + stage + '-a', gateways[2], credentials='client-team-a-2.json')
+            fresh_b, _ = mount('namespace-' + stage + '-b', gateways[0], data_route='proxy', credentials='client-team-b-2.json')
+            workload('''import sys
+assert open(sys.argv[1]+"/after-auth","rb").read()==b"A-after-auth"
+assert open(sys.argv[2]+"/after-auth","rb").read()==b"B-after-auth"
+assert not __import__("os").path.exists(sys.argv[2]+"/renamed-A")
+''', fresh_a, fresh_b)
+            assert volume_ids() == report['namespace_volumes'], 'namespace or VolumeID changed after ' + stage
+            report['checks'].append(stage + ': scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged')
 
     try:
         gateway_ports = [port() for _ in range(3)]
@@ -211,8 +374,13 @@ def main():
         wait(all_members, 'peer mesh and instance TOML persistence', gateway_processes)
         report['checks'].append('join A/B then C/B creates symmetric three-peer membership; each port-specific TOML persists both peers')
 
-        run(['server', 'init', '--directory', root / 'credentials', '--data-nodes', '3',
-             '--compute-nodes', '0', '--meta-server', gateways[0]])
+        init_args = ['server', 'init', '--directory', root / 'credentials', '--data-nodes', '3',
+                     '--compute-nodes', '0', '--meta-server', gateways[0]]
+        if args.namespaces:
+            init_args += ['--namespaces', 'team-a,team-b', '--namespace-keys', '2']
+        run(init_args)
+        if args.namespaces:
+            report['namespace_catalog'] = json.loads((root / 'credentials/auth.json').read_text())['namespaces']
         auth_port, meta_port = port(), port()
         auth_args = ['-gw', gateways[1], 'auth', '-port', auth_port, '--host', '127.0.0.1',
                      '--cluster-config', root / 'credentials/auth.json', '--state', root / 'auth/state.db']
@@ -249,6 +417,8 @@ def main():
         workload('import os,sys; data=open(sys.argv[2],"rb").read(); f=open(sys.argv[1]+"/confirmed","wb",buffering=0); assert f.write(data)==len(data); os.fsync(f.fileno()); f.close()', a, payload_path)
         workload('import sys; assert open(sys.argv[1]+"/confirmed","rb").read()==open(sys.argv[2],"rb").read()', b, payload_path)
         report['checks'].append('two FUSE clients use global -gw without --server; direct write through C and proxy read through B to Data owned by C match after RF3/backend fsync')
+        if args.namespaces:
+            namespace_checks('initial')
 
         step('stop Auth and require both new identity lookup and STS issue to fail')
         stop(auth, signal.SIGKILL)
@@ -264,6 +434,8 @@ def main():
         workload('import os,sys; f=open(sys.argv[1]+"/after-auth","wb",buffering=0); assert f.write(b"Auth restarted") == 14; os.fsync(f.fileno()); f.close()', a)
         workload('import sys; assert open(sys.argv[1]+"/after-auth","rb").read()==b"Auth restarted"', b)
         report['checks'].append('same Auth state reopens and authorizes new STS; RF3 write/read succeeds after Auth restart')
+        if args.namespaces:
+            namespace_checks('after-auth-restart')
         unmount_all()
 
         step('restart gateway C and reconnect from persisted instance peers')
@@ -275,6 +447,14 @@ def main():
         c, _ = mount('mount-after-gateway-restart', gateways[2])
         workload('import sys; assert open(sys.argv[1]+"/confirmed","rb").read()==open(sys.argv[2],"rb").read(); assert open(sys.argv[1]+"/after-auth","rb").read()==b"Auth restarted"', c, payload_path)
         report['checks'].append('SIGKILL gateway C, restart without join/peers flags, recover peers from gateway-PORT.toml, renew services and read from a fresh FUSE client')
+        if args.namespaces:
+            step('restart Meta from its original namespace/placement state and remount each namespace')
+            unmount_all()
+            stop(meta, signal.SIGKILL)
+            meta = start('meta-restarted', meta_args)
+            wait(all_services, 'Meta registration renews after restart', (auth, meta))
+            ready(meta_url, meta)
+            namespace_checks('after-meta-restart')
         report['dataset_bytes'] = len(payload)
         report['dataset_blake2b'] = hashlib.blake2b(payload).hexdigest()
         report['gateway_ports'] = gateway_ports

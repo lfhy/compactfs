@@ -242,3 +242,5 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 外置认证：Meta 接收客户端握手 → Auth 校验离线身份查询权限并返回身份 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。
 
 网关 Join：A 请求 B → 双方持久 peers → 后台交换完整有界成员/服务集合 → C 加入任一节点后逐步互通。服务只由注册进程续租；gossip 保留 origin/version/Expires，不让下线租约永久存活。入口按 Auth/Meta/Data/compute 服务类型选择 owner，再透明代理控制与流式数据。
+
+多用户：init生成固定NamespaceID与每空间多组AK/SK → Auth Lookup返回AK归属 → Meta按认证Principal选择独立文件服务 → 签名卷响应核对期望NamespaceID → scoped metadata/placement及Data对象授权。签发带原始AK，Auth再次核对权限/归属；空间不匹配不回退默认。管理员备份按固定顺序quiesce所有文件服务后进入一次authority barrier，v2清单逐空间验证并整库恢复。

@@ -187,6 +187,13 @@ func (c *clusterBackupCommand) Run(...string) error {
 	if err != nil {
 		return err
 	}
+	if len(result.Source.Namespaces) > 0 {
+		cfg.MultiUser = true
+		cfg.Namespaces = make(map[string]string, len(result.Source.Namespaces))
+		for _, ns := range result.Source.Namespaces {
+			cfg.Namespaces[ns.Name] = ns.ID
+		}
+	}
 	cfg, err = recoveryClusterConfig(cfg, members, c.nodeID, c.peerNodeID, c.role, result.Authority.Incarnation, result.Authority.Epoch)
 	if err != nil {
 		return err
@@ -306,8 +313,8 @@ func backupObjectVerifier(client *clusterdata.Client, members []clusterstore.Mem
 
 // The caller's file quiesce gate drains raw staging before entering the common
 // authority barrier. Returning releases both gates before backup uploads begin.
-func newClusterBackupSource(files *clusterfs.Server, authority *clustermeta.Authority, namespace meta.Snapshotter, placement *clusterstore.Store, volumeID string, format fsformat.Volume) clusterbackup.Source {
-	capture := clusterbackup.CaptureConfig{Authority: authority, Namespace: namespace, Placement: placement, VolumeID: volumeID, Format: format}
+func newClusterBackupSource(files *clusterfs.Server, authority *clustermeta.Authority, namespace meta.Snapshotter, placement *clusterstore.Store, volumeID string, format fsformat.Volume, namespaces ...clusterbackup.Namespace) clusterbackup.Source {
+	capture := clusterbackup.CaptureConfig{Authority: authority, Namespace: namespace, Placement: placement, VolumeID: volumeID, Format: format, Namespaces: namespaces}
 	return clusterbackup.SourceFunc(func(ctx context.Context, dir string) (result clusterbackup.Checkpoint, err error) {
 		if files == nil {
 			return result, errors.New("file server quiesce gate required")

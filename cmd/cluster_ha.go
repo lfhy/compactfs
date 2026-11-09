@@ -285,6 +285,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	gateTransport.Proxy = nil
 	defer gateTransport.CloseIdleConnections()
 	gateClient := &http.Client{Transport: gateTransport, Timeout: 5 * time.Second}
+	registration := namespaceRegistry(cfg, registry.Handle)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if strings.HasPrefix(method, "authority.") {
 			return authority.HandleRPC(ctx, p, method, raw)
@@ -302,7 +303,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		if err != nil {
 			return nil, err
 		}
-		return registry.Handle(ctx, p, method, raw)
+		return registration(ctx, p, method, raw)
 	}
 	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Handler: other, MaxMessageBytes: 64 << 20})
 	if err != nil {
@@ -439,36 +440,17 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	if err := store.BindAuthorityIdentity(life); err != nil {
 		return err
 	}
-	c.storage.injectBackend = store
-	c.storage.injectMetadata = namespace
-	// This outer owner retains the metadata lock until after runtime.Close and
-	// the borrowed replicated engine/store have closed; storage must not relock it.
-	c.storage.injectMetadataLocked = true
+	// The outer owner retains the native metadata lock and both stores until
+	// all namespace cores and file sessions have closed.
 	c.storage.metadataBackup = false
-	remoteCodec, closeRemoteCodec, err := newMetaCompression(tickets, registry, c.storage, c.compression, issuer)
+	services, err := c.openNamespaceServices(life, cfg, namespace, store, tickets, registry, issuer, authenticate, authKeys, other, authority.Check)
 	if err != nil {
 		return err
 	}
-	runtime, err := openStorageWithCodec(c.storage, remoteCodec, closeRemoteCodec)
-	if err != nil {
-		return err
-	}
-	defer func() { result = errors.Join(result, runtime.Close()) }()
-	computeHandler, err := newComputeRPCHandler(tickets, registry, c.compression, issuer)
-	if err != nil {
-		return err
-	}
-	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: authority.Check, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Issue: issuer, Authority: tickets, Other: other, Compute: computeHandler})
-	if err != nil {
-		return err
-	}
-	defer func() {
-		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		result = errors.Join(result, files.Close(stop))
-	}()
+	defer func() { result = errors.Join(result, services.Close()) }()
+	files, runtime := services.Files, services.Runtime
 	backupMu.Lock()
-	backupHandler = newClusterBackupHandler(newClusterBackupSource(files, authority, namespace, store, runtime.FileSystem.VolumeID(), runtime.FileSystem.Format()), cfg.ClusterID, runtime.FileSystem.VolumeID())
+	backupHandler = newClusterBackupHandler(newClusterBackupSource(files, authority, namespace, store, runtime.FileSystem.VolumeID(), runtime.FileSystem.Format(), services.Volumes...), cfg.ClusterID, runtime.FileSystem.VolumeID())
 	backupMu.Unlock()
 	active.Store(files)
 	fmt.Fprintf(os.Stderr, "compactfs paired Meta active replica=%s epoch=%d volume=%s\n", cfg.ReplicaID, cfg.AuthEpoch, runtime.FileSystem.VolumeID())

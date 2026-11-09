@@ -25,12 +25,14 @@ type Identity struct {
 	SecretAccessKey string    `json:"secret_access_key"`
 	Roles           []string  `json:"roles"`
 	Expires         time.Time `json:"expires,omitempty"`
+	NamespaceID     string    `json:"namespace_id,omitempty"`
 }
 
 type Principal struct {
 	ID          string
 	AccessKeyID string
 	Roles       []string
+	NamespaceID string
 }
 
 type RPCHandler func(context.Context, Principal, string, json.RawMessage) (any, error)
@@ -270,7 +272,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 	if !ok || identity.Principal == "" || len(identity.SecretAccessKey) < 32 || !identity.Expires.IsZero() && !time.Now().Before(identity.Expires) || auth.Type != "auth" || auth.Sequence != 1 || auth.ConnID != connID || auth.ClusterID != s.cfg.ClusterID || auth.NodeID != s.cfg.NodeID || !validFrame(identity.SecretAccessKey, "client", auth) {
 		return
 	}
-	principal := Principal{identity.Principal, auth.AccessKeyID, append([]string(nil), identity.Roles...)}
+	principal := Principal{ID: identity.Principal, AccessKeyID: auth.AccessKeyID, Roles: append([]string(nil), identity.Roles...), NamespaceID: identity.NamespaceID}
 	ready := rpcFrame{Version: ProtocolVersion, Type: "ready", ClusterID: s.cfg.ClusterID, NodeID: s.cfg.NodeID, ConnID: connID, Sequence: 1}
 	signFrame(identity.SecretAccessKey, "server", &ready)
 	if err := writeFrame(handshake, conn, s.cfg.MaxMessageBytes, ready); err != nil {

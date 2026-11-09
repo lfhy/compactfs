@@ -36,7 +36,7 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 		return errors.New("invalid replicated object-index mutation")
 	}
 	if !m.Init {
-		if _, err := cleanKey(m.Key); err != nil {
+		if _, _, err := splitScopedKey(m.Key); err != nil {
 			return err
 		}
 	}
@@ -46,6 +46,10 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 		}
 		if err := s.validateRecord(*m.Record); err != nil {
 			return err
+		}
+		namespace, _, err := splitScopedKey(m.Key)
+		if err != nil || namespace != m.Record.Descriptor.NamespaceID {
+			return errors.New("placement key and descriptor namespace mismatch")
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -107,7 +111,9 @@ func (s *Store) Apply(ctx context.Context, sequence uint64, payload []byte) erro
 }
 func (s *Store) mutation(ctx context.Context, m indexMutation) error {
 	m.Version = 1
-	m.Identity = s.StorageIdentity()
+	s.identityMu.RLock()
+	m.Identity = s.identity
+	s.identityMu.RUnlock()
 	if s.commit != nil {
 		return s.commit(ctx, func(context.Context, uint64) ([]byte, error) { return json.Marshal(m) })
 	}
@@ -139,12 +145,19 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 	if err = d.Validate(s.cfg.MaxObjectBytes); err != nil {
 		return Prepared{}, err
 	}
+	if d.NamespaceID != s.namespaceID {
+		return Prepared{}, errors.New("descriptor outside placement namespace")
+	}
 	if r, e := s.record(ctx, key); e == nil {
 		return Prepared{Key: key, Record: r, Existing: true}, nil
 	} else if !errors.Is(e, backend.ErrNotFound) {
 		return Prepared{}, e
 	}
-	members, err := Placement(key, s.cfg.Nodes())
+	physical, err := s.scopedKey(key)
+	if err != nil {
+		return Prepared{}, err
+	}
+	members, err := Placement(physical, s.cfg.Nodes())
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -166,7 +179,14 @@ func (s *Store) Prepare(ctx context.Context, key string, d clusterdata.Descripto
 // Publish must receive cryptographically verified durable receipts from the
 // authority. It checks exact planned transfers and all three distinct replicas.
 func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.Receipt) (Record, error) {
-	unlock, err := s.keyLock(ctx, p.Key)
+	physical, err := s.scopedKey(p.Key)
+	if err != nil {
+		return Record{}, err
+	}
+	if p.Record.Descriptor.NamespaceID != s.namespaceID {
+		return Record{}, errors.New("prepared record outside placement namespace")
+	}
+	unlock, err := s.keyLock(ctx, physical)
 	if err != nil {
 		return Record{}, err
 	}
@@ -198,7 +218,7 @@ func (s *Store) Publish(ctx context.Context, p Prepared, receipts []clusterdata.
 	if err := s.validateRecord(p.Record); err != nil {
 		return Record{}, err
 	}
-	if err := s.mutation(ctx, indexMutation{Key: p.Key, Record: &p.Record}); err != nil {
+	if err := s.mutation(ctx, indexMutation{Key: physical, Record: &p.Record}); err != nil {
 		return Record{}, err
 	}
 	return p.Record, nil

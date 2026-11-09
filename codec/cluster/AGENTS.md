@@ -13,3 +13,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./codec/cluster ./codec/...`，取消/队列变更追加 race。真实 HTTP 覆盖成本选择、原文/编码损坏、超时、取消、CPU回退、worker复用及 chunk 存储；硬件测试必须拥有独占设备且不初始化用户设备。
 
 真实进程闭环见 [cmd 回归](../../cmd/cluster_compress_process_test.go)，显式传入 `CPFS_COMPUTE_BINARY` 后运行 `go test ./cmd -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$'`。它使用新目录和自有 PID，记录 Gateway 路径、Job/Result 与回退证据；压缩节点持久门禁迁移和旧 STS 拒绝由命令层验证，不把 epoch 或凭据管理放进算法包。
+
+- Config.NamespaceID绑定每个远程Job；非默认scope采用Job v2，Job/Result proof保留完整scope，默认v1保持兼容。调用方STS必须核对Job.NamespaceID，不接受不同scope的有效签名。

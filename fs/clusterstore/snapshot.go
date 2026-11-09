@@ -82,8 +82,8 @@ func walkRecords(ctx context.Context, tx *bolt.Tx, validator *Store, maxRecords 
 		if count >= maxRecords {
 			return ErrListLimit
 		}
-		clean, err := cleanKey(string(key))
-		if err != nil || clean != string(key) || len(value) == 0 || len(value) > 16<<10 {
+		namespace, _, err := splitScopedKey(string(key))
+		if err != nil || len(value) == 0 || len(value) > 16<<10 {
 			return errors.New("invalid cluster index snapshot record")
 		}
 		var record Record
@@ -92,6 +92,9 @@ func walkRecords(ctx context.Context, tx *bolt.Tx, validator *Store, maxRecords 
 		}
 		if err := validator.validateRecord(record); err != nil {
 			return err
+		}
+		if namespace != record.Descriptor.NamespaceID {
+			return errors.New("snapshot placement key and descriptor namespace mismatch")
 		}
 		count++
 		if fn != nil {
@@ -159,7 +162,7 @@ func inspectSnapshot(ctx context.Context, filename string, limits SnapshotLimits
 		if invalid != nil {
 			return invalid
 		}
-		validator := &Store{cfg: Config{MaxObjectBytes: limits.MaxObjectBytes}}
+		validator := &Store{storeState: &storeState{cfg: Config{MaxObjectBytes: limits.MaxObjectBytes}}}
 		info.Records, err = walkRecords(ctx, tx, validator, limits.MaxRecords, fn)
 		if err != nil {
 			return err

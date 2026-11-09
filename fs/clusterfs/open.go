@@ -38,6 +38,10 @@ func Open(ctx context.Context, config option.Config, options ...option.Option) (
 		if cfg.Role != "client" && cfg.Role != "reader" {
 			return nil, errors.New("mount requires client or reader credentials")
 		}
+		if remote.NamespaceID != "" && remote.NamespaceID != cfg.NamespaceID {
+			return nil, errors.New("credential namespace differs from requested namespace")
+		}
+		remote.NamespaceID = cfg.NamespaceID
 		if remote.Server == "" {
 			remote.Server = cfg.MetaServer
 		}
@@ -54,5 +58,5 @@ func Open(ctx context.Context, config option.Config, options ...option.Option) (
 			remote.SecretAccessKey = cfg.SecretAccessKey
 		}
 	}
-	return Dial(ctx, ClientConfig{Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient, DataRoute: remote.DataRoute})
+	return Dial(ctx, ClientConfig{NamespaceID: remote.NamespaceID, Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient, DataRoute: remote.DataRoute})
 }
