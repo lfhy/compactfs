@@ -130,6 +130,8 @@ func (m *storeMetrics) snapshot() Metrics {
 // deduplication. The hash is always over raw bytes, so codec changes do not
 // silently alias incompatible data.
 type Store struct {
+	// Admission owns one complete top-level upload, including all CDC leaves and
+	// retries. Put, PutFile and PutFileWithHash share the same admission boundary.
 	Admission      func(context.Context) (func(), error)
 	encodedBuffers encodedBufferPool
 	Backend        backend.Backend
@@ -185,13 +187,6 @@ func (s *Store) Metrics() Metrics {
 }
 
 func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
-	if s.Admission != nil {
-		release, err := s.Admission(ctx)
-		if err != nil {
-			return Ref{}, err
-		}
-		defer release()
-	}
 	return s.put(ctx, raw, nil, "")
 }
 
@@ -199,6 +194,13 @@ func (s *Store) Put(ctx context.Context, raw []byte) (Ref, error) {
 var ErrChecksumMismatch = errors.New("chunk checksum mismatch")
 
 func (s *Store) put(ctx context.Context, raw []byte, source *os.File, expectedHash string) (Ref, error) {
+	if s != nil && s.Admission != nil {
+		release, err := s.Admission(ctx)
+		if err != nil {
+			return Ref{}, err
+		}
+		defer release()
+	}
 	if s != nil && (s.Chunking.Mode == FastCDC || s.Chunking.Mode == "cdc") && len(raw) > 0 {
 		return s.putContent(ctx, raw, source, expectedHash)
 	}

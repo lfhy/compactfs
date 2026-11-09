@@ -20,4 +20,4 @@
 
 - ExistingReference 解析去重胜方实际 codec；ManifestReference 复用版本化 CDC 格式。DecodeVerified 只对有界编码表示解码，验证原文长度/XXH3 后交付；未知算法显式失败，不按当前 encoder 猜测。
 
-- 可选Admission限制整个Put任务，并在成功/失败/取消时释放；编码、完整性检查和持久提交顺序不变。由fs/option与core组装，chunk不依赖RPC调度器。
+- 可选Admission在Put、PutFile、PutFileWithHash共用入口限制完整上传任务，CDC所有叶子与重试只占一个许可，并在成功/失败/取消时释放；编码、完整性检查和持久提交顺序不变。由fs/option与core组装，chunk不依赖RPC调度器。

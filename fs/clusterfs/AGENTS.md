@@ -23,3 +23,7 @@
 - ServerConfig.NamespaceID绑定认证Principal；默认Server的Namespaces路由表仅由组装方提供，客户端不能选其他scope。卷响应签名并核对NamespaceID，HTTP按已验STS scope路由且再核对VolumeID/PlanID；每scope独立会话/句柄/租约。Close拥有子服务，Quiesce固定顺序持所有文件锁后才进入authority barrier。direct descriptor与compute Job绑定scope，签票传原始AK。
 
 - 客户端断连只允许 volume/getattr/lookup/readdir/heartbeat/compute.members 重新认证并重试一次；重连必须核对相同NamespaceID、VolumeID和不可变格式。写入、分配句柄、租约和传输计划结果未知时绝不自动重放。既有句柄保留但跨会话返回ESTALE，失败Close不得丢失句柄；计算调度不得绕过连接锁直接调用旧rpc。
+
+- Admission按Auth策略接受1..1000000权重，namespace并发上限还受共享进程总预算限制；取消排队与重复release不得泄漏许可。后台chunk与控制请求分别持有独立共享预算。
+
+- 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。

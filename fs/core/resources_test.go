@@ -52,3 +52,22 @@ func TestLiveQuotaReductionPreservesOpenFileAndUsage(t *testing.T) {
 		t.Fatal("negative limit accepted")
 	}
 }
+
+func TestResourceResizePreservesExplicitRawBudget(t *testing.T) {
+	x := openStageFixture(t, t.TempDir(), codec.Raw{}, backend.NewMemory(), 16<<10)
+	defer x.close(t)
+	if err := x.f.SetResourceLimits(0, 32<<10, 0, 8<<10); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.raw.Stats().CapacityBytes; got != 8<<10 {
+		t.Fatalf("raw capacity = %d, want explicit 8192", got)
+	}
+	for _, limit := range []int64{-1, 0, 32 << 10} {
+		if err := x.f.SetResourceLimits(0, 32<<10, 0, limit); err == nil {
+			t.Fatalf("invalid raw limit %d accepted", limit)
+		}
+		if got := x.raw.Stats().CapacityBytes; got != 8<<10 {
+			t.Fatalf("invalid resize changed raw capacity to %d", got)
+		}
+	}
+}
