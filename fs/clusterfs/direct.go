@@ -396,7 +396,9 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 // Quiesce blocks control calls and HTTP mutations, drains mutable file owners,
 // then runs capture. The callback may acquire the unified authority barrier.
 func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
-	children := s.namespaceChildren()
+	s.namespaceMu.RLock()
+	defer s.namespaceMu.RUnlock()
+	children := s.namespaceChildrenLocked()
 	var quiesce func(int) error
 	quiesce = func(i int) error {
 		if i == len(children) {

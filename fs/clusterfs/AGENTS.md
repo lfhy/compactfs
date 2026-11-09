@@ -26,4 +26,6 @@
 
 - Admission按Auth策略接受1..1000000权重，namespace并发上限还受共享进程总预算限制；取消排队与重复release不得泄漏许可。后台chunk与控制请求分别持有独立共享预算。
 
+- 兼容 `/v1/files/` HTTP 在取得用户门禁之前，用已验STS到期时间与请求开始时 PlanTTL 的较早值绑定期限；默认路由与目标 namespace 服务取消也必须唤醒请求。门禁覆盖 Admission、服务/计划/文件锁、body、写入、签名 ACK 和 Flush；所有锁排队遵守 context。真实 socket 读写 deadline 由取消回调提前触发，清理先等待回调结束再还原 keepalive deadline，超时不得隐式返回成功。
+
 - 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。

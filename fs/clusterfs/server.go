@@ -25,6 +25,10 @@ type ServerConfig struct {
 	// Namespaces contains additional, independently owned file services. The
 	// default service routes authenticated requests and owns their lifecycle.
 	Namespaces                  map[string]*Server
+	ResolveNamespace            func(context.Context, string) (*Server, error)
+	AuthorizePrincipal          func(context.Context, cluster.Principal) error
+	BeginPrincipal              func(context.Context, cluster.Principal) (func(), error)
+	Admission                   *Admission
 	FileSystem                  core.Access
 	Store                       *clusterstore.Store
 	DataKeys                    map[string]cluster.NodeKeys
@@ -68,18 +72,20 @@ type transferPlan struct {
 }
 
 type Server struct {
-	cfg      ServerConfig
-	rpc      *cluster.RPCServer
-	mu       sync.Mutex
-	files    map[uint64]*sharedFile
-	handles  map[string]remoteHandle
-	sessions map[string]session
-	leases   map[string]*writeLease
-	plans    map[string]*transferPlan
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
-	closed   bool
+	namespaceMu      sync.RWMutex
+	namespaceClosing bool
+	cfg              ServerConfig
+	rpc              *cluster.RPCServer
+	mu               sync.Mutex
+	files            map[uint64]*sharedFile
+	handles          map[string]remoteHandle
+	sessions         map[string]session
+	leases           map[string]*writeLease
+	plans            map[string]*transferPlan
+	ctx              context.Context
+	cancel           context.CancelFunc
+	wg               sync.WaitGroup
+	closed           bool
 }
 
 func NewServer(cfg ServerConfig) (*Server, error) {
@@ -92,8 +98,14 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		}
 	}
 	if cfg.MaxIO <= 0 {
+		// Own the router map so later publication never races caller mutation.
 		cfg.MaxIO = DefaultMaxIO
 	}
+	children := make(map[string]*Server, len(cfg.Namespaces))
+	for id, child := range cfg.Namespaces {
+		children[id] = child
+	}
+	cfg.Namespaces = children
 	if cfg.MaxIO > 64<<20 {
 		return nil, errors.New("max IO exceeds 64 MiB")
 	}
@@ -127,17 +139,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/control":
 		s.rpc.ServeHTTP(w, r)
 	case strings.HasPrefix(r.URL.Path, "/v1/files/"):
-		claims, _, err := s.cfg.Authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), s.cfg.NodeID)
-		if err != nil {
-			http.Error(w, "invalid credentials", http.StatusForbidden)
-			return
-		}
-		target := s.namespace(claims.Grant.NamespaceID)
-		if target == nil {
-			http.Error(w, "namespace unavailable", http.StatusForbidden)
-			return
-		}
-		target.transfer(w, r)
+		s.serveTransfer(w, r)
 	case r.URL.Path == "/healthz":
 		w.WriteHeader(http.StatusOK)
 	default:
@@ -165,6 +167,18 @@ func mutation(method string) bool {
 }
 
 func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	if s.cfg.BeginPrincipal != nil {
+		release, err := s.cfg.BeginPrincipal(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
+	if s.cfg.AuthorizePrincipal != nil {
+		if err := s.cfg.AuthorizePrincipal(ctx, p); err != nil {
+			return nil, err
+		}
+	}
 	// Registration, authority replication and maintenance RPCs are owned by
 	// their dedicated handlers. Keep the volume method table from mistaking
 	// them for filesystem operations while their handlers enforce their own
@@ -173,13 +187,28 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return s.cfg.Other(ctx, p, method, raw)
 	}
 	if p.NamespaceID != s.cfg.NamespaceID {
-		if target := s.namespace(p.NamespaceID); target != nil {
+		target := s.namespace(p.NamespaceID)
+		if target == nil && s.cfg.ResolveNamespace != nil {
+			var err error
+			target, err = s.cfg.ResolveNamespace(ctx, p.NamespaceID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if target != nil {
 			return target.handle(ctx, p, method, raw)
 		}
 		return nil, cluster.Error(cluster.CodePermissionDenied, "namespace unavailable")
 	}
 	if !hasRole(p, "client") && !hasRole(p, "reader") {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "volume access required")
+	}
+	if s.cfg.Admission != nil {
+		release, err := s.cfg.Admission.Acquire(ctx, p.NamespaceID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 	}
 	if strings.HasPrefix(method, "compute.") && s.cfg.Compute != nil {
 		if !hasRole(p, "client") {
@@ -505,14 +534,18 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/v1/files/")
-	s.mu.Lock()
+	if err := lockContext(r.Context(), &s.mu); err != nil {
+		return
+	}
 	t := s.plans[id]
 	s.mu.Unlock()
 	if t == nil {
 		http.Error(w, "unknown or consumed plan", http.StatusNotFound)
 		return
 	}
-	t.mu.Lock()
+	if err := lockContext(r.Context(), &t.mu); err != nil {
+		return
+	}
 	defer t.mu.Unlock()
 	if !time.Now().Before(t.plan.Expires) {
 		http.Error(w, "expired plan", http.StatusForbidden)
@@ -526,8 +559,12 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	if t.plan.Operation == "file.read" && r.Method == http.MethodGet {
 		w.Header().Set("X-Compactfs-Hash", t.plan.Object.Hash)
 		w.Header().Set("Content-Length", fmt.Sprint(len(t.data)))
-		_, _ = w.Write(t.data)
-		s.consume(id, t)
+		if n, err := w.Write(t.data); err != nil || n != len(t.data) {
+			panic(http.ErrAbortHandler)
+		}
+		if err := s.consume(r.Context(), id, t); err != nil {
+			panic(http.ErrAbortHandler)
+		}
 		return
 	}
 	if t.plan.Operation != "file.write" || r.Method != http.MethodPut {
@@ -550,7 +587,9 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		s.writeAck(w, r, t, t.result)
 		return
 	}
-	s.mu.Lock()
+	if err := lockContext(r.Context(), &s.mu); err != nil {
+		return
+	}
 	_, sessionLive := s.sessions[t.session]
 	_, handleLive := s.handles[t.handle]
 	if s.closed || s.plans[id] != t || !sessionLive || !handleLive || s.liveLease(t.file) {
@@ -565,7 +604,10 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	t.file.mu.Lock()
+	if err := lockContext(r.Context(), &t.file.mu); err != nil {
+		s.mu.Unlock()
+		return
+	}
 	s.mu.Unlock()
 	n, err := t.file.file.WriteAt(r.Context(), body, t.offset)
 	t.file.mu.Unlock()
@@ -574,15 +616,20 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 	t.done = true
 	t.result = result
 	s.writeAck(w, r, t, result)
-	s.consume(id, t)
+	if err := s.consume(r.Context(), id, t); err != nil {
+		panic(http.ErrAbortHandler)
+	}
 }
 
-func (s *Server) consume(id string, t *transferPlan) {
-	s.mu.Lock()
+func (s *Server) consume(ctx context.Context, id string, t *transferPlan) error {
+	if err := lockContext(ctx, &s.mu); err != nil {
+		return err
+	}
+	defer s.mu.Unlock()
 	if s.plans[id] == t {
 		delete(s.plans, id)
 	}
-	s.mu.Unlock()
+	return nil
 }
 
 // closeSession is called with s.mu held. The final file is closed locally so
@@ -654,6 +701,9 @@ func (s *Server) reap() {
 }
 
 func (s *Server) Close(ctx context.Context) error {
+	s.namespaceMu.Lock()
+	s.namespaceClosing = true
+	s.namespaceMu.Unlock()
 	s.cancel()
 	if err := s.rpc.Close(ctx); err != nil {
 		return err
