@@ -23,3 +23,5 @@
 - 用户STS的origin AK和持久credential revision以token v3绑定；Persistent RevocationGate事务落盘后更新内存，凭据撤销不能因Data重启失效。节点用途key签名安装与精确cursor ACK防止回退；撤销只阻止后续请求准入，不撤回已传出的字节。
 
 - PersistentGate/RevocationGate.Guard以独立操作锁将不可逆节点删除与代数/撤销安装排序，callback可读取当前Authority/State但不得递归更新门禁。
+
+- RevocationGate另存{authority generation,cursor}事务header，推进代数或迁移旧库从0全量拉取，不从历史AK事件max推导cursor；历史revision floor/tombstone永久保留。恢复Auth退休旧AK的低revision禁用事件只加强墓碑，不降低floor；低revision启用必须拒绝。cursor持久化失败不能返回签名ACK；同代数查询不阻塞正在传输的节点操作。

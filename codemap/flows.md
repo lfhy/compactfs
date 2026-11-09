@@ -249,6 +249,8 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 
 Auth管理CLI通过admin身份调用namespace/key事务；create/rotate只将新SK写入0600且不覆盖的客户端凭据文件，列表不含秘密。离线Auth备份独占数据库，恢复只发布不存在目标且要求更高代数。--wait对Meta请求所有配置Data的持久撤销ACK，失败明确账户变更已提交，不能回滚成旧AK可用。
 
+Data/Compute的撤销feed游标与authority代数在同一持久header中绑定；gate推进后先把游标持久重置到0再ACK，旧AK的revision floor和禁用墓碑继续保留。恢复Auth的低序号新撤销不得被历史高游标跳过；安装记录和新游标同事务提交，节点重启按header恢复游标。
+
 控制连接断开后，clusterfs客户端仅对volume/getattr/lookup/readdir/heartbeat/compute.members等只读调用重认证重试一次，核对cluster、namespace与VolumeID并建立新session。旧句柄generation失配返回ESTALE；未知结果的修改与上传/发布计划不重放。
 
 服务配置的短-c别名在各FlagSet创建时只注册一次，ConfigFiles多层路径绑定不得重复追加别名；Data/Compress与其他服务保持同一config入口。
