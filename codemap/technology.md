@@ -100,4 +100,6 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 ## 集群开发协议
 
-`github.com/coder/websocket v1.8.14` 提供WebSocket握手、帧和取消，fs/cluster使用有界JSON控制信封、序号与完整控制请求/响应HMAC-SHA256；每目标节点独立STS密钥用途隔离。数据走标准net/http原始body，以现有XXH3-128校验，应用明文，公网TLS由Nginx终止。`fs/clusterstore`复用bbolt持久位置索引与rendezvous RF3，不引入新的协调数据库；这是单Meta开发拓扑而非主从一致性。Data利用Local持久FileImporter避免校验临时文件的第二次完整写入，unsupported时回退；确认仍等待3份实体+descriptor、回执和索引同步。性能与限制见[报告](../docs/distributed-validation-20261109.md)。
+`github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
+
+clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务，不自动选主。替换 standby 全前缀重放，外部 fencing 与持久 epoch gate 控制人工切换。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。

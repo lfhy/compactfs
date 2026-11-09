@@ -33,3 +33,5 @@
 - verify-history.py 还在独立 /timeline 子树做逐项 checkpoint、改写/改名/删除、按 RFC3339 时间预览与另存/原地恢复；从全新 compactfs cache 实挂载校验字节，并断言时间后新增路径和改名后路径保留。完成计时后才做这些功能步骤，不能将其耗时算作吞吐。
 
 - verify-cluster.py 在新 /data1 目录启动1 Meta、3 Data、Gateway与2 FUSE客户端，核对跨客户端写/rename/稀疏/truncate、RF3缺节点拒绝确认与SIGKILL后重开。只停止本次持有PID和mount；保留日志/JSON，回环网络结果不称跨机吞吐。
+
+- verify-cluster-ha.py 在新 /data1 目录启动双Meta、三Data、Gateway和自有FUSE；用校验归属PID的fencer隔离旧主，测试promotion、替换standby、Data gate更新、新客户端读写及新主重启。Gateway显式换upstream，现有客户端不自动迁移；回环计时不冒充跨机带宽。

@@ -74,10 +74,13 @@ type mountCommand struct {
 }
 
 type mountOptions struct {
-	allowRemote       bool
-	remoteServer      string
-	remoteCredentials string
-	injectBackend     backend.Backend
+	allowRemote          bool
+	remoteServer         string
+	remoteDataRoute      string
+	remoteCredentials    string
+	injectBackend        backend.Backend
+	injectMetadata       meta.Engine
+	injectMetadataLocked bool // outer owner holds metadata lock through runtime.Close
 
 	backendOptions
 	metadataSelection

@@ -76,15 +76,17 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	if err != nil {
 		return err
 	}
-	authority, err := cfg.Authority()
+	gate, err := cluster.OpenPersistentGate(filepath.Join(directory, "authority-gate.json"), cfg)
 	if err != nil {
 		return err
 	}
 	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Backend: objects, StagingDir: filepath.Join(directory, "staging"), Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
-		return verifyDataRequest(authority, r, op, t)
+		return verifyDataRequest(gate.Authority(), r, op, t)
 	}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
 		return cluster.SignReceipt(cfg.OwnKeys.ReceiptKey, receiptBytes(r)), nil
-	}, SignResponse: signDataResponse(authority)})
+	}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
+		return signDataResponse(gate.Authority())(r, op, tr, h)
+	}})
 	if err != nil {
 		return err
 	}
@@ -123,6 +125,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	}
 	var leaseExpires atomic.Int64
 	mux := http.NewServeMux()
+	mux.Handle("/v1/authority/gate", gate)
 	mux.Handle("/v1/data/", data)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		if time.Now().UnixNano() >= leaseExpires.Load() {
@@ -138,7 +141,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	registrationDone := make(chan struct{})
 	go func() {
 		defer close(registrationDone)
-		c.registerData(registrationCtx, cfg, registration, &leaseExpires)
+		c.registerData(registrationCtx, cfg, registration, &leaseExpires, gate)
 	}()
 	fmt.Fprintf(os.Stderr, "compactfs data node=%s listen=%s advertise=%s storage=%s\n", cfg.NodeID, listener.Addr(), advertise, directory)
 	select {
@@ -159,7 +162,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 	}
 	return err
 }
-func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, leaseExpires *atomic.Int64) {
+func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {
 	base := cfg.MetaServer
 	if c.metaServer != "" {
 		base = c.metaServer
@@ -175,6 +178,9 @@ func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, re
 		if err == nil {
 			method := "node.register"
 			for ctx.Err() == nil {
+				gateState := gate.State()
+				registration.AuthorityEpoch = gateState.Epoch
+				registration.AuthorityIncarnation = gateState.Incarnation
 				callCtx, cancel := context.WithTimeout(ctx, c.heartbeat)
 				var reply cluster.NodeRegistration
 				err = client.Call(callCtx, method, registration, &reply)

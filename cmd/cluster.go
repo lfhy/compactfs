@@ -18,30 +18,43 @@ import (
 )
 
 type serverCommand struct {
+	compression                                                                                                  *clusterCompressionOptions
+	backup                                                                                                       *clusterBackupCommand
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
 	dataNodes                                                                                                    int
+	computeNodes                                                                                                 int
+	standbyServer, peerServer, authorityDirectory, fenceCommand, newPeerReplica, newIncarnation                  string
+	replacementConfig, replacementDirectory, promotedServer                                                      string
+	newEpoch                                                                                                     uint64
 	lease, heartbeat                                                                                             time.Duration
 	storage                                                                                                      *mountOptions
 }
 
 func (*serverCommand) Name() string { return "server" }
 func (*serverCommand) Help() string {
-	return "集群服务：init 生成独立角色凭据，meta/data/gateway 启动服务"
+	return "集群服务：init 生成角色凭据，meta/data/compress/gateway 启动服务，promote 切换主备，backup 备份恢复"
 }
 func (c *serverCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、meta、data 或 gateway 子命令")
+		return errors.New("server 需要 init、meta、data、compress、gateway、promote 或 backup 子命令")
 	}
 	c.action, args = args[0], args[1:]
+	if c.action == "backup" {
+		c.backup = &clusterBackupCommand{}
+		return c.backup.Init(args...)
+	}
 	var flags *lfhflag.FlagSet
-	if c.action == "meta" {
+	if c.action == "meta" || c.action == "promote" {
 		var err error
 		c.storage, flags, err = storageFlags("compactfs server meta", false)
 		if err != nil {
 			return err
 		}
+		c.compression = bindClusterCompressionFlags(flags, false)
 		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
 		flags.DurationVar(&c.lease, "node-lease", 30*time.Second, "数据节点注册租约")
+		flags.StringVar(&c.authorityDirectory, "authority-directory", "", "统一 authority WAL 目录；默认 metadata路径加.authority")
+		flags.StringVar(&c.peerServer, "peer", "", "覆盖配置内同步Meta peer http(s) base URL")
 	} else {
 		flags = lfhflag.NewFlagSet("compactfs server "+c.action, lfhflag.ContinueOnError)
 	}
@@ -49,15 +62,29 @@ func (c *serverCommand) Init(args ...string) error {
 	case "init":
 		flags.StringVar(&c.directory, "directory", "", "输出独立角色 JSON 凭据的目录")
 		flags.IntVar(&c.dataNodes, "data-nodes", 3, "预配置 Data 节点数，至少 3")
+		flags.IntVar(&c.computeNodes, "compute-nodes", 1, "预配置压缩节点数，0 禁用")
+		flags.StringVar(&c.standbyServer, "standby-server", "http://127.0.0.1:7412", "meta-a/b严格同步配置中的备用Meta URL")
 		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
-	case "data", "meta":
+	case "data", "meta", "compress", "promote":
 		flags.StringVar(&c.config, "cluster-config", "", "server init 生成的本角色 JSON 凭据")
 		port := "127.0.0.1:7410"
-		if c.action == "data" {
+		if c.action == "data" || c.action == "compress" {
 			port = "127.0.0.1:7411"
 		}
 		flags.StringVar(&c.listen, "listen", port, "明文 HTTP/WebSocket 监听地址")
-		if c.action == "data" {
+		if c.action == "promote" {
+			flags.StringVar(&c.fenceCommand, "fence-command", "", "必须实际执行的外部fence命令JSON数组，不使用shell")
+			flags.StringVar(&c.newPeerReplica, "new-peer-id", "", "替换standby的物理Replica ID")
+			flags.StringVar(&c.replacementConfig, "replacement-config", "", "已隔离旧主的角色配置；验证替换standby的独立身份")
+			flags.StringVar(&c.replacementDirectory, "replacement-directory", "", "全新standby目录；生成匹配新epoch的meta.json，不覆盖旧库")
+			flags.StringVar(&c.promotedServer, "promoted-server", "", "替换standby连接提升后主节点的http(s) URL")
+			flags.StringVar(&c.newIncarnation, "new-incarnation", "", "新authority incarnation；默认随机生成")
+			flags.Uint64Var(&c.newEpoch, "new-epoch", 0, "新authority epoch；默认旧值+1")
+		}
+		if c.action == "data" || c.action == "compress" {
+			if c.action == "compress" {
+				c.compression = bindClusterCompressionFlags(flags, true)
+			}
 			flags.StringVar(&c.directory, "directory", "", "Data 持久存储目录；默认角色配置同目录的 nodeID-data")
 			flags.StringVar(&c.advertise, "advertise", "", "注册的内网 http(s) base URL；默认具体监听地址")
 			flags.StringVar(&c.publicDomain, "public-domain", "", "可选对外 base URL，裸域名默认 https")
@@ -69,30 +96,35 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.StringVar(&c.listen, "listen", "127.0.0.1:7420", "HTTP/WebSocket 监听地址")
 		flags.StringVar(&c.upstream, "upstream", "", "Meta 内网 http(s) base URL；/nodes 转发由 Meta 的 registry 解析")
 	default:
-		return errors.New("server 子命令为 init、meta、data、gateway")
+		return errors.New("server 子命令为 init、meta、data、compress、gateway、promote、backup")
 	}
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if c.compression != nil {
+		if err := c.compression.validate(c.action == "compress"); err != nil {
+			return err
+		}
 	}
 	if len(flags.Args()) != 0 {
 		return errors.New("server 不接受位置参数")
 	}
 	switch c.action {
 	case "init":
-		if c.directory == "" || c.dataNodes < 3 || c.dataNodes > 64 {
+		if c.directory == "" || c.dataNodes < 3 || c.dataNodes > 64 || c.computeNodes < 0 || c.computeNodes > 64 {
 			return errors.New("init 需要 --directory；data-nodes 范围 3..64")
 		}
 		if _, err := clusterBaseURL(c.metaServer, false); err != nil {
 			return err
 		}
-	case "meta", "data":
+	case "meta", "data", "compress", "promote":
 		if c.config == "" || c.listen == "" {
 			return errors.New("服务需要 --cluster-config 与 --listen")
 		}
-		if c.action == "data" && c.heartbeat <= 0 {
+		if (c.action == "data" || c.action == "compress") && c.heartbeat <= 0 {
 			return errors.New("heartbeat 必须为正数")
 		}
-		if c.action == "meta" {
+		if c.action == "meta" || c.action == "promote" {
 			if c.lease <= 0 {
 				return errors.New("node-lease 必须为正数")
 			}
@@ -107,6 +139,9 @@ func (c *serverCommand) Init(args ...string) error {
 				return errors.New("server meta 的 chunk-size 目前最多 8MiB，与 Data 对象上限一致")
 			}
 		}
+		if c.action == "promote" && (c.fenceCommand == "" || c.replacementConfig == "" || c.replacementDirectory == "" || c.promotedServer == "" || c.peerServer == "") {
+			return errors.New("promote需要 --fence-command、--replacement-config、--replacement-directory、--promoted-server 和 --peer；隔离后重建同步standby")
+		}
 	case "gateway":
 		if c.listen == "" || c.upstream == "" {
 			return errors.New("gateway 需要 --listen 与 --upstream")
@@ -118,6 +153,9 @@ func (c *serverCommand) Init(args ...string) error {
 	return nil
 }
 func (c *serverCommand) Run(...string) error {
+	if c.action == "backup" {
+		return c.backup.Run()
+	}
 	if c.action == "init" {
 		return c.initialize()
 	}
@@ -130,11 +168,20 @@ func (c *serverCommand) Run(...string) error {
 	if err != nil {
 		return err
 	}
-	if cfg.Role != c.action {
+	if cfg.Role != c.action && !(c.action == "promote" && cfg.Role == "meta") {
 		return fmt.Errorf("%s 配置不能启动 %s 服务", cfg.Role, c.action)
+	}
+	if c.action == "promote" {
+		return c.runPromote(ctx, cfg)
+	}
+	if c.action == "compress" {
+		return c.runCompress(ctx, cfg)
 	}
 	if c.action == "data" {
 		return c.runData(ctx, cfg)
+	}
+	if cfg.ReplicaID != "" || cfg.AuthorityRole != "" {
+		return c.runPairedMeta(ctx, cfg)
 	}
 	return c.runMeta(ctx, cfg)
 }
@@ -189,7 +236,7 @@ func (c *serverCommand) initialize() error {
 	}
 	meta.NodeKeys["meta"] = metaKeys
 	configs := map[string]cluster.Config{}
-	for _, role := range []string{"client", "reader"} {
+	for _, role := range []string{"client", "reader", "admin"} {
 		id, err := cluster.NewSecret()
 		if err != nil {
 			return err
@@ -228,6 +275,13 @@ func (c *serverCommand) initialize() error {
 		configs[nodeID+".json"] = cfg
 		meta.NodeKeys[nodeID] = keys
 		meta.Identities[id] = cluster.Identity{Principal: nodeID, SecretAccessKey: secret, Roles: []string{"node"}}
+		meta.DataNodeIDs = append(meta.DataNodeIDs, nodeID)
+	}
+	if err := addComputeIdentities(base, &meta, configs, c.computeNodes); err != nil {
+		return err
+	}
+	if err := addMetadataReplicaIdentities(&meta, configs, c.standbyServer); err != nil {
+		return err
 	}
 	configs["meta.json"] = meta
 	for name := range configs {

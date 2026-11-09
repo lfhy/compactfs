@@ -1,0 +1,1019 @@
+{
+  "date": "2026-11-09",
+  "source_base": "8a575aff12397a2868c6a15bf611f7065e39fe12",
+  "source_state": "committed runtime modules plus CLI assembly worktree; binary digests in each raw result",
+  "environment": {
+    "go": "go version go1.26.0 linux/amd64",
+    "kernel": "Linux 6.12.0-211.73.1.el10_2.x86_64 x86_64 GNU/Linux",
+    "cpu": "Intel Xeon Gold 6336Y, 96 logical CPUs",
+    "network": "single host loopback TCP; no physical multi-host or FPGA benchmark",
+    "application_cache": "staging=false, encoded and decoded application caches disabled; OS page cache retained",
+    "dataset": "32 MiB deterministic incompressible data per fresh isolated /data1 volume",
+    "codec": "raw CPU; 1 MiB raw windows",
+    "concurrency": "one sequential writer, two FUSE clients; three parallel durable Data PUTs per new object",
+    "sync_boundary": "RF3 object and descriptor durability plus Meta namespace/placement fsync; performance A/B uses single Meta",
+    "metric": "logical dataset MiB divided by write return + cross-client full readback + backend fsync elapsed; components recorded separately"
+  },
+  "performance": {
+    "128KiB": {
+      "before": {
+        "reports": [
+          {
+            "root": "/data1/compactfs-cluster-regression-8z042i3j",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 1.2174419289804064,
+              "backend_fsync_after_write_seconds": 0.00026162597350776196,
+              "visibility_read_seconds": 0.11414406902622432,
+              "write_validate_backend_seconds": 1.3318523479974829,
+              "write_validate_backend_mib_s": 24.026687378757753,
+              "degraded_fsync_error_seconds": 0.005090910010039806
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-krpthdn9",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 1.3681293310364708,
+              "backend_fsync_after_write_seconds": 0.000312041025608778,
+              "visibility_read_seconds": 0.13410914200358093,
+              "write_validate_backend_seconds": 1.5025571700534783,
+              "write_validate_backend_mib_s": 21.297026587588057,
+              "degraded_fsync_error_seconds": 0.005663971009198576
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-odxpvf_k",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 1.3105566579615697,
+              "backend_fsync_after_write_seconds": 0.000347569992300123,
+              "visibility_read_seconds": 0.13122563197975978,
+              "write_validate_backend_seconds": 1.4421353199868463,
+              "write_validate_backend_mib_s": 22.189318544872663,
+              "degraded_fsync_error_seconds": 0.005175970960408449
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          }
+        ],
+        "median_write_validate_backend_mib_s": 22.189318544872663,
+        "median_write_return_mib_s": 24.41710536175717
+      },
+      "after": {
+        "reports": [
+          {
+            "root": "/data1/compactfs-cluster-regression-6m354qik",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.9270809799782,
+              "backend_fsync_after_write_seconds": 0.0002683599595911801,
+              "visibility_read_seconds": 0.10560883500147611,
+              "write_validate_backend_seconds": 1.0329638139810413,
+              "write_validate_backend_mib_s": 30.978819942077195,
+              "degraded_fsync_error_seconds": 0.008073793025687337
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-zainabz1",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 1.0391774519812316,
+              "backend_fsync_after_write_seconds": 0.0003438920248299837,
+              "visibility_read_seconds": 0.12630450597498566,
+              "write_validate_backend_seconds": 1.1658318539848551,
+              "write_validate_backend_mib_s": 27.448212099045715,
+              "degraded_fsync_error_seconds": 0.004517430963460356
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-awtlk4r4",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 128,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 1.0420760259730741,
+              "backend_fsync_after_write_seconds": 0.00026119197718799114,
+              "visibility_read_seconds": 0.12406183202983811,
+              "write_validate_backend_seconds": 1.1664037629961967,
+              "write_validate_backend_mib_s": 27.434753740677312,
+              "degraded_fsync_error_seconds": 0.004804914991836995
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              260,
+              261,
+              261
+            ],
+            "success": true
+          }
+        ],
+        "median_write_validate_backend_mib_s": 27.448212099045715,
+        "median_write_return_mib_s": 30.793585772084235
+      },
+      "improvement_percent": 23.700112932887873
+    },
+    "1024KiB": {
+      "before": {
+        "reports": [
+          {
+            "root": "/data1/compactfs-cluster-regression-tlxsalv0",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.41303936002077535,
+              "backend_fsync_after_write_seconds": 0.0003382459981366992,
+              "visibility_read_seconds": 0.12894319702172652,
+              "write_validate_backend_seconds": 0.5423256689682603,
+              "write_validate_backend_mib_s": 59.005136269647615,
+              "degraded_fsync_error_seconds": 0.00485652795759961
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-_l894k3j",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.4165180560084991,
+              "backend_fsync_after_write_seconds": 0.0003174630110152066,
+              "visibility_read_seconds": 0.1273912820033729,
+              "write_validate_backend_seconds": 0.5442328189965338,
+              "write_validate_backend_mib_s": 58.79836511697728,
+              "degraded_fsync_error_seconds": 0.00797899899771437
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-honx7xer",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/baseline",
+            "binary_blake2b": "8118e1f82a7b6f4430b0410056e8213ae074be6b80abb11724d1b32de130ec066848dc1a2e84d3cd9f5cdab097d593dc9775b5a9d3e9bdb52bf12a3218e7de92",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.4134976409841329,
+              "backend_fsync_after_write_seconds": 0.00032162299612537026,
+              "visibility_read_seconds": 0.12738228600937873,
+              "write_validate_backend_seconds": 0.5412073339684866,
+              "write_validate_backend_mib_s": 59.127062756809,
+              "degraded_fsync_error_seconds": 0.005805994966067374
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          }
+        ],
+        "median_write_validate_backend_mib_s": 59.005136269647615,
+        "median_write_return_mib_s": 77.38859144114907
+      },
+      "after": {
+        "reports": [
+          {
+            "root": "/data1/compactfs-cluster-regression-nm_h0k0_",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.2864333289908245,
+              "backend_fsync_after_write_seconds": 0.0002396589843556285,
+              "visibility_read_seconds": 0.10838302900083363,
+              "write_validate_backend_seconds": 0.3950615859939717,
+              "write_validate_backend_mib_s": 81.00002919668403,
+              "degraded_fsync_error_seconds": 0.00583987298887223
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-wiksfl7a",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.30181241501122713,
+              "backend_fsync_after_write_seconds": 0.00034130801213905215,
+              "visibility_read_seconds": 0.12339901697123423,
+              "write_validate_backend_seconds": 0.4255578859592788,
+              "write_validate_backend_mib_s": 75.19541067337205,
+              "degraded_fsync_error_seconds": 0.005433592014014721
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          },
+          {
+            "root": "/data1/compactfs-cluster-regression-iq2j3bfs",
+            "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+            "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+            "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+            "codec": "raw",
+            "data_route": "direct",
+            "write_block_kib": 1024,
+            "chunk_bytes": 1048576,
+            "staging": false,
+            "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+            "checks": [
+              "cross-client read before fsync and backend fsync exact readback",
+              "concurrent disjoint writes, rename visibility, sparse and truncate",
+              "SIGKILL one Data, complete checksum verified read through another replica",
+              "one Data absent: new backend fsync rejects instead of durability downgrade",
+              "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+            ],
+            "measurements": {
+              "write_return_seconds": 0.31468282802961767,
+              "backend_fsync_after_write_seconds": 0.00029054400511085987,
+              "visibility_read_seconds": 0.1247420939616859,
+              "write_validate_backend_seconds": 0.4397206929861568,
+              "write_validate_backend_mib_s": 72.77346850039513,
+              "degraded_fsync_error_seconds": 0.004832356993574649
+            },
+            "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+            "dataset_bytes": 33554432,
+            "data_object_counts": [
+              68,
+              69,
+              69
+            ],
+            "success": true
+          }
+        ],
+        "median_write_validate_backend_mib_s": 75.19541067337205,
+        "median_write_return_mib_s": 106.0261222150508
+      },
+      "improvement_percent": 27.438754364936123
+    }
+  },
+  "regressions": {
+    "proxy": {
+      "root": "/data1/compactfs-cluster-regression-tb6h6m5t",
+      "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/optimized",
+      "binary_blake2b": "852e37761ad59ba6480e7cb788c22601c9968e525dd3fdb000a014666b9ce3b086d246c28a4d9a6d8847de5a697fd697b549ce77ea5df964948dec76790e7def",
+      "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients",
+      "codec": "raw",
+      "data_route": "proxy",
+      "write_block_kib": 128,
+      "chunk_bytes": 1048576,
+      "staging": false,
+      "sync_boundary": "backend RF3 plus local Meta/index fsync; no Meta standby",
+      "checks": [
+        "cross-client read before fsync and backend fsync exact readback",
+        "concurrent disjoint writes, rename visibility, sparse and truncate",
+        "SIGKILL one Data, complete checksum verified read through another replica",
+        "one Data absent: new backend fsync rejects instead of durability downgrade",
+        "SIGKILL Meta after confirmed sync, restart with same index, fresh client readback"
+      ],
+      "measurements": {
+        "write_return_seconds": 1.1475371569977142,
+        "backend_fsync_after_write_seconds": 0.00034616299672052264,
+        "visibility_read_seconds": 0.16873704199679196,
+        "write_validate_backend_seconds": 1.3166249329806305,
+        "write_validate_backend_mib_s": 24.304567837369646,
+        "degraded_fsync_error_seconds": 0.006123740982729942
+      },
+      "expected_blake2b": "a73097907116685f2776dba35b1822a5c3cfde81fda1c080780490012e6be5fc2428f5074b0b6d99554090a7d1f634b728504c01779d872f9111c7a2e38c8507",
+      "dataset_bytes": 33554432,
+      "data_object_counts": [
+        260,
+        261,
+        261
+      ],
+      "success": true
+    },
+    "ha": {
+      "root": "/data1/compactfs-ha-regression-f9zonlgx",
+      "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+      "binary_blake2b": "f3059e3845e7ed26b5aec0ed4ecd2836a1c7224d4c64130d9fcb104d37cb71455b85eda1a9caee29b345fe3fe274db4e3f487d7374c560ff658462c98f8b5d2a",
+      "topology": "loopback, 2 synchronous Meta + RF3 Data + Gateway + FUSE",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "data_route": "direct",
+      "sync_boundary": "RF3 objects + both Meta journals and applied native databases",
+      "checks": [
+        "standby only serves replication; client health remains unavailable",
+        "confirmed FUSE write/read matches common committed/applied hash prefix on both Meta",
+        "promotion refuses absent fence/identity, executes auditable owned-process fencer, emits scoped replacement config",
+        "missing replacement blocks all service; empty replacement replays complete WAL; all RF3 Data persist new epoch/incarnation",
+        "fresh FUSE client reads old confirmed bytes and confirms new write/rename; new primary SIGKILL/restart preserves both"
+      ],
+      "measurements": {
+        "confirmed_write_seconds": 0.1567947980365716
+      },
+      "initial_sequence": 38,
+      "post_promotion_sequence": 76,
+      "dataset_bytes": 8388608,
+      "dataset_blake2b": "803c0ff9937c8a895995b06899ac3721147a793d58f151d80d6f228d14daae48e42248c70f51685ea802e7b23712ea8500e3914e94d931cd80a283de8f1481e5",
+      "success": true
+    },
+    "compute": {
+      "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+      "binary_xxh3_128": "b132fd78f4a7cefce5069edd8b83f0b3",
+      "checks": [
+        "leased compute discovery over authenticated WebSocket through Gateway",
+        "direct remote gzip encoding, RF3 backend sync and cross-client exact readback",
+        "proxy remote gzip encoding, RF3 backend sync and cross-client exact readback",
+        "SIGTERM compute: existing proxy client attempts remote, falls back to same-wire CPU, backend sync and direct readback pass",
+        "fresh proxy client decodes both remote and CPU representations with compute offline",
+        "durable compute gate epoch 1 to 2: valid old STS rejected, new STS performs verified remote encoding, restart with original config preserves epoch 2"
+      ],
+      "chunk_bytes": 1048576,
+      "codec": "gzip CPU compute node; same-wire CPU fallback",
+      "commands": [
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "init",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/credentials",
+          "--meta-server",
+          "http://127.0.0.1:44451",
+          "--data-nodes",
+          "3",
+          "--compute-nodes",
+          "1"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "meta",
+          "-c",
+          "/data1/compactfs-compute-regression-1310065685/empty.toml",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/meta.json",
+          "--listen",
+          "127.0.0.1:44451",
+          "--metadata",
+          "/data1/compactfs-compute-regression-1310065685/metadata.db",
+          "--cluster-index",
+          "/data1/compactfs-compute-regression-1310065685/objects.db",
+          "--cache",
+          "",
+          "--writeback=false",
+          "--metadata-backup=false",
+          "--codec",
+          "gzip",
+          "--worker-mode",
+          "local",
+          "--chunk-size",
+          "1MiB",
+          "--read-cache-bytes",
+          "0",
+          "--read-ahead",
+          "0",
+          "--sync-mode",
+          "backend",
+          "--compute-force-remote",
+          "--compute-timeout",
+          "500ms"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "data",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/data-1.json",
+          "--listen",
+          "127.0.0.1:35571",
+          "--advertise",
+          "http://127.0.0.1:35571",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/data-1",
+          "--heartbeat",
+          "100ms"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "data",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/data-2.json",
+          "--listen",
+          "127.0.0.1:34377",
+          "--advertise",
+          "http://127.0.0.1:34377",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/data-2",
+          "--heartbeat",
+          "100ms"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "data",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/data-3.json",
+          "--listen",
+          "127.0.0.1:41197",
+          "--advertise",
+          "http://127.0.0.1:41197",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/data-3",
+          "--heartbeat",
+          "100ms"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "compress",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/compute-1.json",
+          "--listen",
+          "127.0.0.1:34073",
+          "--advertise",
+          "http://127.0.0.1:36253",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/compute",
+          "--heartbeat",
+          "100ms",
+          "--codec",
+          "gzip",
+          "--worker-mode",
+          "local"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "gateway",
+          "--listen",
+          "127.0.0.1:37111",
+          "--upstream",
+          "http://127.0.0.1:44451"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "compress",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/compute-1.json",
+          "--listen",
+          "127.0.0.1:34073",
+          "--advertise",
+          "http://127.0.0.1:36253",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/compute",
+          "--heartbeat",
+          "100ms",
+          "--codec",
+          "gzip",
+          "--worker-mode",
+          "local"
+        ],
+        [
+          "/data1/compactfs-v1-validation-Hh5jlOM2/final",
+          "server",
+          "compress",
+          "--cluster-config",
+          "/data1/compactfs-compute-regression-1310065685/credentials/compute-1.json",
+          "--listen",
+          "127.0.0.1:34073",
+          "--advertise",
+          "http://127.0.0.1:36253",
+          "--directory",
+          "/data1/compactfs-compute-regression-1310065685/compute",
+          "--heartbeat",
+          "100ms",
+          "--codec",
+          "gzip",
+          "--worker-mode",
+          "local"
+        ]
+      ],
+      "compute_absent_backend_sync_seconds": 0.006976198,
+      "compute_authority_gate": {
+        "version": 1,
+        "cluster_id": "YoydniWUAmSG1caDW6xAKOjulD2IUTeEnpBbpaAs6CM",
+        "node_id": "compute-1",
+        "epoch": 2,
+        "incarnation": "w-Cm1vNIAzTNJGdfss3h0gE8FooVPY96BGcbDWx_v6Q"
+      },
+      "compute_events": [
+        {
+          "path": "/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "70380de85276db047334daf5511c66d9",
+            "algorithm": "gzip",
+            "raw_hash": "2898ea0756ab500e2d5a74c079be715c",
+            "raw_size": 1048576
+          },
+          "result": {
+            "version": 1,
+            "job": {
+              "version": 1,
+              "operation": "compute:encode",
+              "node_id": "compute-1",
+              "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+              "request_id": "70380de85276db047334daf5511c66d9",
+              "algorithm": "gzip",
+              "raw_hash": "2898ea0756ab500e2d5a74c079be715c",
+              "raw_size": 1048576
+            },
+            "codec": "gzip",
+            "encoded_hash": "5e189d1f5e2db289f1b9fcaf671620e0",
+            "encoded_size": 7504
+          },
+          "status": 200,
+          "result_proof": true
+        },
+        {
+          "path": "/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "d37f3016517f84d1d3d0c7c23d0cc661",
+            "algorithm": "gzip",
+            "raw_hash": "c74695666365d5256dd924c956af47c2",
+            "raw_size": 1048576
+          },
+          "result": {
+            "version": 1,
+            "job": {
+              "version": 1,
+              "operation": "compute:encode",
+              "node_id": "compute-1",
+              "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+              "request_id": "d37f3016517f84d1d3d0c7c23d0cc661",
+              "algorithm": "gzip",
+              "raw_hash": "c74695666365d5256dd924c956af47c2",
+              "raw_size": 1048576
+            },
+            "codec": "gzip",
+            "encoded_hash": "815a0126d74368189c1f9c92a7298a04",
+            "encoded_size": 7504
+          },
+          "status": 200,
+          "result_proof": true
+        },
+        {
+          "path": "/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "cc178a0bd76d879dcff040a37b00b18f",
+            "algorithm": "gzip",
+            "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+            "raw_size": 1048576
+          },
+          "status": 502,
+          "result_proof": false
+        },
+        {
+          "path": "/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "3e06d5e31480c4b69ff40077504ac200",
+            "algorithm": "gzip",
+            "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+            "raw_size": 1048576
+          },
+          "result": {
+            "version": 1,
+            "job": {
+              "version": 1,
+              "operation": "compute:encode",
+              "node_id": "compute-1",
+              "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+              "request_id": "3e06d5e31480c4b69ff40077504ac200",
+              "algorithm": "gzip",
+              "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+              "raw_size": 1048576
+            },
+            "codec": "gzip",
+            "encoded_hash": "51b0e1b32139b0723bdd5ac7cfefb2bd",
+            "encoded_size": 7503
+          },
+          "status": 200,
+          "result_proof": true
+        },
+        {
+          "path": "/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "d59958fea7df34e2efd42fbdeab05b95",
+            "algorithm": "gzip",
+            "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+            "raw_size": 1048576
+          },
+          "result": {
+            "version": 1,
+            "job": {
+              "version": 1,
+              "operation": "compute:encode",
+              "node_id": "compute-1",
+              "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+              "request_id": "d59958fea7df34e2efd42fbdeab05b95",
+              "algorithm": "gzip",
+              "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+              "raw_size": 1048576
+            },
+            "codec": "gzip",
+            "encoded_hash": "51b0e1b32139b0723bdd5ac7cfefb2bd",
+            "encoded_size": 7503
+          },
+          "status": 200,
+          "result_proof": true
+        }
+      ],
+      "discovered": {
+        "version": 1,
+        "members": [
+          {
+            "NodeID": "compute-1",
+            "StorageIncarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "Endpoint": "http://127.0.0.1:36253",
+            "Algorithms": [
+              "gzip"
+            ],
+            "EncodeBytesPerSecond": 268435456,
+            "NetworkBytesPerSecond": 268435456,
+            "QueueDepth": 0,
+            "Active": 0,
+            "MaxConcurrent": 4,
+            "RoundTrip": 1000000
+          }
+        ],
+        "policy": {
+          "max_chunk_bytes": 67108864,
+          "max_concurrent": 4,
+          "queue_depth": 16,
+          "remote_timeout": 500000000,
+          "min_bytes": 65536,
+          "local_bytes_per_second": 67108864,
+          "network_bytes_per_second": 268435456,
+          "round_trip": 1000000,
+          "estimated_ratio": 0.5,
+          "force_remote": true
+        }
+      },
+      "gateway_compute_events": [
+        {
+          "path": "/nodes/compute-1/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "d37f3016517f84d1d3d0c7c23d0cc661",
+            "algorithm": "gzip",
+            "raw_hash": "c74695666365d5256dd924c956af47c2",
+            "raw_size": 1048576
+          },
+          "result": {
+            "version": 1,
+            "job": {
+              "version": 1,
+              "operation": "compute:encode",
+              "node_id": "compute-1",
+              "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+              "request_id": "d37f3016517f84d1d3d0c7c23d0cc661",
+              "algorithm": "gzip",
+              "raw_hash": "c74695666365d5256dd924c956af47c2",
+              "raw_size": 1048576
+            },
+            "codec": "gzip",
+            "encoded_hash": "815a0126d74368189c1f9c92a7298a04",
+            "encoded_size": 7504
+          },
+          "status": 200,
+          "result_proof": true
+        },
+        {
+          "path": "/nodes/compute-1/v1/compute/encode",
+          "job": {
+            "version": 1,
+            "operation": "compute:encode",
+            "node_id": "compute-1",
+            "storage_incarnation": "YVi9ofN2sLIJ5KIZW0bdspqulxCfScG3ikohShLlQTE",
+            "request_id": "cc178a0bd76d879dcff040a37b00b18f",
+            "algorithm": "gzip",
+            "raw_hash": "3240b2edb37901f7547b4d200ba7fd5a",
+            "raw_size": 1048576
+          },
+          "status": 502,
+          "result_proof": false
+        }
+      ],
+      "not_a_throughput_benchmark": true,
+      "root": "/data1/compactfs-compute-regression-1310065685",
+      "success": true,
+      "sync_boundary": "backend RF3 and local Meta/index fsync; single Meta",
+      "topology": "one host, loopback TCP, 1 Meta + 3 Data + 1 compute + 1 Gateway + 2 core.Access clients"
+    },
+    "compute_race": {
+      "binary": "/root/compactfs/bin/compactfs-compute-race",
+      "binary_xxh3_128": "bac6b72569718d28f5e3ad58f95eab82",
+      "root": "/data1/compactfs-compute-regression-3544611063",
+      "success": true,
+      "checks": [
+        "leased compute discovery over authenticated WebSocket through Gateway",
+        "direct remote gzip encoding, RF3 backend sync and cross-client exact readback",
+        "proxy remote gzip encoding, RF3 backend sync and cross-client exact readback",
+        "SIGTERM compute: existing proxy client attempts remote, falls back to same-wire CPU, backend sync and direct readback pass",
+        "fresh proxy client decodes both remote and CPU representations with compute offline",
+        "durable compute gate epoch 1 to 2: valid old STS rejected, new STS performs verified remote encoding, restart with original config preserves epoch 2"
+      ]
+    },
+    "backup": {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./cmd -run ^TestPairedMetaOnlineBackupIndependentRestoreAndRestart$ -count=3 -v",
+      "success": true,
+      "topology": "two production Meta runtimes and three Data runtimes as goroutines in one test process, real TCP and Local/bbolt; actual command parsing and Run paths",
+      "checks": [
+        "online coordinated backup via admin RPC",
+        "independent manifest discovery after both live metadata roots moved away",
+        "restore leader and follower with shared new epoch/incarnation and independent configs",
+        "restart both runtimes, durable Data gate ACK and exact complete readback",
+        "write and backend sync after restore"
+      ],
+      "log": "/data1/compactfs-v1-validation-Hh5jlOM2/backup-final.log"
+    },
+    "ha_integration_final": {
+      "root": "/data1/compactfs-ha-regression-n1udmr78",
+      "binary": "/data1/compactfs-v1-validation-Hh5jlOM2/integrated-final",
+      "binary_blake2b": "fb1a5e2f4dfe1afc036398eddfed8342c879771ddcbeb56ec5d715b370f47880b6f41eb1cc42330c7cceb9abfeeb69b3265a35e859a8970fc383493ebbeefc9f",
+      "topology": "loopback, 2 synchronous Meta + RF3 Data + Gateway + FUSE",
+      "codec": "raw",
+      "chunk_bytes": 1048576,
+      "data_route": "direct",
+      "sync_boundary": "RF3 objects + both Meta journals and applied native databases",
+      "checks": [
+        "standby only serves replication; client health remains unavailable",
+        "confirmed FUSE write/read matches common committed/applied hash prefix on both Meta",
+        "promotion refuses absent fence/identity, executes auditable owned-process fencer, emits scoped replacement config",
+        "missing replacement blocks all service; empty replacement replays complete WAL; all RF3 Data persist new epoch/incarnation",
+        "fresh FUSE client reads old confirmed bytes and confirms new write/rename; new primary SIGKILL/restart preserves both"
+      ],
+      "measurements": {
+        "confirmed_write_seconds": 0.1420472619938664
+      },
+      "initial_sequence": 38,
+      "post_promotion_sequence": 76,
+      "dataset_bytes": 8388608,
+      "dataset_blake2b": "803c0ff9937c8a895995b06899ac3721147a793d58f151d80d6f228d14daae48e42248c70f51685ea802e7b23712ea8500e3914e94d931cd80a283de8f1481e5",
+      "success": true
+    }
+  },
+  "checks": {
+    "go_test_all": "passed CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout=180s",
+    "go_vet_all": "passed CGO_ENABLED=0 GOWORK=off go vet ./...",
+    "pure_go_build": "passed CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+    "race_packages": [
+      "cmd",
+      "codec/cluster",
+      "fs/cluster",
+      "fs/clusterdata",
+      "fs/clusterstore",
+      "fs/clusterfs",
+      "fs/clustermeta",
+      "fs/clusterbackup",
+      "fs/core",
+      "fs/meta",
+      "fs/option",
+      "export/..."
+    ],
+    "race_result": "passed",
+    "scripts_syntax": "ast.parse passed both cluster scripts",
+    "gate_and_endpoint": "signed HEAD public-only write, exact response, old STS revocation, downgrade rejection, cancellation, malformed and corrupt representation tests passed",
+    "notes": "S3 path reuses existing backend but this regression uses Local; no application TLS or physical fencing hardware test",
+    "final_review_regressions": {
+      "delayed_fourth_data": "passed normal and race with two Meta and four production Data runtimes over TCP; first three registered, leader stays 503 and alive; fourth registration activates RF3 write/sync/readback",
+      "old_code_negative_control": "Go overlay restoring wait count=3 fails with data-4 unavailable",
+      "injected_codec_validation_failure": "remote, metadata and chunking early failures each close injected codec exactly once",
+      "final_checks": "after review fixes: full go test ./... -count=1, full go vet ./..., pure Go build, and full cmd race all passed"
+    }
+  }
+}

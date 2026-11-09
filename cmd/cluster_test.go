@@ -38,7 +38,7 @@ func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(meta.NodeKeys) != 4 || len(meta.Identities) != 5 {
+	if len(meta.NodeKeys) != 5 || len(meta.Identities) != 9 {
 		t.Fatalf("metadata authority: %d keys %d identities", len(meta.NodeKeys), len(meta.Identities))
 	}
 	for _, name := range []string{"meta", "client", "reader", "data-1", "data-2", "data-3"} {

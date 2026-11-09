@@ -1,5 +1,7 @@
 # 分布式开发拓扑回归与性能
 
+本页记录初始单 Meta stream 拓扑的历史范围；当前直连、主备、压缩与协调恢复见[后续 v1 验证](distributed-v1-validation-20261109.md)。
+
 本轮实现了单 Meta + Auth/Registry、RF3 Data、独立 Gateway、共享远程 FUSE/Afero/blk 接口。**没有实现 Meta 主从、客户端文件直连 Data、跨机压缩调度或在线协调备份。** 部署与边界见[运行说明](distributed-runtime.md)，原始数据见[JSON](distributed-validation-20261109.json)。
 
 代码基线为 `f761ef6e81df0251e7d88975bea052b35d62916c` 加本次网络运行时工作树；基线提交本身不包含网络实现。接收缓冲优化前后未分别提交，JSON 保留原始 Go 输出及具体改动说明；Data 优化另用同源码 A/B 重跑并保存源码摘要。Go 1.26.0，最低版本仍以 go.mod 为准；Linux 6.12.0，Xeon Gold 6336Y，96 逻辑 CPU，纯 Go、GOWORK=off，独立 `/data1` 目录。

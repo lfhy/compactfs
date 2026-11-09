@@ -248,3 +248,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 后两轮复用数据，编码次数为 0，中位数不代表首次压缩速度。旧版同规格 bbolt 严格模式首轮 32.07/32.05 MiB/s，新 journal 为约 29.34/28.44 倍；确认边界不同，未达到所有场景稳定 30 倍。保持严格确认时只改善约 1.41 倍。不可压缩 512 MiB 单轮、两名 worker，journal bbolt/Local 为 426.75/414.69 MiB/s，Pebble/EC 为 221.08/215.24 MiB/s。祖先索引、随机数据、内存/GC、逐步提交和恢复证据见[完整报告](history-performance-20261105.md)与[原始 JSON](history-performance-20261105.json)。本轮未使用 FPGA，也未重测 fio/mdtest，不覆盖上文相应历史测量。
 
 分布式开发拓扑的同机多进程FUSE/RF3故障回归、接收缓冲和持久导入A/B见[2026-11-09报告](distributed-validation-20261109.md)。数据不代表跨机网络或Meta主从性能。
+
+分布式后续实现的真实主备切换、RF3直连/代理、压缩节点回退、协调备份恢复与三轮同边界性能见[v1报告](distributed-v1-validation-20261109.md)及[原始JSON](distributed-v1-validation-20261109.json)。其单Meta A/B与双Meta功能样本分别记录，未测物理跨机或FPGA吞吐。

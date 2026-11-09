@@ -48,11 +48,16 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 		return err
 	}
 	defer forward.Close()
+	computeForward, err := newComputeForwarder(authority, registry, c.compression)
+	if err != nil {
+		return err
+	}
+	defer computeForward.Close()
 	var active atomic.Pointer[clusterfs.Server]
 	mux := http.NewServeMux()
-	mux.Handle("/nodes/", forward)
+	mux.Handle("/nodes/", clusterNodeHandler(forward, computeForward))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		if active.Load() == nil || len(registry.Nodes()) < clusterstore.Replicas {
+		if active.Load() == nil || len(storageMembers(registry, cfg)) < clusterstore.Replicas {
 			http.Error(w, "waiting for three data nodes", http.StatusServiceUnavailable)
 			return
 		}
@@ -88,7 +93,7 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 		}
 	}()
 	fmt.Fprintf(os.Stderr, "compactfs meta node=%s listen=%s waiting for %d Data nodes\n", cfg.NodeID, listener.Addr(), clusterstore.Replicas)
-	if err := registry.WaitNodes(life, clusterstore.Replicas); err != nil {
+	if err := waitStorageNodes(life, registry, cfg, clusterstore.Replicas); err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -131,25 +136,30 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 	}
 	defer unlock()
 	store, err := clusterstore.Open(clusterstore.Config{Path: index, Client: client, Nodes: func() []clusterstore.Member {
-		nodes := registry.Nodes()
-		members := make([]clusterstore.Member, 0, len(nodes))
-		for _, n := range nodes {
-			endpoints := append(append([]string(nil), n.Endpoints...), n.PublicEndpoints...)
-			members = append(members, clusterstore.Member{NodeID: n.NodeID, StorageIncarnation: n.StorageIncarnation, Endpoints: endpoints, Healthy: true})
-		}
-		return members
+		return storageMembers(registry, cfg)
 	}})
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, store.Close()) }()
+	if err := store.BindAuthorityIdentity(ctx); err != nil {
+		return err
+	}
 	c.storage.injectBackend = store
-	runtime, err := openStorage(c.storage)
+	remoteCodec, closeRemoteCodec, err := newMetaCompression(authority, registry, c.storage, c.compression)
+	if err != nil {
+		return err
+	}
+	runtime, err := openStorageWithCodec(c.storage, remoteCodec, closeRemoteCodec)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, runtime.Close()) }()
-	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Identities, Authority: authority, Other: registry.Handle})
+	compute, err := newComputeRPCHandler(authority, registry, c.compression)
+	if err != nil {
+		return err
+	}
+	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Identities, Authority: authority, Other: registry.Handle, Compute: compute})
 	if err != nil {
 		return err
 	}

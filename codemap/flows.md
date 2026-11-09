@@ -236,3 +236,5 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 文件传输：控制RPC获取精确短期STS计划 → HTTP body完整长度/XXH3校验 → 同inode共享DataFile下排序写入/读取 → backend sync压缩并把同一opaque表示并行上传3 Data → 校验签名持久receipt → 同步位置索引 → 核心替换引用并同步namespace。普通Write ACK只表示Meta接收；启用staging的local fsync只确认Meta本机恢复边界。未完成PUT在实际WriteAt前重新检查会话/句柄/计划门禁；Close先撤销计划，失败保留文件状态供重试。网络错误不自动重放修改。
 
 直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
+
+主备启动/切换：开放注册/复制接口 → 恢复统一WAL并核对所有native域水位 → 更新配置Data gate并收齐精确签名ACK → Activate → 文件服务。旧主隔离后提升备用，持久新epoch/incarnation与fence记录，创建同记录绑定的替换standby配置 → 空库重放同步 → 再激活；Gateway入口需显式切换，旧客户端重新连接。compute登记前同步认证gate，故障仅触发同格式CPU回退。

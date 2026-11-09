@@ -364,7 +364,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 ## 分布式开发入口
 
-已提供 `cpfs server init/meta/data/gateway` 和 `cpfs mount --server URL --cluster-credentials client.json`。单 Meta 内置 Auth/Registry，多个 Data 按对象保存三副本，Gateway 可独立转发 WebSocket 与 HTTP 流；FUSE、Afero、blk 共享远程接口。当前文件流经 Meta，主从一致性、客户端直连与远程压缩调度仍在后续范围，不能作为高可用版本使用。部署、SDK、确认边界与备份限制见[分布式运行说明](docs/distributed-runtime.md)。
+已提供 `cpfs server init/meta/data/compress/gateway/promote`、`mount --server --data-route direct|proxy` 和 `server backup create/list/restore`。Meta 内置 Auth/Registry，通过统一 WAL 同步主备；Data 按对象保存 RF3，客户端可直连或经 Gateway 转发。压缩节点按能力、网络和队列成本调度，失败回退 CPU；协调备份同时保存 namespace、位置索引和 authority。手动切换必须先外部隔离旧主并建立替换同步 standby，没有自动选主。部署与恢复见[运行说明](docs/distributed-runtime.md)，回归和性能见[v1 验证](docs/distributed-v1-validation-20261109.md)。
 
 ## 性能
 
@@ -389,7 +389,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 | 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
-| 多机存储架构（设计草案，未实现） | [Meta/Data/Compress 分离、同步主从与一致性、节点发现、异构调度](docs/distributed-design.md) |
+| 多机存储架构与后续范围 | [设计与边界](docs/distributed-design.md)、[已实现部署](docs/distributed-runtime.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
 | SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |

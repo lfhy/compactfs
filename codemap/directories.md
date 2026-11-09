@@ -63,7 +63,7 @@ compactfs/
 | `fs/cluster/` | WebSocket 控制RPC、HMAC/STS、角色配置和租约Registry | [AGENTS](../fs/cluster/AGENTS.md) |
 | `fs/clusterdata/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/clusterdata/AGENTS.md) |
 | `fs/clusterstore/` | RF3 placement、三持久回执与本地位置索引 | [AGENTS](../fs/clusterstore/AGENTS.md) |
-| `fs/clusterfs/` | 单Meta共享文件语义RPC与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md) |
+| `fs/clusterfs/` | 共享文件RPC、直连版本租约与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md) |
 | `fs/clustermeta/` | namespace/placement 共用同步双副本 authority WAL、fencing 与恢复门禁 | [AGENTS](../fs/clustermeta/AGENTS.md) |
 | `fs/clusterbackup/` | authority/namespace/placement 同序号检查点、独立manifest与离线恢复 | [AGENTS](../fs/clusterbackup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
@@ -102,7 +102,7 @@ compactfs/
 | FUSE 属主、权限掩码与内核 DAC | [cmd/fuse.go](../cmd/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
-| 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[运行说明](../docs/distributed-runtime.md)、[真实回归脚本](../scripts/verify-cluster.py) |
+| 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[协调备份](../cmd/cluster_backup.go)、[运行说明](../docs/distributed-runtime.md)、[真实回归脚本](../scripts/verify-cluster.py)、[主备切换](../scripts/verify-cluster-ha.py) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |

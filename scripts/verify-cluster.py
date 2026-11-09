@@ -31,9 +31,13 @@ def main():
     parser.add_argument('--work-root', default='/data1')
     parser.add_argument('--mib', type=int, default=32)
     parser.add_argument('--report')
+    parser.add_argument('--data-route', choices=['direct', 'proxy'], default='direct')
+    parser.add_argument('--write-block-kib', type=int, default=128)
     args = parser.parse_args()
     if args.mib < 4:
         parser.error('--mib must be at least 4')
+    if args.write_block_kib < 1:
+        parser.error('--write-block-kib must be positive')
     binary = str(Path(args.binary).resolve())
     root = Path(tempfile.mkdtemp(prefix='compactfs-cluster-regression-', dir=args.work_root))
     (root / 'owner').write_text('verify-cluster.py\n')
@@ -42,7 +46,7 @@ def main():
     logs = []
     report = {'root': str(root), 'binary': binary, 'binary_blake2b': hashlib.blake2b(Path(binary).read_bytes()).hexdigest(),
               'topology': 'one host, loopback TCP, 1 Meta + 3 Data + 1 Gateway + 2 FUSE clients',
-              'codec': 'raw', 'chunk_bytes': 1048576, 'staging': False,
+              'codec': 'raw', 'data_route': args.data_route, 'write_block_kib': args.write_block_kib, 'chunk_bytes': 1048576, 'staging': False,
               'sync_boundary': 'backend RF3 plus local Meta/index fsync; no Meta standby', 'checks': [], 'measurements': {}}
 
     def step(message):
@@ -92,7 +96,7 @@ def main():
         point = root / name
         point.mkdir(exist_ok=True)
         proc = start(name, ['mount', '--foreground', '-c', root / 'empty.toml', '--server', url,
-                            '--cluster-credentials', root / 'credentials/client.json', point])
+                            '--cluster-credentials', root / 'credentials/client.json', '--data-route', args.data_route, point])
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             if proc.poll() is not None:
@@ -147,8 +151,9 @@ def main():
         step('sequential write')
         start_time = time.monotonic()
         with open(a / 'shared', 'wb', buffering=0) as file:
-            for off in range(0, len(payload), 131072):
-                assert file.write(payload[off:off+131072]) == len(payload[off:off+131072])
+            block = args.write_block_kib * 1024
+            for off in range(0, len(payload), block):
+                assert file.write(payload[off:off+block]) == len(payload[off:off+block])
             write_seconds = time.monotonic() - start_time
             read_start = time.monotonic()
             assert (b / 'shared').read_bytes() == payload

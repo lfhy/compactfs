@@ -110,9 +110,9 @@ flowchart TD
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
-- Gateway/Auth/Meta/Data/Compress 分工、发现、异构压缩与一致性见[分布式设计草案](../docs/distributed-design.md)：namespace、placement、Registry 分开；Meta 发布布局与有界计划，Data 独立准入/副本确认。Meta 同步一主一从、隔离后手动提升，检查点备份、恢复 incarnation 与 Data 权威确认、逐跳授权共同定义发布边界；连续归档后续实现。单 Meta 仅开发，自动切换另需仲裁/fencing。完整HA和调度仍为规划；已实现单Meta开发拓扑的 server、远程 mount、Auth/Registry、RF3对象后端与独立Gateway，详见[运行说明](../docs/distributed-runtime.md)。客户端文件流当前经Meta，不含客户端Data直连计划、跨机worker或Meta主从一致性；固定Array仍不提供在线扩容。
-- 分布式认证规划（未实现）采用每身份离线 AK/SK、WebSocket AUTH 和小型控制完整请求/响应的 HMAC-SHA256，绑定 request ID、序号及 Watch streamID。Auth 管身份、STS 和 Registry；首版与 Meta 同进程合部署，共用拟议的同步主从 WAL，不新增一致性系统。每个 MetaPlan 随附按目标节点隔离的临时 AK/SK、SecurityToken 和期限，计划内批次复用，目标节点本地验 HMAC/范围/代数并有界缓存，不逐 chunk 问 Auth。临时 SK 无签票权，凭据允许在可信内网明文分发；不引入 AEAD 或复杂公网防御，也不承诺保密。认证缓存不替代文件版本/租约或三副本与主从日志确认，恢复撤权仍须 Data 实际确认。
-- 首版分布式传输规划（未实现）为标准 net/http 单明文端口的 WebSocket 控制 RPC 与原始 HTTP body，控制与数据资源有界。可选独立无状态 Gateway 只 forward 控制 WS/数据 body，不持长期 client SK、namespace 或签票权；Nginx 是唯一公网 TLS 入口，Meta 仅内网且默认开启 forward。客户端 `data-route=direct|proxy`，proxy 经接入入口 Gateway 或 Meta；direct 使用 Data 内网 IP:port 及 `--public-domain` 公布的完整 public URL，启动有界探测并缓存，读取只竞速同节点两入口，取先返回合法响应头者并取消另一方，完整 XXH3-128 验证后交付，写入不竞速。bulk 原文/编码表示只用现有 XXH3-128，不增加整份 SHA-256、逐帧 MAC、应用 TLS 或证书；HMAC 描述不提供 bulk 抗恶意篡改或保密，性能收益仍须同确认边界下实测。
+- 已实现 Gateway、Meta 主备、RF3 Data 和远程 Compress，Auth/Registry 与 Meta 合部署。Meta 用版本租约和统一 WAL 管理 namespace/placement；Data 独立验证 STS 和不可变对象。人工提升必须先 fencing、建立同步 standby、更新 Data gate；自动选主、连续归档与在线迁移仍为后续范围。见[运行说明](../docs/distributed-runtime.md)。
+- 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
+- 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
 集群 `fs/clustermeta` 为 namespace 与 placement 提供统一全局 WAL；PREPARE 和 COMMIT 均由双副本持久确认，同 hash 与水位验证后才发布。结果不确定期间关闭读写，人工提升先执行外部 fencing，使用新 epoch/incarnation、替换同步 standby 和所有 Data 持久门禁 ACK 后重新服务。`meta.ReplicatedEngine` 只应用确定 edits，不重跑业务 callback。
@@ -137,4 +137,4 @@ flowchart TD
 
 历史维护命令在 writer 所有权锁内运行。backend 模式 list/show/status/prune 只读取 native DB；journal 模式先经 core 回放、提交本地日志，需要 backend 和 Namespace；checkpoint/restore 复用 core 配置，禁止新库隐式初始化，使用 CPU codec 并关闭自动备份。
 
-单Meta运行依赖：三个 export → core.Access（由 clusterfs.Client 实现）→ WebSocket小型控制/HTTP文件body → clusterfs.Server → 本地core。core的chunk.Store注入clusterstore backend，由它并行通过clusterdata保存三个相同immutable表示，最后同步唯一writer的本地位置索引。namespace与位置索引是两个独立数据库，当前尚无在线协调备份；core/meta不导入集群或具体导出。Gateway只是HTTP/WS反代，Meta内Auth/Registry持密钥与租约，Data本地验STS、XXH3及持久回执。
+集群运行依赖：三个 export → core.Access（clusterfs.Client）→ Meta 控制与 Data/compute HTTP。服务端 clusterfs.Server 复用 core；meta.ReplicatedEngine → clustermeta → cluster 提供同步权威，clusterstore 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。

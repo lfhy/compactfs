@@ -45,6 +45,7 @@ func storageFlags(command string, blockMode bool) (*mountOptions, *lfhflag.FlagS
 	flags := lfhflag.NewFlagSet(command, lfhflag.ContinueOnError)
 	flags.ConfigFile(defaultConfig).Name("config").Alias("c")
 	opts.backendOptions.flags(flags, storageGroup, defaultBackend)
+	flags.StringConfigVar(&opts.remoteDataRoute, "data-route", storageGroup+".remote", "data_route", "direct", "Data 路径：direct 内外入口竞速；proxy 经 Gateway/Meta 转发")
 	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
 	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
@@ -202,6 +203,22 @@ func (r *storageRuntime) Close() error {
 	return r.closeErr
 }
 func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
+	return openStorageWithCodec(opts, nil, nil)
+}
+
+// openStorageWithCodec lets a server replace its new-write codec while keeping
+// cache, staging, metadata and backend setup identical. Ownership of primary
+// and closeCodec transfers to the returned runtime, including on setup errors.
+func openStorageWithCodec(opts *mountOptions, primary codec.Codec, closeCodec func() error) (_ *storageRuntime, err error) {
+	r := &storageRuntime{}
+	if closeCodec != nil {
+		r.closers = append(r.closers, closeCodec)
+	}
+	defer func() {
+		if err != nil {
+			_ = r.Close()
+		}
+	}()
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
 		return nil, errors.New("remote configuration requires openExportStorage")
 	}
@@ -213,17 +230,13 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &storageRuntime{}
-	defer func() {
-		if err != nil {
-			_ = r.Close()
+	if opts.injectMetadata == nil || !opts.injectMetadataLocked {
+		unlock, lockErr := lockStorageState(opts.metadataPath)
+		if lockErr != nil {
+			return nil, lockErr
 		}
-	}()
-	unlock, err := lockStorageState(opts.metadataPath)
-	if err != nil {
-		return nil, err
+		r.closers = append(r.closers, func() error { unlock(); return nil })
 	}
-	r.closers = append(r.closers, func() error { unlock(); return nil })
 	if opts.requireExistingVolume {
 		if _, err := os.Stat(opts.metadataPath); err != nil {
 			return nil, fmt.Errorf("existing filesystem metadata required: %w", err)
@@ -297,11 +310,13 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 			return nil, err
 		}
 	}
-	primary, closeCodec, err := mountCodec(opts)
-	if err != nil {
-		return nil, err
+	if primary == nil {
+		primary, closeCodec, err = mountCodec(opts)
+		if err != nil {
+			return nil, err
+		}
+		r.closers = append(r.closers, closeCodec)
 	}
-	r.closers = append(r.closers, closeCodec)
 	chunkSize, err := ParseBytes(opts.chunkSizeText)
 	if err != nil || chunkSize <= 0 || chunkSize > int64(^uint(0)>>1) {
 		if err == nil {
@@ -319,7 +334,6 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		store.Decoders = provider.Decoders()
 	}
 	shared := []option.Option{
-		option.WithMetadata(metadata),
 		option.WithCache(localCache),
 		option.WithStaging(staging),
 		option.WithSyncBackend(opts.syncMode == "backend"),
@@ -331,6 +345,16 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		option.WithRead(option.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill}),
 		option.WithChunkRetry(opts.chunkAttempts, opts.retryBackoff),
 		option.WithQuotaBytes(quotaBytes),
+	}
+	coreConfig := option.Config{Chunks: store}
+	if opts.injectMetadata != nil {
+		namespace, openErr := meta.OpenNamespace(context.Background(), opts.injectMetadata)
+		if openErr != nil {
+			return nil, openErr
+		}
+		coreConfig.Namespace = namespace
+	} else {
+		shared = append(shared, option.WithMetadata(metadata))
 	}
 	if opts.metadataBackup {
 		shared = append(shared, option.WithMetadataBackup(option.MetadataBackupConfig{
@@ -344,7 +368,7 @@ func openStorage(opts *mountOptions) (_ *storageRuntime, err error) {
 		}
 		shared = append(shared, option.WithHistory(history))
 	}
-	filesystem, err := core.New(option.Config{Chunks: store}, shared...)
+	filesystem, err := core.New(coreConfig, shared...)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +403,7 @@ func openExportStorage(opts *mountOptions) (*exportStorage, error) {
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: expandUser(opts.remoteCredentials)}))
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: expandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute}))
 		if e != nil {
 			return nil, e
 		}
