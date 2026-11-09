@@ -364,6 +364,8 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 ## 分布式开发入口
 
+支持独立 `cpfs auth -port 7430 -gw localhost:7420` 和对等网关 `cpfs gw -port 7420`；`cpfs gw join -gw A B` 将两端互联组成集群。全局 `-gw` 可从配置加载，服务公共/端口实例配置和持久 peers 见[Auth 与网关部署](docs/gateway-auth.md)。
+
 已提供 `cpfs server init/meta/data/compress/gateway/promote`、`mount --server --data-route direct|proxy` 和 `server backup create/list/restore`。Meta 内置 Auth/Registry，通过统一 WAL 同步主备；Data 按对象保存 RF3，客户端可直连或经 Gateway 转发。压缩节点按能力、网络和队列成本调度，失败回退 CPU；协调备份同时保存 namespace、位置索引和 authority。手动切换必须先外部隔离旧主并建立替换同步 standby，没有自动选主。部署与恢复见[运行说明](docs/distributed-runtime.md)，回归和性能见[v1 验证](docs/distributed-v1-validation-20261109.md)。
 
 ## 性能

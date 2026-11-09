@@ -110,7 +110,7 @@ flowchart TD
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
-- 已实现 Gateway、Meta 主备、RF3 Data 和远程 Compress，Auth/Registry 与 Meta 合部署。Meta 用版本租约和统一 WAL 管理 namespace/placement；Data 独立验证 STS 和不可变对象。人工提升必须先 fencing、建立同步 standby、更新 Data gate；自动选主、连续归档与在线迁移仍为后续范围。见[运行说明](../docs/distributed-runtime.md)。
+- 已实现 Gateway、Meta 主备、RF3 Data 和远程 Compress；独立Auth负责身份和STS，Meta保留Registry，兼容模式仍可内置Auth。Meta 用版本租约和统一 WAL 管理 namespace/placement；Data 独立验证 STS 和不可变对象。人工提升必须先 fencing、建立同步 standby、更新 Data gate；自动选主、连续归档与在线迁移仍为后续范围。见[运行说明](../docs/distributed-runtime.md)及[Auth与网关部署](../docs/gateway-auth.md)。
 - 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。

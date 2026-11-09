@@ -211,6 +211,11 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	if err != nil {
 		return err
 	}
+	issuer, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
+	if err != nil {
+		return err
+	}
+	defer closeAuth()
 	registry, err := cluster.NewRegistry(c.lease)
 	if err != nil {
 		return err
@@ -239,7 +244,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		return err
 	}
 	defer func() { result = errors.Join(result, namespace.Close()) }()
-	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClient(tickets), VerifyResponse: verifyDataResponse(tickets), VerifyReceipt: func(r clusterdata.Receipt) error {
+	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClientWithIssuer(tickets, issuer), VerifyResponse: verifyDataResponse(tickets), VerifyReceipt: func(r clusterdata.Receipt) error {
 		keys, ok := cfg.NodeKeys[r.NodeID]
 		if !ok {
 			return errors.New("unknown receipt node")
@@ -299,7 +304,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		}
 		return registry.Handle(ctx, p, method, raw)
 	}
-	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: cfg.Identities, Handler: other, MaxMessageBytes: 64 << 20})
+	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Handler: other, MaxMessageBytes: 64 << 20})
 	if err != nil {
 		return err
 	}
@@ -370,6 +375,11 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	defer cancelLife()
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
+	stopGateway, err := c.registerMetaGateway(life, listener.Addr(), cfg)
+	if err != nil {
+		return err
+	}
+	defer stopGateway()
 	go func() { done <- server.Serve(listener); cancelLife() }()
 	defer func() {
 		stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -435,7 +445,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	// the borrowed replicated engine/store have closed; storage must not relock it.
 	c.storage.injectMetadataLocked = true
 	c.storage.metadataBackup = false
-	remoteCodec, closeRemoteCodec, err := newMetaCompression(tickets, registry, c.storage, c.compression)
+	remoteCodec, closeRemoteCodec, err := newMetaCompression(tickets, registry, c.storage, c.compression, issuer)
 	if err != nil {
 		return err
 	}
@@ -444,11 +454,11 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		return err
 	}
 	defer func() { result = errors.Join(result, runtime.Close()) }()
-	computeHandler, err := newComputeRPCHandler(tickets, registry, c.compression)
+	computeHandler, err := newComputeRPCHandler(tickets, registry, c.compression, issuer)
 	if err != nil {
 		return err
 	}
-	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: authority.Check, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: cfg.Identities, Authority: tickets, Other: other, Compute: computeHandler})
+	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: authority.Check, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Issue: issuer, Authority: tickets, Other: other, Compute: computeHandler})
 	if err != nil {
 		return err
 	}

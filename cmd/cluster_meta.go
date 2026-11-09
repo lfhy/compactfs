@@ -22,11 +22,16 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 	if err != nil {
 		return err
 	}
+	issuer, authenticate, authKeys, closeAuth, err := c.metaAuthentication(cfg)
+	if err != nil {
+		return err
+	}
+	defer closeAuth()
 	registry, err := cluster.NewRegistry(c.lease)
 	if err != nil {
 		return err
 	}
-	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Identities, Handler: registry.Handle})
+	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: authKeys, Authenticate: authenticate, Handler: registry.Handle})
 	if err != nil {
 		return err
 	}
@@ -83,6 +88,11 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 	defer cancelLife()
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
+	stopGateway, err := c.registerMetaGateway(life, listener.Addr(), cfg)
+	if err != nil {
+		return err
+	}
+	defer stopGateway()
 	go func() { err := server.Serve(listener); done <- err; cancelLife() }()
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -104,7 +114,7 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 			return err
 		}
 	}
-	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClient(authority), VerifyResponse: verifyDataResponse(authority), VerifyReceipt: func(r clusterdata.Receipt) error {
+	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClientWithIssuer(authority, issuer), VerifyResponse: verifyDataResponse(authority), VerifyReceipt: func(r clusterdata.Receipt) error {
 		keys, ok := cfg.NodeKeys[r.NodeID]
 		if !ok {
 			return errors.New("unknown receipt node")
@@ -146,7 +156,7 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 		return err
 	}
 	c.storage.injectBackend = store
-	remoteCodec, closeRemoteCodec, err := newMetaCompression(authority, registry, c.storage, c.compression)
+	remoteCodec, closeRemoteCodec, err := newMetaCompression(authority, registry, c.storage, c.compression, issuer)
 	if err != nil {
 		return err
 	}
@@ -155,11 +165,11 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 		return err
 	}
 	defer func() { result = errors.Join(result, runtime.Close()) }()
-	compute, err := newComputeRPCHandler(authority, registry, c.compression)
+	compute, err := newComputeRPCHandler(authority, registry, c.compression, issuer)
 	if err != nil {
 		return err
 	}
-	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Identities, Authority: authority, Other: registry.Handle, Compute: compute})
+	files, err := clusterfs.NewServer(clusterfs.ServerConfig{FileSystem: runtime.FileSystem, Store: store, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: authKeys, Authenticate: authenticate, Issue: issuer, Authority: authority, Other: registry.Handle, Compute: compute})
 	if err != nil {
 		return err
 	}

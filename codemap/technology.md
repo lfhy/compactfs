@@ -103,3 +103,5 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
 clustermeta 复用 bbolt 管全局有序双副本 WAL，namespace/placement 原生 marker 与 edits 同事务提交；不增加第三个仲裁服务，不自动选主。替换 standby 全前缀重放，外部 fencing 与持久 epoch gate 控制人工切换。clusterbackup 使用有界原生镜像和 XXH3 manifest，复用 Local/S3 独立目标，不把备份当复制共识。codec/cluster 复用既有 codec/worker，以网络与队列成本估计调度，远程失败回退同算法 CPU。性能证据见[v1报告](../docs/distributed-v1-validation-20261109.md)。
+
+独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务公共和端口TOML用lfhy/flag统一解析；本地新版ConfigFiles可原生分层，正式v1.1.2保留等价兼容层，不提交本地replace。

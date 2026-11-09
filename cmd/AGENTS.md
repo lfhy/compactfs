@@ -55,10 +55,12 @@
 
 - rollback/restore 路径 --at RFC3339 走 core.RestoreHistory，与 --version 互斥；--dry-run 预览，--plan-bytes 有界摘要，--restore-temp-dir 指定镜像临时目录，错误也输出已确认进度。目录按时间递归恢复，单目录 ID 只在 --recursive=false 恢复自身。checkpoint /dir 默认走 CheckpointTree，JSON 按行输出；不冒充整树快照或在线恢复。
 
-- `cluster*.go` 组装 init/meta/data/compress/gateway/promote；init 生成独立0600身份，Meta 内Auth/Registry和统一WAL主备。paired Meta 外层持metadata锁至runtime关闭，注入namespace时不得重复加锁。主备恢复、所有配置Data持久gate ACK后才激活；compute注册/epoch变化也先gate ACK。Gateway无签票密钥并拥有升级连接。无自动选主；promote实际执行外部fencing，替换standby空库全WAL重放，配置发布失败可按同FenceID重试收尾。
+- `cluster*.go` 组装 init/meta/data/compress/gateway/promote；init 生成独立0600身份，Meta 保留Registry和统一WAL主备，兼容模式内置Auth，显式网关模式默认使用独立Auth。paired Meta 外层持metadata锁至runtime关闭，注入namespace时不得重复加锁。主备恢复、所有配置Data持久gate ACK后才激活；compute注册/epoch变化也先gate ACK。Gateway无签票密钥并拥有升级连接。无自动选主；promote实际执行外部fencing，替换standby空库全WAL重放，配置发布失败可按同FenceID重试收尾。
 
 - `cluster_backup.go` 提供 `server backup create/list/restore`。create 只接受 admin RPC，在文件服务 quiesce 和统一 authority barrier 内捕获三镜像，释放屏障后才上传独立 Local/S3 backend；restore 先验证 manifest、三库序号及每个对象的完整表示，再写全新目录并发布匹配新 incarnation/epoch 的 Meta 配置。members 文件只含 Data 连接与持久身份；恢复不代替 fencing，不覆盖已有目录或配置。
 
 - 只有mount/blk允许storage.remote，离线维护拒绝远程配置，openStorage本身也拒绝远程参数，不能退回本地默认卷。server meta校验chunk-size不超过当前Data单对象8MiB上限。
 
 - mount/blk 的 --data-route direct|proxy 共用 RemoteConfig；direct 每次 Write 已等待 RF3 与元数据提交。server compress 的 worker/FPGA 参数复用现有算法基础，网络/队列成本可配置，失败回退 CPU。真实进程测试由 CPFS_COMPUTE_BINARY 显式指定产品二进制，缺少变量时不冒充进程验证。
+
+- `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。服务配置层次由 service_config.go 统一处理，公共/端口实例/显式-c/CLI有明确优先级，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。正式flag未发布ConfigFiles前保持兼容解析，临时modfile验证本地新版，不改全局Go配置。

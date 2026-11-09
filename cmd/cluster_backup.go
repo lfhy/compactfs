@@ -27,6 +27,7 @@ import (
 )
 
 type clusterBackupCommand struct {
+	gatewayOptions                                                                             GlobalGatewayOptions
 	action, config, server, prefix, clusterID, volumeID, key, directory, members, outputConfig string
 	nodeID, peerNodeID, incarnation, role                                                      string
 	epoch                                                                                      uint64
@@ -63,6 +64,9 @@ func (c *clusterBackupCommand) Init(args ...string) error {
 	f.DurationVar(&c.timeout, "timeout", 30*time.Minute, "整个备份/恢复的超时")
 	if err := f.Parse(args); err != nil {
 		return err
+	}
+	if c.action == "create" && c.server == "" && c.gatewayOptions.Explicit {
+		c.server = c.gatewayOptions.Gateway
 	}
 	if len(f.Args()) != 0 {
 		return errors.New("server backup 不接受位置参数")

@@ -147,8 +147,11 @@ func computeObject(j compute.Job) cluster.ObjectScope {
 	return cluster.ObjectScope{ID: j.RequestID, Size: j.RawSize, Hash: j.RawHash}
 }
 func authorizeCompute(authority *cluster.Authority) func(*http.Request, compute.Job) error {
+	return authorizeComputeWithIssuer(authority, nil)
+}
+func authorizeComputeWithIssuer(authority *cluster.Authority, issuer cluster.Issuer) func(*http.Request, compute.Job) error {
 	return func(r *http.Request, j compute.Job) error {
-		credentials, err := authority.Issue("meta", cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{computeObject(j)}, Expires: time.Now().Add(time.Minute)})
+		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{computeObject(j)}, Expires: time.Now().Add(time.Minute)})
 		if err != nil {
 			return err
 		}
@@ -244,7 +247,11 @@ func computeMember(n cluster.NodeRegistration) (compute.Member, bool) {
 	}
 	return m, found && len(m.Algorithms) > 0
 }
-func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry, storage *mountOptions, options *clusterCompressionOptions) (codec.Codec, func() error, error) {
+func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry, storage *mountOptions, options *clusterCompressionOptions, issuers ...cluster.Issuer) (codec.Codec, func() error, error) {
+	var issuer cluster.Issuer
+	if len(issuers) > 0 {
+		issuer = issuers[0]
+	}
 	if err := options.validate(false); err != nil {
 		return nil, nil, err
 	}
@@ -272,7 +279,7 @@ func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry
 			}
 		}
 		return members
-	}, MaxChunkBytes: maximum, MaxConcurrent: options.concurrency, QueueDepth: options.queue, RemoteTimeout: options.timeout, MinBytes: minimum, LocalBytesPerSecond: options.localMiB * (1 << 20), NetworkBytesPerSecond: options.networkMiB * (1 << 20), RoundTrip: options.rtt, EstimatedRatio: options.ratio, ForceRemote: options.force, Authorize: authorizeCompute(authority), VerifyResponse: verifyComputeResponse(authority)})
+	}, MaxChunkBytes: maximum, MaxConcurrent: options.concurrency, QueueDepth: options.queue, RemoteTimeout: options.timeout, MinBytes: minimum, LocalBytesPerSecond: options.localMiB * (1 << 20), NetworkBytesPerSecond: options.networkMiB * (1 << 20), RoundTrip: options.rtt, EstimatedRatio: options.ratio, ForceRemote: options.force, Authorize: authorizeComputeWithIssuer(authority, issuer), VerifyResponse: verifyComputeResponse(authority)})
 	if err != nil {
 		_ = closeLocal()
 		return nil, nil, err
@@ -280,13 +287,17 @@ func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry
 	return value, func() error { return errors.Join(value.Close(), closeLocal()) }, nil
 }
 
-func newComputeRPCHandler(authority *cluster.Authority, registry *cluster.Registry, options *clusterCompressionOptions) (cluster.RPCHandler, error) {
+func newComputeRPCHandler(authority *cluster.Authority, registry *cluster.Registry, options *clusterCompressionOptions, issuers ...cluster.Issuer) (cluster.RPCHandler, error) {
+	var issuer cluster.Issuer
+	if len(issuers) > 0 {
+		issuer = issuers[0]
+	}
 	if err := options.validate(false); err != nil {
 		return nil, err
 	}
 	maximum, _ := ParseBytes(options.maxChunk)
 	minimum, _ := ParseBytes(options.minBytes)
-	return clusterfs.NewComputeHandler(clusterfs.ComputeServerConfig{Authority: authority, Members: func() []compute.Member {
+	return clusterfs.NewComputeHandler(clusterfs.ComputeServerConfig{Authority: authority, Issue: issuer, Members: func() []compute.Member {
 		if !options.enabled {
 			return nil
 		}
@@ -413,6 +424,8 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 		}
 		registration.PublicEndpoints = []string{public}
 	}
+	stopGateway := c.registerNodeGateway(ctx, cfg, "compute", advertise)
+	defer stopGateway()
 	var leaseExpires atomic.Int64
 	mux := http.NewServeMux()
 	mux.Handle("/v1/authority/gate", gate)

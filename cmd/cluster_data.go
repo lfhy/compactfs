@@ -123,6 +123,8 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		}
 		registration.PublicEndpoints = []string{public}
 	}
+	stopGateway := c.registerNodeGateway(ctx, cfg, "data", advertise)
+	defer stopGateway()
 	var leaseExpires atomic.Int64
 	mux := http.NewServeMux()
 	mux.Handle("/v1/authority/gate", gate)

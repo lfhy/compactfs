@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -18,6 +20,10 @@ import (
 )
 
 type serverCommand struct {
+	gatewayOptions                                                                                               GlobalGatewayOptions
+	externalAuth                                                                                                 bool
+	authServer, gatewayKey                                                                                       string
+	port                                                                                                         int
 	compression                                                                                                  *clusterCompressionOptions
 	backup                                                                                                       *clusterBackupCommand
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -40,7 +46,7 @@ func (c *serverCommand) Init(args ...string) error {
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "backup" {
-		c.backup = &clusterBackupCommand{}
+		c.backup = &clusterBackupCommand{gatewayOptions: c.gatewayOptions}
 		return c.backup.Init(args...)
 	}
 	var flags *lfhflag.FlagSet
@@ -66,12 +72,12 @@ func (c *serverCommand) Init(args ...string) error {
 		flags.StringVar(&c.standbyServer, "standby-server", "http://127.0.0.1:7412", "meta-a/b严格同步配置中的备用Meta URL")
 		flags.StringVar(&c.metaServer, "meta-server", "http://127.0.0.1:7410", "客户端和节点连接的 Meta/Gateway base URL")
 	case "data", "meta", "compress", "promote":
-		flags.StringVar(&c.config, "cluster-config", "", "server init 生成的本角色 JSON 凭据")
+		flags.StringConfigVar(&c.config, "cluster-config", c.action, "credentials", "", "server init 生成的本角色 JSON 凭据")
 		port := "127.0.0.1:7410"
 		if c.action == "data" || c.action == "compress" {
 			port = "127.0.0.1:7411"
 		}
-		flags.StringVar(&c.listen, "listen", port, "明文 HTTP/WebSocket 监听地址")
+		flags.StringConfigVar(&c.listen, "listen", c.action, "listen", port, "明文 HTTP/WebSocket 监听地址")
 		if c.action == "promote" {
 			flags.StringVar(&c.fenceCommand, "fence-command", "", "必须实际执行的外部fence命令JSON数组，不使用shell")
 			flags.StringVar(&c.newPeerReplica, "new-peer-id", "", "替换standby的物理Replica ID")
@@ -85,10 +91,10 @@ func (c *serverCommand) Init(args ...string) error {
 			if c.action == "compress" {
 				c.compression = bindClusterCompressionFlags(flags, true)
 			}
-			flags.StringVar(&c.directory, "directory", "", "Data 持久存储目录；默认角色配置同目录的 nodeID-data")
-			flags.StringVar(&c.advertise, "advertise", "", "注册的内网 http(s) base URL；默认具体监听地址")
-			flags.StringVar(&c.publicDomain, "public-domain", "", "可选对外 base URL，裸域名默认 https")
-			flags.StringVar(&c.metaServer, "meta-server", "", "覆盖角色凭据中的 Meta/Gateway URL")
+			flags.StringConfigVar(&c.directory, "directory", c.action, "directory", "", "Data 持久存储目录；默认角色配置同目录的 nodeID-data")
+			flags.StringConfigVar(&c.advertise, "advertise", c.action, "advertise", "", "注册的内网 http(s) base URL；默认具体监听地址")
+			flags.StringConfigVar(&c.publicDomain, "public-domain", c.action, "public_domain", "", "可选对外 base URL，裸域名默认 https")
+			flags.StringConfigVar(&c.metaServer, "meta-server", c.action, "meta_server", "", "覆盖角色凭据中的 Meta/Gateway URL")
 			flags.StringVar(&c.capabilities, "capabilities", "storage", "注册能力，逗号分隔；例如 storage,compress:gzip:fpga")
 			flags.DurationVar(&c.heartbeat, "heartbeat", 5*time.Second, "注册和租约续期周期")
 		}
@@ -98,8 +104,62 @@ func (c *serverCommand) Init(args ...string) error {
 	default:
 		return errors.New("server 子命令为 init、meta、data、compress、gateway、promote、backup")
 	}
-	if err := flags.Parse(args); err != nil {
+	if c.action == "meta" || c.action == "data" || c.action == "compress" {
+		flags.IntConfigVar(&c.port, "port", c.action, "port", 0, "监听端口，覆盖 listen 的端口")
+		flags.StringConfigVar(&c.gatewayKey, "mesh-key", "cluster", "mesh_key", "", "网关管理共享密钥")
+		if c.action == "meta" {
+			flags.BoolConfigVar(&c.externalAuth, "external-auth", "cluster", "external_auth", c.gatewayOptions.Explicit, "使用独立 Auth 查验身份和签发 STS")
+			flags.StringConfigVar(&c.authServer, "auth-server", "cluster", "auth_server", "", "独立 Auth 或 Gateway URL；默认 -gw")
+			flags.StringConfigVar(&c.advertise, "advertise", "meta", "advertise", "", "向网关注册的 Meta 地址")
+		}
+	}
+	serviceMode := c.action == "meta" || c.action == "data" || c.action == "compress"
+	if serviceMode {
+		originalGateway := c.gatewayOptions
+		flags.StringConfigVar(&c.gatewayOptions.Gateway, "gw", "cluster", "gw", gatewayDefault(originalGateway), "接入网关")
+		defaultPort := 7410
+		if c.action == "data" {
+			defaultPort = 7411
+		}
+		if c.action == "compress" {
+			defaultPort = 7411
+		}
+		info, err := loadServiceConfig(c.action, defaultPort, args)
+		if err != nil {
+			return err
+		}
+		if err := info.Parse(flags, args); err != nil {
+			return err
+		}
+		if originalGateway.FromCLI {
+			c.gatewayOptions.Gateway = originalGateway.Gateway
+		}
+		c.gatewayOptions.Gateway, err = clusterGatewayURL(c.gatewayOptions.Gateway)
+		if err != nil {
+			return err
+		}
+		c.gatewayOptions.Explicit = originalGateway.Explicit || flags.GetConfig().IsSet("cluster.gw")
+		if c.action == "meta" && c.gatewayOptions.Explicit && !flags.GetConfig().IsSet("cluster.external_auth") && !cliOptionPresent(args, "external-auth") {
+			c.externalAuth = true
+		}
+	} else if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if c.port != 0 {
+		if c.port < 1 || c.port > 65535 {
+			return errors.New("port 范围为 1..65535")
+		}
+		host, _, err := net.SplitHostPort(c.listen)
+		if err != nil {
+			return err
+		}
+		c.listen = net.JoinHostPort(host, strconv.Itoa(c.port))
+	}
+	if c.gatewayOptions.Explicit && (c.action == "data" || c.action == "compress") && c.metaServer == "" {
+		c.metaServer = c.gatewayOptions.Gateway
+	}
+	if c.action == "init" && c.gatewayOptions.Explicit && !cliOptionPresent(args, "meta-server") {
+		c.metaServer = c.gatewayOptions.Gateway
 	}
 	if c.compression != nil {
 		if err := c.compression.validate(c.action == "compress"); err != nil {
@@ -283,6 +343,21 @@ func (c *serverCommand) initialize() error {
 	if err := addMetadataReplicaIdentities(&meta, configs, c.standbyServer); err != nil {
 		return err
 	}
+	meta.ReplicaAccessKeyID, err = cluster.NewSecret()
+	if err != nil {
+		return err
+	}
+	meta.ReplicaSecretAccessKey, err = cluster.NewSecret()
+	if err != nil {
+		return err
+	}
+	meta.Identities[meta.ReplicaAccessKeyID] = cluster.Identity{Principal: "meta", SecretAccessKey: meta.ReplicaSecretAccessKey, Roles: []string{"meta"}}
+	authConfig := meta
+	authConfig.Role = "auth"
+	authConfig.NodeID = "auth"
+	authConfig.ReplicaAccessKeyID = ""
+	authConfig.ReplicaSecretAccessKey = ""
+	configs["auth.json"] = authConfig
 	configs["meta.json"] = meta
 	for name := range configs {
 		if _, err := os.Lstat(filepath.Join(directory, name)); err == nil {
@@ -308,4 +383,25 @@ func (c *serverCommand) initialize() error {
 	}
 	fmt.Fprintf(os.Stdout, "cluster=%s roles=%s\n", clusterID, directory)
 	return nil
+}
+
+func cliOptionPresent(args []string, name string) bool {
+	booleans, _ := gatewayBooleanFlags()
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		key, _, equals := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if key == name {
+			return true
+		}
+		if !equals && !booleans[key] && i+1 < len(args) && args[i+1] != "--" {
+			i++
+		}
+	}
+	return false
 }

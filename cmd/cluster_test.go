@@ -38,10 +38,10 @@ func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(meta.NodeKeys) != 5 || len(meta.Identities) != 9 {
+	if len(meta.NodeKeys) != 5 || len(meta.Identities) != 10 {
 		t.Fatalf("metadata authority: %d keys %d identities", len(meta.NodeKeys), len(meta.Identities))
 	}
-	for _, name := range []string{"meta", "client", "reader", "data-1", "data-2", "data-3"} {
+	for _, name := range []string{"meta", "auth", "client", "reader", "data-1", "data-2", "data-3"} {
 		p := filepath.Join(dir, name+".json")
 		info, err := os.Stat(p)
 		if err != nil {
@@ -54,7 +54,11 @@ func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.Role != "meta" {
+		if cfg.Role == "auth" {
+			if cfg.NodeID != "auth" || len(cfg.Identities) != len(meta.Identities) || len(cfg.NodeKeys) != len(meta.NodeKeys) {
+				t.Fatal("standalone Auth lacks the independent authority configuration")
+			}
+		} else if cfg.Role != "meta" {
 			if len(cfg.Identities) != 0 || len(cfg.NodeKeys) != 0 {
 				t.Fatalf("%s leaked authority secrets", name)
 			}

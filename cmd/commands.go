@@ -29,16 +29,24 @@ import (
 // root main package. The command parser is github.com/lfhy/flag so config file,
 // environment and command-line values follow one consistent precedence rule.
 func Main(args []string) error {
+	gatewayOptions, remaining, err := prepareGlobalGateway(args)
+	if err != nil {
+		return err
+	}
+	args = remaining
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
-	root.RegisterCommand(&mountCommand{})
+	root.String("gw", DefaultGatewayURL, "接入网关地址，可在命令前后指定；配置为 cluster.gw")
+	root.RegisterCommand(&mountCommand{gatewayOptions: gatewayOptions})
 	root.RegisterCommand(&setupCommand{})
 	root.RegisterCommand(&serviceCommand{})
 	root.RegisterCommand(&unmountCommand{})
 	root.RegisterCommand(&arrayCommand{})
 	root.RegisterCommand(&historyCommand{})
-	root.RegisterCommand(&blkCommand{})
+	root.RegisterCommand(&blkCommand{gatewayOptions: gatewayOptions})
 	root.RegisterCommand(&workerCommand{})
-	root.RegisterCommand(&serverCommand{})
+	root.RegisterCommand(&serverCommand{gatewayOptions: gatewayOptions})
+	root.RegisterCommand(&gwCommand{gatewayOptions: gatewayOptions})
+	root.RegisterCommand(&authCommand{gatewayOptions: gatewayOptions})
 	root.RegisterCommand(&quotaCommand{})
 	root.RegisterCommand(&formatCommand{})
 	root.RegisterCommand(&metadataCommand{name: "backup"})
@@ -66,11 +74,12 @@ func Main(args []string) error {
 // the command useful for benchmarks and small deployments while the fs package
 // remains the reusable library API.
 type mountCommand struct {
-	opts       *mountOptions
-	args       []string
-	autoMount  bool
-	bootEntry  *autoMountEntry
-	configPath string
+	gatewayOptions GlobalGatewayOptions
+	opts           *mountOptions
+	args           []string
+	autoMount      bool
+	bootEntry      *autoMountEntry
+	configPath     string
 }
 
 type mountOptions struct {
@@ -183,11 +192,15 @@ func (c *mountCommand) Init(args ...string) error {
 	if _, err := opts.fuseConfig.options(); err != nil {
 		return err
 	}
+	applyGatewayToStorage(opts, c.gatewayOptions, cliOptionPresent(args, "server"))
 	if err := validateStorageOptions(opts); err != nil {
 		return err
 	}
 	c.opts = opts
 	c.args = append([]string(nil), args...)
+	if c.gatewayOptions.Gateway != "" && opts.remoteServer == c.gatewayOptions.Gateway {
+		c.args = mountOverrides(c.args, "--gw="+c.gatewayOptions.Gateway)
+	}
 	c.bootEntry = nil
 	if c.autoMount {
 		c.configPath = flags.GetConfig().GetConfigPath()

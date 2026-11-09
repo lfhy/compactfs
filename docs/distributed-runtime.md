@@ -1,6 +1,6 @@
 # 分布式运行与部署
 
-v1 包含独立 Gateway、Meta 主备、RF3 Data 和可选压缩服务。Auth/Registry 暂时放在 Meta 内，Gateway 只转发 WebSocket 控制 RPC 与同端口 HTTP stream，不保存签票密钥或元数据。Meta 不需要暴露公网；公网 TLS 证书由 Nginx 等入口代理管理，服务本身使用明文。
+v1 包含独立 Gateway、Meta 主备、RF3 Data 和可选压缩服务。独立 Auth 与对等网关模式见[Auth 与网关部署](gateway-auth.md)。下面保留兼容部署：Auth/Registry 放在 Meta 内，Gateway 只转发 WebSocket 控制 RPC 与同端口 HTTP stream，不保存签票密钥或元数据。Meta 不需要暴露公网；公网 TLS 证书由 Nginx 等入口代理管理，服务本身使用明文。
 
 Meta 管理 namespace、对象位置和写租约，Data 保存不可变编码对象；位置记录只保存稳定 NodeID/storage incarnation，连接地址从注册租约解析。每个对象通过 rendezvous 放到三个不同的健康 Data，容量和流量可由更多 Data 分担。压缩节点只计算，结果仍经过 RF3 上传与 Meta 提交。
 

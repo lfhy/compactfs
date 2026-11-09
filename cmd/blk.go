@@ -18,6 +18,7 @@ import (
 )
 
 type blkCommand struct {
+	gatewayOptions                                    GlobalGatewayOptions
 	action                                            string
 	storage                                           *mountOptions
 	name, unix, tcp, sizeText, maxRequestText, device string
@@ -91,6 +92,7 @@ func (c *blkCommand) Init(args ...string) error {
 		if c.device != "" && (!filepath.IsAbs(c.device) || filepath.Dir(filepath.Clean(c.device)) != "/dev") {
 			return errors.New("device 必须是 /dev 下的设备路径，例如 /dev/cpblk01")
 		}
+		applyGatewayToStorage(c.storage, c.gatewayOptions, cliOptionPresent(args, "server"))
 		if err := validateStorageOptions(c.storage); err != nil {
 			return err
 		}

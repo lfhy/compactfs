@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -33,6 +34,9 @@ func verifyDataRequest(authority *cluster.Authority, r *http.Request, op cluster
 	return nil
 }
 func authorizeDataClient(authority *cluster.Authority) func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error {
+	return authorizeDataClientWithIssuer(authority, nil)
+}
+func authorizeDataClientWithIssuer(authority *cluster.Authority, issuer cluster.Issuer) func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error {
 	return func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
 		requestID, err := cluster.NewSecret()
 		if err != nil {
@@ -42,7 +46,7 @@ func authorizeDataClient(authority *cluster.Authority) func(*http.Request, clust
 		if t.UploadID != "" {
 			planID = t.UploadID
 		}
-		credentials, err := authority.Issue("meta", cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), PlanID: planID, UploadID: t.UploadID, AttemptID: t.AttemptID, Objects: []cluster.ObjectScope{transferObject(t)}, Expires: time.Now().Add(time.Minute)})
+		credentials, err := issueCredentials(r.Context(), authority, issuer, "meta", cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), PlanID: planID, UploadID: t.UploadID, AttemptID: t.AttemptID, Objects: []cluster.ObjectScope{transferObject(t)}, Expires: time.Now().Add(time.Minute)})
 		if err != nil {
 			return err
 		}
@@ -98,4 +102,14 @@ func verifyDataResponse(authority *cluster.Authority) func(*http.Response, clust
 		}
 		return cluster.VerifyResponseProof(secret, responseProof(r.Request, op, t, r.Header, r.StatusCode), r.Header.Get(clusterResponseSignature))
 	}
+}
+
+func issueCredentials(ctx context.Context, authority *cluster.Authority, issuer cluster.Issuer, principal string, grant cluster.Grant) (cluster.Credentials, error) {
+	if issuer != nil {
+		return issuer(ctx, principal, grant)
+	}
+	if err := ctx.Err(); err != nil {
+		return cluster.Credentials{}, err
+	}
+	return authority.Issue(principal, grant)
 }
