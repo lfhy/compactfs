@@ -31,20 +31,24 @@ type ClientConfig struct {
 }
 
 type Client struct {
-	routeMu     sync.Mutex
-	writeRoutes map[string]writeRoute
-	route       string
-	encoder     codec.Codec
-	rpc         *cluster.RPCClient
-	http        *http.Client
-	base        string
-	session     string
-	info        VolumeInfo
-	ctx         context.Context
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
-	closeOnce   sync.Once
-	closeErr    error
+	connectionMu sync.RWMutex
+	reconnectMu  sync.Mutex
+	config       ClientConfig
+	generation   uint64
+	routeMu      sync.Mutex
+	writeRoutes  map[string]writeRoute
+	route        string
+	encoder      codec.Codec
+	rpc          *cluster.RPCClient
+	http         *http.Client
+	base         string
+	session      string
+	info         VolumeInfo
+	ctx          context.Context
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	closeOnce    sync.Once
+	closeErr     error
 }
 
 func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
@@ -81,7 +85,7 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		return nil, err
 	}
 	life, cancel := context.WithCancel(context.Background())
-	c := &Client{rpc: rpc, http: httpClient, base: base, session: session, ctx: life, cancel: cancel}
+	c := &Client{rpc: rpc, http: httpClient, base: base, session: session, ctx: life, cancel: cancel, config: cfg, generation: 1}
 	r, err := c.call(ctx, "volume", request{})
 	if err != nil {
 		cancel()
@@ -129,8 +133,8 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 }
 
 func (c *Client) call(ctx context.Context, method string, q request) (reply, error) {
-	q.Session = c.session
-	return call(ctx, c.rpc, method, q)
+	r, _, err := c.callGeneration(ctx, method, q)
+	return r, err
 }
 func (c *Client) heartbeat() {
 	defer c.wg.Done()
@@ -153,8 +157,13 @@ func (c *Client) Close() error {
 		c.wg.Wait()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, c.closeErr = c.call(ctx, "session.close", request{})
-		c.closeErr = errors.Join(c.closeErr, c.rpc.Close())
+		c.reconnectMu.Lock()
+		c.connectionMu.RLock()
+		rpc, session := c.rpc, c.session
+		c.connectionMu.RUnlock()
+		_, c.closeErr = call(ctx, rpc, "session.close", request{Session: session})
+		c.closeErr = errors.Join(c.closeErr, rpc.Close())
+		c.reconnectMu.Unlock()
 		if t, ok := c.http.Transport.(*http.Transport); ok {
 			t.CloseIdleConnections()
 		}
@@ -184,18 +193,18 @@ func (c *Client) ReadDirectory(ctx context.Context, parent uint64, cursor string
 	return r.Entries, e
 }
 func (c *Client) OpenData(ctx context.Context, inode uint64) (core.DataFile, error) {
-	r, e := c.call(ctx, "open", request{Inode: inode})
+	r, generation, e := c.callGeneration(ctx, "open", request{Inode: inode})
 	if e != nil {
 		return nil, e
 	}
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
 }
 func (c *Client) CreateData(ctx context.Context, parent uint64, name string, size int64) (core.DataFile, error) {
-	r, e := c.call(ctx, "create_data", request{Parent: parent, Name: name, Size: size})
+	r, generation, e := c.callGeneration(ctx, "create_data", request{Parent: parent, Name: name, Size: size})
 	if e != nil {
 		return nil, e
 	}
-	return &File{client: c, id: r.Handle, inode: r.Entry.Inode}, nil
+	return &File{client: c, id: r.Handle, inode: r.Entry.Inode, generation: generation}, nil
 }
 func (c *Client) SetAttr(ctx context.Context, inode uint64, a core.AttrUpdate) (meta.Entry, error) {
 	r, e := c.call(ctx, "setattr", request{Inode: inode, Attr: a})
@@ -224,12 +233,13 @@ func (c *Client) RecordFuseMetadata(string)     {}
 // File is a server-owned handle. The server orders operations with all other
 // handles of the same inode; the client keeps no content/attribute cache.
 type File struct {
-	client  *Client
-	id      string
-	inode   uint64
-	mu      sync.RWMutex
-	closed  bool
-	writeMu sync.Mutex
+	client     *Client
+	id         string
+	inode      uint64
+	mu         sync.RWMutex
+	closed     bool
+	writeMu    sync.Mutex
+	generation uint64
 }
 
 func (f *File) Inode() uint64 { return f.inode }
@@ -240,7 +250,7 @@ func (f *File) call(ctx context.Context, method string, q request) (reply, error
 		return reply{}, syscall.EBADF
 	}
 	q.Handle = f.id
-	return f.client.call(ctx, method, q)
+	return f.client.handleCall(ctx, f.generation, method, q)
 }
 func (f *File) Stat(ctx context.Context) (meta.Entry, error) {
 	r, e := f.call(ctx, "file.stat", request{})
@@ -276,7 +286,7 @@ func (f *File) close(ctx context.Context, method string) error {
 	if f.closed {
 		return nil
 	}
-	_, e := f.client.call(ctx, method, request{Handle: f.id})
+	_, e := f.client.handleCall(ctx, f.generation, method, request{Handle: f.id})
 	if e == nil {
 		f.closed = true
 	}

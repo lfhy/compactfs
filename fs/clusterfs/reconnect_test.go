@@ -1,0 +1,206 @@
+package clusterfs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	fsformat "github.com/lfhy/compactfs/fs/format"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Reconnection tests use the production authenticated WebSocket protocol. The
+// handler can lose a response after committing without replacing the listener.
+type reconnectFixture struct {
+	client          *Client
+	authentications atomic.Int64
+	volume          atomic.Pointer[VolumeInfo]
+	handler         func(context.Context, string, json.RawMessage) (any, error)
+}
+
+func newReconnectFixture(t *testing.T) *reconnectFixture {
+	t.Helper()
+	f := &reconnectFixture{}
+	format, err := fsformat.New(64 << 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.volume.Store(&VolumeInfo{Version: Version, VolumeID: "stable-volume", Format: format, Encoder: "raw", MaxIO: DefaultMaxIO})
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: "reconnect", NodeID: "meta",
+		Authenticate: func(key, token string) (cluster.Identity, error) {
+			f.authentications.Add(1)
+			if key != "writer" {
+				return cluster.Identity{}, errors.New("unknown key")
+			}
+			return cluster.Identity{Principal: "writer", SecretAccessKey: integrationSecret, Roles: []string{"client"}}, nil
+		}, Handler: func(ctx context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			if method == "volume" {
+				return reply{Volume: f.volume.Load()}, nil
+			}
+			if method == "session.close" || method == "heartbeat" {
+				return reply{}, nil
+			}
+			return f.handler(ctx, method, raw)
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(rpc)
+	f.handler = func(_ context.Context, method string, _ json.RawMessage) (any, error) {
+		switch method {
+		case "getattr", "lookup":
+			return reply{Entry: meta.Entry{Inode: 1, Name: "root"}}, nil
+		case "open":
+			return reply{Handle: "old-session-handle", Entry: meta.Entry{Inode: 1}}, nil
+		default:
+			return reply{}, nil
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	f.client, err = Dial(ctx, ClientConfig{Server: server.URL, ClusterID: "reconnect", NodeID: "meta", AccessKeyID: "writer", SecretAccessKey: integrationSecret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = f.client.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = rpc.Close(ctx)
+		server.Close()
+	})
+	return f
+}
+
+func (f *reconnectFixture) disconnect() {
+	f.client.connectionMu.RLock()
+	rpc := f.client.rpc
+	f.client.connectionMu.RUnlock()
+	_ = rpc.Close()
+}
+
+func TestReconnectQueryReauthenticatesAndRetainsStaleHandle(t *testing.T) {
+	f := newReconnectFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	handle, err := f.client.OpenData(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.disconnect()
+	var wg sync.WaitGroup
+	errorsOut := make(chan error, 16)
+	for range 16 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, err := f.client.GetAttr(ctx, 1); errorsOut <- err }()
+	}
+	wg.Wait()
+	close(errorsOut)
+	for err := range errorsOut {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.authentications.Load(); got != 2 {
+		t.Fatalf("expected one fresh authentication, got %d", got)
+	}
+	if err := handle.Sync(ctx, true); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("old session handle: %v", err)
+	}
+	file := handle.(*File)
+	if err := file.Close(ctx); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("stale close: %v", err)
+	}
+	if file.closed {
+		t.Fatal("failed close discarded the old handle")
+	}
+	if _, err := f.client.OpenData(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReconnectNeverReplaysUnknownMutation(t *testing.T) {
+	f := newReconnectFixture(t)
+	var commits atomic.Int64
+	committed := make(chan struct{})
+	previous := f.handler
+	f.handler = func(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+		if method != "create" {
+			return previous(ctx, method, raw)
+		}
+		commits.Add(1)
+		close(committed)
+		<-ctx.Done() // The mutation committed, but its response is lost.
+		return reply{Entry: meta.Entry{Inode: 2}}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := f.client.Create(ctx, 1, "once", meta.KindFile, 0600, 0, 0); done <- err }()
+	select {
+	case <-committed:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	f.disconnect()
+	if err := <-done; err == nil {
+		t.Fatal("lost mutation response must be returned to caller")
+	}
+	if f.authentications.Load() != 1 {
+		t.Fatal("mutation triggered reconnection/replay")
+	}
+	if _, err := f.client.GetAttr(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if commits.Load() != 1 {
+		t.Fatalf("mutation replayed %d times", commits.Load())
+	}
+}
+
+func TestReconnectRejectsChangedVolumeOrNamespace(t *testing.T) {
+	for _, changed := range []string{"volume", "namespace", "format"} {
+		t.Run(changed, func(t *testing.T) {
+			f := newReconnectFixture(t)
+			next := *f.volume.Load()
+			switch changed {
+			case "volume":
+				next.VolumeID = "different-volume"
+			case "namespace":
+				next.NamespaceID = "different-namespace"
+				next.Version = NamespaceVersion
+			case "format":
+				next.Format.ChunkSize *= 2
+			}
+			f.volume.Store(&next)
+			f.disconnect()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if _, err := f.client.GetAttr(ctx, 1); !errors.Is(err, syscall.ESTALE) {
+				t.Fatalf("identity mismatch: %v", err)
+			}
+			if f.client.connectionGeneration() != 1 {
+				t.Fatal("changed volume installed as live session")
+			}
+		})
+	}
+}
+
+func TestReplayableMethodBoundary(t *testing.T) {
+	for _, method := range []string{"volume", "getattr", "lookup", "readdir", "heartbeat", "compute.members"} {
+		if !replayableQuery(method) {
+			t.Errorf("query %s cannot reconnect", method)
+		}
+	}
+	for _, method := range []string{"create", "create_data", "open", "write.plan", "direct.write.plan", "direct.write.commit", "direct.write.abort", "file.sync", "file.close", "file.truncate", "lease.renew", "rename", "remove", "setattr", "sync", "compute.plan", "future.method"} {
+		if replayableQuery(method) {
+			t.Errorf("operation %s would be replayed", method)
+		}
+	}
+}

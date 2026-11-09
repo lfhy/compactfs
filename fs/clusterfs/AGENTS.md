@@ -21,3 +21,5 @@
 - ServerConfig.Issue / ComputeServerConfig.Issue 可将精确计划交给独立 Auth；RPC Authenticate 查询不应被本地全量 Keys 绕过。所有签发调用传递请求 context，Auth 失败不得退回本地签票或发布引用；Authority 仍用于本地校验已签票据。
 
 - ServerConfig.NamespaceID绑定认证Principal；默认Server的Namespaces路由表仅由组装方提供，客户端不能选其他scope。卷响应签名并核对NamespaceID，HTTP按已验STS scope路由且再核对VolumeID/PlanID；每scope独立会话/句柄/租约。Close拥有子服务，Quiesce固定顺序持所有文件锁后才进入authority barrier。direct descriptor与compute Job绑定scope，签票传原始AK。
+
+- 客户端断连只允许 volume/getattr/lookup/readdir/heartbeat/compute.members 重新认证并重试一次；重连必须核对相同NamespaceID、VolumeID和不可变格式。写入、分配句柄、租约和传输计划结果未知时绝不自动重放。既有句柄保留但跨会话返回ESTALE，失败Close不得丢失句柄；计算调度不得绕过连接锁直接调用旧rpc。

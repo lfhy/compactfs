@@ -130,7 +130,7 @@ func initComputeEncoder(ctx context.Context, c *Client) error {
 		return nil
 	}
 	var discovered ComputeMembers
-	if err := c.rpc.Call(ctx, "compute.members", struct{}{}, &discovered); err != nil {
+	if err := c.controlCall(ctx, "compute.members", struct{}{}, &discovered); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -162,7 +162,7 @@ func initComputeEncoder(ctx context.Context, c *Client) error {
 			case <-tick.C:
 				refreshCtx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 				var next ComputeMembers
-				err := c.rpc.Call(refreshCtx, "compute.members", struct{}{}, &next)
+				err := c.controlCall(refreshCtx, "compute.members", struct{}{}, &next)
 				cancel()
 				if err == nil && next.Version == Version && len(next.Members) <= 1024 {
 					state.mu.Lock()
@@ -187,7 +187,7 @@ func (s *computeClientState) nodes() []compute.Member {
 }
 func (s *computeClientState) authorize(r *http.Request, j compute.Job) error {
 	var plan ComputePlan
-	if err := s.client.rpc.Call(r.Context(), "compute.plan", j, &plan); err != nil {
+	if err := s.client.controlCall(r.Context(), "compute.plan", j, &plan); err != nil {
 		return err
 	}
 	if plan.Job != j {
