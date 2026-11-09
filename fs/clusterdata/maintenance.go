@@ -266,9 +266,9 @@ func (s *Server) serveManagement(w http.ResponseWriter, r *http.Request) bool {
 						if decodeHeader(r.Header.Get(DeleteConditionHeader), &condition) != nil || tr.UploadID != condition.Epoch || tr.AttemptID != conditionHash(condition) {
 							err = ErrInvalid
 						} else {
-							err = s.cfg.Guard(r.Context(), func() error {
-								return s.deleteObject(r.Context(), tr.Descriptor, condition, func() error { return s.managementAdmission(r, op, tr) })
-							})
+							// ServeHTTP owns the guard before taking this object lock.
+							// Recursively taking it can deadlock behind a queued update.
+							err = s.deleteObject(r.Context(), tr.Descriptor, condition, func() error { return s.managementAdmission(r, op, tr) })
 							result = struct {
 								Deleted bool `json:"deleted"`
 							}{err == nil}

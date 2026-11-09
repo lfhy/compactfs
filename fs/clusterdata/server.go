@@ -26,19 +26,24 @@ type ServerConfig struct {
 	StagingDir         string
 	MaxObjectBytes     int64
 	MaxConcurrent      int
-	Authorize          func(*http.Request, Operation, Transfer) error
-	SignReceipt        func(Receipt) (string, error)
-	SignResponse       func(*http.Request, Operation, Transfer, http.Header) error
+	// RequestTimeout bounds guard/lock admission, body I/O and response flush.
+	// Zero uses DefaultRequestTimeout; callers may choose a larger bound.
+	RequestTimeout time.Duration
+	Authorize      func(*http.Request, Operation, Transfer) error
+	SignReceipt    func(Receipt) (string, error)
+	SignResponse   func(*http.Request, Operation, Transfer, http.Header) error
 	// MaintenancePath enables a durable object catalog and authenticated GC.
 	// Caller must stop HTTP handlers before Close. Empty disables management.
 	MaintenancePath string
 	ProtectionTTL   time.Duration
 	MinGCAge        time.Duration
 	Gate            func(context.Context) error
-	// Guard holds the authority/revocation read guard throughout destructive
-	// deletion. Authority and key updates must take its corresponding write lock.
+	// Guard owns admission through the complete response, including ordinary
+	// transfers and maintenance. Updates take its corresponding write lock.
 	Guard func(context.Context, func() error) error
 }
+
+const DefaultRequestTimeout = 2 * time.Minute
 
 // Server does not own its Backend. Each active transfer owns one bounded
 // buffer and PUT owns one temporary file, deleted before the handler returns.
@@ -84,6 +89,12 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 4096 {
 		return nil, errors.New("invalid data concurrency")
 	}
+	if cfg.RequestTimeout == 0 {
+		cfg.RequestTimeout = DefaultRequestTimeout
+	}
+	if cfg.RequestTimeout < 0 {
+		return nil, errors.New("data request timeout must be positive")
+	}
 	if cfg.StagingDir == "" {
 		cfg.StagingDir = os.TempDir()
 	}
@@ -117,6 +128,63 @@ func (s *Server) Stats() Stats {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.RequestTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	finishIO := boundTransferIO(ctx, w)
+	defer finishIO()
+	serve := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.serve(w, r)
+		// Small receipts/objects can remain buffered after Write returns. Keep
+		// the operation owned until their bytes reach the network writer.
+		if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			panic(http.ErrAbortHandler)
+		}
+		return nil
+	}
+	var err error
+	if s.cfg.Guard != nil {
+		err = s.cfg.Guard(ctx, serve)
+	} else {
+		err = serve()
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			// Returning without a response would let net/http emit an implicit
+			// success after cleanup clears the expired connection deadline.
+			panic(http.ErrAbortHandler)
+		}
+		writeError(w, err)
+	}
+}
+
+// The HTTP server owns the connection. Cancellation interrupts its blocked
+// network I/O; cleanup joins the callback before clearing keepalive deadlines.
+func boundTransferIO(ctx context.Context, w http.ResponseWriter) func() {
+	control := http.NewResponseController(w)
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = control.SetReadDeadline(deadline)
+		_ = control.SetWriteDeadline(deadline)
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		_ = control.SetReadDeadline(time.Now())
+		_ = control.SetWriteDeadline(time.Now())
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+		_ = control.SetReadDeadline(time.Time{})
+		_ = control.SetWriteDeadline(time.Time{})
+	}
+}
+
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveManagement(w, r) {
 		return
 	}
