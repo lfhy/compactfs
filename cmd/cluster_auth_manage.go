@@ -54,8 +54,8 @@ func (c *authManageCommand) Init(args ...string) error {
 	f.StringVar(&c.name, "name", "", "namespace create 的名称，或 update 的新名称")
 	f.StringVar(&c.principal, "principal", "client", "新 AK 账号名，可在同空间重复")
 	f.StringVar(&c.ak, "ak", "", "要禁用、删除或轮换的 AK")
-	f.StringVar(&c.out, "out", "", "create/rotate 的新客户端配置，或 backup create 的新备份文件；0600且拒绝覆盖")
-	f.StringVar(&c.input, "in", "", "backup restore 的完整 Auth 备份文件")
+	f.StringVar(&c.out, "out", "", "create/rotate 的新client/reader/admin配置，或 backup create 的新备份文件；0600且拒绝覆盖")
+	f.StringVar(&c.input, "in", "", "backup restore 的完整 Auth 备份；恢复永久退休全部用户AK，需创建新AK")
 	f.StringVar(&c.state, "state", "", "backup 使用的 Auth DB 路径；create 必须先停止 Auth，restore 必须新路径")
 	f.StringVar(&c.expires, "expires", "", "新 AK 的 RFC3339 过期时间，留空不过期")
 	f.Int64Var(&c.quota, "quota-bytes", -1, "空间配额；0 使用默认值，update 省略保持")
@@ -174,13 +174,26 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 			err = client.DeleteKey(ctx, c.ak)
 			result = map[string]any{"access_key_id": c.ak, "deleted": true}
 		case "rotate":
-			if err := authUserKey(ctx, client, c.ak); err != nil {
-				return err
+			info, lookupErr := authRotatableKey(ctx, client, c.ak)
+			if lookupErr != nil {
+				return lookupErr
 			}
 			var created clusterauth.CreatedCredential
-			created, err = client.RotateKey(ctx, c.ak)
+			if info.Roles[0] == "admin" {
+				created, err = client.CreateKey(ctx, clusterauth.KeyRequest{Principal: info.Principal, Roles: []string{"admin"}, Expires: info.Expires})
+			} else {
+				created, err = client.RotateKey(ctx, c.ak)
+			}
 			if err == nil {
 				result, err = c.publishKey(ctx, client, cfg, created)
+			}
+			if err == nil && info.Roles[0] == "admin" {
+				if err = client.DisableKey(ctx, c.ak); err != nil {
+					return fmt.Errorf("新admin配置已保存到%s；旧AK尚未确认禁用: %w", expandUser(c.out), err)
+				}
+				if c.ak == cfg.AccessKeyID {
+					cfg, err = cluster.LoadConfig(expandUser(c.out))
+				}
 			}
 		}
 	} else {
@@ -237,26 +250,29 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 	return encode(result)
 }
 
-func authUserKey(ctx context.Context, client *clusterauth.Client, ak string) error {
+func authRotatableKey(ctx context.Context, client *clusterauth.Client, ak string) (clusterauth.CredentialInfo, error) {
 	catalog, err := client.Catalog(ctx)
 	if err != nil {
-		return err
+		return clusterauth.CredentialInfo{}, err
 	}
 	for _, namespace := range catalog {
 		keys, err := client.ListKeys(ctx, namespace.ID)
 		if err != nil {
-			return err
+			return clusterauth.CredentialInfo{}, err
 		}
 		for _, key := range keys {
 			if key.AccessKeyID == ak {
-				if len(key.Roles) != 1 || key.Roles[0] != "client" && key.Roles[0] != "reader" {
-					return errors.New("CLI key rotate仅支持client/reader，服务AK需按角色维护")
+				if len(key.Roles) != 1 || key.Roles[0] != "client" && key.Roles[0] != "reader" && key.Roles[0] != "admin" {
+					return clusterauth.CredentialInfo{}, errors.New("CLI key rotate仅支持client/reader/admin，服务AK需按角色维护")
 				}
-				return nil
+				if key.Disabled || key.Retired {
+					return clusterauth.CredentialInfo{}, errors.New("禁用或退休AK不能轮换，须创建新AK")
+				}
+				return key, nil
 			}
 		}
 	}
-	return errors.New("待轮换AK不存在")
+	return clusterauth.CredentialInfo{}, errors.New("待轮换AK不存在")
 }
 
 func (c *authManageCommand) policy(p clusterauth.NamespacePolicy) clusterauth.NamespacePolicy {
@@ -298,13 +314,10 @@ func (c *authManageCommand) resolve(catalog []clusterauth.NamespacePolicy) (clus
 func (c *authManageCommand) publishKey(ctx context.Context, client *clusterauth.Client, admin cluster.Config, key clusterauth.CreatedCredential) (any, error) {
 	catalog, err := client.Catalog(ctx)
 	if err == nil {
-		role := "client"
-		if len(key.Roles) == 1 && key.Roles[0] == "reader" {
-			role = "reader"
+		if len(key.Roles) != 1 || key.Roles[0] != "client" && key.Roles[0] != "reader" && key.Roles[0] != "admin" {
+			return nil, errors.New("CLI 只导出client/reader/admin配置，不能轮换服务AK")
 		}
-		if len(key.Roles) != 1 || key.Roles[0] != "client" && key.Roles[0] != "reader" {
-			return nil, errors.New("CLI 只导出client/reader配置，不能轮换服务AK")
-		}
+		role := key.Roles[0]
 		cfg := cluster.Config{Version: admin.Version, Role: role, ClusterID: admin.ClusterID, MetaNodeID: admin.MetaNodeID, MetaServer: admin.MetaServer, AuthEpoch: admin.AuthEpoch, Incarnation: admin.Incarnation, MultiUser: admin.MultiUser || len(catalog) > 1, NamespaceID: key.NamespaceID, AccessKeyID: key.AccessKeyID, SecretAccessKey: key.SecretAccessKey}
 		if cfg.MultiUser {
 			cfg.Namespaces = make(map[string]string, len(catalog))
@@ -371,7 +384,11 @@ func (c *authManageCommand) backup(ctx context.Context, out io.Writer) error {
 	if err := clusterauth.Restore(ctx, image, state, cfg); err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(map[string]any{"state": state, "epoch": cfg.AuthEpoch, "incarnation": cfg.Incarnation})
+	info, err := clusterauth.ReadRecoveryInfo(ctx, state)
+	if err != nil {
+		return fmt.Errorf("Auth已恢复但审计信息读取失败: %w", err)
+	}
+	return json.NewEncoder(out).Encode(map[string]any{"state": state, "epoch": cfg.AuthEpoch, "incarnation": cfg.Incarnation, "users_retired": true, "recovery": info, "fresh_ha_wal_required": true, "rotate_admin_credentials": true})
 }
 func authNewOutput(path string) error {
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {

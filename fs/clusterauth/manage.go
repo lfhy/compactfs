@@ -155,7 +155,7 @@ func (s *Server) UpdateNamespace(ctx context.Context, p NamespacePolicy) (Namesp
 		if old.Disabled != p.Disabled {
 			keys := make([]string, 0)
 			for ak, r := range snapshot.credentials {
-				if !r.Deleted && isUser(r.Info.Roles) && r.Info.NamespaceID == p.ID {
+				if !r.Deleted && !r.Info.Retired && isUser(r.Info.Roles) && r.Info.NamespaceID == p.ID {
 					keys = append(keys, ak)
 				}
 			}
@@ -190,8 +190,8 @@ func (s *Server) CreateKey(ctx context.Context, q KeyRequest) (CreatedCredential
 	if len(q.Roles) == 0 {
 		q.Roles = []string{"client"}
 	}
-	if len(q.Roles) != 1 || q.Roles[0] != "client" && q.Roles[0] != "reader" {
-		return CreatedCredential{}, cluster.Error(cluster.CodeInvalidArgument, "new key role must be client or reader")
+	if len(q.Roles) != 1 || q.Roles[0] != "client" && q.Roles[0] != "reader" && q.Roles[0] != "admin" || q.Roles[0] == "admin" && q.NamespaceID != "" {
+		return CreatedCredential{}, cluster.Error(cluster.CodeInvalidArgument, "new key role must be client/reader, or admin in the default control scope")
 	}
 	ak, err := cluster.NewSecret()
 	if err != nil {
@@ -204,7 +204,7 @@ func (s *Server) CreateKey(ctx context.Context, q KeyRequest) (CreatedCredential
 	result := CreatedCredential{CredentialInfo: CredentialInfo{AccessKeyID: ak, Principal: q.Principal, NamespaceID: q.NamespaceID, Roles: append([]string(nil), q.Roles...), Expires: q.Expires, Revision: 1}, SecretAccessKey: secret}
 	err = s.mutate(ctx, func(snapshot *stateSnapshot) (mutation, error) {
 		p, ok := snapshot.namespaces[q.NamespaceID]
-		if !ok || p.Disabled {
+		if !ok || p.Disabled && q.Roles[0] != "admin" {
 			return mutation{}, cluster.Error(cluster.CodePermissionDenied, "namespace unavailable")
 		}
 		if len(snapshot.credentials) >= maxCredentials {

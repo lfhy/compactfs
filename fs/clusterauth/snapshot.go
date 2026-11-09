@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -106,8 +107,55 @@ func snapshotDB(ctx context.Context, db *bolt.DB, w io.Writer) error {
 // Restore creates a new database without replacing any existing target. Disaster
 // recovery must use a strictly newer epoch and a different incarnation; the
 // generation in an old backup can never be activated directly by this API.
+// Every restored client/reader AK is permanently retired: a backup cannot know
+// which users were revoked after its capture. Administrators must create new
+// user AKs. Service/admin credentials are retained for control-plane recovery
+// and require a separate trusted revocation audit and subsequent rotation.
 func Restore(ctx context.Context, r io.Reader, path string, identity cluster.Config) error {
 	return restore(ctx, r, path, identity, false)
+}
+
+// RecoveryInfo is a nonsecret audit of the most recent disaster restore. The
+// native marker starts at zero in the new generation; SourceSequence retains
+// the input database's native position without permitting old WAL reuse.
+type RecoveryInfo struct {
+	SourceSequence uint64 `json:"source_sequence"`
+	RetiredUsers   int    `json:"retired_users"`
+}
+
+func ReadRecoveryInfo(ctx context.Context, path string) (RecoveryInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return RecoveryInfo{}, err
+	}
+	if err := rejectSymlinks(path); err != nil {
+		return RecoveryInfo{}, err
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true, Timeout: 100 * time.Millisecond})
+	if err != nil {
+		return RecoveryInfo{}, err
+	}
+	defer db.Close()
+	var header storeHeader
+	err = db.View(func(tx *bolt.Tx) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b := tx.Bucket(metaBucket)
+		if b == nil {
+			return errors.New("Auth identity database required")
+		}
+		if err := decodeRecord(b.Get(headerKey), &header); err != nil {
+			return err
+		}
+		if header.Version != storeVersion || header.RecoveryRetiredUsers < 0 {
+			return errors.New("invalid Auth recovery audit")
+		}
+		return nil
+	})
+	if err != nil {
+		return RecoveryInfo{}, err
+	}
+	return RecoveryInfo{SourceSequence: header.RecoverySourceSequence, RetiredUsers: header.RecoveryRetiredUsers}, nil
 }
 
 // ReplicaRestoreExactGeneration bootstraps a fresh, fenced standby at exactly
@@ -243,6 +291,22 @@ func restore(ctx context.Context, r io.Reader, path string, identity cluster.Con
 		if last != sequence {
 			return errors.New("incomplete Auth revocation history")
 		}
+		if !replica {
+			retired, err := retireRestoredUsers(ctx, tx, snapshot, sequence)
+			if err != nil {
+				return err
+			}
+			snapshot.header.RecoverySourceSequence = snapshot.sequence
+			snapshot.header.RecoveryRetiredUsers = retired
+			if err = putRecord(tx.Bucket(metaBucket), headerKey, snapshot.header); err != nil {
+				return err
+			}
+			if err = tx.Bucket(metaBucket).Delete(appliedKey); err != nil {
+				return err
+			}
+			_, err = readSnapshot(tx)
+			return err
+		}
 		return nil
 	})
 	if err == nil {
@@ -260,6 +324,37 @@ func restore(ctx context.Context, r io.Reader, path string, identity cluster.Con
 		return err
 	}
 	return utils.SyncDir(filepath.Dir(path))
+}
+
+func retireRestoredUsers(ctx context.Context, tx *bolt.Tx, snapshot *stateSnapshot, sequence uint64) (int, error) {
+	keys := make([]string, 0)
+	for ak, record := range snapshot.credentials {
+		if isUser(record.Info.Roles) && !record.Info.Retired {
+			keys = append(keys, ak)
+		}
+	}
+	sort.Strings(keys)
+	for _, ak := range keys {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		record := snapshot.credentials[ak]
+		if record.Info.Revision == ^uint64(0) || sequence == ^uint64(0) {
+			return 0, errors.New("Auth recovery credential revision or revocation sequence exhausted")
+		}
+		record.Info.Disabled = true
+		record.Info.Retired = true
+		record.Info.Revision++
+		record.Secret = ""
+		if err := putRecord(tx.Bucket(credentialBucket), []byte(ak), record); err != nil {
+			return 0, err
+		}
+		sequence++
+		if err := putRecord(tx.Bucket(revocationBucket), sequenceKey(sequence), Revocation{Sequence: sequence, AK: ak, Revision: record.Info.Revision, Disabled: true}); err != nil {
+			return 0, err
+		}
+	}
+	return len(keys), putRecord(tx.Bucket(metaBucket), revocationKey, sequence)
 }
 
 func rejectSymlinks(path string) error {

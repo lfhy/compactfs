@@ -16,6 +16,8 @@
 - 数据库事务成功后才发布 atomic.Pointer 不可变身份快照；Lookup/Issue 不读数据库。每次 RPC 都重新检查当前调用方，旧 admin/meta 控制连接不能绕过撤销。列表和 Catalog 无 SK，只有 meta-only Lookup 与首次 create/rotate 返回密钥。
 - Lookup 保留 NamespaceID/Revision；Issue 的 principal 参数优先表示原始客户端 AK，签票前拒绝未知/禁用/过期身份、跨空间 grant 及 reader 写入。用户票覆盖 OriginAccessKeyID/CredentialRevision（version 3），后台唯一 Meta 服务身份的票不绑定用户撤销；Meta 必须自行验证后台操作。禁用/删除/轮换以及 namespace 开关与撤销 feed 同事务提交；Data 的即时拒绝还需运行层同步持久 gate ACK，不能以修改 Auth DB 代替。
 - 管理 RPC 仅 admin；Catalog/撤销 feed 允许 meta 或 admin。SetCommitter 的 prepare 不持有写事务，Apply 确认持久化后发布快照；配置 Gate 对普通请求失败关闭，仅已认证 meta 的 authority.* 可交给 Other 做复制。
-- Snapshot 包含全部秘密与代数，只交给受保护的 writer；SnapshotFile 仅离线独占库。Restore 拒绝既有/符号链接目标并校验图像，普通灾备必须更高 epoch 和新 incarnation；ReplicaRestoreExactGeneration 只用于同代数、尚被 fencing 的新 standby，不能作为灾备激活。恢复保留节点签票密钥，不从旧 JSON 重建。
+- Snapshot 包含全部秘密与代数，只交给受保护的 writer；SnapshotFile 仅离线独占库。Restore 拒绝既有/符号链接目标并校验图像，普通灾备必须更高 epoch 和新 incarnation，并默认将全部client/reader长期AK永久Retired/Disabled、擦除所存SK，保留空间/配额/身份审计。退役AK不允许Rotate、namespace重新启用或复制mutation复活，只能CreateKey生成新AK；这是防止旧备份遗漏后续撤销，不以升epoch替代身份退休。
+- 严格Restore将native applied marker置0，保留RecoverySourceSequence/退休数量审计，作为全新Auth HA seed；两副本同备份/同新signing identity恢复必须有相同ReplicationDigest，使用新authority目录，旧Auth全fence后才允许重建HA、同步Meta/Data代数门禁。ReplicaRestoreExactGeneration仅用于同代数、尚被fencing的新standby，保留精确用户状态/marker，不能当灾备激活。恢复保留节点签票密钥，不从旧JSON重建。
+- 备份内admin/服务身份为恢复控制面而保留；备份之后对这些身份的撤销必须以最新可信配置/撤销日志对账，并在恢复后轮换管理密钥，不能宣称恢复会知道未来撤销。CreateKey允许admin在默认控制scope创建管理AK（仅admin RPC）；CLI管理AK轮换先安全保存新凭据再撤销旧AK，保存失败不破坏旧入口。用户namespace禁用不能阻止服务/admin控制身份恢复。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterauth` 和 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth`。覆盖实际 HTTP/WebSocket、客户端拒绝、精确 grant 验证、过期身份、代数恢复拒绝、并发取消与关闭；状态校验失败不得修改已有非 Auth 数据库。

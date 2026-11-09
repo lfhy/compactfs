@@ -98,11 +98,18 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 		t.Fatalf("rotated %+v %v", next, err)
 	}
 	admin, _ := cluster.LoadConfig(filepath.Join(directory, "admin.json"))
-	if _, err = run("key", "rotate", "--ak", admin.AccessKeyID, "--out", filepath.Join(t.TempDir(), "admin.json")); err == nil {
-		t.Fatal("service/admin key rotation modified unsupported output")
+	var serviceAK string
+	for ak, identity := range auth.Identities {
+		if len(identity.Roles) == 1 && identity.Roles[0] == "meta" {
+			serviceAK = ak
+			break
+		}
 	}
-	if _, err = server.Lookup(admin.AccessKeyID, ""); err != nil {
-		t.Fatal("unsupported rotation disabled admin", err)
+	if _, err = run("key", "rotate", "--ak", serviceAK, "--out", filepath.Join(t.TempDir(), "service.json")); err == nil {
+		t.Fatal("service key rotation modified unsupported output")
+	}
+	if _, err = server.Lookup(serviceAK, ""); err != nil {
+		t.Fatal("unsupported rotation disabled service", err)
 	}
 	if _, err = run("namespace", "update", "--namespace", "team-a", "--disabled"); err != nil {
 		t.Fatal(err)
@@ -123,6 +130,20 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 	}
 	if _, err = server.Lookup(next.AccessKeyID, ""); err == nil {
 		t.Fatal("wait failure rolled back Auth revocation")
+	}
+	newAdminPath := filepath.Join(t.TempDir(), "admin-new.json")
+	if _, err = run("key", "rotate", "--ak", admin.AccessKeyID, "--out", newAdminPath); err != nil {
+		t.Fatal(err)
+	}
+	newAdmin, err := cluster.LoadConfig(newAdminPath)
+	if err != nil || newAdmin.Role != "admin" {
+		t.Fatalf("admin rotation config %+v %v", newAdmin, err)
+	}
+	if _, err = server.Lookup(admin.AccessKeyID, ""); err == nil {
+		t.Fatal("rotated admin reused old control credentials")
+	}
+	if _, err = server.Lookup(newAdmin.AccessKeyID, ""); err != nil {
+		t.Fatal("new admin unavailable", err)
 	}
 	backup := filepath.Join(t.TempDir(), "auth.image")
 	create := &authManageCommand{}
@@ -157,8 +178,12 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 	if err = restore.Init("backup", "restore", "--state", restored, "--in", backup, "--cluster-config", identity); err != nil {
 		t.Fatal(err)
 	}
-	if err = restore.run(ctx, &bytes.Buffer{}); err != nil {
+	var report bytes.Buffer
+	if err = restore.run(ctx, &report); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(report.String(), "\"users_retired\":true") || !strings.Contains(report.String(), "\"fresh_ha_wal_required\":true") {
+		t.Fatalf("recovery policy not visible: %s", report.String())
 	}
 	recovered, err := clusterauth.NewServer(clusterauth.Config{Identity: auth, StatePath: restored})
 	if err != nil {
@@ -167,6 +192,9 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 	defer recovered.Close(ctx)
 	if _, err = recovered.Lookup(next.AccessKeyID, ""); err == nil {
 		t.Fatal("CLI restore resurrected revoked AK")
+	}
+	if _, err = recovered.Lookup(newAdmin.AccessKeyID, ""); err != nil {
+		t.Fatal("recovery lost current admin", err)
 	}
 }
 

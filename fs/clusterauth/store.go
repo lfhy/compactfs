@@ -55,7 +55,10 @@ type CredentialInfo struct {
 	Roles       []string  `json:"roles"`
 	Expires     time.Time `json:"expires,omitempty"`
 	Disabled    bool      `json:"disabled"`
-	Revision    uint64    `json:"revision"`
+	// Retired permanently disables a user AK after disaster recovery. Its
+	// audit record survives, while the stored SK is erased and never reissued.
+	Retired  bool   `json:"retired,omitempty"`
+	Revision uint64 `json:"revision"`
 }
 
 type CreatedCredential struct {
@@ -82,11 +85,13 @@ type Revocation struct {
 type CommitFunc func(context.Context, func(context.Context, uint64) ([]byte, error)) error
 
 type storeHeader struct {
-	Version    uint16
-	Generation persistedState
-	MetaNodeID string
-	MultiUser  bool
-	NodeKeys   map[string]cluster.NodeKeys
+	Version                uint16
+	Generation             persistedState
+	MetaNodeID             string
+	MultiUser              bool
+	NodeKeys               map[string]cluster.NodeKeys
+	RecoverySourceSequence uint64
+	RecoveryRetiredUsers   int
 }
 type namespaceRecord struct {
 	Version uint16
@@ -324,9 +329,12 @@ func readSnapshot(tx *bolt.Tx) (*stateSnapshot, error) {
 		if record.Version != storeVersion || string(key) != record.Info.AccessKeyID || record.Info.Revision == 0 {
 			return errors.New("invalid credential record")
 		}
+		if record.Info.Retired && (!record.Info.Disabled || !isUser(record.Info.Roles) || record.Secret != "") {
+			return errors.New("invalid retired credential tombstone")
+		}
 		record.Info.Roles = append([]string(nil), record.Info.Roles...)
 		if !record.Deleted {
-			if record.Info.Principal == "" || len(record.Info.Principal) > 256 || len(record.Info.AccessKeyID) > 256 || len(record.Secret) < 32 || len(record.Info.Roles) == 0 || len(record.Info.Roles) > 16 {
+			if record.Info.Principal == "" || len(record.Info.Principal) > 256 || len(record.Info.AccessKeyID) > 256 || (!record.Info.Retired && len(record.Secret) < 32) || len(record.Info.Roles) == 0 || len(record.Info.Roles) > 16 {
 				return errors.New("invalid credential identity")
 			}
 			if isUser(record.Info.Roles) {
@@ -364,7 +372,7 @@ func isUser(roles []string) bool {
 	return false
 }
 func credentialActive(namespaces map[string]NamespacePolicy, r credentialRecord, now time.Time) bool {
-	if r.Deleted || r.Info.Disabled || !r.Info.Expires.IsZero() && !now.Before(r.Info.Expires) {
+	if r.Deleted || r.Info.Disabled || r.Info.Retired || !r.Info.Expires.IsZero() && !now.Before(r.Info.Expires) {
 		return false
 	}
 	if isUser(r.Info.Roles) {
@@ -464,6 +472,9 @@ func (s *Server) Apply(ctx context.Context, seq uint64, payload []byte) error {
 			}
 			if old.Info.Revision != change.Expected || change.Record.Info.Revision != change.Expected+1 {
 				return errors.New("credential revision conflict")
+			}
+			if old.Info.Retired && (!change.Record.Info.Retired || !change.Record.Info.Disabled || change.Record.Secret != "") {
+				return errors.New("retired credential cannot be enabled or reused")
 			}
 			if err := putRecord(tx.Bucket(credentialBucket), key, change.Record); err != nil {
 				return err

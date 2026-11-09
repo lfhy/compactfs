@@ -16,6 +16,7 @@
 | `Revocations(ctx, since)` | 每页最多 1024 条，接最后 Sequence 拉取直到空页 |
 | `SetCommitter/Apply/AppliedSequence` | 可挂接双副本确认；Apply 只在持久成功后发布内存快照 |
 | `Snapshot/SnapshotFile/Restore` | 全库一致备份、离线备份和新目标灾备恢复 |
+| `ReadRecoveryInfo(ctx, path)` | 读取无密钥的来源序号与用户AK退休数量审计 |
 
 RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中的 RPC NodeID。`identity.lookup` 和 `token.issue` 仅允许 `meta` 角色，普通文件客户端无法直接查询身份密钥或提交任意 STS 请求。服务身份和 Gateway 路由均不能替代最终 Data 的授权检查。
 
@@ -25,7 +26,13 @@ RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中
 
 管理 RPC 仅允许 admin；Catalog/撤销 feed 允许 meta 或 admin，查询长期 SK 仍仅允许 meta。禁用/删除/轮换和空间开关会同事务提高相应 AK revision 并写撤销记录。让旧 STS 立即失效仍需运行层把撤销 feed 同步至 Data/compute 的持久 gate，并等待 ACK；只改 Auth DB 不能宣称所有旧票即时失效。配置 `Gate` 可在 authority 租约失效时关闭普通请求，`Other` 只接收已认证 meta 的 `authority.*` 复制调用。提交器可接入统一复制域，包本身不自动选主。
 
-运行中的服务只接受精确 epoch/incarnation；请求者无法提升它。手动推进需显式更新 Auth 配置并重启，持久代数防旧配置回退和同 epoch 换 incarnation。`Snapshot` 流式导出包含秘密、墓碑、节点票据密钥及 applied sequence 的一致图像，调用者负责加以保护；`SnapshotFile` 需要先停止 Auth。普通 `Restore` 只创建新目标，要求更高 epoch 和新 incarnation，拒绝损坏图像、既有目标和符号链接；恢复保留备份内 NodeKeys。`ReplicaRestoreExactGeneration` 仅供同代数新 standby 初始同步，必须先 fencing，再完成正常复制同步。任何恢复都不替代 Meta/Data 的 fencing 和门禁 ACK。
+运行中的服务只接受精确 epoch/incarnation；请求者无法提升它。手动推进需显式更新 Auth 配置并重启，持久代数防旧配置回退和同 epoch 换 incarnation。`Snapshot` 流式导出包含秘密、墓碑、节点票据密钥及 applied sequence 的一致图像，调用者负责加以保护；`SnapshotFile` 需要先停止 Auth。普通 `Restore` 只创建新目标，要求更高 epoch 和新 incarnation，拒绝损坏图像、既有目标和符号链接；恢复保留备份内 NodeKeys。
+
+灾备恢复默认永久退休备份内全部 client/reader 用户 AK：记录显示 `retired=true`、`disabled=true`，所存 SK 清空，账号、空间、配额及原 AK 审计仍保留。不能通过轮换旧 AK、重新启用空间或重放修改复活它，必须 `CreateKey` 发放全新 AK。这样即使某用户在备份之后才被撤销，也不会因恢复旧备份而重新获得访问。仅提升 epoch 只能阻止旧 STS，不能替代这一步。
+
+恢复保留 admin/服务身份以重新建立控制面；这些身份在备份之后的撤销仍需要最新可信配置或撤销日志逐项核对并补齐，恢复后应轮换管理密钥。CLI 的 admin 轮换先创建新 AK、0600保存新配置，成功后才禁用旧 AK，输出失败保留旧入口。可用 `cpfs auth key rotate -gw GATEWAY --cluster-config ./admin.json --ak OLD_ADMIN_AK --out ./admin-new.json --wait`；`--wait` 使用保存后的新 admin 身份。Meta/Data/compute 服务 AK 仍需按各角色配置维护。
+
+严格恢复的 native applied marker 为0，`RecoverySourceSequence` 保留原序号。重建 Auth HA 时，两个副本使用同一备份和同一新 signing generation 恢复得到一致 seed，再使用全新的 Auth authority 目录；不能接回旧 WAL。旧 Auth 必须全部 fencing，Meta/Data 也必须完成新代数门禁 ACK 后才激活。`ReplicaRestoreExactGeneration` 仅供同代数且被 fencing 的新 standby 初始同步，保留用户状态和精确 marker，不能用于灾备激活。任何恢复都不替代 fencing 和门禁 ACK。
 
 客户端使用一个有界的懒连接并发复用 RPC，断线后由下一次显式调用重新连接。`Lookup` 也受缺省五秒超时和 `Close` 取消控制。配置中的 `Timeout` 可以覆盖为一分钟以内的正值。HTTP server、listener 由组装方拥有；Auth 服务拥有升级连接与状态库，结束时先停止入口再关闭服务。
 
@@ -42,6 +49,6 @@ cpfs auth key rotate -gw http://127.0.0.1:7420 --cluster-config ./admin.json --a
 cpfs auth namespace update -gw http://127.0.0.1:7420 --cluster-config ./admin.json --namespace team-c --disabled=false
 ```
 
-`namespace list` 和 `key list --namespace team-c` 输出无 SK 的 JSON。`namespace update` 省略的资源项保持原值，`--name` 修改展示名，ID 与已有客户端归属保持不变。`--wait` 经 `--meta-server` 或 `-gw` 等待撤销门禁；如 ACK 未齐，命令明确报告 Auth 已提交，不能据此继续信任旧票。轮换前应确认新输出文件路径可用，服务 AK 不由该 CLI 轮换。
+`namespace list` 和 `key list --namespace team-c` 输出无 SK 的 JSON。`namespace update` 省略的资源项保持原值，`--name` 修改展示名，ID 与已有客户端归属保持不变。`--wait` 经 `--meta-server` 或 `-gw` 等待撤销门禁；如 ACK 未齐，命令明确报告 Auth 已提交，不能据此继续信任旧票。轮换前应确认新输出文件路径可用，CLI支持client/reader/admin，服务AK按角色维护。
 
-停止对应 Auth 后可运行 `cpfs auth backup create --state ./auth.db --out ./auth.image`。恢复使用 `cpfs auth backup restore --in ./auth.image --state ./new/auth.db --cluster-config ./auth-new-generation.json`；该配置必须属于同一集群，明确指定更高 epoch 和不同 incarnation。备份和恢复不会自动启动服务、fence 旧主或更新 Data 门禁。
+停止对应 Auth 后可运行 `cpfs auth backup create --state ./auth.db --out ./auth.image`。恢复使用 `cpfs auth backup restore --in ./auth.image --state ./new/auth.db --cluster-config ./auth-new-generation.json`；该配置必须属于同一集群，明确指定更高 epoch 和不同 incarnation。输出包含 `users_retired=true`、退休数量、来源序号和新HA目录要求。恢复后先核对并轮换管理/服务身份，再为用户创建新AK并分发新私有配置；备份和恢复不会自动启动服务、fence旧主或更新Data门禁。
