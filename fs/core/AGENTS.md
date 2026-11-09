@@ -13,6 +13,7 @@
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
+- 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
 - `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和观测控制接口。
 - `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。

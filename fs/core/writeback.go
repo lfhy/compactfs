@@ -221,12 +221,17 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 						runErr = updateErr
 					} else {
 						h.mu.Lock()
-						if len(h.entry.Chunks) <= job.index {
-							h.entry.Chunks = append(h.entry.Chunks, make([]chunk.Ref, job.index+1-len(h.entry.Chunks))...)
+						// A newer write may have replaced this job while namespace I/O ran
+						// without h.mu. The active-map identity is the final publication
+						// gate: never let an older job erase its replacement.
+						if h.active[job.index] == job {
+							if len(h.entry.Chunks) <= job.index {
+								h.entry.Chunks = append(h.entry.Chunks, make([]chunk.Ref, job.index+1-len(h.entry.Chunks))...)
+							}
+							h.entry.Chunks[job.index] = ref
+							delete(h.active, job.index)
+							release = job.mapped
 						}
-						h.entry.Chunks[job.index] = ref
-						delete(h.active, job.index)
-						release = job.mapped
 						h.mu.Unlock()
 					}
 				} else {
@@ -237,6 +242,11 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			h.mu.Lock()
 			job.ref = ref
 			job.err = runErr
+			// A replacement copied the raw bytes into its own buffer. Once this
+			// job is no longer active, it alone owns the old mapping until here.
+			if h.active[job.index] != job {
+				release = job.mapped
+			}
 			if runErr != nil {
 				f.quota.Reconcile(f.namespace.Snapshot())
 			}
