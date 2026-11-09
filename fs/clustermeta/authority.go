@@ -499,6 +499,9 @@ func (a *Authority) Activate(ctx context.Context, installDataGates func(context.
 	if err != nil {
 		return err
 	}
+	if err := compatibleStatus(s, peer.Status); err != nil {
+		return err
+	}
 	if peer.Status.Committed != s.Committed || peer.Status.Applied != s.Applied || peer.Status.HeadHash != s.HeadHash {
 		return ErrDiverged
 	}

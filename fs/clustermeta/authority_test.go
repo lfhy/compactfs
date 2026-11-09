@@ -243,6 +243,31 @@ func TestGlobalJournalInterleavesNamespaceAndPlacementDomain(t *testing.T) {
 	}
 }
 
+func TestActivationRechecksStandbyIdentityAfterRecovery(t *testing.T) {
+	for _, change := range []func(*cm.Status){
+		func(s *cm.Status) { s.Epoch++ },
+		func(s *cm.Status) { s.Incarnation = "different-incarnation" },
+		func(s *cm.Status) { s.Role = cm.Leader },
+	} {
+		f := fixture(t, t.TempDir())
+		if err := f.leader.Recover(context.Background()); err != nil {
+			f.close()
+			t.Fatal(err)
+		}
+		if err := f.leader.SetPeer(alteredProofPeer{f.peer, "status", change}); err != nil {
+			f.close()
+			t.Fatal(err)
+		}
+		called := false
+		err := f.leader.Activate(context.Background(), func(context.Context, cm.Status) error { called = true; return nil })
+		if !errors.Is(err, cm.ErrDiverged) || called || f.leader.Status().Active {
+			f.close()
+			t.Fatalf("activation accepted changed standby: %v gate=%t", err, called)
+		}
+		f.close()
+	}
+}
+
 func (p *faultPeer) Call(ctx context.Context, r cm.Request) (cm.Response, error) {
 	fail := false
 	if r.Operation == p.operation {
