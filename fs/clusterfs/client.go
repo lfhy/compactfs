@@ -117,6 +117,11 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		_ = rpc.Close()
 		return nil, err
 	}
+	if err = initComputeEncoder(ctx, c); err != nil {
+		cancel()
+		_ = rpc.Close()
+		return nil, err
+	}
 	c.wg.Add(1)
 	go c.heartbeat()
 	return c, nil

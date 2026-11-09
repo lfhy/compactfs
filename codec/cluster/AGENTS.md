@@ -1,0 +1,15 @@
+# cluster：远程压缩与调度
+
+继承[根约定](../../AGENTS.md)及 [codec 指南](../AGENTS.md)。
+
+- 只依赖 codec 和通用算法库，不导入 fs；Registry、STS 和 HMAC 由显式回调组装。
+- 每个 Job 固定目标 node/incarnation、request ID、operation、算法和原文长度/XXH3。授权必须覆盖整个 Job；响应 proof 覆盖整个 Result，不能仅认证 body 摘要。
+- HTTP body 是有界二进制 chunk。队列先接纳再读取 body，超限拒绝；取消必须释放队列、连接和编码资源。复用现有 CPU、FPGA 或 worker Codec，不改变宿主 GOMAXPROCS。
+- 调度包含队列、编码和网络估计成本，未知网络使用可配置默认估计。一次只向一个远程节点提交；失败/超时在调用方 context 有效时回退相同 CPU wire 算法。
+- 远程返回先校验完整 encoded 长度/XXH3，再用本地 CPU 解码并核对 raw 长度/XXH3，全部成功后才写调用方 dst。无压缩收益返回原文 raw；本层不发布对象或元数据。
+- Decode 仍由本地对应 wire 解码器提供；chunk 按既存 Ref.Codec 选择历史解码器，不猜测格式。
+- Forwarder 仅接受注册节点的逻辑路径，不追随上游重定向；取消须关闭真实上游请求并释放 active/admission/queue 槽，转发队列独立于编码队列。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./codec/cluster ./codec/...`，取消/队列变更追加 race。真实 HTTP 覆盖成本选择、原文/编码损坏、超时、取消、CPU回退、worker复用及 chunk 存储；硬件测试必须拥有独占设备且不初始化用户设备。
+
+真实进程闭环见 [cmd 回归](../../cmd/cluster_compress_process_test.go)，显式传入 `CPFS_COMPUTE_BINARY` 后运行 `go test ./cmd -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$'`。它使用新目录和自有 PID，记录 Gateway 路径、Job/Result 与回退证据；压缩节点持久门禁迁移和旧 STS 拒绝由命令层验证，不把 epoch 或凭据管理放进算法包。

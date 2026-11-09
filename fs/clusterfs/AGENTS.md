@@ -15,3 +15,5 @@
 
 - direct 写入：Meta 单 inode 租约/完整版本 → 客户端编码 → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
 - 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 clusterdata 管理，解码和完整窗口校验后才交付。
+
+- compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。

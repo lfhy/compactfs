@@ -31,6 +31,7 @@ compactfs/
 │   │   └── writer/
 │   └── quota/
 ├── codec/
+│   ├── cluster/
 │   ├── encoder/
 │   ├── decoder/
 │   └── worker/
@@ -75,6 +76,7 @@ compactfs/
 | `fs/cache/writer/` | 持久 raw 缓存、pin、恢复和 clean 淘汰 | [AGENTS](../fs/cache/writer/AGENTS.md) |
 | `fs/quota/` | 实时逻辑额度和用量分析 | [AGENTS](../fs/quota/AGENTS.md) |
 | `codec/` | 编解码组合、预测、FPGA 调度与回退 | [AGENTS](../codec/AGENTS.md) |
+| `codec/cluster/` | 有界远程压缩、网络/队列成本调度、证明校验和 CPU 回退 | [AGENTS](../codec/cluster/AGENTS.md) |
 | `codec/encoder/` | 独立的纯 Go 编码接口与实现 | [AGENTS](../codec/encoder/AGENTS.md) |
 | `codec/decoder/` | 独立的纯 Go 解码接口与实现 | [AGENTS](../codec/decoder/AGENTS.md) |
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |

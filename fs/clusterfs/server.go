@@ -31,7 +31,8 @@ type ServerConfig struct {
 	MaxIO, MaxHandles, MaxPlans int
 	PlanTTL, SessionTTL         time.Duration
 	// Other handles node registration and discovery without exposing storage KV.
-	Other cluster.RPCHandler
+	Other   cluster.RPCHandler
+	Compute cluster.RPCHandler
 }
 
 type sharedFile struct {
@@ -151,6 +152,17 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	}
 	if !hasRole(p, "client") && !hasRole(p, "reader") {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "volume access required")
+	}
+	if strings.HasPrefix(method, "compute.") && s.cfg.Compute != nil {
+		if !hasRole(p, "client") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "writer required")
+		}
+		if s.cfg.Gate != nil {
+			if err := s.cfg.Gate(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return s.cfg.Compute(ctx, p, method, raw)
 	}
 	q, err := decodeRequest(raw)
 	if err != nil {
