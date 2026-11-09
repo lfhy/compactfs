@@ -96,7 +96,7 @@ func (f *File) directReadAt(ctx context.Context, p []byte, off int64) (int, erro
 	cs := int64(f.client.ChunkSize())
 	for len(p) > 0 {
 		n := min(len(p), f.client.info.MaxIO, int(cs-off%cs))
-		r, err := f.call(ctx, "direct.read", request{Offset: off, Size: int64(n)})
+		r, err := f.call(ctx, "direct.read", request{Offset: off, Size: int64(n), GrantFormat: directGrantFormat})
 		if err != nil {
 			return total, err
 		}
@@ -150,7 +150,7 @@ func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err err
 	deadline := time.NewTimer(2 * time.Minute)
 	defer deadline.Stop()
 	for {
-		r, err = f.call(ctx, "direct.begin", request{Offset: off, Size: int64(len(body))})
+		r, err = f.call(ctx, "direct.begin", request{Offset: off, Size: int64(len(body)), GrantFormat: directGrantFormat})
 		if !errors.Is(err, syscall.EAGAIN) {
 			break
 		}

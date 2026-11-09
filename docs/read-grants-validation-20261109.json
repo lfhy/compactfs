@@ -1,0 +1,75 @@
+{
+  "captured_utc": "2026-11-09T13:27:17.158238+00:00",
+  "source_revision": "e0455f18e34170ffc5b24c1586b42bb4ae94a238+working-tree-direct-grants",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "benchmark": "BenchmarkDirectReadPlanIssuerRTT",
+  "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/clusterfs -run '^$' -bench '^BenchmarkDirectReadPlanIssuerRTT$' -benchtime=3x -count=3 -benchmem",
+  "dataset": {
+    "unique_cdc_leaves": 128,
+    "leaf_bytes": 18,
+    "replicas": 3,
+    "representation": "raw; descriptors/placement pre-seeded, no data transfer"
+  },
+  "issuer": "real HMAC token signing; fixed artificial delay 1ms per Issue",
+  "cache_state": "warm bbolt placement; no file data cache or FPGA",
+  "concurrent_plans": 1,
+  "confirmation_boundary": "plan and response JSON completed; no data write/fsync or cross-machine throughput measured",
+  "validation": "real token VerifyRequest for each exact leaf/replica, foreign object rejection, generation and namespace bounds, 256-object pagination, Auth failure returns zero plan, new/old client reply compatibility, actual authenticated WebSocket 128-leaf frame",
+  "raw_output": "/data1/cpfs-read-grants-benchmark.txt",
+  "samples": [
+    {
+      "grant_format": 0,
+      "iterations": 3,
+      "ns_per_plan": 420324148,
+      "control_bytes_per_plan": 543515,
+      "issues_per_plan": 384.0,
+      "allocated_bytes_per_plan": 5967088,
+      "allocations_per_plan": 20312
+    },
+    {
+      "grant_format": 0,
+      "iterations": 3,
+      "ns_per_plan": 419373866,
+      "control_bytes_per_plan": 543515,
+      "issues_per_plan": 384.0,
+      "allocated_bytes_per_plan": 5777949,
+      "allocations_per_plan": 20309
+    },
+    {
+      "grant_format": 0,
+      "iterations": 3,
+      "ns_per_plan": 418775255,
+      "control_bytes_per_plan": 543515,
+      "issues_per_plan": 384.0,
+      "allocated_bytes_per_plan": 6154698,
+      "allocations_per_plan": 20318
+    },
+    {
+      "grant_format": 2,
+      "iterations": 3,
+      "ns_per_plan": 8444163,
+      "control_bytes_per_plan": 214860,
+      "issues_per_plan": 3.0,
+      "allocated_bytes_per_plan": 2513896,
+      "allocations_per_plan": 6659
+    },
+    {
+      "grant_format": 2,
+      "iterations": 3,
+      "ns_per_plan": 8035327,
+      "control_bytes_per_plan": 214877,
+      "issues_per_plan": 3.0,
+      "allocated_bytes_per_plan": 2507194,
+      "allocations_per_plan": 6654
+    },
+    {
+      "grant_format": 2,
+      "iterations": 3,
+      "ns_per_plan": 8037878,
+      "control_bytes_per_plan": 214877,
+      "issues_per_plan": 3.0,
+      "allocated_bytes_per_plan": 2437506,
+      "allocations_per_plan": 6657
+    }
+  ]
+}

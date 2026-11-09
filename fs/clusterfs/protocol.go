@@ -36,28 +36,29 @@ type VolumeInfo struct {
 }
 
 type request struct {
-	Lease      string                  `json:"lease,omitempty"`
-	ObjectID   string                  `json:"object_id,omitempty"`
-	Descriptor *clusterdata.Descriptor `json:"descriptor,omitempty"`
-	Reference  wireRef                 `json:"reference,omitempty"`
-	Receipts   []clusterdata.Receipt   `json:"receipts,omitempty"`
-	Session    string                  `json:"session"`
-	Handle     string                  `json:"handle,omitempty"`
-	Inode      uint64                  `json:"inode,omitempty"`
-	Parent     uint64                  `json:"parent,omitempty"`
-	Name       string                  `json:"name,omitempty"`
-	Kind       meta.Kind               `json:"kind,omitempty"`
-	Mode       uint32                  `json:"mode,omitempty"`
-	UID        uint32                  `json:"uid,omitempty"`
-	GID        uint32                  `json:"gid,omitempty"`
-	Cursor     string                  `json:"cursor,omitempty"`
-	Limit      int                     `json:"limit,omitempty"`
-	Attr       core.AttrUpdate         `json:"attr,omitempty"`
-	Offset     int64                   `json:"offset,omitempty"`
-	Size       int64                   `json:"size,omitempty"`
-	Hash       string                  `json:"hash,omitempty"`
-	Backend    bool                    `json:"backend,omitempty"`
-	ReadOnly   bool                    `json:"read_only,omitempty"`
+	GrantFormat int                     `json:"grant_format,omitempty"`
+	Lease       string                  `json:"lease,omitempty"`
+	ObjectID    string                  `json:"object_id,omitempty"`
+	Descriptor  *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference   wireRef                 `json:"reference,omitempty"`
+	Receipts    []clusterdata.Receipt   `json:"receipts,omitempty"`
+	Session     string                  `json:"session"`
+	Handle      string                  `json:"handle,omitempty"`
+	Inode       uint64                  `json:"inode,omitempty"`
+	Parent      uint64                  `json:"parent,omitempty"`
+	Name        string                  `json:"name,omitempty"`
+	Kind        meta.Kind               `json:"kind,omitempty"`
+	Mode        uint32                  `json:"mode,omitempty"`
+	UID         uint32                  `json:"uid,omitempty"`
+	GID         uint32                  `json:"gid,omitempty"`
+	Cursor      string                  `json:"cursor,omitempty"`
+	Limit       int                     `json:"limit,omitempty"`
+	Attr        core.AttrUpdate         `json:"attr,omitempty"`
+	Offset      int64                   `json:"offset,omitempty"`
+	Size        int64                   `json:"size,omitempty"`
+	Hash        string                  `json:"hash,omitempty"`
+	Backend     bool                    `json:"backend,omitempty"`
+	ReadOnly    bool                    `json:"read_only,omitempty"`
 }
 
 type plan struct {

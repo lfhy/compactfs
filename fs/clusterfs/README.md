@@ -1,0 +1,14 @@
+# 远程文件服务
+
+`Client` 实现共享 `core.Access`，FUSE、Afero 和块导出使用同一接入方式。Meta 控制调用走 WebSocket，文件数据走 HTTP，直连读取仍校验编码表示和原文 XXH3；网络错误不自动重放修改。
+
+新客户端为 `direct.read` 和部分覆盖所需的 `direct.begin` 请求 `grant_format=2`。Meta 按相同文件版本、命名空间、卷、过期时间、Data 节点和磁盘 incarnation 分组，每张读取 STS 最多包含 256 个精确对象。128 个 CDC 叶子位于三个相同 Data 节点时，只签发三张票据。响应字典只保存每张票据一次，各叶子引用对应条目，避免反复复制整份授权对象列表。写入的 upload/attempt 票据继续逐次签发。
+
+旧客户端未请求该格式时仍获得逐对象的 inline 票据；新客户端也接受旧服务端的 inline 响应。未知格式、越界字典引用或 Auth 失败均拒绝。反向代理需允许有界的多对象 STS 请求头，例如 Nginx 的 `large_client_header_buffers 4 64k`；TLS 继续由部署侧提供。
+
+以下微基准使用 128 个唯一 CDC 叶子、RF3、热 bbolt placement 和真实 HMAC 票据。每次 issuer 调用人为等待 1ms；报告是控制计划生成开销、签票次数和响应大小，不代表跨机数据吞吐。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/clusterfs -run '^$' \
+  -bench '^BenchmarkDirectReadPlanIssuerRTT$' -benchtime=3x -count=3 -benchmem
+```

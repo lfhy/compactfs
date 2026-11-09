@@ -3,6 +3,7 @@ package clusterfs
 import (
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -29,13 +30,14 @@ type dataGrant struct {
 	Credentials cluster.Credentials  `json:"credentials"`
 }
 type directPlan struct {
-	ID      string                 `json:"id,omitempty"`
-	Version string                 `json:"version"`
-	Size    int64                  `json:"size"`
-	Index   int                    `json:"index"`
-	Ref     wireRef                `json:"ref"`
-	Leaves  map[string][]dataGrant `json:"leaves,omitempty"`
-	Expires time.Time              `json:"expires"`
+	GrantFormat int                    `json:"grant_format,omitempty"`
+	ID          string                 `json:"id,omitempty"`
+	Version     string                 `json:"version"`
+	Size        int64                  `json:"size"`
+	Index       int                    `json:"index"`
+	Ref         wireRef                `json:"ref"`
+	Leaves      map[string][]dataGrant `json:"leaves,omitempty"`
+	Expires     time.Time              `json:"expires"`
 }
 type directObject struct {
 	ID       string      `json:"id"`
@@ -108,7 +110,83 @@ func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clustersto
 	}
 	return result, nil
 }
+
+const readGrantObjects = 256
+const directGrantFormat = 2
+
+// readGrants batches only immutable reads from one approved file version. Write
+// upload/attempt identities remain isolated in grants above.
+func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []clusterstore.Record, planID string, expiry time.Time) (map[string][]dataGrant, error) {
+	type target struct{ node, incarnation string }
+	type pending struct {
+		hash  string
+		grant dataGrant
+	}
+	nodes := make(map[target]clusterdata.Node)
+	for _, member := range s.cfg.Store.Members() {
+		if member.Healthy {
+			nodes[target{member.NodeID, member.StorageIncarnation}] = clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+		}
+	}
+	groups := make(map[target][]pending)
+	seen := make(map[string]bool)
+	for _, record := range records {
+		d := record.Descriptor
+		if d.NamespaceID != s.cfg.NamespaceID || d.Validate(0) != nil {
+			return nil, errors.New("read object outside namespace or invalid representation")
+		}
+		if seen[d.ObjectID] {
+			continue
+		}
+		seen[d.ObjectID] = true
+		available := false
+		for _, replica := range record.Replicas {
+			key := target{replica.NodeID, replica.StorageIncarnation}
+			if node, ok := nodes[key]; ok {
+				t := clusterdata.Transfer{Descriptor: d, NodeID: key.node, StorageIncarnation: key.incarnation}
+				groups[key] = append(groups[key], pending{d.RawHash, dataGrant{Node: node, Transfer: t}})
+				available = true
+			}
+		}
+		if !available {
+			return nil, errors.New("required replicas unavailable")
+		}
+	}
+	order := make([]target, 0, len(groups))
+	for key := range groups {
+		order = append(order, key)
+	}
+	sort.Slice(order, func(i, j int) bool {
+		if order[i].node != order[j].node {
+			return order[i].node < order[j].node
+		}
+		return order[i].incarnation < order[j].incarnation
+	})
+	result := make(map[string][]dataGrant)
+	for _, key := range order {
+		items := groups[key]
+		for start := 0; start < len(items); start += readGrantObjects {
+			page := items[start:min(start+readGrantObjects, len(items))]
+			objects := make([]cluster.ObjectScope, len(page))
+			for i, item := range page {
+				objects[i] = clusterdata.TransferObject(item.grant.Transfer)
+			}
+			credentials, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: key.node, StorageIncarnation: key.incarnation, Operation: string(clusterdata.Read), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, Objects: objects, Expires: expiry})
+			if err != nil {
+				return nil, err
+			}
+			for _, item := range page {
+				item.grant.Credentials = credentials
+				result[item.hash] = append(result[item.hash], item.grant)
+			}
+		}
+	}
+	return result, nil
+}
 func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, writing bool) (directPlan, error) {
+	if q.GrantFormat != 0 && q.GrantFormat != 1 && q.GrantFormat != directGrantFormat {
+		return directPlan{}, syscall.EPROTONOSUPPORT
+	}
 	if q.Offset < 0 || q.Size < 1 || q.Size > int64(s.cfg.MaxIO) || q.Offset > int64(^uint64(0)>>1)-q.Size {
 		return directPlan{}, syscall.EINVAL
 	}
@@ -118,6 +196,9 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 		return directPlan{}, syscall.EINVAL
 	}
 	plan := directPlan{Version: core.ExternalVersion(e), Size: e.Size, Index: index, Leaves: map[string][]dataGrant{}, Expires: time.Now().Add(s.cfg.PlanTTL)}
+	if q.GrantFormat == directGrantFormat {
+		plan.GrantFormat = directGrantFormat
+	}
 	if index < len(e.Chunks) && e.Chunks[index].Hash != "" {
 		ref := e.Chunks[index]
 		plan.Ref = toWire(ref)
@@ -126,22 +207,38 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 		}
 		leaves, err := chunk.LeafRefs(ref)
 		if err != nil {
-			return plan, err
+			return directPlan{}, err
 		}
+		var records []clusterstore.Record
+		seen := make(map[string]bool)
 		for _, leaf := range leaves {
+			if seen[leaf.Hash] {
+				continue
+			}
+			seen[leaf.Hash] = true
 			key, err := chunk.Key(leaf.Hash)
 			if err != nil {
-				return plan, err
+				return directPlan{}, err
 			}
 			rec, err := s.cfg.Store.Lookup(ctx, key)
 			if err != nil {
-				return plan, err
+				return directPlan{}, err
+			}
+			if plan.GrantFormat == directGrantFormat {
+				records = append(records, rec)
+				continue
 			}
 			g, err := s.grants(ctx, p, rec, clusterdata.Read, plan.Version, "", "", plan.Expires)
 			if err != nil {
-				return plan, err
+				return directPlan{}, err
 			}
 			plan.Leaves[leaf.Hash] = g
+		}
+		if plan.GrantFormat == directGrantFormat {
+			plan.Leaves, err = s.readGrants(ctx, p, records, plan.Version, plan.Expires)
+			if err != nil {
+				return directPlan{}, err
+			}
 		}
 	}
 	return plan, nil
