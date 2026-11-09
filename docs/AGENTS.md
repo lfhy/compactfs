@@ -40,3 +40,5 @@
 - namespace-multiuser.md 描述已实现的可选多用户：空名字/root为默认空间，init生成每空间多组AK/SK，挂载读取私有凭据而不交互。独立core/缓存和同DB前缀隔离，共用namespace/placement两域WAL；STS、Data/Compute、去重及v2协调备份均绑定空间。在线namespace/key管理以Auth DB事务与atomic内存快照发布，AK revision撤销的集群边界以--wait全体持久ACK确认；Meta在线加载空间并共享资源总预算。v3单空间恢复保留其他租户当前状态及WAL，备份保护取当前与选定并集；当前命令来自源码，旧namespace-validation保留历史版本证据。
 
 - distributed-operations.md维护在线资源、撤销、repair/rebalance、draining、显式GC及备份保护生命周期的操作顺序。cluster-maintenance-validation-20261109与read-grants-validation-20261109分别记录跨物理机数据故障回归和人工RTT控制计划对照，不能混称文件吞吐提升。
+
+- distributed-release-validation-20261109维护最终代码检查与跨机复验的不同源码版本/二进制hash，保留原失败和性能样本，不能把功能短测重新解释为峰值吞吐。

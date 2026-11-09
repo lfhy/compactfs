@@ -1,0 +1,146 @@
+{
+  "date": "2026-11-09",
+  "source_revision": "a5577971dbc730daa6fa09e19ca06e8089217464",
+  "product_build": {
+    "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+    "success": true,
+    "source_clean": true,
+    "binary_blake2b": "69d6ad0deb8c0fd70bddf725847a7affe13b5497e21cb55ccb4f0a3d66dca332ac9412292d68b6e6344dca9e217cd04ecc9587f89b0b0332b1547acd3552e676"
+  },
+  "checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "success": true,
+      "log": "/data1/cpfs-final-unit-complete-20261109.log"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "success": true,
+      "log": "/data1/cpfs-final-vet-complete-20261109.log"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off CPFS_SUPERVISOR_BINARY=/root/compactfs/bin/compactfs CPFS_COMPUTE_BINARY=/root/compactfs/bin/compactfs go test -race ./cmd -count=1 -timeout=180s",
+      "success": true,
+      "seconds": 15.583,
+      "log": "/data1/cpfs-final-cmd-race-process-retry-20261109.log"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./cmd -run ^TestPairedMetaOnlineBackupIndependentRestoreAndRestart$ -count=10 -timeout=180s",
+      "success": true,
+      "seconds": 36.585,
+      "log": "/data1/cpfs-port-regression-20261109.log"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./codec/cluster ./fs/cluster ./fs/clusterauth ./fs/clusterbackup ./fs/clusterdata ./fs/clusterfs ./fs/clustermeta ./fs/clusterstore ./fs/core ./fs/chunk ./fs/cache/... ./fs/quota",
+      "success": true,
+      "log": "/data1/cpfs-final-race-process-20261109.log",
+      "note": "All listed packages passed. The original combined invocation also contained cmd, whose fixture port collision was fixed and independently rerun above."
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterbackup",
+      "success": true,
+      "seconds": 4.239,
+      "scope": "Final deterministic two-role restore, real authenticated WebSocket pair, payload/hash equality, native replication and failure cleanup",
+      "evidence": "delegated validation of the a557797 implementation; final root full ordinary suite also includes the same tests"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta -count=1",
+      "success": true,
+      "log": "/data1/cpfs-final-meta-race-20261109.log"
+    }
+  ],
+  "runtime_source_revision": "bcfad7f59e373255d574d5238c9b15a805ad6925",
+  "runtime_source_modified": true,
+  "runtime_scope": "These physical-host runs include the integrated guards and shutdown ownership. The later deterministic follower-restore change is covered separately by real authenticated RPC restoration tests; runtime timings are not capacity benchmarks.",
+  "accounts": {
+    "success": true,
+    "binary_blake2b": "e5855770d40ebef50aa6fea4f8cc64561da859eb3b957ec45babc7271c06039ec50912ac0443b1296775bdc6ce01aaf84f3e7d2ce3e273826c70d0d7b408a386",
+    "topology": "two physical hosts: local 3 gateways + Auth + Meta + 2 Data + real FUSE; remote SSH-owned Data-3, direct HTTP bulk",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "sync_boundary": "RF3 objects/descriptors plus local Meta namespace/placement fsync; no Meta standby",
+    "root": "/data1/compactfs-gateway-regression-ybl33sfw",
+    "remote_root": "/root/compactfs-crosshost-IVYCNA76",
+    "checks": [
+      "join A/B then C/B creates symmetric three-peer membership; each port-specific TOML persists both peers",
+      "Auth at B, Meta at A and three Data at C are discoverable at every gateway; Data register through C to Meta at A",
+      "two FUSE clients use global -gw without --server; direct write through C and proxy read through B to Data owned by C match after RF3/backend fsync",
+      "real FUSE: two AKs in team-a share writes; equal inode IDs and same paths in team-a/team-b remain isolated; scoped reader reads and rejects truncate/create/rename",
+      "wrong SK and a correct AK/SK carrying the other namespace expectation both fail before FUSE publication",
+      "SIGKILL independent Auth rejects a fresh client connection and rejects a new STS from an existing authenticated FUSE session",
+      "same Auth state reopens and authorizes new STS; RF3 write/read succeeds after Auth restart",
+      "after-auth-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged",
+      "SIGKILL gateway C, restart without join/peers flags, recover peers from gateway-PORT.toml, renew services and read from a fresh FUSE client",
+      "online namespace creation without Meta restart; two AKs share data; quota rejects growth; rotation and namespace disable revoke existing sessions after all Data durable ACK; reenable requires fresh authentication and applies larger quota",
+      "administrator self rotation saves a new 0600 configuration, confirms revocation using the new identity, rejects old admin authentication and retains management access",
+      "after-meta-restart: scoped STS, fresh second-AK FUSE sessions, reader restrictions and persisted namespace/VolumeIDs remain unchanged",
+      "online namespace display-name rename preserves its stable storage identity, bytes and existing client config across Meta SIGKILL and restart"
+    ],
+    "dataset_bytes": 8388608,
+    "dataset_blake2b": "7026d6803d2fa13cab7c35b9566a82345dd536e6f205492312e0a0e3b4d95e620c7b38b70bfcce32c2e37ab5e3bacf1a3e05900ca96ee384652a7ad131c27353",
+    "data_object_counts": [
+      24,
+      24,
+      24
+    ]
+  },
+  "accounts_raw_report": "/data1/compactfs-crosshost-release-20261109.json",
+  "maintenance": {
+    "success": true,
+    "binary_blake2b": "e5855770d40ebef50aa6fea4f8cc64561da859eb3b957ec45babc7271c06039ec50912ac0443b1296775bdc6ce01aaf84f3e7d2ce3e273826c70d0d7b408a386",
+    "topology": "one Gateway, independent Auth, single Meta, four Data; RF3; real FUSE",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "sync_boundary": "each Write confirms RF3 immutable objects and local Meta namespace/placement; fsync backend measured separately; no Meta standby",
+    "root": "/data1/compactfs-maintenance-uck3agya",
+    "remote_root": "/root/compactfs-maintenance-lntLMMUk",
+    "checks": [
+      "independent real FUSE reader matches all unique random files after backend fsync",
+      "owned remote Data SIGKILL plus lease expiry rebuilds every RF3 placement on remaining three nodes",
+      "returned remote receives signed durable replicas; draining evacuation removes it from all placements; fresh remount after Meta restarts matches every byte"
+    ],
+    "physical_hosts": 2,
+    "placement_checks": [
+      {
+        "stage": "initial weighted placement",
+        "records": 10,
+        "replicas_by_node": {
+          "data-4": 10,
+          "data-1": 8,
+          "data-3": 7,
+          "data-2": 5
+        }
+      },
+      {
+        "stage": "remote lost, repaired to three local nodes",
+        "records": 10,
+        "replicas_by_node": {
+          "data-1": 10,
+          "data-3": 10,
+          "data-2": 10
+        }
+      },
+      {
+        "stage": "weighted migration returns remote replicas",
+        "records": 10,
+        "replicas_by_node": {
+          "data-4": 10,
+          "data-1": 8,
+          "data-3": 7,
+          "data-2": 5
+        }
+      },
+      {
+        "stage": "draining remote evacuated to three local nodes",
+        "records": 10,
+        "replicas_by_node": {
+          "data-1": 10,
+          "data-3": 10,
+          "data-2": 10
+        }
+      }
+    ]
+  },
+  "maintenance_raw_report": "/data1/compactfs-maintenance-release-20261109.json",
+  "maintenance_measurement_scope": "Functional release regression, 2MiB per writer at concurrency 1 and 4. Concurrent Go verification was permitted. No performance conclusion is drawn from these short samples."
+}

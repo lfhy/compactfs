@@ -20,3 +20,5 @@ python3 scripts/verify-gateway-cluster.py \
 ```
 
 脚本使用新的归属目录，仅卸载和停止自身创建的挂载、进程；保留运行证据。主备真实进程隔离与自动切换由 `cmd` 的 `TestMetaSupervisorRealFenceReplacementAndClientReconnect` 单独覆盖，需设置 `CPFS_SUPERVISOR_BINARY`；RF3 修复和迁移见[两物理机维护报告](cluster-maintenance-validation-20261109.md)。
+
+收尾阶段使用包含完整传输门禁及停机所有权的构建再次通过上述全部检查，原测量保留；新 hash、原始报告及最终代码检查见[收尾验证](distributed-release-validation-20261109.md)。

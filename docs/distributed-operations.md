@@ -111,4 +111,6 @@ Auth 身份库单独备份。灾备恢复永久退休备份中的全部用户 AK
 
 ## 验证记录
 
+本轮全量测试、真实子进程、race 和跨机复验见[收尾验证](distributed-release-validation-20261109.md)。
+
 [跨机账号与重启回归](distributed-accounts-validation-20261109.md)覆盖真实多用户管理、撤销和持久状态；[两物理机维护回归](cluster-maintenance-validation-20261109.md)覆盖 RF3 修复、加权迁移、draining 和重挂校验；[批量签票对照](read-grants-validation-20261109.md)记录读计划的控制路径优化及测量边界。

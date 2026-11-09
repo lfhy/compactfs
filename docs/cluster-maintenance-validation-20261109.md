@@ -1,5 +1,7 @@
 # 两物理机副本修复、迁移与 FUSE 对照
 
+收尾构建另完成一次四节点池跨机功能复验，结果与独立版本记录见[收尾验证](distributed-release-validation-20261109.md)；下文性能对照和原始样本保持不变。
+
 2026-11-09 使用实际产品进程完成 RF4 节点池中的 RF3 修复和迁移，入口为独立 Gateway、Auth、单 Meta，三个本机 Data 和一个远端 Data。客户端使用真实 FUSE、direct 数据路由；远端经 SSH 管理，数据通过产品明文 HTTP 传输。完整结果见[配对 JSON](cluster-maintenance-validation-20261109.json)，复现工具为 [verify-crosshost-maintenance.py](../scripts/verify-crosshost-maintenance.py)。
 
 本机地址 `192.168.68.254`，远端 `192.168.41.100`。本机使用新 `/data1/compactfs-maintenance-*` 目录，远端使用新 `/root/compactfs-maintenance-*` 持久目录；没有使用远端 tmpfs，也没有修改既有挂载、卷、设备或全局缓存。远端使用拷贝的本机纯 Go 二进制，两侧摘要相同：
