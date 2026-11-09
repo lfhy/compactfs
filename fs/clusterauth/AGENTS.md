@@ -3,6 +3,7 @@
 继承 [fs 约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
 - 只拥有离线身份查询和 Meta 已批准 grant 的签票职责，不读取 namespace/placement，不决定对象布局、inode 版本或写租约。
+- NewServer 在打开状态文件前完整校验角色配置；未知协议版本不能创建或修改认证代数库。
 - 独立 RPC 位于 `/v1/auth/control`，认证节点 ID 固定为 `auth`。`identity.lookup`、`token.issue` 均要求已认证的 `meta` 角色；客户端、reader 和普通 node 不能查询身份密钥或绕过 Meta 自行签票。
 - `identity.lookup` 只接受长期 AK，任何非空 security token 都拒绝；未知或过期身份不能返回。Meta 的外置认证模式必须实际使用该查询，不能让完整静态身份集合短路它。
 - 签发必须匹配启动配置中精确 epoch/incarnation。RPC 不能推进代数；部署者显式更新 Auth 配置并重启才能接受新代数。持久状态防配置回退和同 epoch 换 incarnation，启动期间独占 bbolt 状态文件。

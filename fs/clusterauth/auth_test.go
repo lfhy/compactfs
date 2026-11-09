@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -97,6 +98,18 @@ func TestExternalAuthLookupAndScopedIssueOverRPC(t *testing.T) {
 	}
 	if _, err := validator.VerifyRequest(request, "data-1", "read", grant.Objects[0]); err == nil {
 		t.Fatal("write STS permitted an unapproved read")
+	}
+}
+
+func TestAuthRejectsUnknownIdentityVersionBeforeOpeningState(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Identity.Version++
+	if server, err := NewServer(cfg); err == nil {
+		_ = server.Close(context.Background())
+		t.Fatal("unknown identity version accepted")
+	}
+	if _, err := os.Stat(cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid identity created authority state: %v", err)
 	}
 }
 

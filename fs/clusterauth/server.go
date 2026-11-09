@@ -66,6 +66,9 @@ type Server struct {
 
 func NewServer(cfg Config) (*Server, error) {
 	identity := cfg.Identity
+	if err := identity.Validate(); err != nil {
+		return nil, err
+	}
 	if identity.Role != "auth" || identity.NodeID != NodeID || identity.ClusterID == "" || identity.Incarnation == "" || identity.AuthEpoch == 0 || identity.MetaNodeID == "" || cfg.StatePath == "" {
 		return nil, errors.New("Auth role identity, exact authority generation and persistent state path required")
 	}
