@@ -12,11 +12,12 @@
 | `Client.Issue(ctx, originAK, grant)` | 以原始客户端 AK 请求签发已批准 grant，不自动重放 |
 | `Client.Close()` | 取消并等待调用和握手，关闭共享连接 |
 | `Catalog/CreateNamespace/UpdateNamespace/DisableNamespace` | 无密钥账号目录和资源策略；名称可改，opaque ID 不变 |
-| `CreateKey/ListKeys/DisableKey/DeleteKey/RotateKey` | 多 AK、reader/client 角色、过期和撤销；列表无 SK，创建/轮换只返回一次新 SK |
+| `CreateKey/ListKeys/DisableKey/DeleteKey/RotateKey` | 多AK、client/reader及默认控制scope的admin、过期和撤销；列表无 SK，创建/轮换只返回一次新 SK |
 | `Revocations(ctx, since)` | 每页最多 1024 条，接最后 Sequence 拉取直到空页 |
 | `SetCommitter/Apply/AppliedSequence` | 可挂接双副本确认；Apply 只在持久成功后发布内存快照 |
 | `Snapshot/SnapshotFile/Restore` | 全库一致备份、离线备份和新目标灾备恢复 |
 | `ReadRecoveryInfo(ctx, path)` | 读取无密钥的来源序号与用户AK退休数量审计 |
+| `InspectCheckpoint(ctx, path, identity)` | 只读校验停止的DB与精确signing generation，返回native sequence及逻辑digest |
 
 RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中的 RPC NodeID。`identity.lookup` 和 `token.issue` 仅允许 `meta` 角色，普通文件客户端无法直接查询身份密钥或提交任意 STS 请求。服务身份和 Gateway 路由均不能替代最终 Data 的授权检查。
 
@@ -32,7 +33,7 @@ RPC 节点身份固定为 `auth`；客户端会覆盖普通 Meta 角色文件中
 
 恢复保留 admin/服务身份以重新建立控制面；这些身份在备份之后的撤销仍需要最新可信配置或撤销日志逐项核对并补齐，恢复后应轮换管理密钥。CLI 的 admin 轮换先创建新 AK、0600保存新配置，成功后才禁用旧 AK，输出失败保留旧入口。可用 `cpfs auth key rotate -gw GATEWAY --cluster-config ./admin.json --ak OLD_ADMIN_AK --out ./admin-new.json --wait`；`--wait` 使用保存后的新 admin 身份。Meta/Data/compute 服务 AK 仍需按各角色配置维护。
 
-严格恢复的 native applied marker 为0，`RecoverySourceSequence` 保留原序号。重建 Auth HA 时，两个副本使用同一备份和同一新 signing generation 恢复得到一致 seed，再使用全新的 Auth authority 目录；不能接回旧 WAL。旧 Auth 必须全部 fencing，Meta/Data 也必须完成新代数门禁 ACK 后才激活。`ReplicaRestoreExactGeneration` 仅供同代数且被 fencing 的新 standby 初始同步，保留用户状态和精确 marker，不能用于灾备激活。任何恢复都不替代 fencing 和门禁 ACK。
+严格恢复的 native applied marker 为0，`RecoverySourceSequence` 保留原序号。重建 Auth HA 时，两个副本使用同一备份和同一新 signing generation 恢复得到一致 seed，再使用全新的 Auth authority 目录；不能接回旧 WAL。旧 Auth 必须全部 fencing，Meta/Data 也必须完成新代数门禁 ACK 后才激活。`ReplicaRestoreExactGeneration` 仅供同代数且被 fencing 的新 standby 初始同步，保留用户状态和精确 marker，不能用于灾备激活。任何恢复都不替代 fencing 和门禁 ACK。后续Auth提升会导出当前完整DB与完整WAL到同一检查点，并整目录原子发布替换standby材料；该复制检查点保留当前native marker，不重新退休用户或归0。旧JSON无法描述灾备seed中的退休记录，不能单独用它加新WAL替换已恢复的副本。
 
 客户端使用一个有界的懒连接并发复用 RPC，断线后由下一次显式调用重新连接。`Lookup` 也受缺省五秒超时和 `Close` 取消控制。配置中的 `Timeout` 可以覆盖为一分钟以内的正值。HTTP server、listener 由组装方拥有；Auth 服务拥有升级连接与状态库，结束时先停止入口再关闭服务。
 

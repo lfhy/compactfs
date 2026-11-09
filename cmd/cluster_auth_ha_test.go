@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,14 @@ import (
 )
 
 func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
+	testAuthPairedCommitRecoveryAndFencedPromotion(t, false)
+}
+
+func TestAuthPairedDisasterRestoreAndFreshFollowerCheckpoint(t *testing.T) {
+	testAuthPairedCommitRecoveryAndFencedPromotion(t, true)
+}
+
+func testAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T, disaster bool) {
 	root := t.TempDir()
 	credentials := filepath.Join(root, "credentials")
 	initialize := &serverCommand{}
@@ -59,6 +68,43 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 		}
 	}
 	states := [2]string{filepath.Join(root, "a.db"), filepath.Join(root, "b.db")}
+	var retiredAK string
+	wantCatalog := 2
+	if disaster {
+		before, err := clusterauth.NewServer(clusterauth.Config{Identity: identity, StatePath: filepath.Join(root, "before-disaster.db")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = before.CreateNamespace(context.Background(), clusterauth.NamespacePolicy{Name: "seeded-before-disaster", QuotaBytes: 777}); err != nil {
+			t.Fatal(err)
+		}
+		user, err := cluster.LoadConfig(filepath.Join(credentials, "client.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		retiredAK = user.AccessKeyID
+		var image bytes.Buffer
+		if err = before.Snapshot(context.Background(), &image); err != nil {
+			t.Fatal(err)
+		}
+		if err = before.DisableKey(context.Background(), retiredAK); err != nil {
+			t.Fatal(err)
+		}
+		if err = before.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		identity.AuthEpoch++
+		identity.Incarnation = "strict-recovery-signing-generation"
+		if err = writeAuthHAJSON(identityPath, identity); err != nil {
+			t.Fatal(err)
+		}
+		for _, state := range states {
+			if err = clusterauth.Restore(context.Background(), bytes.NewReader(image.Bytes()), state, identity); err != nil {
+				t.Fatal(err)
+			}
+		}
+		wantCatalog++
+	}
 	var stop [2]func()
 	start := func(i int, cfg cluster.Config, rolePath, state string) {
 		t.Helper()
@@ -138,7 +184,7 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 	if err := leader.Call(ctx, "catalog.list", struct{}{}, &catalog); err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog) != 2 {
+	if len(catalog) != wantCatalog {
 		t.Fatalf("recovered catalog includes uncommitted write: %+v", catalog)
 	}
 	stop[0]()
@@ -147,12 +193,37 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 	// executable. An exit code is trusted only as the configured fencer contract.
 	fence := filepath.Join(root, "fence-auth")
 	marker := filepath.Join(root, "fenced")
-	if err := os.WriteFile(fence, []byte("#!/bin/sh\nprintf fenced > \"$1\"\n"), 0700); err != nil {
+	if err := os.WriteFile(fence, []byte("#!/bin/sh\nprintf fenced >> \"$1\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	argv, _ := json.Marshal([]string{fence, marker})
 	replacementDirectory := filepath.Join(root, "replacement")
 	promotion := &authPromotionCommand{config: identityPath, state: states[1], haConfig: rolePaths[1], fence: string(argv), replacementConfig: rolePaths[0], replacementDirectory: replacementDirectory, peer: urls[0], promotedServer: urls[1]}
+	if disaster {
+		// A failed output phase must keep leadership closed, retain the caller's
+		// existing pathname and resume the same fence proof without a second fence.
+		if err := os.WriteFile(replacementDirectory, []byte("owned"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := promotion.run(ctx); err == nil {
+			t.Fatal("promotion overwrote an existing replacement target")
+		}
+		file, err := os.Open(states[1] + ".authority/authority.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, inspectErr := cm.InspectRecord(file)
+		if err = errors.Join(inspectErr, file.Close()); err != nil || state.Active || state.Ready || state.Role != cm.Leader {
+			t.Fatalf("output failure opened admission: %+v %v", state, err)
+		}
+		body, _ := os.ReadFile(replacementDirectory)
+		if string(body) != "owned" {
+			t.Fatal("existing output changed")
+		}
+		if err := os.Remove(replacementDirectory); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := promotion.run(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -163,12 +234,15 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if promoted.Epoch != 2 || identity.AuthEpoch != 1 {
+	if promoted.Epoch != 2 || !disaster && identity.AuthEpoch != 1 || disaster && identity.AuthEpoch != 2 {
 		t.Fatalf("leadership/signing generations conflated: %+v", promoted)
 	}
 	// Re-running after publication resumes the same durable fence decision.
 	if err := promotion.run(ctx); err != nil {
 		t.Fatal("resume promotion", err)
+	}
+	if fenced, _ := os.ReadFile(marker); string(fenced) != "fenced" {
+		t.Fatal("output retry repeated the external fence", string(fenced))
 	}
 	replacementIdentity, err := cluster.LoadConfig(filepath.Join(replacementDirectory, "auth.json"))
 	if err != nil {
@@ -200,7 +274,11 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 	if err := leader.Call(ctx, "catalog.list", struct{}{}, &catalog); err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog) != 2 || catalog[1].ID != created.ID {
+	shared := false
+	for _, policy := range catalog {
+		shared = shared || policy.Name == "shared" && policy.ID == created.ID
+	}
+	if len(catalog) != wantCatalog || !shared {
 		t.Fatalf("replacement WAL lost namespace: %+v", catalog)
 	}
 	var key clusterauth.CreatedCredential
@@ -209,6 +287,42 @@ func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {
 	}
 	if key.AccessKeyID == "" || key.SecretAccessKey == "" {
 		t.Fatal("new HA leader failed to persist key")
+	}
+	if disaster {
+		meta, err := cluster.LoadConfig(filepath.Join(credentials, "meta.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		client, err := clusterauth.NewClient(clusterauth.ClientConfig{Endpoint: gatewayHTTP.URL, Epoch: identity.AuthEpoch, Incarnation: identity.Incarnation, RPC: cluster.RPCClientConfig{ClusterID: identity.ClusterID, AccessKeyID: meta.ReplicaAccessKeyID, SecretAccessKey: meta.ReplicaSecretAccessKey}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		if _, err = client.Lookup(retiredAK, ""); err == nil {
+			t.Fatal("fresh standby rebuilt the retired seed from old JSON")
+		}
+		var retired []clusterauth.CredentialInfo
+		if err = leader.Call(ctx, "key.list", map[string]string{"id": ""}, &retired); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, record := range retired {
+			found = found || record.AccessKeyID == retiredAK && record.Retired && record.Disabled
+		}
+		if !found {
+			t.Fatal("replacement lost the permanent retired audit")
+		}
+		if _, err = client.Lookup(key.AccessKeyID, ""); err != nil {
+			t.Fatal("new AK unavailable after full checkpoint recovery", err)
+		}
+		grant := cluster.Grant{TargetNodeID: "data-1", StorageIncarnation: "disk", Operation: "read", NamespaceID: created.ID, VolumeID: "recovered-volume", PlanID: "plan", Objects: []cluster.ObjectScope{{ID: "object", Size: 6, Hash: strings.Repeat("0", 32)}}, Expires: time.Now().Add(time.Minute)}
+		if _, err = client.Issue(ctx, key.AccessKeyID, grant); err != nil {
+			t.Fatal("fresh AK cannot issue after replacement", err)
+		}
+		feed, err := client.Revocations(ctx, 0)
+		if err != nil || len(feed) < 2 {
+			t.Fatalf("retirement revocation feed missing %+v %v", feed, err)
+		}
 	}
 }
 

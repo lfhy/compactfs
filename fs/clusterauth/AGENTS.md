@@ -21,3 +21,5 @@
 - 备份内admin/服务身份为恢复控制面而保留；备份之后对这些身份的撤销必须以最新可信配置/撤销日志对账，并在恢复后轮换管理密钥，不能宣称恢复会知道未来撤销。CreateKey允许admin在默认控制scope创建管理AK（仅admin RPC）；CLI管理AK轮换先安全保存新凭据再撤销旧AK，保存失败不破坏旧入口。用户namespace禁用不能阻止服务/admin控制身份恢复。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clusterauth` 和 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth`。覆盖实际 HTTP/WebSocket、客户端拒绝、精确 grant 验证、过期身份、代数恢复拒绝、并发取消与关闭；状态校验失败不得修改已有非 Auth 数据库。
+
+- InspectCheckpoint仅只读打开已停止DB，要求精确signing generation并返回native sequence/逻辑digest，不得使用会seed或推进generation的NewServer检查运维材料。Auth HA替换需完整native DB和同检查点完整WAL，保留退休/feed/审计和native marker；不能在新generation仅凭旧JSON恢复fresh standby。

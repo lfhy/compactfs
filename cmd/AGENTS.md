@@ -71,3 +71,5 @@
 - cluster_auth_manage.go提供auth namespace/key管理，admin身份经独立Auth真实RPC授权。key create/rotate仅将SK写入0600且拒绝覆盖的--out配置，列表不含SK；支持client/reader/admin，Meta/Data等服务AK需按角色维护。admin轮换先创建并保存新AK再禁用旧AK，保存失败保留旧入口；轮换当前admin的--wait用新配置。--wait必须等待Meta向配置Data及在线compute安装持久撤销门禁，失败说明Auth已提交但ACK未齐。
 - auth backup create离线独占--state并流式写0600新文件；restore仅新DB，要求更高epoch及新incarnation，默认永久退休全部用户AK并保留审计/配额，只能重发新AK。native marker归0并保留RecoverySourceSequence，两Auth使用一致恢复seed与全新HA目录；旧Auth必须全fence，不能接回旧WAL。服务/admin保留用于控制面恢复，后续撤销需最新可信配置/日志对账并轮换管理密钥；CLI输出明确该策略，不用旧JSON复活AK。
 - cluster_namespace_backup.go提供server namespace-backup create/list/restore。create经admin RPC复用完整quiesce/保护根/capture再筛选单scope；list不混淆整库备份；restore取得当前namespace writer锁、校验当前三库代数，以当前所有租户状态为基底，只回退选中空间，输出全新目录与新Meta配置。恢复保留当前WAL前缀并追加确定scope替换记录，空standby可重放全部租户；默认64MiB有界批次、失败不发布半库，仍需停止旧Meta/导出、fencing及新代数Data ACK后启动主备。备份保护根按current+selected并集，不回退已发布的较新备份保护。
+
+- cluster_auth_checkpoint.go在停止的提升路径导出同一native marker的完整Auth DB与完整WAL；克隆为相同HA generation的fresh follower，验证seq/head/digest后以整目录NOREPLACE发布state.db、state.db.authority及配置。目标冲突/取消/失败始终不激活新主，同FenceID重试先只读验证现有材料，不用旧JSONseed覆写退休用户；普通strict灾备归0与精确复制检查点保留marker不能混淆。

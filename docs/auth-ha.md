@@ -13,6 +13,16 @@ cpfs auth --cluster-config ./cluster/auth.json --ha-config ./cluster/auth-b-ha.j
 
 `cpfs auth promote` 必须在本机备用停止后使用真实外部 fencing 命令，发布全新同步备用配置。备用不可用时管理写入不确认；恢复必须重新核对前缀与状态摘要。网关依据 Auth 的物理 replica ID 与领导 epoch 选择主服务，RPC 仍认证逻辑节点 `auth`。
 
+提升时的 replacement 目录是一个完整检查点：`auth.json`、`ha.json`、`state.db`、`state.db.authority/` 和 `promotion.json` 一起原子发布。将整个目录分发到新备用，并使用其中的 DB 和 WAL 启动：
+
+```bash
+cpfs auth --cluster-config ./replacement/auth.json --ha-config ./replacement/ha.json \
+  --state ./replacement/state.db --host 0.0.0.0 --port 7430 \
+  --advertise http://new-auth-standby:7430 -gw http://gateway:7420
+```
+
+不能只分发两个 JSON 后从空 DB 重建。尤其灾备恢复后的复制基线包含已退休用户 AK 和撤销前缀，原初始化 JSON 不包含这些状态。新主在备用的完整前缀和身份摘要确认前保持 inactive；发布失败可用同一个 FenceID 续作。
+
 Meta 可使用 `cpfs server supervise` 管理自己创建的子进程。它检测持续不可达，执行真实 fencing，再调用幂等 provisioning 命令创建全新备用；追平 WAL、恢复状态并获得全部 Data 门禁确认后才开放新主。两个 Meta 不自行构成多数派，网关发现也不提供仲裁。
 
 监督器参数与 Meta 参数用 `--` 分开，外部命令均为 JSON 参数数组，不交给 shell：

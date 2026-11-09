@@ -154,3 +154,5 @@ flowchart TD
 Data维护基础已实现：clusterstore按稳定容量/权重选择副本，Repair/Rebalance复制完整表示、验durable receipt并CAS发布，旧实体交给GC。GC需要完整当前/历史/备份根与全程publication freeze，按分页和对象/字节/时间预算执行；clusterdata持久inventory/保护租约及精确签名stat/delete，删除在epoch与revocation Guard内完成。
 
 Auth HA使用独立auth WAL和typed身份摘要后才激活，领导代数与STS签票代数独立。Meta监督器持久执行检测→真实fence→全新standby部署→恢复/门禁确认；两个节点不以超时或网关发现代替仲裁。见[HA部署](../docs/auth-ha.md)。
+
+Auth提升后的替换standby材料包含同检查点完整Auth DB及完整WAL，精确同generation克隆为follower，保留退休seed/native marker并验证digest；在新目录完成全部校验后原子NOREPLACE发布，失败不激活。不能假设旧bootstrap JSON可重建灾备后的新WAL基线。

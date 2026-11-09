@@ -463,48 +463,18 @@ func (c *authPromotionCommand) run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	owner := struct {
-		ClusterID, ReplicaID, PeerID, FenceID, Incarnation string
-		Epoch                                              uint64
-	}{cfg.ClusterID, ha.ReplicaID, replacement.ReplicaID, proof.ID, ha.Incarnation, ha.Epoch}
-	if err := os.Mkdir(directory, 0700); err != nil {
-		if !resumed || !errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("replacement directory must be new: %w", err)
-		}
-		info, err := os.Lstat(directory)
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("unsafe Auth replacement directory")
-		}
-		body, err := os.ReadFile(filepath.Join(directory, "promotion.json"))
-		if err != nil {
-			return err
-		}
-		expected, _ := json.Marshal(owner)
-		if !bytes.Equal(bytes.TrimSpace(body), expected) {
-			return errors.New("Auth replacement directory belongs to another transition")
-		}
-	}
-	// Write the owner before reusable config files. A crash before ownership is
-	// durable refuses automatic reuse instead of accepting an unrelated target.
-	for _, item := range []struct {
-		name  string
-		value any
-	}{{"promotion.json", owner}, {"auth.json", cfg}, {"ha.json", replacement}} {
-		if err := writeAuthHAJSON(filepath.Join(directory, item.name), item.value); err != nil {
-			return err
-		}
-	}
-	if err := utils.SyncDir(filepath.Dir(directory)); err != nil {
+	checkpoint, err := writeAuthReplacementCheckpoint(ctx, directory, resumed, cfg, ha, replacement, proof, auth, authority)
+	if err != nil {
 		return err
 	}
 	if err := writeAuthHAJSON(expandUser(c.haConfig), ha); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(struct {
-		Replica, Replacement, Directory, Fence string
-		Epoch                                  uint64
-		Active                                 bool
-	}{ha.ReplicaID, replacement.ReplicaID, directory, proof.ID, ha.Epoch, false})
+		Replica, Replacement, Directory, Fence, State, AuthorityDirectory string
+		Epoch, CheckpointSequence                                         uint64
+		Active                                                            bool
+	}{ha.ReplicaID, replacement.ReplicaID, directory, proof.ID, filepath.Join(directory, "state.db"), filepath.Join(directory, "state.db.authority"), ha.Epoch, checkpoint.Sequence, false})
 }
 
 func writeAuthHAJSON(path string, value any) (result error) {

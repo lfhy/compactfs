@@ -1,4 +1,4 @@
-# clustermeta：统一 authority 日志与手动 fencing
+# clustermeta：统一 authority 日志与 fencing
 
 继承 [fs 指南](../AGENTS.md)和[根约定](../../AGENTS.md)。
 
@@ -14,3 +14,5 @@
 - 单namespace离线恢复必须保留当前完整WAL与所有domain marker。RestoreRecord的AppendRecords显式预留新代数、未发布的副本；AppendRestoreRecords只追加确定mutation，持久化全batch摘要以同计划续作。batch封存前禁止Recover/镜像验证，成功后仍须fresh standby完整重放和门禁激活；普通inactive leader不能借此绕过同步提交。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/clustermeta ./fs/meta`；取消、分区、崩溃、重复及坏序号追加相关 race。
+
+- ReplicaRestoreExactGeneration仅把完整、稳定、inactive的leader检查点克隆为同generation、身份互换的fresh follower；保留全部WAL/hash/domain水位，清Ready/Active，不推进代数或授权领导。调用方必须fence旧身份并配对相同检查点的native DB；缺少Auth灾备seed时不能靠旧JSON+新WAL重建。整套材料的原子发布由组装方负责。
