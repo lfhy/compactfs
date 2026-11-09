@@ -17,3 +17,5 @@
 - 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 clusterdata 管理，解码和完整窗口校验后才交付。
 
 - compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。
+
+- ServerConfig.Issue / ComputeServerConfig.Issue 可将精确计划交给独立 Auth；RPC Authenticate 查询不应被本地全量 Keys 绕过。所有签发调用传递请求 context，Auth 失败不得退回本地签票或发布引用；Authority 仍用于本地校验已签票据。

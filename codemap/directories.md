@@ -16,6 +16,7 @@ compactfs/
 ├── fs/
 │   ├── core/
 │   ├── cluster/
+│   ├── clusterauth/
 │   ├── clusterdata/
 │   ├── clusterstore/
 │   ├── clusterfs/
@@ -61,6 +62,7 @@ compactfs/
 | `export/afero/` | 应用内 afero.Fs/File、路径、打开标志与共享句柄 | [AGENTS](../export/afero/AGENTS.md) |
 | `fs/` | 文件系统存储分组，本身不是 Go 包 | [AGENTS](../fs/AGENTS.md) |
 | `fs/cluster/` | WebSocket 控制RPC、HMAC/STS、角色配置和租约Registry | [AGENTS](../fs/cluster/AGENTS.md) |
+| `fs/clusterauth/` | 独立身份查询、STS签发和持久认证代数 | [AGENTS](../fs/clusterauth/AGENTS.md) |
 | `fs/clusterdata/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/clusterdata/AGENTS.md) |
 | `fs/clusterstore/` | RF3 placement、三持久回执与本地位置索引 | [AGENTS](../fs/clusterstore/AGENTS.md) |
 | `fs/clusterfs/` | 共享文件RPC、直连版本租约与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md) |

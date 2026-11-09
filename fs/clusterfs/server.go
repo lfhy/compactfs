@@ -28,6 +28,8 @@ type ServerConfig struct {
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
+	Issue                       cluster.Issuer
+	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
 	PlanTTL, SessionTTL         time.Duration
 	// Other handles node registration and discovery without exposing storage KV.
@@ -99,7 +101,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel}
-	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
 		return nil, err
@@ -454,7 +456,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			return failure(syscall.EINVAL), nil
 		}
 		expires := time.Now().Add(s.cfg.PlanTTL)
-		credentials, err := s.cfg.Authority.Issue(p.ID, cluster.Grant{TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
+		credentials, err := s.issue(ctx, p.ID, cluster.Grant{TargetNodeID: s.cfg.NodeID, Operation: operation, VolumeID: fs.VolumeID(), PlanID: id, Objects: []cluster.ObjectScope{object}, Expires: expires})
 		if err != nil {
 			return failure(err), nil
 		}
@@ -696,4 +698,15 @@ func (s *Server) Close(ctx context.Context) error {
 		}
 	}
 	return result
+}
+
+// issue runs only after the file server approves the exact plan.
+func (s *Server) issue(ctx context.Context, principal string, grant cluster.Grant) (cluster.Credentials, error) {
+	if s.cfg.Issue != nil {
+		return s.cfg.Issue(ctx, principal, grant)
+	}
+	if err := ctx.Err(); err != nil {
+		return cluster.Credentials{}, err
+	}
+	return s.cfg.Authority.Issue(principal, grant)
 }

@@ -61,6 +61,10 @@ func (c Config) Validate() error {
 		return errors.New("invalid cluster config identity or version")
 	}
 	switch c.Role {
+	case "auth":
+		if c.NodeID != "auth" || len(c.Identities) == 0 || len(c.NodeKeys) == 0 || c.OwnKeys != nil || c.AccessKeyID != "" || c.SecretAccessKey != "" || c.AuthorityRole != "" {
+			return errors.New("invalid standalone auth config")
+		}
 	case "meta":
 		if c.NodeID != c.MetaNodeID || len(c.Identities) == 0 || len(c.NodeKeys) == 0 || c.OwnKeys != nil || c.AccessKeyID != "" || c.SecretAccessKey != "" {
 			return errors.New("invalid metadata authority config")

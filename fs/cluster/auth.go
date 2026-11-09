@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -34,6 +35,10 @@ const (
 // Credentials are short-lived credentials for exactly one target node and
 // bounded grant. SecretAccessKey must never be logged or sent to a data server.
 // The trusted-network control response carries it to the caller in plaintext.
+// Issuer signs a metadata-approved grant, locally or through an Auth service.
+// The caller retains layout, version and permission authority.
+type Issuer func(context.Context, string, Grant) (Credentials, error)
+
 type Credentials struct {
 	AccessKeyID     string    `json:"access_key_id"`
 	SecretAccessKey string    `json:"secret_access_key"`

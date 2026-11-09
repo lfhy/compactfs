@@ -22,3 +22,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/... ./export/... ./cmd`；涉及并发时对受影响层追加 race，修改流程同步更新 `codemap/`。
 
 - cluster 提供 RPC/STS/Registry 和持久 epoch gate；clusterdata 提供不可变对象与签名探测/转发；clusterstore 管 RF3 位置索引；clusterfs 实现共享远程 core.Access、版本租约与直连；clustermeta 以统一 WAL 同步 namespace/placement 主备；clusterbackup 捕获同序号三库。自动选主、集群 GC/修复/迁移尚未实现，fencing 由显式外部命令执行。
+
+- clusterauth 提供独立身份查询与精确 STS 签发；只接受 Meta，持久代数不回退。它不拥有文件版本/placement，不替代 clustermeta 的提交与门禁。

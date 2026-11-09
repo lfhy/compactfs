@@ -83,7 +83,7 @@ func (s *Server) revokeLeases(handle, session string) {
 		}
 	}
 }
-func (s *Server) grants(p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
+func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
 	var result []dataGrant
 	for _, replica := range rec.Replicas {
 		var node clusterdata.Node
@@ -97,7 +97,7 @@ func (s *Server) grants(p cluster.Principal, rec clusterstore.Record, op cluster
 			continue
 		}
 		t := clusterdata.Transfer{Descriptor: rec.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-		cr, err := s.cfg.Authority.Issue(p.ID, cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
+		cr, err := s.issue(ctx, p.ID, cluster.Grant{TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +137,7 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 			if err != nil {
 				return plan, err
 			}
-			g, err := s.grants(p, rec, clusterdata.Read, plan.Version, "", "", plan.Expires)
+			g, err := s.grants(ctx, p, rec, clusterdata.Read, plan.Version, "", "", plan.Expires)
 			if err != nil {
 				return plan, err
 			}
@@ -222,7 +222,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 		l.objects[id] = obj
 		out := directObject{ID: id, Ref: toWire(ref), Existing: pr.Existing}
 		if !pr.Existing {
-			out.Grants, err = s.grants(p, pr.Record, clusterdata.Write, l.plan.ID, pr.UploadID, pr.AttemptID, l.plan.Expires)
+			out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, l.plan.ID, pr.UploadID, pr.AttemptID, l.plan.Expires)
 			if err != nil {
 				delete(l.objects, id)
 				return failure(err), nil

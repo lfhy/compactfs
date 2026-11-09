@@ -37,6 +37,7 @@ type ComputePlan struct {
 }
 type ComputeServerConfig struct {
 	Authority *cluster.Authority
+	Issue     cluster.Issuer
 	Members   func() []compute.Member
 	Policy    ComputePolicy
 	TTL       time.Duration
@@ -96,7 +97,14 @@ func NewComputeHandler(cfg ComputeServerConfig) (cluster.RPCHandler, error) {
 				return nil, cluster.Error(cluster.CodePermissionDenied, "compute node incarnation or algorithm unavailable")
 			}
 			object := cluster.ObjectScope{ID: j.RequestID, Hash: j.RawHash, Size: j.RawSize}
-			credentials, err := cfg.Authority.Issue(p.ID, cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{object}, Expires: time.Now().Add(cfg.TTL)})
+			grant := cluster.Grant{TargetNodeID: j.NodeID, StorageIncarnation: j.StorageIncarnation, Operation: compute.EncodeOperation, PlanID: j.RequestID, Objects: []cluster.ObjectScope{object}, Expires: time.Now().Add(cfg.TTL)}
+			var credentials cluster.Credentials
+			var err error
+			if cfg.Issue != nil {
+				credentials, err = cfg.Issue(ctx, p.ID, grant)
+			} else {
+				credentials, err = cfg.Authority.Issue(p.ID, grant)
+			}
 			if err != nil {
 				return nil, err
 			}

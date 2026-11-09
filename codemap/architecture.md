@@ -138,3 +138,5 @@ flowchart TD
 历史维护命令在 writer 所有权锁内运行。backend 模式 list/show/status/prune 只读取 native DB；journal 模式先经 core 回放、提交本地日志，需要 backend 和 Namespace；checkpoint/restore 复用 core 配置，禁止新库隐式初始化，使用 CPU codec 并关闭自动备份。
 
 集群运行依赖：三个 export → core.Access（clusterfs.Client）→ Meta 控制与 Data/compute HTTP。服务端 clusterfs.Server 复用 core；meta.ReplicatedEngine → clustermeta → cluster 提供同步权威，clusterstore 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
+
+独立 Auth 包 `fs/clusterauth` 通过受认证 RPC 为 Meta 查询调用方身份、签发已批准的精确 Grant；`clusterfs` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。

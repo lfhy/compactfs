@@ -238,3 +238,5 @@ checkpoint 两遍校验 epoch，整个 inode 纯追加时从最终 manifest 借�
 直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 
 主备启动/切换：开放注册/复制接口 → 恢复统一WAL并核对所有native域水位 → 更新配置Data gate并收齐精确签名ACK → Activate → 文件服务。旧主隔离后提升备用，持久新epoch/incarnation与fence记录，创建同记录绑定的替换standby配置 → 空库重放同步 → 再激活；Gateway入口需显式切换，旧客户端重新连接。compute登记前同步认证gate，故障仅触发同格式CPU回退。
+
+外置认证：Meta 接收客户端握手 → Auth 校验离线身份查询权限并返回身份 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。

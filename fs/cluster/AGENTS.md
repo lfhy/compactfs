@@ -14,3 +14,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；生命周期、并发与取消追加 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster`。
 
 - PersistentGate 持久保存 epoch/incarnation，只有带本节点用途密钥签名的更新才能前进；同 epoch 不换 incarnation，重启不回退。返回已签名的精确 ACK；切换后旧 STS 不再通过。
+
+- Issuer 是带 context 的 Meta 已批准 grant 签发回调；独立 Auth 可替换签发位置，不能授予客户端自行布局或发布版本的权限。auth 角色凭据独立于 Meta/Data/client。
