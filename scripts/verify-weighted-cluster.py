@@ -31,8 +31,8 @@ import (
  "os"
  "time"
  "github.com/lfhy/compactfs/fs/cluster"
- "github.com/lfhy/compactfs/fs/clusterfs"
- "github.com/lfhy/compactfs/fs/clusterstore"
+ clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+ clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 )
 func main() {
  ctx,cancel:=context.WithTimeout(context.Background(),90*time.Second);defer cancel()

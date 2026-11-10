@@ -13,7 +13,7 @@ import (
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 // Command owns the cpfs gw command and its component lifetimes.

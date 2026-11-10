@@ -1,5 +1,7 @@
 # 加权 Raft 读屏障对照
 
+本页保留当时源码快照的包名、版本和测量记录；下方当前复现命令与源码导航已按现有目录调整。
+
 这次测量针对元数据一致性核心的读屏障，不是文件或 Data 吞吐。三节点使用同机真实 HTTP、持久 bbolt WAL，权重均为 1；连接复用、并发 1，每轮 512 次读取，重复 3 轮。Go 1.26.0、GOMAXPROCS 96，Xeon Gold 6336Y；WAL 位于本次拥有的 `/data1` 隔离目录，底层 XFS/NVMe。选举预热后测试，未清页缓存，没有 chunk 或 codec 负载。
 
 | 每次 Call 的额外延时 | 原 noop 方案中位数 | 新 quorum 方案中位数 | 比值 |
@@ -18,7 +20,7 @@
 原始样本、测试二进制 SHA-256、核心源码 SHA-256 与环境见 [JSON](weighted-raft-validation-20261109.json)。两份冻结测试二进制和原始输出保留在 `/data1/compactfs-weighted-read-20261109-xwiyiB`；构建产物不提交。
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/clustermeta -run '^$' \
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority -run '^$' \
   -bench BenchmarkWeightedRaftLinearRead -benchtime 512x -count 3 -benchmem
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/clustermeta -run Weighted -count=3
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority -run Weighted -count=3
 ```

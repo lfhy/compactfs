@@ -52,7 +52,7 @@ cpfs mount -gw gw-a:7420 --foreground \
 
 前两个挂载互见文件。第三个挂载即使使用相同路径和 inode 数字，也访问另一个卷。`--server` 仍可覆盖网关入口；远程配置对 FUSE、Afero 和 blk 共用。没有新增 `--ak`、`--ask-sk` 或交互式密码参数。
 
-SDK 使用 `option.WithRemote(option.RemoteConfig{CredentialsFile: "client-team-a-1.json", Server: "http://gw-a:7420"})`，交给 `clusterfs.Open`。凭据中的 NamespaceID 会与已签名的卷响应核对；直接使用 AK/SK 调用 SDK 时，同时设置 `RemoteConfig.NamespaceID` 或 `clusterfs.ClientConfig.NamespaceID`。这个字段用于核对预期归属，不能选择另一个空间。
+SDK 使用 `option.WithRemote(option.RemoteConfig{CredentialsFile: "client-team-a-1.json", Server: "http://gw-a:7420"})`，交给 `files.Open`。凭据中的 NamespaceID 会与已签名的卷响应核对；直接使用 AK/SK 调用 SDK 时，同时设置 `RemoteConfig.NamespaceID` 或 `files.ClientConfig.NamespaceID`。这个字段用于核对预期归属，不能选择另一个空间。
 
 ## 运行架构与一致性
 
@@ -79,7 +79,7 @@ flowchart LR
     R2 -.-> C
 ```
 
-每个空间有独立 `core.Access` 和文件服务状态，句柄、会话、写租约、计划、inode 索引不会跨空间复用。底层 metadata 与 placement 各共用一个物理数据库；`meta.Scope` 给 bucket 加前缀，`clusterstore.Scope` 给 placement key 加前缀。默认空间保留原布局。Scope 只借用数据库，关闭一个空间不关闭其他空间使用的底层资源。
+每个空间有独立 `core.Access` 和文件服务状态，句柄、会话、写租约、计划、inode 索引不会跨空间复用。底层 metadata 与 placement 各共用一个物理数据库；`meta.Scope` 给 bucket 加前缀，`placement.Scope` 给 placement key 加前缀。默认空间保留原布局。Scope 只借用数据库，关闭一个空间不关闭其他空间使用的底层资源。
 
 所有空间继续通过现有 `namespace`、`placement` 两个域进入同一个同步主备 WAL，不增加按用户划分的复制权威。备机回放不依赖用户已挂载。空间目录也在 metadata 事务中持久化；外置 Auth 模式从持久账号目录获取空间，首次访问新空间时在线创建独立 core，并通过原有 WAL 持久化其目录与格式。内置 Auth 兼容模式仍使用静态配置。遗漏或改变已持久空间时拒绝将其归到默认用户。主备确认、结果不确定时停止准入、外部 fencing 和 Data gate 的边界保持一致。
 

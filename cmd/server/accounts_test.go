@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 

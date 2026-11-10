@@ -21,9 +21,9 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
 )

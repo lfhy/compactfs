@@ -69,9 +69,9 @@ cpfs server raft-init \
 回归使用真实 HTTP 复制、namespace/placement native DB，覆盖新 epoch 的旧日志重放、恢复后写入、全盘丢失追赶和自动切主：
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/clustermeta ./cmd/... \
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./cmd/... \
   -run 'TestWeightedGenesis|TestMetaRaftInit|TestMetaRaft.*BackupRestoreGenesis|TestRecoveryClusterConfig'
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/clustermeta ./cmd/... \
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority ./cmd/... \
   -run 'TestWeightedGenesis|TestMetaRaftInit|TestMetaRaft.*BackupRestoreGenesis|TestRecoveryClusterConfig'
 ```
 

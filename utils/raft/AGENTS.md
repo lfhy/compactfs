@@ -15,6 +15,6 @@
 - Start 先串行重放所有 committed commands，再启动选举；noop 不调用 Apply。调用方拥有 native DB，Apply 必须通过同事务 marker 幂等。Call/Apply 响应取消；Apply 不得递归 Propose、ReadBarrier 或 Close。Close 等待任务退出后关闭 WAL。
 - 移动或重命名不能改变 wire JSON、配置哈希、WAL bucket/key/checksum、文件名或持久确认边界。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/clustermeta ./cmd/...`，以及
-`CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/clustermeta`。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/cluster/authority ./cmd/...`，以及
+`CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority`。
 真实 HTTP 测试覆盖加权分区、当前任期绑定、新轮读屏障、完整重放、空盘恢复、冲突尾部、坏日志、取消与并发关闭；离线导入覆盖流错误/取消/超限不发布和重放。

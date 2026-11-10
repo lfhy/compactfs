@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 func TestPairedMetaWaitsForEveryConfiguredDataBeforeActivation(t *testing.T) {

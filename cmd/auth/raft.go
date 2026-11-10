@@ -14,9 +14,9 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clustergateway"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 // AuthServer assembles an independent, weighted-consensus Auth service. Its

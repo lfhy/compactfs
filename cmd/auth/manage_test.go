@@ -14,7 +14,7 @@ import (
 	servercli "github.com/lfhy/compactfs/cmd/server"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 )
 
 func authManageFixture(t *testing.T) (string, cluster.Config, *clusterauth.Server, *httptest.Server) {

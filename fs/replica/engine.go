@@ -8,7 +8,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/lfhy/compactfs/fs/clustermeta"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 

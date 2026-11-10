@@ -9,6 +9,7 @@
 - 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。全WAL暂不压缩、在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
 
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。
+- 集群组件当前统一在 fs/cluster/{auth,authority,placement,files,backup,data,gateway}；父包保留基础协议且不回导子包。迁移只改公开Go路径和包名，不推导wire/持久格式或性能变化；历史JSON不改，历史MD保留原快照包名，只修live源码链接/当前复现命令。
 - structure-review-20261110.md记录源码版本、实际导入问题和已落地的utils/raft、fs/replica、顶级conf和逐命令cmd子包；初始审查、提交快照与当前实现明确区分。layout.md 和 codemap 继续反映当前结构，不能提前画成目标架构；结构整理不改写历史验证证据或声称吞吐提升。
 - structure-validation-20261110.md/.json记录职责拆分后的全量/race、依赖隔离与两机仅Gateway公开的实际回归；保留首次瞬态失败及测试fixture修正，绑定干净提交、源码清单和二进制hash，不将功能计时解释为吞吐提升。
 - command-layout-validation-20261110.md/.json记录顶级conf、21个逐命令包、全量/race与真实进程/FUSE/两机回归；明确初次opt-in夹具失败、后继控制面测试范围和干净提交构建，不改写旧报告。

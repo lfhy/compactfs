@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/lfhy/compactfs/fs/clusterauth"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 )
 
 func TestNamespaceBudgetsReserveThenDivideWithoutMultiplyingGlobalCaps(t *testing.T) {

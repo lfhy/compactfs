@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 // This regression needs a product binary because the supervisor owns/restarts

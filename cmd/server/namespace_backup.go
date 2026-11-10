@@ -18,9 +18,9 @@ import (
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	"github.com/lfhy/compactfs/fs/clustermeta"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 

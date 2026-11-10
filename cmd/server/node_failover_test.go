@@ -13,7 +13,7 @@ import (
 
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 func TestNodeMetaEndpointsIncludesSeedsAndGateway(t *testing.T) {

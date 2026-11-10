@@ -1,5 +1,7 @@
 # 独立 Auth / 对等网关回归
 
+本页保留当时源码快照的包名、版本和测量记录；下方当前复现命令与源码导航已按现有目录调整。
+
 本轮验证 `cpfs auth`、`cpfs gw`、全局 `-gw`、服务公共/端口实例配置和持久 peers。[部署说明](gateway-auth.md)记录配置优先级、确认边界和 Auth 代数更新步骤，[原始报告](gateway-auth-validation-20261109.json)保存两轮进程、参数、目录和二进制摘要。这里没有跨机吞吐对比。
 
 ## 真实进程与 FUSE
@@ -32,7 +34,7 @@ CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout=180s
 CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./fs/cluster \
-  ./fs/clusterfs ./fs/clusterauth ./fs/clustergateway -count=1
+  ./fs/cluster/files ./fs/cluster/auth ./fs/cluster/gateway -count=1
 python3 scripts/verify-gateway-cluster.py --binary bin/compactfs --mib 4
 ```
 

@@ -19,7 +19,7 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 
 	lfhflag "github.com/lfhy/flag"
 )

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/conf"
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 // Advertise resolves a service address and rejects an unadvertised wildcard listener.

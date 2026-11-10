@@ -18,7 +18,7 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterdata"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
 func initializedCluster(t *testing.T) string {

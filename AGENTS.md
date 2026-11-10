@@ -11,6 +11,7 @@
 - `conf/` 提供配置路径、参数解析与持久发布，生产代码不反向依赖 `cmd/`。
 - `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 与应用内 afero 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
 - 使用公开 Go 包，不使用 `internal`，不为目录分组增加转发包或重复封装。
+- 集群能力统一在 `fs/cluster` 目录族，父包只拥有实际 RPC/身份/STS/Registry/持久门禁，不导入业务子包；应用WAL归 `cluster/authority`，本地meta、复制适配、通用Raft与算法职责保持独立。
 - 产品和常规测试保持 `CGO_ENABLED=0`；race 工具使用 `CGO_ENABLED=1`。
 - 使用 `GOWORK=off`；不创建上级 `go.work`，不修改全局 Go 配置或现有 `GOPROXY`。
 - 默认配置为 `~/.compactfs/config.toml`，配置文件与参数统一通过 `github.com/lfhy/flag` 解析。

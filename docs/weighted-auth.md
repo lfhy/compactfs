@@ -19,7 +19,7 @@ cpfs auth --cluster-config /data1/cpfs/credentials/auth-a.json \
   --state /data1/cpfs/auth/state.db -gw http://10.0.0.11:7420
 ```
 
-B/C 换成各自配置、地址和状态目录。默认 authority 目录为 state 路径加 `.authority`，包括完整应用日志和 Raft hard state。`/healthz` 只有当前多数派确认的已激活主节点才返回 200；跟随者仍提供固定身份认证的复制接口与 `/replicaz`。网关使用实时物理 ID、角色和 term 路由；租约发现不授权领导。需要经网关转发副本复制时，成员 baseURL 可使用对应物理服务的 Gateway 前缀，部署细节见[网关包说明](../fs/clustergateway/README.md)。
+B/C 换成各自配置、地址和状态目录。默认 authority 目录为 state 路径加 `.authority`，包括完整应用日志和 Raft hard state。`/healthz` 只有当前多数派确认的已激活主节点才返回 200；跟随者仍提供固定身份认证的复制接口与 `/replicaz`。网关使用实时物理 ID、角色和 term 路由；租约发现不授权领导。需要经网关转发副本复制时，成员 baseURL 可使用对应物理服务的 Gateway 前缀，部署细节见[网关包说明](../fs/cluster/gateway/README.md)。
 
 运行时会将一次性 `*.raft-bootstrap.db` 安装到自己的持久 authority 目录并消费源文件。以后正常重启保留完整 state/authority。丢失本机所有状态后，空盘先处于恢复态，不参与投票；必须由排除自身的存活加权多数派确认当前领导与提交前缀，追赶并持久应用完日志后才能恢复投票。若存活权重本就不足多数派，就保持关闭服务；单节点或某个权重超过一半的节点丢盘无法自动自证恢复。不能重新生成或复用初始投票材料绕过这个条件。
 
@@ -64,7 +64,7 @@ cpfs auth --cluster-config /data1/cpfs/auth-recovered-credentials/auth-a.json \
   --state /data1/cpfs/auth-recovered/state.db -gw http://10.0.0.11:7420
 ```
 
-B/C 使用各自角色文件、监听地址和新的状态目录。所有恢复 DB 的 native marker 从0开始，旧来源序号保留为审计；首条 Raft seed 包含永久退休的用户 AK 和完整撤销 feed，之后空盘追赶也不会复活旧 AK。待 Meta/Data/Compute 协调安装新 signing generation 的持久门禁并确认后再恢复客户端流量；从最新可信记录核对服务/admin 身份、轮换管理密钥，并为用户创建全新 AK。详细恢复安全边界见[Auth 包说明](../fs/clusterauth/README.md)。
+B/C 使用各自角色文件、监听地址和新的状态目录。所有恢复 DB 的 native marker 从0开始，旧来源序号保留为审计；首条 Raft seed 包含永久退休的用户 AK 和完整撤销 feed，之后空盘追赶也不会复活旧 AK。待 Meta/Data/Compute 协调安装新 signing generation 的持久门禁并确认后再恢复客户端流量；从最新可信记录核对服务/admin 身份、轮换管理密钥，并为用户创建全新 AK。详细恢复安全边界见[Auth 包说明](../fs/cluster/auth/README.md)。
 
 `cpfs server raft-init` 提供离线 Meta 共识材料生成功能；恢复原卷时必须传入验证过的完整 `--journal`，把应用历史接入新组的初始 Raft WAL。省略该参数只生成空日志材料。可运行步骤见[Meta Raft 灾备恢复](weighted-meta-recovery.md)。
 
@@ -72,7 +72,7 @@ B/C 使用各自角色文件、监听地址和新的状态目录。所有恢复 
 
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./cmd/... -run '^TestAuthRaft|^TestInit.*Raft|^TestInitExplicitWeighted|^TestRaftRecovery'
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth ./cmd/... -run 'TestReplicationSeed|TestQuorumBarrier|TestPhysicalReplica|TestAuthRaft|TestInit.*Raft|TestInitExplicitWeighted|TestRaftRecovery'
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/auth ./cmd/... -run 'TestReplicationSeed|TestQuorumBarrier|TestPhysicalReplica|TestAuthRaft|TestInit.*Raft|TestInitExplicitWeighted|TestRaftRecovery'
 ```
 
 这组测试使用真实 HTTP/WebSocket，覆盖主节点停止后的自动接管、少数派拒绝账号读写和签票、恢复多数派、丢盘节点完整日志重建、严格灾备新组的退休记录重放，以及初始投票材料消费后的单节点拒绝重新投票。它不等同于跨物理机网络分区或生产吞吐测试。

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterdata"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
 func verifyDataRequest(authority *cluster.Authority, r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {

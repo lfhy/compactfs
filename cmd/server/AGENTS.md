@@ -19,7 +19,7 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
   捕获协调镜像，上传在屏障外；保护根和生命周期持久化，未知发布结果保守保留。
   单空间恢复保留其他租户及当前/选中保护根并集，保留WAL前缀、追加有界替换记录。
 - `data_auth.go` 属于数据传输签名和回执验证，不是独立 Auth 服务。
-  对象范围及 wire 复用 `fs/clusterdata`、`fs/cluster`，不复制协议 schema。
+  对象范围及 wire 复用 `fs/cluster/data`、`fs/cluster`，不复制协议 schema。
 - `http_lifecycle.go` 仅组装 Data/Compute：关闭准入、取消 BaseContext、停止并等待注册，
   有界 Shutdown/Close 连接后仍 join 全部已进入 handler，最后关 inventory/codec/设备/锁。
   不用普通 WebSocket listener helper替代这个资源安全边界。

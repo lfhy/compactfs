@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
 )

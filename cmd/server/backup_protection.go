@@ -23,8 +23,8 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/namespace"
 

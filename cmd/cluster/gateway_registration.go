@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 // RegisterGatewayDynamic reads a fresh role and term for each renewal.

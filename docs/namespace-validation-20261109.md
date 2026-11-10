@@ -1,5 +1,7 @@
 # 多用户命名空间隔离回归
 
+本页保留当时源码快照的包名、版本和测量记录；下方当前复现命令与源码导航已按现有目录调整。
+
 本轮验证可选多用户、同空间多组 AK/SK 及完整的授权/恢复边界。[部署与架构](namespace-multiuser.md)描述当前接口；[原始进程报告](namespace-validation-20261109.json)保存命令、目录、二进制摘要及结果。本轮没有跨机吞吐结论。
 
 ## 独立进程与真实 FUSE
@@ -35,8 +37,8 @@ CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout=240s
 CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./fs/cluster \
-  ./fs/clusterauth ./fs/clusterfs ./fs/clusterdata ./fs/clusterstore \
-  ./fs/clusterbackup ./fs/meta ./fs/option ./codec/cluster -count=1
+  ./fs/cluster/auth ./fs/cluster/files ./fs/cluster/data ./fs/cluster/placement \
+  ./fs/cluster/backup ./fs/meta ./fs/option ./codec/cluster -count=1
 python3 scripts/verify-gateway-cluster.py --binary bin/compactfs --mib 4 --namespaces
 ```
 

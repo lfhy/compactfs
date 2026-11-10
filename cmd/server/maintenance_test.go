@@ -20,8 +20,8 @@ import (
 
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 )
 
 const maintenanceTestSecret = "0123456789abcdef0123456789abcdef"

@@ -19,9 +19,9 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	"github.com/lfhy/compactfs/fs/clustergateway"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 func TestMetaRaftFilesFailoverAndNativeRebuild(t *testing.T) {

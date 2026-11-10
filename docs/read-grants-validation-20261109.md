@@ -1,5 +1,7 @@
 # CDC 读取计划批量签票
 
+本页保留当时源码快照的包名、版本和测量记录；下方当前复现命令与源码导航已按现有目录调整。
+
 2026-11-09 对同一个 128 叶子、RF3 读取计划比较两种协商格式。旧格式逐叶子、逐副本向 Auth 签票，共 384 次；`grant_format=2` 按 Data 节点和 storage incarnation 合并，每张票最多 256 个精确对象，本例只需 3 次。写入仍按原来的 upload/attempt 范围授权。
 
 凭据在响应字典中只传一次，叶子引用字典项，避免批量票据重复内嵌造成响应体平方增长。旧客户端不请求新格式，新客户端也接受旧服务端的 inline 响应；未知格式和字典引用显式拒绝。
@@ -15,6 +17,6 @@
 回归覆盖 128 叶子的真实认证 WebSocket 响应、逐对象验票、跨空间和未授权对象拒绝、256 对象分页、Auth 中途失败不发布半计划，以及新旧请求/响应组合。正常测试、相关 race 和 vet 均通过。
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/clusterfs -run '^$' \
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' \
   -bench '^BenchmarkDirectReadPlanIssuerRTT$' -benchtime=3x -count=3 -benchmem
 ```

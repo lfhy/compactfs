@@ -238,7 +238,7 @@ import (
  "path/filepath"
  "time"
  "github.com/lfhy/compactfs/fs/cluster"
- "github.com/lfhy/compactfs/fs/clusterfs"
+ clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 func main() {
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)

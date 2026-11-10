@@ -17,7 +17,7 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 
 	lfhflag "github.com/lfhy/flag"
 )

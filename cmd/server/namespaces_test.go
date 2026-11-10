@@ -10,7 +10,7 @@ import (
 	compute "github.com/lfhy/compactfs/codec/cluster"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterdata"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 

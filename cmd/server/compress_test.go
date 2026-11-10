@@ -16,7 +16,7 @@ import (
 	compute "github.com/lfhy/compactfs/codec/cluster"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 
 	lfhflag "github.com/lfhy/flag"
 )

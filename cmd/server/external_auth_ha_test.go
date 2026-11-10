@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	"github.com/lfhy/compactfs/fs/clustermeta"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 func TestPairedMetaExternalAuthFailureAndRecovery(t *testing.T) {

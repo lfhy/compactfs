@@ -1,5 +1,7 @@
 # 分布式开发拓扑回归与性能
 
+本页保留当时源码快照的包名、版本和测量记录；下方当前复现命令与源码导航已按现有目录调整。
+
 本页记录初始单 Meta stream 拓扑的历史范围；当前直连、主备、压缩与协调恢复见[后续 v1 验证](distributed-v1-validation-20261109.md)。
 
 本轮实现了单 Meta + Auth/Registry、RF3 Data、独立 Gateway、共享远程 FUSE/Afero/blk 接口。**没有实现 Meta 主从、客户端文件直连 Data、跨机压缩调度或在线协调备份。** 部署与边界见[运行说明](distributed-runtime.md)，原始数据见[JSON](distributed-validation-20261109.json)。
@@ -38,8 +40,8 @@
 复现：
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/clusterfs -run '^$' -bench BenchmarkFileTransfer -benchtime=20x -count=3
-CGO_ENABLED=0 GOWORK=off go test ./fs/clusterstore -run '^$' -bench '^BenchmarkRF3LocalHTTPPut(Streaming)?$' -benchtime=500ms -count=3 -benchmem
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' -bench BenchmarkFileTransfer -benchtime=20x -count=3
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/placement -run '^$' -bench '^BenchmarkRF3LocalHTTPPut(Streaming)?$' -benchtime=500ms -count=3 -benchmem
 ```
 
 完整 RF3 A/B 命令和当时输出在 JSON。当前 Meta 控制处理仍有全局锁，文件流经 Meta，每段文件 I/O 还需要计划往返；这些是继续提高并发和跨机吞吐的明确约束。需要接下来通过版本/写租约把 bulk 直连到 Data，并实现主从 WAL/fencing，再评估实际多机网络；不能靠减少持久确认掩盖瓶颈。

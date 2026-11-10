@@ -1,0 +1,456 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/cluster"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+type wireRef struct {
+	chunk.Ref
+	Manifest []byte `json:"manifest,omitempty"`
+}
+
+func toWire(r chunk.Ref) wireRef { return wireRef{r, []byte(r.Manifest)} }
+func (w wireRef) ref() chunk.Ref { r := w.Ref; r.Manifest = string(w.Manifest); return r }
+
+type dataGrant struct {
+	Node        clusterdata.Node     `json:"node"`
+	Transfer    clusterdata.Transfer `json:"transfer"`
+	Credentials cluster.Credentials  `json:"credentials"`
+}
+type directPlan struct {
+	GrantFormat int                    `json:"grant_format,omitempty"`
+	ID          string                 `json:"id,omitempty"`
+	Version     string                 `json:"version"`
+	Size        int64                  `json:"size"`
+	Index       int                    `json:"index"`
+	Ref         wireRef                `json:"ref"`
+	Leaves      map[string][]dataGrant `json:"leaves,omitempty"`
+	Expires     time.Time              `json:"expires"`
+}
+type directObject struct {
+	ID       string      `json:"id"`
+	Ref      wireRef     `json:"ref"`
+	Existing bool        `json:"existing"`
+	Grants   []dataGrant `json:"grants,omitempty"`
+}
+type preparedObject struct {
+	prepared  clusterstore.Prepared
+	ref       chunk.Ref
+	published bool
+}
+type writeLease struct {
+	plan            directPlan
+	file            *sharedFile
+	session, handle string
+	end             int64
+	objects         map[string]*preparedObject
+}
+type externalFile interface {
+	ExternalSnapshot(context.Context) (meta.Entry, error)
+	CommitExternal(context.Context, string, int64, []core.ExternalChunk) (meta.Entry, error)
+}
+type storedReferences interface {
+	StoredReference(context.Context, string, int64) (chunk.Ref, error)
+	VerifyStoredReference(context.Context, chunk.Ref) error
+}
+
+func (s *Server) liveLease(f *sharedFile) bool {
+	for id, l := range s.leases {
+		if time.Now().After(l.plan.Expires) {
+			delete(s.leases, id)
+			continue
+		}
+		if l.file == f {
+			return true
+		}
+	}
+	return false
+}
+func (s *Server) revokeLeases(handle, session string) {
+	for id, l := range s.leases {
+		if handle != "" && l.handle == handle || session != "" && l.session == session {
+			delete(s.leases, id)
+		}
+	}
+}
+func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
+	var result []dataGrant
+	for _, replica := range rec.Replicas {
+		var node clusterdata.Node
+		for _, m := range s.cfg.Store.Members() {
+			if m.NodeID == replica.NodeID && m.StorageIncarnation == replica.StorageIncarnation && m.Healthy {
+				node = clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}
+				break
+			}
+		}
+		if node.NodeID == "" {
+			continue
+		}
+		t := clusterdata.Transfer{Descriptor: rec.Descriptor, NodeID: replica.NodeID, StorageIncarnation: replica.StorageIncarnation, UploadID: upload, AttemptID: attempt}
+		cr, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: t.NodeID, StorageIncarnation: t.StorageIncarnation, Operation: string(op), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, UploadID: upload, AttemptID: attempt, Objects: []cluster.ObjectScope{clusterdata.TransferObject(t)}, Expires: expiry})
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, dataGrant{node, t, cr})
+	}
+	if len(result) == 0 || op == clusterdata.Write && len(result) != clusterstore.Replicas {
+		return nil, errors.New("required replicas unavailable")
+	}
+	return result, nil
+}
+
+const readGrantObjects = 256
+const directGrantFormat = 2
+
+// readGrants batches only immutable reads from one approved file version. Write
+// upload/attempt identities remain isolated in grants above.
+func (s *Server) readGrants(ctx context.Context, p cluster.Principal, records []clusterstore.Record, planID string, expiry time.Time) (map[string][]dataGrant, error) {
+	type target struct{ node, incarnation string }
+	type pending struct {
+		hash  string
+		grant dataGrant
+	}
+	nodes := make(map[target]clusterdata.Node)
+	for _, member := range s.cfg.Store.Members() {
+		if member.Healthy {
+			nodes[target{member.NodeID, member.StorageIncarnation}] = clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+		}
+	}
+	groups := make(map[target][]pending)
+	seen := make(map[string]bool)
+	for _, record := range records {
+		d := record.Descriptor
+		if d.NamespaceID != s.cfg.NamespaceID || d.Validate(0) != nil {
+			return nil, errors.New("read object outside namespace or invalid representation")
+		}
+		if seen[d.ObjectID] {
+			continue
+		}
+		seen[d.ObjectID] = true
+		available := false
+		for _, replica := range record.Replicas {
+			key := target{replica.NodeID, replica.StorageIncarnation}
+			if node, ok := nodes[key]; ok {
+				t := clusterdata.Transfer{Descriptor: d, NodeID: key.node, StorageIncarnation: key.incarnation}
+				groups[key] = append(groups[key], pending{d.RawHash, dataGrant{Node: node, Transfer: t}})
+				available = true
+			}
+		}
+		if !available {
+			return nil, errors.New("required replicas unavailable")
+		}
+	}
+	order := make([]target, 0, len(groups))
+	for key := range groups {
+		order = append(order, key)
+	}
+	sort.Slice(order, func(i, j int) bool {
+		if order[i].node != order[j].node {
+			return order[i].node < order[j].node
+		}
+		return order[i].incarnation < order[j].incarnation
+	})
+	result := make(map[string][]dataGrant)
+	for _, key := range order {
+		items := groups[key]
+		for start := 0; start < len(items); start += readGrantObjects {
+			page := items[start:min(start+readGrantObjects, len(items))]
+			objects := make([]cluster.ObjectScope, len(page))
+			for i, item := range page {
+				objects[i] = clusterdata.TransferObject(item.grant.Transfer)
+			}
+			credentials, err := s.issue(ctx, p.AccessKeyID, cluster.Grant{NamespaceID: s.cfg.NamespaceID, TargetNodeID: key.node, StorageIncarnation: key.incarnation, Operation: string(clusterdata.Read), VolumeID: s.cfg.FileSystem.VolumeID(), PlanID: planID, Objects: objects, Expires: expiry})
+			if err != nil {
+				return nil, err
+			}
+			for _, item := range page {
+				item.grant.Credentials = credentials
+				result[item.hash] = append(result[item.hash], item.grant)
+			}
+		}
+	}
+	return result, nil
+}
+func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, writing bool) (directPlan, error) {
+	if q.GrantFormat != 0 && q.GrantFormat != 1 && q.GrantFormat != directGrantFormat {
+		return directPlan{}, syscall.EPROTONOSUPPORT
+	}
+	if q.Offset < 0 || q.Size < 1 || q.Size > int64(s.cfg.MaxIO) || q.Offset > int64(^uint64(0)>>1)-q.Size {
+		return directPlan{}, syscall.EINVAL
+	}
+	cs := int64(s.cfg.FileSystem.ChunkSize())
+	index := int(q.Offset / cs)
+	if q.Size > cs-q.Offset%cs {
+		return directPlan{}, syscall.EINVAL
+	}
+	plan := directPlan{Version: core.ExternalVersion(e), Size: e.Size, Index: index, Leaves: map[string][]dataGrant{}, Expires: time.Now().Add(s.cfg.PlanTTL)}
+	if q.GrantFormat == directGrantFormat {
+		plan.GrantFormat = directGrantFormat
+	}
+	if index < len(e.Chunks) && e.Chunks[index].Hash != "" {
+		ref := e.Chunks[index]
+		plan.Ref = toWire(ref)
+		if writing && q.Offset%cs == 0 && q.Size >= ref.RawSize {
+			return plan, nil
+		}
+		leaves, err := chunk.LeafRefs(ref)
+		if err != nil {
+			return directPlan{}, err
+		}
+		var records []clusterstore.Record
+		seen := make(map[string]bool)
+		for _, leaf := range leaves {
+			if seen[leaf.Hash] {
+				continue
+			}
+			seen[leaf.Hash] = true
+			key, err := chunk.Key(leaf.Hash)
+			if err != nil {
+				return directPlan{}, err
+			}
+			rec, err := s.cfg.Store.Lookup(ctx, key)
+			if err != nil {
+				return directPlan{}, err
+			}
+			if plan.GrantFormat == directGrantFormat {
+				records = append(records, rec)
+				continue
+			}
+			g, err := s.grants(ctx, p, rec, clusterdata.Read, plan.Version, "", "", plan.Expires)
+			if err != nil {
+				return directPlan{}, err
+			}
+			plan.Leaves[leaf.Hash] = g
+		}
+		if plan.GrantFormat == directGrantFormat {
+			plan.Leaves, err = s.readGrants(ctx, p, records, plan.Version, plan.Expires)
+			if err != nil {
+				return directPlan{}, err
+			}
+		}
+	}
+	return plan, nil
+}
+
+// directHandle is called while both the session and inode gates are held.
+func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method string, q request, f *sharedFile) (reply, error) {
+	if s.cfg.Store == nil {
+		return failure(syscall.ENOSYS), nil
+	}
+	ef, ok := f.file.(externalFile)
+	if !ok {
+		return failure(syscall.ENOSYS), nil
+	}
+	if method == "direct.read" || method == "direct.begin" {
+		if method == "direct.begin" && (s.liveLease(f) || len(s.leases) >= s.cfg.MaxPlans) {
+			return failure(syscall.EAGAIN), nil
+		}
+		e, err := ef.ExternalSnapshot(ctx)
+		if err != nil {
+			return failure(err), nil
+		}
+		dp, err := s.makeDirectPlan(ctx, p, q, f, e, method == "direct.begin")
+		if err != nil {
+			return failure(err), nil
+		}
+		if method == "direct.begin" {
+			id, err := cluster.NewSecret()
+			if err != nil {
+				return failure(err), nil
+			}
+			dp.ID = id
+			s.leases[id] = &writeLease{plan: dp, file: f, session: q.Session, handle: q.Handle, end: q.Offset + q.Size, objects: map[string]*preparedObject{}}
+		}
+		return reply{Direct: &dp}, nil
+	}
+	l := s.leases[q.Lease]
+	if l == nil || l.handle != q.Handle || l.session != q.Session || l.file != f || !time.Now().Before(l.plan.Expires) {
+		return failure(syscall.ESTALE), nil
+	}
+	if method == "direct.abort" {
+		delete(s.leases, q.Lease)
+		return reply{}, nil
+	}
+	switch method {
+	case "direct.prepare":
+		if q.Descriptor == nil || len(l.objects) >= 4096 {
+			return failure(syscall.EINVAL), nil
+		}
+		ref := q.Reference.ref()
+		d := *q.Descriptor
+		if ref.Codec == chunk.CDCCodec || ref.Manifest != "" || ref.RawSize < 1 || ref.RawSize > int64(s.cfg.FileSystem.ChunkSize()) || ref.Hash != d.RawHash || ref.RawSize != d.RawSize || ref.StoredSize != d.EncodedSize || ref.Codec != d.Codec {
+			return failure(syscall.EINVAL), nil
+		}
+		key, err := chunk.Key(ref.Hash)
+		if err != nil {
+			return failure(err), nil
+		}
+		pr, err := s.cfg.Store.Prepare(ctx, key, d)
+		if err != nil {
+			return failure(err), nil
+		}
+		if pr.Existing {
+			resolver, ok := s.cfg.FileSystem.(storedReferences)
+			if !ok {
+				return failure(syscall.ENOSYS), nil
+			}
+			ref, err = resolver.StoredReference(ctx, ref.Hash, ref.RawSize)
+			if err != nil {
+				return failure(err), nil
+			}
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return failure(err), nil
+		}
+		obj := &preparedObject{prepared: pr, ref: ref, published: pr.Existing}
+		l.objects[id] = obj
+		out := directObject{ID: id, Ref: toWire(ref), Existing: pr.Existing}
+		if !pr.Existing {
+			out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, l.plan.ID, pr.UploadID, pr.AttemptID, l.plan.Expires)
+			if err != nil {
+				delete(l.objects, id)
+				return failure(err), nil
+			}
+		}
+		return reply{Object: &out}, nil
+	case "direct.publish":
+		obj := l.objects[q.ObjectID]
+		if obj == nil {
+			return failure(syscall.EINVAL), nil
+		}
+		for _, r := range q.Receipts {
+			key, ok := s.cfg.DataKeys[r.NodeID]
+			if !ok {
+				return failure(syscall.EACCES), nil
+			}
+			if err := cluster.VerifyReceipt(key.ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature); err != nil {
+				return failure(syscall.EACCES), nil
+			}
+		}
+		rec, err := s.cfg.Store.Publish(ctx, obj.prepared, q.Receipts)
+		if err != nil {
+			return failure(err), nil
+		}
+		// An immutable-key race can choose another valid codec. Resolve that one.
+		if rec.Descriptor != obj.prepared.Record.Descriptor {
+			resolver := s.cfg.FileSystem.(storedReferences)
+			obj.ref, err = resolver.StoredReference(ctx, obj.ref.Hash, obj.ref.RawSize)
+			if err != nil {
+				return failure(err), nil
+			}
+		}
+		obj.published = true
+		return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}, nil
+	case "direct.commit":
+		ref := q.Reference.ref()
+		newSize := max(l.plan.Size, l.end)
+		cs := int64(s.cfg.FileSystem.ChunkSize())
+		wantSize := min(cs, newSize-int64(l.plan.Index)*cs)
+		if ref.RawSize != wantSize || chunk.ValidateHash(ref.Hash) != nil {
+			return failure(syscall.EINVAL), nil
+		}
+		leaves, err := chunk.LeafRefs(ref)
+		if err != nil {
+			return failure(err), nil
+		}
+		for _, leaf := range leaves {
+			found := false
+			for _, o := range l.objects {
+				if o.published && o.ref == leaf {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return failure(syscall.EACCES), nil
+			}
+		}
+		if ref.Codec == chunk.CDCCodec {
+			if err := s.cfg.FileSystem.(storedReferences).VerifyStoredReference(ctx, ref); err != nil {
+				return failure(err), nil
+			}
+		}
+		_, err = ef.CommitExternal(ctx, l.plan.Version, newSize, []core.ExternalChunk{{Index: l.plan.Index, Ref: ref}})
+		if err != nil {
+			return failure(err), nil
+		}
+		delete(s.leases, q.Lease)
+		return reply{}, nil
+	}
+	return failure(syscall.EINVAL), nil
+}
+
+// Quiesce blocks control calls and HTTP mutations, drains mutable file owners,
+// then runs capture. The callback may acquire the unified authority barrier.
+func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
+	s.namespaceMu.RLock()
+	defer s.namespaceMu.RUnlock()
+	children := s.namespaceChildrenLocked()
+	var quiesce func(int) error
+	quiesce = func(i int) error {
+		if i == len(children) {
+			return s.quiesce(ctx, capture)
+		}
+		return children[i].Quiesce(ctx, func() error { return quiesce(i + 1) })
+	}
+	return quiesce(0)
+}
+
+func (s *Server) quiesce(ctx context.Context, capture func() error) error {
+	if err := lockContext(ctx, &s.mu); err != nil {
+		return err
+	}
+	defer s.mu.Unlock()
+	if s.closed {
+		return syscall.ESHUTDOWN
+	}
+	for _, f := range s.files {
+		if err := lockContext(ctx, &f.mu); err != nil {
+			return err
+		}
+		err := f.file.Sync(ctx, true)
+		f.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+	if s.cfg.FileSystem.HasWriteback() {
+		if err := s.cfg.FileSystem.Sync(ctx); err != nil {
+			return err
+		}
+	} else if err := s.cfg.FileSystem.SyncMetadata(ctx); err != nil {
+		return err
+	}
+	return capture()
+}
+
+func lockContext(ctx context.Context, mu *sync.Mutex) error {
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if mu.TryLock() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}

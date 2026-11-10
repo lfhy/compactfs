@@ -7,7 +7,7 @@
 - `command.go` 绑定服务配置并选择实际单机/paired/固定加权运行时；`raft.go` 的
   `AuthServer`持有具体运行参数。HTTP/复制接口先就绪，首条日志提交完整typed seed。
   普通Lookup/Issue/Admin必须经过quorum屏障，发现租约发布当前物理ID/role/term及独立generation。
-- 持久身份库、不可变内存快照、身份变更与单调撤销feed属于 `fs/clusterauth`。
+- 持久身份库、不可变内存快照、身份变更与单调撤销feed属于 `fs/cluster/auth`。
   Auth领导term不改变STS签票代数。停机保持HTTP结束→Drain RPC→停止Raft Apply→关闭DB。
 - `ha.go`、`checkpoint.go`保留真实fencing和同native marker的完整DB+WAL检查点；
   fresh follower同代复制不得用旧JSON复活退休AK。取消/冲突/失败不激活新主，整目录原子拒覆盖。

@@ -36,34 +36,34 @@ flowchart TD
     BLOCKCMD --> BLK[export/blk]
     STORAGE --> OPTION[fs/option]
     STORAGE --> WORKER[codec/worker]
-    STORAGE --> CLUSTERFS[fs/clusterfs]
-    SERVER --> CLUSTERSTORE[fs/clusterstore]
-    AUTH --> CLUSTERAUTH[fs/clusterauth]
-    GW --> CLUSTERGW[fs/clustergateway]
-    CLUSTERCLI --> CLUSTERGW[fs/clustergateway]
-    SERVER --> CLUSTERMETA[fs/clustermeta]
+    STORAGE --> FILES[fs/cluster/files]
+    SERVER --> PLACEMENT[fs/cluster/placement]
+    AUTH --> AUTHSTATE[fs/cluster/auth]
+    GW --> GATEWAY[fs/cluster/gateway]
+    CLUSTERCLI --> GATEWAY[fs/cluster/gateway]
+    SERVER --> AUTHORITY[fs/cluster/authority]
     SERVER --> REPLICA[fs/replica]
     REPLICA --> META
-    REPLICA --> CLUSTERMETA
-    SERVER --> CLUSTERBACKUP[fs/clusterbackup]
-    CLUSTERAUTH --> CLUSTER
-    CLUSTERAUTH --> NAMESPACE[fs/namespace]
+    REPLICA --> AUTHORITY
+    SERVER --> BACKUP[fs/cluster/backup]
+    AUTHSTATE --> CLUSTER
+    AUTHSTATE --> NAMESPACE[fs/namespace]
     CLUSTER --> NAMESPACE
-    CLUSTERGW --> UTILS
-    CLUSTERMETA --> CLUSTER
-    CLUSTERMETA --> RAFT[utils/raft]
+    GATEWAY --> UTILS
+    AUTHORITY --> CLUSTER
+    AUTHORITY --> RAFT[utils/raft]
     CLUSTERCLI --> RAFT
     RAFT --> UTILS
-    CLUSTERBACKUP --> META
-    CLUSTERBACKUP --> CLUSTERMETA
-    CLUSTERBACKUP --> REPLICA
-    CLUSTERBACKUP --> NAMESPACE
-    CLUSTERBACKUP --> CLUSTERSTORE
-    CLUSTERFS --> CORE
-    CLUSTERFS --> CLUSTER[fs/cluster]
-    CLUSTERSTORE --> CLUSTERDATA[fs/clusterdata]
-    CLUSTERDATA --> BACKEND
-    CLUSTERDATA --> CHUNK
+    BACKUP --> META
+    BACKUP --> AUTHORITY
+    BACKUP --> REPLICA
+    BACKUP --> NAMESPACE
+    BACKUP --> PLACEMENT
+    FILES --> CORE
+    FILES --> CLUSTER[fs/cluster]
+    PLACEMENT --> DATA[fs/cluster/data]
+    DATA --> BACKEND
+    DATA --> CHUNK
     FUSE --> CORE[fs/core]
     BLK --> CORE
     AFERO[export/afero] --> CORE
@@ -98,8 +98,19 @@ flowchart TD
     META --> UTILS
     WRITER --> UTILS
     CORE --> UTILS
+    subgraph DISTRIBUTED["fs/cluster：基础包与独立业务子包"]
+        CLUSTER
+        AUTHSTATE
+        AUTHORITY
+        PLACEMENT
+        FILES
+        BACKUP
+        DATA
+        GATEWAY
+    end
 ```
 
+- `fs/cluster` 父包直接实现身份、RPC、STS、Registry和持久门禁；各业务子包导入这些基础原语，父包不导入子包。`authority`是Meta/Auth共同应用日志与准入的适配层，`placement`是RF3位置索引，`files`是远程文件语义入口；`meta`、`replica`、`utils/raft`和`codec/cluster`继续各自独立。
 - 根`cmd`只做全局解析与真实命令注册。每个顶层命令有自己的包和实际Init/Run，别名复用原命令；命令包之间不互相导入。`cmd/server`拥有Meta/Data/Compute及维护生命周期，`cmd/auth`拥有账号服务与管理，`cmd/gw`拥有对等网关；其他命令见[目录索引](directories.md)。
 - 顶级`conf`拥有路径、URL、全局参数与分层配置，生产代码不依赖cmd。`cmd/config`只实现CLI的config命令，与公共配置实现分开。
 - `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
@@ -107,7 +118,7 @@ flowchart TD
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
-- `replica.Engine` 适配 `meta.Engine` 与 `clustermeta.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、clustermeta 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
+- `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
@@ -158,15 +169,15 @@ flowchart TD
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
 - 默认部署由 typed MetaServer/AuthServer 组装两个独立固定成员加权 Raft 组。未配置成员时加入自身；选举、提交与线性化读均需严格加权多数。Gateway 仅发现和转发，不能投票。Data RF3、远程 Compress、自动 repair/rebalance 已实现；Raft 在线物理 GC 尚未接入跨 leader 删除 fencing，拒绝启用。见[当前部署与区域拓扑](../docs/weighted-deployment.md)。
 - 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
-- Data 对象授权范围、receipt 序列化、响应证明和签名 header 由 `fs/clusterdata/auth.go` 统一定义，cmd 与 SDK 复用该规范，cmd 保留身份与 Issuer 策略。
+- Data 对象授权范围、receipt 序列化、响应证明和签名 header 由 `fs/cluster/data/auth.go` 统一定义，cmd 与 SDK 复用该规范，cmd 保留身份与 Issuer 策略。
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
-集群 `fs/clustermeta` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
+集群 `fs/cluster/authority` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 
-集群协调备份由 `fs/clusterbackup` 独立实现：Meta先quiesce文件入口并排空backend，持久登记本次对象保护根，再在统一authority gate内捕获三库同序号镜像；上传到独立 Local/S3 发生在屏障释放后，manifest 最后发布。离线恢复只发布全新目录，校验镜像、Data 副本身份和对象内容，生成新的 authority incarnation/epoch。停止并隔离原投票组后，通过 `server raft-init --journal` 将全部 commit/abort 历史及离线清理 suffix 生成新组，空 native DB 重放后完成新 quorum 屏障和 Data gate ACK 才能服务。
+集群协调备份由 `fs/cluster/backup` 独立实现：Meta先quiesce文件入口并排空backend，持久登记本次对象保护根，再在统一authority gate内捕获三库同序号镜像；上传到独立 Local/S3 发生在屏障释放后，manifest 最后发布。离线恢复只发布全新目录，校验镜像、Data 副本身份和对象内容，生成新的 authority incarnation/epoch。停止并隔离原投票组后，通过 `server raft-init --journal` 将全部 commit/abort 历史及离线清理 suffix 生成新组，空 native DB 重放后完成新 quorum 屏障和 Data gate ACK 才能服务。
 
 内容分块位于 fs/chunk，保持 core 的固定 raw 窗口寻址、缓存聚合和异步队列不变。元数据 inline manifest 描述有序 CDC 叶子，core 不感知子块编码；quota/备份恢复展开叶子引用。窗口大小、分块策略与上下限由 fs/format v2 固化。
 
@@ -184,17 +195,17 @@ flowchart TD
 
 历史维护命令在 writer 所有权锁内运行。backend 模式 list/show/status/prune 只读取 native DB；journal 模式先经 core 回放、提交本地日志，需要 backend 和 Namespace；checkpoint/restore 复用 core 配置，禁止新库隐式初始化，使用 CPU codec 并关闭自动备份。
 
-集群运行依赖：三个 export → core.Access（clusterfs.Client）→ Meta 控制与 Data/compute HTTP。服务端 clusterfs.Server 复用 core；replica.Engine → clustermeta → cluster 提供同步权威，clusterstore 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
+集群运行依赖：三个 export → core.Access（files.Client）→ Meta 控制与 Data/compute HTTP。服务端 files.Server 复用 core；replica.Engine → authority → cluster 提供同步权威，placement 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
 
-独立Auth包 `fs/clusterauth` 以bbolt类型化表保存namespace、credential和revocation，事务成功后发布不可变内存快照，JSON只用于首次bootstrap/旧代数库迁移。它通过受认证RPC为Meta查询调用方身份、签发已批准的精确Grant；`clusterfs` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
+独立Auth包 `fs/cluster/auth` 以bbolt类型化表保存namespace、credential和revocation，事务成功后发布不可变内存快照，JSON只用于首次bootstrap/旧代数库迁移。它通过受认证RPC为Meta查询调用方身份、签发已批准的精确Grant；`files` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
 
-`fs/clustergateway` 提供对等 Join 与有界反熵，所有网关交换成员与原始过期时间的服务租约。转发按 service owner 到目标网关再到本机服务，HTTP stream/WS 不经过 Auth；hop 上限防循环，失败不重放修改。只路由 Meta 已声明的 leader/epoch，不参与选主，管理 API 默认面向可信内网，可配置共享 mesh key。
+`fs/cluster/gateway` 提供对等 Join 与有界反熵，所有网关交换成员与原始过期时间的服务租约。转发按 service owner 到目标网关再到本机服务，HTTP stream/WS 不经过 Auth；hop 上限防循环，失败不重放修改。只路由 Meta 已声明的 leader/epoch，不参与选主，管理 API 默认面向可信内网，可配置共享 mesh key。
 
 当前多机运行图见[部署架构](../docs/gateway-auth.md)，可选用户隔离见[命名空间](../docs/namespace-multiuser.md)。Identity/Principal绑定NamespaceID，Meta认证后选择独立core与文件服务；metadata和placement共用物理库但分别对bucket/key加空间前缀，仍共用namespace/placement两域WAL。Data descriptor/ObjectID、STS、Compute Job和签收回执绑定空间，默认空间保留v1布局。协调备份v2用三镜像及完整空间清单；v3单scope恢复以当前全库为基底只替换目标空间、保留WAL并追加确定恢复记录。独立Auth账号DB及其HA状态另行备份。
 
 资源调整基础：core.SetResourceLimits在组装方Quiesce后更新quota和三类缓存上限，raw缩容保留所有pin，允许暂时used超过新capacity并反压新增直至排空；后台chunk任务通过fs/option.WithChunkAdmission共用预算，内存与不可变文件入口均对整个任务及其CDC叶子只持一个许可。Auth的namespace权重用于分配剩余缓存，显式预留先扣除并检查溢出；raw按全局writeback-bytes与disk预算比例分配，启用时每个scope至少容纳一个chunk。namespace控制并发与worker上限受进程共享总预算限制。三种export继续只复用core，不实现各自调度。
 
-Data维护基础已实现：clusterstore按稳定容量/权重选择副本，Repair/Rebalance复制完整表示、验durable receipt并CAS发布，旧实体交给GC。GC需要完整当前/历史/备份根与全程publication freeze，按分页和对象/字节/时间预算执行；clusterdata持久inventory/保护租约及精确签名stat/delete，删除在epoch与revocation Guard内完成。
+Data维护基础已实现：placement按稳定容量/权重选择副本，Repair/Rebalance复制完整表示、验durable receipt并CAS发布，旧实体交给GC。GC需要完整当前/历史/备份根与全程publication freeze，按分页和对象/字节/时间预算执行；data持久inventory/保护租约及精确签名stat/delete，删除在epoch与revocation Guard内完成。
 
 Data/Compute的epoch/revocation Guard覆盖完整HTTP请求与响应Flush，Data处理期限默认两分钟，兼容Meta文件stream取票据与计划的较早期限；取消回调以连接deadline唤醒阻塞I/O并在清除deadline前join。cmd的cluster_http_lifecycle仅组装服务生命周期：BaseContext绑定服务ctx，停止时原子关闭admission并取消请求，Shutdown超时Close后仍等待全部已登记handler退出，再关闭inventory、codec和状态锁，不把网络关闭当作资源使用结束。
 
@@ -208,6 +219,6 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 
 备份manifest只要求当前/历史实际引用的对象。整库恢复会在保留的WAL前缀后追加有界CAS删除记录，裁去镜像内未引用placement，避免同hash新写误用已被GC删除的位置；leader/follower可按相同新epoch/incarnation各自从同一manifest恢复；需要裁剪的follower先以互换身份的临时offline leader写同一确定suffix，再精确同generation克隆为目标follower，保留相同完整WAL/head/native水位且不激活。单空间恢复只安装选中scope实际引用的位置，保留其他空间当前索引。
 
-直连读计划可协商grant_format=2，按Data NodeID/storage incarnation批量签发精确对象集合STS，最多256 Objects；响应字典只传同一临时凭据一次。旧客户端仍用inline单对象票，新客户端接受旧服务器，完整对象授权与XXH3验证保持，见[读计划协议](../fs/clusterfs/README.md)。
+直连读计划可协商grant_format=2，按Data NodeID/storage incarnation批量签发精确对象集合STS，最多256 Objects；响应字典只传同一临时凭据一次。旧客户端仍用inline单对象票，新客户端接受旧服务器，完整对象授权与XXH3验证保持，见[读计划协议](../fs/cluster/files/README.md)。
 
 各区域 Gateway 传播服务 Region/Owner；跨网关连接只拨 owner，私网服务地址只由 owner 使用。Meta/Auth固定副本以 `/v1/services/{kind}/{id}` 复制，Data/Compute发布相同服务前缀作为公开入口。region独立于身份和投票；Data优先分散region，读取可优先本区。真实两机仅公开Gateway NIC的故障与空盘重建证据见[跨机验证](../docs/weighted-crosshost-validation-20261109.md)。

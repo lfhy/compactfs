@@ -66,14 +66,14 @@ compactfs/
       reader/             解码块内存缓存、请求合并与预取
       writer/             原始块持久缓存、脏数据保护与恢复
     quota/                配额限制、容量与压缩比统计
-    cluster/              WebSocket RPC、HMAC/STS、注册与持久门禁
-    clustergateway/       对等网关发现、服务租约与 HTTP/WS 转发
-    clusterauth/          类型化账号/空间/AK 库、内存快照与 STS
-    clustermeta/          应用 Authority 日志、Raft 适配与恢复
-    clusterdata/          不可变对象 HTTP 服务与客户端、签名证明
-    clusterstore/         placement 索引、RF3 backend 与修复/再均衡
-    clusterfs/            共享文件协议、服务端与远程 core.Access
-    clusterbackup/        协调三库、完整/单空间备份与离线恢复
+    cluster/              RPC、HMAC/STS、身份、Registry与持久门禁基础包
+      auth/               类型化账号/空间/AK库、内存快照与STS
+      authority/          Meta/Auth共用应用WAL、quorum门禁和Raft适配
+      placement/          RF3位置索引、CAS、修复与再均衡
+      files/              文件RPC、服务端与远程core.Access
+      backup/             协调三库、完整/单空间备份与离线恢复
+      data/               不可变对象HTTP服务/客户端和签名证明
+      gateway/            对等发现、服务租约与HTTP/WS转发
   examples/               公开 API 接入示例
     afero/                应用内持久化文件系统示例
   scripts/                构建、基准与恢复验证
@@ -99,12 +99,20 @@ core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的�
 不注册命令、不回导根cmd或具体命令包。共享存储行为通过Profile实际组装接口使用，CLI字段保留私有。
 算法包 `codec` 可由独立 worker 使用，父包 `utils` 仅依赖标准库；独立子包 `utils/raft` 使用 bbolt/XXH3，拥有通用共识实现，不导入 fs/codec/cmd。
 
-分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
-`clusterstore` 管对象归属与副本，`clusterdata` 管实际对象传输；Gateway 管发现和转发，
-独立 Auth 管身份和签票，两者都不代替 Meta 的一致提交。Meta/Auth 各自组装加权 Raft。
-具体复制适配器位于 `fs/replica`，依赖 `meta` 与 `clustermeta`；`meta` 只保留确定 edits、
-原子 Apply 和 native marker。空间名称/ID 规则位于 `fs/namespace`，与账号和传输分离。
-本地 core/option/export 不再传递引入 cluster、clustermeta 或 Raft。
+集群公开包统一放在 `fs/cluster` 目录族。父包 `cluster` 仍直接实现 RPC、身份、STS、
+Registry 和持久门禁，只依赖通用存储规则，不导入自己的子包。各子包独立实现业务，不通过父包转发：
+`files.Client` 实现三种导出共用的 `core.Access`；`placement` 管 RF3 归属和副本；
+`data` 管实际对象传输；`gateway` 管发现与转发；`auth` 管持久账号和精确签票。
+`authority` 提供 Meta/Auth 共用的应用 WAL、共识适配及准入门禁，名字不限定于 Meta。
+Meta 与 Auth 仍各有独立共识组，发现和签票都不代替 Meta 的一致提交。
+
+具体元数据复制适配器位于 `fs/replica`，依赖 `meta` 与 `cluster/authority`；
+`meta` 只保留确定 edits、原子 Apply 和 native marker。空间名称/ID 规则位于
+`fs/namespace`，与账号和传输分离。本地 core/option/export 不传递引入集群包或 Raft。
+`fs/meta`、`fs/replica`、`utils/raft`、`codec/cluster` 的职责和位置保持不变。
+
+`fs/core` 专指共享文件读写引擎，不作为所有本地组件的分组目录。`backend`、`chunk`、
+`meta`、`format`、`cache` 等存储组件由本地引擎和分布式服务按需共享，继续作为 `fs` 的独立包。
 
 生产 Pebble bucket 引擎是 `fs/meta/pebble.go`；`fs/meta/pebble/` 是独立实验包，
 两者不是同一套 Store，不能互换 CLI 配置。
@@ -129,6 +137,13 @@ core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的�
 
 | 原路径或 API | 当前路径或 API |
 | --- | --- |
+| `fs/clusterauth` | `fs/cluster/auth`，包名为 `auth` |
+| `fs/clustermeta` | `fs/cluster/authority`，包名为 `authority` |
+| `fs/clusterstore` | `fs/cluster/placement`，包名为 `placement` |
+| `fs/clusterfs` | `fs/cluster/files`，包名为 `files` |
+| `fs/clusterbackup` | `fs/cluster/backup`，包名为 `backup` |
+| `fs/clusterdata` | `fs/cluster/data`，包名为 `data` |
+| `fs/clustergateway` | `fs/cluster/gateway`，包名为 `gateway` |
 | 原公共配置实现 `cmd/config` | 顶级 `conf`，直接导入 `github.com/lfhy/compactfs/conf`；当前 `cmd/config` 只实现 CLI 的 `config` 子命令 |
 | 原本地命令集合 `cmd/storage` | 各命令移至 `cmd/mount`、`cmd/setup` 等独立包；原包只保留共享存储组装 |
 | 原分布式命令集合 `cmd/cluster` | 实际入口移至 `cmd/server`、`cmd/auth`、`cmd/gw`；原包只保留共享服务组装 |

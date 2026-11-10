@@ -11,10 +11,10 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 

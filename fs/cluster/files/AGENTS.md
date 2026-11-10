@@ -1,0 +1,31 @@
+# files：共享文件操作的网络入口
+
+继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
+
+- 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
+- WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
+- 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
+- 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。打开文件的删除和替换返回 EBUSY，不提供完整 POSIX unlink-open 语义。
+- 身份在所属命名空间内按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
+- `node.*`、`authority.*`、`backup.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
+
+验证：真实 net/http + WebSocket、跨客户端覆盖与同步、坏签名/过期/截断/取消、关闭恢复；生命周期改动追加 race。
+
+- Close失败保留共享文件与句柄；停止RPC后仍可用新context重试，等待后台任务/文件锁遵守期限。服务器文件同步错误不能把内部副本取消映射为EINTR，避免系统调用无限自动重试。
+
+- direct 写入：Meta 单 inode 租约/完整版本 → 客户端编码 → RF3 同表示上传 → 签名 receipt → placement 发布 → backend/history 元数据提交。每次 Write 已确认 backend；proxy 只改变路由。完整覆盖不读旧数据，raw fixed 借用请求拥有的不可变 buffer 到三个 PUT 全部退出。
+- 双入口写入有签名 HEAD 探测，成功入口按 node/incarnation/地址缓存一分钟，上限1024；失败只失效缓存，不自动重放 PUT。读取竞速由 data 管理，解码和完整窗口校验后才交付。
+
+- compute.members/plan 只向 writer 发放 compute-only STS；调度不授予数据或元数据写权限。客户端有界刷新租约成员，按网络/排队成本选节点并保留同格式 CPU 回退；proxy 同样经 /nodes 路由。
+
+- ServerConfig.Issue / ComputeServerConfig.Issue 可将精确计划交给独立 Auth；RPC Authenticate 查询不应被本地全量 Keys 绕过。所有签发调用传递请求 context，Auth 失败不得退回本地签票或发布引用；Authority 仍用于本地校验已签票据。
+
+- ServerConfig.NamespaceID绑定认证Principal；默认Server的Namespaces路由表仅由组装方提供，客户端不能选其他scope。卷响应签名并核对NamespaceID，HTTP按已验STS scope路由且再核对VolumeID/PlanID；每scope独立会话/句柄/租约。Close拥有子服务，Quiesce固定顺序持所有文件锁后才进入authority barrier。direct descriptor与compute Job绑定scope，签票传原始AK。
+
+- 客户端断连只允许 volume/getattr/lookup/readdir/heartbeat/compute.members 重新认证并重试一次；重连必须核对相同NamespaceID、VolumeID和不可变格式。写入、分配句柄、租约和传输计划结果未知时绝不自动重放。既有句柄保留但跨会话返回ESTALE，失败Close不得丢失句柄；计算调度不得绕过连接锁直接调用旧rpc。
+
+- Admission按Auth策略接受1..1000000权重，namespace并发上限还受共享进程总预算限制；取消排队与重复release不得泄漏许可。后台chunk与控制请求分别持有独立共享预算。
+
+- 兼容 `/v1/files/` HTTP 在取得用户门禁之前，用已验STS到期时间与请求开始时 PlanTTL 的较早值绑定期限；默认路由与目标 namespace 服务取消也必须唤醒请求。门禁覆盖 Admission、服务/计划/文件锁、body、写入、签名 ACK 和 Flush；所有锁排队遵守 context。真实 socket 读写 deadline 由取消回调提前触发，清理先等待回调结束再还原 keepalive deadline，超时不得隐式返回成功。
+
+- 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。

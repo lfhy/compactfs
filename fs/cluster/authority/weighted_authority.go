@@ -1,0 +1,380 @@
+package authority
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/utils/raft"
+)
+
+// authorityRaft owns the consensus runtime. The authority owns the application
+// journal; native databases remain owned by registered domains. The two logs
+// have different indexes: Raft noops never consume an application sequence.
+type authorityRaft struct {
+	engine     *raft.Node
+	activeTerm atomic.Uint64
+	activation atomic.Uint64
+	cancel     context.CancelFunc
+	done       chan struct{}
+	once       sync.Once
+}
+
+func (r *authorityRaft) decorate(s *Status) {
+	v := r.engine.Status()
+	s.Role = Follower
+	s.Term, s.LeaderID = v.Term, v.LeaderID
+	s.VotingReady = v.VotingReady
+	s.Activation = r.activation.Load()
+	// A durable commit and its native Apply briefly have different watermarks.
+	// Admission waits for the proposal gate/barrier; that normal transition must
+	// not retire the runtime and cancel the client which is committing it.
+	s.Ready = v.Ready && v.Error == ""
+	if v.Role == "leader" {
+		s.Role = Leader
+	}
+	s.Active = s.Ready && s.Role == Leader && r.activeTerm.Load() == v.Term
+}
+
+// StartWeightedRaft starts durable replay and automatic election only after all
+// native domains have registered. Each new leader term must pass a fresh quorum
+// barrier and the admission hook before becoming visible to clients. The hook
+// may Bootstrap a previously empty Auth domain. It must honor cancellation.
+func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, activate func(context.Context, Status) error) error {
+	if !a.cfg.Weighted || activate == nil {
+		return errors.New("weighted authority and activation callback required")
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	a.mu.RLock()
+	existing := a.raft
+	a.mu.RUnlock()
+	if existing != nil {
+		return errors.New("weighted Raft already started")
+	}
+	if err := a.db.View(checkRestoreComplete); err != nil {
+		return err
+	}
+	if cfg.NodeID != a.cfg.NodeID {
+		return errors.New("Raft and authority node identities differ")
+	}
+	if cfg.Directory == "" {
+		cfg.Directory = filepath.Join(a.cfg.Directory, "raft")
+	}
+	cfg.Apply = a.applyWeighted
+	engine, err := raft.Open(cfg)
+	if err != nil {
+		return authorityRaftError(err)
+	}
+	life, cancel := context.WithCancel(ctx)
+	r := &authorityRaft{engine: engine, cancel: cancel, done: make(chan struct{})}
+	a.mu.Lock()
+	a.raft = r
+	a.mu.Unlock()
+	if err = engine.Start(life); err != nil {
+		cancel()
+		_ = engine.Close()
+		a.mu.Lock()
+		a.raft = nil
+		a.mu.Unlock()
+		return authorityRaftError(err)
+	}
+	// An erased authority/WAL may coexist with intact, ahead native stores.
+	// It must stay a nonvoter while replaying the certified surviving prefix;
+	// rejecting the initial mismatch here would prevent that safe catch-up.
+	// Intact voters still require the ordinary strict startup validation.
+	if engine.Status().VotingReady {
+		a.raftApplyMu.Lock()
+		err = a.validateWatermarks(life)
+		a.raftApplyMu.Unlock()
+	}
+	if err != nil {
+		cancel()
+		_ = engine.Close()
+		a.mu.Lock()
+		a.raft = nil
+		a.mu.Unlock()
+		return authorityRaftError(err)
+	}
+	go func() {
+		defer close(r.done)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			v := engine.Status()
+			if v.Role == "leader" && v.Ready && v.Error == "" && r.activeTerm.Load() != v.Term {
+				attempt, stop := context.WithTimeout(life, a.cfg.ReplicationTimeout)
+				err := engine.ReadBarrier(attempt)
+				if err == nil {
+					a.raftApplyMu.Lock()
+					err = a.validateWatermarks(attempt)
+					a.raftApplyMu.Unlock()
+				}
+				if err == nil {
+					err = activate(attempt, a.Status())
+				}
+				if err == nil {
+					err = engine.ReadBarrier(attempt)
+				}
+				if err == nil {
+					now := engine.Status()
+					if now.Role == "leader" && now.Term == v.Term {
+						r.activation.Add(1)
+						r.activeTerm.Store(v.Term)
+					}
+				}
+				stop()
+			}
+			select {
+			case <-life.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return nil
+}
+
+func (a *Authority) weightedRuntime() (*authorityRaft, error) {
+	a.mu.RLock()
+	r, closed := a.raft, a.closed
+	a.mu.RUnlock()
+	if closed {
+		return nil, ErrClosed
+	}
+	if r == nil {
+		return nil, ErrNotReady
+	}
+	return r, nil
+}
+
+// RaftStatus describes consensus progress for discovery and diagnostics; it is
+// never a read or write admission proof. Check supplies a fresh quorum barrier.
+func (a *Authority) RaftStatus() raft.Status {
+	r, err := a.weightedRuntime()
+	if err != nil {
+		return raft.Status{}
+	}
+	return r.engine.Status()
+}
+
+// LeaderBarrier admits only consensus-internal leader work, such as initial
+// node registration before storage activation. Client work must use Check.
+func (a *Authority) LeaderBarrier(ctx context.Context) error {
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	r, err := a.weightedRuntime()
+	if err != nil {
+		return err
+	}
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	return authorityRaftError(r.engine.ReadBarrier(call))
+}
+
+func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) error {
+	if fn == nil {
+		return errors.New("authority view callback required")
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	r, err := a.weightedRuntime()
+	if err != nil {
+		return err
+	}
+	if !a.Status().Active {
+		return ErrNotLeader
+	}
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err := r.engine.ReadBarrier(call); err != nil {
+		return errors.Join(ErrNotLeader, authorityRaftError(err))
+	}
+	s := a.Status()
+	if !s.Active {
+		return ErrNotLeader
+	}
+	// The local transaction/view belongs to this barrier. Serialize it with FSM
+	// replay, including restart/rebuild, to capture one complete applied prefix.
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	s = a.Status()
+	if !s.Active {
+		return ErrNotLeader
+	}
+	return fn(s)
+}
+
+// Bootstrap is restricted to the first application command of a fresh group.
+// It installs a complete deterministic native seed before client admission.
+// Existing committed history wins; replaying an old seed is never allowed.
+func (a *Authority) Bootstrap(ctx context.Context, domain string, payload []byte) error {
+	_, err := a.weightedTransact(ctx, domain, func(context.Context, uint64) ([]byte, error) { return payload, nil }, true)
+	return err
+}
+
+func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare PrepareFunc, bootstrap bool) (Result, error) {
+	if err := a.acquire(ctx); err != nil {
+		return Result{}, err
+	}
+	defer a.release()
+	r, err := a.weightedRuntime()
+	if err != nil {
+		return Result{}, err
+	}
+	if !bootstrap && !a.Status().Active {
+		return Result{}, ErrNotLeader
+	}
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if err = r.engine.ReadBarrier(call); err != nil {
+		return Result{}, errors.Join(ErrNotLeader, authorityRaftError(err))
+	}
+	s := a.Status()
+	if bootstrap && s.Last > 0 {
+		return Result{s.Applied, s.Epoch, s.Incarnation}, nil
+	}
+	if s.Role != Leader || !s.Ready || !bootstrap && !s.Active {
+		return Result{}, ErrNotLeader
+	}
+	a.mu.RLock()
+	apply := a.domains[domain]
+	a.mu.RUnlock()
+	if apply == nil || prepare == nil {
+		return Result{}, errors.New("registered authority domain and prepare function required")
+	}
+	payload, err := prepare(call, s.Last+1)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(payload) > a.cfg.MaxEntryBytes {
+		return Result{}, errors.New("authority payload exceeds limit")
+	}
+	e := Entry{Sequence: s.Last + 1, Epoch: s.Epoch, Incarnation: s.Incarnation, Domain: domain, Payload: append([]byte(nil), payload...), Previous: s.HeadHash}
+	e.Hash = entryHash(e)
+	data, err := json.Marshal(e)
+	if err != nil {
+		return Result{}, err
+	}
+	if _, err = r.engine.ProposeInTerm(call, s.Term, data); err != nil {
+		r.activeTerm.Store(0)
+		return Result{}, errors.Join(ErrIndeterminate, authorityRaftError(err))
+	}
+	if !bootstrap && !a.Status().Active {
+		return Result{}, ErrIndeterminate
+	}
+	return Result{e.Sequence, s.Epoch, s.Incarnation}, nil
+}
+
+func (a *Authority) applyWeighted(ctx context.Context, _, _ uint64, payload []byte) error {
+	var e Entry
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return err
+	}
+	if (e.Decision != "" && e.Decision != "abort") || e.Epoch == 0 || e.Epoch > a.cfg.Epoch || e.Incarnation == "" || (e.Epoch == a.cfg.Epoch && e.Incarnation != a.cfg.Incarnation) || e.Hash != entryHash(e) || len(e.Payload) > a.cfg.MaxEntryBytes {
+		return ErrDiverged
+	}
+	// An explicitly provisioned disaster-recovery genesis retains the original
+	// hash chain, including older generations and aborted application slots.
+	decision := e.Decision
+	if decision == "" {
+		decision = "commit"
+	}
+	e.Decision = ""
+	a.raftApplyMu.Lock()
+	defer a.raftApplyMu.Unlock()
+	s := a.Status()
+	if e.Sequence <= s.Last {
+		old, err := a.getEntry(e.Sequence)
+		if err != nil {
+			return err
+		}
+		if old.Hash != e.Hash {
+			return ErrDiverged
+		}
+		if old.Decision == decision {
+			return a.applyEntry(ctx, old)
+		}
+	} else if err := a.storeEntry(e); err != nil {
+		return err
+	}
+	e.Decision = decision
+	if err := a.storeEntry(e); err != nil {
+		return err
+	}
+	return a.applyEntry(ctx, e)
+}
+
+func (a *Authority) handleWeightedRPC(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	r, err := a.weightedRuntime()
+	if err != nil {
+		return nil, err
+	}
+	if method != "authority.raft" {
+		return nil, cluster.Error(cluster.CodeNotFound, "unknown weighted Raft method")
+	}
+	allowed := false
+	for _, role := range p.Roles {
+		allowed = allowed || role == "meta"
+	}
+	if !allowed {
+		return nil, cluster.Error(cluster.CodePermissionDenied, "physical Raft replica identity required")
+	}
+	var req raft.Request
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid Raft request")
+	}
+	resp, err := r.engine.Handle(ctx, p.ID, req)
+	if err != nil {
+		return nil, fmt.Errorf("weighted Raft exchange: %w", authorityRaftError(err))
+	}
+	return resp, nil
+}
+
+func (a *Authority) stopWeighted() {
+	a.mu.RLock()
+	r := a.raft
+	a.mu.RUnlock()
+	if r == nil {
+		return
+	}
+	r.once.Do(func() { r.cancel(); _ = r.engine.Close(); <-r.done })
+}
+
+// authorityRaftError preserves consensus error details while exposing the
+// Authority error contract at the application boundary. The protocol core
+// remains independent of service errors and native state-machine types.
+func authorityRaftError(err error) error {
+	if err == nil {
+		return nil
+	}
+	mapped := []error{err}
+	for _, pair := range [][2]error{
+		{raft.ErrNotLeader, ErrNotLeader},
+		{raft.ErrNotReady, ErrNotReady},
+		{raft.ErrIndeterminate, ErrIndeterminate},
+		{raft.ErrDiverged, ErrDiverged},
+		{raft.ErrSequence, ErrSequence},
+		{raft.ErrClosed, ErrClosed},
+	} {
+		if errors.Is(err, pair[0]) {
+			mapped = append(mapped, pair[1])
+		}
+	}
+	if len(mapped) == 1 {
+		return err
+	}
+	return errors.Join(mapped...)
+}

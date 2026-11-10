@@ -14,8 +14,8 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/utils/raft"
 )
 

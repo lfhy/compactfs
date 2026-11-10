@@ -1,0 +1,32 @@
+# authority：Meta/Auth共用应用WAL与准入门禁
+
+继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
+
+- namespace 和 placement 使用同一个 Authority 的严格有序提交 gate 与 WAL；不能各自复制后冒充一致前缀。
+- PREPARE 仅持久化，不对客户端暴露。持久 COMMIT 决定不能因超时、取消或 ACK 丢失而回滚；不确定期间关闭客户端读写，恢复对齐后才能重新激活。
+- PREPARE/COMMIT 的响应必须证明相同 head hash 和已持久/应用水位；RPC 成功本身不构成证明。复制调用有内部 timeout。全局序号跨 domain 和 abort 递增，各域 marker 允许跳号，全局连续性由 Authority 验证。
+- 元数据状态机由 fs/replica.Engine 注册，具体 edits/marker 原语仍属 fs/meta；Authority 不拥有业务 native DB。
+- ApplyFunc 必须把 seq marker 和确定 payload 的修改在目标数据库同一事务中持久化；不得重跑依赖当前状态的原始业务 callback。调用者拥有目标数据库，Authority 拥有自身 bbolt 日志与复制状态。
+- 底层 paired 协议的 follower 只提供复制 RPC；其 Promote/FailoverController 必须实际 fencing、持久审核、提高 epoch/incarnation 并确认 Data 门禁，不得因网络失败直接授权领导。当前默认部署使用下述固定成员加权 Raft，不启动这套 paired 提升流程。
+- ViewBarrier/Quiesce 覆盖三个镜像的一致捕获；Export 在持有屏障时使用，不重复加 gate。离线恢复拒覆盖，使用新 incarnation 和更高 epoch，默认不可服务。
+
+- 独立 Auth 使用自己的 auth 域和固定物理成员身份；Auth 选举 term 与 Meta/Data 的 STS 代数不同，不能因 Auth 独立切换擅自更改业务票据代数。普通 Lookup/Issue/管理请求受新 quorum gate 约束；只有已认证复制身份可在 follower 准入 authority RPC。
+
+- 单namespace离线恢复必须保留当前完整WAL与所有domain marker。RestoreRecord的AppendRecords显式预留新代数、未发布的副本；AppendRestoreRecords只追加确定mutation，持久化全batch摘要以同计划续作。batch封存前禁止Recover/镜像验证，成功后仍须fresh standby完整重放和门禁激活；普通inactive leader不能借此绕过同步提交。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority ./fs/meta`；取消、分区、崩溃、重复及坏序号追加相关 race。
+
+- ReplicaRestoreExactGeneration仅把完整、稳定、inactive的leader检查点克隆为同generation、身份互换的fresh follower；保留全部WAL/hash/domain水位，清Ready/Active，不推进代数或授权领导。调用方必须fence旧身份并配对相同检查点的native DB；缺少Auth灾备seed时不能靠旧JSON+新WAL重建。整套材料的原子发布由组装方负责。
+
+## 固定成员加权 Raft
+
+- Weighted Authority在native域注册后Start；新quorum屏障与激活hook完成才开放客户端。storeEntry/saveState均剥离动态Role/Term/Active/Activation再持久化。正常Commit/Apply水位差不能关闭runtime；不确定结果清activeTerm，重激活递增Activation使旧core/会话退休。View在Apply锁内重取Status，先前超时提案完成commit/apply后才运行下次Prepare。
+- Prepare 的结果必须通过 ProposeInTerm 绑定准备时的 term，在 proposal gate 后、追加前原子核对，不能提交跨任期陈旧结果。Raft 启动后不允许再注册 domain/watermark。仅 authority/WAL 丢失而 native 保留时，恢复态可先追完整存活前缀；任何激活仍须在新 quorum 屏障后严格核对 native 水位，不能吞掉不一致。
+
+- [`utils/raft`](../../../utils/raft/AGENTS.md) 独占固定成员加权协议、hard-state/WAL、有界复制和安全空盘票权恢复；本包不读取其私有数据库。算法、权重、日志保留及生命周期约束在其指南维护。
+- `raft.Initialize` 仅离线首次预建投票身份，组装方在网络准入前持久消费一次性 bootstrap 材料。runtime 不用 Bootstrap=true 重建丢盘票权；节点须由排除自身的存活 weighted quorum 认证并完整追齐。
+- 核心只提交 opaque command。applyWeighted 校验应用 seq/hash/epoch/incarnation，再以同事务 native marker 幂等重放；Raft noop 不消耗应用 seq。业务 Apply 错误关闭服务准入。
+- 核心拥有 bbolt 和内部任务，Authority 借用业务 DB/transport。关闭先取消并等待核心，再关闭 native DB；Apply 不得递归提案/屏障/Close。
+- 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/cluster/authority ./cmd/...` 与相关 race；Authority 集成继续覆盖真实认证RPC、native全盘/部分丢失重建、Apply失败、准入及genesis恢复。
+- 核心持有自己的错误，weighted_authority.go 在 Authority 边界转换成业务错误，不在本包保留旧核心类型别名或转发。
+- weighted_genesis.go 的 InitializeWeightedRaftFromAuthority 验证并编码应用日志，通过 `raft.InitializeFromCommands` 有界导入 opaque commands，不访问核心私有日志或数据库。它仅离线创建新组：验证稳定完整的 authority 镜像，将commit/abort的全部应用seq/hash顺序转入term1初始WAL，分batch有界落盘，最后持久commit并NOREPLACE发布。commit的Decision在Raft命令中为空，abort保留Decision且不applynative。原voters必须已停止并隔离；这不是在线改权重。新组运行时按已认证committed日志重放较早epoch历史，同epoch仍要求incarnation相符，未来epoch拒绝；native marker保证完整重放幂等。

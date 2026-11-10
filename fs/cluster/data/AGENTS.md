@@ -1,0 +1,20 @@
+# data：分布式对象数据面
+
+继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
+
+- 只负责不可变对象的 HTTP PUT/GET、签名 HEAD 写入预探测、XXH3-128 校验、多入口读取与有界转发，不拥有 namespace、布局或元数据提交。
+- Server 必须显式配置 Authorize，底层要求 ImmutablePutter；body 收齐、长度和摘要核验后先持久精确 descriptor intent，再发布 payload。两者及启用时的 inventory catalog 全持久后才返回 receipt；descriptor-first 使未来崩溃残留仍可精确授权 GC。已存在表示必须重验，不用覆盖写回退。
+- 校验后的 staging inode 不再写入；有 FileImporter 时优先持久原子导入，跨盘/不支持时回退 ImmutablePutter。导入后也保留 staging FD 到 handler 完成，再关闭/删除；后端共享 inode 仍有效。
+- 输入 reader 仍归调用方，Put 返回前消费。Get 返回完整验证后的字节；临时文件和后端 reader 由本层关闭，错误/取消释放槽位与文件。最大对象、并发请求和响应 header 有明确上限。
+- 内/外地址属于同一 Node；GET 竞速在合法响应头处选流并关闭败方，验证失败再有界重试。PUT 只选一个地址，不对结果未知的写隐式竞争/换入口。
+- Client.Probe 最多竞速两个已批准入口，HEAD 使用 Write grant 并验证完整 transfer 回显与签名响应；首个合法结果胜出后取消并等待败方。Data HEAD 不访问对象后端、不生成 staging、receipt 或写入计数；PUT 仍只执行一次。只读 grant 不得用于写入预探测。
+- Forwarder 只按已批准 nodeID 解析目标，有界流式转发，不接收用户给定 URL；转发完成不是文件提交成功。
+- 明文与 XXH3 面向可信存储网络，不提供密码学数据保密或防篡改；认证由注入回调和上层 STS 协议负责。
+- Descriptor v1 必须是空 NamespaceID，保持既有 JSON/ObjectID；非空 NamespaceID 使用 v2，纳入描述、对象 ID、精确响应和 durable receipt 签名。禁止将 v1 加 scope 或 v2 去 scope 后重新哈希冒充合法格式。Data 不做 namespace ACL，注入的授权检查必须同时核对票据与 descriptor 的 namespace。
+- MaintenancePath 非空启用独占持久 bbolt catalog，必须提供 SignResponse 和 Guard；调用方停止 HTTP handlers 后再 Server.Close，Backend 仍借用。启动对 Local descriptor 目录使用 ReadDir 批次回填，内存有界；非 Local 旧对象由调用方有界遍历并 RegisterObject，未导入对象不冒充已覆盖。旧版本缺 descriptor 的原始 orphan 不猜格式、不自动删除。
+- 内部 data:inventory/data:stat/data:delete 是独立精确 operation grant，不能用 read/write token代替。inventory 请求摘要纳入伪对象签票，分页 JSON 的摘要、长度和目标身份通过已有 ResponseProof 验签；delete condition 的 mark epoch/cutoff 绑定 upload/attempt 签名范围。物理 incarnation 不匹配立即拒绝。
+- delete 必须匹配持久 mark epoch、精确 descriptor、最小年龄以及未过期保护租约；PUT 与 delete 共用对象锁，PUT 对已存在对象也续保护。Guard 跨最终验票、unlink 和 catalog 提交，与 authority/revocation 更新互斥；只检查一次 Authority 快照不能替代它。ProtectionTTL/MinGCAge 默认十分钟，必须覆盖上层 publication lease。descriptor-only 或删除中断残留可按同一精确意图重试清理，不能借重试覆盖实体。
+- 普通 PUT/GET/HEAD 与维护接口统一在外层取得 Guard，覆盖对象锁排队、body、持久提交、receipt/response 签名、响应写入和 Flush；先代数门禁、再撤销门禁、再对象锁，内部不得递归取得 Guard。撤销或代数更新的 ACK 必须等待已准入请求完成。
+- RequestTimeout 默认两分钟，CLI/TOML 可调整；上下文取消和期限同时设置真实 HTTP 读写 deadline，打断慢 body/阻塞响应并释放门禁。handler 清理必须先停止并等待 deadline 回调，再清除 keepalive deadline；未准入的超时请求中断连接，不能隐式返回 200。后端及注入回调仍须遵守 context，调用方停止并等待全部 handler 后再 Close。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/data`，并追加相同包 race；用 Local 后端覆盖持久恢复、截断/损坏、取消和双入口失败回退。门禁改动追加真实 TCP 慢 PUT、阻塞 GET、对象锁排队、签名与 Flush 的撤销 ACK 边界回归。

@@ -11,7 +11,7 @@ import (
 
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils"
 
 	lfhflag "github.com/lfhy/flag"

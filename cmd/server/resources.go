@@ -8,8 +8,8 @@ import (
 	"sort"
 
 	"github.com/lfhy/compactfs/cmd/storage"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clusterfs"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 type namespaceBudget struct {

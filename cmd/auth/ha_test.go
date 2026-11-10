@@ -18,9 +18,9 @@ import (
 	servercli "github.com/lfhy/compactfs/cmd/server"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clustergateway"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 func TestAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T) {

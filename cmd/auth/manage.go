@@ -16,7 +16,7 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 

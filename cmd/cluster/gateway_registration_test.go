@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 func TestDynamicGatewayRegistrationPublishesLiveRoleAndTerm(t *testing.T) {

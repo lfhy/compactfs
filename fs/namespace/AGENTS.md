@@ -7,4 +7,4 @@
 - 不变 opaque ID 与名称分离：默认空 ID；其他 ID 最多 128 字节，仅 ASCII 字母、数字、横线、下划线。不得将名称规范化作为账户授权，也不得将 ID 当作路径。
 - 不引入 fs/cluster、元数据、网络或 codec 依赖。codec 的独立 wire 校验继续保持不依赖 fs；相同 ID 语法由现有跨层契约回归验证。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/namespace ./fs/cluster ./fs/meta ./fs/clusterauth ./fs/clusterdata ./fs/clusterbackup ./cmd/...`，覆盖默认别名、非法边界、catalog 唯一性、隔离和备份。纯迁移不改变现有规则、范围或持久编码。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/namespace ./fs/cluster ./fs/meta ./fs/cluster/auth ./fs/cluster/data ./fs/cluster/backup ./cmd/...`，覆盖默认别名、非法边界、catalog 唯一性、隔离和备份。纯迁移不改变现有规则、范围或持久编码。

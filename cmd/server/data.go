@@ -16,7 +16,7 @@ import (
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterdata"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	"github.com/lfhy/compactfs/utils"
 )
 

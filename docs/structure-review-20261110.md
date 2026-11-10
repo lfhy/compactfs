@@ -3,7 +3,8 @@
 通用加权Raft归`utils/raft`，具体元数据复制适配归`fs/replica`，公共配置归顶级[conf](../conf/AGENTS.md)。
 CLI按顶层命令分包，根cmd直接注册各包的实际命令；共享组件继续在cmd中单向复用。
 下文第三步的规模和验证保留`f9e9575`时的快照，不作为后续迁移的测量结果。
-存储、协议和共识实现继续留在原有公开业务包，不增加顶层service层或转发包。
+存储、协议和共识继续由公开业务包实现，不增加顶层service层或转发包。
+带提交号的前五步保留当时的包名与规模快照；当前集群目录族见第六步。
 当前导航见[目录地图](../codemap/directories.md)和[包依赖图](../codemap/architecture.md)。
 
 ## 评审起点
@@ -26,7 +27,7 @@ CLI按顶层命令分包，根cmd直接注册各包的实际命令；共享组�
 `raft.Config/Member/Request/Response`，不保留原核心API转发。
 `fs/clustermeta`保留应用seq/hash/domain、Authority门禁与native水位适配，Auth继续复用。
 
-核心拥有自己的错误，Authority在边界转换。[weighted_genesis.go](../fs/clustermeta/weighted_genesis.go)
+核心拥有自己的错误，Authority在边界转换。[weighted_genesis.go](../fs/cluster/authority/weighted_genesis.go)
 通过有界`raft.InitializeFromCommands`导入opaque命令，不公开数据库或hard-state。
 Raft index与应用seq仍独立；Authority镜像保存完整应用日志，不冒充Raft snapshot。
 原协议、确认边界及恢复态节点不能自行恢复投票权的规则不变。
@@ -105,17 +106,39 @@ server内部的Meta/Data/Compute及其空间、预算和备份保持同一生命
 命令原有参数、配置优先级、锁与资源释放顺序由现有回归验证；拆分本身不产生吞吐结论。
 当前文件与指南见[目录索引](../codemap/directories.md)。
 
+## 第六步：集群组件目录族
+
+七个已有集群包的真实实现归入 `fs/cluster`，直接使用各子包，不保留旧路径转发或类型别名：
+
+| 原路径（迁移前快照） | 当前公开包 | 实际职责 |
+| --- | --- | --- |
+| `fs/clusterauth` | `fs/cluster/auth` | 持久身份/空间/AK、撤销与精确STS |
+| `fs/clustermeta` | `fs/cluster/authority` | Meta/Auth共用应用WAL、quorum门禁与Raft适配 |
+| `fs/clusterstore` | `fs/cluster/placement` | RF3选址索引、修复与再均衡 |
+| `fs/clusterfs` | `fs/cluster/files` | 共享远程core.Access与文件服务 |
+| `fs/clusterbackup` | `fs/cluster/backup` | 协调三库及单空间备份与离线恢复 |
+| `fs/clusterdata` | `fs/cluster/data` | 对象HTTP流、校验与签名回执 |
+| `fs/clustergateway` | `fs/cluster/gateway` | 对等发现、租约与流式路由 |
+
+父包 `cluster` 仍直接实现基础 RPC、身份、STS、Registry 和持久门禁；它不导入业务子包。
+`authority` 反映 Meta 与 Auth 共用应用日志和门禁的职责，两个服务仍组装独立共识组。
+`placement` 和 `files` 分别表达对象布局与文件语义，避免把网络文件入口误作元数据引擎。
+`fs/meta`、`fs/replica`、`utils/raft`、`codec/cluster` 保持位置和原有职责。
+
+本步只迁公开路径和包名，调用方直接更新导入；网络字段、持久schema版本、确认边界和部署命令保持。Auth新编码的Gob类型描述会随包名变化；旧WAL继续校验并重放原payload，直接打开旧库不改写原记录，不能将本步描述为全部编码字节相同。
+当前结构见[目录与导入映射](layout.md)；历史JSON、版本、测量值与已观察事件继续保留原样。
+
 ## 保持的边界
 
-- FUSE、NBD、Afero共用`core.Access`，远程`clusterfs.Client`实现同一接口。
+- FUSE、NBD、Afero共用`core.Access`，远程`files.Client`实现同一接口。
 - `codec/cluster`管理远程压缩，`codec/worker`管理独立算法进程；算法包不依赖fs。
 - Gateway发现用于寻址，Meta Registry负责容量与placement，发现不代替领导授权。
-- 协调备份仍由`clusterbackup`跨库捕获，统一quiesce、authority barrier与对象保护未改变。
+- 协调备份仍由`backup`跨库捕获，统一quiesce、authority barrier与对象保护未改变。
 - 父`utils`仅依赖标准库，独立`utils/raft`使用bbolt/XXH3。
 - 生产`meta/pebble.go`与实验`meta/pebble/`保持明确区分。
 
 `65a7953`此前已删除cmd重复的Data授权对象、receipt编码、响应证明与签名header，直接复用
-`fs/clusterdata`公开规范，身份与Issuer策略仍由组装层提供。
+`fs/cluster/data`公开规范，身份与Issuer策略仍由组装层提供。
 本轮是职责和依赖整理，没有据此宣称吞吐或延迟提升；历史基准JSON保持原值。
 
 `f9e9575`阶段已通过`CGO_ENABLED=0 GOWORK=off go test ./...`、`go vet ./...`与纯Go构建，

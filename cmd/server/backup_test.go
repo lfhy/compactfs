@@ -12,9 +12,9 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 )
 
 func TestClusterBackupCommandRequiresExplicitRecoveryIdentity(t *testing.T) {

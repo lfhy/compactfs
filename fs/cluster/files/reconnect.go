@@ -1,0 +1,139 @@
+package files
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+	"syscall"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+// replayableQuery excludes every mutation, allocated handle, transfer plan and
+// lease operation. A transport failure never proves a mutation did not commit.
+func replayableQuery(method string) bool {
+	switch method {
+	case "volume", "getattr", "lookup", "readdir", "heartbeat", "compute.members":
+		return true
+	}
+	return false
+}
+
+func (c *Client) connectionGeneration() uint64 {
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.generation
+}
+
+func (c *Client) handleCall(ctx context.Context, generation uint64, method string, q request) (reply, error) {
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	if generation != c.generation {
+		return reply{}, syscall.ESTALE
+	}
+	q.Session = c.session
+	r, err := call(ctx, c.rpc, method, q)
+	if err != nil {
+		select {
+		case <-c.rpc.Done():
+			return r, errors.Join(syscall.ESTALE, err)
+		default:
+		}
+	}
+	return r, err
+}
+
+// controlCall is also used by the compute scheduler, whose request/reply types
+// differ from filesystem messages. Only member discovery may be replayed.
+func (c *Client) controlCall(ctx context.Context, method string, args, result any) error {
+	c.connectionMu.RLock()
+	rpc := c.rpc
+	c.connectionMu.RUnlock()
+	err := rpc.Call(ctx, method, args, result)
+	if err == nil || method != "compute.members" || ctx.Err() != nil || c.ctx.Err() != nil {
+		return err
+	}
+	select {
+	case <-rpc.Done():
+	default:
+		return err
+	}
+	if reconnectErr := c.reconnect(ctx, rpc); reconnectErr != nil {
+		return errors.Join(err, reconnectErr)
+	}
+	c.connectionMu.RLock()
+	rpc = c.rpc
+	c.connectionMu.RUnlock()
+	return rpc.Call(ctx, method, args, result)
+}
+
+func (c *Client) callGeneration(ctx context.Context, method string, q request) (reply, uint64, error) {
+	c.connectionMu.RLock()
+	rpc, session, generation := c.rpc, c.session, c.generation
+	c.connectionMu.RUnlock()
+	q.Session = session
+	r, err := call(ctx, rpc, method, q)
+	if err == nil || !replayableQuery(method) || q.Handle != "" || ctx.Err() != nil || c.ctx.Err() != nil {
+		return r, generation, err
+	}
+	var rpcError *cluster.RPCError
+	select {
+	case <-rpc.Done():
+	default:
+		if !errors.As(err, &rpcError) || rpcError.Code != cluster.CodeUnavailable {
+			return r, generation, err
+		}
+	}
+	if reconnectErr := c.reconnect(ctx, rpc); reconnectErr != nil {
+		return reply{}, generation, errors.Join(err, reconnectErr)
+	}
+	c.connectionMu.RLock()
+	rpc, q.Session, generation = c.rpc, c.session, c.generation
+	c.connectionMu.RUnlock()
+	r, err = call(ctx, rpc, method, q)
+	return r, generation, err
+}
+
+func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) error {
+	c.reconnectMu.Lock()
+	defer c.reconnectMu.Unlock()
+	if err := c.ctx.Err(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(c.ctx, cancel)
+	defer func() { stop(); cancel() }()
+	c.connectionMu.RLock()
+	current := c.rpc
+	c.connectionMu.RUnlock()
+	if current != previous {
+		return nil
+	}
+	u, err := url.Parse(c.base)
+	if err != nil {
+		return err
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/v1/control"
+	cfg := c.config
+	rpc, err := cluster.DialRPC(ctx, u.String(), cluster.RPCClientConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey, HTTPClient: c.http, MaxMessageBytes: controlMessageBytes})
+	if err != nil {
+		return err
+	}
+	session, err := cluster.NewSecret()
+	if err != nil {
+		_ = rpc.Close()
+		return err
+	}
+	r, err := call(ctx, rpc, "volume", request{Session: session})
+	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct {
+		_ = rpc.Close()
+		return errors.Join(syscall.ESTALE, err)
+	}
+	c.connectionMu.Lock()
+	c.rpc, c.session = rpc, session
+	c.generation++
+	c.connectionMu.Unlock()
+	_ = previous.Close()
+	return nil
+}

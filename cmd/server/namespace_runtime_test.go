@@ -10,10 +10,10 @@ import (
 
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clusterdata"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 

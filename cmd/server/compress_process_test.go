@@ -24,8 +24,8 @@ import (
 	compute "github.com/lfhy/compactfs/codec/cluster"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/core"
 )
 

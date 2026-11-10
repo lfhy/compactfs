@@ -1,17 +1,29 @@
-# cluster：集群传输与受限认证
+# cluster：集群基础协议与组件目录
 
 继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。
+
+本目录同时是实际 Go 基础包 `cluster` 和集群组件目录。基础包只拥有传输、身份、签票原语、Registry与持久门禁，不能导入子包形成聚合入口；业务调用方直接导入所需公开包。
+
+| 子包 | 实际职责 |
+| --- | --- |
+| [auth](auth/AGENTS.md) | 持久账号/namespace/AK目录、资源策略、撤销feed和精确STS |
+| [authority](authority/AGENTS.md) | Meta/Auth共用应用WAL、确定Apply、quorum门禁和Raft适配 |
+| [placement](placement/AGENTS.md) | RF3选址、持久对象索引、CAS、repair/rebalance与GC原语 |
+| [files](files/AGENTS.md) | 远程core.Access、文件会话/租约与精确传输计划 |
+| [backup](backup/AGENTS.md) | 协调镜像、manifest、完整与单空间离线恢复 |
+| [data](data/AGENTS.md) | 不可变对象HTTP流、完整性校验、签名回执与有界转发 |
+| [gateway](gateway/AGENTS.md) | 对等发现、服务租约与HTTP/WS路由 |
 
 - `rpc.go` 使用标准 HTTP listener 和 WebSocket 提供有界控制 RPC；文件 body 不放入控制消息。
 - 调用者拥有 listener/HTTP server；RPCServer.Close 显式取消并关闭升级连接，HTTP Shutdown 不负责它们。
 - RPCClient 拥有升级连接、读写循环和待处理请求；Close 等待其循环退出。Handler 必须响应 context 取消，取消不能回滚已持久化操作。
 - 长期身份 key 与各节点 token/临时 secret/receipt 用途 key 隔离。STS 仅转换调用方已批准的 grant，不解释文件 ACL，也不提供独立持久性或选主。
 - HMAC 认证完整小型控制消息/描述，数据只由上层使用 XXH3-128 校验。明文可信内网不提供保密；不增加 TLS 或在线秘密封装。
-- 本包是传输/认证基础，不代表完整 Meta 主从、三副本、远程 mount 或分布式一致性已实现。
+- 共识状态由 authority 与 utils/raft 管理，RF3由 placement/data 负责，文件语义由 files 负责；本基础包不代替这些职责。
 - `config.go` 读取严格 JSON 角色凭据；client/reader 不持有节点密钥，data 只持有自身密钥，meta 持有签发和长期身份集合。节点替换磁盘的 incarnation 与集群恢复 incarnation 分开。
 - `registry.go` 维护有界、可过期的节点租约和能力描述；登记 ID 必须等于已认证 node Principal。租约只决定放置和路由，不替换对象索引中的副本身份，也不构成选主或 fencing。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；生命周期、并发与取消追加 `CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster`。
+验证基础包：`CGO_ENABLED=0 GOWORK=off go test ./fs/cluster`；整个目录族用 `go test ./fs/cluster/...`。生命周期、并发与取消追加相应包的 `CGO_ENABLED=1 GOWORK=off go test -race`。
 
 - Consensus配置只定义固定成员/物理身份/权重/优先级，不在共识层按meta/auth角色分支；typed服务组装状态机与RPC身份。MetaServers只是发现种子。Region是网络区域标签，不能用于授权；带服务路径的HTTP(S)地址允许Gateway定向复制。Consensus.Generation用于新组灾备发现，STS AuthEpoch/incarnation另管业务票据。
 

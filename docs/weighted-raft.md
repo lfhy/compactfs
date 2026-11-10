@@ -1,6 +1,6 @@
 # 固定成员加权 Raft 核心
 
-公开包 [`utils/raft`](../utils/raft/) 的 `Node` 负责确定顺序的持久日志、加权选举和提交。核心只接收 opaque command、`Apply` 和 `Call` 回调，不导入 fs、codec 或 cmd。[clustermeta](../fs/clustermeta/) 将 namespace/placement 的应用 WAL 与 native marker 接入核心；Auth 使用另一独立 group。认证和网络传输由组装方提供，发现节点不等于修改投票成员。
+公开包 [`utils/raft`](../utils/raft/) 的 `Node` 负责确定顺序的持久日志、加权选举和提交。核心只接收 opaque command、`Apply` 和 `Call` 回调，不导入 fs、codec 或 cmd。[authority](../fs/cluster/authority/) 将 namespace/placement 的应用 WAL 与 native marker 接入核心；Auth 使用另一独立 group。认证和网络传输由组装方提供，发现节点不等于修改投票成员。
 
 导入 `github.com/lfhy/compactfs/utils/raft`，使用 `Config`、`Member`、`Node`、`Request`、`Response` 和 `Status`。`Open(cfg)` 只验证和打开日志，随后显式 `Start(ctx)`；`Handle(ctx, from, req)` 的 from 必须由调用方认证。
 
@@ -30,7 +30,7 @@ PreVote 不推进接收方 term；真正投票必须先持久 term/votedFor 再�
 
 `raft.Initialize(cfg)` 离线预建初始 voting identity，输出 `cfg.Directory/weighted-raft.db`，拒绝覆盖已有文件，不启动选举。Apply 和 Call 可以留空。`Bootstrap=true` 仅供这个首次预建过程和明确的隔离测试使用，运行进程不能用它把丢盘节点重新变成初始 voter。
 
-`raft.InitializeFromCommands(ctx, cfg, visit)` 将可信离线命令流生成新组的 term 1 日志。visit 按顺序调用 yield；核心复制每条命令，按 MaxEntryBytes、MaxBatchEntries、MaxBatchBytes 有界写入，再持久 commit 并 NOREPLACE 发布。流错误、取消或过大命令不发布投票文件，忽略 yield 错误也不会发布截断前缀；初始化不调用 Apply/Call，Start 才重放。`clustermeta.InitializeWeightedRaftFromAuthority` 负责验证稳定完整的应用镜像与 commit/abort hash 链，再调用这一接口。原 voters 必须已经停止隔离；这不是在线成员变更或 Raft snapshot 安装。
+`raft.InitializeFromCommands(ctx, cfg, visit)` 将可信离线命令流生成新组的 term 1 日志。visit 按顺序调用 yield；核心复制每条命令，按 MaxEntryBytes、MaxBatchEntries、MaxBatchBytes 有界写入，再持久 commit 并 NOREPLACE 发布。流错误、取消或过大命令不发布投票文件，忽略 yield 错误也不会发布截断前缀；初始化不调用 Apply/Call，Start 才重放。`authority.InitializeWeightedRaftFromAuthority` 负责验证稳定完整的应用镜像与 commit/abort hash 链，再调用这一接口。原 voters 必须已经停止隔离；这不是在线成员变更或 Raft snapshot 安装。
 
 组装方安装每节点的一次性 bootstrap DB 后，必须在 Start 或任何网络准入前持久消费源文件，防止以后丢盘时再次复制同一份初始 term/vote。核心本身不管理配置目录中的 bootstrap 材料。
 
@@ -54,9 +54,9 @@ namespace、placement 的 native marker 和一致快照仍由 Authority 组装�
 ## 验证
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/clustermeta
-CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/clustermeta -count=3
-CGO_ENABLED=0 GOWORK=off go vet ./utils/raft ./fs/clustermeta
+CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/cluster/authority
+CGO_ENABLED=1 GOWORK=off go test -race ./utils/raft ./fs/cluster/authority -count=3
+CGO_ENABLED=0 GOWORK=off go vet ./utils/raft ./fs/cluster/authority
 ```
 
 测试以真实 HTTP 三节点覆盖加权分区、旧 leader 的读写屏障、冲突日志尾替换、有界批次与单条大日志、重启完整重放、空盘 voter 安全恢复、丢失权重多数时拒绝恢复、同 term 投票持久化、committed prefix 不可覆盖、Apply 失败关门以及取消和并发关闭。它们验证这些实现边界，不代表 snapshot 压缩或在线成员变更已经实现。

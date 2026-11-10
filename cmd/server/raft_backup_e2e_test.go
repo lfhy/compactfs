@@ -14,10 +14,10 @@ import (
 
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterbackup"
-	"github.com/lfhy/compactfs/fs/clusterfs"
-	cm "github.com/lfhy/compactfs/fs/clustermeta"
-	"github.com/lfhy/compactfs/fs/clusterstore"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterbackup "github.com/lfhy/compactfs/fs/cluster/backup"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/core"
 )
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 )
 
 func TestStagedAdminPublishFailureKeepsOldControlIdentity(t *testing.T) {

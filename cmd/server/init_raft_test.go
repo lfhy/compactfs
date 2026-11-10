@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 )
 
 func TestInitDefaultsToIndependentSingleNodeRaftGroups(t *testing.T) {

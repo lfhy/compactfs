@@ -41,7 +41,13 @@ Meta 默认每十秒执行有界 repair/rebalance，`--maintenance-interval 0` �
 ## SDK 和块导出
 
 ```go
-storage, err := clusterfs.Open(ctx, option.Config{},
+import (
+    "github.com/lfhy/compactfs/fs/cluster/files"
+    "github.com/lfhy/compactfs/fs/option"
+    aferoexport "github.com/lfhy/compactfs/export/afero"
+)
+
+storage, err := files.Open(ctx, option.Config{},
     option.WithRemote(option.RemoteConfig{
         Server: "https://gw-a.example",
         CredentialsFile: "credentials/client.json",

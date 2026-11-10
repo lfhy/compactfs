@@ -7,8 +7,8 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterauth"
-	"github.com/lfhy/compactfs/fs/clustergateway"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	clustergateway "github.com/lfhy/compactfs/fs/cluster/gateway"
 )
 
 // External Auth handles client/node identity lookups and every newly approved

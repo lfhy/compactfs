@@ -20,7 +20,7 @@ import (
 	"github.com/lfhy/compactfs/codec/worker"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
-	"github.com/lfhy/compactfs/fs/clusterfs"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/utils"
 
 	lfhflag "github.com/lfhy/flag"
