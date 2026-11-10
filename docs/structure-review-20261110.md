@@ -147,6 +147,11 @@ FUSE Mount只挂载并等待就绪，NBD/Afero也不隐式监听。CLI由[storag
 CLI socket定位、JSON字段和同步边界保持；挂载位置/开始时间由诊断响应管理，不回写core。
 本步不改变backend/meta/chunk/cache的共享职责，也不从包边界整理推导吞吐提升。
 
+后续 `dcd447e` 修复 raw 路径只读 Read/Flush/Close 新建常驻写状态的问题，保留首次 writer
+排序及恢复队列的 local/backend 确认；`f118a21` 将逻辑配额释放放在 namespace 删除成功后，
+覆盖无引用及压力同步提前返回。旧产品对照与最终 FUSE/NBD 证据见
+[core 边界验证](core-boundaries-validation-20261110.md)。
+
 ## 保持的边界
 
 - FUSE、NBD、Afero共用`core.Access`，远程`files.Client`实现同一接口。

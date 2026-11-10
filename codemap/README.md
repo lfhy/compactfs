@@ -43,3 +43,4 @@ git diff --check
 当前路径以本目录地图为准，公共配置实现位于顶级 `conf`，CLI按顶层命令逐包实现。
 
 最新逐命令布局的检查与实际回归见[命令包验证](../docs/command-layout-validation-20261110.md)。
+诊断边界、只读状态与删除配额的后续回归见[core 边界验证](../docs/core-boundaries-validation-20261110.md)。

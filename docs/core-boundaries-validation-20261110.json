@@ -1,0 +1,1010 @@
+{
+  "date": "2026-11-10",
+  "scope": "Separate diagnostic HTTP service from core; avoid retained readonly write state; release logical quota after successful namespace deletion.",
+  "baselineCommit": "2908d08a88bfe9e1bb40beda74a225ca75db2ecf",
+  "implementationCommits": {
+    "diagnostics": "4aec0772f9cf90c0511e9b5531d0be82aa263be0",
+    "readOnlyState": "dcd447ee79caa5a0449bb4cc8d361b2d70335858",
+    "quotaRemoval": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034"
+  },
+  "artifactRoot": "/data1/cpfs-core-boundaries-validation-z83zhagu",
+  "sourceManifest": {
+    "algorithm": "BLAKE2b-512",
+    "digest": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+    "entries": 337,
+    "nonTestGoFiles": 335,
+    "definition": "All repository non-test Go files plus go.mod/go.sum, path and content hashed; not the precise build input set for one binary.",
+    "finalChecksUseSameProductionManifest": true
+  },
+  "binary": {
+    "sha256": "7ac365853fd40d75cffa2c3efe7fd6d30a298b8b52f4eaf83ef9f402e87c5c87",
+    "blake2b": "f3f79495c2ac2ee67d0b536eb5a96d2119f092411ec3c314260bf2e4a15e86a4cdf609c997986e02b28722caa9b3879ae5ecb5978f7a5d04816b52012d06c108",
+    "buildSettings": {
+      "-buildmode": "exe",
+      "-compiler": "gc",
+      "-trimpath": "true",
+      "DefaultGODEBUG": "cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0",
+      "CGO_ENABLED": "0",
+      "GOARCH": "amd64",
+      "GOOS": "linux",
+      "GOAMD64": "v1",
+      "vcs": "git",
+      "vcs.revision": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "vcs.time": "2026-11-10T13:30:44Z",
+      "vcs.modified": "false"
+    },
+    "buildInfoLog": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-binary-build-info.txt"
+  },
+  "checks": [
+    {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./...",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_SUPERVISOR_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_COMPUTE_WORK_ROOT": "/data1/cpfs-core-boundaries-validation-z83zhagu"
+      },
+      "git": "2908d08a88bfe9e1bb40beda74a225ca75db2ecf",
+      "status": " M AGENTS.md\n M README.md\n M cmd/AGENTS.md\n M cmd/blk/AGENTS.md\n M cmd/blk/blk.go\n M cmd/control/AGENTS.md\n M cmd/control/control.go\n M cmd/mount/AGENTS.md\n M cmd/mount/command.go\n M cmd/storage/AGENTS.md\n M cmd/storage/storage.go\n M cmd/umount/unmount_linux.go\n M codemap/architecture.md\n M codemap/directories.md\n M codemap/flows.md\n M codemap/technology.md\n M docs/AGENTS.md\n M docs/block.md\n M docs/layout.md\n M docs/structure-review-20261110.md\n M docs/writeback.md\n M export/AGENTS.md\n M export/afero/AGENTS.md\n M export/afero/README.md\n M export/blk/AGENTS.md\n M export/fuse/AGENTS.md\n M export/fuse/mount.go\n M export/fuse/raw.go\n M fs/AGENTS.md\n M fs/cluster/files/client.go\n M fs/core/AGENTS.md\n M fs/core/access.go\n M fs/core/diagnostics.go\n M fs/core/diagnostics_test.go\n M fs/core/filesystem.go\n?? cmd/storage/export.go\n?? cmd/storage/export_test.go\n?? fs/diagnostics/\n",
+      "sourceBlake2b": "fd929dc5003c1c260e5497f439a89d1ffba69136736dd8211b6b2b7a933de81f958ae5351bfa47ab44040764869c2c05059895bcd064cc681cbf74d051ebd462",
+      "sourceFiles": 337,
+      "seconds": 39.829642458003946,
+      "exit": 0,
+      "name": "diagnostics-full-test",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/diagnostics-full-test.log",
+      "testedPackages": 50,
+      "processTests": [
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestComputeRealProcessesDiscoveryProxyAndFallback",
+          "Action": "pass"
+        },
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+          "Action": "pass"
+        }
+      ]
+    },
+    {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./fs/diagnostics",
+        "./cmd/storage",
+        "./cmd/mount",
+        "-count=1",
+        "-timeout=90s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "2908d08a88bfe9e1bb40beda74a225ca75db2ecf",
+      "status": "M  AGENTS.md\nM  README.md\nM  cmd/AGENTS.md\nM  cmd/blk/AGENTS.md\nM  cmd/blk/blk.go\nM  cmd/control/AGENTS.md\nM  cmd/control/control.go\nM  cmd/mount/AGENTS.md\nM  cmd/mount/command.go\nM  cmd/storage/AGENTS.md\nA  cmd/storage/export.go\nA  cmd/storage/export_test.go\nM  cmd/storage/storage.go\nM  cmd/umount/unmount_linux.go\nM  codemap/architecture.md\nM  codemap/directories.md\nM  codemap/flows.md\nM  codemap/technology.md\nM  docs/AGENTS.md\nM  docs/block.md\nM  docs/layout.md\nM  docs/structure-review-20261110.md\nM  docs/writeback.md\nM  export/AGENTS.md\nM  export/afero/AGENTS.md\nM  export/afero/README.md\nM  export/blk/AGENTS.md\nM  export/fuse/AGENTS.md\nM  export/fuse/mount.go\nM  export/fuse/raw.go\nM  fs/AGENTS.md\nM  fs/cluster/files/client.go\nM  fs/core/AGENTS.md\nM  fs/core/access.go\nM  fs/core/diagnostics.go\nM  fs/core/diagnostics_test.go\nM  fs/core/filesystem.go\nA  fs/diagnostics/AGENTS.md\nA  fs/diagnostics/README.md\nA  fs/diagnostics/server.go\nA  fs/diagnostics/server_test.go\n",
+      "sourceBlake2b": "4499c6d5b0dd0b302d0f7dd38515f575ebb68f876a7dbdb989864f7f2991815d077618efca4dc08eaf2e51cf9aaae85a526b1ebfb4deff54a5b3cff3a8ab2545",
+      "sourceFiles": 337,
+      "seconds": 3.5372335569700226,
+      "exit": 0,
+      "name": "diagnostics-reviewed-race",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/diagnostics-reviewed-race.log"
+    },
+    {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./...",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_SUPERVISOR_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_COMPUTE_WORK_ROOT": "/data1/cpfs-core-boundaries-validation-z83zhagu"
+      },
+      "git": "4aec0772f9cf90c0511e9b5531d0be82aa263be0",
+      "status": " M codemap/flows.md\n M fs/core/AGENTS.md\n M fs/core/filesystem.go\n M fs/core/read_test.go\n M fs/core/staging.go\n?? fs/core/readonly_state_test.go\n",
+      "sourceBlake2b": "799596ec0939c87fbd5ebfd2ac3b62c87f3686c61f3a267d25f35da55c9945c79141b837deaa54074912517765172fa8c5e3df99b7cb880779c348f34874dc2a",
+      "sourceFiles": 337,
+      "seconds": 37.07065442507155,
+      "exit": 0,
+      "name": "readonly-full-test",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-full-test.log",
+      "testedPackages": 50,
+      "processTests": [
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestComputeRealProcessesDiscoveryProxyAndFallback",
+          "Action": "pass"
+        },
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+          "Action": "pass"
+        }
+      ]
+    },
+    {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "4aec0772f9cf90c0511e9b5531d0be82aa263be0",
+      "status": " M codemap/flows.md\n M fs/core/AGENTS.md\n M fs/core/filesystem.go\n M fs/core/read_test.go\n M fs/core/staging.go\n?? fs/core/readonly_state_test.go\n",
+      "sourceBlake2b": "799596ec0939c87fbd5ebfd2ac3b62c87f3686c61f3a267d25f35da55c9945c79141b837deaa54074912517765172fa8c5e3df99b7cb880779c348f34874dc2a",
+      "sourceFiles": 337,
+      "seconds": 2.4746451129904017,
+      "exit": 0,
+      "name": "readonly-vet",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-vet.log"
+    },
+    {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "4aec0772f9cf90c0511e9b5531d0be82aa263be0",
+      "status": " M codemap/flows.md\n M fs/core/AGENTS.md\n M fs/core/filesystem.go\n M fs/core/read_test.go\n M fs/core/staging.go\n?? fs/core/readonly_state_test.go\n",
+      "sourceBlake2b": "799596ec0939c87fbd5ebfd2ac3b62c87f3686c61f3a267d25f35da55c9945c79141b837deaa54074912517765172fa8c5e3df99b7cb880779c348f34874dc2a",
+      "sourceFiles": 337,
+      "seconds": 2.4921372000826523,
+      "exit": 0,
+      "name": "readonly-build",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-build.log"
+    },
+    {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./...",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_SUPERVISOR_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_COMPUTE_WORK_ROOT": "/data1/cpfs-core-boundaries-validation-z83zhagu"
+      },
+      "git": "dcd447ee79caa5a0449bb4cc8d361b2d70335858",
+      "status": " M codemap/flows.md\n M fs/core/AGENTS.md\n M fs/core/attributes.go\n M fs/core/remove_test.go\n",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 38.16382875700947,
+      "exit": 0,
+      "name": "quota-full-test",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/quota-full-test.log",
+      "testedPackages": 50,
+      "processTests": [
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestComputeRealProcessesDiscoveryProxyAndFallback",
+          "Action": "pass"
+        },
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+          "Action": "pass"
+        }
+      ]
+    },
+    {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "dcd447ee79caa5a0449bb4cc8d361b2d70335858",
+      "status": " M codemap/flows.md\n M fs/core/AGENTS.md\n M fs/core/attributes.go\n M fs/core/remove_test.go\n",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 1.3393346699886024,
+      "exit": 0,
+      "name": "quota-vet",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/quota-vet.log"
+    },
+    {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "status": "",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 1.4384635359747335,
+      "exit": 0,
+      "name": "final-clean-build",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-clean-build.log"
+    },
+    {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "-json",
+        "./fs/core",
+        "./fs/diagnostics",
+        "./fs/option",
+        "./export/...",
+        "./fs/cluster/files",
+        "./cmd/...",
+        "-count=1",
+        "-timeout=240s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "status": "",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 39.88365587196313,
+      "exit": 0,
+      "name": "final-race",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-race.log",
+      "testedPackages": 26,
+      "processTests": [
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestComputeRealProcessesDiscoveryProxyAndFallback",
+          "Action": "skip"
+        },
+        {
+          "Package": "github.com/lfhy/compactfs/cmd/server",
+          "Test": "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+          "Action": "skip"
+        }
+      ]
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/verify-metadata-transfer.py",
+        "--binary",
+        "bin/compactfs",
+        "--root",
+        "/data1/cpfs-core-boundaries-validation-z83zhagu",
+        "--files",
+        "64"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "status": "",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 1.3753698400687426,
+      "exit": 0,
+      "name": "final-fuse",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-fuse.log"
+    },
+    {
+      "command": [
+        "python3",
+        "/data1/cpfs-core-boundaries-validation-z83zhagu/verify-cli-lifecycle.py"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "status": "",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 0.7137451589806005,
+      "exit": 0,
+      "name": "final-cli",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-cli.log"
+    },
+    {
+      "command": [
+        "python3",
+        "/data1/cpfs-core-boundaries-validation-z83zhagu/verify-readonly-fuse.py",
+        "--binary",
+        "bin/compactfs"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "git": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "status": "",
+      "sourceBlake2b": "64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54",
+      "sourceFiles": 337,
+      "seconds": 0.5188909489661455,
+      "exit": 0,
+      "name": "final-readonly-fuse",
+      "log": "/data1/cpfs-core-boundaries-validation-z83zhagu/final-readonly-fuse.log"
+    }
+  ],
+  "directImports": {
+    "github.com/lfhy/compactfs/fs/core": [
+      "bytes",
+      "container/list",
+      "context",
+      "encoding/binary",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "github.com/lfhy/compactfs/codec",
+      "github.com/lfhy/compactfs/fs/backend",
+      "github.com/lfhy/compactfs/fs/cache",
+      "github.com/lfhy/compactfs/fs/cache/reader",
+      "github.com/lfhy/compactfs/fs/cache/writer",
+      "github.com/lfhy/compactfs/fs/chunk",
+      "github.com/lfhy/compactfs/fs/format",
+      "github.com/lfhy/compactfs/fs/meta",
+      "github.com/lfhy/compactfs/fs/option",
+      "github.com/lfhy/compactfs/fs/quota",
+      "github.com/lfhy/compactfs/utils",
+      "github.com/minio/minlz",
+      "io",
+      "math",
+      "os",
+      "path",
+      "runtime",
+      "sort",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "syscall",
+      "time"
+    ],
+    "github.com/lfhy/compactfs/fs/diagnostics": [
+      "context",
+      "crypto/sha256",
+      "encoding/hex",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "github.com/lfhy/compactfs/fs/core",
+      "net",
+      "net/http",
+      "net/http/pprof",
+      "os",
+      "path/filepath",
+      "runtime",
+      "strconv",
+      "strings",
+      "sync",
+      "syscall",
+      "time"
+    ],
+    "github.com/lfhy/compactfs/cmd/storage": [
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "github.com/hanwen/go-fuse/v2/fuse",
+      "github.com/lfhy/compactfs/codec",
+      "github.com/lfhy/compactfs/codec/worker",
+      "github.com/lfhy/compactfs/conf",
+      "github.com/lfhy/compactfs/export/fuse",
+      "github.com/lfhy/compactfs/fs/backend",
+      "github.com/lfhy/compactfs/fs/cache",
+      "github.com/lfhy/compactfs/fs/cache/writer",
+      "github.com/lfhy/compactfs/fs/chunk",
+      "github.com/lfhy/compactfs/fs/cluster",
+      "github.com/lfhy/compactfs/fs/cluster/files",
+      "github.com/lfhy/compactfs/fs/core",
+      "github.com/lfhy/compactfs/fs/diagnostics",
+      "github.com/lfhy/compactfs/fs/meta",
+      "github.com/lfhy/compactfs/fs/option",
+      "github.com/lfhy/compactfs/utils",
+      "github.com/lfhy/flag",
+      "github.com/lfhy/fpga-gzip",
+      "io/fs",
+      "os",
+      "path/filepath",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "github.com/lfhy/compactfs/export/fuse": [
+      "context",
+      "errors",
+      "fmt",
+      "github.com/hanwen/go-fuse/v2/fs",
+      "github.com/hanwen/go-fuse/v2/fuse",
+      "github.com/hanwen/go-fuse/v2/splice",
+      "github.com/lfhy/compactfs/fs/core",
+      "github.com/lfhy/compactfs/fs/meta",
+      "io",
+      "math",
+      "os",
+      "sync",
+      "syscall",
+      "time"
+    ]
+  },
+  "readOnlyRegression": {
+    "unitEvidence": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-state/summary.json",
+    "oldProductOverlayExpectedExit": 1,
+    "sevenOperations": "read flush release close-local close sync fsync",
+    "newIndependentInodesPerOperation": 32,
+    "oldFuse": {
+      "base": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-fuse-wy50dfi_",
+      "binary": "/data1/cpfs-core-boundaries-validation-z83zhagu/before-readonly-fix",
+      "binary_sha256": "5956d88cff2713f8b95f3b7e7cbee4dd3bbf82ccecaf393659f93457c2f66e95",
+      "passed": false,
+      "files": 96,
+      "chunk_bytes": 4096,
+      "codec": "none",
+      "sync": "CLI backend sync before unmount; readonly handle close on fresh process",
+      "cache": "new raw cache on remount; decoded cache disabled; OS page cache retained",
+      "concurrency": 1,
+      "before_staged_inodes": 0,
+      "after_staged_inodes": 96,
+      "verified_bytes": 1182240,
+      "mount_remaining": false
+    },
+    "finalFuse": {
+      "base": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-fuse-s527i_ny",
+      "binary": "/root/compactfs/bin/compactfs",
+      "binary_sha256": "7ac365853fd40d75cffa2c3efe7fd6d30a298b8b52f4eaf83ef9f402e87c5c87",
+      "passed": true,
+      "files": 96,
+      "chunk_bytes": 4096,
+      "codec": "none",
+      "sync": "CLI backend sync before unmount; readonly handle close on fresh process",
+      "cache": "new raw cache on remount; decoded cache disabled; OS page cache retained",
+      "concurrency": 1,
+      "before_staged_inodes": 0,
+      "after_staged_inodes": 0,
+      "verified_bytes": 1182240,
+      "mount_remaining": false
+    },
+    "rawReports": {
+      "readonly-fuse-old-02": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-fuse-wy50dfi_/report.json",
+      "final-readonly-fuse": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-fuse-s527i_ny/report.json"
+    },
+    "scope": "State retention and correctness only; no RSS or throughput estimate."
+  },
+  "quotaRegression": {
+    "evidence": "/data1/cpfs-core-boundaries-validation-z83zhagu/quota-remove/summary.json",
+    "oldProductOverlayExpectedExit": 1,
+    "oldDirect": "pass",
+    "oldStaged": "fails full-quota replacement in same instance",
+    "finalDirectAndStaged": "pass",
+    "logicalLimitBytes": 4096,
+    "failureBoundary": "Canceled deletion preserves name/quota; success immediately allows full-size replacement but rejects one extra byte.",
+    "unlinkMetadataBarrier": "Existing no-per-unlink-fsync test passes."
+  },
+  "realExports": {
+    "metadataTransfer": {
+      "base": "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa",
+      "base_commit": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034",
+      "codec": "gzip",
+      "chunk_size": 65536,
+      "chunking": "fastcdc",
+      "work_directory": "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa",
+      "binary_sha256": "7ac365853fd40d75cffa2c3efe7fd6d30a298b8b52f4eaf83ef9f402e87c5c87",
+      "phases": [
+        {
+          "phase": "initial",
+          "engine": "bbolt",
+          "verified_files": 66,
+          "verified_bytes": 16945900,
+          "fuse_metadata": {
+            "lookup_requests": 134,
+            "getattr_requests": 74,
+            "opendir_requests": 8,
+            "readdir_requests": 0,
+            "readdirplus_requests": 20,
+            "getxattr_requests": 0
+          },
+          "metadata_backup": null,
+          "read_cache": null,
+          "pending_jobs": 0,
+          "queue_errors": 0,
+          "backend_get_operations": 0,
+          "backend_range_operations": 0
+        },
+        {
+          "phase": "migrated",
+          "engine": "pebble",
+          "verified_files": 66,
+          "verified_bytes": 17040313,
+          "fuse_metadata": {
+            "lookup_requests": 10,
+            "getattr_requests": 11,
+            "opendir_requests": 12,
+            "readdir_requests": 0,
+            "readdirplus_requests": 28,
+            "getxattr_requests": 0
+          },
+          "metadata_backup": null,
+          "read_cache": null,
+          "pending_jobs": 0,
+          "queue_errors": 0,
+          "backend_get_operations": 103,
+          "backend_range_operations": 0
+        },
+        {
+          "phase": "returned",
+          "engine": "bbolt",
+          "verified_files": 66,
+          "verified_bytes": 17040313,
+          "fuse_metadata": {
+            "lookup_requests": 0,
+            "getattr_requests": 7,
+            "opendir_requests": 12,
+            "readdir_requests": 0,
+            "readdirplus_requests": 28,
+            "getxattr_requests": 0
+          },
+          "metadata_backup": null,
+          "read_cache": null,
+          "pending_jobs": 0,
+          "queue_errors": 0,
+          "backend_get_operations": 106,
+          "backend_range_operations": 0
+        },
+        {
+          "phase": "imported",
+          "engine": "pebble",
+          "verified_files": 66,
+          "verified_bytes": 17040313,
+          "fuse_metadata": {
+            "lookup_requests": 0,
+            "getattr_requests": 7,
+            "opendir_requests": 12,
+            "readdir_requests": 0,
+            "readdirplus_requests": 28,
+            "getxattr_requests": 0
+          },
+          "metadata_backup": null,
+          "read_cache": null,
+          "pending_jobs": 0,
+          "queue_errors": 0,
+          "backend_get_operations": 106,
+          "backend_range_operations": 0
+        },
+        {
+          "phase": "rebuilt",
+          "engine": "bbolt",
+          "verified_files": 66,
+          "verified_bytes": 17040313,
+          "fuse_metadata": {
+            "lookup_requests": 0,
+            "getattr_requests": 7,
+            "opendir_requests": 12,
+            "readdir_requests": 0,
+            "readdirplus_requests": 28,
+            "getxattr_requests": 0
+          },
+          "metadata_backup": null,
+          "read_cache": null,
+          "pending_jobs": 0,
+          "queue_errors": 0,
+          "backend_get_operations": 106,
+          "backend_range_operations": 0
+        }
+      ],
+      "backup": {
+        "key": "metadata/backups/49460207df48f13aa469801154c1f6f9/20261110T133147.725793742Z-ddf6a7b9301be45e-912265454041ba8d25967c5b883fb1adf6b95e6b7b857ebab95813363d0fa85a.db",
+        "volume_id": "49460207df48f13aa469801154c1f6f9",
+        "size": 262144,
+        "modified": "2026-11-10T13:31:47.725793742Z",
+        "sha256": "912265454041ba8d25967c5b883fb1adf6b95e6b7b857ebab95813363d0fa85a"
+      },
+      "export": {
+        "path": "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/image.db",
+        "volume_id": "49460207df48f13aa469801154c1f6f9",
+        "size": 262144,
+        "sha256": "912265454041ba8d25967c5b883fb1adf6b95e6b7b857ebab95813363d0fa85a"
+      },
+      "passed": true,
+      "commands": [
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.009188890922814608,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "sync",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00901055196300149,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.008822941919788718,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "metadata",
+            "migrate",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--metadata",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/original.db",
+            "--to",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/pebble",
+            "--to-engine",
+            "pebble",
+            "--json"
+          ],
+          "seconds": 0.01610266196075827,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00883464200887829,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "sync",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00935106398537755,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00799405190628022,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "backup",
+            "create",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--json"
+          ],
+          "seconds": 0.0701127020874992,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "metadata",
+            "export",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--output",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/image.db",
+            "--json"
+          ],
+          "seconds": 0.06906548398546875,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "metadata",
+            "migrate",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--metadata",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/pebble",
+            "--to",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/returned.db",
+            "--to-engine",
+            "bbolt",
+            "--json"
+          ],
+          "seconds": 0.017144634039141238,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "metadata",
+            "import",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--input",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/image.db",
+            "--metadata",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/imported-pebble",
+            "--metadata-engine",
+            "pebble",
+            "--json"
+          ],
+          "seconds": 0.01188504695892334,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "rebuild",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--metadata",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/rebuilt.db",
+            "--metadata-engine",
+            "bbolt",
+            "--volume-id",
+            "49460207df48f13aa469801154c1f6f9",
+            "--json"
+          ],
+          "seconds": 0.01241078705061227,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.008563296985812485,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "sync",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.008647173992358148,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.009298766031861305,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "format",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--json"
+          ],
+          "seconds": 0.008143088081851602,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.009085854981094599,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "sync",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00935873610433191,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.009498820989392698,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "format",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--json"
+          ],
+          "seconds": 0.012181933037936687,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.00997630797792226,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "sync",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.008647226030007005,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "stat",
+            "--json",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/mnt"
+          ],
+          "seconds": 0.008376816986128688,
+          "returncode": 0
+        },
+        {
+          "args": [
+            "format",
+            "--config",
+            "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/volume.toml",
+            "--json"
+          ],
+          "seconds": 0.0089362149592489,
+          "returncode": 0
+        }
+      ]
+    },
+    "cliLifecycle": {
+      "base": "/data1/cpfs-core-boundaries-validation-z83zhagu/cli-lifecycle-4rwx1k_z",
+      "passed": true,
+      "binary_blake2b": "f3f79495c2ac2ee67d0b536eb5a96d2119f092411ec3c314260bf2e4a15e86a4cdf609c997986e02b28722caa9b3879ae5ecb5978f7a5d04816b52012d06c108",
+      "diagnostic_failure_before_mount": true,
+      "verified_bytes": 6291456,
+      "file_blake2b": "ae24d3bc86abd2f94e69579a4bee50f7541a513ad773d6be0f2d32b4318021d76225264009ae67dcf63add640a0d04c83c240300b2f451e003eee7df0b6c2ada",
+      "mount_remaining": false
+    },
+    "nbd": {
+      "result": "passed",
+      "checks": 22,
+      "source_reference": "f118a211c2dc184e5bdbc2838d9e54d7da5d0034; production manifest BLAKE2b-512 64779545919253c4cc64abc4097405ba70a7541fd677542e7101d82f829f35f0798bd9a9e60868514fec48c6060a12fd3062568b9f3e784082740879e97bab54 (337 entries)",
+      "binary_sha256": "7ac365853fd40d75cffa2c3efe7fd6d30a298b8b52f4eaf83ef9f402e87c5c87",
+      "first_probe": {
+        "written_bytes": 4456960,
+        "read_bytes": 67108864,
+        "all_bytes_compared": true,
+        "holes_compared": true,
+        "expected_sha256": "1f55c9d927ac884ca20025803c06febb18670a1e7db176a977108e8f407493b5",
+        "actual_sha256": "1f55c9d927ac884ca20025803c06febb18670a1e7db176a977108e8f407493b5"
+      },
+      "restart_probe": {
+        "read_bytes": 67108864,
+        "all_bytes_compared": true,
+        "holes_compared": true,
+        "actual_sha256": "1f55c9d927ac884ca20025803c06febb18670a1e7db176a977108e8f407493b5"
+      },
+      "owned_pids": [
+        {
+          "pid": 593721,
+          "returncode": 0,
+          "stop_seconds": 0.0031681560212746263
+        },
+        {
+          "pid": 593932,
+          "returncode": 0,
+          "stop_seconds": 0.00316596997436136
+        }
+      ],
+      "socket_cleanup": true,
+      "kernel_attach": false,
+      "final_git_status": "",
+      "verification_script_baseline": "n-hlfv7nxc/verify.py; only final source reference and expected binary hash check changed",
+      "probe_source_unchanged": true,
+      "setup_note": "First new directory n2-20owrixr was not run because diagnostic socket path would be108 bytes; evidence preserved there. New n-ursmptrl gives107 bytes."
+    },
+    "rawReports": {
+      "final-cli": "/data1/cpfs-core-boundaries-validation-z83zhagu/cli-lifecycle-4rwx1k_z/report.json",
+      "final-fuse": "/data1/cpfs-core-boundaries-validation-z83zhagu/compactfs-engine-verification-88y14bwa/result.json"
+    }
+  },
+  "fixtureCorrections": [
+    {
+      "artifact": "/data1/cpfs-core-boundaries-validation-z83zhagu/readonly-fuse-old.log",
+      "reason": "External runner passed unsupported setup --chunk-size; no mount started; corrected to config-only plus generated TOML before old/new real runs."
+    },
+    {
+      "artifact": "/data1/cpfs-core-boundaries-validation-z83zhagu/n2-20owrixr",
+      "reason": "External NBD runner required diagnostic socket under owned HOME; first prepared path would be108 bytes and stopped before any process. Shorter owned directory passed."
+    },
+    {
+      "artifact": "/data1/cpfs-core-boundaries-validation-z83zhagu/n-ursmptrl/algorithm-correction.json",
+      "reason": "Corrected source manifest metadata label SHA512 to BLAKE2b-512; digest unchanged, original metadata preserved, no service rerun."
+    }
+  ],
+  "limits": [
+    "Normal final full test and vet ran before final code commit with the same production manifest; real exports ran final clean binary.",
+    "Race does not opt in the two process fixtures.",
+    "No new cross-physical-host, FPGA, fio or cold-cache throughput validation in this step.",
+    "Owned Unix NBD socket only; no kernel device attached."
+  ],
+  "documentationAudit": {
+    "markdownFiles": 160,
+    "localLinks": 843,
+    "missingLocalPaths": [],
+    "maintainedDirectoriesIncludingRoot": 67,
+    "missingGuides": [],
+    "historicalJSONCompared": 50,
+    "historicalJSONChanged": [],
+    "gofmtChangesNeeded": [],
+    "diffCheckExit": 0,
+    "goListEnvironment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    }
+  }
+}
