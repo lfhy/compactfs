@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 	"github.com/lfhy/compactfs/fs/clustergateway"
@@ -35,7 +35,7 @@ func (c *authCommand) runRaftAuth(ctx context.Context, identity cluster.Config, 
 	resolveRaftBootstrap(&identity, c.config)
 	directory := ""
 	if c.ha != nil {
-		directory = cmdconfig.ExpandUser(c.ha.authorityDirectory)
+		directory = conf.ExpandUser(c.ha.authorityDirectory)
 	}
 	server := &AuthServer{Identity: identity, StatePath: state, AuthorityDirectory: directory, Host: c.host, Port: c.port, Advertise: c.advertise, Gateway: c.gatewayOptions.Gateway, MeshKey: c.key}
 	return server.Run(ctx)

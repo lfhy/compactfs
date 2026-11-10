@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/utils"
@@ -112,7 +112,7 @@ func resolveRaftBootstrap(cfg *cluster.Config, identityPath string) {
 	}
 	c := *cfg.Consensus
 	if !filepath.IsAbs(c.BootstrapFile) {
-		c.BootstrapFile = filepath.Join(filepath.Dir(cmdconfig.ExpandUser(identityPath)), c.BootstrapFile)
+		c.BootstrapFile = filepath.Join(filepath.Dir(conf.ExpandUser(identityPath)), c.BootstrapFile)
 	}
 	cfg.Consensus = &c
 }

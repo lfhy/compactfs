@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterbackup"
 	"github.com/lfhy/compactfs/fs/clusterdata"
@@ -26,7 +26,7 @@ import (
 )
 
 type namespaceBackupCommand struct {
-	gatewayOptions                                                                                 cmdconfig.GatewayOptions
+	gatewayOptions                                                                                 conf.GatewayOptions
 	action, config, server, prefix, key, directory, members, outputConfig                          string
 	namespace, namespaceID, currentDirectory, currentNamespace, currentPlacement, currentAuthority string
 	nodeID, peerNodeID, incarnation                                                                string
@@ -46,7 +46,7 @@ func (c *namespaceBackupCommand) Init(args ...string) error {
 		return errors.New("namespace-backup 子命令为create/list/restore")
 	}
 	f := lfhflag.NewFlagSet("compactfs server namespace-backup "+c.action, lfhflag.ContinueOnError)
-	configPath, err := cmdconfig.DefaultPath()
+	configPath, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (c *namespaceBackupCommand) Run(...string) error {
 }
 func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 	if c.action == "create" {
-		cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+		cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,7 @@ func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 			endpoint = c.gatewayOptions.Gateway
 		}
 		if endpoint == "" {
-			endpoint = cmdconfig.DefaultGatewayURL
+			endpoint = conf.DefaultGatewayURL
 		}
 		endpoint, err = clusterControlEndpoint(endpoint)
 		if err != nil {
@@ -173,29 +173,29 @@ func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 		}
 		return listErr
 	}
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
 	if cfg.Role != "meta" || cfg.ReplicaID == "" {
 		return errors.New("restore需要当前paired Meta角色与节点票据密钥")
 	}
-	if err = authNewOutput(cmdconfig.ExpandUser(c.outputConfig)); err != nil {
+	if err = authNewOutput(conf.ExpandUser(c.outputConfig)); err != nil {
 		return err
 	}
-	unlock, err := utils.LockState(cmdconfig.ExpandUser(c.currentNamespace))
+	unlock, err := utils.LockState(conf.ExpandUser(c.currentNamespace))
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	current, err := store.InspectCurrent(ctx, cmdconfig.ExpandUser(c.currentNamespace), cmdconfig.ExpandUser(c.currentPlacement), cmdconfig.ExpandUser(c.currentAuthority))
+	current, err := store.InspectCurrent(ctx, conf.ExpandUser(c.currentNamespace), conf.ExpandUser(c.currentPlacement), conf.ExpandUser(c.currentAuthority))
 	if err != nil {
 		return err
 	}
 	if current.Header.ClusterID != cfg.ClusterID || current.Header.Epoch != cfg.AuthEpoch || current.Header.Incarnation != cfg.Incarnation {
 		return errors.New("Meta配置与当前三库的cluster/epoch/incarnation不一致")
 	}
-	members, err := readBackupMembers(cmdconfig.ExpandUser(c.members))
+	members, err := readBackupMembers(conf.ExpandUser(c.members))
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 		return err
 	}
 	defer client.Close()
-	result, err := store.RestoreNamespace(ctx, c.key, cmdconfig.ExpandUser(c.directory), clusterbackup.NamespaceRestoreOptions{Current: current, Authority: clustermeta.RestoreOptions{NodeID: c.nodeID, PeerNodeID: c.peerNodeID, Role: clustermeta.Leader, Incarnation: c.incarnation, Epoch: c.epoch}, VerifyObject: backupObjectVerifier(client, members), MaxMutationBytes: c.maxMutationBytes})
+	result, err := store.RestoreNamespace(ctx, c.key, conf.ExpandUser(c.directory), clusterbackup.NamespaceRestoreOptions{Current: current, Authority: clustermeta.RestoreOptions{NodeID: c.nodeID, PeerNodeID: c.peerNodeID, Role: clustermeta.Leader, Incarnation: c.incarnation, Epoch: c.epoch}, VerifyObject: backupObjectVerifier(client, members), MaxMutationBytes: c.maxMutationBytes})
 	if err != nil {
 		return err
 	}
@@ -227,7 +227,7 @@ func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err = cmdconfig.WriteNew(cmdconfig.ExpandUser(c.outputConfig), body); err != nil {
+	if err = conf.WriteNew(conf.ExpandUser(c.outputConfig), body); err != nil {
 		return fmt.Errorf("namespace恢复目录已完整发布，但新角色配置未保存: %w", err)
 	}
 	return json.NewEncoder(out).Encode(result)

@@ -15,7 +15,7 @@
 ## 开发思路
 
 - 新参数用 `github.com/lfhy/flag` 统一绑定 CLI 与 TOML，保持零配置启动和 FUSE/blk 共用配置逻辑。
-- `-c/--config` 可省略，默认使用 cmd/config.DefaultPath 返回的用户 ~/.compactfs/config.toml；setup/new/mkfs 将它用作输出，其他配置入口用作输入。显式 -c 覆盖默认，CLI 字段覆盖 TOML；显式文件不存在时须报错，不能回退到默认卷。history 的默认加载和真实恢复以隔离用户目录回归验证，文档的默认用法不得让 -c 看起来必填。
+- `-c/--config` 可省略，默认使用 conf.DefaultPath 返回的用户 ~/.compactfs/config.toml；setup/new/mkfs 将它用作输出，其他配置入口用作输入。显式 -c 覆盖默认，CLI 字段覆盖 TOML；显式文件不存在时须报错，不能回退到默认卷。history 的默认加载和真实恢复以隔离用户目录回归验证，文档的默认用法不得让 -c 看起来必填。
 - mount/blk 的通用存储组装转换成 fs/option 的同一组选项；新增能力同时检查公开 Go 配置和 Afero 的使用入口，不能只写命令行开关。选项和各导出对应关系维护在 fs/option/README.md。
 - 构造顺序与逆序关闭成对维护；初始化中途失败也要关闭已创建组件并释放锁。
 - 业务能力下沉到对应公开包，命令只做校验、组装和结果展示。
@@ -59,4 +59,4 @@
 - `Profile`保留CLI字段私有；`Flags`注册实际共享schema，`Validate`沿原时机校验，`Open`/`OpenWithCodec`拥有完整runtime。`BackendConfig.Open(ctx)`仅打开对象后端，不等同于`storage.Open(profile)`。
 - `ForNamespace`克隆资源预算与raw owner路径，并借用外层backend、metadata和writer锁；命名空间core关闭不得释放共用native数据库。coordinated backup禁止单core快照冒充全空间备份。
 - `OpenWithCodec`在任何验证前接管codec closer，失败和成功关闭均恰好一次；构造顺序与LIFO关闭顺序不得因拆包改变。worker保持同包，复用算法构造和设备锁。
-- 通用路径、单位、全局-gw与服务配置实际实现归`cmd/config`；本包不得导入父`cmd`或`cmd/cluster`。只有mount/blk允许远程配置，离线维护和`Open`都拒绝退回本地卷。
+- 通用路径、单位、全局-gw与服务配置实际实现归顶级`conf`；本包不得导入父`cmd`或`cmd/cluster`。只有mount/blk允许远程配置，离线维护和`Open`都拒绝退回本地卷。

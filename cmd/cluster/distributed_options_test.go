@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 )
 
@@ -71,10 +71,10 @@ func TestDistributedBackupGatewayUnlessServerIsExplicit(t *testing.T) {
 	}
 }
 
-func prepareGlobalGateway(args []string) (cmdconfig.GatewayOptions, []string, error) {
+func prepareGlobalGateway(args []string) (conf.GatewayOptions, []string, error) {
 	_, schema, err := storage.Flags("compactfs global gateway", false)
 	if err != nil {
-		return cmdconfig.GatewayOptions{}, nil, err
+		return conf.GatewayOptions{}, nil, err
 	}
-	return cmdconfig.PrepareGateway(args, schema)
+	return conf.PrepareGateway(args, schema)
 }

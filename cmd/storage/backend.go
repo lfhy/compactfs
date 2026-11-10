@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	lfhflag "github.com/lfhy/flag"
 )
@@ -77,17 +77,17 @@ func (o *BackendConfig) Validate() error {
 				return fmt.Errorf("array members: %w", err)
 			}
 		}
-		o.Array.TempDir = cmdconfig.ExpandUser(o.Array.TempDir)
+		o.Array.TempDir = conf.ExpandUser(o.Array.TempDir)
 		for i := range o.Array.Members {
-			o.Array.Members[i].Path = cmdconfig.ExpandUser(o.Array.Members[i].Path)
-			o.Array.Members[i].S3.TempDir = cmdconfig.ExpandUser(o.Array.Members[i].S3.TempDir)
+			o.Array.Members[i].Path = conf.ExpandUser(o.Array.Members[i].Path)
+			o.Array.Members[i].S3.TempDir = conf.ExpandUser(o.Array.Members[i].S3.TempDir)
 		}
 		if err := o.Array.Validate(); err != nil {
 			return err
 		}
 	}
-	o.Root = cmdconfig.ExpandUser(o.Root)
-	o.S3.TempDir = cmdconfig.ExpandUser(o.S3.TempDir)
+	o.Root = conf.ExpandUser(o.Root)
+	o.S3.TempDir = conf.ExpandUser(o.S3.TempDir)
 	return nil
 }
 

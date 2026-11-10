@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterdata"
@@ -39,7 +39,7 @@ func openDataIdentity(directory string, cfg cluster.Config) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err = cmdconfig.WriteNew(path, body); err != nil {
+		if err = conf.WriteNew(path, body); err != nil {
 			return "", err
 		}
 		return incarnation, nil
@@ -57,9 +57,9 @@ func openDataIdentity(directory string, cfg cluster.Config) (string, error) {
 	return identity.Incarnation, nil
 }
 func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
-	directory := cmdconfig.ExpandUser(c.directory)
+	directory := conf.ExpandUser(c.directory)
 	if directory == "" {
-		directory = filepath.Join(filepath.Dir(cmdconfig.ExpandUser(c.config)), cfg.NodeID+"-data")
+		directory = filepath.Join(filepath.Dir(conf.ExpandUser(c.config)), cfg.NodeID+"-data")
 	}
 	directory, err := filepath.Abs(directory)
 	if err != nil {
@@ -126,7 +126,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		}
 		advertise = "http://" + listener.Addr().String()
 	}
-	advertise, err = cmdconfig.NormalizeBaseURL(advertise, false)
+	advertise, err = conf.NormalizeBaseURL(advertise, false)
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		}
 	}
 	if c.publicDomain != "" {
-		public, err := cmdconfig.NormalizeBaseURL(c.publicDomain, true)
+		public, err := conf.NormalizeBaseURL(c.publicDomain, true)
 		if err != nil {
 			return err
 		}
@@ -190,9 +190,9 @@ func (c *serverCommand) registerData(ctx context.Context, cfg cluster.Config, re
 		if c.action != "data" {
 			return nil
 		}
-		directory := cmdconfig.ExpandUser(c.directory)
+		directory := conf.ExpandUser(c.directory)
 		if directory == "" {
-			directory = filepath.Join(filepath.Dir(cmdconfig.ExpandUser(c.config)), cfg.NodeID+"-data")
+			directory = filepath.Join(filepath.Dir(conf.ExpandUser(c.config)), cfg.NodeID+"-data")
 		}
 		return refreshDataCapacity(directory, registration, c.dataWeight, c.dataDraining)
 	})

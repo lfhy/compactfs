@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 )
 
 func TestUnmountSelectsConfiguredOrPositionalPath(t *testing.T) {
@@ -20,7 +20,7 @@ func TestUnmountSelectsConfiguredOrPositionalPath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	config, _ := cmdconfig.DefaultPath()
+	config, _ := conf.DefaultPath()
 	createServiceConfig(t, config, "--mountpoint", point)
 	for _, args := range [][]string{nil, {"-c", config}, {"--config", config}} {
 		command := &unmountCommand{}

@@ -10,15 +10,15 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	lfhflag "github.com/lfhy/flag"
 )
 
 type serverCommand struct {
-	gatewayOptions                                                                                               cmdconfig.GatewayOptions
+	gatewayOptions                                                                                               conf.GatewayOptions
 	externalAuth                                                                                                 bool
 	authServer, gatewayKey                                                                                       string
 	port                                                                                                         int
@@ -97,7 +97,7 @@ func (c *serverCommand) Init(args ...string) error {
 		if c.action == "compress" {
 			defaultPort = 7411
 		}
-		info, err := cmdconfig.NewServiceConfig(c.action, defaultPort)
+		info, err := conf.NewServiceConfig(c.action, defaultPort)
 		if err != nil {
 			return err
 		}
@@ -112,7 +112,7 @@ func (c *serverCommand) Init(args ...string) error {
 			return err
 		}
 		c.gatewayOptions.Explicit = originalGateway.Explicit || flags.GetConfig().IsSet("cluster.gw")
-		if c.action == "meta" && c.gatewayOptions.Explicit && !flags.GetConfig().IsSet("cluster.external_auth") && !cmdconfig.OptionPresent(flags, args, "external-auth") {
+		if c.action == "meta" && c.gatewayOptions.Explicit && !flags.GetConfig().IsSet("cluster.external_auth") && !conf.OptionPresent(flags, args, "external-auth") {
 			c.externalAuth = true
 		}
 	} else if err := flags.Parse(args); err != nil {
@@ -131,7 +131,7 @@ func (c *serverCommand) Init(args ...string) error {
 	if c.gatewayOptions.Explicit && (c.action == "data" || c.action == "compress") && c.metaServer == "" {
 		c.metaServer = c.gatewayOptions.Gateway
 	}
-	if c.action == "init" && c.gatewayOptions.Explicit && !cmdconfig.OptionPresent(flags, args, "meta-server") {
+	if c.action == "init" && c.gatewayOptions.Explicit && !conf.OptionPresent(flags, args, "meta-server") {
 		c.metaServer = c.gatewayOptions.Gateway
 	}
 	if c.compression != nil {
@@ -147,7 +147,7 @@ func (c *serverCommand) Init(args ...string) error {
 		if c.directory == "" || c.dataNodes < 3 || c.dataNodes > 64 || c.computeNodes < 0 || c.computeNodes > 64 {
 			return errors.New("init 需要 --directory；data-nodes 范围 3..64")
 		}
-		if _, err := cmdconfig.NormalizeBaseURL(c.metaServer, false); err != nil {
+		if _, err := conf.NormalizeBaseURL(c.metaServer, false); err != nil {
 			return err
 		}
 	case "meta", "data", "compress", "promote":
@@ -185,7 +185,7 @@ func (c *serverCommand) Init(args ...string) error {
 		if c.listen == "" || c.upstream == "" {
 			return errors.New("gateway 需要 --listen 与 --upstream")
 		}
-		if _, err := cmdconfig.NormalizeBaseURL(c.upstream, false); err != nil {
+		if _, err := conf.NormalizeBaseURL(c.upstream, false); err != nil {
 			return err
 		}
 	}
@@ -218,7 +218,7 @@ func (c *serverCommand) Run(...string) error {
 	if c.action == "gateway" {
 		return c.runGateway(ctx)
 	}
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}

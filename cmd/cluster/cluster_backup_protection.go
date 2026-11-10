@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -530,7 +530,7 @@ func (m *backupProtectionManager) Reconcile(ctx context.Context, store clusterba
 func backupBackendIdentity(options storage.BackendConfig) (string, error) {
 	switch options.Kind {
 	case "local":
-		absolute, err := filepath.Abs(cmdconfig.ExpandUser(options.Root))
+		absolute, err := filepath.Abs(conf.ExpandUser(options.Root))
 		if err != nil {
 			return "", err
 		}
@@ -611,7 +611,7 @@ func newBackupProtectionHandler(manager *backupProtectionManager, clusterID, _ s
 }
 
 type backupProtectionCommand struct {
-	gatewayOptions                              cmdconfig.GatewayOptions
+	gatewayOptions                              conf.GatewayOptions
 	action, config, server, prefix, key, cursor string
 	limit                                       int
 	timeout                                     time.Duration
@@ -624,7 +624,7 @@ func (c *backupProtectionCommand) Init(args ...string) error {
 	}
 	c.action, args = args[0], args[1:]
 	f := lfhflag.NewFlagSet("compactfs server backup "+c.action, lfhflag.ContinueOnError)
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -659,7 +659,7 @@ func (c *backupProtectionCommand) Run(...string) error {
 	return c.run(ctx, os.Stdout)
 }
 func (c *backupProtectionCommand) run(ctx context.Context, out io.Writer) error {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}

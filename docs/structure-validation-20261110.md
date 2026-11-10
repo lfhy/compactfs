@@ -4,6 +4,7 @@
 `fs/replica`、`fs/namespace`，`f9e9575`将CLI拆为`cmd/config`、`cmd/storage`、`cmd/cluster`。
 全量检查与真实两机回归均通过。当前结构见[评审与实施记录](structure-review-20261110.md)，
 本次摘要见[验证JSON](structure-validation-20261110.json)。
+本页保留该提交的验证事实；后续配置实现已迁至顶级`conf`，当前路径见[目录与包依赖](layout.md)。
 
 ## 版本与静态边界
 

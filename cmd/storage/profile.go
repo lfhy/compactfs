@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -29,11 +29,11 @@ func (p *Profile) Budget() (Budget, error) {
 	}{
 		{p.cacheBytesText, &b.Disk}, {p.readCacheText, &b.Read}, {p.quotaText, &b.Quota},
 	} {
-		if *value.target, err = cmdconfig.ParseBytes(value.text); err != nil {
+		if *value.target, err = conf.ParseBytes(value.text); err != nil {
 			return b, err
 		}
 	}
-	if b.Raw, err = cmdconfig.ParseBytes(p.writebackBytesText); err != nil || b.Raw < 0 {
+	if b.Raw, err = conf.ParseBytes(p.writebackBytesText); err != nil || b.Raw < 0 {
 		return b, fmt.Errorf("invalid global raw cache budget %q", p.writebackBytesText)
 	}
 	b.Workers, b.Cache, b.Writeback = p.workers, p.cacheRoot != "", p.writebackEnabled
@@ -85,7 +85,7 @@ func (p *Profile) MetadataPath() string { return p.metadataPath }
 func (p *Profile) MetadataOptions() (meta.Options, error) {
 	return p.metadataSelection.options(p.metadataPath)
 }
-func (p *Profile) ChunkSize() (int64, error) { return cmdconfig.ParseBytes(p.chunkSizeText) }
+func (p *Profile) ChunkSize() (int64, error) { return conf.ParseBytes(p.chunkSizeText) }
 func (p *Profile) CodecName() string         { return p.codecName }
 func (p *Profile) NamespaceID() string       { return p.namespaceID }
 
@@ -123,5 +123,5 @@ type CodecConfig struct {
 }
 
 func NewCodecProfile(c CodecConfig) *Profile {
-	return &Profile{codecName: c.Name, workerMode: c.WorkerMode, workerSocket: cmdconfig.ExpandUser(c.WorkerSocket), workerBinary: cmdconfig.ExpandUser(c.WorkerBinary), workerProcs: c.WorkerProcs, workerConcurrency: c.Concurrency, workerTimeout: c.Timeout, workerMaxChunk: c.MaxChunk, chunkSizeText: c.MaxChunk, gzipLevel: c.GzipLevel, zstdLevel: c.ZstdLevel, fpgaUserDevice: c.FPGAUser, fpgaH2CDevice: c.FPGAH2C, fpgaC2HDevice: c.FPGAC2H, fpgaCores: c.FPGACores, fpgaOpenGuard: c.OpenGuard, prediction: predictionOptions{mode: "none", sampleSize: "128KiB", ratio: .9, entropy: 7.5}}
+	return &Profile{codecName: c.Name, workerMode: c.WorkerMode, workerSocket: conf.ExpandUser(c.WorkerSocket), workerBinary: conf.ExpandUser(c.WorkerBinary), workerProcs: c.WorkerProcs, workerConcurrency: c.Concurrency, workerTimeout: c.Timeout, workerMaxChunk: c.MaxChunk, chunkSizeText: c.MaxChunk, gzipLevel: c.GzipLevel, zstdLevel: c.ZstdLevel, fpgaUserDevice: c.FPGAUser, fpgaH2CDevice: c.FPGAH2C, fpgaC2HDevice: c.FPGAC2H, fpgaCores: c.FPGACores, fpgaOpenGuard: c.OpenGuard, prediction: predictionOptions{mode: "none", sampleSize: "128KiB", ratio: .9, entropy: 7.5}}
 }

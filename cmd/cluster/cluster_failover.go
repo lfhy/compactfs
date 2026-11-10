@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	lfhflag "github.com/lfhy/flag"
@@ -27,7 +27,7 @@ import (
 // the transition. The replacement command must reconcile the published fresh
 // standby config idempotently before normal recovery can serve any client.
 type metaSupervisorCommand struct {
-	gatewayOptions                                                   cmdconfig.GatewayOptions
+	gatewayOptions                                                   conf.GatewayOptions
 	state, fence, provision, replacementConfig, replacementDirectory string
 	peer, promotedServer                                             string
 	failureTimeout, probeInterval, operationTimeout                  time.Duration
@@ -53,7 +53,7 @@ func (c *metaSupervisorCommand) Init(args ...string) error {
 		options, c.metaArgs = args[:separator], append([]string(nil), args[separator+1:]...)
 	}
 	f := lfhflag.NewFlagSet("compactfs server supervise", lfhflag.ContinueOnError)
-	path, err := cmdconfig.DefaultPath()
+	path, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -73,10 +73,10 @@ func (c *metaSupervisorCommand) Init(args ...string) error {
 	if err != nil {
 		return err
 	}
-	if !cmdconfig.HelpRequested(schema, options) && separator >= 0 {
+	if !conf.HelpRequested(schema, options) && separator >= 0 {
 		// The selected config also reaches the child unless it explicitly
 		// selects another file; both parsers retain service-layer priority.
-		ownConfig, childConfig := cmdconfig.ConfigArguments(schema, options), cmdconfig.ConfigArguments(schema, c.metaArgs)
+		ownConfig, childConfig := conf.ConfigArguments(schema, options), conf.ConfigArguments(schema, c.metaArgs)
 		if len(childConfig) == 0 && len(ownConfig) > 0 {
 			c.metaArgs = append(append([]string(nil), ownConfig...), c.metaArgs...)
 		}
@@ -84,7 +84,7 @@ func (c *metaSupervisorCommand) Init(args ...string) error {
 			options = append(append([]string(nil), childConfig...), options...)
 		}
 		selectorArgs := append(append([]string(nil), c.metaArgs...), options...)
-		info, err := cmdconfig.NewServiceConfig("meta", 7410)
+		info, err := conf.NewServiceConfig("meta", 7410)
 		if err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (c *metaSupervisorCommand) Init(args ...string) error {
 		}
 	}
 	for _, value := range []string{c.peer, c.promotedServer} {
-		if _, err := cmdconfig.NormalizeBaseURL(value, false); err != nil {
+		if _, err := conf.NormalizeBaseURL(value, false); err != nil {
 			return err
 		}
 	}
@@ -146,7 +146,7 @@ func (c *metaSupervisorCommand) Run(...string) error {
 }
 
 func (c *metaSupervisorCommand) run(ctx context.Context) (result error) {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.meta.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.meta.config))
 	if err != nil {
 		return err
 	}
@@ -154,11 +154,11 @@ func (c *metaSupervisorCommand) run(ctx context.Context) (result error) {
 		return errors.New("supervise只接管严格同步双Meta中的本机备用配置")
 	}
 	if cfg.AuthorityRole != string(cm.Follower) {
-		if _, err := os.Stat(cmdconfig.ExpandUser(c.state)); err != nil {
+		if _, err := os.Stat(conf.ExpandUser(c.state)); err != nil {
 			return errors.New("主节点必须有本监督器的持久切换记录，不能作为新监督器接管")
 		}
 	}
-	replacement, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.replacementConfig))
+	replacement, err := cluster.LoadConfig(conf.ExpandUser(c.replacementConfig))
 	if err != nil {
 		return err
 	}
@@ -167,14 +167,14 @@ func (c *metaSupervisorCommand) run(ctx context.Context) (result error) {
 	}
 	fence, _ := supervisorCommand(c.fence)
 	provision, _ := supervisorCommand(c.provision)
-	oldServer, err := cmdconfig.NormalizeBaseURL(replacement.MetaServer, false)
+	oldServer, err := conf.NormalizeBaseURL(replacement.MetaServer, false)
 	if err != nil {
 		return err
 	}
 	// Before promotion PeerServer is the direct old-primary endpoint; MetaServer
 	// may be a gateway whose route is about to change.
 	if cfg.AuthorityRole == string(cm.Follower) {
-		oldServer, err = cmdconfig.NormalizeBaseURL(cfg.PeerServer, false)
+		oldServer, err = conf.NormalizeBaseURL(cfg.PeerServer, false)
 	}
 	if err != nil {
 		return err
@@ -199,7 +199,7 @@ func (c *metaSupervisorCommand) run(ctx context.Context) (result error) {
 	}
 	childArgs = append(childArgs, c.metaArgs...)
 	controller, err := cm.NewFailoverController(cm.FailoverConfig{
-		StatePath: cmdconfig.ExpandUser(c.state), ClusterID: cfg.ClusterID, ReplicaID: cfg.ReplicaID, OldLeaderID: replacement.ReplicaID, NewPeerID: replacement.ReplicaID, Epoch: cfg.AuthEpoch,
+		StatePath: conf.ExpandUser(c.state), ClusterID: cfg.ClusterID, ReplicaID: cfg.ReplicaID, OldLeaderID: replacement.ReplicaID, NewPeerID: replacement.ReplicaID, Epoch: cfg.AuthEpoch,
 		FenceCommand: fence, ProvisionCommand: provision, FailureTimeout: c.failureTimeout, ProbeInterval: c.probeInterval, OperationTimeout: c.operationTimeout,
 		Probe: func(probe context.Context) error {
 			if err := child.start(executable, childArgs); err != nil {
@@ -209,7 +209,7 @@ func (c *metaSupervisorCommand) run(ctx context.Context) (result error) {
 		},
 		StopReplica: child.stop,
 		Promote: func(promote context.Context, transition cm.FailoverTransition) (cm.FenceProof, error) {
-			current, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.meta.config))
+			current, err := cluster.LoadConfig(conf.ExpandUser(c.meta.config))
 			if err != nil {
 				return cm.FenceProof{}, err
 			}

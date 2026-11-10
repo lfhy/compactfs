@@ -1,6 +1,6 @@
-# config：公共 CLI 配置与持久发布
+# conf：公共 CLI 配置与持久发布
 
-继承[命令层约定](../AGENTS.md)。本包供根命令、storage 和 cluster 单向复用，
+继承[根开发约定](../AGENTS.md)。本包供根命令、storage 和 cluster 单向复用，
 不导入命令实现、存储配置或集群运行时，不打开卷或启动服务。
 
 - `paths.go` 拥有当前用户的默认配置路径、用户目录展开、容量解析、单次调用的
@@ -19,6 +19,6 @@
 - `global.go` 执行全局网关参数预处理；实际 storage flags schema 由调用方注入，不能反向
   导入 storage 或根 cmd。默认网关不把本地卷自动变成远程卷。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/config ./utils`。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./conf ./cmd/... ./utils`。
 参数/配置变化覆盖覆盖顺序、别名、help 与值边界；并发发布及锁变化追加
-`CGO_ENABLED=1 GOWORK=off go test -race ./cmd/config ./utils`，并保留真实子进程锁测试。
+`CGO_ENABLED=1 GOWORK=off go test -race ./conf ./cmd/... ./utils`，并保留真实子进程锁测试。

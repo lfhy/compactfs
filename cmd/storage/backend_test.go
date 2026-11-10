@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/quota"
 )
 
@@ -55,7 +55,7 @@ secret_access_key = 'blocks-sk'
 	if err := mount.Init("--config", config, "--s3-prefix", "override", "--s3-secret-access-key", "override-sk", "/mnt/test"); err != nil {
 		t.Fatal(err)
 	}
-	if mount.opts.Kind != "s3" || mount.opts.S3.Bucket != "files-bucket" || mount.opts.S3.Prefix != "override" || mount.opts.S3.Region != "eu-west-1" || !mount.opts.S3.UsePathStyle || mount.opts.S3.TempDir != cmdconfig.ExpandUser("~/uploads") {
+	if mount.opts.Kind != "s3" || mount.opts.S3.Bucket != "files-bucket" || mount.opts.S3.Prefix != "override" || mount.opts.S3.Region != "eu-west-1" || !mount.opts.S3.UsePathStyle || mount.opts.S3.TempDir != conf.ExpandUser("~/uploads") {
 		t.Fatalf("mount backend configuration: %+v", mount.opts.BackendConfig)
 	}
 	if mount.opts.S3.AccessKeyID != "files-ak" || mount.opts.S3.SecretAccessKey != "override-sk" || mount.opts.S3.SessionToken != "files-token" {

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 )
 
 // HTTP shutdown excludes hijacked WebSocket sockets. This listener keeps them
@@ -69,7 +69,7 @@ func (l *gatewayListener) Close() error {
 // authenticated node discovery and /nodes routing, so this process has no
 // cluster signing keys or independent membership state.
 func clusterGateway(upstream string) (*httputil.ReverseProxy, *http.Transport, error) {
-	base, err := cmdconfig.NormalizeBaseURL(upstream, false)
+	base, err := conf.NormalizeBaseURL(upstream, false)
 	if err != nil {
 		return nil, nil, err
 	}

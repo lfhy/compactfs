@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterfs"
 	"github.com/lfhy/compactfs/fs/clustergateway"
@@ -79,7 +79,7 @@ func TestMetaRaftFilesFailoverAndNativeRebuild(t *testing.T) {
 		metaConfigs[i] = load(name)
 		c := backupMetaCommand(t, toml, filepath.Join(roles, name+".json"), addresses[i], filepath.Join(root, name))
 		c.externalAuth, c.authServer = true, gwURL
-		c.gatewayOptions = cmdconfig.GatewayOptions{Gateway: gwURL, Explicit: true}
+		c.gatewayOptions = conf.GatewayOptions{Gateway: gwURL, Explicit: true}
 		c.lease = 2 * time.Second
 		c.maintenanceInterval = 100 * time.Millisecond
 		metaCommands[i] = c
@@ -90,7 +90,7 @@ func TestMetaRaftFilesFailoverAndNativeRebuild(t *testing.T) {
 		t.Helper()
 		id := fmt.Sprintf("data-%d", i+1)
 		cfg := load(id)
-		c := &serverCommand{config: filepath.Join(roles, id+".json"), directory: filepath.Join(root, id), listen: backupFreeAddress(t), heartbeat: 40 * time.Millisecond, capabilities: "storage", gatewayOptions: cmdconfig.GatewayOptions{Gateway: gwURL, Explicit: true}}
+		c := &serverCommand{config: filepath.Join(roles, id+".json"), directory: filepath.Join(root, id), listen: backupFreeAddress(t), heartbeat: 40 * time.Millisecond, capabilities: "storage", gatewayOptions: conf.GatewayOptions{Gateway: gwURL, Explicit: true}}
 		dataNodes[i] = startBackupService(t, func(ctx context.Context) error { return c.runData(ctx, cfg) })
 	}
 	for i := 0; i < 3; i++ {

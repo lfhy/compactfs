@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	clustercli "github.com/lfhy/compactfs/cmd/cluster"
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -16,12 +16,12 @@ func Main(args []string) error {
 	if err != nil {
 		return err
 	}
-	gateway, remaining, err := cmdconfig.PrepareGateway(args, schema)
+	gateway, remaining, err := conf.PrepareGateway(args, schema)
 	if err != nil {
 		return err
 	}
 	root := lfhflag.NewFlagSet("compactfs", lfhflag.ContinueOnError)
-	root.String("gw", cmdconfig.DefaultGatewayURL, "接入网关地址，可在命令前后指定；配置为 cluster.gw")
+	root.String("gw", conf.DefaultGatewayURL, "接入网关地址，可在命令前后指定；配置为 cluster.gw")
 	for _, command := range storage.Commands(gateway) {
 		root.RegisterCommand(command)
 	}

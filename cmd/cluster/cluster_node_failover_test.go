@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clustergateway"
 )
 
 func TestNodeMetaEndpointsIncludesSeedsAndGateway(t *testing.T) {
-	c := &serverCommand{metaServer: "http://cli:7410/", gatewayOptions: cmdconfig.GatewayOptions{Gateway: "http://gateway:7420", Explicit: true}}
+	c := &serverCommand{metaServer: "http://cli:7410/", gatewayOptions: conf.GatewayOptions{Gateway: "http://gateway:7420", Explicit: true}}
 	got, err := c.nodeMetaEndpoints(cluster.Config{MetaServer: "http://first:7410", MetaServers: []string{"http://first:7410/", "http://second:7410"}})
 	want := []string{"http://cli:7410/v1/control", "http://first:7410/v1/control", "http://second:7410/v1/control", "http://gateway:7420/v1/control"}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -143,7 +143,7 @@ func TestNodeRegistrationFindsLeaderViaGatewayAndCancelsHungSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.MetaServer = stalled.URL
-	c := &serverCommand{action: "compress", heartbeat: 30 * time.Millisecond, gatewayOptions: cmdconfig.GatewayOptions{Gateway: gwHTTP.URL, Explicit: true}}
+	c := &serverCommand{action: "compress", heartbeat: 30 * time.Millisecond, gatewayOptions: conf.GatewayOptions{Gateway: gwHTTP.URL, Explicit: true}}
 	ctx, cancel := context.WithCancel(context.Background())
 	var lease atomic.Int64
 	done := make(chan struct{})

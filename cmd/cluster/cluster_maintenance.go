@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	lfhflag "github.com/lfhy/flag"
@@ -345,7 +345,7 @@ func startClusterMaintenance(ctx context.Context, cfg maintenanceConfig, interva
 }
 
 type maintainCommand struct {
-	gatewayOptions                                                           cmdconfig.GatewayOptions
+	gatewayOptions                                                           conf.GatewayOptions
 	config, server, operation, cursor, nodeID, placementCursor, maxBytesText string
 	maxObjects                                                               int
 	timeout, grace                                                           time.Duration
@@ -353,7 +353,7 @@ type maintainCommand struct {
 
 func (c *maintainCommand) Init(args ...string) error {
 	f := lfhflag.NewFlagSet("compactfs server maintain", lfhflag.ContinueOnError)
-	configPath, err := cmdconfig.DefaultPath()
+	configPath, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -388,11 +388,11 @@ func (c *maintainCommand) Init(args ...string) error {
 	if c.config == "" || c.operation != "repair" && c.operation != "rebalance" && c.operation != "gc" || c.maxObjects < 1 || c.maxObjects > 10000 || c.timeout <= 0 || c.grace <= 0 {
 		return errors.New("maintain 需要admin配置、有效operation和正数扫描/时间限制")
 	}
-	if maximum, err := cmdconfig.ParseBytes(c.maxBytesText); err != nil || maximum <= 0 || maximum > 1<<40 {
+	if maximum, err := conf.ParseBytes(c.maxBytesText); err != nil || maximum <= 0 || maximum > 1<<40 {
 		return errors.New("maintenance max-bytes must be in 1..1TiB")
 	}
 	if c.server != "" {
-		_, err = cmdconfig.NormalizeBaseURL(c.server, false)
+		_, err = conf.NormalizeBaseURL(c.server, false)
 	}
 	return err
 }
@@ -405,7 +405,7 @@ func (c *maintainCommand) Run(...string) error {
 }
 
 func (c *maintainCommand) run(ctx context.Context, output io.Writer) error {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
@@ -425,7 +425,7 @@ func (c *maintainCommand) run(ctx context.Context, output io.Writer) error {
 		return err
 	}
 	defer rpc.Close()
-	maximum, err := cmdconfig.ParseBytes(c.maxBytesText)
+	maximum, err := conf.ParseBytes(c.maxBytesText)
 	if err != nil || maximum <= 0 || maximum > 1<<40 {
 		return errors.New("invalid maintenance byte budget")
 	}

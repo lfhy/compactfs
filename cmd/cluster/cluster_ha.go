@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clusterfs"
@@ -27,7 +27,7 @@ import (
 )
 
 func addMetadataReplicaIdentities(primary *cluster.Config, configs map[string]cluster.Config, standbyServer string) error {
-	standby, err := cmdconfig.NormalizeBaseURL(standbyServer, false)
+	standby, err := conf.NormalizeBaseURL(standbyServer, false)
 	if err != nil {
 		return err
 	}
@@ -65,13 +65,13 @@ func addMetadataReplicaIdentities(primary *cluster.Config, configs map[string]cl
 }
 func (c *serverCommand) authorityPath() string {
 	if c.authorityDirectory != "" {
-		return cmdconfig.ExpandUser(c.authorityDirectory)
+		return conf.ExpandUser(c.authorityDirectory)
 	}
 	return c.storage.MetadataPath() + ".authority"
 }
 func (c *serverCommand) indexPath() string {
 	if c.clusterIndex != "" {
-		return cmdconfig.ExpandUser(c.clusterIndex)
+		return conf.ExpandUser(c.clusterIndex)
 	}
 	return c.storage.MetadataPath() + ".cluster-objects.db"
 }
@@ -173,7 +173,7 @@ func alignComputeRegistration(ctx context.Context, client *http.Client, cfg clus
 	if !ok || node.NodeID != p.ID || !role("node") || !role("compute") || len(node.Endpoints) != 1 {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "compute node identity required")
 	}
-	if _, err := cmdconfig.NormalizeBaseURL(node.Endpoints[0], false); err != nil {
+	if _, err := conf.NormalizeBaseURL(node.Endpoints[0], false); err != nil {
 		return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid compute gate endpoint")
 	}
 	if method == "node.register" || node.AuthorityEpoch != status.Epoch || node.AuthorityIncarnation != status.Incarnation {
@@ -271,7 +271,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	if c.peerServer != "" {
 		peerServer = c.peerServer
 	}
-	peerServer, err = cmdconfig.NormalizeBaseURL(peerServer, false)
+	peerServer, err = conf.NormalizeBaseURL(peerServer, false)
 	if err != nil {
 		return err
 	}
@@ -582,12 +582,12 @@ func (c *serverCommand) runPromote(ctx context.Context, cfg cluster.Config) (res
 	cfg.PeerReplicaID = replacement.ReplicaID
 	cfg.AuthEpoch = epoch
 	cfg.Incarnation = incarnation
-	cfg.PeerServer, _ = cmdconfig.NormalizeBaseURL(c.peerServer, false)
+	cfg.PeerServer, _ = conf.NormalizeBaseURL(c.peerServer, false)
 	replacement.AuthorityRole = string(cm.Follower)
 	replacement.PeerReplicaID = cfg.ReplicaID
 	replacement.AuthEpoch = epoch
 	replacement.Incarnation = incarnation
-	replacement.PeerServer, _ = cmdconfig.NormalizeBaseURL(c.promotedServer, false)
+	replacement.PeerServer, _ = conf.NormalizeBaseURL(c.promotedServer, false)
 	replacement.Identities, replacement.NodeKeys, replacement.DataNodeIDs = cfg.Identities, cfg.NodeKeys, append([]string(nil), cfg.DataNodeIDs...)
 	if err = publishReplacement(directory, replacement, cfg.ReplicaID, proof.ID); err != nil {
 		return fmt.Errorf("authority promoted but replacement config could not be published; keep service stopped: %w", err)
@@ -596,7 +596,7 @@ func (c *serverCommand) runPromote(ctx context.Context, cfg cluster.Config) (res
 	if err != nil {
 		return err
 	}
-	path := cmdconfig.ExpandUser(c.config)
+	path := conf.ExpandUser(c.config)
 	file, err := os.CreateTemp(filepath.Dir(path), ".promoted-meta-*")
 	if err != nil {
 		return err
@@ -630,7 +630,7 @@ func (c *serverCommand) runPromote(ctx context.Context, cfg cluster.Config) (res
 // replica identity. The fenced old primary can be reused only with fresh DBs;
 // it receives the complete retained WAL from the new primary on startup.
 func (c *serverCommand) prepareReplacement(cfg cluster.Config) (cluster.Config, string, error) {
-	replacement, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.replacementConfig))
+	replacement, err := cluster.LoadConfig(conf.ExpandUser(c.replacementConfig))
 	if err != nil {
 		return cluster.Config{}, "", err
 	}
@@ -645,13 +645,13 @@ func (c *serverCommand) prepareReplacement(cfg cluster.Config) (cluster.Config, 
 	if !ok || own.Principal != cfg.ReplicaID || own.SecretAccessKey != cfg.ReplicaSecretAccessKey || !identityHasRole(own, "meta") {
 		return cluster.Config{}, "", errors.New("replacement config does not authenticate the promoted replica")
 	}
-	if _, err := cmdconfig.NormalizeBaseURL(c.peerServer, false); err != nil {
+	if _, err := conf.NormalizeBaseURL(c.peerServer, false); err != nil {
 		return cluster.Config{}, "", err
 	}
-	if _, err := cmdconfig.NormalizeBaseURL(c.promotedServer, false); err != nil {
+	if _, err := conf.NormalizeBaseURL(c.promotedServer, false); err != nil {
 		return cluster.Config{}, "", err
 	}
-	directory, err := filepath.Abs(cmdconfig.ExpandUser(c.replacementDirectory))
+	directory, err := filepath.Abs(conf.ExpandUser(c.replacementDirectory))
 	if err != nil {
 		return cluster.Config{}, "", err
 	}
@@ -711,7 +711,7 @@ func publishReplacement(directory string, cfg cluster.Config, promotedReplica, f
 		if err != nil || len(entries) != 0 {
 			return errors.New("replacement directory is not an owned empty promotion target")
 		}
-		if err := cmdconfig.WriteNew(ownerPath, body); err != nil {
+		if err := conf.WriteNew(ownerPath, body); err != nil {
 			return err
 		}
 	} else if err != nil || !bytes.Equal(previous, body) {
@@ -732,7 +732,7 @@ func publishReplacement(directory string, cfg cluster.Config, promotedReplica, f
 	if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return cmdconfig.WriteNew(path, body)
+	return conf.WriteNew(path, body)
 }
 
 func identityHasRole(identity cluster.Identity, role string) bool {

@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -43,7 +43,7 @@ func (*workerCommand) Help() string {
 }
 
 func (c *workerCommand) Init(args ...string) error {
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (c *workerCommand) Init(args ...string) error {
 	if len(flags.Args()) != 0 || o.socket == "" || o.maxProcs <= 0 || o.concurrency <= 0 || o.timeout <= 0 || (o.parentFD != -1 && o.parentFD < 3) {
 		return errors.New("worker 需要 --socket；max-procs、concurrency 和 timeout 必须为正数")
 	}
-	o.socket = cmdconfig.ExpandUser(o.socket)
+	o.socket = conf.ExpandUser(o.socket)
 	if o.fpgaCores < 1 || o.fpgaCores > 4 {
 		return errors.New("fpga-cores 必须在 1 到 4 之间")
 	}
@@ -85,7 +85,7 @@ func (c *workerCommand) Run(args ...string) error {
 		return errors.New("worker 参数未初始化")
 	}
 	o := c.opts
-	maximum, err := cmdconfig.ParseBytes(o.maxChunk)
+	maximum, err := conf.ParseBytes(o.maxChunk)
 	if err != nil || maximum <= 0 {
 		return fmt.Errorf("无效 worker max-chunk %q", o.maxChunk)
 	}

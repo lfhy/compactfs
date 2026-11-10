@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -235,7 +235,7 @@ func TestHistoryDefaultConfigAndExplicitOverride(t *testing.T) {
 	// Model a user's home in this test only; never edit the real default volume.
 	t.Setenv("HOME", t.TempDir())
 	ctx := context.Background()
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}

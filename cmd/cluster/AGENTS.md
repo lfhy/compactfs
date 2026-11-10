@@ -20,7 +20,7 @@
 
 - mount/blk 的 --data-route direct|proxy 共用 RemoteConfig；direct 每次 Write 已等待 RF3 与元数据提交。server compress 的 worker/FPGA 参数复用现有算法基础，网络/队列成本可配置，失败回退 CPU。真实进程测试由 CPFS_COMPUTE_BINARY 显式指定产品二进制，缺少变量时不冒充进程验证。
 
-- `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。`cmd/config` 使用正式依赖 `github.com/lfhy/flag v1.1.3` 的原生 ConfigFiles，按默认值、全局配置、服务公共文件、端口实例、显式-c、CLI的顺序覆盖，不再维护旧版兼容解析。端口选择与实例校验共用该原生配置入口，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。
+- `distributed_services.go` 组装顶层 auth/gw；全局 -gw 可在命令前后出现，默认127.0.0.1:7420；没有显式网关或远程凭据的本地卷保持本地。顶级`conf` 使用正式依赖 `github.com/lfhy/flag v1.1.3` 的原生 ConfigFiles，按默认值、全局配置、服务公共文件、端口实例、显式-c、CLI的顺序覆盖，不再维护旧版兼容解析。端口选择与实例校验共用该原生配置入口，gw join只更新实例peers。外置Auth模式只保留Meta复制身份本地，客户端/节点Lookup及所有STS必须经Auth，失败不本地回退。
 
 - Meta及离线恢复通过fs/replica.NewEngine组装复制Engine，meta只提供确定批次/marker原语；空间名称/ID校验直接复用fs/namespace，不保留旧cluster函数。
 - cluster_init.go生成可选namespace与多组初始AK/SK；cluster_namespaces.go按认证空间组装独立core/缓存，借用同DB的meta/placement scope，默认router拥有子服务生命周期。关闭先停全部文件服务再关cores和根DB；全部quiesce后一次authority barrier捕获v2协调备份。默认空间保留旧布局；MultiUser拒绝namespace:v2能力缺失的Data/Compute及遗漏持久catalog的配置。没有交互密码。

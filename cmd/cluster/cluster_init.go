@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/namespace"
 )
@@ -58,11 +58,11 @@ func (c *serverCommand) initialize() error {
 			namespaces[name] = id
 		}
 	}
-	directory, err := filepath.Abs(cmdconfig.ExpandUser(c.directory))
+	directory, err := filepath.Abs(conf.ExpandUser(c.directory))
 	if err != nil {
 		return err
 	}
-	metaServer, err := cmdconfig.NormalizeBaseURL(c.metaServer, false)
+	metaServer, err := conf.NormalizeBaseURL(c.metaServer, false)
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (c *serverCommand) initialize() error {
 	created := []string{}
 	for name, data := range files {
 		path := filepath.Join(directory, name)
-		if err := cmdconfig.WriteNew(path, data); err != nil {
+		if err := conf.WriteNew(path, data); err != nil {
 			for _, owned := range created {
 				_ = os.Remove(owned)
 			}

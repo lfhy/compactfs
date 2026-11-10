@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -77,7 +77,7 @@ func TestMetaSupervisorHelpAndUnsafeOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if args := cmdconfig.ConfigArguments(schema, []string{"--metadata", "-c", "--config=chosen.toml", "--port", "7444"}); len(args) != 1 || !strings.Contains(args[0], "chosen.toml") {
+	if args := conf.ConfigArguments(schema, []string{"--metadata", "-c", "--config=chosen.toml", "--port", "7444"}); len(args) != 1 || !strings.Contains(args[0], "chosen.toml") {
 		t.Fatal("config extraction consumed metadata value", args)
 	}
 }

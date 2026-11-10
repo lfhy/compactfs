@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -29,7 +29,7 @@ import (
 )
 
 type clusterBackupCommand struct {
-	gatewayOptions                                                                             cmdconfig.GatewayOptions
+	gatewayOptions                                                                             conf.GatewayOptions
 	action, config, server, prefix, clusterID, volumeID, key, directory, members, outputConfig string
 	nodeID, peerNodeID, incarnation, role                                                      string
 	epoch                                                                                      uint64
@@ -117,7 +117,7 @@ func (c *clusterBackupCommand) Run(...string) error {
 	ctx, cancel := context.WithTimeout(life, c.timeout)
 	defer cancel()
 	if c.action == "create" {
-		cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+		cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 		if err != nil {
 			return err
 		}
@@ -158,21 +158,21 @@ func (c *clusterBackupCommand) Run(...string) error {
 		}
 		return listErr
 	}
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
 	if cfg.Role != "meta" || cfg.ReplicaID == "" || cfg.AuthorityRole == "" && cfg.Consensus == nil {
 		return errors.New("离线恢复校验 Data 对象需要原 Meta 成员配置与节点密钥")
 	}
-	output := cmdconfig.ExpandUser(c.outputConfig)
+	output := conf.ExpandUser(c.outputConfig)
 	if _, err := os.Lstat(output); !errors.Is(err, os.ErrNotExist) {
 		if err == nil {
 			err = os.ErrExist
 		}
 		return fmt.Errorf("restore refuses existing output config: %w", err)
 	}
-	members, err := readBackupMembers(cmdconfig.ExpandUser(c.members))
+	members, err := readBackupMembers(conf.ExpandUser(c.members))
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func (c *clusterBackupCommand) Run(...string) error {
 		return err
 	}
 	defer client.Close()
-	result, err := store.Restore(ctx, c.key, cmdconfig.ExpandUser(c.directory), clusterbackup.RestoreOptions{Authority: clustermeta.RestoreOptions{NodeID: c.nodeID, PeerNodeID: c.peerNodeID, Role: clustermeta.Role(c.role), Incarnation: c.incarnation, Epoch: c.epoch}, VerifyObject: backupObjectVerifier(client, members)})
+	result, err := store.Restore(ctx, c.key, conf.ExpandUser(c.directory), clusterbackup.RestoreOptions{Authority: clustermeta.RestoreOptions{NodeID: c.nodeID, PeerNodeID: c.peerNodeID, Role: clustermeta.Role(c.role), Incarnation: c.incarnation, Epoch: c.epoch}, VerifyObject: backupObjectVerifier(client, members)})
 	if err != nil {
 		return err
 	}
@@ -204,14 +204,14 @@ func (c *clusterBackupCommand) Run(...string) error {
 	if err != nil {
 		return err
 	}
-	if err := cmdconfig.WriteNew(output, data); err != nil {
+	if err := conf.WriteNew(output, data); err != nil {
 		return fmt.Errorf("backup restored at %s but recovery config was not published: %w", c.directory, err)
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
 }
 
 func clusterControlEndpoint(base string) (string, error) {
-	base, err := cmdconfig.NormalizeBaseURL(base, false)
+	base, err := conf.NormalizeBaseURL(base, false)
 	if err != nil {
 		return "", err
 	}
@@ -289,7 +289,7 @@ func readBackupMembers(filename string) ([]clusterstore.Member, error) {
 		}
 		seen[member.NodeID] = true
 		for _, endpoint := range member.Endpoints {
-			if _, err := cmdconfig.NormalizeBaseURL(endpoint, false); err != nil {
+			if _, err := conf.NormalizeBaseURL(endpoint, false); err != nil {
 				return nil, err
 			}
 		}

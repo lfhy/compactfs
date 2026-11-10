@@ -1,6 +1,6 @@
-// Package config provides shared CLI configuration paths, parsing and durable
+// Package conf provides shared CLI configuration paths, parsing and durable
 // publication. It does not import command implementations or open storage.
-package config
+package conf
 
 import (
 	"errors"

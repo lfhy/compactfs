@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
 	lfhflag "github.com/lfhy/flag"
@@ -67,7 +67,7 @@ func (c *metadataTransferCommand) Init(args ...string) error {
 		c.storage, flags = storage, set
 		flags.StringVar(&opts.output, "output", "", "独立二进制快照路径；不覆盖已有文件")
 	} else {
-		config, err := cmdconfig.DefaultPath()
+		config, err := conf.DefaultPath()
 		if err != nil {
 			return err
 		}
@@ -105,12 +105,12 @@ func (c *metadataTransferCommand) Init(args ...string) error {
 			return err
 		}
 		c.storage.metadataBackup, c.storage.codecName, c.storage.workerMode = false, "none", "local"
-		opts.metadata, opts.output = c.storage.metadataPath, cmdconfig.ExpandUser(opts.output)
+		opts.metadata, opts.output = c.storage.metadataPath, conf.ExpandUser(opts.output)
 		if err := meta.ValidateTransferPaths(opts.metadata, opts.output); err != nil {
 			return err
 		}
 	} else {
-		opts.metadata = cmdconfig.ExpandUser(opts.metadata)
+		opts.metadata = conf.ExpandUser(opts.metadata)
 		if strings.TrimSpace(opts.metadata) == "" {
 			return errors.New("metadata 路径不能为空")
 		}
@@ -118,12 +118,12 @@ func (c *metadataTransferCommand) Init(args ...string) error {
 			return err
 		}
 		if c.action == "import" {
-			opts.input = cmdconfig.ExpandUser(opts.input)
+			opts.input = conf.ExpandUser(opts.input)
 			if err := meta.ValidateTransferPaths(opts.input, opts.metadata); err != nil {
 				return err
 			}
 		} else {
-			opts.to = cmdconfig.ExpandUser(opts.to)
+			opts.to = conf.ExpandUser(opts.to)
 			kind, err := meta.NormalizeEngine(opts.toEngine)
 			if err != nil {
 				return err

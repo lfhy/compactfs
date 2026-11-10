@@ -14,11 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/codec"
 	compute "github.com/lfhy/compactfs/codec/cluster"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterfs"
 	"github.com/lfhy/compactfs/utils"
@@ -72,7 +72,7 @@ func (o *clusterCompressionOptions) validate(server bool) error {
 	if o == nil {
 		return errors.New("missing compute options")
 	}
-	size, err := cmdconfig.ParseBytes(o.maxChunk)
+	size, err := conf.ParseBytes(o.maxChunk)
 	if err != nil || size < 1 || size > 1<<30 || o.concurrency < 1 || o.concurrency > 256 || o.queue < 0 || o.queue > 4096 || o.timeout <= 0 || o.rtt < 0 {
 		return errors.New("invalid compute size/concurrency/queue/timeout")
 	}
@@ -94,7 +94,7 @@ func (o *clusterCompressionOptions) validate(server bool) error {
 			return errors.New("compute requires an explicit supported wire algorithm")
 		}
 	} else {
-		minimum, err := cmdconfig.ParseBytes(o.minBytes)
+		minimum, err := conf.ParseBytes(o.minBytes)
 		if err != nil || minimum < 0 || !validRate(o.localMiB) || o.ratio <= 0 || o.ratio > 1 || math.IsNaN(o.ratio) {
 			return errors.New("invalid compute scheduling cost")
 		}
@@ -269,8 +269,8 @@ func newMetaCompression(authority *cluster.Authority, registry *cluster.Registry
 	if !options.enabled || name == "raw" {
 		return local, closeLocal, nil
 	}
-	maximum, _ := cmdconfig.ParseBytes(options.maxChunk)
-	minimum, _ := cmdconfig.ParseBytes(options.minBytes)
+	maximum, _ := conf.ParseBytes(options.maxChunk)
+	minimum, _ := conf.ParseBytes(options.minBytes)
 	value, err := compute.New(compute.Config{NamespaceID: profile.NamespaceID(), Local: local, Nodes: func() []compute.Member {
 		nodes := registry.Nodes()
 		members := make([]compute.Member, 0, len(nodes))
@@ -296,8 +296,8 @@ func newComputeRPCHandler(authority *cluster.Authority, registry *cluster.Regist
 	if err := options.validate(false); err != nil {
 		return nil, err
 	}
-	maximum, _ := cmdconfig.ParseBytes(options.maxChunk)
-	minimum, _ := cmdconfig.ParseBytes(options.minBytes)
+	maximum, _ := conf.ParseBytes(options.maxChunk)
+	minimum, _ := conf.ParseBytes(options.minBytes)
 	return clusterfs.NewComputeHandler(clusterfs.ComputeServerConfig{Authority: authority, Issue: issuer, Members: func() []compute.Member {
 		if !options.enabled {
 			return nil
@@ -322,7 +322,7 @@ func newComputeForwarder(authority *cluster.Authority, registry *cluster.Registr
 	if err := options.validate(false); err != nil {
 		return nil, err
 	}
-	maximum, _ := cmdconfig.ParseBytes(options.maxChunk)
+	maximum, _ := conf.ParseBytes(options.maxChunk)
 	return compute.NewForwarder(compute.ForwardConfig{MaxChunkBytes: maximum, MaxConcurrent: options.concurrency, QueueDepth: options.queue, Timeout: options.timeout, Authorize: func(r *http.Request, j compute.Job) error { return verifyComputeRequest(authority, r, j) }, Resolve: func(j compute.Job) (string, error) {
 		n, ok := registry.Lookup(j.NodeID)
 		if !ok {
@@ -360,9 +360,9 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 	if err := o.validate(true); err != nil {
 		return err
 	}
-	directory := cmdconfig.ExpandUser(c.directory)
+	directory := conf.ExpandUser(c.directory)
 	if directory == "" {
-		directory = filepath.Join(filepath.Dir(cmdconfig.ExpandUser(c.config)), cfg.NodeID+"-compute")
+		directory = filepath.Join(filepath.Dir(conf.ExpandUser(c.config)), cfg.NodeID+"-compute")
 	}
 	directory, err := filepath.Abs(directory)
 	if err != nil {
@@ -431,13 +431,13 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 		}
 		advertise = "http://" + listener.Addr().String()
 	}
-	advertise, err = cmdconfig.NormalizeBaseURL(advertise, false)
+	advertise, err = conf.NormalizeBaseURL(advertise, false)
 	if err != nil {
 		return err
 	}
 	registration := cluster.NodeRegistration{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Endpoints: []string{advertise}}
 	if c.publicDomain != "" {
-		public, err := cmdconfig.NormalizeBaseURL(c.publicDomain, true)
+		public, err := conf.NormalizeBaseURL(c.publicDomain, true)
 		if err != nil {
 			return err
 		}
@@ -481,7 +481,7 @@ func (c *serverCommand) runCompress(ctx context.Context, cfg cluster.Config) err
 	defer cancel()
 	return errors.Join(err, server.Shutdown(shutdown))
 }
-func mustComputeSize(text string) int64 { size, _ := cmdconfig.ParseBytes(text); return size }
+func mustComputeSize(text string) int64 { size, _ := conf.ParseBytes(text); return size }
 func (c *serverCommand) registerCompute(ctx context.Context, cfg cluster.Config, registration cluster.NodeRegistration, service *compute.Server, leaseExpires *atomic.Int64, gate *cluster.PersistentGate) {
 	algorithm, _ := computeWireName(c.compression.codecName)
 	c.registerNode(ctx, cfg, registration, leaseExpires, gate, func(registration *cluster.NodeRegistration) error {

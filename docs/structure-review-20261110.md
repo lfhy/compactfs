@@ -1,7 +1,9 @@
 # 项目结构评审：2026-11-10
 
 本次按三个真实依赖边界调整：通用加权Raft归`utils/raft`，具体元数据复制适配归
-`fs/replica`，命令按职责分为`cmd/config`、`cmd/storage`和`cmd/cluster`。
+`fs/replica`，命令最初按职责分为`cmd/config`、`cmd/storage`和`cmd/cluster`。
+随后公共配置实现整体迁至顶级[conf](../conf/AGENTS.md)，调用方直接导入新包；
+下文第三步的规模和验证保留`f9e9575`时的快照，不作为后续迁移的测量结果。
 存储、协议和共识实现继续留在原有公开业务包，不增加顶层service层或转发包。
 当前导航见[目录地图](../codemap/directories.md)和[包依赖图](../codemap/architecture.md)。
 
@@ -44,12 +46,12 @@ meta / cluster / clusterauth → namespace
 适配器拥有base，Authority由组装方关闭。名称和opaque ID纯规则归[fs/namespace](../fs/namespace/identity.go)，
 本地core、option和导出不再传递引入cluster、clustermeta或Raft。
 
-## 第三步：命令职责子包
+## 第三步：命令职责子包（f9e9575 快照）
 
 根[cmd/commands.go](../cmd/commands.go)只保留42行生产入口，仍向`main.go`与worker进程提供
 `cmd.Main`。命令注册使用子包返回的真实command，所有CLI命令、别名及参数不变；帮助按职责组显示。
 
-| 当前包 | 生产文件/行数 | 实际职责 |
+| 当时包 | 生产文件/行数 | 实际职责 |
 | --- | --- | --- |
 | `cmd` | 1 / 42 | 实际flags schema、全局预处理与命令注册 |
 | `cmd/config` | 6 / 635 | 路径、单位、URL、全局`-gw`、分层配置、私密文件发布 |
@@ -65,7 +67,7 @@ meta / cluster / clusterauth → namespace
 `OpenWithCodec`在任何验证前接管closer，早失败也恰好释放一次。
 `BackendConfig.Open`仅打开对象后端，`storage.Open`拥有完整core组装与关闭顺序。
 
-[config.ServiceConfig](../cmd/config/service.go)在绑定全部实际flags后识别布尔参数，再选择公共和
+[conf.ServiceConfig](../conf/service.go)在绑定全部实际flags后识别布尔参数，再选择公共和
 端口实例文件；supervisor复用同一选择器和真实Meta schema，不复制解析器。
 全局`--metadata -gw`作为值、`--`字面尾部、配置输出命令、显式缺失文件与CLI覆盖语义均保留。
 进程共享状态锁的实际实现迁入[utils/state_lock_unix.go](../utils/state_lock_unix.go)，

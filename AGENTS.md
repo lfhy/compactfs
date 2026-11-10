@@ -7,6 +7,7 @@
 
 - 模块名为 `github.com/lfhy/compactfs`，独立 Go 项目，最低 Go 版本以 `go.mod` 为准。
 - 根目录 `main.go` 只负责进程入口，命令与组件组装放 `cmd/`。
+- `conf/` 提供配置路径、参数解析与持久发布，生产代码不反向依赖 `cmd/`。
 - `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 与应用内 afero 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
 - 使用公开 Go 包，不使用 `internal`，不为目录分组增加转发包或重复封装。
 - 产品和常规测试保持 `CGO_ENABLED=0`；race 工具使用 `CGO_ENABLED=1`。

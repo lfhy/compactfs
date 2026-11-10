@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -23,7 +23,7 @@ func (*unmountCommand) Help() string {
 	return "同步 backend 后卸载 FUSE：umount [-c volume.toml] 或 umount 挂载点"
 }
 func (c *unmountCommand) Init(args ...string) error {
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (c *unmountCommand) Init(args ...string) error {
 	if c.mountpoint == "" || c.timeout <= 0 {
 		return errors.New("umount 需要挂载点或含 fuse.mountpoint 的配置，timeout 必须为正数")
 	}
-	c.mountpoint, err = filepath.Abs(cmdconfig.ExpandUser(c.mountpoint))
+	c.mountpoint, err = filepath.Abs(conf.ExpandUser(c.mountpoint))
 	if err != nil {
 		return err
 	}

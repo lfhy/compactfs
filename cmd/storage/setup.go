@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/meta"
 	lfhflag "github.com/lfhy/flag"
@@ -44,7 +44,7 @@ func (*setupCommand) Help() string {
 	return "引导创建新文件系统和挂载配置（别名 new、mkfs）"
 }
 func (c *setupCommand) Init(args ...string) error {
-	path, err := cmdconfig.DefaultPath()
+	path, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func (c *setupCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("setup 不接受位置参数；请用 --mountpoint 和 -c")
 	}
-	c.path, err = filepath.Abs(cmdconfig.ExpandUser(c.path))
+	c.path, err = filepath.Abs(conf.ExpandUser(c.path))
 	return err
 }
 func (c *setupCommand) Run(...string) error { return c.run(os.Stdin, os.Stdout) }
@@ -125,7 +125,7 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 				c.root = c.defaultRoot()
 			}
 			if q.value == &c.mountpoint && c.mountpoint == "" {
-				c.mountpoint = filepath.Join(cmdconfig.ExpandUser(c.root), "mnt")
+				c.mountpoint = filepath.Join(conf.ExpandUser(c.root), "mnt")
 			}
 			if err := ask(q.label, q.value); err != nil {
 				return err
@@ -155,9 +155,9 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 			}
 			fmt.Fprintln(output, "成员可以混合本地路径、s3://bucket/prefix 和 memory（仅测试）；本地冗余成员应位于独立磁盘。")
 			for i := 0; i < count; i++ {
-				member := filepath.Join(cmdconfig.ExpandUser(c.root), "members", fmt.Sprintf("member-%02d", i+1))
+				member := filepath.Join(conf.ExpandUser(c.root), "members", fmt.Sprintf("member-%02d", i+1))
 				if c.level == "single" {
-					member = filepath.Join(cmdconfig.ExpandUser(c.root), "backend")
+					member = filepath.Join(conf.ExpandUser(c.root), "backend")
 				}
 				if err := ask(fmt.Sprintf("成员 %d", i+1), &member); err != nil {
 					return err
@@ -183,7 +183,7 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 			fmt.Fprintln(output, "S3 凭据使用 AWS SDK 凭据链；也可稍后在配置中为每个成员分别设置。")
 		}
 		if c.cachePath == "" {
-			c.cachePath = filepath.Join(cmdconfig.ExpandUser(c.root), "cache")
+			c.cachePath = filepath.Join(conf.ExpandUser(c.root), "cache")
 		}
 		for _, q := range []struct {
 			label string
@@ -220,7 +220,7 @@ func (c *setupCommand) run(input io.Reader, output io.Writer) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if err := cmdconfig.WriteNew(c.path, data); err != nil {
+	if err := conf.WriteNew(c.path, data); err != nil {
 		return err
 	}
 	fmt.Fprintf(output, "配置已保存：%s\n", c.path)
@@ -320,14 +320,14 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if c.root == "" {
 		c.root = c.defaultRoot()
 	}
-	c.root, err = filepath.Abs(cmdconfig.ExpandUser(c.root))
+	c.root, err = filepath.Abs(conf.ExpandUser(c.root))
 	if err != nil {
 		return nil, err
 	}
 	if c.mountpoint == "" {
 		c.mountpoint = filepath.Join(c.root, "mnt")
 	}
-	c.mountpoint, err = filepath.Abs(cmdconfig.ExpandUser(c.mountpoint))
+	c.mountpoint, err = filepath.Abs(conf.ExpandUser(c.mountpoint))
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if c.cachePath == "none" {
 		c.cachePath = ""
 	} else {
-		c.cachePath, err = filepath.Abs(cmdconfig.ExpandUser(c.cachePath))
+		c.cachePath, err = filepath.Abs(conf.ExpandUser(c.cachePath))
 		if err != nil {
 			return nil, err
 		}
@@ -345,10 +345,10 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if c.history && c.historyMode == "journal" && c.cachePath == "" {
 		return nil, errors.New("history journal 需要持久 cache，不能使用 --cache none")
 	}
-	if size, err := cmdconfig.ParseBytes(c.cacheBytes); err != nil || size < 8<<20 {
+	if size, err := conf.ParseBytes(c.cacheBytes); err != nil || size < 8<<20 {
 		return nil, errors.New("cache-bytes 至少为 8MiB")
 	}
-	if _, err := cmdconfig.ParseBytes(c.quota); err != nil {
+	if _, err := conf.ParseBytes(c.quota); err != nil {
 		return nil, err
 	}
 	if c.engine != "bbolt" && c.engine != "pebble" {
@@ -390,7 +390,7 @@ func (c *setupCommand) settings() (map[string]any, error) {
 				return nil, errors.New("成员位置不能为空")
 			}
 			m.Type = "local"
-			m.Path, err = filepath.Abs(cmdconfig.ExpandUser(strings.TrimPrefix(location, "local:")))
+			m.Path, err = filepath.Abs(conf.ExpandUser(strings.TrimPrefix(location, "local:")))
 			if err != nil {
 				return nil, err
 			}
@@ -399,7 +399,7 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	}
 	storage := map[string]any{"metadata": filepath.Join(c.root, "metadata.db"), "metadata_engine": c.engine,
 		"cache": c.cachePath, "cache_bytes": c.cacheBytes, "backup": map[string]any{"enabled": true, "interval": "5m", "retain": 7}}
-	historyBytes, err := cmdconfig.ParseBytes(c.historyBytes)
+	historyBytes, err := conf.ParseBytes(c.historyBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -410,7 +410,7 @@ func (c *setupCommand) settings() (map[string]any, error) {
 	if c.historyMode != "backend" && c.historyMode != "journal" {
 		return nil, errors.New("history-mode 必须 backend 或 journal")
 	}
-	journalBytes, err := cmdconfig.ParseBytes(c.historyJournalBytes)
+	journalBytes, err := conf.ParseBytes(c.historyJournalBytes)
 	if err != nil || journalBytes < 1024 || journalBytes > 1<<30 {
 		return nil, errors.New("history-journal-bytes 必须 1KiB..1GiB")
 	}

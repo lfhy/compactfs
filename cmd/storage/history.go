@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
@@ -19,11 +19,11 @@ import (
 )
 
 func storageHistory(o *Profile) (option.HistoryConfig, error) {
-	size, err := cmdconfig.ParseBytes(o.historyBytesText)
+	size, err := conf.ParseBytes(o.historyBytesText)
 	if err != nil {
 		return option.HistoryConfig{}, fmt.Errorf("history-max-bytes: %w", err)
 	}
-	journalBytes, err := cmdconfig.ParseBytes(o.historyJournalBytes)
+	journalBytes, err := conf.ParseBytes(o.historyJournalBytes)
 	if err != nil {
 		return option.HistoryConfig{}, fmt.Errorf("history-journal-bytes: %w", err)
 	}
@@ -142,7 +142,7 @@ func (c *historyCommand) Init(args ...string) error {
 	if c.dryRun && c.at.IsZero() {
 		return errors.New("--dry-run 需与 --at 同用")
 	}
-	if size, err := cmdconfig.ParseBytes(c.planBytes); err != nil || size < 1024 || size > 1<<30 {
+	if size, err := conf.ParseBytes(c.planBytes); err != nil || size < 1024 || size > 1<<30 {
 		return errors.New("--plan-bytes 必须为 1KiB..1GiB")
 	}
 	if c.action == "checkpoint" && c.path == "" && c.inode == 0 {
@@ -191,7 +191,7 @@ func (c *historyCommand) run(output io.Writer) (err error) {
 			return c.printVersion(output, v)
 		}
 		if !c.at.IsZero() {
-			budget, _ := cmdconfig.ParseBytes(c.planBytes) // checked by Init
+			budget, _ := conf.ParseBytes(c.planBytes) // checked by Init
 			result, restoreErr := f.RestoreHistory(ctx, core.HistoryRestoreOptions{
 				Path: c.path, At: c.at, To: c.to, Recursive: c.recursive,
 				Replace: c.replace, Parents: c.parents, DryRun: c.dryRun,

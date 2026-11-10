@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/utils/raft"
@@ -44,7 +44,7 @@ func parseRaftInitMembers(value string) ([]cluster.ConsensusMember, error) {
 		if id == "" || len(id) > 128 || strings.TrimSpace(id) != id || id == "." || id == ".." || strings.ContainsAny(id, "/\\\x00\r\n\t ") {
 			return nil, errors.New("invalid Raft physical member ID")
 		}
-		endpoint, err := cmdconfig.NormalizeBaseURL(parts[1], false)
+		endpoint, err := conf.NormalizeBaseURL(parts[1], false)
 		if err != nil {
 			return nil, fmt.Errorf("Raft member %s endpoint: %w", id, err)
 		}

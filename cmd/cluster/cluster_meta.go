@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clusterfs"
@@ -129,7 +129,7 @@ func (c *serverCommand) runMeta(ctx context.Context, cfg cluster.Config) (result
 		return err
 	}
 	defer client.Close()
-	index := cmdconfig.ExpandUser(c.clusterIndex)
+	index := conf.ExpandUser(c.clusterIndex)
 	if index == "" {
 		index = c.storage.MetadataPath() + ".cluster-objects.db"
 	}

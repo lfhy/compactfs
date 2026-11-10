@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clustergateway"
 )
@@ -27,7 +27,7 @@ func (c *serverCommand) nodeMetaEndpoints(cfg cluster.Config) ([]string, error) 
 		if seed == "" {
 			continue
 		}
-		base, err := cmdconfig.NormalizeBaseURL(seed, false)
+		base, err := conf.NormalizeBaseURL(seed, false)
 		if err != nil {
 			return nil, err
 		}

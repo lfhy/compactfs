@@ -3,7 +3,7 @@ package storage
 import (
 	"fmt"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/meta"
 	lfhflag "github.com/lfhy/flag"
 )
@@ -24,7 +24,7 @@ func (o metadataSelection) options(path string) (meta.Options, error) {
 	if err != nil {
 		return meta.Options{}, err
 	}
-	cache, err := cmdconfig.ParseBytes(o.metadataCacheText)
+	cache, err := conf.ParseBytes(o.metadataCacheText)
 	if err != nil {
 		return meta.Options{}, fmt.Errorf("metadata-cache-bytes: %w", err)
 	}

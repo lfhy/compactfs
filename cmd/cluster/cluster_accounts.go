@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 )
@@ -269,7 +269,7 @@ func (a *accountCache) Handler(registry *cluster.Registry, next cluster.RPCHandl
 			if json.Unmarshal(raw, &n) != nil || !nodeRole || n.NodeID != p.ID || len(n.Endpoints) != 1 {
 				return nil, cluster.Error(cluster.CodePermissionDenied, "node identity required")
 			}
-			if _, err := cmdconfig.NormalizeBaseURL(n.Endpoints[0], false); err != nil {
+			if _, err := conf.NormalizeBaseURL(n.Endpoints[0], false); err != nil {
 				return nil, err
 			}
 			if err := a.SyncNode(ctx, n); err != nil {

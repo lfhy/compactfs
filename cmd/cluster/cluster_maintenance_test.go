@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clusterstore"
@@ -243,7 +243,7 @@ func TestMaintainCLIConfigPriorityAndFailureReport(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(fmt.Sprintf("[maintenance]\ncredentials = %q\noperation = 'rebalance'\nmax_objects = 7\nmax_bytes = '1MiB'\n[cluster]\ngw = '127.0.0.1:3'\n", identityPath)), 0600); err != nil {
 		t.Fatal(err)
 	}
-	command := &maintainCommand{gatewayOptions: cmdconfig.GatewayOptions{Gateway: base, Explicit: true, FromCLI: true}}
+	command := &maintainCommand{gatewayOptions: conf.GatewayOptions{Gateway: base, Explicit: true, FromCLI: true}}
 	if err := command.Init("-c", configPath, "--operation", "repair", "--max-objects", "2"); err != nil {
 		t.Fatal(err)
 	}

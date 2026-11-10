@@ -1,4 +1,4 @@
-package config_test
+package conf_test
 
 import (
 	"os"
@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -55,7 +55,7 @@ func TestGlobalGatewayPreservesLiteralArgumentsAndOtherFlagValues(t *testing.T) 
 		if err != nil {
 			t.Fatalf("args=%q err=%v", args, err)
 		}
-		if opts.Gateway != cmdconfig.DefaultGatewayURL || opts.Explicit || opts.FromCLI {
+		if opts.Gateway != conf.DefaultGatewayURL || opts.Explicit || opts.FromCLI {
 			t.Fatalf("literal argument became gateway: args=%q opts=%+v", args, opts)
 		}
 		if !reflect.DeepEqual(remaining, args) {
@@ -164,10 +164,10 @@ func globalSchema() (*lfhflag.FlagSet, error) {
 	_, flags, err := storage.Flags("compactfs global gateway", false)
 	return flags, err
 }
-func prepareGlobalGatewayAt(args []string, path string) (cmdconfig.GatewayOptions, []string, error) {
+func prepareGlobalGatewayAt(args []string, path string) (conf.GatewayOptions, []string, error) {
 	schema, err := globalSchema()
 	if err != nil {
-		return cmdconfig.GatewayOptions{}, nil, err
+		return conf.GatewayOptions{}, nil, err
 	}
-	return cmdconfig.PrepareGatewayAt(args, path, schema)
+	return conf.PrepareGatewayAt(args, path, schema)
 }

@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/cmd/storage"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -378,7 +378,7 @@ func TestBackupProtectionLegacyImportCLIAndAdminGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, action := range []string{"protect", "reconcile"} {
-		command := &serverCommand{gatewayOptions: cmdconfig.GatewayOptions{Gateway: httpServer.URL, Explicit: true, FromCLI: true}}
+		command := &serverCommand{gatewayOptions: conf.GatewayOptions{Gateway: httpServer.URL, Explicit: true, FromCLI: true}}
 		args := []string{"backup", action, "--cluster-config", config, "--backend", f.archive.Root}
 		if action == "protect" {
 			args = append(args, "--key", info.Key)

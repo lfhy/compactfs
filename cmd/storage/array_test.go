@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 )
 
 func TestArrayConfigScopesAndOverrides(t *testing.T) {
@@ -54,7 +54,7 @@ type='memory'
 		t.Fatal(err)
 	}
 	a := mount.opts.Array
-	if a.ID != "files" || a.Parallel != 5 || len(a.Members) != 2 || a.Members[0].Path != cmdconfig.ExpandUser("~/array-files") || a.Members[1].S3.URL != "s3://bucket/mirror" || a.Members[1].S3.SecretAccessKey != "secret-sk" {
+	if a.ID != "files" || a.Parallel != 5 || len(a.Members) != 2 || a.Members[0].Path != conf.ExpandUser("~/array-files") || a.Members[1].S3.URL != "s3://bucket/mirror" || a.Members[1].S3.SecretAccessKey != "secret-sk" {
 		t.Fatalf("array config: %+v", a)
 	}
 	block := &blkCommand{}

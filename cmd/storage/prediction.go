@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strconv"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -25,7 +25,7 @@ func (o *predictionOptions) flags(flags *lfhflag.FlagSet, prefix string) {
 }
 
 func (o predictionOptions) build() (*codec.Predictor, error) {
-	sample, err := cmdconfig.ParseBytes(o.sampleSize)
+	sample, err := conf.ParseBytes(o.sampleSize)
 	if err != nil || sample <= 0 || sample > 64<<20 {
 		return nil, fmt.Errorf("worker sample-size 必须在 1 byte 和 64 MiB 之间: %q", o.sampleSize)
 	}

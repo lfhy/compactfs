@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 	"github.com/lfhy/compactfs/fs/namespace"
@@ -24,7 +24,7 @@ import (
 // authManageCommand only parses, authenticates and publishes results. Durable
 // identity mutations and their revision gates belong to clusterauth.
 type authManageCommand struct {
-	gatewayOptions                                                                                                     cmdconfig.GatewayOptions
+	gatewayOptions                                                                                                     conf.GatewayOptions
 	group, action, config, server, metaServer, namespace, namespaceID, name, principal, ak, out, input, state, expires string
 	quota, cache, readCache                                                                                            int64
 	workers, weight, maxInflight                                                                                       int
@@ -42,7 +42,7 @@ func (c *authManageCommand) Init(args ...string) error {
 	if !strings.Contains(allowed[c.group], " "+c.action+" ") {
 		return errors.New("auth 管理子命令无效")
 	}
-	path, err := cmdconfig.DefaultPath()
+	path, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 	if c.group == "backup" {
 		return c.backup(ctx, out)
 	}
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 		server = c.gatewayOptions.Gateway
 	}
 	if server == "" {
-		server = cmdconfig.DefaultGatewayURL
+		server = conf.DefaultGatewayURL
 	}
 	server, err = clusterGatewayURL(server)
 	if err != nil {
@@ -156,7 +156,7 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 	}
 	defer client.Close()
 	if c.out != "" {
-		if err := authNewOutput(cmdconfig.ExpandUser(c.out)); err != nil {
+		if err := authNewOutput(conf.ExpandUser(c.out)); err != nil {
 			return err
 		}
 	}
@@ -191,10 +191,10 @@ func (c *authManageCommand) run(ctx context.Context, out io.Writer) error {
 			}
 			if err == nil && info.Roles[0] == "admin" {
 				if err = client.DisableKey(ctx, c.ak); err != nil {
-					return fmt.Errorf("新admin配置已保存到%s；旧AK尚未确认禁用: %w", cmdconfig.ExpandUser(c.out), err)
+					return fmt.Errorf("新admin配置已保存到%s；旧AK尚未确认禁用: %w", conf.ExpandUser(c.out), err)
 				}
 				if c.ak == cfg.AccessKeyID {
-					cfg, err = cluster.LoadConfig(cmdconfig.ExpandUser(c.out))
+					cfg, err = cluster.LoadConfig(conf.ExpandUser(c.out))
 				}
 			}
 		}
@@ -330,7 +330,7 @@ func (c *authManageCommand) publishKey(ctx context.Context, client *clusterauth.
 		var body []byte
 		body, err = jsonMarshalClusterConfig(cfg)
 		if err == nil {
-			err = cmdconfig.WriteNew(cmdconfig.ExpandUser(c.out), body)
+			err = conf.WriteNew(conf.ExpandUser(c.out), body)
 		}
 	}
 	if err != nil {
@@ -340,7 +340,7 @@ func (c *authManageCommand) publishKey(ctx context.Context, client *clusterauth.
 		defer stop()
 		return nil, errors.Join(fmt.Errorf("新凭据未保存（AK %s）: %w", key.AccessKeyID, err), client.DeleteKey(cleanup, key.AccessKeyID))
 	}
-	return map[string]any{"access_key_id": key.AccessKeyID, "namespace_id": key.NamespaceID, "out": cmdconfig.ExpandUser(c.out)}, nil
+	return map[string]any{"access_key_id": key.AccessKeyID, "namespace_id": key.NamespaceID, "out": conf.ExpandUser(c.out)}, nil
 }
 func (c *authManageCommand) waitRevocations(ctx context.Context, cfg cluster.Config) error {
 	server := c.metaServer
@@ -348,7 +348,7 @@ func (c *authManageCommand) waitRevocations(ctx context.Context, cfg cluster.Con
 		server = c.gatewayOptions.Gateway
 	}
 	if server == "" {
-		server = cmdconfig.DefaultGatewayURL
+		server = conf.DefaultGatewayURL
 	}
 	endpoint, err := clusterControlEndpoint(server)
 	if err != nil {
@@ -363,22 +363,22 @@ func (c *authManageCommand) waitRevocations(ctx context.Context, cfg cluster.Con
 	return rpc.Call(ctx, "authority.revocations.sync", struct{}{}, &reply)
 }
 func (c *authManageCommand) backup(ctx context.Context, out io.Writer) error {
-	state := cmdconfig.ExpandUser(c.state)
+	state := conf.ExpandUser(c.state)
 	if c.action == "create" {
-		if err := authNewOutput(cmdconfig.ExpandUser(c.out)); err != nil {
+		if err := authNewOutput(conf.ExpandUser(c.out)); err != nil {
 			return err
 		}
-		err := authWriteImage(cmdconfig.ExpandUser(c.out), func(w io.Writer) error { return clusterauth.SnapshotFile(ctx, state, w) })
+		err := authWriteImage(conf.ExpandUser(c.out), func(w io.Writer) error { return clusterauth.SnapshotFile(ctx, state, w) })
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(out).Encode(map[string]string{"out": cmdconfig.ExpandUser(c.out), "state": state})
+		return json.NewEncoder(out).Encode(map[string]string{"out": conf.ExpandUser(c.out), "state": state})
 	}
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
-	image, err := os.Open(cmdconfig.ExpandUser(c.input))
+	image, err := os.Open(conf.ExpandUser(c.input))
 	if err != nil {
 		return err
 	}

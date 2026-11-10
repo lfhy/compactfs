@@ -8,8 +8,8 @@ compactfs/
 ├── AGENTS.md
 ├── main.go
 ├── go.mod / go.sum / LICENSE / README.md / .gitignore
+├── conf/
 ├── cmd/
-│   ├── config/
 │   ├── storage/
 │   └── cluster/
 ├── export/
@@ -63,7 +63,7 @@ compactfs/
 | --- | --- | --- |
 | 根目录 | 入口、模块、MIT 许可与全局维护规则 | [AGENTS](../AGENTS.md) |
 | `cmd/` | 公开Main、全局解析与真实命令注册 | [AGENTS](../cmd/AGENTS.md) |
-| `cmd/config/` | 路径/单位/URL、全局与分层配置、私密文件发布 | [AGENTS](../cmd/config/AGENTS.md) |
+| `conf/` | 路径/单位/URL、全局与分层配置、私密文件发布，不导入命令包 | [AGENTS](../conf/AGENTS.md) |
 | `cmd/storage/` | 本地命令、共享Profile及backend/codec/runtime组装 | [AGENTS](../cmd/storage/AGENTS.md) |
 | `cmd/cluster/` | 分布式CLI、Meta/Auth和节点进程生命周期 | [AGENTS](../cmd/cluster/AGENTS.md) |
 | `export/` | 导出协议分组，本身不是 Go 包 | [AGENTS](../export/AGENTS.md) |
@@ -118,7 +118,7 @@ compactfs/
 | FUSE 属主、权限掩码与内核 DAC | [cmd/storage/fuse.go](../cmd/storage/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
 | 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/storage/format.go](../cmd/storage/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
-| 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/cluster/distributed_services.go)、[全局入口](../cmd/config/global.go)、[配置层次](../cmd/config/service.go)、[部署说明](../docs/gateway-auth.md) |
+| 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/cluster/distributed_services.go)、[全局入口](../conf/global.go)、[配置层次](../conf/service.go)、[部署说明](../docs/gateway-auth.md) |
 | 可选多用户隔离与多 AK/SK | [runtime 组装](../cmd/cluster/cluster_namespaces.go)、[metadata scope](../fs/meta/scope.go)、[placement scope](../fs/clusterstore/scope.go)、[使用与隔离边界](../docs/namespace-multiuser.md) |
 | 在线账号、资源预算与撤销ACK | [Auth管理](../cmd/cluster/cluster_auth_manage.go)、[Auth身份库](../fs/clusterauth/store.go)、[Meta账号同步](../cmd/cluster/cluster_accounts.go)、[预算](../cmd/cluster/cluster_resources.go)、[撤销门禁](../fs/cluster/revocation.go) |
 | Meta/Auth加权共识与重建 | [MetaServer](../cmd/cluster/cluster_meta_raft.go)、[AuthServer](../cmd/cluster/cluster_auth_raft.go)、[authority适配](../fs/clustermeta/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |

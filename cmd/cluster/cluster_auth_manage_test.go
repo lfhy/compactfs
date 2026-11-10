@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 )
@@ -45,7 +45,7 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 	ctx := context.Background()
 	run := func(extra ...string) (string, error) {
 		t.Helper()
-		c := &authManageCommand{gatewayOptions: cmdconfig.GatewayOptions{Gateway: http.URL}}
+		c := &authManageCommand{gatewayOptions: conf.GatewayOptions{Gateway: http.URL}}
 		args := append([]string(nil), extra...)
 		args = append(args, "--cluster-config", filepath.Join(directory, "admin.json"))
 		if err := c.Init(args...); err != nil {
@@ -171,7 +171,7 @@ func TestAuthManageNamespaceKeysAndOfflineBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := filepath.Join(t.TempDir(), "auth-new.json")
-	if err = cmdconfig.WriteNew(identity, data); err != nil {
+	if err = conf.WriteNew(identity, data); err != nil {
 		t.Fatal(err)
 	}
 	restored := filepath.Join(t.TempDir(), "restored", "auth.db")

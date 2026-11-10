@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 	"github.com/lfhy/compactfs/fs/clustergateway"
@@ -53,11 +53,11 @@ func addAuthReplicaIdentities(auth *cluster.Config, primaryURL, standbyURL strin
 	if auth == nil || auth.Role != "auth" {
 		return nil, errors.New("Auth role config required")
 	}
-	a, err := cmdconfig.NormalizeBaseURL(primaryURL, false)
+	a, err := conf.NormalizeBaseURL(primaryURL, false)
 	if err != nil {
 		return nil, err
 	}
-	b, err := cmdconfig.NormalizeBaseURL(standbyURL, false)
+	b, err := conf.NormalizeBaseURL(standbyURL, false)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func addAuthReplicaIdentities(auth *cluster.Config, primaryURL, standbyURL strin
 
 func loadAuthHAConfig(path string, identity cluster.Config) (authHAConfig, error) {
 	var cfg authHAConfig
-	body, err := os.ReadFile(cmdconfig.ExpandUser(path))
+	body, err := os.ReadFile(conf.ExpandUser(path))
 	if err != nil {
 		return cfg, err
 	}
@@ -112,7 +112,7 @@ func loadAuthHAConfig(path string, identity cluster.Config) (authHAConfig, error
 	if cfg.Version != 1 || cfg.ClusterID != identity.ClusterID || cfg.ReplicaID == "" || cfg.PeerReplicaID == "" || cfg.ReplicaID == cfg.PeerReplicaID || cfg.Epoch == 0 || cfg.Incarnation == "" || (cfg.Role != cm.Leader && cfg.Role != cm.Follower) {
 		return cfg, errors.New("invalid Auth HA role identity")
 	}
-	if _, err := cmdconfig.NormalizeBaseURL(cfg.PeerServer, false); err != nil {
+	if _, err := conf.NormalizeBaseURL(cfg.PeerServer, false); err != nil {
 		return cfg, err
 	}
 	own, ok := identity.Identities[cfg.AccessKeyID]
@@ -132,7 +132,7 @@ func loadAuthHAConfig(path string, identity cluster.Config) (authHAConfig, error
 }
 
 func authAuthorityConfig(ha authHAConfig, state string, options *authHAOptions) cm.Config {
-	directory := cmdconfig.ExpandUser(options.authorityDirectory)
+	directory := conf.ExpandUser(options.authorityDirectory)
 	if directory == "" {
 		directory = state + ".authority"
 	}
@@ -314,7 +314,7 @@ func (*authPromotionCommand) Help() string {
 	return "实际fence旧Auth后提升本机备用并发布全新同步副本配置"
 }
 func (c *authPromotionCommand) Init(args ...string) error {
-	f, info, err := cmdconfig.ServiceFlagSet("auth", 7430)
+	f, info, err := conf.ServiceFlagSet("auth", 7430)
 	if err != nil {
 		return err
 	}
@@ -348,12 +348,12 @@ func (c *authPromotionCommand) Run(...string) error {
 }
 
 func (c *authPromotionCommand) run(ctx context.Context) (result error) {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
 	if c.authorityConfig != "" {
-		authority, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.authorityConfig))
+		authority, err := cluster.LoadConfig(conf.ExpandUser(c.authorityConfig))
 		if err != nil {
 			return err
 		}
@@ -373,16 +373,16 @@ func (c *authPromotionCommand) run(ctx context.Context) (result error) {
 	if replacement.ReplicaID != ha.PeerReplicaID || replacement.ReplicaID == ha.ReplicaID {
 		return errors.New("replacement must be the independently authenticated fenced Auth peer")
 	}
-	peer, err := cmdconfig.NormalizeBaseURL(c.peer, false)
+	peer, err := conf.NormalizeBaseURL(c.peer, false)
 	if err != nil {
 		return err
 	}
-	promoted, err := cmdconfig.NormalizeBaseURL(c.promotedServer, false)
+	promoted, err := conf.NormalizeBaseURL(c.promotedServer, false)
 	if err != nil {
 		return err
 	}
 	options := &authHAOptions{config: c.haConfig, authorityDirectory: c.authorityDirectory}
-	authorityConfig := authAuthorityConfig(ha, cmdconfig.ExpandUser(c.state), options)
+	authorityConfig := authAuthorityConfig(ha, conf.ExpandUser(c.state), options)
 	file, err := os.Open(filepath.Join(authorityConfig.Directory, "authority.db"))
 	if err != nil {
 		return err
@@ -407,7 +407,7 @@ func (c *authPromotionCommand) run(ctx context.Context) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, authority.Close()) }()
-	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: cmdconfig.ExpandUser(c.state), Gate: authority.Check})
+	auth, err := clusterauth.NewServer(clusterauth.Config{Identity: cfg, StatePath: conf.ExpandUser(c.state), Gate: authority.Check})
 	if err != nil {
 		return err
 	}
@@ -460,7 +460,7 @@ func (c *authPromotionCommand) run(ctx context.Context) (result error) {
 	}
 	ha.Role, ha.PeerServer = cm.Leader, peer
 	replacement.Role, replacement.PeerServer, replacement.PeerReplicaID, replacement.Epoch, replacement.Incarnation = cm.Follower, promoted, ha.ReplicaID, ha.Epoch, ha.Incarnation
-	directory, err := filepath.Abs(cmdconfig.ExpandUser(c.replacementDirectory))
+	directory, err := filepath.Abs(conf.ExpandUser(c.replacementDirectory))
 	if err != nil {
 		return err
 	}
@@ -468,7 +468,7 @@ func (c *authPromotionCommand) run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	if err := writeAuthHAJSON(cmdconfig.ExpandUser(c.haConfig), ha); err != nil {
+	if err := writeAuthHAJSON(conf.ExpandUser(c.haConfig), ha); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(struct {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 )
 
 func fakeCrontab(t *testing.T) string {
@@ -58,7 +58,7 @@ func createServiceConfig(t *testing.T, path string, extra ...string) {
 
 func TestServiceEnableDisablePreservesOtherJobs(t *testing.T) {
 	state := fakeCrontab(t)
-	config, _ := cmdconfig.DefaultPath()
+	config, _ := conf.DefaultPath()
 	createServiceConfig(t, config)
 	original := "# user job\nSHELL=/bin/sh\n10 3 * * * /usr/bin/true\n"
 	if err := os.WriteFile(state, []byte(original), 0o600); err != nil {
@@ -108,7 +108,7 @@ func TestServiceEnableDisablePreservesOtherJobs(t *testing.T) {
 
 func TestServiceNoCrontabAndErrors(t *testing.T) {
 	state := fakeCrontab(t)
-	config, _ := cmdconfig.DefaultPath()
+	config, _ := conf.DefaultPath()
 	createServiceConfig(t, config)
 	if err := runServiceCommand([]string{"enable"}); err != nil {
 		t.Fatal(err)

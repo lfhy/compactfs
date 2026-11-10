@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 	"github.com/lfhy/compactfs/fs/clustergateway"
@@ -117,7 +117,7 @@ func testAuthPairedCommitRecoveryAndFencedPromotion(t *testing.T, disaster bool)
 		if err != nil {
 			t.Fatal(err)
 		}
-		command := &authCommand{host: "127.0.0.1", port: port, gatewayOptions: cmdconfig.GatewayOptions{Gateway: gatewayHTTP.URL}}
+		command := &authCommand{host: "127.0.0.1", port: port, gatewayOptions: conf.GatewayOptions{Gateway: gatewayHTTP.URL}}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- command.runPairedAuth(ctx, cfg, state, &authHAOptions{config: rolePath}) }()

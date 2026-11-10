@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/export/blk"
 	lfhflag "github.com/lfhy/flag"
 )
 
 type blkCommand struct {
-	gatewayOptions                                    cmdconfig.GatewayOptions
+	gatewayOptions                                    conf.GatewayOptions
 	action                                            string
 	storage                                           *Profile
 	name, unix, tcp, sizeText, maxRequestText, device string
@@ -44,7 +44,7 @@ func (c *blkCommand) Init(args ...string) error {
 	default:
 		return fmt.Errorf("未知 blk 子命令 %q，可用 serve、attach、detach、info、list", c.action)
 	}
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -87,25 +87,25 @@ func (c *blkCommand) Init(args ...string) error {
 	} else if len(flags.Args()) != 0 {
 		return errors.New("blk 不接受额外位置参数；用 --name 选择卷")
 	}
-	c.unix = cmdconfig.ExpandUser(c.unix)
+	c.unix = conf.ExpandUser(c.unix)
 	if c.action == "serve" {
-		c.device = cmdconfig.ExpandUser(c.device)
+		c.device = conf.ExpandUser(c.device)
 		if c.device != "" && (!filepath.IsAbs(c.device) || filepath.Dir(filepath.Clean(c.device)) != "/dev") {
 			return errors.New("device 必须是 /dev 下的设备路径，例如 /dev/cpblk01")
 		}
-		applyGatewayToStorage(c.storage, c.gatewayOptions, cmdconfig.OptionPresent(flags, args, "server"))
+		applyGatewayToStorage(c.storage, c.gatewayOptions, conf.OptionPresent(flags, args, "server"))
 		if err := c.storage.Validate(); err != nil {
 			return err
 		}
-		size, err := cmdconfig.ParseBytes(c.sizeText)
+		size, err := conf.ParseBytes(c.sizeText)
 		if err != nil || size%512 != 0 {
 			return errors.New("size 必须为 512 字节的整数倍；0 自动选择大小")
 		}
-		chunkSize, err := cmdconfig.ParseBytes(c.storage.chunkSizeText)
+		chunkSize, err := conf.ParseBytes(c.storage.chunkSizeText)
 		if err != nil || chunkSize < 512 || chunkSize%512 != 0 {
 			return errors.New("块卷 chunk-size 必须是至少 512 字节的整数倍")
 		}
-		max, err := cmdconfig.ParseBytes(c.maxRequestText)
+		max, err := conf.ParseBytes(c.maxRequestText)
 		if err != nil || max < 512 || max > 32<<20 || max&(max-1) != 0 {
 			return errors.New("max-request 必须是 512B 到 32MiB 的二次幂")
 		}
@@ -180,7 +180,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, storage.Close()) }()
-	size, _ := cmdconfig.ParseBytes(c.sizeText)
+	size, _ := conf.ParseBytes(c.sizeText)
 	volume, err := blk.Open(ctx, blk.VolumeConfig{FileSystem: storage.FileSystem, Name: c.name, Size: size, ReadOnly: c.readOnly, SyncBackend: c.storage.syncMode == "backend"})
 	if err != nil {
 		return err
@@ -190,7 +190,7 @@ func (c *blkCommand) serve(ctx context.Context) (result error) {
 		defer cancel()
 		result = errors.Join(result, volume.Close(flush))
 	}()
-	maximum, _ := cmdconfig.ParseBytes(c.maxRequestText)
+	maximum, _ := conf.ParseBytes(c.maxRequestText)
 	server, err := blk.NewServer(blk.Config{Exports: []blk.Export{{Name: c.name, Device: volume}}, Concurrency: c.concurrency, MaxRequest: uint32(maximum), MaxConnections: c.maxConnections})
 	if err != nil {
 		return err

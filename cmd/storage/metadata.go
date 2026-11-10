@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
 	lfhflag "github.com/lfhy/flag"
@@ -88,7 +88,7 @@ func (c *metadataCommand) Init(args ...string) error {
 		c.storage, c.opts = storage, opts
 		return nil
 	}
-	config, err := cmdconfig.DefaultPath()
+	config, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (c *metadataCommand) Init(args ...string) error {
 	if len(flags.Args()) != 0 || opts.timeout <= 0 {
 		return errors.New("不接受位置参数；timeout 必须为正数")
 	}
-	opts.metadata = cmdconfig.ExpandUser(opts.metadata)
+	opts.metadata = conf.ExpandUser(opts.metadata)
 	if strings.TrimSpace(opts.metadata) == "" {
 		return errors.New("metadata 路径不能为空")
 	}

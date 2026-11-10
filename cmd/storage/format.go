@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/utils"
@@ -59,7 +59,7 @@ func (c *formatCommand) Help() string {
 }
 
 func (c *formatCommand) Init(args ...string) error {
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (c *formatCommand) Init(args ...string) error {
 	if strings.TrimSpace(opts.metadataPath) == "" {
 		return errors.New("metadata 路径不能为空")
 	}
-	opts.metadataPath = cmdconfig.ExpandUser(opts.metadataPath)
+	opts.metadataPath = conf.ExpandUser(opts.metadataPath)
 	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
 		return err
 	}

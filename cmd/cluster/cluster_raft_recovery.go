@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/utils"
@@ -56,7 +56,7 @@ func (c *raftRecoveryBuilder) parse(command string, args []string, bind func(*lf
 }
 
 func (c *raftRecoveryBuilder) run(alias, selfEndpoint string, out io.Writer) error {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
@@ -73,7 +73,7 @@ func (c *raftRecoveryBuilder) run(alias, selfEndpoint string, out io.Writer) err
 		}
 		journal = frozen.Name()
 		defer os.Remove(journal)
-		source, err := os.Open(cmdconfig.ExpandUser(c.journal))
+		source, err := os.Open(conf.ExpandUser(c.journal))
 		if err != nil {
 			_ = frozen.Close()
 			return err
@@ -164,7 +164,7 @@ func (c *raftRecoveryBuilder) run(alias, selfEndpoint string, out io.Writer) err
 		}
 		files[name] = body
 	}
-	destination, err := filepath.Abs(cmdconfig.ExpandUser(c.outDir))
+	destination, err := filepath.Abs(conf.ExpandUser(c.outDir))
 	if err != nil {
 		return err
 	}
@@ -189,7 +189,7 @@ func (c *raftRecoveryBuilder) run(alias, selfEndpoint string, out io.Writer) err
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if err = cmdconfig.WriteNew(filepath.Join(stage, name), files[name]); err != nil {
+		if err = conf.WriteNew(filepath.Join(stage, name), files[name]); err != nil {
 			return err
 		}
 	}

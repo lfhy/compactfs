@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/codec/worker"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/export/fuse"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -30,7 +30,7 @@ import (
 // the command useful for benchmarks and small deployments while the fs package
 // remains the reusable library API.
 type mountCommand struct {
-	gatewayOptions cmdconfig.GatewayOptions
+	gatewayOptions conf.GatewayOptions
 	opts           *Profile
 	args           []string
 	autoMount      bool
@@ -142,7 +142,7 @@ func (c *mountCommand) Init(args ...string) error {
 	if opts.mountpoint == "" {
 		return errors.New("mount 需要挂载点：位置参数、--mountpoint 或 fuse.mountpoint")
 	}
-	opts.mountpoint, err = filepath.Abs(cmdconfig.ExpandUser(opts.mountpoint))
+	opts.mountpoint, err = filepath.Abs(conf.ExpandUser(opts.mountpoint))
 	if err != nil {
 		return err
 	}
@@ -152,7 +152,7 @@ func (c *mountCommand) Init(args ...string) error {
 	if _, err := opts.fuseConfig.options(); err != nil {
 		return err
 	}
-	applyGatewayToStorage(opts, c.gatewayOptions, cmdconfig.OptionPresent(flags, args, "server"))
+	applyGatewayToStorage(opts, c.gatewayOptions, conf.OptionPresent(flags, args, "server"))
 	if err := opts.Validate(); err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (c *mountCommand) Init(args ...string) error {
 	if c.autoMount {
 		c.configPath = flags.GetConfig().GetConfigPath()
 		if c.configPath == "" {
-			c.configPath, err = cmdconfig.DefaultPath()
+			c.configPath, err = conf.DefaultPath()
 			if err != nil {
 				return err
 			}
@@ -277,11 +277,11 @@ func OpenCodec(opts *Profile) (codec.Codec, func() error, error) {
 	if name != "gzip" && name != "lz4" && name != "zstd" && name != "minlz" && name != "fpga-gzip" && name != "fpga-lz4" && name != "fpga-zstd" && name != "fpga-minlz" && name != "fpga-auto" && name != "fpga-raw" {
 		return nil, noop, fmt.Errorf("不支持的 codec %q", opts.codecName)
 	}
-	maximum, err := cmdconfig.ParseBytes(opts.workerMaxChunk)
+	maximum, err := conf.ParseBytes(opts.workerMaxChunk)
 	if err != nil || maximum <= 0 || maximum > 1<<30 {
 		return nil, noop, errors.New("worker-max-chunk 必须在 1 byte 和 1 GiB 之间")
 	}
-	chunkSize, err := cmdconfig.ParseBytes(opts.chunkSizeText)
+	chunkSize, err := conf.ParseBytes(opts.chunkSizeText)
 	if err != nil || chunkSize <= 0 || chunkSize > maximum {
 		return nil, noop, errors.New("chunk-size 必须为正数且不超过 worker-max-chunk")
 	}
@@ -483,11 +483,11 @@ func localFPGACodec(opts *Profile) (codec.Codec, func() error, error) {
 	return group, noop, err
 }
 
-// cmdconfig.DefaultPath is the zero-configuration config location used by every
+// conf.DefaultPath is the zero-configuration config location used by every
 // command. It follows the current user's home directory and does not depend
 // on the process working directory.
 func defaultStoragePaths() (Root, metadataPath, cacheRoot string, err error) {
-	configPath, err := cmdconfig.DefaultPath()
+	configPath, err := conf.DefaultPath()
 	if err != nil {
 		return "", "", "", err
 	}
@@ -517,7 +517,7 @@ func (c *quotaCommand) Init(args ...string) error {
 	switch c.action {
 	case "show", "ratio":
 		opts := &showOptions{}
-		defaultConfig, err := cmdconfig.DefaultPath()
+		defaultConfig, err := conf.DefaultPath()
 		if err != nil {
 			return err
 		}
@@ -539,23 +539,23 @@ func (c *quotaCommand) Init(args ...string) error {
 		if err := opts.BackendConfig.Validate(); err != nil {
 			return err
 		}
-		opts.metadataPath = cmdconfig.ExpandUser(opts.metadataPath)
+		opts.metadataPath = conf.ExpandUser(opts.metadataPath)
 		if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
 			return err
 		}
-		opts.cacheRoot = cmdconfig.ExpandUser(opts.cacheRoot)
+		opts.cacheRoot = conf.ExpandUser(opts.cacheRoot)
 		c.show = opts
 	case "set":
 		opts := &setOptions{}
 		configPath := configArg(args)
 		if configPath == "" {
 			var err error
-			configPath, err = cmdconfig.DefaultPath()
+			configPath, err = conf.DefaultPath()
 			if err != nil {
 				return err
 			}
 		} else {
-			configPath = cmdconfig.ExpandUser(configPath)
+			configPath = conf.ExpandUser(configPath)
 		}
 		if err := ensureConfigFile(configPath); err != nil {
 			return err
@@ -613,7 +613,7 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 	if opts == nil {
 		return errors.New("quota show 参数未初始化")
 	}
-	limit, err := cmdconfig.ParseBytes(opts.limitText)
+	limit, err := conf.ParseBytes(opts.limitText)
 	if err != nil {
 		return fmt.Errorf("解析 quota 上限: %w", err)
 	}
@@ -670,7 +670,7 @@ func (c *quotaCommand) runShow(ratioOnly bool) error {
 }
 
 func (c *quotaCommand) runSet() error {
-	limit, err := cmdconfig.ParseBytes(c.set.limitText)
+	limit, err := conf.ParseBytes(c.set.limitText)
 	if err != nil {
 		return fmt.Errorf("解析 quota 上限: %w", err)
 	}
@@ -712,7 +712,7 @@ func printReport(report quota.Report) {
 	}
 }
 
-// cmdconfig.ParseBytes accepts plain bytes and binary units such as MiB/GiB. Decimal
+// conf.ParseBytes accepts plain bytes and binary units such as MiB/GiB. Decimal
 // units are accepted too, which keeps shell scripts compatible with common
 // quota conventions.
 func formatBytes(value int64) string {
@@ -782,7 +782,7 @@ func (c *configCommand) Init(args ...string) error {
 	}
 	switch c.action {
 	case "show", "path":
-		defaultConfig, err := cmdconfig.DefaultPath()
+		defaultConfig, err := conf.DefaultPath()
 		if err != nil {
 			return err
 		}
@@ -802,12 +802,12 @@ func (c *configCommand) Init(args ...string) error {
 		configPath := configArg(args)
 		if configPath == "" {
 			var err error
-			configPath, err = cmdconfig.DefaultPath()
+			configPath, err = conf.DefaultPath()
 			if err != nil {
 				return err
 			}
 		} else {
-			configPath = cmdconfig.ExpandUser(configPath)
+			configPath = conf.ExpandUser(configPath)
 		}
 		if err := ensureConfigFile(configPath); err != nil {
 			return err
@@ -915,7 +915,7 @@ func (c *configCommand) runSet() error {
 		file.WriteToConfig("storage", "cache", c.set.cache)
 	}
 	if c.set.quota != "" {
-		limit, err := cmdconfig.ParseBytes(c.set.quota)
+		limit, err := conf.ParseBytes(c.set.quota)
 		if err != nil {
 			return fmt.Errorf("解析 quota: %w", err)
 		}

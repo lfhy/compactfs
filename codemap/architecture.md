@@ -13,11 +13,11 @@ flowchart TD
     MAIN[main.go] --> CMD[cmd]
     CMD --> STORAGE[cmd/storage]
     CMD --> CLUSTERCLI[cmd/cluster]
-    CMD --> CLICONFIG[cmd/config]
+    CMD --> CONF[conf]
     CLUSTERCLI --> STORAGE
-    CLUSTERCLI --> CLICONFIG
-    STORAGE --> CLICONFIG
-    CLICONFIG --> UTILS
+    CLUSTERCLI --> CONF
+    STORAGE --> CONF
+    CONF --> UTILS
     STORAGE --> FUSE[export/fuse]
     STORAGE --> BLK[export/blk]
     STORAGE --> OPTION[fs/option]
@@ -85,7 +85,7 @@ flowchart TD
     CORE --> UTILS
 ```
 
-- 根`cmd`只做全局解析与真实命令注册。`cmd/config`统一配置原语，`cmd/storage`选择backend、本地bbolt/Pebble、缓存和算法并拥有本地命令，`cmd/cluster`拥有分布式命令和进程生命周期；后者通过私有字段的Profile使用共享组装，不增加service转发层。
+- 根`cmd`只做全局解析与真实命令注册。顶级`conf`统一配置原语，生产代码不依赖命令包；`cmd/storage`选择backend、本地bbolt/Pebble、缓存和算法并拥有本地命令，`cmd/cluster`拥有分布式命令和进程生命周期；后者通过私有字段的Profile使用共享组装，不增加service转发层。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。

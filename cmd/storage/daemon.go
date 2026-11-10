@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -27,9 +27,9 @@ func (c *mountCommand) startDaemon() error {
 	// second time. Overrides stay before a literal "--".
 	args := mountOverrides(c.args, "--foreground=true", "--auto-mount=false")
 	command := exec.Command(binary, append([]string{"mount"}, args...)...)
-	logPath := cmdconfig.ExpandUser(c.opts.daemonLog)
+	logPath := conf.ExpandUser(c.opts.daemonLog)
 	if logPath == "" {
-		config, err := cmdconfig.DefaultPath()
+		config, err := conf.DefaultPath()
 		if err != nil {
 			return err
 		}

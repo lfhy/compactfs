@@ -14,14 +14,14 @@ import (
 	"syscall"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
 	"github.com/lfhy/compactfs/fs/clustergateway"
 )
 
 type gwCommand struct {
-	gatewayOptions                                         cmdconfig.GatewayOptions
+	gatewayOptions                                         conf.GatewayOptions
 	action, target, host, advertise, upstream, key, region string
 	port                                                   int
 	peers                                                  []string
@@ -38,7 +38,7 @@ func (c *gwCommand) Init(args ...string) error {
 		c.action = "join"
 		args = args[1:]
 	}
-	f, info, err := cmdconfig.ServiceFlagSet("gateway", 7420)
+	f, info, err := conf.ServiceFlagSet("gateway", 7420)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (c *gwCommand) Init(args ...string) error {
 	if c.port < 1 || c.port > 65535 {
 		return errors.New("port 范围为 1..65535")
 	}
-	c.instancePath, err = cmdconfig.ServiceInstancePath("gateway", c.port)
+	c.instancePath, err = conf.ServiceInstancePath("gateway", c.port)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (c *gwCommand) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	gateway, err := clustergateway.New(clustergateway.Config{Advertise: address, Region: c.region, Upstream: c.upstream, Key: c.key, Peers: c.peers, OnPeers: func(peers []string) error { return cmdconfig.SaveGatewayPeers(c.instancePath, peers) }})
+	gateway, err := clustergateway.New(clustergateway.Config{Advertise: address, Region: c.region, Upstream: c.upstream, Key: c.key, Peers: c.peers, OnPeers: func(peers []string) error { return conf.SaveGatewayPeers(c.instancePath, peers) }})
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ type authCommand struct {
 	manage                                               *authManageCommand
 	promotion                                            *authPromotionCommand
 	ha                                                   *authHAOptions
-	gatewayOptions                                       cmdconfig.GatewayOptions
+	gatewayOptions                                       conf.GatewayOptions
 	port                                                 int
 	host, advertise, config, state, key, authorityConfig string
 }
@@ -141,11 +141,11 @@ func (c *authCommand) Init(args ...string) error {
 		c.manage = &authManageCommand{gatewayOptions: c.gatewayOptions}
 		return c.manage.Init(args...)
 	}
-	f, info, err := cmdconfig.ServiceFlagSet("auth", 7430)
+	f, info, err := conf.ServiceFlagSet("auth", 7430)
 	if err != nil {
 		return err
 	}
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -189,12 +189,12 @@ func (c *authCommand) Run(...string) error {
 	return c.run(ctx)
 }
 func (c *authCommand) run(ctx context.Context) (result error) {
-	cfg, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.config))
+	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err
 	}
 	if c.authorityConfig != "" {
-		authority, err := cluster.LoadConfig(cmdconfig.ExpandUser(c.authorityConfig))
+		authority, err := cluster.LoadConfig(conf.ExpandUser(c.authorityConfig))
 		if err != nil {
 			return err
 		}
@@ -203,9 +203,9 @@ func (c *authCommand) run(ctx context.Context) (result error) {
 		}
 		cfg.AuthEpoch, cfg.Incarnation = authority.AuthEpoch, authority.Incarnation
 	}
-	state := cmdconfig.ExpandUser(c.state)
+	state := conf.ExpandUser(c.state)
 	if state == "" {
-		state = filepath.Join(filepath.Dir(cmdconfig.ExpandUser(c.config)), fmt.Sprintf("auth-%d.db", c.port))
+		state = filepath.Join(filepath.Dir(conf.ExpandUser(c.config)), fmt.Sprintf("auth-%d.db", c.port))
 	}
 	if cfg.Consensus != nil {
 		return c.runRaftAuth(ctx, cfg, state)
@@ -278,7 +278,7 @@ func clusterGatewayURL(address string) (string, error) {
 	if !strings.Contains(address, "://") {
 		address = "http://" + address
 	}
-	return cmdconfig.NormalizeBaseURL(address, false)
+	return conf.NormalizeBaseURL(address, false)
 }
 func registerGatewayService(parent context.Context, gateway, key string, registration clustergateway.Registration) func() {
 	if gateway == "" {
@@ -331,7 +331,7 @@ func (c *serverCommand) metaAuthentication(cfg cluster.Config) (cluster.Issuer, 
 		endpoint = c.gatewayOptions.Gateway
 	}
 	if endpoint == "" {
-		endpoint = cmdconfig.DefaultGatewayURL
+		endpoint = conf.DefaultGatewayURL
 	}
 	client, err := clusterauth.NewClient(clusterauth.ClientConfig{Endpoint: endpoint, RPC: cluster.RPCClientConfig{ClusterID: cfg.ClusterID, AccessKeyID: cfg.ReplicaAccessKeyID, SecretAccessKey: cfg.ReplicaSecretAccessKey}, Epoch: cfg.AuthEpoch, Incarnation: cfg.Incarnation})
 	if err != nil {
@@ -346,11 +346,11 @@ func (c *serverCommand) metaAuthentication(cfg cluster.Config) (cluster.Issuer, 
 	return client.Issue, client.Lookup, keys, client.Close, nil
 }
 
-func gatewayDefault(o cmdconfig.GatewayOptions) string {
+func gatewayDefault(o conf.GatewayOptions) string {
 	if o.Gateway != "" {
 		return o.Gateway
 	}
-	return cmdconfig.DefaultGatewayURL
+	return conf.DefaultGatewayURL
 }
 
 func (c *serverCommand) registerMetaGateway(ctx context.Context, addr net.Addr, cfg cluster.Config) (func(), error) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 )
 
@@ -83,7 +83,7 @@ func TestDistributedExportGatewayPrecedence(t *testing.T) {
 func TestDistributedGatewayConfigBootstrapsCredentialsButAbsentConfigStaysLocal(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,17 +180,17 @@ func clientRoleDirectoryAt(t *testing.T, directory string) string {
 	}
 	return directory
 }
-func prepareGlobalGateway(args []string) (cmdconfig.GatewayOptions, []string, error) {
+func prepareGlobalGateway(args []string) (conf.GatewayOptions, []string, error) {
 	_, schema, err := Flags("compactfs global gateway", false)
 	if err != nil {
-		return cmdconfig.GatewayOptions{}, nil, err
+		return conf.GatewayOptions{}, nil, err
 	}
-	return cmdconfig.PrepareGateway(args, schema)
+	return conf.PrepareGateway(args, schema)
 }
-func prepareGlobalGatewayAt(args []string, path string) (cmdconfig.GatewayOptions, []string, error) {
+func prepareGlobalGatewayAt(args []string, path string) (conf.GatewayOptions, []string, error) {
 	_, schema, err := Flags("compactfs global gateway", false)
 	if err != nil {
-		return cmdconfig.GatewayOptions{}, nil, err
+		return conf.GatewayOptions{}, nil, err
 	}
-	return cmdconfig.PrepareGatewayAt(args, path, schema)
+	return conf.PrepareGatewayAt(args, path, schema)
 }

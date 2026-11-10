@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/cache"
 	"github.com/lfhy/compactfs/fs/cache/writer"
@@ -26,7 +26,7 @@ import (
 
 // Flags keeps mount and blk on one config/codec/writeback implementation.
 func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -118,7 +118,7 @@ func (opts *Profile) Validate() error {
 		if opts.remoteCredentials == "" {
 			return errors.New("--server 需要 --cluster-credentials")
 		}
-		cfg, e := cluster.LoadConfig(cmdconfig.ExpandUser(opts.remoteCredentials))
+		cfg, e := cluster.LoadConfig(conf.ExpandUser(opts.remoteCredentials))
 		if e != nil {
 			return e
 		}
@@ -161,10 +161,10 @@ func (opts *Profile) Validate() error {
 	if opts.metadataPath == "" {
 		return errors.New("metadata 路径不能为空")
 	}
-	opts.metadataPath = cmdconfig.ExpandUser(opts.metadataPath)
-	opts.cacheRoot = cmdconfig.ExpandUser(opts.cacheRoot)
-	opts.workerSocket = cmdconfig.ExpandUser(opts.workerSocket)
-	opts.workerBinary = cmdconfig.ExpandUser(opts.workerBinary)
+	opts.metadataPath = conf.ExpandUser(opts.metadataPath)
+	opts.cacheRoot = conf.ExpandUser(opts.cacheRoot)
+	opts.workerSocket = conf.ExpandUser(opts.workerSocket)
+	opts.workerBinary = conf.ExpandUser(opts.workerBinary)
 	if _, err := opts.prediction.build(); err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (opts *Profile) Validate() error {
 	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
 		return errors.New("retry-backoff 和 max-write 不能为负数")
 	}
-	if _, err := cmdconfig.ParseBytes(opts.readCacheText); err != nil {
+	if _, err := conf.ParseBytes(opts.readCacheText); err != nil {
 		return fmt.Errorf("解析 read-cache-bytes: %w", err)
 	}
 	if opts.readWorkers <= 0 || opts.readAhead < 0 {
@@ -282,7 +282,7 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 	var localCache *cache.Cache
 	var staging *writer.Store
 	if opts.cacheRoot != "" {
-		cacheBytes, parseErr := cmdconfig.ParseBytes(opts.cacheBytesText)
+		cacheBytes, parseErr := conf.ParseBytes(opts.cacheBytesText)
 		if parseErr != nil {
 			return nil, fmt.Errorf("解析 cache-bytes: %w", parseErr)
 		}
@@ -291,14 +291,14 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		}
 		encodedBytes := cacheBytes
 		if opts.writebackEnabled {
-			rawBytes, parseErr := cmdconfig.ParseBytes(opts.writebackBytesText)
+			rawBytes, parseErr := conf.ParseBytes(opts.writebackBytesText)
 			if parseErr != nil {
 				return nil, fmt.Errorf("解析 writeback-bytes: %w", parseErr)
 			}
 			if rawBytes == 0 {
 				rawBytes = cacheBytes / 5 * 4
 			}
-			chunkBytes, parseErr := cmdconfig.ParseBytes(opts.chunkSizeText)
+			chunkBytes, parseErr := conf.ParseBytes(opts.chunkSizeText)
 			if parseErr != nil {
 				return nil, fmt.Errorf("解析 chunk-size: %w", parseErr)
 			}
@@ -328,19 +328,19 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		}
 		r.closers = append(r.closers, closeCodec)
 	}
-	chunkSize, err := cmdconfig.ParseBytes(opts.chunkSizeText)
+	chunkSize, err := conf.ParseBytes(opts.chunkSizeText)
 	if err != nil || chunkSize <= 0 || chunkSize > int64(^uint(0)>>1) {
 		if err == nil {
 			err = errors.New("必须大于 0 且适合当前平台 int")
 		}
 		return nil, fmt.Errorf("解析 chunk-size: %w", err)
 	}
-	quotaBytes, err := cmdconfig.ParseBytes(opts.quotaText)
+	quotaBytes, err := conf.ParseBytes(opts.quotaText)
 	if err != nil {
 		return nil, fmt.Errorf("解析 quota: %w", err)
 	}
 	store := &chunk.Store{Backend: objects, Codec: primary, Cache: localCache, MaxAttempts: opts.chunkAttempts, RetryBackoff: opts.retryBackoff}
-	readBytes, _ := cmdconfig.ParseBytes(opts.readCacheText) // Validated during Init.
+	readBytes, _ := conf.ParseBytes(opts.readCacheText) // Validated during Init.
 	if provider, ok := primary.(interface{ Decoders() map[string]codec.Codec }); ok {
 		store.Decoders = provider.Decoders()
 	}
@@ -393,7 +393,7 @@ func storageChunking(opts *Profile) (chunk.ChunkingOptions, error) {
 	values := []string{opts.chunkSizeText, opts.chunkMinText, opts.chunkAvgText, opts.chunkMaxText}
 	sizes := make([]int, 4)
 	for i, text := range values {
-		size, err := cmdconfig.ParseBytes(text)
+		size, err := conf.ParseBytes(text)
 		if err != nil || size > int64(^uint(0)>>1) {
 			return chunk.ChunkingOptions{}, errors.New("chunk size 参数无效或超出 int")
 		}
@@ -415,7 +415,7 @@ func openExportStorage(opts *Profile) (*exportStorage, error) {
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: cmdconfig.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute}))
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute}))
 		if e != nil {
 			return nil, e
 		}

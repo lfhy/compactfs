@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/utils"
 	lfhflag "github.com/lfhy/flag"
 )
@@ -39,7 +39,7 @@ func (c *serviceCommand) Init(args ...string) error {
 	} else {
 		args = args[1:]
 	}
-	path, err := cmdconfig.DefaultPath()
+	path, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func absoluteServicePath(path string) (string, error) {
 	if path == "" || strings.ContainsAny(path, "\x00\r\n") {
 		return "", errors.New("开机挂载路径不能为空或包含换行/NUL")
 	}
-	return filepath.Abs(cmdconfig.ExpandUser(path))
+	return filepath.Abs(conf.ExpandUser(path))
 }
 
 func autoMountMarker(config string) string {
@@ -143,7 +143,7 @@ func prepareAutoMount(config string, args []string) (*autoMountEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func updateAutoMount(config string, entry *autoMountEntry, output io.Writer) err
 	if err != nil {
 		return err
 	}
-	defaultConfig, err := cmdconfig.DefaultPath()
+	defaultConfig, err := conf.DefaultPath()
 	if err != nil {
 		return err
 	}
