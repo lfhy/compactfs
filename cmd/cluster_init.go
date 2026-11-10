@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 func (c *serverCommand) initialize() error {
@@ -36,7 +37,7 @@ func (c *serverCommand) initialize() error {
 			if strings.TrimSpace(value) == "" {
 				return errors.New("namespaces 不能包含空名称")
 			}
-			name, err := cluster.CanonicalNamespace(value)
+			name, err := namespace.CanonicalName(value)
 			if err != nil {
 				return err
 			}

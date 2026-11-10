@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/lfhy/compactfs/fs/clustermeta"
+	"github.com/lfhy/compactfs/fs/replica"
 	"os"
 	"path/filepath"
 	"testing"
@@ -118,7 +119,7 @@ func TestSingleNamespaceRestorePreservesCurrentOtherNamespaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	leaderEngine, err := meta.NewReplicatedEngine(leaderBase, leader, "namespace")
+	leaderEngine, err := replica.NewEngine(leaderBase, leader, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestSingleNamespaceRestorePreservesCurrentOtherNamespaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	freshEngine, err := meta.NewReplicatedEngine(freshBase, follower, "namespace")
+	freshEngine, err := replica.NewEngine(freshBase, follower, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}

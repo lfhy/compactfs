@@ -124,9 +124,8 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 		t.Fatal(err)
 	}
 	defer merged.Close()
-	replicated := &ReplicatedEngine{base: merged, domain: "namespace"}
 	for index, payload := range payloads {
-		if err = replicated.Apply(ctx, uint64(index+1), payload); err != nil {
+		if err = ApplyReplication(ctx, merged, "namespace", uint64(index+1), payload); err != nil {
 			t.Fatal(err)
 		}
 	}

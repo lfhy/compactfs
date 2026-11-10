@@ -106,6 +106,8 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
 
+元数据复制适配由fs/replica连接meta.Engine与应用Authority，meta保留同wire的确定批次/原子Apply/marker；本地core不传递依赖共识。空间名称/opaque ID由fs/namespace直接共享。
+
 多用户沿用现有二域WAL：meta.Scope以长度前缀编码bucket，clusterstore.Scope以逻辑key不可出现的NUL前缀编码物理key；view共用数据库、锁、提交器，Close不关闭owner。非默认scope使用descriptor/Job/卷响应v2，ObjectID包含NamespaceID；用户STS以v3绑定OriginAK/revision，旧节点拒绝未知版本，默认v1对象字节保持兼容。多空间manifest v2仍含三镜像，清单覆盖全部catalog与VolumeID/format。在线空间/AK由Auth的类型化bbolt事务管理，静态JSON只首次导入。Meta共享全局缓存/后台许可预算，再按显式预留、weight和每空间上限分配；不是每空间复制一份进程总预算。
 
 Auth身份管理复用bbolt的namespace/credential/revocation typed bucket；事务完成后发布不可变内存快照。Lookup/Issue先经共识读屏障，再查内存并重新核对调用者身份。独立Auth Raft首条完整seed包括退休和撤销前缀，后续管理日志可重建空native DB。严格灾备提高签票代数并永久退休用户AK；离线raft-init生成新GroupID、提高Consensus.Generation和一次性投票材料，服务/admin后续撤销仍需可信对账。

@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
-	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	fsformat "github.com/lfhy/compactfs/fs/format"
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 const Version = 1
@@ -130,8 +130,8 @@ func (h Header) Validate() error {
 	}
 	if h.Scope != nil {
 		ns := h.Scope
-		name, err := cluster.CanonicalNamespace(ns.Name)
-		if err != nil || name != ns.Name || !cluster.ValidNamespaceID(ns.ID) || (ns.Name == "") != (ns.ID == "") || ns.VolumeID != h.VolumeID || ns.Format != h.Format || len(h.Namespaces) != 0 {
+		name, err := namespace.CanonicalName(ns.Name)
+		if err != nil || name != ns.Name || !namespace.ValidID(ns.ID) || (ns.Name == "") != (ns.ID == "") || ns.VolumeID != h.VolumeID || ns.Format != h.Format || len(h.Namespaces) != 0 {
 			return errors.New("invalid single namespace checkpoint scope")
 		}
 		return nil
@@ -142,8 +142,8 @@ func (h Header) Validate() error {
 	names, ids, volumes := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	root := false
 	for _, ns := range h.Namespaces {
-		name, err := cluster.CanonicalNamespace(ns.Name)
-		if err != nil || name != ns.Name || names[ns.Name] || ids[ns.ID] || volumes[ns.VolumeID] || !cluster.ValidNamespaceID(ns.ID) || chunk.ValidateHash(ns.VolumeID) != nil || ns.Format.Validate() != nil || (ns.Name == "") != (ns.ID == "") {
+		name, err := namespace.CanonicalName(ns.Name)
+		if err != nil || name != ns.Name || names[ns.Name] || ids[ns.ID] || volumes[ns.VolumeID] || !namespace.ValidID(ns.ID) || chunk.ValidateHash(ns.VolumeID) != nil || ns.Format.Validate() != nil || (ns.Name == "") != (ns.ID == "") {
 			return errors.New("invalid or duplicate namespace checkpoint identity")
 		}
 		names[ns.Name], ids[ns.ID], volumes[ns.VolumeID] = true, true, true

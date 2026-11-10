@@ -15,6 +15,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/clusterauth"
+	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 	lfhflag "github.com/lfhy/flag"
 )
@@ -300,7 +301,7 @@ func (c *authManageCommand) policy(p clusterauth.NamespacePolicy) clusterauth.Na
 	return p
 }
 func (c *authManageCommand) resolve(catalog []clusterauth.NamespacePolicy) (clusterauth.NamespacePolicy, error) {
-	name, err := cluster.CanonicalNamespace(c.namespace)
+	name, err := namespace.CanonicalName(c.namespace)
 	if err != nil {
 		return clusterauth.NamespacePolicy{}, err
 	}

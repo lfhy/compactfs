@@ -1,0 +1,95 @@
+// Package replica adapts native metadata transactions to a shared application
+// authority. The authority owns consensus; the adapter owns its native engine.
+package replica
+
+import (
+	"context"
+	"errors"
+	"io"
+	"sync"
+
+	"github.com/lfhy/compactfs/fs/clustermeta"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Engine records deterministic metadata edits in the common authority log. It
+// deliberately does not implement meta.AsyncUpdater: namespace RAM must not
+// publish changes before commit and local application are confirmed.
+type Engine struct {
+	base      meta.Engine
+	authority *clustermeta.Authority
+	domain    string
+	once      sync.Once
+	closeErr  error
+}
+
+// NewEngine registers the domain state machine and native watermark. On success
+// it transfers ownership of base; the authority remains borrowed.
+func NewEngine(base meta.Engine, authority *clustermeta.Authority, domain string) (*Engine, error) {
+	if base == nil || authority == nil || domain == "" {
+		return nil, errors.New("base engine, authority and domain required")
+	}
+	e := &Engine{base: base, authority: authority, domain: domain}
+	if err := authority.Register(domain, e.Apply); err != nil {
+		return nil, err
+	}
+	if err := authority.RegisterWatermark(domain, func(ctx context.Context) (uint64, error) { return meta.ReadReplicatedSequence(ctx, base, domain) }); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// Base returns the borrowed native engine for capture inside an existing
+// authority barrier. Direct reads bypass the service gate.
+func (e *Engine) Base() meta.Engine { return e.base }
+func (e *Engine) View(ctx context.Context, fn func(meta.ReadTx) error) error {
+	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return e.base.View(ctx, fn) })
+}
+func (e *Engine) Update(ctx context.Context, fn func(meta.Tx) error) error {
+	if fn == nil {
+		return errors.New("nil metadata transaction")
+	}
+	_, err := e.authority.Transact(ctx, e.domain, func(ctx context.Context, _ uint64) ([]byte, error) {
+		return meta.PrepareReplication(ctx, e.base, fn)
+	})
+	return err
+}
+
+// Apply persists edits and their native watermark before the authority can
+// confirm application. Metadata owns the durable batch format and validation.
+func (e *Engine) Apply(ctx context.Context, seq uint64, payload []byte) error {
+	err := meta.ApplyReplication(ctx, e.base, e.domain, seq, payload)
+	if errors.Is(err, meta.ErrReplicationSequence) {
+		return clustermeta.ErrSequence
+	}
+	return err
+}
+func (e *Engine) Barrier(ctx context.Context) error {
+	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return nil })
+}
+func (e *Engine) Sync(ctx context.Context) error {
+	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error {
+		if syncer, ok := e.base.(meta.Syncer); ok {
+			return syncer.Sync(ctx)
+		}
+		return nil
+	})
+}
+
+// Snapshot requires an existing authority barrier. It snapshots base directly
+// so coordinated capture cannot recursively acquire the authority gate.
+func (e *Engine) Snapshot(ctx context.Context, w io.Writer) error {
+	snapshotter, ok := e.base.(meta.Snapshotter)
+	if !ok {
+		return errors.New("base metadata engine cannot snapshot")
+	}
+	return snapshotter.Snapshot(ctx, w)
+}
+func (e *Engine) Close() error {
+	e.once.Do(func() { e.closeErr = e.base.Close() })
+	return e.closeErr
+}
+
+var _ meta.Engine = (*Engine)(nil)
+var _ meta.Syncer = (*Engine)(nil)
+var _ meta.Barrier = (*Engine)(nil)

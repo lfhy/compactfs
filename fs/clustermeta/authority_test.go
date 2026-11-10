@@ -14,13 +14,14 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 const secret = "0123456789abcdef0123456789abcdef"
 
 type authorityFixture struct {
 	leader, follower             *cm.Authority
-	leaderEngine, followerEngine *meta.ReplicatedEngine
+	leaderEngine, followerEngine *replica.Engine
 	leaderBase, followerBase     meta.Engine
 	peer                         *cm.RPCPeer
 	server                       *cluster.RPCServer
@@ -50,11 +51,11 @@ func fixture(t *testing.T, root string) *authorityFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ae, err := meta.NewReplicatedEngine(ab, a, "namespace")
+	ae, err := replica.NewEngine(ab, a, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}
-	be, err := meta.NewReplicatedEngine(bb, b, "namespace")
+	be, err := replica.NewEngine(bb, b, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}

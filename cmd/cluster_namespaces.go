@@ -19,6 +19,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 const namespaceCapability = "namespace:v2"
@@ -106,7 +107,7 @@ func ensureConfiguredNamespaces(ctx context.Context, engine meta.Engine, cfg clu
 	}
 	desired := map[string]string{"": ""}
 	for name, id := range cfg.Namespaces {
-		name, err = cluster.CanonicalNamespace(name)
+		name, err = namespace.CanonicalName(name)
 		if err != nil {
 			return err
 		}
@@ -310,7 +311,7 @@ func (c *serverCommand) openNamespaceServices(ctx context.Context, cfg cluster.C
 			name := ""
 			for n, namespaceID := range cfg.Namespaces {
 				if namespaceID == id {
-					name, _ = cluster.CanonicalNamespace(n)
+					name, _ = namespace.CanonicalName(n)
 					break
 				}
 			}

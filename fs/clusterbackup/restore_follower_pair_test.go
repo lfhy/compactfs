@@ -21,12 +21,13 @@ import (
 	"github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 type restoredTestNode struct {
 	base      *meta.BoltEngine
 	authority *clustermeta.Authority
-	engine    *meta.ReplicatedEngine
+	engine    *replica.Engine
 	index     *clusterstore.Store
 }
 
@@ -42,7 +43,7 @@ func openRestoredTestNode(t *testing.T, f *backupFixture, restored Restored, dir
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := meta.NewReplicatedEngine(base, authority, "namespace")
+	engine, err := replica.NewEngine(base, authority, "namespace")
 	if err != nil {
 		base.Close()
 		t.Fatal(err)

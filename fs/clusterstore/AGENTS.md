@@ -24,3 +24,5 @@
 - Prepare 有有界内存保护集和 Expires；PrepareTTL 默认十分钟，必须覆盖调用方最长发布租约。Publish 拒绝过期计划；GC 保留尚有效的未 Publish descriptor。重启后旧会话不允许重新发布，Data 自身持久保护租约仍覆盖在途上传。
 - snapshot_namespace.go提供不可变/离线索引的单scope筛选镜像，保留原namespace物理键、descriptor与全局format/applied水位，用约8MiB记录批次复制并0600 NOREPLACE发布。NamespaceReplacementMutations输出正常indexMutation删除/写入记录，按总字节有界且不改输入/其他scope；只在新代数未发布目录的离线restore WAL中应用，不能用来修改活动Meta索引。
 - SnapshotPruneMutations 只读不可变镜像，以真实原始record字节生成确定 CAS-delete；offline restore必须把它们追加到新authority WAL，不能仅改native索引，否则空standby会从旧prefix复活孤儿。NamespaceReferencedReplacementMutations在目标scope只恢复真正被引用的selected记录，其他scope的当前record字节不变；旧NamespaceReplacementMutations继续提供全selected接口。两者记录/总payload有界、未知keep root拒绝、计划失败不修改输入。
+
+- 单空间导出/恢复的 opaque ID 校验直接使用 fs/namespace；持久 scoped key、placement Record 与复制边界保持本包负责。

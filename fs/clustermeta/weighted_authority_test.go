@@ -18,6 +18,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils/raft"
 )
 
@@ -61,7 +62,7 @@ func (e *weightedFaultEngine) Sync(ctx context.Context) error {
 type weightedAuthorityNode struct {
 	authority   *cm.Authority
 	base        *weightedFaultEngine
-	engine      *meta.ReplicatedEngine
+	engine      *replica.Engine
 	placement   *clusterstore.Store
 	data        *clusterdata.Client
 	allow       atomic.Bool
@@ -158,7 +159,7 @@ func (f *weightedAuthorityCluster) start(id string, initial bool) {
 		f.t.Fatal(err)
 	}
 	fault := &weightedFaultEngine{Engine: base}
-	engine, err := meta.NewReplicatedEngine(fault, a, "namespace")
+	engine, err := replica.NewEngine(fault, a, "namespace")
 	if err != nil {
 		_ = base.Close()
 		_ = a.Close()

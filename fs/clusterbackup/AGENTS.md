@@ -2,6 +2,7 @@
 
 继承[根约定](../../AGENTS.md)和 [fs 指南](../AGENTS.md)。
 
+- metadata 的 Authority 适配通过 fs/replica.NewEngine 组装，批次与持久 watermark 仍由 fs/meta 提供；manifest 名称/ID规则直接使用 fs/namespace。
 - Checkpoint 必须由共享文件入口先 backend drain，再持统一 authority barrier 捕获 namespace、placement、authority 三个同 seq 镜像。不能把独立时刻的两库快照包装为协调备份；Capture 不再调用任何会递归取得 authority gate 的操作。
 - 上传在屏障释放后进行；三镜像和不可变对象根列表写入有版本、长度、XXH3-128 的 manifest，manifest 最后发布。发现与保留只依赖独立备份 backend 中的 manifest，不依赖在线 placement index。
 - Restore 只写全新目录：先验证镜像、namespace/placement 引用及每个 Data 对象，再更新新 incarnation/epoch 并原子发布整目录。恢复后 authority 仍不 Ready；加权 Raft 通过 server raft-init --journal 将完整 commit/abort 历史生成新组，重放 native DB、完成新 quorum 屏障和 Data 门禁 ACK 后才能激活。

@@ -6,12 +6,12 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"io"
 	"sort"
-	"sync"
-
-	"github.com/lfhy/compactfs/fs/clustermeta"
 )
+
+// ErrReplicationSequence rejects a zero application sequence. Authority adapters
+// translate it into their own sequence error without coupling metadata to them.
+var ErrReplicationSequence = errors.New("invalid replicated metadata sequence")
 
 var replicatedMarkerBucket = []byte("clustermeta_applied_v1")
 
@@ -26,68 +26,36 @@ type replicatedBatch struct {
 	Operations []replicatedOperation `json:"operations"`
 }
 
-// ReplicatedEngine records deterministic bucket edits in the common authority
-// log. It deliberately does not implement AsyncUpdater: namespace RAM must not
-// publish changes before the authority confirms commit and local application.
-// On success construction transfers ownership of base; the authority remains
-// borrowed.
-type ReplicatedEngine struct {
-	base      Engine
-	authority *clustermeta.Authority
-	domain    string
-	once      sync.Once
-	closeErr  error
-}
-
-func NewReplicatedEngine(base Engine, authority *clustermeta.Authority, domain string) (*ReplicatedEngine, error) {
-	if base == nil || authority == nil || domain == "" {
-		return nil, errors.New("base engine, authority and domain required")
-	}
-	e := &ReplicatedEngine{base: base, authority: authority, domain: domain}
-	if err := authority.Register(domain, e.Apply); err != nil {
-		return nil, err
-	}
-	if err := authority.RegisterWatermark(domain, func(ctx context.Context) (uint64, error) { return ReadReplicatedSequence(ctx, base, domain) }); err != nil {
-		return nil, err
-	}
-	return e, nil
-}
-
-// Base returns the borrowed underlying engine for snapshot capture inside an
-// existing authority barrier; reading it directly bypasses the service gate.
-func (e *ReplicatedEngine) Base() Engine { return e.base }
-func (e *ReplicatedEngine) View(ctx context.Context, fn func(ReadTx) error) error {
-	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return e.base.View(ctx, fn) })
-}
-func (e *ReplicatedEngine) Update(ctx context.Context, fn func(Tx) error) error {
+// PrepareReplication captures a transaction as deterministic bucket edits.
+// The caller holds its commit serialization gate until the edits are applied;
+// the callback reads one native view and never updates the base engine itself.
+func PrepareReplication(ctx context.Context, base Engine, fn func(Tx) error) ([]byte, error) {
 	if fn == nil {
-		return errors.New("nil metadata transaction")
+		return nil, errors.New("nil metadata transaction")
 	}
-	_, err := e.authority.Transact(ctx, e.domain, func(ctx context.Context, _ uint64) ([]byte, error) {
-		batch := replicatedBatch{Version: 1}
-		err := e.base.View(ctx, func(base ReadTx) error {
-			tx := &replicatedTx{base: base, edits: map[string]map[string]replicatedOperation{}}
-			if err := fn(tx); err != nil {
-				return err
-			}
-			batch.Operations = tx.operations()
-			return nil
-		})
-		if err != nil {
-			return nil, err
+	batch := replicatedBatch{Version: 1}
+	err := base.View(ctx, func(base ReadTx) error {
+		tx := &replicatedTx{base: base, edits: map[string]map[string]replicatedOperation{}}
+		if err := fn(tx); err != nil {
+			return err
 		}
-		return json.Marshal(batch)
+		batch.Operations = tx.operations()
+		return nil
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(batch)
 }
 
-// Apply atomically commits edits and the replay marker, then forces native
-// durability. Retrying an already-applied or older seq never rewrites state.
-func (e *ReplicatedEngine) Apply(ctx context.Context, seq uint64, payload []byte) error {
+// ApplyReplication atomically commits deterministic edits and the domain replay
+// marker, then forces native durability. The caller serializes ordered Apply
+// calls; retrying an already-applied or older seq never rewrites state.
+func ApplyReplication(ctx context.Context, base Engine, domain string, seq uint64, payload []byte) error {
 	if seq == 0 {
-		return clustermeta.ErrSequence
+		return ErrReplicationSequence
 	}
-	current, err := ReadReplicatedSequence(ctx, e.base, e.domain)
+	current, err := ReadReplicatedSequence(ctx, base, domain)
 	if err != nil {
 		return err
 	}
@@ -101,8 +69,8 @@ func (e *ReplicatedEngine) Apply(ctx context.Context, seq uint64, payload []byte
 	if batch.Version != 1 || len(batch.Operations) > 1<<20 {
 		return errors.New("invalid replicated metadata batch")
 	}
-	err = e.base.Update(ctx, func(tx Tx) error {
-		current, err := replicatedSequence(tx, e.domain)
+	err = base.Update(ctx, func(tx Tx) error {
+		current, err := replicatedSequence(tx, domain)
 		if err != nil {
 			return err
 		}
@@ -128,12 +96,12 @@ func (e *ReplicatedEngine) Apply(ctx context.Context, seq uint64, payload []byte
 		}
 		var marker [8]byte
 		binary.BigEndian.PutUint64(marker[:], seq)
-		return tx.Put(replicatedMarkerBucket, []byte(e.domain), marker[:])
+		return tx.Put(replicatedMarkerBucket, []byte(domain), marker[:])
 	})
 	if err != nil {
 		return err
 	}
-	if syncer, ok := e.base.(Syncer); ok {
+	if syncer, ok := base.(Syncer); ok {
 		return syncer.Sync(ctx)
 	}
 	return nil
@@ -155,31 +123,6 @@ func ReadReplicatedSequence(ctx context.Context, base Engine, domain string) (ui
 	var seq uint64
 	err := base.View(ctx, func(tx ReadTx) error { var err error; seq, err = replicatedSequence(tx, domain); return err })
 	return seq, err
-}
-func (e *ReplicatedEngine) Barrier(ctx context.Context) error {
-	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error { return nil })
-}
-func (e *ReplicatedEngine) Sync(ctx context.Context) error {
-	return e.authority.ViewBarrier(ctx, func(clustermeta.Status) error {
-		if syncer, ok := e.base.(Syncer); ok {
-			return syncer.Sync(ctx)
-		}
-		return nil
-	})
-}
-
-// Snapshot requires an existing ViewBarrier. It intentionally snapshots base
-// directly so backup capture cannot recursively acquire the authority gate.
-func (e *ReplicatedEngine) Snapshot(ctx context.Context, w io.Writer) error {
-	snapshotter, ok := e.base.(Snapshotter)
-	if !ok {
-		return errors.New("base metadata engine cannot snapshot")
-	}
-	return snapshotter.Snapshot(ctx, w)
-}
-func (e *ReplicatedEngine) Close() error {
-	e.once.Do(func() { e.closeErr = e.base.Close() })
-	return e.closeErr
 }
 
 type replicatedTx struct {
@@ -265,7 +208,4 @@ func (tx *replicatedTx) Range(bucket, prefix, after []byte, fn func([]byte, []by
 	})
 }
 
-var _ Engine = (*ReplicatedEngine)(nil)
-var _ Syncer = (*ReplicatedEngine)(nil)
-var _ Barrier = (*ReplicatedEngine)(nil)
 var _ RangeReadTx = (*replicatedTx)(nil)

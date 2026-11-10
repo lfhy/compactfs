@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 var scopeBucketPrefix = []byte("\x00compactfs-scope-v1\x00")
@@ -41,7 +41,7 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 }
 
 func validNamespaceID(id string) bool {
-	return cluster.ValidNamespaceID(id)
+	return namespace.ValidID(id)
 }
 
 type scopedEngine struct {
@@ -118,7 +118,7 @@ func canonicalNamespaceNames(names map[string]string) (map[string]string, error)
 	ids := map[string]string{"": ""}
 	for name, id := range names {
 		var err error
-		name, err = cluster.CanonicalNamespace(name)
+		name, err = namespace.CanonicalName(name)
 		if err != nil || !validNamespaceID(id) || name == "" && id != "" || name != "" && id == "" {
 			return nil, errors.New("invalid namespace name or ID")
 		}

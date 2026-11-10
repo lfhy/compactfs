@@ -23,6 +23,7 @@ import (
 	"github.com/lfhy/compactfs/fs/clusterbackup"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/namespace"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -90,7 +91,7 @@ func validBackupPin(id string) bool {
 func (m *backupProtectionManager) namespaces() ([]string, error) {
 	seen := map[string]bool{"": true}
 	for _, id := range m.cfg.Namespaces() {
-		if !cluster.ValidNamespaceID(id) {
+		if !namespace.ValidID(id) {
 			return nil, errors.New("invalid backup protection namespace")
 		}
 		seen[id] = true
@@ -111,7 +112,7 @@ func decodeBackupProtection(key, value []byte) (record backupProtectionRecord, e
 	}
 	previous := ""
 	for i, id := range record.Namespaces {
-		if !cluster.ValidNamespaceID(id) || i > 0 && id <= previous {
+		if !namespace.ValidID(id) || i > 0 && id <= previous {
 			return record, errors.New("invalid backup protection namespace list")
 		}
 		previous = id

@@ -14,6 +14,7 @@ import (
 	"github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 func TestFullRestoreCleanFollowerRemainsInactive(t *testing.T) {
@@ -51,7 +52,7 @@ func replayAndRewriteRestored(t *testing.T, f *backupFixture, restored Restored,
 	if err != nil {
 		t.Fatal(err)
 	}
-	leaderEngine, err := meta.NewReplicatedEngine(leaderBase, leader, "namespace")
+	leaderEngine, err := replica.NewEngine(leaderBase, leader, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func replayAndRewriteRestored(t *testing.T, f *backupFixture, restored Restored,
 	if err != nil {
 		t.Fatal(err)
 	}
-	freshEngine, err := meta.NewReplicatedEngine(freshBase, follower, "namespace")
+	freshEngine, err := replica.NewEngine(freshBase, follower, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}

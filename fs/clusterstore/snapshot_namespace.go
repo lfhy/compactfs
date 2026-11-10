@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 	bolt "go.etcd.io/bbolt"
 )
@@ -18,7 +18,7 @@ import (
 // source is immutable/offline; global format and applied marker are preserved.
 // Publication is bounded by limits and never overwrites an existing target.
 func ExportNamespaceSnapshot(ctx context.Context, source, namespaceID, destination string, limits SnapshotLimits) error {
-	if !cluster.ValidNamespaceID(namespaceID) {
+	if !namespace.ValidID(namespaceID) {
 		return errors.New("invalid namespace ID")
 	}
 	if _, err := CheckSnapshot(ctx, source, limits); err != nil {
@@ -143,7 +143,7 @@ func NamespaceReplacementMutations(ctx context.Context, current, selected, names
 }
 
 func namespaceReplacementMutations(ctx context.Context, current, selected, namespaceID string, limits SnapshotLimits, maxBytes int, keep map[string]bool) ([][]byte, error) {
-	if !cluster.ValidNamespaceID(namespaceID) || maxBytes <= 0 {
+	if !namespace.ValidID(namespaceID) || maxBytes <= 0 {
 		return nil, errors.New("namespace and mutation bound required")
 	}
 	var payloads [][]byte

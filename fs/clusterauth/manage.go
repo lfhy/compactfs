@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -26,8 +27,8 @@ type revocationRequest struct {
 }
 
 func validateNamespace(p NamespacePolicy) error {
-	name, err := cluster.CanonicalNamespace(p.Name)
-	if err != nil || name != p.Name || !cluster.ValidNamespaceID(p.ID) || (p.ID == "") != (p.Name == "") {
+	name, err := namespace.CanonicalName(p.Name)
+	if err != nil || name != p.Name || !namespace.ValidID(p.ID) || (p.ID == "") != (p.Name == "") {
 		return cluster.Error(cluster.CodeInvalidArgument, "invalid namespace identity")
 	}
 	if p.QuotaBytes < 0 || p.CacheBytes < 0 || p.ReadCacheBytes < 0 || p.Workers < 0 || p.Workers > 4096 || p.Weight < 0 || p.Weight > 1000000 || p.MaxInflight < 0 || p.MaxInflight > 65536 {
@@ -98,7 +99,7 @@ func (s *Server) Catalog(ctx context.Context) ([]NamespacePolicy, error) {
 }
 
 func (s *Server) CreateNamespace(ctx context.Context, p NamespacePolicy) (NamespacePolicy, error) {
-	name, err := cluster.CanonicalNamespace(p.Name)
+	name, err := namespace.CanonicalName(p.Name)
 	if err != nil {
 		return NamespacePolicy{}, err
 	}
@@ -129,7 +130,7 @@ func (s *Server) CreateNamespace(ctx context.Context, p NamespacePolicy) (Namesp
 }
 
 func (s *Server) UpdateNamespace(ctx context.Context, p NamespacePolicy) (NamespacePolicy, error) {
-	name, err := cluster.CanonicalNamespace(p.Name)
+	name, err := namespace.CanonicalName(p.Name)
 	if err != nil {
 		return NamespacePolicy{}, err
 	}
@@ -184,7 +185,7 @@ func (s *Server) DisableNamespace(ctx context.Context, id string) error {
 }
 
 func (s *Server) CreateKey(ctx context.Context, q KeyRequest) (CreatedCredential, error) {
-	if !cluster.ValidNamespaceID(q.NamespaceID) || len(q.Principal) > 256 || strings.TrimSpace(q.Principal) == "" || !q.Expires.IsZero() && !time.Now().Before(q.Expires) {
+	if !namespace.ValidID(q.NamespaceID) || len(q.Principal) > 256 || strings.TrimSpace(q.Principal) == "" || !q.Expires.IsZero() && !time.Now().Before(q.Expires) {
 		return CreatedCredential{}, cluster.Error(cluster.CodeInvalidArgument, "valid key principal, namespace and future expiry required")
 	}
 	if len(q.Roles) == 0 {

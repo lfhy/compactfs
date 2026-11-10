@@ -5,6 +5,7 @@
 - namespace 和 placement 使用同一个 Authority 的严格有序提交 gate 与 WAL；不能各自复制后冒充一致前缀。
 - PREPARE 仅持久化，不对客户端暴露。持久 COMMIT 决定不能因超时、取消或 ACK 丢失而回滚；不确定期间关闭客户端读写，恢复对齐后才能重新激活。
 - PREPARE/COMMIT 的响应必须证明相同 head hash 和已持久/应用水位；RPC 成功本身不构成证明。复制调用有内部 timeout。全局序号跨 domain 和 abort 递增，各域 marker 允许跳号，全局连续性由 Authority 验证。
+- 元数据状态机由 fs/replica.Engine 注册，具体 edits/marker 原语仍属 fs/meta；Authority 不拥有业务 native DB。
 - ApplyFunc 必须把 seq marker 和确定 payload 的修改在目标数据库同一事务中持久化；不得重跑依赖当前状态的原始业务 callback。调用者拥有目标数据库，Authority 拥有自身 bbolt 日志与复制状态。
 - 底层 paired 协议的 follower 只提供复制 RPC；其 Promote/FailoverController 必须实际 fencing、持久审核、提高 epoch/incarnation 并确认 Data 门禁，不得因网络失败直接授权领导。当前默认部署使用下述固定成员加权 Raft，不启动这套 paired 提升流程。
 - ViewBarrier/Quiesce 覆盖三个镜像的一致捕获；Export 在持有屏障时使用，不重复加 gate。离线恢复拒覆盖，使用新 incarnation 和更高 epoch，默认不可服务。

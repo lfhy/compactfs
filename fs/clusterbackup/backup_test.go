@@ -23,6 +23,7 @@ import (
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -105,9 +106,9 @@ func newBackupFixture(t *testing.T) *backupFixture {
 		}
 	}
 	peers[0].target, peers[1].target = f.authority[1], f.authority[0]
-	engines := [2]*meta.ReplicatedEngine{}
+	engines := [2]*replica.Engine{}
 	for i := range 2 {
-		engines[i], err = meta.NewReplicatedEngine(f.base[i], f.authority[i], "namespace")
+		engines[i], err = replica.NewEngine(f.base[i], f.authority[i], "namespace")
 		if err != nil {
 			t.Fatal(err)
 		}

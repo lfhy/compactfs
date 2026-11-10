@@ -1,15 +1,15 @@
 # 项目结构评审：2026-11-10
 
-建议按依赖边界分步调整：先移出本地元数据中的具体复制适配器，再分离命令与服务运行逻辑，
-之后提取通用加权 Raft。现有 `core`、三种导出、codec 和缓存分层继续保留。
+已按独立步骤完成通用核心 `utils/raft`、复制适配器 `fs/replica` 和纯规则 `fs/namespace`
+的真实迁移。命令子包与服务生命周期拆分尚待实施。现有 `core`、三种导出、codec 和缓存分层继续保留。
 
-本页依据 `65a7953` 源码和 `GOWORK=off go list` 的生产导入关系。
-以下目标包均是建议，尚未迁移；当前结构见[目录地图](../codemap/directories.md)和
+以下问题与规模记录是 `65a7953` 源码及 `GOWORK=off go list` 的历史基线；
+各节标明后续已实施状态。当前结构见[目录地图](../codemap/directories.md)和
 [包依赖图](../codemap/architecture.md)。
 
-## 当前问题与证据
+## 基线问题与证据（65a7953）
 
-| 范围 | 当前规模 | 实际问题 |
+| 范围 | 基线规模 | 基线问题 |
 | --- | --- | --- |
 | `cmd` | 64 个生产 Go 文件，14,530 行 | 命令解析与服务生命周期、空间管理、共识组装交织 |
 | `fs/meta` | 19 个生产 Go 文件，6,567 行 | 本地事务包依赖具体 Authority 和集群空间规则 |
@@ -18,43 +18,45 @@
 计数为各目录直属非 `_test.go` 文件，包含注释、空行与各平台变体；用于评估职责集中度，
 不作为性能或代码质量指标。
 
-当前生产导入存在以下链路：
+该基线生产导入存在以下链路（迁移后已切断）：
 
 ```text
 core / option → meta → clustermeta → cluster
                     ↘ cluster
 ```
 
-`meta` 的两个入口分别是 [replicated_engine.go](../fs/meta/replicated_engine.go) 和
-[scope.go](../fs/meta/scope.go)。因此本地导出也传递引入共识、HTTP/WebSocket 包。
+当时 `meta` 的两个入口分别是现已拆分的 `replicated_engine.go` 和
+[scope.go](../fs/meta/scope.go)，导致本地导出传递引入共识、HTTP/WebSocket 包。
 这是编译依赖；本次没有测量由此导致的启动或吞吐成本。
 
-## 第一步：移出具体元数据复制适配器
+## 元数据复制适配器与空间规则（已完成）
 
-建议新增真正实现 `meta.Engine` 的公开 `fs/metareplica`，形成以下依赖：
+公开 `fs/replica` 已真正实现 `meta.Engine`，形成以下依赖：
 
 ```text
 core / option → meta
-metareplica → meta + clustermeta
-cmd / clusterbackup → metareplica
+replica → meta + clustermeta
+meta / cluster / clusterauth → namespace
+cmd / clusterbackup → replica
 ```
 
-`ReplicatedEngine` 对具体 Authority 的注册、屏障和提交适配放入新包。
-确定 edits 的编码、原子应用及 native marker 是元数据原语，应留在 `meta`：
+`replica.Engine` 拥有具体 Authority 的注册、屏障、提交和 base 生命周期。旧 `meta.ReplicatedEngine`
+与构造器已删除，不保留别名或转发。
+确定 edits 的编码、原子应用及 native marker 作为真实元数据原语留在 `meta`：
 [namespace_transfer.go](../fs/meta/namespace_transfer.go) 也直接使用这些结构，不能整文件搬走。
-跨包后由 `meta` 提供有界的 edits 构建/应用接口，错误也由本层定义，再由适配器转换，
-避免原语通过 `clustermeta.ErrSequence` 再次引入上层依赖。
-同时整理 `scope.go` 使用的 NamespaceID/name 纯规则，消除第二条 `meta → cluster` 依赖。
-具体归属需兼顾存储与身份语义，不把业务校验塞进 `utils`，也不让 codec 反向依赖 fs。
+`meta.PrepareReplication` / `ApplyReplication` 保留原批次格式与限制，序号错误由本层定义，
+再由适配器转换；`ReadReplicatedSequence` 直接读取原持久 marker。
+`scope.go` 和账号/配置/备份直接使用 `namespace.CanonicalName` / `ValidID`，
+删除旧 cluster 函数，不改变名称/ID规则或范围；codec 仍不依赖 fs。
 
-迁移必须保持 edits 与 marker 同事务、Apply 后持久化、全局序号允许跨域/abort 跳号，
+迁移保持 edits 与 marker 同事务、Apply 后持久化、全局序号允许跨域/abort 跳号，
 快照复用已有 Authority 屏障。适配器拥有 base，Authority 仍由组装方关闭。
 只将具体类型改为仍含 `clustermeta` 类型的接口，不能切断 Go 导入关系。
 
-完成标准：`go list -deps` 中 `fs/core`、`fs/option` 和本地导出不再传递引入
-`clustermeta`、`cluster`；现有复制、空间隔离、完整/单空间恢复和 native 重建回归通过。
+完成后的边界：`go list -deps` 中 `fs/core`、`fs/option` 和本地导出不再传递引入
+`clustermeta`、`cluster` 或 `utils/raft`。复制、空间隔离、完整/单空间恢复和 native 重建继续由现有集成回归验证。
 
-## 第二步：分离命令配置和服务生命周期
+## 命令配置和服务生命周期（待实施）
 
 [MetaServer](../cmd/cluster_meta_raft.go) 仍持有私有 `*serverCommand`，运行时会修改命令的
 storage 配置；导出一个类型名尚不足以供其他程序独立构造服务。
@@ -83,7 +85,7 @@ Data/Gateway 可沿用同一原则，按实际职责逐步处理，无需同时�
 Auth 必须完成 typed seed 与 quorum 门禁后才进入 Ready；关闭仍先排空 RPC，
 再停止 Raft Apply，最后关闭 Auth DB，避免后台任务使用已释放数据库。
 
-## 第三步：提取通用加权 Raft 核心
+## 通用加权 Raft 核心（已完成）
 
 四个 `weighted_raft_*.go` 生产文件共 1,518 行，只通过 opaque command、Apply 和 Call
 回调与业务连接，现已迁入公开 `utils/raft`，拥有协议、WAL 和生命周期。
@@ -114,4 +116,6 @@ Raft index 与应用 seq 各有职责，不能合并。Authority 的 snapshot/re
 没有改变传输格式或确认边界。受影响包及全量纯 Go 测试、vet、构建均通过。
 
 同步修正目录树、当前依赖图与过时的“双副本/无自动选主”注释。
-后续独立步骤已将共识核心及白盒测试迁入 `utils/raft`，业务调用方直接使用新路径；复制适配器与命令服务拆分仍待完成，没有据此宣称性能提升。
+后续独立步骤已将共识核心及白盒测试迁入 `utils/raft`，复制适配器迁入 `fs/replica`，
+名称/ID纯规则迁入 `fs/namespace`；全部调用方直接使用新 API，未保留旧别名或转发。
+命令子包与服务生命周期拆分仍待完成；此次迁移不改变 wire、确认/所有权边界，也没有据此宣称性能提升。

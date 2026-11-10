@@ -13,6 +13,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils/raft"
 )
 
@@ -31,7 +32,7 @@ func startGenesisAuthority(t *testing.T, f *weightedAuthorityCluster, id string,
 		t.Fatal(err)
 	}
 	fault := &weightedFaultEngine{Engine: base}
-	engine, err := meta.NewReplicatedEngine(fault, a, "namespace")
+	engine, err := replica.NewEngine(fault, a, "namespace")
 	if err != nil {
 		_ = base.Close()
 		_ = a.Close()

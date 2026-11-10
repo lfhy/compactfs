@@ -16,6 +16,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 func promoteFixture(t *testing.T) (*serverCommand, cluster.Config, string) {
@@ -143,7 +144,7 @@ func TestPromoteValidatesNativeWatermarkBeforeFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := meta.NewReplicatedEngine(base, a, "namespace")
+	e, err := replica.NewEngine(base, a, "namespace")
 	if err != nil {
 		t.Fatal(err)
 	}

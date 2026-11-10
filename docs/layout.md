@@ -28,8 +28,10 @@ compactfs/
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
     option/               三种导出共用的存储配置和 With* 选项
-    meta/                 命名空间、事务接口、生产 bbolt/Pebble 与复制适配
+    meta/                 命名空间、生产 bbolt/Pebble 与确定复制批次
       pebble/             独立实验 Store，尚未接入导出
+    replica/              meta.Engine 与应用 Authority 的真实复制适配
+    namespace/            共享空间展示名与 opaque ID 纯规则
     chunk/                分块、内容寻址、去重与对象提交
     format/               版本化卷格式、chunk 几何与 codec 注册表标识
     backend/              不可变对象接口、Local/Memory/Afero/S3/Array/Prefix
@@ -70,8 +72,9 @@ core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的�
 分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
 `clusterstore` 管对象归属与副本，`clusterdata` 管实际对象传输；Gateway 管发现和转发，
 独立 Auth 管身份和签票，两者都不代替 Meta 的一致提交。Meta/Auth 各自组装加权 Raft。
-当前具体复制适配器仍在 `meta` 中，形成 `meta → clustermeta → cluster` 的编译依赖；
-这也是下一步结构调整的重点，不能据此推断本地模式运行了网络服务。
+具体复制适配器位于 `fs/replica`，依赖 `meta` 与 `clustermeta`；`meta` 只保留确定 edits、
+原子 Apply 和 native marker。空间名称/ID 规则位于 `fs/namespace`，与账号和传输分离。
+本地 core/option/export 不再传递引入 cluster、clustermeta 或 Raft。
 
 生产 Pebble bucket 引擎是 `fs/meta/pebble.go`；`fs/meta/pebble/` 是独立实验包，
 两者不是同一套 Store，不能互换 CLI 配置。
@@ -100,6 +103,8 @@ core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的�
 | `fs.Node`、`fs.FileSystem.Mount` | `export/fuse.Node`、`export/fuse.Mount` |
 | `fs.Config.Mount`、`fs.Config.AttrTTL` | `fuse.Options.Mount`、`fuse.Options.AttrTTL` |
 | 顶层 `metadata` | `fs/meta`，包名与选择器统一为 `meta` |
+| `meta.NewReplicatedEngine` / `meta.ReplicatedEngine` | `replica.NewEngine` / `replica.Engine`，不保留旧 API 别名 |
+| `cluster.CanonicalNamespace` / `cluster.ValidNamespaceID` | `namespace.CanonicalName` / `namespace.ValidID`，直接共享纯规则 |
 | 顶层 `chunk` | `fs/chunk` |
 | 顶层 `backend` | `fs/backend` |
 | 顶层 `cache` | `fs/cache` |

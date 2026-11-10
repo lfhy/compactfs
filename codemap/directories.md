@@ -24,6 +24,8 @@ compactfs/
 │   ├── clustermeta/
 │   ├── clusterbackup/
 │   ├── option/
+│   ├── replica/
+│   ├── namespace/
 │   ├── meta/
 │   │   └── pebble/  (独立实验 Store)
 │   ├── chunk/
@@ -73,7 +75,9 @@ compactfs/
 | `fs/clusterbackup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/clusterbackup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
-| `fs/meta/` | 命名空间、bbolt/Pebble 生产引擎、事务与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/meta/` | 命名空间、生产引擎、确定复制批次与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
+| `fs/replica/` | meta.Engine 与应用 Authority 的复制、屏障及生命周期适配 | [AGENTS](../fs/replica/AGENTS.md) |
+| `fs/namespace/` | 共享空间展示名与 opaque ID 纯规则，无存储/认证依赖 | [AGENTS](../fs/namespace/AGENTS.md) |
 | `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
@@ -123,6 +127,7 @@ compactfs/
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与控制端点 | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
+| 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[cmd/metadata.go](../cmd/metadata.go) |
 | 有界目录页、bbolt Seek、READDIRPLUS 句柄 | [meta/directory.go](../fs/meta/directory.go)、[fuse/directory.go](../export/fuse/directory.go)、[afero/file.go](../export/afero/file.go) |

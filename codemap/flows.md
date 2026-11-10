@@ -239,6 +239,8 @@ Data/Compute的请求Guard持有到完整response Flush；Data默认两分钟处
 
 直连文件写入：取得单 inode 版本租约 → 客户端按卷格式构建 fixed/CDC 对象 → 选择同节点可达入口（双入口先签名 HEAD 探测）→ RF3 持久签名回执 → Meta 校验原规划并发布 placement → 比较原 inode 版本、保留 history 前镜像并同步新引用。失败不修改原引用，完整覆盖不需要下载旧窗口。读取逐副本/入口回退，编码和原文都验证后交付。
 
+元数据复制组装：replica.NewEngine注册namespace Apply及watermark → Update在Authority提交gate内用meta.PrepareReplication捕获确定edits → 多数提交后meta.ApplyReplication将edits和marker同事务落盘并Sync → Authority确认后才发布Namespace RAM。快照直接使用已持统一屏障的base；单空间替换继续生成同一批次格式，不改持久wire。
+
 Raft启动/切换：安装并持久消费一次性投票材料 → 注册确定Apply域 → 重放已commit全WAL并核对native水位 → PreVote/持久单term单票与加权多数选举 → 当前term提交/读屏障 → 接收节点注册并确认持久门禁 → RF3 Data就绪 → 激活并从已应用状态创建core。Gateway即时更新role/term，仅路由当前leader。失主或不确定提交使旧会话退休；只读可重连，修改不重放。空盘不投票，排除自身取得存活多数证据、追齐commit/apply并绑定该term投票后才恢复权重。
 
 外置认证：Meta 接收客户端握手 → Auth从已提交内存快照查询当前AK/namespace/revision并校验调用Meta权限 → Meta 本地批准文件计划 → Auth 以相同 epoch/incarnation 签精确 STS → Data 本地验票。Auth 更新代数需要显式配置重启，旧配置拒绝回退；文件提交仍由 Meta 统一 WAL 决定。

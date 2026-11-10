@@ -20,6 +20,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 )
 
 // MetaServer owns one physical Meta replica. Consensus never selects a service
@@ -80,7 +81,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	namespace, err := meta.NewReplicatedEngine(base, authority, "namespace")
+	namespace, err := replica.NewEngine(base, authority, "namespace")
 	if err != nil {
 		_ = base.Close()
 		return err

@@ -20,8 +20,13 @@ flowchart TD
     CMD --> CLUSTERAUTH[fs/clusterauth]
     CMD --> CLUSTERGW[fs/clustergateway]
     CMD --> CLUSTERMETA[fs/clustermeta]
+    CMD --> REPLICA[fs/replica]
+    REPLICA --> META
+    REPLICA --> CLUSTERMETA
     CMD --> CLUSTERBACKUP[fs/clusterbackup]
     CLUSTERAUTH --> CLUSTER
+    CLUSTERAUTH --> NAMESPACE[fs/namespace]
+    CLUSTER --> NAMESPACE
     CLUSTERGW --> UTILS
     CLUSTERMETA --> CLUSTER
     CLUSTERMETA --> RAFT[utils/raft]
@@ -29,6 +34,8 @@ flowchart TD
     RAFT --> UTILS
     CLUSTERBACKUP --> META
     CLUSTERBACKUP --> CLUSTERMETA
+    CLUSTERBACKUP --> REPLICA
+    CLUSTERBACKUP --> NAMESPACE
     CLUSTERBACKUP --> CLUSTERSTORE
     CLUSTERFS --> CORE
     CLUSTERFS --> CLUSTER[fs/cluster]
@@ -55,8 +62,7 @@ flowchart TD
     META --> CHUNK
     META --> BACKEND
     META --> FORMAT
-    META --> CLUSTERMETA
-    META --> CLUSTER
+    META --> NAMESPACE
     READER --> CHUNK
     WRITER --> CHUNK
     CHUNK --> CACHE[fs/cache]
@@ -77,7 +83,7 @@ flowchart TD
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
-- 当前 `meta.ReplicatedEngine` 直接导入 `clustermeta`，`meta.Scope` 的空间规则直接导入 `cluster`，所以本地 core/option 也传递依赖共识和网络包。这表示编译依赖，不表示本地模式启动网络。拆出具体复制适配器等建议见[结构评审](../docs/structure-review-20261110.md)；上图只描述当前实现。
+- `replica.Engine` 适配 `meta.Engine` 与 `clustermeta.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、clustermeta 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
@@ -132,7 +138,7 @@ flowchart TD
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
-集群 `fs/clustermeta` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`meta.ReplicatedEngine` 只应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
+集群 `fs/clustermeta` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 
@@ -154,7 +160,7 @@ flowchart TD
 
 历史维护命令在 writer 所有权锁内运行。backend 模式 list/show/status/prune 只读取 native DB；journal 模式先经 core 回放、提交本地日志，需要 backend 和 Namespace；checkpoint/restore 复用 core 配置，禁止新库隐式初始化，使用 CPU codec 并关闭自动备份。
 
-集群运行依赖：三个 export → core.Access（clusterfs.Client）→ Meta 控制与 Data/compute HTTP。服务端 clusterfs.Server 复用 core；meta.ReplicatedEngine → clustermeta → cluster 提供同步权威，clusterstore 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
+集群运行依赖：三个 export → core.Access（clusterfs.Client）→ Meta 控制与 Data/compute HTTP。服务端 clusterfs.Server 复用 core；replica.Engine → clustermeta → cluster 提供同步权威，clusterstore 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
 
 独立Auth包 `fs/clusterauth` 以bbolt类型化表保存namespace、credential和revocation，事务成功后发布不可变内存快照，JSON只用于首次bootstrap/旧代数库迁移。它通过受认证RPC为Meta查询调用方身份、签发已批准的精确Grant；`clusterfs` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
 

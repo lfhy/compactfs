@@ -21,6 +21,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
 )
 
@@ -240,7 +241,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 	if err != nil {
 		return err
 	}
-	namespace, err := meta.NewReplicatedEngine(base, authority, "namespace")
+	namespace, err := replica.NewEngine(base, authority, "namespace")
 	if err != nil {
 		_ = base.Close()
 		return err
@@ -511,7 +512,7 @@ func (c *serverCommand) runPromote(ctx context.Context, cfg cluster.Config) (res
 	if err != nil {
 		return err
 	}
-	namespace, err := meta.NewReplicatedEngine(base, authority, "namespace")
+	namespace, err := replica.NewEngine(base, authority, "namespace")
 	if err != nil {
 		_ = base.Close()
 		return err

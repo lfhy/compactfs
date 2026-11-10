@@ -7,8 +7,9 @@ import (
 	"io"
 	"os"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 // Config is an offline role-scoped identity file. Client files contain only one
@@ -101,37 +102,6 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// CanonicalNamespace maps the optional root alias to the default namespace.
-// Display names are separate from immutable opaque IDs and never become paths.
-func CanonicalNamespace(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || name == "root" {
-		return "", nil
-	}
-	if len(name) > 64 || name[0] == '.' || name[0] == '-' || name[0] == '_' {
-		return "", errors.New("invalid namespace name")
-	}
-	for _, ch := range name {
-		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_' || ch == '.') {
-			return "", errors.New("invalid namespace name")
-		}
-	}
-	return name, nil
-}
-
-// ValidNamespaceID accepts a bounded opaque identifier, or the legacy default.
-func ValidNamespaceID(id string) bool {
-	if len(id) > 128 {
-		return false
-	}
-	for _, ch := range id {
-		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
-			return false
-		}
-	}
-	return true
-}
-
 func (c Config) validateNamespaces() error {
 	if !c.MultiUser {
 		if c.NamespaceID != "" {
@@ -147,8 +117,8 @@ func (c Config) validateNamespaces() error {
 	}
 	seen := map[string]bool{}
 	for name, id := range c.Namespaces {
-		canonical, err := CanonicalNamespace(name)
-		if err != nil || canonical != name && name != "root" || !ValidNamespaceID(id) || canonical == "" && id != "" || canonical != "" && id == "" {
+		canonical, err := namespace.CanonicalName(name)
+		if err != nil || canonical != name && name != "root" || !namespace.ValidID(id) || canonical == "" && id != "" || canonical != "" && id == "" {
 			return errors.New("invalid namespace catalog")
 		}
 		if canonical != "" && seen[id] {
@@ -179,7 +149,7 @@ func (c Config) validateNamespaces() error {
 }
 
 func (c Config) ResolveNamespace(name string) (string, error) {
-	name, err := CanonicalNamespace(name)
+	name, err := namespace.CanonicalName(name)
 	if err != nil {
 		return "", err
 	}

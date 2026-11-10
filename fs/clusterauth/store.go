@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 	"github.com/lfhy/compactfs/utils"
 	"github.com/zeebo/xxh3"
 	bolt "go.etcd.io/bbolt"
@@ -202,7 +203,7 @@ func openStore(path string, cfg cluster.Config) (*bolt.DB, *stateSnapshot, error
 			header = storeHeader{Version: storeVersion, Generation: persistedState{cluster.ProtocolVersion, cfg.ClusterID, cfg.AuthEpoch, cfg.Incarnation}, MetaNodeID: cfg.MetaNodeID, MultiUser: cfg.MultiUser, NodeKeys: cfg.NodeKeys}
 			catalog := map[string]string{"": ""}
 			for name, id := range cfg.Namespaces {
-				name, e := cluster.CanonicalNamespace(name)
+				name, e := namespace.CanonicalName(name)
 				if e != nil {
 					return e
 				}

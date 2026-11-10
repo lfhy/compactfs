@@ -13,11 +13,12 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 func TestDescriptorNamespaceUsesControlIdentityFormat(t *testing.T) {
 	for _, id := range []string{"", "ns-A_09", strings.Repeat("a", 128), strings.Repeat("a", 129), "a.b", "a b", "a/b", "a\\b", "a\x00b", "命名空间"} {
-		if valid := ValidateNamespaceID(id) == nil; valid != cluster.ValidNamespaceID(id) {
+		if valid := ValidateNamespaceID(id) == nil; valid != namespace.ValidID(id) {
 			t.Fatalf("Data/control namespace validation differs for %q: data=%t", id, valid)
 		}
 	}

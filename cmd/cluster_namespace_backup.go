@@ -18,6 +18,7 @@ import (
 	"github.com/lfhy/compactfs/fs/clusterbackup"
 	"github.com/lfhy/compactfs/fs/clusterdata"
 	"github.com/lfhy/compactfs/fs/clustermeta"
+	"github.com/lfhy/compactfs/fs/namespace"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -151,7 +152,7 @@ func (c *namespaceBackupCommand) run(ctx context.Context, out io.Writer) error {
 	store := clusterbackup.Store{Backend: backend, Prefix: c.prefix, Retention: c.retention}
 	if c.action == "list" {
 		infos, listErr := store.List(ctx)
-		name, nameErr := cluster.CanonicalNamespace(c.namespace)
+		name, nameErr := namespace.CanonicalName(c.namespace)
 		if nameErr != nil {
 			return nameErr
 		}
@@ -265,7 +266,7 @@ func newNamespaceBackupHandler(source clusterbackup.Source, clusterID string, ne
 		if request.Namespace != "" && request.NamespaceID != "" || request.Retention < 1 || strings.TrimSpace(request.Prefix) == "" {
 			return nil, cluster.Error(cluster.CodeInvalidArgument, "namespace selection, prefix and retention invalid")
 		}
-		name, err := cluster.CanonicalNamespace(request.Namespace)
+		name, err := namespace.CanonicalName(request.Namespace)
 		if err != nil {
 			return nil, err
 		}

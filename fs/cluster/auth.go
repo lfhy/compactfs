@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lfhy/compactfs/fs/namespace"
 )
 
 const (
@@ -161,7 +163,7 @@ func validateGrant(g Grant, maxObjects int) error {
 	if (g.OriginAccessKeyID == "") != (g.CredentialRevision == 0) || len(g.OriginAccessKeyID) > 256 {
 		return Error(CodeInvalidArgument, "credential origin and revision must be bound together")
 	}
-	if !ValidNamespaceID(g.NamespaceID) {
+	if !namespace.ValidID(g.NamespaceID) {
 		return Error(CodeInvalidArgument, "invalid namespace ID")
 	}
 	if g.TargetNodeID == "" || g.Operation == "" || g.PlanID == "" || g.Expires.IsZero() {

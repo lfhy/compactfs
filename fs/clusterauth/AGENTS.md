@@ -2,6 +2,7 @@
 
 继承 [fs 约定](../AGENTS.md)与[根约定](../../AGENTS.md)。
 
+- namespace 展示名和 opaque ID 直接使用 fs/namespace 的纯规则，账号授权与持久 catalog 仍由本包管理，不通过 cluster 旧函数转发。
 - 拥有身份/namespace 账号目录、资源策略和 Meta 已批准 grant 的签票职责，不读取文件 namespace/placement，不决定对象布局、inode 版本或写租约。
 - NewServer 在打开状态文件前完整校验角色配置；未知协议版本不能创建或修改认证代数库。
 - 独立 RPC 位于 `/v1/auth/control`，认证节点 ID 固定为 `auth`。`identity.lookup`、`token.issue` 均要求已认证的 `meta` 角色；客户端、reader 和普通 node 不能查询身份密钥或绕过 Meta 自行签票。
