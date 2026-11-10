@@ -1,0 +1,22 @@
+# cmd/auth：独立认证命令
+
+继承[命令层约定](../AGENTS.md)。`New` 返回真实 `auth` 命令，拥有启动、namespace/key
+管理、离线 backup、promote 和 raft-init；不导入 server/gw 等真实命令包。
+配置直接使用顶级 `conf`，共享传输、服务租约及 Raft 材料使用 `cmd/cluster`。
+
+- `command.go` 绑定服务配置并选择实际单机/paired/固定加权运行时；`raft.go` 的
+  `AuthServer`持有具体运行参数。HTTP/复制接口先就绪，首条日志提交完整typed seed。
+  普通Lookup/Issue/Admin必须经过quorum屏障，发现租约发布当前物理ID/role/term及独立generation。
+- 持久身份库、不可变内存快照、身份变更与单调撤销feed属于 `fs/clusterauth`。
+  Auth领导term不改变STS签票代数。停机保持HTTP结束→Drain RPC→停止Raft Apply→关闭DB。
+- `ha.go`、`checkpoint.go`保留真实fencing和同native marker的完整DB+WAL检查点；
+  fresh follower同代复制不得用旧JSON复活退休AK。取消/冲突/失败不激活新主，整目录原子拒覆盖。
+- `manage.go` 只组装已授权管理RPC和输出。SK只保存到0600且拒覆盖的--out；列表不含SK。
+  admin轮换先保存新配置，--wait用新身份等Meta向配置Data及在线Compute安装持久撤销门禁。
+- 离线backup restore只写新DB，要求新epoch/incarnation，默认永久退休全部client/reader AK，
+  保留审计及配额，新用户必须CreateKey。native marker归0，记录RecoverySourceSequence。
+  服务/admin恢复后仍需最新可信配置或撤销日志对账并轮换管理密钥；旧进程及旧WAL必须fence。
+- `raft_recovery.go`只绑定Auth可用参数，再交共享材料builder；不接受Meta的--journal。
+  不把恢复材料生成、网关发现或优先级误当成在线改成员/法定多数授权。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/auth`；并发/取消/关闭和HA变更追加race。

@@ -127,7 +127,8 @@ func (o *BackendConfig) Description() string {
 
 // Viper exposes nested settings maps. Redact both credential locations before
 // config show prints either its text or JSON representation.
-func redactS3Credentials(settings map[string]any, prefix string) {
+// RedactS3Credentials removes secrets recursively even from malformed or array configurations.
+func RedactS3Credentials(settings map[string]any, prefix string) {
 	for key, value := range settings {
 		leaf := key
 		if i := strings.LastIndex(leaf, "."); i >= 0 {
@@ -142,16 +143,16 @@ func redactS3Credentials(settings map[string]any, prefix string) {
 		}
 		switch nested := value.(type) {
 		case map[string]any:
-			redactS3Credentials(nested, "")
+			RedactS3Credentials(nested, "")
 		case []any:
 			for _, item := range nested {
 				if entry, ok := item.(map[string]any); ok {
-					redactS3Credentials(entry, "")
+					RedactS3Credentials(entry, "")
 				}
 			}
 		case []map[string]any:
 			for _, item := range nested {
-				redactS3Credentials(item, "")
+				RedactS3Credentials(item, "")
 			}
 		}
 	}

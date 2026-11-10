@@ -1,10 +1,8 @@
 package storage
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/lfhy/compactfs/conf"
@@ -63,31 +61,5 @@ type='memory'
 	}
 	if block.storage.Array.ID != "blocks" || block.storage.Array.DataShards != 2 || len(block.storage.Array.Members) != 3 {
 		t.Fatal("block array config scope lost")
-	}
-	settings := mount.opts.arrayFlags.GetConfig().AllSettings()
-	redactS3Credentials(settings, "")
-	redacted, err := json.Marshal(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(redacted), "secret-ak") || strings.Contains(string(redacted), "secret-sk") {
-		t.Fatal("array member credentials leaked")
-	}
-	if !strings.Contains(string(redacted), "[redacted]") {
-		t.Fatal("array member credentials missing from test config")
-	}
-}
-
-func TestArrayConfigRedactionHandlesMalformedCredentialValues(t *testing.T) {
-	settings := map[string]any{"storage": map[string]any{"array": map[string]any{"members": []any{
-		map[string]any{"s3": map[string]any{"secret_access_key": []any{"private-secret"}, "session_token": map[string]any{"bad": "private-token"}}},
-	}}}}
-	redactS3Credentials(settings, "")
-	data, err := json.Marshal(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), "private-") {
-		t.Fatal("malformed credential values leaked")
 	}
 }

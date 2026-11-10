@@ -11,34 +11,36 @@ import (
 	lfhflag "github.com/lfhy/flag"
 )
 
-// FUSE policy is shared by mount and the new-volume config writer. It does not
+// FUSEConfig is shared by mount and the new-volume config writer. It does not
 // change core's storage options or the credentials of the daemon process.
-type fuseConfig struct {
-	allowOther, defaultPermissions bool
-	uid, gid                       int64
+type FUSEConfig struct {
+	AllowOther, DefaultPermissions bool
+	UID, GID                       int64
 	umask, fmask, dmask            string
-	maxWrite                       int
+	MaxWrite                       int
 }
 
-func (o *fuseConfig) flags(f *lfhflag.FlagSet) {
-	f.BoolConfigVar(&o.allowOther, "allow-other", "fuse", "allow_other", os.Geteuid() == 0, "允许其他用户访问挂载点；root 默认开启，普通用户默认关闭，仍检查文件权限")
-	f.BoolConfigVar(&o.defaultPermissions, "default-permissions", "fuse", "default_permissions", true, "由内核检查 UID/GID 和文件权限")
-	f.Int64ConfigVar(&o.uid, "uid", "fuse", "uid", -1, "固定挂载视图的 UID；-1 保留文件属主，新建时使用调用者")
-	f.Int64ConfigVar(&o.gid, "gid", "fuse", "gid", -1, "固定挂载视图的 GID；-1 保留文件属组，新建时使用调用者或 setgid 父目录")
+// Flags binds export-specific FUSE identity and permission options.
+func (o *FUSEConfig) Flags(f *lfhflag.FlagSet) {
+	f.BoolConfigVar(&o.AllowOther, "allow-other", "fuse", "allow_other", os.Geteuid() == 0, "允许其他用户访问挂载点；root 默认开启，普通用户默认关闭，仍检查文件权限")
+	f.BoolConfigVar(&o.DefaultPermissions, "default-permissions", "fuse", "default_permissions", true, "由内核检查 UID/GID 和文件权限")
+	f.Int64ConfigVar(&o.UID, "uid", "fuse", "uid", -1, "固定挂载视图的 UID；-1 保留文件属主，新建时使用调用者")
+	f.Int64ConfigVar(&o.GID, "gid", "fuse", "gid", -1, "固定挂载视图的 GID；-1 保留文件属组，新建时使用调用者或 setgid 父目录")
 	f.StringConfigVar(&o.umask, "umask", "fuse", "umask", "000", "文件和目录权限掩码，八进制 000..777")
 	f.StringConfigVar(&o.fmask, "fmask", "fuse", "fmask", "000", "额外的文件权限掩码，与 umask 合并")
 	f.StringConfigVar(&o.dmask, "dmask", "fuse", "dmask", "000", "额外的目录权限掩码，与 umask 合并")
-	f.IntConfigVar(&o.maxWrite, "max-write", "fuse", "max_write", 1<<20, "FUSE 单次读写协商上限")
+	f.IntConfigVar(&o.MaxWrite, "max-write", "fuse", "max_write", 1<<20, "FUSE 单次读写协商上限")
 }
 
-func (o *fuseConfig) options() (fuse.Options, error) {
-	result := fuse.Options{DisablePermissions: !o.defaultPermissions,
-		Mount: gofuse.MountOptions{AllowOther: o.allowOther, MaxWrite: o.maxWrite, FsName: "compactfs", Name: "compactfs"}}
+// Options validates and constructs the FUSE adapter policy.
+func (o *FUSEConfig) Options() (fuse.Options, error) {
+	result := fuse.Options{DisablePermissions: !o.DefaultPermissions,
+		Mount: gofuse.MountOptions{AllowOther: o.AllowOther, MaxWrite: o.MaxWrite, FsName: "compactfs", Name: "compactfs"}}
 	for _, id := range []struct {
 		name   string
 		value  int64
 		target **uint32
-	}{{"uid", o.uid, &result.UID}, {"gid", o.gid, &result.GID}} {
+	}{{"uid", o.UID, &result.UID}, {"gid", o.GID, &result.GID}} {
 		if id.value < -1 || id.value >= 1<<32-1 {
 			return fuse.Options{}, fmt.Errorf("%s 必须为 -1 或 0..4294967294", id.name)
 		}
@@ -65,7 +67,8 @@ func (o *fuseConfig) options() (fuse.Options, error) {
 	return result, nil
 }
 
-func (o *fuseConfig) settings() map[string]any {
-	return map[string]any{"uid": o.uid, "gid": o.gid, "umask": o.umask, "fmask": o.fmask, "dmask": o.dmask,
-		"allow_other": o.allowOther, "default_permissions": o.defaultPermissions, "max_write": o.maxWrite}
+// Settings returns the FUSE configuration for new-volume configuration output.
+func (o *FUSEConfig) Settings() map[string]any {
+	return map[string]any{"uid": o.UID, "gid": o.GID, "umask": o.umask, "fmask": o.fmask, "dmask": o.dmask,
+		"allow_other": o.AllowOther, "default_permissions": o.DefaultPermissions, "max_write": o.MaxWrite}
 }

@@ -30,7 +30,7 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	defaultBackend, defaultMetadata, defaultCache, err := defaultStoragePaths()
+	defaultBackend, defaultMetadata, defaultCache, err := DefaultPaths()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -51,7 +51,7 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
 	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
-	opts.metadataSelection.flags(flags, storageGroup)
+	opts.MetadataSelection.Flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
 	backupGroup := storageGroup + ".backup"
 	flags.BoolConfigVar(&opts.metadataBackup, "metadata-backup", backupGroup, "enabled", true, "自动把可独立恢复的元数据快照上传 backend")
@@ -101,9 +101,9 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.IntConfigVar(&opts.workerConcurrency, "worker-concurrency", "worker", "concurrency", 4, "算法进程并发 chunk 数")
 	flags.DurationConfigVar(&opts.workerTimeout, "worker-timeout", "worker", "timeout", 30*time.Second, "算法请求及重连时间上限")
 	flags.StringConfigVar(&opts.workerMaxChunk, "worker-max-chunk", "worker", "max_chunk", "64MiB", "算法 worker 最大 raw chunk 大小")
-	opts.prediction.flags(flags, "worker-")
+	opts.prediction.Flags(flags, "worker-")
 	if !blockMode {
-		opts.fuseConfig.flags(flags)
+		opts.FUSEConfig.Flags(flags)
 	}
 	return opts, flags, nil
 }
@@ -134,13 +134,13 @@ func (opts *Profile) Validate() error {
 		return nil
 	}
 
-	if _, err := storageHistory(opts); err != nil {
+	if _, err := opts.HistoryConfig(); err != nil {
 		return err
 	}
 	if opts.historyEnabled && opts.historyMode == "journal" && (!opts.writebackEnabled || opts.cacheRoot == "" || opts.cacheRoot == "none") {
 		return errors.New("history journal 需要启用 writeback 并指定持久 cache")
 	}
-	if _, err := opts.metadataSelection.options(opts.metadataPath); err != nil {
+	if _, err := opts.MetadataSelection.Options(opts.metadataPath); err != nil {
 		return err
 	}
 	if opts.directoryPageSize < 1 || opts.directoryPageSize > meta.MaxDirectoryPageSize {
@@ -165,7 +165,7 @@ func (opts *Profile) Validate() error {
 	opts.cacheRoot = conf.ExpandUser(opts.cacheRoot)
 	opts.workerSocket = conf.ExpandUser(opts.workerSocket)
 	opts.workerBinary = conf.ExpandUser(opts.workerBinary)
-	if _, err := opts.prediction.build(); err != nil {
+	if _, err := opts.prediction.Build(); err != nil {
 		return err
 	}
 	if opts.workerMode != "auto" && opts.workerMode != "external" && opts.workerMode != "local" {
@@ -174,7 +174,7 @@ func (opts *Profile) Validate() error {
 	if opts.workerProcs <= 0 || opts.workerConcurrency <= 0 || opts.workerTimeout <= 0 {
 		return errors.New("worker-max-procs、worker-concurrency 和 worker-timeout 必须为正数")
 	}
-	if opts.retryBackoff < 0 || opts.maxWrite < 0 {
+	if opts.retryBackoff < 0 || opts.MaxWrite < 0 {
 		return errors.New("retry-backoff 和 max-write 不能为负数")
 	}
 	if _, err := conf.ParseBytes(opts.readCacheText); err != nil {
@@ -194,7 +194,7 @@ func (opts *Profile) Validate() error {
 type Runtime struct {
 	FileSystem *core.FileSystem
 	Codec      codec.Codec
-	backend    backend.Backend
+	Backend    backend.Backend
 	closers    []func() error
 	once       sync.Once
 	closeErr   error
@@ -231,9 +231,9 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		}
 	}()
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
-		return nil, errors.New("remote configuration requires openExportStorage")
+		return nil, errors.New("remote configuration requires OpenExport")
 	}
-	metadata, err := opts.metadataSelection.options(opts.metadataPath)
+	metadata, err := opts.MetadataSelection.Options(opts.metadataPath)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 	if err != nil {
 		return nil, err
 	}
-	r.backend = objects
+	r.Backend = objects
 	if _, statErr := os.Stat(opts.metadataPath); errors.Is(statErr, os.ErrNotExist) && !opts.newVolume {
 		backups, listErr := (meta.BackupStore{Backend: objects, Prefix: opts.backupPrefix}).List(context.Background())
 		if listErr != nil {
@@ -374,7 +374,7 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		}))
 	}
 	if opts.historyEnabled {
-		history, err := storageHistory(opts)
+		history, err := opts.HistoryConfig()
 		if err != nil {
 			return nil, err
 		}
@@ -404,14 +404,14 @@ func storageChunking(opts *Profile) (chunk.ChunkingOptions, error) {
 
 // Local maintenance keeps its concrete core; exports use the shared semantic
 // interface so a remote connection cannot accidentally open local metadata.
-type exportStorage struct {
+type Export struct {
 	FileSystem  core.Access
 	Description string
 	close       func() error
 }
 
-func (r *exportStorage) Close() error { return r.close() }
-func openExportStorage(opts *Profile) (*exportStorage, error) {
+func (r *Export) Close() error { return r.close() }
+func OpenExport(opts *Profile) (*Export, error) {
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -419,11 +419,11 @@ func openExportStorage(opts *Profile) (*exportStorage, error) {
 		if e != nil {
 			return nil, e
 		}
-		return &exportStorage{FileSystem: remote, Description: "remote", close: remote.Close}, nil
+		return &Export{FileSystem: remote, Description: "remote", close: remote.Close}, nil
 	}
 	local, e := Open(opts)
 	if e != nil {
 		return nil, e
 	}
-	return &exportStorage{FileSystem: local.FileSystem, Description: local.Codec.Name(), close: local.Close}, nil
+	return &Export{FileSystem: local.FileSystem, Description: local.Codec.Name(), close: local.Close}, nil
 }

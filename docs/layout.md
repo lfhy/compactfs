@@ -13,8 +13,31 @@ compactfs/
   main.go                 CLI 入口
   conf/                   路径、单位、URL和全局/服务分层配置
   cmd/                    Main全局解析与真实命令注册
-    storage/              本地命令、私有Profile与共享存储组装
-    cluster/              分布式CLI与进程生命周期（clustercli）
+    mount/                FUSE挂载与后台进程
+    setup/                新卷与配置引导（别名new/mkfs）
+    service/              开机挂载任务管理
+    umount/               同步卸载（别名unmount）
+    blk/                  NBD服务与设备挂接
+    array/                离线阵列修复
+    history/              文件历史与恢复
+    worker/               独立算法进程
+    quota/                用量与配额（别名usage/stats）
+    format/               卷格式查看
+    backup/               离线元数据备份
+    compact/              离线元数据空间回收
+    rebuild/              离线元数据重建
+    metadata/             元数据导出、导入与迁移
+    config/               配置查看与修改（别名cfg）
+    stat/                 挂载统计
+    log/                  挂载事件
+    sync/                 后台提交排空
+    server/               Meta/Data/Compress及集群维护
+    auth/                 独立Auth及账号管理
+    gw/                   对等Gateway与join
+    storage/              共享Profile、schema及存储/codec组装
+    cluster/              共享服务传输、发现注册与Raft材料组装
+    automount/            共享crontab开机挂载实现
+    control/              共享挂载控制接口客户端
   export/                 导出协议所在目录
     fuse/                 FUSE 挂载、节点和 splice 回复
     blk/                  NBD 协议、块卷和内核挂接
@@ -70,7 +93,10 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 格式与挂载规则见[卷格式](format.md)。
 `fs/option` 统一配置类型和 `With*`，在 `core.New` 中应用，再选择具体导出；见[选项指导](../fs/option/README.md)。
 core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的类型别名。
-这些包直接实现各自职责；`fs/`仅作目录分组。顶级`conf`拥有公共配置实现，生产代码不导入cmd；cmd子包拥有真实命令，依赖为cluster→storage→conf，不回导根cmd；共享存储行为通过Profile实际组装接口使用，CLI字段保留私有。
+这些包直接实现各自职责；`fs/`仅作目录分组。顶级`conf`拥有公共配置实现，生产代码不导入cmd。
+根cmd直接注册每个命令包的真实实现；命令包之间不互相导入，别名复用同一命令。
+`cmd/storage`、`cmd/cluster`、`cmd/automount`、`cmd/control`只提供实际共享组装或客户端，
+不注册命令、不回导根cmd或具体命令包。共享存储行为通过Profile实际组装接口使用，CLI字段保留私有。
 算法包 `codec` 可由独立 worker 使用，父包 `utils` 仅依赖标准库；独立子包 `utils/raft` 使用 bbolt/XXH3，拥有通用共识实现，不导入 fs/codec/cmd。
 
 分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
@@ -103,7 +129,9 @@ core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的�
 
 | 原路径或 API | 当前路径或 API |
 | --- | --- |
-| `cmd/config` | 顶级 `conf`，直接导入 `github.com/lfhy/compactfs/conf`，不保留旧路径转发 |
+| 原公共配置实现 `cmd/config` | 顶级 `conf`，直接导入 `github.com/lfhy/compactfs/conf`；当前 `cmd/config` 只实现 CLI 的 `config` 子命令 |
+| 原本地命令集合 `cmd/storage` | 各命令移至 `cmd/mount`、`cmd/setup` 等独立包；原包只保留共享存储组装 |
+| 原分布式命令集合 `cmd/cluster` | 实际入口移至 `cmd/server`、`cmd/auth`、`cmd/gw`；原包只保留共享服务组装 |
 | `block`、`block/nbd` | `export/blk`；卷使用 `blk.VolumeConfig` |
 | `fs.Node`、`fs.FileSystem.Mount` | `export/fuse.Node`、`export/fuse.Mount` |
 | `fs.Config.Mount`、`fs.Config.AttrTTL` | `fuse.Options.Mount`、`fuse.Options.AttrTTL` |

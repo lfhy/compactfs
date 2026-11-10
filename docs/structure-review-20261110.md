@@ -1,8 +1,7 @@
 # 项目结构评审：2026-11-10
 
-本次按三个真实依赖边界调整：通用加权Raft归`utils/raft`，具体元数据复制适配归
-`fs/replica`，命令最初按职责分为`cmd/config`、`cmd/storage`和`cmd/cluster`。
-随后公共配置实现整体迁至顶级[conf](../conf/AGENTS.md)，调用方直接导入新包；
+通用加权Raft归`utils/raft`，具体元数据复制适配归`fs/replica`，公共配置归顶级[conf](../conf/AGENTS.md)。
+CLI按顶层命令分包，根cmd直接注册各包的实际命令；共享组件继续在cmd中单向复用。
 下文第三步的规模和验证保留`f9e9575`时的快照，不作为后续迁移的测量结果。
 存储、协议和共识实现继续留在原有公开业务包，不增加顶层service层或转发包。
 当前导航见[目录地图](../codemap/directories.md)和[包依赖图](../codemap/architecture.md)。
@@ -13,11 +12,13 @@
 
 | 范围 | 生产文件/行数 | 当时发现的职责耦合 |
 | --- | --- | --- |
-| `cmd` | 1 / 42 | CLI、共享存储配置与所有集群进程组装同包 |
+| `cmd` | 64 / 14,530 | CLI、共享存储配置与所有集群进程组装同包 |
 | `fs/meta` | 19 / 6,567 | 本地事务包导入具体Authority和集群空间规则 |
 | `fs/clustermeta` | 14 / 3,987 | 通用Raft、应用日志、门禁和恢复材料同包 |
 
-计数包含注释、空行和平台变体，只用于说明职责集中度，不作为性能指标。
+计数按对应提交的直属非测试Go文件计算，包含注释、空行和平台变体，
+只用于说明职责集中度，不作为性能指标。初始cmd计数以`git show 65a7953`核对，
+不能用后续已拆分的42行入口代替。
 
 ## 第一步：通用加权Raft
 
@@ -78,6 +79,32 @@ Meta先撤下文件入口并取消、关闭namespace cores，再停Raft Apply，
 Auth先Drain RPC，再停Raft Apply并关闭账号数据库。
 白盒测试随实现迁移，根Main别名测试留在根；配置外部测试使用真实storage schema，避免测试回导循环。
 
+## 第四步：顶级公共配置
+
+`581013b`将公共配置的真实实现迁至`conf`，生产依赖只包含配置解析、TOML与utils，
+不导入命令、存储或算法。路径、容量单位、URL、全局`-gw`、服务分层配置与私密发布行为沿用原实现。
+`cmd/config`随后用于实现CLI的config命令；公共配置调用方直接导入`conf`，没有旧API转发。
+
+## 第五步：一个顶层命令一个包
+
+当前根cmd直接注册21个顶层命令。mount/setup/service/umount、blk/array/history/worker、
+quota/format/backup/compact/rebuild/metadata/config/stat/log/sync以及server/auth/gw各自拥有包。
+命令包拥有实际Init/Run，不相互生产导入；new/mkfs、unmount、usage/stats、cfg仍是原命令的别名。
+server内部的Meta/Data/Compute及其空间、预算和备份保持同一生命周期单元。
+
+| 共享包 | 实际职责 |
+| --- | --- |
+| `cmd/storage` | Profile与实际flags、backend/metadata/codec和core构造、namespace借用视图 |
+| `cmd/cluster` | HTTP/WS连接所有权、发现注册、认证Raft传输和离线材料组装 |
+| `cmd/automount` | mount/setup/service复用的crontab管理和参数保留 |
+| `cmd/control` | stat/log/sync/umount复用的挂载控制接口客户端 |
+| `conf` | 公共配置原语及解析、配置文件选择与持久发布 |
+
+这些组件包有实际实现，不注册命令、不回导具体命令包。backup/compact/rebuild分别实现各自控制流，
+没有按命令名分支的通用Command，也没有只为转发Run而建的命令包。
+命令原有参数、配置优先级、锁与资源释放顺序由现有回归验证；拆分本身不产生吞吐结论。
+当前文件与指南见[目录索引](../codemap/directories.md)。
+
 ## 保持的边界
 
 - FUSE、NBD、Afero共用`core.Access`，远程`clusterfs.Client`实现同一接口。
@@ -91,10 +118,10 @@ Auth先Drain RPC，再停Raft Apply并关闭账号数据库。
 `fs/clusterdata`公开规范，身份与Issuer策略仍由组装层提供。
 本轮是职责和依赖整理，没有据此宣称吞吐或延迟提升；历史基准JSON保持原值。
 
-本步已通过`CGO_ENABLED=0 GOWORK=off go test ./...`、`go vet ./...`与纯Go构建，
+`f9e9575`阶段已通过`CGO_ENABLED=0 GOWORK=off go test ./...`、`go vet ./...`与纯Go构建，
 以及`CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./utils`。
 配置优先级、字面参数、早失败资源清理、原子发布和跨进程状态锁回归随职责迁入新包；
 目录指南覆盖、实际生产依赖和Markdown本地链接也已核对。
 
-提交后精确构建与真实两机故障回归见[结构调整验证](structure-validation-20261110.md)，
+该阶段提交后的精确构建与真实两机故障回归见[结构调整验证](structure-validation-20261110.md)，
 包括完整/仅authority丢盘重建、换主和RF3修复；原始失败尝试一并保留。

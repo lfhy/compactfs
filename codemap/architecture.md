@@ -5,32 +5,47 @@ worker。目录导航见[代码索引](directories.md)，运行顺序见[核心�
 
 ## 主要 Go 包依赖
 
-下图的箭头表示生产代码的导入方向，省略部分辅助依赖。worker 与 core 的运行时
+下图的箭头表示生产代码的导入方向，命令只画主要入口，省略部分命令和辅助依赖。worker 与 core 的运行时
 交互经注入的 codec 接口完成，不等于 core 导入 worker。
 
 ```mermaid
 flowchart TD
     MAIN[main.go] --> CMD[cmd]
     CMD --> STORAGE[cmd/storage]
-    CMD --> CLUSTERCLI[cmd/cluster]
     CMD --> CONF[conf]
-    CLUSTERCLI --> STORAGE
+    CMD --> MOUNT[cmd/mount]
+    CMD --> SETUP[cmd/setup]
+    CMD --> BLOCKCMD[cmd/blk]
+    CMD --> SERVER[cmd/server]
+    CMD --> AUTH[cmd/auth]
+    CMD --> GW[cmd/gw]
+    MOUNT --> STORAGE
+    SETUP --> STORAGE
+    BLOCKCMD --> STORAGE
+    SERVER --> STORAGE
+    MOUNT --> AUTOMOUNT[cmd/automount]
+    SETUP --> AUTOMOUNT
+    SERVICE[cmd/service] --> AUTOMOUNT
+    SERVER --> CLUSTERCLI[cmd/cluster]
+    AUTH --> CLUSTERCLI
+    GW --> CLUSTERCLI
     CLUSTERCLI --> CONF
     STORAGE --> CONF
     CONF --> UTILS
     STORAGE --> FUSE[export/fuse]
-    STORAGE --> BLK[export/blk]
+    BLOCKCMD --> BLK[export/blk]
     STORAGE --> OPTION[fs/option]
     STORAGE --> WORKER[codec/worker]
     STORAGE --> CLUSTERFS[fs/clusterfs]
-    CLUSTERCLI --> CLUSTERSTORE[fs/clusterstore]
-    CLUSTERCLI --> CLUSTERAUTH[fs/clusterauth]
+    SERVER --> CLUSTERSTORE[fs/clusterstore]
+    AUTH --> CLUSTERAUTH[fs/clusterauth]
+    GW --> CLUSTERGW[fs/clustergateway]
     CLUSTERCLI --> CLUSTERGW[fs/clustergateway]
-    CLUSTERCLI --> CLUSTERMETA[fs/clustermeta]
-    CLUSTERCLI --> REPLICA[fs/replica]
+    SERVER --> CLUSTERMETA[fs/clustermeta]
+    SERVER --> REPLICA[fs/replica]
     REPLICA --> META
     REPLICA --> CLUSTERMETA
-    CLUSTERCLI --> CLUSTERBACKUP[fs/clusterbackup]
+    SERVER --> CLUSTERBACKUP[fs/clusterbackup]
     CLUSTERAUTH --> CLUSTER
     CLUSTERAUTH --> NAMESPACE[fs/namespace]
     CLUSTER --> NAMESPACE
@@ -85,7 +100,9 @@ flowchart TD
     CORE --> UTILS
 ```
 
-- 根`cmd`只做全局解析与真实命令注册。顶级`conf`统一配置原语，生产代码不依赖命令包；`cmd/storage`选择backend、本地bbolt/Pebble、缓存和算法并拥有本地命令，`cmd/cluster`拥有分布式命令和进程生命周期；后者通过私有字段的Profile使用共享组装，不增加service转发层。
+- 根`cmd`只做全局解析与真实命令注册。每个顶层命令有自己的包和实际Init/Run，别名复用原命令；命令包之间不互相导入。`cmd/server`拥有Meta/Data/Compute及维护生命周期，`cmd/auth`拥有账号服务与管理，`cmd/gw`拥有对等网关；其他命令见[目录索引](directories.md)。
+- 顶级`conf`拥有路径、URL、全局参数与分层配置，生产代码不依赖cmd。`cmd/config`只实现CLI的config命令，与公共配置实现分开。
+- `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。

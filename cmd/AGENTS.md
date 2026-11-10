@@ -1,12 +1,12 @@
-# cmd：入口与命令注册
+# cmd：入口与命令组件
 
-继承[根开发约定](../AGENTS.md)。`main.go`仍调用本包`Main`，本包仅准备实际flags schema、解析全局参数并注册子包的真实命令。
+继承[根开发约定](../AGENTS.md)。根包只提供 `Main`：从实际 MountFlags schema 准备全局参数、注册各命令包并声明别名，不执行具体命令。
 
-- 顶级[conf](../conf/AGENTS.md)拥有路径/单位/URL、全局`-gw`预处理、服务公共与端口实例配置及私密文件发布。
-- [storage](storage/AGENTS.md)拥有本地mount/blk、setup、维护、worker及共享backend/metadata/codec/runtime构造。
-- [cluster](cluster/AGENTS.md)拥有分布式CLI与进程生命周期；包名`clustercli`。
-- 依赖单向：cluster→storage→conf，cluster也可直接使用conf；conf生产代码不依赖cmd，命令子包不得回导本包。根注册真实命令，不增加转发Run或镜像参数。
-- 所有配置和CLI仍使用`github.com/lfhy/flag`。配置选择必须基于绑定后的实际FlagSet识别布尔值，保留`--metadata -gw`、`--`字面尾部和输出配置语义。
-- `Main`别名和全局入口测试留根；白盒测试跟随实现，跨包接线使用公开配置/命令入口，不导出测试专用私有字段。
+- 每个顶级子命令拥有自己的包和真实 `Command.Init/Run`：mount、setup、service、umount、array、history、blk、worker、quota、format、backup、compact、rebuild、metadata、config、stat、log、sync，以及 server、auth、gw。别名 new/mkfs、unmount、usage/stats、cfg 在根注册，不另建转发包。
+- [storage](storage/AGENTS.md) 只拥有 Profile、参数 schema、backend/metadata/codec 和本地/远程 export 的真实组装；[cluster](cluster/AGENTS.md)（包名 clusterruntime）只拥有分布式命令共享的传输、Raft 与恢复材料组装。两个组件包都不注册或执行命令。
+- [automount](automount/AGENTS.md) 拥有跨命令共用的 cron 发布与参数保存；[control](control/AGENTS.md) 拥有诊断 HTTP 请求和结果渲染。
+- 公共路径/单位/URL、全局 -gw 与服务配置、私密发布归顶级 [conf](../conf/AGENTS.md)。依赖单向：命令→所需组件→conf/公开存储包；命令包不相互导入，不回导根 cmd。
+- 共享组件保留真实配置与生命周期职责，不能把命令藏到共享包再增加 New/Run 转发层；参数由 github.com/lfhy/flag 的实际 schema 统一解析，不镜像旗标列表。
+- `Main` 的别名与全局入口测试留根；白盒测试随真实职责迁移，跨命令回归用公开命令入口，不导出测试专用私有状态。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/...`；并发和关闭相关用`CGO_ENABLED=1 GOWORK=off go test -race ./cmd/...`。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/...`；涉及并发或关闭，追加 `CGO_ENABLED=1 GOWORK=off go test -race ./cmd/...`。

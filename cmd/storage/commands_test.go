@@ -3,44 +3,8 @@ package storage
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"github.com/lfhy/compactfs/codec"
 )
-
-func TestUncompressedConfigAndCLIBypassWorker(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	config := &configCommand{}
-	if err := config.Init("set", "--config", path, "--key", "compression.codec", "--value", "none"); err != nil {
-		t.Fatal(err)
-	}
-	if err := config.Run(); err != nil {
-		t.Fatal(err)
-	}
-	for _, mode := range []string{"auto", "external", "local"} {
-		for _, name := range []string{"", "raw", " NONE "} {
-			t.Run(mode+"/"+name, func(t *testing.T) {
-				args := []string{"--config", path, "--worker-mode", mode, "--worker-binary", "/missing/compactfs-worker", "--worker-socket", "/missing/codec.sock"}
-				if name != "" {
-					args = append(args, "--codec", name)
-				}
-				mount := &mountCommand{}
-				if err := mount.Init(append(args, "/mnt/compactfs-test")...); err != nil {
-					t.Fatal(err)
-				}
-				value, closeCodec, err := OpenCodec(mount.opts)
-				if err != nil {
-					t.Fatalf("none attempted to start or connect to a worker: %v", err)
-				}
-				defer closeCodec()
-				if _, ok := value.(codec.Raw); !ok {
-					t.Fatalf("none selected %T", value)
-				}
-			})
-		}
-	}
-}
 
 func TestMountWorkerDefaultsAndConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
@@ -80,16 +44,7 @@ func TestWorkerPredictionConfiguration(t *testing.T) {
 	if mount.opts.prediction.mode != "none" || mount.opts.prediction.sampleSize != "64KiB" || mount.opts.prediction.entropy != 7.99 {
 		t.Fatalf("mount prediction config: %+v", mount.opts.prediction)
 	}
-	worker := &workerCommand{}
-	if err := worker.Init("--config", path, "--socket", "/tmp/compactfs-prediction-test.sock"); err != nil {
-		t.Fatal(err)
-	}
-	if worker.opts.prediction.mode != "entropy" || worker.opts.prediction.sampleSize != "64KiB" {
-		t.Fatalf("worker prediction config: %+v", worker.opts.prediction)
-	}
-	if err := worker.Init("--config", path, "--socket", "/tmp/compactfs-prediction-test.sock", "--deflate-ratio", "NaN"); err == nil {
-		t.Fatal("invalid prediction threshold accepted")
-	}
+
 }
 
 func TestReadConfigAndCLI(t *testing.T) {
@@ -111,42 +66,5 @@ func TestReadConfigAndCLI(t *testing.T) {
 		if err := c.Init(append([]string{"--config", path}, append(args, "/mnt/test")...)...); err == nil {
 			t.Fatalf("invalid read setting accepted: %v", args)
 		}
-	}
-}
-
-func TestQuotaSetWritesConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "compactfs.toml")
-	command := &quotaCommand{}
-	if err := command.Init("set", "--config", path, "--limit", "2GiB"); err != nil {
-		t.Fatal(err)
-	}
-	if err := command.Run(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(data) != "[fuse]\nquota_bytes = 2147483648\n" {
-		t.Fatalf("config = %q", data)
-	}
-}
-
-func TestConfigSetWritesStorageAndQuota(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	command := &configCommand{}
-	if err := command.Init("set", "--config", path, "--backend", "/data/backend", "--quota", "4GiB"); err != nil {
-		t.Fatal(err)
-	}
-	if err := command.Run(); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(data)
-	if !strings.Contains(content, "backend = '/data/backend'") || !strings.Contains(content, "quota_bytes = 4294967296") {
-		t.Fatalf("config = %q", content)
 	}
 }

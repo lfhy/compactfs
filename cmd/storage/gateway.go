@@ -6,7 +6,8 @@ import (
 	"github.com/lfhy/compactfs/conf"
 )
 
-func applyGatewayToStorage(opts *Profile, gateway conf.GatewayOptions, explicitServer bool) {
+// ApplyGateway applies explicit global discovery while preserving an explicit --server override.
+func (opts *Profile) ApplyGateway(gateway conf.GatewayOptions, explicitServer bool) {
 	if gateway.Gateway == "" || opts.remoteServer != "" && (!gateway.FromCLI || explicitServer) || opts.remoteCredentials == "" && !gateway.Explicit {
 		return
 	}

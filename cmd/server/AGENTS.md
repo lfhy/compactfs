@@ -1,0 +1,33 @@
+# cmd/server：分布式存储服务命令
+
+继承[命令层约定](../AGENTS.md)。`New` 返回真实 `server` 命令；本包拥有
+init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/namespace-backup。
+同一 namespace/authority/native 数据库的所有权集中在本包，不为 nested action 再拆生命周期。
+
+- `command.go` 绑定 flags 并组装；通用配置直接用顶级 `conf`。实际存储参数和构造复用
+  `cmd/storage.Profile`，共享 HTTP/WebSocket、gateway 租约、Raft 材料复用 `cmd/cluster`。
+  不生产导入 auth/gw 等命令包，不增加命令转发或私有参数镜像。
+- `init.go`、`init_raft.go` 一次生成各角色凭据、可选最多64个 namespace 和每空间1..16组
+  AK/SK、独立 Meta/Auth 固定加权成员和0600一次性投票材料。失败清理本次产物、拒覆盖。
+- `meta*.go`、`ha.go` 使用 `fs/replica` 组装 namespace/placement 域；外层持 writer 锁，
+  注入 Namespace 不重复加锁。Raft 节点注册先做 quorum 和 Data/Compute 持久门禁 ACK，
+  RF3就绪后才激活文件服务。新 term/Activation 撤下旧服务再关闭 core；停止 Apply 后才关 native DB。
+- `namespaces.go`、`accounts.go`、`resources.go` 保持共享根 DB、独立 scope/core/cache/codec，
+  可信在线 catalog 的资源构造成功后才发布，改名保留 ID。撤销 ACK 用冻结的同一游标；
+  先停止全部文件服务，再关各 core 和共享 DB。`storage.ForNamespace` 只借用外层资源。
+- `backup*.go`、`namespace_backup.go`、`roots.go` 在 quiesce 和统一 authority barrier
+  捕获协调镜像，上传在屏障外；保护根和生命周期持久化，未知发布结果保守保留。
+  单空间恢复保留其他租户及当前/选中保护根并集，保留WAL前缀、追加有界替换记录。
+- `data_auth.go` 属于数据传输签名和回执验证，不是独立 Auth 服务。
+  对象范围及 wire 复用 `fs/clusterdata`、`fs/cluster`，不复制协议 schema。
+- `http_lifecycle.go` 仅组装 Data/Compute：关闭准入、取消 BaseContext、停止并等待注册，
+  有界 Shutdown/Close 连接后仍 join 全部已进入 handler，最后关 inventory/codec/设备/锁。
+  不用普通 WebSocket listener helper替代这个资源安全边界。
+- `node_failover.go` 只重试幂等 register/heartbeat；不能用于重放存储写入。
+  `failover.go` supervisor须实际 fence/provision、fresh standby全重放及门禁ACK，不能用发现替代选举。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/server`；生命周期/并发变更追加 race。
+真实进程测试从仓库根定位二进制，`CPFS_COMPUTE_BINARY`显式指定真实产品，不冒充进程验证。
+`CPFS_SUPERVISOR_BINARY`启用真实fence/replacement进程回归；paired场景必须显式生成paired测试材料，
+不能在默认Raft init后假定存在meta-a/meta-b。Compute持久门禁的独立换代阶段使用受认证的后继控制面，
+由生产注册handler实际安装门禁并取得ACK后发租约；不得让新代数节点向旧Meta注册成功。

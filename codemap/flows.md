@@ -5,7 +5,7 @@
 
 ## 启动与组装
 
-`main.go`→`cmd.Main`→`conf.PrepareGateway`→实际storage/cluster命令。全局解析接收storage实际flags schema，不让配置包回导命令包；mount/blk共用`storage.Flags`、`Profile.Validate`和`storage.Open`：
+`main.go`→`cmd.Main`→`conf.PrepareGateway`→各`cmd/<命令>`的真实Init/Run。全局解析接收storage实际flags schema，不让配置包回导命令包；mount/blk共用`storage.Flags`、`Profile.Validate`和`storage.Open`：
 
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
 
