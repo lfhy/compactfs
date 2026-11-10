@@ -122,6 +122,9 @@ func TestBackendReadsOverlapWithoutBlockingFileWrites(t *testing.T) {
 					t.Fatal("reads serialized behind a file lock")
 				}
 			}
+			if staged && retainedWriteStates(f) != 0 {
+				t.Fatal("backend reads registered a write state before the first writer")
+			}
 			// A new hole needs no backend fetch. It must remain writable even
 			// while both existing chunks are waiting for their backend.
 			written := make(chan error, 1)
@@ -140,6 +143,9 @@ func TestBackendReadsOverlapWithoutBlockingFileWrites(t *testing.T) {
 				}
 			case <-ctx.Done():
 				t.Fatal("backend read retained the file write lock")
+			}
+			if staged && retainedWriteStates(f) != 1 {
+				t.Fatal("first writer did not publish exactly one shared write state")
 			}
 			releaseGate()
 			for range 2 {

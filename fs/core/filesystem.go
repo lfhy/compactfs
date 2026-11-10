@@ -52,7 +52,7 @@ type FileSystem struct {
 	staging           *writer.Store
 	syncBackend       bool
 	stagedQueue       *stagedQueue
-	stagedMu          sync.Mutex
+	stagedMu          sync.RWMutex
 	stagedFiles       map[uint64]*stagedFile
 	retireMu          sync.Mutex
 	retired           []string

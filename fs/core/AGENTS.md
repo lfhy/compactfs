@@ -21,6 +21,8 @@
 ## 开发思路
 
 - 属性读取只检查已有 stagedFiles，不能为 stat 新建写状态；仍须合并未落盘的 size/mtime。Stats.memory 报告整个 daemon 的 Go 堆、GC 和 staged inode 数，不能当作 metadata KV 独占内存。
+- raw写回路径的Read（含EOF、跨窗口）及只读Flush/Close只查询已有stagedFile，不因访问未写inode新增常驻条目。无state的读持stagedMu.RLock完成临时只读规划，与首次writer发布状态排序；已有state仍用state.mu。规划固定引用并打开raw FD后释放锁，backend读取/解码在锁外；单范围FD交给ReadResult.Done关闭，跨窗口FD在范围读取完成或出错时关闭。
+- lookup-only flushStaged查无state也不跳过所选确认：durable路径仍同步元数据，backend路径仍等待该inode的恢复上传队列并同步元数据；不能因没有RAM写状态跳过local/backend确认边界。
 
 - 只使用核心类型表达读写和属性，不导入 FUSE/NBD；算法和持久化通过各层接口调用。
 - 通用配置定义与构造选项放 fs/option，core 统一校验与填默认值。新增能力同步检查三种 export 的可达性、默认值、CLI/TOML 和指南，不能只接入 mount。

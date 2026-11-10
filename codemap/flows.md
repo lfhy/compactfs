@@ -112,6 +112,7 @@ flowchart LR
 ```
 
 - staged 引用尚无后端对象，必须有匹配的 raw 缓存；缺失不能当作普通 cache miss 忽略。
+- raw路径Read（含EOF、跨窗口）只查已有stagedFile，不为未写inode留下常驻写状态；无state时持stagedMu.RLock完成临时规划，使首次writer的状态发布与规划排序。已有state仍持state.mu规划，backend读取/解码在锁外；单范围raw FD交给ReadResult.Done关闭，跨窗口FD在范围读取完成或出错时关闭。
 - raw 单范围读可用 FD/splice，raw backend 也有文件范围能力；图中展示的是一般缓存查找顺序。
 - 共享解码缓存合并重复加载并限制并发，顺序读有界预取；随机读不应无限触发整文件预取。
 - 输入是可用本地文件时可通过 FD 和 mmap 减少复制，协议回复完成前保持 FD/切片所有权。
@@ -160,6 +161,7 @@ FS.Close 使适配句柄失效但不关闭调用方的 core；本地关闭后后
 
 FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传任务，后续挂载从 staged 引用恢复。
 不要将这一行为与显式 sync 或 `core.File.Close` 等待后端的语义混为一谈。
+raw路径的Flush/Close不为无state的inode创建stagedFile；flushStaged仍按durable/backend标志同步元数据、等待该inode恢复上传队列，不能因没有RAM写状态跳过原确认边界。
 
 bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
 core 的 `diagnostics.go` 只收集统计快照和有界日志 ring；`fs/diagnostics` 显式提供

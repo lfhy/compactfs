@@ -29,9 +29,15 @@ type stagedFile struct {
 }
 
 func (f *FileSystem) stagedFile(inode uint64) *stagedFile {
+	f.stagedMu.RLock()
+	state := f.stagedFiles[inode]
+	f.stagedMu.RUnlock()
+	if state != nil {
+		return state
+	}
 	f.stagedMu.Lock()
 	defer f.stagedMu.Unlock()
-	state := f.stagedFiles[inode]
+	state = f.stagedFiles[inode]
 	if state == nil {
 		state = &stagedFile{pending: make(map[int]*pendingChunk), active: make(map[int]*pendingChunk), jobs: make(map[*pendingChunk]struct{})}
 		f.stagedFiles[inode] = state
@@ -242,21 +248,29 @@ func (f *FileSystem) flushStagedLocked(ctx context.Context, state *stagedFile, i
 func (h *Handle) flushStaged(ctx context.Context, durable, backend bool) error {
 	f := h.fs
 	inode := h.inode
-	state := f.stagedFile(inode)
-	state.mu.Lock()
-	jobs, err := f.flushStagedLocked(ctx, state, inode)
-	state.mu.Unlock()
-	submitErr := f.submitRawStaged(ctx, state, inode, jobs)
-	if err != nil {
-		return err
-	}
-	if submitErr != nil {
-		return submitErr
-	}
-	if durable {
-		if err := f.waitRawStaged(ctx, state); err != nil {
+	f.stagedMu.RLock()
+	state := f.stagedFiles[inode]
+	f.stagedMu.RUnlock()
+	if state != nil {
+		state.mu.Lock()
+		jobs, err := f.flushStagedLocked(ctx, state, inode)
+		state.mu.Unlock()
+		submitErr := f.submitRawStaged(ctx, state, inode, jobs)
+		if err != nil {
 			return err
 		}
+		if submitErr != nil {
+			return submitErr
+		}
+		if durable {
+			if err := f.waitRawStaged(ctx, state); err != nil {
+				return err
+			}
+		}
+	}
+	// Recovery queues durable raw without creating an in-memory write state.
+	// Missing mutable state does not weaken metadata or backend confirmation.
+	if durable {
 		if err := f.syncStagedMetadata(ctx); err != nil {
 			return err
 		}
@@ -322,10 +336,25 @@ func (f *FileSystem) flushAllStaged(ctx context.Context) error {
 
 func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (ReadResult, error) {
 	f := h.fs
-	state := f.stagedFile(h.inode)
-	state.mu.Lock()
-	result, ranges, err := h.planStagedReadLocked(ctx, state, dest, off)
-	state.mu.Unlock()
+	f.stagedMu.RLock()
+	state := f.stagedFiles[h.inode]
+	var result ReadResult
+	var ranges []readRange
+	var err error
+	if state != nil {
+		f.stagedMu.RUnlock()
+		state.mu.Lock()
+		result, ranges, err = h.planStagedReadLocked(ctx, state, dest, off)
+		state.mu.Unlock()
+	} else {
+		// A first writer must publish its state before modifying the inode.
+		// Keep it out until this clean read has fixed every reference/raw FD;
+		// otherwise one plan could mix old references with new mutable data.
+		// Other clean readers share the lock. Backend I/O happens below it.
+		var transient stagedFile
+		result, ranges, err = h.planStagedReadLocked(ctx, &transient, dest, off)
+		f.stagedMu.RUnlock()
+	}
 	if err != nil {
 		closeReadRanges(ranges)
 		return nil, err
