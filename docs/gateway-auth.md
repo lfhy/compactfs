@@ -56,7 +56,7 @@ advertise = 'https://gw-a.example'
 peers = ['https://gw-b.example']
 ```
 
-每台网关使用自己的 advertise 与 region。gw/auth 用 `--host` 与 `--port` 监听，server meta/data/compress 用 `--listen`。Nginx 与网关同机时可只监听回环，advertise 填其他区域实际可达的 HTTPS 域名。私网服务向同机网关注册回环地址是有效部署，不应把 `0.0.0.0` 当作服务地址公布。
+每台网关使用自己的 advertise。region 可省略，默认空字符串；网关和服务均未配置区域也能正常启动、发现和读写，不要求不同区域才能组成 RF3。示例中的 `region = 'a'` 和 `--region` 可直接删除；已有配置可用 `--region=` 清空。gw/auth 用 `--host` 与 `--port` 监听，server meta/data/compress 用 `--listen`。Nginx 与网关同机时可只监听回环，advertise 填其他区域实际可达的 HTTPS 域名。私网服务向同机网关注册回环地址是有效部署，不应把 `0.0.0.0` 当作服务地址公布。
 
 ## 启动与加入网关
 

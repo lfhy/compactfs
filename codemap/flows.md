@@ -265,7 +265,7 @@ Auth严格灾备：独占离线快照 → 新目标校验同集群/更高epoch/�
 
 Auth HA：独立物理成员身份 → 固定成员加权 Raft 复制确定 auth mutation → 多数权重持久化及本机 native Apply → 仅 leader 通过新 quorum 屏障后开放 Lookup/Issue/管理。Gateway 传播成员 Role/Term，发现不授予领导；选举 term 不改变 Meta/Data 签票代数。
 
-跨区域转发：服务注册稳定ID/Region/私网Endpoint到owner GW → 对等网关传播有界租约 → 客户端或Raft使用ServiceEndpoint前缀 → ingress按owner转发并签有界hop头 → owner剥前缀连接私网服务 → 端到端HMAC RPC/原始HTTP流完整验签校验。网关数量不贡献投票；region不进入对象ID或认证。
+跨区域转发：服务注册稳定ID/Region/私网Endpoint到owner GW → 对等网关传播有界租约 → 客户端或Raft使用ServiceEndpoint前缀 → ingress按owner转发并签有界hop头 → owner剥前缀连接私网服务 → 端到端HMAC RPC/原始HTTP流完整验签校验。网关数量不贡献投票；region不进入对象ID或认证。region默认空且可省略，不阻止启动、注册或RF3，同样不要求三个不同区域。
 
 全局资源：Auth catalog策略 → 显式缓存预留扣除 → 全catalog（含禁用/未打开）按weight分剩余 → quiesce统一更新各core上限；后台任务共用进程worker许可、控制请求共用64许可。raw缩容保留pin与临时超量、反压新增，直到原确认链排空。
 

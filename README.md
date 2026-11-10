@@ -366,7 +366,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 `cpfs auth -port 7430 -gw localhost:7420` 启动独立Auth，`cpfs gw -port 7420` 启动网关；`cpfs gw join -gw A B` 将两端对等组建集群。全局 `-gw`、各机HOME下的公共/端口实例配置和三机启动顺序见[Auth与网关部署](docs/gateway-auth.md)。
 
-Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身成为单节点，多机初始化可指定成员的投票份额和选主优先级。选举、写入和线性化读均要求严格加权多数，支持自动换主、日志追赶与空盘重建。Meta 的 namespace/placement 共用一条日志，Data 保存 RF3。公网只需公开各区域 Gateway，复制 RPC 和数据流经 owner 网关转发，region 用于区域发现及副本放置。见[加权 Raft 部署与架构](docs/weighted-deployment.md)。
+Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身成为单节点，多机初始化可指定成员的投票份额和选主优先级。选举、写入和线性化读均要求严格加权多数，支持自动换主、日志追赶与空盘重建。Meta 的 namespace/placement 共用一条日志，Data 保存 RF3。公网只需公开各区域 Gateway，复制 RPC 和数据流经 owner 网关转发；region 可省略，默认空字符串，不影响启动与 RF3，填写后用于区域发现及副本放置。见[加权 Raft 部署与架构](docs/weighted-deployment.md)。
 
 远程挂载通过AK/SK的HMAC认证。`server init --namespaces team-a,team-b --namespace-keys 2` 初始化隔离空间与多组凭据，空名字/root是默认空间。独立Auth将账号、空间、AK revision和撤销日志事务持久化，再发布内存快照；在线namespace/key管理支持配额、共享资源预算和 `--wait` 撤销门禁确认。挂载只读取自己的0600私有凭据，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
 

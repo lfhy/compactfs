@@ -87,5 +87,6 @@
 
 - cluster_gateway_dynamic.go续租时读取Meta/Auth实时角色和Raft term；物理副本ID独立，不能缓存启动角色。cluster_node_failover.go只为Data/Compute重连幂等node.register/heartbeat，按显式Meta、配置MetaServer、MetaServers及显式网关去重尝试，每次新连接先register；RPC握手/调用有界，停止取消并join，不能用于重放任何存储修改。Meta端仍须执行当前quorum门禁，发现地址不代表领导授权。
 - Data/Compute 注册从网关 Discover 学习实际 Advertise 和 Region，将 ServiceEndpoint 公网前缀追加到 PublicEndpoints，不能直接把localhost的-gw种子发布给其他主机；显式 Config.Region 优先。Gateway 的 --region/[gateway].region 为空服务继承标签，跨公网仅需要公开网关端口，副本/数据私网端口经 owner 路由。
+- region 默认空且不作为启动条件；未传参数、TOML空字符串及--region=清空已配置区域均须能启动并完成服务注册/发现。没有区域标签也可组成RF3，不把区域数当作副本数门禁。
 
 - typed MetaServer先接收quorum门禁下的节点注册、安装持久门禁，再等待RF3后开放文件服务，不能让注册等待Active造成启动循环。文件/forward/后台issuer均使用Active门禁。新term或不确定结果后Activation改变须关闭旧文件服务并重建core；正常Commit/Apply水位差不退休。先停请求、后停Raft Apply、最后关借用native DB；多路复制RPC单次取消不能关闭整条健康WS。

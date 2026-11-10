@@ -32,7 +32,9 @@ flowchart LR
 
 Gateway 只负责发现和转发，投票身份始终属于具体 Meta/Auth 成员。跨网关转发连接服务的 owner Gateway，只有 owner 连接其私网服务。Meta、Auth、Data、Compute 可只监听回环或私网地址，公网仅开放网关入口。程序内使用明文 HTTP，同一端口承载 WebSocket RPC 与 HTTP body；需要 TLS 时由 Nginx 管理证书并终止 TLS。
 
-`region` 是可选网络区域标签，和稳定 NodeID、ClusterID、NamespaceID 分开。网关通过 `--region` 或 `[gateway].region` 设置，空标签的服务注册继承本机网关 region；Data/Compute 将其传播到 Meta 注册表。服务身份 JSON 中的 `region` 可显式覆盖。标签不是授权凭据，也不进入对象 ID。Data 放置在健康、容量足够的节点中先分散 region，再按稳定容量/权重排名补齐 RF3；未标 region 的节点属于同一未知区域。Meta 配置自己的 region 后优先从同区的有效副本读取，故障仍回退其他副本。
+`region` 是可选网络区域标签，默认空字符串。不填写参数、TOML 和服务身份 JSON 的 region 也能正常启动，例如 `cpfs gw --port 7420`。网关和服务都未指定时保持空标签，不要求至少三个 region；三个健康 Data 节点即使都未标区域，仍可组成 RF3。region 为空的 Meta 保持原副本读取顺序，不增加同区偏好。
+
+网关通过 `--region` 或 `[gateway].region` 设置，空标签的服务注册继承本机网关 region；Data/Compute 将其传播到 Meta 注册表。服务身份 JSON 中的 `region` 可显式覆盖。已有 TOML 区域可通过 `--region=` 清空。标签和稳定 NodeID、ClusterID、NamespaceID 分开，不是授权凭据，也不进入对象 ID。Data 放置在健康、容量足够的节点中先分散 region，再按稳定容量/权重排名补齐 RF3；未标 region 的节点属于同一未知区域。Meta 配置自己的 region 后优先从同区的有效副本读取，故障仍回退其他副本。
 
 投票权重、选主优先级与 Data 容量权重分别配置。region 不改变 quorum；示例中 A 放两个等权 Meta，A 全区丢失时 B 只有一票，不能继续提交。需要跨区容灾时应按实际故障域安排投票成员和权重。
 
