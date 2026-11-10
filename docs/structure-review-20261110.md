@@ -72,7 +72,8 @@ meta / cluster / clusterauth → namespace
 父utils仍只依赖标准库。
 
 空间、账号、预算、引用根、backup与共识激活保持同一个cluster生命周期单元，未拆成互相回调的空包。
-停机仍先排空入口，再停Raft Apply，最后关namespace cores和native数据库。
+Meta先撤下文件入口并取消、关闭namespace cores，再停Raft Apply，最后关闭其借用的native数据库；
+Auth先Drain RPC，再停Raft Apply并关闭账号数据库。
 白盒测试随实现迁移，根Main别名测试留在根；配置外部测试使用真实storage schema，避免测试回导循环。
 
 ## 保持的边界
@@ -92,3 +93,6 @@ meta / cluster / clusterauth → namespace
 以及`CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./utils`。
 配置优先级、字面参数、早失败资源清理、原子发布和跨进程状态锁回归随职责迁入新包；
 目录指南覆盖、实际生产依赖和Markdown本地链接也已核对。
+
+提交后精确构建与真实两机故障回归见[结构调整验证](structure-validation-20261110.md)，
+包括完整/仅authority丢盘重建、换主和RF3修复；原始失败尝试一并保留。

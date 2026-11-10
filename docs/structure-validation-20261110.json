@@ -1,0 +1,207 @@
+{
+  "date": "2026-11-10",
+  "final_success": true,
+  "commits": {
+    "raft": "dfaea37",
+    "replica": "9e3bb84",
+    "cli": "f9e957579bf733d61562ab49c9f0794078968dde"
+  },
+  "provenance": {
+    "source_commit": "f9e957579bf733d61562ab49c9f0794078968dde",
+    "source_manifest_blake2b": "db642f1d6c324881f04f7956356d8a1bda6910603bc77f4d501d429dce6e2edde70c21787b69a6eeef0bc433be5f6fcb354dda7b9ae87fe675e42a478b5098ec",
+    "source_manifest_files": 295,
+    "source_manifest_scope": "tracked non-test Go files, go.mod and go.sum; path NUL bytes NUL sorted",
+    "binary_blake2b": "2c7d5e342a027ddd9e4d3b86959ade767bfca88a4a089c15f7654349fec0e0a7c1973e9fa45c7f8754e193ade3afce78084c9f1fc59c0930178541138619d1c9",
+    "runner_blake2b": "2700f15953c80dc2926b8bf6f6f42688d83dcde178aa38e2c874f8051053aa7c1fe5b6c48b3948a827af13d89b416af4af7b99f99a43c2dee98fd544b2b5bca8",
+    "clean_before_build": true,
+    "final_build_exit": 0
+  },
+  "final_checks": [
+    {
+      "command": [
+        "go",
+        "test",
+        "./...",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit_code": 0,
+      "elapsed_seconds": 44.817,
+      "log": "/data1/cpfs-structure-validation-3tvlymhq/cmd-full-test.log"
+    },
+    {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit_code": 0,
+      "elapsed_seconds": 0.776,
+      "log": "/data1/cpfs-structure-validation-3tvlymhq/cmd-full-vet.log"
+    },
+    {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "exit_code": 0,
+      "elapsed_seconds": 3.931,
+      "log": "/data1/cpfs-structure-validation-3tvlymhq/cmd-full-build.log"
+    },
+    {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "./cmd/...",
+        "./utils",
+        "-count=1",
+        "-timeout=240s"
+      ],
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "exit_code": 0,
+      "elapsed_seconds": 50.094,
+      "log": "/data1/cpfs-structure-validation-3tvlymhq/cmd-race.log"
+    }
+  ],
+  "static": {
+    "source_commit": "f9e957579bf733d61562ab49c9f0794078968dde",
+    "packages": 37,
+    "dependency_checks": {
+      "cmd": {
+        "passed": true,
+        "cmd_imports": [
+          "cmd/cluster",
+          "cmd/config",
+          "cmd/storage"
+        ]
+      },
+      "cmd/cluster": {
+        "passed": true,
+        "cmd_imports": [
+          "cmd/config",
+          "cmd/storage"
+        ]
+      },
+      "cmd/storage": {
+        "passed": true,
+        "cmd_imports": [
+          "cmd/config"
+        ]
+      },
+      "cmd/config": {
+        "passed": true,
+        "cmd_imports": []
+      },
+      "fs/meta": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "fs/core": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "fs/option": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "export/fuse": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "export/blk": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "export/afero": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "utils/raft": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "utils": {
+        "passed": true,
+        "forbidden_dependencies": []
+      },
+      "fs/namespace": {
+        "passed": true,
+        "forbidden_dependencies": []
+      }
+    },
+    "missing_directory_guides": [],
+    "local_markdown_links": 714,
+    "broken_local_links": []
+  },
+  "crosshost": {
+    "success": true,
+    "root": "/data1/cpfs-weighted-crosshost-ixa_8atk",
+    "remote_root": "/root/cpfs-weighted-crosshost-6BmhtLtr",
+    "remote_host": "root@192.168.41.100",
+    "local_address": "192.168.68.254",
+    "physical_hosts": 2,
+    "started_utc": "2026-11-10T07:10:41Z",
+    "finished_utc": "2026-11-10T07:11:36Z",
+    "binary_blake2b": "2c7d5e342a027ddd9e4d3b86959ade767bfca88a4a089c15f7654349fec0e0a7c1973e9fa45c7f8754e193ade3afce78084c9f1fc59c0930178541138619d1c9",
+    "dataset_blake2b": "9cd260da59e68b2c18a880099d9b2e01e24e5d060646358cafc5eba96d4c8a81c1b9189726183a4b07a0a731e82a080e1c86af3a627e3ca3751f08ee9642b355",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "cache": "new client session per operation; decoded read cache/read-ahead/staging disabled; host page cache retained",
+    "sync_boundary": "RF3 durable objects and majority-weight Meta namespace/placement commit; backend fsync before success",
+    "initial_leader": 1,
+    "failover_leader": 2,
+    "placement_records": 4,
+    "checks": [
+      "three physical Meta members replicate over HMAC WebSockets addressed only by public owner gateway routes; RF3 remote Data bytes stream through gateways and match",
+      "SIGKILL of the active Meta elects a new quorum leader without external fencing commands; fresh authenticated sessions read confirmed data and commit new RF3 data",
+      "remote Meta starts without its owned native DB/WAL/Raft state after bootstrap consumption, obtains quorum-certified recovery and replays all committed namespace/placement domains",
+      "remote authority-only disk loss preserves both native databases and markers, restores certified consensus history, validates retained watermarks after recovery and serves both confirmed files",
+      "a failed Data is replaced by the healthy spare through background durable-copy/CAS repair; stopped applied Meta index has three distinct replicas per object and excludes the dead node"
+    ]
+  },
+  "crosshost_operations": 12,
+  "crosshost_all_operations_verified": true,
+  "layout": {
+    "cmd": {
+      "production_files": 1,
+      "lines": 42
+    },
+    "cmd/config": {
+      "production_files": 6,
+      "lines": 635
+    },
+    "cmd/storage": {
+      "production_files": 28,
+      "lines": 5241
+    },
+    "cmd/cluster": {
+      "production_files": 36,
+      "lines": 8855
+    }
+  },
+  "retained_initial_failures": {
+    "replica_race": "cmd.TestMetaRaftFullBackupRestoreGenesisAndFreshReplica: required replicas unavailable; no data race report",
+    "race_followup": "same test race count=3 and whole cmd race passed without source changes; final split CLI race and crosshost passed; initial cause not established",
+    "cli_fixture": "Two namespace budget fixtures carried new Flags default cache/writeback instead of old zero-value settings. Fixed fixture explicitly disables both; targeted budgets and subsequent full test/race passed. Original cmd-affected-test.log retained."
+  },
+  "artifacts_root": "/data1/cpfs-structure-validation-3tvlymhq",
+  "limitations": [
+    "functional regression, not throughput benchmark",
+    "three equal-weight Meta members on two physical hosts",
+    "Auth is a single-member independent Raft group",
+    "same 4 MiB raw payload reused across paths, allowing deduplication; host page cache retained",
+    "no new FUSE mount or FPGA hardware validation in this crosshost run"
+  ]
+}
