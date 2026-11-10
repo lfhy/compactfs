@@ -99,7 +99,7 @@ func TestClusterDataAuthRealHTTPIntegrityAndReceipts(t *testing.T) {
 	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: "data-1", StorageIncarnation: "disk-1", Backend: backend.NewMemory(), StagingDir: t.TempDir(), Authorize: func(r *http.Request, op clusterdata.Operation, transfer clusterdata.Transfer) error {
 		return verifyDataRequest(authority, r, op, transfer)
 	}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
-		return cluster.SignReceipt(nodeKeys.ReceiptKey, receiptBytes(r)), nil
+		return cluster.SignReceipt(nodeKeys.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
 	}, SignResponse: signDataResponse(authority)})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestClusterDataAuthRealHTTPIntegrityAndReceipts(t *testing.T) {
 	httpServer := httptest.NewServer(data)
 	defer httpServer.Close()
 	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClient(authority), VerifyResponse: verifyDataResponse(authority), VerifyReceipt: func(r clusterdata.Receipt) error {
-		return cluster.VerifyReceipt(nodeKeys.ReceiptKey, receiptBytes(r), r.Signature)
+		return cluster.VerifyReceipt(nodeKeys.ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature)
 	}})
 	if err != nil {
 		t.Fatal(err)

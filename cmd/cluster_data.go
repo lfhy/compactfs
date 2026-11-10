@@ -100,7 +100,7 @@ func (c *serverCommand) runData(ctx context.Context, cfg cluster.Config) error {
 		}
 		return revocations.Check(claims.Grant)
 	}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
-		return cluster.SignReceipt(cfg.OwnKeys.ReceiptKey, receiptBytes(r)), nil
+		return cluster.SignReceipt(cfg.OwnKeys.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
 	}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
 		return signDataResponse(gate.Authority())(r, op, tr, h)
 	}})

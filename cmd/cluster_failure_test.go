@@ -41,7 +41,7 @@ func TestClusterCoreDeadDataFailsSyncWithoutHanging(t *testing.T) {
 		s, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: inc, Backend: backend.NewMemory(), StagingDir: t.TempDir(), Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {
 			return verifyDataRequest(authority, r, op, tr)
 		}, SignReceipt: func(r clusterdata.Receipt) (string, error) {
-			return cluster.SignReceipt(keys.ReceiptKey, receiptBytes(r)), nil
+			return cluster.SignReceipt(keys.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
 		}, SignResponse: signDataResponse(authority)})
 		if err != nil {
 			t.Fatal(err)
@@ -63,7 +63,7 @@ func TestClusterCoreDeadDataFailsSyncWithoutHanging(t *testing.T) {
 		members = append(members, clusterstore.Member{NodeID: id, StorageIncarnation: inc, Endpoints: []string{h.URL}, Healthy: true})
 	}
 	client, err := clusterdata.NewClient(clusterdata.ClientConfig{Authorize: authorizeDataClient(authority), VerifyResponse: verifyDataResponse(authority), VerifyReceipt: func(r clusterdata.Receipt) error {
-		return cluster.VerifyReceipt(cfg.NodeKeys[r.NodeID].ReceiptKey, receiptBytes(r), r.Signature)
+		return cluster.VerifyReceipt(cfg.NodeKeys[r.NodeID].ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature)
 	}})
 	if err != nil {
 		t.Fatal(err)

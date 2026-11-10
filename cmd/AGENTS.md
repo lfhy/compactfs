@@ -59,6 +59,8 @@
 
 - `cluster_init.go` 的 init 支持可选 --multi-user、--namespaces 和 --namespace-keys；后者为每个默认/命名空间生成1..16组独立client/reader AK/SK，named catalog最多63个加默认空间，ID随机且不由展示名拼路径。保留client.json/reader.json第1组，额外默认组使用client-2.json等，named组使用client-NAME-1.json等；同空间的多组密钥绑定同一Principal/NamespaceID。服务保留一致初始catalog，独立Auth启动后以持久账号DB为准并支持在线更新；不能逐机重新init或覆盖已有身份。
 
+- Data 传输对象范围、回执序列化、响应证明与签名 header 统一复用 `fs/clusterdata/auth.go` 的公开规范；cmd 只组装身份校验、Issuer 和授权策略，不另存 wire/schema 副本。
+
 - `cluster_backup.go` 提供 `server backup create/list/restore`。create 只接受 admin RPC，在文件服务 quiesce 和统一 authority barrier 内捕获三镜像，释放屏障后才上传独立 Local/S3 backend；restore 先验证 manifest、三库序号及每个对象的完整表示，再写全新目录并发布匹配新 incarnation/epoch 的 Meta 配置。members 文件只含 Data 连接与持久身份；恢复不代替 fencing，不覆盖已有目录或配置。
 
 - 只有mount/blk允许storage.remote，离线维护拒绝远程配置，openStorage本身也拒绝远程参数，不能退回本地默认卷。server meta校验chunk-size不超过当前Data单对象8MiB上限。

@@ -251,7 +251,7 @@ func (c *serverCommand) runPairedMeta(ctx context.Context, cfg cluster.Config) (
 		if !ok {
 			return errors.New("unknown receipt node")
 		}
-		return cluster.VerifyReceipt(keys.ReceiptKey, receiptBytes(r), r.Signature)
+		return cluster.VerifyReceipt(keys.ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature)
 	}})
 	if err != nil {
 		return err

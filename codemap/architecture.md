@@ -116,6 +116,7 @@ flowchart TD
 - 新算法扩展 encoder/decoder 与 codec 注册，并按[卷格式](../docs/format.md)升级注册表；新 backend 扩展对象契约；新协议直接适配 core，避免增加重复存储引擎。
 - 默认部署由 typed MetaServer/AuthServer 组装两个独立固定成员加权 Raft 组。未配置成员时加入自身；选举、提交与线性化读均需严格加权多数。Gateway 仅发现和转发，不能投票。Data RF3、远程 Compress、自动 repair/rebalance 已实现；Raft 在线物理 GC 尚未接入跨 leader 删除 fencing，拒绝启用。见[当前部署与区域拓扑](../docs/weighted-deployment.md)。
 - 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
+- Data 对象授权范围、receipt 序列化、响应证明和签名 header 由 `fs/clusterdata/auth.go` 统一定义，cmd 与 SDK 复用该规范，cmd 保留身份与 Issuer 策略。
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 

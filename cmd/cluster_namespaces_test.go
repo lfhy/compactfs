@@ -75,7 +75,7 @@ func TestValidSignaturesCannotCrossDataOrComputeNamespaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	transfer := clusterdata.Transfer{NodeID: "node", StorageIncarnation: "disk", Descriptor: descriptor}
-	object := transferObject(transfer)
+	object := clusterdata.TransferObject(transfer)
 	grant := cluster.Grant{NamespaceID: "namespace-a", TargetNodeID: "node", StorageIncarnation: "disk", Operation: "read", PlanID: "plan", Objects: []cluster.ObjectScope{object}, Expires: time.Now().Add(time.Minute)}
 	credentials, err := authority.Issue("meta", grant)
 	if err != nil {
