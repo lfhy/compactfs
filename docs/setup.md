@@ -63,6 +63,20 @@ cpfs new --yes --config-only -c /data1/ec.toml \
 不填 members 时创建布局所需的最少成员目录，适合本机试用；这些目录不会自动变成独立故障域。
 Memory 成员只用于进程存活期间的测试，退出会丢失内容。
 
+## SPDK 原生 NVMe
+
+先独立初始化并启动原生服务，再使用现有创建入口：
+
+```bash
+cpfs new --yes -c /data1/spdk.toml --root /data1/spdk-state \
+  --mountpoint /mnt/spdk --backend-type spdk \
+  --spdk-socket /run/cpfs-spdk.sock --spdk-max-conns 32 --codec none
+```
+
+加 `--config-only` 时仅生成配置，不连接服务。SPDK 模式不接受 members 或 RAID/EC
+几何；root 保存本地元数据与缓存，NVMe 选择、初始化和独立进程由操作者管理，
+创建命令不格式化设备。见[SPDK 后端](spdk-backend.md)。
+
 ## 挂载参数保持完整
 
 `setup` 是创建入口，现有 mount 参数全部保留。CLI 覆盖 TOML，

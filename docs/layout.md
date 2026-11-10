@@ -62,7 +62,7 @@ compactfs/
     namespace/            共享空间展示名与 opaque ID 纯规则
     chunk/                分块、内容寻址、去重与对象提交
     format/               版本化卷格式、chunk 几何与 codec 注册表标识
-    backend/              不可变对象接口、Local/Memory/Afero/S3/Array/Prefix
+    backend/              不可变对象接口、Local/Memory/Afero/S3/Array/SPDK/Prefix
     cache/                编码对象 SSD 读缓存
       reader/             解码块内存缓存、请求合并与预取
       writer/             原始块持久缓存、脏数据保护与恢复
@@ -75,6 +75,8 @@ compactfs/
       backup/             协调三库、完整/单空间备份与离线恢复
       data/               不可变对象HTTP服务/客户端和签名证明
       gateway/            对等发现、服务租约与HTTP/WS转发
+  native/                 独立原生进程，不是 Go 包
+    spdk/                 原生 NVMe 对象服务，由纯 Go Unix 客户端连接
   examples/               公开 API 接入示例
     afero/                应用内持久化文件系统示例
   scripts/                构建、基准与恢复验证
@@ -116,6 +118,10 @@ Meta 与 Auth 仍各有独立共识组，发现和签票都不代替 Meta 的一
 `meta` 只保留确定 edits、原子 Apply 和 native marker。空间名称/ID 规则位于
 `fs/namespace`，与账号和传输分离。本地 core/option/export 不传递引入集群包或 Raft。
 `fs/meta`、`fs/replica`、`utils/raft`、`codec/cluster` 的职责和位置保持不变。
+
+`native/spdk` 单独构建和运行，直接管理 NVMe 对象存储；Go 产品仍以 CGO_ENABLED=0 构建，
+`fs/backend` 中的 `SPDK` 客户端通过 Unix socket 连接服务。存储身份、CLI/TOML 和三种导出的共享接入见
+[SPDK 后端](spdk-backend.md)，设备初始化不在 Go setup/mount 中执行。
 
 `fs/core` 专指共享文件读写引擎，不作为所有本地组件的分组目录。`backend`、`chunk`、
 `meta`、`format`、`cache` 等存储组件由本地引擎和分布式服务按需共享，继续作为 `fs` 的独立包。

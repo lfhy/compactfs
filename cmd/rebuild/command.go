@@ -3,6 +3,7 @@ package rebuild
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 
 	"github.com/lfhy/compactfs/cmd/storage"
@@ -53,7 +54,7 @@ func (c *Command) Init(args ...string) error {
 	c.opts = opts
 	return nil
 }
-func (c *Command) Run(...string) error {
+func (c *Command) Run(...string) (err error) {
 	if c.opts == nil {
 		return errors.New("元数据命令尚未初始化")
 	}
@@ -67,6 +68,9 @@ func (c *Command) Run(...string) error {
 	objects, err := opts.BackendConfig.Open(ctx)
 	if err != nil {
 		return err
+	}
+	if closer, ok := objects.(io.Closer); ok {
+		defer func() { err = errors.Join(err, closer.Close()) }()
 	}
 	backups, err := (meta.BackupStore{Backend: objects, Prefix: opts.Prefix, VolumeID: opts.VolumeID}).List(ctx)
 	if err != nil {

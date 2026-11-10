@@ -124,6 +124,13 @@ FUSE、Afero、blk 都使用此共享 core；无需单独的协议层 RAID 参�
 `array_export_test.go` 验证三个导出在 EC 成员丢失、进程资源重新打开且无原缓存后仍可读回 gzip 数据，
 并拒绝元数据绑定到另一个阵列。FUSE 此处测试 Node/Handle，内核挂载验证另行记录。
 
+## SPDK 与三个导出
+
+用 `backend.NewSPDK(ctx, backend.SPDKConfig{Socket: "/run/cpfs-spdk.sock"})`
+连接独立原生服务，再通过同一个 `WithChunks` 注入。FUSE、Afero 和 blk 不增加独立
+SPDK 选项；元数据与 raw 缓存仍由共享 core 配置。应用拥有客户端，先停导出与请求，
+再关闭 core，最后关闭客户端。CLI/TOML 和设备操作边界见[SPDK 后端](../../docs/spdk-backend.md)。
+
 ## 文件历史与恢复
 
 ```go

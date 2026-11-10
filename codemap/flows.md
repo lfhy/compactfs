@@ -10,7 +10,7 @@
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
 
    `-c/--config` 可省略：setup/new/mkfs 在默认位置创建配置，mount/blk/history/quota 等读取该默认配置；显式配置覆盖默认路径，CLI 参数覆盖 TOML。`config path` 可查看实际位置；显式指定的配置不存在时拒绝回退到另一个卷。
-2. 锁定元数据状态，按 backend_type 打开 Local 或 S3，再打开本地 BoltEngine 并装载命名空间；S3 bucket 需预先存在。
+2. 锁定元数据状态，按 backend_type 打开 Local、S3、Array 或 SPDK，再打开本地 BoltEngine 并装载命名空间；S3 bucket 需预先存在。
 3. 按配置创建编码 SSD cache 与 raw writer；raw 目录绑定同一元数据实例。
 4. 选择进程内、自动子进程或外部算法 worker，构造 chunk Store 与 core；core 初始化并同步卷格式标记。
 5. 从 staged 引用恢复脏 raw pin 和后台任务，启动 FUSE 或 NBD 导出及控制接口。
@@ -27,10 +27,15 @@
 50 ms 执行一次元数据同步，显式 `Sync` 在队列尾部插入屏障，等待此前事务并调用
 `db.Sync`。异步事务失败会记录首个错误并毒化引擎，后续写和同步都返回该错误。
 
-mount 与 quota 读取 storage/backend_type 和 storage.s3，blk 读取
-block.storage/backend_type 和 block.storage.s3；命令参数覆盖对应配置。
+mount 与 quota 读取 storage/backend_type 和 storage.s3/array/spdk，blk 读取
+block.storage/backend_type 和 block.storage.s3/array/spdk；命令参数覆盖对应配置。
 S3 支持显式 AK/SK/token 或 SDK 默认凭据链；位置可用 s3://bucket/prefix 或独立字段，
 寻址可选 auto/path/virtual，配置展示隐藏凭据。切换对象后端不迁移元数据、缓存或历史对象。
+
+SPDK 配置解析只校验，不连接或格式化。Open 握手验证原生服务持久身份，core 将身份绑定到
+元数据；每条新连接继续核对，错误不回退 Local/S3。Runtime 先排空并关闭 core，再关闭
+自己打开的后端连接池；注入 backend 由外层 owner 关闭。setup config-only 不 Dial，
+普通 setup 仅初始化卷状态，设备初始化属于独立服务。详见[SPDK 接入](../docs/spdk-backend.md)。
 
 ## 启用 raw 写回时的前台写入
 

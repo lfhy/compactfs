@@ -50,11 +50,11 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 元数据 | 自有 Engine + bbolt/Pebble（auto 新库默认 bbolt） | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
 | 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
 | 默认元数据同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 队列尾部屏障等待此前事务再执行 `db.Sync`；`NoFreelistSync` 避免每次提交复制增长的 freelist，异步写失败毒化引擎 |
-| backend | 自有 Backend，Local/Memory/Afero/S3/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
+| backend | 自有 Backend，Local/Memory/Afero/S3/Array/SPDK/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
 | S3 SDK | AWS SDK Go v2：core v1.47.5、config v1.33.13、credentials v1.20.13、s3 v1.114.6；smithy-go v1.28.7 | 显式 AK/SK/token 或默认凭据链、SigV4、自定义 endpoint、S3 URI 与 auto/path/virtual 寻址；显式 Content-MD5 避免依赖可选 checksum trailer，单 PUT 上限 5 GiB，非 seek 输入落临时文件而非整对象内存 |
 | 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
 
-[SPDK 实验](../docs/spdk-20261105.md)是独立的开发基准，不是 Go 运行依赖或已实现 backend。文件 AIO bdev 保留 XFS/内核 NVMe；原生 NVMe 驱动接管与对象索引、分配、提交和恢复需要单独验证，产品继续保持纯 Go。
+[SPDK 后端](../docs/spdk-backend.md)由纯 Go Unix socket 客户端和独立原生服务组成；后者直接访问 NVMe，不是 Go 模块或 cgo 运行依赖。连接池有界，构造和每条新连接核对持久存储身份。原生服务的构建、提交和回收边界见[native/spdk](../native/spdk/README.md)。[2026-11-05 实验](../docs/spdk-20261105.md)保留当时文件 AIO/XFS/内核 NVMe 的结果，不能替代当前原生对象或 FUSE 测量。
 
 单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。

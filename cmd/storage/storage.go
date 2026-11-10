@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -260,11 +261,17 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		}
 	}
 	objects := opts.injectBackend
+	ownedBackend := objects == nil
 	if objects == nil {
 		objects, err = opts.BackendConfig.Open(context.Background())
 	}
 	if err != nil {
 		return nil, err
+	}
+	if ownedBackend {
+		if closer, ok := objects.(io.Closer); ok {
+			r.closers = append(r.closers, closer.Close)
+		}
 	}
 	r.Backend = objects
 	if _, statErr := os.Stat(opts.metadataPath); errors.Is(statErr, os.ErrNotExist) && !opts.newVolume {

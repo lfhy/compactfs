@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -131,7 +132,7 @@ type setOptions struct {
 	limitText  string
 }
 
-func (c *Command) runShow(ratioOnly bool) error {
+func (c *Command) runShow(ratioOnly bool) (err error) {
 	opts := c.show
 	if opts == nil {
 		return errors.New("quota show 参数未初始化")
@@ -144,6 +145,9 @@ func (c *Command) runShow(ratioOnly bool) error {
 	objects, err := opts.BackendConfig.Open(ctx)
 	if err != nil {
 		return err
+	}
+	if closer, ok := objects.(io.Closer); ok {
+		defer func() { err = errors.Join(err, closer.Close()) }()
 	}
 	var namespace *meta.Namespace
 	var engine meta.Engine

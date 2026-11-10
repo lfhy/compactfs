@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Benchmark fresh Local or existing native-SPDK storage through kernel FUSE.
+
+No service startup, device formatting, driver changes or global cache eviction.
+Only this process's fresh mount and foreground child are stopped on exit.
+"""
+import argparse,pathlib,subprocess,json,time,os,hashlib
+p=argparse.ArgumentParser(description=__doc__)
+p.add_argument('--output',type=pathlib.Path,required=True,help='new nonexistent directory, normally below /data1')
+p.add_argument('--binary',type=pathlib.Path,default=pathlib.Path(__file__).resolve().parents[1]/'bin/compactfs')
+p.add_argument('--spdk-socket',dest='socket',help='existing native service; omitted selects Local in output/backend')
+p.add_argument('--jobs',type=int,default=32)
+p.add_argument('--gib',type=int,default=64)
+p.add_argument('--read-cache-mib',type=int,default=0)
+args=p.parse_args()
+assert args.jobs>0 and args.gib>0 and args.gib*1024%args.jobs==0 and args.read_cache_mib>=0
+base=args.output.resolve();base.mkdir(mode=0o700)
+args.name=base.name
+mount=base/'mnt';mount.mkdir();binary=args.binary.resolve(strict=True)
+config=base/'config.toml';config.write_text('')
+(base/'owner.json').write_text(json.dumps({'kind':'compactfs-native-fuse-benchmark-v1','pid':os.getpid()})+'\n')
+command=[str(binary),'mount','--foreground','--config',str(config),'--metadata',str(base/'metadata.db'),'--cache','','--writeback=false','--sync-mode','backend','--codec','raw','--chunk-size','4MiB','--workers','32','--write-queue','128','--read-cache-bytes',str(args.read_cache_mib)+'MiB','--read-ahead','0','--metadata-backup=false','--new-volume']
+if args.socket: command+=['--backend-type','spdk','--spdk-socket',args.socket,'--spdk-max-conns','64']
+else: command+=['--backend',str(base/'backend')]
+command+=[str(mount)];(base/'mount-command.json').write_text(json.dumps(command,indent=2)+'\n')
+report={'command':command,'argv':os.sys.argv,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'logical_bytes':args.gib*2**30,'jobs':args.jobs,'profile':False,'codec':'raw','chunk_bytes':4*2**20,'raw_cache':False,'encoded_cache':False,'decoded_cache_mib':args.read_cache_mib,'sync_boundary':'each file fsync waits for backend and metadata; fio end_fsync=1','cases':{}}
+proc=None;log=None
+
+def save(): (base/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+def start():
+ global proc,log
+ log=(base/'mount.log').open('a');proc=subprocess.Popen(command,stdout=log,stderr=log)
+ until=time.monotonic()+30
+ while not os.path.ismount(mount):
+  if proc.poll() is not None: raise RuntimeError('mount exited '+str(proc.returncode))
+  if time.monotonic()>until: raise TimeoutError('mount timeout')
+  time.sleep(.05)
+ report['mount_pid']=proc.pid
+ if args.socket:
+  report['backend']='spdk'
+ else: report['backend']='local'
+
+def stop():
+ global proc,log
+ if proc is None:return
+ if os.path.ismount(mount): subprocess.run(['fusermount3','-u',str(mount)],check=True,timeout=60)
+ try: proc.wait(timeout=60)
+ except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=15)
+ if log:log.close()
+ if proc.returncode!=0:raise RuntimeError('owned mount exit '+str(proc.returncode))
+ proc=None
+
+def stats():return json.loads(subprocess.check_output([str(binary),'stat','--json',str(mount)],text=True,timeout=15))
+def phase(mode):
+ before=stats();diskbefore=pathlib.Path('/proc/diskstats').read_text()
+ fio=['fio','--name=dataset','--directory='+str(mount),'--filename_format=data.$jobnum','--size='+str(args.gib*1024//args.jobs)+'M','--numjobs='+str(args.jobs),'--ioengine=libaio','--iodepth=4','--direct=1','--thread=1','--bs=1M','--group_reporting=1','--randseed=20261110','--refill_buffers=1','--scramble_buffers=1','--buffer_compress_percentage=0','--verify=crc32c','--verify_interval=1M','--verify_fatal=1','--verify_state_save=0','--verify_state_load=0','--output-format=json','--output='+str(base/(mode+'.fio.json')),'--aux-path='+str(base)]
+ if mode=='write':fio+=['--rw=write','--do_verify=0','--end_fsync=1']
+ else:fio+=['--rw=read','--verify_only=1','--do_verify=1','--allow_file_create=0']
+ (base/(mode+'.command.json')).write_text(json.dumps(fio,indent=2)+'\n')
+ started=time.monotonic()
+ with (base/(mode+'.log')).open('w') as f: result=subprocess.run(fio,stdout=f,stderr=subprocess.STDOUT,timeout=900)
+ elapsed=time.monotonic()-started
+ if result.returncode:raise RuntimeError('fio '+mode+' failed '+str(result.returncode))
+ d=json.loads((base/(mode+'.fio.json')).read_text());assert all(j['error']==0 for j in d['jobs']);j=d['jobs'][0];io=j['write' if mode=='write' else 'read'];assert io['io_bytes']==args.gib*2**30
+ after=stats();item={'wall_seconds':elapsed,'wall_mib_s':args.gib*1024/elapsed,'fio_mib_s':io['bw_bytes']/2**20,'before':before,'after':after,'diskstats_before':diskbefore,'diskstats_after':pathlib.Path('/proc/diskstats').read_text()}
+ assert after['queue_pending_jobs']==0 and after['queue_errors']==0,after
+ assert after['cache_put_operations']==0 and after['cache_get_operations']==0,'unexpected encoded cache active'
+ for k in ['backend_put_errors','backend_get_errors','decode_errors','encode_errors']:assert after[k]==0,(k,after[k])
+ report['cases'][mode]=item;save();print(args.name,mode,item['wall_mib_s'],'MiB/s',flush=True)
+try:
+ start();phase('write');stop()
+ if not args.socket:
+  for file in (base/'backend').rglob('*'):
+   if file.is_file():
+    fd=os.open(file,os.O_RDONLY)
+    try:os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
+    finally:os.close(fd)
+ start();phase('read');stop();report['verified']=True;save()
+finally:
+ stop();save()

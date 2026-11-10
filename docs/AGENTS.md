@@ -23,6 +23,8 @@
 - 包重命名可以更新当前复现命令；不要重写历史 JSON、旧二进制版本或原始指标以迎合当前结构。
 - 性能结果注明 MiB/s 或 MB/s、数据集大小/可压缩性、缓存状态、同步边界和后台是否排空。
 - [performance.md](performance.md) 是元数据、数据 I/O 与编解码的汇总入口，引用对应日期报告和原始 JSON；汇总不表示当前 HEAD 全量重测，不把独立原型数字归到生产引擎。
+- spdk-backend.md 记录原生 NVMe 对象后端的 CLI/TOML、setup、三个导出和客户端所有权；Go 产品保持纯 Go，native/spdk 独立构建，不在运行时自动格式化。设备/对象/FUSE 吞吐与 local/backend 同步分开，不用历史文件 AIO 结果代表当前后端。
+- native-spdk-validation-20261110.md/.json 记录原生对象日志、独占 AIO 边界、真实 NVMe 强杀后 ACK 前缀、三导出/备份和内核 FUSE 回归；保留失败尝试，不把进程强杀称为断电，不将无回收实验格式称为长期容量管理。
 - spdk-20261105.md/.json 区分 SPDK 文件 AIO、fio 完成轮询、原生 NVMe 直通和 Local 对象持久化。文件 AIO 仍走内核 NVMe，不能称为直通性能；记录设备归属与 IOMMU/hugepage/io_uring 条件，不把未挂载设备认定为空盘。
 - 已实现、仅接口支持、实验 build tag 和计划能力明确区分；不把 page cache 热读称作裸盘性能。
 - 不提交二进制、profile 或大运行数据；必要证据通过小型摘要和可复现命令说明。

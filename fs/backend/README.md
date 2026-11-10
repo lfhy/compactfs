@@ -10,8 +10,21 @@
 | Local | `NewLocal(root)` | 本地磁盘；支持 FD 读取、不可变文件硬链接导入 |
 | Afero | `NewAfero(fs, root, AferoOptions{...})` | 调用方提供的 `afero.Fs`，可选有界本地对象读缓存 |
 | S3 | `NewS3(ctx, S3Config{...})` | AWS S3 或支持条件写入的兼容对象存储 |
+| SPDK | `NewSPDK(ctx, SPDKConfig{...})` | 独立原生服务直接访问 NVMe；Go 客户端拥有有界 Unix 连接池 |
 | Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
 | Prefix | `Prefix{Base: objects, Prefix: "instance"}` | 在同一 backend 上划分对象键空间 |
+
+## SPDK 原生 NVMe
+
+`NewSPDK` 连接已启动的独立原生对象服务，不格式化设备。配置为绝对 Unix socket、
+连接上限（省略或 0 为 32）和可选精确 `ExpectedIdentity`。构造及后续新连接核对持久身份；
+切换 socket 不改变存储身份，连接失败不回退其他后端。客户端通过流读写，不提供本地 FD
+或 hardlink 能力。调用方先停止全部请求与导出，再关闭 core 和 SPDK 客户端；Get 流需要关闭。
+
+CLI 使用 `--backend-type spdk --spdk-socket /run/cpfs-spdk.sock`；文件模式 TOML 为
+`[storage.spdk]`，blk 为 `[block.storage.spdk]`。FUSE、Afero 和 blk 复用现有 WithChunks。
+完整配置、SDK 和当前边界见[SPDK 后端指导](../../docs/spdk-backend.md)；
+设备初始化、构建和运行见[原生服务指导](../../native/spdk/README.md)。
 
 ## Afero 用法与边界
 

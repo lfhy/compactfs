@@ -223,9 +223,9 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。
 
-## SPDK 与 Local backend 对照
+## SPDK 与 Local backend 对照（2026-11-05）
 
-2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe，**原生 NVMe 直通尚未测量**。
+2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe；该次实验未测量原生 NVMe 直通。当前独立原生对象服务的接入见[SPDK 后端](spdk-backend.md)，以下保留原实验结果。
 
 4 KiB/QD128 随机读为 359,384/439,767 IOPS；fio 改用完成队列轮询后为 421,105 IOPS。随机写 SPDK 吞吐提高约 10%；尾延迟另用 fio 总延迟补测，避免把 CLAT 与 SPDK bdev 延迟混用。不能据此承诺 compactfs 提升同样倍率。
 

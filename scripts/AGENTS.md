@@ -9,6 +9,9 @@
 - `benchmark-metastore.go/.py` 比较独立 Pebble 与现有 RAM Namespace API，创建仅接受新目录，查询校验归属和确定 inode，保留冷热 block cache 与 RSS/GC 指标；不称作 FUSE 速度。`benchmark-metacache.go` 仅比较不可变测试数据库上的完整属性 L1，额外依赖通过临时 modfile，不接入生产可变元数据。
 - `benchmark-sdk.py` 提供共享挂载/fio 工具；其余 benchmark/profile 脚本覆盖特定读写、块模式、FPGA 与缓存场景。
 - `benchmark-spdk.py` 只在新目录创建 regular file，对比 fio libaio、fio 轮询与 SPDK AIO；强制 `--no-pci --no-huge`、检查 SPDK 的 O_DIRECT，不解绑设备、不改 hugepage/sysctl。`benchmark-backend.go` 测 Local.PutImmutable 的文件/目录同步和逐对象校验；不得把直接块 I/O、对象持久化或 FUSE 吞吐混为同一边界。
+- `benchmark-native-backend.go` 比较真实 Local 与 SPDK 不可变对象提交：默认 4 MiB 确定随机数据、有界并发、逐对象 XXH3 读回校验；Local 读前按文件 fadvise DONTNEED，保留 diskstats、二进制和配置。该对象持久化测试与原始块 I/O、FUSE/raw 写回排空分别记录，不混用吞吐。
+- `benchmark-native-fuse.py` 仅在新目录启动自己拥有的 foreground FUSE，比较 Local 与已启动的原生服务；禁用 raw/编码缓存，解压缓存容量显式配置，逐文件 backend fsync 后卸载重挂并做完整 CRC32C 读回。关闭编码缓存传空字符串，不将 `none` 当作禁用标志；保留设备计数和 backend 字节，不启停原生服务或操作设备。
+- `verify-native-backend.go` 只连接已有原生服务，在随机前缀验证流式读写、immutable冲突、覆盖/删除期间的旧reader及失败上传；已确认对象逐条写入并同步本地ACK清单，可在操作者重启服务后resume/verify。脚本不启动、格式化、停止或清理服务/设备；crash-write由外层owner控制故障，响应丢失的写入不冒充已确认对象。
 - `verify-writeback-recovery.py`、`verify-refill-recovery.py` 验证恢复和回填边界，不用吞吐指标替代数据校验。
 - `verify-metadata-transfer.py` 用新隔离目录实际挂载 bbolt/Pebble，核对双向迁移、export/import、跨引擎备份恢复后的内容、inode、权限和目录。每次换原生库使用新 raw owner/cache；结束卸载自有挂载并保存 JSON/日志，不称作冷盘性能。
 - 参数化二进制、数据集和工作目录，本机默认大文件工作区使用 `/data1`；在隔离目录保存命令、版本和结果。

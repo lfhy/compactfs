@@ -1,6 +1,6 @@
 # compactfs
 
-compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备和应用内 Afero 三种入口。数据可存本地盘、S3 或混合 RAID/EC 阵列，NVMe 写回缓存可选，支持 CPU 压缩与匹配固件的 FPGA 加速；构建不需要 cgo。
+compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备和应用内 Afero 三种入口。数据可存本地盘、S3、混合 RAID/EC 阵列或独立原生 SPDK NVMe 服务，NVMe 写回缓存可选，支持 CPU 压缩与匹配固件的 FPGA 加速；构建不需要 cgo。
 
 | 使用方式 | 适合的接入场景 | 入口 |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ cpfs config set --key storage.metadata_engine --value auto
 cpfs quota set --limit 100GiB
 ```
 
-修改配置在下次启动生效。quota 按逻辑文件大小计费，与压缩后的实际占用分开统计。S3 的 endpoint、bucket、prefix 和凭据配置见[后端指导](fs/backend/README.md)。块模式的路径与引擎配置放在 `[block.storage]`，不能直接套用 `[storage]`，详见[块模式配置](docs/block.md)。
+修改配置在下次启动生效。quota 按逻辑文件大小计费，与压缩后的实际占用分开统计。S3 的 endpoint、bucket、prefix 和凭据配置见[后端指导](fs/backend/README.md)；直接访问 NVMe 的独立 SPDK 服务见[SPDK 后端](docs/spdk-backend.md)。块模式的路径与引擎配置放在 `[block.storage]`，不能直接套用 `[storage]`，详见[块模式配置](docs/block.md)。
 
 ## 压缩、缓存与同步
 
@@ -396,12 +396,12 @@ Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚�
 | --- | --- |
 | Afero、异步缓存与应用内配置 | [Afero](export/afero/README.md)、[共享 option](fs/option/README.md) |
 | 创建新卷、配置和后台挂载 | [Setup / new / mkfs](docs/setup.md) |
-| 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
+| 本地盘、Afero 对象 backend、S3、RAID/EC、SPDK | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
 | 多机存储架构与后续范围 | [加权 Raft 与跨区域网关](docs/weighted-deployment.md)、[共识规则](docs/weighted-raft.md)、[Auth 恢复](docs/weighted-auth.md)、[多用户隔离](docs/namespace-multiuser.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
-| SPDK 可行性与 backend 对照 | [文件 AIO、Local 对象持久化及原生 NVMe 测试条件](docs/spdk-20261105.md)；尚未接入产品 backend |
+| SPDK 原生 NVMe 后端 | [CLI/TOML 与 SDK](docs/spdk-backend.md)；[2026-11-05 文件 AIO 实验](docs/spdk-20261105.md)保留历史结果 |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |
 | 目录、架构、流程、技术选型 | [Codemap](codemap/README.md)、[开发约定](AGENTS.md) |
 

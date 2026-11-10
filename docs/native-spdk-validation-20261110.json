@@ -1,0 +1,229 @@
+{
+  "scope": "native SPDK object backend functional validation; performance reported separately",
+  "utc": "2026-11-10T15:34:50.665106+00:00",
+  "source_parent": "ac61523a01d15ab1aa5a8b1091af8eda50e3b8af",
+  "working_tree": true,
+  "artifact_root": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2",
+  "spdk": {
+    "version": "v26.09",
+    "commit": "0bbb7fe4dccfb31e8d446da8822360704949d1e9",
+    "native_binary_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "c_source_sha256": "d744d97d1ee97ea0eec0cd80d25d93f80bcf8253ac0aabc988647a45f83b591b",
+    "product_binary_sha256": "bad22726eb16edb0e2622945613be6833c884a29d8cbb4a2d6d7e66b4bd75e60",
+    "wire": "CSP1",
+    "format": 1
+  },
+  "full_go_test": {
+    "argv": [
+      "go",
+      "test",
+      "./..."
+    ],
+    "exit": 0,
+    "seconds": 35.418911037035286
+  },
+  "full_go_vet": {
+    "argv": [
+      "go",
+      "vet",
+      "./..."
+    ],
+    "exit": 0,
+    "seconds": 0.7282324000261724
+  },
+  "pure_go_build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs . passed",
+  "focused_race": {
+    "backend": "TestSPDK tests passed with CGO_ENABLED=1 GOWORK=off go test -race",
+    "cli": {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./cmd/storage ./cmd/setup ./cmd/quota ./fs/option -count=1",
+      "exit_code": 0,
+      "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/cli-focused-race.log"
+    }
+  },
+  "aio_regression": {
+    "binary": "/root/compactfs/bin/compactfs-spdk",
+    "binary_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "directory": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/spdk-survey/aio-regression-01",
+    "checks": [
+      {
+        "name": "bad-upload-crc-does-not-replace-or-desync",
+        "passed": true,
+        "seconds": 0.0012147799134254456
+      },
+      {
+        "name": "idle-connection-survives-31-seconds",
+        "passed": true,
+        "seconds": 31.00035377102904
+      },
+      {
+        "name": "kill-mid-upload-recovers-ack-prefix-and-allows-new-write",
+        "passed": true,
+        "seconds": 0.0012242930242791772
+      },
+      {
+        "name": "wrong-member-order-rejected-without-disk-modification",
+        "passed": true,
+        "seconds": 0.7124238800024614
+      },
+      {
+        "name": "ordinary-format-refuses-recognized-identity",
+        "passed": true,
+        "seconds": 0.5643941779853776
+      },
+      {
+        "name": "cross-member-index-capacity-reserved-before-durable-commit",
+        "passed": true,
+        "seconds": 0.5680971529800445
+      },
+      {
+        "name": "physical-enospc-aborts-without-poisoning-next-small-commit",
+        "passed": true,
+        "seconds": 0.5733955220784992
+      }
+    ],
+    "result": "passed"
+  },
+  "native_single_member": {
+    "bdf": "0000:ca:00.0",
+    "serial": "PHAO330601FE3P8UGN",
+    "exercise": {
+      "kind": "compactfs-native-backend-verification-v1",
+      "mode": "verify",
+      "argv": [
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+        "--socket",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+        "--resume",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-single-exercise",
+        "--mode",
+        "verify"
+      ],
+      "binary": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+      "binary_sha256": "5a79941db33a49785ee8863d4ed7b352af3524b12a036c62714de4b8b6bfcfe6",
+      "go_version": "go1.26.0",
+      "directory": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-single-exercise",
+      "socket": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+      "max_conns": 32,
+      "operation_timeout": "30s",
+      "prefix": "native-verification/d8af93c2efc6f54b5926f56cb2fe708b",
+      "storage_identity": "spdk-v1:7e0ae6de-56fb-4354-ba4c-4246c47a3e72",
+      "started_utc": "2026-11-10T15:31:11.421635048Z",
+      "finished_utc": "2026-11-10T15:31:11.470539633Z",
+      "result": "passed",
+      "checks": [
+        {
+          "name": "all-recorded-ACKs-survive-fresh-client",
+          "passed": true,
+          "seconds": 0.03961876
+        }
+      ],
+      "previous_ack_records": 3,
+      "new_ack_records": 0,
+      "verified_objects": 3,
+      "verified_bytes": 10563641,
+      "notes": [
+        "Operator owns the service and devices; this tool does not start, format, stop, or delete backend objects.",
+        "ack.jsonl contains only final retained representations; intermediate mutable and Delete ACKs are synced separately to exercise-events.jsonl.",
+        "Crash-write uses fresh immutable keys and syncs each successful ACK before starting the next upload; an unacknowledged in-flight object is not assumed present or absent.",
+        "Get is streamed through native CRC32C and a complete XXH3-128 hash; no whole-object download buffer or local raw/decoded cache is used."
+      ]
+    },
+    "crash_event": {
+      "mode": "SIGKILL native daemon during sustained immutable object upload",
+      "native_pid": 944221,
+      "writer_argv": [
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+        "--socket",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+        "--output",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-single-crash",
+        "--mode",
+        "crash-write"
+      ],
+      "ack_lines_before_signal": 131,
+      "ack_lines_after_writer_stopped": 131,
+      "writer_exit_expected_nonzero": 1,
+      "power_cut_test": false
+    },
+    "crash_recovery": {
+      "kind": "compactfs-native-backend-verification-v1",
+      "mode": "verify",
+      "argv": [
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+        "--socket",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+        "--resume",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-single-crash",
+        "--mode",
+        "verify"
+      ],
+      "binary": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+      "binary_sha256": "5a79941db33a49785ee8863d4ed7b352af3524b12a036c62714de4b8b6bfcfe6",
+      "go_version": "go1.26.0",
+      "directory": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-single-crash",
+      "socket": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+      "max_conns": 32,
+      "operation_timeout": "30s",
+      "prefix": "native-verification/257ab58a0d7c5f8993441a313559fff9",
+      "storage_identity": "spdk-v1:7e0ae6de-56fb-4354-ba4c-4246c47a3e72",
+      "started_utc": "2026-11-10T15:32:35.823440186Z",
+      "finished_utc": "2026-11-10T15:32:36.16310705Z",
+      "result": "passed",
+      "checks": [
+        {
+          "name": "all-recorded-ACKs-survive-fresh-client",
+          "passed": true,
+          "seconds": 0.330511886
+        }
+      ],
+      "previous_ack_records": 131,
+      "new_ack_records": 0,
+      "verified_objects": 131,
+      "verified_bytes": 549453824,
+      "notes": [
+        "Operator owns the service and devices; this tool does not start, format, stop, or delete backend objects.",
+        "ack.jsonl contains only final retained representations; intermediate mutable and Delete ACKs are synced separately to exercise-events.jsonl.",
+        "Crash-write uses fresh immutable keys and syncs each successful ACK before starting the next upload; an unacknowledged in-flight object is not assumed present or absent.",
+        "Get is streamed through native CRC32C and a complete XXH3-128 hash; no whole-object download buffer or local raw/decoded cache is used."
+      ]
+    },
+    "exports": {
+      "argv": [
+        "go",
+        "test",
+        "./fs/option",
+        "-run",
+        "^TestSPDKAcrossExportsAndBackupRecovery$",
+        "-count=1",
+        "-timeout=180s",
+        "-v"
+      ],
+      "env": {
+        "CPFS_SPDK_TEST_SOCKET": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s1.sock",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off"
+      },
+      "exit": 0,
+      "subtests": [
+        "afero",
+        "fuse",
+        "blk"
+      ],
+      "source": "tool execution output; 0.140s package elapsed; real native NVMe single member"
+    },
+    "kernel_fuse": {
+      "report": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native1-functional/report.json",
+      "verified": true,
+      "bytes": 1073741824,
+      "jobs": 4,
+      "cache": "raw/encoded/decoded disabled; remounted before CRC readback"
+    }
+  },
+  "limits": [
+    "experimental append-only: no physical reclamation",
+    "fixed members, no local replication or disk-failure repair",
+    "structure-only startup validation; GET verifies payloads",
+    "SIGKILL is not a physical power-cut test",
+    "default full-suite skips opt-in native service test; explicitly run separately"
+  ]
+}
