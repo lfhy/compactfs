@@ -5,7 +5,7 @@
 ## 架构与开发思路
 
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
-- Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/diagnostics，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
+- Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/stat，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
 - FUSE 类型和属性 TTL 留在这里，文件语义、配额、缓存和后台上传留在 `fs/`。
 - permissions.go 的不可变挂载策略统一处理 UID/GID 覆盖与 umask/fmask/dmask，Lookup/Getattr/Create/Mkdir/Setattr/READDIRPLUS 必须一致。默认增加 default_permissions，NodeFS 必须设置 NullPermissions=true 保留 chmod 000；内核执行 DAC/补充组/sticky 授权，不在数据热路径重复查权限。创建使用 FUSE Caller，setgid 目录继承实时父目录 GID/位；显式固定身份时拒绝 chown 改变对应字段。Options 指针值初始化时复制，不污染共享元数据或 Afero/blk 的视图。

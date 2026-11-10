@@ -54,7 +54,7 @@ compactfs/
     raft/                 通用固定成员加权共识、WAL、离线命令初始化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
-    diagnostics/          Unix HTTP/pprof诊断、socket路径与请求生命周期
+    stat/                 Unix HTTP/pprof诊断、socket路径与请求生命周期
     option/               三种导出共用的存储配置和 With* 选项
     meta/                 命名空间、生产 bbolt/Pebble 与确定复制批次
       pebble/             独立实验 Store，尚未接入导出
@@ -88,9 +88,10 @@ compactfs/
 `fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse 或 afero；
 FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 `core.Access` 只要求文件语义，不再包含启动诊断或 FUSE 元数据计数义务；FUSE 构造时发现
-可选计数观察器。`fs/diagnostics` 拥有实际 Unix socket/HTTP/pprof 服务并借用 core，
+可选计数观察器。`fs/stat` 拥有实际 Unix socket/HTTP/pprof 服务并借用 core，
 core 保留统计与日志 ring，不反导诊断包。CLI在FUSE Mount或NBD serve前显式启动；挂载与诊断均成功后才发布就绪。
-SDK按需Listen/Close，先停止并等待诊断请求再关闭被借用的引擎，见[诊断API](../fs/diagnostics/README.md)。
+SDK按需Listen/Close，先停止并等待诊断请求再关闭被借用的引擎，见[诊断API](../fs/stat/README.md)。
+`stat` 借用 core 的文件系统统计、日志和同步语义，属于 `fs` 的运行服务；`utils` 保持通用工具职责，不依赖文件引擎。
 
 文件系统的存储组件统一放在 `fs/` 下：`fs/meta` 的 Go 包名为 `meta`，
 `fs/chunk` 负责内容寻址与去重，`fs/backend` 和 `fs/cache` 管理对象与本地缓存。
@@ -166,8 +167,9 @@ Meta 与 Auth 仍各有独立共识组，发现和签票都不代替 Meta 的一
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
 | 共享文件引擎 `fs`、顶层 `core` | `fs/core` |
 | `core.Config` 等共享配置类型 | 定义在 `fs/option`，core 保留类型别名；`core.New(config, options...)` 应用通用选项 |
-| `core.ControlSocketPath(path)` | `diagnostics.SocketPath(path)`，直接使用新包，保留原路径算法 |
-| `(*core.FileSystem).StartDiagnostics(path)` | `diagnostics.Listen(path, source)` 返回调用方拥有的 Server；关闭诊断后再关闭引擎 |
+| `fs/diagnostics` | `fs/stat`，包名为 `stat`；直接导入新包，不保留旧路径或 API 转发 |
+| `core.ControlSocketPath(path)` | `stat.SocketPath(path)`，直接使用新包，保留原路径算法 |
+| `(*core.FileSystem).StartDiagnostics(path)` | `stat.Listen(path, source)` 返回调用方拥有的 Server；关闭诊断后再关闭引擎 |
 | `core.Access.StartDiagnostics` / `RecordFuseMetadata` | 从必需接口删除；计数仍由core的实际方法提供，FUSE构造时发现可选观察器 |
 | `fuse.Mount` 隐式启动诊断 | Mount只挂载；本地CLI用storage.Export.StartDiagnostics显式组装，远程Export不建本地socket |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
@@ -180,6 +182,8 @@ CLI、TOML 配置和磁盘中的 `<cache>/writeback` 路径保持原有含义。
 
 全量纯 Go 测试与 vet，以及 `fs`、`export`、`utils`、`cmd` 的 race
 检查通过。依赖检查确认 `fs/core` 和 `export/blk` 均不引入 go-fuse。
+
+2026-11-10 将诊断包直接更名为 `fs/stat`。基于 `5085aae` 的更名工作树通过全量纯 Go 测试（启用 Compute/supervisor 真实进程用例）、vet、构建及 `fs/stat`、`cmd/storage`、`cmd/control`、`cmd/umount` 的 race；真实 CLI/FUSE 完成 stat/log/sync/umount、6MiB 内容重挂比对和诊断路径冲突清理。6 个 Go 文件归一包名及导入后，51 个声明和 252 个字符串不变；HTTP/socket 与关闭语义保持。日志和审计保存在 `/data1/cpfs-stat-layout-validation-f6rorm6s`，历史 JSON 保持原样。
 
 2026-11-02 在 `/data1` 实际挂载 none/gzip 两种模式，各写入 16 MiB，验证跨块
 修改、chmod、utime、重命名、截断、扩容和本地同步。排空后重挂，关闭 SSD

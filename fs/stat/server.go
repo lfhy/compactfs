@@ -1,6 +1,6 @@
-// Package diagnostics serves a borrowed storage engine's local control and
+// Package stat serves a borrowed storage engine's local control and
 // diagnostics endpoints. The owner must close this service before the engine.
-package diagnostics
+package stat
 
 import (
 	"context"

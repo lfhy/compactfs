@@ -10,7 +10,7 @@
 - afero 提供应用内 Fs/File 适配，管理路径、句柄偏移与打开标志；调用方保留 core 及依赖资源的所有权。
 - FUSE 的 inode/reply/splice 留在 `fuse/`；NBD 的协议、卷适配和 Linux 挂接合并在 `blk/`。
 - 协议差异在适配器转换，不把 go-fuse 类型带回 core，也不让 blk 依赖 FUSE。
-- 导出不启动诊断 listener。FUSE Mount 只管理挂载，NBD/Afero 只管理各自协议和句柄；CLI 或 SDK 显式组装 fs/diagnostics，并在释放被借用的引擎前 stop/join 诊断服务。Access 不要求 StartDiagnostics 或 RecordFuseMetadata；FUSE 请求计数是构造时发现的可选观察器。
+- 导出不启动诊断 listener。FUSE Mount 只管理挂载，NBD/Afero 只管理各自协议和句柄；CLI 或 SDK 显式组装 fs/stat，并在释放被借用的引擎前 stop/join 诊断服务。Access 不要求 StartDiagnostics 或 RecordFuseMetadata；FUSE 请求计数是构造时发现的可选观察器。
 - Flush、Fsync、FLUSH 与 FUA 必须按明确的持久化边界映射，不能只为了基准成绩提前应答。
 - 新导出协议直接复用共享引擎，确有不同语义时先说明边界，再扩展必要接口。
 

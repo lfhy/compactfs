@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/fs/diagnostics"
+	"github.com/lfhy/compactfs/fs/stat"
 )
 
 type blockedDiagnosticStorage struct {
@@ -62,7 +62,7 @@ func TestExportDrainsDiagnosticSyncBeforeClosingStorage(t *testing.T) {
 	if err := exported.StartDiagnostics(mountpoint); err != nil {
 		t.Fatal(err)
 	}
-	socket, err := diagnostics.SocketPath(mountpoint)
+	socket, err := stat.SocketPath(mountpoint)
 	if err != nil {
 		t.Fatal(err)
 	}

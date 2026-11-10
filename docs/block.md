@@ -177,7 +177,7 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 
 ## 库使用
 
-CLI 在开始 NBD serve 前显式启动本地诊断服务，退出先等待 NBD 请求，再停止诊断并关闭引擎。库中的卷和 NBD 服务不隐式打开诊断 socket；SDK 可按需使用 [diagnostics.Listen/Close](../fs/diagnostics/README.md)，在释放引擎前停止并等待诊断请求。
+CLI 在开始 NBD serve 前显式启动本地诊断服务，退出先等待 NBD 请求，再停止诊断并关闭引擎。库中的卷和 NBD 服务不隐式打开诊断 socket；SDK 可按需使用 [stat.Listen/Close](../fs/stat/README.md)，在释放引擎前停止并等待诊断请求。
 
 卷、NBD 协议与内核挂接统一位于 `github.com/lfhy/compactfs/export/blk`，
 包名为 `blk`。`blk.VolumeConfig` 配置卷，`blk.Config` 配置 NBD 服务。

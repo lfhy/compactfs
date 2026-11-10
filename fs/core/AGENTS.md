@@ -16,7 +16,7 @@
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
-- `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/diagnostics](../diagnostics/AGENTS.md)，core 不反导该包。
+- `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/stat](../stat/AGENTS.md)，core 不反导该包。
 - `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
 
 ## 开发思路

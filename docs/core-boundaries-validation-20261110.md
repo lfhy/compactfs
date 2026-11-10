@@ -1,9 +1,12 @@
 # core 边界与读写状态修复验证：2026-11-10
 
 `fs/core` 保留协议中立的文件引擎；Unix HTTP/pprof 诊断服务已归入
-[fs/diagnostics](../fs/diagnostics/README.md)，由 CLI 或 SDK 显式管理生命周期。
+[fs/diagnostics](../fs/stat/README.md)，由 CLI 或 SDK 显式管理生命周期。
 `backend`、`meta`、`chunk`、`cache` 继续供本地和集群共同使用。
 本轮还修复了只读访问积累写状态、删除稀疏文件未释放配额两个问题。
+
+本页保留原验证快照中的包名与已执行命令。诊断服务后续直接迁至
+[fs/stat](../fs/stat/README.md)，当前导入与 API 见[目录迁移](layout.md)；配套 JSON 和原始结果保持不变。
 
 | 提交 | 行为 |
 | --- | --- |

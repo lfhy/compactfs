@@ -1,4 +1,4 @@
-package diagnostics
+package stat
 
 import (
 	"context"

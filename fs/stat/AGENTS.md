@@ -1,4 +1,4 @@
-# diagnostics：Unix socket 诊断服务
+# stat：Unix socket 诊断服务
 
 继承[存储层约定](../AGENTS.md)和[根约定](../../AGENTS.md)。
 
@@ -10,4 +10,4 @@
 - 监听生命周期由 CLI 组装方或 SDK 调用方显式拥有。FUSE Mount、NBD 卷、Afero New 和 core.Access 都不要求启动诊断；FUSE 元数据请求观察器留在导出适配器的可选能力边界。
 - 测试覆盖真实 Unix HTTP、原路径算法、已有服务冲突、Source 借用、取消/阻塞请求的关闭与 join，以及停止服务后的资源释放。临时 HOME 和 socket 仅限测试自己创建的路径，不占用用户已有服务。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/diagnostics ./fs/core ./export/... ./cmd/...`；监听、取消、关闭和共享状态变更追加相关包的 `CGO_ENABLED=1 GOWORK=off go test -race`。API 用法见 [README](README.md)，维护当前依赖与流程地图。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/stat ./fs/core ./export/... ./cmd/...`；监听、取消、关闭和共享状态变更追加相关包的 `CGO_ENABLED=1 GOWORK=off go test -race`。API 用法见 [README](README.md)，维护当前依赖与流程地图。

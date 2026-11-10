@@ -14,7 +14,7 @@
 | 配置与参数 | `github.com/lfhy/flag v1.1.3` | 顶级 conf 统一 TOML/CLI 原语，各命令包复用；原生 ConfigFiles 提供服务分层配置，默认 ~/.compactfs/config.toml |
 | 系统接口 | `golang.org/x/sys v0.30.0`、标准库 | Linux mmap、FD 传递与设备接口；平台差异通过 build constraints 隔离 |
 | worker 通信 | 标准库 HTTP over Unix socket，协议版本 1 | 常驻进程、能力协商和有界二进制 body；Linux 可选 SCM_RIGHTS FD 输入/输出 |
-| 运行诊断 | `fs/diagnostics`，标准库 HTTP/pprof over Unix socket | 显式借用 core 的统计、日志与同步；保留0600 socket和原定位算法，服务关闭后join请求才释放引擎 |
+| 运行诊断 | `fs/stat`，标准库 HTTP/pprof over Unix socket | 显式借用 core 的统计、日志与同步；保留0600 socket和原定位算法，服务关闭后join请求才释放引擎 |
 
 worker 是可单独替换的算法进程。进程并发与 GOMAXPROCS 可以独立配置；文件系统不需要
 为算法单流调整整个 daemon 的调度。HTTP 编解码 body 与可选 FD 能力由协议协商，

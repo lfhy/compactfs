@@ -166,7 +166,7 @@ FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传
 raw路径的Flush/Close不为无state的inode创建stagedFile；flushStaged仍按durable/backend标志同步元数据、等待该inode恢复上传队列，不能因没有RAM写状态跳过原确认边界。
 
 bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
-core 的 `diagnostics.go` 只收集统计快照和有界日志 ring；`fs/diagnostics` 显式提供
+core 的 `diagnostics.go` 只收集统计快照和有界日志 ring；`fs/stat` 显式提供
 Unix HTTP 的 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，借用 Source 而不关闭引擎。
 stat/log/sync 命令通过相同 SocketPath 定位服务。Server.Close 先停准入和listener、取消请求，
 HTTP宽限结束后关闭连接，并join全部handler，再允许调用方关闭引擎。SDK自行Listen/Close，

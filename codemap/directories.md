@@ -41,7 +41,7 @@ compactfs/
 │   └── afero/
 ├── fs/
 │   ├── core/
-│   ├── diagnostics/
+│   ├── stat/
 │   ├── cluster/            (RPC、身份、STS与Registry基础包)
 │   │   ├── auth/
 │   │   ├── authority/
@@ -127,7 +127,7 @@ compactfs/
 | `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |
 | `fs/cluster/backup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/cluster/backup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取、统计快照和日志ring | [AGENTS](../fs/core/AGENTS.md) |
-| `fs/diagnostics/` | 显式Unix HTTP诊断服务、socket路径、pprof与请求生命周期 | [AGENTS](../fs/diagnostics/AGENTS.md)、[API](../fs/diagnostics/README.md) |
+| `fs/stat/` | 显式Unix HTTP诊断服务、socket路径、pprof与请求生命周期 | [AGENTS](../fs/stat/AGENTS.md)、[API](../fs/stat/README.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、生产引擎、确定复制批次与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/replica/` | meta.Engine 与应用 Authority 的复制、屏障及生命周期适配 | [AGENTS](../fs/replica/AGENTS.md) |
@@ -182,7 +182,7 @@ compactfs/
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与统计/日志ring | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
-| 诊断socket、HTTP/pprof与关闭join | [fs/diagnostics/server.go](../fs/diagnostics/server.go)、[SDK与所有权](../fs/diagnostics/README.md) |
+| 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |

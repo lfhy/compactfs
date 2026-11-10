@@ -130,7 +130,7 @@ cpfs umount "$HOME/mnt/compactfs"
 
 `cpfs stat --watch` 持续显示队列、缓存和压缩指标；`cpfs log --follow --errors` 跟踪后台错误。挂载期间用这两个命令诊断；离线用量与压缩比用 `cpfs quota show` / `cpfs quota ratio`。
 
-本地 CLI 由组装层显式启动 Unix socket 诊断服务。SDK 的 `core.New`、`fuse.Mount` 和 `afero.New` 只创建各自资源；需要统计、同步控制或 pprof 时使用 [fs/diagnostics](fs/diagnostics/README.md)，并在关闭引擎前停止和等待诊断服务。
+本地 CLI 由组装层显式启动 Unix socket 诊断服务。SDK 的 `core.New`、`fuse.Mount` 和 `afero.New` 只创建各自资源；需要统计、同步控制或 pprof 时使用 [fs/stat](fs/stat/README.md)，并在关闭引擎前停止和等待诊断服务。
 
 ## 在 Go 应用中使用 Afero
 

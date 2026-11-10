@@ -10,8 +10,8 @@ import (
 	"github.com/lfhy/compactfs/conf"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/fs/diagnostics"
 	"github.com/lfhy/compactfs/fs/option"
+	"github.com/lfhy/compactfs/fs/stat"
 )
 
 // Export owns a local runtime or a remote file client and its optional local
@@ -22,7 +22,7 @@ type Export struct {
 	close          func() error
 	mu             sync.Mutex
 	closed         bool
-	diagnostics    *diagnostics.Server
+	diagnostics    *stat.Server
 	diagnosticsErr error
 }
 
@@ -40,11 +40,11 @@ func (r *Export) StartDiagnostics(path string) error {
 	if r.diagnostics != nil {
 		return errors.New("diagnostics service already started")
 	}
-	source, ok := r.FileSystem.(diagnostics.Source)
+	source, ok := r.FileSystem.(stat.Source)
 	if !ok {
 		return errors.New("storage does not expose diagnostic snapshots")
 	}
-	server, err := diagnostics.Listen(path, source)
+	server, err := stat.Listen(path, source)
 	if err != nil {
 		return err
 	}

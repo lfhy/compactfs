@@ -16,7 +16,7 @@ import (
 
 	"github.com/lfhy/compactfs/cmd/control"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/fs/diagnostics"
+	"github.com/lfhy/compactfs/fs/stat"
 )
 
 type fuseMountInfo struct {
@@ -62,7 +62,7 @@ func unmountCompactFS(ctx context.Context, target, requested string) error {
 	// The CLI records diagnostics using the supplied mount path. It may have
 	// been mounted through a symlink; otherwise an alias uses the real path.
 	socketPoint := target
-	if socket, err := diagnostics.SocketPath(requested); err == nil {
+	if socket, err := stat.SocketPath(requested); err == nil {
 		if _, err := os.Lstat(socket); err == nil {
 			socketPoint = requested
 		}

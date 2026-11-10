@@ -10,7 +10,7 @@
 - 通用能力用 fs/option 在 core.New 时设置，包含 fixed/FastCDC、三类缓存、备份、配额和重试。Options 保留 Context/SyncBackend，不能覆盖或削弱共享 core 的持久化要求。新增 core 能力时更新本层示例并与 FUSE/blk 一起验证，不只增加 CLI 参数。
 - 普通 I/O 不持有整个 FS 的命名空间锁；共享 inode 锁协调追加、截断、属性与重命名。
 - Close/Sync 按配置确认本地或 backend，FS.Close 不关闭调用方传入的引擎；调用方之后依次关闭 core、缓存、元数据和 worker。
-- New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/diagnostics.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
+- New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/stat.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
 - core 当前没有删除后仍开放的 inode 生命周期；Remove、RemoveAll 和覆盖 Rename 遇到打开目标返回 EBUSY，不能静默破坏活动句柄。
 - 不模拟符号链接、atime 或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
 - 可运行接入示例维护在 `examples/afero/main.go`，README 区分 SDK With* 与 CLI TOML；更新配置时同步说明 Afero/FUSE 同卷切换所需的 backend、元数据、分块与关闭/排空顺序，并在隔离目录验证双向读回。

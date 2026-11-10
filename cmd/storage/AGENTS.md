@@ -7,7 +7,7 @@
 - `Open`/`OpenWithCodec` 拥有完整本地 Runtime：writer 锁、cache/staging、codec/core 按构造顺序登记并逆序关闭。OpenWithCodec 在任何验证前接管注入 codec closer，所有早失败和最终关闭都恰好关闭一次。
 - `Runtime.Backend` 是 runtime 拥有的对象后端，供离线备份组装借用；调用方只关闭 Runtime。`BackendConfig.Open(ctx)` 只打开对象后端，与 `storage.Open(profile)` 不同。
 - `OpenExport` 创建 mount/blk 共享的本地或远程 Export；只有这两种导出允许远程配置，离线命令及 Open 拒绝退回本地卷。
-- `export.go` 拥有 Export/OpenExport；本地 `Export.StartDiagnostics` 显式创建 fs/diagnostics 服务，借用 Export.FileSystem 的统计/日志/同步能力；mount 在 FUSE Mount 前调用，blk 在开始 serve 前调用。远程 Export 保留原行为，不创建本地 socket。Export.Close 串行启停，先停止并等待诊断 listener/请求，再关闭引擎与资源；底层closer仍按其原有重复调用语义执行，Export不额外缓存该结果，不据此声称Client.Close会重试。失败清理和重复关闭不能提前释放仍被诊断请求借用的引擎。
+- `export.go` 拥有 Export/OpenExport；本地 `Export.StartDiagnostics` 显式创建 fs/stat 服务，借用 Export.FileSystem 的统计/日志/同步能力；mount 在 FUSE Mount 前调用，blk 在开始 serve 前调用。远程 Export 保留原行为，不创建本地 socket。Export.Close 串行启停，先停止并等待诊断 listener/请求，再关闭引擎与资源；底层closer仍按其原有重复调用语义执行，Export不额外缓存该结果，不据此声称Client.Close会重试。失败清理和重复关闭不能提前释放仍被诊断请求借用的引擎。
 - `ForNamespace` 浅拷贝 Profile 并保留外层 backend、native metadata 和 writer 锁的借用关系；命名空间关闭不得关闭共用 native DB。metadataPath 后缀仅作为 raw-cache owner，不能另开 native 库。CoordinatedBackup 禁用单 core 快照。
 - `ForMaintenance` 只应用原有 CPU/raw/无后台备份策略和明确的 RequireExisting/History 开关，不扩大验证。history 在策略后校验，backup create、metadata export 在校验后应用策略。ForNewVolume 在原锁内拒绝已有状态。
 - `MaintenanceConfig` 是 backup/compact/rebuild 共用的真实输入 schema；各命令分别执行操作。MetadataDiskSize 和 PrintMetadataResult 只做公共计数/展示，不分派操作。

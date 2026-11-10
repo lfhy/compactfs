@@ -13,7 +13,7 @@ import (
 
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/core"
-	"github.com/lfhy/compactfs/fs/diagnostics"
+	"github.com/lfhy/compactfs/fs/stat"
 )
 
 // JSON queries a diagnostic endpoint using the normal read timeout.
@@ -23,7 +23,7 @@ func JSON(mountpoint, endpoint string, query url.Values, output any) error {
 
 // Request owns a bounded diagnostic connection and closes its response before returning.
 func Request(mountpoint, endpoint string, query url.Values, output any, method string, timeout time.Duration) error {
-	path, err := diagnostics.SocketPath(mountpoint)
+	path, err := stat.SocketPath(mountpoint)
 	if err != nil {
 		return err
 	}

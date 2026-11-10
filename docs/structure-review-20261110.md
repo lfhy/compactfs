@@ -131,7 +131,8 @@ server内部的Meta/Data/Compute及其空间、预算和备份保持同一生命
 
 ## 第七步：诊断服务与文件语义边界
 
-[fs/diagnostics](../fs/diagnostics/README.md)真正拥有Unix socket路径、HTTP端点、pprof及请求生命周期，
+诊断服务初次拆分时名为 `fs/diagnostics`，后续直接迁至 `fs/stat`，不保留旧包转发。
+[fs/stat](../fs/stat/README.md)真正拥有Unix socket路径、HTTP端点、pprof及请求生命周期，
 通过Source借用core的StatsSnapshot、Logs和Sync。core只保留统计、原子计数和有界日志ring，
 不反导诊断包，不再持有HTTP listener或pprof服务。
 
