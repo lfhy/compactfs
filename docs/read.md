@@ -43,3 +43,14 @@ python3 scripts/benchmark-read.py --binary ./bin/compactfs \
 本地 backend 里的 `raw` 引用无需解压：当单个读取范围位于一个 raw chunk 内、没有覆盖到可变数据时，在释放文件锁后通过可选 `backend.FileOpener` 打开只读文件并校验完整对象长度，复用 raw 缓存 FD 回复路径。`backend.Prefix` 转发这项能力；不支持文件 FD 的后端立即返回 `ErrNotSupported`，继续走缓存/解码流程，不为探测能力发起远程下载。跨块读取仍使用通用路径。FD 保持打开到 FUSE 完成回复，删除路径不会破坏正在回复的数据；管道容量不足时仍通过 Pread/向量回复，因此不宣称所有请求都实现端到端零拷贝。
 
 `backend_range_operations` / `backend_range_bytes` 单独报告这条路径，`backend_get_bytes` 对范围 FD 计请求的逻辑字节，不是 NVMe 实际扇区读取量。raw 本地直读不另写一份相同的 SSD 读缓存；远程数据的异步 raw 回填保持独立。
+
+无编码对象缓存时，非文件 raw 流可以直接填入 core 已预分配的完整窗口。仅当 Ref 的
+RawSize/StoredSize 相等且目标 bytes.Buffer 容量足够时启用；完整长度及终结错误/EOF
+检查成功后才发布缓冲长度。短读、超长、CRC 错误和取消不发布部分结果。文件 FD/mmap、
+压缩、编码缓存和通用 writer 的处理保持原样。这减少整对象临时分配和复制，仍读取完整
+backend 对象，不提供新的远程范围能力。
+
+Local raw 文件的范围 FD 路径绕过解码加载器；SPDK 等流式后端受 `--read-workers` 的
+共享加载并发限制，默认仍是 4。`--workers` 管写入/后台任务，`--spdk-max-conns` 管连接池，
+都不能替代读并发设置。对比时记录实际 `read_cache.workers`、后端字节及设备计数；
+先保持相同配置测代码变化，再单列调整 `--read-workers` 的结果。

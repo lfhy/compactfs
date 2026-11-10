@@ -563,6 +563,17 @@ func (s *Store) readObject(ctx context.Context, ref Ref, source io.Reader, dst i
 		return 0, err
 	}
 	raw := IsRawCodec(ref.Codec)
+	if raw && s.Cache == nil && ref.RawSize >= 0 && ref.StoredSize == ref.RawSize {
+		if output, ok := dst.(*bytes.Buffer); ok && ref.RawSize <= int64(output.Available()) {
+			if _, file := source.(*os.File); !file {
+				size, err := readRawBuffer(ctx, source, output, int(ref.RawSize))
+				if err != nil && fill {
+					s.metrics.backendGetErrors.Add(1)
+				}
+				return size, err
+			}
+		}
+	}
 	if !raw {
 		if file, ok := source.(*os.File); ok {
 			if fd, ok := decoder.(codec.FileDecoder); ok {

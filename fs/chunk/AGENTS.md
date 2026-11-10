@@ -6,6 +6,7 @@
 
 - `chunk.go` 定义 XXH3-128 内容标识、Ref、分块和 staged 格式；`store.go` 完成去重、编码、重试和后端读写。
 - `file.go` 处理不可变文件输入，映射/拷贝视图复用 utils.FileBytes；`range.go` 优化 raw 范围读取，`output_pool.go` 约束输出复用。
+- `raw_read.go` 仅对无编码缓存的非文件 raw 流、相等的 RawSize/StoredSize、容量足够的 bytes.Buffer，借其未发布尾部直接读取；完整长度与终结EOF/错误验证后才提交Len。最终数据同次附带的非EOF错误、尾部CRC错误、取消、无进展和长短读均不发布输出。文件/mmap、通用writer、压缩和编码缓存路径保留原实现；不增加范围读取或减少后端对象字节。
 - 哈希始终针对原始内容；`PutFileWithHash` 仍需核验，不能把上游给定哈希当成可信数据。
 - `ValidateHash` 只验证规范 digest，不分配对象键；仅需要索引校验的调用方不要通过 `Key` 构造后丢弃路径。`Key` 保持同一格式验证和对象目录布局。
 - RAID/EC 通过 chunk.Store.Backend 注入 backend.Array，位于压缩/去重之下，不在每种 codec 或导出协议复制实现。array_test.go 覆盖压缩引用、混合 Local/Memory、整成员丢失后的解码与修复。

@@ -4,6 +4,8 @@
 
 2026-11-09 新增[两物理机副本维护与页对齐 FUSE 对照](cluster-maintenance-validation-20261109.md)和[CDC 读取批量签票对照](read-grants-validation-20261109.md)。前者包含真实跨机数据和故障恢复，后者使用人工 1 ms 签票延迟测控制计划；两者不能合并为一项文件吞吐提升。
 
+2026-11-10 新增[原生 SPDK 多盘后端与 FUSE 三轮对照](native-spdk-performance-20261110.md)及[JSON](native-spdk-performance-20261110.json)：64 GiB、32 并发、相同缓存/读并发下，五盘原生 FUSE 持久写/完整校验读中位数为 **6,077.77 / 9,313.68 MiB/s**，`/data1` Local 单盘为 **1,537.23 / 6,373.44 MiB/s**。报告另列对象API和裸盘结果，并把raw读取代码优化与并发调参分开；这组存储条件与以下历史单盘表不同。
+
 ## 测量范围与环境
 
 - 主机：双路 Xeon Gold 6336Y，96 逻辑 CPU；历史报告使用 Go 1.26.0、`CGO_ENABLED=0`。

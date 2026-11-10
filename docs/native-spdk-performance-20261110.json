@@ -1,0 +1,1696 @@
+{
+  "schema": "compactfs-native-spdk-performance-v1",
+  "report_date": "2026-11-10",
+  "artifact_root": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2",
+  "measurement_status": "completed: main performance rounds, final code/export/crash/FUSE validation and driver/hugepage restoration passed",
+  "units": {
+    "throughput": "MiB/s (1048576 bytes)",
+    "allocation": "GiB (1073741824 bytes); cumulative Go TotalAlloc delta, not retained heap/RSS",
+    "microbenchmark": "MB/s (1000000 bytes), in-memory only"
+  },
+  "environment": {
+    "cpu": "2x Intel Xeon Gold 6336Y @2.40GHz",
+    "logical_cpus": 96,
+    "go": "go1.26.0",
+    "product_cgo_enabled": 0,
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "local_backend": "/data1 XFS on preserved nvme3n1, PCI0000:cb:00.0",
+    "native": {
+      "timestamp": "2026-11-10T15:03:03.991025+00:00",
+      "targets": {
+        "0000:ca:00.0": "PHAO330601FE3P8UGN",
+        "0000:cc:00.0": "PHAO3482048B3P8UGN",
+        "0000:cd:00.0": "PHAO348203ZW3P8UGN",
+        "0000:4c:00.0": "PHAO348204HS3P8UGN",
+        "0000:4b:00.0": "PHAO348204FT3P8UGN"
+      },
+      "preserved": "0000:cb:00.0 /data1",
+      "hugepages": {
+        "/sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages": 0,
+        "/sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages": 0
+      },
+      "bound": true,
+      "allocated_hugepages": {
+        "/sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages": 0,
+        "/sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages": 512
+      },
+      "allocation_note": "node0 512-page requests returned zero (fragmented); node1 allocated512; all DMA memory therefore initially node1, no global compaction/drop_caches",
+      "drivers": {
+        "0000:ca:00.0": "uio_pci_generic",
+        "0000:cc:00.0": "uio_pci_generic",
+        "0000:cd:00.0": "uio_pci_generic",
+        "0000:4c:00.0": "uio_pci_generic",
+        "0000:4b:00.0": "uio_pci_generic"
+      }
+    },
+    "native_reactor_cpu": 24,
+    "native_socket_workers_cpu_allowance": "0-23,25-95",
+    "native_clients": 128,
+    "native_memory_mib": 1024,
+    "native_iova_mode": "pa",
+    "device_write_cache": "write-through/VWC=0 on the five test NVMe; no physical FLUSH command latency measured",
+    "spdk_tag": "v26.09",
+    "spdk_commit": "0bbb7fe4dccfb31e8d446da8822360704949d1e9",
+    "device_identity_policy": "Use stable serial plus full PCI BDF; nvmeXn1 names are observation-time enumeration only and changed after driver restoration."
+  },
+  "versions": {
+    "feature_commit": "81858a5b8a1ae7b6a1f3a74778e3a6607012d3a8",
+    "optimization_tested_worktree": true,
+    "initial_go_binary_sha256": "bad22726eb16edb0e2622945613be6833c884a29d8cbb4a2d6d7e66b4bd75e60",
+    "optimized_go_binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+    "native_c_binary_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "native_c_source_sha256": "d744d97d1ee97ea0eec0cd80d25d93f80bcf8253ac0aabc988647a45f83b591b",
+    "object_runner_sha256": "91f9f63e5b3c23a859460b81b45a8c405e6452e9e4c66db28132cb2418744d31",
+    "optimization_source_sha256": {
+      "fs/chunk/store.go": "46c6101cd8d6968e00023f957de31e5d3f149a079ac785e270a71a68133f6494",
+      "fs/chunk/raw_read.go": "128b0199d4fae81bf9a2b2cba240f7d844003b2470ccbeeac4aff7e2f9e25150",
+      "fs/chunk/raw_read_test.go": "c28c896e6c27e4092c88b9203e3a9c2a03b593b75edebe79430ed521cd50965e",
+      "fs/chunk/raw_read_bench_test.go": "831934c98853deef8e12fe62b0e419ddcbfe14896b11d3b009a52c60d8357c28"
+    },
+    "initial_go_build_reference": "native-spdk-validation-20261110.json records the earlier functional worktree; do not assign its old binary to final HEAD",
+    "optimized_binary_build_info": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/compactfs-raw-read-opt: go1.26.0\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=81858a5b8a1ae7b6a1f3a74778e3a6607012d3a8\n\tbuild\tvcs.time=2026-11-10T15:36:32Z\n\tbuild\tvcs.modified=true"
+  },
+  "object_workload": {
+    "bytes_per_round": 68719476736,
+    "objects_per_round": 16384,
+    "object_bytes": 4194304,
+    "concurrency": 32,
+    "rounds_per_backend": 3,
+    "dataset": "32 deterministic random payloads reused across distinct fresh keys; calls directly to Backend, no core dedup/compression/FUSE",
+    "local_page_eviction": "FADV_DONTNEED on every object before verified reads; actual diskstats read bytes retained",
+    "native_crc": "CSP1 CRC32C plus complete XXH3-128 by runner"
+  },
+  "object_results": [
+    {
+      "case": "local-64g-c32-repeats",
+      "kind": "local",
+      "members": 1,
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/local-64g-c32-repeats/report.json",
+        "sha256": "2753f1d1e8a41dad7a3a34fd69fe553b8730a62c4012700fde6e1cdb9c61e8a0"
+      },
+      "binary_sha256": "91f9f63e5b3c23a859460b81b45a8c405e6452e9e4c66db28132cb2418744d31",
+      "dataset": "deterministic random bytes per worker, reused across distinct object keys; no core deduplication",
+      "write_boundary": "PutImmutable durable publication acknowledgement, includes native transport CRC32C when SPDK",
+      "read_boundary": "Get plus full XXH3-128 verification and Close; Local page eviction requested per object, disk counters retained",
+      "storage_identity": null,
+      "rounds": [
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 16384,
+          "prefix": "bench/860366-1794323623167704641/0/",
+          "repeat": 1,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6602.556771984816,
+          "verified_read_seconds": 9.925851797,
+          "write_mib_s": 1489.9773658812887,
+          "write_seconds": 43.984560773,
+          "local_nvme3n1_read_bytes": 68719476736
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 16384,
+          "prefix": "bench/860366-1794323677384289401/1/",
+          "repeat": 2,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6578.416376494664,
+          "verified_read_seconds": 9.962276063000001,
+          "write_mib_s": 1268.0638977066799,
+          "write_seconds": 51.681938204,
+          "local_nvme3n1_read_bytes": 68719476736
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 16384,
+          "prefix": "bench/860366-1794323739286647838/2/",
+          "repeat": 3,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6620.8441547646335,
+          "verified_read_seconds": 9.898435678,
+          "write_mib_s": 1239.510138502243,
+          "write_seconds": 52.872500163,
+          "local_nvme3n1_read_bytes": 68719480832
+        }
+      ],
+      "aggregate": {
+        "write": {
+          "median_mib_s": 1268.0638977066799,
+          "min_mib_s": 1239.510138502243,
+          "max_mib_s": 1489.9773658812887
+        },
+        "read": {
+          "median_mib_s": 6602.556771984816,
+          "min_mib_s": 6578.416376494664,
+          "max_mib_s": 6620.8441547646335
+        }
+      }
+    },
+    {
+      "case": "native1-64g-c32-repeats",
+      "kind": "spdk",
+      "members": 1,
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native1-64g-c32-repeats/report.json",
+        "sha256": "98278d92b808e361b0bb20aec73656ad4bfed770b88c295ebcea3cd1b2e680b7"
+      },
+      "binary_sha256": "91f9f63e5b3c23a859460b81b45a8c405e6452e9e4c66db28132cb2418744d31",
+      "dataset": "deterministic random bytes per worker, reused across distinct object keys; no core deduplication",
+      "write_boundary": "PutImmutable durable publication acknowledgement, includes native transport CRC32C when SPDK",
+      "read_boundary": "Get plus full XXH3-128 verification and Close; Local page eviction requested per object, disk counters retained",
+      "storage_identity": "spdk-v1:7e0ae6de-56fb-4354-ba4c-4246c47a3e72",
+      "rounds": [
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/954299-1794324792407002335/0/",
+          "repeat": 1,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6566.463433297476,
+          "verified_read_seconds": 9.980410409,
+          "write_mib_s": 2160.0876772521506,
+          "write_seconds": 30.33950922,
+          "local_nvme3n1_read_bytes": 0
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/954299-1794324832727526749/1/",
+          "repeat": 2,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6568.133919446386,
+          "verified_read_seconds": 9.977872072,
+          "write_mib_s": 2155.1044678451035,
+          "write_seconds": 30.409662723,
+          "local_nvme3n1_read_bytes": 0
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/954299-1794324873115603137/2/",
+          "repeat": 3,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 6540.0534878019025,
+          "verified_read_seconds": 10.020713152,
+          "write_mib_s": 2163.006671388481,
+          "write_seconds": 30.298565819,
+          "local_nvme3n1_read_bytes": 0
+        }
+      ],
+      "aggregate": {
+        "write": {
+          "median_mib_s": 2160.0876772521506,
+          "min_mib_s": 2155.1044678451035,
+          "max_mib_s": 2163.006671388481
+        },
+        "read": {
+          "median_mib_s": 6566.463433297476,
+          "min_mib_s": 6540.0534878019025,
+          "max_mib_s": 6568.133919446386
+        }
+      }
+    },
+    {
+      "case": "native5-64g-c32-repeats",
+      "kind": "spdk",
+      "members": 5,
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native5-64g-c32-repeats/report.json",
+        "sha256": "c0f2bb9d1bdb5a3d7a4700ac7bc27723824730698820a68939722dca747895a6"
+      },
+      "binary_sha256": "91f9f63e5b3c23a859460b81b45a8c405e6452e9e4c66db28132cb2418744d31",
+      "dataset": "deterministic random bytes per worker, reused across distinct object keys; no core deduplication",
+      "write_boundary": "PutImmutable durable publication acknowledgement, includes native transport CRC32C when SPDK",
+      "read_boundary": "Get plus full XXH3-128 verification and Close; Local page eviction requested per object, disk counters retained",
+      "storage_identity": "spdk-v1:75b77a3b-9835-417e-93f9-4c2f3ef9a031",
+      "rounds": [
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/1003661-1794325437134358252/0/",
+          "repeat": 1,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 19868.569515731342,
+          "verified_read_seconds": 3.298476015,
+          "write_mib_s": 8481.479747268237,
+          "write_seconds": 7.726953545,
+          "local_nvme3n1_read_bytes": 0
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/1003661-1794325448160361765/1/",
+          "repeat": 2,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 19955.13638590934,
+          "verified_read_seconds": 3.28416698,
+          "write_mib_s": 8454.856888540286,
+          "write_seconds": 7.751284364,
+          "local_nvme3n1_read_bytes": 0
+        },
+        {
+          "concurrency": 32,
+          "local_fadvise_dontneed_objects": 0,
+          "prefix": "bench/1003661-1794325459196350096/2/",
+          "repeat": 3,
+          "verified_objects": 16384,
+          "verified_read_mib_s": 19892.281015738234,
+          "verified_read_seconds": 3.2945442480000002,
+          "write_mib_s": 8519.86422562054,
+          "write_seconds": 7.692141361,
+          "local_nvme3n1_read_bytes": 0
+        }
+      ],
+      "aggregate": {
+        "write": {
+          "median_mib_s": 8481.479747268237,
+          "min_mib_s": 8454.856888540286,
+          "max_mib_s": 8519.86422562054
+        },
+        "read": {
+          "median_mib_s": 19892.281015738234,
+          "min_mib_s": 19868.569515731342,
+          "max_mib_s": 19955.13638590934
+        }
+      }
+    }
+  ],
+  "native_five_object_device_metrics": {
+    "evidence": {
+      "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native5-64g-c32-repeats-native-metrics.json",
+      "sha256": "7633141ef777c052c228b891f4bc2a4ebbddfd5bea25fc572ef1eb92987b07c8"
+    },
+    "three_rounds_delta": {
+      "bytes_read": 206963736576,
+      "bytes_written": 207769042944,
+      "num_read_ops": 393216,
+      "num_write_ops": 344064
+    },
+    "daemon_cpu_seconds": 139.95999999999998,
+    "elapsed_seconds": 33.20012649393175
+  },
+  "fuse_workload": {
+    "bytes_per_round": 68719476736,
+    "files": 32,
+    "bytes_per_file": 2147483648,
+    "fio": "fio-3.36 libaio direct=1 thread=1 iodepth=4 per job, bs=1MiB",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "writer_workers": 32,
+    "write_queue": 128,
+    "raw_cache": false,
+    "encoded_cache": false,
+    "decoded_cache_bytes": 536870912,
+    "read_ahead": 0,
+    "read_workers": 32,
+    "spdk_pool_connections": 64,
+    "metadata_backup": false,
+    "write_boundary": "--writeback=false --sync-mode=backend; fio end_fsync=1 per file; wall time includes fio start/exit and final fsync",
+    "read_boundary": "unmount/restart core before read, Local per-file FADV_DONTNEED, fio full 1MiB CRC32C verification; elapsed fio process wall time",
+    "fresh_seed": "each case uses its own seed and fresh metadata; asserted16384 new backend puts/64GiB, no cross-case dedup",
+    "cache_note": "Local os.File fast path bypasses decoded cache; native non-file stream uses configured decoded cache. Configuration is matched but actual source paths differ. No global drop_caches."
+  },
+  "fuse_results": [
+    {
+      "case": "local-single",
+      "rounds": [
+        {
+          "case": "fuse-local-after-64g-c32-cache512-read32-r1",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-local-after-64g-c32-cache512-read32-r1/report.json",
+            "sha256": "9f4fd28d35000f5f5b9f233d3cc3e14763a5d0c1976ae08b058468055a4bcdf5"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "local",
+          "logical_bytes": 68719476736,
+          "fio_seed": 2897579097,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 37.67692703893408,
+              "wall_mib_s": 1739.419988585515,
+              "fio_mib_s": 1757.7041702270508,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3091589000,
+                "num_gc": 83,
+                "pause_total_ns": 76728450
+              },
+              "heap_alloc_after_bytes": 39692880,
+              "local_nvme3n1_read_bytes": 548864,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              }
+            },
+            "read": {
+              "wall_seconds": 10.182586714974605,
+              "wall_mib_s": 6436.08562681054,
+              "fio_mib_s": 6697.598364830017,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 65536,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 444511288,
+                "num_gc": 5,
+                "pause_total_ns": 5380676
+              },
+              "heap_alloc_after_bytes": 367230560,
+              "local_nvme3n1_read_bytes": 68719476736,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 0,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 0,
+                "misses": 0,
+                "coalesced": 0,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 0,
+                "errors": 0
+              }
+            }
+          }
+        },
+        {
+          "case": "fuse-local-after-64g-c32-cache512-read32-r2",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-local-after-64g-c32-cache512-read32-r2/report.json",
+            "sha256": "2c8831df6a3e8b7e19eb4b3088d3bf0601613e76938cef7de0f291474cde6706"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "local",
+          "logical_bytes": 68719476736,
+          "fio_seed": 3275477288,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 44.638547171955,
+              "wall_mib_s": 1468.148139937095,
+              "fio_mib_s": 1481.709246635437,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3089619368,
+                "num_gc": 82,
+                "pause_total_ns": 72874742
+              },
+              "heap_alloc_after_bytes": 50010688,
+              "local_nvme3n1_read_bytes": 892928,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              }
+            },
+            "read": {
+              "wall_seconds": 10.282679889933206,
+              "wall_mib_s": 6373.435787314556,
+              "fio_mib_s": 6617.124393463135,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 65536,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 440160248,
+                "num_gc": 5,
+                "pause_total_ns": 5899393
+              },
+              "heap_alloc_after_bytes": 368106080,
+              "local_nvme3n1_read_bytes": 68719542272,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 0,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 0,
+                "misses": 0,
+                "coalesced": 0,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 0,
+                "errors": 0
+              }
+            }
+          }
+        },
+        {
+          "case": "fuse-local-after-64g-c32-cache512-read32-r3",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-local-after-64g-c32-cache512-read32-r3/report.json",
+            "sha256": "972945af28f4b2f95be6171400f68825be13ae4e0fd8023b480b23c4c5143c44"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "local",
+          "logical_bytes": 68719476736,
+          "fio_seed": 125348513,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 42.632615979993716,
+              "wall_mib_s": 1537.2268037868987,
+              "fio_mib_s": 1551.5151510238647,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3070149560,
+                "num_gc": 83,
+                "pause_total_ns": 74608275
+              },
+              "heap_alloc_after_bytes": 30521752,
+              "local_nvme3n1_read_bytes": 753664,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              }
+            },
+            "read": {
+              "wall_seconds": 10.382010102039203,
+              "wall_mib_s": 6312.457737555815,
+              "fio_mib_s": 6572.660716056824,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 65536,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 489942592,
+                "num_gc": 6,
+                "pause_total_ns": 6247794
+              },
+              "heap_alloc_after_bytes": 292834872,
+              "local_nvme3n1_read_bytes": 68719476736,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 0,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 0,
+                "misses": 0,
+                "coalesced": 0,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 0,
+                "errors": 0
+              }
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "write": {
+          "median_mib_s": 1537.2268037868987,
+          "min_mib_s": 1468.148139937095,
+          "max_mib_s": 1739.419988585515
+        },
+        "read": {
+          "median_mib_s": 6373.435787314556,
+          "min_mib_s": 6312.457737555815,
+          "max_mib_s": 6436.08562681054
+        }
+      }
+    },
+    {
+      "case": "native-five",
+      "rounds": [
+        {
+          "case": "fuse-native5-after-64g-c32-cache512-read32",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-after-64g-c32-cache512-read32/report.json",
+            "sha256": "0fd56e401bee0172145dbe35a9e9293e9dcf4697c000a4e1292a1a0a9377127a"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "spdk",
+          "logical_bytes": 68719476736,
+          "fio_seed": 4169082682,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 11.185630224063061,
+              "wall_mib_s": 5858.945690786008,
+              "fio_mib_s": 6078.278612136841,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3201260504,
+                "num_gc": 69,
+                "pause_total_ns": 68622977
+              },
+              "heap_alloc_after_bytes": 90574960,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 0,
+                "bytes_written": 69256347648,
+                "num_read_ops": 0,
+                "num_write_ops": 114688
+              }
+            },
+            "read": {
+              "wall_seconds": 6.63515650597401,
+              "wall_mib_s": 9877.084276911057,
+              "fio_mib_s": 10465.665921211243,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 16384,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 77141177384,
+                "num_gc": 100,
+                "pause_total_ns": 89874538
+              },
+              "heap_alloc_after_bytes": 1011122352,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 68987912192,
+                "bytes_written": 0,
+                "num_read_ops": 131072,
+                "num_write_ops": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 536870912,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 32,
+                "misses": 16384,
+                "coalesced": 49120,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 16256,
+                "errors": 0
+              }
+            }
+          }
+        },
+        {
+          "case": "fuse-native5-after-64g-c32-cache512-read32-r2",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-after-64g-c32-cache512-read32-r2/report.json",
+            "sha256": "c534ae08f2a5e3461d904f38df297e7afe00e8888206dccde4b5f7602e98d499"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "spdk",
+          "logical_bytes": 68719476736,
+          "fio_seed": 572202096,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 10.78290988795925,
+              "wall_mib_s": 6077.765712684,
+              "fio_mib_s": 6308.817866325378,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3198354304,
+                "num_gc": 70,
+                "pause_total_ns": 71351479
+              },
+              "heap_alloc_after_bytes": 58913216,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 0,
+                "bytes_written": 69256347648,
+                "num_read_ops": 0,
+                "num_write_ops": 114688
+              }
+            },
+            "read": {
+              "wall_seconds": 7.085886309039779,
+              "wall_mib_s": 9248.807720269633,
+              "fio_mib_s": 9784.413257598877,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 16384,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 77600012512,
+                "num_gc": 102,
+                "pause_total_ns": 102177472
+              },
+              "heap_alloc_after_bytes": 936695432,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 68987912192,
+                "bytes_written": 0,
+                "num_read_ops": 131072,
+                "num_write_ops": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 536870912,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 6,
+                "misses": 16384,
+                "coalesced": 49146,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 16256,
+                "errors": 0
+              }
+            }
+          }
+        },
+        {
+          "case": "fuse-native5-after-64g-c32-cache512-read32-r3",
+          "evidence": {
+            "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-after-64g-c32-cache512-read32-r3/report.json",
+            "sha256": "5f9f38153923a363223bcdf6fa842c6dc4e5101b581d4de78ce7444ffe6ee19b"
+          },
+          "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+          "backend": "spdk",
+          "logical_bytes": 68719476736,
+          "fio_seed": 4224397436,
+          "jobs": 32,
+          "read_workers": 32,
+          "decoded_cache_mib": 512,
+          "verified": true,
+          "phases": {
+            "write": {
+              "wall_seconds": 10.685709620011039,
+              "wall_mib_s": 6133.050806216115,
+              "fio_mib_s": 6352.234175682068,
+              "backend_counters_delta": {
+                "backend_put_operations": 16384,
+                "backend_get_operations": 0,
+                "backend_put_bytes": 68719476736,
+                "backend_get_bytes": 0
+              },
+              "memory_counters_delta": {
+                "total_alloc": 3205668304,
+                "num_gc": 69,
+                "pause_total_ns": 65731853
+              },
+              "heap_alloc_after_bytes": 88212168,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 0,
+                "bytes_written": 69256347648,
+                "num_read_ops": 0,
+                "num_write_ops": 114688
+              }
+            },
+            "read": {
+              "wall_seconds": 7.036529603996314,
+              "wall_mib_s": 9313.682125742724,
+              "fio_mib_s": 9877.31725692749,
+              "backend_counters_delta": {
+                "backend_put_operations": 0,
+                "backend_get_operations": 16384,
+                "backend_put_bytes": 0,
+                "backend_get_bytes": 68719476736
+              },
+              "memory_counters_delta": {
+                "total_alloc": 77673909704,
+                "num_gc": 102,
+                "pause_total_ns": 93762142
+              },
+              "heap_alloc_after_bytes": 870617320,
+              "local_nvme3n1_read_bytes": 0,
+              "queue_pending_after": 0,
+              "queue_errors_after": 0,
+              "error_counters_after": {
+                "backend_put_errors": 0,
+                "backend_get_errors": 0,
+                "decode_errors": 0,
+                "encode_errors": 0
+              },
+              "native_bdev_delta": {
+                "bytes_read": 68987912192,
+                "bytes_written": 0,
+                "num_read_ops": 131072,
+                "num_write_ops": 0
+              },
+              "read_cache_after": {
+                "capacity_bytes": 536870912,
+                "used_bytes": 536870912,
+                "reserved_bytes": 0,
+                "in_flight": 0,
+                "workers": 32,
+                "ahead": 0,
+                "hits": 28,
+                "misses": 16384,
+                "coalesced": 49124,
+                "prefetches": 0,
+                "prefetch_hits": 0,
+                "evictions": 16256,
+                "errors": 0
+              }
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "write": {
+          "median_mib_s": 6077.765712684,
+          "min_mib_s": 5858.945690786008,
+          "max_mib_s": 6133.050806216115
+        },
+        "read": {
+          "median_mib_s": 9313.682125742724,
+          "min_mib_s": 9248.807720269633,
+          "max_mib_s": 9877.084276911057
+        }
+      }
+    }
+  ],
+  "fuse_code_change_same_configuration": {
+    "rounds_per_version": 1,
+    "read_workers": 4,
+    "cases": [
+      {
+        "case": "fuse-native5-before-64g-c32-cache512",
+        "evidence": {
+          "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-before-64g-c32-cache512/report.json",
+          "sha256": "6a72eb81a42fe4dcb04184f097c7707b4e5f33afaad5b5fa6d70d6c742d7aa08"
+        },
+        "binary_sha256": "bad22726eb16edb0e2622945613be6833c884a29d8cbb4a2d6d7e66b4bd75e60",
+        "backend": "spdk",
+        "logical_bytes": 68719476736,
+        "fio_seed": 3848771038,
+        "jobs": 32,
+        "read_workers": 4,
+        "decoded_cache_mib": 512,
+        "verified": true,
+        "phases": {
+          "write": {
+            "wall_seconds": 10.784080059966072,
+            "wall_mib_s": 6077.106219128549,
+            "fio_mib_s": 6312.463879585266,
+            "backend_counters_delta": {
+              "backend_put_operations": 16384,
+              "backend_get_operations": 0,
+              "backend_put_bytes": 68719476736,
+              "backend_get_bytes": 0
+            },
+            "memory_counters_delta": {
+              "total_alloc": 3173443480,
+              "num_gc": 68,
+              "pause_total_ns": 57264615
+            },
+            "heap_alloc_after_bytes": 81596560,
+            "local_nvme3n1_read_bytes": 0,
+            "queue_pending_after": 0,
+            "queue_errors_after": 0,
+            "error_counters_after": {
+              "backend_put_errors": 0,
+              "backend_get_errors": 0,
+              "decode_errors": 0,
+              "encode_errors": 0
+            },
+            "native_bdev_delta": {
+              "bytes_read": 0,
+              "bytes_written": 69256347648,
+              "num_read_ops": 0,
+              "num_write_ops": 114688
+            }
+          },
+          "read": {
+            "wall_seconds": 27.913698498974554,
+            "wall_mib_s": 2347.8078335770356,
+            "fio_mib_s": 2378.2842206954956,
+            "backend_counters_delta": {
+              "backend_put_operations": 0,
+              "backend_get_operations": 16384,
+              "backend_put_bytes": 0,
+              "backend_get_bytes": 68719476736
+            },
+            "memory_counters_delta": {
+              "total_alloc": 239980784816,
+              "num_gc": 341,
+              "pause_total_ns": 167005072
+            },
+            "heap_alloc_after_bytes": 813270488,
+            "local_nvme3n1_read_bytes": 0,
+            "queue_pending_after": 0,
+            "queue_errors_after": 0,
+            "error_counters_after": {
+              "backend_put_errors": 0,
+              "backend_get_errors": 0,
+              "decode_errors": 0,
+              "encode_errors": 0
+            },
+            "native_bdev_delta": {
+              "bytes_read": 68987912192,
+              "bytes_written": 0,
+              "num_read_ops": 131072,
+              "num_write_ops": 0
+            },
+            "read_cache_after": {
+              "capacity_bytes": 536870912,
+              "used_bytes": 536870912,
+              "reserved_bytes": 0,
+              "in_flight": 0,
+              "workers": 4,
+              "ahead": 0,
+              "hits": 0,
+              "misses": 16384,
+              "coalesced": 49152,
+              "prefetches": 0,
+              "prefetch_hits": 0,
+              "evictions": 16256,
+              "errors": 0
+            }
+          }
+        }
+      },
+      {
+        "case": "fuse-native5-after-64g-c32-cache512-read4",
+        "evidence": {
+          "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-after-64g-c32-cache512-read4/report.json",
+          "sha256": "e221e09fd4c3f2c508e0597706ed8c436ba39c35023c2bbef88ec908f9b3fd20"
+        },
+        "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+        "backend": "spdk",
+        "logical_bytes": 68719476736,
+        "fio_seed": 2020408934,
+        "jobs": 32,
+        "read_workers": 4,
+        "decoded_cache_mib": 512,
+        "verified": true,
+        "phases": {
+          "write": {
+            "wall_seconds": 10.334017936955206,
+            "wall_mib_s": 6341.7733934482985,
+            "fio_mib_s": 6593.158953666687,
+            "backend_counters_delta": {
+              "backend_put_operations": 16384,
+              "backend_get_operations": 0,
+              "backend_put_bytes": 68719476736,
+              "backend_get_bytes": 0
+            },
+            "memory_counters_delta": {
+              "total_alloc": 3161943032,
+              "num_gc": 69,
+              "pause_total_ns": 43191593
+            },
+            "heap_alloc_after_bytes": 58051560,
+            "local_nvme3n1_read_bytes": 0,
+            "queue_pending_after": 0,
+            "queue_errors_after": 0,
+            "error_counters_after": {
+              "backend_put_errors": 0,
+              "backend_get_errors": 0,
+              "decode_errors": 0,
+              "encode_errors": 0
+            },
+            "native_bdev_delta": {
+              "bytes_read": 0,
+              "bytes_written": 69256347648,
+              "num_read_ops": 0,
+              "num_write_ops": 114688
+            }
+          },
+          "read": {
+            "wall_seconds": 19.59683113102801,
+            "wall_mib_s": 3344.214151860281,
+            "fio_mib_s": 3409.249336242676,
+            "backend_counters_delta": {
+              "backend_put_operations": 0,
+              "backend_get_operations": 16384,
+              "backend_put_bytes": 0,
+              "backend_get_bytes": 68719476736
+            },
+            "memory_counters_delta": {
+              "total_alloc": 71519936552,
+              "num_gc": 105,
+              "pause_total_ns": 35298040
+            },
+            "heap_alloc_after_bytes": 751725144,
+            "local_nvme3n1_read_bytes": 0,
+            "queue_pending_after": 0,
+            "queue_errors_after": 0,
+            "error_counters_after": {
+              "backend_put_errors": 0,
+              "backend_get_errors": 0,
+              "decode_errors": 0,
+              "encode_errors": 0
+            },
+            "native_bdev_delta": {
+              "bytes_read": 68987912192,
+              "bytes_written": 0,
+              "num_read_ops": 131072,
+              "num_write_ops": 0
+            },
+            "read_cache_after": {
+              "capacity_bytes": 536870912,
+              "used_bytes": 536870912,
+              "reserved_bytes": 0,
+              "in_flight": 0,
+              "workers": 4,
+              "ahead": 0,
+              "hits": 10,
+              "misses": 16384,
+              "coalesced": 49142,
+              "prefetches": 0,
+              "prefetch_hits": 0,
+              "evictions": 16256,
+              "errors": 0
+            }
+          }
+        }
+      }
+    ],
+    "read_speed_ratio": 1.4243985832371795,
+    "read_allocation_reduction_fraction": 0.701976403623997,
+    "scope": "raw non-file source with no encoded cache, matching raw/stored size and preallocated bytes.Buffer tail; keep terminal error/EOF/length/CRC validation; native/device I/O bytes unchanged"
+  },
+  "tuning_separate_from_code": {
+    "read_workers_before": 4,
+    "read_workers_after": 32,
+    "same_optimized_binary": true,
+    "note": "read32 three-round medians cannot be attributed solely to the raw-buffer code change; fixed-4-worker before/after is separate single-run evidence"
+  },
+  "raw_device_ceiling_only": {
+    "evidence": {
+      "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/device-summary.json",
+      "sha256": "bf55129ddf93441667417d92210c2b46ba2843b4094c85dba1cd9cd3630a9555"
+    },
+    "measurement": {
+      "kind": "device-ceiling-only",
+      "cases": {
+        "kernel-1-read": {
+          "mib_s": 6565.37,
+          "iops": 6565.37,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "kernel-1-write": {
+          "mib_s": 3984.45,
+          "iops": 3984.45,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "kernel-5-read": {
+          "mib_s": 21505.87,
+          "iops": 21505.87,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "kernel-5-write": {
+          "mib_s": 20406.89,
+          "iops": 20406.89,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "native-1-read": {
+          "mib_s": 6889.93,
+          "iops": 6889.93,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "native-1-write": {
+          "mib_s": 4255.59,
+          "iops": 4255.59,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "native-5-read": {
+          "mib_s": 34443.36,
+          "iops": 34443.36,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        },
+        "native-5-write": {
+          "mib_s": 21302.83,
+          "iops": 21302.83,
+          "failed_per_second": 0.0,
+          "timeouts_per_second": 0.0
+        }
+      },
+      "io_size": 1048576,
+      "queue_depth_per_disk": 32,
+      "seconds_per_case": 30,
+      "repetitions": 1,
+      "native_memory": "1024MiB hugepages on NUMA1; node0 reservation failed",
+      "kernel_memory": "1024MiB nonhuge EAL default placement; not a controlled NUMA comparison",
+      "durability": "ordinary read/write I/O completion; not durable object publication",
+      "warning": "bdevperf latency table avg>max bug; do not use invalid averages",
+      "correctness": {
+        "fio_precondition_bytes_write_and_crc_read_each": 171798691840,
+        "native_verify_unique_duration_seconds": 15,
+        "native_verify_exit": 0
+      },
+      "object_dataset": "distinct fresh keys,4MiB per object,deterministic random bytes,32concurrentworkers; no core dedup; repeated payloads per worker"
+    },
+    "note": "1MiB/QD32 per disk,30s,one round; kernel no-huge vs native huge/NUMA memory differs. Not object durability or FUSE; no pure-driver attribution."
+  },
+  "raw_memory_microbenchmark": {
+    "evidence": {
+      "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/summary.json",
+      "sha256": "869abe744710e1d173150befa07427b71eb9fec0483c610ab2f99a507f4701eb"
+    },
+    "source": {
+      "head": "81858a5b8a1ae7b6a1f3a74778e3a6607012d3a8",
+      "worktree": true,
+      "dataset": "4 MiB deterministic bytes, raw codec, non-file in-memory source",
+      "target": "one preallocated 4 MiB bytes.Buffer reused/reset between operations; its initial allocation is excluded",
+      "concurrency": 1,
+      "GOMAXPROCS": 1,
+      "cache": "no chunk encoded cache, no decoded cache; in-memory source",
+      "hardware_or_FUSE_benchmark": false,
+      "benchmark_command": "CGO_ENABLED=0 GOWORK=off go test ./fs/chunk -run ^$ -bench ^BenchmarkRawStreamPreallocatedGet4MiB$ -benchmem -benchtime=1s -count=3 -cpu=1",
+      "before": {
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/before-benchmark.log",
+        "rounds": [
+          {
+            "ns_per_op": 1828163,
+            "MB_per_second": 2294.27,
+            "bytes_per_op": 9994160,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 1866607,
+            "MB_per_second": 2247.02,
+            "bytes_per_op": 9994160,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 1764541,
+            "MB_per_second": 2376.99,
+            "bytes_per_op": 9994160,
+            "allocs_per_op": 32
+          }
+        ],
+        "median": {
+          "ns_per_op": 1828163,
+          "MB_per_second": 2294.27,
+          "bytes_per_op": 9994160,
+          "allocs_per_op": 32
+        }
+      },
+      "after": {
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/after-benchmark-final.log",
+        "rounds": [
+          {
+            "ns_per_op": 288244,
+            "MB_per_second": 14551.24,
+            "bytes_per_op": 129,
+            "allocs_per_op": 4
+          },
+          {
+            "ns_per_op": 287617,
+            "MB_per_second": 14582.97,
+            "bytes_per_op": 129,
+            "allocs_per_op": 4
+          },
+          {
+            "ns_per_op": 288102,
+            "MB_per_second": 14558.39,
+            "bytes_per_op": 129,
+            "allocs_per_op": 4
+          }
+        ],
+        "median": {
+          "ns_per_op": 288102,
+          "MB_per_second": 14558.39,
+          "bytes_per_op": 129,
+          "allocs_per_op": 4
+        }
+      },
+      "checks": [
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/chunk -count=1",
+          "exit_code": 0,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-normal.log"
+        },
+        {
+          "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/chunk -count=1",
+          "exit_code": 0,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-race.log"
+        },
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go vet ./fs/chunk",
+          "exit_code": 0,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-vet.log"
+        }
+      ],
+      "source_sha256": {
+        "fs/chunk/store.go": "46c6101cd8d6968e00023f957de31e5d3f149a079ac785e270a71a68133f6494",
+        "fs/chunk/raw_read.go": "128b0199d4fae81bf9a2b2cba240f7d844003b2470ccbeeac4aff7e2f9e25150",
+        "fs/chunk/raw_read_test.go": "c28c896e6c27e4092c88b9203e3a9c2a03b593b75edebe79430ed521cd50965e",
+        "fs/chunk/raw_read_bench_test.go": "831934c98853deef8e12fe62b0e419ddcbfe14896b11d3b009a52c60d8357c28"
+      },
+      "baseline_store_sha256": "ecdbbf2814172fe7188fcb5bf03abcd600e2ffb6bebe8ada090d26a56b0e54d0",
+      "initial_test_fixture_compile_failure": {
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/focused-normal.log",
+        "reason": "cache.Open was corrected to existing cache.New test fixture API; no product change for this correction"
+      },
+      "note": "allocation/copy comparison only; source/key/protocol/schema unchanged; backend object length and I/O amplification are unchanged"
+    },
+    "note": "non-file in-memory reader, single P, preallocated destination initial allocation excluded; never report these MB/s as native NVMe/FUSE throughput"
+  },
+  "excluded_attempts": [
+    {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-local-64g-c32/report.json",
+        "sha256": "0f05efa783a55b65b1a900abb4eeda37332e851a1d18c90c25776731b2a621cd"
+      },
+      "reason": "--cache none named an encoded-cache directory; not cache disabled; excluded from comparisons and rerun with an empty value",
+      "cleanup": {
+        "path": "/root/compactfs/none",
+        "reason": "created by owned fuse-local-64g-c32 --cache none; all entries match run time",
+        "entries": 31154,
+        "range_mtime": [
+          1794323287.2272308,
+          1794323411.835359
+        ]
+      }
+    },
+    {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-local-nocache-64g-c32/report.json",
+        "sha256": "c130b7ae28fd5182ddd683e270399043042855f82025d7b8584da83100b29901"
+      },
+      "reason": "valid earlier single run with decoded_cache=0; retained as supplementary, excluded from matched cache512/read32 main median"
+    },
+    {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native1-64g-c32-cache512/report.json",
+        "sha256": "5aff2152621bbc8e44d96d1d617fd270db1cfdd427785867d57a36920a9d38df"
+      },
+      "reason": "valid earlier single-native FUSE run with old binary/read-workers4; supplementary only, not final read32 comparison"
+    }
+  ],
+  "validation": {
+    "status": "passed",
+    "go": {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-go-checks.json",
+        "sha256": "12b33d2d40e77d7918a32d0134287c466216a2c702a429cb211bd36402048c35"
+      },
+      "source_parent": "81858a5b8a1ae7b6a1f3a74778e3a6607012d3a8",
+      "worktree": true,
+      "checks": [
+        {
+          "name": "test",
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "exit": 0,
+          "seconds": 35.42671500798315,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-go-test.log"
+        },
+        {
+          "name": "vet",
+          "argv": [
+            "go",
+            "vet",
+            "./..."
+          ],
+          "exit": 0,
+          "seconds": 1.1692491439171135,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-go-vet.log"
+        },
+        {
+          "name": "build",
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "bin/compactfs",
+            "."
+          ],
+          "exit": 0,
+          "seconds": 1.4623208189150319,
+          "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-go-build.log"
+        }
+      ],
+      "binary_matches_measured": true,
+      "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136"
+    },
+    "focused_chunk_checks": [
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/chunk -count=1",
+        "exit_code": 0,
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-normal.log"
+      },
+      {
+        "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/chunk -count=1",
+        "exit_code": 0,
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-race.log"
+      },
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go vet ./fs/chunk",
+        "exit_code": 0,
+        "log": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/raw-read/chunk-vet.log"
+      }
+    ],
+    "native_five_crash": {
+      "event": {
+        "mode": "SIGKILL native five-member daemon during sustained immutable upload",
+        "native_pid": 995234,
+        "writer_argv": [
+          "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/verify-native-backend",
+          "--socket",
+          "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s5.sock",
+          "--output",
+          "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-five-crash",
+          "--mode",
+          "crash-write"
+        ],
+        "ack_lines_before_signal": 129,
+        "ack_lines_after_writer_stopped": 129,
+        "writer_exit_expected_nonzero": 1,
+        "power_cut_test": false
+      },
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-five-crash/report.json",
+        "sha256": "b82dfddd0d2652b40e3ab844489d1907cd59620be46a2b6fa16356a943e815e0"
+      },
+      "result": "passed",
+      "verified_objects": 129,
+      "verified_bytes": 541065216,
+      "storage_identity": "spdk-v1:75b77a3b-9835-417e-93f9-4c2f3ef9a031",
+      "power_cut_test": false
+    },
+    "fuse_after_native_crash": {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-after-native-crash-recovery/report.json",
+        "sha256": "2f07358464376307838e213b5ef493948ee8bd816f428826f403caea34c5d9c4"
+      },
+      "case": "fuse-native5-after-64g-c32-cache512-read32-r3",
+      "verified": true,
+      "logical_bytes": 68719476736,
+      "fio_exit": 0,
+      "mount_exit": 0,
+      "native_bdev_delta": {
+        "bytes_read": 68987912192,
+        "bytes_written": 0,
+        "num_read_ops": 131072,
+        "num_write_ops": 0
+      },
+      "scope": "functional CRC32C reread after native daemon recovery, not another benchmark round"
+    },
+    "native_exports": {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-native-exports.json",
+        "sha256": "1bf5e0b79495c269bcee38368d96a921e6bae1721dfa3b736e7ad0af19b63f96"
+      },
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "./fs/option",
+          "-run",
+          "^TestSPDKAcrossExportsAndBackupRecovery$",
+          "-count=1",
+          "-timeout=180s",
+          "-v"
+        ],
+        "exit": 0,
+        "seconds": 1.0113303479738533,
+        "socket": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native-object/s5.sock"
+      }
+    },
+    "prior_functional_report": "docs/native-spdk-validation-20261110.json",
+    "host_restoration": {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-host-restoration.json",
+        "sha256": "54c89014dfa2cbf5d6f87a8f58e802c0670169c2e78a1cc8bd91390e0b8d6f82"
+      },
+      "result": {
+        "utc": "2026-11-10T16:11:28.324553+00:00",
+        "completed": true,
+        "native_shutdown_exit": 0,
+        "owned_mounts_remaining": [],
+        "native_processes_remaining": [],
+        "drivers_before": {
+          "0000:ca:00.0": "uio_pci_generic",
+          "0000:cc:00.0": "uio_pci_generic",
+          "0000:cd:00.0": "uio_pci_generic",
+          "0000:4c:00.0": "uio_pci_generic",
+          "0000:4b:00.0": "uio_pci_generic"
+        },
+        "disks": [
+          {
+            "name": "nvme0n1",
+            "serial": "PHAO330601FE3P8UGN",
+            "bdf": "0000:ca:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO330601FE3P8UGN.json"
+          },
+          {
+            "name": "nvme1n1",
+            "serial": "PHAO3482048B3P8UGN",
+            "bdf": "0000:cc:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO3482048B3P8UGN.json"
+          },
+          {
+            "name": "nvme2n1",
+            "serial": "PHAO348203ZW3P8UGN",
+            "bdf": "0000:cd:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO348203ZW3P8UGN.json"
+          },
+          {
+            "name": "nvme3n1",
+            "serial": "PHAO3305032X3P8UGN",
+            "bdf": "0000:cb:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO3305032X3P8UGN.json"
+          },
+          {
+            "name": "nvme4n1",
+            "serial": "PHAO348204HS3P8UGN",
+            "bdf": "0000:4c:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO348204HS3P8UGN.json"
+          },
+          {
+            "name": "nvme5n1",
+            "serial": "PHAO348204FT3P8UGN",
+            "bdf": "0000:4b:00.0",
+            "driver": "nvme",
+            "media_errors": 0,
+            "smart_file": "final-smart-PHAO348204FT3P8UGN.json"
+          }
+        ],
+        "hugepages": {
+          "/sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages": {
+            "before": 0,
+            "free_before": 0,
+            "original": 0,
+            "after": 0
+          },
+          "/sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages": {
+            "before": 512,
+            "free_before": 512,
+            "original": 0,
+            "after": 0
+          }
+        },
+        "data1": {
+          "filesystems": [
+            {
+              "target": "/data1",
+              "source": "/dev/nvme3n1",
+              "fstype": "xfs",
+              "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+            }
+          ]
+        },
+        "model_mount": "/mnt/model 20006-model fuse.jwanfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other",
+        "note": "Restored only the five explicitly authorized devices to kernel nvme and recorded hugepage counts; native object data remains on raw disks. nvmeX numbering can change. No filesystem was created on these devices."
+      }
+    }
+  },
+  "limitations": [
+    "Experimental fixed-member append-only backend; Delete/replacement retain old extents, no reclaim/compaction, ENOSPC at capacity.",
+    "No mirror/parity/fault-tolerant redundancy; loss of a member loses keys assigned to it.",
+    "SIGKILL/restart proves process-crash recovery of acknowledged prefix, not power-loss safety.",
+    "Actual NVMe were write-through; VWC-enabled passthrough flush path was source-reviewed but not hardware-tested here.",
+    "Not long-term steady-state/4KiB random writes, memory-fragmentation/NUMA controlled, physical power-loss or redundancy testing.",
+    "Raw device, Backend API and FUSE are three separate measurement layers."
+  ],
+  "time_note": "Experiment started2026-11-10 and completed across Shanghai2026-11-10/11 midnight. Report filename retains start date; raw UTC/fio timestamps determine each run.",
+  "exploratory_single_rounds": {
+    "not_in_primary_medians": true,
+    "note": "Different concurrency/cache; one round only. No replacing three-round medians with peaks.",
+    "object": {
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/native5-64g-c64-pool64/report.json",
+        "sha256": "24f9b25a1be8d22901b52860b2cdeb4c6c8caa71142944b20fbc6bf1be85f3f6"
+      },
+      "workers": 64,
+      "pool_connections": 64,
+      "round": {
+        "concurrency": 64,
+        "local_fadvise_dontneed_objects": 0,
+        "prefix": "bench/1076279-1794326341138356038/0/",
+        "repeat": 1,
+        "verified_objects": 16384,
+        "verified_read_mib_s": 26280.252678726716,
+        "verified_read_seconds": 2.493735536,
+        "write_mib_s": 7581.821287279578,
+        "write_seconds": 8.64383339
+      }
+    },
+    "fuse": {
+      "case": "fuse-native5-after-64g-c64-cache1024-read64",
+      "evidence": {
+        "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-native5-after-64g-c64-cache1024-read64/report.json",
+        "sha256": "96bb2774f920a7bc74cedcb97530bcc66a475b01073188f0d9eaf843dc71abd7"
+      },
+      "binary_sha256": "0a823a1f7eee4efec3c9ff0cae27e83b001fd8bc81a586f8fe1dc0214fea2136",
+      "backend": "spdk",
+      "logical_bytes": 68719476736,
+      "fio_seed": 3932202696,
+      "jobs": 64,
+      "read_workers": 64,
+      "decoded_cache_mib": 1024,
+      "verified": true,
+      "phases": {
+        "write": {
+          "wall_seconds": 10.784165432094596,
+          "wall_mib_s": 6077.058110121277,
+          "fio_mib_s": 6298.51033115387,
+          "backend_counters_delta": {
+            "backend_put_operations": 16384,
+            "backend_get_operations": 0,
+            "backend_put_bytes": 68719476736,
+            "backend_get_bytes": 0
+          },
+          "memory_counters_delta": {
+            "total_alloc": 1871488104,
+            "num_gc": 27,
+            "pause_total_ns": 26098057
+          },
+          "heap_alloc_after_bytes": 117865648,
+          "local_nvme3n1_read_bytes": 0,
+          "queue_pending_after": 0,
+          "queue_errors_after": 0,
+          "error_counters_after": {
+            "backend_put_errors": 0,
+            "backend_get_errors": 0,
+            "decode_errors": 0,
+            "encode_errors": 0
+          },
+          "native_bdev_delta": {
+            "bytes_read": 0,
+            "bytes_written": 69256347648,
+            "num_read_ops": 0,
+            "num_write_ops": 114688
+          }
+        },
+        "read": {
+          "wall_seconds": 6.996798990992829,
+          "wall_mib_s": 9366.568924499086,
+          "fio_mib_s": 9901.193532943726,
+          "backend_counters_delta": {
+            "backend_put_operations": 0,
+            "backend_get_operations": 16384,
+            "backend_put_bytes": 0,
+            "backend_get_bytes": 68719476736
+          },
+          "memory_counters_delta": {
+            "total_alloc": 73750276280,
+            "num_gc": 59,
+            "pause_total_ns": 83786543
+          },
+          "heap_alloc_after_bytes": 1631956792,
+          "local_nvme3n1_read_bytes": 0,
+          "queue_pending_after": 0,
+          "queue_errors_after": 0,
+          "error_counters_after": {
+            "backend_put_errors": 0,
+            "backend_get_errors": 0,
+            "decode_errors": 0,
+            "encode_errors": 0
+          },
+          "native_bdev_delta": {
+            "bytes_read": 68987912192,
+            "bytes_written": 0,
+            "num_read_ops": 131072,
+            "num_write_ops": 0
+          },
+          "read_cache_after": {
+            "capacity_bytes": 1073741824,
+            "used_bytes": 1073741824,
+            "reserved_bytes": 0,
+            "in_flight": 0,
+            "workers": 64,
+            "ahead": 0,
+            "hits": 8949,
+            "misses": 16384,
+            "coalesced": 40203,
+            "prefetches": 0,
+            "prefetch_hits": 0,
+            "evictions": 16128,
+            "errors": 0
+          }
+        }
+      }
+    },
+    "fuse_writer_workers": 32,
+    "fuse_write_queue": 128
+  },
+  "post_crash_cpu_profile": {
+    "evidence": {
+      "path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/final-cpu-profile.json",
+      "sha256": "144648ab6473b87ca20c44f5ccb4043fe9620a13b9f7f4cf2c28d2b36253e8ca"
+    },
+    "summary": {
+      "argv": [
+        "go",
+        "tool",
+        "pprof",
+        "-top",
+        "-nodecount=20",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/compactfs-raw-read-opt",
+        "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-after-native-crash-recovery/cpu.pprof"
+      ],
+      "exit": 0,
+      "profile_seconds": 5,
+      "scope": "Go FUSE process only, collected during functional post-crash full readback; not a benchmark sample",
+      "top_path": "/data1/cpfs-nvme-multidisk-validation-vjtskqc2/fuse-after-native-crash-recovery/pprof-top.txt",
+      "observed_flat_percent": {
+        "Syscall6": 51.72,
+        "memmove": 18.41,
+        "memclrNoHeapPointers": 14.46,
+        "crc32.castagnoliSSE42Triple": 8.75
+      }
+    },
+    "note": "five-second Go-process-only sample during functional reread, excludes native C CPU; never included in performance medians or used for complete device bottleneck attribution"
+  }
+}

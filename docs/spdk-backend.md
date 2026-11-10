@@ -114,3 +114,8 @@ python3 scripts/benchmark-native-fuse.py --output /data1/NEW-fuse-test \
 省略 `--spdk-socket` 使用输出目录内的 Local 后端。对象工具包含不可变发布确认与逐对象 XXH3
 校验；FUSE 工具禁用 raw/编码缓存，写入包含 backend fsync，卸载重挂后校验读回。
 512 MiB 解压缓存仅容纳活动窗口，不代表整个数据集缓存命中；应核对 backend 字节和设备计数。
+
+读取并发由共享 `--read-workers` / `[read].workers` 控制，默认 4，与 `--workers` 和
+`--spdk-max-conns` 独立。Local raw FD 范围读取可以绕过解码加载器，SPDK 整对象加载受其
+并发限制；连接池变大不会自动提高该限制。测试应核对 `read_cache.workers`，将相同配置的
+代码对照与增加读并发的调参结果分开。完整读取与缓冲边界见[读取指导](read.md)。

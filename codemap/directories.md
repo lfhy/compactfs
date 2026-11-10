@@ -195,7 +195,7 @@ compactfs/
 | inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
 | hash、Ref、固定窗口、FastCDC 和二进制子块列表 | [fs/chunk/chunk.go](../fs/chunk/chunk.go)、[cdc.go](../fs/chunk/cdc.go)、[manifest.go](../fs/chunk/manifest.go) |
 | 去重、编码、重试、表示识别、codec 注册表 | [fs/chunk/store.go](../fs/chunk/store.go)、[codecs.go](../fs/chunk/codecs.go) |
-| 不可变文件输入、raw 范围读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[output_pool.go](../fs/chunk/output_pool.go) |
+| 不可变文件输入、raw 范围/流读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[raw_read.go](../fs/chunk/raw_read.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
 | 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
