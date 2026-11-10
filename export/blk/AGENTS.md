@@ -11,6 +11,7 @@
 - 卷大小与几何持久化，按 sector/chunk 边界处理随机读写、洞、TRIM 和 WRITE_ZEROES。
 - FLUSH/FUA、只读、多连接、失败传播和取消必须覆盖；core 未确认持久化时不得返回成功。
 - 内核设备只操作本次拥有且空闲的资源，不依赖 go-fuse、cgo 或外部 nbd-client。
+- NBD 服务和卷不负责诊断 listener。CLI 在开始 serve 前通过 storage.Export 显式启动本地 fs/diagnostics；SDK 可单独使用 diagnostics.Listen。诊断通过 Source 借用引擎的统计/日志/同步能力，不要求通用 Access 暴露统计；必须先停止并等待诊断服务，再关闭卷所借用的引擎。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/blk ./fs/option ./fs/core ./cmd/...`；fs/option 覆盖相同选项下的卷读写、同步和无原缓存的备份恢复。真实设备验证使用新建卷，明确盘符归属后再创建测试文件系统；使用说明见[块模式](../../docs/block.md)。
 

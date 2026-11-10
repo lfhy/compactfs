@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
+- Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/diagnostics，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
 - FUSE 类型和属性 TTL 留在这里，文件语义、配额、缓存和后台上传留在 `fs/`。
 - permissions.go 的不可变挂载策略统一处理 UID/GID 覆盖与 umask/fmask/dmask，Lookup/Getattr/Create/Mkdir/Setattr/READDIRPLUS 必须一致。默认增加 default_permissions，NodeFS 必须设置 NullPermissions=true 保留 chmod 000；内核执行 DAC/补充组/sticky 授权，不在数据热路径重复查权限。创建使用 FUSE Caller，setgid 目录继承实时父目录 GID/位；显式固定身份时拒绝 chown 改变对应字段。Options 指针值初始化时复制，不污染共享元数据或 Afero/blk 的视图。
@@ -20,7 +21,7 @@
 
 - directory.go 实现有界目录页、Seekdir、Releasedir 和 Fsyncdir；raw.go 处理 READDIR/PLUS 回复、打开句柄登记和元数据请求计数，规避 go-fuse v2.12.1 在部分消费后切换模式时丢失重放后缀的问题。每 fh 保留一页和最多一条协议回复，不能增长为全目录缓存；Lookup/属性与 inode 登记、引用计数、FORGET 继续走上游 bridge。cookie 是遍历序号，上一回复内的 seek 按最后消费名称继续，远处 seek 有界重扫，rewind 重新读取。真实内核回归用 COMPACTFS_TEST_FUSE=1 启用，同时覆盖不同 buffer 大小与部分消费。
 
-- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。
+- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 

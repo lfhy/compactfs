@@ -16,7 +16,6 @@ import (
 	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
-	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/option"
@@ -400,30 +399,4 @@ func storageChunking(opts *Profile) (chunk.ChunkingOptions, error) {
 		sizes[i] = int(size)
 	}
 	return (chunk.ChunkingOptions{Mode: opts.chunkingMode, MinSize: sizes[1], AvgSize: sizes[2], MaxSize: sizes[3]}).Normalize(sizes[0])
-}
-
-// Local maintenance keeps its concrete core; exports use the shared semantic
-// interface so a remote connection cannot accidentally open local metadata.
-type Export struct {
-	FileSystem  core.Access
-	Description string
-	close       func() error
-}
-
-func (r *Export) Close() error { return r.close() }
-func OpenExport(opts *Profile) (*Export, error) {
-	if opts.remoteServer != "" || opts.remoteCredentials != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute}))
-		if e != nil {
-			return nil, e
-		}
-		return &Export{FileSystem: remote, Description: "remote", close: remote.Close}, nil
-	}
-	local, e := Open(opts)
-	if e != nil {
-		return nil, e
-	}
-	return &Export{FileSystem: local.FileSystem, Description: local.Codec.Name(), close: local.Close}, nil
 }

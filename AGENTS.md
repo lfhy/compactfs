@@ -31,6 +31,7 @@
 ## 架构与正确性
 
 - `export/fuse`、`export/blk`、`export/afero` 复用 `fs/core`；核心存储不导入 go-fuse、afero 或具体导出协议。
+- `fs/diagnostics` 拥有 Unix socket/HTTP 诊断服务并借用 core 的统计、日志与同步接口；core 不反向导入诊断服务。导出适配器只执行协议操作，诊断的启动与关闭由 CLI 组装方或 SDK 调用方显式管理，先停止并等待诊断请求再关闭存储。
 - 通用存储配置和 `With*` 选项统一放 `fs/option`，在 core 创建前应用。新增能力时必须检查 FUSE、Afero、blk 三种导出的可达性，以及 CLI/TOML、默认值、同步边界和示例；同一步更新对应 AGENTS 与 codemap。协议专属参数留在各自导出包，不在多个适配器重复实现存储选项。
 - 本地 raw 缓存落盘和后台压缩上传是两个阶段；保持有界内存、独立队列和容量反压。
 - 脏 raw chunk 必须保留到 backend 提交、元数据引用替换并持久化之后，之后才允许解除 pin。

@@ -35,6 +35,9 @@ flowchart TD
     STORAGE --> FUSE[export/fuse]
     BLOCKCMD --> BLK[export/blk]
     STORAGE --> OPTION[fs/option]
+    STORAGE --> DIAGNOSTICS[fs/diagnostics]
+    CONTROL[cmd/control] --> DIAGNOSTICS
+    DIAGNOSTICS --> CORE
     STORAGE --> WORKER[codec/worker]
     STORAGE --> FILES[fs/cluster/files]
     SERVER --> PLACEMENT[fs/cluster/placement]
@@ -114,9 +117,10 @@ flowchart TD
 - 根`cmd`只做全局解析与真实命令注册。每个顶层命令有自己的包和实际Init/Run，别名复用原命令；命令包之间不互相导入。`cmd/server`拥有Meta/Data/Compute及维护生命周期，`cmd/auth`拥有账号服务与管理，`cmd/gw`拥有对等网关；其他命令见[目录索引](directories.md)。
 - 顶级`conf`拥有路径、URL、全局参数与分层配置，生产代码不依赖cmd。`cmd/config`只实现CLI的config命令，与公共配置实现分开。
 - `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
+- `fs/diagnostics` 实现 Unix socket/HTTP/pprof 服务，通过 Source 借用 core 的统计、日志和同步；依赖单向为 diagnostics→core，core 不导入诊断服务或 HTTP。CLI 的本地 Export 显式启动并拥有服务，SDK 自行 Listen/Close；FUSE Mount 只挂载，NBD/Afero 不隐式监听。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
-- `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
+- `fs/core.Access` / `DataFile` 是三种 export 共用的文件语义边界，不要求启动诊断或实现 FUSE 专属计数；本地 `*FileSystem` / `*File` 实现它。FUSE 构造时发现并保存可选 RecordFuseMetadata 观察器，远程 Client 无须空方法。命名空间、块几何与同步操作都通过文件入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
@@ -131,6 +135,7 @@ flowchart TD
 | 协议 → core | 将调用和状态码转换为共享文件语义，属性 TTL、splice、NBD 消息留在适配层 |
 | option → core 初始化 | 配置只在启动前应用，不打开资源；调用方拥有注入资源，core 统一默认值、校验及卷格式核对，运行中不改分块策略 |
 | afero → core | 一个适配器中按 inode 共享 core.File、句柄各有偏移；打开标志、路径错误和目录游标留在适配器 |
+| diagnostics → Source | 借用统计、日志和可取消Sync；服务拥有socket/listener/context，Close先停准入、取消并join请求，调用方之后才关闭引擎 |
 | core → meta | 事务更新 inode 和 chunk 引用；后台替换必须比较预期引用，防止旧任务覆盖新数据 |
 | core → format | chunk 大小、哈希和卷版本首次创建时固定；已有卷不一致或格式未知时拒绝打开 |
 | core → writer | raw 文件发布完成后才可作为 staged 引用；pin 保护尚未完成后端确认的数据 |

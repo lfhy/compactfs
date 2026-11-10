@@ -132,6 +132,8 @@ view, err := compactafero.New(storage, compactafero.Options{
 
 迁移、停用缓存或交给另一个导出前，先停止应用写入并调用 `view.Sync(ctx)`，再关闭 view 和 core。有取消 context 时先关闭再取消。File.Close 失败可检查并重试；FS.Close 开始后句柄失效，未完成同步可再次 FS.Close 重试。
 
+Afero 不隐式监听诊断接口。如需通过 stat/log/sync 或 pprof 观察 SDK 引擎，显式调用 `diagnostics.Listen(path, storage)`，关闭顺序为停止应用请求和关闭 view → `diagnostics.Server.Close()` → core → raw/codec 等依赖。诊断只借用引擎，完整 API 见 [fs/diagnostics](../../fs/diagnostics/README.md)。
+
 ## 再用 FUSE 访问同一卷
 
 示例使用的持久卷可以直接交给 CLI，不用重新导入文件。应用关闭 view/core 后运行：

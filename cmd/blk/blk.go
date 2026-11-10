@@ -218,7 +218,7 @@ func (c *Command) serve(ctx context.Context) (result error) {
 		listeners = append(listeners, ln)
 	}
 	statePath := filepath.Dir(c.storage.MetadataPath())
-	if err := storage.FileSystem.StartDiagnostics(statePath); err != nil {
+	if err := storage.StartDiagnostics(statePath); err != nil {
 		return err
 	}
 	for _, ln := range listeners {

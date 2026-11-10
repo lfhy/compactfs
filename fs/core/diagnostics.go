@@ -1,19 +1,8 @@
 package core
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"net"
-	"net/http"
-	"net/http/pprof"
 	"os"
-	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -306,7 +295,7 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		Memory: MemoryStats{HeapAlloc: memory.HeapAlloc, HeapObjects: memory.HeapObjects,
 			TotalAlloc: memory.TotalAlloc, NumGC: memory.NumGC, PauseTotalNS: memory.PauseTotalNs,
 			StagedInodes: stagedInodes},
-		MountPoint: f.mountPoint, PID: os.Getpid(), StartedAt: started, UpdatedAt: now,
+		PID: os.Getpid(), StartedAt: started, UpdatedAt: now,
 		HashAlgorithm: chunk.HashAlgorithm,
 		UptimeNanos:   now.Sub(started).Nanoseconds(),
 		PutOperations: store.PutOps, PutBytes: store.PutBytes, PutNanos: store.PutNanos, PutErrors: store.PutErrors,
@@ -423,180 +412,6 @@ func (f *FileSystem) recordHandleError(operation string, h *Handle, err error) {
 		entry.Path = h.name
 	}
 	f.diag.error(entry, err)
-}
-
-// ControlSocketPath returns the per-mount diagnostics socket used by the CLI.
-// A hash avoids Unix socket path length limits and keeps separate mounts
-// independent even when their mountpoint names are similar.
-func ControlSocketPath(mountpoint string) (string, error) {
-	if strings.TrimSpace(mountpoint) == "" {
-		return "", errors.New("mountpoint is empty")
-	}
-	abs, err := filepath.Abs(mountpoint)
-	if err != nil {
-		return "", fmt.Errorf("resolve mountpoint: %w", err)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("find user home: %w", err)
-	}
-	digest := sha256.Sum256([]byte(filepath.Clean(abs)))
-	path := filepath.Join(home, ".compactfs", "run", "c-"+hex.EncodeToString(digest[:12])+".sock")
-	// AF_UNIX paths are limited to roughly 108 bytes on Linux. Temporary HOME
-	// directories used by tests and service managers can already be long, so
-	// keep the normal path under ~/.compactfs but fall back to /tmp when it
-	// cannot fit.
-	if len(path) >= 108 {
-		path = filepath.Join(os.TempDir(), "compactfs-"+hex.EncodeToString(digest[:12])+".sock")
-	}
-	return path, nil
-}
-
-type controlServer struct {
-	path     string
-	listener net.Listener
-	server   *http.Server
-}
-
-// StartDiagnostics exposes the shared storage diagnostics without mounting
-// FUSE. Use the same path with compactfs stat/log/sync. Close stops the server.
-func (f *FileSystem) StartDiagnostics(path string) error {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	f.mountPoint = filepath.Clean(absolute)
-	f.startedAt = time.Now().UTC()
-	return f.startControl(path)
-}
-
-func (f *FileSystem) startControl(mountpoint string) error {
-	f.controlMu.Lock()
-	defer f.controlMu.Unlock()
-	path, err := ControlSocketPath(mountpoint)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create diagnostics directory: %w", err)
-	}
-	if info, statErr := os.Stat(path); statErr == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return fmt.Errorf("diagnostics socket path is not a socket: %s", path)
-		}
-		if conn, dialErr := net.DialTimeout("unix", path, 100*time.Millisecond); dialErr == nil {
-			_ = conn.Close()
-			return fmt.Errorf("diagnostics socket is already in use: %s", path)
-		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove stale diagnostics socket: %w", err)
-		}
-	}
-	listener, err := net.Listen("unix", path)
-	if err != nil {
-		return fmt.Errorf("listen diagnostics socket: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = listener.Close()
-		_ = os.Remove(path)
-		return fmt.Errorf("protect diagnostics socket: %w", err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/stats", f.serveStats)
-	mux.HandleFunc("/logs", f.serveLogs)
-	mux.HandleFunc("/goroutines", f.serveGoroutines)
-	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
-	mux.HandleFunc("/sync", f.serveSync)
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 2 * time.Second}
-	f.control = &controlServer{path: path, listener: listener, server: server}
-	go func() {
-		_ = server.Serve(listener)
-	}()
-	return nil
-}
-
-func (f *FileSystem) stopControl() {
-	if f == nil {
-		return
-	}
-	f.controlMu.Lock()
-	if f.control == nil {
-		f.controlMu.Unlock()
-		return
-	}
-	control := f.control
-	f.control = nil
-	f.controlMu.Unlock()
-	ctx, cancel := contextWithTimeout(2 * time.Second)
-	defer cancel()
-	_ = control.server.Shutdown(ctx)
-	_ = control.listener.Close()
-	_ = os.Remove(control.path)
-}
-
-func contextWithTimeout(timeout time.Duration) (context.Context, context.CancelFunc) {
-	// Kept in this small helper so the diagnostics file has one obvious place
-	// where the control endpoint's shutdown deadline is defined.
-	return context.WithTimeout(context.Background(), timeout)
-}
-
-func (f *FileSystem) serveStats(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	writeJSON(w, f.StatsSnapshot())
-}
-
-func (f *FileSystem) serveSync(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	if err := f.Sync(r.Context()); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
-		return
-	}
-	writeJSON(w, f.StatsSnapshot())
-}
-
-func (f *FileSystem) serveLogs(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	query := r.URL.Query()
-	after, _ := strconv.ParseUint(query.Get("after"), 10, 64)
-	limit, _ := strconv.Atoi(query.Get("limit"))
-	if limit == 0 {
-		limit = 200
-	}
-	errorsOnly := query.Get("errors") == "1" || strings.EqualFold(query.Get("errors"), "true")
-	writeJSON(w, f.Logs(after, limit, errorsOnly, query.Get("path")))
-}
-
-func (f *FileSystem) serveGoroutines(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	buffer := make([]byte, 1<<20)
-	for {
-		n := runtime.Stack(buffer, true)
-		if n < len(buffer) {
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = w.Write(buffer[:n])
-			return
-		}
-		buffer = make([]byte, len(buffer)*2)
-	}
-}
-
-func writeJSON(w http.ResponseWriter, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		return
-	}
 }
 
 // FuseMetadataStats counts requests delivered by go-fuse to the protocol adapter.

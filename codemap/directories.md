@@ -41,6 +41,7 @@ compactfs/
 │   └── afero/
 ├── fs/
 │   ├── core/
+│   ├── diagnostics/
 │   ├── cluster/            (RPC、身份、STS与Registry基础包)
 │   │   ├── auth/
 │   │   ├── authority/
@@ -125,7 +126,8 @@ compactfs/
 | `fs/cluster/files/` | 共享文件RPC、直连版本租约、批量读STS与远程core.Access | [AGENTS](../fs/cluster/files/AGENTS.md)、[协议说明](../fs/cluster/files/README.md) |
 | `fs/cluster/authority/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/cluster/authority/AGENTS.md) |
 | `fs/cluster/backup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/cluster/backup/AGENTS.md) |
-| `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
+| `fs/core/` | 共享文件引擎、队列、读取、统计快照和日志ring | [AGENTS](../fs/core/AGENTS.md) |
+| `fs/diagnostics/` | 显式Unix HTTP诊断服务、socket路径、pprof与请求生命周期 | [AGENTS](../fs/diagnostics/AGENTS.md)、[API](../fs/diagnostics/README.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
 | `fs/meta/` | 命名空间、生产引擎、确定复制批次与镜像交换，包名 `meta` | [AGENTS](../fs/meta/AGENTS.md) |
 | `fs/replica/` | meta.Engine 与应用 Authority 的复制、屏障及生命周期适配 | [AGENTS](../fs/replica/AGENTS.md) |
@@ -158,7 +160,7 @@ compactfs/
 | 程序入口、命令分发 | [main.go](../main.go)、[cmd/commands.go](../cmd/commands.go) |
 | 公共配置与命令全局参数 | [conf](../conf/AGENTS.md)、[全局预处理](../conf/global.go)、[服务配置](../conf/service.go) |
 | mount/setup/service共用挂载校验 | [实际共享schema](../cmd/storage/mount.go)、[挂载命令](../cmd/mount/command.go) |
-| mount/blk 共用存储组装 | [cmd/storage/storage.go](../cmd/storage/storage.go)、`utils/state_lock_*.go` |
+| mount/blk 共用存储与诊断组装 | [cmd/storage/storage.go](../cmd/storage/storage.go)、[Export](../cmd/storage/export.go)、`utils/state_lock_*.go` |
 | 算法进程启动参数、预测参数 | [cmd/worker/worker.go](../cmd/worker/worker.go)、[cmd/storage/prediction.go](../cmd/storage/prediction.go) |
 | 块导出、自动挂接和设备别名 | [cmd/blk/blk.go](../cmd/blk/blk.go)、`cmd/blk/blk_device*.go` |
 | stat/log/sync 客户端 | [stat](../cmd/stat/)、[log](../cmd/log/)、[sync](../cmd/sync/)、[共享控制客户端](../cmd/control/control.go) |
@@ -179,7 +181,8 @@ compactfs/
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
-| 属性、错误与控制端点 | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
+| 属性、错误与统计/日志ring | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
+| 诊断socket、HTTP/pprof与关闭join | [fs/diagnostics/server.go](../fs/diagnostics/server.go)、[SDK与所有权](../fs/diagnostics/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |

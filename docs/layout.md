@@ -54,6 +54,7 @@ compactfs/
     raft/                 通用固定成员加权共识、WAL、离线命令初始化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
+    diagnostics/          Unix HTTP/pprof诊断、socket路径与请求生命周期
     option/               三种导出共用的存储配置和 With* 选项
     meta/                 命名空间、生产 bbolt/Pebble 与确定复制批次
       pebble/             独立实验 Store，尚未接入导出
@@ -86,6 +87,10 @@ compactfs/
 `export/afero` 适配应用内路径与句柄，使用指导见[README](../export/afero/README.md)。
 `fs/core` 使用存储层自己的 `Handle`、`ReadResult` 和 `AttrUpdate`，不导入 go-fuse 或 afero；
 FD 回复由 FUSE 适配器转换为 splice 或向量回复。
+`core.Access` 只要求文件语义，不再包含启动诊断或 FUSE 元数据计数义务；FUSE 构造时发现
+可选计数观察器。`fs/diagnostics` 拥有实际 Unix socket/HTTP/pprof 服务并借用 core，
+core 保留统计与日志 ring，不反导诊断包。CLI在FUSE Mount或NBD serve前显式启动；挂载与诊断均成功后才发布就绪。
+SDK按需Listen/Close，先停止并等待诊断请求再关闭被借用的引擎，见[诊断API](../fs/diagnostics/README.md)。
 
 文件系统的存储组件统一放在 `fs/` 下：`fs/meta` 的 Go 包名为 `meta`，
 `fs/chunk` 负责内容寻址与去重，`fs/backend` 和 `fs/cache` 管理对象与本地缓存。
@@ -161,6 +166,10 @@ Meta 与 Auth 仍各有独立共识组，发现和签票都不代替 Meta 的一
 | `worker`、`taskqueue` | `utils`，创建任务池使用 `utils.NewPool` |
 | 共享文件引擎 `fs`、顶层 `core` | `fs/core` |
 | `core.Config` 等共享配置类型 | 定义在 `fs/option`，core 保留类型别名；`core.New(config, options...)` 应用通用选项 |
+| `core.ControlSocketPath(path)` | `diagnostics.SocketPath(path)`，直接使用新包，保留原路径算法 |
+| `(*core.FileSystem).StartDiagnostics(path)` | `diagnostics.Listen(path, source)` 返回调用方拥有的 Server；关闭诊断后再关闭引擎 |
+| `core.Access.StartDiagnostics` / `RecordFuseMetadata` | 从必需接口删除；计数仍由core的实际方法提供，FUSE构造时发现可选观察器 |
+| `fuse.Mount` 隐式启动诊断 | Mount只挂载；本地CLI用storage.Export.StartDiagnostics显式组装，远程Export不建本地socket |
 | 顶层 `quota` 与引擎配额状态 | `fs/quota` |
 | `disk.MkdirAll`、`disk.SyncDir` | `utils.MkdirAll`、`utils.SyncDir` |
 

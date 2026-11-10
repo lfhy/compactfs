@@ -48,10 +48,7 @@ type FileSystem struct {
 	pool              *utils.Pool
 	quota             *quota.State
 	diag              *diagnostics
-	mountPoint        string
 	startedAt         time.Time
-	control           *controlServer
-	controlMu         sync.Mutex
 	staging           *writer.Store
 	syncBackend       bool
 	stagedQueue       *stagedQueue
@@ -264,6 +261,7 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		pool:              pool,
 		quota:             quotaState,
 		diag:              newDiagnostics(),
+		startedAt:         time.Now().UTC(),
 		staging:           config.Staging,
 		syncBackend:       config.SyncBackend,
 		stagedFiles:       make(map[uint64]*stagedFile),
@@ -383,7 +381,6 @@ func (f *FileSystem) close() error {
 		f.backup.Stop()
 	}
 	historyErr := f.stopHistoryJournal()
-	f.stopControl()
 	if f.rawRefill != nil {
 		f.rawRefill.close()
 	}

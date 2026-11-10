@@ -4,7 +4,7 @@
 CLI按顶层命令分包，根cmd直接注册各包的实际命令；共享组件继续在cmd中单向复用。
 下文第三步的规模和验证保留`f9e9575`时的快照，不作为后续迁移的测量结果。
 存储、协议和共识继续由公开业务包实现，不增加顶层service层或转发包。
-带提交号的前五步保留当时的包名与规模快照；当前集群目录族见第六步。
+带提交号的前五步保留当时的包名与规模快照；当前集群目录族见第六步，诊断与文件语义边界见第七步。
 当前导航见[目录地图](../codemap/directories.md)和[包依赖图](../codemap/architecture.md)。
 
 ## 评审起点
@@ -128,6 +128,24 @@ server内部的Meta/Data/Compute及其空间、预算和备份保持同一生命
 本步只迁公开路径和包名，调用方直接更新导入；网络字段、持久schema版本、确认边界和部署命令保持。Auth新编码的Gob类型描述会随包名变化；旧WAL继续校验并重放原payload，直接打开旧库不改写原记录，不能将本步描述为全部编码字节相同。
 当前结构见[目录与导入映射](layout.md)；历史JSON、版本、测量值与已观察事件继续保留原样。
 本步验证见[集群包归拢回归](cluster-layout-validation-20261110.md)，绑定干净提交、旧Auth持久数据及真实两机故障恢复。
+
+## 第七步：诊断服务与文件语义边界
+
+[fs/diagnostics](../fs/diagnostics/README.md)真正拥有Unix socket路径、HTTP端点、pprof及请求生命周期，
+通过Source借用core的StatsSnapshot、Logs和Sync。core只保留统计、原子计数和有界日志ring，
+不反导诊断包，不再持有HTTP listener或pprof服务。
+
+Access/DataFile继续定义在core，本步没有再造接口分组包。必需Access删除StartDiagnostics和
+RecordFuseMetadata；core保留实际计数方法，FUSE在构造时发现可选观察器，远程Client删除空实现。
+FUSE Mount只挂载并等待就绪，NBD/Afero也不隐式监听。CLI由[storage.Export](../cmd/storage/export.go)
+在FUSE Mount或NBD开始serve前显式启动本地诊断；挂载与诊断均成功后才发布就绪。
+诊断启动失败不进入挂载，FUSE失败由Export.Close清诊断；远程Export保留不建本地socket的行为。
+
+诊断Server拥有listener、context和全部已准入handler；Close停止准入、取消请求、关闭连接并join，
+组装方随后才能释放被借用的引擎。Export串行启停，保留底层closer的重复调用语义、不额外缓存结果；
+这不代表实际Client.Close会重试。SDK显式Listen/Close。
+CLI socket定位、JSON字段和同步边界保持；挂载位置/开始时间由诊断响应管理，不回写core。
+本步不改变backend/meta/chunk/cache的共享职责，也不从包边界整理推导吞吐提升。
 
 ## 保持的边界
 

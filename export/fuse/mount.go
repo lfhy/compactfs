@@ -28,7 +28,7 @@ type Options struct {
 }
 
 // Mount exports an existing storage engine. Stop the returned server before
-// closing storage; storage owns writeback and its diagnostics server.
+// closing storage. Diagnostics are an optional, separately owned service.
 func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Server, error) {
 	if storage == nil || mountpoint == "" {
 		return nil, errors.New("storage and mountpoint are required")
@@ -76,10 +76,6 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	}
 	go server.Serve()
 	if err := server.WaitMount(); err != nil {
-		return nil, err
-	}
-	if err := storage.StartDiagnostics(mountpoint); err != nil {
-		_ = server.Unmount()
 		return nil, err
 	}
 	return server, nil

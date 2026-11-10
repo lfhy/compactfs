@@ -60,7 +60,7 @@ func (c *Command) Init(args ...string) error {
 	return nil
 }
 
-func (c *Command) Run(args ...string) error {
+func (c *Command) Run(args ...string) (result error) {
 	if c.MountConfig == nil || c.Profile == nil {
 		return errors.New("mount 参数未初始化")
 	}
@@ -90,10 +90,13 @@ func (c *Command) Run(args ...string) error {
 	if err != nil {
 		return err
 	}
-	defer storage.Close()
+	defer func() { result = errors.Join(result, storage.Close()) }()
 	filesystem := storage.FileSystem
 	fuseOptions, err := opts.FUSEConfig.Options()
 	if err != nil {
+		return err
+	}
+	if err := storage.StartDiagnostics(c.Mountpoint); err != nil {
 		return err
 	}
 	server, err := fuse.Mount(filesystem, c.Mountpoint, fuseOptions)
@@ -135,5 +138,5 @@ func (c *Command) Run(args ...string) error {
 	case <-time.After(5 * time.Second):
 		return errors.New("等待 FUSE 卸载超时")
 	}
-	return storage.Close()
+	return nil
 }

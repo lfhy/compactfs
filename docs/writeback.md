@@ -108,7 +108,7 @@ compactfs sync --json --timeout 10m /mnt/compactfs
 
 `backend_import_operations/bytes/nanos` 记录成功复用不可变文件的提交；`backend_import_fallbacks` 记录不满足条件后转普通提交的次数。`backend_put_bytes` 包含 import 对应的逻辑提交字节，不能当成 NVMe 实际写入量；后者需通过设备统计测量。
 
-诊断 Unix socket 还提供 `/debug/pprof/profile?seconds=10`，可用 `curl --unix-socket SOCKET ...` 保存挂载进程的 CPU profile；该接口与其他诊断端点共用 0600 的 socket。
+诊断 Unix socket 还提供 `/debug/pprof/profile?seconds=10`，可用 `curl --unix-socket SOCKET ...` 保存挂载进程的 CPU profile；该接口与其他诊断端点共用 0600 的 socket。本地 CLI 在组装层显式启动 [fs/diagnostics](../fs/diagnostics/README.md)，SDK 按需使用 Listen/Close；关闭引擎前必须停止并等待诊断请求，core 和 FUSE 挂载 API 不隐式创建 listener。
 
 测试覆盖阻塞编码器时本地写入和 fsync、超小内存队列、跨句柄读写、重启后队列恢复、旧上传与覆盖/截断/重命名竞争、失败重试、脏缓存反压和 clean 缓存保留。产品构建使用 `CGO_ENABLED=0`。
 

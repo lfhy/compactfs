@@ -5,6 +5,7 @@
 - 每个顶级子命令拥有自己的包和真实 `Command.Init/Run`：mount、setup、service、umount、array、history、blk、worker、quota、format、backup、compact、rebuild、metadata、config、stat、log、sync，以及 server、auth、gw。别名 new/mkfs、unmount、usage/stats、cfg 在根注册，不另建转发包。
 - [storage](storage/AGENTS.md) 只拥有 Profile、参数 schema、backend/metadata/codec 和本地/远程 export 的真实组装；[cluster](cluster/AGENTS.md)（包名 clusterruntime）只拥有分布式命令共享的传输、Raft 与恢复材料组装。两个组件包都不注册或执行命令。
 - [automount](automount/AGENTS.md) 拥有跨命令共用的 cron 发布与参数保存；[control](control/AGENTS.md) 拥有诊断 HTTP 请求和结果渲染。
+- mount/blk 的本地诊断服务由 storage.Export 显式组装 fs/diagnostics：先于 FUSE Mount 或 NBD serve 启动，挂载和诊断均成功后才发布就绪。Export.Close 先 stop/join 诊断再关闭引擎；远程 Export 不创建本地诊断 socket。核心和导出适配器不隐式监听；control 复用 diagnostics.SocketPath，不复制地址算法。
 - 公共路径/单位/URL、全局 -gw 与服务配置、私密发布归顶级 [conf](../conf/AGENTS.md)。依赖单向：命令→所需组件→conf/公开存储包；命令包不相互导入，不回导根 cmd。
 - 共享组件保留真实配置与生命周期职责，不能把命令藏到共享包再增加 New/Run 转发层；参数由 github.com/lfhy/flag 的实际 schema 统一解析，不镜像旗标列表。
 - `Main` 的别名与全局入口测试留根；白盒测试随真实职责迁移，跨命令回归用公开命令入口，不导出测试专用私有状态。

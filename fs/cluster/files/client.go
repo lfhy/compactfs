@@ -227,8 +227,6 @@ func (c *Client) EnsureBlockGeometry(ctx context.Context, inode uint64, size int
 	_, e := c.call(ctx, "block.geometry", request{Inode: inode, Size: size, ReadOnly: readOnly})
 	return e
 }
-func (c *Client) StartDiagnostics(string) error { return nil }
-func (c *Client) RecordFuseMetadata(string)     {}
 
 // File is a server-owned handle. The server orders operations with all other
 // handles of the same inode; the client keeps no content/attribute cache.

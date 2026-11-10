@@ -15,7 +15,7 @@
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
-- `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和观测控制接口。
+- `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/diagnostics](../diagnostics/AGENTS.md)，core 不反导该包。
 - `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
 
 ## 开发思路
@@ -38,7 +38,7 @@
 
 - DirectoryPageSize 由 fs/option 统一配置、core 校验（默认 256、最大 4096），供 FUSE/Afero 的目录句柄使用；blk 无目录枚举但共享同一配置入口。
 
-- Stats.fuse_metadata 和 RecordFuseMetadata 为导出适配器提供固定原子请求计数，无名字缓存、无逐请求日志；不引入 go-fuse 类型，不把 READDIRPLUS 内部 Lookup 计为额外内核请求。其他导出保持 0，已有 data/queue 计数不混入这些字段。
+- Stats.fuse_metadata 和 RecordFuseMetadata 为可选导出观察器提供固定原子请求计数，无名字缓存、无逐请求日志；RecordFuseMetadata 不属于必需 Access 接口，FUSE 构造时发现并保存观察器，其他实现不必增加空方法。不引入 go-fuse 类型，不把 READDIRPLUS 内部 Lookup 计为额外内核请求；已有 data/queue 计数不混入这些字段。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
@@ -58,7 +58,7 @@
 
 - journal 第一遍只校验记录头/CRC 和追加资格，第二遍才解码；raw 窗口通过 utils.FileBytes 一次借用一个只读 mmap，失败时复制。先验 hash 再比对日志；换窗口、出错及退出必须 release，不能把借用数据保存在历史记录内。backend decoded slice 同样只读。只有确需打包时才分配 pack 缓冲。stat.history 的成功 checkpoint 累积耗时分 backend 等待、pack/校验、metadata 和 Reset，不能将各 worker 累积 CPU 时间当成串行墙钟。
 
-- `access.go` 的 Access/DataFile 是 FUSE、Afero、blk 的公共语义边界；本地 FileSystem 直接实现，远程实现不得暴露通用 metadata KV。Lookup/ReadDirectory 仅传属性；OpenData 的同 inode 共享与生命周期由接入方管理。DataFile.Read 的 FD/切片有效至 Done，Release 仅封口排队，不增加 fsync；Close/CloseLocal 保留各自确认边界。`block_geometry.go` 统一块几何持久化与历史原 inode 校验，导出不能直接读写 Engine。
+- `access.go` 的 Access/DataFile 是 FUSE、Afero、blk 的公共文件语义边界，不包含启动诊断或 FUSE 计数义务；本地 FileSystem 直接实现，远程实现不得暴露通用 metadata KV。Lookup/ReadDirectory 仅传属性；OpenData 的同 inode 共享与生命周期由接入方管理。DataFile.Read 的 FD/切片有效至 Done，Release 仅封口排队，不增加 fsync；Close/CloseLocal 保留各自确认边界。`block_geometry.go` 统一块几何持久化与历史原 inode 校验，导出不能直接读写 Engine。
 
 - ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。
 

@@ -5,6 +5,7 @@
 ## 分层与依赖
 
 - `core` 协调文件读写、缓存、配额和后台提交；`meta` 提供命名空间、事务引擎与确定复制批次原语，不依赖集群或共识。
+- `diagnostics` 拥有 Unix socket 路径、HTTP 端点、listener 和请求生命周期，通过 Source 借用 core 的 StatsSnapshot、Logs 和 Sync；core 只保留统计/日志 ring，不导入 diagnostics、net/http 或 pprof。调用方先关闭诊断再关闭其借用的引擎。
 - `replica` 真正适配 meta.Engine 与 authority.Authority，拥有注册、提交、读屏障和 base 生命周期；`namespace` 仅共享空间名称/opaque ID 纯规则，不管理账户和存储。
 - `option` 定义三种导出共用的配置类型与 `With*`；不依赖 core/export，不打开资源。新增共享能力先补通用选项，再核对 FUSE/Afero/blk 与 CLI/TOML。
 - `format` 固定卷版本、chunk 边界、哈希和 codec 注册表标识；实际压缩格式仍逐 chunk 记录。

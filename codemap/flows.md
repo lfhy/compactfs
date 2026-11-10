@@ -162,8 +162,11 @@ FUSE 正常卸载会处理本地尾块并同步元数据，允许保留未上传
 不要将这一行为与显式 sync 或 `core.File.Close` 等待后端的语义混为一谈。
 
 bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
-控制接口由 `fs/core/diagnostics.go` 提供 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，
-stat/log/sync 命令是其客户端。性能诊断同时观察前台、本地任务、后台积压与设备 IO。
+core 的 `diagnostics.go` 只收集统计快照和有界日志 ring；`fs/diagnostics` 显式提供
+Unix HTTP 的 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，借用 Source 而不关闭引擎。
+stat/log/sync 命令通过相同 SocketPath 定位服务。Server.Close 先停准入和listener、取消请求，
+HTTP宽限结束后关闭连接，并join全部handler，再允许调用方关闭引擎。SDK自行Listen/Close，
+FUSE Mount和Afero/NBD适配器不隐式监听。性能诊断同时观察前台、本地任务、后台积压与设备 IO。
 
 ## 元数据远端恢复点
 
@@ -189,7 +192,7 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 阵列 CLI 配置：lfhy/flag 合并 storage.array（块模式 block.storage.array）与标量参数 → 解析成员数组/展开路径 → 校验不重叠命名空间与几何 → 创建叶 backend → 校验阵列 superblock → core 将 StorageIdentity 绑定到 metadata format bucket → 启动 workers。元数据导出/备份保留布局指纹，错阵列在缓存读取之前拒绝。
 
-创建/挂载：setup/new/mkfs → 交互或 --yes 收集计划 → 校验布局/路径 → 0600 配置原子 NOREPLACE 发布 → 在存储所有权锁内确认 metadata 不存在 → 初始化格式/阵列/空卷及备份 → 关闭。--config-only 在发布配置后返回。mount -c 合并全部原有参数，后台父进程 re-exec 独立会话子进程 → 子进程创建 core/worker/FUSE/diagnostics → readiness FD 确认 → 父进程返回 PID/日志；失败与超时返回非零且回收子进程。--foreground 保留直接前台执行。
+创建/挂载：setup/new/mkfs → 交互或 --yes 收集计划 → 校验布局/路径 → 0600 配置原子 NOREPLACE 发布 → 在存储所有权锁内确认 metadata 不存在 → 初始化格式/阵列/空卷及备份 → 关闭。--config-only 在发布配置后返回。mount -c 合并全部原有参数，后台父进程 re-exec 独立会话子进程 → 子进程创建 core/worker → 本地Export.StartDiagnostics显式启动服务 → fuse.Mount等待就绪 → readiness FD 确认 → 父进程返回 PID/日志。诊断启动失败不进入挂载，FUSE失败由Export.Close清诊断；退出由Export.Close先stop/join诊断再关引擎。远程Export不建本地诊断socket。失败与超时返回非零且回收子进程。--foreground 保留直接前台执行。
 
 开机挂载：service enable 解析已有配置、不打开 writer → 当前用户专用锁 → crontab -l → 仅替换该绝对配置路径的标记行 → crontab - 安装 @reboot。记录程序/配置绝对路径、cwd 和 mount 显式参数，开机强制 daemon，关闭 auto-mount/new-volume，启动日志独立追加；不复制临时 shell 环境，不负责系统依赖排序。service disable 仅移除该任务；--auto-mount 在新卷创建或挂载就绪后复用注册，daemon 子进程不重复注册。
 

@@ -30,8 +30,6 @@ type Access interface {
 	EnsureBlockGeometry(context.Context, uint64, int64, bool) error
 	Sync(context.Context) error
 	SyncMetadata(context.Context) error
-	StartDiagnostics(string) error
-	RecordFuseMetadata(string)
 }
 
 // DataFile owns an open inode. Read results retain their buffers/descriptors

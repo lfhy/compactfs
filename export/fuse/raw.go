@@ -15,9 +15,10 @@ import (
 // other request still use the upstream bridge and its inode/FORGET tracking.
 type rawFileSystem struct {
 	gofuse.RawFileSystem
-	storage core.Access
-	mu      sync.Mutex
-	dirs    map[uint64]*rawDirectory
+	storage        core.Access
+	recordMetadata func(string)
+	mu             sync.Mutex
+	dirs           map[uint64]*rawDirectory
 }
 
 type rawDirectory struct {
@@ -29,11 +30,15 @@ type rawDirectory struct {
 }
 
 func newRawFileSystem(raw gofuse.RawFileSystem, storage core.Access) *rawFileSystem {
-	return &rawFileSystem{RawFileSystem: raw, storage: storage, dirs: make(map[uint64]*rawDirectory)}
+	record := func(string) {}
+	if observer, ok := storage.(interface{ RecordFuseMetadata(string) }); ok {
+		record = observer.RecordFuseMetadata
+	}
+	return &rawFileSystem{RawFileSystem: raw, storage: storage, recordMetadata: record, dirs: make(map[uint64]*rawDirectory)}
 }
 
 func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, out *gofuse.OpenOut) gofuse.Status {
-	b.storage.RecordFuseMetadata("opendir")
+	b.recordMetadata("opendir")
 	if status := b.RawFileSystem.OpenDir(cancel, input, out); !status.Ok() {
 		return status
 	}
@@ -71,12 +76,12 @@ func (b *rawFileSystem) ReleaseDir(input *gofuse.ReleaseIn) {
 }
 
 func (b *rawFileSystem) ReadDir(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
-	b.storage.RecordFuseMetadata("readdir")
+	b.recordMetadata("readdir")
 	return b.readDirectory(cancel, input, out, false)
 }
 
 func (b *rawFileSystem) ReadDirPlus(cancel <-chan struct{}, input *gofuse.ReadIn, out *gofuse.DirEntryList) gofuse.Status {
-	b.storage.RecordFuseMetadata("readdirplus")
+	b.recordMetadata("readdirplus")
 	return b.readDirectory(cancel, input, out, true)
 }
 
@@ -142,15 +147,15 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 }
 
 func (b *rawFileSystem) Lookup(cancel <-chan struct{}, header *gofuse.InHeader, name string, out *gofuse.EntryOut) gofuse.Status {
-	b.storage.RecordFuseMetadata("lookup")
+	b.recordMetadata("lookup")
 	return b.RawFileSystem.Lookup(cancel, header, name, out)
 }
 func (b *rawFileSystem) GetAttr(cancel <-chan struct{}, input *gofuse.GetAttrIn, out *gofuse.AttrOut) gofuse.Status {
-	b.storage.RecordFuseMetadata("getattr")
+	b.recordMetadata("getattr")
 	return b.RawFileSystem.GetAttr(cancel, input, out)
 }
 func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string, dest []byte) (uint32, gofuse.Status) {
-	b.storage.RecordFuseMetadata("getxattr")
+	b.recordMetadata("getxattr")
 	// xattrs are not implemented by this export. ENOSYS lets Linux remember
 	// that capability for the mount, rather than asking for every file.
 	return 0, gofuse.ENOSYS
