@@ -215,6 +215,9 @@ func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 			state.mu.Unlock()
 			return err
 		}
+		// The namespace no longer owns this logical size. Retiring raw refs
+		// may return early or fail its durability barrier after deletion.
+		f.quota.Remove(inode)
 		refs := append([]chunk.Ref(nil), latest.Chunks...)
 		for index, pending := range state.pending {
 			f.rawBuffers.put(pending.raw, pending.mapped)
@@ -239,9 +242,11 @@ func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 		if f.staging.UnderPressure() {
 			return f.syncStagedMetadata(ctx)
 		}
-	} else if err := f.namespace.Remove(ctx, inode); err != nil {
-		return err
+	} else {
+		if err := f.namespace.Remove(ctx, inode); err != nil {
+			return err
+		}
+		f.quota.Remove(inode)
 	}
-	f.quota.Remove(inode)
 	return nil
 }

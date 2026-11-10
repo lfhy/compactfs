@@ -136,6 +136,8 @@ raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、Wit
 `File.SetAttr`/`Truncate` 与该文件的写入排序，先处理旧 manifest，再修改属性并重载。
 截断后的扩展区间读零，文件访问偏移由具体适配器持有。
 
+删除：namespace.Remove成功 → 立即移除inode的logical quota → 清理写状态并退休raw引用，按需同步。无chunk refs或压力同步分支的早退、后续退休同步失败均不保留已删除inode的额度；namespace删除失败则不释放。无refs删除仍走普通异步元数据路径，不增加per-unlink fsync；raw pin仍须等待持久屏障才能解除。
+
 替换式重命名由 `core.Rename` 调用 `meta.RenameReplace`，在同一个事务中移动源并删除目标，
 成功后释放目标额度，并在元数据同步后退休其 raw 引用。调用方负责刷新源的可变 manifest，
 以及阻止替换仍打开且没有独立生命周期的目标。事务失败时源与目标均保留；目录不能移入自身子树。
