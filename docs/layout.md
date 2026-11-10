@@ -6,6 +6,7 @@
 完整维护索引见[项目地图](../codemap/README.md)，其中分别记录[具体目录](../codemap/directories.md)、
 [架构](../codemap/architecture.md)、[流程](../codemap/flows.md)和[技术选型](../codemap/technology.md)。
 开发规则见[根 AGENTS](../AGENTS.md)，本页同时保留目录迁移和既有验证记录。
+后续调整建议见[结构评审](structure-review-20261110.md)，其中的目标分层尚未迁移。
 
 ```text
 compactfs/
@@ -19,22 +20,35 @@ compactfs/
     encoder/              编码接口和纯 Go 算法
     decoder/              解码接口和纯 Go 算法
     worker/               独立算法进程、RPC 与监督
+    cluster/              远程压缩协议、成本调度与 CPU 回退
   utils/                  可复用任务池与持久化工具
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
     option/               三种导出共用的存储配置和 With* 选项
-    meta/                 命名空间、事务接口与 bbolt 元数据引擎
+    meta/                 命名空间、事务接口、生产 bbolt/Pebble 与复制适配
+      pebble/             独立实验 Store，尚未接入导出
     chunk/                分块、内容寻址、去重与对象提交
     format/               版本化卷格式、chunk 几何与 codec 注册表标识
-    backend/              对象读写接口、本地/内存/Afero/S3 实现
+    backend/              不可变对象接口、Local/Memory/Afero/S3/Array/Prefix
     cache/                编码对象 SSD 读缓存
       reader/             解码块内存缓存、请求合并与预取
       writer/             原始块持久缓存、脏数据保护与恢复
     quota/                配额限制、容量与压缩比统计
+    cluster/              WebSocket RPC、HMAC/STS、注册与持久门禁
+    clustergateway/       对等网关发现、服务租约与 HTTP/WS 转发
+    clusterauth/          类型化账号/空间/AK 库、内存快照与 STS
+    clustermeta/          加权 Raft、应用 Authority 日志与恢复
+    clusterdata/          不可变对象 HTTP 服务与客户端、签名证明
+    clusterstore/         placement 索引、RF3 backend 与修复/再均衡
+    clusterfs/            共享文件协议、服务端与远程 core.Access
+    clusterbackup/        协调三库、完整/单空间备份与离线恢复
+  examples/               公开 API 接入示例
+    afero/                应用内持久化文件系统示例
   scripts/                构建、基准与恢复验证
   docs/                   使用说明与实测报告
+  codemap/                当前目录、依赖、流程与技术选型
 ```
 
 `export` 是分组目录。FUSE、blk 和 afero 分别在自己的 Go 包中实现导出，直接调用
@@ -51,6 +65,15 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的类型别名。
 这些包直接实现各自职责；`fs/` 仅作目录分组，没有额外的转发 Go 包。
 算法包 `codec` 可由独立 worker 使用，通用工具 `utils` 仅依赖标准库。
+
+分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
+`clusterstore` 管对象归属与副本，`clusterdata` 管实际对象传输；Gateway 管发现和转发，
+独立 Auth 管身份和签票，两者都不代替 Meta 的一致提交。Meta/Auth 各自组装加权 Raft。
+当前具体复制适配器仍在 `meta` 中，形成 `meta → clustermeta → cluster` 的编译依赖；
+这也是下一步结构调整的重点，不能据此推断本地模式运行了网络服务。
+
+生产 Pebble bucket 引擎是 `fs/meta/pebble.go`；`fs/meta/pebble/` 是独立实验包，
+两者不是同一套 Store，不能互换 CLI 配置。
 
 ## 缓存与任务池
 

@@ -28,8 +28,9 @@ type replicatedBatch struct {
 
 // ReplicatedEngine records deterministic bucket edits in the common authority
 // log. It deliberately does not implement AsyncUpdater: namespace RAM must not
-// publish changes before both metadata replicas have applied them. On success
-// construction transfers ownership of base; the authority remains borrowed.
+// publish changes before the authority confirms commit and local application.
+// On success construction transfers ownership of base; the authority remains
+// borrowed.
 type ReplicatedEngine struct {
 	base      Engine
 	authority *clustermeta.Authority

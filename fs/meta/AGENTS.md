@@ -59,7 +59,7 @@
 
 - HistoryQuery.Recursive 使用 history_subtrees 的 ancestor SHA256 + ID 索引，逐祖先索引同条记录，根查询复用主表。分页保持 ID 升序与 8 MiB 页边界；追加/删除/保留原子更新，WalkHistory 校验缺失/多余索引。history_state.tree_index=1 标记开发格式，旧非空历史库缺标记时拒绝新增和递归查询，不做升级兼容，不允许静默遗漏旧条目。
 
-- ReplicatedEngine 将确定 bucket edits 与 native replay marker 原子落盘，通过共享 clustermeta Authority 串行复制；不实现 AsyncUpdater。仅同步双副本确认后发布 Namespace RAM；marker 是本域最后一次全局 seq，允许其他域/abort 消耗序号。base 归 wrapper 所有，Authority 由组装方关闭。
+- ReplicatedEngine 将确定 bucket edits 与 native replay marker 原子落盘，通过共享 clustermeta Authority 串行复制；不实现 AsyncUpdater。Authority 确认提交并完成本机 Apply 后才发布 Namespace RAM，当前默认 Raft 模式要求加权多数提交；marker 是本域最后一次全局 seq，允许其他域/abort 消耗序号。base 归 wrapper 所有，Authority 由组装方关闭。
 
 - Scope 在同一个 Engine 的 bucket 名前加版本化、长度分隔的 NamespaceID；默认空 ID 保持原布局。view 只借用 base，Close 不关闭共享库，不暴露 AsyncUpdater/Snapshotter，所有更新仍经过原 ReplicatedEngine。Sync、Barrier、分页 Range 保留原边界。EnsureNamespaces 将空名/root 规范为默认空 ID，通过同一事务追加持久 catalog；名称/ID 不可重绑定，遗漏配置保留旧空间，组装方必须完整打开或明确拒绝。
 - OpenNamespace 拒绝将包含多个 catalog 空间的原始引擎直接作为单卷打开，必须 Scope（默认空间也显式 Scope）。InspectBoltNamespace 校验指定空间及全部物理 scope 与 catalog 的覆盖；InspectBoltFile、旧单卷迁移/备份/引用重写拒绝多空间镜像，防止只校验默认空间却发布整个共享库。多空间协调备份由 clusterbackup 逐空间验证，最终只拍一个共享 namespace DB。

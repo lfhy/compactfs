@@ -1,7 +1,7 @@
-// Package clustermeta supplies one ordered, synchronous two-node authority
-// journal shared by namespace and object placement state machines. It does
-// not provide automatic leader election or turn an external fence into proof
-// of physical isolation: the configured fencer must actually isolate the peer.
+// Package clustermeta supplies an ordered application authority journal and
+// fixed-membership weighted Raft consensus for metadata and auth state machines.
+// The paired authority protocol is also present; its configured fencer must
+// actually isolate the peer before promotion.
 package clustermeta
 
 import (
