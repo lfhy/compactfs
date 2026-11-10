@@ -1,121 +1,94 @@
 # 项目结构评审：2026-11-10
 
-已按独立步骤完成通用核心 `utils/raft`、复制适配器 `fs/replica` 和纯规则 `fs/namespace`
-的真实迁移。命令子包与服务生命周期拆分尚待实施。现有 `core`、三种导出、codec 和缓存分层继续保留。
+本次按三个真实依赖边界调整：通用加权Raft归`utils/raft`，具体元数据复制适配归
+`fs/replica`，命令按职责分为`cmd/config`、`cmd/storage`和`cmd/cluster`。
+存储、协议和共识实现继续留在原有公开业务包，不增加顶层service层或转发包。
+当前导航见[目录地图](../codemap/directories.md)和[包依赖图](../codemap/architecture.md)。
 
-以下问题与规模记录是 `65a7953` 源码及 `GOWORK=off go list` 的历史基线；
-各节标明后续已实施状态。当前结构见[目录地图](../codemap/directories.md)和
-[包依赖图](../codemap/architecture.md)。
+## 评审起点
 
-## 基线问题与证据（65a7953）
+初始审查依据`65a7953`源码与生产导入关系，当时各目录直属非测试Go文件规模为：
 
-| 范围 | 基线规模 | 基线问题 |
+| 范围 | 生产文件/行数 | 当时发现的职责耦合 |
 | --- | --- | --- |
-| `cmd` | 64 个生产 Go 文件，14,530 行 | 命令解析与服务生命周期、空间管理、共识组装交织 |
-| `fs/meta` | 19 个生产 Go 文件，6,567 行 | 本地事务包依赖具体 Authority 和集群空间规则 |
-| `fs/clustermeta` | 14 个生产 Go 文件，3,987 行 | 通用 Raft、应用日志、门禁和恢复材料共处一包 |
+| `cmd` | 1 / 42 | CLI、共享存储配置与所有集群进程组装同包 |
+| `fs/meta` | 19 / 6,567 | 本地事务包导入具体Authority和集群空间规则 |
+| `fs/clustermeta` | 14 / 3,987 | 通用Raft、应用日志、门禁和恢复材料同包 |
 
-计数为各目录直属非 `_test.go` 文件，包含注释、空行与各平台变体；用于评估职责集中度，
-不作为性能或代码质量指标。
+计数包含注释、空行和平台变体，只用于说明职责集中度，不作为性能指标。
 
-该基线生产导入存在以下链路（迁移后已切断）：
+## 第一步：通用加权Raft
+
+`dfaea37`将协议、持久WAL和生命周期实现迁入公开`utils/raft`；业务层直接使用
+`raft.Config/Member/Request/Response`，不保留原核心API转发。
+`fs/clustermeta`保留应用seq/hash/domain、Authority门禁与native水位适配，Auth继续复用。
+
+核心拥有自己的错误，Authority在边界转换。[weighted_genesis.go](../fs/clustermeta/weighted_genesis.go)
+通过有界`raft.InitializeFromCommands`导入opaque命令，不公开数据库或hard-state。
+Raft index与应用seq仍独立；Authority镜像保存完整应用日志，不冒充Raft snapshot。
+原协议、确认边界及恢复态节点不能自行恢复投票权的规则不变。
+
+## 第二步：具体复制适配与空间规则
+
+`9e3bb84`将真实`meta.Engine`适配实现迁入[fs/replica](../fs/replica/engine.go)：
 
 ```text
-core / option → meta → clustermeta → cluster
-                    ↘ cluster
-```
-
-当时 `meta` 的两个入口分别是现已拆分的 `replicated_engine.go` 和
-[scope.go](../fs/meta/scope.go)，导致本地导出传递引入共识、HTTP/WebSocket 包。
-这是编译依赖；本次没有测量由此导致的启动或吞吐成本。
-
-## 元数据复制适配器与空间规则（已完成）
-
-公开 `fs/replica` 已真正实现 `meta.Engine`，形成以下依赖：
-
-```text
-core / option → meta
+core / option / local exports → meta
 replica → meta + clustermeta
+cmd/cluster / clusterbackup → replica
 meta / cluster / clusterauth → namespace
-cmd / clusterbackup → replica
 ```
 
-`replica.Engine` 拥有具体 Authority 的注册、屏障、提交和 base 生命周期。旧 `meta.ReplicatedEngine`
-与构造器已删除，不保留别名或转发。
-确定 edits 的编码、原子应用及 native marker 作为真实元数据原语留在 `meta`：
-[namespace_transfer.go](../fs/meta/namespace_transfer.go) 也直接使用这些结构，不能整文件搬走。
-`meta.PrepareReplication` / `ApplyReplication` 保留原批次格式与限制，序号错误由本层定义，
-再由适配器转换；`ReadReplicatedSequence` 直接读取原持久 marker。
-`scope.go` 和账号/配置/备份直接使用 `namespace.CanonicalName` / `ValidID`，
-删除旧 cluster 函数，不改变名称/ID规则或范围；codec 仍不依赖 fs。
+确定edits、原子应用及native marker留在[meta/replication.go](../fs/meta/replication.go)，
+由适配器负责注册状态机、屏障与提交。edits和marker仍同事务持久化，应用序号允许跨域和abort跳号；
+适配器拥有base，Authority由组装方关闭。名称和opaque ID纯规则归[fs/namespace](../fs/namespace/identity.go)，
+本地core、option和导出不再传递引入cluster、clustermeta或Raft。
 
-迁移保持 edits 与 marker 同事务、Apply 后持久化、全局序号允许跨域/abort 跳号，
-快照复用已有 Authority 屏障。适配器拥有 base，Authority 仍由组装方关闭。
-只将具体类型改为仍含 `clustermeta` 类型的接口，不能切断 Go 导入关系。
+## 第三步：命令职责子包
 
-完成后的边界：`go list -deps` 中 `fs/core`、`fs/option` 和本地导出不再传递引入
-`clustermeta`、`cluster` 或 `utils/raft`。复制、空间隔离、完整/单空间恢复和 native 重建继续由现有集成回归验证。
+根[cmd/commands.go](../cmd/commands.go)只保留42行生产入口，仍向`main.go`与worker进程提供
+`cmd.Main`。命令注册使用子包返回的真实command，所有CLI命令、别名及参数不变；帮助按职责组显示。
 
-## 命令配置和服务生命周期（待实施）
+| 当前包 | 生产文件/行数 | 实际职责 |
+| --- | --- | --- |
+| `cmd` | 1 / 42 | 实际flags schema、全局预处理与命令注册 |
+| `cmd/config` | 6 / 635 | 路径、单位、URL、全局`-gw`、分层配置、私密文件发布 |
+| `cmd/storage` | 28 / 5,241 | 本地命令及共享backend、metadata、codec、runtime组装 |
+| `cmd/cluster` | 36 / 8,855 | 分布式CLI、Meta/Auth/Data/Compute/Gateway进程与管理生命周期 |
 
-[MetaServer](../cmd/cluster_meta_raft.go) 仍持有私有 `*serverCommand`，运行时会修改命令的
-storage 配置；导出一个类型名尚不足以供其他程序独立构造服务。
+依赖单向为`cluster → storage → config`，cluster也直接使用config，子包不回导根cmd。
+`cmd/cluster`使用包名`clustercli`，与协议身份包`fs/cluster`区分。
 
-先在现有代码中引入明确的运行配置，由 CLI/TOML 一次转换，运行期只修改服务自己的状态。
-Meta 的完整运行实现可随后迁入公开 `service/meta`；新目录必须拥有实际实现。
-Auth 已有独立值配置，优先将其运行实现迁回现有 `fs/clusterauth`，以 `Runtime` 区分已有
-HTTP `Server`。`cmd` 保留参数、配置加载及启动组装，不为每种服务再建一层转发包装。
-Data/Gateway 可沿用同一原则，按实际职责逐步处理，无需同时搬迁。
+[storage.Profile](../cmd/storage/profile.go)保留CLI字段私有，只公开实际flags、验证、runtime构造、
+资源Budget和命名空间借用视图。ForNamespace继续隔离raw owner路径、缓存和资源预算；
+共享backend、native Engine及外层writer锁仍由进程owner关闭。
+`OpenWithCodec`在任何验证前接管closer，早失败也恰好释放一次。
+`BackendConfig.Open`仅打开对象后端，`storage.Open`拥有完整core组装与关闭顺序。
 
-空间、账号、资源预算和引用根四部分共享锁序、maintenance gate 和关闭顺序，
-应作为 Meta runtime 的一个完整生命周期单元处理，避免拆成四个互相回调的小包。
+[config.ServiceConfig](../cmd/config/service.go)在绑定全部实际flags后识别布尔参数，再选择公共和
+端口实例文件；supervisor复用同一选择器和真实Meta schema，不复制解析器。
+全局`--metadata -gw`作为值、`--`字面尾部、配置输出命令、显式缺失文件与CLI覆盖语义均保留。
+进程共享状态锁的实际实现迁入[utils/state_lock_unix.go](../utils/state_lock_unix.go)，
+父utils仍只依赖标准库。
 
-另一个可独立迁移的边界是 [backupProtectionManager](../cmd/cluster_backup_protection.go)：
-约 500 行持久保护生命周期已通过 Engine、维护锁和回调接入，适合迁入现有
-`fs/clusterbackup`。CLI 只保留参数转换和 RPC；跨空间记录、活动上传和维护锁继续由
-同一个 owner 管理，未知发布结果保守保留，不能因拆包提前释放对象保护。
+空间、账号、预算、引用根、backup与共识激活保持同一个cluster生命周期单元，未拆成互相回调的空包。
+停机仍先排空入口，再停Raft Apply，最后关namespace cores和native数据库。
+白盒测试随实现迁移，根Main别名测试留在根；配置外部测试使用真实storage schema，避免测试回导循环。
 
-旧 paired 运行分支也应独立清理。当前 Raft 仍复用
-[cluster_ha.go](../cmd/cluster_ha.go) 中的 placement 注册/节点转换，以及
-[cluster_auth_ha.go](../cmd/cluster_auth_ha.go) 中的 Auth 绑定，不能按文件名整批删除。
-先提取共用绑定，再移除旧模式路由和专属参数；用于协调备份的稳定应用日志继续保留。
+## 保持的边界
 
-完成标准：服务配置不依赖命令类型，启动不反写 CLI 状态，能直接构造 Meta/Auth；
-既有启动、失主、取消/关闭、在线空间管理、备份和重建回归保持通过。
-Auth 必须完成 typed seed 与 quorum 门禁后才进入 Ready；关闭仍先排空 RPC，
-再停止 Raft Apply，最后关闭 Auth DB，避免后台任务使用已释放数据库。
+- FUSE、NBD、Afero共用`core.Access`，远程`clusterfs.Client`实现同一接口。
+- `codec/cluster`管理远程压缩，`codec/worker`管理独立算法进程；算法包不依赖fs。
+- Gateway发现用于寻址，Meta Registry负责容量与placement，发现不代替领导授权。
+- 协调备份仍由`clusterbackup`跨库捕获，统一quiesce、authority barrier与对象保护未改变。
+- 父`utils`仅依赖标准库，独立`utils/raft`使用bbolt/XXH3。
+- 生产`meta/pebble.go`与实验`meta/pebble/`保持明确区分。
 
-## 通用加权 Raft 核心（已完成）
+`65a7953`此前已删除cmd重复的Data授权对象、receipt编码、响应证明与签名header，直接复用
+`fs/clusterdata`公开规范，身份与Issuer策略仍由组装层提供。
+本轮是职责和依赖整理，没有据此宣称吞吐或延迟提升；历史基准JSON保持原值。
 
-四个 `weighted_raft_*.go` 生产文件共 1,518 行，只通过 opaque command、Apply 和 Call
-回调与业务连接，现已迁入公开 `utils/raft`，拥有协议、WAL 和生命周期。
-`clustermeta` 保留应用 seq/hash/domain、Authority 门禁与 native 水位适配，Auth 继续复用。
-
-此次拆分已处理两处边界：核心拥有自己的错误，Authority 在边界转换；
-[weighted_genesis.go](../fs/clustermeta/weighted_genesis.go) 通过受约束、有界的 `raft.InitializeFromCommands` 导入 opaque 命令，不再访问 Raft 私有状态，不能为迁包公开数据库和 hard-state。
-
-Raft index 与应用 seq 各有职责，不能合并。Authority 的 snapshot/restore 文件保存应用日志，
-并非 Raft snapshot；完整 WAL 重放和备份恢复仍依赖它们。
-完成标准是配置哈希、wire、WAL 字节及确认边界不变，核心测试迁入所属包，
-业务层的 genesis、恢复及 Authority 集成测试继续通过。
-
-## 暂不需要改动的部分
-
-- FUSE、NBD、Afero 共用 `core.Access`，远程 `clusterfs.Client` 也实现同一接口，继续保留。
-- `codec/cluster` 是远程压缩，`codec/worker` 是独立算法进程；保持 codec 不依赖 fs。
-- Gateway 服务发现用于寻址，Meta Registry 用于容量和 placement 决策，两者职责分别保留。
-- `clusterbackup` 跨库协调一致捕获，跨多个存储包的依赖符合其职责。
-- 三类缓存保持当前无环依赖；父包 `utils` 继续只依赖标准库，独立 `utils/raft` 使用 bbolt/XXH3。
-- `clusterstore` 的 placement/RF3 名称可后续细化；先处理边界，暂不为命名迁移公开导入路径。
-- 生产 `meta/pebble.go` 与实验 `meta/pebble/` 明确区分，后者尚未接入三种导出。
-
-## 本次已完成
-
-`65a7953` 删除命令层重复的 Data 授权对象转换、receipt 编码、响应证明和签名 header 定义，
-直接复用 `fs/clusterdata` 的公开规范；身份与 Issuer 策略继续由组装层提供。
-没有改变传输格式或确认边界。受影响包及全量纯 Go 测试、vet、构建均通过。
-
-同步修正目录树、当前依赖图与过时的“双副本/无自动选主”注释。
-后续独立步骤已将共识核心及白盒测试迁入 `utils/raft`，复制适配器迁入 `fs/replica`，
-名称/ID纯规则迁入 `fs/namespace`；全部调用方直接使用新 API，未保留旧别名或转发。
-命令子包与服务生命周期拆分仍待完成；此次迁移不改变 wire、确认/所有权边界，也没有据此宣称性能提升。
+本步已通过`CGO_ENABLED=0 GOWORK=off go test ./...`、`go vet ./...`与纯Go构建，
+以及`CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./utils`。
+配置优先级、字面参数、早失败资源清理、原子发布和跨进程状态锁回归随职责迁入新包；
+目录指南覆盖、实际生产依赖和Markdown本地链接也已核对。

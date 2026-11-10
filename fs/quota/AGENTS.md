@@ -12,6 +12,6 @@
 
 - CDC 顶层需用 chunk.LeafRefs 展开后按叶子 hash 去重计量；不把窗口 hash 当作 backend 对象，不把同一叶子的多次引用重复计入 UniqueStoredBytes。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/quota ./fs/core ./cmd`；统计口径变化同步 README、quota 输出说明和 `codemap/`。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/quota ./fs/core ./cmd/...`；统计口径变化同步 README、quota 输出说明和 `codemap/`。
 
 - SetLimit原子改变逻辑额度，不重置用量；低于现有用量时允许读取、缩小与删除，禁止继续增长。

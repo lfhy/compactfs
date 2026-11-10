@@ -136,7 +136,7 @@ journal 的无 fsync Write 不承诺断电持久，50 ms 日志同步只是后�
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go vet ./...
-CGO_ENABLED=1 GOWORK=off go test -race ./cmd ./fs/core ./fs/meta
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./fs/core ./fs/meta
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 python3 scripts/verify-history.py --mib 512 --runs 3 --workers 2 --history-mode both
 python3 scripts/verify-history.py --mib 512 --runs 1 --workers 2 --history-mode journal --data random

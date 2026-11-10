@@ -16,4 +16,4 @@
 - 请求大小、并发、超时和重试都有界；进程退出、取消和重连必须释放连接及文件资源。
 - 设备租借与替换进程的顺序要避免两个 worker 同时操作同一板卡；不能提前确认 backend 已提交。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./codec/worker ./cmd`；并发或进程生命周期变化追加 race 测试。使用与升级见[worker 指导](../../docs/worker.md)。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./codec/worker ./cmd/...`；并发或进程生命周期变化追加 race 测试。使用与升级见[worker 指导](../../docs/worker.md)。

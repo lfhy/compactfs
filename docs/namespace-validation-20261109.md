@@ -34,7 +34,7 @@ metadata 在 memory/bbolt/Pebble 上覆盖独立根目录、inode 分配、卷 I
 CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout=240s
 CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
-CGO_ENABLED=1 GOWORK=off go test -race ./cmd ./fs/cluster \
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./fs/cluster \
   ./fs/clusterauth ./fs/clusterfs ./fs/clusterdata ./fs/clusterstore \
   ./fs/clusterbackup ./fs/meta ./fs/option ./codec/cluster -count=1
 python3 scripts/verify-gateway-cluster.py --binary bin/compactfs --mib 4 --namespaces

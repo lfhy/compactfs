@@ -1,0 +1,62 @@
+# cmd/storage：本地命令与共享存储组装
+
+继承[根开发约定](../../AGENTS.md)。这里连接 CLI 与公开包，不承载存储算法。
+
+## 架构与入口
+
+- `commands.go` 提供 mount、quota、format、config 和 codec 选择；`format.go` 在存储所有权锁下展示卷结构参数与实际引用的 codec。
+- `backend.go` 统一 mount/blk/quota 的 Local/S3 选择、参数与 TOML；backend 同时支持本地根目录与 S3 URI，S3 支持显式 AK/SK/token 或 SDK 凭据链、auto/path/virtual 寻址。文件与块模式分别使用 storage.s3 和 block.storage.s3，config show 必须隐藏两组凭据。
+- `blk.go`、`blk_device*.go` 负责块导出命令和设备归属；`worker.go` 配置独立算法进程。
+- `diagnostics.go` 连接 stat/log/sync 控制接口；`prediction.go` 解析预测参数。
+- `utils.LockState` 防止同一元数据状态被多个写进程同时占用。
+- fuse.go 统一 mount 与 setup/new/mkfs 的 FUSE 专属权限参数/TOML：uid/gid 默认 -1、掩码为八进制字符串、default_permissions 默认 true；不把挂载身份映射作为 daemon 降权或 core/Afero/blk 共享存储 option。完整参数随 daemon 和 @reboot 保留，创建配置前校验 ID/掩码范围。
+- allow-other 的 CLI 默认值按有效 UID 判断：root 开启、普通用户关闭，CLI/TOML 显式值优先。setup/new/mkfs 保存解析后的值；回归须分别以 root/非 root 运行并核对默认、显式开关及配置覆盖，不修改宿主 /etc/fuse.conf。
+
+## 开发思路
+
+- 新参数用 `github.com/lfhy/flag` 统一绑定 CLI 与 TOML，保持零配置启动和 FUSE/blk 共用配置逻辑。
+- `-c/--config` 可省略，默认使用 cmd/config.DefaultPath 返回的用户 ~/.compactfs/config.toml；setup/new/mkfs 将它用作输出，其他配置入口用作输入。显式 -c 覆盖默认，CLI 字段覆盖 TOML；显式文件不存在时须报错，不能回退到默认卷。history 的默认加载和真实恢复以隔离用户目录回归验证，文档的默认用法不得让 -c 看起来必填。
+- mount/blk 的通用存储组装转换成 fs/option 的同一组选项；新增能力同时检查公开 Go 配置和 Afero 的使用入口，不能只写命令行开关。选项和各导出对应关系维护在 fs/option/README.md。
+- 构造顺序与逆序关闭成对维护；初始化中途失败也要关闭已创建组件并释放锁。
+- 业务能力下沉到对应公开包，命令只做校验、组装和结果展示。
+- worker 的 `GOMAXPROCS` 仅影响算法子进程；设备别名只能清理由当前进程创建的对象。
+
+- `metadata.go` 提供 backup create/list、离线 compact/rebuild；命令替换元数据前取得 storage 所有权锁，多卷恢复必须明确选卷。缺本地元数据而存在 backend 备份时拒绝静默初始化。
+
+- mount/blk 的 chunking 与 chunk-min/avg/max 绑定各自 compression/block 配置；format 输出持久策略。raw 窗口仍是 chunk-size，不把 CDC 目标大小混入缓存容量和 NBD 几何。
+
+验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/storage`；配置、默认值或 CLI 行为变化同时更新 README 和相应使用文档。
+
+- directory-page-size 统一绑定 storage.directory_page_size / block.storage.directory_page_size，转换为 option.WithDirectoryPageSize；范围 1..4096，配置优先级与其他 storage 参数一致。
+
+- stat 的人类/JSON 输出包含独立 FUSE metadata callback 计数，解释查询前后增量；不能把 daemon 未收到请求的 VFS 命中计为数据库命中。
+
+- metadata_engine（auto/bbolt/pebble）与 metadata_cache_bytes 由 metadata_engine.go 统一绑定 storage/block.storage；mount/blk 用 WithMetadata 交给 core 管理，format/quota/维护命令用相同 meta.Options。auto 不转换旧库，已有路径类型不匹配直接报错。
+- metadata_transfer.go 提供离线 metadata export/import/migrate；源/目标锁、路径不嵌套、不覆盖、保留源库。export 用 core 处理 raw 依赖，migrate 裸引擎要求先排空。切换配置不自动执行；新 metadata 路径使用新 raw owner/cache。backup/rebuild 使用通用镜像和所选 native 引擎，compact 使用引擎原生回收。维护前排除活动 writer。
+
+- backend.go 还组装 ArrayConfig：storage.array / block.storage.array 支持 Local/S3/Memory 混合成员。成员数组用 UnmarshalKey 读取，CLI 可覆盖几何参数；所有配置文件入口支持 -c。config show 递归隐藏数组中的 S3 凭据。
+
+- setup.go 提供 setup/new/mkfs：交互或 --yes 创建新配置和新卷，--config-only 延迟初始化；0600 原子 NOREPLACE 发布，不覆盖已有 metadata，初始化在存储锁内再次检查。完整 mount 参数必须保留，位置挂载点和 CLI 覆盖 TOML。
+- daemon.go/daemon_unix.go 用 re-exec+Setsid 后台启动，不在 Go runtime 内直接 fork；继承完整参数/cwd/环境，通过专用 FD 等待实际挂载就绪。显式 -c 默认 daemon，--foreground 可覆盖；所有启动失败/超时必须返回错误并回收本次子进程。
+- service.go 管理当前用户 crontab @reboot；service enable/disable 与 setup/mount 的 --auto-mount 复用。按绝对配置路径去重，保留其他任务，读表失败不得当空表覆盖；跨进程锁序列化本程序修改。cron 与 shell 分别处理百分号/引号，拒绝换行/NUL，保存实际程序、配置、cwd 与显式参数，开机强制 daemon 并关闭 auto-mount/new-volume。enable 不立即挂载，disable 不卸载，默认不碰 crontab；测试只用替身，不能注册测试卷到真实用户 crontab。
+- unmount.go/unmount_linux.go 提供 umount（别名 unmount），从默认/指定配置的 fuse.mountpoint 或位置参数选目标；Linux 核对 compactfs mountinfo 身份和同步期间 mount ID，backend sync 失败不卸载。成功后等待同一程序的 CLI 挂载进程退出；不 kill/lazy/force。service 和 umount 是 CLI 生命周期功能，不加入 core 的存储 option。
+
+- array_command.go 提供离线 array repair --all/--key，--block 使用块配置；取得 metadata writer 锁后只打开 backend，不启动 core/codec worker，已有库必须匹配布局。缺失本地库时可先修复对象再 rebuild；失败报告已完成数量，不冒充全阵列修复成功。
+
+- config show 的递归凭据隐藏不依赖配置通过校验；错误类型的 AK/SK/token 也必须隐藏，不能比较不可比较的 map/slice 导致 panic。
+
+- history.go 提供离线 list/show/status/prune（backend 模式仅 native DB；journal 模式先用 core 回放/提交原缓存日志）和 checkpoint/restore（共享 core，使用 CPU raw，不启动备份/FPGA）。所有操作取得 writer 锁并拒绝缺失 DB；--block 选择独立配置，--replace 才允许覆盖，--parents 可建缺少的目录。setup 引导和完整 mount/blk 均绑定 storage.history 的统一选项，默认关闭。
+
+- --history-mode backend/journal、--history-journal-codec minlz/raw 与 --history-journal-bytes 统一绑定 storage.history/block.storage.history，setup/new 也保留完整选项。模式默认 backend；journal 是显式不同的 fsync 边界，CLI 不能暗改默认持久性。维护使用 CPU raw，处理 pending 日志后方能列出完整版本。
+
+- history list/show 查询文件版本；rollback 是 restore 的同一实现别名，保留 writer 锁、--version 或路径 --at 的明确选择、--replace 显式覆盖和目标 preimage 保护。回滚不自动卸载用户挂载或降低缓存一致性要求；README 给出卸载/查看/另存或替换/重新挂载的完整步骤。
+
+- history list/versions 接受单个卷内位置路径，等价 --path，默认递归查询历史子路径（含已删），--recursive=false 仅自身；位置路径与旗标冲突须报错。show/rollback 给定路径须和版本原路径一致，另存用 --to，不可忽略路径误恢复其他文件。
+
+- rollback/restore 路径 --at RFC3339 走 core.RestoreHistory，与 --version 互斥；--dry-run 预览，--plan-bytes 有界摘要，--restore-temp-dir 指定镜像临时目录，错误也输出已确认进度。目录按时间递归恢复，单目录 ID 只在 --recursive=false 恢复自身。checkpoint /dir 默认走 CheckpointTree，JSON 按行输出；不冒充整树快照或在线恢复。
+
+
+- `Profile`保留CLI字段私有；`Flags`注册实际共享schema，`Validate`沿原时机校验，`Open`/`OpenWithCodec`拥有完整runtime。`BackendConfig.Open(ctx)`仅打开对象后端，不等同于`storage.Open(profile)`。
+- `ForNamespace`克隆资源预算与raw owner路径，并借用外层backend、metadata和writer锁；命名空间core关闭不得释放共用native数据库。coordinated backup禁止单core快照冒充全空间备份。
+- `OpenWithCodec`在任何验证前接管codec closer，失败和成功关闭均恰好一次；构造顺序与LIFO关闭顺序不得因拆包改变。worker保持同包，复用算法构造和设备锁。
+- 通用路径、单位、全局-gw与服务配置实际实现归`cmd/config`；本包不得导入父`cmd`或`cmd/cluster`。只有mount/blk允许远程配置，离线维护和`Open`都拒绝退回本地卷。

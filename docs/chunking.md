@@ -129,5 +129,5 @@ compact 回收能力另由创建/删除 4 MiB 大记录的测试确认；本轮�
 ```bash
 CGO_ENABLED=0 GOWORK=off go test ./...
 CGO_ENABLED=0 GOWORK=off go test ./fs/chunk -run TestFastCDC -bench BenchmarkFastCDC -benchtime=1s
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/chunk ./fs/meta ./fs/core ./fs/quota ./cmd
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/chunk ./fs/meta ./fs/core ./fs/quota ./cmd/...
 ```

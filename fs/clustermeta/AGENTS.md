@@ -27,6 +27,6 @@
 - `raft.Initialize` 仅离线首次预建投票身份，组装方在网络准入前持久消费一次性 bootstrap 材料。runtime 不用 Bootstrap=true 重建丢盘票权；节点须由排除自身的存活 weighted quorum 认证并完整追齐。
 - 核心只提交 opaque command。applyWeighted 校验应用 seq/hash/epoch/incarnation，再以同事务 native marker 幂等重放；Raft noop 不消耗应用 seq。业务 Apply 错误关闭服务准入。
 - 核心拥有 bbolt 和内部任务，Authority 借用业务 DB/transport。关闭先取消并等待核心，再关闭 native DB；Apply 不得递归提案/屏障/Close。
-- 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/clustermeta ./cmd` 与相关 race；Authority 集成继续覆盖真实认证RPC、native全盘/部分丢失重建、Apply失败、准入及genesis恢复。
+- 验证：`CGO_ENABLED=0 GOWORK=off go test ./utils/raft ./fs/clustermeta ./cmd/...` 与相关 race；Authority 集成继续覆盖真实认证RPC、native全盘/部分丢失重建、Apply失败、准入及genesis恢复。
 - 核心持有自己的错误，weighted_authority.go 在 Authority 边界转换成业务错误，不在本包保留旧核心类型别名或转发。
 - weighted_genesis.go 的 InitializeWeightedRaftFromAuthority 验证并编码应用日志，通过 `raft.InitializeFromCommands` 有界导入 opaque commands，不访问核心私有日志或数据库。它仅离线创建新组：验证稳定完整的 authority 镜像，将commit/abort的全部应用seq/hash顺序转入term1初始WAL，分batch有界落盘，最后持久commit并NOREPLACE发布。commit的Decision在Raft命令中为空，abort保留Decision且不applynative。原voters必须已停止并隔离；这不是在线改权重。新组运行时按已认证committed日志重放较早epoch历史，同epoch仍要求incarnation相符，未来epoch拒绝；native marker保证完整重放幂等。

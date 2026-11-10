@@ -12,7 +12,7 @@
 - FLUSH/FUA、只读、多连接、失败传播和取消必须覆盖；core 未确认持久化时不得返回成功。
 - 内核设备只操作本次拥有且空闲的资源，不依赖 go-fuse、cgo 或外部 nbd-client。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./export/blk ./fs/option ./fs/core ./cmd`；fs/option 覆盖相同选项下的卷读写、同步和无原缓存的备份恢复。真实设备验证使用新建卷，明确盘符归属后再创建测试文件系统；使用说明见[块模式](../../docs/block.md)。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./export/blk ./fs/option ./fs/core ./cmd/...`；fs/option 覆盖相同选项下的卷读写、同步和无原缓存的备份恢复。真实设备验证使用新建卷，明确盘符归属后再创建测试文件系统；使用说明见[块模式](../../docs/block.md)。
 
 - DirectoryPageSize 通过统一 fs/option/core 配置可达，CLI 位于 block.storage.directory_page_size；NBD 本身没有目录枚举，该设置不改变卷数据和同步语义。
 

@@ -34,7 +34,7 @@
 
 - Config.Chunking 控制后台 fixed/FastCDC；前台 raw 窗口大小不变。New 正规化策略并固化到卷格式，启动 worker 前设置 Store；验证随机覆盖、truncate、稀疏写、重启与备份恢复。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/... ./cmd/...`。相关并发修改追加 race；性能修改同时记录前台、本地同步、后台排空及缓存命中情况。
 
 - DirectoryPageSize 由 fs/option 统一配置、core 校验（默认 256、最大 4096），供 FUSE/Afero 的目录句柄使用；blk 无目录枚举但共享同一配置入口。
 

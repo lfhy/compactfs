@@ -40,10 +40,10 @@ CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 python3 scripts/verify-cluster.py --binary bin/compactfs --mib 32 --data-route direct
 python3 scripts/verify-cluster.py --binary bin/compactfs --mib 32 --data-route proxy
 python3 scripts/verify-cluster-ha.py --binary bin/compactfs --mib 8
-CGO_ENABLED=0 GOWORK=off go test ./cmd \
+CGO_ENABLED=0 GOWORK=off go test ./cmd/... \
   -run '^TestPairedMetaOnlineBackupIndependentRestoreAndRestart$' -count=3
 CPFS_COMPUTE_BINARY="$PWD/bin/compactfs" CPFS_COMPUTE_WORK_ROOT=/data1 \
-  CGO_ENABLED=0 GOWORK=off go test ./cmd \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/... \
   -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$' -count=1 -v
 ```
 

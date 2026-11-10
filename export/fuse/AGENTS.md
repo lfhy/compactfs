@@ -12,7 +12,7 @@
 - 不增加整块数据复制以简化适配；FD 与切片保持有效直到回复 `Done`，所有错误路径也要释放资源。
 - 变更异步 direct I/O、并发写入或协商大小时，验证跨 chunk、乱序写、截断和稀疏区间。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/option ./fs/core ./cmd`；fs/option 通过实际 Node/Handle 检查共同选项与同步，不宣称该测试经过内核挂载。挂载验证使用隔离目录，覆盖 fsync、重挂读回、元数据操作和卸载清理，不干扰已有挂载。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/option ./fs/core ./cmd/...`；fs/option 通过实际 Node/Handle 检查共同选项与同步，不宣称该测试经过内核挂载。挂载验证使用隔离目录，覆盖 fsync、重挂读回、元数据操作和卸载清理，不干扰已有挂载。
 
 - COMPACTFS_TEST_FUSE=1 的 TestMountedPermissions 需要 root 创建不同实际进程凭据，覆盖 bbolt/Pebble 的读写拒绝、chmod 000、补充组、setgid 和 sticky；不能只以属性回复或 root 访问证明权限已执行。
 

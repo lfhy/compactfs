@@ -12,7 +12,7 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./codec/cluster ./codec/...`，取消/队列变更追加 race。真实 HTTP 覆盖成本选择、原文/编码损坏、超时、取消、CPU回退、worker复用及 chunk 存储；硬件测试必须拥有独占设备且不初始化用户设备。
 
-真实进程闭环见 [cmd 回归](../../cmd/cluster_compress_process_test.go)，显式传入 `CPFS_COMPUTE_BINARY` 后运行 `go test ./cmd -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$'`。它使用新目录和自有 PID，记录 Gateway 路径、Job/Result 与回退证据；压缩节点持久门禁迁移和旧 STS 拒绝由命令层验证，不把 epoch 或凭据管理放进算法包。
+真实进程闭环见 [cmd 回归](../../cmd/cluster/cluster_compress_process_test.go)，显式传入 `CPFS_COMPUTE_BINARY` 后运行 `go test ./cmd/... -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$'`。它使用新目录和自有 PID，记录 Gateway 路径、Job/Result 与回退证据；压缩节点持久门禁迁移和旧 STS 拒绝由命令层验证，不把 epoch 或凭据管理放进算法包。
 
 - Config.NamespaceID绑定每个远程Job；非默认scope采用Job v2，Job/Result proof保留完整scope，默认v1保持兼容。调用方STS必须核对Job.NamespaceID，不接受不同scope的有效签名。
 - 可变授权和即时撤销必须提供 ServerConfig.Guard，将 Authorize、排队、body读取、编码、签名和响应 Write/Flush 同置于准入读锁；更新取得独占门禁并等待已有响应发布后才 ACK。Guard 不得重复取得 Authorize/SignResponse 内使用的 operations 锁。网络读写由请求 context 和 Timeout 设置 deadline，取消回调先退出再清除 deadline；HTTP 仍拥有 body/连接，raw/encoded 缓冲和队列槽在 Guard 返回前按原顺序释放。响应发布不等于远端用户已经消费 TCP 缓冲中的字节。

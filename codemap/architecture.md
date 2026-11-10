@@ -11,26 +11,33 @@ worker。目录导航见[代码索引](directories.md)，运行顺序见[核心�
 ```mermaid
 flowchart TD
     MAIN[main.go] --> CMD[cmd]
-    CMD --> FUSE[export/fuse]
-    CMD --> BLK[export/blk]
-    CMD --> OPTION[fs/option]
-    CMD --> WORKER[codec/worker]
-    CMD --> CLUSTERFS[fs/clusterfs]
-    CMD --> CLUSTERSTORE[fs/clusterstore]
-    CMD --> CLUSTERAUTH[fs/clusterauth]
-    CMD --> CLUSTERGW[fs/clustergateway]
-    CMD --> CLUSTERMETA[fs/clustermeta]
-    CMD --> REPLICA[fs/replica]
+    CMD --> STORAGE[cmd/storage]
+    CMD --> CLUSTERCLI[cmd/cluster]
+    CMD --> CLICONFIG[cmd/config]
+    CLUSTERCLI --> STORAGE
+    CLUSTERCLI --> CLICONFIG
+    STORAGE --> CLICONFIG
+    CLICONFIG --> UTILS
+    STORAGE --> FUSE[export/fuse]
+    STORAGE --> BLK[export/blk]
+    STORAGE --> OPTION[fs/option]
+    STORAGE --> WORKER[codec/worker]
+    STORAGE --> CLUSTERFS[fs/clusterfs]
+    CLUSTERCLI --> CLUSTERSTORE[fs/clusterstore]
+    CLUSTERCLI --> CLUSTERAUTH[fs/clusterauth]
+    CLUSTERCLI --> CLUSTERGW[fs/clustergateway]
+    CLUSTERCLI --> CLUSTERMETA[fs/clustermeta]
+    CLUSTERCLI --> REPLICA[fs/replica]
     REPLICA --> META
     REPLICA --> CLUSTERMETA
-    CMD --> CLUSTERBACKUP[fs/clusterbackup]
+    CLUSTERCLI --> CLUSTERBACKUP[fs/clusterbackup]
     CLUSTERAUTH --> CLUSTER
     CLUSTERAUTH --> NAMESPACE[fs/namespace]
     CLUSTER --> NAMESPACE
     CLUSTERGW --> UTILS
     CLUSTERMETA --> CLUSTER
     CLUSTERMETA --> RAFT[utils/raft]
-    CMD --> RAFT
+    CLUSTERCLI --> RAFT
     RAFT --> UTILS
     CLUSTERBACKUP --> META
     CLUSTERBACKUP --> CLUSTERMETA
@@ -78,7 +85,7 @@ flowchart TD
     CORE --> UTILS
 ```
 
-- `cmd` 负责命令与组装，选择 backend、本地 bbolt/Pebble 元数据引擎（auto 新库默认 bbolt）、缓存和算法，再交给导出协议；当前也承载 Meta/Auth 等服务运行逻辑，尚未独立为服务包。
+- 根`cmd`只做全局解析与真实命令注册。`cmd/config`统一配置原语，`cmd/storage`选择backend、本地bbolt/Pebble、缓存和算法并拥有本地命令，`cmd/cluster`拥有分布式命令和进程生命周期；后者通过私有字段的Profile使用共享组装，不增加service转发层。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的语义边界；本地 `*FileSystem` / `*File` 实现它。命名空间、块几何与同步操作都通过这个入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。

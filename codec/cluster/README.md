@@ -35,7 +35,7 @@ XXH3 仅用于 bulk 完整性，不能替代认证。可使用 HTTP 明文可信
 ```bash
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 CPFS_COMPUTE_BINARY="$PWD/bin/compactfs" CPFS_COMPUTE_WORK_ROOT=/data1 \
-  CGO_ENABLED=0 GOWORK=off go test ./cmd \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/... \
   -run '^TestComputeRealProcessesDiscoveryProxyAndFallback$' -count=3 -v
 ```
 

@@ -92,8 +92,8 @@ CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固�
 并验证自动备份恢复到新数据库、无原 raw 缓存时的完整读回。FUSE 用例不挂内核文件系统，blk 用例不挂接 NBD 设备。
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/option ./fs/core ./export/... ./cmd
+CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd/...
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/option ./fs/core ./export/... ./cmd/...
 ```
 
 目录分页作用于 FUSE 和 Afero 的有限数量读取，blk 通过同一 core 接收设置，但 NBD 无目录枚举请求。

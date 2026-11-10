@@ -71,8 +71,8 @@ B/C 使用各自角色文件、监听地址和新的状态目录。所有恢复 
 回归入口：
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./cmd -run '^TestAuthRaft|^TestInit.*Raft|^TestInitExplicitWeighted|^TestRaftRecovery'
-CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth ./cmd -run 'TestReplicationSeed|TestQuorumBarrier|TestPhysicalReplica|TestAuthRaft|TestInit.*Raft|TestInitExplicitWeighted|TestRaftRecovery'
+CGO_ENABLED=0 GOWORK=off go test ./cmd/... -run '^TestAuthRaft|^TestInit.*Raft|^TestInitExplicitWeighted|^TestRaftRecovery'
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/clusterauth ./cmd/... -run 'TestReplicationSeed|TestQuorumBarrier|TestPhysicalReplica|TestAuthRaft|TestInit.*Raft|TestInitExplicitWeighted|TestRaftRecovery'
 ```
 
 这组测试使用真实 HTTP/WebSocket，覆盖主节点停止后的自动接管、少数派拒绝账号读写和签票、恢复多数派、丢盘节点完整日志重建、严格灾备新组的退休记录重放，以及初始投票材料消费后的单节点拒绝重新投票。它不等同于跨物理机网络分区或生产吞吐测试。

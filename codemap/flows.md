@@ -5,7 +5,7 @@
 
 ## 启动与组装
 
-`main.go` → `cmd.Main` → 对应命令。mount/blk 共用 `storageFlags`、校验和 `openStorage`：
+`main.go`→`cmd.Main`→`cmd/config.PrepareGateway`→实际storage/cluster命令。全局解析接收storage实际flags schema，不让配置包回导命令包；mount/blk共用`storage.Flags`、`Profile.Validate`和`storage.Open`：
 
 1. `github.com/lfhy/flag` 统一解析 TOML 和参数，默认配置为 `~/.compactfs/config.toml`。
 
@@ -195,7 +195,7 @@ CLI 迁移：停止写入并 Sync backend → 卸载/停止 blk → 校验源/�
 
 同步卸载：umount 从配置或位置参数确定目标 → Linux mountinfo 核对 compactfs 身份 → /sync 等待 backend → 再核对 mount ID → fusermount3 -u → 等待同程序的挂载进程退出。同步失败保留挂载；不自动禁用开机任务，不改变 Afero/NBD 生命周期。
 
-FUSE 权限：cmd/fuse.go 合并 CLI 与 fuse 配置 → 校验 UID/GID 和八进制掩码 → export/fuse.Mount 复制不可变策略、启用 default_permissions 和 NullPermissions → Lookup/Getattr/READDIRPLUS 返回相同的有效属性，由内核检查 DAC/补充组/sticky。Create/Mkdir 使用实际 Caller 或显式身份覆盖，并读取实时父目录继承 setgid；创建/chmod 的有效模式持久化，挂载本身不批量改写原属主或模式。新卷根属主由初始化进程有效身份产生；该 FUSE 策略不进入共享 core/Afero/NBD 的数据路径。
+FUSE 权限：cmd/storage/fuse.go 合并 CLI 与 fuse 配置 → 校验 UID/GID 和八进制掩码 → export/fuse.Mount 复制不可变策略、启用 default_permissions 和 NullPermissions → Lookup/Getattr/READDIRPLUS 返回相同的有效属性，由内核检查 DAC/补充组/sticky。Create/Mkdir 使用实际 Caller 或显式身份覆盖，并读取实时父目录继承 setgid；创建/chmod 的有效模式持久化，挂载本身不批量改写原属主或模式。新卷根属主由初始化进程有效身份产生；该 FUSE 策略不进入共享 core/Afero/NBD 的数据路径。
 
 CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，普通用户=false），显式 TOML/参数继续覆盖，default_permissions 始终独立。new/setup/mkfs 保存解析后的布尔值；后台和开机挂载沿用配置与显式参数，不根据文件属主猜挂载进程身份。
 

@@ -947,7 +947,7 @@ Data Put 仅允许校验后的不可变创建或相同表示的幂等确认，�
 
 当前 [Namespace](../fs/meta/store.go) 首次加载后使用进程内 map，
 [core.Config](../fs/option/config.go) 直接持有 `*meta.Namespace`，
-[CLI 锁](../cmd/storage_lock_unix.go) 只保护本机 metadata 路径。
+[CLI 锁](../utils/state_lock_unix.go) 只保护本机 metadata 路径。
 因此，不能把 `meta.Engine` 换成远程 KV 就让多台 core 安全共享一个卷。
 
 建议在现有职责上增加具体能力，以下包名均是规划，不表示已存在：

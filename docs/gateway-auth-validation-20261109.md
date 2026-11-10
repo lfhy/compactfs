@@ -31,7 +31,7 @@ compactfs 正式依赖仍是 `flag v1.1.2`，保留集中兼容解析；通过�
 CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout=180s
 CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
-CGO_ENABLED=1 GOWORK=off go test -race ./cmd ./fs/cluster \
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/... ./fs/cluster \
   ./fs/clusterfs ./fs/clusterauth ./fs/clustergateway -count=1
 python3 scripts/verify-gateway-cluster.py --binary bin/compactfs --mib 4
 ```

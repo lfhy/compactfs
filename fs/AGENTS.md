@@ -20,7 +20,7 @@
 卷格式、未知 codec 与旧卷判断必须显式失败，不能用当前配置猜测历史数据。
 新增能力放在负责该语义的已有包，通用且只依赖标准库的工具再考虑下沉 utils。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/... ./export/... ./cmd`；涉及并发时对受影响层追加 race，修改流程同步更新 `codemap/`。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/... ./export/... ./cmd/...`；涉及并发时对受影响层追加 race，修改流程同步更新 `codemap/`。
 
 - cluster提供RPC/STS/Registry和持久门禁，clusterdata提供不可变对象与签名流，clusterstore管RF3、region分散与加权修复，clusterfs实现共享远程core.Access。clustermeta通过独立utils/raft核心承载namespace/placement统一应用日志，独立Auth使用另一组；选举/提交/线性化读均需严格加权多数。Gateway不投票，丢盘节点须排除自身由存活多数确认并追齐后恢复票权。Raft在线物理GC尚未开放跨leader删除fencing。
 

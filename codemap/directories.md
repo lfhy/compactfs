@@ -9,6 +9,9 @@ compactfs/
 ├── main.go
 ├── go.mod / go.sum / LICENSE / README.md / .gitignore
 ├── cmd/
+│   ├── config/
+│   ├── storage/
+│   └── cluster/
 ├── export/
 │   ├── fuse/
 │   ├── blk/
@@ -59,7 +62,10 @@ compactfs/
 | 目录 | 当前职责 | 开发指南 |
 | --- | --- | --- |
 | 根目录 | 入口、模块、MIT 许可与全局维护规则 | [AGENTS](../AGENTS.md) |
-| `cmd/` | CLI、TOML、组件组装与生命周期 | [AGENTS](../cmd/AGENTS.md) |
+| `cmd/` | 公开Main、全局解析与真实命令注册 | [AGENTS](../cmd/AGENTS.md) |
+| `cmd/config/` | 路径/单位/URL、全局与分层配置、私密文件发布 | [AGENTS](../cmd/config/AGENTS.md) |
+| `cmd/storage/` | 本地命令、共享Profile及backend/codec/runtime组装 | [AGENTS](../cmd/storage/AGENTS.md) |
+| `cmd/cluster/` | 分布式CLI、Meta/Auth和节点进程生命周期 | [AGENTS](../cmd/cluster/AGENTS.md) |
 | `export/` | 导出协议分组，本身不是 Go 包 | [AGENTS](../export/AGENTS.md) |
 | `export/fuse/` | FUSE 节点、挂载和读回复 | [AGENTS](../export/fuse/AGENTS.md) |
 | `export/blk/` | NBD 协议、稀疏卷、客户端和 Linux 挂接 | [AGENTS](../export/blk/AGENTS.md) |
@@ -104,21 +110,21 @@ compactfs/
 | 找什么 | 从哪里进入 |
 | --- | --- |
 | 程序入口、命令分发 | [main.go](../main.go)、[cmd/commands.go](../cmd/commands.go) |
-| 配置、mount/blk 共用存储组装 | [cmd/storage.go](../cmd/storage.go)、`cmd/storage_lock_*.go` |
-| 算法进程启动参数、预测参数 | [cmd/worker.go](../cmd/worker.go)、[cmd/prediction.go](../cmd/prediction.go) |
-| 块导出、自动挂接和设备别名 | [cmd/blk.go](../cmd/blk.go)、`cmd/blk_device*.go` |
-| stat/log/sync 客户端 | [cmd/diagnostics.go](../cmd/diagnostics.go) |
-| crontab 开机挂载与同步卸载 | [cmd/service.go](../cmd/service.go)、[cmd/unmount.go](../cmd/unmount.go)、`cmd/unmount_*.go`；[使用说明](../docs/setup.md#开机自动挂载) |
-| FUSE 属主、权限掩码与内核 DAC | [cmd/fuse.go](../cmd/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
-| 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/format.go](../cmd/format.go) |
+| 配置、mount/blk 共用存储组装 | [cmd/storage/storage.go](../cmd/storage/storage.go)、`utils/state_lock_*.go` |
+| 算法进程启动参数、预测参数 | [cmd/storage/worker.go](../cmd/storage/worker.go)、[cmd/storage/prediction.go](../cmd/storage/prediction.go) |
+| 块导出、自动挂接和设备别名 | [cmd/storage/blk.go](../cmd/storage/blk.go)、`cmd/storage/blk_device*.go` |
+| stat/log/sync 客户端 | [cmd/storage/diagnostics.go](../cmd/storage/diagnostics.go) |
+| crontab 开机挂载与同步卸载 | [cmd/storage/service.go](../cmd/storage/service.go)、[cmd/storage/unmount.go](../cmd/storage/unmount.go)、`cmd/storage/unmount_*.go`；[使用说明](../docs/setup.md#开机自动挂载) |
+| FUSE 属主、权限掩码与内核 DAC | [cmd/storage/fuse.go](../cmd/storage/fuse.go)、[export/fuse/permissions.go](../export/fuse/permissions.go)、[权限说明](../docs/fuse-permissions.md) |
+| 卷格式持久化、校验与 codec 清单 | [fs/meta/format.go](../fs/meta/format.go)、[fs/format/format.go](../fs/format/format.go)、[cmd/storage/format.go](../cmd/storage/format.go) |
 | 共享导出访问接口与块几何持久化 | [access.go](../fs/core/access.go)、[block_geometry.go](../fs/core/block_geometry.go) |
-| 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/distributed_services.go)、[全局入口](../cmd/global_gateway.go)、[配置层次](../cmd/service_config.go)、[部署说明](../docs/gateway-auth.md) |
-| 可选多用户隔离与多 AK/SK | [runtime 组装](../cmd/cluster_namespaces.go)、[metadata scope](../fs/meta/scope.go)、[placement scope](../fs/clusterstore/scope.go)、[使用与隔离边界](../docs/namespace-multiuser.md) |
-| 在线账号、资源预算与撤销ACK | [Auth管理](../cmd/cluster_auth_manage.go)、[Auth身份库](../fs/clusterauth/store.go)、[Meta账号同步](../cmd/cluster_accounts.go)、[预算](../cmd/cluster_resources.go)、[撤销门禁](../fs/cluster/revocation.go) |
-| Meta/Auth加权共识与重建 | [MetaServer](../cmd/cluster_meta_raft.go)、[AuthServer](../cmd/cluster_auth_raft.go)、[authority适配](../fs/clustermeta/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |
-| Meta离线新组与完整日志恢复 | [genesis](../fs/clustermeta/weighted_genesis.go)、[恢复材料命令](../cmd/cluster_raft_recovery.go)、[完整及单空间回归](../cmd/cluster_raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
-| Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/cluster_maintenance.go)、[全空间根](../cmd/cluster_roots.go)、[备份生命周期](../cmd/cluster_backup_protection.go)、[单空间备份CLI](../cmd/cluster_namespace_backup.go) |
-| 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[协调备份](../cmd/cluster_backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |
+| 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/cluster/distributed_services.go)、[全局入口](../cmd/config/global.go)、[配置层次](../cmd/config/service.go)、[部署说明](../docs/gateway-auth.md) |
+| 可选多用户隔离与多 AK/SK | [runtime 组装](../cmd/cluster/cluster_namespaces.go)、[metadata scope](../fs/meta/scope.go)、[placement scope](../fs/clusterstore/scope.go)、[使用与隔离边界](../docs/namespace-multiuser.md) |
+| 在线账号、资源预算与撤销ACK | [Auth管理](../cmd/cluster/cluster_auth_manage.go)、[Auth身份库](../fs/clusterauth/store.go)、[Meta账号同步](../cmd/cluster/cluster_accounts.go)、[预算](../cmd/cluster/cluster_resources.go)、[撤销门禁](../fs/cluster/revocation.go) |
+| Meta/Auth加权共识与重建 | [MetaServer](../cmd/cluster/cluster_meta_raft.go)、[AuthServer](../cmd/cluster/cluster_auth_raft.go)、[authority适配](../fs/clustermeta/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |
+| Meta离线新组与完整日志恢复 | [genesis](../fs/clustermeta/weighted_genesis.go)、[恢复材料命令](../cmd/cluster/cluster_raft_recovery.go)、[完整及单空间回归](../cmd/cluster/cluster_raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
+| Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/cluster/cluster_maintenance.go)、[全空间根](../cmd/cluster/cluster_roots.go)、[备份生命周期](../cmd/cluster/cluster_backup_protection.go)、[单空间备份CLI](../cmd/cluster/cluster_namespace_backup.go) |
+| 集群命令与部署 | [cmd/cluster/cluster.go](../cmd/cluster/cluster.go)、[协调备份](../cmd/cluster/cluster_backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
@@ -129,7 +135,7 @@ compactfs/
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
-| 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[cmd/metadata.go](../cmd/metadata.go) |
+| 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[cmd/storage/metadata.go](../cmd/storage/metadata.go) |
 | 有界目录页、bbolt Seek、READDIRPLUS 句柄 | [meta/directory.go](../fs/meta/directory.go)、[fuse/directory.go](../export/fuse/directory.go)、[afero/file.go](../export/afero/file.go) |
 | inode/目录/chunk 事务、打洞 | [fs/meta/store.go](../fs/meta/store.go)、[punch.go](../fs/meta/punch.go) |
 | hash、Ref、固定窗口、FastCDC 和二进制子块列表 | [fs/chunk/chunk.go](../fs/chunk/chunk.go)、[cdc.go](../fs/chunk/cdc.go)、[manifest.go](../fs/chunk/manifest.go) |
@@ -139,7 +145,7 @@ compactfs/
 | 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
 | S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |
-| CLI 后端选择与共享配置 | [cmd/backend.go](../cmd/backend.go)、[配置与重开测试](../cmd/backend_test.go) |
+| CLI 后端选择与共享配置 | [cmd/storage/backend.go](../cmd/storage/backend.go)、[配置与重开测试](../cmd/storage/backend_test.go) |
 | 编码缓存、解码缓存、raw 缓存 | [cache.go](../fs/cache/cache.go)、[reader/cache.go](../fs/cache/reader/cache.go)、[writer/store.go](../fs/cache/writer/store.go) |
 | 分片目录 FD、合并目录同步 | [fs/cache/writer/directory.go](../fs/cache/writer/directory.go) |
 | 配额增长/释放、用量与压缩比 | [state.go](../fs/quota/state.go)、[usage.go](../fs/quota/usage.go) |
@@ -188,11 +194,11 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `fs/option.WithMetadata` 配置 bbolt/Pebble；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。
 
-命令引擎统一配置在 cmd/metadata_engine.go；metadata_transfer.go 负责离线 export/import/migrate 和双路径所有权锁，metadata.go 负责 backend 备份及所选引擎 compact/rebuild。metadata_transfer_test.go 验证 CDC/gzip 数据跨引擎转换、恢复和锁边界。
+命令引擎统一配置在 cmd/storage/metadata_engine.go；metadata_transfer.go 负责离线 export/import/migrate 和双路径所有权锁，metadata.go 负责 backend 备份及所选引擎 compact/rebuild。metadata_transfer_test.go 验证 CDC/gzip 数据跨引擎转换、恢复和锁边界。
 
 生产引擎 SIGKILL 回归：fs/meta/engine_crash_linux_test.go；真实 FUSE 双引擎目录分页：export/fuse/directory_mount_linux_test.go；完整命令验证工具：scripts/verify-metadata-transfer.py。实测见 docs/verification-metadata-engines-20261104.md 与 JSON。
 
-根 Makefile 提供纯 Go build/test/install，安装 cpfs 相对符号链接。cmd/setup.go 实现 setup/new/mkfs 新卷引导；cmd/daemon.go 和平台文件管理完整参数 re-exec 与 readiness FD。使用说明见 docs/setup.md、docs/storage-arrays.md。
+根 Makefile 提供纯 Go build/test/install，安装 cpfs 相对符号链接。cmd/storage/setup.go 实现 setup/new/mkfs 新卷引导；cmd/storage/daemon.go 和平台文件管理完整参数 re-exec 与 readiness FD。使用说明见 docs/setup.md、docs/storage-arrays.md。
 
 `scripts/verify-arrays.py` 在新隔离目录验证全部布局的真实后台 FUSE 挂载、数据校验、按组容错丢成员、离线修复和 backend 元数据重建；docs/storage-arrays-validation-20261104.md/.json 保存证据。
 
@@ -202,7 +208,7 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 共享逐次历史入口为 [fs/option](../fs/option/option.go) 与 [core/history.go](../fs/core/history.go)，覆盖 Handle/File 的写、属性、删除、Rename 和 Discard；blk 的原始几何通过 meta.RestoreOrigin 验证。跨导出备份恢复测试见 fs/option/history_export_test.go。
 
-历史命令与统一 retention 参数在 [cmd/history.go](../cmd/history.go)；cmd/storage.go 为 mount/blk 绑定各自 history TOML，setup.go 引导生成。说明见 docs/history.md。
+历史命令与统一 retention 参数在 [cmd/storage/history.go](../cmd/storage/history.go)；cmd/storage/storage.go 为 mount/blk 绑定各自 history TOML，setup.go 引导生成。说明见 docs/history.md。
 
 历史实机验证脚本为 [verify-history.py](../scripts/verify-history.py)，证据见 [history-validation](../docs/history-validation-20261104.md) 及 JSON。
 

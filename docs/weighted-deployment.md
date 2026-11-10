@@ -107,5 +107,5 @@ CGO_ENABLED=0 GOWORK=off go vet ./...
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster ./fs/clusterauth \
   ./fs/clusterbackup ./fs/clustergateway ./fs/clustermeta \
-  ./fs/clusterstore ./fs/clusterfs ./cmd
+  ./fs/clusterstore ./fs/clusterfs ./cmd/...
 ```

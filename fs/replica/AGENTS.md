@@ -8,4 +8,4 @@
 - 构造成功后 Engine 拥有 base，Close 只关闭一次；Authority 仍由组装方拥有。Base 是借用视图，直接访问绕过准入；Snapshot 必须已经持有 Authority 屏障，不能递归取得 gate。
 - 本包不拥有监听端口、文件服务、后台共识或 native 格式。调用方先停请求和共识 Apply，再关闭 Engine。
 
-验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/clustermeta ./fs/clusterbackup ./cmd`，复制、取消及关闭回归追加相关包 race。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。
+验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/clustermeta ./fs/clusterbackup ./cmd/...`，复制、取消及关闭回归追加相关包 race。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。

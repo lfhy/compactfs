@@ -119,7 +119,7 @@ NBD/blk 导出原始块，文件访问权限由块设备之上的 guest 文件�
 ## 验证
 
 ```bash
-CGO_ENABLED=0 GOWORK=off go test ./cmd ./export/fuse ./fs/meta
+CGO_ENABLED=0 GOWORK=off go test ./cmd/... ./export/fuse ./fs/meta
 # Linux、root、/dev/fuse 和 fusermount3，使用测试专属临时挂载：
 COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off \
   go test ./export/fuse -run '^TestMountedPermissions$' -count=1 -v

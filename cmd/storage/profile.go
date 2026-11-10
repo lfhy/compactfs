@@ -1,0 +1,127 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	cmdconfig "github.com/lfhy/compactfs/cmd/config"
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/meta"
+)
+
+// Budget is the parsed process resource envelope used to allocate namespace
+// reservations. Profile retains the CLI spelling and all unrelated options.
+type Budget struct {
+	Disk, Raw, Read, Quota, ChunkBytes int64
+	Workers                            int
+	Cache, Writeback                   bool
+}
+
+func (p *Profile) Budget() (Budget, error) {
+	var b Budget
+	var err error
+	for _, value := range []struct {
+		text   string
+		target *int64
+	}{
+		{p.cacheBytesText, &b.Disk}, {p.readCacheText, &b.Read}, {p.quotaText, &b.Quota},
+	} {
+		if *value.target, err = cmdconfig.ParseBytes(value.text); err != nil {
+			return b, err
+		}
+	}
+	if b.Raw, err = cmdconfig.ParseBytes(p.writebackBytesText); err != nil || b.Raw < 0 {
+		return b, fmt.Errorf("invalid global raw cache budget %q", p.writebackBytesText)
+	}
+	b.Workers, b.Cache, b.Writeback = p.workers, p.cacheRoot != "", p.writebackEnabled
+	if b.Cache && b.Writeback {
+		if b.ChunkBytes, err = p.ChunkSize(); err != nil || b.ChunkBytes <= 0 {
+			return b, fmt.Errorf("invalid chunk size for namespace raw budgets %q", p.chunkSizeText)
+		}
+	}
+	return b, nil
+}
+
+// NamespaceConfig supplies borrowed resources owned by the enclosing Meta
+// process. The namespace runtime owns neither the shared native engine nor its
+// external writer lock; its Close still drains its own core and codec.
+type NamespaceConfig struct {
+	ID                string
+	Backend           backend.Backend
+	Metadata          meta.Engine
+	Budget            *Budget
+	Admission         func(context.Context) (func(), error)
+	CoordinatedBackup bool
+}
+
+func (p *Profile) ForNamespace(n NamespaceConfig) *Profile {
+	clone := *p
+	clone.namespaceID, clone.injectBackend, clone.injectMetadata = n.ID, n.Backend, n.Metadata
+	clone.injectMetadataLocked, clone.chunkAdmission = true, n.Admission
+	if n.Budget != nil {
+		b := n.Budget
+		clone.quotaText, clone.cacheBytesText = fmt.Sprint(b.Quota), fmt.Sprint(b.Disk)
+		clone.writebackBytesText, clone.readCacheText, clone.workers = fmt.Sprint(b.Raw), fmt.Sprint(b.Read), b.Workers
+	}
+	if n.CoordinatedBackup {
+		clone.metadataBackup = false
+	}
+	if n.ID != "" {
+		clone.metadataPath += ".namespace-" + n.ID
+		if clone.cacheRoot != "" {
+			clone.cacheRoot = filepath.Join(clone.cacheRoot+".namespaces", n.ID)
+		}
+	}
+	return &clone
+}
+
+// Workers returns the configured process worker count; zero selects the runtime default.
+func (p *Profile) Workers() int { return p.workers }
+
+func (p *Profile) MetadataPath() string { return p.metadataPath }
+func (p *Profile) MetadataOptions() (meta.Options, error) {
+	return p.metadataSelection.options(p.metadataPath)
+}
+func (p *Profile) ChunkSize() (int64, error) { return cmdconfig.ParseBytes(p.chunkSizeText) }
+func (p *Profile) CodecName() string         { return p.codecName }
+func (p *Profile) NamespaceID() string       { return p.namespaceID }
+
+// WithoutMetadataBackup reserves snapshots for the enclosing coordinated
+// capture, while preserving every other parsed setting.
+func (p *Profile) WithoutMetadataBackup() *Profile {
+	clone := *p
+	clone.metadataBackup = false
+	return &clone
+}
+
+func (p *Profile) LocalCodec(name string) (codec.Codec, func() error, error) {
+	clone := *p
+	clone.codecName = name
+	return localCodec(&clone)
+}
+
+type RemoteConfig struct{ Server, Credentials, DataRoute string }
+
+func (p *Profile) Remote() RemoteConfig {
+	return RemoteConfig{p.remoteServer, p.remoteCredentials, p.remoteDataRoute}
+}
+
+// CodecConfig is the execution configuration used by standalone compute nodes.
+// It does not expose mount, cache, backend or daemon command options.
+type CodecConfig struct {
+	Name, WorkerMode, WorkerSocket, WorkerBinary string
+	WorkerProcs, Concurrency                     int
+	Timeout                                      time.Duration
+	MaxChunk                                     string
+	GzipLevel, ZstdLevel                         int
+	FPGAUser, FPGAH2C, FPGAC2H                   string
+	FPGACores                                    int
+	OpenGuard                                    func() error
+}
+
+func NewCodecProfile(c CodecConfig) *Profile {
+	return &Profile{codecName: c.Name, workerMode: c.WorkerMode, workerSocket: cmdconfig.ExpandUser(c.WorkerSocket), workerBinary: cmdconfig.ExpandUser(c.WorkerBinary), workerProcs: c.WorkerProcs, workerConcurrency: c.Concurrency, workerTimeout: c.Timeout, workerMaxChunk: c.MaxChunk, chunkSizeText: c.MaxChunk, gzipLevel: c.GzipLevel, zstdLevel: c.ZstdLevel, fpgaUserDevice: c.FPGAUser, fpgaH2CDevice: c.FPGAH2C, fpgaC2HDevice: c.FPGAC2H, fpgaCores: c.FPGACores, fpgaOpenGuard: c.OpenGuard, prediction: predictionOptions{mode: "none", sampleSize: "128KiB", ratio: .9, entropy: 7.5}}
+}

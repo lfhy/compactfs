@@ -6,12 +6,15 @@
 完整维护索引见[项目地图](../codemap/README.md)，其中分别记录[具体目录](../codemap/directories.md)、
 [架构](../codemap/architecture.md)、[流程](../codemap/flows.md)和[技术选型](../codemap/technology.md)。
 开发规则见[根 AGENTS](../AGENTS.md)，本页同时保留目录迁移和既有验证记录。
-后续调整建议见[结构评审](structure-review-20261110.md)，其中的目标分层尚未迁移。
+本次依赖与命令子包迁移见[结构评审](structure-review-20261110.md)，该页区分初始审查与已落地职责。
 
 ```text
 compactfs/
   main.go                 CLI 入口
-  cmd/                    命令、配置和组件组装
+  cmd/                    Main全局解析与真实命令注册
+    config/               路径、单位、URL和全局/服务分层配置
+    storage/              本地命令、私有Profile与共享存储组装
+    cluster/              分布式CLI与进程生命周期（clustercli）
   export/                 导出协议所在目录
     fuse/                 FUSE 挂载、节点和 splice 回复
     blk/                  NBD 协议、块卷和内核挂接
@@ -24,6 +27,7 @@ compactfs/
   utils/                  可复用任务池与持久化工具
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
+    state_lock_*.go       进程共享状态所有权锁
     raft/                 通用固定成员加权共识、WAL、离线命令初始化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
@@ -66,7 +70,7 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 格式与挂载规则见[卷格式](format.md)。
 `fs/option` 统一配置类型和 `With*`，在 `core.New` 中应用，再选择具体导出；见[选项指导](../fs/option/README.md)。
 core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的类型别名。
-这些包直接实现各自职责；`fs/` 仅作目录分组，没有额外的转发 Go 包。
+这些包直接实现各自职责；`fs/`仅作目录分组。cmd子包也拥有真实命令或配置实现，依赖为cluster→storage→config，不回导根cmd；共享存储行为通过Profile实际组装接口使用，CLI字段保留私有。
 算法包 `codec` 可由独立 worker 使用，父包 `utils` 仅依赖标准库；独立子包 `utils/raft` 使用 bbolt/XXH3，拥有通用共识实现，不导入 fs/codec/cmd。
 
 分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
