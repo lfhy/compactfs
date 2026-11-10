@@ -125,3 +125,5 @@ server内部的Meta/Data/Compute及其空间、预算和备份保持同一生命
 
 该阶段提交后的精确构建与真实两机故障回归见[结构调整验证](structure-validation-20261110.md)，
 包括完整/仅authority丢盘重建、换主和RF3修复；原始失败尝试一并保留。
+
+顶级conf与逐命令拆分后的最终检查和两机复验见[命令包验证](command-layout-validation-20261110.md)。

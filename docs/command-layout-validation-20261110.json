@@ -1,0 +1,296 @@
+{
+  "date": "2026-11-10",
+  "scope": "top-level conf and one package per top-level CLI command",
+  "code_commit": "4ec88fbdbab1e4033ad932c002c429e18f330673",
+  "conf_commit": "581013bf2b4b97937922e381c296fffb83176550",
+  "baseline_commit": "d49c411dba1802728528840e4c574f720ef9d758",
+  "artifact_root": "/data1/cpfs-command-layout-validation-qlxl2rne",
+  "source_manifest": {
+    "scope": "all tracked non-test Go files plus go.mod/go.sum, not an exact binary input manifest",
+    "files": 335,
+    "blake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e",
+    "unchanged_across_checks": true
+  },
+  "clean_build": {
+    "binary_blake2b": "b401d78af623fd2faed8b4444336e5f893c93391d069900eb1992694ae0c2a74d74a13361fd85065ba47b18a4c771fcdd2c85c4567f95e139e30bae04bdeb174",
+    "runner_blake2b": "2700f15953c80dc2926b8bf6f6f42688d83dcde178aa38e2c874f8051053aa7c1fe5b6c48b3948a827af13d89b416af4af7b99f99a43c2dee98fd544b2b5bca8",
+    "go_build_info": "bin/compactfs: go1.26.0\n\tpath\tgithub.com/lfhy/compactfs\n\tmod\tgithub.com/lfhy/compactfs\tv0.0.0-20261110081118-4ec88fbdbab1\t\n\tdep\tgithub.com/RaduBerinde/axisds\tv0.1.0\th1:YItk/RmU5nvlsv/awo2Fjx97Mfpt4JfgtEVAGPrLdz8=\n\tdep\tgithub.com/RaduBerinde/btreemap\tv0.0.0-20250419174037-3d62b7205d54\th1:bsU8Tzxr/PNz75ayvCnxKZWEYdLMPDkUgticP4a4Bvk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.47.5\th1:5yA+A+BiXbDq1ZLbYwPViwhEGDMdR0MEhL8Jh2LnLS4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.25\th1:MW0Iql1SOTgQPj8mCxrU/eH/K/AIDWi08ItOsXaWRLU=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.33.13\th1:u52x6ISQOx172tpwM0VRxhJzEsTJYpMcEYUGM2A1wrw=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.20.13\th1:j4z41OtspmQ3ftQycaDunJ26b69a9SHfaSVUPqgRv8k=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.20.5\th1:iXjy2SFhGYNB1jWZBhQqq8HbhsbPF23w+/zbMvPXsTg=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.5.8\th1:gzIWc3DTPfPbWKrQnmL6BV6WD7NPD1htxzgdk/bQ/Z4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.8.8\th1:PWv+vG8aCLS8qd+HPdYhK7Vees90aKHWFFQ1AGYD/8E=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.5.8\th1:WOp5De9iWdEHDPh2Kb0tBP3vGBm/dVAuRGh4a4tqduo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.23\th1:MCIR6iZaCKO4UE0hUvoWWLI6JVjppopV64JfAJaMjng=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.11.9\th1:GACgECI422Xt5n4Pojr3O0aocPv8lfH4PJe2Aon5Wv8=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.14.8\th1:+PMpWlJYOn2tm7sm6OZ/ZLd4jStl17T7wjNapd1Rczs=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.20.8\th1:RS1Wt+K0r4X0ci9Vf4JYTUfHzsQihYA2LgGJeEneKpk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.114.6\th1:to7+Vr3rLkpYRwVKJ5QRriI0eE306vrVN/6TnVHgxvY=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/signin\tv1.12.1\th1:WZLC+k/CZx11kZGQDqu9mpA8yhiXGX2I//jhuJE1FDo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.39.1\th1:4VB/dnDo7pmXSLQMszSoBzWndENuc7mzwTpD6lQn77A=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.44.1\th1:w8yui2ZqdHmGwVBDGvazoIvKw/DnLENBLkYnN8q8iqo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.51.6\th1:BVjKrtRUtSYKztBCCfE1oAB+d3ViKcW2cKZfserOqMQ=\n\tdep\tgithub.com/aws/smithy-go\tv1.28.7\th1:h/n1SHrwVtaDYLz8mR1/Kq4Xh4RaFbFW7bOYckg9mfE=\n\tdep\tgithub.com/beorn7/perks\tv1.0.1\th1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=\n\tdep\tgithub.com/cespare/xxhash/v2\tv2.2.0\th1:DC2CZ1Ep5Y4k3ZQ899DldepgrayRUGE6BBZ/cd9Cj44=\n\tdep\tgithub.com/cockroachdb/crlib\tv0.0.0-20241112164430-1264a2edc35b\th1:SHlYZ/bMx7frnmeqCu+xm0TCxXLzX3jQIVuFbnFGtFU=\n\tdep\tgithub.com/cockroachdb/errors\tv1.11.3\th1:5bA+k2Y6r+oz/6Z/RFlNeVCesGARKuC6YymtcDrbC/I=\n\tdep\tgithub.com/cockroachdb/logtags\tv0.0.0-20230118201751-21c54148d20b\th1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=\n\tdep\tgithub.com/cockroachdb/pebble/v2\tv2.1.7\th1:hFQnbsniSWg9BVcNKMuaUufYPiVXY6uJvaY9grbQ9+U=\n\tdep\tgithub.com/cockroachdb/redact\tv1.1.5\th1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=\n\tdep\tgithub.com/cockroachdb/swiss\tv0.0.0-20260820225851-333444432258\th1:IJ+uNItEm0qx9FE2AgIc1PMsCUtk8nbSIzhQE1t5GWw=\n\tdep\tgithub.com/cockroachdb/tokenbucket\tv0.0.0-20230807174530-cc333fc44b06\th1:zuQyyAKVxetITBuuhv3BI9cMrmStnpT18zmgmTxunpo=\n\tdep\tgithub.com/coder/websocket\tv1.8.14\th1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=\n\tdep\tgithub.com/fatih/color\tv1.13.0\th1:8LOYc1KYPPmyKMuN8QV2DNRWNbLo6LZ0iLs8+mlH53w=\n\tdep\tgithub.com/fsnotify/fsnotify\tv1.6.0\th1:n+5WquG0fcWoWp6xPWfHdbskMCQaFnG6PfBrh1Ky4HY=\n\tdep\tgithub.com/getsentry/sentry-go\tv0.27.0\th1:Pv98CIbtB3LkMWmXi4Joa5OOcwbmnX88sF5qbK3r3Ps=\n\tdep\tgithub.com/gogo/protobuf\tv1.3.2\th1:Ov1cvc58UF3b5XjBnZv7+opcTcQFZebYjWzi34vdm4Q=\n\tdep\tgithub.com/golang/protobuf\tv1.5.3\th1:KhyjKVUg7Usr/dYsdSqoFveMYd5ko72D+zANwlG1mmg=\n\tdep\tgithub.com/golang/snappy\tv0.0.5-0.20231225225746-43d5d4cd4e0e\th1:4bw4WeyTYPp0smaXiJZCNnLrvVBqirQVreixayXezGc=\n\tdep\tgithub.com/hanwen/go-fuse/v2\tv2.12.1\th1:b6NXOPCraS9NvN4vtHZXDN1nsNKdoDlyafWxWnuO30Q=\n\tdep\tgithub.com/hashicorp/hcl\tv1.0.0\th1:0Anlzjpi4vEasTeNFn2mLJgTSwt0+6sfsiTG8qcWGx4=\n\tdep\tgithub.com/klauspost/compress\tv1.20.1\th1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=\n\tdep\tgithub.com/klauspost/cpuid/v2\tv2.2.10\th1:tBs3QSyvjDyFTq3uoc/9xFpCuOsJQFNPiAhYdw2skhE=\n\tdep\tgithub.com/klauspost/reedsolomon\tv1.12.4\th1:5aDr3ZGoJbgu/8+j45KtUJxzYm8k08JGtB9Wx1VQ4OA=\n\tdep\tgithub.com/kr/pretty\tv0.3.1\th1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=\n\tdep\tgithub.com/kr/text\tv0.2.0\th1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=\n\tdep\tgithub.com/lfhy/flag\tv1.1.3\th1:4RH8hQSP5ODmUVSMVcJPGQQsKIVADA/g9s2MkB1TjIM=\n\tdep\tgithub.com/lfhy/fpga-gzip\tv0.0.2\th1:pRXAuUBD7uH+xGEdMjAornWqYDGdw4l83EAFkIOgNv4=\n\tdep\tgithub.com/magiconair/properties\tv1.8.7\th1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=\n\tdep\tgithub.com/mattn/go-colorable\tv0.1.13\th1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=\n\tdep\tgithub.com/mattn/go-isatty\tv0.0.17\th1:BTarxUcIeDqL27Mc+vyvdWYSL28zpIhv3RoTdsLMPng=\n\tdep\tgithub.com/mattn/go-runewidth\tv0.0.13\th1:lTGmDsbAYt5DmK6OnoV7EuIF1wEIFAcxld6ypU4OSgU=\n\tdep\tgithub.com/matttproud/golang_protobuf_extensions\tv1.0.4\th1:mmDVorXM7PCGKw94cs5zkfA9PSy5pEvNWRP0ET0TIVo=\n\tdep\tgithub.com/minio/minlz\tv1.2.3\th1:xUNhxBd8AlRJbJIsFkVmrN96gk9as9PjheVh3f9x90s=\n\tdep\tgithub.com/mitchellh/mapstructure\tv1.5.0\th1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyuac5Z2hdY=\n\tdep\tgithub.com/pelletier/go-toml/v2\tv2.0.8\th1:0ctb6s9mE31h0/lhu+J6OPmVeDxJn+kYnJc2jZR9tGQ=\n\tdep\tgithub.com/pierrec/lz4/v4\tv4.1.22\th1:cKFw6uJDK+/gfw5BcDL0JL5aBsAFdsIT18eRtLj7VIU=\n\tdep\tgithub.com/pkg/errors\tv0.9.1\th1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=\n\tdep\tgithub.com/prometheus/client_golang\tv1.16.0\th1:yk/hx9hDbrGHovbci4BY+pRMfSuuat626eFsHb7tmT8=\n\tdep\tgithub.com/prometheus/client_model\tv0.3.0\th1:UBgGFHqYdG/TPFD1B1ogZywDqEkwp3fBMvqdiQ7Xew4=\n\tdep\tgithub.com/prometheus/common\tv0.42.0\th1:EKsfXEYo4JpWMHH5cg+KOUWeuJSov1Id8zGR8eeI1YM=\n\tdep\tgithub.com/prometheus/procfs\tv0.10.1\th1:kYK1Va/YMlutzCGazswoHKo//tZVlFpKYh+PymziUAg=\n\tdep\tgithub.com/rivo/uniseg\tv0.2.0\th1:S1pD9weZBuJdFmowNwbpi7BJ8TNftyUImj/0WQi72jY=\n\tdep\tgithub.com/rogpeppe/go-internal\tv1.9.0\th1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=\n\tdep\tgithub.com/spf13/afero\tv1.9.5\th1:stMpOSZFs//0Lv29HduCmli3GUfpFoF3Y1Q/aXj/wVM=\n\tdep\tgithub.com/spf13/cast\tv1.5.1\th1:R+kOtfhWQE6TVQzY+4D7wJLBgkdVasCEFxSUBYBYIlA=\n\tdep\tgithub.com/spf13/jwalterweatherman\tv1.1.0\th1:ue6voC5bR5F8YxI5S67j9i582FU4Qvo2bmqnqMYADFk=\n\tdep\tgithub.com/spf13/pflag\tv1.0.10\th1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=\n\tdep\tgithub.com/spf13/viper\tv1.16.0\th1:rGGH0XDZhdUOryiDWjmIvUSWpbNqisK8Wk0Vyefw8hc=\n\tdep\tgithub.com/subosito/gotenv\tv1.4.2\th1:X1TuBLAMDFbaTAChgCBLu3DU3UPyELpnF2jjJ2cz/S8=\n\tdep\tgithub.com/zeebo/xxh3\tv1.1.0\th1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=\n\tdep\tgo.etcd.io/bbolt\tv1.5.0\th1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=\n\tdep\tgolang.org/x/exp\tv0.0.0-20230626212559-97b1e661b5df\th1:UA2aFVmmsIlefxMk29Dp2juaUSth8Pyn3Tq5Y5mJGME=\n\tdep\tgolang.org/x/sys\tv0.45.0\th1:dO4czNzziLiiXplLQgBCEpCvXQ3dnkn0SdaZSYdQ+FY=\n\tdep\tgolang.org/x/text\tv0.14.0\th1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=\n\tdep\tgoogle.golang.org/protobuf\tv1.33.0\th1:uNO2rsAINq/JlFpSdYEKIZ0uKD/R9cpdv0T+yoGwGmI=\n\tdep\tgopkg.in/ini.v1\tv1.67.0\th1:Dgnx+6+nfE+IfzjUEISNeydPJh9AXNNsWbGP9KzCsOA=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=4ec88fbdbab1e4033ad932c002c429e18f330673\n\tbuild\tvcs.time=2026-11-10T08:11:18Z\n\tbuild\tvcs.modified=false\n"
+  },
+  "structure": {
+    "packages": 60,
+    "commands": [
+      "mount",
+      "setup",
+      "service",
+      "umount",
+      "array",
+      "history",
+      "blk",
+      "worker",
+      "quota",
+      "format",
+      "backup",
+      "compact",
+      "rebuild",
+      "metadata",
+      "config",
+      "stat",
+      "log",
+      "sync",
+      "server",
+      "gw",
+      "auth"
+    ],
+    "componentPackages": [
+      "github.com/lfhy/compactfs/cmd/automount",
+      "github.com/lfhy/compactfs/cmd/cluster",
+      "github.com/lfhy/compactfs/cmd/control",
+      "github.com/lfhy/compactfs/cmd/storage"
+    ],
+    "violations": [],
+    "import_report": "/data1/cpfs-command-layout-validation-qlxl2rne/production-dependencies.json"
+  },
+  "help": {
+    "cases": 58,
+    "byteIdentical": 58,
+    "differences": []
+  },
+  "test_preservation": {
+    "baselineFunctions": 172,
+    "currentFunctions": 177,
+    "missing": [],
+    "addedOrSplit": [
+      "TestDistributedExportGatewayPrecedence",
+      "TestWorkerPredictionConfiguration",
+      "TestServiceArgumentValidation",
+      "TestQuotaBackendSelection",
+      "TestArrayConfigRedactsMemberCredentials"
+    ]
+  },
+  "checks": {
+    "full-test-final": {
+      "command": [
+        "go",
+        "test",
+        "-json",
+        "./...",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_SUPERVISOR_BINARY": "/root/compactfs/bin/compactfs",
+        "CPFS_COMPUTE_WORK_ROOT": "/data1/cpfs-command-layout-validation-qlxl2rne"
+      },
+      "exit": 0,
+      "seconds": 41.05489791999571,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "race": {
+      "command": [
+        "go",
+        "test",
+        "-race",
+        "-json",
+        "./cmd/...",
+        "./conf",
+        "./utils",
+        "-count=1",
+        "-timeout=240s"
+      ],
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "exit": 0,
+      "seconds": 38.439050281071104,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "full-vet": {
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "exit": 0,
+      "seconds": 0.611552129033953,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "clean-build": {
+      "command": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "exit": 0,
+      "seconds": 1.2624830899294466,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "fuse-metadata-transfer": {
+      "command": [
+        "python3",
+        "scripts/verify-metadata-transfer.py",
+        "--binary",
+        "bin/compactfs",
+        "--root",
+        "/data1/cpfs-command-layout-validation-qlxl2rne",
+        "--files",
+        "64"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_FAILOVER_BINARY": null
+      },
+      "exit": 0,
+      "seconds": 1.3519037270452827,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "cli-lifecycle": {
+      "command": [
+        "python3",
+        "/data1/cpfs-command-layout-validation-qlxl2rne/verify-cli-lifecycle.py"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_FAILOVER_BINARY": null
+      },
+      "exit": 0,
+      "seconds": 0.6299652809975669,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    },
+    "crosshost": {
+      "command": [
+        "python3",
+        "scripts/verify-weighted-cluster.py",
+        "--binary",
+        "bin/compactfs",
+        "--work-root",
+        "/data1/cpfs-command-layout-validation-qlxl2rne",
+        "--report",
+        "/data1/cpfs-command-layout-validation-qlxl2rne/crosshost-report.json"
+      ],
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "CPFS_COMPUTE_BINARY": null,
+        "CPFS_SUPERVISOR_BINARY": null,
+        "CPFS_COMPUTE_WORK_ROOT": null
+      },
+      "exit": 0,
+      "seconds": 53.17826855194289,
+      "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+    }
+  },
+  "first_failures": [
+    {
+      "phase": "conf migration optional race",
+      "details": "First cmd/cluster race invocation failed, but tool output was truncated and the failing test could not be identified. Unchanged-Go-logic JSON rerun passed. No cause or fix is claimed.",
+      "complete_rerun_log": "/data1/cpfs-conf-validation-txx2lmam/race.jsonl"
+    },
+    {
+      "phase": "initial full test with real-process opt-ins",
+      "log": "/data1/cpfs-command-layout-validation-qlxl2rne/full-test.log",
+      "tests": [
+        "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+        "TestComputeRealProcessesDiscoveryProxyAndFallback"
+      ],
+      "details": "Outdated opt-in fixture deployment: supervisor assumed paired files after weighted init; compute gate epoch advanced without a successor authority registration lease. Only test wiring changed. Final full test enables both opt-ins and passes.",
+      "compute_summary": "/data1/cpfs-command-layout-validation-qlxl2rne/compute-process-fixture-summary.json"
+    }
+  ],
+  "fuse_metadata": {
+    "report": "/data1/cpfs-command-layout-validation-qlxl2rne/compactfs-engine-verification-yt9mdgwy/result.json",
+    "phases": 5,
+    "files_per_phase": 66,
+    "codec": "gzip",
+    "chunk_bytes": 65536,
+    "chunking": "fastcdc",
+    "checks": "bbolt/Pebble migrate both directions, export/import, backup/rebuild, bytes/inodes/modes/directory equality",
+    "passed": true
+  },
+  "cli_lifecycle": {
+    "report": "/data1/cpfs-command-layout-validation-qlxl2rne/cli-lifecycle-9sf11c8a/report.json",
+    "bytes": 6291456,
+    "checks": "new/config, daemon mount, stat/log/sync, umount, format, backup, remount with a new cache and exact read-back",
+    "passed": true
+  },
+  "crosshost": {
+    "success": true,
+    "started_utc": "2026-11-10T08:12:42Z",
+    "finished_utc": "2026-11-10T08:13:35Z",
+    "root": "/data1/cpfs-command-layout-validation-qlxl2rne/cpfs-weighted-crosshost-ckq08jx0",
+    "remote_root": "/root/cpfs-weighted-crosshost-OxMFEmqa",
+    "remote_host": "root@192.168.41.100",
+    "physical_hosts": 2,
+    "topology": "two local Meta + one remote Meta, independent single-member Raft Auth, two gateways, RF3 from two local Data + one remote Data and a local spare",
+    "network": "only gateways listen on NIC addresses; every Meta member endpoint is an owner gateway physical-service URL; Meta/Auth/Data private listeners are loopback",
+    "codec": "raw",
+    "chunk_bytes": 1048576,
+    "cache": "new client session per operation; decoded read cache/read-ahead/staging disabled; host page cache retained",
+    "sync_boundary": "RF3 durable objects and majority-weight Meta namespace/placement commit; backend fsync before success",
+    "performance_scope": "functional regression timings, not a physical link throughput benchmark",
+    "meta_voting_weights": {
+      "meta-1": 1,
+      "meta-2": 1,
+      "meta-3": 1
+    },
+    "meta_election_priorities": {
+      "meta-1": 120,
+      "meta-2": 100,
+      "meta-3": 80
+    },
+    "initial_leader": 1,
+    "failover_leader": 2,
+    "placement_records": 4,
+    "checks": [
+      "three physical Meta members replicate over HMAC WebSockets addressed only by public owner gateway routes; RF3 remote Data bytes stream through gateways and match",
+      "SIGKILL of the active Meta elects a new quorum leader without external fencing commands; fresh authenticated sessions read confirmed data and commit new RF3 data",
+      "remote Meta starts without its owned native DB/WAL/Raft state after bootstrap consumption, obtains quorum-certified recovery and replays all committed namespace/placement domains",
+      "remote authority-only disk loss preserves both native databases and markers, restores certified consensus history, validates retained watermarks after recovery and serves both confirmed files",
+      "a failed Data is replaced by the healthy spare through background durable-copy/CAS repair; stopped applied Meta index has three distinct replicas per object and excludes the dead node"
+    ]
+  },
+  "crosshost_operations": {
+    "count": 12,
+    "all_verified": true
+  },
+  "limits": [
+    "Functionality checks do not establish a throughput improvement.",
+    "Cross-host Auth is an independent single-member Raft group; multi-member Auth is covered by ordinary tests.",
+    "Compute gate successor uses authenticated production Registry/registration handlers, rather than a full successor Meta deployment."
+  ],
+  "documentation": {
+    "localLinksChecked": 791,
+    "broken": [],
+    "maintainedDirectories": 65,
+    "missingGuides": [],
+    "sourceFiles": 335,
+    "sourceBlake2b": "d07bb7da410a6c865d720cfcbbd64cc6015ab8122f529b4bf5651b2408ac1e96407f5c924648ea0882452b44615b636784f2490092b812ae77225768621b369e"
+  }
+}
