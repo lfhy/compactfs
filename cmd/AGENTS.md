@@ -92,3 +92,5 @@
 - region 默认空且不作为启动条件；未传参数、TOML空字符串及--region=清空已配置区域均须能启动并完成服务注册/发现。没有区域标签也可组成RF3，不把区域数当作副本数门禁。
 
 - typed MetaServer先接收quorum门禁下的节点注册、安装持久门禁，再等待RF3后开放文件服务，不能让注册等待Active造成启动循环。文件/forward/后台issuer均使用Active门禁。新term或不确定结果后Activation改变须关闭旧文件服务并重建core；正常Commit/Apply水位差不退休。先停请求、后停Raft Apply、最后关借用native DB；多路复制RPC单次取消不能关闭整条健康WS。
+
+- 固定成员共识直接使用公开 `utils/raft.Config/Member/Request/Response`；cmd 注入认证RPC，clustermeta 适配应用WAL与native状态机。初始化空组用 `raft.Initialize`，已有完整应用日志用 `clustermeta.InitializeWeightedRaftFromAuthority`，不保留旧核心API转发。

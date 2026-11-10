@@ -24,6 +24,7 @@ compactfs/
   utils/                  可复用任务池与持久化工具
     pool.go               有界任务队列、取消与排空
     durable.go            创建目录与目录项持久化
+    raft/                 通用固定成员加权共识、WAL、离线命令初始化
   fs/                     文件系统相关组件
     core/                 各导出入口共享的文件读写引擎
     option/               三种导出共用的存储配置和 With* 选项
@@ -39,7 +40,7 @@ compactfs/
     cluster/              WebSocket RPC、HMAC/STS、注册与持久门禁
     clustergateway/       对等网关发现、服务租约与 HTTP/WS 转发
     clusterauth/          类型化账号/空间/AK 库、内存快照与 STS
-    clustermeta/          加权 Raft、应用 Authority 日志与恢复
+    clustermeta/          应用 Authority 日志、Raft 适配与恢复
     clusterdata/          不可变对象 HTTP 服务与客户端、签名证明
     clusterstore/         placement 索引、RF3 backend 与修复/再均衡
     clusterfs/            共享文件协议、服务端与远程 core.Access
@@ -64,7 +65,7 @@ FD 回复由 FUSE 适配器转换为 splice 或向量回复。
 `fs/option` 统一配置类型和 `With*`，在 `core.New` 中应用，再选择具体导出；见[选项指导](../fs/option/README.md)。
 core 原来的 Config/ReadConfig/MetadataBackupConfig 保留为公共配置的类型别名。
 这些包直接实现各自职责；`fs/` 仅作目录分组，没有额外的转发 Go 包。
-算法包 `codec` 可由独立 worker 使用，通用工具 `utils` 仅依赖标准库。
+算法包 `codec` 可由独立 worker 使用，父包 `utils` 仅依赖标准库；独立子包 `utils/raft` 使用 bbolt/XXH3，拥有通用共识实现，不导入 fs/codec/cmd。
 
 分布式模式下，`clusterfs.Client` 实现相同的 `core.Access`，三种导出共用远程文件语义。
 `clusterstore` 管对象归属与副本，`clusterdata` 管实际对象传输；Gateway 管发现和转发，

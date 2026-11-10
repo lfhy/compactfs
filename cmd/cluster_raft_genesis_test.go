@@ -13,6 +13,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 func waitGenesisAuthority(t *testing.T, a *cm.Authority) {
@@ -49,15 +50,15 @@ func TestMetaRaftInitReplaysJournalAndRejectsMismatchedGeneration(t *testing.T) 
 	if err = a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return applied.Load(), nil }); err != nil {
 		t.Fatal(err)
 	}
-	raft, closeTransport, err := weightedRuntimeConfig(identity, "/v1/control")
+	raftConfig, closeTransport, err := weightedRuntimeConfig(identity, "/v1/control")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raft.Directory = filepath.Join(directory, "raft")
-	if err = cm.InitializeWeightedRaft(raft); err != nil {
+	raftConfig.Directory = filepath.Join(directory, "raft")
+	if err = raft.Initialize(raftConfig); err != nil {
 		t.Fatal(err)
 	}
-	if err = a.StartWeightedRaft(context.Background(), raft, func(context.Context, cm.Status) error { return nil }); err != nil {
+	if err = a.StartWeightedRaft(context.Background(), raftConfig, func(context.Context, cm.Status) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()

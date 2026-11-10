@@ -24,6 +24,9 @@ flowchart TD
     CLUSTERAUTH --> CLUSTER
     CLUSTERGW --> UTILS
     CLUSTERMETA --> CLUSTER
+    CLUSTERMETA --> RAFT[utils/raft]
+    CMD --> RAFT
+    RAFT --> UTILS
     CLUSTERBACKUP --> META
     CLUSTERBACKUP --> CLUSTERMETA
     CLUSTERBACKUP --> CLUSTERSTORE
@@ -78,7 +81,7 @@ flowchart TD
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
-- `utils` 仅依赖标准库，不作为业务包反向导入入口。
+- 父包 `utils` 仅依赖标准库，不作为业务包反向导入入口。独立子包 `utils/raft` 以 bbolt/XXH3 实现通用加权协议和WAL，不导入 fs、codec、cmd；Authority 通过 opaque Apply/Call 适配。
 
 ## 跨层契约
 
@@ -129,7 +132,7 @@ flowchart TD
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
 - afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
 
-集群 `fs/clustermeta` 为 namespace 与 placement 提供统一应用 WAL，加权 Raft WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`meta.ReplicatedEngine` 只应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
+集群 `fs/clustermeta` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`meta.ReplicatedEngine` 只应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
 
 元数据备份由 core 保护快照 raw pin 并上传本地依赖，meta 负责 bbolt 一致镜像、SHA-256、保留策略和恢复校验。cmd 提供离线 backup/compact/rebuild 与进程所有权锁，活动索引仍在本地，备份不提供远程多写协调。
 

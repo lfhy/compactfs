@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-func (r *WeightedRaft) requestLocked(op string) WeightedRaftRequest {
-	return WeightedRaftRequest{Operation: op, ClusterID: r.cfg.ClusterID, ConfigHash: r.state.ConfigHash, NodeID: r.cfg.NodeID, Term: r.state.Term}
+func (r *Node) requestLocked(op string) Request {
+	return Request{Operation: op, ClusterID: r.cfg.ClusterID, ConfigHash: r.state.ConfigHash, NodeID: r.cfg.NodeID, Term: r.state.Term}
 }
-func (r *WeightedRaft) responseLocked() WeightedRaftResponse {
-	resp := WeightedRaftResponse{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
+func (r *Node) responseLocked() Response {
+	resp := Response{NodeID: r.cfg.NodeID, ConfigHash: r.state.ConfigHash, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, VotingReady: r.state.VotingReady}
 	if r.state.Commit > 0 {
 		entry, err := r.entryLocked(r.state.Commit)
 		if err == nil {
@@ -20,7 +20,7 @@ func (r *WeightedRaft) responseLocked() WeightedRaftResponse {
 	}
 	return resp
 }
-func (r *WeightedRaft) stepDownLocked(term uint64) error {
+func (r *Node) stepDownLocked(term uint64) error {
 	if term > r.state.Term {
 		r.state.Term = term
 		r.state.VotedFor = ""
@@ -33,19 +33,19 @@ func (r *WeightedRaft) stepDownLocked(term uint64) error {
 	r.signalLocked()
 	return nil
 }
-func (r *WeightedRaft) notifyApply() {
+func (r *Node) notifyApply() {
 	select {
 	case r.wakeApply <- struct{}{}:
 	default:
 	}
 }
-func (r *WeightedRaft) notifyReplication() {
+func (r *Node) notifyReplication() {
 	select {
 	case r.wakeReplication <- struct{}{}:
 	default:
 	}
 }
-func (r *WeightedRaft) launchLocked(fn func()) bool {
+func (r *Node) launchLocked(fn func()) bool {
 	if r.closed || r.ctx.Err() != nil {
 		return false
 	}
@@ -56,9 +56,9 @@ func (r *WeightedRaft) launchLocked(fn func()) bool {
 
 // Handle must only receive an authenticated physical member ID in from. A
 // configuration hash mismatch is rejected before it can change term or disk.
-func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRequest) (WeightedRaftResponse, error) {
+func (r *Node) Handle(ctx context.Context, from string, q Request) (Response, error) {
 	if err := ctx.Err(); err != nil {
-		return WeightedRaftResponse{}, err
+		return Response{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -163,7 +163,7 @@ func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRe
 			return resp, nil
 		}
 	}
-	var additions []WeightedRaftEntry
+	var additions []Entry
 	var truncate uint64
 	for i, e := range q.Entries {
 		if e.Index > r.last {
@@ -210,11 +210,11 @@ func (r *WeightedRaft) Handle(ctx context.Context, from string, q WeightedRaftRe
 	}
 	return resp, nil
 }
-func (r *WeightedRaft) upToDateLocked(index, term uint64) bool {
+func (r *Node) upToDateLocked(index, term uint64) bool {
 	return term > r.lastTerm || (term == r.lastTerm && index >= r.last)
 }
 
-func (r *WeightedRaft) run(parent context.Context) {
+func (r *Node) run(parent context.Context) {
 	defer r.wg.Done()
 	ticker := time.NewTicker(r.cfg.HeartbeatInterval)
 	defer ticker.Stop()
@@ -255,7 +255,7 @@ func (r *WeightedRaft) run(parent context.Context) {
 		r.mu.Unlock()
 	}
 }
-func (r *WeightedRaft) runApply() {
+func (r *Node) runApply() {
 	defer r.wg.Done()
 	for {
 		select {
@@ -269,7 +269,7 @@ func (r *WeightedRaft) runApply() {
 	}
 }
 
-func (r *WeightedRaft) campaign() {
+func (r *Node) campaign() {
 	defer func() { r.mu.Lock(); r.campaigning = false; r.mu.Unlock() }()
 	r.mu.Lock()
 	if r.availableLocked() != nil || r.role == "leader" {
@@ -324,9 +324,9 @@ func (r *WeightedRaft) campaign() {
 		r.failLocked(errors.New("weighted raft log index exhausted"))
 		return
 	}
-	e := WeightedRaftEntry{Index: r.last + 1, Term: r.state.Term, Kind: "noop"}
+	e := Entry{Index: r.last + 1, Term: r.state.Term, Kind: "noop"}
 	e.Checksum = weightedEntryChecksum(e)
-	if r.persistLocked([]WeightedRaftEntry{e}, 0) != nil {
+	if r.persistLocked([]Entry{e}, 0) != nil {
 		return
 	}
 	for id := range r.members {
@@ -343,11 +343,11 @@ func (r *WeightedRaft) campaign() {
 
 type weightedVoteResult struct {
 	id       string
-	response WeightedRaftResponse
+	response Response
 	err      error
 }
 
-func (r *WeightedRaft) collectVotes(q WeightedRaftRequest, expected uint64) bool {
+func (r *Node) collectVotes(q Request, expected uint64) bool {
 	r.mu.Lock()
 	weight := r.members[r.cfg.NodeID].Weight
 	if weight > r.total/2 {
@@ -403,7 +403,7 @@ func (r *WeightedRaft) collectVotes(q WeightedRaftRequest, expected uint64) bool
 	return false
 }
 
-func (r *WeightedRaft) broadcastLocked() {
+func (r *Node) broadcastLocked() {
 	if r.role != "leader" || r.availableLocked() != nil {
 		return
 	}
@@ -419,7 +419,7 @@ func (r *WeightedRaft) broadcastLocked() {
 		}
 	}
 }
-func (r *WeightedRaft) replicatePeer(target string, term uint64) {
+func (r *Node) replicatePeer(target string, term uint64) {
 	defer func() { r.mu.Lock(); r.inflight[target] = false; r.mu.Unlock() }()
 	ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
 	defer cancel()
@@ -512,7 +512,7 @@ func (r *WeightedRaft) replicatePeer(target string, term uint64) {
 		}
 	}
 }
-func (r *WeightedRaft) advanceCommitLocked() {
+func (r *Node) advanceCommitLocked() {
 	for index := r.last; index > r.state.Commit; index-- {
 		entry, err := r.entryLocked(index)
 		if err != nil {
@@ -544,20 +544,20 @@ func (r *WeightedRaft) advanceCommitLocked() {
 // Propose serializes one command until its durable weighted-quorum commit and
 // local native Apply. A timeout never rolls back a possibly committed command;
 // the returned nonzero index identifies the indeterminate proposal.
-func (r *WeightedRaft) Propose(ctx context.Context, data []byte) (uint64, error) {
+func (r *Node) Propose(ctx context.Context, data []byte) (uint64, error) {
 	return r.propose(ctx, 0, data, false)
 }
 
 // ProposeInTerm rejects a payload prepared under a different leadership term.
 // The expected term is checked after acquiring the proposal gate and under the
 // state mutex immediately before append; a stale payload never enters the WAL.
-func (r *WeightedRaft) ProposeInTerm(ctx context.Context, expectedTerm uint64, data []byte) (uint64, error) {
+func (r *Node) ProposeInTerm(ctx context.Context, expectedTerm uint64, data []byte) (uint64, error) {
 	if expectedTerm == 0 {
 		return 0, ErrNotLeader
 	}
 	return r.propose(ctx, expectedTerm, data, false)
 }
-func (r *WeightedRaft) propose(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
+func (r *Node) propose(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
 	select {
 	case <-ctx.Done():
 		return 0, ctx.Err()
@@ -568,7 +568,7 @@ func (r *WeightedRaft) propose(ctx context.Context, expectedTerm uint64, data []
 	defer func() { r.proposal <- struct{}{} }()
 	return r.proposeGateHeld(ctx, expectedTerm, data, barrier)
 }
-func (r *WeightedRaft) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
+func (r *Node) proposeGateHeld(ctx context.Context, expectedTerm uint64, data []byte, barrier bool) (uint64, error) {
 	r.mu.Lock()
 	if err := r.availableLocked(); err != nil {
 		r.mu.Unlock()
@@ -597,9 +597,9 @@ func (r *WeightedRaft) proposeGateHeld(ctx context.Context, expectedTerm uint64,
 	if barrier {
 		kind = "noop"
 	}
-	entry := WeightedRaftEntry{Index: index, Term: term, Kind: kind, Data: append([]byte(nil), data...)}
+	entry := Entry{Index: index, Term: term, Kind: kind, Data: append([]byte(nil), data...)}
 	entry.Checksum = weightedEntryChecksum(entry)
-	if err := r.persistLocked([]WeightedRaftEntry{entry}, 0); err != nil {
+	if err := r.persistLocked([]Entry{entry}, 0); err != nil {
 		r.mu.Unlock()
 		return index, errors.Join(ErrIndeterminate, err)
 	}

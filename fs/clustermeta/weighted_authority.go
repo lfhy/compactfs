@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 // authorityRaft owns the consensus runtime. The authority owns the application
 // journal; native databases remain owned by registered domains. The two logs
 // have different indexes: Raft noops never consume an application sequence.
 type authorityRaft struct {
-	engine     *WeightedRaft
+	engine     *raft.Node
 	activeTerm atomic.Uint64
 	activation atomic.Uint64
 	cancel     context.CancelFunc
@@ -45,7 +46,7 @@ func (r *authorityRaft) decorate(s *Status) {
 // native domains have registered. Each new leader term must pass a fresh quorum
 // barrier and the admission hook before becoming visible to clients. The hook
 // may Bootstrap a previously empty Auth domain. It must honor cancellation.
-func (a *Authority) StartWeightedRaft(ctx context.Context, cfg WeightedRaftConfig, activate func(context.Context, Status) error) error {
+func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, activate func(context.Context, Status) error) error {
 	if !a.cfg.Weighted || activate == nil {
 		return errors.New("weighted authority and activation callback required")
 	}
@@ -69,9 +70,9 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg WeightedRaftConfi
 		cfg.Directory = filepath.Join(a.cfg.Directory, "raft")
 	}
 	cfg.Apply = a.applyWeighted
-	engine, err := OpenWeightedRaft(cfg)
+	engine, err := raft.Open(cfg)
 	if err != nil {
-		return err
+		return authorityRaftError(err)
 	}
 	life, cancel := context.WithCancel(ctx)
 	r := &authorityRaft{engine: engine, cancel: cancel, done: make(chan struct{})}
@@ -84,7 +85,7 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg WeightedRaftConfi
 		a.mu.Lock()
 		a.raft = nil
 		a.mu.Unlock()
-		return err
+		return authorityRaftError(err)
 	}
 	// An erased authority/WAL may coexist with intact, ahead native stores.
 	// It must stay a nonvoter while replaying the certified surviving prefix;
@@ -101,7 +102,7 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg WeightedRaftConfi
 		a.mu.Lock()
 		a.raft = nil
 		a.mu.Unlock()
-		return err
+		return authorityRaftError(err)
 	}
 	go func() {
 		defer close(r.done)
@@ -157,10 +158,10 @@ func (a *Authority) weightedRuntime() (*authorityRaft, error) {
 
 // RaftStatus describes consensus progress for discovery and diagnostics; it is
 // never a read or write admission proof. Check supplies a fresh quorum barrier.
-func (a *Authority) RaftStatus() WeightedRaftStatus {
+func (a *Authority) RaftStatus() raft.Status {
 	r, err := a.weightedRuntime()
 	if err != nil {
-		return WeightedRaftStatus{}
+		return raft.Status{}
 	}
 	return r.engine.Status()
 }
@@ -178,7 +179,7 @@ func (a *Authority) LeaderBarrier(ctx context.Context) error {
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	return r.engine.ReadBarrier(call)
+	return authorityRaftError(r.engine.ReadBarrier(call))
 }
 
 func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) error {
@@ -199,7 +200,7 @@ func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) err
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
 	if err := r.engine.ReadBarrier(call); err != nil {
-		return errors.Join(ErrNotLeader, err)
+		return errors.Join(ErrNotLeader, authorityRaftError(err))
 	}
 	s := a.Status()
 	if !s.Active {
@@ -239,7 +240,7 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
 	if err = r.engine.ReadBarrier(call); err != nil {
-		return Result{}, errors.Join(ErrNotLeader, err)
+		return Result{}, errors.Join(ErrNotLeader, authorityRaftError(err))
 	}
 	s := a.Status()
 	if bootstrap && s.Last > 0 {
@@ -269,7 +270,7 @@ func (a *Authority) weightedTransact(ctx context.Context, domain string, prepare
 	}
 	if _, err = r.engine.ProposeInTerm(call, s.Term, data); err != nil {
 		r.activeTerm.Store(0)
-		return Result{}, errors.Join(ErrIndeterminate, err)
+		return Result{}, errors.Join(ErrIndeterminate, authorityRaftError(err))
 	}
 	if !bootstrap && !a.Status().Active {
 		return Result{}, ErrIndeterminate
@@ -331,13 +332,13 @@ func (a *Authority) handleWeightedRPC(ctx context.Context, p cluster.Principal, 
 	if !allowed {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "physical Raft replica identity required")
 	}
-	var req WeightedRaftRequest
+	var req raft.Request
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid Raft request")
 	}
 	resp, err := r.engine.Handle(ctx, p.ID, req)
 	if err != nil {
-		return nil, fmt.Errorf("weighted Raft exchange: %w", err)
+		return nil, fmt.Errorf("weighted Raft exchange: %w", authorityRaftError(err))
 	}
 	return resp, nil
 }
@@ -350,4 +351,30 @@ func (a *Authority) stopWeighted() {
 		return
 	}
 	r.once.Do(func() { r.cancel(); _ = r.engine.Close(); <-r.done })
+}
+
+// authorityRaftError preserves consensus error details while exposing the
+// Authority error contract at the application boundary. The protocol core
+// remains independent of service errors and native state-machine types.
+func authorityRaftError(err error) error {
+	if err == nil {
+		return nil
+	}
+	mapped := []error{err}
+	for _, pair := range [][2]error{
+		{raft.ErrNotLeader, ErrNotLeader},
+		{raft.ErrNotReady, ErrNotReady},
+		{raft.ErrIndeterminate, ErrIndeterminate},
+		{raft.ErrDiverged, ErrDiverged},
+		{raft.ErrSequence, ErrSequence},
+		{raft.ErrClosed, ErrClosed},
+	} {
+		if errors.Is(err, pair[0]) {
+			mapped = append(mapped, pair[1])
+		}
+	}
+	if len(mapped) == 1 {
+		return err
+	}
+	return errors.Join(mapped...)
 }

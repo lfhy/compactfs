@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 )
 
-// InitializeWeightedRaft provisions the initial durable voting identity without
+// Initialize provisions the initial durable voting identity without
 // starting a process. Provision every initial member once, before first start.
 // It refuses an existing WAL. Runtime Open should leave Bootstrap false, so loss
 // of the WAL never silently recreates a voting identity from an empty disk.
-func InitializeWeightedRaft(cfg WeightedRaftConfig) error {
+func Initialize(cfg Config) error {
 	if cfg.Directory == "" {
 		return errors.New("weighted raft directory required")
 	}
@@ -31,11 +31,11 @@ func InitializeWeightedRaft(cfg WeightedRaftConfig) error {
 		cfg.Apply = func(context.Context, uint64, uint64, []byte) error { return nil }
 	}
 	if cfg.Call == nil {
-		cfg.Call = func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error) {
-			return WeightedRaftResponse{}, ErrNotReady
+		cfg.Call = func(context.Context, string, Request) (Response, error) {
+			return Response{}, ErrNotReady
 		}
 	}
-	node, err := OpenWeightedRaft(cfg)
+	node, err := Open(cfg)
 	if err != nil {
 		_ = os.Remove(path)
 		return err
@@ -48,7 +48,7 @@ func InitializeWeightedRaft(cfg WeightedRaftConfig) error {
 // current-term entry. Only after this node has replayed that committed prefix
 // can its durable voting identity be re-enabled. Losing enough voter disks to
 // remove the intact weighted majority requires an explicit disaster restore.
-func (r *WeightedRaft) recoverVoting() {
+func (r *Node) recoverVoting() {
 	defer func() { r.mu.Lock(); r.recovering = false; r.mu.Unlock() }()
 	r.mu.Lock()
 	if r.availableLocked() != nil || r.state.VotingReady {
@@ -79,7 +79,7 @@ func (r *WeightedRaft) recoverVoting() {
 		leader string
 	}
 	groups := map[groupKey]uint64{}
-	leaders := map[groupKey]WeightedRaftResponse{}
+	leaders := map[groupKey]Response{}
 	for pending > 0 {
 		select {
 		case <-ctx.Done():

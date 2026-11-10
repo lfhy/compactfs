@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 5, 100}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 5, 100}, {"b", 1, 1}, {"c", 1, 1}})
 	// The weight-five member owns a real weighted majority, so campaigning uses
 	// the actual election protocol without waiting for a randomized timer.
 	c.nodes["a"].campaign()
@@ -30,7 +30,7 @@ func TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection(t *testi
 	}()
 	<-started
 	current := leader.Status()
-	request := WeightedRaftRequest{Operation: "vote", ClusterID: leader.cfg.ClusterID, ConfigHash: current.ConfigHash, NodeID: "b", Term: current.Term + 1, LastLogIndex: current.Last, LastLogTerm: current.Term}
+	request := Request{Operation: "vote", ClusterID: leader.cfg.ClusterID, ConfigHash: current.ConfigHash, NodeID: "b", Term: current.Term + 1, LastLogIndex: current.Last, LastLogTerm: current.Term}
 	resp, err := leader.Handle(context.Background(), "b", request)
 	if err != nil || !resp.VoteGranted {
 		leader.proposal <- struct{}{}

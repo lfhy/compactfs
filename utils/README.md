@@ -1,7 +1,9 @@
 # utils
 
 通用工具，包含任务池、本地持久化辅助函数和不可变文件只读视图，
-可独立用于其他 Go 程序，仅依赖标准库。
+父包可独立用于其他 Go 程序，仅依赖标准库。
+独立子包 [`utils/raft`](../docs/weighted-raft.md) 实现固定成员加权共识，使用 bbolt/XXH3，
+通过 opaque command、Apply 与 Call 接口接入业务，不导入文件系统或网络协议包。
 
 导入路径：`github.com/lfhy/compactfs/utils`。
 

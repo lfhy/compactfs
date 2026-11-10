@@ -86,12 +86,11 @@ Auth 必须完成 typed seed 与 quorum 门禁后才进入 Ready；关闭仍先�
 ## 第三步：提取通用加权 Raft 核心
 
 四个 `weighted_raft_*.go` 生产文件共 1,518 行，只通过 opaque command、Apply 和 Call
-回调与业务连接，适合进入公开 `fs/clusterraft`，拥有协议、WAL 和生命周期。
+回调与业务连接，现已迁入公开 `utils/raft`，拥有协议、WAL 和生命周期。
 `clustermeta` 保留应用 seq/hash/domain、Authority 门禁与 native 水位适配，Auth 继续复用。
 
-拆分前需要解决两处边界：核心拥有自己的错误，Authority 在边界转换；
-[weighted_genesis.go](../fs/clustermeta/weighted_genesis.go) 目前直接操作 Raft 私有状态，
-应改为调用受约束、有界的离线命令初始化 API，不能为迁包公开数据库和 hard-state。
+此次拆分已处理两处边界：核心拥有自己的错误，Authority 在边界转换；
+[weighted_genesis.go](../fs/clustermeta/weighted_genesis.go) 通过受约束、有界的 `raft.InitializeFromCommands` 导入 opaque 命令，不再访问 Raft 私有状态，不能为迁包公开数据库和 hard-state。
 
 Raft index 与应用 seq 各有职责，不能合并。Authority 的 snapshot/restore 文件保存应用日志，
 并非 Raft snapshot；完整 WAL 重放和备份恢复仍依赖它们。
@@ -104,7 +103,7 @@ Raft index 与应用 seq 各有职责，不能合并。Authority 的 snapshot/re
 - `codec/cluster` 是远程压缩，`codec/worker` 是独立算法进程；保持 codec 不依赖 fs。
 - Gateway 服务发现用于寻址，Meta Registry 用于容量和 placement 决策，两者职责分别保留。
 - `clusterbackup` 跨库协调一致捕获，跨多个存储包的依赖符合其职责。
-- 三类缓存保持当前无环依赖；`utils` 继续只依赖标准库。
+- 三类缓存保持当前无环依赖；父包 `utils` 继续只依赖标准库，独立 `utils/raft` 使用 bbolt/XXH3。
 - `clusterstore` 的 placement/RF3 名称可后续细化；先处理边界，暂不为命名迁移公开导入路径。
 - 生产 `meta/pebble.go` 与实验 `meta/pebble/` 明确区分，后者尚未接入三种导出。
 
@@ -115,4 +114,4 @@ Raft index 与应用 seq 各有职责，不能合并。Authority 的 snapshot/re
 没有改变传输格式或确认边界。受影响包及全量纯 Go 测试、vet、构建均通过。
 
 同步修正目录树、当前依赖图与过时的“双副本/无自动选主”注释。
-本次未实施上述大范围拆包，也没有据此宣称性能提升。
+后续独立步骤已将共识核心及白盒测试迁入 `utils/raft`，业务调用方直接使用新路径；复制适配器与命令服务拆分仍待完成，没有据此宣称性能提升。

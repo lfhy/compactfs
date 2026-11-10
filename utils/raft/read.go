@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 // including earlier indeterminate commands. It never reuses a heartbeat ACK.
 // The first barrier of a term may append a noop if no current-term entry is yet
 // committed; steady-state reads add no log entries or native transactions.
-func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
+func (r *Node) ReadBarrier(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -84,7 +84,7 @@ func (r *WeightedRaft) ReadBarrier(ctx context.Context) error {
 		}
 	}
 }
-func (r *WeightedRaft) readQuorumRound(parent context.Context, term, target uint64) (bool, error) {
+func (r *Node) readQuorumRound(parent context.Context, term, target uint64) (bool, error) {
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return false, err
@@ -191,7 +191,7 @@ func (r *WeightedRaft) readQuorumRound(parent context.Context, term, target uint
 	}
 	return false, nil
 }
-func (r *WeightedRaft) waitReadApplied(ctx context.Context, term, target uint64) error {
+func (r *Node) waitReadApplied(ctx context.Context, term, target uint64) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err

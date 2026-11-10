@@ -39,6 +39,7 @@ compactfs/
 │   ├── decoder/
 │   └── worker/
 ├── utils/
+│   └── raft/
 ├── scripts/
 ├── examples/
 │   └── afero/
@@ -68,7 +69,7 @@ compactfs/
 | `fs/clusterdata/` | HTTP immutable对象、入口竞速与流式forward | [AGENTS](../fs/clusterdata/AGENTS.md) |
 | `fs/clusterstore/` | 容量权重RF3、placement CAS、repair/rebalance及显式GC | [AGENTS](../fs/clusterstore/AGENTS.md) |
 | `fs/clusterfs/` | 共享文件RPC、直连版本租约、批量读STS与远程core.Access | [AGENTS](../fs/clusterfs/AGENTS.md)、[协议说明](../fs/clusterfs/README.md) |
-| `fs/clustermeta/` | 固定成员加权Raft、统一应用WAL、quorum读屏障、恢复态重建及离线材料 | [AGENTS](../fs/clustermeta/AGENTS.md) |
+| `fs/clustermeta/` | 统一应用WAL、Raft状态机适配、quorum门禁及离线恢复材料 | [AGENTS](../fs/clustermeta/AGENTS.md) |
 | `fs/clusterbackup/` | 协调三库与单scope备份、独立manifest、当前全库保留的单空间恢复 | [AGENTS](../fs/clusterbackup/AGENTS.md) |
 | `fs/core/` | 共享文件引擎、队列、读取和观测 | [AGENTS](../fs/core/AGENTS.md) |
 | `fs/option/` | 导出共用的 Config 与 With* 存储选项 | [AGENTS](../fs/option/AGENTS.md) |
@@ -87,6 +88,7 @@ compactfs/
 | `codec/decoder/` | 独立的纯 Go 解码接口与实现 | [AGENTS](../codec/decoder/AGENTS.md) |
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
 | `utils/` | 标准库任务池、持久化与不可变文件视图 | [AGENTS](../utils/AGENTS.md) |
+| `utils/raft/` | 独立固定成员加权共识、持久WAL、有界离线初始化及恢复态重建 | [AGENTS](../utils/raft/AGENTS.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |
@@ -109,7 +111,7 @@ compactfs/
 | 独立 Auth / 对等 Gateway / 分层配置 | [服务组装](../cmd/distributed_services.go)、[全局入口](../cmd/global_gateway.go)、[配置层次](../cmd/service_config.go)、[部署说明](../docs/gateway-auth.md) |
 | 可选多用户隔离与多 AK/SK | [runtime 组装](../cmd/cluster_namespaces.go)、[metadata scope](../fs/meta/scope.go)、[placement scope](../fs/clusterstore/scope.go)、[使用与隔离边界](../docs/namespace-multiuser.md) |
 | 在线账号、资源预算与撤销ACK | [Auth管理](../cmd/cluster_auth_manage.go)、[Auth身份库](../fs/clusterauth/store.go)、[Meta账号同步](../cmd/cluster_accounts.go)、[预算](../cmd/cluster_resources.go)、[撤销门禁](../fs/cluster/revocation.go) |
-| Meta/Auth加权共识与重建 | [MetaServer](../cmd/cluster_meta_raft.go)、[AuthServer](../cmd/cluster_auth_raft.go)、[authority适配](../fs/clustermeta/weighted_authority.go)、[加权协议](../fs/clustermeta/weighted_raft_protocol.go)、[安全空盘恢复](../fs/clustermeta/weighted_raft_recovery.go)、[部署](../docs/weighted-deployment.md) |
+| Meta/Auth加权共识与重建 | [MetaServer](../cmd/cluster_meta_raft.go)、[AuthServer](../cmd/cluster_auth_raft.go)、[authority适配](../fs/clustermeta/weighted_authority.go)、[加权协议](../utils/raft/protocol.go)、[安全空盘恢复](../utils/raft/recovery.go)、[部署](../docs/weighted-deployment.md) |
 | Meta离线新组与完整日志恢复 | [genesis](../fs/clustermeta/weighted_genesis.go)、[恢复材料命令](../cmd/cluster_raft_recovery.go)、[完整及单空间回归](../cmd/cluster_raft_backup_e2e_test.go)、[恢复指南](../docs/weighted-meta-recovery.md) |
 | Data修复、迁移、GC与备份保护 | [维护CLI/循环](../cmd/cluster_maintenance.go)、[全空间根](../cmd/cluster_roots.go)、[备份生命周期](../cmd/cluster_backup_protection.go)、[单空间备份CLI](../cmd/cluster_namespace_backup.go) |
 | 集群命令与部署 | [cmd/cluster.go](../cmd/cluster.go)、[协调备份](../cmd/cluster_backup.go)、[Raft部署](../docs/weighted-deployment.md)、[两机仅网关公开回归](../scripts/verify-weighted-cluster.py)、[跨机证据](../docs/weighted-crosshost-validation-20261109.md) |

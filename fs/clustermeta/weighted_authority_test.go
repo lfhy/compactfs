@@ -18,6 +18,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 type weightedFaultEngine struct {
@@ -81,7 +82,7 @@ type weightedAuthorityCluster struct {
 	rpc          map[string]*cluster.RPCServer
 	peers        map[string]*weightedAuthorityPeer
 	blocked      map[string]bool
-	members      []cm.WeightedMember
+	members      []raft.Member
 	activated    chan string
 	initialAllow bool
 }
@@ -89,7 +90,7 @@ type weightedAuthorityCluster struct {
 func newWeightedAuthorityCluster(t *testing.T, allow bool) *weightedAuthorityCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	f := &weightedAuthorityCluster{t: t, root: t.TempDir(), ctx: ctx, cancel: cancel, nodes: map[string]*weightedAuthorityNode{}, servers: map[string]*httptest.Server{}, rpc: map[string]*cluster.RPCServer{}, peers: map[string]*weightedAuthorityPeer{}, blocked: map[string]bool{}, members: []cm.WeightedMember{{ID: "a", Weight: 1, Priority: 10}, {ID: "b", Weight: 1, Priority: 1}, {ID: "c", Weight: 1, Priority: 1}}, activated: make(chan string, 64), initialAllow: allow}
+	f := &weightedAuthorityCluster{t: t, root: t.TempDir(), ctx: ctx, cancel: cancel, nodes: map[string]*weightedAuthorityNode{}, servers: map[string]*httptest.Server{}, rpc: map[string]*cluster.RPCServer{}, peers: map[string]*weightedAuthorityPeer{}, blocked: map[string]bool{}, members: []raft.Member{{ID: "a", Weight: 1, Priority: 10}, {ID: "b", Weight: 1, Priority: 1}, {ID: "c", Weight: 1, Priority: 1}}, activated: make(chan string, 64), initialAllow: allow}
 	keys := map[string]cluster.Identity{
 		"outsider-ak": {Principal: "outsider", SecretAccessKey: secret + "-outsider", Roles: []string{"meta"}},
 		"client-ak":   {Principal: "a", SecretAccessKey: secret + "-client", Roles: []string{"client"}},
@@ -183,31 +184,31 @@ func (f *weightedAuthorityCluster) start(id string, initial bool) {
 	})
 	n := &weightedAuthorityNode{authority: a, base: fault, engine: engine, placement: placement, data: data}
 	n.allow.Store(f.initialAllow)
-	cfg := cm.WeightedRaftConfig{Directory: filepath.Join(dir, "authority", "raft"), ClusterID: "fixed-group", NodeID: id, Members: f.members, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3}
+	cfg := raft.Config{Directory: filepath.Join(dir, "authority", "raft"), ClusterID: "fixed-group", NodeID: id, Members: f.members, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3}
 	if initial {
-		if err = cm.InitializeWeightedRaft(cfg); err != nil {
+		if err = raft.Initialize(cfg); err != nil {
 			f.t.Fatal(err)
 		}
 	}
-	cfg.Call = func(ctx context.Context, target string, req cm.WeightedRaftRequest) (cm.WeightedRaftResponse, error) {
+	cfg.Call = func(ctx context.Context, target string, req raft.Request) (raft.Response, error) {
 		f.mu.Lock()
 		blocked := f.blocked[id+":"+target]
 		peer := f.peers[id+":"+target]
 		endpoint := f.servers[target].URL
 		f.mu.Unlock()
 		if blocked {
-			return cm.WeightedRaftResponse{}, errors.New("partition")
+			return raft.Response{}, errors.New("partition")
 		}
 		peer.mu.Lock()
 		defer peer.mu.Unlock()
 		if peer.client == nil {
 			client, err := cluster.DialRPC(ctx, endpoint, cluster.RPCClientConfig{ClusterID: "weighted-authority", NodeID: "meta", AccessKeyID: id + "-ak", SecretAccessKey: secret + "-" + id, MaxMessageBytes: 16 << 20})
 			if err != nil {
-				return cm.WeightedRaftResponse{}, err
+				return raft.Response{}, err
 			}
 			peer.client = client
 		}
-		var resp cm.WeightedRaftResponse
+		var resp raft.Response
 		err := peer.client.Call(ctx, "authority.raft", req, &resp)
 		if err != nil {
 			_ = peer.client.Close()
@@ -540,8 +541,8 @@ func TestWeightedAuthorityRPCRequiresConfiguredPhysicalReplica(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := leader.authority.RaftStatus()
-		q := cm.WeightedRaftRequest{Operation: "vote", ClusterID: "fixed-group", ConfigHash: before.ConfigHash, NodeID: "a", Term: before.Term + 100}
-		var resp cm.WeightedRaftResponse
+		q := raft.Request{Operation: "vote", ClusterID: "fixed-group", ConfigHash: before.ConfigHash, NodeID: "a", Term: before.Term + 100}
+		var resp raft.Response
 		err = client.Call(ctx, "authority.raft", q, &resp)
 		_ = client.Close()
 		cancel()

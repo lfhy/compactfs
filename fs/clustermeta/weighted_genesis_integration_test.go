@@ -13,6 +13,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/fs/clusterstore"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 // Reuse the authenticated HTTP transport/fault fixture, but open genuinely
@@ -55,24 +56,24 @@ func startGenesisAuthority(t *testing.T, f *weightedAuthorityCluster, id string,
 		return err
 	})
 	n := &weightedAuthorityNode{authority: a, base: fault, engine: engine, placement: placement, data: data}
-	cfg := cm.WeightedRaftConfig{Directory: filepath.Join(dir, "authority", "raft"), ClusterID: "restored-group", NodeID: id, Members: f.members, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 2}
+	cfg := raft.Config{Directory: filepath.Join(dir, "authority", "raft"), ClusterID: "restored-group", NodeID: id, Members: f.members, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 2}
 	if journal != nil {
 		if err = cm.InitializeWeightedRaftFromAuthority(cfg, bytes.NewReader(journal)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	cfg.Call = func(ctx context.Context, target string, req cm.WeightedRaftRequest) (cm.WeightedRaftResponse, error) {
+	cfg.Call = func(ctx context.Context, target string, req raft.Request) (raft.Response, error) {
 		peer := f.peers[id+":"+target]
 		peer.mu.Lock()
 		defer peer.mu.Unlock()
 		if peer.client == nil {
 			client, err := cluster.DialRPC(ctx, f.servers[target].URL, cluster.RPCClientConfig{ClusterID: "weighted-authority", NodeID: "meta", AccessKeyID: id + "-ak", SecretAccessKey: secret + "-" + id, MaxMessageBytes: 16 << 20})
 			if err != nil {
-				return cm.WeightedRaftResponse{}, err
+				return raft.Response{}, err
 			}
 			peer.client = client
 		}
-		var response cm.WeightedRaftResponse
+		var response raft.Response
 		err := peer.client.Call(ctx, "authority.raft", req, &response)
 		if err != nil {
 			_ = peer.client.Close()

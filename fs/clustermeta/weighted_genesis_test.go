@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lfhy/compactfs/utils/raft"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -56,20 +57,28 @@ func genesisJournal(t *testing.T, pending bool) ([]byte, []Entry) {
 
 func TestWeightedGenesisPreservesFullCommittedAndAbortedChain(t *testing.T) {
 	image, expected := genesisJournal(t, false)
-	var replicaEntries []WeightedRaftEntry
+	var replicaEntries []Entry
 	for _, id := range []string{"a", "b"} {
-		cfg := WeightedRaftConfig{Directory: t.TempDir(), ClusterID: "new-group", NodeID: id, Members: []WeightedMember{{ID: "a", Weight: 1, Priority: 100}, {ID: "b", Weight: 1, Priority: 80}}, MaxBatchEntries: 2, MaxBatchBytes: 1024}
+		cfg := raft.Config{Directory: t.TempDir(), ClusterID: "new-group", NodeID: id, Members: []raft.Member{{ID: "a", Weight: 1, Priority: 100}, {ID: "b", Weight: 1, Priority: 80}}, MaxBatchEntries: 2, MaxBatchBytes: 1024}
 		if err := InitializeWeightedRaftFromAuthority(cfg, bytes.NewReader(image)); err != nil {
 			t.Fatal(err)
 		}
-		cfg.Apply = func(context.Context, uint64, uint64, []byte) error {
-			t.Fatal("offline initializer invoked business Apply")
+		var actual []Entry
+		cfg.Apply = func(_ context.Context, index, term uint64, data []byte) error {
+			var command Entry
+			if err := json.Unmarshal(data, &command); err != nil {
+				return err
+			}
+			if index != uint64(len(actual)+1) || term != 1 {
+				return errors.New("genesis changed command index or term")
+			}
+			actual = append(actual, command)
 			return nil
 		}
-		cfg.Call = func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error) {
-			return WeightedRaftResponse{}, errors.New("offline")
+		cfg.Call = func(context.Context, string, raft.Request) (raft.Response, error) {
+			return raft.Response{}, errors.New("offline")
 		}
-		n, err := OpenWeightedRaft(cfg)
+		n, err := raft.Open(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,23 +86,17 @@ func TestWeightedGenesisPreservesFullCommittedAndAbortedChain(t *testing.T) {
 		if status.Term != 1 || status.Commit != uint64(len(expected)) || status.Last != status.Commit || status.Applied != 0 || status.Ready || !status.VotingReady {
 			t.Fatal("offline genesis has incorrect hard state", status)
 		}
-		var actual []WeightedRaftEntry
-		for index, want := range expected {
-			entry, err := n.entryLocked(uint64(index + 1))
-			if err != nil {
-				t.Fatal(err)
+		if err = n.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		want := append([]Entry(nil), expected...)
+		for i := range want {
+			if want[i].Decision == "commit" {
+				want[i].Decision = ""
 			}
-			var command Entry
-			if err = json.Unmarshal(entry.Data, &command); err != nil {
-				t.Fatal(err)
-			}
-			if want.Decision == "commit" {
-				want.Decision = ""
-			}
-			if entry.Term != 1 || entry.Kind != "command" || !reflect.DeepEqual(command, want) {
-				t.Fatal("genesis changed application sequence, decision or hash link")
-			}
-			actual = append(actual, entry)
+		}
+		if !reflect.DeepEqual(actual, want) {
+			t.Fatal("genesis changed application sequence, decision or hash link")
 		}
 		if replicaEntries != nil && !reflect.DeepEqual(replicaEntries, actual) {
 			t.Fatal("members provisioned different committed commands")
@@ -145,7 +148,7 @@ func TestWeightedGenesisRejectsIncompleteCorruptAndOversizedWithoutPublishing(t 
 	}{{"pending", pending, 0}, {"corrupt", corrupt, 0}, {"empty", nil, 0}, {"entry-limit", valid, 64}} {
 		t.Run(testcase.name, func(t *testing.T) {
 			directory := filepath.Join(t.TempDir(), "unpublished")
-			cfg := WeightedRaftConfig{Directory: directory, ClusterID: "new-group", NodeID: "a", MaxEntryBytes: testcase.max}
+			cfg := raft.Config{Directory: directory, ClusterID: "new-group", NodeID: "a", MaxEntryBytes: testcase.max}
 			if err := InitializeWeightedRaftFromAuthority(cfg, bytes.NewReader(testcase.image)); err == nil {
 				t.Fatal("invalid authority accepted")
 			}
@@ -159,7 +162,7 @@ func TestWeightedGenesisRejectsIncompleteCorruptAndOversizedWithoutPublishing(t 
 func TestWeightedGenesisReplayPreservesAbortWithoutNativeApply(t *testing.T) {
 	image, _ := genesisJournal(t, false)
 	directory := t.TempDir()
-	cfg := WeightedRaftConfig{Directory: filepath.Join(directory, "raft"), ClusterID: "new-group", NodeID: "a"}
+	cfg := raft.Config{Directory: filepath.Join(directory, "raft"), ClusterID: "new-group", NodeID: "a"}
 	if err := InitializeWeightedRaftFromAuthority(cfg, bytes.NewReader(image)); err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -20,26 +20,26 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// WeightedMember is one immutable member of a weighted Raft configuration.
+// Member is one immutable member of a weighted Raft configuration.
 // Weight zero is a learner. Priority zero may vote but never campaigns.
 // Positive priorities bias election delay, not quorum weight or vote validity.
-type WeightedMember struct {
+type Member struct {
 	ID       string `json:"id"`
 	Weight   uint64 `json:"weight"`
 	Priority uint32 `json:"priority"`
 }
 
-type WeightedRaftConfig struct {
+type Config struct {
 	Directory, ClusterID, NodeID                   string
-	Members                                        []WeightedMember
+	Members                                        []Member
 	Bootstrap                                      bool // Only provision an entirely new cluster; never use to reopen a lost voter disk.
-	Call                                           func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error)
+	Call                                           func(context.Context, string, Request) (Response, error)
 	Apply                                          func(context.Context, uint64, uint64, []byte) error
 	ElectionTimeout, HeartbeatInterval, RPCTimeout time.Duration
 	MaxEntryBytes, MaxBatchEntries, MaxBatchBytes  int
 }
 
-type WeightedRaftEntry struct {
+type Entry struct {
 	Index    uint64 `json:"index"`
 	Term     uint64 `json:"term"`
 	Kind     string `json:"kind"`
@@ -47,22 +47,22 @@ type WeightedRaftEntry struct {
 	Checksum string `json:"checksum"`
 }
 
-type WeightedRaftRequest struct {
-	ReadID       string              `json:"read_id,omitempty"`
-	Operation    string              `json:"operation"`
-	ClusterID    string              `json:"cluster_id"`
-	ConfigHash   string              `json:"config_hash"`
-	NodeID       string              `json:"node_id"`
-	Term         uint64              `json:"term"`
-	LastLogIndex uint64              `json:"last_log_index,omitempty"`
-	LastLogTerm  uint64              `json:"last_log_term,omitempty"`
-	PrevLogIndex uint64              `json:"prev_log_index,omitempty"`
-	PrevLogTerm  uint64              `json:"prev_log_term,omitempty"`
-	Entries      []WeightedRaftEntry `json:"entries,omitempty"`
-	LeaderCommit uint64              `json:"leader_commit,omitempty"`
+type Request struct {
+	ReadID       string  `json:"read_id,omitempty"`
+	Operation    string  `json:"operation"`
+	ClusterID    string  `json:"cluster_id"`
+	ConfigHash   string  `json:"config_hash"`
+	NodeID       string  `json:"node_id"`
+	Term         uint64  `json:"term"`
+	LastLogIndex uint64  `json:"last_log_index,omitempty"`
+	LastLogTerm  uint64  `json:"last_log_term,omitempty"`
+	PrevLogIndex uint64  `json:"prev_log_index,omitempty"`
+	PrevLogTerm  uint64  `json:"prev_log_term,omitempty"`
+	Entries      []Entry `json:"entries,omitempty"`
+	LeaderCommit uint64  `json:"leader_commit,omitempty"`
 }
 
-type WeightedRaftResponse struct {
+type Response struct {
 	ReadID        string `json:"read_id,omitempty"`
 	Role          string `json:"role"`
 	LeaderID      string `json:"leader_id"`
@@ -78,7 +78,7 @@ type WeightedRaftResponse struct {
 	ConflictIndex uint64 `json:"conflict_index,omitempty"`
 }
 
-type WeightedRaftStatus struct {
+type Status struct {
 	VotingReady bool   `json:"voting_ready"`
 	Term        uint64 `json:"term"`
 	Role        string `json:"role"`
@@ -106,16 +106,16 @@ type weightedHardState struct {
 var weightedStateBucket = []byte("weighted-raft-state-v1")
 var weightedLogBucket = []byte("weighted-raft-log-v1")
 
-// WeightedRaft owns its own WAL. It does not compact: an empty learner/voter
+// Node owns its own WAL. It does not compact: an empty learner/voter
 // receives the complete retained log. Apply must durably and idempotently apply
 // each command; Start replays ALL committed commands on every process restart.
 // No native database is owned or closed by this type.
-type WeightedRaft struct {
-	cfg                                           WeightedRaftConfig
+type Node struct {
+	cfg                                           Config
 	db                                            *bolt.DB
 	mu                                            sync.Mutex
 	state                                         weightedHardState
-	members                                       map[string]WeightedMember
+	members                                       map[string]Member
 	total                                         uint64
 	maxPriority                                   uint32
 	last, lastTerm, applied                       uint64
@@ -146,13 +146,13 @@ func weightedChecksum(v any) string {
 	sum := xxh3.Hash128(b).Bytes()
 	return hex.EncodeToString(sum[:])
 }
-func weightedEntryChecksum(e WeightedRaftEntry) string { e.Checksum = ""; return weightedChecksum(e) }
-func weightedHardChecksum(s weightedHardState) string  { s.Checksum = ""; return weightedChecksum(s) }
-func weightedKey(i uint64) []byte                      { var b [8]byte; binary.BigEndian.PutUint64(b[:], i); return b[:] }
+func weightedEntryChecksum(e Entry) string            { e.Checksum = ""; return weightedChecksum(e) }
+func weightedHardChecksum(s weightedHardState) string { s.Checksum = ""; return weightedChecksum(s) }
+func weightedKey(i uint64) []byte                     { var b [8]byte; binary.BigEndian.PutUint64(b[:], i); return b[:] }
 
-// OpenWeightedRaft validates durable identity, checksums and the entire log.
+// Open validates durable identity, checksums and the entire log.
 // It does not elect, accept RPC, or invoke Apply until Start is called.
-func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
+func Open(cfg Config) (*Node, error) {
 	if cfg.Directory == "" || cfg.ClusterID == "" || cfg.NodeID == "" || cfg.Apply == nil {
 		return nil, errors.New("weighted raft requires directory, cluster, node and Apply")
 	}
@@ -184,11 +184,11 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 		return nil, errors.New("invalid weighted raft limits")
 	}
 	if len(cfg.Members) == 0 {
-		cfg.Members = []WeightedMember{{ID: cfg.NodeID, Weight: 1, Priority: 100}}
+		cfg.Members = []Member{{ID: cfg.NodeID, Weight: 1, Priority: 100}}
 	}
-	cfg.Members = append([]WeightedMember(nil), cfg.Members...)
+	cfg.Members = append([]Member(nil), cfg.Members...)
 	sort.Slice(cfg.Members, func(i, j int) bool { return cfg.Members[i].ID < cfg.Members[j].ID })
-	members := make(map[string]WeightedMember, len(cfg.Members))
+	members := make(map[string]Member, len(cfg.Members))
 	var total uint64
 	var maxPriority uint32
 	eligible := false
@@ -219,7 +219,7 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 	}
 	hash := weightedChecksum(struct {
 		ClusterID string
-		Members   []WeightedMember
+		Members   []Member
 	}{cfg.ClusterID, cfg.Members})
 	if err := os.MkdirAll(cfg.Directory, 0700); err != nil {
 		return nil, err
@@ -229,7 +229,7 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &WeightedRaft{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
+	r := &Node{closeDone: make(chan struct{}), readInflight: map[string]bool{}, cfg: cfg, db: db, members: members, total: total, maxPriority: maxPriority, role: "follower", random: rand.New(rand.NewSource(time.Now().UnixNano() ^ int64(xxh3.HashString(cfg.NodeID)))), next: map[string]uint64{}, match: map[string]uint64{}, inflight: map[string]bool{}, peerVoting: map[string]bool{}, changed: make(chan struct{}), wakeApply: make(chan struct{}, 1), wakeReplication: make(chan struct{}, 1), proposal: make(chan struct{}, 1), ctx: ctx, cancel: cancel}
 	r.proposal <- struct{}{}
 	err = db.Update(func(tx *bolt.Tx) error {
 		b, e := tx.CreateBucketIfNotExists(weightedStateBucket)
@@ -263,7 +263,7 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 		}
 		c := logs.Cursor()
 		for k, v := c.First(); k != nil; k, v = c.Next() {
-			var entry WeightedRaftEntry
+			var entry Entry
 			if len(k) != 8 || json.Unmarshal(v, &entry) != nil || entry.Index != r.last+1 || binary.BigEndian.Uint64(k) != entry.Index || entry.Term < r.lastTerm || entry.Term > s.Term {
 				return errors.New("corrupt weighted raft log prefix")
 			}
@@ -289,13 +289,13 @@ func OpenWeightedRaft(cfg WeightedRaftConfig) (*WeightedRaft, error) {
 	r.resetElectionLocked()
 	return r, nil
 }
-func (r *WeightedRaft) validateEntry(e WeightedRaftEntry) error {
+func (r *Node) validateEntry(e Entry) error {
 	if e.Index == 0 || e.Term == 0 || len(e.Data) > r.cfg.MaxEntryBytes || (e.Kind != "command" && e.Kind != "noop") || (e.Kind == "noop" && len(e.Data) != 0) || e.Checksum != weightedEntryChecksum(e) {
 		return errors.New("invalid weighted raft entry")
 	}
 	return nil
 }
-func (r *WeightedRaft) putHard(tx *bolt.Tx) error {
+func (r *Node) putHard(tx *bolt.Tx) error {
 	r.state.Checksum = weightedHardChecksum(r.state)
 	b, e := json.Marshal(r.state)
 	if e != nil {
@@ -303,8 +303,8 @@ func (r *WeightedRaft) putHard(tx *bolt.Tx) error {
 	}
 	return tx.Bucket(weightedStateBucket).Put([]byte("hard"), b)
 }
-func (r *WeightedRaft) entryLocked(i uint64) (WeightedRaftEntry, error) {
-	var e WeightedRaftEntry
+func (r *Node) entryLocked(i uint64) (Entry, error) {
+	var e Entry
 	if i == 0 {
 		return e, nil
 	}
@@ -323,7 +323,7 @@ func (r *WeightedRaft) entryLocked(i uint64) (WeightedRaftEntry, error) {
 	})
 	return e, err
 }
-func (r *WeightedRaft) persistLocked(entries []WeightedRaftEntry, truncate uint64) error {
+func (r *Node) persistLocked(entries []Entry, truncate uint64) error {
 	err := r.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket)
 		if truncate > 0 {
@@ -358,7 +358,7 @@ func (r *WeightedRaft) persistLocked(entries []WeightedRaftEntry, truncate uint6
 			r.lastTerm = 0
 			return nil
 		}
-		var e WeightedRaftEntry
+		var e Entry
 		if err := json.Unmarshal(v, &e); err != nil {
 			return err
 		}
@@ -371,8 +371,8 @@ func (r *WeightedRaft) persistLocked(entries []WeightedRaftEntry, truncate uint6
 	}
 	return err
 }
-func (r *WeightedRaft) signalLocked() { close(r.changed); r.changed = make(chan struct{}) }
-func (r *WeightedRaft) failLocked(err error) {
+func (r *Node) signalLocked() { close(r.changed); r.changed = make(chan struct{}) }
+func (r *Node) failLocked(err error) {
 	if r.fatal == nil {
 		r.fatal = err
 	}
@@ -382,7 +382,7 @@ func (r *WeightedRaft) failLocked(err error) {
 	r.cancel()
 	r.signalLocked()
 }
-func (r *WeightedRaft) availableLocked() error {
+func (r *Node) availableLocked() error {
 	if r.closed {
 		return ErrClosed
 	}
@@ -394,7 +394,7 @@ func (r *WeightedRaft) availableLocked() error {
 	}
 	return nil
 }
-func (r *WeightedRaft) resetElectionLocked() {
+func (r *Node) resetElectionLocked() {
 	base := r.cfg.ElectionTimeout
 	bias := time.Duration(0)
 	m := r.members[r.cfg.NodeID]
@@ -403,10 +403,10 @@ func (r *WeightedRaft) resetElectionLocked() {
 	}
 	r.deadline = time.Now().Add(base + time.Duration(r.random.Int63n(int64(base))) + bias)
 }
-func (r *WeightedRaft) Status() WeightedRaftStatus {
+func (r *Node) Status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := WeightedRaftStatus{VotingReady: r.state.VotingReady, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, Applied: r.applied, Last: r.last, ConfigHash: r.state.ConfigHash, Ready: r.ready && !r.closed && r.fatal == nil}
+	s := Status{VotingReady: r.state.VotingReady, Term: r.state.Term, Role: r.role, LeaderID: r.leader, Commit: r.state.Commit, Applied: r.applied, Last: r.last, ConfigHash: r.state.ConfigHash, Ready: r.ready && !r.closed && r.fatal == nil}
 	if r.fatal != nil {
 		s.Error = r.fatal.Error()
 	}
@@ -415,7 +415,7 @@ func (r *WeightedRaft) Status() WeightedRaftStatus {
 
 // Start replays all committed commands before admitting RPC and elections.
 // Apply callbacks must use native transactional markers to tolerate this replay.
-func (r *WeightedRaft) Start(ctx context.Context) error {
+func (r *Node) Start(ctx context.Context) error {
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -460,7 +460,7 @@ func (r *WeightedRaft) Start(ctx context.Context) error {
 	r.signalLocked()
 	return nil
 }
-func (r *WeightedRaft) applyCommitted(ctx context.Context) error {
+func (r *Node) applyCommitted(ctx context.Context) error {
 	for {
 		r.mu.Lock()
 		if r.fatal != nil {
@@ -497,7 +497,7 @@ func (r *WeightedRaft) applyCommitted(ctx context.Context) error {
 		r.mu.Unlock()
 	}
 }
-func (r *WeightedRaft) Close() error {
+func (r *Node) Close() error {
 	r.mu.Lock()
 	if r.closed {
 		done := r.closeDone

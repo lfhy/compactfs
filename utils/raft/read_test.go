@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 )
 
 func TestWeightedRaftReadQuorumAddsNoWALAndRejectsOldRound(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("a", "b", "c")
 	before := leader.Status().Last
 	for i := 0; i < 12; i++ {
@@ -23,7 +23,7 @@ func TestWeightedRaftReadQuorumAddsNoWALAndRejectsOldRound(t *testing.T) {
 		t.Fatal("steady linearizable reads grew the WAL")
 	}
 	c.mu.Lock()
-	c.responseHook = func(_ context.Context, from, to string, q WeightedRaftRequest, p WeightedRaftResponse) (WeightedRaftResponse, error) {
+	c.responseHook = func(_ context.Context, from, to string, q Request, p Response) (Response, error) {
 		if from == leader.cfg.NodeID && q.ReadID != "" {
 			p.ReadID = "prior-round-nonce"
 		}
@@ -50,7 +50,7 @@ func TestWeightedRaftReadQuorumAddsNoWALAndRejectsOldRound(t *testing.T) {
 	}
 }
 func TestWeightedRaftReadQuorumWaitsForTimedOutCommittedApply(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}})
 	leader := c.leader("a")
 	machine := c.machines["a"]
 	release := make(chan struct{})
@@ -92,7 +92,7 @@ func TestWeightedRaftReadQuorumWaitsForTimedOutCommittedApply(t *testing.T) {
 	}
 }
 func TestWeightedRaftReadQuorumCommitsEarlierPendingTail(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("a", "b", "c")
 	for _, node := range c.nodes {
 		node.mu.Lock()
@@ -131,13 +131,13 @@ func TestWeightedRaftReadQuorumCommitsEarlierPendingTail(t *testing.T) {
 	}
 }
 func TestWeightedRaftReadQuorumDelayedRepliesCannotCrossTerm(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("a", "b", "c")
 	before := leader.Status()
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
 	c.mu.Lock()
-	c.responseHook = func(ctx context.Context, from, to string, q WeightedRaftRequest, p WeightedRaftResponse) (WeightedRaftResponse, error) {
+	c.responseHook = func(ctx context.Context, from, to string, q Request, p Response) (Response, error) {
 		if from == leader.cfg.NodeID && q.ReadID != "" {
 			select {
 			case entered <- struct{}{}:
@@ -170,7 +170,7 @@ func TestWeightedRaftReadQuorumDelayedRepliesCannotCrossTerm(t *testing.T) {
 			break
 		}
 	}
-	request := WeightedRaftRequest{Operation: "vote", ClusterID: leader.cfg.ClusterID, ConfigHash: before.ConfigHash, NodeID: other, Term: before.Term + 1, LastLogIndex: before.Last, LastLogTerm: before.Term}
+	request := Request{Operation: "vote", ClusterID: leader.cfg.ClusterID, ConfigHash: before.ConfigHash, NodeID: other, Term: before.Term + 1, LastLogIndex: before.Last, LastLogTerm: before.Term}
 	if _, err := leader.Handle(context.Background(), other, request); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestWeightedRaftReadQuorumDelayedRepliesCannotCrossTerm(t *testing.T) {
 }
 
 func TestWeightedRaftReadQuorumCancellationAndCloseReleaseRPC(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("a", "b", "c")
 	before := leader.Status().Last
 	cancelled, stop := context.WithCancel(context.Background())
@@ -202,7 +202,7 @@ func TestWeightedRaftReadQuorumCancellationAndCloseReleaseRPC(t *testing.T) {
 	}
 	entered := make(chan struct{}, 2)
 	c.mu.Lock()
-	c.responseHook = func(ctx context.Context, from, to string, q WeightedRaftRequest, p WeightedRaftResponse) (WeightedRaftResponse, error) {
+	c.responseHook = func(ctx context.Context, from, to string, q Request, p Response) (Response, error) {
 		if from == leader.cfg.NodeID && q.ReadID != "" {
 			select {
 			case entered <- struct{}{}:

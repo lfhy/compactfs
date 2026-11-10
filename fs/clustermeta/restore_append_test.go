@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 type restoreLocalPeer struct{ authority *Authority }
@@ -240,7 +242,7 @@ func TestWeightedOfflineAppendMustSealBeforeStartingRaft(t *testing.T) {
 	defer a.Close()
 	native := newRestoreNative()
 	native.register(t, a)
-	if err = a.StartWeightedRaft(ctx, WeightedRaftConfig{ClusterID: "new-group", NodeID: "a"}, func(context.Context, Status) error { return nil }); !errors.Is(err, ErrNotReady) {
+	if err = a.StartWeightedRaft(ctx, raft.Config{ClusterID: "new-group", NodeID: "a"}, func(context.Context, Status) error { return nil }); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("unsealed restore started consensus: %v", err)
 	}
 	if err = a.AppendRestoreRecords(ctx, []DomainMutation{{"namespace", []byte("tenant=recovered")}}); err != nil {

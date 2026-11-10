@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 func BenchmarkWeightedRaftLinearRead(b *testing.B) {
 	for _, delay := range []time.Duration{0, 3 * time.Millisecond} {
 		b.Run(fmt.Sprintf("rpc_rtt_%dms", delay/time.Millisecond), func(b *testing.B) {
-			c := newWeightedHTTPCluster(b, []WeightedMember{{ID: "a", Weight: 1, Priority: 10}, {ID: "b", Weight: 1, Priority: 1}, {ID: "c", Weight: 1, Priority: 1}})
+			c := newWeightedHTTPCluster(b, []Member{{ID: "a", Weight: 1, Priority: 10}, {ID: "b", Weight: 1, Priority: 1}, {ID: "c", Weight: 1, Priority: 1}})
 			c.mu.Lock()
 			c.rpcDelay = delay
 			c.mu.Unlock()

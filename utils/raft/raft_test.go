@@ -1,4 +1,4 @@
-package clustermeta
+package raft
 
 import (
 	"bytes"
@@ -70,11 +70,11 @@ func (m *weightedTestMachine) snapshot() map[uint64]string {
 }
 
 type weightedHTTPCluster struct {
-	responseHook       func(context.Context, string, string, WeightedRaftRequest, WeightedRaftResponse) (WeightedRaftResponse, error)
+	responseHook       func(context.Context, string, string, Request, Response) (Response, error)
 	t                  testing.TB
 	mu                 sync.Mutex
-	members            []WeightedMember
-	nodes              map[string]*WeightedRaft
+	members            []Member
+	nodes              map[string]*Node
 	machines           map[string]*weightedTestMachine
 	dirs               map[string]string
 	servers            map[string]*httptest.Server
@@ -87,13 +87,13 @@ type weightedHTTPCluster struct {
 	cancel             context.CancelFunc
 }
 
-func newWeightedHTTPCluster(t testing.TB, members []WeightedMember) *weightedHTTPCluster {
+func newWeightedHTTPCluster(t testing.TB, members []Member) *weightedHTTPCluster {
 	return newWeightedHTTPClusterLimits(t, members, 0, 0)
 }
-func newWeightedHTTPClusterLimits(t testing.TB, members []WeightedMember, maxEntry, maxBatch int) *weightedHTTPCluster {
+func newWeightedHTTPClusterLimits(t testing.TB, members []Member, maxEntry, maxBatch int) *weightedHTTPCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, batches: map[string][][]int{}, t: t, members: members, nodes: map[string]*WeightedRaft{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
+	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, batches: map[string][][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
 	for _, m := range members {
 		id := m.ID
 		c.dirs[id] = filepath.Join(t.TempDir(), id)
@@ -105,7 +105,7 @@ func newWeightedHTTPClusterLimits(t testing.TB, members []WeightedMember, maxEnt
 				http.Error(w, "offline", 503)
 				return
 			}
-			var req WeightedRaftRequest
+			var req Request
 			if err := json.NewDecoder(io.LimitReader(q.Body, 16<<20)).Decode(&req); err != nil {
 				http.Error(w, err.Error(), 400)
 				return
@@ -146,11 +146,11 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		}
 	}
 	machine := &weightedTestMachine{data: map[uint64]string{}}
-	cfg := WeightedRaftConfig{Bootstrap: !fresh, Directory: c.dirs[id], ClusterID: "weighted-test", NodeID: id, Members: c.members, Apply: machine.apply, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3, MaxEntryBytes: c.maxEntry, MaxBatchBytes: c.maxBatch}
+	cfg := Config{Bootstrap: !fresh, Directory: c.dirs[id], ClusterID: "weighted-test", NodeID: id, Members: c.members, Apply: machine.apply, ElectionTimeout: 180 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RPCTimeout: 100 * time.Millisecond, MaxBatchEntries: 3, MaxEntryBytes: c.maxEntry, MaxBatchBytes: c.maxBatch}
 	if c.maxBatch > 0 {
 		cfg.MaxBatchEntries = 64
 	}
-	cfg.Call = func(ctx context.Context, target string, req WeightedRaftRequest) (WeightedRaftResponse, error) {
+	cfg.Call = func(ctx context.Context, target string, req Request) (Response, error) {
 		c.mu.Lock()
 		blocked := c.blocked[id+":"+target]
 		delay := c.rpcDelay
@@ -165,39 +165,39 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 		}
 		c.mu.Unlock()
 		if blocked {
-			return WeightedRaftResponse{}, errors.New("partition")
+			return Response{}, errors.New("partition")
 		}
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			defer timer.Stop()
 			select {
 			case <-ctx.Done():
-				return WeightedRaftResponse{}, ctx.Err()
+				return Response{}, ctx.Err()
 			case <-timer.C:
 			}
 		}
 		b, _ := json.Marshal(req)
 		q, err := http.NewRequestWithContext(ctx, "POST", server.URL, bytes.NewReader(b))
 		if err != nil {
-			return WeightedRaftResponse{}, err
+			return Response{}, err
 		}
 		q.Header.Set("X-Test-From", id)
 		resp, err := c.client.Do(q)
 		if err != nil {
-			return WeightedRaftResponse{}, err
+			return Response{}, err
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != 200 {
-			return WeightedRaftResponse{}, fmt.Errorf("peer status %d", resp.StatusCode)
+			return Response{}, fmt.Errorf("peer status %d", resp.StatusCode)
 		}
-		var response WeightedRaftResponse
+		var response Response
 		err = json.NewDecoder(resp.Body).Decode(&response)
 		if err == nil && responseHook != nil {
 			return responseHook(ctx, id, target, req, response)
 		}
 		return response, err
 	}
-	n, err := OpenWeightedRaft(cfg)
+	n, err := Open(cfg)
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -255,9 +255,9 @@ func weightedWait(t testing.TB, condition func() bool) {
 		}
 	}
 }
-func (c *weightedHTTPCluster) leader(ids ...string) *WeightedRaft {
+func (c *weightedHTTPCluster) leader(ids ...string) *Node {
 	c.t.Helper()
-	var leader *WeightedRaft
+	var leader *Node
 	weightedWait(c.t, func() bool {
 		for _, id := range ids {
 			c.mu.Lock()
@@ -277,7 +277,7 @@ func (c *weightedHTTPCluster) leader(ids ...string) *WeightedRaft {
 	})
 	return leader
 }
-func weightedPropose(t *testing.T, n *WeightedRaft, payload string) uint64 {
+func weightedPropose(t *testing.T, n *Node, payload string) uint64 {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -289,7 +289,7 @@ func weightedPropose(t *testing.T, n *WeightedRaft, payload string) uint64 {
 }
 
 func TestWeightedRaftHTTPQuorumAndEmptyDiskRebuild(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("a", "b", "c")
 	for i := 0; i < 14; i++ {
 		weightedPropose(t, leader, fmt.Sprintf("object-%02d", i))
@@ -322,7 +322,7 @@ func TestWeightedRaftHTTPQuorumAndEmptyDiskRebuild(t *testing.T) {
 			candidate = m.ID
 		}
 	}
-	q := WeightedRaftRequest{Operation: "vote", ClusterID: recovered.cfg.ClusterID, ConfigHash: recovered.Status().ConfigHash, NodeID: candidate, Term: recovered.Status().Term, LastLogIndex: recovered.Status().Last, LastLogTerm: recovered.Status().Term}
+	q := Request{Operation: "vote", ClusterID: recovered.cfg.ClusterID, ConfigHash: recovered.Status().ConfigHash, NodeID: candidate, Term: recovered.Status().Term, LastLogIndex: recovered.Status().Last, LastLogTerm: recovered.Status().Term}
 	response, voteErr := recovered.Handle(context.Background(), candidate, q)
 	if voteErr != nil || response.VoteGranted {
 		t.Fatalf("recovered voter double-voted within certified term: %v %v", response, voteErr)
@@ -346,7 +346,7 @@ func TestWeightedRaftHTTPQuorumAndEmptyDiskRebuild(t *testing.T) {
 	}
 }
 func TestWeightedRaftWeightsOverrideNodeCountAndPriorityZero(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"heavy", 5, 1}, {"b", 1, 20}, {"c", 1, 0}})
+	c := newWeightedHTTPCluster(t, []Member{{"heavy", 5, 1}, {"b", 1, 20}, {"c", 1, 0}})
 	leader := c.leader("heavy", "b")
 	weightedPropose(t, leader, "before-partition")
 	c.partition([]string{"heavy"}, []string{"b", "c"})
@@ -370,7 +370,7 @@ func TestWeightedRaftWeightsOverrideNodeCountAndPriorityZero(t *testing.T) {
 	})
 }
 func TestWeightedRaftPartitionedLeaderCannotReadAndConflictingTailReplaced(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 1}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}, {"b", 1, 1}, {"c", 1, 1}})
 	old := c.leader("a", "b", "c")
 	weightedPropose(t, old, "committed")
 	oldID := old.cfg.NodeID
@@ -408,7 +408,7 @@ func TestWeightedRaftPartitionedLeaderCannotReadAndConflictingTailReplaced(t *te
 	}
 }
 func TestWeightedRaftApplyFailureFailsClosedAndCloseCancels(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}})
 	leader := c.leader("a")
 	machine := c.machines["a"]
 	machine.mu.Lock()
@@ -423,7 +423,7 @@ func TestWeightedRaftApplyFailureFailsClosedAndCloseCancels(t *testing.T) {
 	if leader.Status().Ready || leader.Status().Error == "" {
 		t.Fatal("native failure did not close admission")
 	}
-	d := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 1}})
+	d := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}})
 	node := d.leader("a")
 	blocked := make(chan struct{})
 	entered := make(chan struct{}, 1)
@@ -460,8 +460,8 @@ func TestWeightedRaftApplyFailureFailsClosedAndCloseCancels(t *testing.T) {
 }
 func TestWeightedRaftConfigurationAndCorruptWALRejected(t *testing.T) {
 	dir := t.TempDir()
-	cfg := WeightedRaftConfig{Bootstrap: true, Directory: dir, ClusterID: "disk", NodeID: "a", Members: []WeightedMember{{"a", 1, 1}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, ElectionTimeout: 60 * time.Millisecond, HeartbeatInterval: 10 * time.Millisecond}
-	n, err := OpenWeightedRaft(cfg)
+	cfg := Config{Bootstrap: true, Directory: dir, ClusterID: "disk", NodeID: "a", Members: []Member{{"a", 1, 1}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, ElectionTimeout: 60 * time.Millisecond, HeartbeatInterval: 10 * time.Millisecond}
+	n, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,8 +474,8 @@ func TestWeightedRaftConfigurationAndCorruptWALRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := cfg
-	wrong.Members = []WeightedMember{{"a", 2, 1}}
-	if x, err := OpenWeightedRaft(wrong); err == nil {
+	wrong.Members = []Member{{"a", 2, 1}}
+	if x, err := Open(wrong); err == nil {
 		_ = x.Close()
 		t.Fatal("changed weights accepted old log")
 	}
@@ -486,7 +486,7 @@ func TestWeightedRaftConfigurationAndCorruptWALRejected(t *testing.T) {
 	if err = db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(weightedLogBucket)
 		k, v := b.Cursor().Last()
-		var e WeightedRaftEntry
+		var e Entry
 		if err := json.Unmarshal(v, &e); err != nil {
 			return err
 		}
@@ -497,7 +497,7 @@ func TestWeightedRaftConfigurationAndCorruptWALRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = db.Close()
-	if x, err := OpenWeightedRaft(cfg); err == nil {
+	if x, err := Open(cfg); err == nil {
 		_ = x.Close()
 		t.Fatal("corrupt WAL silently rebuilt")
 	}
@@ -505,11 +505,11 @@ func TestWeightedRaftConfigurationAndCorruptWALRejected(t *testing.T) {
 
 func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 	dir := t.TempDir()
-	cfg := WeightedRaftConfig{Bootstrap: true, Directory: dir, ClusterID: "votes", NodeID: "a", Members: []WeightedMember{{"a", 1, 1}, {"b", 1, 1}, {"c", 1, 1}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, Call: func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error) {
-		return WeightedRaftResponse{}, errors.New("offline")
+	cfg := Config{Bootstrap: true, Directory: dir, ClusterID: "votes", NodeID: "a", Members: []Member{{"a", 1, 1}, {"b", 1, 1}, {"c", 1, 1}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, Call: func(context.Context, string, Request) (Response, error) {
+		return Response{}, errors.New("offline")
 	}, ElectionTimeout: time.Hour, HeartbeatInterval: time.Minute}
-	open := func() *WeightedRaft {
-		n, err := OpenWeightedRaft(cfg)
+	open := func() *Node {
+		n, err := Open(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -519,8 +519,8 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 		return n
 	}
 	n := open()
-	request := func(from, operation string, term uint64) WeightedRaftRequest {
-		return WeightedRaftRequest{Operation: operation, ClusterID: cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: from, Term: term}
+	request := func(from, operation string, term uint64) Request {
+		return Request{Operation: operation, ClusterID: cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: from, Term: term}
 	}
 	resp, err := n.Handle(context.Background(), "b", request("b", "vote", 1))
 	if err != nil || !resp.VoteGranted {
@@ -539,10 +539,10 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 	if err != nil || n.Status().Term != 1 {
 		t.Fatal("pre-vote changed durable term")
 	}
-	entry := WeightedRaftEntry{Index: 1, Term: 2, Kind: "command", Data: []byte("committed")}
+	entry := Entry{Index: 1, Term: 2, Kind: "command", Data: []byte("committed")}
 	entry.Checksum = weightedEntryChecksum(entry)
 	appendRequest := request("b", "append", 2)
-	appendRequest.Entries = []WeightedRaftEntry{entry}
+	appendRequest.Entries = []Entry{entry}
 	appendRequest.LeaderCommit = 1
 	resp, err = n.Handle(context.Background(), "b", appendRequest)
 	if err != nil || !resp.Success {
@@ -554,7 +554,7 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 	entry.Data = []byte("overwrite")
 	entry.Checksum = weightedEntryChecksum(entry)
 	appendRequest = request("c", "append", 3)
-	appendRequest.Entries = []WeightedRaftEntry{entry}
+	appendRequest.Entries = []Entry{entry}
 	appendRequest.LeaderCommit = 1
 	resp, err = n.Handle(context.Background(), "c", appendRequest)
 	if !errors.Is(err, ErrDiverged) || resp.Success {
@@ -576,7 +576,7 @@ func TestWeightedRaftPersistentVoteAndCommittedPrefixProtection(t *testing.T) {
 }
 
 func TestWeightedRaftReadBarrierWaitsForNativeApply(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"a", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"a", 1, 1}})
 	n := c.leader("a")
 	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -625,10 +625,10 @@ func TestWeightedRaftReadBarrierWaitsForNativeApply(t *testing.T) {
 }
 
 func TestWeightedRaftLearnerNeverVotes(t *testing.T) {
-	cfg := WeightedRaftConfig{Bootstrap: true, Directory: t.TempDir(), ClusterID: "learner", NodeID: "learner", Members: []WeightedMember{{"voter", 1, 1}, {"learner", 0, 100}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, Call: func(context.Context, string, WeightedRaftRequest) (WeightedRaftResponse, error) {
-		return WeightedRaftResponse{}, errors.New("offline")
+	cfg := Config{Bootstrap: true, Directory: t.TempDir(), ClusterID: "learner", NodeID: "learner", Members: []Member{{"voter", 1, 1}, {"learner", 0, 100}}, Apply: func(context.Context, uint64, uint64, []byte) error { return nil }, Call: func(context.Context, string, Request) (Response, error) {
+		return Response{}, errors.New("offline")
 	}, ElectionTimeout: time.Hour, HeartbeatInterval: time.Minute}
-	n, err := OpenWeightedRaft(cfg)
+	n, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +636,7 @@ func TestWeightedRaftLearnerNeverVotes(t *testing.T) {
 	if err = n.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	q := WeightedRaftRequest{Operation: "vote", ClusterID: cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: "voter", Term: 1}
+	q := Request{Operation: "vote", ClusterID: cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: "voter", Term: 1}
 	resp, err := n.Handle(context.Background(), "voter", q)
 	if err != nil || resp.VoteGranted {
 		t.Fatalf("learner voted: %v %v", resp, err)
@@ -650,7 +650,7 @@ func TestWeightedRaftLearnerNeverVotes(t *testing.T) {
 }
 
 func TestWeightedRaftErasedHeavyVoterCannotCreateAQuorum(t *testing.T) {
-	c := newWeightedHTTPCluster(t, []WeightedMember{{"heavy", 5, 1}, {"b", 1, 1}, {"c", 1, 1}})
+	c := newWeightedHTTPCluster(t, []Member{{"heavy", 5, 1}, {"b", 1, 1}, {"c", 1, 1}})
 	leader := c.leader("heavy", "b", "c")
 	weightedPropose(t, leader, "before-disk-loss")
 	c.stop("heavy")
@@ -660,7 +660,7 @@ func TestWeightedRaftErasedHeavyVoterCannotCreateAQuorum(t *testing.T) {
 	defer cancel()
 	// A fresh, excluded identity cannot vote even if a member asks for a newer
 	// term; no timeout can turn its missing durable votes into voting authority.
-	q := WeightedRaftRequest{Operation: "vote", ClusterID: n.cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: "b", Term: n.Status().Term + 1}
+	q := Request{Operation: "vote", ClusterID: n.cfg.ClusterID, ConfigHash: n.Status().ConfigHash, NodeID: "b", Term: n.Status().Term + 1}
 	resp, err := n.Handle(context.Background(), "b", q)
 	if err != nil || resp.VoteGranted {
 		t.Fatalf("erased voter granted vote: %v %v", resp, err)
@@ -682,15 +682,15 @@ func TestWeightedRaftErasedHeavyVoterCannotCreateAQuorum(t *testing.T) {
 }
 
 func TestInitializeWeightedRaftOfflineAndConcurrentClose(t *testing.T) {
-	cfg := WeightedRaftConfig{Directory: t.TempDir(), ClusterID: "initial", NodeID: "a", Members: []WeightedMember{{"a", 1, 1}}}
-	if err := InitializeWeightedRaft(cfg); err != nil {
+	cfg := Config{Directory: t.TempDir(), ClusterID: "initial", NodeID: "a", Members: []Member{{"a", 1, 1}}}
+	if err := Initialize(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err := InitializeWeightedRaft(cfg); !errors.Is(err, os.ErrExist) {
+	if err := Initialize(cfg); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("bootstrap overwritten: %v", err)
 	}
 	cfg.Apply = func(context.Context, uint64, uint64, []byte) error { return nil }
-	n, err := OpenWeightedRaft(cfg)
+	n, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -713,7 +713,7 @@ func TestInitializeWeightedRaftOfflineAndConcurrentClose(t *testing.T) {
 }
 
 func TestWeightedRaftHTTPBatchBytesAndSingleLargeEntry(t *testing.T) {
-	c := newWeightedHTTPClusterLimits(t, []WeightedMember{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}}, 64<<10, 256)
+	c := newWeightedHTTPClusterLimits(t, []Member{{"a", 1, 10}, {"b", 1, 1}, {"c", 1, 1}}, 64<<10, 256)
 	leader := c.leader("a", "b", "c")
 	follower := ""
 	var majority []string

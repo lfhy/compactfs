@@ -102,7 +102,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
-clustermeta 复用 bbolt 实现固定成员加权 Raft：持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。应用 WAL 与 native marker/edits 同事务，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。当前保留全日志，不支持在线票权变更或日志压缩，见[共识说明](../docs/weighted-raft.md)。clusterbackup独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
+独立 `utils/raft` 复用 bbolt/XXH3 实现固定成员加权 Raft，clustermeta 负责应用日志与 native 适配：持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。应用 WAL 与 native marker/edits 同事务，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。当前保留全日志，不支持在线票权变更或日志压缩，见[共识说明](../docs/weighted-raft.md)。clusterbackup独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
 
 独立Auth采用已认证Meta到Auth的WebSocket小型RPC，代数状态以独占bbolt保存；角色AK/SK和精确STS继续复用cluster。对等网关以有界HTTP反熵交换成员/服务，不实现Raft；HTTP/WS使用原net/http转发，管理共享key可选、默认可信内网。服务全局、公共、端口实例和显式配置正式使用lfhy/flag v1.1.3的原生ConfigFiles合并，CLI保持最高优先级；表递归合并、数组整体替换，不再维护应用内旧版兼容层或依赖本地replace。
 

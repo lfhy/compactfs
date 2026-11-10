@@ -10,6 +10,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
+	"github.com/lfhy/compactfs/utils/raft"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -172,13 +173,13 @@ func raftBootstrapImages(configs map[string]cluster.Config) (map[string][]byte, 
 }
 
 func initializeRaftImage(cfg cluster.Config, directory, journal string) error {
-	members := make([]cm.WeightedMember, len(cfg.Consensus.Members))
+	members := make([]raft.Member, len(cfg.Consensus.Members))
 	for i, member := range cfg.Consensus.Members {
-		members[i] = cm.WeightedMember{ID: member.ID, Weight: member.Weight, Priority: member.Priority}
+		members[i] = raft.Member{ID: member.ID, Weight: member.Weight, Priority: member.Priority}
 	}
-	initial := cm.WeightedRaftConfig{Directory: directory, ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, Members: members, MaxEntryBytes: 44 << 20, MaxBatchEntries: 32}
+	initial := raft.Config{Directory: directory, ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, Members: members, MaxEntryBytes: 44 << 20, MaxBatchEntries: 32}
 	if journal == "" {
-		return cm.InitializeWeightedRaft(initial)
+		return raft.Initialize(initial)
 	}
 	source, err := os.Open(journal)
 	if err != nil {

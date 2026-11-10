@@ -12,6 +12,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/clustermeta"
 	"github.com/lfhy/compactfs/utils"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 func weightedAuthorityConfig(cfg cluster.Config, directory string) cm.Config {
@@ -25,19 +26,19 @@ type weightedRPCPeer struct {
 	client   *cluster.RPCClient
 }
 
-func (p *weightedRPCPeer) call(ctx context.Context, req cm.WeightedRaftRequest) (cm.WeightedRaftResponse, error) {
+func (p *weightedRPCPeer) call(ctx context.Context, req raft.Request) (raft.Response, error) {
 	p.mu.Lock()
 	if p.client == nil {
 		c, err := cluster.DialRPC(ctx, p.endpoint, p.cfg)
 		if err != nil {
 			p.mu.Unlock()
-			return cm.WeightedRaftResponse{}, err
+			return raft.Response{}, err
 		}
 		p.client = c
 	}
 	client := p.client
 	p.mu.Unlock()
-	var resp cm.WeightedRaftResponse
+	var resp raft.Response
 	if err := client.Call(ctx, "authority.raft", req, &resp); err != nil {
 		// A quorum round normally cancels slower peers. Cancel that request,
 		// retaining the multiplexed connection and unrelated RPCs on it.
@@ -66,9 +67,9 @@ func (p *weightedRPCPeer) close() error {
 	return err
 }
 
-func weightedRuntimeConfig(cfg cluster.Config, controlPath string, localEndpoint ...string) (cm.WeightedRaftConfig, func() error, error) {
+func weightedRuntimeConfig(cfg cluster.Config, controlPath string, localEndpoint ...string) (raft.Config, func() error, error) {
 	if cfg.Consensus == nil {
-		return cm.WeightedRaftConfig{}, nil, errors.New("consensus membership required")
+		return raft.Config{}, nil, errors.New("consensus membership required")
 	}
 	members := cfg.Consensus.Members
 	if len(members) == 0 {
@@ -78,19 +79,19 @@ func weightedRuntimeConfig(cfg cluster.Config, controlPath string, localEndpoint
 		}
 		members = []cluster.ConsensusMember{{ID: cfg.ReplicaID, Endpoint: endpoint, Weight: 1, Priority: 100, Region: cfg.Region}}
 	}
-	r := cm.WeightedRaftConfig{ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, MaxEntryBytes: 44 << 20, MaxBatchEntries: 32}
+	r := raft.Config{ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, MaxEntryBytes: 44 << 20, MaxBatchEntries: 32}
 	peers := map[string]*weightedRPCPeer{}
 	for _, m := range members {
-		r.Members = append(r.Members, cm.WeightedMember{ID: m.ID, Weight: m.Weight, Priority: m.Priority})
+		r.Members = append(r.Members, raft.Member{ID: m.ID, Weight: m.Weight, Priority: m.Priority})
 		if m.ID == cfg.ReplicaID {
 			continue
 		}
 		peers[m.ID] = &weightedRPCPeer{endpoint: strings.TrimRight(m.Endpoint, "/") + controlPath, cfg: cluster.RPCClientConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, AccessKeyID: cfg.ReplicaAccessKeyID, SecretAccessKey: cfg.ReplicaSecretAccessKey, MaxMessageBytes: 64 << 20}}
 	}
-	r.Call = func(ctx context.Context, target string, req cm.WeightedRaftRequest) (cm.WeightedRaftResponse, error) {
+	r.Call = func(ctx context.Context, target string, req raft.Request) (raft.Response, error) {
 		p := peers[target]
 		if p == nil {
-			return cm.WeightedRaftResponse{}, errors.New("unknown consensus target")
+			return raft.Response{}, errors.New("unknown consensus target")
 		}
 		return p.call(ctx, req)
 	}
@@ -160,16 +161,16 @@ func installWeightedBootstrap(cfg cluster.Config, directory string) error {
 	} else if err != nil {
 		return err
 	}
-	verify := cm.WeightedRaftConfig{Directory: targetDir, ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, MaxEntryBytes: 44 << 20,
+	verify := raft.Config{Directory: targetDir, ClusterID: cfg.Consensus.GroupID, NodeID: cfg.ReplicaID, MaxEntryBytes: 44 << 20,
 		Apply: func(context.Context, uint64, uint64, []byte) error { return nil },
-		Call: func(context.Context, string, cm.WeightedRaftRequest) (cm.WeightedRaftResponse, error) {
-			return cm.WeightedRaftResponse{}, cm.ErrNotReady
+		Call: func(context.Context, string, raft.Request) (raft.Response, error) {
+			return raft.Response{}, raft.ErrNotReady
 		},
 	}
 	for _, m := range cfg.Consensus.Members {
-		verify.Members = append(verify.Members, cm.WeightedMember{ID: m.ID, Weight: m.Weight, Priority: m.Priority})
+		verify.Members = append(verify.Members, raft.Member{ID: m.ID, Weight: m.Weight, Priority: m.Priority})
 	}
-	node, err := cm.OpenWeightedRaft(verify)
+	node, err := raft.Open(verify)
 	if err != nil {
 		return err
 	}
