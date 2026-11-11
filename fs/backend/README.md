@@ -21,6 +21,10 @@
 切换 socket 不改变存储身份，连接失败不回退其他后端。客户端通过流读写，不提供本地 FD
 或 hardlink 能力。调用方先停止全部请求与导出，再关闭 core 和 SPDK 客户端；Get 流需要关闭。
 
+客户端将请求头/key 合并发送，上传按最多 1 MiB 的现有 CSP1 帧上限读取输入；每个池缓冲含
+1 MiB payload 和 4 B 长度前缀，前缀/正文一起发送，调用结束才归还。与旧 256 KiB 缓冲相比，
+每个进行中上传使用更大的固定缓冲；没有按对象大小分配内存或改变 CRC、总长和持久确认。
+
 CLI 使用 `--backend-type spdk --spdk-socket /run/cpfs-spdk.sock`；文件模式 TOML 为
 `[storage.spdk]`，blk 为 `[block.storage.spdk]`。FUSE、Afero 和 blk 复用现有 WithChunks。
 完整配置、SDK 和当前边界见[SPDK 后端指导](../../docs/spdk-backend.md)；

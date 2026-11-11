@@ -466,6 +466,54 @@ func TestSPDKIncompleteUploadsDoNotPublish(t *testing.T) {
 	}
 }
 
+type spdkLastReadError struct {
+	*bytes.Reader
+	err error
+}
+
+func (r spdkLastReadError) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if r.Len() == 0 {
+		return n, r.err
+	}
+	return n, err
+}
+
+func TestSPDKUploadFrameBoundariesAndFinalReadError(t *testing.T) {
+	s := newSPDKTestServer(t)
+	b := s.backend(t, 1)
+	ctx := context.Background()
+	// Exercise full wire frames, short tails, empty uploads and pool reuse in
+	// both directions. The Unix peer validates the whole length and CRC.
+	for _, length := range []int{spdkMaxFrame + 1, 0, spdkMaxFrame - 1, 1, spdkMaxFrame, 2*spdkMaxFrame + 137} {
+		payload := bytes.Repeat([]byte{byte(length), 0x3b, 0xa7}, length/3+1)[:length]
+		for _, size := range []int64{int64(length), -1} {
+			key := fmt.Sprintf("frame-boundary/%d/%d", length, size)
+			if err := b.Put(ctx, key, bytes.NewReader(payload), size); err != nil {
+				t.Fatal(err)
+			}
+			if got := spdkReadObject(t, b, key); !bytes.Equal(got, payload) {
+				t.Fatalf("length=%d size=%d: content changed", length, size)
+			}
+		}
+	}
+	s.seed("existing", []byte("original"))
+	payload := bytes.Repeat([]byte("x"), 2*spdkMaxFrame+71)
+	sourceErr := errors.New("failure with final bytes")
+	for _, key := range []string{"unpublished", "existing"} {
+		input := spdkLastReadError{Reader: bytes.NewReader(payload), err: sourceErr}
+		if err := b.Put(ctx, key, input, int64(len(payload))); !errors.Is(err, sourceErr) {
+			t.Fatalf("final input error lost: %v", err)
+		}
+	}
+	if _, err := b.Stat(ctx, "unpublished"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("failed upload published: %v", err)
+	}
+	if got := string(spdkReadObject(t, b, "existing")); got != "original" {
+		t.Fatalf("failed replacement changed existing object to %q", got)
+	}
+}
+
 func TestSPDKGetIntegrityAndTruncation(t *testing.T) {
 	for _, mode := range []string{"corrupt", "truncated"} {
 		t.Run(mode, func(t *testing.T) {

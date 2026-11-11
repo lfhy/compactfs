@@ -81,6 +81,10 @@ defer storage.Close()
 三个导出使用现有 `WithChunks`，没有独立 SPDK 存储选项。应用拥有客户端，先停止导出和请求，
 再关闭 core，最后关闭 SPDK 客户端。Get 的流必须由调用方关闭；客户端不冒充本地 FD 或 hardlink。
 
+上传客户端复用 1 MiB+4 B 的固定缓冲，按现有 CSP1 上限发送最多 1 MiB payload，长度前缀与正文
+合并写入 socket；请求头/key 同样合并。缓冲在本次调用返回后归还，短读、总长和 CRC 校验保持，
+不会为完整对象分配同等大小的缓冲。并发上传的固定缓冲成本比旧 256 KiB 配置更高。
+
 同层 RAID0 对照可以用五个独立单盘服务作为 `ArrayConfig` 的五个 `type="spdk"` 叶成员，配置见[对象阵列](../fs/backend/README.md#阵列配置文件)。`cpfs setup --level raid0 --members 'spdk:/run/cpfs-a.sock,spdk:/run/cpfs-b.sock'` 可生成配置；各叶的预期身份和连接上限由 TOML 设置。配置打开的客户端随 `Array.Close()` 关闭，直接 SDK `NewArray` 注入的客户端仍由应用持有。
 
 对象和 FUSE 基准均支持重复 `--array-spdk-socket PATH`，与 Local `--array-member`、单服务 `--spdk-socket` 互斥。两侧使用同一 `--array-id`、`--array-level raid0`、`--array-parallel`、`--array-temp`；工具先记录并固定每叶 UUID，复用完整 Array 的 spool/SHA-256/提交记录。FUSE 可重复 `--array-spdk-rpc PATH` 采集全部服务的 bdev 计数；SPDK 成员不执行文件 fadvise。FUSE daemon CPU 与 sidecar CPU/hugepage 应分别记录。

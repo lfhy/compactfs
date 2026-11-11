@@ -56,6 +56,8 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 [SPDK 后端](../docs/spdk-backend.md)由纯 Go Unix socket 客户端和独立原生服务组成；后者直接访问 NVMe，不是 Go 模块或 cgo 运行依赖。连接池有界，构造和每条新连接核对持久存储身份。原生服务的构建、提交和回收边界见[native/spdk](../native/spdk/README.md)。[2026-11-05 实验](../docs/spdk-20261105.md)保留当时文件 AIO/XFS/内核 NVMe 的结果，不能替代当前原生对象或 FUSE 测量。
 
+Go SPDK 上传将请求头/key 合并，使用 1 MiB+4 B 的池缓冲将帧前缀和正文一同发送；1 MiB 是原 CSP1 上限，wire/完整 CRC/输入错误与确认边界不变。缓冲归调用独占直至返回，固定上传缓冲比旧 256 KiB 大，具体吞吐和内存成本需实测。
+
 Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个单盘 SPDK 服务与五个 Local 成员的同层对照保留 SHA-256、spool 和提交记录成本；SPDK 叶另含 Unix socket/CRC32C/原生日志确认，CPU、hugepage 与持久边界需单独记录。[同 Array 实测](../docs/spdk-array-raid0-performance-20261111.md)保留三轮数据与这些资源范围，不把原生服务自身的多盘散列混为同一 RAID0 实现，也不将性能差值直接归给驱动。
 
 后续[原生服务优化实测](../docs/spdk-array-optimization-20261111.md)固定 Go/Array 和五个 store UUID，仅替换原生二进制做三轮交错 A/B；分开单步探索、独立 profile、正式结果及历史 Local 参照，完整校验与持久确认不因优化削减。

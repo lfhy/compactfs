@@ -82,7 +82,9 @@ const (
 	spdkMaxKey     = 4096
 	spdkMaxMessage = 4096
 	spdkMaxFrame   = 1 << 20
-	spdkBufferSize = 256 << 10
+	// Allow one native DATA chunk per wire frame. The extra four bytes in the
+	// pooled buffer hold its length, so prefix and payload share one write.
+	spdkBufferSize = spdkMaxFrame
 )
 
 var spdkCRCTable = crc32.MakeTable(crc32.Castagnoli)
@@ -100,7 +102,7 @@ func NewSPDK(ctx context.Context, config SPDKConfig) (*SPDK, error) {
 	}
 	life, cancel := context.WithCancel(context.Background())
 	b := &SPDK{config: config, ctx: life, cancel: cancel, slots: make(chan struct{}, config.MaxConns), all: make(map[net.Conn]struct{})}
-	b.buffers.New = func() any { return make([]byte, spdkBufferSize) }
+	b.buffers.New = func() any { return make([]byte, 4+spdkBufferSize) }
 	lease, err := b.checkout(ctx)
 	if err != nil {
 		_ = b.Close()
@@ -330,15 +332,13 @@ func spdkWriteAll(w io.Writer, data []byte) error {
 }
 
 func spdkWriteRequest(w io.Writer, op uint16, key string, size uint64) error {
-	var h [spdkHeaderSize]byte
+	h := make([]byte, spdkHeaderSize+len(key))
 	binary.BigEndian.PutUint32(h[0:4], spdkMagic)
 	binary.BigEndian.PutUint16(h[4:6], op)
 	binary.BigEndian.PutUint32(h[8:12], uint32(len(key)))
 	binary.BigEndian.PutUint64(h[16:24], size)
-	if err := spdkWriteAll(w, h[:]); err != nil {
-		return err
-	}
-	return spdkWriteAll(w, []byte(key))
+	copy(h[spdkHeaderSize:], key)
+	return spdkWriteAll(w, h)
 }
 
 func spdkReadHeader(r io.Reader, op uint16) (spdkHeader, error) {
@@ -429,16 +429,16 @@ func (b *SPDK) put(ctx context.Context, key string, r io.Reader, size int64, op 
 	}
 	buf := b.buffers.Get().([]byte)
 	defer b.buffers.Put(buf)
+	payload := buf[4:]
 	hash := crc32.New(spdkCRCTable)
 	var count uint64
-	var frame [4]byte
 	emptyReads := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n, readErr := r.Read(buf)
-		if n < 0 || n > len(buf) {
+		n, readErr := r.Read(payload)
+		if n < 0 || n > len(payload) {
 			return errors.New("SPDK upload reader returned an invalid count")
 		}
 		if n > 0 {
@@ -446,14 +446,11 @@ func (b *SPDK) put(ctx context.Context, key string, r io.Reader, size int64, op 
 			if count > math.MaxInt64-uint64(n) || (size >= 0 && count+uint64(n) > uint64(size)) {
 				return errors.New("SPDK upload object size mismatch")
 			}
-			binary.BigEndian.PutUint32(frame[:], uint32(n))
-			if err := spdkWriteAll(l.conn, frame[:]); err != nil {
+			binary.BigEndian.PutUint32(buf[:4], uint32(n))
+			if err := spdkWriteAll(l.conn, buf[:4+n]); err != nil {
 				return l.callError(err)
 			}
-			if err := spdkWriteAll(l.conn, buf[:n]); err != nil {
-				return l.callError(err)
-			}
-			_, _ = hash.Write(buf[:n])
+			_, _ = hash.Write(payload[:n])
 			count += uint64(n)
 		} else if readErr == nil {
 			emptyReads++
