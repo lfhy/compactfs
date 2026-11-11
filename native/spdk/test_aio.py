@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import socket
 import struct
@@ -62,12 +63,16 @@ def response(conn, op):
     return status, size, crc
 
 
-def put(conn, key, data, bad_crc=False):
-    request(conn, 2, key, len(data))
+def upload_body(conn, data, bad_crc=False):
     for offset in range(0, len(data), CHUNK):
         frame = data[offset:offset + CHUNK]
         conn.sendall(struct.pack('!I', len(frame)) + frame)
     conn.sendall(struct.pack('!IQQ', 0, len(data), crc32c(data) ^ int(bad_crc)))
+
+
+def put(conn, key, data, bad_crc=False):
+    request(conn, 2, key, len(data))
+    upload_body(conn, data, bad_crc)
     return response(conn, 2)
 
 
@@ -82,13 +87,16 @@ def get(conn, key):
 
 
 class Store:
-    def __init__(self, directory, binary, entries=32, image_size=64 * 1024 * 1024):
+    def __init__(self, directory, binary, entries=32, image_size=64 * 1024 * 1024,
+                 error_wrapper=False):
         self.directory = directory
         directory.mkdir(mode=0o700)
         self.binary = binary
         self.process = None
         self.serial = 0
         self.images = []
+        self.members = []
+        self.error_wrapper = error_wrapper
         config = []
         for number in range(2):
             image = directory / f'disk{number}.img'
@@ -99,14 +107,21 @@ class Store:
             config.append({'method': 'bdev_aio_create', 'params': {
                 'name': f'Test{number}', 'filename': str(image),
                 'block_size': 4096, 'uuid': str(uuid.uuid4())}})
+            name = f'Test{number}'
+            if error_wrapper:
+                config.append({'method': 'bdev_error_create', 'params': {
+                    'base_name': name, 'uuid': str(uuid.uuid4())}})
+                name = 'EE_' + name
+            self.members.append(name)
         self.config = directory / 'bdev.json'
         self.config.write_text(json.dumps({'subsystems': [{'subsystem': 'bdev', 'config': config}]}))
         self.config.chmod(0o600)
         self.socket = str(directory / 's.sock')
+        self.rpc_socket = str(directory / 'r.sock')
         core = min(os.sched_getaffinity(0))
         self.base = [binary, '-c', str(self.config), '-m', hex(1 << core),
                      '--no-pci', '--no-huge', '-s', '1024',
-                     '-r', str(directory / 'r.sock'), '--members', 'Test0,Test1',
+                     '-r', self.rpc_socket, '--members', ','.join(self.members),
                      '--socket', self.socket, '--max-clients', '16',
                      '--max-entries', str(entries)]
         self.command('--format', expected=0)
@@ -128,6 +143,11 @@ class Store:
         for _ in range(600):
             assert self.process.poll() is None, ('early exit', self.process.returncode)
             if Path(self.socket).is_socket():
+                if self.error_wrapper:
+                    for name in self.members:
+                        self.rpc('bdev_set_qd_sampling_period', {'name': name, 'period': 1000})
+                    for member in range(len(self.members)):
+                        self.wait_stat(member, lambda stat: stat.get('queue_depth') == 0)
                 return
             time.sleep(0.05)
         raise TimeoutError('AIO daemon startup')
@@ -137,6 +157,42 @@ class Store:
         conn.settimeout(15)
         conn.connect(self.socket)
         return conn
+
+    def rpc(self, method, params=None):
+        # Only this Store's independently launched AIO service is reachable here.
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(5)
+            conn.connect(self.rpc_socket)
+            message = {'jsonrpc': '2.0', 'id': 1, 'method': method}
+            if params is not None:
+                message['params'] = params
+            conn.sendall(json.dumps(message).encode() + b'\n')
+            with conn.makefile('rb') as source:
+                reply = json.loads(source.readline(1024 * 1024))
+            assert reply.get('id') == 1 and 'error' not in reply, reply
+            return reply['result']
+
+    def stat(self, member):
+        name = self.members[member]
+        return next(item for item in self.rpc('bdev_get_iostat')['bdevs'] if item['name'] == name)
+
+    def wait_stat(self, member, predicate):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            stat = self.stat(member)
+            if predicate(stat):
+                return stat
+            assert self.process.poll() is None, self.process.returncode
+            time.sleep(.01)
+        raise TimeoutError(('AIO I/O state', self.members[member], stat))
+
+    def inject(self, member, error_type, number=1, io_type='write'):
+        return self.rpc('bdev_error_inject_error', {
+            'name': self.members[member], 'io_type': io_type,
+            'error_type': error_type, 'num': number, 'queue_depth': 0})
+
+    def resume(self, member):
+        return self.rpc('bdev_error_resume_pending', {'name': self.members[member]})
 
     def stop(self, crash=False):
         if self.process is None:
@@ -215,6 +271,89 @@ def reframe_first_object(store, key, payload, lengths):
     seal(anchor)
     write_image(image, PAGE * (anchor_index + 1), anchor)
     return image, data_start, cursor
+
+
+def member_key(prefix, member=0):
+    return next(f'{prefix}-{number}' for number in range(100)
+                if crc32c(f'{prefix}-{number}'.encode()) % 2 == member)
+
+
+def begin_injected_upload(store, conn, key, size, member=0):
+    before = store.stat(member)['num_write_ops']
+    request(conn, 2, key, size)
+    # BEGIN is synchronous. Do not arm the wrapper until it has completed, and
+    # do not send payload until the injection RPC has returned. Thus only DATA
+    # can consume the fault, without an offset filter or timing-only sleep.
+    store.wait_stat(member, lambda stat: stat['num_write_ops'] > before and stat['queue_depth'] == 0)
+
+
+def pipeline_pending(store, mode):
+    member = 0
+    key = member_key('pending-' + mode)
+    next_key = member_key('after-pending-' + mode)
+    old = b'previous acknowledged value'
+    replacement = b'new value after all abandoned DATA writes have completed'
+    with store.connect() as conn:
+        assert put(conn, key, old)[:2] == (0, 0)
+    with store.connect() as original, store.connect() as following:
+        # Two full DATA slots for bad CRC; one pending slot and a partial second
+        # slot for EOF. Distinct bytes expose buffer reuse and cross-write leaks.
+        frames = 2 if mode == 'bad-crc' else 1
+        begin_injected_upload(store, original, key, (1 << 64) - 1)
+        store.inject(member, 'pending', number=frames)
+        try:
+            for number in range(frames):
+                original.sendall(struct.pack('!I', CHUNK) + bytes([65 + number]) * CHUNK)
+            # Queue depth samples the outer bdev's outstanding requests, which
+            # includes error-wrapper pending I/O that has not reached the file.
+            store.wait_stat(member, lambda stat: stat['queue_depth'] == frames)
+            if mode == 'bad-crc':
+                original.sendall(struct.pack('!IQQ', 0, frames * CHUNK, 1 << 32))
+            else:
+                original.sendall(struct.pack('!I', 73) + b'partial second slot'.ljust(73, b'x'))
+                original.shutdown(socket.SHUT_WR)
+            request(following, 2, next_key, len(replacement))
+            upload_body(following, replacement)
+            # A failed upload must retain the member writer until every DATA
+            # completion has joined. No error response/EOF or next commit yet.
+            assert not select.select([original, following], [], [], .2)[0], 'upload escaped pending I/O drain'
+            assert store.stat(member)['queue_depth'] == frames
+        finally:
+            # Resume submits the original writes to AIO now, rather than merely
+            # delaying callbacks after the data was already copied to disk.
+            store.resume(member)
+        if mode == 'bad-crc':
+            assert response(original, 2)[0] == 3
+            assert get(original, key) == (0, old), 'bad CRC replaced the acknowledged value'
+        else:
+            assert original.recv(1) == b'', 'disconnected upload must close after draining'
+        assert response(following, 2)[:2] == (0, 0)
+        assert get(following, key) == (0, old)
+        assert get(following, next_key) == (0, replacement)
+    store.stop()
+    store.start()
+    with store.connect() as conn:
+        assert get(conn, key) == (0, old)
+        assert get(conn, next_key) == (0, replacement)
+
+
+def pipeline_io_failure(store, io_type='write'):
+    key = member_key('io-failure-' + io_type)
+    old = b'acknowledged before injected I/O failure'
+    with store.connect() as conn:
+        assert put(conn, key, old)[:2] == (0, 0)
+        begin_injected_upload(store, conn, key, CHUNK + 17)
+        store.inject(0, 'failure', io_type=io_type)
+        upload_body(conn, b'f' * (CHUNK + 17), bad_crc=io_type == 'write')
+        assert response(conn, 2)[0] == 4, 'I/O failure must take priority over a bad upload CRC'
+        assert get(conn, key) == (0, old)
+        assert put(conn, member_key('poisoned-' + io_type), b'must not commit')[0] == 4
+    store.stop()
+    store.start()
+    with store.connect() as conn:
+        assert get(conn, key) == (0, old)
+        assert get(conn, member_key('poisoned-' + io_type))[0] == 1
+        assert put(conn, member_key('recovered-' + io_type), b'new commit after restart')[:2] == (0, 0)
 
 
 def run(binary, output):
@@ -313,6 +452,31 @@ def run(binary, output):
                 assert get(conn, 'fits') == (0, b'small')
         check('physical-enospc-aborts-without-poisoning-next-small-commit', log_capacity)
         full.stop()
+        pipeline = Store(output / 'write-pipeline', binary, error_wrapper=True)
+        stores.append(pipeline)
+        pipeline.start()
+        def pipeline_normal():
+            key = member_key('pipeline-five-chunks')
+            content = b''.join(bytes([number]) * CHUNK for number in range(5)) + b'distinct tail' * 13
+            with pipeline.connect() as conn:
+                assert put(conn, key, content)[:2] == (0, 0)
+                assert get(conn, key) == (0, content)
+                assert put(conn, key, b'short replacement')[:2] == (0, 0)
+                assert get(conn, key) == (0, b'short replacement')
+            pipeline.stop()
+            pipeline.start()
+            with pipeline.connect() as conn:
+                assert get(conn, key) == (0, b'short replacement')
+        check('two-slot-write-pipeline-reuses-slots-for-five-chunks-and-recovers', pipeline_normal)
+        check('two-pending-data-writes-drain-before-bad-crc-and-next-member-write',
+              lambda: pipeline_pending(pipeline, 'bad-crc'))
+        check('pending-data-and-partial-second-slot-drain-before-disconnect-and-retry',
+              lambda: pipeline_pending(pipeline, 'disconnect'))
+        check('data-io-failure-takes-priority-over-bad-crc-and-poisons-until-restart',
+              lambda: pipeline_io_failure(pipeline))
+        check('flush-io-failure-does-not-publish-or-allow-another-commit-before-restart',
+              lambda: pipeline_io_failure(pipeline, 'flush'))
+        pipeline.stop()
         coalesced = Store(output / 'read-window', binary)
         stores.append(coalesced)
         key = 'uneven-frames'

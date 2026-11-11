@@ -108,13 +108,24 @@ actual cursor increments; prefetched later DATA bytes are not consumed as part
 of the current frame. Header/sequence/generation, frame CRC32C and whole-object
 CRC32C checks remain unchanged. This changes neither CSP1 nor the v1 disk format.
 
-Each socket worker lazily owns one DMA workspace, reusing it across requests and
-connections. It grows only when needed, up to 1 MiB + 4 KiB; BEGIN and DATA reuse
-the same storage after the preceding synchronous I/O completes. BEGIN reserved
-bytes and all existing header/padding clearing remain intact. At 128 workers the
-steady workspace limit is 128.5 MiB per service, with old and new buffers briefly
-coexisting during growth. Workers release buffers before announcing exit; only
-after all workers join does shutdown release bdev channels and descriptors.
+Each member owns two fixed 1 MiB + 4 KiB DMA write slots. BEGIN completes
+synchronously before upload DATA starts. DATA writes use alternating slots, so
+receiving and checksumming the next block can overlap the preceding block's I/O;
+a slot is reused only after its completion. The member writer still serializes
+whole mutations. The service waits for every DATA write before flushing and
+writing COMMIT, and drains pending writes on every failure or disconnect before
+releasing the writer. I/O failures retain priority over a later invalid upload
+CRC and disable further mutations until restart. This bounds active DATA
+requests at two per member; it does not prescribe physical NVMe queue depth,
+because a bdev request may be split by the device's transfer limit.
+
+Each socket worker lazily owns a separate GET DMA workspace, reusing it across
+requests and connections. It grows only when needed, up to 1 MiB + 4 KiB. At 128
+workers the steady GET workspace limit is 128.5 MiB per service, with old and new
+buffers briefly coexisting during growth, plus two write slots per member.
+BEGIN reserved bytes and all existing header/padding clearing remain intact.
+Workers release their GET buffers before announcing exit; only after all workers
+join does shutdown release member write slots, bdev channels and descriptors.
 
 A successful mutation has this confirmation boundary:
 

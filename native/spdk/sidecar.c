@@ -25,6 +25,7 @@
 #define BUCKETS 65536U
 #define DATA_START (3U * PAGE)
 #define MAX_CLIENTS 128U
+#define WRITE_SLOTS 2U
 #define WIRE_MAGIC "CSP1"
 enum { HELLO=1, PUT, IMMUTABLE, GET, STAT, DELETE_OP, LIST };
 enum { OK=0, NOT_FOUND, EXISTS, INVALID, IO_ERROR, CORRUPT };
@@ -32,14 +33,17 @@ enum { READ_IO, WRITE_IO, FLUSH_IO };
 
 struct extent { uint64_t start, end, size, mtime, seq; uint32_t crc; bool deleted; };
 struct entry { struct entry *next; char *key; struct extent extent; };
-struct device {
- char *name; struct spdk_bdev *bdev; struct spdk_bdev_desc *desc; struct spdk_io_channel *channel;
- pthread_mutex_t writer; uint64_t bytes, seq, end; uint32_t block; bool write_failed;
-};
+struct device;
 struct io_request {
  struct device *dev; int kind, result; void *buffer; uint64_t offset, length;
  pthread_mutex_t mutex; pthread_cond_t cond; bool done;
  struct spdk_bdev_io_wait_entry wait; struct spdk_nvme_cmd cmd;
+};
+struct write_slot { uint8_t *buffer; struct io_request request; bool pending; };
+struct device {
+ char *name; struct spdk_bdev *bdev; struct spdk_bdev_desc *desc; struct spdk_io_channel *channel;
+ pthread_mutex_t writer; uint64_t bytes, seq, end; uint32_t block; bool write_failed;
+ struct write_slot writes[WRITE_SLOTS];
 };
 struct client { pthread_t thread; int fd; bool started; uint8_t *buffer; size_t buffer_size; };
 static struct device devices[MAX_DEVS];
@@ -78,9 +82,8 @@ static void seal(void *p,size_t length) { put32((char *)p+length-4,checksum(p,le
 static bool valid(const void *p,size_t length) { return get32((const char *)p+length-4)==checksum(p,length-4); }
 static uint64_t now_ns(void) { struct timespec t;clock_gettime(CLOCK_REALTIME,&t);return (uint64_t)t.tv_sec*1000000000ULL+t.tv_nsec; }
 static void *dma_alloc(size_t size) { return spdk_zmalloc(size,PAGE,NULL,SPDK_ENV_LCORE_ID_ANY,SPDK_MALLOC_DMA); }
-// A worker processes one request at a time and io_call joins each completion.
-// Keep its bounded DMA workspace across requests/connections; no caller retains
-// it after returning. A failed growth leaves the previous workspace owned here.
+// GET joins each completion before reusing this worker's bounded DMA workspace.
+// Keep it across requests/connections; a failed growth preserves the old buffer.
 static uint8_t *client_buffer(struct client *c,size_t size) {
  if(size<=c->buffer_size)return c->buffer;
  uint8_t *next=dma_alloc(size);if(!next)return NULL;
@@ -110,13 +113,30 @@ static void io_submit(void *arg) {
  } else if(!rc)return;
  io_finish_error(r,rc);
 }
+static int io_start(struct io_request *r,struct device *dev,int kind,void *buffer,uint64_t offset,uint64_t length) {
+ *r=(struct io_request){.dev=dev,.kind=kind,.buffer=buffer,.offset=offset,.length=length};
+ int rc=pthread_mutex_init(&r->mutex,NULL);if(rc)return -rc;
+ rc=pthread_cond_init(&r->cond,NULL);if(rc) { pthread_mutex_destroy(&r->mutex);return -rc; }
+ rc=spdk_thread_send_msg(app_thread,io_submit,r);
+ if(rc) { pthread_cond_destroy(&r->cond);pthread_mutex_destroy(&r->mutex); }
+ return rc;
+}
+static int io_wait(struct io_request *r) {
+ pthread_mutex_lock(&r->mutex);while(!r->done)pthread_cond_wait(&r->cond,&r->mutex);
+ int rc=r->result;pthread_mutex_unlock(&r->mutex);
+ pthread_cond_destroy(&r->cond);pthread_mutex_destroy(&r->mutex);return rc;
+}
 static int io_call(struct device *dev,int kind,void *buffer,uint64_t offset,uint64_t length) {
- struct io_request r={.dev=dev,.kind=kind,.buffer=buffer,.offset=offset,.length=length};
- pthread_mutex_init(&r.mutex,NULL);pthread_cond_init(&r.cond,NULL);
- pthread_mutex_lock(&r.mutex);
- int rc=spdk_thread_send_msg(app_thread,io_submit,&r);
- if(!rc) { while(!r.done)pthread_cond_wait(&r.cond,&r.mutex);rc=r.result; }
- pthread_mutex_unlock(&r.mutex);pthread_cond_destroy(&r.cond);pthread_mutex_destroy(&r.mutex);return rc;
+ struct io_request r;int rc=io_start(&r,dev,kind,buffer,offset,length);return rc?rc:io_wait(&r);
+}
+// The member writer owns both slots. A slot's request and DMA stay untouched
+// until completion, including bdev -ENOMEM retries queued by io_submit.
+static int write_wait(struct write_slot *slot) {
+ if(!slot->pending)return 0;
+ int rc=io_wait(&slot->request);slot->pending=false;return rc;
+}
+static int write_drain(struct device *d) {
+ int first=0;for(unsigned i=0;i<WRITE_SLOTS;i++) { int rc=write_wait(&d->writes[i]);if(!first)first=rc; }return first;
 }
 static int flush_device(struct device *dev) { return io_call(dev,FLUSH_IO,NULL,0,0); }
 static struct entry *find_entry(const char *key) {
@@ -239,11 +259,13 @@ static bool valid_key(const char *key,bool prefix) {
  const char *p=key;while(*p) { const char *e=strchr(p,'/');size_t len=e?(size_t)(e-p):strlen(p);if(!len||(len==1&&p[0]=='.')||(len==2&&p[0]=='.'&&p[1]=='.'))return false;if(!e)break;p=e+1;if(!*p)return prefix; }
  return true;
 }
-static int append_data(struct device *d,uint8_t *buffer,size_t length,uint64_t *cursor,uint64_t seq,uint64_t frame) {
+static int append_data(struct device *d,struct write_slot *slot,size_t length,uint64_t *cursor,uint64_t seq,uint64_t frame) {
+ uint8_t *buffer=slot->buffer;
  uint64_t bytes=PAGE+rounded(length);if(*cursor>d->bytes||bytes+PAGE*2>d->bytes-*cursor)return -ENOSPC;
  memset(buffer,0,PAGE);memcpy(buffer,"CPFSDT01",8);put32(buffer+8,(uint32_t)length);put32(buffer+12,checksum(buffer+PAGE,length));put64(buffer+16,seq);put64(buffer+24,frame);memcpy(buffer+32,store_uuid,16);seal(buffer,PAGE);
  memset(buffer+PAGE+length,0,(size_t)(rounded(length)-length));
- int rc=io_call(d,WRITE_IO,buffer,*cursor,bytes);if(!rc)*cursor+=bytes;return rc;
+ int rc=io_start(&slot->request,d,WRITE_IO,buffer,*cursor,bytes);
+ if(!rc) { slot->pending=true;*cursor+=bytes; }return rc;
 }
 static int append_commit(struct device *d,uint8_t *buffer,uint64_t start,uint64_t cursor,uint64_t seq,uint64_t size,uint32_t crc,unsigned op,uint64_t frames) {
  int rc=flush_device(d);if(rc)return rc;
@@ -257,51 +279,62 @@ static int append_commit(struct device *d,uint8_t *buffer,uint64_t start,uint64_
 static int mutate(struct client *c,unsigned op,const char *key,uint64_t hint) {
  int fd=c->fd;
  struct device *d=key_device(key);pthread_mutex_lock(&d->writer);
- struct extent old={0};bool found=lookup(key,&old);int rc=0;unsigned status=OK;
+ struct extent old={0};bool found=lookup(key,&old);int rc=0,io_error=0;unsigned status=OK;bool close_stream=false;
  if(d->write_failed)rc=-EIO;
  if(op==IMMUTABLE&&found)status=EXISTS;
  if(op==DELETE_OP&&!found)status=NOT_FOUND;
  bool created=false,committed=false;struct entry *reserved=NULL;
  if(!rc&&status==OK)reserved=reserve_entry(key,&created,&rc);
- uint8_t *buffer=client_buffer(c,PAGE+CHUNK);uint8_t *begin=buffer;
- if(!buffer)rc=-ENOMEM;
+ uint8_t *begin=d->writes[0].buffer;
  uint64_t start=d->end,cursor=start+BEGIN_BYTES,seq=d->seq+1,mtime=now_ns();
  if(!rc&&status==OK) {
   if(start>d->bytes||BEGIN_BYTES+PAGE*2>d->bytes-start)rc=-ENOSPC;
-  else { memset(begin,0,BEGIN_BYTES);memcpy(begin,"CPFSBG01",8);put32(begin+8,op==DELETE_OP?DELETE_OP:PUT);put32(begin+12,(uint32_t)strlen(key));put64(begin+16,seq);put64(begin+24,op==DELETE_OP?0:hint);put64(begin+32,mtime);memcpy(begin+40,store_uuid,16);memcpy(begin+64,key,strlen(key));seal(begin,BEGIN_BYTES);rc=io_call(d,WRITE_IO,begin,start,BEGIN_BYTES); }
+  else { memset(begin,0,BEGIN_BYTES);memcpy(begin,"CPFSBG01",8);put32(begin+8,op==DELETE_OP?DELETE_OP:PUT);put32(begin+12,(uint32_t)strlen(key));put64(begin+16,seq);put64(begin+24,op==DELETE_OP?0:hint);put64(begin+32,mtime);memcpy(begin+40,store_uuid,16);memcpy(begin+64,key,strlen(key));seal(begin,BEGIN_BYTES);rc=io_call(d,WRITE_IO,begin,start,BEGIN_BYTES);if(rc)io_error=rc; }
  }
  uint64_t total=0,frames=0;uint32_t crc=0;size_t used=0;
  if(op!=DELETE_OP) {
   uint8_t scratch[65536];
   for(;;) {
-   uint8_t wire[4];if(read_exact(fd,wire,4)) { rc=-ECONNRESET;goto finished; }
+   uint8_t wire[4];if(read_exact(fd,wire,4)) { rc=-ECONNRESET;close_stream=true;goto finished; }
    uint32_t len=from_be32(wire);if(!len)break;
-   if(len>CHUNK) { rc=-EPROTO;goto finished; }
+   if(len>CHUNK) { rc=-EPROTO;close_stream=true;goto finished; }
    while(len) {
     size_t amount=len;if(amount>sizeof(scratch))amount=sizeof(scratch);
-    if(read_exact(fd,scratch,amount)) { rc=-ECONNRESET;goto finished; }
-    if(total>INT64_MAX-amount) { rc=-EINVAL;goto finished; }
+    if(read_exact(fd,scratch,amount)) { rc=-ECONNRESET;close_stream=true;goto finished; }
+    if(total>INT64_MAX-amount) { rc=-EINVAL;close_stream=true;goto finished; }
     crc=crc_update(crc,scratch,amount);total+=amount;len-=(uint32_t)amount;
     if(!rc&&status==OK) {
-     size_t at=0;while(at<amount) { size_t n=amount-at;if(n>CHUNK-used)n=CHUNK-used;memcpy(buffer+PAGE+used,scratch+at,n);used+=n;at+=n;
-      if(used==CHUNK) { rc=append_data(d,buffer,used,&cursor,seq,frames++);used=0;if(rc)break; }
+     size_t at=0;while(at<amount) {
+      struct write_slot *slot=&d->writes[frames%WRITE_SLOTS];
+      if(!used) { rc=write_wait(slot);if(rc) { io_error=rc;break; } }
+      size_t n=amount-at;if(n>CHUNK-used)n=CHUNK-used;memcpy(slot->buffer+PAGE+used,scratch+at,n);used+=n;at+=n;
+      if(used==CHUNK) { rc=append_data(d,slot,used,&cursor,seq,frames++);used=0;if(rc) { if(rc!=-ENOSPC)io_error=rc;break; } }
      }
     }
    }
   }
-  uint8_t trailer[16];if(read_exact(fd,trailer,sizeof(trailer))) { rc=-ECONNRESET;goto finished; }
-  if(from_be64(trailer)!=total||from_be64(trailer+8)!=crc||(hint!=UINT64_MAX&&hint!=total))rc=-EINVAL;
+  uint8_t trailer[16];if(read_exact(fd,trailer,sizeof(trailer))) { rc=-ECONNRESET;close_stream=true;goto finished; }
+  if(!rc&&(from_be64(trailer)!=total||from_be64(trailer+8)!=crc||(hint!=UINT64_MAX&&hint!=total)))rc=-EINVAL;
  }
- if(!rc&&status==OK&&used)rc=append_data(d,buffer,used,&cursor,seq,frames++);
+ if(!rc&&status==OK&&used) {
+  struct write_slot *slot=&d->writes[frames%WRITE_SLOTS];rc=append_data(d,slot,used,&cursor,seq,frames++);if(rc&&rc!=-ENOSPC)io_error=rc;
+ }
+ // Drain before COMMIT can overwrite slot zero, even when the upload failed.
+ { int pending=write_drain(d);if(pending&&!io_error)io_error=pending; }
+ if(io_error)rc=io_error;
  if(!rc&&status==OK) {
-  rc=append_commit(d,buffer,start,cursor,seq,total,crc,op==DELETE_OP?DELETE_OP:PUT,frames);
+  rc=append_commit(d,begin,start,cursor,seq,total,crc,op==DELETE_OP?DELETE_OP:PUT,frames);
   if(!rc) { struct extent extent={.start=start,.end=d->end,.size=total,.mtime=mtime,.seq=seq,.crc=crc,.deleted=op==DELETE_OP};pthread_mutex_lock(&index_mutex);reserved->extent=extent;pthread_mutex_unlock(&index_mutex);committed=true; }
  }
  finished:
+ // Early disconnect/protocol exits must join every old write before the next
+ // mutation can reuse d->end, a DMA slot, or its embedded completion request.
+ { int pending=write_drain(d);if(pending&&!io_error)io_error=pending; }
+ if(io_error)rc=io_error;
  if(created&&!committed)discard_reservation(reserved);
  if(rc&&rc!=-EINVAL&&rc!=-ENOSPC&&rc!=-ECONNRESET&&rc!=-EPROTO)d->write_failed=true;
  pthread_mutex_unlock(&d->writer);
- if(rc==-ECONNRESET||rc==-EPROTO)return -1;
+ if(close_stream)return -1;
  if(rc)return response(fd,op,error_status(rc),0,0,error_message(rc));
  if(status)return response(fd,op,status,0,0,status==EXISTS?"object already exists":"object not found");
  return response(fd,op,OK,0,0,NULL);
@@ -436,7 +469,11 @@ static int poll_stopped(void *unused) {
  for(unsigned i=0;i<client_count;i++)if(clients[i].started)pthread_join(clients[i].thread,NULL);
  if(listener>=0) { close(listener);listener=-1; }
  if(socket_path&&socket_inode) { struct stat st;if(!lstat(socket_path,&st)&&st.st_ino==socket_inode)unlink(socket_path); }
- for(unsigned i=0;i<device_count;i++) { if(devices[i].channel)spdk_put_io_channel(devices[i].channel);if(devices[i].desc)spdk_bdev_close(devices[i].desc); }
+ for(unsigned i=0;i<device_count;i++) {
+  for(unsigned j=0;j<WRITE_SLOTS;j++)spdk_free(devices[i].writes[j].buffer);
+  if(devices[i].channel)spdk_put_io_channel(devices[i].channel);
+  if(devices[i].desc)spdk_bdev_close(devices[i].desc);
+ }
  spdk_poller_unregister(&stop_poller);spdk_app_stop(exit_status);return SPDK_POLLER_BUSY;
 }
 static void shutdown_app(void) {
@@ -461,6 +498,10 @@ static void app_start(void *unused) {
   if(!d->channel||(d->block!=512&&d->block!=4096)||d->bytes<DATA_START+BEGIN_BYTES+PAGE*2) { exit_status=1;device_count++;break; }
   for(unsigned i=0;i<device_count;i++)if(!spdk_uuid_compare(spdk_bdev_get_uuid(d->bdev),spdk_bdev_get_uuid(devices[i].bdev)))exit_status=1;
   device_count++;
+ }
+ if(!exit_status&&!format_requested)for(unsigned i=0;i<device_count;i++)for(unsigned j=0;j<WRITE_SLOTS;j++) {
+  devices[i].writes[j].buffer=dma_alloc(PAGE+CHUNK);
+  if(!devices[i].writes[j].buffer) { fprintf(stderr,"cannot allocate bounded member write slots\n");exit_status=1; }
  }
  if(exit_status||!device_count) { atomic_store(&init_done,true);spdk_app_start_shutdown();return; }
  int rc=pthread_create(&initializer,NULL,initialize_worker,NULL);if(rc) { exit_status=1;atomic_store(&init_done,true);spdk_app_start_shutdown();return; }initializer_started=true;
