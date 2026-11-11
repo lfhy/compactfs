@@ -4,6 +4,8 @@
 只扫描内容哈希对象无法还原文件名、目录层次和原来的文件偏移。
 CLI 的 mount/blk 默认自动备份元数据到当前 backend；旧 `metadata.log` 不读取、不迁移。
 
+本地文件系统行为的验证入口见 [xfstests 元数据兼容性](xfstests-metadata.md)，写入/同步瓶颈的分层测量见[定位工具](storage-bottleneck-diagnosis.md)。兼容性结果和性能结果分别记录。
+
 ## 选择引擎
 
 mount、blk、backup/compact/rebuild、format、quota 支持 `--metadata-engine auto|bbolt|pebble`，

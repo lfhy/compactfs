@@ -1,0 +1,59 @@
+# xfstests 元数据兼容性验证
+
+目标是让 meta 提供本地文件系统的命名、属性、目录与并发可见性，同时保持明确的持久化确认边界。xfstests 用于检验行为；吞吐、分配与锁等待另行测量，不能用测试完成时间替代性能对照。
+
+## 2026-11-11 基线
+
+产品源码基于 `738a4f5`，上游 xfstests 为 `d07dca72d2455f4ba8c660ad4c008541ccccb707`，原生引擎为 bbolt。[原始证据摘要](xfstests-metadata-validation-20261111.json)绑定 helper 与工具源码 SHA、逐例 xunit/失败输出和原始报告路径。
+
+| 结果 | 用例 | 说明 |
+| --- | --- | --- |
+| PASS（6） | 002、006、088、126、245、637 | 本轮选定的硬链接、目录、权限等行为 |
+| FAIL（1） | 035 | 打开的目标文件被覆盖时 EBUSY；被覆盖目录的旧 FD 无法 fstat |
+| FAIL（3） | 221、236、309 | futimens/link 的 ctime、目录覆盖 rename 的 mtime/ctime |
+| FAIL（1） | 471 | rewinddir 检查缺少 `.`/`..` |
+| NOTRUN（3） | 023、024、025 | 需要 symlink 支持 |
+| NOTRUN（1） | 184 | 设备 mknod 前置检查失败；不代表当前 FIFO/socket 能力均缺失 |
+
+15 例无 HARNESS_ERROR，所有 helper 正常关闭、后台队列排空，自有挂载全部卸载。**这份基线暴露了真实兼容缺口，并未通过全部所选测试，也不是完整 xfstests 认证。** 后续修复保留本次失败证据，另外记录重跑结果。
+
+## 工具与隔离边界
+
+[verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
+
+[xfstests-mount.go](../scripts/xfstests-mount.go) 直接组装生产 `fs/core` 与 `export/fuse`：raw、4 MiB chunk、backend 同步、无 staging/history/自动备份，4 个 worker、有界队列和缓存。通过预挂载 `/dev/fuse` FD 交给 go-fuse，提供上游所需的 plain `fuse` 类型和唯一 source。产品 CLI 默认使用 `fuse.compactfs` 且 source 相同，因此没有用 CLI 二进制冒充这次被测挂载。
+
+挂载 helper 的 SHA、构建信息与实际 source/type/target 会被核对。上游 check 和测试判断保持原样。每例独立启动可避免失败后的上游恢复卸载影响后续用例；最早一次共用挂载尝试中的后续 mountfail 不计为产品兼容失败。
+
+## 复现
+
+先按[上游说明](https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git/tree/README)在独立目录构建测试程序。本轮上游 revision 与依赖、命令见配对验证记录；不安装系统 mount helper，不替换产品程序。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/xfstests-mount scripts/xfstests-mount.go
+python3 scripts/verify-xfstests.py \
+  --xfstests /path/to/built/xfstests --mount-helper bin/xfstests-mount \
+  --root /data1 --engine bbolt \
+  --tests generic/002 generic/006 generic/023 generic/024 generic/025 \
+          generic/035 generic/088 generic/126 generic/184 generic/221 \
+          generic/236 generic/245 generic/309 generic/471 generic/637
+```
+
+`--engine pebble` 使用相同 Namespace/FUSE，原生引擎另选。默认每例超时 120 秒；这份小列表覆盖硬链接计数、目录、覆盖 rename、权限、时间戳和特殊节点前置检查。新增 ID 必须先读上游脚本及调用的 helper，确认负载和资源范围，再修改白名单；不接受组名或通配符。
+
+权限测试临时使用其他 UID，工作目录的祖先必须允许遍历；只调整本次自有目录，不能修改用户已有目录权限。所有进程必须退出、所有自有挂载必须卸载后，case 才算完成。
+
+结果分为 `PASS`、`FAIL`、`NOTRUN` 和 `HARNESS_ERROR`。缺少前置能力造成的 NOTRUN 不等于通过；超时、挂载不匹配或清理失败不能解释成 POSIX 行为差异。验证报告的 completed 表示整个所选列表已正常执行，FAIL 仍使 runner 返回非零。
+
+## 已知边界
+
+当前 meta 仍以单独 inode、dentry 和 chunk 引用记录保存状态。RAM 属性查询与持久化索引共享事务顺序；普通修改接受、backend 提交、显式 fsync 与恢复是不同边界。共享 Engine 不等于分布式共识；本轮测试不覆盖集群、故障恢复或掉电。
+
+首轮验证已经发现以下兼容差异，后续以配对报告和修复后的真实重跑为准：
+
+- 最后链接仍打开时 unlink/覆盖 rename 返回 EBUSY；目录被替换后的旧 FD 属性也尚未完整保留。这需要明确孤儿 inode、打开引用、raw pin、配额和最终回收生命周期。
+- inode 尚无独立 atime/ctime 字段；父目录 mtime 在命名操作后未完整更新。时间戳需要同时覆盖三种导出、编码、备份/历史、并发提交和同步，不能仅在 FUSE 回复中补一个当前时间。
+- FUSE 目录遍历原先缺少 `.`/`..`。修复必须覆盖 READDIR/PLUS、有限 buffer、cookie、seek/rewind，以及目录移动后的父 inode，不能破坏分页完整性。
+- symlink、设备 mknod 和 ACL/xattr 等能力尚未实现，不能以这些前置条件未满足声称对应测试通过。
+
+这些问题与性能目标同时维护。优化读锁、开文件或批处理时，应保留原子 rename、别名共享、旧/新状态完整可见，以及错误回滚和持久性；不通过减少校验、漏目录项或提前确认换取速度。
