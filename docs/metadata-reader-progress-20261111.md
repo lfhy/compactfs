@@ -31,3 +31,18 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/core
 ```
 
 验证没有访问生产挂载或调整磁盘/缓存。后续正式对照仍需测量无拥塞和混合读写下的收益；这项修复不能代替时间戳、打开删除等 [xfstests 兼容问题](xfstests-metadata.md)的实现。
+
+## 后续：覆盖 Modify
+
+对集群调用路径的审计发现，`CommitExternal` 通过 `Namespace.Modify` 发布直写引用，仍会在持有 RAM 锁时执行 callback 和等待引擎。本次将 Modify 纳入相同规则：持续持有 `mutationMu`，先复制独立 Entry，释放 RAM 锁执行修改/校验并等待引擎接收，成功后短暂独占发布。与 Update 共用原有校验，callback 不得保留输入；数据更新仍保留最新 canonical 名称与 Nlink。
+
+[独立验证记录](metadata-modify-progress-20261111.json)保留 `0a47474` 基线、补丁与源码摘要。旧实现配新回归在真实 512 满队列中触发两秒的测试超时；修改后读者能在 writer 仍暂停时完成。两秒是测试失败阈值，不是测量到的正常延迟。测试覆盖两引擎的同步成功/回滚/取消及真实关闭重开、callback 部分改动后拒绝、并发打洞、后续属性/单块更新和旧 CAS。
+
+该改动不改变文件协议、磁盘格式、共识或同步确认，也不解决 `files.Server.mu` 对控制 RPC 的串行。Modify 本身仍复制完整 Entry；本轮证明 RAM 读进展，没有将它描述为常数规模单块提交或业务吞吐提升。后续分工见[Meta 设计](metadata-design.md)。
+
+主树合入后，全量测试、vet、纯 Go 构建和 meta/core/files 的 race 通过；真实 FUSE 目录回归通过。重新构建 helper 后，两种原生引擎各自的原 15 例 xfstests 均保持 7 PASS / 4 FAIL / 4 NOTRUN / 0 HARNESS_ERROR，所有 helper 正常关闭，无自有挂载残留；已知语义缺口未被隐藏。
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/meta \
+  -run 'TestMetadataReadersProgress|TestClearChunksWaits|TestModifyCallback|TestPreparedModify' -count=1
+```

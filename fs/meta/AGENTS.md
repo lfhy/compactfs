@@ -17,7 +17,7 @@
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - UpdateFileChunk 供有/无 raw 写回共用，按已接受的 Count 截断，单引用与 size/mtime 同事务；保留最新 canonical 名字、权限及 Nlink，不为单块发布复制或遍历整个 manifest。ReplaceChunk 仍是只改预期引用的 CAS，不能拿不带比较的更新替代后台 staged 上传发布。
 - attributes.go 的 UpdateAttributes 只接受 Mode/UID/GID/ModTime，只编码并更新一条 inode metadata，不读写 chunk 或 dentry 键；返回独立属性值（Chunks=nil）。预编码内容归异步回调所有，接受前失败不发布 RAM；size、kind、canonical 名称与 Nlink 保留最新状态，不给回调共享可变 manifest。
-- UpdateFileChunk、ReplaceChunk、UpdateAttributes 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；读者可见完整旧状态，成功接受后才短暂持 mu 发布。所有 Namespace 修改入口（包括 ClearChunks）遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。
+- UpdateFileChunk、ReplaceChunk、UpdateAttributes、Modify 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；读者可见完整旧状态，成功接受后才短暂持 mu 发布。所有 Namespace 修改入口（包括 ClearChunks）遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。Modify callback 只操作独立 Entry，返回后不得保留引用；callback/校验/引擎接收失败均不发布 RAM，拓扑仍保留最新 canonical 名称与 Nlink。
 - `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。源与目标是同 inode 时保持两个名字不变；普通 Rename 保留目标存在时报错，目录移动禁止环。
 - Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v3。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。

@@ -28,7 +28,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 `fs/meta` 保存协议无关的 inode/dentry/ref，查询 RAM 索引不访问对象。数据库按 inode、dentry、单 chunk 独立记录；bbolt/Pebble 共用 Namespace，切换引擎不会自动去掉全量 RAM 索引。`LookupAttr` 不复制 manifest；属性更新和单块发布不重写整份 manifest。
 
-`UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk` 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。50ms 人为停顿与满队列下的进展验证见[读锁证据](metadata-reader-progress-20261111.md)，不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
+`UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk` 和 `Modify` 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。50ms 人为停顿、满队列及后续 Modify 修复的验证见[读锁证据](metadata-reader-progress-20261111.md)，不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
 
 目录读取采用有限页和名字游标；FUSE 虚拟 `.`/`..` 不写入持久命名空间。三种导出共用 core，FUSE/SDK 的命名与属性行为应一致；NBD 导出镜像文件的数据和同步接口，块设备上由客户机文件系统维护自己的目录和 inode。
 
@@ -40,7 +40,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 | --- | --- |
 | 每空间控制 RPC | `files.Server.handle` 的 `s.mu` 覆盖 Gate 和整次请求；等待 inode 锁、STS、网络或校验时，会阻塞同空间其他控制请求。MaxInflight=64 不代表这些请求并行 |
 | direct 读/写计划 | `ExternalSnapshot` 同步该文件的可变数据，并等待共享元数据引擎的同步屏障；启用 history journal 时还处理 journal。之后复制完整引用列表，`ExternalVersion` 对整 inode/manifest 序列化和 hash，而一次计划只使用一个 chunk |
-| direct 提交 | `CommitExternal` 比较完整版本并调用 `Namespace.Modify`；当前 `Modify` 仍持 RAM 索引锁等待引擎接收，与前述三个增量 API 不同 |
+| direct 提交 | `CommitExternal` 比较完整版本并调用 `Namespace.Modify`；Modify 已释放等待期间的 RAM 索引锁，但整份 manifest 复制、版本计算、修改串行门禁及服务层控制请求锁仍保留 |
 | 已存在对象识别 | `StoredReference` 为判断编码读取对象头；远程 placement 的 `Get` 当前先取得完整对象。CDC 提交还会读取并解码完整 window，校验原文 hash |
 | 代理与后备协议 | 常规集群客户端优先 direct；经 Gateway 的 Data proxy 可以绕开 Meta。但 Meta 仍提供 `/nodes/` 转发、`/v1/files/` body 路径，并为每空间组装完整 core/codec runtime |
 | 一致性往返 | Gate、元数据屏障、签票可能分别触发新鲜的 authority 检查；需要按阶段测量，再设计绑定 term/applied 前缀的复用，不能直接用 TTL 跳过 |
@@ -51,7 +51,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 ## 后续实施顺序
 
-1. 先补齐仍持 RAM 锁等待持久化的路径，保留修改串行性、回滚、取消和 CAS；用真实队列反压证明无关读者继续前进。
+1. 已将 Modify 补入释放等待期 RAM 锁的路径，保留修改串行性、回滚、取消和 CAS；继续按真实队列反压审查其他持久化入口，不把四个 API 的进展保证扩展成所有修改均无阻塞。
 2. 拆分服务的会话/句柄登记短锁与 inode 操作锁。请求先取得资源引用，关闭/reap 等待使用者退出；准入、租约/term 校验、快照屏障和拓扑操作锁序必须一起验证。不能仅删除 `s.mu`。
 3. 数据 body 的公网转发集中到 Gateway；Meta 的去重编码识别与 CDC 校验逐项移交给受信任的 Data/Compress 验证流程。只有等价校验和持久回执存在后才能提交引用，不能只删除 Meta 上的读取。
 4. 将每 chunk 计划中的整文件版本 hash 改为受事务保护的版本机制；属性、截断、命名变化、后台替换和失败重试的失效规则必须完整。随后再评估合并同一次操作的一致性屏障。

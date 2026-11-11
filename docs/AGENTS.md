@@ -12,6 +12,8 @@
 
 - metadata-reader-progress-20261111.md/.json 记录三条增量更新等待时释放 RAM 锁、ClearChunks 修改门禁及满 512 队列的读进展验证。50ms 是注入停顿，不作业务吞吐或瓶颈占比；保留回滚、取消、打洞/CAS和两引擎关闭重开证据。
 
+- metadata-modify-progress-20261111.json 对应同一说明的后续 Modify 修复，保留旧实现真实满队列超时、独立补丁、callback/后续写者隔离及主树复验；不能把测试超时阈值当正常延迟，或声称已拆开 files.Server 全局控制锁。
+
 - xfstests-metadata.md 与 xfstests-metadata-validation-20261111.json 记录独立 SDK plain-FUSE helper、上游测试白名单和逐例隔离；验证报告保留真实 FAIL、NOTRUN 与早期 harness 错误，不把小型兼容测试称作全套认证或性能测量。原生引擎与源码/二进制 SHA 绑定，打开删除、时间戳、点目录项等差异必须明确。
 
 - xfstests-directory-validation-20261111.json 保留虚拟目录项修复后的两引擎原 15 例与 race 002/471；471 由 FAIL 转 PASS，剩余 035/221/236/309 仍失败。保留旧基线，不能以部分通过宣称本地语义已完整实现；点项不写入元数据，不增加 Lookup 引用。

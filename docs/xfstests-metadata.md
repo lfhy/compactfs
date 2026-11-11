@@ -34,6 +34,8 @@
 
 合入后的全量 Go 测试、vet、纯 Go 构建和相关包 race 均通过。本轮是兼容性验证，没有测量业务吞吐，也未替换或重启现有挂载。
 
+随后对 `Namespace.Modify` 做等待期间释放 RAM 锁的优化，再次重建 helper 并对两引擎完整重跑相同 15 例，分类保持 7/4/4/0；[后续证据](metadata-modify-progress-20261111.json)另行绑定 `643a064` 基线、Modify 补丁和 helper SHA，不覆盖目录修复的原始报告。
+
 ## 工具与隔离边界
 
 [verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。

@@ -1,0 +1,606 @@
+{
+  "kind": "compactfs-xfstests-modify-reader-revalidation-v1",
+  "baseline_head": "643a064b057494b68c4cfcb200836b75e52c7e5d",
+  "dirty_source_sha256": {
+    "fs/meta/reader_progress_test.go": "fafc1996b235c324ade00d2f562b05fcec60615f7e7c8722b62dd1880e68b360",
+    "fs/meta/store.go": "221b254ec0240e3be0ce180d92857ec81eefc027621666c405c1f7cf396a85a0"
+  },
+  "dirty_patch_sha256": "23c272a67ea900f2a51bee10269211b4e5afb431f3d370b27489209de7916f8c",
+  "input_patch": "/data1/compactfs-modify-reader-Q76pUG/modify-reader-progress.patch",
+  "input_patch_sha256": "cee95bdf787886fd324683e32382cd7e17ed7ae90f458121b61d181c46a03d7f",
+  "tools_sha256": {
+    "scripts/xfstests-mount.go": "0254638b6b81141100d198902574acc8445413b6fb5223740a54646e8585ff3d",
+    "scripts/verify-xfstests.py": "475350dca335172b33272cd06aa8369d2a1ad657a0788d906e066e8135de5e8c"
+  },
+  "xfstests_head": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "runs": {
+    "bbolt": {
+      "raw_report": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/report.json",
+      "raw_report_sha256": "20279cd8e8b91fb9e422dc5afa52c646ae006f3c13c9b50d1a55e1a47d78d985",
+      "helper_binary": "/data1/compactfs-xfstests-modify-h77gicjt/xfstests-mount",
+      "helper_binary_sha256": "c76c5b252ecf2f149b0458adbbd52a5bd9153c042237b6d078893a9979182c04",
+      "runner_exit_code": 1,
+      "counts": {
+        "PASS": 7,
+        "FAIL": 4,
+        "NOTRUN": 4,
+        "HARNESS_ERROR": 0
+      },
+      "cases": [
+        {
+          "test": "generic/002",
+          "status": "PASS",
+          "source_script_sha256": "78472e6c84f821121d3dbc3e26f2c31c2530db8cb9995b6b99ef7821fd901219",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-002/results/result.xml",
+          "xunit_sha256": "15101b0f0f4bf9df33085f1d24041096db42c17f3d1d42729c2ec2280f714c6c",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-002/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "0c8df3ae078dcab8d4e4f57b4c11bbb67616096b433186da2153017e2cc30827",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/006",
+          "status": "PASS",
+          "source_script_sha256": "119c61622440827a107fbcea1156b1f4f12a411053446fd6375cff3e09e3be0a",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-006/results/result.xml",
+          "xunit_sha256": "ca9cfe00a68c043e1f43744fe40150b17872bb41063d5c34f170abd2416c7a13",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-006/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "63348c12b0cae9600fa748aec22e9fd2a7d6dbde8636cd606687d785276f577b",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/023",
+          "status": "NOTRUN",
+          "source_script_sha256": "7202fbe6045d29b3070e38ac0a9a50757b54a018051c2faf59b2489bdcaaa259",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-023/results/result.xml",
+          "xunit_sha256": "2a271df47faf9e8701b692d8d2114655fb191dd0a1492577551f209fec61fe6c",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-023/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "614e599b94d90af06c0ad437a7a740f5d5efca843a56011dac3c4d6346f7451e",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/024",
+          "status": "NOTRUN",
+          "source_script_sha256": "e01de43d7d5329755948a085929bda60a52f21479ffdac1bfdeb7e736f667d73",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-024/results/result.xml",
+          "xunit_sha256": "a957cd13787735957f41943139c30e9030f674d7ad5f4b5b606013ad40c968df",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-024/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "a601ff02e406ff486eb3c44f2d6db9378f47ddad3072200a6d5b68805f032db4",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/025",
+          "status": "NOTRUN",
+          "source_script_sha256": "9431bf6cfeafe8274ed1efcc7632d2b8ece278ce1bcd0d29cea256239297845c",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-025/results/result.xml",
+          "xunit_sha256": "684059558fd1fb3b8f55dd04059a38447b23cb48e32c13390d82a2292fcb081d",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-025/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "47425501503bc630d7c922b8f9c9376b82950b425c0c94c7d981cdf2bf5be8cb",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/035",
+          "status": "FAIL",
+          "source_script_sha256": "b13e738de7777008fabb23c178954b3cfc4dd9b50037d469831da739f71bb1b2",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-035/results/result.xml",
+          "xunit_sha256": "6476000fe1214c95e900b2ed558c3b6562728b434bf196ea552432a1ce71c872",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-035/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "99a2e832d5ed28818b1be09191ab1b51c7f62313b50ff76951834659037f20d0",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 035\noverwriting regular file:\nt_rename_overwrite: rename(\"/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-035/volume/mnt/3970824/file1\", \"/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-035/volume/mnt/3970824/file2\"): Device or resource busy\noverwriting directory:\nt_rename_overwrite: fstat(3): No such file or directory\nrmdir: failed to remove '/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-035/volume/mnt/3970824': Directory not empty\n",
+          "out_bad_sha256": "0c7600f2281b05e2051892e862f16c61f7025ef16279e0e592c5e0632e07e1b8"
+        },
+        {
+          "test": "generic/088",
+          "status": "PASS",
+          "source_script_sha256": "7243a77a9c2a14842194f1859ad527ba9d1c7df4fc871ec5b5bdb972e84b0fe7",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-088/results/result.xml",
+          "xunit_sha256": "2c78886602169fdbd21afa96373ffc584c6da7e59d43bf1485196a00846f3564",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-088/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "083f9bab703ffd4ba7f6463e8ad9c5169f441a6a97d10d6185ecaae9718528f3",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/126",
+          "status": "PASS",
+          "source_script_sha256": "0ea34bc7953b2ba1134deee56cdfd5b590d86c5faffef52e964ca4c80fc1e52f",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-126/results/result.xml",
+          "xunit_sha256": "a90599688a92db9ac82ea4e76f33b5478f1c27a3137a99abce664110b8c9b1bf",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-126/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "2eb65f7a7f3ea49f4b1edc1b4c8061702443eaebae3876c6f5a638899d409ed4",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/184",
+          "status": "NOTRUN",
+          "source_script_sha256": "b7566d0140920cc3624f8c0b27eaaf02b4aab83d9e9adee30ecb076a9da374e1",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-184/results/result.xml",
+          "xunit_sha256": "4316f6a5ed4f6f95bff6396843cf745ff47e5b77c1bcd0a1c8b625ec0b7b7aa8",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-184/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "52e9c88a2c6ca28d0f0827cb1515273c64e9c55c921bb3b611a8025d86f8ded7",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "fuse does not support mknod/mkfifo"
+          }
+        },
+        {
+          "test": "generic/221",
+          "status": "FAIL",
+          "source_script_sha256": "7e97b4dd09236142060a28790684bfd5c957c77cfddf65739f443cc141a71c07",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-221/results/result.xml",
+          "xunit_sha256": "1e626951bf787c59efcd1d38011534a95921535aa1f8b0555eddff8bae991643",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-221/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "2389babcf5c7d06151b1b191fd014d282254da5393023438175756f07009c96d",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 221\nSilence is golden.\nfailed to update ctime!\n",
+          "out_bad_sha256": "5208d6fdd9f88f9357583ccb9d29307bededef813caaaa8b897cf621a7fc659d"
+        },
+        {
+          "test": "generic/236",
+          "status": "FAIL",
+          "source_script_sha256": "57623690df623c908188a624063e22e073253055f080af51ed457d10f8faed5f",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-236/results/result.xml",
+          "xunit_sha256": "ad4b291992ccaaa1f3439ef1da8258d038019353fac58afc91957375e9cfe25b",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-236/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "8a166aeb1b2c4267cd00c30b0b92d693bda514aa893b06798cce1cc605d54e7b",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 236\nctime: 0 -> 0 \nFatal error: ctime not updated after link\n",
+          "out_bad_sha256": "437d5a60ad46f1a3c23a7ff93d8d60cc62daaebafada15abecdea90f9395c175"
+        },
+        {
+          "test": "generic/245",
+          "status": "PASS",
+          "source_script_sha256": "2931ec29e7019431de5f48d5606153e8cf7e8656abe3f8ecc3cb13aced0c8063",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-245/results/result.xml",
+          "xunit_sha256": "b2a1427abfb478be0f01ce2f6fec3a411e688da4d185595de323df547c21442f",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-245/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "cea17e3a97b2ee4f968087575810f2e2d777466ce3191ef43bdbe5fdb13608d2",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/309",
+          "status": "FAIL",
+          "source_script_sha256": "3991c44729210922e8b0083dd9fa810530e9f912c7673d7d06b946b87739cd46",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-309/results/result.xml",
+          "xunit_sha256": "d72c4f0672f680dd2c3463509f762029333a3d1b7ac25c1e459cebb866ae1bb6",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-309/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "d0854826023bcc0c5fa483de5e40233e3aadc426416e37f8baba678859bac294",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 309\nSilence is golden\nmtime not updated\nctime not updated\n",
+          "out_bad_sha256": "0afb5b65b4c06de94d35d25d1205bcf538a31edff1ad2ebda0e5056669ab2c94"
+        },
+        {
+          "test": "generic/471",
+          "status": "PASS",
+          "source_script_sha256": "ecdd1928d58118d1ed0ad5acfb82d534c7a91015113d84f7ccb9b45d90eddf65",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-471/results/result.xml",
+          "xunit_sha256": "02865d69876c667a11ac5d0812f5fa5e847d97fb75c421705243f7dc2f3cdb87",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-471/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "e0656c9664a54416c5dbfe40ebbc2b60c4eeb8c1628f95fcd317bd8b13eb8594",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/637",
+          "status": "PASS",
+          "source_script_sha256": "e24f424a1e9109480d0d75619336a77f438ed571c2cf4330885794bed1c59dc9",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-637/results/result.xml",
+          "xunit_sha256": "120bd2df5e501169d0e283f809d2445cb7ee50148d2183988cf0e4a8f55c3b80",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-cry_qdn3/generic-637/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "53949503f07bea3c5c26e0d8aa988c12c4c17c67e4240590cc1817329b88d252",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        }
+      ]
+    },
+    "pebble": {
+      "raw_report": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/report.json",
+      "raw_report_sha256": "0cd3d76d2f90e5248671d3356239d59fb49fa78edfb66d040c5c2360fbb116f7",
+      "helper_binary": "/data1/compactfs-xfstests-modify-h77gicjt/xfstests-mount",
+      "helper_binary_sha256": "c76c5b252ecf2f149b0458adbbd52a5bd9153c042237b6d078893a9979182c04",
+      "runner_exit_code": 1,
+      "counts": {
+        "PASS": 7,
+        "FAIL": 4,
+        "NOTRUN": 4,
+        "HARNESS_ERROR": 0
+      },
+      "cases": [
+        {
+          "test": "generic/002",
+          "status": "PASS",
+          "source_script_sha256": "78472e6c84f821121d3dbc3e26f2c31c2530db8cb9995b6b99ef7821fd901219",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-002/results/result.xml",
+          "xunit_sha256": "b588a3bcaf9cfebf3604a22141383391e05fab478ce71c5795184787fced752c",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-002/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "87babc4bac170a4423aabfcbcad3be2d308246209ac7d0fc939e1c0be23712ee",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/006",
+          "status": "PASS",
+          "source_script_sha256": "119c61622440827a107fbcea1156b1f4f12a411053446fd6375cff3e09e3be0a",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-006/results/result.xml",
+          "xunit_sha256": "a52b66ca334502108b7b72e09751ca928183dd02cec764de2f11feb59875445e",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-006/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "317b711ba12ca58f3c2ffc28a694fc91be0b76aa14154d666440b8a798a3c64b",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/023",
+          "status": "NOTRUN",
+          "source_script_sha256": "7202fbe6045d29b3070e38ac0a9a50757b54a018051c2faf59b2489bdcaaa259",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-023/results/result.xml",
+          "xunit_sha256": "8fe78ed953524b870791a9f3a72187dc44ea9b5d02d1968e41852a5ee6eba905",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-023/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "f07e258888228d9830b788348354c31aa2bd88fdddf0d31ffd777c06a9c81415",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/024",
+          "status": "NOTRUN",
+          "source_script_sha256": "e01de43d7d5329755948a085929bda60a52f21479ffdac1bfdeb7e736f667d73",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-024/results/result.xml",
+          "xunit_sha256": "b5fceeecd8fc244296c372ffd953afe40e6bdbe96beebc698cf4b2c33cd7cfaf",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-024/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "d44f04ee40116086d389d01bd6b78ae883003095539f03474271dda2ddb51dbd",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/025",
+          "status": "NOTRUN",
+          "source_script_sha256": "9431bf6cfeafe8274ed1efcc7632d2b8ece278ce1bcd0d29cea256239297845c",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-025/results/result.xml",
+          "xunit_sha256": "3233222ff12d3d717d9b9c2a8f4d02c34c473eba42b622c5f70a9c93313b960b",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-025/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "e8a904da59d38cad10d22d4d1908f1f5a62f6eb989569beb115380fbc4e67d47",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "Require symlinks support"
+          }
+        },
+        {
+          "test": "generic/035",
+          "status": "FAIL",
+          "source_script_sha256": "b13e738de7777008fabb23c178954b3cfc4dd9b50037d469831da739f71bb1b2",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-035/results/result.xml",
+          "xunit_sha256": "c8b71c0f42b163bacf206e2c5b0288b803607b64c51735b0ff03f718d2ad6deb",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-035/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "0f1eaa90654bd426356b7f2d203e276a09ca3899a4a0351763467eb012920829",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 035\noverwriting regular file:\nt_rename_overwrite: rename(\"/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-035/volume/mnt/3986066/file1\", \"/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-035/volume/mnt/3986066/file2\"): Device or resource busy\noverwriting directory:\nt_rename_overwrite: fstat(3): No such file or directory\nrmdir: failed to remove '/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-035/volume/mnt/3986066': Directory not empty\n",
+          "out_bad_sha256": "672f4e1b4a000d236603ad39e6d1b5f9496734569d02f3e207c0ab4683610705"
+        },
+        {
+          "test": "generic/088",
+          "status": "PASS",
+          "source_script_sha256": "7243a77a9c2a14842194f1859ad527ba9d1c7df4fc871ec5b5bdb972e84b0fe7",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-088/results/result.xml",
+          "xunit_sha256": "08b8ba130e0959cac0b6cad8cbfa462bbf2855096ef94a2a5bf06facdfe064cb",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-088/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "e5703c5ddf14bfd09864fdef041368e4d998f37f4f0193eef9a227954a2b577b",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/126",
+          "status": "PASS",
+          "source_script_sha256": "0ea34bc7953b2ba1134deee56cdfd5b590d86c5faffef52e964ca4c80fc1e52f",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-126/results/result.xml",
+          "xunit_sha256": "0fbf7aeb15d3575e8bbbc9a53c6830075f17938fa3f6ff9bf009c6d45091a27c",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-126/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "16ab4bdebcb1645f86680a8cc2eae94f1541ce8427a1ca7b878bd6ca8126cc53",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/184",
+          "status": "NOTRUN",
+          "source_script_sha256": "b7566d0140920cc3624f8c0b27eaaf02b4aab83d9e9adee30ecb076a9da374e1",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-184/results/result.xml",
+          "xunit_sha256": "dba95b9deb19ac8616bf24ed02830d570e93aa1fbb6ef5d458d72ae604b514a8",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-184/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "2ba7d892f4783079d455cbf777408dc44b5c13de4a42e0c08743464ab431be9a",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "notrun": {
+            "message": "fuse does not support mknod/mkfifo"
+          }
+        },
+        {
+          "test": "generic/221",
+          "status": "FAIL",
+          "source_script_sha256": "7e97b4dd09236142060a28790684bfd5c957c77cfddf65739f443cc141a71c07",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-221/results/result.xml",
+          "xunit_sha256": "1842f21b6343fe4c96f1dff62778d4df63d158f6e978e7401d884cac9621a1a4",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-221/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "9d4ffc85bbdb0788332e2d90d0b4c4d9bacea076bbc5d42941ba5aede24fd145",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 221\nSilence is golden.\nfailed to update ctime!\n",
+          "out_bad_sha256": "5208d6fdd9f88f9357583ccb9d29307bededef813caaaa8b897cf621a7fc659d"
+        },
+        {
+          "test": "generic/236",
+          "status": "FAIL",
+          "source_script_sha256": "57623690df623c908188a624063e22e073253055f080af51ed457d10f8faed5f",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-236/results/result.xml",
+          "xunit_sha256": "396345b896443601a159afb4ad4ad33d343687ba425cf5e362e150a3061a68fb",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-236/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "894533da5013005cb4590bb350e77ce976c3bed52efea4fa3f1ead9695bcd749",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 236\nctime: 0 -> 0 \nFatal error: ctime not updated after link\n",
+          "out_bad_sha256": "437d5a60ad46f1a3c23a7ff93d8d60cc62daaebafada15abecdea90f9395c175"
+        },
+        {
+          "test": "generic/245",
+          "status": "PASS",
+          "source_script_sha256": "2931ec29e7019431de5f48d5606153e8cf7e8656abe3f8ecc3cb13aced0c8063",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-245/results/result.xml",
+          "xunit_sha256": "d35ad5257eaaf9e5eb88f577d27fcf48e8200233d016659cd9c9735e5112f94c",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-245/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "2ab7eea1e9c590fdbfc64eb1a8df60c1e8ba1c67de3f4b748fae14b19182f75d",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/309",
+          "status": "FAIL",
+          "source_script_sha256": "3991c44729210922e8b0083dd9fa810530e9f912c7673d7d06b946b87739cd46",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-309/results/result.xml",
+          "xunit_sha256": "f85f0bfc36fad61edab7b62498b45d12e79bc1de1963c165bdaaee9b340a265e",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-309/results",
+          "check_exit_code": 1,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "1ac05f616a23333cf58fdaeccff63454d9d155be15ed2fe07b0516a44948caf0",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0,
+          "out_bad": "QA output created by 309\nSilence is golden\nmtime not updated\nctime not updated\n",
+          "out_bad_sha256": "0afb5b65b4c06de94d35d25d1205bcf538a31edff1ad2ebda0e5056669ab2c94"
+        },
+        {
+          "test": "generic/471",
+          "status": "PASS",
+          "source_script_sha256": "ecdd1928d58118d1ed0ad5acfb82d534c7a91015113d84f7ccb9b45d90eddf65",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-471/results/result.xml",
+          "xunit_sha256": "72b8e37b138826db8c4c802a7c42d442ea8602182221d5071394085389b030d4",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-471/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "4bf4288dd8c59eaa4fb90fd0a2b4f6ee5fe5b76cc296f37632153e66b4f1ff0c",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        },
+        {
+          "test": "generic/637",
+          "status": "PASS",
+          "source_script_sha256": "e24f424a1e9109480d0d75619336a77f438ed571c2cf4330885794bed1c59dc9",
+          "xunit": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-637/results/result.xml",
+          "xunit_sha256": "5b13b9ee2b7867b74574a3c80004552a69f9725d1e2d21f53c31f6e84d64b3e9",
+          "results": "/data1/compactfs-xfstests-modify-h77gicjt/cpfs-xfstests-xwllp0b9/generic-637/results",
+          "check_exit_code": 0,
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "helper_report_sha256": "e77b573c238a1f82f2fc0d0839819100606b1ae09f11849538eec3604cdabf11",
+          "queue_pending_jobs_after_close": 0,
+          "queue_errors_after_close": 0
+        }
+      ]
+    }
+  },
+  "product_dirty_source_unchanged_after_build_and_runs": true,
+  "source_head_after_runs": "643a064b057494b68c4cfcb200836b75e52c7e5d",
+  "owned_mounts_remaining": 0,
+  "interpretation": "Both metadata engines retain 7 PASS / 4 FAIL / 4 NOTRUN. No classification changes against prior directory-dot validation. Existing open-target replacement and timestamp limitations remain FAIL; no upstream scripts changed. Compatibility run only, not performance measurement.",
+  "scope": "Sequential fresh small SDK FUSE TEST_DIR-only volumes; production mounts/devices/global caches untouched. No race helper rerun; parent runs meta/core/files race separately.",
+  "prepared_validation": {
+    "raw_report": "/data1/compactfs-modify-reader-Q76pUG/prepared-patch-report.json",
+    "raw_report_sha256": "58a5df17ce2999fe53d5aec001f842521d121695ad0fdea76023538dbd2510c7",
+    "evidence": {
+      "base_commit": "0a474749f9141dbd4358627a3016a1c20a21b1cb",
+      "worktree": "/data1/compactfs-modify-reader-Q76pUG/worktree",
+      "patch": "/data1/compactfs-modify-reader-Q76pUG/modify-reader-progress.patch",
+      "scope": "Namespace.Modify RAM reader progress; preserves mutationMu, engine acceptance/publication order, canonical topology and callback entry isolation; no files.Server lock or direct-protocol changes",
+      "baseline": {
+        "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run '^TestMetadataReadersProgressWithFullBoltQueue/modify/commit$' -count=1 -timeout=30s",
+        "exit_code": 1,
+        "result": "RAM reader timed out at 2 seconds while real bbolt writer+512 queue remained gated",
+        "output": "/data1/compactfs-modify-reader-Q76pUG/baseline-full-queue.txt"
+      },
+      "verification": [
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run 'TestMetadataReadersProgress|TestClearChunksWaits|TestModifyCallback|TestPreparedModify' -count=1 -timeout=90s",
+          "result": "pass"
+        },
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk ./fs/replica ./fs/cluster/files",
+          "result": "pass; replica no test files"
+        },
+        {
+          "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/core ./fs/cluster/files",
+          "result": "pass"
+        },
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go vet ./fs/meta ./fs/core ./fs/quota ./export/blk ./fs/replica ./fs/cluster/files",
+          "result": "pass"
+        },
+        {
+          "command": "git diff --check",
+          "result": "pass"
+        }
+      ],
+      "new_boundaries": [
+        "bbolt and Pebble synchronous commit/rollback/cancel + real native close/reopen",
+        "real bbolt full queue capacity512 admission + cancellation",
+        "changed and unrelated inode Get/LookupAttr/GetChunk return full old state while pending",
+        "callback mutates independent chunk slice then rejects without RAM/DB publication",
+        "following ClearChunks, UpdateAttributes, UpdateFileChunk and stale ReplaceChunk cannot bypass Modify mutation gate",
+        "canonical parent/name/Nlink remain current"
+      ],
+      "limits": [
+        "tests only, not business throughput",
+        "ReadDirPage still waits mutationMu",
+        "files.Server.mu still serializes remote control RPCs",
+        "no production process, mount, device, binary or config touched",
+        "no commit or push"
+      ]
+    }
+  },
+  "baseline_failure": {
+    "log": "/data1/compactfs-modify-reader-Q76pUG/baseline-full-queue.txt",
+    "log_sha256": "2f9b3bcad751ad3aa5871aaf204570aa4636418ccf5920362d57f9c123943c78",
+    "output": "--- FAIL: TestMetadataReadersProgressWithFullBoltQueue (2.01s)\n    --- FAIL: TestMetadataReadersProgressWithFullBoltQueue/modify/commit (2.01s)\n        reader_progress_test.go:307: RAM readers blocked behind metadata persistence\nFAIL\nFAIL\tgithub.com/lfhy/compactfs/fs/meta\t2.017s\nFAIL\n",
+    "threshold_seconds": 2,
+    "threshold_is_not_normal_latency_measurement": true
+  },
+  "input_patch_verified_sha256": "cee95bdf787886fd324683e32382cd7e17ed7ae90f458121b61d181c46a03d7f",
+  "integrated_checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk ./fs/replica ./fs/cluster/files",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/core ./fs/cluster/files",
+      "exit_code": 0
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run 'TestMountedDirectory(DotsAndRename|NoGaps)$' -count=1",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0
+    }
+  ],
+  "integration_binary": {
+    "path": "bin/compactfs",
+    "sha256": "7e2a592b9309e179b84362e217a2a4957aeb5aded8c2606b84c9929697084b6e",
+    "installed": false,
+    "source": "643a064 plus the recorded Modify source patch; docs may differ"
+  }
+}

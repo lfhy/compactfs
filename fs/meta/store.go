@@ -874,17 +874,18 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 }
 
 // Modify changes the latest inode atomically. Background chunk replacement
-// must not overwrite a concurrent write, rename, chmod, or truncation.
+// must not overwrite a concurrent write, rename, chmod, or truncation. The
+// callback owns an independent Entry and must not retain it after returning.
 func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry) error) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	entry, ok := n.snapshot.Entries[inode]
+	n.mu.RLock()
+	old, ok := n.snapshot.Entries[inode]
+	entry := cloneEntry(old)
+	n.mu.RUnlock()
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
-	entry = cloneEntry(entry)
 	if err := change(&entry); err != nil {
 		return Entry{}, err
 	}
@@ -894,10 +895,20 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	if err := validateName(entry.Name); err != nil && inode != 1 {
 		return Entry{}, err
 	}
-	if err := n.updateLocked(ctx, entry); err != nil {
+	entry, err := prepareEntryUpdate(entry, old)
+	if err != nil {
 		return Entry{}, err
 	}
-	return cloneEntry(n.snapshot.Entries[inode]), nil
+	previousChunks := map[uint64][]chunk.Ref{inode: append([]chunk.Ref(nil), old.Chunks...)}
+	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
+		return Entry{}, err
+	}
+	// mutationMu excludes every other publisher while the callback owns its
+	// independent entry. Keep RAM readers available until the engine accepts it.
+	n.mu.Lock()
+	n.snapshot.Entries[inode] = cloneEntry(entry)
+	n.mu.Unlock()
+	return cloneEntry(entry), nil
 }
 
 func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
@@ -905,24 +916,34 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	if !ok {
 		return ErrNotFound
 	}
-	if entry.Inode == 1 && (entry.Parent != 0 || entry.Kind != KindDirectory) {
-		return ErrRootMutation
-	}
-	if entry.Kind != old.Kind {
-		return fmt.Errorf("cannot change inode kind: %w", ErrInvalidEntry)
-	}
-	if err := validateEntryData(entry); err != nil {
+	entry, err := prepareEntryUpdate(entry, old)
+	if err != nil {
 		return err
 	}
-	// Data/attribute publishers can hold an old handle image across rename or
-	// unlink. Only explicit dentry operations may change namespace topology.
-	entry.Parent, entry.Name, entry.Nlink = old.Parent, old.Name, old.Nlink
 	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), old.Chunks...)}
 	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return err
 	}
 	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
 	return nil
+}
+
+// prepareEntryUpdate preserves the current topology while validating a data or
+// attribute update. The caller excludes other namespace mutations.
+func prepareEntryUpdate(entry, old Entry) (Entry, error) {
+	if entry.Inode == 1 && (entry.Parent != 0 || entry.Kind != KindDirectory) {
+		return Entry{}, ErrRootMutation
+	}
+	if entry.Kind != old.Kind {
+		return Entry{}, fmt.Errorf("cannot change inode kind: %w", ErrInvalidEntry)
+	}
+	if err := validateEntryData(entry); err != nil {
+		return Entry{}, err
+	}
+	// Data/attribute publishers can hold an old handle image across rename or
+	// unlink. Only explicit dentry operations may change namespace topology.
+	entry.Parent, entry.Name, entry.Nlink = old.Parent, old.Name, old.Nlink
+	return entry, nil
 }
 
 // Remove removes the inode's canonical name. Other hard links remain live.

@@ -127,6 +127,21 @@ func readerProgressState(t *testing.T, engine Engine, operation string) readerPr
 			_, err := ns.UpdateFileChunk(ctx, file.Inode, FileChunkUpdate{Size: want.Size, ModTime: want.ModTime, Count: 3, Index: 2, Ref: c})
 			return err
 		}
+	case "modify":
+		want.Mode, want.UID = 0o640, 123
+		want.Size, want.ModTime = 12288, file.ModTime.Add(time.Second)
+		want.Chunks[0] = c
+		want.Chunks = append(want.Chunks, c)
+		f.change = func(ctx context.Context) error {
+			_, err := ns.Modify(ctx, file.Inode, func(e *Entry) error {
+				e.Mode, e.UID, e.Size, e.ModTime = want.Mode, want.UID, want.Size, want.ModTime
+				e.Parent, e.Name, e.Nlink = other.Inode, "stale-name", 99
+				e.Chunks[0] = c
+				e.Chunks = append(e.Chunks, c)
+				return nil
+			})
+			return err
+		}
 	case "replace-chunk":
 		want.Chunks[0] = c
 		f.change = func(ctx context.Context) error {
@@ -194,7 +209,7 @@ func assertMetadataEntry(t *testing.T, ns *Namespace, want Entry) {
 
 func TestMetadataReadersProgressDuringNativeCommit(t *testing.T) {
 	for _, kind := range []string{EngineBolt, EnginePebble} {
-		for _, operation := range []string{"attributes", "file-chunk", "replace-chunk"} {
+		for _, operation := range []string{"attributes", "file-chunk", "replace-chunk", "modify"} {
 			for _, outcome := range []string{"commit", "rollback", "cancel"} {
 				t.Run(kind+"/"+operation+"/"+outcome, func(t *testing.T) {
 					options := hardlinkMetadataOptions(t, kind)
@@ -264,7 +279,7 @@ func TestMetadataReadersProgressDuringNativeCommit(t *testing.T) {
 }
 
 func TestMetadataReadersProgressWithFullBoltQueue(t *testing.T) {
-	for _, operation := range []string{"attributes", "file-chunk", "replace-chunk"} {
+	for _, operation := range []string{"attributes", "file-chunk", "replace-chunk", "modify"} {
 		for _, outcome := range []string{"commit", "cancel"} {
 			t.Run(operation+"/"+outcome, func(t *testing.T) {
 				engine := directoryEngine(t, "bolt").(*BoltEngine)
@@ -321,7 +336,7 @@ func TestMetadataReadersProgressWithFullBoltQueue(t *testing.T) {
 
 func TestClearChunksWaitsForPreparedMetadataMutation(t *testing.T) {
 	for _, kind := range []string{EngineBolt, EnginePebble} {
-		for _, operation := range []string{"attributes", "file-chunk", "replace-chunk"} {
+		for _, operation := range []string{"attributes", "file-chunk", "replace-chunk", "modify"} {
 			t.Run(kind+"/"+operation, func(t *testing.T) {
 				engine, _ := openHardlinkMetadata(t, hardlinkMetadataOptions(t, kind))
 				f := readerProgressState(t, engine, operation)
@@ -415,5 +430,109 @@ func TestConcurrentChunkReplacementHasOneWinner(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestModifyCallbackCannotExposePartialOrRejectedEntry(t *testing.T) {
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		t.Run(kind, func(t *testing.T) {
+			engine, _ := openHardlinkMetadata(t, hardlinkMetadataOptions(t, kind))
+			f := readerProgressState(t, engine, "modify")
+			gate := newMetadataCommitGate(t)
+			injected := errors.New("callback rejected")
+			finished := make(chan error, 1)
+			go func() {
+				_, err := f.ns.Modify(context.Background(), f.file.Inode, func(e *Entry) error {
+					e.Mode, e.Size = f.want.Mode, f.want.Size
+					e.Chunks[0] = f.ref
+					close(gate.entered)
+					<-gate.release
+					return injected
+				})
+				finished <- err
+			}()
+			<-gate.entered
+			assertMetadataReadersProgress(t, f)
+			gate.unblock()
+			if err := <-finished; !errors.Is(err, injected) {
+				t.Fatalf("callback failure: %v", err)
+			}
+			assertMetadataEntry(t, f.ns, f.file)
+			if err := engine.(Syncer).Sync(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			reloaded, err := OpenNamespace(context.Background(), engine)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertMetadataEntry(t, reloaded, f.file)
+		})
+	}
+}
+
+func TestPreparedModifySerializesFollowingWriters(t *testing.T) {
+	for _, kind := range []string{EngineBolt, EnginePebble} {
+		for _, next := range []string{"attributes", "file-chunk", "replace-chunk"} {
+			t.Run(kind+"/"+next, func(t *testing.T) {
+				engine, _ := openHardlinkMetadata(t, hardlinkMetadataOptions(t, kind))
+				f := readerProgressState(t, engine, "modify")
+				gate := newMetadataCommitGate(t)
+				guard := &pausedMetadataEngine{Engine: engine, gate: gate, otherUpdate: make(chan struct{}, 1)}
+				f.ns.store.Engine = guard
+				finished := make(chan error, 1)
+				go func() { finished <- f.change(context.Background()) }()
+				<-gate.entered
+				second := make(chan error, 1)
+				want := cloneEntry(f.want)
+				switch next {
+				case "attributes":
+					gid := uint32(456)
+					want.GID = gid
+					go func() {
+						_, err := f.ns.UpdateAttributes(context.Background(), f.file.Inode, AttributeUpdate{GID: &gid})
+						second <- err
+					}()
+				case "file-chunk":
+					ref := chunk.Ref{Hash: chunk.Hash([]byte("following write")), RawSize: 4096, StoredSize: 4096, Codec: "raw"}
+					want.Chunks[1] = ref
+					go func() {
+						_, err := f.ns.UpdateFileChunk(context.Background(), f.file.Inode, FileChunkUpdate{Size: want.Size, ModTime: want.ModTime, Count: 3, Index: 1, Ref: ref})
+						second <- err
+					}()
+				case "replace-chunk":
+					go func() {
+						won, err := f.ns.ReplaceChunk(context.Background(), f.file.Inode, 0, f.file.Chunks[0], f.file.Chunks[1])
+						if err == nil && won {
+							err = errors.New("stale CAS overwrote the preceding Modify")
+						}
+						second <- err
+					}()
+				}
+				select {
+				case <-guard.otherUpdate:
+					t.Fatal("following writer bypassed the prepared Modify gate")
+				case err := <-second:
+					t.Fatalf("following writer finished before Modify: %v", err)
+				case <-time.After(20 * time.Millisecond):
+				}
+				assertMetadataReadersProgress(t, f)
+				gate.unblock()
+				if err := <-finished; err != nil {
+					t.Fatal(err)
+				}
+				if err := <-second; err != nil {
+					t.Fatal(err)
+				}
+				assertMetadataEntry(t, f.ns, want)
+				if err := engine.(Syncer).Sync(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				reloaded, err := OpenNamespace(context.Background(), engine)
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertMetadataEntry(t, reloaded, want)
+			})
+		}
 	}
 }
