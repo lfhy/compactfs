@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
+- Node.Mknod 将 S_IFSOCK / S_IFIFO 映射为共享特殊 inode，沿用创建权限、属性类型、目录项和非目录 unlink；设备节点拒绝，symlink 不在本次范围。Linux 内核拥有同主机、同挂载视图的 Unix 路径 socket/FIFO 通信，不创建 DataFile 或传输 IPC body；重挂、备份及远程元数据只保留路径，不能恢复活端点或提供跨主机通信。
 - Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/stat，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
 - `statfs.go` 的 Node.Statfs 通过可选 core.StatFSProvider 提供 `df` 容量，不在适配器重复计算物理池或配额。共享 StatFSMode 默认 logical，逻辑统计使用 1 字节单位、inode 容量未知；physical 使用 4096 字节单位。缺少接口（含当前远程 Access）或 ErrNotSupported 保留零容量，真实错误映射为 errno；logical 后端容量未知时仍可由 core 返回已知逻辑用量。

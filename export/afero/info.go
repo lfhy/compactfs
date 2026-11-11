@@ -32,8 +32,13 @@ func (i fileInfo) Sys() any {
 
 func (i fileInfo) Mode() os.FileMode {
 	mode := os.FileMode(i.entry.Mode & 0o777)
-	if i.IsDir() {
+	switch i.entry.Kind {
+	case meta.KindDirectory:
 		mode |= os.ModeDir
+	case meta.KindSocket:
+		mode |= os.ModeSocket
+	case meta.KindFIFO:
+		mode |= os.ModeNamedPipe
 	}
 	for _, bit := range []struct {
 		unix   uint32

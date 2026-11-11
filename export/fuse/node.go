@@ -13,7 +13,7 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-// Node is one directory or regular file inode. Metadata remains authoritative;
+// Node is one namespace inode. Metadata remains authoritative;
 // the embedded go-fuse inode only holds kernel-side references and children.
 type Node struct {
 	fusefs.Inode
@@ -60,8 +60,11 @@ func (n *Node) Opendir(_ context.Context) syscall.Errno {
 }
 
 func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
-	if n.Entry.Kind != meta.KindFile {
+	if n.Entry.Kind == meta.KindDirectory {
 		return nil, 0, syscall.EISDIR
+	}
+	if n.Entry.Kind != meta.KindFile {
+		return nil, 0, syscall.EINVAL
 	}
 	// Direct I/O lets the kernel issue large concurrent FUSE requests without
 	// first copying the stream through its page cache. Decoded backend chunks
@@ -119,12 +122,40 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 	return child, 0
 }
 
+// Mknod stores the path and attributes only. Linux owns socket endpoints and
+// FIFO buffers; their traffic does not pass through the chunk data backend.
+func (n *Node) Mknod(ctx context.Context, name string, mode uint32, _ uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+	var kind meta.Kind
+	switch mode & syscall.S_IFMT {
+	case 0, syscall.S_IFREG:
+		kind = meta.KindFile
+	case syscall.S_IFSOCK:
+		kind = meta.KindSocket
+	case syscall.S_IFIFO:
+		kind = meta.KindFIFO
+	default:
+		return nil, syscall.EOPNOTSUPP
+	}
+	mode, uid, gid, status := n.createAttributes(ctx, kind, mode)
+	if status != 0 {
+		return nil, status
+	}
+	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, kind, mode, uid, gid)
+	if err != nil {
+		return nil, core.Errno(err)
+	}
+	child := n.newChild(ctx, entry)
+	n.AddChild(name, child, false)
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
+	return child, 0
+}
+
 func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
 		return core.Errno(err)
 	}
-	if entry.Kind != meta.KindFile {
+	if entry.Kind == meta.KindDirectory {
 		return syscall.EISDIR
 	}
 	if err := n.FS.Remove(ctx, entry.Inode); err != nil {
@@ -233,8 +264,13 @@ func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 }
 
 func typeMode(entry meta.Entry) uint32 {
-	if entry.Kind == meta.KindDirectory {
+	switch entry.Kind {
+	case meta.KindDirectory:
 		return syscall.S_IFDIR
+	case meta.KindSocket:
+		return syscall.S_IFSOCK
+	case meta.KindFIFO:
+		return syscall.S_IFIFO
 	}
 	return syscall.S_IFREG
 }
@@ -254,6 +290,7 @@ var _ fusefs.NodeOpendirer = (*Node)(nil)
 var _ fusefs.NodeOpener = (*Node)(nil)
 var _ fusefs.NodeCreater = (*Node)(nil)
 var _ fusefs.NodeMkdirer = (*Node)(nil)
+var _ fusefs.NodeMknoder = (*Node)(nil)
 var _ fusefs.NodeUnlinker = (*Node)(nil)
 var _ fusefs.NodeRmdirer = (*Node)(nil)
 var _ fusefs.NodeRenamer = (*Node)(nil)

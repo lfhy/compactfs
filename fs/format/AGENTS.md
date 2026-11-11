@@ -11,6 +11,7 @@
 - 记录使用明确字节序和长度边界，不引入 JSON 或依赖反射的序列化。
 
 - 当前卷/codec registry v2 固定 raw 窗口、chunking ID 与 CDC min/avg/max；metadata schema v3 包含内联 manifest 和持久目录索引。旧版当前不兼容，未知模式/范围显式拒绝。
+- socket/FIFO 以 fs/meta.Kind 的新值保存路径属性，不改变本包卷/codec 字段布局；节点类型及零数据校验归 meta。同步维护 docs/format.md，不能将保留路径描述为恢复内核 IPC 状态。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/format`，并检查格式文档、挂载校验和 codec 注册表同步。
 

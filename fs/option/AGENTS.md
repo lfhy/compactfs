@@ -10,6 +10,7 @@
 - 可重用的选项不能在应用后共享可变的 Read/MetadataBackup 配置副本；缓存、命名空间、chunk.Store 等实际资源仍须遵守各自的并发与单所有者约束。
 - 新增通用能力必须在这里提供明确选项，并检查 `export/fuse`、`export/afero`、`export/blk`、CLI/TOML 的可达性、默认值、持久化边界及验证覆盖；协议专属参数留在对应导出包。
 - CDC 必须显式启用，零配置保持 fixed；备份 nil 关闭，显式开启后采用 core/meta 的默认调度。
+- socket/FIFO 复用 core.Access.Create 的节点类型，不新增 With/CLI/TOML 开关；FUSE Mknod 提供宿主内核入口，Afero 识别和管理元数据并拒绝普通数据打开，blk 仍只导出普通稀疏镜像。通信状态不进入 chunk、历史或备份，只有节点元数据沿原确认边界保存。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/option ./fs/core ./export/... ./cmd/...`；涉及资源生命周期或同步边界时追加相关 race。新增选项同步更新 [README](README.md)、各导出示例及 codemap。
 

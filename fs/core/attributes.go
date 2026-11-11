@@ -25,8 +25,8 @@ func (f *FileSystem) Open(inode uint64) (*Handle, error) {
 	if err != nil {
 		return nil, err
 	}
-	if entry.Kind != meta.KindFile {
-		return nil, syscall.EISDIR
+	if err := regularFileError(entry.Kind); err != nil {
+		return nil, err
 	}
 	return &Handle{fs: f, inode: inode, name: entry.Name}, nil
 }
@@ -59,7 +59,7 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 
 func applyAttr(entry *meta.Entry, update AttrUpdate) {
 	if update.Mode != nil {
-		entry.Mode = *update.Mode
+		entry.Mode = *update.Mode & 0o7777
 	}
 	if update.UID != nil {
 		entry.UID = *update.UID
@@ -86,6 +86,21 @@ func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdat
 func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
+	}
+	attr, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if attr.Kind != meta.KindFile {
+		if update.Size != nil {
+			return meta.Entry{}, regularFileError(attr.Kind)
+		}
+		// Special inodes have no stream or raw writeback state. Attribute-only
+		// changes stay in metadata even when the volume has a staging cache.
+		return f.namespace.Modify(ctx, inode, func(entry *meta.Entry) error {
+			applyAttr(entry, update)
+			return nil
+		})
 	}
 	if update.Size != nil && (*update.Size < 0 || *update.Size > math.MaxInt64-int64(f.splitter.Size)) {
 		return meta.Entry{}, syscall.EFBIG

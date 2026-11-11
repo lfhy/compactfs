@@ -589,11 +589,11 @@ func validateHistory(v HistoryVersion) error {
 	if err := validateName(e.Name); err != nil {
 		return err
 	}
-	if e.Kind != KindFile && e.Kind != KindDirectory {
-		return errors.New("invalid history entry kind")
+	if err := validateEntryData(e); err != nil {
+		return err
 	}
-	if e.Kind == KindDirectory && (e.Size != 0 || len(e.Chunks) > 0 || len(v.Patches) > 0) {
-		return errors.New("invalid history directory")
+	if e.Kind != KindFile && (e.Size != 0 || len(e.Chunks) > 0 || len(v.Patches) > 0) {
+		return errors.New("non-file history cannot contain file data")
 	}
 	for _, patch := range v.Patches {
 		if patch.Offset < 0 || patch.Offset > e.Size || patch.Length <= 0 || patch.Length > e.Size-patch.Offset || patch.DataOffset < 0 || patch.DataOffset > patch.Ref.RawSize || patch.Length > patch.Ref.RawSize-patch.DataOffset {
@@ -886,8 +886,7 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	if err = validateName(name); err != nil {
 		return
 	}
-	if source.Kind != KindFile && source.Kind != KindDirectory {
-		err = errors.New("invalid restore kind")
+	if err = validateEntryData(source); err != nil {
 		return
 	}
 	n.mutationMu.Lock()

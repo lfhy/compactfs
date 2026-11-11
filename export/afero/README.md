@@ -175,6 +175,7 @@ mkdir -p "$HOME/mnt/compactfs-afero"
 - Remove/RemoveAll 和覆盖 Rename 遇到打开的目标返回 `EBUSY`；源文件可以在打开时重命名。尚不支持 unlink 后继续访问。
 - 目录按名称排序，有限数量的 Readdir/ReadDir 使用有界页；全部结果请求仍会分配完整结果。跨页不维持数据库快照，Seek(0) 重新枚举。
 - mode/uid/gid/mtime 会保存，不执行宿主权限检查，不存 atime，不支持符号链接或硬链接。
+- Stat/Readdir 以 `os.ModeSocket` / `os.ModeNamedPipe` 标识共享元数据中的 socket/FIFO，支持其属性与路径管理；Open/OpenFile 明确拒绝把它们作为普通文件流打开。afero.Fs 没有 Mknod 或内核 IPC 接口，应用需通过 FUSE 路径使用当前主机的 socket/FIFO；[路径持久化不恢复通信状态](../../docs/setup.md#unix-路径-socket-与-fifo)。
 - 路径错误为 `*os.PathError`，Rename 为 `*os.LinkError`，可用 `errors.Is` / `os.IsNotExist` 判断。
 
 `export/afero` 是“把 compactfs 作为 Fs 使用”；`backend.NewAfero` 则是“把已有 Fs 作为对象存储”，两者方向不同。后者配置见[后端指导](../../fs/backend/README.md)。备份与双引擎迁移见[元数据维护](../../docs/metadata.md)，开发规则见 [AGENTS](AGENTS.md)。

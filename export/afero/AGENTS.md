@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `FS` 实现 `github.com/spf13/afero.Fs`，`File` 实现 afero.File 与 io/fs.ReadDirFile。
+- socket/FIFO 可通过 Stat/Readdir 识别 ModeSocket / ModeNamedPipe，属性与路径操作继续经 Access；OpenFile 对特殊 inode 明确拒绝，不得将 nil DataFile 当普通文件使用。afero.Fs 没有 Mknod 或内核 IPC 接口，SDK 可用 core.Access.Create 保存节点元数据，但不由此创建通信端点。
 - afero.Fs 没有原生 Statfs 接口；需要容量的 SDK 调用方可查询所持 core 的可选 StatFSProvider，不在适配器另造容量计算或改变引擎所有权。通过 option.WithStatFSMode("logical") 或 option.WithStatFSMode("physical") 选择共享显示模式，默认 logical；沿用 core 的逻辑用量、配额与物理空间边界。
 - `fs.go` 管理命名空间、共享 inode 和适配器生命周期，`file.go` 处理打开标志、偏移、目录游标和同步，路径与错误转换留在本层。
 - 不挂 FUSE、不启动 daemon、不复制存储管线；同 inode 在一个 FS 实例中共用一个 core.File，句柄各自保存偏移。

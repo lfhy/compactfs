@@ -33,6 +33,8 @@ type Kind uint8
 const (
 	KindDirectory Kind = 1
 	KindFile      Kind = 2
+	KindSocket    Kind = 3
+	KindFIFO      Kind = 4
 )
 
 type Entry struct {
@@ -86,14 +88,8 @@ func (s Snapshot) Validate() error {
 				return fmt.Errorf("entry %d has invalid parent %d", inode, entry.Parent)
 			}
 		}
-		if entry.Kind == KindDirectory && len(entry.Chunks) != 0 {
-			return fmt.Errorf("directory %d has chunks", inode)
-		}
-		if entry.Kind != KindDirectory && entry.Kind != KindFile {
-			return fmt.Errorf("entry %d has unknown kind %d", inode, entry.Kind)
-		}
-		if entry.Size < 0 {
-			return fmt.Errorf("entry %d has negative size", inode)
+		if err := validateEntryData(entry); err != nil {
+			return fmt.Errorf("entry %d: %w", inode, err)
 		}
 	}
 	return nil
@@ -113,7 +109,31 @@ var (
 	ErrInvalidName  = errors.New("metadata entry name is invalid")
 	ErrRootMutation = errors.New("metadata root cannot be mutated")
 	ErrInvalidMove  = errors.New("metadata directory cannot be moved into itself")
+	ErrInvalidEntry = errors.New("metadata entry attributes are invalid")
 )
+
+// validateEntryData is shared by live mutations, snapshots and history. Only
+// regular files own data; sockets and FIFOs persist names and attributes alone.
+func validateEntryData(entry Entry) error {
+	if entry.Mode&^uint32(0o7777) != 0 || entry.Size < 0 {
+		return ErrInvalidEntry
+	}
+	switch entry.Kind {
+	case KindFile:
+		return nil
+	case KindDirectory:
+		if len(entry.Chunks) != 0 {
+			return fmt.Errorf("directory has chunks: %w", ErrInvalidEntry)
+		}
+	case KindSocket, KindFIFO:
+		if entry.Size != 0 || len(entry.Chunks) != 0 {
+			return fmt.Errorf("special inode cannot contain file data: %w", ErrInvalidEntry)
+		}
+	default:
+		return fmt.Errorf("unknown kind %d: %w", entry.Kind, ErrInvalidEntry)
+	}
+	return nil
+}
 
 // EngineStore persists namespace entries as independent binary records inside
 // an Engine. It does not serialize the complete namespace as JSON or rewrite a
@@ -327,6 +347,9 @@ func (s *EngineStore) applyExtra(ctx context.Context, puts []Entry, deletes []ui
 	// the grouped transaction is encoding them.
 	clonedPuts := make([]Entry, len(puts))
 	for index, entry := range puts {
+		if err := validateEntryData(entry); err != nil {
+			return err
+		}
 		clonedPuts[index] = cloneEntry(entry)
 	}
 	puts = clonedPuts
@@ -646,6 +669,10 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
+	mode &= 0o7777
+	if err := validateEntryData(Entry{Kind: kind, Mode: mode}); err != nil {
+		return Entry{}, err
+	}
 	n.mutationMu.RLock()
 	defer n.mutationMu.RUnlock()
 	dirLock := &n.dirLocks[parent&255]
@@ -854,6 +881,12 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	}
 	if entry.Inode == 1 && (entry.Parent != 0 || entry.Kind != KindDirectory) {
 		return ErrRootMutation
+	}
+	if entry.Kind != old.Kind {
+		return fmt.Errorf("cannot change inode kind: %w", ErrInvalidEntry)
+	}
+	if err := validateEntryData(entry); err != nil {
+		return err
 	}
 	if entry.Inode != 1 {
 		parent, ok := n.snapshot.Entries[entry.Parent]
@@ -1110,6 +1143,9 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	if entry.Inode == 0 || entry.Name == "." || entry.Name == ".." {
 		return nil, errors.New("invalid metadata entry")
 	}
+	if err := validateEntryData(entry); err != nil {
+		return nil, err
+	}
 	data := make([]byte, 0, 128)
 	data = appendUvarint(data, entry.Inode)
 	data = appendUvarint(data, entry.Parent)
@@ -1137,6 +1173,9 @@ func encodeEntry(entry Entry) ([]byte, error) {
 }
 
 func encodeEntryMetadata(entry Entry) ([]byte, error) {
+	if err := validateEntryData(entry); err != nil {
+		return nil, err
+	}
 	entry.Chunks = nil
 	return encodeEntry(entry)
 }
@@ -1237,6 +1276,9 @@ func decodeEntry(data []byte) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
+	if kind < uint64(KindDirectory) || kind > uint64(KindFIFO) {
+		return Entry{}, fmt.Errorf("unknown kind %d: %w", kind, ErrInvalidEntry)
+	}
 	entry.Kind = Kind(kind)
 	mode, err := read()
 	if err != nil {
@@ -1301,6 +1343,9 @@ func decodeEntry(data []byte) (Entry, error) {
 	}
 	if offset != len(data) {
 		return Entry{}, errors.New("trailing metadata bytes")
+	}
+	if err := validateEntryData(entry); err != nil {
+		return Entry{}, err
 	}
 	return entry, nil
 }

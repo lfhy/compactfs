@@ -77,15 +77,17 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | `state` | `version` | 8 字节 metadata schema version，当前 `3` |
 | `state` | `volume_id` | 32 字节小写十六进制卷 ID，用于隔离 backend 备份 |
 | `state` | `next_inode` | 8 字节下一 inode |
-| `entries` | 8 字节 inode | 文件或目录属性记录 |
+| `entries` | 8 字节 inode | 目录、普通文件或 socket/FIFO 路径属性记录 |
 | `dentries` | 8 字节 parent inode + name | 8 字节 child inode |
 | `chunks` | 8 字节 inode + 8 字节 index | 一个 chunk 引用 |
 | `compactfs.block.v1` | 8 字节卷 inode | block 几何记录 |
 
 entry record 依次为：`inode、parent、kind、mode、uid、gid、size、mtime` 八个
 `uvarint`，name 字符串，chunk count，以及当前编码中的零个内嵌 chunk。kind 为目录 `1`、
-文件 `2`；mtime 是 `uint64(time.UnixNano())`。旧记录若内嵌 chunk，读取端仍能重建，但
+普通文件 `2`、Unix 路径 socket `3`、FIFO `4`；mtime 是 `uint64(time.UnixNano())`。未知 kind 必须拒绝，不能截断成已知类型。socket/FIFO 的 size 必须为零，且不允许 chunk 引用；其历史记录也不允许数据 patch。旧记录若内嵌 chunk，读取端仍能重建，但
 当前写入把每个 chunk 作为独立 `chunks` 记录。
+
+socket/FIFO 只扩展节点类型，metadata schema v3 与卷/codec registry v2 的其他字段布局不变。快照、复制、迁移和恢复保留节点元数据，不包含内核通信端点、连接或 FIFO 缓冲；详见[运行边界](setup.md#unix-路径-socket-与-fifo)。
 
 chunk ref record 依次为 `hash 字符串、raw_size uvarint、stored_size uvarint、codec
 字符串、content_type 字符串、manifest 二进制字符串`。`raw_size` 是未压缩长度，`stored_size` 是 backend

@@ -33,8 +33,8 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	if err != nil {
 		return nil, err
 	}
-	if entry.Kind != meta.KindFile {
-		return nil, syscall.EISDIR
+	if err := regularFileError(entry.Kind); err != nil {
+		return nil, err
 	}
 	return &File{h: &Handle{fs: f, inode: entry.Inode, name: entry.Name}}, nil
 }

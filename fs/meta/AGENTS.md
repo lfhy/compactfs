@@ -7,6 +7,7 @@
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
+- KindSocket / KindFIFO 表示只有路径和属性的特殊节点，Size=0 且 Chunks 为空；创建、更新、解码、快照校验和 RestoreEntry 使用同一类型约束，未知 kind（含整数截断）必须拒绝。history 也仅接受零数据、无 Patches 的特殊节点；生产 bbolt/Pebble、复制、迁移与备份保留类型，不保存内核端点或消息。独立 pebble/ 原型的能力另行界定。
 - 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
 - `punch.go` 实现打洞相关元数据修改，不能把大文件的每次局部写退化为整份 manifest 重写。

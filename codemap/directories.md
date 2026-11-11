@@ -178,6 +178,7 @@ compactfs/
 | 核心配置、创建和关闭 | [fs/core/filesystem.go](../fs/core/filesystem.go) |
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
+| Unix 路径 socket/FIFO 的零数据元数据与 FUSE Mknod | [meta/store.go](../fs/meta/store.go)、[core/access.go](../fs/core/access.go)、[fuse/node.go](../export/fuse/node.go)、[运行边界](../docs/setup.md#unix-路径-socket-与-fifo) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |

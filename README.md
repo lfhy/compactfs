@@ -8,6 +8,8 @@ compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备
 | Afero | Go 应用直接使用 `afero.Fs`，无需挂载 | [`export/afero`](export/afero/README.md) |
 | NBD | 提供块设备，在其上使用 ext4/XFS 或虚拟机磁盘 | [`cpfs blk`](docs/block.md) |
 
+Linux FUSE 也支持[Unix 路径 socket 与 FIFO](docs/setup.md#unix-路径-socket-与-fifo)：保存路径和属性，通信由当前主机内核处理，不跨主机转发。
+
 ## 快速使用
 
 需要 Go 1.25 或更高版本；FUSE 挂载需要 Linux、`/dev/fuse` 和 `fusermount3`。在仓库根目录安装：

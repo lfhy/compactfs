@@ -33,7 +33,7 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrNotEmpty) {
 		return syscall.ENOTEMPTY
 	}
-	if errors.Is(err, meta.ErrInvalidName) || errors.Is(err, meta.ErrInvalidMove) {
+	if errors.Is(err, meta.ErrInvalidName) || errors.Is(err, meta.ErrInvalidMove) || errors.Is(err, meta.ErrInvalidEntry) {
 		return syscall.EINVAL
 	}
 	if errors.Is(err, meta.ErrRootMutation) {
@@ -47,4 +47,14 @@ func Errno(err error) syscall.Errno {
 		return systemErr
 	}
 	return syscall.EIO
+}
+
+func regularFileError(kind meta.Kind) error {
+	if kind == meta.KindDirectory {
+		return syscall.EISDIR
+	}
+	if kind != meta.KindFile {
+		return syscall.EINVAL
+	}
+	return nil
 }

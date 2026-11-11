@@ -114,6 +114,11 @@ func (f *FS) OpenFile(name string, flag int, perm os.FileMode) (aferofs.File, er
 	if entry.Kind == meta.KindDirectory && (writable || flag&(os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0) {
 		return nil, pathError("open", name, syscall.EISDIR)
 	}
+	if entry.Kind != meta.KindFile && entry.Kind != meta.KindDirectory {
+		// Afero has no host-kernel endpoint for sockets or named pipes. Their
+		// namespace attributes remain available through Stat and ReadDir.
+		return nil, pathError("open", name, syscall.EINVAL)
+	}
 	shared := f.files[entry.Inode]
 	if shared == nil {
 		shared = &openInode{}

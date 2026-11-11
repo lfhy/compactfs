@@ -8,6 +8,7 @@
 
 - `filesystem.go` 定义生命周期并应用 fs/option；Config/ReadConfig/MetadataBackupConfig 是共享类型的别名，`handle.go`、`file.go` 提供协议中立的文件访问。
 - `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
+- 共享 Access.Create 接受 meta.KindSocket / KindFIFO，管理零数据的路径元数据；Attr/SetAttr/Remove/Rename、历史与备份复用原有元数据边界。特殊节点不进入 DataFile、raw 状态或 chunk 管线，数据打开和 resize 显式拒绝；IPC 端点、连接与 FIFO 缓冲归当前主机内核，core 不转发或备份其通信。
 - 嵌入使用的 `File.Stat` 计入未落盘大小；`File.SetAttr`/`Truncate` 与该 File 的待提交写入排序，同 inode 必须共享一个 File。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。

@@ -3,6 +3,7 @@
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 - 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
+- Create/GetAttr/Readdir/SetAttr/Remove/Rename 沿现有 Kind/Entry 传递 socket/FIFO 元数据，仍经过角色、namespace 和 authority 门禁；特殊节点不经 OpenData 分配数据句柄或签发 HTTP/STS 数据计划。IPC 端点由挂载客户端所在主机内核拥有，只持久/复制路径属性，不承诺跨主机或跨挂载通信。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
 - 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。打开文件的删除和替换返回 EBUSY，不提供完整 POSIX unlink-open 语义。

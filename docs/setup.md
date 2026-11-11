@@ -107,6 +107,14 @@ cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-ot
 未指定 `allow-other` 时 root 默认开启、普通用户默认关闭；new 保存当前解析值，显式 CLI/TOML 值优先。
 具体权限、setgid/sticky、chmod/chown 和 Go 接入见 [FUSE 权限](fuse-permissions.md)。
 
+## Unix 路径 socket 与 FIFO
+
+Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点、符号链接及硬链接目前不支持。
+
+compactfs 仅保存这些节点的类型、路径与属性，size 为零且没有数据 chunk；普通创建和元数据同步仍遵守原有确认边界。socket 连接、监听状态和 FIFO 缓冲由当前主机内核拥有，通信不经过压缩、backend 或集群文件数据 RPC。通信限于同一主机的同一挂载视图，使用远程 backend 或远程 Meta 也不会获得跨主机 IPC。
+
+同步、备份、恢复和重挂可以保留路径元数据，不能恢复正在监听的进程、连接或尚未读取的消息。恢复后的 `.sock` 路径不代表已有服务监听，应用需管理自己的监听生命周期。SDK 可通过共享 `core.Access.Create` 创建 KindSocket / KindFIFO 元数据；Afero 可查询和管理路径，但不通过普通文件句柄传递 IPC 数据。NBD 仍导出普通稀疏卷，guest 内的 socket/FIFO 由 guest 文件系统和内核处理。
+
 ## 后台进程与卸载
 
 显式 `-c /path/config.toml` / `--config` 挂载默认后台运行；
