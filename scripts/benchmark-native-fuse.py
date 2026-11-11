@@ -14,21 +14,39 @@ p.add_argument('--gib',type=int,default=64)
 p.add_argument('--read-cache-mib',type=int,default=0)
 p.add_argument('--read-workers',type=int,default=32)
 p.add_argument('--spdk-rpc',type=pathlib.Path,help='optional owned SPDK RPC Unix socket for read-only bdev counters')
+p.add_argument('--array-member',action='append',default=[],metavar='PATH',help='repeatable independent Local directory for a fresh Array backend; omit for a single Local root')
+p.add_argument('--array-level',default='raid0',help='Array level used with --array-member (default raid0)')
+p.add_argument('--array-id',default='',help='stable Array identity across rounds; default is the output directory name')
+p.add_argument('--array-parallel',type=int,default=8,help='Array member fan-out limit used with --array-member')
+p.add_argument('--array-temp',type=pathlib.Path,help='Array spool directory; default is output/array-temp, normally on /data1')
 p.add_argument('--seed',type=int,default=None,help='fio seed; omitted uses a fresh dataset to avoid backend dedup between cases')
 args=p.parse_args()
+if args.array_member and args.socket: p.error('--array-member and --spdk-socket are mutually exclusive')
+if len(args.array_member)==1: p.error('--array-member needs at least two independent members')
 if args.seed is None:args.seed=int.from_bytes(os.urandom(4),'little')
 assert args.jobs>0 and args.gib>0 and args.gib*1024%args.jobs==0 and args.read_cache_mib>=0 and args.read_workers>0
 base=args.output.resolve();base.mkdir(mode=0o700)
 args.name=base.name
 mount=base/'mnt';mount.mkdir();binary=args.binary.resolve(strict=True)
-config=base/'config.toml';config.write_text('')
+config=base/'config.toml'
+array_members=[pathlib.Path(item).resolve() for item in args.array_member]
+config_text=''
+if array_members:
+ temp=(args.array_temp or base/'array-temp').resolve()
+ temp.mkdir(mode=0o700,exist_ok=True)
+ config_text=f"[storage]\nbackend_type='array'\n[storage.array]\nid={(args.array_id or base.name)!r}\nlevel={args.array_level!r}\nparallel={args.array_parallel}\ntemp_dir={str(temp)!r}\n"
+ for index,path in enumerate(array_members):
+  config_text+=f"[[storage.array.members]]\nid='member{index}'\ntype='local'\npath={str(path)!r}\n"
+config.write_text(config_text)
 (base/'owner.json').write_text(json.dumps({'kind':'compactfs-native-fuse-benchmark-v1','pid':os.getpid()})+'\n')
 command=[str(binary),'mount','--foreground','--config',str(config),'--metadata',str(base/'metadata.db'),'--cache','','--writeback=false','--sync-mode','backend','--codec','raw','--chunk-size','4MiB','--workers','32','--write-queue','128','--read-cache-bytes',str(args.read_cache_mib)+'MiB','--read-ahead','0','--read-workers',str(args.read_workers),'--metadata-backup=false','--new-volume']
 if args.socket: command+=['--backend-type','spdk','--spdk-socket',args.socket,'--spdk-max-conns','64']
+elif array_members: command+=['--backend-type','array']
 else: command+=['--backend',str(base/'backend')]
 command+=[str(mount)];(base/'mount-command.json').write_text(json.dumps(command,indent=2)+'\n')
 report={'command':command,'argv':os.sys.argv,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'logical_bytes':args.gib*2**30,'jobs':args.jobs,'read_workers':args.read_workers,'fio_seed':args.seed,'profile':False,'codec':'raw','chunk_bytes':4*2**20,'raw_cache':False,'encoded_cache':False,'decoded_cache_mib':args.read_cache_mib,'sync_boundary':'each file fsync waits for backend and metadata; fio end_fsync=1','cases':{}}
 report['daemon_cpu_ticks_per_second']=os.sysconf('SC_CLK_TCK')
+if array_members: report['array']={'level':args.array_level,'parallel':args.array_parallel,'members':[str(path) for path in array_members],'spool_dir':str(temp)}
 report['metric_scope']={
  'daemon_cpu':'FUSE mount process user + system CPU ticks around fio; excludes fio and SPDK service',
  'daemon_peak_rss':'/proc VmHWM sampled after fio; peak since this phase mount started, including startup',
@@ -48,6 +66,8 @@ def start():
  report['mount_pid']=proc.pid
  if args.socket:
   report['backend']='spdk'
+ elif array_members:
+  report['backend']='array'
  else: report['backend']='local'
 
 def stop():
@@ -114,11 +134,12 @@ def phase(mode):
 try:
  start();phase('write');stop()
  if not args.socket:
-  for file in (base/'backend').rglob('*'):
-   if file.is_file():
-    fd=os.open(file,os.O_RDONLY)
-    try:os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
-    finally:os.close(fd)
+  for root in (array_members or [base/'backend']):
+   for file in root.rglob('*'):
+    if file.is_file():
+     fd=os.open(file,os.O_RDONLY)
+     try:os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)
+     finally:os.close(fd)
  start();phase('read');stop();report['verified']=True;save()
 finally:
  stop();save()

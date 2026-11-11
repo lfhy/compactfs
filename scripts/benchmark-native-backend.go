@@ -34,6 +34,14 @@ func must(err error) {
 	}
 }
 
+type multiFlag []string
+
+func (m *multiFlag) String() string { return strings.Join(*m, ",") }
+func (m *multiFlag) Set(value string) error {
+	*m = append(*m, value)
+	return nil
+}
+
 func parallel(workers, count int, task func(int, int) error) error {
 	var next atomic.Int64
 	var group sync.WaitGroup
@@ -68,6 +76,11 @@ func main() {
 	socket := flag.String("spdk-socket", "", "native SPDK Unix socket; empty selects Local")
 	identity := flag.String("spdk-expected-identity", "", "optional expected persistent SPDK store identity")
 	connections := flag.Int("spdk-max-conns", 32, "bounded native connection pool")
+	var arrayMembers multiFlag
+	flag.Var(&arrayMembers, "array-member", "repeatable independent Local directory for an Array backend")
+	arrayLevel := flag.String("array-level", "raid0", "Array level used with --array-member")
+	arrayID := flag.String("array-id", "", "Array identity; defaults to the output directory name")
+	arrayParallel := flag.Int("array-parallel", 8, "Array member fan-out limit")
 	count := flag.Int("objects", 4096, "fresh objects per case")
 	sizeMiB := flag.Int("object-mib", 4, "object size in MiB")
 	concurrency := flag.String("concurrency", "1,8,32", "comma separated publisher/reader counts")
@@ -82,7 +95,23 @@ func main() {
 	ctx := context.Background()
 	var store backend.Backend
 	kind := "local"
-	if *socket == "" {
+	if len(arrayMembers) > 0 {
+		kind = "array"
+		if *socket != "" || len(arrayMembers) < 2 {
+			panic("array backend needs at least two members and no SPDK socket")
+		}
+		id := *arrayID
+		if id == "" {
+			id = filepath.Base(root)
+		}
+		config := backend.ArrayConfig{ID: id, Level: *arrayLevel, Parallel: *arrayParallel, TempDir: filepath.Join(root, "temp")}
+		for index, path := range arrayMembers {
+			absolute, err := filepath.Abs(path)
+			must(err)
+			config.Members = append(config.Members, backend.MemberConfig{ID: fmt.Sprintf("member%d", index), Type: "local", Path: absolute})
+		}
+		store, err = config.Open(ctx)
+	} else if *socket == "" {
 		store, err = backend.NewLocal(filepath.Join(root, "objects"))
 	} else {
 		kind = "spdk"
@@ -165,6 +194,22 @@ func main() {
 					must(e)
 					e = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED)
 					must(errors.Join(e, f.Close()))
+					evicted++
+				}
+			} else if kind == "array" {
+				for _, member := range arrayMembers {
+					e := filepath.Walk(member, func(path string, info os.FileInfo, err error) error {
+						if err != nil || info.IsDir() {
+							return err
+						}
+						f, err := os.Open(path)
+						if err != nil {
+							return err
+						}
+						err = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED)
+						return errors.Join(err, f.Close())
+					})
+					must(e)
 					evicted++
 				}
 			}
