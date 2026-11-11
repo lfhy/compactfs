@@ -9,6 +9,7 @@
 - 每个 socket worker 懒分配并复用一个上限 PAGE+CHUNK 的 GET DMA 工作区，扩容成功后才释放旧缓冲，失败不得使用不足容量。跨连接保持缓存，退出先释放工作区再递减 running_clients。128 worker 稳态上限 128.5 MiB/服务，扩容瞬时新旧并存；恢复/格式化仍单独拥有 DMA。
 - 每盘额外拥有固定两个 PAGE+CHUNK 的写槽，归该盘 writer 独占。BEGIN 同步完成后 DATA 轮换异步提交，槽内 request/mutex/cond/DMA 必须等 completion 后才能销毁或复用，SPDK -ENOMEM 排队也算 pending。任何错误、坏 CRC、断流都须 drain 两槽再解除 writer；I/O 故障不能被上传校验错误覆盖。全部 DATA 完成后保持原有 flush→COMMIT→flush→anchor→flush→发布/确认。每次 BEGIN 清完整 BEGIN_BYTES，原有头/padding 清零保留；所有 worker 退出后才释放写槽和 bdev，不能从 reactor 阻塞等待 worker 的 pending I/O。
 - 有效上传直接 recv 到已等完成的当前写槽 payload，单次 read_exact 同时受 wire 剩余量和 CHUNK-used 限制，CRC 只覆盖本次新收字节；wire 帧可跨 DATA 边界。拒绝或故障请求保留 64 KiB scratch 有界 drain，等槽失败时不能提前消耗当前 wire 字节；短 recv 必须 close_stream 并 drain 旧写。减少中间 memcpy 不代表 socket 系统调用次数固定。
+- 首个 DATA 帧提交时，上传 rolling CRC 仅覆盖该帧，可直接作为帧 CRC；读取先独立验证实际帧 CRC，再将首帧实际 CRC 作为全文初值。后续帧仍分别计算帧与全文 CRC，最终 trailer/全文校验保留；不得复用尚未验证的落盘 CRC 字段。已知/未知长度、一个 DATA 对应多个 wire 帧、整 CHUNK 与跨帧边界均须回归。
 - v1 为实验性 append-only 格式：删除 tombstone 不回收介质容量，满盘明确 ENOSPC。不可声称已有回收/长期容量管理。
 - 格式化必须显式，除显式匹配旧身份的 `--replace-identity` 外拒绝覆盖已识别卷；在全部成员身份/几何验证完成前不修改盘。稳定身份包含卷 UUID；成员有序清单固化于每盘 superblock。
 - NVMe VWC 开启时用 passthru FLUSH，不能依赖默认 bdev_nvme flush no-op；无易失缓存设备可省实际 flush。

@@ -380,17 +380,32 @@ def pipeline_io_failure(store, io_type='write'):
 def uneven_wire_uploads(store):
     content, lengths = uneven_upload()
     keys = [member_key('uneven-wire-known'), member_key('uneven-wire-unknown')]
+    short = bytes(range(97))
+    short_keys = [member_key('single-data-known'), member_key('single-data-unknown')]
     with store.connect() as conn:
         for key, hint in zip(keys, [len(content), (1 << 64) - 1]):
             request(conn, 2, key, hint)
             upload_body(conn, content, frame_lengths=lengths)
             assert response(conn, 2)[:2] == (0, 0)
             assert get(conn, key) == (0, content)
+        # One native DATA frame may comprise several wire frames. Its CRC must
+        # cover exactly that prefix for both known and unknown object lengths.
+        for key, hint in zip(short_keys, [len(short), (1 << 64) - 1]):
+            request(conn, 2, key, hint)
+            upload_body(conn, short, frame_lengths=[1, 17, 79])
+            assert response(conn, 2)[:2] == (0, 0)
+            assert get(conn, key) == (0, short)
+            request(conn, 2, key, hint)
+            upload_body(conn, b'x' * len(short), bad_crc=True, frame_lengths=[17, 79, 1])
+            assert response(conn, 2)[0] == 3
+            assert get(conn, key) == (0, short), 'single-frame CRC rejection replaced the acknowledged object'
     store.stop()
     store.start()
     with store.connect() as conn:
         for key in keys:
             assert get(conn, key) == (0, content)
+        for key in short_keys:
+            assert get(conn, key) == (0, short)
 
 
 def immutable_upload_drain(store):

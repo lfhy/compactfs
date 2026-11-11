@@ -264,10 +264,12 @@ static bool valid_key(const char *key,bool prefix) {
  const char *p=key;while(*p) { const char *e=strchr(p,'/');size_t len=e?(size_t)(e-p):strlen(p);if(!len||(len==1&&p[0]=='.')||(len==2&&p[0]=='.'&&p[1]=='.'))return false;if(!e)break;p=e+1;if(!*p)return prefix; }
  return true;
 }
-static int append_data(struct device *d,struct write_slot *slot,size_t length,uint64_t *cursor,uint64_t seq,uint64_t frame) {
+static int append_data(struct device *d,struct write_slot *slot,size_t length,uint64_t *cursor,uint64_t seq,uint64_t frame,uint32_t prefix_crc) {
  uint8_t *buffer=slot->buffer;
  uint64_t bytes=PAGE+rounded(length);if(*cursor>d->bytes||bytes+PAGE*2>d->bytes-*cursor)return -ENOSPC;
- memset(buffer,0,PAGE);memcpy(buffer,"CPFSDT01",8);put32(buffer+8,(uint32_t)length);put32(buffer+12,checksum(buffer+PAGE,length));put64(buffer+16,seq);put64(buffer+24,frame);memcpy(buffer+32,store_uuid,16);seal(buffer,PAGE);
+ // At the first DATA boundary the upload prefix consists of this frame alone.
+ uint32_t data_crc=frame?checksum(buffer+PAGE,length):prefix_crc;
+ memset(buffer,0,PAGE);memcpy(buffer,"CPFSDT01",8);put32(buffer+8,(uint32_t)length);put32(buffer+12,data_crc);put64(buffer+16,seq);put64(buffer+24,frame);memcpy(buffer+32,store_uuid,16);seal(buffer,PAGE);
  memset(buffer+PAGE+length,0,(size_t)(rounded(length)-length));
  int rc=io_start(&slot->request,d,WRITE_IO,buffer,*cursor,bytes);
  if(!rc) { slot->pending=true;*cursor+=bytes; }return rc;
@@ -318,7 +320,7 @@ static int mutate(struct client *c,unsigned op,const char *key,uint64_t hint) {
     crc=crc_update(crc,target,amount);total+=amount;len-=(uint32_t)amount;
     if(slot) {
      used+=amount;
-     if(used==CHUNK) { rc=append_data(d,slot,used,&cursor,seq,frames++);used=0;if(rc&&rc!=-ENOSPC)io_error=rc; }
+     if(used==CHUNK) { rc=append_data(d,slot,used,&cursor,seq,frames++,crc);used=0;if(rc&&rc!=-ENOSPC)io_error=rc; }
     }
    }
   }
@@ -326,7 +328,7 @@ static int mutate(struct client *c,unsigned op,const char *key,uint64_t hint) {
   if(!rc&&(from_be64(trailer)!=total||from_be64(trailer+8)!=crc||(hint!=UINT64_MAX&&hint!=total)))rc=-EINVAL;
  }
  if(!rc&&status==OK&&used) {
-  struct write_slot *slot=&d->writes[frames%WRITE_SLOTS];rc=append_data(d,slot,used,&cursor,seq,frames++);if(rc&&rc!=-ENOSPC)io_error=rc;
+  struct write_slot *slot=&d->writes[frames%WRITE_SLOTS];rc=append_data(d,slot,used,&cursor,seq,frames++,crc);if(rc&&rc!=-ENOSPC)io_error=rc;
  }
  // Drain before COMMIT can overwrite slot zero, even when the upload failed.
  { int pending=write_drain(d);if(pending&&!io_error)io_error=pending; }
@@ -368,8 +370,9 @@ static int get_object(struct client *c,unsigned op,const char *key) {
   rc=io_call(d,READ_IO,buffer,cursor,bytes);if(rc)break;
   uint32_t len=get32(buffer+8),stored=get32(buffer+12);
   if(memcmp(buffer,"CPFSDT01",8)||!valid(buffer,PAGE)||!same_generation(buffer,32)||get64(buffer+16)!=e.seq||get64(buffer+24)!=frame++||!len||len>CHUNK||len>e.size-total||rounded(len)>bytes-PAGE) { rc=-EILSEQ;break; }
-  if(stored!=checksum(buffer+PAGE,len)) { rc=-EILSEQ;break; }
-  crc=crc_update(crc,buffer+PAGE,len);
+  uint32_t actual=checksum(buffer+PAGE,len);if(stored!=actual) { rc=-EILSEQ;break; }
+  // The verified first-frame CRC is also the initial whole-object prefix CRC.
+  crc=total?crc_update(crc,buffer+PAGE,len):actual;
   if(write_exact(fd,buffer+PAGE,len)) { rc=-ECONNRESET;break; }
   total+=len;cursor+=PAGE+rounded(len);
  }

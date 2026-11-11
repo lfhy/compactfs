@@ -66,6 +66,8 @@ Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个
 
 直接 NVMe 打开时明确无 volatile write cache 的设备可在 worker 本地完成空 flush；先完成全部前序 I/O，不增加无效 reactor 等待。有缓存 NVMe 仍用 passthru FLUSH，其他 bdev 仍沿原路径；打开期间能力固定，设备事件使服务退出重开，不将中间 RAID 的标志外推为物理盘能力。
 
+原生首个 DATA 的帧 CRC 与该边界的全文 rolling CRC 相同，PUT 复用已计算前缀；GET 先重新计算并验证首帧 CRC，再作为全文初值。后续帧与最终全文/trailer 校验保留，不信任未核验的落盘 CRC；wire 与卷格式不变。
+
 单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。
 

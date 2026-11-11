@@ -108,6 +108,13 @@ actual cursor increments; prefetched later DATA bytes are not consumed as part
 of the current frame. Header/sequence/generation, frame CRC32C and whole-object
 CRC32C checks remain unchanged. This changes neither CSP1 nor the v1 disk format.
 
+The first DATA frame reuses the upload's rolling CRC at that exact frame
+boundary, because the object prefix contains only that frame. GET computes and
+checks the actual first-frame CRC before using it as the whole-object prefix
+CRC. Later frames retain separate frame and whole-object updates, and upload
+trailer and final object CRC checks remain required. This avoids a duplicate
+payload scan for the first frame without trusting an unverified stored CRC.
+
 Each member owns two fixed 1 MiB + 4 KiB DMA write slots. BEGIN completes
 synchronously before upload DATA starts. DATA writes use alternating slots, so
 receiving and checksumming the next block can overlap the preceding block's I/O;
