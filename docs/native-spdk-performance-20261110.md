@@ -1,10 +1,12 @@
 # 原生 SPDK 多盘后端与 FUSE 性能
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 2026-11-10，在同机 64 GiB、32 并发负载下，五盘原生 SPDK 的 FUSE 持久写入中位数为 **6,077.77 MiB/s**，完整校验读为 **9,313.68 MiB/s**；同配置 `/data1` Local 单盘分别为 **1,537.23 / 6,373.44 MiB/s**，对应 3.95 / 1.46 倍。这是五盘聚合方案与单盘的端到端对照，不能据此把差值全部归于驱动。
 
 实验从上海时间 11 月 10 日持续到 11 日，文件名保留启动日期；各轮以原始 UTC/fio 时间戳为准。
 
-逐轮值、计数、版本与证据文件 SHA256 见[配对 JSON](native-spdk-performance-20261110.json)。完整工件保留在 `/data1/cpfs-nvme-multidisk-validation-vjtskqc2`。后端接入见[部署指导](spdk-backend.md)，协议、持久格式和限制见 [native/spdk](../native/spdk/README.md)，此前功能验证见[独立报告](native-spdk-validation-20261110.md)。本报告不改写旧 SPDK 文件 AIO 的历史结果。
+逐轮值、计数、版本与证据文件 SHA256 见[配对 JSON](native-spdk-performance-20261110.json)。完整工件保留在 `/data1/cpfs-nvme-multidisk-validation-vjtskqc2`。后端接入见[部署指导](spdk-archive.md)，协议、持久格式和限制见 [native/spdk](spdk-archive.md)，此前功能验证见[独立报告](native-spdk-validation-20261110.md)。本报告不改写旧 SPDK 文件 AIO 的历史结果。
 
 ## 环境与确认边界
 
@@ -120,7 +122,7 @@ python3 scripts/benchmark-native-fuse.py --binary "$PWD/bin/compactfs" \
   --output /data1/NEW-SPDK-FUSE-RUN
 ```
 
-这些 runner 不创建或格式化原生设备；设备准备、显式 format、稳定 UUID 与独占访问先按[原生指南](../native/spdk/README.md)完成。复跑需预留对象日志容量，旧对象不会自动回收。
+这些 runner 不创建或格式化原生设备；设备准备、显式 format、稳定 UUID 与独占访问先按[原生指南](spdk-archive.md)完成。复跑需预留对象日志容量，旧对象不会自动回收。
 
 ## 验证与限制
 

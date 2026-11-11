@@ -44,20 +44,16 @@ type ArrayOptions struct {
 	Parallel int
 }
 
-// Array borrows resources supplied to NewArray; ArrayConfig.Open owns clients it
-// constructs and releases them with Close. One writer instance must own an array;
-// operations on that instance are concurrency safe. All selected members must
-// persist data and commit records before a write succeeds. Reads can reconstruct
-// already committed objects with failed members.
+// Array borrows resources supplied to NewArray. One writer instance must own an
+// array; operations on that instance are concurrency safe. All selected members
+// must persist data and commit records before a write succeeds. Reads can
+// reconstruct already committed objects with failed members.
 type Array struct {
 	options             ArrayOptions
 	width, data, parity int
 	mirror              bool
 	fingerprint         [32]byte
 	locks               [64]sync.RWMutex
-	ownedMembers        []io.Closer
-	closeOnce           sync.Once
-	closeErr            error
 }
 
 // ValidateArray checks geometry without opening or writing storage.

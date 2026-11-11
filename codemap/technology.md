@@ -50,23 +50,13 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 元数据 | 自有 Engine + bbolt/Pebble（auto 新库默认 bbolt） | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
 | 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
 | 默认元数据同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 队列尾部屏障等待此前事务再执行 `db.Sync`；`NoFreelistSync` 避免每次提交复制增长的 freelist，异步写失败毒化引擎 |
-| backend | 自有 Backend，Local/Memory/Afero/S3/Array/SPDK/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
+| backend | 自有 Backend，Local/Memory/Afero/S3/Array/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
 | S3 SDK | AWS SDK Go v2：core v1.47.5、config v1.33.13、credentials v1.20.13、s3 v1.114.6；smithy-go v1.28.7 | 显式 AK/SK/token 或默认凭据链、SigV4、自定义 endpoint、S3 URI 与 auto/path/virtual 寻址；显式 Content-MD5 避免依赖可选 checksum trailer，单 PUT 上限 5 GiB，非 seek 输入落临时文件而非整对象内存 |
 | 文件对象发布 | 原子发布 + 可选 FileImporter/ImmutablePutter | 同盘硬链接复用不可变 inode，跨盘/不支持时流式回退；共享源不可再修改 |
 
-[SPDK 后端](../docs/spdk-backend.md)由纯 Go Unix socket 客户端和独立原生服务组成；后者直接访问 NVMe，不是 Go 模块或 cgo 运行依赖。连接池有界，构造和每条新连接核对持久存储身份。原生服务的构建、提交和回收边界见[native/spdk](../native/spdk/README.md)。[2026-11-05 实验](../docs/spdk-20261105.md)保留当时文件 AIO/XFS/内核 NVMe 的结果，不能替代当前原生对象或 FUSE 测量。
-
-Go SPDK 上传将请求头/key 合并，使用 1 MiB+4 B 的池缓冲将帧前缀和正文一同发送；1 MiB 是原 CSP1 上限，wire/完整 CRC/输入错误与确认边界不变。缓冲归调用独占直至返回，固定上传缓冲比旧 256 KiB 大，具体吞吐和内存成本需实测。
-
-Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个单盘 SPDK 服务与五个 Local 成员的同层对照保留 SHA-256、spool 和提交记录成本；SPDK 叶另含 Unix socket/CRC32C/原生日志确认，CPU、hugepage 与持久边界需单独记录。[同 Array 实测](../docs/spdk-array-raid0-performance-20261111.md)保留三轮数据与这些资源范围，不把原生服务自身的多盘散列混为同一 RAID0 实现，也不将性能差值直接归给驱动。
-
-后续[原生服务优化实测](../docs/spdk-array-optimization-20261111.md)固定 Go/Array 和五个 store UUID，仅替换原生二进制做三轮交错 A/B；分开单步探索、独立 profile、正式结果及历史 Local 参照，完整校验与持久确认不因优化削减。
-
-原生 SPDK GET 在已提交 extent 的 DATA 区域一次有界读取帧头和 payload，窗口上限 1 MiB+4 KiB，小对象缩小、空对象不请求缓冲；短且不均匀的合法帧仍逐帧按 len 推进并校验所有头/数据/全文 CRC。socket worker 懒分配并复用 GET DMA 工作区，退出释放后才报告 worker 完成。每盘 writer 独占两个固定写槽，BEGIN 同步后 DATA 轮换异步提交，槽与 completion request 等完成后才复用；有效上传直接接收到可用 DMA 槽，按 wire 剩余和槽空间分段并计算本次 CRC，拒绝或故障仍用有界 scratch 排空剩余流。提交或失败都先 drain 全部 DATA，保持原 flush/COMMIT/anchor 确认边界，I/O 错误不被后续坏 CRC 覆盖。所有 worker 退出后才释放写槽和 bdev。不按对象大小分配整对象，恢复与格式化仍独立拥有缓冲；两个 bdev 请求不等于两个物理 NVMe 命令，移除中间复制也不保证固定 socket 系统调用数。wire 和 v1 格式不变，不能省略完整性检查或读入 COMMIT/后续对象。
-
-直接 NVMe 打开时明确无 volatile write cache 的设备可在 worker 本地完成空 flush；先完成全部前序 I/O，不增加无效 reactor 等待。有缓存 NVMe 仍用 passthru FLUSH，其他 bdev 仍沿原路径；打开期间能力固定，设备事件使服务退出重开，不将中间 RAID 的标志外推为物理盘能力。
-
-原生首个 DATA 的帧 CRC 与该边界的全文 rolling CRC 相同，PUT 复用已计算前缀；GET 先重新计算并验证首帧 CRC，再作为全文初值。后续帧与最终全文/trailer 校验保留，不信任未核验的落盘 CRC；wire 与卷格式不变。
+Local 在已有文件系统上执行文件与目录同步，独立 XFS 成员仍使用相同 Local/Array 对象路径，
+不新增驱动或 cgo 依赖。已移除的 SPDK 实现与历史对照见[归档](../docs/spdk-archive.md)；
+文件 AIO、原生聚合、相同 Array 叶和 FUSE 的历史测量范围不能混用。
 
 单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。

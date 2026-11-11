@@ -1,5 +1,7 @@
 # 同一 Array RAID0：5×Local/XFS 与 5×SPDK 实测
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 本报告保留优化前的测量快照。后续对原生服务的定位、有界流水线与固定 Go 产品的三轮交错 A/B 见[优化实测](spdk-array-optimization-20261111.md)；以下原始指标不改写。
 
 2026-11-11，在同一台服务器、同五块授权 NVMe 上，保留 compactfs **同一套 `backend.Array(level=raid0)`**，只替换五个叶 backend。Local/XFS 的 FUSE 持久写/完整校验读三轮中位数为 **6,838.38 / 8,879.65 MiB/s**；独立 SPDK 叶为 **4,162.80 / 7,252.90 MiB/s**，分别变化 **-39.1% / -18.3%**。当前这套 SPDK 叶实现没有带来吞吐收益。
@@ -15,7 +17,7 @@ FUSE / 对象 API → backend.Array RAID0 → 5×SPDK client → 5×独立单盘
 
 两组保留同样的对象 key 散列选盘、SHA-256、spool、part 和 commit record，未为 SPDK 绕过完整性或提交。一个对象落到一个成员，RAID0 无冗余；本轮不是 SPDK bdev、md 或 dm 的扇区条带。
 
-SPDK 叶支持已提交为 `2fe8a208`：`MemberConfig.SPDK`、嵌套 TOML 和 setup 的 `spdk:/absolute/socket`；拒绝 socket 别名、重复实际 store identity 和错误身份，构造失败释放客户端，配置创建的 Array 关闭时释放自有连接。SDK `NewArray` 继续借用成员。FUSE/blk/维护命令共用配置，Afero 使用同一 backend。用法见[阵列配置](../fs/backend/README.md#阵列配置文件)和[SPDK 指导](spdk-backend.md)。
+SPDK 叶支持已提交为 `2fe8a208`：`MemberConfig.SPDK`、嵌套 TOML 和 setup 的 `spdk:/absolute/socket`；拒绝 socket 别名、重复实际 store identity 和错误身份，构造失败释放客户端，配置创建的 Array 关闭时释放自有连接。SDK `NewArray` 继续借用成员。FUSE/blk/维护命令共用配置，Afero 使用同一 backend。用法见[阵列配置](spdk-archive.md)和[SPDK 指导](spdk-archive.md)。
 
 Local 轮来自同日 `0520dae`，SPDK 使用干净 `2fe8a208` 构建；这两个版本间 Array 放置/读写/格式、core、export、codec、native SPDK 源码未变，Array 只新增成员连接所有权。它们是同数据路径、不同构建提交，并非同二进制交错 A/B。
 
@@ -72,7 +74,7 @@ SPDK 对象工具 CPU 由外层采整进程的 64 GiB 写 + 64 GiB 读，按 128
 
 ## 复现与验证
 
-先用[原生服务指导](../native/spdk/README.md)准备五个**独立单盘** store，分别监听 `/run/cpfs-spdk0.sock` 至 `4.sock`；下列 runner 不启动服务、不格式化设备。使用同一 array id，禁止把同一五盘 store 的多个 socket 冒充独立成员。
+先用[原生服务指导](spdk-archive.md)准备五个**独立单盘** store，分别监听 `/run/cpfs-spdk0.sock` 至 `4.sock`；下列 runner 不启动服务、不格式化设备。使用同一 array id，禁止把同一五盘 store 的多个 socket 冒充独立成员。
 
 ```bash
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .

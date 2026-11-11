@@ -69,8 +69,6 @@ compactfs/
 │   └── worker/
 ├── utils/
 │   └── raft/
-├── native/
-│   └── spdk/
 ├── scripts/
 ├── examples/
 │   └── afero/
@@ -137,7 +135,7 @@ compactfs/
 | `fs/meta/pebble` | 独立有界 inode/dentry 元数据原型，尚未连接 chunk/导出 | [指南](../fs/meta/pebble/AGENTS.md)、[报告](../docs/metadata-pebble.md) |
 | `fs/chunk/` | 分块标识、去重、表示选择与对象提交 | [AGENTS](../fs/chunk/AGENTS.md) |
 | `fs/format/` | 版本化卷格式标记与严格二进制解析 | [AGENTS](../fs/format/AGENTS.md) |
-| `fs/backend/` | 对象契约、Local/Memory/Afero/S3/SPDK 和 RAID/EC 阵列 | [AGENTS](../fs/backend/AGENTS.md) |
+| `fs/backend/` | 对象契约、Local/Memory/Afero/S3 和 RAID/EC 阵列 | [AGENTS](../fs/backend/AGENTS.md) |
 | `fs/cache/` | 编码对象的 SSD 读缓存 | [AGENTS](../fs/cache/AGENTS.md) |
 | `fs/cache/reader/` | 解码内存缓存、加载合并与预取 | [AGENTS](../fs/cache/reader/AGENTS.md) |
 | `fs/cache/writer/` | 持久 raw 缓存、pin、恢复和 clean 淘汰 | [AGENTS](../fs/cache/writer/AGENTS.md) |
@@ -149,8 +147,6 @@ compactfs/
 | `codec/worker/` | 独立算法进程、Unix 协议及监督 | [AGENTS](../codec/worker/AGENTS.md) |
 | `utils/` | 标准库任务池、持久化与不可变文件视图 | [AGENTS](../utils/AGENTS.md) |
 | `utils/raft/` | 独立固定成员加权共识、持久WAL、有界离线初始化及恢复态重建 | [AGENTS](../utils/raft/AGENTS.md) |
-| `native/` | 独立构建的原生进程，不是 Go 包 | [AGENTS](../native/AGENTS.md) |
-| `native/spdk/` | 直接 NVMe 对象服务、持久索引与提交 | [AGENTS](../native/spdk/AGENTS.md)、[运行指导](../native/spdk/README.md) |
 | `scripts/` | 构建、fio/恢复验证与性能采样 | [AGENTS](../scripts/AGENTS.md) |
 | `examples/` | 使用公开 API 的可运行接入程序 | [AGENTS](../examples/AGENTS.md) |
 | `examples/afero/` | 本地持久化、gzip、备份与 Afero 读写示例 | [AGENTS](../examples/afero/AGENTS.md) |
@@ -201,8 +197,7 @@ compactfs/
 | 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
 | S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |
-| SPDK Unix 流客户端、连接池和身份校验 | [spdk.go](../fs/backend/spdk.go)、[接入指导](../docs/spdk-backend.md) |
-| Array 独立 SPDK 叶配置与客户端所有权 | [array_config.go](../fs/backend/array_config.go)、[边界测试](../fs/backend/array_spdk_test.go) |
+| Array 成员配置与命名空间验证 | [array_config.go](../fs/backend/array_config.go)、[边界测试](../fs/backend/array_config_test.go) |
 | CLI 后端选择与共享配置 | [cmd/storage/backend.go](../cmd/storage/backend.go)、[配置与重开测试](../cmd/storage/backend_test.go) |
 | 编码缓存、解码缓存、raw 缓存 | [cache.go](../fs/cache/cache.go)、[reader/cache.go](../fs/cache/reader/cache.go)、[writer/store.go](../fs/cache/writer/store.go) |
 | 分片目录 FD、合并目录同步 | [fs/cache/writer/directory.go](../fs/cache/writer/directory.go) |
@@ -224,12 +219,9 @@ compactfs/
 | --- | --- |
 | [build-fpga-worker.sh](../scripts/build-fpga-worker.sh) | 临时 modfile 构建本地扩展 SDK worker |
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
-| [benchmark-spdk.py](../scripts/benchmark-spdk.py) | 隔离 regular file 的 fio/SPDK AIO 对照，禁止 PCI 接管 |
 | [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
-| [benchmark-native-backend.go](../scripts/benchmark-native-backend.go) | Local/SPDK/独立 Array 叶的不可变提交与完整校验；可在已有服务上用私有 Prefix 测共享逻辑成员，明确它们共享故障域，spool 位置固定 |
-| [benchmark-native-fuse.py](../scripts/benchmark-native-fuse.py) | 新卷内核 FUSE、backend fsync、重挂 CRC 读回；支持 CLI 或相同 SDK launcher 对照，记录实际挂载/诊断二进制与独立/共享 Array 拓扑，不操作原生服务和设备 |
-| [benchmark-native-mount.go](../scripts/benchmark-native-mount.go) | 只组装公开 SPDK/Prefix/Array、core、诊断和 FUSE；借用已有服务，在 runner 随机 owner namespace 内测试，依序释放所拥有资源 |
-| [verify-native-backend.go](../scripts/verify-native-backend.go) | 已有原生服务协议与同步ACK清单，重启后重新校验；不操作设备/服务生命周期 |
+| [benchmark-array-backend.go](../scripts/benchmark-array-backend.go) | Local 与独立 Local Array 成员的不可变提交、完整对象校验、运行参数和设备计数；spool 位置显式记录 |
+| [benchmark-array-fuse.py](../scripts/benchmark-array-fuse.py) | Local/Array 新卷内核 FUSE、backend fsync、重挂 CRC 读回；记录成员与 spool、二进制、进程 CPU/RSS 和设备计数，不格式化设备 |
 | [benchmark-fpga.py](../scripts/benchmark-fpga.py) | FPGA codec 对照基准 |
 | [benchmark-fpga-dma.go](../scripts/benchmark-fpga-dma.go) | 独立 DMA 数据路径诊断工具，不是产品入口 |
 | [benchmark-block.py](../scripts/benchmark-block.py) | 新建 NBD 卷、文件系统与读写/元数据验证 |

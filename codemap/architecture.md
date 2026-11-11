@@ -166,9 +166,9 @@ flowchart TD
 
 ## 已实现范围与扩展点
 
-- backend 当前实现为 Local、Memory、Afero、S3、Array、SPDK 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/SPDK/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
-- SPDK 是 `fs/backend` 内的纯 Go 客户端，运行时通过 Unix socket 连接独立 `native/spdk` 进程，再由原生服务访问 NVMe；这不是 Go import 依赖。三个导出通过既有 WithChunks 共用，CLI Runtime 拥有自己打开的连接池，借用注入资源不关闭。设备格式化不属于 mount/setup；原生服务持久化与回收边界见[SPDK 指导](../docs/spdk-backend.md)。
-- ArrayConfig 的 Local/S3/SPDK/Memory 叶成员共用相同阵列算法；SPDK 成员使用独立 socket/身份。配置构造的客户端由 Array.Close 接入 Runtime 关闭链，失败逆序释放；SDK NewArray 仍借用调用方成员。阵列布局指纹不包含叶类型，增加 SPDK 叶不改变对象格式或放置规则。
+- backend 当前实现为 Local、Memory、Afero、S3、Array 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
+- 本地文件系统（包括 XFS）通过 Local 接入，多个独立目录通过 Array 聚合；setup/mount 不格式化文件系统。Runtime 先排空 core 再逆序关闭自己拥有的资源，注入资源由调用方释放。
+- ArrayConfig 的 Local/S3/Memory 叶成员共用相同阵列算法；配置打开没有额外常驻连接需要关闭，SDK NewArray 借用调用方成员。布局指纹固定阵列 ID、成员 ID/顺序和几何，不包含叶类型；删除叶实现不改变对象格式或放置规则。
 - 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
 - 元数据事务、缓存clean淘汰和TRIM/删文件不直接回收物理对象。集群Data的显式GC单独捕获所有空间当前/历史/备份根，持publication freeze完成精确删除；单机Local/S3 backend没有同等集群GC流程。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。

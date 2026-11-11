@@ -1,12 +1,12 @@
 # Chunk 对象 RAID / EC
 
-阵列位于编码对象与叶 backend 之间：`raw cache → codec → backend.Array → Local/S3/SPDK/Memory`。
+阵列位于编码对象与叶 backend 之间：`raw cache → codec → backend.Array → Local/S3/Memory`。
 内容寻址和去重仍由 chunk.Store 负责；编码不小于原数据时保存 raw，再做镜像或 EC。
 元数据在本地 bbolt/Pebble 中，自动备份同样经过阵列保护。
 
 支持 RAID0、RAID1、RAID5、RAID6、RAID10、RAID50、RAID60 和通用 k+m EC。
 成员可以混用不同介质，例如 RAID1 的本地盘 + S3，或 EC 的多个本地盘 + 多个 S3 prefix。
-SPDK 成员连接独立原生对象服务；五个单盘服务可作为五个 Array RAID0 叶成员，复用与 Local 完全相同的对象散列、SHA-256、spool 和提交记录。成员 TOML 见 [backend 指导](../fs/backend/README.md#阵列配置文件)，不由 Array 启动或格式化设备。
+独立 XFS 挂载点内的目录可作为 Local 成员；Array 不创建文件系统，也不改变对象散列、SHA-256、spool 和提交记录的确认边界。成员 TOML 见 [backend 指导](../fs/backend/README.md#阵列配置文件)。
 引导和非交互命令见[创建文件系统](setup.md)，完整布局表、TOML 和 SDK 参数见[backend 指导](../fs/backend/README.md#raid-与-ec-对象阵列)。
 
 | 布局 | 数据占用估算（编码后） | 故障恢复 |
@@ -71,7 +71,7 @@ storage, err := core.New(option.Config{},
 ```
 
 共用选项与生命周期见 [fs/option](../fs/option/README.md)；
-应用应先停止导出、关闭 core，再调用配置创建的 `objects.Close()`；直接 `NewArray` 注入的成员仍由应用自行释放。
+`ArrayConfig.Open` 构造 Local/S3/Memory 成员并按配置创建临时目录，不持有需要单独关闭的常驻连接。直接 `NewArray` 借用传入成员；应用先停止导出、关闭 core，再释放自己拥有的成员资源。
 同一元数据库不能同时由独立 Afero 与 CLI mount 进程写入，切换导出先正常关闭前一个入口。
 
 ## 已验证范围
@@ -83,7 +83,7 @@ storage, err := core.New(option.Config{},
 2026-11-04 在 /data1（NVMe XFS）完成全部 9 种布局的真实 FUSE 流程：后台挂载、raw/gzip 写入、显式 backend sync、按容错能力移走成员、新缓存降级读、离线修复、从 backend 重建 metadata.db，再重挂读写。RAID10/50 对每个组分别丢失 1 个成员，RAID60 对每组分别丢失 2 个成员，校验全部通过。
 复现、完整结果和限制见[实机验证记录](storage-arrays-validation-20261104.md)及[原始 JSON](storage-arrays-validation-20261104.json)。
 
-2026-11-11 的五盘独立 NVMe 测试分开记录 XFS direct fio、Array 对象 API 和 FUSE。旧[性能对照](xfs-array-raid0-performance-20261111.md)的 SPDK 列使用原生服务自身多盘聚合；复用同一 `backend.Array`、只替换五个 Local/SPDK 叶成员的比较见[后续实测](spdk-array-raid0-performance-20261111.md)。RAID0 仍是对象散列分布且无冗余；两条 Array 路径保留相同 spool、SHA-256 和提交记录，不能用裸设备吞吐推算 FUSE，也不能把不同聚合实现的差值解释成叶 backend 收益。
+以下为保留的历史测试，所用 SPDK 实现与旧工具见[归档](spdk-archive.md)。2026-11-11 的五盘独立 NVMe 测试分开记录 XFS direct fio、Array 对象 API 和 FUSE。旧[性能对照](xfs-array-raid0-performance-20261111.md)的 SPDK 列使用原生服务自身多盘聚合；复用同一 `backend.Array`、只替换五个 Local/SPDK 叶成员的比较见[后续实测](spdk-array-raid0-performance-20261111.md)。RAID0 仍是对象散列分布且无冗余；两条 Array 路径保留相同 spool、SHA-256 和提交记录，不能用裸设备吞吐推算 FUSE，也不能把不同聚合实现的差值解释成叶 backend 收益。
 
 原生服务有界双槽、GET 合并和 DMA 复用的后续[三轮交错 A/B](spdk-array-optimization-20261111.md)固定 Go 产品与五个单盘 store，仅更换原生二进制；该结果与历史 Local 参照分开。
 

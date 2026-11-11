@@ -6,7 +6,7 @@
 
 ## 架构与开发思路
 
-- SPDK 可作为 Array 的独立叶 backend；storage-arrays、spdk-backend 与 setup 说明同一对象 RAID0 路径、独立 socket/身份和配置拥有的客户端关闭责任。多服务对照保留相同 SHA-256/spool/提交记录，区分 Array 与原生服务自身多盘聚合，性能证据按实际拓扑单列。
+- 当前对象阵列通过 Local/S3/Memory 叶工作；XFS 是 Local 使用的文件系统，不增加独立 backend 类型。setup、block、storage-arrays 与当前 CLI/TOML 保持一致，不保留已移除的 SPDK 使用入口。
 - spdk-array-raid0-performance-20261111.md/.json 记录相同 Array 连接五个 Local/XFS 或五个独立单盘 SPDK store 的三轮对照；FUSE spool 同为 tmpfs、对象主组同为 /data1，另列敏感性。保留各盘 RPC、完整校验与正常重启、FUSE/sidecar CPU/RSS/hugetlb 以及部署恢复证据；不同构建的算法审计不称同二进制 A/B，整对象工具 CPU 不虚拆读写，不以相同 Array 推导纯 NVMe 驱动差值。
 - spdk-array-optimization-20261111.md/.json 记录仅替换原生服务、固定 Go/Array/五个 store UUID 的三轮 A/B、B/A、A/B。分开单步诊断、独立 Go profile 和正式中位数；保留全部校验、逐盘 bdev 请求、故障 drain、实际 SDK/race、恢复部署与二进制摘要。组中位数比值不称配对收益，busy-poll CPU、生命周期 RSS、hugetlb 和物理命令分开；旧 Local 只作历史参照，不使用有分母错误的 recovery 辅助 CPU。
 
@@ -27,7 +27,7 @@
 - 包重命名可以更新当前复现命令；不要重写历史 JSON、旧二进制版本或原始指标以迎合当前结构。
 - 性能结果注明 MiB/s 或 MB/s、数据集大小/可压缩性、缓存状态、同步边界和后台是否排空。
 - [performance.md](performance.md) 是元数据、数据 I/O 与编解码的汇总入口，引用对应日期报告和原始 JSON；汇总不表示当前 HEAD 全量重测，不把独立原型数字归到生产引擎。
-- spdk-backend.md 记录原生 NVMe 对象后端的 CLI/TOML、setup、三个导出和客户端所有权；Go 产品保持纯 Go，native/spdk 独立构建，不在运行时自动格式化。设备/对象/FUSE 吞吐与 local/backend 同步分开，不用历史文件 AIO 结果代表当前后端。
+- spdk-archive.md 保存已移除实现的本地 git 历史访问方法和七组报告索引，不假设本地 revision 已 push。历史 Markdown 保留数字、版本和命令，仅增加归档说明并修复失效链接；所有原始 JSON 逐字保留。最终 XFS/SPDK 比较必须由实际完成的独立报告给出，不能用旧结果提前判定。
 - native-spdk-performance-20261110.md/.json 保存三轮对象/FUSE中位数、同配置raw读取代码对照和独立read-workers调参；保留真实设备计数、全部校验、排除的错误cache参数尝试及二进制/源码摘要。裸盘、对象API、FUSE、内存微基准必须分层，SIGKILL不等于断电，append-only不宣称已有回收。
 - fuse-borrow-validation-20261111.md/.json 保存同五盘、交错各三轮的 FUSE 借用回复 A/B。只与当批基线比较；分别记录完整 CRC、设备字节和请求、FUSE CPU/GiB、进程 VmHWM、fio I/O 完成 p99、借用计费峰值、独立 profile、功能和硬件恢复。借用计费不是 RSS，profile 不混入吞吐轮次，写入对照不归因为读路径变化。
 - xfs-array-raid0-performance-20261111.md/.json 保存五块独立 NVMe 各用 XFS、再由 backend.Array RAID0 聚合的实机对照。主表分 XFS 设备层、对象 API 和 FUSE；Array 是对象 key 散列、无冗余，不能称扇区条带或裸盘聚合。保留三轮 CRC/对象校验、成员/`TempDir` I/O、写读 CPU、p99、RSS、`/data1` spool 敏感性、三层归因及 SPDK 恢复身份；SPDK 基线来自同源码同日既有三轮，不能写成新 store 交错复测。

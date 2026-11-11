@@ -91,7 +91,7 @@ sudo ./compactfs blk detach /dev/nbd0
 | TCP | 默认关闭，`block.tcp` |
 | 自动挂接设备 | 默认关闭，`block.device`；例如 `/dev/cpblk01` |
 | backend | `~/.compactfs/blk/backend`，`block.storage.backend` |
-| backend 类型 | 默认 `local`（别名 `disk`），或 `s3`、`array`、`spdk`；`block.storage.backend_type` |
+| backend 类型 | 默认 `local`（别名 `disk`），或 `s3`、`array`；`block.storage.backend_type` |
 | 元数据 | `~/.compactfs/blk/metadata.db`，`block.storage.metadata` |
 | 元数据备份 | 默认开启，`block.storage.backup.*` |
 | SSD cache | `~/.compactfs/blk/cache`，`block.storage.cache` |
@@ -113,11 +113,6 @@ sudo ./compactfs blk detach /dev/nbd0
 对应 `[block.storage.s3]`，与文件模式的 `[storage.s3]` 分开。
 元数据与原始写回缓存仍在本地；需要 FLUSH/FUA 等待远端提交时使用 `--sync-mode backend`。
 兼容 endpoint、凭据链与完整配置见[对象后端说明](../fs/backend/README.md)。
-
-SPDK 使用 `--backend-type spdk --spdk-socket /run/cpfs-spdk.sock`，对应独立的
-`[block.storage.spdk]`：`socket`、`max_conns`（默认 32）和可选 `expected_identity`。
-Go NBD 服务连接外部原生进程，不格式化 NVMe；FLUSH/FUA 仍遵循共享同步边界。
-配置与服务准备见[SPDK 后端](spdk-backend.md)。
 
 容量与 chunk 大小记录在二进制元数据中。已有卷不能通过 `--size` 改变大小，修改 chunk 大小也会被拒绝；`--size 0` 自动读取已有值。切换压缩算法则可以继续读取历史 chunk。稀疏卷不会预先分配整个容量的数据文件，但当前 namespace 的内存 manifest 仍会随最高已写入 chunk 索引增长，超大稀疏卷需要考虑该内存开销。
 
@@ -178,7 +173,7 @@ sudo ./compactfs blk attach --tcp 127.0.0.1:10809 /dev/nbd0
 ./compactfs sync ~/.compactfs/blk
 ```
 
-可使用标准 `nbd-client`、QEMU/libnbd 等客户端连接同一导出，选择 export 名称 `disk0`。命令行 backend 支持本地目录、S3（含兼容服务）、对象阵列和独立 SPDK 服务，也可用 `--backend s3://bucket/prefix`；AK/SK/token 和寻址选项见[对象后端说明](../fs/backend/README.md)。作为库使用时，`chunk.Store.Backend` 可以注入其他 `backend.Backend`。
+可使用标准 `nbd-client`、QEMU/libnbd 等客户端连接同一导出，选择 export 名称 `disk0`。命令行 backend 支持本地目录、S3（含兼容服务）、对象阵列，也可用 `--backend s3://bucket/prefix`；AK/SK/token 和寻址选项见[对象后端说明](../fs/backend/README.md)。作为库使用时，`chunk.Store.Backend` 可以注入其他 `backend.Backend`。
 
 ## 库使用
 

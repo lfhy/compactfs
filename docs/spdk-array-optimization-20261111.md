@@ -1,12 +1,14 @@
 # SPDK Array 叶服务：定位与优化实测
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 2026-11-11，针对[同一 Array RAID0 对照](spdk-array-raid0-performance-20261111.md)中 SPDK 明显落后的问题，优化原生对象服务后，三轮交错 A/B 的 FUSE 持久写为 **4,084.48 → 5,311.67 MiB/s**、完整校验读为 **7,173.36 → 7,373.44 MiB/s**；对象持久写为 **5,568.37 → 7,470.66 MiB/s**。具体变化见下表。两侧使用相同 Go 产品、相同 `backend.Array`、同五个单盘 store；仅替换原生服务二进制。
 
 ## 问题在哪里
 
 SPDK 的异步驱动需要上层保持足够并发，不能自动消除对象服务自身的串行等待。[SPDK 并发模型](https://spdk.io/doc/concurrency.html)描述了线程、消息和无锁 I/O 通道；我们旧实现却在每次 bdev 请求后通过条件变量同步等待。
 
-从 [sidecar.c](../native/spdk/sidecar.c) 和独立诊断得到以下证据：
+从 [sidecar.c](spdk-archive.md) 和独立诊断得到以下证据：
 
 - 一个 4 MiB DATA part 被拆成多个 DATA 帧，旧写路径逐帧等待 I/O 完成，再接收下一段；每盘 writer 锁覆盖接收、校验和提交。五个设备能够并行，但单设备数据段没有流水重叠。
 - GET 分别读帧头和 payload。该负载一次 Array 读会读取 commit record 和 DATA part，旧实现合计 10 次 bdev 读；合并后为 5 次，数据字节数不变。
@@ -116,7 +118,7 @@ FUSE 写阶段 VmHWM 中位数 A/B 为 1,008.66/988.18 MiB，读阶段为 1,640.
 
 ## 复现与证据
 
-原生服务独立构建见 [native/spdk](../native/spdk/README.md)，Array 路径和五个 socket 的基准参数见[同 Array 报告](spdk-array-raid0-performance-20261111.md#复现与验证)。分别固定 A/B 原生二进制，其余参数与 Go 产品不变，按 A/B、B/A、A/B 执行；每次用新输出目录和对象 key。runner 不自行格式化设备，五个服务的所有权与生命周期由单一执行器管理。
+原生服务独立构建见 [native/spdk](spdk-archive.md)，Array 路径和五个 socket 的基准参数见[同 Array 报告](spdk-array-raid0-performance-20261111.md#复现与验证)。分别固定 A/B 原生二进制，其余参数与 Go 产品不变，按 A/B、B/A、A/B 执行；每次用新输出目录和对象 key。runner 不自行格式化设备，五个服务的所有权与生命周期由单一执行器管理。
 
 本次 `run-ab.py`、`run-rounds.py`、`fuse.py`、汇总脚本、各轮原始报告/RPC/profile 文本、源码和二进制摘要均在[配对 JSON](spdk-array-optimization-20261111.json)中索引并记录 SHA256。profile 与性能计时分开；原始二进制、profile 和运行数据留在 `/data1`，不入仓库。
 

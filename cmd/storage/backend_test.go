@@ -61,7 +61,7 @@ secret_access_key = 'blocks-sk'
 		t.Fatalf("local override: %v", err)
 	}
 	for _, args := range [][]string{
-		{"--backend-type", "unknown"}, {"--backend-type", "s3", "--s3-bucket", ""}, {"--backend-type", "local", "--backend", ""},
+		{"--backend-type", "unknown"}, {"--backend-type", "spdk"}, {"--backend-type", "s3", "--s3-bucket", ""}, {"--backend-type", "local", "--backend", ""},
 	} {
 		if err := mount.Init(append([]string{"--config", config}, append(args, "/mnt/test")...)...); err == nil {
 			t.Errorf("accepted invalid backend configuration: %v", args)

@@ -7,28 +7,11 @@
 | 实现 | 构造入口 | 适用范围 |
 | --- | --- | --- |
 | Memory | `NewMemory()` | 内存测试、临时存储，不提供重启恢复 |
-| Local | `NewLocal(root)` | 本地磁盘；支持 FD 读取、不可变文件硬链接导入 |
+| Local | `NewLocal(root)` | 本地文件系统（如 XFS）；支持 FD 读取、不可变文件硬链接导入 |
 | Afero | `NewAfero(fs, root, AferoOptions{...})` | 调用方提供的 `afero.Fs`，可选有界本地对象读缓存 |
 | S3 | `NewS3(ctx, S3Config{...})` | AWS S3 或支持条件写入的兼容对象存储 |
-| SPDK | `NewSPDK(ctx, SPDKConfig{...})` | 独立原生服务直接访问 NVMe；Go 客户端拥有有界 Unix 连接池 |
-| Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/SPDK/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
+| Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
 | Prefix | `Prefix{Base: objects, Prefix: "instance"}` | 在同一 backend 上划分对象键空间 |
-
-## SPDK 原生 NVMe
-
-`NewSPDK` 连接已启动的独立原生对象服务，不格式化设备。配置为绝对 Unix socket、
-连接上限（省略或 0 为 32）和可选精确 `ExpectedIdentity`。构造及后续新连接核对持久身份；
-切换 socket 不改变存储身份，连接失败不回退其他后端。客户端通过流读写，不提供本地 FD
-或 hardlink 能力。调用方先停止全部请求与导出，再关闭 core 和 SPDK 客户端；Get 流需要关闭。
-
-客户端将请求头/key 合并发送，上传按最多 1 MiB 的现有 CSP1 帧上限读取输入；每个池缓冲含
-1 MiB payload 和 4 B 长度前缀，前缀/正文一起发送，调用结束才归还。与旧 256 KiB 缓冲相比，
-每个进行中上传使用更大的固定缓冲；没有按对象大小分配内存或改变 CRC、总长和持久确认。
-
-CLI 使用 `--backend-type spdk --spdk-socket /run/cpfs-spdk.sock`；文件模式 TOML 为
-`[storage.spdk]`，blk 为 `[block.storage.spdk]`。FUSE、Afero 和 blk 复用现有 WithChunks。
-完整配置、SDK 和当前边界见[SPDK 后端指导](../../docs/spdk-backend.md)；
-设备初始化、构建和运行见[原生服务指导](../../native/spdk/README.md)。
 
 ## Afero 用法与边界
 
@@ -266,21 +249,9 @@ region = "us-east-1"
 
 通用 EC 额外设置 `level="ec"`、`data_shards=4`、`parity_shards=2`，并配置 6 个成员。RAID50/60 设置 `group_size`。测试成员使用 `type="memory"`；它们随进程退出消失。
 
-SPDK 叶成员使用 `type="spdk"`，独立配置如下；每个成员连接一个独立原生对象服务：
+每块本地盘可先挂载 XFS，再将各盘上的独立目录配置为 `type="local"` 成员；Array 负责对象级 RAID/EC 聚合，Local 负责文件和目录同步。
 
-```toml
-[[storage.array.members]]
-id = "native-a"
-type = "spdk"
-[storage.array.members.spdk]
-socket = "/run/cpfs-spdk-a.sock"
-max_conns = 32
-expected_identity = "spdk-v1:STORE-UUID-A"
-```
-
-各 SPDK 成员必须使用独立 socket 和存储 UUID；重复路径（含 symlink 别名）、重复预期身份和握手后的重复实际身份都会被拒绝。固定 `expected_identity` 可以拒绝误连其他存储，身份不符不会变成降级成员。连接不可达则沿用阵列降级语义。五个单盘 SPDK 服务作为五个叶成员时，与五个 Local 成员走相同的对象散列、spool、SHA-256 和提交记录；叶服务仍执行自己的 CRC32C 与持久提交。
-
-SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会创建临时目录，并拥有自己创建的 SPDK 客户端。停止导出和请求、关闭 core 后调用 `Array.Close()`，构造失败会自动释放已打开的客户端。裸 `NewArray` 的 TempDir 则由调用方创建，它借用成员，`Close()` 不释放 SDK 传入的客户端。成员目录或 S3 prefix 不得相同或互相嵌套。
+SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会创建配置指定的临时目录。裸 `NewArray` 的 TempDir 则由调用方创建，成员资源也由调用方管理，先停止导出/core 再释放。成员目录或 S3 prefix 不得相同或互相嵌套。
 
 卷元数据另外固定阵列布局指纹，打开其他阵列会报错，即使本地缓存仍命中。元数据迁移、导出和自动备份保留这一绑定；仅切换 TOML 不会迁移数据对象。各成员 ID、顺序和几何不能通过编辑配置在线改变。
 

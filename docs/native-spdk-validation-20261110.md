@@ -1,8 +1,10 @@
 # 原生 SPDK 后端功能回归
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 2026-11-10，在 `ac61523` 后的本功能工作树完成验证。版本、二进制和 C 源码摘要、命令与结果见[原始摘要](native-spdk-validation-20261110.json)，完整日志在 `/data1/cpfs-nvme-multidisk-validation-vjtskqc2`。性能比较另行记录，不从功能测试耗时推导吞吐。
 
-实现为纯 Go `fs/backend.SPDK` 客户端连接独立 `native/spdk` 进程，后者直接访问 NVMe bdev。CLI/TOML、setup、维护命令和三个导出共用此后端；启动与盘格式见[使用指导](spdk-backend.md)。
+实现为纯 Go `fs/backend.SPDK` 客户端连接独立 `native/spdk` 进程，后者直接访问 NVMe bdev。CLI/TOML、setup、维护命令和三个导出共用此后端；启动与盘格式见[使用指导](spdk-archive.md)。
 
 验证结果：
 

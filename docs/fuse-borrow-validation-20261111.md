@@ -1,5 +1,7 @@
 # FUSE 单块借用回复：原生 SPDK 实机对照
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 2026-11-11（上海时间），同一五盘 SPDK 服务上交错运行两种二进制各三轮。每轮 64 GiB 完整校验读的中位数由 **10,110.13 提升到 11,747.76 MiB/s（+16.2%）**，FUSE 进程每 GiB CPU 用量下降 **35.0%**，单次读 I/O 完成延迟 p99 下降 **16.4%**。
 
 逐轮原值、验证结果及证据 SHA256 见[配对 JSON](fuse-borrow-validation-20261111.json)，完整工件在 `/data1/cpfs-fuse-borrow-g5b5ym6n`。上一次[单盘 Local 与五盘 SPDK 对照](native-spdk-performance-20261110.md)的 9,313.68 MiB/s 来自另一轮实验；本次优化只与新跑的同机基线比较。
@@ -56,7 +58,7 @@
 - 借用结果覆盖缓存淘汰、预算回退、重复 `Done`、跨块/可变范围及 FUSE Open/Create、发送前保留结果等边界。独立 1 GiB Local FUSE 读回通过；原生服务上的 FUSE Node/Handle、Afero、blk 及备份恢复功能回归通过。主表六轮和独立 profile 读回走真实内核 FUSE 挂载。
 - sidecar 正常退出，临时挂载已卸载；五个授权设备按 BDF 与序列号恢复内核 `nvme`，NUMA0/1 hugepage 恢复原值 0，`/data1` 和 `/mnt/model` 保留。测试对象仍在已有 append-only 测试库，没有设备格式化或 discard。
 
-按[部署指导](spdk-backend.md)启动已有的独占原生服务后，使用本次[基准脚本](../scripts/benchmark-native-fuse.py)分别指定基线和候选二进制。按表中顺序各跑三次，使用不同的新输出目录及默认新 seed：
+按[部署指导](spdk-archive.md)启动已有的独占原生服务后，使用本次[基准脚本](spdk-archive.md)分别指定基线和候选二进制。按表中顺序各跑三次，使用不同的新输出目录及默认新 seed：
 
 ```bash
 python3 scripts/benchmark-native-fuse.py --binary /path/to/compactfs-variant \

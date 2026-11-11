@@ -13,11 +13,10 @@ import (
 // MemberConfig is a serializable leaf namespace. Memory is intentionally
 // ephemeral and exists for tests; S3 credentials can use the AWS provider chain.
 type MemberConfig struct {
-	ID   string     `toml:"id" mapstructure:"id"`
-	Type string     `toml:"type" mapstructure:"type"`
-	Path string     `toml:"path,omitempty" mapstructure:"path"`
-	S3   S3Config   `toml:"s3,omitempty" mapstructure:"s3"`
-	SPDK SPDKConfig `toml:"spdk,omitempty" mapstructure:"spdk"`
+	ID   string   `toml:"id" mapstructure:"id"`
+	Type string   `toml:"type" mapstructure:"type"`
+	Path string   `toml:"path,omitempty" mapstructure:"path"`
+	S3   S3Config `toml:"s3,omitempty" mapstructure:"s3"`
 }
 
 type ArrayConfig struct {
@@ -45,7 +44,6 @@ func (c ArrayConfig) Validate() error {
 		return err
 	}
 	locations := make(map[string]bool)
-	identities := make(map[string]bool)
 	for _, m := range c.Members {
 		var location string
 		switch strings.ToLower(m.Type) {
@@ -74,21 +72,6 @@ func (c ArrayConfig) Validate() error {
 			}
 		case "memory":
 			location = "memory:" + m.ID
-		case "spdk":
-			if err := m.SPDK.Validate(); err != nil {
-				return fmt.Errorf("array member %s: %w", m.ID, err)
-			}
-			socket, err := resolveMemberPath(filepath.Clean(m.SPDK.Socket))
-			if err != nil {
-				return fmt.Errorf("array member %s socket: %w", m.ID, err)
-			}
-			location = "spdk:" + socket
-			if identity := m.SPDK.ExpectedIdentity; identity != "" {
-				if identities[identity] {
-					return errors.New("SPDK array members must use independent storage identities")
-				}
-				identities[identity] = true
-			}
 		case "s3":
 			normalized, err := m.S3.normalized()
 			if err != nil {
@@ -102,7 +85,7 @@ func (c ArrayConfig) Validate() error {
 				}
 			}
 		default:
-			return fmt.Errorf("array member %s: type must be local, s3, spdk or memory", m.ID)
+			return fmt.Errorf("array member %s: type must be local, s3 or memory", m.ID)
 		}
 		if locations[location] {
 			return errors.New("duplicate array member namespace")
@@ -113,9 +96,8 @@ func (c ArrayConfig) Validate() error {
 }
 
 // Open builds independent leaf backends, then checks the persisted array
-// identities. The caller owns the returned Array and must Close it after all
-// users stop. It never formats SPDK devices or creates an S3 bucket.
-func (c ArrayConfig) Open(ctx context.Context) (_ *Array, resultErr error) {
+// identities. It never formats devices or creates an S3 bucket.
+func (c ArrayConfig) Open(ctx context.Context) (*Array, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
@@ -126,13 +108,6 @@ func (c ArrayConfig) Open(ctx context.Context) (_ *Array, resultErr error) {
 	}
 	o := c.options()
 	var memberErrors []error
-	var owned []io.Closer
-	defer func() {
-		if resultErr != nil {
-			resultErr = errors.Join(resultErr, closeArrayMembers(owned))
-		}
-	}()
-	identities := make(map[string]bool)
 	for i, m := range c.Members {
 		var b Backend
 		var err error
@@ -143,21 +118,6 @@ func (c ArrayConfig) Open(ctx context.Context) (_ *Array, resultErr error) {
 			b, err = NewS3(ctx, m.S3)
 		case "memory":
 			b = NewMemory()
-		case "spdk":
-			var client *SPDK
-			client, err = NewSPDK(ctx, m.SPDK)
-			if errors.Is(err, errSPDKIdentityMismatch) {
-				return nil, fmt.Errorf("open member %s: %w", m.ID, err)
-			}
-			if err == nil {
-				owned = append(owned, client)
-				identity := client.StorageIdentity()
-				if identities[identity] {
-					return nil, errors.New("SPDK array members resolve to the same storage identity")
-				}
-				identities[identity] = true
-				b = client
-			}
 		}
 		if err != nil {
 			// Existing arrays must still open for degraded reads if a leaf
@@ -172,24 +132,7 @@ func (c ArrayConfig) Open(ctx context.Context) (_ *Array, resultErr error) {
 	if err != nil {
 		return nil, errors.Join(append([]error{err}, memberErrors...)...)
 	}
-	array.ownedMembers = owned
 	return array, nil
-}
-
-// Close releases only clients created by ArrayConfig.Open. NewArray continues
-// to borrow its members. Stop all requests and close Get streams before Close.
-// Repeated and concurrent calls close each owned client exactly once.
-func (a *Array) Close() error {
-	a.closeOnce.Do(func() { a.closeErr = closeArrayMembers(a.ownedMembers) })
-	return a.closeErr
-}
-
-func closeArrayMembers(members []io.Closer) error {
-	var result error
-	for i := len(members) - 1; i >= 0; i-- {
-		result = errors.Join(result, members[i].Close())
-	}
-	return result
 }
 
 // A member that failed construction cannot be treated as an empty namespace.

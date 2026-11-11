@@ -9,7 +9,6 @@
 - 根目录 `main.go` 只负责进程入口，命令与组件组装放 `cmd/`。
 - `cmd/` 按顶层子命令分包，各包拥有实际参数与执行逻辑，根包只注册。共享组装放有实际实现的组件包，不让命令包互相导入，不用转发包凑目录。
 - `conf/` 提供配置路径、参数解析与持久发布，生产代码不反向依赖 `cmd/`。
-- `native/spdk` 独立构建原生 NVMe 对象服务；Go 后端通过 Unix socket 连接，产品构建不因此启用 cgo，也不自动初始化设备。
 - `fs/` 维护共享存储能力，`export/` 实现 FUSE/NBD 与应用内 afero 导出，`codec/` 管理算法与独立 worker，`utils/` 提供通用工具。
 - 使用公开 Go 包，不使用 `internal`，不为目录分组增加转发包或重复封装。
 - 集群能力统一在 `fs/cluster` 目录族，父包只拥有实际 RPC/身份/STS/Registry/持久门禁，不导入业务子包；应用WAL归 `cluster/authority`，本地meta、复制适配、通用Raft与算法职责保持独立。

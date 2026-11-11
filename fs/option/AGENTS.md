@@ -18,7 +18,6 @@
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - RAID/EC 通过 WithChunks 注入 backend.Array，三个导出共用，不新增转发选项。array_export_test.go 覆盖无缓存降级读取与错阵列拒绝；同卷备份同样走阵列。
-- SPDK同样通过WithChunks注入backend.NewSPDK返回的客户端，不增加协议专用WithSPDK选项。客户端由创建方拥有，先关闭导出/core再Close连接；CLI storage/block.storage共用后端schema，原生服务单独构建，不成为纯Go产品依赖。spdk_export_test.go以CPFS_SPDK_TEST_SOCKET显式启用，只连接既有专用服务、创建随机对象前缀，覆盖三导出无缓存重开/备份恢复/身份拒绝；不格式化或启停服务。
 
 - WithHistory/WithoutHistory 共用 HistoryConfig，默认 nil；Mode 默认 backend，逐次确认远端；journal 需要持久 Staging，有界追加增量并遵循普通 fsync 边界，JournalBytes 默认 64 MiB。值按应用复制；未提交日志不能直接禁用，先 backend sync。跨导出测试覆盖两模式、CDC、双引擎和无原缓存备份恢复。
 

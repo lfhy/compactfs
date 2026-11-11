@@ -1,6 +1,6 @@
 //go:build ignore
 
-// Compare durable Local and native-SPDK object operations. This does not measure
+// Compare durable Local and Array object operations. This does not measure
 // FUSE or compression. It creates its output directory and uses only fresh keys.
 package main
 
@@ -15,7 +15,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -74,15 +73,8 @@ func parallel(workers, count int, task func(int, int) error) error {
 
 func main() {
 	output := flag.String("output", "", "new output directory; Local objects are created inside it")
-	socket := flag.String("spdk-socket", "", "native SPDK Unix socket; empty selects Local")
-	spdkPrefix := flag.String("spdk-prefix", "", "optional owned namespace within an existing SPDK store")
-	sharedMembers := flag.Int("array-shared-members", 0, "benchmark Array over N logical prefixes sharing --spdk-socket (not independent devices)")
-	identity := flag.String("spdk-expected-identity", "", "optional expected persistent SPDK store identity")
-	connections := flag.Int("spdk-max-conns", 32, "bounded native connection pool")
 	var arrayMembers multiFlag
 	flag.Var(&arrayMembers, "array-member", "repeatable independent Local directory for an Array backend")
-	var arraySockets multiFlag
-	flag.Var(&arraySockets, "array-spdk-socket", "repeatable independent SPDK object socket for an Array backend; excludes array-member")
 	arrayLevel := flag.String("array-level", "raid0", "Array level used with --array-member")
 	arrayID := flag.String("array-id", "", "Array identity; defaults to the output directory name")
 	arrayParallel := flag.Int("array-parallel", 8, "Array member fan-out limit")
@@ -95,49 +87,17 @@ func main() {
 	if *output == "" || *count < 1 || *sizeMiB < 1 || *runs < 1 {
 		panic("need output and positive sizes/runs")
 	}
-	if (*sharedMembers != 0 && (*sharedMembers < 2 || *sharedMembers > 256)) || (*spdkPrefix != "" && (*socket == "" || path.Clean(*spdkPrefix) != *spdkPrefix || strings.HasPrefix(*spdkPrefix, "/") || *spdkPrefix == "." || *spdkPrefix == ".." || strings.HasPrefix(*spdkPrefix, "../"))) {
-		panic("need valid shared member count and a clean relative SPDK prefix")
-	}
 	root, err := filepath.Abs(*output)
 	must(err)
 	must(os.Mkdir(root, 0700))
 	ctx := context.Background()
 	var store backend.Backend
 	var arrayConfig *backend.ArrayConfig
-	var sharedArray map[string]any
 	kind := "local"
-	if *sharedMembers != 0 {
-		if *socket == "" || *spdkPrefix == "" || len(arrayMembers)+len(arraySockets) > 0 {
-			panic("shared Array needs --spdk-socket and an owned --spdk-prefix, without independent array members")
-		}
-		kind = "array-shared-spdk"
-		client, e := backend.NewSPDK(ctx, backend.SPDKConfig{Socket: *socket, MaxConns: *connections, ExpectedIdentity: *identity})
-		must(e)
-		defer func() { must(client.Close()) }()
-		id := *arrayID
-		if id == "" {
-			id = filepath.Base(root)
-		}
-		temp := *arrayTemp
-		if temp == "" {
-			temp = filepath.Join(root, "temp")
-		}
-		must(os.MkdirAll(temp, 0700))
-		options := backend.ArrayOptions{ID: id, Level: *arrayLevel, Parallel: *arrayParallel, TempDir: temp}
-		var prefixes []string
-		for i := range *sharedMembers {
-			prefix := strings.TrimSuffix(*spdkPrefix, "/") + "/member" + strconv.Itoa(i)
-			prefixes = append(prefixes, prefix)
-			options.Members = append(options.Members, backend.ArrayMember{ID: fmt.Sprintf("member%d", i), Backend: backend.Prefix{Base: client, Prefix: prefix}})
-		}
-		store, err = backend.NewArray(ctx, options)
-		sharedArray = map[string]any{"id": id, "level": *arrayLevel, "prefixes": prefixes, "parallel": *arrayParallel, "temp_dir": temp,
-			"native_socket": *socket, "native_identity": client.StorageIdentity(), "shared_max_conns": *connections,
-			"topology": "logical namespaces sharing one native service and failure domain; not independent SPDK leaves"}
-	} else if len(arrayMembers)+len(arraySockets) > 0 {
+	if len(arrayMembers) > 0 {
 		kind = "array"
-		if *socket != "" || len(arrayMembers)+len(arraySockets) < 2 || (len(arrayMembers) > 0 && len(arraySockets) > 0) {
-			panic("array backend needs at least two Local members or two SPDK sockets, without mixing them or --spdk-socket")
+		if len(arrayMembers) < 2 {
+			panic("array backend needs at least two Local members")
 		}
 		id := *arrayID
 		if id == "" {
@@ -153,27 +113,10 @@ func main() {
 			must(err)
 			config.Members = append(config.Members, backend.MemberConfig{ID: fmt.Sprintf("member%d", index), Type: "local", Path: absolute})
 		}
-		for index, path := range arraySockets {
-			absolute, err := filepath.Abs(path)
-			must(err)
-			client, err := backend.NewSPDK(ctx, backend.SPDKConfig{Socket: absolute, MaxConns: *connections})
-			must(err)
-			identity := client.StorageIdentity()
-			must(client.Close())
-			config.Members = append(config.Members, backend.MemberConfig{ID: fmt.Sprintf("member%d", index), Type: "spdk", SPDK: backend.SPDKConfig{Socket: absolute, MaxConns: *connections, ExpectedIdentity: identity}})
-		}
 		store, err = config.Open(ctx)
 		arrayConfig = &config
-	} else if *socket == "" {
-		store, err = backend.NewLocal(filepath.Join(root, "objects"))
 	} else {
-		kind = "spdk"
-		store, err = backend.NewSPDK(ctx, backend.SPDKConfig{Socket: *socket, MaxConns: *connections, ExpectedIdentity: *identity})
-		if err == nil && *spdkPrefix != "" {
-			client := store.(io.Closer)
-			defer func() { must(client.Close()) }()
-			store = backend.Prefix{Base: store, Prefix: strings.TrimSuffix(*spdkPrefix, "/")}
-		}
+		store, err = backend.NewLocal(filepath.Join(root, "objects"))
 	}
 	must(err)
 	if closer, ok := store.(io.Closer); ok {
@@ -188,7 +131,7 @@ func main() {
 		"gomaxprocs": runtime.GOMAXPROCS(0), "object_bytes": *sizeMiB << 20, "objects_per_case": *count,
 		"started_utc":    time.Now().UTC().Format(time.RFC3339Nano),
 		"dataset":        "deterministic random bytes per worker, reused across distinct object keys; no core deduplication",
-		"write_boundary": "PutImmutable durable publication acknowledgement, includes native transport CRC32C when SPDK",
+		"write_boundary": "PutImmutable durable publication acknowledgement",
 		"read_boundary":  "Get plus full XXH3-128 verification and Close; Local page eviction requested per object, disk counters retained",
 	}
 	if id, ok := store.(interface{ StorageIdentity() string }); ok {
@@ -196,23 +139,15 @@ func main() {
 	}
 	if arrayConfig != nil {
 		report["array"] = arrayConfig
-		report["write_boundary"] = "Array PutImmutable: SHA-256 spool, durable leaf part and commit record publication; SPDK leaves additionally include CSP1 CRC32C"
-		report["read_boundary"] = "Array Get: full leaf read, SHA-256 verified spool, full XXH3-128 verification and Close; file fadvise only for Local members"
-	}
-	if sharedArray != nil {
-		report["shared_array"] = sharedArray
-		report["write_boundary"] = "Array SHA-256 spool, durable part and commit publication through one shared native service with CSP1 CRC32C"
-		report["read_boundary"] = "Array full leaf read and SHA-256 verified spool, full XXH3-128 verification and Close"
-	}
-	if *spdkPrefix != "" {
-		report["spdk_prefix"] = *spdkPrefix
+		report["write_boundary"] = "Array PutImmutable: SHA-256 spool, durable leaf part and commit record publication"
+		report["read_boundary"] = "Array Get: full leaf read, SHA-256 verified spool, full XXH3-128 verification and Close; per-file fadvise on Local members"
 	}
 	save := func() {
 		b, e := json.MarshalIndent(report, "", "  ")
 		must(e)
 		must(os.WriteFile(filepath.Join(root, "report.json"), append(b, '\n'), 0600))
 	}
-	must(os.WriteFile(filepath.Join(root, "owner.json"), []byte(`{"kind":"compactfs-native-backend-benchmark-v1"}`), 0600))
+	must(os.WriteFile(filepath.Join(root, "owner.json"), []byte(`{"kind":"compactfs-array-backend-benchmark-v1"}`), 0600))
 	executable, err := os.Executable()
 	must(err)
 	image, err := os.ReadFile(executable)
@@ -277,11 +212,13 @@ func main() {
 						if err != nil {
 							return err
 						}
-						err = unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED)
-						return errors.Join(err, f.Close())
+						err = errors.Join(unix.Fadvise(int(f.Fd()), 0, 0, unix.FADV_DONTNEED), f.Close())
+						if err == nil {
+							evicted++
+						}
+						return err
 					})
 					must(e)
-					evicted++
 				}
 			}
 			started = time.Now()
@@ -307,7 +244,7 @@ func main() {
 			item := map[string]any{"concurrency": workers, "repeat": repeat + 1, "prefix": prefix,
 				"write_seconds": writeSeconds, "write_mib_s": float64(*count**sizeMiB) / writeSeconds,
 				"verified_read_seconds": readSeconds, "verified_read_mib_s": float64(*count**sizeMiB) / readSeconds,
-				"verified_objects": *count, "local_fadvise_dontneed_objects": evicted,
+				"verified_objects": *count, "local_fadvise_dontneed_files": evicted,
 				"diskstats_before": string(diskBefore), "diskstats_after_write": string(diskWritten), "diskstats_after_read": string(diskRead)}
 			cases = append(cases, item)
 			report["cases"] = cases

@@ -17,16 +17,14 @@ type BackendConfig struct {
 	Kind       string
 	Root       string
 	S3         backend.S3Config
-	SPDK       backend.SPDKConfig
 	Array      backend.ArrayConfig
 	arrayFlags *lfhflag.FlagSet
 	arrayGroup string
 }
 
 func (o *BackendConfig) Flags(flags *lfhflag.FlagSet, storageGroup, defaultRoot string) {
-	flags.StringConfigVar(&o.Kind, "backend-type", storageGroup, "backend_type", "local", "对象后端：local（disk）、s3、array、spdk 或 memory（测试）")
+	flags.StringConfigVar(&o.Kind, "backend-type", storageGroup, "backend_type", "local", "对象后端：local（disk）、s3、array 或 memory（测试）")
 	flags.StringConfigVar(&o.Root, "backend", storageGroup, "backend", defaultRoot, "local backend 根目录，或 s3://bucket/prefix")
-	SPDKFlags(flags, &o.SPDK, storageGroup+".spdk")
 	group := storageGroup + ".s3"
 	flags.StringConfigVar(&o.S3.URL, "s3-url", group, "url", "", "S3 位置：s3://bucket/prefix，可代替 bucket/prefix")
 	flags.StringConfigVar(&o.S3.Bucket, "s3-bucket", group, "bucket", "", "预先创建的 S3 bucket")
@@ -50,24 +48,16 @@ func (o *BackendConfig) Flags(flags *lfhflag.FlagSet, storageGroup, defaultRoot 
 	flags.StringConfigVar(&o.Array.TempDir, "array-temp-dir", group, "temp_dir", "", "阵列流式编码临时目录")
 }
 
-// SPDKFlags binds the same client options for volume configuration and setup's
-// output schema. Parsing these flags never connects to or formats a device.
-func SPDKFlags(flags *lfhflag.FlagSet, config *backend.SPDKConfig, group string) {
-	flags.StringConfigVar(&config.Socket, "spdk-socket", group, "socket", "", "已启动 SPDK 对象服务的绝对 Unix socket 路径")
-	flags.IntConfigVar(&config.MaxConns, "spdk-max-conns", group, "max_conns", 32, "SPDK 对象连接上限，1..1024；0 使用默认 32")
-	flags.StringConfigVar(&config.ExpectedIdentity, "spdk-expected-identity", group, "expected_identity", "", "可选固定 SPDK 存储身份；不匹配时拒绝连接")
-}
-
 func (o *BackendConfig) Validate() error {
 	o.Kind = strings.ToLower(strings.TrimSpace(o.Kind))
 	switch o.Kind {
 	case "", "disk":
 		o.Kind = "local"
-	case "local", "s3", "array", "spdk", "memory":
+	case "local", "s3", "array", "memory":
 	default:
-		return fmt.Errorf("未知 backend-type %q，可用 local、s3、array、spdk、memory", o.Kind)
+		return fmt.Errorf("未知 backend-type %q，可用 local、s3、array、memory", o.Kind)
 	}
-	if strings.HasPrefix(o.Root, "s3://") && o.Kind != "array" && o.Kind != "memory" && o.Kind != "spdk" {
+	if strings.HasPrefix(o.Root, "s3://") && o.Kind != "array" && o.Kind != "memory" {
 		if o.S3.URL != "" && o.S3.URL != o.Root {
 			return errors.New("backend S3 URI 与 s3-url 配置冲突")
 		}
@@ -81,12 +71,6 @@ func (o *BackendConfig) Validate() error {
 			return err
 		}
 	}
-	if o.Kind == "spdk" {
-		o.SPDK.Socket = conf.ExpandUser(o.SPDK.Socket)
-		if err := o.SPDK.Validate(); err != nil {
-			return err
-		}
-	}
 	if o.Kind == "array" {
 		if o.arrayFlags != nil {
 			if err := o.arrayFlags.GetConfig().UnmarshalKey(o.arrayGroup+".members", &o.Array.Members); err != nil {
@@ -97,7 +81,6 @@ func (o *BackendConfig) Validate() error {
 		for i := range o.Array.Members {
 			o.Array.Members[i].Path = conf.ExpandUser(o.Array.Members[i].Path)
 			o.Array.Members[i].S3.TempDir = conf.ExpandUser(o.Array.Members[i].S3.TempDir)
-			o.Array.Members[i].SPDK.Socket = conf.ExpandUser(o.Array.Members[i].SPDK.Socket)
 		}
 		if err := o.Array.Validate(); err != nil {
 			return err
@@ -118,9 +101,6 @@ func (o *BackendConfig) Open(ctx context.Context) (backend.Backend, error) {
 	if o.Kind == "s3" {
 		return backend.NewS3(ctx, o.S3)
 	}
-	if o.Kind == "spdk" {
-		return backend.NewSPDK(ctx, o.SPDK)
-	}
 	if o.Kind == "array" {
 		return o.Array.Open(ctx)
 	}
@@ -131,9 +111,6 @@ func (o *BackendConfig) Open(ctx context.Context) (backend.Backend, error) {
 }
 
 func (o *BackendConfig) Description() string {
-	if o.Kind == "spdk" {
-		return "spdk:" + o.SPDK.Socket
-	}
 	if o.Kind == "array" {
 		return o.Array.Level + ":" + o.Array.ID
 	}

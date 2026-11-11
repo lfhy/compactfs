@@ -50,9 +50,9 @@ RawSize/StoredSize 相等且目标 bytes.Buffer 容量足够时启用；完整�
 压缩、编码缓存和通用 writer 的处理保持原样。这减少整对象临时分配和复制，仍读取完整
 backend 对象，不提供新的远程范围能力。
 
-Local raw 文件的范围 FD 路径绕过解码加载器；SPDK 等流式后端受 `--read-workers` 的
-共享加载并发限制，默认仍是 4。`--workers` 管写入/后台任务，`--spdk-max-conns` 管连接池，
-都不能替代读并发设置。对比时记录实际 `read_cache.workers`、后端字节及设备计数；
+Local raw 文件的范围 FD 路径绕过解码加载器；S3、Array 等通用对象读取受 `--read-workers` 的
+共享加载并发限制，默认仍是 4。`--workers` 管写入/后台任务，不能替代读并发设置。
+对比时记录实际 `read_cache.workers`、后端字节及设备计数；
 先保持相同配置测代码变化，再单列调整 `--read-workers` 的结果。
 
 启用解码缓存时，FUSE 单窗口读可以直接回复已加载的不可变切片，省掉一次复制到回复缓冲。

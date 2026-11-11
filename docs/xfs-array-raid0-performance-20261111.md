@@ -1,5 +1,7 @@
 # 5×XFS + compactfs Array RAID0 与 SPDK 后端实测
 
+> 历史测试快照：本文保留当时的数字、版本与命令。所用 SPDK 实现和旧工具见[历史归档](spdk-archive.md)，复现需使用本文记录的 revision；这些入口不再属于当前产品。
+
 2026-11-11（上海时间）在五块独立 NVMe 上分别创建 XFS，再由 compactfs `backend=array`、`level=raid0` 做对象级聚合，并与同一机器的五盘原生 SPDK 对象后端比较。**Local 经过 `backend.Array RAID0`，旧 SPDK 则由原生服务自身按对象散列到五盘，未经过 Array；两组不是同一种 RAID 实现。** 本轮测得 Local Array 持久写更快、完整校验读更慢，FUSE 进程的读 CPU 和尾延迟也更高；差值同时包含 Array 层与底层后端的成本，不能据此判断同一 RAID0 实现下 XFS 与 SPDK 的优劣。后续使用相同 Array 路径连接五个独立 SPDK store 的对照见[同层 RAID0 实测](spdk-array-raid0-performance-20261111.md)。
 
 被测二进制为 commit `0520dae` 构建的 `/usr/bin/cpfs`，SHA256 `6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d`。工件目录为 `/data1/xfs-raid0-validation-94198f`，基准工具的 Array 支持提交为 `d0ab552`。

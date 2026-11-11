@@ -27,8 +27,6 @@ import (
 type Command struct {
 	storage.FUSEConfig
 	path, root, mountpoint, level, codec, engine, cachePath, cacheBytes, quota string
-	backendType                                                                string
-	spdk                                                                       backend.SPDKConfig
 	members                                                                    []string
 	data, parity, group                                                        int
 	yes, configOnly                                                            bool
@@ -63,9 +61,7 @@ func (c *Command) Init(args ...string) error {
 	f.StringVar(&c.root, "root", "", "本地元数据、缓存和临时文件的根目录")
 	f.StringVar(&c.mountpoint, "mountpoint", "", "默认 FUSE 挂载点")
 	f.StringVar(&c.level, "level", "single", "single、raid0/1/5/6/10/50/60 或 ec")
-	f.StringVar(&c.backendType, "backend-type", "", "spdk 连接原生对象服务；留空使用 level/members 选择后端")
-	storage.SPDKFlags(f, &c.spdk, "storage.spdk")
-	f.StringsVar(&c.members, "members", "", "逗号分隔成员：本地路径、local:/path、s3://bucket/prefix、spdk:/absolute/socket 或 memory")
+	f.StringsVar(&c.members, "members", "", "逗号分隔成员：本地路径、local:/path、s3://bucket/prefix 或 memory")
 	f.IntVar(&c.data, "data-shards", 0, "EC 数据片数，默认 4")
 	f.IntVar(&c.parity, "parity-shards", 0, "EC 校验片数，默认 2")
 	f.IntVar(&c.group, "group-size", 0, "RAID50/60 每组成员数，默认 3/4")
@@ -91,7 +87,6 @@ func (c *Command) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("setup 不接受位置参数；请用 --mountpoint 和 -c")
 	}
-	c.backendType = strings.ToLower(strings.TrimSpace(c.backendType))
 	c.path, err = filepath.Abs(conf.ExpandUser(c.path))
 	return err
 }
@@ -152,7 +147,7 @@ func (c *Command) run(input io.Reader, output io.Writer) error {
 				return err
 			}
 		}
-		if len(c.members) == 0 && c.backendType != "spdk" {
+		if len(c.members) == 0 {
 			count := c.defaultMemberCount()
 			if err := askSetupInt(ask, "成员数量", &count); err != nil {
 				return err
@@ -322,21 +317,6 @@ func (c *Command) settings() (map[string]any, error) {
 		return nil, err
 	}
 	c.normalizeGeometry()
-	if c.backendType != "" && c.backendType != "spdk" {
-		return nil, errors.New("setup 的 backend-type 支持 spdk；其他后端通过 level/members 选择")
-	}
-	if c.backendType == "spdk" {
-		if c.level != "single" || len(c.members) != 0 || c.data != 0 || c.parity != 0 || c.group != 0 {
-			return nil, errors.New("SPDK 对象服务不与 setup 的 members 或 RAID/EC 几何混用")
-		}
-		options := storage.BackendConfig{Kind: "spdk", SPDK: c.spdk}
-		if err := options.Validate(); err != nil {
-			return nil, err
-		}
-		c.spdk = options.SPDK
-	} else if c.spdk.Socket != "" || c.spdk.ExpectedIdentity != "" {
-		return nil, errors.New("SPDK 选项需要 --backend-type=spdk")
-	}
 	var err error
 	if c.root == "" {
 		c.root = c.defaultRoot()
@@ -380,7 +360,7 @@ func (c *Command) settings() (map[string]any, error) {
 	default:
 		return nil, fmt.Errorf("未知压缩算法 %q", c.codec)
 	}
-	if len(c.members) == 0 && c.backendType != "spdk" {
+	if len(c.members) == 0 {
 		count := c.defaultMemberCount()
 		if count < 1 || count > 256 {
 			return nil, errors.New("成员数量必须在 1..256")
@@ -406,15 +386,12 @@ func (c *Command) settings() (map[string]any, error) {
 			if err := m.S3.Validate(); err != nil {
 				return nil, err
 			}
-		case strings.HasPrefix(location, "spdk:"):
-			m.Type = "spdk"
-			m.SPDK.Socket = conf.ExpandUser(strings.TrimPrefix(location, "spdk:"))
-			if err := m.SPDK.Validate(); err != nil {
-				return nil, err
-			}
 		default:
 			if location == "" {
 				return nil, errors.New("成员位置不能为空")
+			}
+			if scheme, _, ok := strings.Cut(location, ":"); ok && scheme != "local" && !strings.ContainsAny(scheme, `/\`) {
+				return nil, fmt.Errorf("不支持的成员位置 %q；请使用本地路径、local:/path、s3://bucket/prefix 或 memory", location)
 			}
 			m.Type = "local"
 			m.Path, err = filepath.Abs(conf.ExpandUser(strings.TrimPrefix(location, "local:")))
@@ -445,9 +422,7 @@ func (c *Command) settings() (map[string]any, error) {
 		return nil, errors.New("history-journal-codec 必须 minlz 或 raw")
 	}
 	storage["history"] = map[string]any{"enabled": c.history, "max_versions": retention.MaxVersions, "max_age": retention.MaxAge.String(), "max_bytes": retention.MaxBytes, "mode": c.historyMode, "journal_bytes": journalBytes, "journal_codec": c.historyJournalCodec}
-	if c.backendType == "spdk" {
-		storage["backend_type"], storage["spdk"] = "spdk", c.spdk
-	} else if c.level == "single" {
+	if c.level == "single" {
 		if len(members) != 1 || c.data != 0 || c.parity != 0 || c.group != 0 {
 			return nil, errors.New("single 只接受一个成员，且不使用 RAID/EC 几何参数")
 		}
@@ -458,9 +433,6 @@ func (c *Command) settings() (map[string]any, error) {
 		}
 		if m.Type == "s3" {
 			storage["s3"] = m.S3
-		}
-		if m.Type == "spdk" {
-			storage["spdk"] = m.SPDK
 		}
 	} else {
 		id := make([]byte, 16)

@@ -2,6 +2,8 @@
 
 本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-11**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
 
+SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令入口见[历史归档](spdk-archive.md)。当前产品已收敛到 Local/XFS；以下保留各次历史结果，不能将不同实现与条件合并成同一次比较。
+
 2026-11-09 新增[两物理机副本维护与页对齐 FUSE 对照](cluster-maintenance-validation-20261109.md)和[CDC 读取批量签票对照](read-grants-validation-20261109.md)。前者包含真实跨机数据和故障恢复，后者使用人工 1 ms 签票延迟测控制计划；两者不能合并为一项文件吞吐提升。
 
 2026-11-10 新增[原生 SPDK 多盘后端与 FUSE 三轮对照](native-spdk-performance-20261110.md)及[JSON](native-spdk-performance-20261110.json)：64 GiB、32 并发、相同缓存/读并发下，五盘原生 FUSE 持久写/完整校验读中位数为 **6,077.77 / 9,313.68 MiB/s**，`/data1` Local 单盘为 **1,537.23 / 6,373.44 MiB/s**。报告另列对象API和裸盘结果，并把raw读取代码优化与并发调参分开；这组存储条件与以下历史单盘表不同。
@@ -237,11 +239,11 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 ## SPDK 与 Local backend 对照（2026-11-05）
 
-2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe；该次实验未测量原生 NVMe 直通。当前独立原生对象服务的接入见[SPDK 后端](spdk-backend.md)，以下保留原实验结果。
+2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe；该次实验未测量原生 NVMe 直通。旧对象服务与工具见[SPDK 归档](spdk-archive.md)，以下保留原实验结果。
 
 4 KiB/QD128 随机读为 359,384/439,767 IOPS；fio 改用完成队列轮询后为 421,105 IOPS。随机写 SPDK 吞吐提高约 10%；尾延迟另用 fio 总延迟补测，避免把 CLAT 与 SPDK bdev 延迟混用。不能据此承诺 compactfs 提升同样倍率。
 
-独立测当前 Local.PutImmutable，每例 4 GiB、4 MiB 唯一对象，包含文件/目录同步；8 CPU、32 并发中位数为 **3,193.81 MiB/s**，累计 60 GiB 对象读回校验通过。它没有计入压缩、去重、元数据或 FUSE。条件、单核/多核、尾延迟和原始 JSON 见 [SPDK 报告](spdk-20261105.md)。
+独立测当时的 Local.PutImmutable，每例 4 GiB、4 MiB 唯一对象，包含文件/目录同步；8 CPU、32 并发中位数为 **3,193.81 MiB/s**，累计 60 GiB 对象读回校验通过。它没有计入压缩、去重、元数据或 FUSE。条件、单核/多核、尾延迟和原始 JSON 见 [SPDK 报告](spdk-20261105.md)。
 
 ## 可选逐操作历史的写入成本
 
