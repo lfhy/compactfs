@@ -764,9 +764,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
+	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
+	n.mu.RUnlock()
 	if !ok {
 		return nil, ErrNotFound
 	}
@@ -813,6 +813,11 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	if err != nil {
 		return nil, err
 	}
+	// Writers remain serialized by mutationMu. Hold mu only for publishing the
+	// new manifest; a slow engine must not block unrelated RAM lookups. The
+	// slice still belongs to the published entry, so mutate it only under mu.
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	if update.Count < len(entry.Chunks) {
 		clear(entry.Chunks[update.Count:])
 		entry.Chunks = entry.Chunks[:update.Count]
@@ -832,9 +837,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, expected, replacement chunk.Ref) (bool, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
+	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
+	n.mu.RUnlock()
 	if !ok {
 		return false, ErrNotFound
 	}
@@ -848,7 +853,9 @@ func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, e
 	if err := updateNamespace(ctx, n.store.Engine, func(tx Tx) error { return tx.Put([]byte(chunksBucket), chunkKey(inode, uint64(index)), value) }); err != nil {
 		return false, err
 	}
+	n.mu.Lock()
 	entry.Chunks[index] = replacement
+	n.mu.Unlock()
 	return true, nil
 }
 

@@ -27,6 +27,11 @@
 50 ms 执行一次元数据同步，显式 `Sync` 在队列尾部插入屏障，等待此前事务并调用
 `db.Sync`。异步事务失败会记录首个错误并毒化引擎，后续写和同步都返回该错误。
 
+单 chunk 更新、条件替换和属性更新持 `mutationMu` 保持准备/接收/发布的顺序，
+等待引擎接收时释放 RAM 索引 `mu`，让 Lookup/GetChunk 继续读取完整旧状态；
+成功接受后只在 `mu` 独占下发布属性或修改 chunk slice。打洞同样先取得
+`mutationMu`，接受前取消/拒绝或原生事务回滚不发布 RAM，显式 Sync 的确认边界不变。
+
 mount 与 quota 读取 storage/backend_type 和 storage.s3/array，blk 读取
 block.storage/backend_type 和 block.storage.s3/array；命令参数覆盖对应配置。
 S3 支持显式 AK/SK/token 或 SDK 默认凭据链；位置可用 s3://bucket/prefix 或独立字段，

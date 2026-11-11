@@ -15,6 +15,8 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 	if first < 0 || count < 0 || first > int(^uint(0)>>1)-count {
 		return nil, errors.New("invalid chunk range")
 	}
+	n.mutationMu.Lock()
+	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]

@@ -22,9 +22,9 @@ type AttributeUpdate struct {
 func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update AttributeUpdate) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
+	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
+	n.mu.RUnlock()
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
@@ -52,7 +52,12 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	}); err != nil {
 		return Entry{}, err
 	}
+	// mutationMu keeps the prepared inode current while the engine accepts the
+	// transaction. Readers may continue using the previous image during queue
+	// backpressure or synchronous storage I/O.
+	n.mu.Lock()
 	n.snapshot.Entries[inode] = entry
+	n.mu.Unlock()
 	entry.Chunks = nil
 	return entry, nil
 }

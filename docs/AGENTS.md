@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- metadata-reader-progress-20261111.md/.json 记录三条增量更新等待时释放 RAM 锁、ClearChunks 修改门禁及满 512 队列的读进展验证。50ms 是注入停顿，不作业务吞吐或瓶颈占比；保留回滚、取消、打洞/CAS和两引擎关闭重开证据。
+
 - xfstests-metadata.md 与 xfstests-metadata-validation-20261111.json 记录独立 SDK plain-FUSE helper、上游测试白名单和逐例隔离；验证报告保留真实 FAIL、NOTRUN 与早期 harness 错误，不把小型兼容测试称作全套认证或性能测量。原生引擎与源码/二进制 SHA 绑定，打开删除、时间戳、点目录项等差异必须明确。
 
 - storage-bottleneck-diagnosis.md 与 storage-bottleneck-diagnosis-smoke-20261111.json 说明追加重放的五路径矩阵、同步/错位敏感性和已知业务差异；小验证与正式吞吐分开，profile 独立重放，不用调用时间之和当 wall 占比，不将全机 diskstats 或同进程 FUSE CPU 误归单个服务。实际同步批次未知时明确保留限制。

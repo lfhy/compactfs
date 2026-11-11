@@ -1,0 +1,261 @@
+{
+  "kind": "metadata-reader-progress-prepared-patch-v1",
+  "base_commit": "738a4f5458ee711b2c12f6d6682c417e5e5c48f2",
+  "worktree": "/data1/compactfs-meta-lock-audit-nmfqmf7o/worktree",
+  "patch": "/data1/compactfs-meta-lock-audit-nmfqmf7o/metadata-reader-progress.patch",
+  "patch_sha256": "a9c2a17625b0e3a2bd426100642c10b2b43c8cb700b47bd312bc9aa66a4a71fc",
+  "source_sha256": {
+    "fs/meta/attributes.go": "b5ffa2d0fc26bad0971d50d7edb1dff13eb20b6194cf98d8e3760de4053038ec",
+    "fs/meta/store.go": "d19cb606355908ae502c9a95ec166d11ef7e32915ce8c87d5e2b6e0d5c174c33",
+    "fs/meta/punch.go": "09bbee15fd92464e0d3d202ae1f6249097699473cf830b4816308c66cd4229c3",
+    "fs/meta/reader_progress_test.go": "ad16f3c6f7641ff7521e3993364775506aceef8150bd1647ed7bd119e0168df4",
+    "fs/meta/AGENTS.md": "4edf7ec616fbe9281ae0b180ae671a4294ce91e84160747aa0a25a37177cf7a0",
+    "codemap/flows.md": "3b9bfa33257089829f235ca2f0e897d1a9db733755667f5cc592ae2c2f8aec2f"
+  },
+  "before": {
+    "binary_sha256": "a86056c3dc94d94efdabdf4ab88c3b596e65f9de34f4515a4545116665e0fe2a",
+    "cases": [
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 50261955,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 50249193,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 50263976,
+            "writer_gate_held_on_return": false
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "attributes",
+        "queue_depth": 512,
+        "readers_completed_before_release": 0,
+        "writer_gate_ms": 50
+      },
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 50233240,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 50231049,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 50238391,
+            "writer_gate_held_on_return": false
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "file-chunk",
+        "queue_depth": 512,
+        "readers_completed_before_release": 0,
+        "writer_gate_ms": 50
+      },
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 50233321,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 50227082,
+            "writer_gate_held_on_return": false
+          },
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 50236465,
+            "writer_gate_held_on_return": false
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "replace-chunk",
+        "queue_depth": 512,
+        "readers_completed_before_release": 0,
+        "writer_gate_ms": 50
+      }
+    ],
+    "kind": "real-bbolt-full-queue-reader-stall-probe",
+    "limitations": "Injected50ms writer hold; reproduces global RAM read coupling, not measured business stall or throughput."
+  },
+  "after": {
+    "binary_sha256": "71071d231e76b5fda547abc86d2c6dfcf6394a4224e08f29eba6289fb0402930",
+    "cases": [
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 1430,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 2179,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 635,
+            "writer_gate_held_on_return": true
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "attributes",
+        "queue_depth": 512,
+        "readers_completed_before_release": 3,
+        "writer_gate_ms": 50
+      },
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 2040,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 1352,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 569,
+            "writer_gate_held_on_return": true
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "file-chunk",
+        "queue_depth": 512,
+        "readers_completed_before_release": 3,
+        "writer_gate_ms": 50
+      },
+      {
+        "lookups": [
+          {
+            "error": "<nil>",
+            "name": "get",
+            "wall_ns": 515,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "get-chunk",
+            "wall_ns": 409,
+            "writer_gate_held_on_return": true
+          },
+          {
+            "error": "<nil>",
+            "name": "lookup-attr",
+            "wall_ns": 19565,
+            "writer_gate_held_on_return": true
+          }
+        ],
+        "namespace_reload_verified": true,
+        "operation": "replace-chunk",
+        "queue_depth": 512,
+        "readers_completed_before_release": 3,
+        "writer_gate_ms": 50
+      }
+    ],
+    "kind": "real-bbolt-full-queue-reader-stall-probe",
+    "limitations": "Injected50ms writer hold; reproduces global RAM read coupling, not measured business stall or throughput."
+  },
+  "probe_source": "/data1/compactfs-meta-lock-audit-nmfqmf7o/compare-probe.go",
+  "probe_source_sha256": "5dd4d0ece9fb1f4285f16a514facc3c115fe90dc000329e331d77082608b3c58",
+  "test_results": {
+    "targeted": {
+      "argv": [
+        "CGO_ENABLED=0",
+        "GOWORK=off",
+        "go",
+        "test",
+        "./fs/meta",
+        "-run",
+        "TestMetadataReadersProgress|TestClearChunksWaits|TestConcurrentChunkReplacement",
+        "-count=1"
+      ],
+      "exit_code": 0,
+      "stdout": "ok  \tgithub.com/lfhy/compactfs/fs/meta\t0.236s\n",
+      "stderr": ""
+    },
+    "related": {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk",
+      "exit_code": 0,
+      "observed_tool_output": "meta0.809s core2.067s quota0.008s blk0.211s"
+    },
+    "race": {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/core",
+      "exit_code": 0,
+      "observed_tool_output": "meta3.539s core6.102s"
+    },
+    "vet": {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./fs/meta ./fs/core ./fs/quota ./export/blk",
+      "exit_code": 0
+    },
+    "baseline_reader_regression": {
+      "argv": [
+        "CGO_ENABLED=0",
+        "GOWORK=off",
+        "go",
+        "test",
+        "./fs/meta",
+        "-run",
+        "^TestMetadataReadersProgressWithFullBoltQueue/attributes/commit$",
+        "-count=1"
+      ],
+      "expected_exit_nonzero": true,
+      "exit_code": 1,
+      "output": "--- FAIL: TestMetadataReadersProgressWithFullBoltQueue (2.01s)\n    --- FAIL: TestMetadataReadersProgressWithFullBoltQueue/attributes/commit (2.01s)\n        reader_progress_test.go:293: RAM readers blocked behind metadata persistence\nFAIL\nFAIL\tgithub.com/lfhy/compactfs/fs/meta\t2.015s\nFAIL\n"
+    },
+    "baseline_punch_regression": {
+      "argv": [
+        "CGO_ENABLED=0",
+        "GOWORK=off",
+        "go",
+        "test",
+        "./fs/meta",
+        "-run",
+        "^TestClearChunksWaitsForPreparedMetadataMutation/.*/attributes$",
+        "-count=1"
+      ],
+      "expected_exit_nonzero": true,
+      "exit_code": 1,
+      "output": "2026/11/11 23:24:35 Found 0 WALs\n--- FAIL: TestClearChunksWaitsForPreparedMetadataMutation (0.01s)\n    --- FAIL: TestClearChunksWaitsForPreparedMetadataMutation/bbolt/attributes (0.00s)\n        reader_progress_test.go:341: ClearChunks bypassed the prepared mutation gate\n    --- FAIL: TestClearChunksWaitsForPreparedMetadataMutation/pebble/attributes (0.00s)\n        reader_progress_test.go:341: ClearChunks bypassed the prepared mutation gate\nFAIL\nFAIL\tgithub.com/lfhy/compactfs/fs/meta\t0.017s\nFAIL\n"
+    }
+  },
+  "limits": "Injected50ms writer stall with real512-entry bbolt queue; eliminates unrelated RAM reader coupling, does not establish business bottleneck share or throughput improvement. Probe reloads Namespace on same live engine; unit tests separately cover native DB close/reopen in both bbolt and Pebble. No production mount, no heavy disk I/O, no main-tree edits, no commit or push.",
+  "integration_checks": {
+    "CGO_ENABLED=0 GOWORK=off go test ./...": 0,
+    "CGO_ENABLED=0 GOWORK=off go vet ./...": 0,
+    "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta ./fs/core ./fs/quota ./export/blk": 0,
+    "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .": 0
+  }
+}
