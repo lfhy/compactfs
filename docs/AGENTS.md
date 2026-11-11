@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- metadata-design.md 定义 Meta 专注命名空间与文件语义的目标及当前差距；direct 默认路径、服务全局锁、完整版本 hash、去重/CDC 校验和转发职责以源码为准。计划拆锁不能删除 Gate/校验或提前确认，时间戳与孤儿 inode 的格式/生命周期不能当作已实现能力。
+
 - openfile-metadata-performance-20261111.md/.json 记录 SDK OpenFile 去掉 manifest 复制的独立三轮纯 RAM A/B；明确 FUSE OpenData 原本不走该路径，不换算为文件系统吞吐。保留原始报告/源码/二进制摘要、别名生命周期和完整引用校验。
 
 - metadata-reader-progress-20261111.md/.json 记录三条增量更新等待时释放 RAM 锁、ClearChunks 修改门禁及满 512 队列的读进展验证。50ms 是注入停顿，不作业务吞吐或瓶颈占比；保留回滚、取消、打洞/CAS和两引擎关闭重开证据。

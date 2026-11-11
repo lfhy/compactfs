@@ -6,6 +6,8 @@ CLI 的 mount/blk 默认自动备份元数据到当前 backend；旧 `metadata.l
 
 本地文件系统行为的验证入口见 [xfstests 元数据兼容性](xfstests-metadata.md)，写入/同步瓶颈的分层测量见[定位工具](storage-bottleneck-diagnosis.md)。兼容性结果和性能结果分别记录。
 
+Meta 专精元数据的职责、当前 direct/代理路径中的等待和后续拆分顺序见[高性能元数据设计](metadata-design.md)；其中目标能力与当前已实现范围分别标注。
+
 ## 选择引擎
 
 mount、blk、backup/compact/rebuild、format、quota 支持 `--metadata-engine auto|bbolt|pebble`，
