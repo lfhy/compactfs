@@ -1,0 +1,216 @@
+{
+  "schema": "compactfs-xfs-array-raid0-performance-v1",
+  "report_date_shanghai": "2026-11-11",
+  "run_dir": "/data1/xfs-raid0-validation-94198f",
+  "completed_utc": "2026-11-11T02:00:00Z",
+  "binary": "/usr/bin/cpfs",
+  "binary_source_commit": "0520dae",
+  "binary_sha256": "6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d",
+  "benchmark_script_commit": "d0ab552",
+  "workload": {
+    "logical_gib": 64,
+    "files": 32,
+    "file_size_gib": 2,
+    "fuse_io": "libaio direct=1 bs=1MiB iodepth=4",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "writeback": false,
+    "sync_mode": "backend",
+    "write_workers": 32,
+    "write_queue": 128,
+    "read_workers": 32,
+    "decode_cache_mib": 512,
+    "read_ahead": 0,
+    "raw_cache": false,
+    "encoded_cache": false,
+    "array": "raid0 object-hash stripe, 5 independent Local members, parallel=8",
+    "array_id": "xfsbench-raid0-94198f",
+    "verification": "fio crc32c verify after unmount/remount; 16384 backend puts and 64 GiB per round"
+  },
+  "compare_baseline": {
+    "name": "SPDK FUSE candidate 0520dae from docs/fuse-borrow-validation-20261111.md",
+    "write_mib_s": 5966.05,
+    "write_cpu_s_per_gib": 1.4953,
+    "write_p99_ms": 23.986176,
+    "write_rss_mib": 942.64,
+    "read_mib_s": 11747.76,
+    "read_cpu_s_per_gib": 2.056,
+    "read_p99_ms": 15.66,
+    "read_rss_mib": 1724.98
+  },
+  "ceiling_5x_xfs": {
+    "method": "five concurrent fio processes, 7/7/6/6/6 jobs, 2 GiB each, direct 1 MiB QD4, end_fsync=1",
+    "write_rounds": [
+      17370.87,
+      17250.59,
+      17201.81
+    ],
+    "write_median_mib_s": 17250.59,
+    "read_rounds": [
+      27043.75,
+      27108.82,
+      27140.36
+    ],
+    "read_median_mib_s": 27108.82
+  },
+  "backend_object_32jobs_4mib": {
+    "method": "benchmark-native-backend, 16384 x 4 MiB, 32 workers, new keys per round, spool on /data1",
+    "write_rounds": [
+      9384.8,
+      9291.5,
+      9243.8
+    ],
+    "write_median_mib_s": 9291.5,
+    "read_rounds": [
+      12872.95,
+      13107.15,
+      13111.31
+    ],
+    "read_median_mib_s": 13107.15,
+    "spdk_reference_median_mib_s": {
+      "write": 8481.48,
+      "read": 19892.28
+    }
+  },
+  "fuse_64gib_32jobs": {
+    "spool": "/dev/shm/xfs-array-temp",
+    "write_rounds": [
+      6909.64,
+      6697.63,
+      6838.38
+    ],
+    "write_median_mib_s": 6838.38,
+    "write_cpu_s_per_gib": [
+      3.826875,
+      3.8465625,
+      3.76859375
+    ],
+    "write_cpu_median_s_per_gib": 3.826875,
+    "write_p99_ms": [
+      21.102592,
+      31.064064,
+      23.724032
+    ],
+    "write_p99_median_ms": 23.724032,
+    "write_rss_mib": [
+      948.9961,
+      942.6406,
+      948.875
+    ],
+    "write_rss_median_mib": 948.875,
+    "read_rounds": [
+      8474.79,
+      8881.13,
+      8879.65
+    ],
+    "read_median_mib_s": 8879.65,
+    "read_cpu_s_per_gib": [
+      3.4571875,
+      3.16859375,
+      3.1853125
+    ],
+    "read_cpu_median_s_per_gib": 3.1853125,
+    "read_p99_ms": [
+      19.00544,
+      18.219008,
+      18.219008
+    ],
+    "read_p99_median_ms": 18.219008,
+    "read_rss_mib": [
+      1648.4726,
+      1619.6406,
+      1631.3398
+    ],
+    "read_rss_median_mib": 1631.3398,
+    "all_rounds_crc_verified": true
+  },
+  "fuse_spool_data1_sensitivity": {
+    "spool": "/data1/xfs-raid0-validation-94198f/spool-data1",
+    "write_mib_s": 6730.89,
+    "read_mib_s": 8878.19,
+    "crc_verified": true,
+    "note": "same member I/O as main rounds; spool dirty pages stayed in page cache during the measurement window"
+  },
+  "ratio_vs_spdk": {
+    "write": 0.1462,
+    "write_cpu": 1.5594,
+    "write_p99": -0.011,
+    "read": -0.2441,
+    "read_cpu": 0.5493,
+    "read_p99": 0.1634,
+    "read_rss": -0.0543
+  },
+  "member_io_diskstats_gib_per_round": {
+    "source": "fuse-r2 write and read phases",
+    "write": {
+      "nvme0n1": 12.56,
+      "nvme1n1": 13.01,
+      "nvme2n1": 13.0,
+      "nvme4n1": 13.22,
+      "nvme5n1": 13.08,
+      "/data1(nvme3n1)": 0.04
+    },
+    "read": {
+      "nvme0n1": 12.4,
+      "nvme1n1": 12.85,
+      "nvme2n1": 12.84,
+      "nvme4n1": 13.06,
+      "nvme5n1": 12.91,
+      "/data1(nvme3n1)": 0.0
+    }
+  },
+  "member_file_counts_before_unmount": {
+    "xfs0": 79886,
+    "xfs1": 78986,
+    "xfs2": 79534,
+    "xfs3": 79498,
+    "xfs4": 79438
+  },
+  "device_map": [
+    {
+      "bdf": "0000:ca:00.0",
+      "serial": "PHAO330601FE3P8UGN",
+      "kernel_nvme": "nvme5n1",
+      "xfs_uuid": "029f8d07-db36-46c5-a440-84ba5ae5b92c"
+    },
+    {
+      "bdf": "0000:cc:00.0",
+      "serial": "PHAO3482048B3P8UGN",
+      "kernel_nvme": "nvme4n1",
+      "xfs_uuid": "de9261f4-bacf-47d0-9449-ba9650ed9d5b"
+    },
+    {
+      "bdf": "0000:cd:00.0",
+      "serial": "PHAO348203ZW3P8UGN",
+      "kernel_nvme": "nvme2n1",
+      "xfs_uuid": "73cc91b1-4fba-49c4-ad87-42f59a631515"
+    },
+    {
+      "bdf": "0000:4c:00.0",
+      "serial": "PHAO348204HS3P8UGN",
+      "kernel_nvme": "nvme1n1",
+      "xfs_uuid": "55ece801-999a-47d6-80a9-4410f4b3560c"
+    },
+    {
+      "bdf": "0000:4b:00.0",
+      "serial": "PHAO348204FT3P8UGN",
+      "kernel_nvme": "nvme0n1",
+      "xfs_uuid": "be917fc4-ff68-4e06-b6a8-64497ebb0bca"
+    }
+  ],
+  "restore": {
+    "new_spdk_identity": "spdk-v1:9583f678-fcfb-4a0d-b9a4-4e73cb7bee51",
+    "services": [
+      "compactfs-cpfs.service active",
+      "compactfs-spdk-cpfs.service active"
+    ],
+    "cpfs_mount": "/cpfs fuse.compactfs rw",
+    "cpfs_entries": 0,
+    "write_read_check": "passed before service restart",
+    "metadata_backup": "/data1/compactfs-cpfs/metadata.db.pre-xfs-raid0-94198f",
+    "updated_files": [
+      "/etc/compactfs/cpfs.toml expected_identity",
+      "/etc/compactfs/devices.py IDENTITY"
+    ]
+  }
+}

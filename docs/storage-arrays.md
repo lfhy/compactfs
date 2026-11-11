@@ -82,6 +82,8 @@ storage, err := core.New(option.Config{},
 2026-11-04 在 /data1（NVMe XFS）完成全部 9 种布局的真实 FUSE 流程：后台挂载、raw/gzip 写入、显式 backend sync、按容错能力移走成员、新缓存降级读、离线修复、从 backend 重建 metadata.db，再重挂读写。RAID10/50 对每个组分别丢失 1 个成员，RAID60 对每组分别丢失 2 个成员，校验全部通过。
 复现、完整结果和限制见[实机验证记录](storage-arrays-validation-20261104.md)及[原始 JSON](storage-arrays-validation-20261104.json)。
 
+2026-11-11 的五盘独立 NVMe 对照进一步区分了设备、对象 API 和 FUSE：五个 XFS 上并发测得裸设备写/读上限为 17,250.59/27,108.82 MiB/s，Array RAID0 对象 API 为 9,291.50/13,107.15 MiB/s，FUSE 为 6,838.38/8,879.65 MiB/s；相对同日同源码 SPDK，写快 14.6%，完整校验读慢 24.4%。RAID0 仍是对象散列分布且无冗余；Array 读写中的 spool、SHA-256、临时文件和逐对象同步会消耗额外 I/O 与 CPU，不能用五盘裸吞吐推算。完整条件和证据见[性能对照](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)。
+
 成员在启动时无法打开（例如本地目录 I/O 失败）也可以降级读取；它不会被当成可写空目录。介质/凭据恢复后须重新打开配置执行离线修复，再重挂。所有成员均不可用时拒绝启动。
 
 枚举要求每个条带组至少有一份有效成员目录；丢失完整组时会报错，空替换盘不会让不完整列表变成成功。物理提交记录损坏使枚举失败时，可用已知逻辑 key 执行单对象 Repair，修复后重新枚举。

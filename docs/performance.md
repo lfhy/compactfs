@@ -1,12 +1,14 @@
 # 性能指标总览
 
-本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-05**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
+本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-11**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
 
 2026-11-09 新增[两物理机副本维护与页对齐 FUSE 对照](cluster-maintenance-validation-20261109.md)和[CDC 读取批量签票对照](read-grants-validation-20261109.md)。前者包含真实跨机数据和故障恢复，后者使用人工 1 ms 签票延迟测控制计划；两者不能合并为一项文件吞吐提升。
 
 2026-11-10 新增[原生 SPDK 多盘后端与 FUSE 三轮对照](native-spdk-performance-20261110.md)及[JSON](native-spdk-performance-20261110.json)：64 GiB、32 并发、相同缓存/读并发下，五盘原生 FUSE 持久写/完整校验读中位数为 **6,077.77 / 9,313.68 MiB/s**，`/data1` Local 单盘为 **1,537.23 / 6,373.44 MiB/s**。报告另列对象API和裸盘结果，并把raw读取代码优化与并发调参分开；这组存储条件与以下历史单盘表不同。
 
 2026-11-11 新增[FUSE 单块借用回复 A/B](fuse-borrow-validation-20261111.md)及[JSON](fuse-borrow-validation-20261111.json)：同一五盘 SPDK 服务，64 GiB、32 并发、各三轮交错执行，完整校验读中位数 **10,110.13 → 11,747.76 MiB/s（+16.2%）**，FUSE 进程 CPU/GiB 下降 35.0%，fio 读完成 p99 下降 16.4%。这是与当批基线的比较，设备读取量相同；独立 CPU profile 和持久写对照另列。
+
+2026-11-11 新增[五盘 XFS + Array RAID0 与 SPDK 对照](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)：同源码、同一 64 GiB FUSE 负载下，Array 持久写中位数 **6,838.38 MiB/s（比 SPDK +14.6%）**，完整校验读 **8,879.65 MiB/s（−24.4%）**，读 CPU/GiB 高 55.0%、读 p99 高 16.3%。Array 是对象 key 散列 RAID0，不是扇区条带；报告分设备、对象 API、FUSE 三层，并记录 Array 读 spool/SHA 路径、成员与 `/data1` I/O 及恢复证据。
 
 ## 测量范围与环境
 
@@ -226,6 +228,8 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 ## RAID / EC 验证状态
 
 新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。
+
+2026-11-11 另在五块独立 NVMe 上各建 XFS，以 `backend=array level=raid0` 聚合，执行 64 GiB、32 并发、三轮 FUSE 和对象 API 测试。相对同源码五盘 SPDK 既有三轮，Array 持久写为 6,838.38 MiB/s（+14.6%），完整校验读为 8,879.65 MiB/s（−24.4%）。5×XFS 设备层仍有 17,250.59/27,108.82 MiB/s 写/读上限；Array 对象 API 为 9,291.50/13,107.15 MiB/s。读侧损失与整 part 的 spool、SHA-256 和临时文件返回路径一致。RAID0 仅为对象散列，无冗余，不是扇区条带。方法、成员 I/O、CPU/p99/RSS、spool 敏感性和恢复见[完整报告](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)。
 
 ## SPDK 与 Local backend 对照（2026-11-05）
 

@@ -225,8 +225,8 @@ compactfs/
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
 | [benchmark-spdk.py](../scripts/benchmark-spdk.py) | 隔离 regular file 的 fio/SPDK AIO 对照，禁止 PCI 接管 |
 | [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
-| [benchmark-native-backend.go](../scripts/benchmark-native-backend.go) | Local/SPDK 不可变对象提交、逐对象校验和 diskstats；与 FUSE 端到端吞吐分开 |
-| [benchmark-native-fuse.py](../scripts/benchmark-native-fuse.py) | 新卷内核 FUSE、backend fsync、重挂 CRC 读回；不操作原生服务和设备 |
+| [benchmark-native-backend.go](../scripts/benchmark-native-backend.go) | Local、SPDK 或可重复 `--array-member` 的不可变对象提交、逐对象校验和 diskstats；Array spool 位置由输出根显式决定，与 FUSE 端到端吞吐分开 |
+| [benchmark-native-fuse.py](../scripts/benchmark-native-fuse.py) | 新卷内核 FUSE、backend fsync、重挂 CRC 读回；可指定 Array 成员、稳定 ID、`parallel` 和 spool；不操作原生服务和设备 |
 | [verify-native-backend.go](../scripts/verify-native-backend.go) | 已有原生服务协议与同步ACK清单，重启后重新校验；不操作设备/服务生命周期 |
 | [benchmark-fpga.py](../scripts/benchmark-fpga.py) | FPGA codec 对照基准 |
 | [benchmark-fpga-dma.go](../scripts/benchmark-fpga-dma.go) | 独立 DMA 数据路径诊断工具，不是产品入口 |
@@ -240,7 +240,7 @@ compactfs/
 
 使用说明分别见 [卷格式](../docs/format.md)、[worker](../docs/worker.md)、[writeback](../docs/writeback.md)、
 [read](../docs/read.md)、[block](../docs/block.md)、[应用内 afero](../export/afero/README.md)、[compressibility](../docs/compressibility.md)。
-元数据、数据 I/O 与编解码的指标入口见[性能总览](../docs/performance.md)。历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；目录迁移记录见 [layout](../docs/layout.md)。
+元数据、数据 I/O 与编解码的指标入口见[性能总览](../docs/performance.md)。历史性能与算法实验保存在 `docs/` 的日期报告及配对 JSON；五盘 XFS 与 Array RAID0 的分层结果见 [xfs-array-raid0-performance](../docs/xfs-array-raid0-performance-20261111.md)。目录迁移记录见 [layout](../docs/layout.md)。
 
 `bin/`、`*.test`、运行缓存、profile 和大数据目录不属于源码树。相邻的 FPGA SDK、
 固件源码及其他独立项目不纳入此仓库，也不通过上级 `go.work` 拼接。
