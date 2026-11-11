@@ -214,6 +214,18 @@ func (c *Client) Remove(ctx context.Context, inode uint64) error {
 	_, e := c.call(ctx, "remove", request{Inode: inode})
 	return e
 }
+func (c *Client) Link(ctx context.Context, inode, parent uint64, name string) (meta.Entry, error) {
+	r, e := c.call(ctx, "link", request{Inode: inode, Parent: parent, Name: name})
+	return r.Entry, e
+}
+func (c *Client) Unlink(ctx context.Context, parent uint64, name string) error {
+	_, e := c.call(ctx, "unlink", request{Parent: parent, Name: name})
+	return e
+}
+func (c *Client) RenameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
+	_, e := c.call(ctx, "rename_entry", request{Parent: parent, Name: name, NewParent: newParent, NewName: newName})
+	return e
+}
 func (c *Client) Rename(ctx context.Context, inode, parent uint64, name string) error {
 	_, e := c.call(ctx, "rename", request{Inode: inode, Parent: parent, Name: name})
 	return e

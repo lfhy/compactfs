@@ -59,6 +59,7 @@ func TestNewRejectsReferencedCodecWithoutDecoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := namespace.Snapshot()
+	snapshot.Dentries = nil // this fixture constructs a new single-name image
 	snapshot.Entries[2] = meta.Entry{Inode: 2, Parent: 1, Name: "future", Kind: meta.KindFile, Mode: 0o644, Size: 4,
 		Chunks: []chunk.Ref{{Hash: chunk.Hash([]byte("data")), RawSize: 4, StoredSize: 4, Codec: "future-codec"}}}
 	snapshot.NextInode = 3

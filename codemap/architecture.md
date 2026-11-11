@@ -123,6 +123,7 @@ flowchart TD
 - `fs/core.Access` / `DataFile` 是三种 export 共用的文件语义边界，不要求启动诊断或实现 FUSE 专属计数；本地 `*FileSystem` / `*File` 实现它。FUSE 构造时发现并保存可选 RecordFuseMetadata 观察器，远程 Client 无须空方法。命名空间、块几何与同步操作都通过文件入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
 - `core.StatFSProvider` 是独立于 Access 的可选容量接口。共享 Config.StatFSMode / WithStatFSMode 和 --statfs-mode（storage / block.storage 的 statfs_mode）默认 logical：有 quota 显示独立额度，否则总量为逻辑用量加物理空闲，容量未知则只报已知用量/零可用；单位 1 字节、inode 容量未知。physical 不受 quota 遮盖，以 4096 字节单位显示物理池。Linux Local 采样、Prefix 转发、RAID0 按文件系统 ID 去重；物理空间包含其他使用者，不承诺压缩后的可写量，真实错误传递。FUSE 映射 Statfs，Afero SDK 查询 core，远程尚无容量 RPC；NBD 仍使用持久卷几何。显示模式不改变格式、准入或确认边界。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
+- 硬链接由完整 Dentries 表多对一指向共享 inode，Nlink 由索引派生，Parent/Name 只保留 canonical 名称；数据与属性发布不重写目录拓扑。Access.Link/Unlink/RenameEntry、FUSE ln、具体 Afero FS.Link 和 files 控制 RPC 共用事务边界，禁止目录或跨卷链接。逻辑 quota 按唯一 inode 计量，最后链接消失才退休数据；备份/迁移保留链接表，文件历史按路径恢复新 inode。
 - socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；设备节点和 symlink 不在此范围。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
@@ -180,7 +181,7 @@ flowchart TD
 - 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
 - Data 对象授权范围、receipt 序列化、响应证明和签名 header 由 `fs/cluster/data/auth.go` 统一定义，cmd 与 SDK 复用该规范，cmd 保留身份与 Issuer 策略。
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
-- afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标返回 EBUSY，多个独立前端并发修改同一 inode 的打开状态尚未统一。
+- afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile，具体 FS 另提供硬链接 Link；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标的最后链接返回 EBUSY，不提供完整 POSIX unlink-open。
 
 集群 `fs/cluster/authority` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
 

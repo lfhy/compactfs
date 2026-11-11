@@ -39,6 +39,9 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrRootMutation) {
 		return syscall.EBUSY
 	}
+	if errors.Is(err, meta.ErrLinkDirectory) {
+		return syscall.EPERM
+	}
 	if errors.Is(err, context.Canceled) {
 		return syscall.EINTR
 	}

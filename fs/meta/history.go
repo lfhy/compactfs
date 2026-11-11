@@ -289,6 +289,7 @@ func (s *EngineStore) recordHistory(ctx context.Context, versions []HistoryVersi
 	for i, v := range versions {
 		input[i] = v
 		input[i].Entry = cloneEntry(v.Entry)
+		input[i].Entry.Nlink = 0 // path images do not encode live link topology
 		input[i].Patches = append([]HistoryPatch(nil), v.Patches...)
 	}
 	var result []HistoryVersion
@@ -903,18 +904,20 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 		return
 	}
 	var deletes []uint64
+	var target Entry
+	var puts []Entry
 	previous := make(map[uint64][]chunk.Ref)
 	if id, ok := n.children[parent][name]; ok {
 		if !replace {
 			err = ErrExists
 			return
 		}
-		displaced = n.snapshot.Entries[id]
-		if displaced.Kind == KindDirectory && source.Kind != KindDirectory {
+		target = n.snapshot.Entries[id]
+		if target.Kind == KindDirectory && source.Kind != KindDirectory {
 			err = ErrIsDirectory
 			return
 		}
-		if displaced.Kind != KindDirectory && source.Kind == KindDirectory {
+		if target.Kind != KindDirectory && source.Kind == KindDirectory {
 			err = ErrNotDirectory
 			return
 		}
@@ -922,33 +925,48 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 			err = ErrNotEmpty
 			return
 		}
-		deletes = []uint64{id}
-		previous[id] = displaced.Chunks
+		previous[id] = target.Chunks
+		if len(n.links[id]) == 1 {
+			deletes = []uint64{id}
+			displaced = cloneEntry(target)
+			displaced.Nlink = 0
+		} else {
+			target = n.remainingCanonicalLocked(target, Dentry{Parent: parent, Name: name, Inode: id})
+			puts = append(puts, target)
+		}
 	}
 	restored = cloneEntry(source)
 	restored.Inode = n.snapshot.NextInode
 	restored.Parent, restored.Name = parent, name
+	restored.Nlink = 0
+	puts = append(puts, restored)
 	previous[restored.Inode] = nil
 	origin, originErr := n.store.RestoreOrigin(ctx, source.Inode)
 	if originErr != nil {
 		return Entry{}, Entry{}, originErr
 	}
 	newInode := restored.Inode
-	if err = n.store.applyExtra(ctx, []Entry{restored}, deletes, restored.Inode+1, previous, func(tx Tx) error {
-		return tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin))
+	if err = n.store.applyExtra(ctx, puts, deletes, restored.Inode+1, previous, func(tx Tx) error {
+		if err := tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin)); err != nil {
+			return err
+		}
+		return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(newInode))
 	}); err != nil {
 		return Entry{}, Entry{}, err
 	}
 	n.snapshot.NextInode++
-	if displaced.Inode != 0 {
-		delete(n.snapshot.Entries, displaced.Inode)
-		delete(n.children, displaced.Inode)
+	if target.Inode != 0 {
+		n.snapshot.Entries[target.Inode] = target
+		n.removeDentryLocked(Dentry{Parent: parent, Name: name, Inode: target.Inode})
+		if displaced.Inode != 0 {
+			delete(n.snapshot.Entries, displaced.Inode)
+			delete(n.children, displaced.Inode)
+			delete(n.links, displaced.Inode)
+		}
 	}
 	n.snapshot.Entries[restored.Inode] = restored
-	if n.children[parent] == nil {
-		n.children[parent] = make(map[string]uint64)
-	}
-	n.children[parent][name] = restored.Inode
+	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: restored.Inode})
+	restored = n.snapshot.Entries[restored.Inode]
 	return cloneEntry(restored), cloneEntry(displaced), nil
 }
 

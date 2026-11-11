@@ -6,7 +6,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -21,6 +20,8 @@ type AttrUpdate struct {
 
 // Open creates a handle for an existing regular-file inode.
 func (f *FileSystem) Open(inode uint64) (*Handle, error) {
+	f.topologyMu.RLock()
+	defer f.topologyMu.RUnlock()
 	entry, _, err := f.namespace.GetChunk(inode, -1)
 	if err != nil {
 		return nil, err
@@ -28,7 +29,18 @@ func (f *FileSystem) Open(inode uint64) (*Handle, error) {
 	if err := regularFileError(entry.Kind); err != nil {
 		return nil, err
 	}
-	return &Handle{fs: f, inode: inode, name: entry.Name}, nil
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	if f.openHandles == nil {
+		f.openHandles = make(map[uint64]*Handle)
+	}
+	h := f.openHandles[inode]
+	if h == nil {
+		h = &Handle{fs: f, inode: inode, name: entry.Name}
+		f.openHandles[inode] = h
+	}
+	h.refs++
+	return h, nil
 }
 
 func (f *FileSystem) HasWriteback() bool { return f.staging != nil }
@@ -53,6 +65,14 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 			}
 			state.mu.Unlock()
 		}
+	} else if entry.Kind == meta.KindFile {
+		if h := f.sharedHandle(inode); h != nil {
+			h.mu.Lock()
+			if h.entryLoaded {
+				entry.Size, entry.ModTime = h.entry.Size, h.entry.ModTime
+			}
+			h.mu.Unlock()
+		}
 	}
 	return entry, nil
 }
@@ -75,6 +95,35 @@ func applyAttr(entry *meta.Entry, update AttrUpdate) {
 // SetAttr preserves pending writes and retires truncated raw references through
 // the same durable metadata path used by regular writes.
 func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
+	attr, _, err := f.namespace.GetChunk(inode, -1)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if attr.Kind == meta.KindFile {
+		h, err := f.Open(inode)
+		if err != nil {
+			return meta.Entry{}, err
+		}
+		defer h.releaseReference()
+		h.opMu.Lock()
+		defer h.opMu.Unlock()
+		if f.staging == nil {
+			if err := h.flush(ctx); err != nil {
+				return meta.Entry{}, err
+			}
+		}
+		entry, err := f.setAttrWithHistory(ctx, inode, update)
+		if err == nil {
+			h.mu.Lock()
+			h.entryLoaded = false
+			h.mu.Unlock()
+		}
+		return entry, err
+	}
+	return f.setAttrWithHistory(ctx, inode, update)
+}
+
+func (f *FileSystem) setAttrWithHistory(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
 	if f.history != nil {
 		var entry meta.Entry
 		err := f.mutateHistory(ctx, inode, "setattr", func() error { var err error; entry, err = f.setAttr(ctx, inode, update); return err })
@@ -214,54 +263,16 @@ func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 }
 
 func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
-	entry, _, err := f.namespace.GetChunk(inode, -1)
-	if err != nil {
+	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
+		entry, _, err := f.namespace.GetChunk(inode, -1)
+		return entry, err
+	}, func() (meta.Entry, error) { return f.namespace.UnlinkInode(ctx, inode) })
+	if err != nil || removed.Inode == 0 {
 		return err
 	}
-	if f.staging != nil && entry.Kind == meta.KindFile {
-		state := f.stagedFile(inode)
-		state.mu.Lock()
-		latest, err := f.namespace.Get(inode)
-		if err != nil {
-			state.mu.Unlock()
-			return err
-		}
-		if err := f.namespace.Remove(ctx, inode); err != nil {
-			state.mu.Unlock()
-			return err
-		}
-		// The namespace no longer owns this logical size. Retiring raw refs
-		// may return early or fail its durability barrier after deletion.
-		f.quota.Remove(inode)
-		refs := append([]chunk.Ref(nil), latest.Chunks...)
-		for index, pending := range state.pending {
-			f.rawBuffers.put(pending.raw, pending.mapped)
-			delete(state.pending, index)
-			f.stagedBuffers.Add(-1)
-			f.stagedMutable.Add(-1)
-		}
-		state.active = make(map[int]*pendingChunk)
-		state.loaded = false
-		state.removed = true
-		idle := len(state.jobs) == 0
-		state.mu.Unlock()
-		if idle {
-			f.forgetStagedFile(inode, state)
-		}
-		if len(refs) == 0 {
-			return nil
-		}
-		for _, ref := range refs {
-			f.retireStaged(ref)
-		}
-		if f.staging.UnderPressure() {
-			return f.syncStagedMetadata(ctx)
-		}
-	} else {
-		if err := f.namespace.Remove(ctx, inode); err != nil {
-			return err
-		}
-		f.quota.Remove(inode)
+	f.retireReplaced(removed)
+	if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
+		return f.syncStagedMetadata(ctx)
 	}
 	return nil
 }

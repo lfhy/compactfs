@@ -12,6 +12,7 @@
 
 - 当前卷/codec registry v2 固定 raw 窗口、chunking ID 与 CDC min/avg/max；metadata schema v3 包含内联 manifest 和持久目录索引。旧版当前不兼容，未知模式/范围显式拒绝。
 - socket/FIFO 以 fs/meta.Kind 的新值保存路径属性，不改变本包卷/codec 字段布局；节点类型及零数据校验归 meta。同步维护 docs/format.md，不能将保留路径描述为恢复内核 IPC 状态。
+- 硬链接复用 schema v3 的多对一 dentry 索引，Nlink 由完整名字表派生，不新增 inode 字段或卷标记；单名字 v3 卷无需迁移，含别名的卷由旧 binary 的索引校验明确拒绝。不能从 canonical Parent/Name 丢弃别名后重写快照。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/format`，并检查格式文档、挂载校验和 codec 注册表同步。
 

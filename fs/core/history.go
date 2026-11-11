@@ -70,6 +70,10 @@ func (f *FileSystem) flushHistoryInode(ctx context.Context, inode uint64) error 
 		if dirty {
 			return (&Handle{fs: f, inode: inode}).flush(ctx)
 		}
+	} else if e.Kind == meta.KindFile {
+		if h := f.sharedHandle(inode); h != nil {
+			return h.flush(ctx)
+		}
 	}
 	return nil
 }
@@ -189,6 +193,9 @@ func (f *FileSystem) renameHistory(ctx context.Context, inode, parent uint64, na
 	versions := []meta.HistoryVersion{source}
 	target, err := f.namespace.Lookup(parent, name)
 	if err == nil {
+		if target.Inode == inode {
+			return nil
+		}
 		v, e := f.historyImage(ctx, target.Inode, "replace", "", 0, 0)
 		if e != nil {
 			return e
@@ -344,7 +351,11 @@ func (f *FileSystem) restoreHistoryImageLocked(ctx context.Context, v meta.Histo
 		if directory {
 			operation = "restore-directory"
 		}
-		if _, err := f.recordHistory(ctx, target.Inode, operation, "", 0, 0); err != nil {
+		image, err := f.historyImageAt(ctx, parent, name, operation)
+		if err != nil {
+			return meta.Entry{}, err
+		}
+		if _, err := f.namespace.Store().RecordHistory(ctx, []meta.HistoryVersion{image}, f.history.retention); err != nil {
 			return meta.Entry{}, err
 		}
 		if directory {
@@ -362,7 +373,7 @@ func (f *FileSystem) restoreHistoryImageLocked(ctx context.Context, v meta.Histo
 		return meta.Entry{}, err
 	}
 	used := f.quota.UsageBytes()
-	if displaced.Kind == meta.KindFile {
+	if displaced.Kind == meta.KindFile && displaced.Nlink <= 1 {
 		used -= displaced.Size
 	}
 	if v.Entry.Kind == meta.KindFile {

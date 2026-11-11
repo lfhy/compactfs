@@ -79,6 +79,8 @@ cpfs server namespace-backup create -gw http://127.0.0.1:7420 \
 
 ## 当前范围与验证
 
-服务端尚未提供逐 inode POSIX ACL、hardlink 和完整 unlink-open 语义；打开目标的 unlink/替换返回 `EBUSY`。文件控制仍有共享锁，RF3 与持久提交会影响小块写入成本；不能用本地缓存或单节点的吞吐样本代替多数派确认路径。
+服务端支持同命名空间的非目录硬链接，多个名字共享 inode、属性和数据；Link/Unlink/RenameEntry 经过 writer 与 direct lease 门禁。
+尚未提供逐 inode POSIX ACL 和完整 unlink-open 语义；删除或替换打开目标的最后链接返回 `EBUSY`。
+文件控制仍有共享锁，RF3 与持久提交会影响小块写入成本；不能用本地缓存或单节点的吞吐样本代替多数派确认路径。
 
 当前的三节点真实 HTTP 测试与两物理机验证见[加权 Raft 部署](weighted-deployment.md#验证)、[跨机回归](weighted-crosshost-validation-20261109.md)。2026-11-09 早期主备、固定 upstream 和 FUSE 结果保留在[历史 v1 报告](distributed-v1-validation-20261109.md)，它们不是当前默认 Raft 部署的操作说明。

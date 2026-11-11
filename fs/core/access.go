@@ -21,6 +21,9 @@ type Access interface {
 	GetAttr(context.Context, uint64) (meta.Entry, error)
 	Lookup(context.Context, uint64, string) (meta.Entry, error)
 	Create(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32) (meta.Entry, error)
+	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
+	Unlink(context.Context, uint64, string) error
+	RenameEntry(context.Context, uint64, string, uint64, string) error
 	ReadDirectory(context.Context, uint64, string, int) ([]meta.Entry, error)
 	OpenData(context.Context, uint64) (DataFile, error)
 	CreateData(context.Context, uint64, string, int64) (DataFile, error)

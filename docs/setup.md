@@ -109,11 +109,32 @@ cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-ot
 
 ## Unix 路径 socket 与 FIFO
 
-Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点、符号链接及硬链接目前不支持。
+Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点与符号链接不支持。
 
 compactfs 仅保存这些节点的类型、路径与属性，size 为零且没有数据 chunk；普通创建和元数据同步仍遵守原有确认边界。socket 连接、监听状态和 FIFO 缓冲由当前主机内核拥有，通信不经过压缩、backend 或集群文件数据 RPC。通信限于同一主机的同一挂载视图，使用远程 backend 或远程 Meta 也不会获得跨主机 IPC。
 
 同步、备份、恢复和重挂可以保留路径元数据，不能恢复正在监听的进程、连接或尚未读取的消息。恢复后的 `.sock` 路径不代表已有服务监听，应用需管理自己的监听生命周期。SDK 可通过共享 `core.Access.Create` 创建 KindSocket / KindFIFO 元数据；Afero 可查询和管理路径，但不通过普通文件句柄传递 IPC 数据。NBD 仍导出普通稀疏卷，guest 内的 socket/FIFO 由 guest 文件系统和内核处理。
+
+## 硬链接
+
+同一 compactfs 卷内可用 `ln` 为非目录 inode 增加名字，无需配置开关：
+
+```bash
+printf 'shared\n' > /mnt/my-volume/source.txt
+ln /mnt/my-volume/source.txt /mnt/my-volume/alias.txt
+stat -c '%i %h %n' /mnt/my-volume/source.txt /mnt/my-volume/alias.txt
+rm /mnt/my-volume/source.txt
+cat /mnt/my-volume/alias.txt
+```
+
+两个名字的 inode 相同，链接数为 2；写入、截断和属性修改对所有名字可见。删除或重命名一个名字不删除其他链接，
+最后一个名字消失才释放该 inode 的逻辑配额并退休引用。新增链接不复制 chunk，也不重复计算逻辑用量。
+删除或覆盖仍打开 inode 的最后链接返回 `EBUSY`，请先关闭相关句柄；不提供最后 unlink 后继续使用句柄的语义。
+若已释放的共享句柄仍有待提交任务，最终删除会先等待并重新检查，提交失败则保留 inode；raw 队列仍沿用原有退休屏障。
+不支持目录硬链接、跨卷链接或符号链接。Afero 的具体 `*FS` 提供 `Link(oldname, newname)`；
+共享 SDK/远程入口使用 `core.Access.Link`，删除和重命名所选名字使用 `Unlink(parent, name)` / `RenameEntry(...)`。
+FUSE 重命名支持普通替换，不支持 `renameat2` 的特殊 flags。
+完整元数据备份保留链接关系；按文件历史恢复会生成新 inode，边界见[历史版本](history.md)。
 
 ## 后台进程与卸载
 

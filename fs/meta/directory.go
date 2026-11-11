@@ -71,27 +71,16 @@ func replaceDentry(tx Tx, entry Entry) error {
 	return tx.Put([]byte(dentriesBucket), dentryKey(entry.Parent, entry.Name), inodeKey(entry.Inode))
 }
 
-func validateDentries(tx ReadTx, entries map[uint64]Entry) error {
-	count := 0
+func readDentries(tx ReadTx) ([]Dentry, error) {
+	result := make([]Dentry, 0)
 	err := tx.ForEach([]byte(dentriesBucket), nil, func(key, value []byte) error {
 		if len(key) <= 8 || len(value) != 8 {
 			return errors.New("invalid metadata dentry record")
 		}
-		inode := binary.BigEndian.Uint64(value)
-		entry, ok := entries[inode]
-		if !ok || inode == 1 || entry.Parent != binary.BigEndian.Uint64(key) || entry.Name != string(key[8:]) {
-			return fmt.Errorf("metadata dentry does not match inode %d", inode)
-		}
-		count++
+		result = append(result, Dentry{Parent: binary.BigEndian.Uint64(key), Name: string(key[8:]), Inode: binary.BigEndian.Uint64(value)})
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if count != len(entries)-1 {
-		return errors.New("metadata dentry index is incomplete")
-	}
-	return nil
+	return result, err
 }
 
 var errPageFull = errors.New("metadata directory page complete")
@@ -142,9 +131,11 @@ func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor strin
 				return false, errors.New("invalid metadata directory record")
 			}
 			entry, ok := n.snapshot.Entries[binary.BigEndian.Uint64(value)]
-			if !ok || entry.Parent != parent || entry.Name != string(key[8:]) {
+			name := string(key[8:])
+			if !ok || n.children[parent][name] != entry.Inode {
 				return false, errors.New("metadata directory index diverged from namespace")
 			}
+			entry.Parent, entry.Name = parent, name
 			entry.Chunks = nil
 			entries = append(entries, entry)
 			return len(entries) < limit, nil

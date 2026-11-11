@@ -18,7 +18,9 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 }
 
 func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newName string) error {
-	removed, err := f.namespace.RenameReplace(ctx, inode, newParent, newName)
+	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
+		return f.renameTarget(inode, newParent, newName)
+	}, func() (meta.Entry, error) { return f.namespace.RenameReplace(ctx, inode, newParent, newName) })
 	if err != nil || removed.Inode == 0 {
 		return err
 	}

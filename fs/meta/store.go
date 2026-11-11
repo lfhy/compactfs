@@ -38,10 +38,12 @@ const (
 )
 
 type Entry struct {
-	Inode   uint64
-	Parent  uint64
-	Name    string
-	Kind    Kind
+	Inode  uint64
+	Parent uint64
+	Name   string
+	Kind   Kind
+	// Nlink is derived from dentries, never encoded in the inode record.
+	Nlink   uint32
 	Mode    uint32
 	UID     uint32
 	GID     uint32
@@ -54,6 +56,15 @@ type Snapshot struct {
 	Version   int
 	NextInode uint64
 	Entries   map[uint64]Entry
+	// Dentries includes every name, including hard-link aliases. Nil permits
+	// callers constructing a single-name image to use Entry.Parent/Name.
+	Dentries []Dentry
+}
+
+type Dentry struct {
+	Parent uint64
+	Name   string
+	Inode  uint64
 }
 
 func NewSnapshot() Snapshot {
@@ -92,7 +103,7 @@ func (s Snapshot) Validate() error {
 			return fmt.Errorf("entry %d: %w", inode, err)
 		}
 	}
-	return nil
+	return validateSnapshotDentries(s)
 }
 
 // Store is the high-level metadata persistence contract used by the daemon.
@@ -203,7 +214,8 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 		}); err != nil {
 			return err
 		}
-		if err := validateDentries(view, snapshot.Entries); err != nil {
+		snapshot.Dentries, err = readDentries(view)
+		if err != nil {
 			return err
 		}
 		return view.ForEach([]byte(chunksBucket), nil, func(key, value []byte) error {
@@ -240,6 +252,7 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 	if err := snapshot.Validate(); err != nil {
 		return Snapshot{}, err
 	}
+	setSnapshotNlinks(&snapshot)
 	return snapshot, nil
 }
 
@@ -294,12 +307,12 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 		if err := tx.Put([]byte(stateBucket), []byte(stateNextIno), nextBytes); err != nil {
 			return err
 		}
-		for inode, entry := range snapshot.Entries {
-			if entry.Inode != 1 {
-				if err := tx.Put([]byte(dentriesBucket), dentryKey(entry.Parent, entry.Name), inodeKey(inode)); err != nil {
-					return err
-				}
+		for _, dentry := range snapshotDentries(snapshot) {
+			if err := tx.Put([]byte(dentriesBucket), dentryKey(dentry.Parent, dentry.Name), inodeKey(dentry.Inode)); err != nil {
+				return err
 			}
+		}
+		for inode, entry := range snapshot.Entries {
 			value, err := encodeEntryMetadata(entry)
 			if err != nil {
 				return err
@@ -496,6 +509,7 @@ type Namespace struct {
 	mu         sync.RWMutex
 	snapshot   Snapshot
 	children   map[uint64]map[string]uint64
+	links      map[uint64]map[Dentry]struct{}
 	dirLocks   [256]sync.Mutex
 }
 
@@ -527,7 +541,8 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot)}, nil
+	setSnapshotNlinks(&snapshot)
+	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), links: buildLinks(snapshot)}, nil
 }
 
 // VolumeID returns the stable identifier used to scope remote metadata backups.
@@ -593,6 +608,7 @@ func (n *Namespace) Load(ctx context.Context) error {
 	n.mu.Lock()
 	n.snapshot = snapshot
 	n.children = buildChildren(snapshot)
+	n.links = buildLinks(snapshot)
 	n.mu.Unlock()
 	return nil
 }
@@ -639,6 +655,9 @@ func (n *Namespace) lookup(parent uint64, name string, chunks bool) (Entry, erro
 	if !ok {
 		return Entry{}, ErrNotFound
 	}
+	if name != "." && name != ".." {
+		entry.Parent, entry.Name = parent, name
+	}
 	if chunks {
 		return cloneEntry(entry), nil
 	}
@@ -658,8 +677,10 @@ func (n *Namespace) List(parent uint64) ([]Entry, error) {
 	}
 	children := n.children[parent]
 	entries := make([]Entry, 0, len(children))
-	for _, inode := range children {
-		entries = append(entries, cloneEntry(n.snapshot.Entries[inode]))
+	for name, inode := range children {
+		entry := cloneEntry(n.snapshot.Entries[inode])
+		entry.Parent, entry.Name = parent, name
+		entries = append(entries, entry)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	return entries, nil
@@ -701,10 +722,8 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	}
 	n.mu.Lock()
 	n.snapshot.Entries[inode] = entry
-	if n.children[parent] == nil {
-		n.children[parent] = make(map[string]uint64)
-	}
-	n.children[parent][name] = inode
+	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: inode})
+	entry = n.snapshot.Entries[inode]
 	n.mu.Unlock()
 	return cloneEntry(entry), nil
 }
@@ -871,7 +890,7 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	if err := n.updateLocked(ctx, entry); err != nil {
 		return Entry{}, err
 	}
-	return cloneEntry(entry), nil
+	return cloneEntry(n.snapshot.Entries[inode]), nil
 }
 
 func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
@@ -888,146 +907,52 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	if err := validateEntryData(entry); err != nil {
 		return err
 	}
-	if entry.Inode != 1 {
-		parent, ok := n.snapshot.Entries[entry.Parent]
-		if !ok || parent.Kind != KindDirectory {
-			return ErrNotDirectory
-		}
-		if entry.Parent != old.Parent || entry.Name != old.Name {
-			if existing, exists := n.children[entry.Parent][entry.Name]; exists && existing != entry.Inode {
-				return ErrExists
-			}
-		}
-	}
+	// Data/attribute publishers can hold an old handle image across rename or
+	// unlink. Only explicit dentry operations may change namespace topology.
+	entry.Parent, entry.Name, entry.Nlink = old.Parent, old.Name, old.Nlink
 	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), old.Chunks...)}
 	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return err
-	}
-	if entry.Inode != 1 && (entry.Parent != old.Parent || entry.Name != old.Name) {
-		delete(n.children[old.Parent], old.Name)
-		if n.children[entry.Parent] == nil {
-			n.children[entry.Parent] = make(map[string]uint64)
-		}
-		n.children[entry.Parent][entry.Name] = entry.Inode
 	}
 	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
 	return nil
 }
 
+// Remove removes the inode's canonical name. Other hard links remain live.
 func (n *Namespace) Remove(ctx context.Context, inode uint64) error {
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if inode == 1 {
-		return ErrRootMutation
-	}
-	entry, ok := n.snapshot.Entries[inode]
-	if !ok {
-		return ErrNotFound
-	}
-	if len(n.children[inode]) != 0 {
-		return ErrNotEmpty
-	}
-	if err := n.store.apply(ctx, nil, []uint64{inode}, 0, map[uint64][]chunk.Ref{inode: entry.Chunks}); err != nil {
-		return err
-	}
-	delete(n.snapshot.Entries, inode)
-	delete(n.children[entry.Parent], entry.Name)
-	delete(n.children, inode)
-	_ = entry
-	return nil
-}
-
-func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
-	_, err := n.rename(ctx, inode, newParent, newName, false)
+	_, err := n.unlinkCanonical(ctx, inode)
 	return err
 }
 
-// RenameReplace atomically moves an entry, replacing an existing compatible
-// target. It returns the removed entry, or an entry with Inode zero if absent.
-// The caller retires removed references after the transaction is durable.
-func (n *Namespace) RenameReplace(ctx context.Context, inode, newParent uint64, newName string) (Entry, error) {
-	return n.rename(ctx, inode, newParent, newName, true)
+func (n *Namespace) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
+	_, err := n.renameCanonical(ctx, inode, newParent, newName, false)
+	return err
 }
 
-func (n *Namespace) rename(ctx context.Context, inode, newParent uint64, newName string, replace bool) (Entry, error) {
-	if err := validateName(newName); err != nil {
-		return Entry{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Entry{}, err
-	}
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	entry, ok := n.snapshot.Entries[inode]
-	if !ok {
-		return Entry{}, ErrNotFound
-	}
-	if inode == 1 {
-		return Entry{}, ErrRootMutation
-	}
-	parent, ok := n.snapshot.Entries[newParent]
-	if !ok {
-		return Entry{}, ErrNotFound
-	}
-	if parent.Kind != KindDirectory {
-		return Entry{}, ErrNotDirectory
-	}
-	if entry.Kind == KindDirectory {
-		for ancestor := newParent; ancestor != 0; ancestor = n.snapshot.Entries[ancestor].Parent {
-			if ancestor == inode {
-				return Entry{}, ErrInvalidMove
-			}
-		}
-	}
-	var removed Entry
-	var deletes []uint64
-	previousChunks := map[uint64][]chunk.Ref{entry.Inode: entry.Chunks}
-	if existing, exists := n.children[newParent][newName]; exists {
-		if existing == inode {
-			return Entry{}, nil
-		}
-		if !replace {
-			return Entry{}, ErrExists
-		}
-		removed = n.snapshot.Entries[existing]
-		if removed.Kind == KindDirectory && entry.Kind != KindDirectory {
-			return Entry{}, ErrIsDirectory
-		}
-		if removed.Kind != KindDirectory && entry.Kind == KindDirectory {
-			return Entry{}, ErrNotDirectory
-		}
-		if len(n.children[existing]) != 0 {
-			return Entry{}, ErrNotEmpty
-		}
-		deletes = []uint64{existing}
-		previousChunks[existing] = removed.Chunks
-	}
-	oldParent, oldName := entry.Parent, entry.Name
-	entry.Parent, entry.Name = newParent, newName
-	if err := n.store.apply(ctx, []Entry{entry}, deletes, 0, previousChunks); err != nil {
-		return Entry{}, err
-	}
-	if removed.Inode != 0 {
-		delete(n.snapshot.Entries, removed.Inode)
-		delete(n.children, removed.Inode)
-	}
-	n.snapshot.Entries[inode] = entry
-	delete(n.children[oldParent], oldName)
-	if n.children[newParent] == nil {
-		n.children[newParent] = make(map[string]uint64)
-	}
-	n.children[newParent][newName] = inode
-	return cloneEntry(removed), nil
+// RenameReplace moves the canonical name, returning only an inode whose last
+// name was replaced. Other aliases retain both their inode and data.
+func (n *Namespace) RenameReplace(ctx context.Context, inode, newParent uint64, newName string) (Entry, error) {
+	return n.renameCanonical(ctx, inode, newParent, newName, true)
 }
 
 func (n *Namespace) Snapshot() Snapshot {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	return cloneSnapshot(n.snapshot)
+	snapshot := cloneSnapshot(n.snapshot)
+	snapshot.Dentries = make([]Dentry, 0)
+	for _, names := range n.links {
+		for dentry := range names {
+			snapshot.Dentries = append(snapshot.Dentries, dentry)
+		}
+	}
+	sort.Slice(snapshot.Dentries, func(i, j int) bool {
+		a, b := snapshot.Dentries[i], snapshot.Dentries[j]
+		if a.Parent != b.Parent {
+			return a.Parent < b.Parent
+		}
+		return a.Name < b.Name
+	})
+	return snapshot
 }
 
 func (n *Namespace) Store() *EngineStore { return n.store }
@@ -1118,7 +1043,7 @@ func cloneEntry(entry Entry) Entry {
 }
 
 func cloneSnapshot(snapshot Snapshot) Snapshot {
-	copySnapshot := Snapshot{Version: snapshot.Version, NextInode: snapshot.NextInode, Entries: make(map[uint64]Entry, len(snapshot.Entries))}
+	copySnapshot := Snapshot{Version: snapshot.Version, NextInode: snapshot.NextInode, Entries: make(map[uint64]Entry, len(snapshot.Entries)), Dentries: append([]Dentry(nil), snapshot.Dentries...)}
 	for inode, entry := range snapshot.Entries {
 		copySnapshot.Entries[inode] = cloneEntry(entry)
 	}
@@ -1127,14 +1052,11 @@ func cloneSnapshot(snapshot Snapshot) Snapshot {
 
 func buildChildren(snapshot Snapshot) map[uint64]map[string]uint64 {
 	children := make(map[uint64]map[string]uint64)
-	for inode, entry := range snapshot.Entries {
-		if inode == 1 {
-			continue
+	for _, dentry := range snapshotDentries(snapshot) {
+		if children[dentry.Parent] == nil {
+			children[dentry.Parent] = make(map[string]uint64)
 		}
-		if children[entry.Parent] == nil {
-			children[entry.Parent] = make(map[string]uint64)
-		}
-		children[entry.Parent][entry.Name] = inode
+		children[dentry.Parent][dentry.Name] = dentry.Inode
 	}
 	return children
 }

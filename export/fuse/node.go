@@ -35,9 +35,9 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if err != nil {
 		return nil, core.Errno(err)
 	}
-	if entry.Parent != n.Entry.Inode || entry.Name != name {
-		return nil, syscall.ENOENT
-	}
+	// Attributes belong to the inode; the requested name belongs to its
+	// directory entry and may be one of several hard links.
+	entry.Parent, entry.Name = n.Entry.Inode, name
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return n.newChild(ctx, entry), 0
 }
@@ -158,7 +158,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	if entry.Kind == meta.KindDirectory {
 		return syscall.EISDIR
 	}
-	if err := n.FS.Remove(ctx, entry.Inode); err != nil {
+	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
 		return core.Errno(err)
 	}
 	n.RmChild(name)
@@ -173,29 +173,39 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 	if entry.Kind != meta.KindDirectory {
 		return syscall.ENOTDIR
 	}
-	if err := n.FS.Remove(ctx, entry.Inode); err != nil {
+	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
 		return core.Errno(err)
 	}
 	n.RmChild(name)
 	return 0
 }
 
-func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, _ uint32) syscall.Errno {
-	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
-	if err != nil {
-		return core.Errno(err)
+func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, flags uint32) syscall.Errno {
+	if flags != 0 {
+		return syscall.EOPNOTSUPP
 	}
 	parent, ok := newParent.(*Node)
 	if !ok || parent.FS != n.FS {
 		return syscall.EXDEV
 	}
-	if err := n.FS.Rename(ctx, entry.Inode, parent.Entry.Inode, newName); err != nil {
+	if err := n.FS.RenameEntry(ctx, n.Entry.Inode, name, parent.Entry.Inode, newName); err != nil {
 		return core.Errno(err)
 	}
-	n.RmChild(name)
-	child := parent.newChild(ctx, mustEntry(n.FS.GetAttr(ctx, entry.Inode)))
-	parent.AddChild(newName, child, true)
+	// go-fuse updates its dentry cache after this authoritative path mutation.
 	return 0
+}
+
+func (n *Node) Link(ctx context.Context, target fusefs.InodeEmbedder, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+	source, ok := target.(*Node)
+	if !ok || source.FS != n.FS {
+		return nil, syscall.EXDEV
+	}
+	entry, err := n.FS.Link(ctx, source.Entry.Inode, n.Entry.Inode, name)
+	if err != nil {
+		return nil, core.Errno(err)
+	}
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
+	return source.EmbeddedInode(), 0
 }
 
 func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetAttrIn, out *gofuse.AttrOut) syscall.Errno {
@@ -252,7 +262,10 @@ func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 	out.Ino = entry.Inode
 	out.Size = uint64(entry.Size)
 	out.Mode = typeMode(entry) | entry.Mode
-	out.Nlink = 1
+	out.Nlink = uint32(entry.Nlink)
+	if out.Nlink == 0 {
+		out.Nlink = 1
+	}
 	out.Uid = entry.UID
 	out.Gid = entry.GID
 	if !entry.ModTime.IsZero() {
@@ -275,13 +288,6 @@ func typeMode(entry meta.Entry) uint32 {
 	return syscall.S_IFREG
 }
 
-func mustEntry(entry meta.Entry, err error) meta.Entry {
-	if err != nil {
-		return meta.Entry{}
-	}
-	return entry
-}
-
 var _ fusefs.InodeEmbedder = (*Node)(nil)
 var _ fusefs.NodeLookuper = (*Node)(nil)
 var _ fusefs.NodeGetattrer = (*Node)(nil)
@@ -291,6 +297,7 @@ var _ fusefs.NodeOpener = (*Node)(nil)
 var _ fusefs.NodeCreater = (*Node)(nil)
 var _ fusefs.NodeMkdirer = (*Node)(nil)
 var _ fusefs.NodeMknoder = (*Node)(nil)
+var _ fusefs.NodeLinker = (*Node)(nil)
 var _ fusefs.NodeUnlinker = (*Node)(nil)
 var _ fusefs.NodeRmdirer = (*Node)(nil)
 var _ fusefs.NodeRenamer = (*Node)(nil)

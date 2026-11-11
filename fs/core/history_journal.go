@@ -416,9 +416,6 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if old.Parent != v.Entry.Parent || old.Name != v.Entry.Name {
-			return errors.New("journal inode path changed before checkpoint")
-		}
 		if err := f.namespace.Update(ctx, v.Entry); err != nil {
 			return err
 		}

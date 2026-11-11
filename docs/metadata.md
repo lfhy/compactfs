@@ -58,6 +58,8 @@ CLI 不会自动改写配置。新元数据路径应使用新的 raw 缓存目�
 迁移后从同一 backend 读回，源库与原缓存保留供核对。不要同时挂载迁移前后的副本进行写入。
 
 保留卷 ID、inode 编号、属性、目录索引、format、fixed/CDC chunk 引用及扩展 bucket 的键值。
+完整目录项索引包含硬链接的全部名字；迁移、备份和重建保留多个名字指向同一 inode 的关系，
+不会将它们展开为独立文件。逻辑用量和 chunk 引用按唯一 inode 计算，新增名字不重复计费。
 Unix 路径 socket/FIFO 的类型与路径属性也随元数据保留；它们没有数据 chunk，恢复不会重建监听进程、连接或 FIFO 消息。导入和检查仍拒绝未知节点类型，以及含 size/chunk 数据的特殊节点，见[格式说明](format.md#命名空间)。
 迁移不改 codec、不重新压缩数据、不复制 backend 对象；换 backend 时还须单独复制其对象。
 裸引擎 migrate 遇到 staged 引用会拒绝，须先排空；export 通过 core 能 pin/上传残留 raw，

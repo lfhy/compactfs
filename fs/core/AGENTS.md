@@ -9,11 +9,13 @@
 - `filesystem.go` 定义生命周期并应用 fs/option；Config/ReadConfig/MetadataBackupConfig 是共享类型的别名，`handle.go`、`file.go` 提供协议中立的文件访问。
 - `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
 - 共享 Access.Create 接受 meta.KindSocket / KindFIFO，管理零数据的路径元数据；Attr/SetAttr/Remove/Rename、历史与备份复用原有元数据边界。特殊节点不进入 DataFile、raw 状态或 chunk 管线，数据打开和 resize 显式拒绝；IPC 端点、连接与 FIFO 缓冲归当前主机内核，core 不转发或备份其通信。
-- 嵌入使用的 `File.Stat` 计入未落盘大小；`File.SetAttr`/`Truncate` 与该 File 的待提交写入排序，同 inode 必须共享一个 File。
+- 同一 FileSystem 的 Open/OpenFile/OpenData 按 inode 共用一个 Handle 的可变 manifest、pending/active/jobs 与操作锁，所有硬链接可见同一写状态；每个 File 独立保存 closed，不因关闭一个 File 关闭其他打开者。每次成功 Open 借一个引用，Release/Close 成功后归还，失败保留供重试；零引用且无后台任务才移除共享 Handle。File.Stat 包括未落盘大小，SetAttr/Truncate 与共享待提交写入排序。
+- 普通 SetAttr 通过临时 Open 进入同一共享 Handle；topologyMu 排序 Open 注册与最终删除，最后链接仍有打开引用时返回 EBUSY。零引用但该 Handle 有在途任务时在 topologyMu/openMu 外排空，再重新检查名字与打开引用；排空失败不删除 inode。FileSystem.Close 同时检查已释放 Handle 的异步错误，不能因没有前端句柄漏报；raw 队列仍使用原有退休与同步屏障。
+- `links.go` 提供 Access.Link/Unlink/RenameEntry；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接才返回退休 inode。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
-- namespace删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。
+- namespace最后链接删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败或仍有其他链接时不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
@@ -21,7 +23,7 @@
 - `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/stat](../stat/AGENTS.md)，core 不反导该包。
 - `statfs.go` 的 `StatFS` / `StatFSProvider` 是可选容量能力，不扩展 Access。StatFSMode 默认 logical：有 QuotaBytes 时返回独立逻辑额度；无限额时总量为逻辑用量加物理空闲量，空闲/可用保留真实物理采样，容量会随两者变化。后端容量未知且无限额时只报告已知逻辑用量、零可用；逻辑单位为 1 字节，inode 容量未知。physical 模式直接报告物理池，不被 quota 遮盖，单位为 4096 字节。
 - 物理容量经 backend.SpaceReporter 按文件系统 ID 去重；未知能力与真实错误区分，后者继续传递。StatFS 不扫描文件、不排空上传、不从缓存或元数据目录推算容量，不改变配额准入、卷格式或同步边界；远程 Access 尚无容量 RPC，保持未知。
-- `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
+- `rename.go` / `links.go` 处理原子替换后的配额和 raw 引用退休；目标仍有其他硬链接时保留 inode，源/目标指向同 inode 时不删除任一名字。
 
 ## 开发思路
 

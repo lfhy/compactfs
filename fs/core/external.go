@@ -24,6 +24,7 @@ func ExternalVersion(e meta.Entry) string {
 		refs[i] = ref{r, []byte(r.Manifest)}
 	}
 	e.Chunks = nil
+	e.Nlink = 0 // derived topology is not part of a durable data version
 	b, _ := json.Marshal(struct {
 		Entry meta.Entry
 		Refs  []ref
@@ -39,6 +40,8 @@ func (f *File) ExternalSnapshot(ctx context.Context) (meta.Entry, error) {
 	if f.closed {
 		return meta.Entry{}, os.ErrClosed
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	if err := f.sync(ctx, true); err != nil {
 		return meta.Entry{}, err
 	}
@@ -59,6 +62,8 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 	if f.closed {
 		return meta.Entry{}, os.ErrClosed
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	if size < 0 || len(patches) == 0 || len(patches) > 4096 {
 		return meta.Entry{}, errors.New("invalid external chunk patch")
 	}

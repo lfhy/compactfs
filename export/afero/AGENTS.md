@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `FS` 实现 `github.com/spf13/afero.Fs`，`File` 实现 afero.File 与 io/fs.ReadDirFile。
+- 具体 *FS.Link(oldname,newname) 通过 Access.Link 创建共享 inode 的硬链接；afero.Fs 没有硬链接方法，afero.Linker 指的是 symlink，不得混用。路径删除/改名使用 Unlink/RenameEntry，Stat/Readdir 刷新共享属性后仍保留实际 dentry 名称。
 - socket/FIFO 可通过 Stat/Readdir 识别 ModeSocket / ModeNamedPipe，属性与路径操作继续经 Access；OpenFile 对特殊 inode 明确拒绝，不得将 nil DataFile 当普通文件使用。afero.Fs 没有 Mknod 或内核 IPC 接口，SDK 可用 core.Access.Create 保存节点元数据，但不由此创建通信端点。
 - afero.Fs 没有原生 Statfs 接口；需要容量的 SDK 调用方可查询所持 core 的可选 StatFSProvider，不在适配器另造容量计算或改变引擎所有权。通过 option.WithStatFSMode("logical") 或 option.WithStatFSMode("physical") 选择共享显示模式，默认 logical；沿用 core 的逻辑用量、配额与物理空间边界。
 - `fs.go` 管理命名空间、共享 inode 和适配器生命周期，`file.go` 处理打开标志、偏移、目录游标和同步，路径与错误转换留在本层。
@@ -13,7 +14,7 @@
 - 普通 I/O 不持有整个 FS 的命名空间锁；共享 inode 锁协调追加、截断、属性与重命名。
 - Close/Sync 按配置确认本地或 backend，FS.Close 不关闭调用方传入的引擎；调用方之后依次关闭 core、缓存、元数据和 worker。
 - New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/stat.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
-- core 当前没有删除后仍开放的 inode 生命周期；Remove、RemoveAll 和覆盖 Rename 遇到打开目标返回 EBUSY，不能静默破坏活动句柄。
+- core 当前没有最后 unlink 后仍开放的 inode 生命周期；Remove、RemoveAll 和覆盖 Rename 只有移除打开目标的最后链接时返回 EBUSY。RemoveAll 按 inode 累计所删名字数，不能因每个别名单独看仍有链接而删空活动 inode。
 - 不模拟符号链接、atime 或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
 - 可运行接入示例维护在 `examples/afero/main.go`，README 区分 SDK With* 与 CLI TOML；更新配置时同步说明 Afero/FUSE 同卷切换所需的 backend、元数据、分块与关闭/排空顺序，并在隔离目录验证双向读回。
 
@@ -21,7 +22,7 @@
 
 - 路径遍历使用 Namespace.LookupAttr，避免只查名字却复制完整 chunk 引用；真实 Stat 仍经 core 合并尚未落盘的属性。
 
-- 有限数量的 Readdir/Readdirnames/ReadDir 共用 core.DirectoryPageSize 和 Namespace.ReadDirPage，不预载目录全部 FileInfo。每页单独一致，跨页允许观察并发变化；Seek(0) 重置游标。保留对尚未落盘的打开文件属性的读取，并跳过页读取后已删除/移走的名字。
+- 有限数量的 Readdir/Readdirnames/ReadDir 共用 core.DirectoryPageSize 和 Namespace.ReadDirPage，不预载目录全部 FileInfo。每页单独一致，跨页允许观察并发变化；Seek(0) 重置游标。刷新尚未落盘的打开文件属性并保留页内名字，跳过刷新时已不存在的 inode；并发改名或删除别名后，本页仍可能返回先前观察到的名字。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"syscall"
 	"time"
@@ -9,14 +10,17 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-// Handle owns one open file's mutable I/O state. Protocol adapters translate
-// its read results and errors; the shared engine owns write ordering and sync.
+// Handle is the inode's shared mutable I/O state. Each successful Open borrows
+// one reference and must Release once; other opens remain usable. Use DataFile
+// when per-descriptor close state is needed. The engine owns pending jobs.
 type Handle struct {
 	fs     *FileSystem
 	inode  uint64
 	name   string
 	mu     sync.Mutex
 	metaMu sync.Mutex
+	opMu   sync.RWMutex
+	refs   int // guarded by FileSystem.openMu; zero for internal borrowed helpers
 	// Concurrent FUSE writes may enter the same handle. A read lock keeps
 	// them from waiting behind one another just to establish the write/flush
 	// ordering; Flush takes the exclusive side and waits for all active writes.
@@ -37,6 +41,8 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, 
 }
 
 func (h *Handle) read(ctx context.Context, dest []byte, off int64, borrow bool) (ReadResult, syscall.Errno) {
+	h.opMu.RLock()
+	defer h.opMu.RUnlock()
 	d := h.fs.diag
 	started := time.Now()
 	if d != nil {
@@ -71,6 +77,8 @@ func (h *Handle) read(ctx context.Context, dest []byte, off int64, borrow bool) 
 }
 
 func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+	h.opMu.RLock()
+	defer h.opMu.RUnlock()
 	d := h.fs.diag
 	started := time.Now()
 	if d != nil {
@@ -173,6 +181,8 @@ func (h *Handle) planReadLocked(dest []byte, off int64) ([]byte, []readRange, er
 }
 
 func (h *Handle) Flush(ctx context.Context) syscall.Errno {
+	h.opMu.Lock()
+	defer h.opMu.Unlock()
 	started := time.Now()
 	if h.fs.diag != nil {
 		h.fs.diag.fuseOperations.Add(1)
@@ -190,6 +200,8 @@ func (h *Handle) Flush(ctx context.Context) syscall.Errno {
 }
 
 func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
+	h.opMu.Lock()
+	defer h.opMu.Unlock()
 	started := time.Now()
 	if h.fs.diag != nil {
 		h.fs.diag.fuseOperations.Add(1)
@@ -222,6 +234,8 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 }
 
 func (h *Handle) Release(ctx context.Context) syscall.Errno {
+	h.opMu.Lock()
+	defer h.opMu.Unlock()
 	started := time.Now()
 	if h.fs.diag != nil {
 		h.fs.diag.fuseOperations.Add(1)
@@ -232,5 +246,52 @@ func (h *Handle) Release(ctx context.Context) syscall.Errno {
 		h.fs.recordHandleError("release", h, err)
 		return Errno(err)
 	}
+	h.releaseReference()
 	return 0
+}
+
+func (f *FileSystem) sharedHandle(inode uint64) *Handle {
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	return f.openHandles[inode]
+}
+
+func (h *Handle) releaseReference() {
+	h.fs.openMu.Lock()
+	defer h.fs.openMu.Unlock()
+	if h.fs.openHandles[h.inode] != h || h.refs == 0 {
+		return
+	}
+	h.refs--
+	h.forgetIfIdleLocked()
+}
+
+func (h *Handle) forgetIfIdle() {
+	h.fs.openMu.Lock()
+	defer h.fs.openMu.Unlock()
+	h.forgetIfIdleLocked()
+}
+
+func (h *Handle) forgetIfIdleLocked() {
+	if h.refs != 0 || h.fs.openHandles[h.inode] != h {
+		return
+	}
+	h.mu.Lock()
+	idle := len(h.pending) == 0 && len(h.active) == 0 && len(h.jobs) == 0
+	h.mu.Unlock()
+	if idle {
+		delete(h.fs.openHandles, h.inode)
+	}
+}
+
+func (f *FileSystem) sharedHandleErrors() error {
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	var result error
+	for _, h := range f.openHandles {
+		h.mu.Lock()
+		result = errors.Join(result, h.firstErr)
+		h.mu.Unlock()
+	}
+	return result
 }

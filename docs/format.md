@@ -77,7 +77,7 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | `state` | `version` | 8 字节 metadata schema version，当前 `3` |
 | `state` | `volume_id` | 32 字节小写十六进制卷 ID，用于隔离 backend 备份 |
 | `state` | `next_inode` | 8 字节下一 inode |
-| `entries` | 8 字节 inode | 目录、普通文件或 socket/FIFO 路径属性记录 |
+| `entries` | 8 字节 inode | 目录、普通文件或 socket/FIFO 的共享 inode 属性记录 |
 | `dentries` | 8 字节 parent inode + name | 8 字节 child inode |
 | `chunks` | 8 字节 inode + 8 字节 index | 一个 chunk 引用 |
 | `compactfs.block.v1` | 8 字节卷 inode | block 几何记录 |
@@ -143,7 +143,14 @@ stored size 不超过 raw size。叶子均按原来的对象键保存，原始�
 entries/chunks 的编码继续按上文定义；文件名不使用完整路径。Create、rename/replace 和 unlink 的
 inode/dentry 更改在同一事务中提交，Snapshot/备份也包含该索引。加载时检查索引完整性和 inode 对应关系。
 目录页从 parent 前缀和排他的最后一个名字 Seek，返回有序且无 chunk 列表的属性，默认每页 256 条。
-本项目仍不支持硬链接；同一 inode 只有一个 parent/name，不能声称支持完整 hardlink 生命周期。
+
+非目录 inode 可以由多个 dentry 引用，硬链接共享 size、属性及 chunk 引用，不复制数据。`Entry.Parent/Name`
+只记录一个仍存在的 canonical 名称；Lookup 和目录页返回所查目录项的 parent/name，路径修改必须指定实际目录项。
+`Entry.Nlink` 由完整目录项表派生，不增加 inode 二进制字段；目录保持单一父目录，禁止创建目录硬链接。
+`Snapshot.Dentries` 保存全部名字，不能只从每个 inode 的 canonical 名称重建快照，否则会丢失别名。
+
+这一扩展沿用既有 metadata schema v3、dentry 键值及 inode 字节布局。原有单名字 v3 卷直接打开，不执行迁移；
+写入别名后的目录索引不符合旧程序的一 inode 一名字校验，旧程序会明确拒绝，不能用它挂载或重写该卷。
 
 ## 挂载规则
 

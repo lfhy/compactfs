@@ -255,6 +255,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			}
 			delete(h.jobs, job)
 			h.mu.Unlock()
+			h.forgetIfIdle()
 			if release {
 				releaseRawChunk(job.raw, true)
 			}

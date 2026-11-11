@@ -222,6 +222,12 @@ CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，�
 
 WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
 
+硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失才释放逻辑 quota 并退休引用。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。
+
+最后链接删除/覆盖：topologyMu 内查目标和打开引用 → 仍有引用则 EBUSY；零引用在途任务在拓扑/registry锁外排空 → 重新检查路径及新打开者 → 原子移除目录项和 inode → 退休配额/引用。排空失败保留 inode；Open 注册使用同一拓扑门禁，Close 仍扫描已释放 Handle 的异步错误。
+
+硬链接历史：按 inode 自动写前记录使用 canonical 路径，Unlink/RenameEntry 使用所选路径，CheckpointTree 按实际遍历名字记录。文件恢复只替换一个名字并发布新 inode，其他别名保留旧 inode；逐项配额只在原 inode 的最后链接被替换时扣除，不把按路径版本当作完整链接拓扑快照。
+
 历史 CLI：setup/new 的 --history → storage.history（块模式 block.storage.history）→ mount/blk 统一 WithHistory。离线 history list 用索引分页，show --version 查看详情；rollback/restore --version 共用实现，用保存路径或 --to 解析目标，--parents 可建目录，--replace 才允许替换，成功 Sync 后重新挂载。
 
 路径历史：history list/versions /dir（或 --path）→ HistoryQuery.Recursive → 持久 ancestor hash + ID 索引 → 有界 ID 升序页。目录无需仍在命名空间，包含已删除后代；根目录用主表，--recursive=false 用原精确路径索引。show/rollback /file --version 必须核对历史路径；tree_index 标记阻止旧开发历史库返回不完整结果。

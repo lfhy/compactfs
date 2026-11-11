@@ -36,7 +36,11 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	if err := regularFileError(entry.Kind); err != nil {
 		return nil, err
 	}
-	return &File{h: &Handle{fs: f, inode: entry.Inode, name: entry.Name}}, nil
+	h, err := f.Open(entry.Inode)
+	if err != nil {
+		return nil, err
+	}
+	return &File{h: h}, nil
 }
 
 // CreateFile creates a sparse file: unwritten ranges do not allocate chunks.
@@ -74,6 +78,8 @@ func (f *File) Stat(ctx context.Context) (meta.Entry, error) {
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
 	}
+	f.h.opMu.RLock()
+	defer f.h.opMu.RUnlock()
 	entry, err := f.h.fs.Attr(f.h.inode)
 	if err != nil {
 		return meta.Entry{}, err
@@ -99,6 +105,8 @@ func (f *File) SetAttr(ctx context.Context, update AttrUpdate) (meta.Entry, erro
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	if f.h.fs.staging == nil {
 		// Unstaged handles own mutable manifests. Finish them before resizing or
 		// changing attributes, then reload instead of republishing stale fields.
@@ -106,7 +114,7 @@ func (f *File) SetAttr(ctx context.Context, update AttrUpdate) (meta.Entry, erro
 			return meta.Entry{}, err
 		}
 	}
-	entry, err := f.h.fs.SetAttr(ctx, f.h.inode, update)
+	entry, err := f.h.fs.setAttrWithHistory(ctx, f.h.inode, update)
 	if err != nil {
 		return meta.Entry{}, err
 	}
@@ -175,6 +183,8 @@ func (f *File) Sync(ctx context.Context, backend bool) error {
 	if f.closed {
 		return os.ErrClosed
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	return f.sync(ctx, backend)
 }
 
@@ -211,6 +221,8 @@ func (f *File) Discard(ctx context.Context, off, length int64) error {
 	if f.closed || off < 0 || length < 0 {
 		return syscall.EINVAL
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	if length == 0 {
 		return nil
 	}
@@ -320,9 +332,12 @@ func (f *File) close(ctx context.Context, backend bool) error {
 	if f.closed {
 		return nil
 	}
+	f.h.opMu.Lock()
+	defer f.h.opMu.Unlock()
 	if err := f.sync(ctx, backend); err != nil {
 		return err
 	}
 	f.closed = true
+	f.h.releaseReference()
 	return nil
 }

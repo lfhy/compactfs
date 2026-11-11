@@ -17,6 +17,7 @@
 
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。
 - setup/format/metadata/history 说明 Unix 路径 socket 与 FIFO 的节点元数据支持：仅当前主机、同一挂载视图的内核 IPC，复制和恢复只保留路径/属性，不恢复监听、连接或消息；设备节点与 symlink 不在本次范围。未知 kind 与带数据的特殊节点必须拒绝，不将 FUSE 支持写成 Afero 普通文件流或跨主机转发能力。
+- 硬链接说明以生产 Namespace 的完整 Dentries、共享 inode 与派生 Nlink 为准；区分 FUSE ln、具体 Afero FS.Link 和共享 Access 路径操作，不将 afero.Linker 当硬链接接口。元数据备份保留链接拓扑，按路径文件历史恢复新 inode，不声称树级原子恢复或完整 unlink-open；不改写原型及历史实测报告。
 - fs/stat拥有显式Unix HTTP/pprof服务，core只保留统计与有界日志；SDK用Listen/Close，本地mount/blk由storage.Export组装，FUSE Mount不隐式监听。诊断借用引擎，必须先cancel/join全部诊断请求再关存储；Access不强制诊断或FUSE计数方法。layout和structure-review维护当前API边界，验证报告由实际结果另行记录。
 - core-boundaries-validation-20261110.md/.json记录诊断生命周期拆分、只读状态索引与删除配额修复；保留旧产品确定失败、最终干净二进制的FUSE/NBD读回、全量/race及源码hash，不把状态数减少换算成吞吐或RSS结论。
 - 集群组件当前统一在 fs/cluster/{auth,authority,placement,files,backup,data,gateway}；父包保留基础协议且不回导子包。迁移只改公开Go路径和包名，不推导wire/持久格式或性能变化；历史JSON不改，历史MD保留原快照包名，只修live源码链接/当前复现命令。

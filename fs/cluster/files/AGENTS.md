@@ -4,9 +4,10 @@
 
 - 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。
 - Create/GetAttr/Readdir/SetAttr/Remove/Rename 沿现有 Kind/Entry 传递 socket/FIFO 元数据，仍经过角色、namespace 和 authority 门禁；特殊节点不经 OpenData 分配数据句柄或签发 HTTP/STS 数据计划。IPC 端点由挂载客户端所在主机内核拥有，只持久/复制路径属性，不承诺跨主机或跨挂载通信。
+- Link/Unlink/RenameEntry 是 writer 控制操作，按已认证 namespace 绑定 inode 和实际 parent/name；响应 Nlink 来自同一共享 inode。非最后 unlink/替换不关闭其他名字的 DataFile，活动 direct lease 继续挡住拓扑变化，不因新增别名复制数据或签发额外传输计划。
 - WebSocket 仅传有界控制消息；文件内容走同端口 HTTP body，以短期、精确范围 STS 授权，完整长度和 XXH3-128 校验后才写入或交付。
 - 每 inode 共享一个 DataFile 并排序操作；句柄绑定认证主体与会话，有界数量、计划期限与会话清理。未完成请求的网络错误不能解释为操作未提交，也不自动重放修改。
-- 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。打开文件的删除和替换返回 EBUSY，不提供完整 POSIX unlink-open 语义。
+- 本包依赖组装方传入权威 Gate；结果不确定时控制和既有 HTTP 计划一并停止准入。删除/替换打开文件的最后链接返回 EBUSY，其他链接继续共享 inode，不提供完整 POSIX unlink-open 语义。
 - 身份在所属命名空间内按整卷授予只读/读写能力，不能宣称服务端逐 inode POSIX ACL。Gateway 只转发，不取得签票密钥。
 - `node.*`、`authority.*`、`backup.*` 属于控制扩展，必须交给 `ServerConfig.Other` 的专用 handler 自行校验角色；不能把它们当普通文件方法，也不能在文件服务层复用 client/reader 权限放行。
 

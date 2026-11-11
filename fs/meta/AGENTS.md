@@ -7,6 +7,7 @@
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
+- `links.go` 管理多 dentry 共享 inode：Snapshot.Dentries 必须保留完整名字表，Nlink 由目录索引派生，不写入 inode 二进制。Parent/Name 仅为仍存在的 canonical 名称；Lookup/ReadDirPage 返回实际目录项视图。Link 禁止目录，Unlink/RenameEntry 指定 parent/name；最后链接消失才返回退休 inode，数据/属性 Update 不得用旧句柄恢复已删名字。
 - KindSocket / KindFIFO 表示只有路径和属性的特殊节点，Size=0 且 Chunks 为空；创建、更新、解码、快照校验和 RestoreEntry 使用同一类型约束，未知 kind（含整数截断）必须拒绝。history 也仅接受零数据、无 Patches 的特殊节点；生产 bbolt/Pebble、复制、迁移与备份保留类型，不保存内核端点或消息。独立 pebble/ 原型的能力另行界定。
 - 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
@@ -14,7 +15,7 @@
 - 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 100 µs 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。
 - 默认 `SyncInterval` 每 50 ms 建立一次 fsync 边界；显式 `Sync` 在队列尾部插入屏障，等待此前事务并执行 `db.Sync`。普通 create/unlink 成功不承诺崩溃持久，文件 fsync 和 `compactfs sync` 才建立确认边界。
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
-- `RenameReplace` 在同一事务移动源并删除目标，返回被替换引用供 core 退休；普通 Rename 保留目标存在时报错，两个入口都禁止目录环。
+- `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。源与目标是同 inode 时保持两个名字不变；普通 Rename 保留目标存在时报错，目录移动禁止环。
 - Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v3。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。
 
@@ -26,7 +27,7 @@
 
 - OpenNamespace 只 Load 一次；LookupAttr 是不复制 manifest 的路径查询，Lookup/Get 继续返回独立的完整引用副本。性能变更须覆盖大 manifest 和并发首写，不能误把属性快照用于数据读取。
 
-- schema v3 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；不迁移旧 schema。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。
+- schema v3 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；原单名字 v3 卷无需迁移，别名写入后旧 binary 明确拒绝一 inode 多名字索引。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。
 
 - pebble/ 是独立 inode/dentry 原型，只有 Pebble 按需查询与 block cache，不加载全量索引；默认同步 WAL，NoSync 显式选择。尚未接入当前 Namespace 的 chunk/backup/quota 契约和三种导出，不能在 CLI 中冒充可用替换。实测与限制见 docs/metadata-pebble.md。
 
@@ -40,7 +41,7 @@
 
 - format bucket 的 backend_identity 扩展键独立固定对象阵列布局；交换、备份和恢复必须保留。既有 chunk 未绑定阵列时拒绝直接改为阵列，不能猜测数据已迁移。
 
-- history.go 保存操作前的完整 inode/chunk 版本和有界保留索引；禁止 staged 引用，RecordHistory 同步后才允许破坏旧状态。历史不装入 Namespace RAM 索引；备份、迁移、恢复和未来 GC 必须遍历历史引用。RestoreEntry 使用新 inode 原子发布，调用方负责停止导出和配额/缓存退休。
+- history.go 保存操作前的完整 inode/chunk 版本和有界保留索引；禁止 staged 引用，RecordHistory 同步后才允许破坏旧状态。历史不装入 Namespace RAM 索引；备份、迁移、恢复和未来 GC 必须遍历历史引用。历史路径镜像不编码活跃 Nlink 或整组链接关系；RestoreEntry 使用新 inode 原子替换所选 dentry，其他别名继续引用原 inode，只返回失去最后链接的 displaced inode，调用方负责停止导出和配额/缓存退休。
 
 - ReconcileNamespaces仅接受可信Auth目录，允许展示名变化但不得遗漏已持久化的稳定ID；静态配置继续EnsureNamespaces固定名称和ID。在线只同步已初始化scope，不能把尚无format/core的账号提前写进备份catalog。
 

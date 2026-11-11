@@ -56,6 +56,9 @@ type FileSystem struct {
 	stagedQueue       *stagedQueue
 	stagedMu          sync.RWMutex
 	stagedFiles       map[uint64]*stagedFile
+	openMu            sync.Mutex
+	openHandles       map[uint64]*Handle
+	topologyMu        sync.RWMutex // Open registration versus final inode removal
 	retireMu          sync.Mutex
 	retired           []string
 	stagedBufferLimit int64
@@ -438,7 +441,7 @@ func (f *FileSystem) close() error {
 		}
 		return historyErr
 	}
-	poolErr := f.pool.Wait()
+	poolErr := errors.Join(f.pool.Wait(), f.sharedHandleErrors())
 	if f.backup != nil && poolErr == nil {
 		backupErr = f.backup.Close()
 	}

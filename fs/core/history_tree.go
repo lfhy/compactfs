@@ -223,6 +223,7 @@ func (f *FileSystem) preflightHistoryTree(ctx context.Context, items []HistoryRe
 		planned[item.To] = item.Kind
 	}
 	used := f.quota.UsageBytes()
+	remaining := make(map[uint64]uint32)
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -260,7 +261,17 @@ func (f *FileSystem) preflightHistoryTree(ctx context.Context, items []HistoryRe
 				return fmt.Errorf("%s exists; use --replace: %w", item.To, meta.ErrExists)
 			}
 			if target.Kind == meta.KindFile {
-				used -= target.Size
+				links, seen := remaining[target.Inode]
+				if !seen {
+					links = target.Nlink
+				}
+				if links > 0 {
+					links--
+				}
+				remaining[target.Inode] = links
+				if links == 0 {
+					used -= target.Size
+				}
 			}
 		}
 		if item.Kind == meta.KindFile {
@@ -315,17 +326,23 @@ func (f *FileSystem) CheckpointTree(ctx context.Context, inode uint64, label str
 	if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
 		return err
 	}
-	var walk func(uint64) error
-	walk = func(id uint64) error {
+	var walk func(uint64, uint64, string) error
+	walk = func(id, parent uint64, name string) error {
 		entry, _, err := f.namespace.GetChunk(id, -1)
 		if err != nil {
 			return err
 		}
 		if id != 1 {
-			v, err := f.recordHistory(ctx, id, "checkpoint", label, 0, 0)
+			v, err := f.historyImageAt(ctx, parent, name, "checkpoint")
+			v.Label = label
+			var saved []meta.HistoryVersion
+			if err == nil {
+				saved, err = f.namespace.Store().RecordHistory(ctx, []meta.HistoryVersion{v}, f.history.retention)
+			}
 			if err != nil {
 				return err
 			}
+			v = saved[0]
 			if visit != nil {
 				if err := visit(v); err != nil {
 					return err
@@ -341,7 +358,7 @@ func (f *FileSystem) CheckpointTree(ctx context.Context, inode uint64, label str
 				return err
 			}
 			for _, child := range page {
-				if err := walk(child.Inode); err != nil {
+				if err := walk(child.Inode, child.Parent, child.Name); err != nil {
 					return err
 				}
 			}
@@ -351,5 +368,9 @@ func (f *FileSystem) CheckpointTree(ctx context.Context, inode uint64, label str
 			cursor = page[len(page)-1].Name
 		}
 	}
-	return walk(inode)
+	entry, err := f.namespace.Get(inode)
+	if err != nil {
+		return err
+	}
+	return walk(inode, entry.Parent, entry.Name)
 }

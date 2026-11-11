@@ -160,7 +160,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "create", "create_data", "setattr", "remove", "rename", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -286,6 +286,79 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		r := failure(err)
 		r.Entry = stripEntry(e)
 		return r, nil
+	case "link":
+		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
+			return failure(syscall.EAGAIN), nil
+		}
+		e, err := fs.Link(ctx, q.Inode, q.Parent, q.Name)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "unlink":
+		e, err := fs.Lookup(ctx, q.Parent, q.Name)
+		if err != nil {
+			return failure(err), nil
+		}
+		if f := s.files[e.Inode]; f != nil {
+			if s.liveLease(f) {
+				return failure(syscall.EAGAIN), nil
+			}
+			if e.Nlink <= 1 {
+				if f.refs > 0 {
+					return failure(syscall.EBUSY), nil
+				}
+				f.mu.Lock()
+				err = f.file.CloseLocal(ctx)
+				f.mu.Unlock()
+				if err != nil {
+					return failure(err), nil
+				}
+				delete(s.files, e.Inode)
+			}
+		}
+		return failure(fs.Unlink(ctx, q.Parent, q.Name)), nil
+	case "rename_entry":
+		source, err := fs.Lookup(ctx, q.Parent, q.Name)
+		if err != nil {
+			return failure(err), nil
+		}
+		dst, dstErr := fs.Lookup(ctx, q.NewParent, q.NewName)
+		if dstErr != nil && !errors.Is(dstErr, meta.ErrNotFound) {
+			return failure(dstErr), nil
+		}
+		if dstErr == nil && dst.Inode == source.Inode {
+			return failure(fs.RenameEntry(ctx, q.Parent, q.Name, q.NewParent, q.NewName)), nil
+		}
+		if f := s.files[source.Inode]; f != nil {
+			if s.liveLease(f) {
+				return failure(syscall.EAGAIN), nil
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if _, err := f.file.SetAttr(ctx, core.AttrUpdate{}); err != nil {
+				return failure(err), nil
+			}
+		}
+		if dstErr == nil {
+			if f := s.files[dst.Inode]; f != nil {
+				if s.liveLease(f) {
+					return failure(syscall.EAGAIN), nil
+				}
+				if dst.Nlink <= 1 {
+					if f.refs > 0 {
+						return failure(syscall.EBUSY), nil
+					}
+					f.mu.Lock()
+					err = f.file.CloseLocal(ctx)
+					f.mu.Unlock()
+					if err != nil {
+						return failure(err), nil
+					}
+					delete(s.files, dst.Inode)
+				}
+			}
+		}
+		return failure(fs.RenameEntry(ctx, q.Parent, q.Name, q.NewParent, q.NewName)), nil
 	case "open", "create_data":
 		if len(s.handles) >= s.cfg.MaxHandles {
 			return failure(syscall.EMFILE), nil
@@ -355,10 +428,19 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		r.Entry = stripEntry(e)
 		return r, nil
 	case "remove":
-		if f := s.files[q.Inode]; f != nil && f.refs > 0 {
-			return failure(syscall.EBUSY), nil
+		entry, err := fs.GetAttr(ctx, q.Inode)
+		if err != nil {
+			return failure(err), nil
 		}
 		if f := s.files[q.Inode]; f != nil {
+			if s.liveLease(f) {
+				return failure(syscall.EAGAIN), nil
+			}
+			if f.refs > 0 && entry.Nlink <= 1 {
+				return failure(syscall.EBUSY), nil
+			}
+		}
+		if f := s.files[q.Inode]; f != nil && entry.Nlink <= 1 {
 			f.mu.Lock()
 			err = f.file.CloseLocal(ctx)
 			f.mu.Unlock()
@@ -382,10 +464,13 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 		}
 		if dst, e := fs.Lookup(ctx, q.Parent, q.Name); e == nil && dst.Inode != q.Inode {
-			if f := s.files[dst.Inode]; f != nil && f.refs > 0 {
+			if f := s.files[dst.Inode]; f != nil && s.liveLease(f) {
+				return failure(syscall.EAGAIN), nil
+			}
+			if f := s.files[dst.Inode]; f != nil && f.refs > 0 && dst.Nlink <= 1 {
 				return failure(syscall.EBUSY), nil
 			}
-			if f := s.files[dst.Inode]; f != nil {
+			if f := s.files[dst.Inode]; f != nil && dst.Nlink <= 1 {
 				f.mu.Lock()
 				err = f.file.CloseLocal(ctx)
 				f.mu.Unlock()

@@ -217,12 +217,18 @@ func (f *FS) Stat(name string) (os.FileInfo, error) {
 }
 
 func (f *FS) statEntry(entry meta.Entry) (meta.Entry, error) {
+	parent, name := entry.Parent, entry.Name
+	var attr meta.Entry
+	var err error
 	if shared := f.files[entry.Inode]; shared != nil && shared.data != nil {
 		shared.mu.RLock()
 		defer shared.mu.RUnlock()
-		return shared.data.Stat(f.ctx)
+		attr, err = shared.data.Stat(f.ctx)
+	} else {
+		attr, err = f.storage.GetAttr(f.ctx, entry.Inode)
 	}
-	return f.storage.GetAttr(f.ctx, entry.Inode)
+	attr.Parent, attr.Name = parent, name
+	return attr, err
 }
 
 func (f *FS) Remove(name string) error {
@@ -236,10 +242,12 @@ func (f *FS) Remove(name string) error {
 		var entry meta.Entry
 		entry, err = f.lookup(clean, directory)
 		if err == nil {
-			if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 {
+			if entry.Inode == 1 {
+				err = syscall.EBUSY
+			} else if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 && (entry.Kind == meta.KindDirectory || entry.Nlink <= 1) {
 				err = syscall.EBUSY
 			} else {
-				err = f.storage.Remove(f.ctx, entry.Inode)
+				err = f.storage.Unlink(f.ctx, entry.Parent, entry.Name)
 			}
 		}
 	}
@@ -266,14 +274,16 @@ func (f *FS) RemoveAll(name string) error {
 	if err != nil {
 		return pathError("removeall", name, err)
 	}
-	var inodes []uint64
+	var entries []meta.Entry
+	removing := make(map[uint64]uint64)
 	var collect func(meta.Entry) error
 	collect = func(entry meta.Entry) error {
 		if err := f.ctx.Err(); err != nil {
 			return err
 		}
 		if entry.Inode != 1 {
-			if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 {
+			removing[entry.Inode]++
+			if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 && (entry.Kind == meta.KindDirectory || removing[entry.Inode] >= uint64(entry.Nlink)) {
 				return syscall.EBUSY
 			}
 		}
@@ -296,15 +306,15 @@ func (f *FS) RemoveAll(name string) error {
 			}
 		}
 		if entry.Inode != 1 {
-			inodes = append(inodes, entry.Inode)
+			entries = append(entries, entry)
 		}
 		return nil
 	}
 	if err := collect(entry); err != nil {
 		return pathError("removeall", name, err)
 	}
-	for _, inode := range inodes {
-		if err := f.storage.Remove(f.ctx, inode); err != nil {
+	for _, entry := range entries {
+		if err := f.storage.Unlink(f.ctx, entry.Parent, entry.Name); err != nil {
 			return pathError("removeall", name, err)
 		}
 	}
@@ -349,7 +359,7 @@ func (f *FS) Rename(oldname, newname string) error {
 	if newdir && source.Kind != meta.KindDirectory {
 		return wrap(syscall.ENOTDIR)
 	}
-	if shared := f.files[target.Inode]; shared != nil && shared.refs != 0 {
+	if shared := f.files[target.Inode]; shared != nil && shared.refs != 0 && (target.Kind == meta.KindDirectory || target.Nlink <= 1) {
 		return wrap(syscall.EBUSY)
 	}
 	if shared := f.files[source.Inode]; shared != nil && shared.data != nil {
@@ -359,7 +369,44 @@ func (f *FS) Rename(oldname, newname string) error {
 			return wrap(err)
 		}
 	}
-	return wrap(f.storage.Rename(f.ctx, source.Inode, parent.Inode, base))
+	return wrap(f.storage.RenameEntry(f.ctx, source.Parent, source.Name, parent.Inode, base))
+}
+
+// Link adds a name for the same inode. The afero.Fs interface itself has no
+// hard-link operation; applications can call this method on *FS.
+func (f *FS) Link(oldname, newname string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	wrap := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: storageError(err)}
+	}
+	if err := f.ready(); err != nil {
+		return wrap(err)
+	}
+	oldclean, olddir, err := cleanName(oldname)
+	if err != nil {
+		return wrap(err)
+	}
+	source, err := f.lookup(oldclean, olddir)
+	if err != nil {
+		return wrap(err)
+	}
+	newclean, newdir, err := cleanName(newname)
+	if err != nil {
+		return wrap(err)
+	}
+	if newdir {
+		return wrap(syscall.ENOTDIR)
+	}
+	parent, base, err := f.parent(newclean)
+	if err != nil {
+		return wrap(err)
+	}
+	_, err = f.storage.Link(f.ctx, source.Inode, parent.Inode, base)
+	return wrap(err)
 }
 
 func (f *FS) setAttr(op, name string, update core.AttrUpdate) error {
