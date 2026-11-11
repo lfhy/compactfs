@@ -20,6 +20,8 @@ import time
 import uuid
 
 HEADER = struct.Struct('!4sHHIIQQ')
+PAGE = 4096
+CHUNK = 1024 * 1024
 POLY = 0x82F63B78
 TABLE = []
 for value in range(256):
@@ -62,7 +64,9 @@ def response(conn, op):
 
 def put(conn, key, data, bad_crc=False):
     request(conn, 2, key, len(data))
-    conn.sendall(struct.pack('!I', len(data)) + data if data else b'')
+    for offset in range(0, len(data), CHUNK):
+        frame = data[offset:offset + CHUNK]
+        conn.sendall(struct.pack('!I', len(frame)) + frame)
     conn.sendall(struct.pack('!IQQ', 0, len(data), crc32c(data) ^ int(bad_crc)))
     return response(conn, 2)
 
@@ -152,6 +156,65 @@ class Store:
     def close(self):
         if self.process is not None:
             self.stop()
+
+
+def seal(block):
+    struct.pack_into('<I', block, len(block) - 4, crc32c(block[:-4]))
+
+
+def write_image(image, offset, data):
+    # These paths are newly created regular images owned by this test's Store.
+    assert image.is_file() and not image.is_symlink()
+    with image.open('r+b', buffering=0) as output:
+        output.seek(offset)
+        assert output.write(data) == len(data)
+        os.fsync(output.fileno())
+
+
+def reframe_first_object(store, key, payload, lengths):
+    """Build another valid v1 representation with legal uneven DATA frames."""
+    assert store.process is None and sum(lengths) == len(payload)
+    assert all(0 < length <= CHUNK for length in lengths)
+    image = store.images[crc32c(key.encode()) % len(store.images)]
+    with image.open('rb') as source:
+        source.seek(PAGE)
+        anchors = [bytearray(source.read(PAGE)), bytearray(source.read(PAGE))]
+        anchor_index = max(range(2), key=lambda i: struct.unpack_from('<Q', anchors[i], 16)[0])
+        anchor = anchors[anchor_index]
+        sequence, old_end = struct.unpack_from('<QQ', anchor, 16)
+        assert sequence == 1, 'fixture must contain exactly one object on this member'
+        source.seek(3 * PAGE)
+        begin = source.read(2 * PAGE)
+        assert begin[:8] == b'CPFSBG01'
+        assert begin[64:64 + len(key)] == key.encode()
+        source.seek(old_end - PAGE)
+        commit = bytearray(source.read(PAGE))
+        assert commit[:8] == b'CPFSCM01'
+    generation = begin[40:56]
+    data_start = 5 * PAGE
+    cursor, offset = data_start, 0
+    records = bytearray()
+    for frame, length in enumerate(lengths):
+        content = payload[offset:offset + length]
+        header = bytearray(PAGE)
+        header[:8] = b'CPFSDT01'
+        struct.pack_into('<IIQQ', header, 8, length, crc32c(content), sequence, frame)
+        header[32:48] = generation
+        seal(header)
+        records.extend(header)
+        records.extend(content)
+        records.extend(bytes((-length) % PAGE))
+        cursor += PAGE + (length + PAGE - 1) // PAGE * PAGE
+        offset += length
+    struct.pack_into('<Q', commit, 24, cursor + PAGE)
+    struct.pack_into('<Q', commit, 48, len(lengths))
+    seal(commit)
+    records.extend(commit)
+    write_image(image, data_start, records)
+    struct.pack_into('<Q', anchor, 24, cursor + PAGE)
+    seal(anchor)
+    write_image(image, PAGE * (anchor_index + 1), anchor)
+    return image, data_start, cursor
 
 
 def run(binary, output):
@@ -250,6 +313,95 @@ def run(binary, output):
                 assert get(conn, 'fits') == (0, b'small')
         check('physical-enospc-aborts-without-poisoning-next-small-commit', log_capacity)
         full.stop()
+        coalesced = Store(output / 'read-window', binary)
+        stores.append(coalesced)
+        key = 'uneven-frames'
+        payload = bytes(range(251)) * ((2 * CHUNK + 137) // 251) + bytes(range((2 * CHUNK + 137) % 251))
+        coalesced.start()
+        with coalesced.connect() as conn:
+            assert put(conn, key, payload)[:2] == (0, 0)
+            assert get(conn, key) == (0, payload)
+        coalesced.stop()
+        image, data_start, commit_at = reframe_first_object(coalesced, key, payload, [1, 65537, CHUNK, len(payload) - 1 - 65537 - CHUNK])
+        coalesced.start()
+        def read_windows():
+            with coalesced.connect() as conn:
+                assert get(conn, key) == (0, payload)
+                for size in [0, 1, 42, PAGE - 1, PAGE, PAGE + 1, CHUNK, CHUNK + 1, 4 * CHUNK + 17]:
+                    content = b'w' * size
+                    name = f'window-{size}'
+                    assert put(conn, name, content)[:2] == (0, 0)
+                    assert get(conn, name) == (0, content)
+        check('bounded-coalesced-get-handles-uneven-page-and-chunk-boundaries', read_windows)
+        with image.open('rb') as source:
+            source.seek(data_start)
+            original_header = source.read(PAGE)
+            original_byte = source.read(1)
+        def corrupt_get_header():
+            for field in ['magic', 'header-crc', 'generation', 'sequence', 'frame', 'zero-length', 'oversized-length', 'data-crc']:
+                header = bytearray(original_header)
+                if field == 'magic': header[0] ^= 1
+                elif field == 'generation': header[32] ^= 1
+                elif field == 'sequence': struct.pack_into('<Q', header, 16, 2)
+                elif field == 'frame': struct.pack_into('<Q', header, 24, 1)
+                elif field == 'zero-length': struct.pack_into('<I', header, 8, 0)
+                elif field == 'oversized-length': struct.pack_into('<I', header, 8, CHUNK + 1)
+                elif field == 'data-crc': header[12] ^= 1
+                seal(header)
+                if field == 'header-crc': header[-1] ^= 1
+                # Patch only an owned regular image after recovery to exercise
+                # GET's checks, rather than recovery rejecting this header first.
+                write_image(image, data_start, header)
+                try:
+                    with coalesced.connect() as conn:
+                        try:
+                            get(conn, key)
+                        except EOFError:
+                            pass
+                        else:
+                            raise AssertionError('GET accepted corrupt ' + field)
+                finally:
+                    write_image(image, data_start, original_header)
+            write_image(image, data_start + PAGE, bytes([original_byte[0] ^ 1]))
+            try:
+                with coalesced.connect() as conn:
+                    try:
+                        get(conn, key)
+                    except EOFError:
+                        pass
+                    else:
+                        raise AssertionError('GET accepted corrupt payload')
+            finally:
+                write_image(image, data_start + PAGE, original_byte)
+            with coalesced.connect() as conn:
+                assert get(conn, key) == (0, payload)
+        check('coalesced-get-retains-all-frame-header-and-data-crc-checks', corrupt_get_header)
+        coalesced.stop()
+        with image.open('rb') as source:
+            source.seek(commit_at)
+            original_commit = source.read(PAGE)
+        def whole_crc():
+            commit = bytearray(original_commit)
+            commit[40] ^= 1
+            seal(commit)
+            write_image(image, commit_at, commit)
+            coalesced.start()
+            try:
+                with coalesced.connect() as conn:
+                    request(conn, 4, key)
+                    status, size, crc = response(conn, 4)
+                    assert status == 0 and size == len(payload)
+                    assert exact(conn, size) == payload
+                    assert crc == crc32c(payload) ^ 1
+                    assert conn.recv(1) == b'', 'whole-object CRC failure must close the stream'
+            finally:
+                coalesced.stop()
+                write_image(image, commit_at, original_commit)
+            coalesced.start()
+            with coalesced.connect() as conn:
+                assert get(conn, key) == (0, payload)
+            coalesced.stop()
+        check('coalesced-get-retains-whole-object-crc', whole_crc)
         report['result'] = 'passed'
     except BaseException as error:
         report['result'] = 'failed'

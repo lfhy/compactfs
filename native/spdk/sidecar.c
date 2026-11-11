@@ -301,13 +301,21 @@ static int get_object(int fd,unsigned op,const char *key) {
  struct extent e;if(!lookup(key,&e))return response(fd,op,NOT_FOUND,0,0,"object not found");
  if(response(fd,op,OK,e.size,e.crc,NULL))return -1;
  if(op==STAT) { uint8_t t[8];be64(t,e.mtime);return write_exact(fd,t,8); }
- struct device *d=key_device(key);uint8_t *buffer=dma_alloc(PAGE+CHUNK);if(!buffer)return -1;
- uint64_t cursor=e.start+BEGIN_BYTES,total=0,frame=0;uint32_t crc=0;int rc=0;
+ struct device *d=key_device(key);
+ if(e.end>d->bytes||e.end<PAGE||e.start%PAGE||e.end%PAGE||e.start>e.end-PAGE||BEGIN_BYTES>e.end-PAGE-e.start)return -1;
+ uint64_t cursor=e.start+BEGIN_BYTES,data_end=e.end-PAGE,total=0,frame=0;uint32_t crc=0;int rc=0;
+ if(!e.size)return e.crc?-1:0;
+ uint64_t capacity=data_end-cursor;if(capacity>PAGE+CHUNK)capacity=PAGE+CHUNK;
+ if(capacity<PAGE*2)return -1;
+ uint8_t *buffer=dma_alloc((size_t)capacity);if(!buffer)return -1;
  while(total<e.size) {
-  rc=io_call(d,READ_IO,buffer,cursor,PAGE);if(rc)break;
+  if(cursor>data_end||data_end-cursor<PAGE*2) { rc=-EILSEQ;break; }
+  // The immutable committed DATA region bounds every read. Short legal frames
+  // may prefetch later DATA bytes; consume only this frame and advance by len.
+  uint64_t bytes=data_end-cursor;if(bytes>capacity)bytes=capacity;
+  rc=io_call(d,READ_IO,buffer,cursor,bytes);if(rc)break;
   uint32_t len=get32(buffer+8),stored=get32(buffer+12);
-  if(memcmp(buffer,"CPFSDT01",8)||!valid(buffer,PAGE)||!same_generation(buffer,32)||get64(buffer+16)!=e.seq||get64(buffer+24)!=frame++||!len||len>CHUNK||len>e.size-total||cursor+PAGE+rounded(len)>=e.end) { rc=-EILSEQ;break; }
-  rc=io_call(d,READ_IO,buffer+PAGE,cursor+PAGE,rounded(len));if(rc)break;
+  if(memcmp(buffer,"CPFSDT01",8)||!valid(buffer,PAGE)||!same_generation(buffer,32)||get64(buffer+16)!=e.seq||get64(buffer+24)!=frame++||!len||len>CHUNK||len>e.size-total||rounded(len)>bytes-PAGE) { rc=-EILSEQ;break; }
   if(stored!=checksum(buffer+PAGE,len)) { rc=-EILSEQ;break; }
   crc=crc_update(crc,buffer+PAGE,len);
   if(write_exact(fd,buffer+PAGE,len)) { rc=-ECONNRESET;break; }

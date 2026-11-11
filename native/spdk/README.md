@@ -100,6 +100,14 @@ serializes its mutations; different members can commit concurrently. A request
 streams into a bounded 1 MiB DMA data buffer, including unknown-length uploads.
 No whole-object upload or download allocation is required.
 
+GET reads a DATA header and payload together in a bounded window that never
+crosses the committed extent's COMMIT block or the device boundary. The DMA
+buffer is at most 1 MiB + 4 KiB, shrinks to the DATA region for small objects,
+and is omitted for empty objects. Legal short or uneven DATA frames retain their
+actual cursor increments; prefetched later DATA bytes are not consumed as part
+of the current frame. Header/sequence/generation, frame CRC32C and whole-object
+CRC32C checks remain unchanged. This changes neither CSP1 nor the v1 disk format.
+
 A successful mutation has this confirmation boundary:
 
 1. Write BEGIN and all data frames; validate the upload's final size and CRC32C.
@@ -184,6 +192,9 @@ python3 native/spdk/test_aio.py --binary bin/compactfs-spdk \
 It keeps its images, logs and JSON report for review. Unix socket path length
 limits apply to the output path. The run includes a 31-second idle-connection
 check and allocates 1 GiB of non-hugepage SDK memory while each daemon runs.
+It also constructs legal uneven v1 frames in its own stopped regular image,
+checks empty/page/1 MiB boundaries, and patches only owned images to verify GET
+still rejects corrupted headers, frame data and whole-object checksums.
 
 Before real devices, use owned AIO image files with explicit UUIDs to verify
 format/reopen, the Go client's streamed reads, unknown-size uploads, immutable

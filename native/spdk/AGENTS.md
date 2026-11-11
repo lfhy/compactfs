@@ -5,6 +5,7 @@
 - `sidecar.c` 是独立 SPDK 进程，纯 Go 客户端通过 CSP1 Unix socket 接入；不在 Go 构建中引入 CGO。
 - 每盘独占 writer，提交数据、COMMIT 和交替 anchor 后才发布索引/确认；恢复只接受 anchor 封存的完整前缀，不能跳过损坏的已提交记录。
 - DMA 采用固定大小缓冲；对象流支持未知长度，不随对象大小分配整对象内存。Get 固定 extent 副本，替换/删除不改旧数据；索引锁不跨 socket 等待。
+- GET 只在固定 extent 的 DATA 区域合并读头与 payload，窗口不跨 COMMIT/设备尾部，DMA 上限仍为 PAGE+CHUNK，小对象按 DATA 区域缩小，空对象不分配。合法帧可短且不均匀；只按实际 len 推进，保留头/序号/代际、每帧和全文 CRC，不按原文剩余量猜磁盘帧边界。AIO 回归用自有 regular image 验证非均匀布局与运行时损坏拒绝。
 - v1 为实验性 append-only 格式：删除 tombstone 不回收介质容量，满盘明确 ENOSPC。不可声称已有回收/长期容量管理。
 - 格式化必须显式，除显式匹配旧身份的 `--replace-identity` 外拒绝覆盖已识别卷；在全部成员身份/几何验证完成前不修改盘。稳定身份包含卷 UUID；成员有序清单固化于每盘 superblock。
 - NVMe VWC 开启时用 passthru FLUSH，不能依赖默认 bdev_nvme flush no-op；无易失缓存设备可省实际 flush。
