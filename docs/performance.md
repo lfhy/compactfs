@@ -6,6 +6,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 2026-11-09 新增[两物理机副本维护与页对齐 FUSE 对照](cluster-maintenance-validation-20261109.md)和[CDC 读取批量签票对照](read-grants-validation-20261109.md)。前者包含真实跨机数据和故障恢复，后者使用人工 1 ms 签票延迟测控制计划；两者不能合并为一项文件吞吐提升。
 
+2026-11-11 [最终五盘同 Array 对照](xfs-spdk-final-comparison-20261111.md)及[JSON](xfs-spdk-final-comparison-20261111.json)：64 GiB、32 并发、各三轮，XFS/SPDK 的 FUSE 持久写中位数为 **6,697.63 / 4,666.70 MiB/s**，校验读为 **7,460.49 / 7,374.20 MiB/s**；读区间重叠。XFS 对象写高约 41%，SPDK 对象读仍快约 6%。当前产品据此保留 Local/XFS，删除 SPDK 运行入口；固定顺序、CPU/hugepage、完整校验与最终部署条件见报告。
+
 2026-11-10 新增[原生 SPDK 多盘后端与 FUSE 三轮对照](native-spdk-performance-20261110.md)及[JSON](native-spdk-performance-20261110.json)：64 GiB、32 并发、相同缓存/读并发下，五盘原生 FUSE 持久写/完整校验读中位数为 **6,077.77 / 9,313.68 MiB/s**，`/data1` Local 单盘为 **1,537.23 / 6,373.44 MiB/s**。报告另列对象API和裸盘结果，并把raw读取代码优化与并发调参分开；这组存储条件与以下历史单盘表不同。
 
 2026-11-11 新增[FUSE 单块借用回复 A/B](fuse-borrow-validation-20261111.md)及[JSON](fuse-borrow-validation-20261111.json)：同一五盘 SPDK 服务，64 GiB、32 并发、各三轮交错执行，完整校验读中位数 **10,110.13 → 11,747.76 MiB/s（+16.2%）**，FUSE 进程 CPU/GiB 下降 35.0%，fio 读完成 p99 下降 16.4%。这是与当批基线的比较，设备读取量相同；独立 CPU profile 和持久写对照另列。

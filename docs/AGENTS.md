@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- xfs-spdk-final-comparison-20261111.md/.json 记录同五盘、同Go/Array的最终三轮XFS/SPDK取舍和Local部署；保留SPDK对象读优势、固定先后顺序、全部校验/失败尝试、CPU范围和tmpfs基准与持久spool生产配置的差别。原始历史JSON不改，删除前源码从本地git访问。
+
 - 当前对象阵列通过 Local/S3/Memory 叶工作；XFS 是 Local 使用的文件系统，不增加独立 backend 类型。setup、block、storage-arrays 与当前 CLI/TOML 保持一致，不保留已移除的 SPDK 使用入口。
 - spdk-array-raid0-performance-20261111.md/.json 记录相同 Array 连接五个 Local/XFS 或五个独立单盘 SPDK store 的三轮对照；FUSE spool 同为 tmpfs、对象主组同为 /data1，另列敏感性。保留各盘 RPC、完整校验与正常重启、FUSE/sidecar CPU/RSS/hugetlb 以及部署恢复证据；不同构建的算法审计不称同二进制 A/B，整对象工具 CPU 不虚拆读写，不以相同 Array 推导纯 NVMe 驱动差值。
 - spdk-array-optimization-20261111.md/.json 记录仅替换原生服务、固定 Go/Array/五个 store UUID 的三轮 A/B、B/A、A/B。分开单步诊断、独立 Go profile 和正式中位数；保留全部校验、逐盘 bdev 请求、故障 drain、实际 SDK/race、恢复部署与二进制摘要。组中位数比值不称配对收益，busy-poll CPU、生命周期 RSS、hugetlb 和物理命令分开；旧 Local 只作历史参照，不使用有分母错误的 recovery 辅助 CPU。

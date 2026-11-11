@@ -8,6 +8,8 @@ SPDK 客户端、独立原生服务、CLI/TOML 入口和专属工具已从当前
 以下报告保留各自实际测试的范围和结论，不代表当前版本仍支持 SPDK。
 原始 JSON 不修改，历史 Markdown 的数字、版本与命令保留。
 
+最终取舍、完整三轮及部署证明见[最终同层比较](xfs-spdk-final-comparison-20261111.md)和[JSON](xfs-spdk-final-comparison-20261111.json)。
+
 ## 本地源码快照
 
 删除前快照为 `3a2ee132d465e578de91a665e7802a76cd2b217d`。
