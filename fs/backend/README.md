@@ -11,7 +11,7 @@
 | Afero | `NewAfero(fs, root, AferoOptions{...})` | 调用方提供的 `afero.Fs`，可选有界本地对象读缓存 |
 | S3 | `NewS3(ctx, S3Config{...})` | AWS S3 或支持条件写入的兼容对象存储 |
 | SPDK | `NewSPDK(ctx, SPDKConfig{...})` | 独立原生服务直接访问 NVMe；Go 客户端拥有有界 Unix 连接池 |
-| Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
+| Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/SPDK/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
 | Prefix | `Prefix{Base: objects, Prefix: "instance"}` | 在同一 backend 上划分对象键空间 |
 
 ## SPDK 原生 NVMe

@@ -1,0 +1,2454 @@
+{
+  "schema": "compactfs-same-array-spdk-performance-v1",
+  "report_date_shanghai": "2026-11-11",
+  "artifact_root": "/data1/spdk-array-raid0-validation-173v3d_u",
+  "local_artifact_root": "/data1/xfs-raid0-validation-94198f",
+  "source": {
+    "local_commit": "0520dae",
+    "spdk_commit": "2fe8a208d3d252b2f7b003faac1f09a8b3be7ed2",
+    "spdk_binary_sha256": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+    "spdk_object_binary_sha256": "72ff6dbe74f4183588ab7c7609d1c6bfcbdafa4bcd1ff6036f7d0576e073bd8a",
+    "native_sidecar_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "algorithm_audit": "Array placement/put/get/format, core, export, codec and native source unchanged between builds; array.go adds ownership fields only",
+    "fuse_runner": "tracked script plus external sidecar process snapshots, outside fio wall timing"
+  },
+  "topology": {
+    "local": "FUSE -> backend.Array RAID0 -> 5 independent Local/XFS NVMe",
+    "spdk": "FUSE -> same backend.Array RAID0 -> 5 independent SPDK single-NVMe object services",
+    "unit": "object-key placement, one member per object; no block striping, no redundancy",
+    "unchanged_work": "SHA-256 spool, durable leaf part and Array commit record"
+  },
+  "conditions": {
+    "logical_gib": 64,
+    "files": 32,
+    "file_gib": 2,
+    "fio": "libaio direct=1 bs=1MiB iodepth=4 end_fsync=1; unmount/remount before CRC32C read",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "write_workers": 32,
+    "write_queue": 128,
+    "read_workers": 32,
+    "decode_cache_mib": 512,
+    "read_ahead": 0,
+    "raw_cache": false,
+    "encoded_cache": false,
+    "writeback": false,
+    "sync_boundary": "backend; file fsync waits data and metadata",
+    "array_parallel": 8,
+    "fuse_spool": "/dev/shm on both sides",
+    "object_spool": "/data1 on both main groups; additional SPDK /dev/shm sensitivity",
+    "object_count": 16384,
+    "object_mib": 4,
+    "object_concurrency": 32,
+    "object_verification": "complete size + XXH3-128",
+    "spdk_connections_per_member": 64,
+    "reactor_cores": [
+      24,
+      25,
+      26,
+      27,
+      28
+    ],
+    "ordinary_worker_cpuset": "0-23,29-95",
+    "hugetlb_mib_total": 5120,
+    "cpu_scope": "FUSE process and five sidecars separately; total includes idle polling, excludes fio and external kernel IRQ/kworker. Local has no sidecar, external kernel CPU not captured. Object CPU is whole 64GiB write+64GiB read process average per 128GiB, not per-phase."
+  },
+  "environment": {
+    "host": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64 GNU/Linux\n",
+    "fio": "fio-3.36\n",
+    "pci_numa_nodes": {
+      "0000:ca:00.0": "1",
+      "0000:cc:00.0": "1",
+      "0000:cd:00.0": "1",
+      "0000:4c:00.0": "0",
+      "0000:4b:00.0": "0"
+    }
+  },
+  "members": [
+    {
+      "index": 0,
+      "bdf": "0000:ca:00.0",
+      "serial": "PHAO330601FE3P8UGN",
+      "reactor": 24,
+      "identity": "spdk-v1:ee3935f3-ba7d-404c-b061-684ee174189c",
+      "vwc": 0,
+      "model": "INTEL SSDPF2KX038XZ"
+    },
+    {
+      "index": 1,
+      "bdf": "0000:cc:00.0",
+      "serial": "PHAO3482048B3P8UGN",
+      "reactor": 25,
+      "identity": "spdk-v1:215f877c-3b7c-4e00-9372-884997627119",
+      "vwc": 0,
+      "model": "INTEL SSDPF2KX038XZ"
+    },
+    {
+      "index": 2,
+      "bdf": "0000:cd:00.0",
+      "serial": "PHAO348203ZW3P8UGN",
+      "reactor": 26,
+      "identity": "spdk-v1:a2547bb1-536d-4be3-9e58-b6de06265c2e",
+      "vwc": 0,
+      "model": "INTEL SSDPF2KX038XZ"
+    },
+    {
+      "index": 3,
+      "bdf": "0000:4c:00.0",
+      "serial": "PHAO348204HS3P8UGN",
+      "reactor": 27,
+      "identity": "spdk-v1:6bbde249-7de4-4cf1-9e91-92377e0f8b19",
+      "vwc": 0,
+      "model": "INTEL SSDPF2KX038XZ"
+    },
+    {
+      "index": 4,
+      "bdf": "0000:4b:00.0",
+      "serial": "PHAO348204FT3P8UGN",
+      "reactor": 28,
+      "identity": "spdk-v1:72807e58-1e07-434b-8813-cf9bb1e70d45",
+      "vwc": 0,
+      "model": "INTEL SSDPF2KX038XZ"
+    }
+  ],
+  "fuse": {
+    "local": [
+      {
+        "round": 1,
+        "report": "/data1/xfs-raid0-validation-94198f/fuse-r1/report.json",
+        "report_sha256": "5b3358a08dc7d34201fb70ef15a8fa7ab94e5a0c7908aa47fff1077188ecf3bc",
+        "binary_sha256": "6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d",
+        "verified": true,
+        "fio_seed": 3760045303,
+        "cases": {
+          "write": {
+            "wall_seconds": 9.484717759070918,
+            "wall_mib_s": 6909.641558635017,
+            "daemon_cpu_seconds_per_gib": 3.826875,
+            "daemon_peak_rss_kib": 971772,
+            "fio_completion_p99_ms": 21.102592,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          },
+          "read": {
+            "wall_seconds": 7.733049385016784,
+            "wall_mib_s": 8474.793931483182,
+            "daemon_cpu_seconds_per_gib": 3.4571875,
+            "daemon_peak_rss_kib": 1688036,
+            "fio_completion_p99_ms": 19.00544,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          }
+        }
+      },
+      {
+        "round": 2,
+        "report": "/data1/xfs-raid0-validation-94198f/fuse-r2/report.json",
+        "report_sha256": "d4ebaff5c4df74148241578c8f06f58797829d845c2a018d7c852fb8939d247b",
+        "binary_sha256": "6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d",
+        "verified": true,
+        "fio_seed": 583315823,
+        "cases": {
+          "write": {
+            "wall_seconds": 9.78495306998957,
+            "wall_mib_s": 6697.630487467413,
+            "daemon_cpu_seconds_per_gib": 3.8465625,
+            "daemon_peak_rss_kib": 965264,
+            "fio_completion_p99_ms": 31.064064,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          },
+          "read": {
+            "wall_seconds": 7.3792399789672345,
+            "wall_mib_s": 8881.131415538017,
+            "daemon_cpu_seconds_per_gib": 3.16859375,
+            "daemon_peak_rss_kib": 1658512,
+            "fio_completion_p99_ms": 18.219008,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          }
+        }
+      },
+      {
+        "round": 3,
+        "report": "/data1/xfs-raid0-validation-94198f/fuse-r3/report.json",
+        "report_sha256": "7283374cb4fe73074ebb7515821cf781bc3051ac44e83d614375db2830d9e748",
+        "binary_sha256": "6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d",
+        "verified": true,
+        "fio_seed": 2264945425,
+        "cases": {
+          "write": {
+            "wall_seconds": 9.583549425937235,
+            "wall_mib_s": 6838.38493310539,
+            "daemon_cpu_seconds_per_gib": 3.76859375,
+            "daemon_peak_rss_kib": 971648,
+            "fio_completion_p99_ms": 23.724032,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          },
+          "read": {
+            "wall_seconds": 7.3804719630861655,
+            "wall_mib_s": 8879.648934076558,
+            "daemon_cpu_seconds_per_gib": 3.1853125,
+            "daemon_peak_rss_kib": 1670492,
+            "fio_completion_p99_ms": 18.219008,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0
+          }
+        }
+      }
+    ],
+    "spdk": [
+      {
+        "round": 1,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-fuse-r1/report.json",
+        "report_sha256": "d32ad1ae77541ac0bd07e7593e9237ca13fcaf23be84f76977d694cf314c3be0",
+        "binary_sha256": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+        "verified": true,
+        "fio_seed": 923223340,
+        "cases": {
+          "write": {
+            "wall_seconds": 15.793554004980251,
+            "wall_mib_s": 4149.541007637308,
+            "daemon_cpu_seconds_per_gib": 3.340625,
+            "daemon_peak_rss_kib": 1010604,
+            "fio_completion_p99_ms": 37.486592,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 23.56,
+                  "user_seconds": 20.79,
+                  "system_seconds": 2.77,
+                  "rss_mib": 69.78515625,
+                  "peak_rss_mib": 69.78515625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 23.62,
+                  "user_seconds": 20.8,
+                  "system_seconds": 2.82,
+                  "rss_mib": 70.3515625,
+                  "peak_rss_mib": 70.3515625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 23.44,
+                  "user_seconds": 20.8,
+                  "system_seconds": 2.64,
+                  "rss_mib": 70.73046875,
+                  "peak_rss_mib": 70.73046875,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 23.150000000000002,
+                  "user_seconds": 20.42,
+                  "system_seconds": 2.73,
+                  "rss_mib": 69.3125,
+                  "peak_rss_mib": 69.3125,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 23.53,
+                  "user_seconds": 20.86,
+                  "system_seconds": 2.67,
+                  "rss_mib": 70.40625,
+                  "peak_rss_mib": 70.40625,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 117.30000000000001,
+              "cpu_seconds_per_gib": 1.8328125000000002,
+              "rss_mib": 350.5859375,
+              "peak_rss_mib_sum": 350.5859375,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.1734375,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 81149952,
+                  "bytes_written": 14038941696,
+                  "num_read_ops": 19812,
+                  "num_write_ops": 36322,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 81911808,
+                  "bytes_written": 14170742784,
+                  "num_read_ops": 19998,
+                  "num_write_ops": 36663,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 80093184,
+                  "bytes_written": 13856120832,
+                  "num_read_ops": 19554,
+                  "num_write_ops": 35849,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 77856768,
+                  "bytes_written": 13469220864,
+                  "num_read_ops": 19008,
+                  "num_write_ops": 34848,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 81641472,
+                  "bytes_written": 14123974656,
+                  "num_read_ops": 19932,
+                  "num_write_ops": 36542,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 402653184,
+                "bytes_written": 69659000832,
+                "num_read_ops": 98304,
+                "num_write_ops": 180224,
+                "num_unmap_ops": 0
+              }
+            }
+          },
+          "read": {
+            "wall_seconds": 8.834879419999197,
+            "wall_mib_s": 7417.8714710750355,
+            "daemon_cpu_seconds_per_gib": 3.6825,
+            "daemon_peak_rss_kib": 1674336,
+            "fio_completion_p99_ms": 21.62688,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 17.46,
+                  "user_seconds": 12.94,
+                  "system_seconds": 4.52,
+                  "rss_mib": 69.8359375,
+                  "peak_rss_mib": 69.8359375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 17.549999999999997,
+                  "user_seconds": 12.95,
+                  "system_seconds": 4.6,
+                  "rss_mib": 70.3984375,
+                  "peak_rss_mib": 70.3984375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 17.48,
+                  "user_seconds": 12.85,
+                  "system_seconds": 4.63,
+                  "rss_mib": 70.78125,
+                  "peak_rss_mib": 70.78125,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 17.0,
+                  "user_seconds": 12.65,
+                  "system_seconds": 4.35,
+                  "rss_mib": 69.359375,
+                  "peak_rss_mib": 69.359375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 17.43,
+                  "user_seconds": 12.74,
+                  "system_seconds": 4.69,
+                  "rss_mib": 70.45703125,
+                  "peak_rss_mib": 70.45703125,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 86.92,
+              "cpu_seconds_per_gib": 1.358125,
+              "rss_mib": 350.83203125,
+              "peak_rss_mib_sum": 350.83203125,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.040625,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 13930741760,
+                  "bytes_written": 0,
+                  "num_read_ops": 33020,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 14061527040,
+                  "bytes_written": 0,
+                  "num_read_ops": 33330,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 13749329920,
+                  "bytes_written": 0,
+                  "num_read_ops": 32590,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 13365411840,
+                  "bytes_written": 0,
+                  "num_read_ops": 31680,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 14015119360,
+                  "bytes_written": 0,
+                  "num_read_ops": 33220,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 69122129920,
+                "bytes_written": 0,
+                "num_read_ops": 163840,
+                "num_write_ops": 0,
+                "num_unmap_ops": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "round": 2,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-fuse-r2/report.json",
+        "report_sha256": "d9ae6fe626d21d9c9987c9239f2e68dce025a5c942cb53d22aa6359f517097d8",
+        "binary_sha256": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+        "verified": true,
+        "fio_seed": 4286009208,
+        "cases": {
+          "write": {
+            "wall_seconds": 15.643087695003487,
+            "wall_mib_s": 4189.454235491671,
+            "daemon_cpu_seconds_per_gib": 3.3465625,
+            "daemon_peak_rss_kib": 1019116,
+            "fio_completion_p99_ms": 36.962304,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 23.3,
+                  "user_seconds": 20.61,
+                  "system_seconds": 2.69,
+                  "rss_mib": 72.59765625,
+                  "peak_rss_mib": 72.59765625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 23.12,
+                  "user_seconds": 20.52,
+                  "system_seconds": 2.6,
+                  "rss_mib": 72.90234375,
+                  "peak_rss_mib": 72.90234375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 23.439999999999998,
+                  "user_seconds": 20.68,
+                  "system_seconds": 2.76,
+                  "rss_mib": 73.421875,
+                  "peak_rss_mib": 73.421875,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 23.11,
+                  "user_seconds": 20.4,
+                  "system_seconds": 2.71,
+                  "rss_mib": 72.09375,
+                  "peak_rss_mib": 72.09375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 23.58,
+                  "user_seconds": 20.72,
+                  "system_seconds": 2.86,
+                  "rss_mib": 73.26953125,
+                  "peak_rss_mib": 73.26953125,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 116.55,
+              "cpu_seconds_per_gib": 1.82109375,
+              "rss_mib": 364.28515625,
+              "peak_rss_mib_sum": 364.28515625,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.16765625,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 80388096,
+                  "bytes_written": 13907140608,
+                  "num_read_ops": 19626,
+                  "num_write_ops": 35981,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 78397440,
+                  "bytes_written": 13562757120,
+                  "num_read_ops": 19140,
+                  "num_write_ops": 35090,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 81518592,
+                  "bytes_written": 14102716416,
+                  "num_read_ops": 19902,
+                  "num_write_ops": 36487,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 79085568,
+                  "bytes_written": 13681803264,
+                  "num_read_ops": 19308,
+                  "num_write_ops": 35398,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 83263488,
+                  "bytes_written": 14404583424,
+                  "num_read_ops": 20328,
+                  "num_write_ops": 37268,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 402653184,
+                "bytes_written": 69659000832,
+                "num_read_ops": 98304,
+                "num_write_ops": 180224,
+                "num_unmap_ops": 0
+              }
+            }
+          },
+          "read": {
+            "wall_seconds": 9.035839600022882,
+            "wall_mib_s": 7252.895458639398,
+            "daemon_cpu_seconds_per_gib": 3.80984375,
+            "daemon_peak_rss_kib": 1679640,
+            "fio_completion_p99_ms": 22.151168,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 17.919999999999998,
+                  "user_seconds": 13.2,
+                  "system_seconds": 4.72,
+                  "rss_mib": 72.65234375,
+                  "peak_rss_mib": 72.65234375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 17.73,
+                  "user_seconds": 13.08,
+                  "system_seconds": 4.65,
+                  "rss_mib": 72.9609375,
+                  "peak_rss_mib": 72.9609375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 18.22,
+                  "user_seconds": 13.4,
+                  "system_seconds": 4.82,
+                  "rss_mib": 73.4765625,
+                  "peak_rss_mib": 73.4765625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 17.740000000000002,
+                  "user_seconds": 13.08,
+                  "system_seconds": 4.66,
+                  "rss_mib": 72.14453125,
+                  "peak_rss_mib": 72.14453125,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 18.12,
+                  "user_seconds": 13.14,
+                  "system_seconds": 4.98,
+                  "rss_mib": 73.32421875,
+                  "peak_rss_mib": 73.32421875,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 89.73,
+              "cpu_seconds_per_gib": 1.40203125,
+              "rss_mib": 364.55859375,
+              "peak_rss_mib_sum": 364.55859375,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.211875,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 13799956480,
+                  "bytes_written": 0,
+                  "num_read_ops": 32710,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 13458227200,
+                  "bytes_written": 0,
+                  "num_read_ops": 31900,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 13994024960,
+                  "bytes_written": 0,
+                  "num_read_ops": 33170,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 13576355840,
+                  "bytes_written": 0,
+                  "num_read_ops": 32180,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 14293565440,
+                  "bytes_written": 0,
+                  "num_read_ops": 33880,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 69122129920,
+                "bytes_written": 0,
+                "num_read_ops": 163840,
+                "num_write_ops": 0,
+                "num_unmap_ops": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "round": 3,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-fuse-r3/report.json",
+        "report_sha256": "2c31d1d3a9826cf35b401901f623d84ccbfee3c7bb68d71888180004c772e008",
+        "binary_sha256": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+        "verified": true,
+        "fio_seed": 2358692342,
+        "cases": {
+          "write": {
+            "wall_seconds": 15.743255137000233,
+            "wall_mib_s": 4162.798571813492,
+            "daemon_cpu_seconds_per_gib": 3.33015625,
+            "daemon_peak_rss_kib": 1020556,
+            "fio_completion_p99_ms": 36.962304,
+            "backend_put_operations_delta": 16384,
+            "backend_get_operations_delta": 0,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 23.66,
+                  "user_seconds": 20.98,
+                  "system_seconds": 2.68,
+                  "rss_mib": 75.19921875,
+                  "peak_rss_mib": 75.19921875,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 23.56,
+                  "user_seconds": 20.86,
+                  "system_seconds": 2.7,
+                  "rss_mib": 75.62890625,
+                  "peak_rss_mib": 75.62890625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 23.270000000000003,
+                  "user_seconds": 20.6,
+                  "system_seconds": 2.67,
+                  "rss_mib": 75.87109375,
+                  "peak_rss_mib": 75.87109375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 23.38,
+                  "user_seconds": 20.61,
+                  "system_seconds": 2.77,
+                  "rss_mib": 74.8125,
+                  "peak_rss_mib": 74.8125,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 23.45,
+                  "user_seconds": 20.68,
+                  "system_seconds": 2.77,
+                  "rss_mib": 75.86328125,
+                  "peak_rss_mib": 75.86328125,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 117.32,
+              "cpu_seconds_per_gib": 1.833125,
+              "rss_mib": 377.375,
+              "peak_rss_mib_sum": 377.375,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.16328125,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 81739776,
+                  "bytes_written": 14140981248,
+                  "num_read_ops": 19956,
+                  "num_write_ops": 36586,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 81174528,
+                  "bytes_written": 14043193344,
+                  "num_read_ops": 19818,
+                  "num_write_ops": 36333,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 78077952,
+                  "bytes_written": 13507485696,
+                  "num_read_ops": 19062,
+                  "num_write_ops": 34947,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 80166912,
+                  "bytes_written": 13868875776,
+                  "num_read_ops": 19572,
+                  "num_write_ops": 35882,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 81494016,
+                  "bytes_written": 14098464768,
+                  "num_read_ops": 19896,
+                  "num_write_ops": 36476,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 402653184,
+                "bytes_written": 69659000832,
+                "num_read_ops": 98304,
+                "num_write_ops": 180224,
+                "num_unmap_ops": 0
+              }
+            }
+          },
+          "read": {
+            "wall_seconds": 9.136407930986024,
+            "wall_mib_s": 7173.059751167129,
+            "daemon_cpu_seconds_per_gib": 3.86796875,
+            "daemon_peak_rss_kib": 1649660,
+            "fio_completion_p99_ms": 22.413312,
+            "backend_put_operations_delta": 0,
+            "backend_get_operations_delta": 16384,
+            "raw_errors_after": 0,
+            "backend_errors_after": 0,
+            "sidecar": {
+              "leaves": [
+                {
+                  "index": 0,
+                  "cpu_seconds": 18.4,
+                  "user_seconds": 13.48,
+                  "system_seconds": 4.92,
+                  "rss_mib": 75.19921875,
+                  "peak_rss_mib": 75.19921875,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 1,
+                  "cpu_seconds": 18.38,
+                  "user_seconds": 13.51,
+                  "system_seconds": 4.87,
+                  "rss_mib": 75.62890625,
+                  "peak_rss_mib": 75.62890625,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 2,
+                  "cpu_seconds": 18.15,
+                  "user_seconds": 13.41,
+                  "system_seconds": 4.74,
+                  "rss_mib": 75.87109375,
+                  "peak_rss_mib": 75.87109375,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 3,
+                  "cpu_seconds": 18.16,
+                  "user_seconds": 13.36,
+                  "system_seconds": 4.8,
+                  "rss_mib": 74.8125,
+                  "peak_rss_mib": 74.8125,
+                  "hugetlb_mib": 1024.0
+                },
+                {
+                  "index": 4,
+                  "cpu_seconds": 18.189999999999998,
+                  "user_seconds": 13.54,
+                  "system_seconds": 4.65,
+                  "rss_mib": 75.86328125,
+                  "peak_rss_mib": 75.86328125,
+                  "hugetlb_mib": 1024.0
+                }
+              ],
+              "cpu_seconds": 91.28,
+              "cpu_seconds_per_gib": 1.42625,
+              "rss_mib": 377.375,
+              "peak_rss_mib_sum": 377.375,
+              "hugetlb_mib": 5120.0
+            },
+            "total_cpu_seconds_per_gib": 5.294218750000001,
+            "native": {
+              "members": {
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf0/store.rpc": {
+                  "bytes_read": 14031994880,
+                  "bytes_written": 0,
+                  "num_read_ops": 33260,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf1/store.rpc": {
+                  "bytes_read": 13934960640,
+                  "bytes_written": 0,
+                  "num_read_ops": 33030,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf2/store.rpc": {
+                  "bytes_read": 13403381760,
+                  "bytes_written": 0,
+                  "num_read_ops": 31770,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf3/store.rpc": {
+                  "bytes_read": 13761986560,
+                  "bytes_written": 0,
+                  "num_read_ops": 32620,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                },
+                "/data1/spdk-array-raid0-validation-173v3d_u/leaf4/store.rpc": {
+                  "bytes_read": 13989806080,
+                  "bytes_written": 0,
+                  "num_read_ops": 33160,
+                  "num_write_ops": 0,
+                  "num_unmap_ops": 0
+                }
+              },
+              "total": {
+                "bytes_read": 69122129920,
+                "bytes_written": 0,
+                "num_read_ops": 163840,
+                "num_write_ops": 0,
+                "num_unmap_ops": 0
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "object": {
+    "local": [
+      {
+        "round": 1,
+        "report": "/data1/xfs-raid0-validation-94198f/object-r1/report.json",
+        "report_sha256": "ef6002996a9eb10705722e132ab6a696599c9c4c8c73c7df7a89ab679bdfe5b0",
+        "write_mib_s": 9384.802114956117,
+        "verified_read_mib_s": 12872.950985578542,
+        "verified_objects": 16384
+      },
+      {
+        "round": 2,
+        "report": "/data1/xfs-raid0-validation-94198f/object-r2/report.json",
+        "report_sha256": "40193542278b71c5c5365d7b010ce0d35efb8365e6ff84445b3a0d1c76e0c895",
+        "write_mib_s": 9291.504473390618,
+        "verified_read_mib_s": 13107.147830930204,
+        "verified_objects": 16384
+      },
+      {
+        "round": 3,
+        "report": "/data1/xfs-raid0-validation-94198f/object-r3/report.json",
+        "report_sha256": "9cdf5ceca41a26b898f9d73ada3d4f71348acb7c2fdab9dbecf6ebc7279c4a19",
+        "write_mib_s": 9243.797695960067,
+        "verified_read_mib_s": 13111.308496696243,
+        "verified_objects": 16384
+      }
+    ],
+    "spdk": [
+      {
+        "round": 1,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/matched-object-r1/report.json",
+        "report_sha256": "cae260c73ca5c21c900b234f397f7763adeba6427d8389ba5e44cc7a1ceb5177",
+        "write_mib_s": 5475.685389474787,
+        "verified_read_mib_s": 11137.561325625607,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 18.016495040035807,
+          "caller_cpu_seconds_per_io_gib": 1.870661546875,
+          "total_cpu_seconds_per_io_gib": 3.061442796875,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 30.409999999999997,
+                "user_seconds": 24.65,
+                "system_seconds": 5.76,
+                "rss_mib": 76.76171875,
+                "peak_rss_mib": 76.76171875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 30.060000000000002,
+                "user_seconds": 24.55,
+                "system_seconds": 5.51,
+                "rss_mib": 77.3671875,
+                "peak_rss_mib": 77.3671875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 30.22,
+                "user_seconds": 24.61,
+                "system_seconds": 5.61,
+                "rss_mib": 77.4765625,
+                "peak_rss_mib": 77.4765625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 31.06,
+                "user_seconds": 25.2,
+                "system_seconds": 5.86,
+                "rss_mib": 76.4453125,
+                "peak_rss_mib": 76.4453125,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 30.67,
+                "user_seconds": 24.91,
+                "system_seconds": 5.76,
+                "rss_mib": 77.4765625,
+                "peak_rss_mib": 77.4765625,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 152.42,
+            "cpu_seconds_per_gib": 1.19078125,
+            "rss_mib": 385.52734375,
+            "peak_rss_mib_sum": 385.52734375,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 14084038656,
+                "bytes_written": 14111219712,
+                "num_read_ops": 53106,
+                "num_write_ops": 36509,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 13651206144,
+                "bytes_written": 13677551616,
+                "num_read_ops": 51474,
+                "num_write_ops": 35387,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 13786996736,
+                "bytes_written": 13813604352,
+                "num_read_ops": 51986,
+                "num_write_ops": 35739,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 14164664320,
+                "bytes_written": 14192001024,
+                "num_read_ops": 53410,
+                "num_write_ops": 36718,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 13837918208,
+                "bytes_written": 13864624128,
+                "num_read_ops": 52178,
+                "num_write_ops": 35871,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "ea0d8978fba04565f97a353556987c4b397602e0719e6bd2d7fdd5ae4081e20a"
+      },
+      {
+        "round": 2,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/matched-object-r2/report.json",
+        "report_sha256": "5b480a0d9b6fa166829158badbfc1db58775e125092f8ddb9ee9abfc157c44c8",
+        "write_mib_s": 5598.320402942602,
+        "verified_read_mib_s": 9781.708705776047,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 18.570883674081415,
+          "caller_cpu_seconds_per_io_gib": 2.09844553125,
+          "total_cpu_seconds_per_io_gib": 3.32946115625,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 30.85,
+                "user_seconds": 24.52,
+                "system_seconds": 6.33,
+                "rss_mib": 78.27734375,
+                "peak_rss_mib": 78.27734375,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 31.31,
+                "user_seconds": 24.97,
+                "system_seconds": 6.34,
+                "rss_mib": 79.19921875,
+                "peak_rss_mib": 79.19921875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 31.56,
+                "user_seconds": 25.11,
+                "system_seconds": 6.45,
+                "rss_mib": 79.12890625,
+                "peak_rss_mib": 79.12890625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 32.02,
+                "user_seconds": 25.8,
+                "system_seconds": 6.22,
+                "rss_mib": 78.0546875,
+                "peak_rss_mib": 78.0546875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 31.830000000000002,
+                "user_seconds": 25.55,
+                "system_seconds": 6.28,
+                "rss_mib": 79.15234375,
+                "peak_rss_mib": 79.15234375,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 157.57,
+            "cpu_seconds_per_gib": 1.231015625,
+            "rss_mib": 393.8125,
+            "peak_rss_mib_sum": 393.8125,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 13566337024,
+                "bytes_written": 13592518656,
+                "num_read_ops": 51154,
+                "num_write_ops": 35167,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 14003412992,
+                "bytes_written": 14030438400,
+                "num_read_ops": 52802,
+                "num_write_ops": 36300,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 14236803072,
+                "bytes_written": 14264279040,
+                "num_read_ops": 53682,
+                "num_write_ops": 36905,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 13914300416,
+                "bytes_written": 13941153792,
+                "num_read_ops": 52466,
+                "num_write_ops": 36069,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 13803970560,
+                "bytes_written": 13830610944,
+                "num_read_ops": 52050,
+                "num_write_ops": 35783,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "a6703e274b7c955c61743363861204d6599c251d02b62e075ffd7012e71701d9"
+      },
+      {
+        "round": 3,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/matched-object-r3/report.json",
+        "report_sha256": "c80a80c730aad8843157d6d9de1f5eda2f74ee70192a60b99b55821c3524709e",
+        "write_mib_s": 5261.06799945947,
+        "verified_read_mib_s": 11341.725186142248,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 18.39976164593827,
+          "caller_cpu_seconds_per_io_gib": 1.8142142343750003,
+          "total_cpu_seconds_per_io_gib": 3.0283548593750003,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 31.34,
+                "user_seconds": 25.64,
+                "system_seconds": 5.7,
+                "rss_mib": 83.81640625,
+                "peak_rss_mib": 83.81640625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 31.25,
+                "user_seconds": 25.58,
+                "system_seconds": 5.67,
+                "rss_mib": 80.83203125,
+                "peak_rss_mib": 80.83203125,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 31.48,
+                "user_seconds": 25.69,
+                "system_seconds": 5.79,
+                "rss_mib": 80.71875,
+                "peak_rss_mib": 80.71875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 30.66,
+                "user_seconds": 25.11,
+                "system_seconds": 5.55,
+                "rss_mib": 79.63671875,
+                "peak_rss_mib": 79.63671875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 30.68,
+                "user_seconds": 25.23,
+                "system_seconds": 5.45,
+                "rss_mib": 80.7421875,
+                "peak_rss_mib": 80.7421875,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 155.41,
+            "cpu_seconds_per_gib": 1.214140625,
+            "rss_mib": 405.74609375,
+            "peak_rss_mib_sum": 405.74609375,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 14079795200,
+                "bytes_written": 14106968064,
+                "num_read_ops": 53090,
+                "num_write_ops": 36498,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 14058577920,
+                "bytes_written": 14085709824,
+                "num_read_ops": 53010,
+                "num_write_ops": 36443,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 14224072704,
+                "bytes_written": 14251524096,
+                "num_read_ops": 53634,
+                "num_write_ops": 36872,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 13528145920,
+                "bytes_written": 13554253824,
+                "num_read_ops": 51010,
+                "num_write_ops": 35068,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 13634232320,
+                "bytes_written": 13660545024,
+                "num_read_ops": 51410,
+                "num_write_ops": 35343,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "55c750d8206f5118741b90ce7ef38c3cb2ed6d9a5d34250bb1f96e6ff0f14d2a"
+      }
+    ],
+    "spdk_tmpfs_sensitivity": [
+      {
+        "round": 1,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-object-r1/report.json",
+        "report_sha256": "0a8c860fa656345dd78a4c9b23cd8b84b01540f2dc397abac9cd50324158834e",
+        "write_mib_s": 5143.2390138688315,
+        "verified_read_mib_s": 9796.28492755404,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 19.593821660033427,
+          "caller_cpu_seconds_per_io_gib": 2.277606765625,
+          "total_cpu_seconds_per_io_gib": 3.514481765625,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 31.259999999999998,
+                "user_seconds": 25.61,
+                "system_seconds": 5.65,
+                "rss_mib": 61.796875,
+                "peak_rss_mib": 61.796875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 31.549999999999997,
+                "user_seconds": 25.54,
+                "system_seconds": 6.01,
+                "rss_mib": 62.6484375,
+                "peak_rss_mib": 62.6484375,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 31.41,
+                "user_seconds": 25.63,
+                "system_seconds": 5.78,
+                "rss_mib": 62.3203125,
+                "peak_rss_mib": 62.3203125,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 32.08,
+                "user_seconds": 26.32,
+                "system_seconds": 5.76,
+                "rss_mib": 61.38671875,
+                "peak_rss_mib": 61.38671875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 32.019999999999996,
+                "user_seconds": 26.22,
+                "system_seconds": 5.8,
+                "rss_mib": 62.36328125,
+                "peak_rss_mib": 62.36328125,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 158.32,
+            "cpu_seconds_per_gib": 1.236875,
+            "rss_mib": 310.515625,
+            "peak_rss_mib_sum": 310.515625,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 13740318720,
+                "bytes_written": 13766836224,
+                "num_read_ops": 51810,
+                "num_write_ops": 35618,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 14084038656,
+                "bytes_written": 14111219712,
+                "num_read_ops": 53106,
+                "num_write_ops": 36509,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 13914300416,
+                "bytes_written": 13941153792,
+                "num_read_ops": 52466,
+                "num_write_ops": 36069,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 13905813504,
+                "bytes_written": 13932650496,
+                "num_read_ops": 52434,
+                "num_write_ops": 36047,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 13880352768,
+                "bytes_written": 13907140608,
+                "num_read_ops": 52338,
+                "num_write_ops": 35981,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "a7fc0e10506e35bb9a9a42d1e5fbe9564e559658f827edb88c4009414dacc231"
+      },
+      {
+        "round": 2,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-object-r2/report.json",
+        "report_sha256": "c72dbe2fd40c247d88ae0d0bc598ea1407ca8014794ded3f6ee02ed8943d7cb7",
+        "write_mib_s": 5108.868063464409,
+        "verified_read_mib_s": 9781.413325384447,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 19.69110857299529,
+          "caller_cpu_seconds_per_io_gib": 2.275825953125,
+          "total_cpu_seconds_per_io_gib": 3.519966578125,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 31.33,
+                "user_seconds": 25.52,
+                "system_seconds": 5.81,
+                "rss_mib": 64.46875,
+                "peak_rss_mib": 64.46875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 31.54,
+                "user_seconds": 25.64,
+                "system_seconds": 5.9,
+                "rss_mib": 65.12890625,
+                "peak_rss_mib": 65.12890625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 31.549999999999997,
+                "user_seconds": 25.72,
+                "system_seconds": 5.83,
+                "rss_mib": 65.22265625,
+                "peak_rss_mib": 65.22265625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 32.56,
+                "user_seconds": 26.52,
+                "system_seconds": 6.04,
+                "rss_mib": 64.1796875,
+                "peak_rss_mib": 64.1796875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 32.27,
+                "user_seconds": 26.39,
+                "system_seconds": 5.88,
+                "rss_mib": 64.98828125,
+                "peak_rss_mib": 64.98828125,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 159.25,
+            "cpu_seconds_per_gib": 1.244140625,
+            "rss_mib": 323.98828125,
+            "peak_rss_mib_sum": 323.98828125,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 13680910336,
+                "bytes_written": 13707313152,
+                "num_read_ops": 51586,
+                "num_write_ops": 35464,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 13888839680,
+                "bytes_written": 13915643904,
+                "num_read_ops": 52370,
+                "num_write_ops": 36003,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 13880352768,
+                "bytes_written": 13907140608,
+                "num_read_ops": 52338,
+                "num_write_ops": 35981,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 14139203584,
+                "bytes_written": 14166491136,
+                "num_read_ops": 53314,
+                "num_write_ops": 36652,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 13935517696,
+                "bytes_written": 13962412032,
+                "num_read_ops": 52546,
+                "num_write_ops": 36124,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "a1651b0d8c69b1e2a6b6c1f5425e1532ac0bd70291b43a43ed31db68b20e3abf"
+      },
+      {
+        "round": 3,
+        "report": "/data1/spdk-array-raid0-validation-173v3d_u/formal-object-r3/report.json",
+        "report_sha256": "566a8bc84db35434c772b7df0c30ea06cc2f770236a86463d48673a7a87692d5",
+        "write_mib_s": 5143.371480812464,
+        "verified_read_mib_s": 9669.619196812882,
+        "verified_objects": 16384,
+        "aggregate": {
+          "wall_seconds": 19.682230865000747,
+          "caller_cpu_seconds_per_io_gib": 2.3067664765624993,
+          "total_cpu_seconds_per_io_gib": 3.5527039765624995,
+          "scope": "whole 64 GiB write + 64 GiB verified read tool process; includes allocation/init/close",
+          "sidecar": {
+            "leaves": [
+              {
+                "index": 0,
+                "cpu_seconds": 31.48,
+                "user_seconds": 25.59,
+                "system_seconds": 5.89,
+                "rss_mib": 67.21875,
+                "peak_rss_mib": 67.21875,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 1,
+                "cpu_seconds": 31.65,
+                "user_seconds": 25.7,
+                "system_seconds": 5.95,
+                "rss_mib": 67.703125,
+                "peak_rss_mib": 67.703125,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 2,
+                "cpu_seconds": 31.49,
+                "user_seconds": 25.56,
+                "system_seconds": 5.93,
+                "rss_mib": 67.90625,
+                "peak_rss_mib": 67.90625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 3,
+                "cpu_seconds": 32.41,
+                "user_seconds": 26.29,
+                "system_seconds": 6.12,
+                "rss_mib": 66.81640625,
+                "peak_rss_mib": 66.81640625,
+                "hugetlb_mib": 1024.0
+              },
+              {
+                "index": 4,
+                "cpu_seconds": 32.45,
+                "user_seconds": 26.5,
+                "system_seconds": 5.95,
+                "rss_mib": 67.625,
+                "peak_rss_mib": 67.625,
+                "hugetlb_mib": 1024.0
+              }
+            ],
+            "cpu_seconds": 159.48,
+            "cpu_seconds_per_gib": 1.2459375,
+            "rss_mib": 337.26953125,
+            "peak_rss_mib_sum": 337.26953125,
+            "hugetlb_mib": 5120.0
+          },
+          "native": {
+            "members": {
+              "0": {
+                "bytes_read": 13765779456,
+                "bytes_written": 13792346112,
+                "num_read_ops": 51906,
+                "num_write_ops": 35684,
+                "num_unmap_ops": 0
+              },
+              "1": {
+                "bytes_read": 13939761152,
+                "bytes_written": 13966663680,
+                "num_read_ops": 52562,
+                "num_write_ops": 36135,
+                "num_unmap_ops": 0
+              },
+              "2": {
+                "bytes_read": 13795483648,
+                "bytes_written": 13822107648,
+                "num_read_ops": 52018,
+                "num_write_ops": 35761,
+                "num_unmap_ops": 0
+              },
+              "3": {
+                "bytes_read": 13965221888,
+                "bytes_written": 13992173568,
+                "num_read_ops": 52658,
+                "num_write_ops": 36201,
+                "num_unmap_ops": 0
+              },
+              "4": {
+                "bytes_read": 14058577920,
+                "bytes_written": 14085709824,
+                "num_read_ops": 53010,
+                "num_write_ops": 36443,
+                "num_unmap_ops": 0
+              }
+            },
+            "total": {
+              "bytes_read": 69524824064,
+              "bytes_written": 69659000832,
+              "num_read_ops": 262154,
+              "num_write_ops": 180224,
+              "num_unmap_ops": 0
+            }
+          }
+        },
+        "aggregate_metrics_sha256": "c46dc19c84ace01e8e8989a3b51213b8e0f3e50e2ce986a39c7006d8a6bf80ec"
+      }
+    ]
+  },
+  "medians": {
+    "fuse": {
+      "local": {
+        "write": {
+          "wall_mib_s": 6838.38493310539,
+          "daemon_cpu_seconds_per_gib": 3.826875,
+          "daemon_peak_rss_kib": 971648,
+          "fio_completion_p99_ms": 23.724032
+        },
+        "read": {
+          "wall_mib_s": 8879.648934076558,
+          "daemon_cpu_seconds_per_gib": 3.1853125,
+          "daemon_peak_rss_kib": 1670492,
+          "fio_completion_p99_ms": 18.219008
+        }
+      },
+      "spdk": {
+        "write": {
+          "wall_mib_s": 4162.798571813492,
+          "daemon_cpu_seconds_per_gib": 3.340625,
+          "daemon_peak_rss_kib": 1019116,
+          "fio_completion_p99_ms": 36.962304,
+          "total_cpu_seconds_per_gib": 5.16765625
+        },
+        "read": {
+          "wall_mib_s": 7252.895458639398,
+          "daemon_cpu_seconds_per_gib": 3.80984375,
+          "daemon_peak_rss_kib": 1674336,
+          "fio_completion_p99_ms": 22.151168,
+          "total_cpu_seconds_per_gib": 5.211875
+        }
+      }
+    },
+    "object": {
+      "local": {
+        "write_mib_s": 9291.504473390618,
+        "verified_read_mib_s": 13107.147830930204
+      },
+      "spdk": {
+        "write_mib_s": 5475.685389474787,
+        "verified_read_mib_s": 11137.561325625607,
+        "aggregate_total_cpu_seconds_per_io_gib": 3.061442796875
+      },
+      "spdk_tmpfs_sensitivity": {
+        "write_mib_s": 5143.2390138688315,
+        "verified_read_mib_s": 9781.413325384447
+      }
+    }
+  },
+  "restart_and_restore": {
+    "restore-evidence.json": {
+      "identity": "spdk-v1:dfd90c96-4e1a-44d6-bee0-060cfc7699dd",
+      "cpfs_entries": 0,
+      "services": "active\nactive",
+      "mount": "TARGET SOURCE    FSTYPE         OPTIONS\n/cpfs  compactfs fuse.compactfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+      "stat": {
+        "mount_point": "/cpfs",
+        "pid": 26955,
+        "started_at": "2026-11-11T02:44:03.366677422Z",
+        "updated_at": "2026-11-11T02:44:03.460057704Z",
+        "uptime_nanos": 93487360,
+        "codec_name": "raw",
+        "metadata_engine": "bbolt",
+        "hash_algorithm": "xxh3-128",
+        "sync_mode": "backend",
+        "write_buffer_bytes": 0,
+        "write_buffer_pool_bytes": 0,
+        "write_buffer_allocations": 0,
+        "write_buffer_reuses": 0,
+        "write_buffer_zero_bytes": 0,
+        "raw_pending_jobs": 0,
+        "raw_pending_bytes": 0,
+        "raw_errors": 0,
+        "read_cache": {
+          "capacity_bytes": 536870912,
+          "used_bytes": 0,
+          "reserved_bytes": 0,
+          "in_flight": 0,
+          "workers": 32,
+          "ahead": 0,
+          "hits": 0,
+          "misses": 0,
+          "coalesced": 0,
+          "prefetches": 0,
+          "prefetch_hits": 0,
+          "evictions": 0,
+          "errors": 0
+        },
+        "metadata_backup": {
+          "volume_id": "f5fd06fa653e6ab886f80388fb0fd497",
+          "running": false,
+          "completed": 1,
+          "errors": 0,
+          "last_key": "metadata/backups/f5fd06fa653e6ab886f80388fb0fd497/20261111T024403.367260005Z-83314a6d99bf3830-193ecdbd438989f1bb8ca8bf6cb156b8d33c153fd79d0f60ae85e1e2596d73b1.db",
+          "last_success": "2026-11-11T02:44:03.367881363Z"
+        },
+        "memory": {
+          "heap_alloc": 10252488,
+          "heap_objects": 7758,
+          "total_alloc": 11573088,
+          "num_gc": 3,
+          "pause_total_ns": 1326183,
+          "staged_inodes": 0
+        },
+        "fuse_metadata": {
+          "lookup_requests": 0,
+          "getattr_requests": 2,
+          "opendir_requests": 2,
+          "readdir_requests": 0,
+          "readdirplus_requests": 2,
+          "getxattr_requests": 0
+        },
+        "fuse_operations": 0,
+        "read_operations": 0,
+        "read_bytes": 0,
+        "read_nanos": 0,
+        "read_borrowed_operations": 0,
+        "read_borrowed_bytes": 0,
+        "read_borrowed_inflight_bytes": 0,
+        "read_borrowed_peak_bytes": 0,
+        "read_borrowed_limit_bytes": 536870912,
+        "write_operations": 0,
+        "write_bytes": 0,
+        "write_nanos": 0,
+        "flush_operations": 0,
+        "flush_nanos": 0,
+        "fsync_operations": 0,
+        "fsync_nanos": 0,
+        "release_operations": 0,
+        "release_nanos": 0,
+        "queue_submitted_jobs": 0,
+        "queue_completed_jobs": 0,
+        "queue_pending_jobs": 0,
+        "queue_pending_bytes": 0,
+        "queue_errors": 0,
+        "chunk_put_operations": 0,
+        "chunk_put_bytes": 0,
+        "chunk_put_nanos": 0,
+        "chunk_put_errors": 0,
+        "put_operations": 0,
+        "put_bytes": 0,
+        "put_nanos": 0,
+        "put_errors": 0,
+        "encode_operations": 0,
+        "encode_bytes": 0,
+        "encode_nanos": 0,
+        "encode_errors": 0,
+        "encode_buffer_allocations": 0,
+        "encode_buffer_reuses": 0,
+        "encode_buffer_pool_bytes": 0,
+        "backend_stat_operations": 0,
+        "backend_stat_nanos": 0,
+        "backend_stat_errors": 0,
+        "backend_put_operations": 0,
+        "backend_put_bytes": 0,
+        "backend_put_nanos": 0,
+        "backend_put_errors": 0,
+        "backend_import_operations": 0,
+        "backend_import_bytes": 0,
+        "backend_import_nanos": 0,
+        "backend_import_fallbacks": 0,
+        "backend_range_operations": 0,
+        "backend_range_bytes": 0,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0,
+        "backend_get_nanos": 0,
+        "backend_get_errors": 0,
+        "cache_get_operations": 0,
+        "cache_get_bytes": 0,
+        "cache_get_nanos": 0,
+        "cache_get_errors": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "cache_put_operations": 0,
+        "cache_put_bytes": 0,
+        "cache_put_nanos": 0,
+        "cache_put_errors": 0,
+        "decode_operations": 0,
+        "decode_bytes": 0,
+        "decode_nanos": 0,
+        "decode_errors": 0,
+        "last_error_at": "0001-01-01T00:00:00Z"
+      },
+      "time": 1794365043.4610717
+    },
+    "experiment-notes.json": {
+      "preliminary_attempts": [
+        {
+          "stage": "prepare",
+          "event": "systemctl stop cpfs returned before the PartOf SPDK service driver-restore finished; namespace ownership check refused while driver still uio_pci_generic.",
+          "action": "Wait explicitly for native sidecar stop and nvme driver restoration before proceeding. No format occurred in the failed attempt."
+        },
+        {
+          "stage": "VWC capture",
+          "event": "nvme get-feature fid=6 returned unsupported/invalid field on drives whose Identify VWC=0.",
+          "action": "Retain raw return code and output in plan.json; Identify confirms all five have VWC=0. No device initialization happened before this check completed."
+        },
+        {
+          "stage": "initial leaf process lifetime",
+          "event": "First five Popen children shared the tool process session and were no longer present after the parent tool command exited. All five hugepage allocations had been returned; their socket files remained.",
+          "cause_limit": "A tool/session lifetime cleanup is inferred; no signal trace was collected, so the exact terminating signal is unknown.",
+          "action": "Set stdin=DEVNULL and start_new_session=True; remove only owned stale socket/RPC files after verifying no PID remains; reopen identical five persistent UUIDs. Subsequent leaves survived tool-command exit.",
+          "data_scope": "The first process-lifetime attempt held only newly formatted empty leaf stores. No benchmark payload had been written; this attempt is excluded from every throughput table."
+        },
+        {
+          "stage": "first detached retry",
+          "event": "An immediate restart found the previous attempt owned socket file and exited before serving, as designed.",
+          "action": "The owned stop/cleanup command removed stale sockets after process-ownership checks, then normal start succeeded. Same UUIDs retained."
+        },
+        {
+          "stage": "preliminary functional smoke",
+          "event": "4 GiB FUSE CRC and 1024-object API smoke used /tmp/compactfs-array-spdk and the preliminary benchmark; product SHA043a54c1e3fe5dae120d67a883678744c35e157f70a3d6f224f10729352f23ec was a worktree build.",
+          "action": "Keep smoke results under smoke-fuse/ and smoke-object/, including successful five-service restart CRC. No smoke value enters the formal table."
+        },
+        {
+          "stage": "post-formal orchestration",
+          "event": "An initial attempt to collect readback metrics ran before every restarted leaf finished log replay; one RPC socket was not yet present. The readback code failed before launching fio and cleaned its FUSE mount.",
+          "action": "Wait for all five READY identities, then repeat independent 64 GiB full CRC read. formal-fuse-r3/recheck.json records the successful verification; it is not part of performance medians."
+        }
+      ],
+      "formal_scope": {
+        "source_commit": "2fe8a208d3d252b2f7b003faac1f09a8b3be7ed2",
+        "product": "compactfs-clean",
+        "product_sha256": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+        "object_tool": "object-bench-clean",
+        "object_sha256": "72ff6dbe74f4183588ab7c7609d1c6bfcbdafa4bcd1ff6036f7d0576e073bd8a",
+        "fuse_cases": [
+          "formal-fuse-r1",
+          "formal-fuse-r2",
+          "formal-fuse-r3"
+        ],
+        "matched_object_cases": [
+          "matched-object-r1",
+          "matched-object-r2",
+          "matched-object-r3"
+        ],
+        "sensitivity_object_cases": [
+          "formal-object-r1",
+          "formal-object-r2",
+          "formal-object-r3"
+        ],
+        "notes": "Formal object and FUSE binaries were built only after clean commit and full tests. Original source and phase instrumentation hashes are in source-manifest.json."
+      },
+      "persistence": {
+        "smoke_4gib": "smoke-fuse/recheck.json",
+        "formal_64gib": "formal-fuse-r3/recheck.json",
+        "identities_unchanged_across_restart": true,
+        "format_between_write_and_recheck": false
+      },
+      "restore": {
+        "evidence": "restore-evidence.json",
+        "state": "restored",
+        "new_five_member_native_identity": "spdk-v1:dfd90c96-4e1a-44d6-bee0-060cfc7699dd",
+        "cpfs_empty": true,
+        "services": "both active after restart",
+        "protected_mounts": "/data1 and /mnt/model preserved"
+      },
+      "excluded_topology": "SPDK block-level bdev RAID0 was audited read-only but never created or benchmarked. Main topology is identical backend.Array RAID0 over five independent SPDK leaf backends."
+    },
+    "formal-fuse-r3/recheck.json": {
+      "elapsed": 9.136505972943269,
+      "native_before": {
+        "0": {
+          "tick_rate": 2394400000,
+          "ticks": 2462351105689533,
+          "bdevs": [
+            {
+              "name": "Disk0n1",
+              "bytes_read": 1344147968,
+              "num_read_ops": 268491,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 28603064262,
+              "max_read_latency_ticks": 2226868,
+              "min_read_latency_ticks": 12976,
+              "write_latency_ticks": 23162,
+              "max_write_latency_ticks": 23162,
+              "min_write_latency_ticks": 23162,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "1": {
+          "tick_rate": 2394400000,
+          "ticks": 2462351121914983,
+          "bdevs": [
+            {
+              "name": "Disk1n1",
+              "bytes_read": 1349239296,
+              "num_read_ops": 269508,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 28646331852,
+              "max_read_latency_ticks": 1280454,
+              "min_read_latency_ticks": 13494,
+              "write_latency_ticks": 22590,
+              "max_write_latency_ticks": 22590,
+              "min_write_latency_ticks": 22590,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "2": {
+          "tick_rate": 2394400000,
+          "ticks": 2462351137921767,
+          "bdevs": [
+            {
+              "name": "Disk2n1",
+              "bytes_read": 1347158528,
+              "num_read_ops": 269092,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 28621165754,
+              "max_read_latency_ticks": 1760504,
+              "min_read_latency_ticks": 14016,
+              "write_latency_ticks": 21958,
+              "max_write_latency_ticks": 21958,
+              "min_write_latency_ticks": 21958,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "3": {
+          "tick_rate": 2394400000,
+          "ticks": 2462351156329795,
+          "bdevs": [
+            {
+              "name": "Disk3n1",
+              "bytes_read": 1342112256,
+              "num_read_ops": 268084,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 28748133838,
+              "max_read_latency_ticks": 2175706,
+              "min_read_latency_ticks": 13504,
+              "write_latency_ticks": 22582,
+              "max_write_latency_ticks": 22582,
+              "min_write_latency_ticks": 22582,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "4": {
+          "tick_rate": 2394400000,
+          "ticks": 2462351175397367,
+          "bdevs": [
+            {
+              "name": "Disk4n1",
+              "bytes_read": 1353781760,
+              "num_read_ops": 270415,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 28923918318,
+              "max_read_latency_ticks": 2453154,
+              "min_read_latency_ticks": 14136,
+              "write_latency_ticks": 22816,
+              "max_write_latency_ticks": 22816,
+              "min_write_latency_ticks": 22816,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        }
+      },
+      "native_after": {
+        "0": {
+          "tick_rate": 2394400000,
+          "ticks": 2462373067374209,
+          "bdevs": [
+            {
+              "name": "Disk0n1",
+              "bytes_read": 15376142848,
+              "num_read_ops": 301751,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 54835710506,
+              "max_read_latency_ticks": 5024792,
+              "min_read_latency_ticks": 12976,
+              "write_latency_ticks": 23162,
+              "max_write_latency_ticks": 23162,
+              "min_write_latency_ticks": 23162,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "1": {
+          "tick_rate": 2394400000,
+          "ticks": 2462373085067943,
+          "bdevs": [
+            {
+              "name": "Disk1n1",
+              "bytes_read": 15284199936,
+              "num_read_ops": 302538,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 54864437204,
+              "max_read_latency_ticks": 4614160,
+              "min_read_latency_ticks": 13494,
+              "write_latency_ticks": 22590,
+              "max_write_latency_ticks": 22590,
+              "min_write_latency_ticks": 22590,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "2": {
+          "tick_rate": 2394400000,
+          "ticks": 2462373103237569,
+          "bdevs": [
+            {
+              "name": "Disk2n1",
+              "bytes_read": 14750540288,
+              "num_read_ops": 300862,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 53462873708,
+              "max_read_latency_ticks": 4586074,
+              "min_read_latency_ticks": 14016,
+              "write_latency_ticks": 21958,
+              "max_write_latency_ticks": 21958,
+              "min_write_latency_ticks": 21958,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "3": {
+          "tick_rate": 2394400000,
+          "ticks": 2462373115701333,
+          "bdevs": [
+            {
+              "name": "Disk3n1",
+              "bytes_read": 15104098816,
+              "num_read_ops": 300704,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 54595565718,
+              "max_read_latency_ticks": 4735692,
+              "min_read_latency_ticks": 13504,
+              "write_latency_ticks": 22582,
+              "max_write_latency_ticks": 22582,
+              "min_write_latency_ticks": 22582,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        },
+        "4": {
+          "tick_rate": 2394400000,
+          "ticks": 2462373134522013,
+          "bdevs": [
+            {
+              "name": "Disk4n1",
+              "bytes_read": 15343587840,
+              "num_read_ops": 303575,
+              "bytes_written": 4096,
+              "num_write_ops": 1,
+              "bytes_unmapped": 0,
+              "num_unmap_ops": 0,
+              "bytes_copied": 0,
+              "num_copy_ops": 0,
+              "read_latency_ticks": 55215503312,
+              "max_read_latency_ticks": 4426262,
+              "min_read_latency_ticks": 14136,
+              "write_latency_ticks": 22816,
+              "max_write_latency_ticks": 22816,
+              "min_write_latency_ticks": 22816,
+              "unmap_latency_ticks": 0,
+              "max_unmap_latency_ticks": 0,
+              "min_unmap_latency_ticks": 0,
+              "copy_latency_ticks": 0,
+              "max_copy_latency_ticks": 0,
+              "min_copy_latency_ticks": 0,
+              "io_error": {},
+              "driver_specific": {}
+            }
+          ]
+        }
+      },
+      "sidecar": {
+        "leaves": [
+          {
+            "index": 0,
+            "cpu_seconds": 18.509999999999998,
+            "user_seconds": 13.54,
+            "system_seconds": 4.97,
+            "rss_mib": 73.84375,
+            "peak_rss_mib": 73.84375,
+            "hugetlb_mib": 1024.0
+          },
+          {
+            "index": 1,
+            "cpu_seconds": 18.56,
+            "user_seconds": 13.67,
+            "system_seconds": 4.89,
+            "rss_mib": 73.95703125,
+            "peak_rss_mib": 73.95703125,
+            "hugetlb_mib": 1024.0
+          },
+          {
+            "index": 2,
+            "cpu_seconds": 18.04,
+            "user_seconds": 13.3,
+            "system_seconds": 4.74,
+            "rss_mib": 61.8984375,
+            "peak_rss_mib": 61.8984375,
+            "hugetlb_mib": 1024.0
+          },
+          {
+            "index": 3,
+            "cpu_seconds": 18.15,
+            "user_seconds": 13.39,
+            "system_seconds": 4.76,
+            "rss_mib": 72.67578125,
+            "peak_rss_mib": 72.67578125,
+            "hugetlb_mib": 1024.0
+          },
+          {
+            "index": 4,
+            "cpu_seconds": 18.38,
+            "user_seconds": 13.41,
+            "system_seconds": 4.97,
+            "rss_mib": 75.953125,
+            "peak_rss_mib": 75.953125,
+            "hugetlb_mib": 1024.0
+          }
+        ],
+        "cpu_seconds": 91.63999999999999,
+        "cpu_seconds_per_gib": 1.4318749999999998,
+        "rss_mib": 358.328125,
+        "peak_rss_mib_sum": 358.328125,
+        "hugetlb_mib": 5120.0
+      },
+      "verified": true
+    },
+    "root-final-verification.json": {
+      "verified_at_epoch": 1794365141.2677414,
+      "services": "active\nactive",
+      "cpfs_mount": "/cpfs compactfs fuse.compactfs",
+      "protected_data1": "/data1 /dev/nvme3n1 xfs",
+      "protected_model": "/mnt/model 20006-model fuse.jwanfs",
+      "entries": 0,
+      "cron": "# Mount /cpfs after boot; systemd orders and supervises its SPDK dependency.\n@reboot root /usr/bin/systemctl start compactfs-cpfs.service\n",
+      "cpfs_symlink": "compactfs",
+      "installed_product_sha256": "6d14db7b350f0102afd0567ab9e4542054422bc22b17f890c91c5d4ca029aa6d",
+      "sidecar_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+      "stat": {
+        "mount_point": "/cpfs",
+        "pid": 26955,
+        "started_at": "2026-11-11T02:44:03.366677422Z",
+        "updated_at": "2026-11-11T02:45:41.364683629Z",
+        "uptime_nanos": 97998135913,
+        "codec_name": "raw",
+        "metadata_engine": "bbolt",
+        "hash_algorithm": "xxh3-128",
+        "sync_mode": "backend",
+        "write_buffer_bytes": 0,
+        "write_buffer_pool_bytes": 0,
+        "write_buffer_allocations": 0,
+        "write_buffer_reuses": 0,
+        "write_buffer_zero_bytes": 0,
+        "raw_pending_jobs": 0,
+        "raw_pending_bytes": 0,
+        "raw_errors": 0,
+        "read_cache": {
+          "capacity_bytes": 536870912,
+          "used_bytes": 0,
+          "reserved_bytes": 0,
+          "in_flight": 0,
+          "workers": 32,
+          "ahead": 0,
+          "hits": 0,
+          "misses": 0,
+          "coalesced": 0,
+          "prefetches": 0,
+          "prefetch_hits": 0,
+          "evictions": 0,
+          "errors": 0
+        },
+        "metadata_backup": {
+          "volume_id": "f5fd06fa653e6ab886f80388fb0fd497",
+          "running": false,
+          "completed": 1,
+          "errors": 0,
+          "last_key": "metadata/backups/f5fd06fa653e6ab886f80388fb0fd497/20261111T024403.367260005Z-83314a6d99bf3830-193ecdbd438989f1bb8ca8bf6cb156b8d33c153fd79d0f60ae85e1e2596d73b1.db",
+          "last_success": "2026-11-11T02:44:03.367881363Z"
+        },
+        "memory": {
+          "heap_alloc": 11356120,
+          "heap_objects": 7965,
+          "total_alloc": 12676720,
+          "num_gc": 3,
+          "pause_total_ns": 1326183,
+          "staged_inodes": 0
+        },
+        "fuse_metadata": {
+          "lookup_requests": 0,
+          "getattr_requests": 6,
+          "opendir_requests": 3,
+          "readdir_requests": 0,
+          "readdirplus_requests": 3,
+          "getxattr_requests": 0
+        },
+        "fuse_operations": 0,
+        "read_operations": 0,
+        "read_bytes": 0,
+        "read_nanos": 0,
+        "read_borrowed_operations": 0,
+        "read_borrowed_bytes": 0,
+        "read_borrowed_inflight_bytes": 0,
+        "read_borrowed_peak_bytes": 0,
+        "read_borrowed_limit_bytes": 536870912,
+        "write_operations": 0,
+        "write_bytes": 0,
+        "write_nanos": 0,
+        "flush_operations": 0,
+        "flush_nanos": 0,
+        "fsync_operations": 0,
+        "fsync_nanos": 0,
+        "release_operations": 0,
+        "release_nanos": 0,
+        "queue_submitted_jobs": 0,
+        "queue_completed_jobs": 0,
+        "queue_pending_jobs": 0,
+        "queue_pending_bytes": 0,
+        "queue_errors": 0,
+        "chunk_put_operations": 0,
+        "chunk_put_bytes": 0,
+        "chunk_put_nanos": 0,
+        "chunk_put_errors": 0,
+        "put_operations": 0,
+        "put_bytes": 0,
+        "put_nanos": 0,
+        "put_errors": 0,
+        "encode_operations": 0,
+        "encode_bytes": 0,
+        "encode_nanos": 0,
+        "encode_errors": 0,
+        "encode_buffer_allocations": 0,
+        "encode_buffer_reuses": 0,
+        "encode_buffer_pool_bytes": 0,
+        "backend_stat_operations": 0,
+        "backend_stat_nanos": 0,
+        "backend_stat_errors": 0,
+        "backend_put_operations": 0,
+        "backend_put_bytes": 0,
+        "backend_put_nanos": 0,
+        "backend_put_errors": 0,
+        "backend_import_operations": 0,
+        "backend_import_bytes": 0,
+        "backend_import_nanos": 0,
+        "backend_import_fallbacks": 0,
+        "backend_range_operations": 0,
+        "backend_range_bytes": 0,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0,
+        "backend_get_nanos": 0,
+        "backend_get_errors": 0,
+        "cache_get_operations": 0,
+        "cache_get_bytes": 0,
+        "cache_get_nanos": 0,
+        "cache_get_errors": 0,
+        "cache_hits": 0,
+        "cache_misses": 0,
+        "cache_put_operations": 0,
+        "cache_put_bytes": 0,
+        "cache_put_nanos": 0,
+        "cache_put_errors": 0,
+        "decode_operations": 0,
+        "decode_bytes": 0,
+        "decode_nanos": 0,
+        "decode_errors": 0,
+        "last_error_at": "0001-01-01T00:00:00Z"
+      }
+    }
+  },
+  "validation": {
+    "full_tests": "CGO_ENABLED=0 GOWORK=off go test ./... passed",
+    "vet": "CGO_ENABLED=0 GOWORK=off go vet ./... passed",
+    "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath passed",
+    "race": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/backend ./cmd/storage ./cmd/setup passed"
+  },
+  "evidence_sha256": {
+    "/data1/spdk-array-raid0-validation-173v3d_u/formal-manifest.json": "6295f0381f56a1b30d98876763047c06f0b2ac87d12e9817c34f013b15785b3e",
+    "/data1/spdk-array-raid0-validation-173v3d_u/matched-manifest.json": "d6aa610982a859d3ac768cf71b5b62d1e0232633e1c77edd908299ce59a7192c",
+    "/data1/spdk-array-raid0-validation-173v3d_u/environment.json": "9eb7104311fb7b1f8d29df36b0f9ede04024fbc05273c989ef087d25ce3d6fb4",
+    "/data1/spdk-array-raid0-validation-173v3d_u/idle-baseline.json": "ded81f4d083d4381116e66a3a5947c13586c4ef40c0e9300bb9c91aa446d39e2",
+    "/data1/spdk-array-raid0-validation-173v3d_u/metrics.py": "050d26d9a78806ef33e5499d27f9b4afe9862b9a742349432211b81d8108a0bd",
+    "/data1/spdk-array-raid0-validation-173v3d_u/manage.py": "675c93d36dab2510dca3a354e6eb49432fe698c56d7c90d59bd3f5e1f9d161ef",
+    "/data1/spdk-array-raid0-validation-173v3d_u/fuse.py": "e9eeabfab2d6e98687ff5f9fbd396d88b467eec7de6d69555a8dd9d32523c476",
+    "/data1/spdk-array-raid0-validation-173v3d_u/recheck.py": "b2501394c00db7059728b0bd571452303e5f753a5ca570d772424f36be964911",
+    "/data1/spdk-array-raid0-validation-173v3d_u/run-rounds.py": "7bfa25bcb2380fd87eaaee0a45df196c806b3fc12f8f4c2ffda477a60f3eb1dc",
+    "/root/compactfs/scripts/benchmark-native-fuse.py": "614363b1bb69cf5ffc5200e698fc878f711e6cee2cc322f3918eaa6c792fbf41",
+    "/root/compactfs/scripts/benchmark-native-backend.go": "23d2ff2ff471e465676ab301669f96a40a616e32cadbbd9448223b0604964299",
+    "/data1/spdk-array-raid0-validation-173v3d_u/compactfs-clean": "7244d37a10fe3f7d78c0154c220cbcfa3337e534c23484e61cf85fda9592834a",
+    "/data1/spdk-array-raid0-validation-173v3d_u/object-bench-clean": "72ff6dbe74f4183588ab7c7609d1c6bfcbdafa4bcd1ff6036f7d0576e073bd8a",
+    "/data1/spdk-array-raid0-validation-173v3d_u/go-test-all.log": "351748279d5de26285f05369e6b42f947935c45591f2523d1ed3e9e9090ccbd1",
+    "/data1/spdk-array-raid0-validation-173v3d_u/go-vet-all.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/spdk-array-raid0-validation-173v3d_u/source-manifest.json": "6fdbb928ded4fa55e18e8f23985914ea9684844cb9ce6524fdef4f348fc96f06",
+    "/data1/spdk-array-raid0-validation-173v3d_u/formal-summary.json": "c51d1c6cb343c288fee6d52ce26906327234383038631504e77746a0b683c17c",
+    "/data1/spdk-array-raid0-validation-173v3d_u/final-summary.json": "a134debe8cc88f5833a7f736e6e56be9831d7de36105aed77c02565e0aafa849",
+    "/data1/spdk-array-raid0-validation-173v3d_u/experiment-notes.json": "e79acfbb0c96afe6e6a676b272fb540c2e7e28f6e4a6f59a8ad1e3270388c66e",
+    "/data1/spdk-array-raid0-validation-173v3d_u/plan.json": "9630c04ff24e7a37a087aec0312117f0585c11b314f0dff42520610e3bf07764",
+    "/data1/spdk-array-raid0-validation-173v3d_u/original-benchmark-native-fuse.py": "614363b1bb69cf5ffc5200e698fc878f711e6cee2cc322f3918eaa6c792fbf41",
+    "/data1/spdk-array-raid0-validation-173v3d_u/original-benchmark-native-backend.go": "23d2ff2ff471e465676ab301669f96a40a616e32cadbbd9448223b0604964299",
+    "/usr/bin/compactfs-spdk": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "/data1/spdk-array-raid0-validation-173v3d_u/restore-evidence.json": "e8ff911128dbdee00ac0d13ee047fdb17435d27a47976d26824ece08ec113b76",
+    "/data1/spdk-array-raid0-validation-173v3d_u/formal-fuse-r3/recheck.json": "b5330fbd4012d46fc91f2e7e19d4e5e4765483e2212f7296d809d33115613187",
+    "/data1/spdk-array-raid0-validation-173v3d_u/root-final-verification.json": "19eee0476ad685b55e84a28ff21021940712daebb20c73addf891590e99f73d7"
+  },
+  "limitations": [
+    "Local uses earlier same-day non-interleaved rounds and a different clean build; relevant algorithms unchanged, not same binary A/B.",
+    "SPDK has extra CSP1/CRC32C and native append-log representation; not pure kernel vs userspace driver comparison.",
+    "No independent CPU profile in this series; no unique-cause bottleneck claim.",
+    "64GiB large sequential raw working set; no compressed/small-object/random/long-term steady-state or power-cut claims.",
+    "Local fadvise targets known member files, no global drop_caches; tmpfs and short-lived spool pages still use RAM.",
+    "Five SPDK polling cores and 5GiB hugetlb included as explicit resource costs; per-service VmHWM sums are not simultaneous RSS peaks."
+  ]
+}

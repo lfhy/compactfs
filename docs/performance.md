@@ -8,7 +8,9 @@
 
 2026-11-11 新增[FUSE 单块借用回复 A/B](fuse-borrow-validation-20261111.md)及[JSON](fuse-borrow-validation-20261111.json)：同一五盘 SPDK 服务，64 GiB、32 并发、各三轮交错执行，完整校验读中位数 **10,110.13 → 11,747.76 MiB/s（+16.2%）**，FUSE 进程 CPU/GiB 下降 35.0%，fio 读完成 p99 下降 16.4%。这是与当批基线的比较，设备读取量相同；独立 CPU profile 和持久写对照另列。
 
-2026-11-11 新增[五盘 XFS + Array RAID0 与 SPDK 对照](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)：同源码、同一 64 GiB FUSE 负载下，Array 持久写中位数 **6,838.38 MiB/s（比 SPDK +14.6%）**，完整校验读 **8,879.65 MiB/s（−24.4%）**，读 CPU/GiB 高 55.0%、读 p99 高 16.3%。Array 是对象 key 散列 RAID0，不是扇区条带；报告分设备、对象 API、FUSE 三层，并记录 Array 读 spool/SHA 路径、成员与 `/data1` I/O 及恢复证据。
+2026-11-11 的[五盘 XFS + Array RAID0 历史对照](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)记录 Local Array 持久写/完整校验读中位数 **6,838.38 / 8,879.65 MiB/s**。其中旧 SPDK 列使用原生服务自身的多盘散列，与 Local 的 Array 实现不同；不能据此判定只替换叶 backend 的收益。同一 Array 实现的后续比较见[SPDK 叶成员实测](spdk-array-raid0-performance-20261111.md)。
+
+后续[相同 Array RAID0 对照](spdk-array-raid0-performance-20261111.md)及[JSON](spdk-array-raid0-performance-20261111.json)使用五个独立单盘 SPDK store 作为叶成员。64 GiB、32 jobs、相同 Array 算法和 FUSE spool 下，SPDK 写/校验读中位数 **4,162.80 / 7,252.90 MiB/s**，相对 Local/XFS 为 **−39.1% / −18.3%**。SPDK 合计 FUSE 与五 sidecar CPU 为 **5.168 / 5.212 秒/GiB**，其中包含五个轮询核的开销，另用 5 GiB hugepage；进程外内核 CPU 未计入。对象 API 同 `/data1` spool 三轮也另列；没有把不同聚合实现或不同 spool 混为后端收益。
 
 ## 测量范围与环境
 
@@ -229,7 +231,7 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 新增阵列已完成 single、RAID0/1/5/6/10/50/60 与 EC 的真实 FUSE 完整性、成员丢失、离线修复和 metadata 备份重建验证，见[结果与复现](storage-arrays-validation-20261104.md)。成员目录共用一块 NVMe，本轮没有测量 RAID/EC 的持续吞吐；以上单后端性能数字不适用于估算新阵列速度。
 
-2026-11-11 另在五块独立 NVMe 上各建 XFS，以 `backend=array level=raid0` 聚合，执行 64 GiB、32 并发、三轮 FUSE 和对象 API 测试。相对同源码五盘 SPDK 既有三轮，Array 持久写为 6,838.38 MiB/s（+14.6%），完整校验读为 8,879.65 MiB/s（−24.4%）。5×XFS 设备层仍有 17,250.59/27,108.82 MiB/s 写/读上限；Array 对象 API 为 9,291.50/13,107.15 MiB/s。读侧损失与整 part 的 spool、SHA-256 和临时文件返回路径一致。RAID0 仅为对象散列，无冗余，不是扇区条带。方法、成员 I/O、CPU/p99/RSS、spool 敏感性和恢复见[完整报告](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)。
+2026-11-11 五块独立 NVMe 的 Local Array 三轮结果为：5×XFS direct fio 写/读 17,250.59/27,108.82 MiB/s，Array 对象 API 9,291.50/13,107.15 MiB/s，FUSE 6,838.38/8,879.65 MiB/s。RAID0 按对象散列，无冗余；Array 保留整 part 的 spool、SHA-256 和临时文件返回。旧报告的 SPDK 列采用另一套原生聚合，历史数字与条件见[原报告](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)；同 Array 的 Local/SPDK 比较见[后续报告](spdk-array-raid0-performance-20261111.md)。
 
 ## SPDK 与 Local backend 对照（2026-11-05）
 
