@@ -142,6 +142,11 @@ passthrough FLUSH (the bdev module supplies the namespace ID); it does not rely 
 SPDK's optional/default no-op NVMe bdev flush setting. Bdevs reporting no volatile
 write cache need no physical flush. Other bdev types use their bdev flush
 implementation, including the file-backed AIO test path.
+For a direct NVMe bdev advertising no volatile write cache at open, the empty
+flush returns in the worker after all prior writes complete, avoiding a message
+and condition-variable round trip. This fast path is restricted to direct NVMe;
+other bdev types retain their original path. Capabilities remain fixed while the
+descriptor is open; device events stop the service and require reopening.
 
 Every member contains a versioned superblock with a store UUID and the complete
 ordered UUID/geometry list. Startup validates **all** superblocks before writing

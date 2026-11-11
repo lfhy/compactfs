@@ -60,6 +60,8 @@ Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个
 
 原生 SPDK GET 在已提交 extent 的 DATA 区域一次有界读取帧头和 payload，窗口上限 1 MiB+4 KiB，小对象缩小、空对象不请求缓冲；短且不均匀的合法帧仍逐帧按 len 推进并校验所有头/数据/全文 CRC。socket worker 懒分配并复用 GET DMA 工作区，退出释放后才报告 worker 完成。每盘 writer 独占两个固定写槽，BEGIN 同步后 DATA 轮换异步提交，槽与 completion request 等完成后才复用；提交或失败都先 drain 全部 DATA，保持原 flush/COMMIT/anchor 确认边界，I/O 错误不被后续坏 CRC 覆盖。所有 worker 退出后才释放写槽和 bdev。不按对象大小分配整对象，恢复与格式化仍独立拥有缓冲；两个 bdev 请求不等于两个物理 NVMe 命令。wire 和 v1 格式不变，不能省略完整性检查或读入 COMMIT/后续对象。
 
+直接 NVMe 打开时明确无 volatile write cache 的设备可在 worker 本地完成空 flush；先完成全部前序 I/O，不增加无效 reactor 等待。有缓存 NVMe 仍用 passthru FLUSH，其他 bdev 仍沿原路径；打开期间能力固定，设备事件使服务退出重开，不将中间 RAID 的标志外推为物理盘能力。
+
 单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。
 

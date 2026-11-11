@@ -42,7 +42,7 @@ struct io_request {
 struct write_slot { uint8_t *buffer; struct io_request request; bool pending; };
 struct device {
  char *name; struct spdk_bdev *bdev; struct spdk_bdev_desc *desc; struct spdk_io_channel *channel;
- pthread_mutex_t writer; uint64_t bytes, seq, end; uint32_t block; bool write_failed;
+ pthread_mutex_t writer; uint64_t bytes, seq, end; uint32_t block; bool write_failed, nvme_no_write_cache;
  struct write_slot writes[WRITE_SLOTS];
 };
 struct client { pthread_t thread; int fd; bool started; uint8_t *buffer; size_t buffer_size; };
@@ -138,7 +138,12 @@ static int write_wait(struct write_slot *slot) {
 static int write_drain(struct device *d) {
  int first=0;for(unsigned i=0;i<WRITE_SLOTS;i++) { int rc=write_wait(&d->writes[i]);if(!first)first=rc; }return first;
 }
-static int flush_device(struct device *dev) { return io_call(dev,FLUSH_IO,NULL,0,0); }
+static int flush_device(struct device *dev) {
+ // Direct NVMe without a volatile cache already acknowledges durable writes.
+ // Prior writes have joined; an empty reactor round trip adds no ordering.
+ if(dev->nvme_no_write_cache)return 0;
+ return io_call(dev,FLUSH_IO,NULL,0,0);
+}
 static struct entry *find_entry(const char *key) {
  struct entry *e=index_buckets[checksum(key,strlen(key))%BUCKETS];
  for(;e;e=e->next)if(!strcmp(e->key,key))return e;
@@ -495,6 +500,7 @@ static void app_start(void *unused) {
   int rc=spdk_bdev_open_ext(name,true,bdev_event,NULL,&d->desc);
   if(rc) { fprintf(stderr,"cannot open bdev %s: %s\n",name,strerror(-rc));exit_status=1;break; }
   d->bdev=spdk_bdev_desc_get_bdev(d->desc);d->channel=spdk_bdev_get_io_channel(d->desc);d->block=spdk_bdev_get_block_size(d->bdev);d->bytes=spdk_bdev_get_num_blocks(d->bdev)*d->block;
+  d->nvme_no_write_cache=!strcmp(spdk_bdev_get_module_name(d->bdev),"nvme")&&!spdk_bdev_has_write_cache(d->bdev);
   if(!d->channel||(d->block!=512&&d->block!=4096)||d->bytes<DATA_START+BEGIN_BYTES+PAGE*2) { exit_status=1;device_count++;break; }
   for(unsigned i=0;i<device_count;i++)if(!spdk_uuid_compare(spdk_bdev_get_uuid(d->bdev),spdk_bdev_get_uuid(devices[i].bdev)))exit_status=1;
   device_count++;

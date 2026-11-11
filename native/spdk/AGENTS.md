@@ -11,6 +11,7 @@
 - v1 为实验性 append-only 格式：删除 tombstone 不回收介质容量，满盘明确 ENOSPC。不可声称已有回收/长期容量管理。
 - 格式化必须显式，除显式匹配旧身份的 `--replace-identity` 外拒绝覆盖已识别卷；在全部成员身份/几何验证完成前不修改盘。稳定身份包含卷 UUID；成员有序清单固化于每盘 superblock。
 - NVMe VWC 开启时用 passthru FLUSH，不能依赖默认 bdev_nvme flush no-op；无易失缓存设备可省实际 flush。
+- 仅直接 NVMe 且打开时无 volatile write cache 时，flush_device 可本地返回，省去原本无操作的 reactor 往返；前序 DATA/COMMIT/anchor I/O 仍必须完成。该能力在打开后固定，设备事件触发停机重开；其他 bdev 与有缓存 NVMe 继续原 flush 路径，不能据 RAID 等中间 bdev 的 cache 标志推断底层盘无缓存。
 - 停机取消 socket、join 所有 worker 后再释放 bdev channel/descriptor；SPDK reactor 在 I/O waiters 全部退出前保持运行。
 
 构建：`make -C native/spdk SPDK_ROOT_DIR=/absolute/spdk`。先验证 CRC/wire、独占 AIO 文件的重启/断流/覆盖/删除，再由设备拥有者执行真盘回归；不自动绑定或格式化设备。参数、盘格式与限制见 [README](README.md)。
