@@ -103,7 +103,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		// A valid cookie in the preceding reply can resume by name, even
 		// after the reader consumed only a single item of a large reply.
 		for _, e := range dir.response {
-			if e.Off == input.Offset {
+			if e.Off == input.Offset && e.Off > 2 {
 				h.page, h.position, h.pageStart = nil, 0, input.Offset
 				h.offset, h.cursor, h.eof = input.Offset, e.Name, false
 				break
@@ -117,6 +117,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 	}
 	dir.response = dir.response[:0]
 	for {
+		previous := h.offset
 		e, errno := h.Readdirent(ctx)
 		if errno != 0 {
 			if len(dir.response) == 0 {
@@ -132,13 +133,17 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			attr = out.AddDirLookupEntry(*e)
 		}
 		if (plus && attr == nil) || (!plus && !out.AddDirEntry(*e)) {
-			// Leave the first item which did not fit in the retained page.
-			h.position--
-			h.offset--
+			// Rewind the first item which did not fit. Virtual dot entries do
+			// not belong to page, so decrementing position could make it negative.
+			if errno := h.Seekdir(ctx, previous); errno != 0 {
+				return gofuse.Status(errno)
+			}
 			return gofuse.OK
 		}
 		dir.response = append(dir.response, *e)
-		if plus {
+		if plus && e.Name != "." && e.Name != ".." {
+			// Linux ignores the zero EntryOut for virtual dot entries. They
+			// must not acquire lookup references in the upstream inode tree.
 			// Upstream owns lookup counts, node IDs, child registration and
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
 			b.RawFileSystem.Lookup(cancel, &input.InHeader, e.Name, attr)

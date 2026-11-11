@@ -87,7 +87,7 @@ func TestPermissionRepliesAndChown(t *testing.T) {
 			status := raw.ReadDirPlus(nil, &gofuse.ReadIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh}, list)
 			_, attrs, parseErr := gofuse.ParseDirLookupEntries(list.Bytes())
 			raw.ReleaseDir(&gofuse.ReleaseIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh})
-			if !status.Ok() || parseErr != nil || len(attrs) != 1 || attrs[0].Uid != wantUID || attrs[0].Gid != wantGID || attrs[0].Mode&0o7777 != wantMode {
+			if !status.Ok() || parseErr != nil || len(attrs) != 3 || attrs[0] != (gofuse.EntryOut{}) || attrs[1] != (gofuse.EntryOut{}) || attrs[2].Uid != wantUID || attrs[2].Gid != wantGID || attrs[2].Mode&0o7777 != wantMode {
 				t.Fatalf("readdirplus: %+v %v %v", attrs, status, parseErr)
 			}
 			in := gofuse.SetAttrIn{}

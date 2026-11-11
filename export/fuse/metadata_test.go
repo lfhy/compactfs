@@ -113,23 +113,29 @@ func TestDirectoryHandlePagingAndSeek(t *testing.T) {
 		t.Fatal(status)
 	}
 	h := fh.(*directoryHandle)
+	for i, name := range []string{".", ".."} {
+		entry, status := h.Readdirent(ctx)
+		if status != 0 || entry.Name != name || entry.Off != uint64(i+1) || entry.Ino != 1 {
+			t.Fatalf("dot entry %d: %v %v", i, entry, status)
+		}
+	}
 	for i := 0; i < 5; i++ {
 		entry, status := h.Readdirent(ctx)
-		if status != 0 || entry.Name != fmt.Sprintf("f%d", i) || entry.Off != uint64(i+1) {
+		if status != 0 || entry.Name != fmt.Sprintf("f%d", i) || entry.Off != uint64(i+3) {
 			t.Fatalf("entry %d: %v %v", i, entry, status)
 		}
 		if len(h.page) > 2 {
 			t.Fatal("unbounded handle page")
 		}
 	}
-	if status := h.Seekdir(ctx, 2); status != 0 {
+	if status := h.Seekdir(ctx, 4); status != 0 {
 		t.Fatal(status)
 	}
 	entry, status := h.Readdirent(ctx)
 	if status != 0 || entry.Name != "f2" {
 		t.Fatal(entry, status)
 	}
-	if status := h.Seekdir(ctx, 4); status != 0 {
+	if status := h.Seekdir(ctx, 6); status != 0 {
 		t.Fatal(status)
 	}
 	entry, status = h.Readdirent(ctx)
@@ -140,7 +146,7 @@ func TestDirectoryHandlePagingAndSeek(t *testing.T) {
 		t.Fatal(status)
 	}
 	entry, status = h.Readdirent(ctx)
-	if status != 0 || entry.Name != "f0" {
+	if status != 0 || entry.Name != "." {
 		t.Fatal(entry, status)
 	}
 	current, _ := fixtureStorage(root).Namespace().LookupAttr(1, "f0")
@@ -168,7 +174,7 @@ func TestDirectoryHandlePagingAndSeek(t *testing.T) {
 func TestRawReadDirPlusBufferBoundariesAndReplay(t *testing.T) {
 	root, raw := metadataFixture(t, option.WithDirectoryPageSize(7))
 	ctx := context.Background()
-	var want []string
+	want := []string{".", ".."}
 	for i := 0; i < 301; i++ {
 		name := fmt.Sprintf("file-%06d", i)
 		want = append(want, name)
@@ -198,6 +204,12 @@ func TestRawReadDirPlusBufferBoundariesAndReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, entry := range entries {
+			if entry.Name == "." || entry.Name == ".." {
+				if attrs[i] != (gofuse.EntryOut{}) {
+					t.Fatalf("dot acquired lookup attributes: %v %+v", entry, attrs[i])
+				}
+				continue
+			}
 			if attrs[i].NodeId == 0 || attrs[i].Ino != entry.Ino || attrs[i].Mode&syscall.S_IFMT != syscall.S_IFREG {
 				t.Fatalf("bad plus reply: %v %+v", entry, attrs[i])
 			}
@@ -246,7 +258,7 @@ func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 	defer raw.ReleaseDir(&release)
 	var off uint64
 	step := 0
-	for off < files {
+	for off < files+2 {
 		input := gofuse.ReadIn{Fh: open.Fh, Offset: off}
 		input.NodeId = 1
 		list := gofuse.NewDirEntryList(make([]byte, 4096+(step%3)*4096), off)
@@ -264,7 +276,14 @@ func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 			t.Fatalf("offset %d: %v %v", off, status, err)
 		}
 		for i, entry := range entries {
-			if entry.Name != fmt.Sprintf("f%09d", int(off)+i) || entry.Off != off+uint64(i)+1 {
+			index := int(off) + i
+			name := "."
+			if index == 1 {
+				name = ".."
+			} else if index > 1 {
+				name = fmt.Sprintf("f%09d", index-2)
+			}
+			if entry.Name != name || entry.Off != off+uint64(i)+1 {
 				t.Fatalf("gap at offset %d step %d entry %d: %+v", off, step, i, entry)
 			}
 		}

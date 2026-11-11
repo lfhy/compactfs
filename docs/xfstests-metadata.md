@@ -19,6 +19,21 @@
 
 随后补充[race helper 清理验证](xfstests-cleanup-validation-20261111.json)：上游已经卸载时，runner 等待 helper 完成关闭和 race runtime 的退出延迟，避免向正在正常退出的进程发 SIGTERM。修复后 race 002 通过、471 保留真实兼容失败；正常构建 15 例仍为 6/5/4/0，无自有挂载残留。
 
+## 目录虚拟项修复后
+
+在 `0a47474` 基础上应用目录修复，再用同一套未修改的上游测试分别验证两种原生引擎；[配对证据](xfstests-directory-validation-20261111.json)保存 dirty 源码、补丁、正常/race helper 摘要和逐例原始报告。
+
+| 引擎 | PASS | FAIL | NOTRUN | HARNESS_ERROR |
+| --- | --- | --- | --- | --- |
+| bbolt | 7 | 4 | 4 | 0 |
+| Pebble | 7 | 4 | 4 | 0 |
+
+`generic/471` 从缺少 `.`/`..` 的 FAIL 变为 PASS，其余分类不变；035、221、236、309 仍然失败。race helper 的 002/471 都通过，无 race 报告。全部 helper 正常关闭、队列与错误计数为零，自有挂载全部卸载。
+
+修复只在 FUSE 适配器生成两个虚拟目录项，cookie 为 1/2，真实条目从 3 开始；不新增持久 dentry。`..` 读取当前父 inode，覆盖打开目录后的跨父 rename；READDIRPLUS 不为虚拟项增加 Lookup 引用。真实内核回归覆盖两种引擎、24/32/64/4096 字节 getdents64 缓冲、seek/rewind、模式切换，以及每引擎 10,000 项六轮分页；过小回复可以安全回退，不漏掉 `.!` 等真实名字。
+
+合入后的全量 Go 测试、vet、纯 Go 构建和相关包 race 均通过。本轮是兼容性验证，没有测量业务吞吐，也未替换或重启现有挂载。
+
 ## 工具与隔离边界
 
 [verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
@@ -55,7 +70,7 @@ python3 scripts/verify-xfstests.py \
 
 - 最后链接仍打开时 unlink/覆盖 rename 返回 EBUSY；目录被替换后的旧 FD 属性也尚未完整保留。这需要明确孤儿 inode、打开引用、raw pin、配额和最终回收生命周期。
 - inode 尚无独立 atime/ctime 字段；父目录 mtime 在命名操作后未完整更新。时间戳需要同时覆盖三种导出、编码、备份/历史、并发提交和同步，不能仅在 FUSE 回复中补一个当前时间。
-- FUSE 目录遍历原先缺少 `.`/`..`。修复必须覆盖 READDIR/PLUS、有限 buffer、cookie、seek/rewind，以及目录移动后的父 inode，不能破坏分页完整性。
+- FUSE 的 `.`/`..`、cookie、seek/rewind 与移动后父 inode 已按上述范围修复并重跑；目录被删除/覆盖后旧 FD 的生命周期仍属于 035 的未完成部分。
 - symlink、设备 mknod 和 ACL/xattr 等能力尚未实现，不能以这些前置条件未满足声称对应测试通过。
 
 这些问题与性能目标同时维护。优化读锁、开文件或批处理时，应保留原子 rename、别名共享、旧/新状态完整可见，以及错误回滚和持久性；不通过减少校验、漏目录项或提前确认换取速度。

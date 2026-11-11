@@ -43,6 +43,23 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 	if err := ctx.Err(); err != nil {
 		return nil, core.Errno(err)
 	}
+	if h.offset < 2 {
+		entry := gofuse.DirEntry{Ino: h.node.Entry.Inode, Name: ".", Mode: syscall.S_IFDIR, Off: h.offset + 1}
+		if h.offset == 1 {
+			// A directory may have moved after this handle was opened. Resolve
+			// its current parent rather than using the adapter's original entry.
+			current, err := h.node.FS.GetAttr(ctx, h.node.Entry.Inode)
+			if err != nil {
+				return nil, core.Errno(err)
+			}
+			entry.Name, entry.Ino = "..", current.Parent
+			if entry.Ino == 0 {
+				entry.Ino = current.Inode
+			}
+		}
+		h.offset++
+		return &entry, 0
+	}
 	if h.position == len(h.page) {
 		if h.eof {
 			return nil, 0
@@ -79,6 +96,12 @@ func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno
 		return 0
 	}
 	if off == h.offset {
+		return 0
+	}
+	if off <= 2 {
+		// Cookies 1 and 2 are virtual entries, never database name cursors.
+		h.page, h.position, h.pageStart = nil, 0, off
+		h.offset, h.cursor, h.eof = off, "", false
 		return 0
 	}
 	if off >= h.pageStart && off-h.pageStart <= uint64(len(h.page)) {

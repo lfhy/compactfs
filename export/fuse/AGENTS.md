@@ -26,6 +26,8 @@
 
 - directory.go 实现有界目录页、Seekdir、Releasedir 和 Fsyncdir；raw.go 处理 READDIR/PLUS 回复、打开句柄登记和元数据请求计数，规避 go-fuse v2.12.1 在部分消费后切换模式时丢失重放后缀的问题。每 fh 保留一页和最多一条协议回复，不能增长为全目录缓存；Lookup/属性与 inode 登记、引用计数、FORGET 继续走上游 bridge。cookie 是遍历序号，上一回复内的 seek 按最后消费名称继续，远处 seek 有界重扫，rewind 重新读取。真实内核回归用 COMPACTFS_TEST_FUSE=1 启用，同时覆盖不同 buffer 大小与部分消费。
 
+- 目录虚拟项 `.`/`..` 分别使用 cookie 1/2，真实名字从 3 开始；不存入 Namespace 或名字游标。`..` 查询当前父 inode，覆盖打开目录后的跨父 rename；根的父 inode 为自身。READDIRPLUS 的虚拟项保持零 EntryOut，不经 Lookup 增加引用；回复空间不足按前一 cookie 回退，不能递减虚拟项不存在的页位置。测试同时覆盖小 buffer、rewind、seek 0/1/2、READDIR/PLUS 切换和两种引擎的真实 getdents64。
+
 - stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。

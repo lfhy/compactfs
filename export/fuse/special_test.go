@@ -60,10 +60,16 @@ func TestMknodTypesPermissionsAndRemoval(t *testing.T) {
 	status := raw.ReadDirPlus(nil, &gofuse.ReadIn{InHeader: header, Fh: open.Fh}, list)
 	raw.ReleaseDir(&gofuse.ReleaseIn{InHeader: header, Fh: open.Fh})
 	dirs, attrs, err := gofuse.ParseDirLookupEntries(list.Bytes())
-	if !status.Ok() || err != nil || len(dirs) != len(cases) {
+	if !status.Ok() || err != nil || len(dirs) != len(cases)+2 {
 		t.Fatalf("readdirplus: %v, %v, %v", dirs, status, err)
 	}
 	for i, dir := range dirs {
+		if dir.Name == "." || dir.Name == ".." {
+			if attrs[i] != (gofuse.EntryOut{}) {
+				t.Fatalf("dot acquired lookup attributes: %s %+v", dir.Name, attrs[i])
+			}
+			continue
+		}
 		want := entries[dir.Name]
 		if attrs[i].Mode != want.Mode || attrs[i].Ino != want.Ino || dir.Mode&syscall.S_IFMT != want.Mode&syscall.S_IFMT {
 			t.Fatalf("readdirplus %s: %+v, %+v", dir.Name, dir, attrs[i])

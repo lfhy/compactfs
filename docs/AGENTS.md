@@ -12,6 +12,8 @@
 
 - xfstests-metadata.md 与 xfstests-metadata-validation-20261111.json 记录独立 SDK plain-FUSE helper、上游测试白名单和逐例隔离；验证报告保留真实 FAIL、NOTRUN 与早期 harness 错误，不把小型兼容测试称作全套认证或性能测量。原生引擎与源码/二进制 SHA 绑定，打开删除、时间戳、点目录项等差异必须明确。
 
+- xfstests-directory-validation-20261111.json 保留虚拟目录项修复后的两引擎原 15 例与 race 002/471；471 由 FAIL 转 PASS，剩余 035/221/236/309 仍失败。保留旧基线，不能以部分通过宣称本地语义已完整实现；点项不写入元数据，不增加 Lookup 引用。
+
 - storage-bottleneck-diagnosis.md 与 storage-bottleneck-diagnosis-smoke-20261111.json 说明追加重放的五路径矩阵、同步/错位敏感性和已知业务差异；小验证与正式吞吐分开，profile 独立重放，不用调用时间之和当 wall 占比，不将全机 diskstats 或同进程 FUSE CPU 误归单个服务。实际同步批次未知时明确保留限制。
 
 - metadata-update-performance-20261111.md/.json 记录默认非 raw 写路径复用单 chunk 更新、属性专用事务及三轮大 manifest 微基准；保留旧源码独立二进制与新源码覆盖 SHA、async accept + Barrier/SyncNever 的边界，不把分配/延迟变化换算成端到端吞吐。清理阶段 profile 与业务写阶段明确区分。
