@@ -41,7 +41,7 @@ struct io_request {
  pthread_mutex_t mutex; pthread_cond_t cond; bool done;
  struct spdk_bdev_io_wait_entry wait; struct spdk_nvme_cmd cmd;
 };
-struct client { pthread_t thread; int fd; bool started; };
+struct client { pthread_t thread; int fd; bool started; uint8_t *buffer; size_t buffer_size; };
 static struct device devices[MAX_DEVS];
 static unsigned device_count, client_count=128;
 static size_t max_entries=1048576, entry_count;
@@ -78,6 +78,14 @@ static void seal(void *p,size_t length) { put32((char *)p+length-4,checksum(p,le
 static bool valid(const void *p,size_t length) { return get32((const char *)p+length-4)==checksum(p,length-4); }
 static uint64_t now_ns(void) { struct timespec t;clock_gettime(CLOCK_REALTIME,&t);return (uint64_t)t.tv_sec*1000000000ULL+t.tv_nsec; }
 static void *dma_alloc(size_t size) { return spdk_zmalloc(size,PAGE,NULL,SPDK_ENV_LCORE_ID_ANY,SPDK_MALLOC_DMA); }
+// A worker processes one request at a time and io_call joins each completion.
+// Keep its bounded DMA workspace across requests/connections; no caller retains
+// it after returning. A failed growth leaves the previous workspace owned here.
+static uint8_t *client_buffer(struct client *c,size_t size) {
+ if(size<=c->buffer_size)return c->buffer;
+ uint8_t *next=dma_alloc(size);if(!next)return NULL;
+ spdk_free(c->buffer);c->buffer=next;c->buffer_size=size;return next;
+}
 
 static void io_done(struct spdk_bdev_io *io,bool success,void *arg) {
  struct io_request *r=arg;spdk_bdev_free_io(io);
@@ -246,7 +254,8 @@ static int append_commit(struct device *d,uint8_t *buffer,uint64_t start,uint64_
  rc=io_call(d,WRITE_IO,buffer,(seq%2?PAGE*2:PAGE),PAGE);if(rc)return rc;
  rc=flush_device(d);if(!rc) { d->seq=seq;d->end=cursor+PAGE; }return rc;
 }
-static int mutate(int fd,unsigned op,const char *key,uint64_t hint) {
+static int mutate(struct client *c,unsigned op,const char *key,uint64_t hint) {
+ int fd=c->fd;
  struct device *d=key_device(key);pthread_mutex_lock(&d->writer);
  struct extent old={0};bool found=lookup(key,&old);int rc=0;unsigned status=OK;
  if(d->write_failed)rc=-EIO;
@@ -254,12 +263,12 @@ static int mutate(int fd,unsigned op,const char *key,uint64_t hint) {
  if(op==DELETE_OP&&!found)status=NOT_FOUND;
  bool created=false,committed=false;struct entry *reserved=NULL;
  if(!rc&&status==OK)reserved=reserve_entry(key,&created,&rc);
- uint8_t *buffer=dma_alloc(PAGE+CHUNK);uint8_t *begin=dma_alloc(BEGIN_BYTES);
- if(!buffer||!begin)rc=-ENOMEM;
+ uint8_t *buffer=client_buffer(c,PAGE+CHUNK);uint8_t *begin=buffer;
+ if(!buffer)rc=-ENOMEM;
  uint64_t start=d->end,cursor=start+BEGIN_BYTES,seq=d->seq+1,mtime=now_ns();
  if(!rc&&status==OK) {
   if(start>d->bytes||BEGIN_BYTES+PAGE*2>d->bytes-start)rc=-ENOSPC;
-  else { memcpy(begin,"CPFSBG01",8);put32(begin+8,op==DELETE_OP?DELETE_OP:PUT);put32(begin+12,(uint32_t)strlen(key));put64(begin+16,seq);put64(begin+24,op==DELETE_OP?0:hint);put64(begin+32,mtime);memcpy(begin+40,store_uuid,16);memcpy(begin+64,key,strlen(key));seal(begin,BEGIN_BYTES);rc=io_call(d,WRITE_IO,begin,start,BEGIN_BYTES); }
+  else { memset(begin,0,BEGIN_BYTES);memcpy(begin,"CPFSBG01",8);put32(begin+8,op==DELETE_OP?DELETE_OP:PUT);put32(begin+12,(uint32_t)strlen(key));put64(begin+16,seq);put64(begin+24,op==DELETE_OP?0:hint);put64(begin+32,mtime);memcpy(begin+40,store_uuid,16);memcpy(begin+64,key,strlen(key));seal(begin,BEGIN_BYTES);rc=io_call(d,WRITE_IO,begin,start,BEGIN_BYTES); }
  }
  uint64_t total=0,frames=0;uint32_t crc=0;size_t used=0;
  if(op!=DELETE_OP) {
@@ -291,13 +300,14 @@ static int mutate(int fd,unsigned op,const char *key,uint64_t hint) {
  finished:
  if(created&&!committed)discard_reservation(reserved);
  if(rc&&rc!=-EINVAL&&rc!=-ENOSPC&&rc!=-ECONNRESET&&rc!=-EPROTO)d->write_failed=true;
- spdk_free(begin);spdk_free(buffer);pthread_mutex_unlock(&d->writer);
+ pthread_mutex_unlock(&d->writer);
  if(rc==-ECONNRESET||rc==-EPROTO)return -1;
  if(rc)return response(fd,op,error_status(rc),0,0,error_message(rc));
  if(status)return response(fd,op,status,0,0,status==EXISTS?"object already exists":"object not found");
  return response(fd,op,OK,0,0,NULL);
 }
-static int get_object(int fd,unsigned op,const char *key) {
+static int get_object(struct client *c,unsigned op,const char *key) {
+ int fd=c->fd;
  struct extent e;if(!lookup(key,&e))return response(fd,op,NOT_FOUND,0,0,"object not found");
  if(response(fd,op,OK,e.size,e.crc,NULL))return -1;
  if(op==STAT) { uint8_t t[8];be64(t,e.mtime);return write_exact(fd,t,8); }
@@ -307,7 +317,7 @@ static int get_object(int fd,unsigned op,const char *key) {
  if(!e.size)return e.crc?-1:0;
  uint64_t capacity=data_end-cursor;if(capacity>PAGE+CHUNK)capacity=PAGE+CHUNK;
  if(capacity<PAGE*2)return -1;
- uint8_t *buffer=dma_alloc((size_t)capacity);if(!buffer)return -1;
+ uint8_t *buffer=client_buffer(c,(size_t)capacity);if(!buffer)return -1;
  while(total<e.size) {
   if(cursor>data_end||data_end-cursor<PAGE*2) { rc=-EILSEQ;break; }
   // The immutable committed DATA region bounds every read. Short legal frames
@@ -322,7 +332,7 @@ static int get_object(int fd,unsigned op,const char *key) {
   total+=len;cursor+=PAGE+rounded(len);
  }
  if(total!=e.size||crc!=e.crc)rc=-EILSEQ;
- spdk_free(buffer);return rc?-1:0;
+ return rc?-1:0;
 }
 struct listing { char *key; struct extent extent; };
 static int compare_listing(const void *a,const void *b) { return strcmp(((const struct listing *)a)->key,((const struct listing *)b)->key); }
@@ -339,7 +349,8 @@ static int list_objects(int fd,const char *prefix) {
  for(size_t i=0;i<count;i++)free(items[i].key);
  free(items);return rc;
 }
-static int serve_request(int fd) {
+static int serve_request(struct client *c) {
+ int fd=c->fd;
  uint8_t h[32];if(read_exact(fd,h,sizeof(h)))return -1;
  uint16_t op,request_status;memcpy(&op,h+4,2);op=ntohs(op);memcpy(&request_status,h+6,2);request_status=ntohs(request_status);
  uint32_t len=from_be32(h+8);uint64_t size=from_be64(h+16);
@@ -348,10 +359,10 @@ static int serve_request(int fd) {
  if(strlen(key)!=len)return -1;
  if(op==HELLO) { if(len||size)return response(fd,op,INVALID,0,0,"HELLO requires empty key/body");if(response(fd,op,OK,strlen(identity),0,NULL))return -1;return write_exact(fd,identity,strlen(identity)); }
  if(!valid_key(key,op==LIST))return -1;
- if(op==PUT||op==IMMUTABLE)return mutate(fd,op,key,size);
+ if(op==PUT||op==IMMUTABLE)return mutate(c,op,key,size);
  if(size)return response(fd,op,INVALID,0,0,"unexpected request body");
- if(op==GET||op==STAT)return get_object(fd,op,key);
- if(op==DELETE_OP)return mutate(fd,op,key,0);
+ if(op==GET||op==STAT)return get_object(c,op,key);
+ if(op==DELETE_OP)return mutate(c,op,key,0);
  return list_objects(fd,key);
 }
 static void *client_worker(void *arg) {
@@ -362,9 +373,11 @@ static void *client_worker(void *arg) {
   int fd=accept4(listener,NULL,NULL,SOCK_CLOEXEC);if(fd<0) { if(errno==EINTR)continue;break; }
   pthread_mutex_lock(&clients_mutex);c->fd=fd;bool stop=atomic_load(&stopping);pthread_mutex_unlock(&clients_mutex);
   struct timeval timeout={.tv_sec=30};setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout));
-  while(!stop&&!atomic_load(&stopping)&&!serve_request(fd)) {}
+  while(!stop&&!atomic_load(&stopping)&&!serve_request(c)) {}
   pthread_mutex_lock(&clients_mutex);c->fd=-1;pthread_mutex_unlock(&clients_mutex);close(fd);
  }
+ // All I/O completions and socket writes have joined before workspace release.
+ spdk_free(c->buffer);c->buffer=NULL;c->buffer_size=0;
  atomic_fetch_sub(&running_clients,1);return NULL;
 }
 static void stop_message(void *arg) { spdk_app_start_shutdown();(void)arg; }

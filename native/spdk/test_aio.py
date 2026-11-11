@@ -333,6 +333,21 @@ def run(binary, output):
                     assert put(conn, name, content)[:2] == (0, 0)
                     assert get(conn, name) == (0, content)
         check('bounded-coalesced-get-handles-uneven-page-and-chunk-boundaries', read_windows)
+        coalesced.stop()
+        coalesced.start()
+        def mixed_workspace():
+            # Start with a small committed read, grow on a large read, then
+            # reuse the connection for small writes and a rejected upload.
+            with coalesced.connect() as conn:
+                assert get(conn, 'window-42') == (0, b'w' * 42)
+                assert get(conn, f'window-{4 * CHUNK + 17}') == (0, b'w' * (4 * CHUNK + 17))
+                assert put(conn, 'workspace-reused', b'short payload')[:2] == (0, 0)
+                assert put(conn, 'workspace-reused', b'rejected', bad_crc=True)[0] == 3
+                assert get(conn, 'workspace-reused') == (0, b'short payload')
+                assert get(conn, 'window-0') == (0, b'')
+            with coalesced.connect() as conn:
+                assert get(conn, 'workspace-reused') == (0, b'short payload')
+        check('mixed-size-requests-and-reconnect-preserve-stream-and-content', mixed_workspace)
         with image.open('rb') as source:
             source.seek(data_start)
             original_header = source.read(PAGE)

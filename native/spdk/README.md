@@ -101,12 +101,20 @@ streams into a bounded 1 MiB DMA data buffer, including unknown-length uploads.
 No whole-object upload or download allocation is required.
 
 GET reads a DATA header and payload together in a bounded window that never
-crosses the committed extent's COMMIT block or the device boundary. The DMA
-buffer is at most 1 MiB + 4 KiB, shrinks to the DATA region for small objects,
-and is omitted for empty objects. Legal short or uneven DATA frames retain their
+crosses the committed extent's COMMIT block or the device boundary. Each read
+window is at most 1 MiB + 4 KiB and shrinks to the DATA region for small objects;
+empty objects do not request a buffer. Legal short or uneven DATA frames retain their
 actual cursor increments; prefetched later DATA bytes are not consumed as part
 of the current frame. Header/sequence/generation, frame CRC32C and whole-object
 CRC32C checks remain unchanged. This changes neither CSP1 nor the v1 disk format.
+
+Each socket worker lazily owns one DMA workspace, reusing it across requests and
+connections. It grows only when needed, up to 1 MiB + 4 KiB; BEGIN and DATA reuse
+the same storage after the preceding synchronous I/O completes. BEGIN reserved
+bytes and all existing header/padding clearing remain intact. At 128 workers the
+steady workspace limit is 128.5 MiB per service, with old and new buffers briefly
+coexisting during growth. Workers release buffers before announcing exit; only
+after all workers join does shutdown release bdev channels and descriptors.
 
 A successful mutation has this confirmation boundary:
 
