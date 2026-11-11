@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- storage-bottleneck-diagnosis.md 与 storage-bottleneck-diagnosis-smoke-20261111.json 说明追加重放的五路径矩阵、同步/错位敏感性和已知业务差异；小验证与正式吞吐分开，profile 独立重放，不用调用时间之和当 wall 占比，不将全机 diskstats 或同进程 FUSE CPU 误归单个服务。实际同步批次未知时明确保留限制。
+
 - metadata-update-performance-20261111.md/.json 记录默认非 raw 写路径复用单 chunk 更新、属性专用事务及三轮大 manifest 微基准；保留旧源码独立二进制与新源码覆盖 SHA、async accept + Barrier/SyncNever 的边界，不把分配/延迟变化换算成端到端吞吐。清理阶段 profile 与业务写阶段明确区分。
 
 - xfs-spdk-final-comparison-20261111.md/.json 记录同五盘、同Go/Array的最终三轮XFS/SPDK取舍和Local部署；保留SPDK对象读优势、固定先后顺序、全部校验/失败尝试、CPU范围和tmpfs基准与持久spool生产配置的差别。原始历史JSON不改，删除前源码从本地git访问。

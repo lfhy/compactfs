@@ -223,6 +223,7 @@ compactfs/
 | --- | --- |
 | [build-fpga-worker.sh](../scripts/build-fpga-worker.sh) | 临时 modfile 构建本地扩展 SDK worker |
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
+| [profile-storage.go](../scripts/profile-storage.go)、[diagnose-storage.py](../scripts/diagnose-storage.py) | 新目录 dat/idx 追加重放；native/core/FUSE、Local/Array、错位/同步批次对照，完整校验与独立 profile；默认小规模功能验证 |
 | [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
 | [benchmark-array-backend.go](../scripts/benchmark-array-backend.go) | Local 与独立 Local Array 成员的不可变提交、完整对象校验、运行参数和设备计数；spool 位置显式记录 |
 | [benchmark-array-fuse.py](../scripts/benchmark-array-fuse.py) | Local/Array 新卷内核 FUSE、backend fsync、重挂 CRC 读回；记录成员与 spool、二进制、进程 CPU/RSS 和设备计数，不格式化设备 |

@@ -1,0 +1,292 @@
+{
+  "kind": "compactfs-storage-replay-functional-validation-v1",
+  "date": "2026-11-11",
+  "scope": "Tools and small verification only; native application benchmark remains active. No sustained throughput conclusion. No production mount restart/install/device change/global cache eviction.",
+  "product_base_commit": "e54ad7066ac596e5cb989183f78b67fdbeaecece",
+  "source_sha256": {
+    "scripts/profile-storage.go": "aaa934a346a2ee96ee2abd969ab3990fba3483e594921fff08deebd1ec65edf7",
+    "scripts/diagnose-storage.py": "9ef5b192da30c5c526e2c36407114a6be0d576902f293091d0d41e61b2f98b0e"
+  },
+  "normal_binary": "/root/compactfs/bin/profile-storage",
+  "normal_binary_sha256": "803cf2d76e26adea21d16a3e2840bace4145bbba0b9885a302045085ccf51924",
+  "matrix": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/matrix.json",
+  "matrix_sha256": "fdb1ffd31e849c8426b5e4bd6dc79222c313fafd56207460ddf8fedeed3dae4f",
+  "matrix_argv": {
+    "binary": "bin/profile-storage",
+    "root": "/data1/compactfs-io-diagnosis-su_2z833",
+    "member_parent": [
+      "/srv/compactfs-xfs/disk0/compactfs-io-diagnosis-su_2z833",
+      "/srv/compactfs-xfs/disk1/compactfs-io-diagnosis-su_2z833",
+      "/srv/compactfs-xfs/disk2/compactfs-io-diagnosis-su_2z833",
+      "/srv/compactfs-xfs/disk3/compactfs-io-diagnosis-su_2z833",
+      "/srv/compactfs-xfs/disk4/compactfs-io-diagnosis-su_2z833"
+    ],
+    "spool_parent": null,
+    "modes": [
+      "native",
+      "core-local",
+      "core-array",
+      "fuse-local",
+      "fuse-array"
+    ],
+    "layouts": [
+      "aligned",
+      "needle"
+    ],
+    "sync_batches": [
+      2
+    ],
+    "files": 2,
+    "workers": 2,
+    "batch_mib": 4,
+    "records": 3,
+    "block_kib": 1024,
+    "rounds": 1,
+    "seed": 20261111,
+    "label": "functional-smoke"
+  },
+  "cases": [
+    {
+      "name": "r1-native-aligned-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25165824,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-native-aligned-sync2/report.json",
+      "raw_report_sha256": "d81afd5f9147d4abb5a09d628bd857ff178f60d6f9034ab6cb304192e89adf57"
+    },
+    {
+      "name": "r1-native-needle-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25166080,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-native-needle-sync2/report.json",
+      "raw_report_sha256": "b7da736ff1c3f72506326019a5cbaad8ed471a9e7129cd79653f1c09bc57f685"
+    },
+    {
+      "name": "r1-core-local-aligned-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25165824,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-core-local-aligned-sync2/report.json",
+      "raw_report_sha256": "f330d81c9000717f80048d4d5b2fafd2f052341f5c923e1171341d14a55e56b5",
+      "core_delta": {
+        "backend_put_operations": 8,
+        "backend_put_bytes": 25165926,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-core-local-needle-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25166080,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-core-local-needle-sync2/report.json",
+      "raw_report_sha256": "20fa33effd2d969f9c4fe4f0371556bd6d5996a72048359389d22a63e1b68c7b",
+      "core_delta": {
+        "backend_put_operations": 12,
+        "backend_put_bytes": 25166358,
+        "backend_get_operations": 2,
+        "backend_get_bytes": 176
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-core-array-aligned-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25165824,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-core-array-aligned-sync2/report.json",
+      "raw_report_sha256": "8783b1673308fc731e4a1d6659650198ac1d31a21dc82beadf0dda00f5f9966c",
+      "core_delta": {
+        "backend_put_operations": 8,
+        "backend_put_bytes": 25165926,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-core-array-needle-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25166080,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-core-array-needle-sync2/report.json",
+      "raw_report_sha256": "7f77bcd3e92618bf1482b6a77e34bb9e5c2a62df93031a366947e0d0cad7aef6",
+      "core_delta": {
+        "backend_put_operations": 12,
+        "backend_put_bytes": 25166358,
+        "backend_get_operations": 2,
+        "backend_get_bytes": 176
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-fuse-local-aligned-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25165824,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-fuse-local-aligned-sync2/report.json",
+      "raw_report_sha256": "aa2ba660cc78a90c006916826a0b7965ea9ae7d4a0166c6d6f2b68f9ca2992a5",
+      "core_delta": {
+        "backend_put_operations": 8,
+        "backend_put_bytes": 25165926,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-fuse-local-needle-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25166080,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-fuse-local-needle-sync2/report.json",
+      "raw_report_sha256": "e2548946c691298e9aba7ab6357270b9c210f66923ba26e1fb1072665e396ee9",
+      "core_delta": {
+        "backend_put_operations": 12,
+        "backend_put_bytes": 25166358,
+        "backend_get_operations": 2,
+        "backend_get_bytes": 176
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-fuse-array-aligned-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25165824,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-fuse-array-aligned-sync2/report.json",
+      "raw_report_sha256": "e1336fd29216a7761136ed2c0d1a0d9f9b17c26140ad160752e0a34d24d355ed",
+      "core_delta": {
+        "backend_put_operations": 8,
+        "backend_put_bytes": 25165926,
+        "backend_get_operations": 0,
+        "backend_get_bytes": 0
+      },
+      "queue_pending_jobs_after": 0
+    },
+    {
+      "name": "r1-fuse-array-needle-sync2",
+      "verified": true,
+      "payload_bytes": 25165824,
+      "dat_bytes": 25166080,
+      "idx_bytes": 102,
+      "records_per_file": 3,
+      "raw_report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-_64r1u72/cases/r1-fuse-array-needle-sync2/report.json",
+      "raw_report_sha256": "5d2a3a61c8cdaa2762e0655268112942c24c00c31347ffa8cc1ad56d86907c43",
+      "core_delta": {
+        "backend_put_operations": 12,
+        "backend_put_bytes": 25166358,
+        "backend_get_operations": 2,
+        "backend_get_bytes": 176
+      },
+      "queue_pending_jobs_after": 0
+    }
+  ],
+  "runner_order_validation": {
+    "report": "/data1/compactfs-io-diagnosis-su_2z833/compactfs-io-diagnosis-sqasqljc/matrix.json",
+    "completed": true,
+    "names": [
+      "r1-native-needle-sync1",
+      "r1-native-needle-sync3",
+      "r2-native-needle-sync3",
+      "r2-native-needle-sync1"
+    ],
+    "seeds": [
+      20261111,
+      20261111,
+      20261112,
+      20261112
+    ]
+  },
+  "failure_and_profile_validation": {
+    "report": "/data1/compactfs-io-diagnosis-su_2z833/tool-edge-csdhqd30/checks.json",
+    "checks": [
+      {
+        "name": "occupied-member",
+        "exit_code": 1,
+        "stderr": "refusing nonempty directory: /data1/compactfs-io-diagnosis-su_2z833/tool-edge-csdhqd30/occupied",
+        "preserved": true
+      },
+      {
+        "name": "existing-output",
+        "exit_code": 1,
+        "stderr": "mkdir /data1/compactfs-io-diagnosis-su_2z833/tool-edge-csdhqd30/existing-output: file exists",
+        "preserved": true
+      },
+      {
+        "name": "separate-profile",
+        "completed": true,
+        "verified": true,
+        "profiles_parsed": [
+          "cpu",
+          "block",
+          "mutex"
+        ],
+        "report": "/data1/compactfs-io-diagnosis-su_2z833/tool-edge-csdhqd30/profile/report.json"
+      }
+    ]
+  },
+  "race_validation": {
+    "report": "/data1/compactfs-io-diagnosis-su_2z833/race-tool-ehr3u_hk/result.json",
+    "result": {
+      "argv": [
+        "/root/compactfs/bin/profile-storage-race",
+        "--mode",
+        "fuse-array",
+        "--output",
+        "/data1/compactfs-io-diagnosis-su_2z833/race-tool-ehr3u_hk/case",
+        "--member",
+        "/data1/compactfs-io-diagnosis-su_2z833/race-tool-ehr3u_hk/m0",
+        "--member",
+        "/data1/compactfs-io-diagnosis-su_2z833/race-tool-ehr3u_hk/m1",
+        "--files",
+        "2",
+        "--workers",
+        "2",
+        "--batch-mib",
+        "1",
+        "--file-mib",
+        "3",
+        "--file-header",
+        "8",
+        "--record-overhead",
+        "40",
+        "--sync-batches",
+        "2"
+      ],
+      "exit_code": 0
+    },
+    "binary_sha256": "515069c8733ecbc8d441d9f492e972e2d709efc5235ccd3f0f45ab4a24f73606"
+  },
+  "static_validation": [
+    "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/profile-storage scripts/profile-storage.go",
+    "CGO_ENABLED=0 GOWORK=off go vet scripts/profile-storage.go",
+    "CGO_ENABLED=1 GOWORK=off go build -race -trimpath -o bin/profile-storage-race scripts/profile-storage.go",
+    "Python AST syntax check",
+    "local Markdown link check",
+    "gofmt -l scripts/profile-storage.go: empty"
+  ],
+  "interpretation": "Matched 24MiB payload cases: aligned backend puts8, needle puts12 with2gets in core/FUSE Local/Array. Backend put byte delta is only432B in this smoke; object count alone does not establish material write amplification. Warm full verification only. Timings intentionally omitted from this functional summary.",
+  "owned_mounts_remaining": 0
+}
