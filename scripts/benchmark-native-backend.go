@@ -15,6 +15,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -74,6 +75,8 @@ func parallel(workers, count int, task func(int, int) error) error {
 func main() {
 	output := flag.String("output", "", "new output directory; Local objects are created inside it")
 	socket := flag.String("spdk-socket", "", "native SPDK Unix socket; empty selects Local")
+	spdkPrefix := flag.String("spdk-prefix", "", "optional owned namespace within an existing SPDK store")
+	sharedMembers := flag.Int("array-shared-members", 0, "benchmark Array over N logical prefixes sharing --spdk-socket (not independent devices)")
 	identity := flag.String("spdk-expected-identity", "", "optional expected persistent SPDK store identity")
 	connections := flag.Int("spdk-max-conns", 32, "bounded native connection pool")
 	var arrayMembers multiFlag
@@ -92,14 +95,46 @@ func main() {
 	if *output == "" || *count < 1 || *sizeMiB < 1 || *runs < 1 {
 		panic("need output and positive sizes/runs")
 	}
+	if (*sharedMembers != 0 && (*sharedMembers < 2 || *sharedMembers > 256)) || (*spdkPrefix != "" && (*socket == "" || path.Clean(*spdkPrefix) != *spdkPrefix || strings.HasPrefix(*spdkPrefix, "/") || *spdkPrefix == "." || *spdkPrefix == ".." || strings.HasPrefix(*spdkPrefix, "../"))) {
+		panic("need valid shared member count and a clean relative SPDK prefix")
+	}
 	root, err := filepath.Abs(*output)
 	must(err)
 	must(os.Mkdir(root, 0700))
 	ctx := context.Background()
 	var store backend.Backend
 	var arrayConfig *backend.ArrayConfig
+	var sharedArray map[string]any
 	kind := "local"
-	if len(arrayMembers)+len(arraySockets) > 0 {
+	if *sharedMembers != 0 {
+		if *socket == "" || *spdkPrefix == "" || len(arrayMembers)+len(arraySockets) > 0 {
+			panic("shared Array needs --spdk-socket and an owned --spdk-prefix, without independent array members")
+		}
+		kind = "array-shared-spdk"
+		client, e := backend.NewSPDK(ctx, backend.SPDKConfig{Socket: *socket, MaxConns: *connections, ExpectedIdentity: *identity})
+		must(e)
+		defer func() { must(client.Close()) }()
+		id := *arrayID
+		if id == "" {
+			id = filepath.Base(root)
+		}
+		temp := *arrayTemp
+		if temp == "" {
+			temp = filepath.Join(root, "temp")
+		}
+		must(os.MkdirAll(temp, 0700))
+		options := backend.ArrayOptions{ID: id, Level: *arrayLevel, Parallel: *arrayParallel, TempDir: temp}
+		var prefixes []string
+		for i := range *sharedMembers {
+			prefix := strings.TrimSuffix(*spdkPrefix, "/") + "/member" + strconv.Itoa(i)
+			prefixes = append(prefixes, prefix)
+			options.Members = append(options.Members, backend.ArrayMember{ID: fmt.Sprintf("member%d", i), Backend: backend.Prefix{Base: client, Prefix: prefix}})
+		}
+		store, err = backend.NewArray(ctx, options)
+		sharedArray = map[string]any{"id": id, "level": *arrayLevel, "prefixes": prefixes, "parallel": *arrayParallel, "temp_dir": temp,
+			"native_socket": *socket, "native_identity": client.StorageIdentity(), "shared_max_conns": *connections,
+			"topology": "logical namespaces sharing one native service and failure domain; not independent SPDK leaves"}
+	} else if len(arrayMembers)+len(arraySockets) > 0 {
 		kind = "array"
 		if *socket != "" || len(arrayMembers)+len(arraySockets) < 2 || (len(arrayMembers) > 0 && len(arraySockets) > 0) {
 			panic("array backend needs at least two Local members or two SPDK sockets, without mixing them or --spdk-socket")
@@ -134,6 +169,11 @@ func main() {
 	} else {
 		kind = "spdk"
 		store, err = backend.NewSPDK(ctx, backend.SPDKConfig{Socket: *socket, MaxConns: *connections, ExpectedIdentity: *identity})
+		if err == nil && *spdkPrefix != "" {
+			client := store.(io.Closer)
+			defer func() { must(client.Close()) }()
+			store = backend.Prefix{Base: store, Prefix: strings.TrimSuffix(*spdkPrefix, "/")}
+		}
 	}
 	must(err)
 	if closer, ok := store.(io.Closer); ok {
@@ -158,6 +198,14 @@ func main() {
 		report["array"] = arrayConfig
 		report["write_boundary"] = "Array PutImmutable: SHA-256 spool, durable leaf part and commit record publication; SPDK leaves additionally include CSP1 CRC32C"
 		report["read_boundary"] = "Array Get: full leaf read, SHA-256 verified spool, full XXH3-128 verification and Close; file fadvise only for Local members"
+	}
+	if sharedArray != nil {
+		report["shared_array"] = sharedArray
+		report["write_boundary"] = "Array SHA-256 spool, durable part and commit publication through one shared native service with CSP1 CRC32C"
+		report["read_boundary"] = "Array full leaf read and SHA-256 verified spool, full XXH3-128 verification and Close"
+	}
+	if *spdkPrefix != "" {
+		report["spdk_prefix"] = *spdkPrefix
 	}
 	save := func() {
 		b, e := json.MarshalIndent(report, "", "  ")
@@ -211,7 +259,7 @@ func main() {
 			diskWritten, e := os.ReadFile("/proc/diskstats")
 			must(e)
 			evicted := 0
-			if opener, ok := store.(backend.FileOpener); ok {
+			if opener, ok := store.(backend.FileOpener); ok && kind == "local" {
 				for i := range *count {
 					f, e := opener.OpenFile(ctx, key(i))
 					must(e)

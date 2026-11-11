@@ -226,8 +226,9 @@ compactfs/
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
 | [benchmark-spdk.py](../scripts/benchmark-spdk.py) | 隔离 regular file 的 fio/SPDK AIO 对照，禁止 PCI 接管 |
 | [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
-| [benchmark-native-backend.go](../scripts/benchmark-native-backend.go) | Local、SPDK 或可重复 `--array-member` 的不可变对象提交、逐对象校验和 diskstats；Array spool 位置由输出根显式决定，与 FUSE 端到端吞吐分开 |
-| [benchmark-native-fuse.py](../scripts/benchmark-native-fuse.py) | 新卷内核 FUSE、backend fsync、重挂 CRC 读回；可指定 Array 成员、稳定 ID、`parallel` 和 spool；不操作原生服务和设备 |
+| [benchmark-native-backend.go](../scripts/benchmark-native-backend.go) | Local/SPDK/独立 Array 叶的不可变提交与完整校验；可在已有服务上用私有 Prefix 测共享逻辑成员，明确它们共享故障域，spool 位置固定 |
+| [benchmark-native-fuse.py](../scripts/benchmark-native-fuse.py) | 新卷内核 FUSE、backend fsync、重挂 CRC 读回；支持 CLI 或相同 SDK launcher 对照，记录实际挂载/诊断二进制与独立/共享 Array 拓扑，不操作原生服务和设备 |
+| [benchmark-native-mount.go](../scripts/benchmark-native-mount.go) | 只组装公开 SPDK/Prefix/Array、core、诊断和 FUSE；借用已有服务，在 runner 随机 owner namespace 内测试，依序释放所拥有资源 |
 | [verify-native-backend.go](../scripts/verify-native-backend.go) | 已有原生服务协议与同步ACK清单，重启后重新校验；不操作设备/服务生命周期 |
 | [benchmark-fpga.py](../scripts/benchmark-fpga.py) | FPGA codec 对照基准 |
 | [benchmark-fpga-dma.go](../scripts/benchmark-fpga-dma.go) | 独立 DMA 数据路径诊断工具，不是产品入口 |

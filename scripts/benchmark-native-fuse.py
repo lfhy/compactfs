@@ -4,11 +4,15 @@
 No service startup, device formatting, driver changes or global cache eviction.
 Only this process's fresh mount and foreground child are stopped on exit.
 """
-import argparse,pathlib,subprocess,json,time,os,hashlib,socket,struct
+import argparse,pathlib,subprocess,json,time,os,hashlib,socket,struct,posixpath
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--output',type=pathlib.Path,required=True,help='new nonexistent directory, normally below /data1')
 p.add_argument('--binary',type=pathlib.Path,default=pathlib.Path(__file__).resolve().parents[1]/'bin/compactfs')
+p.add_argument('--sdk-binary',type=pathlib.Path,help='optional benchmark-native-mount.go build; uses the public SDK and owned native namespaces')
 p.add_argument('--spdk-socket',dest='socket',help='existing native service; omitted selects Local in output/backend')
+p.add_argument('--spdk-prefix',default='',help='private native namespace, required with --sdk-binary')
+p.add_argument('--spdk-expected-identity',default='',help='pinned native identity, required with --sdk-binary')
+p.add_argument('--array-shared-members',type=int,default=0,help='logical Prefix members sharing the SDK native service; not independent SPDK leaves')
 p.add_argument('--jobs',type=int,default=32)
 p.add_argument('--gib',type=int,default=64)
 p.add_argument('--read-cache-mib',type=int,default=0)
@@ -28,6 +32,13 @@ if sum(bool(item) for item in (args.array_member,args.array_spdk_socket,args.soc
 if len(args.array_member)==1 or len(args.array_spdk_socket)==1: p.error('Array needs at least two independent members')
 if args.array_spdk_rpc and len(args.array_spdk_rpc)!=len(args.array_spdk_socket):p.error('--array-spdk-rpc must provide one RPC socket per Array SPDK member')
 if not 1<=args.spdk_max_conns<=1024:p.error('--spdk-max-conns must be 1..1024')
+if args.array_shared_members and not 2<=args.array_shared_members<=256:p.error('--array-shared-members must be zero or 2..256')
+if args.sdk_binary and (not args.socket or not args.spdk_prefix or not args.spdk_expected_identity):p.error('--sdk-binary needs --spdk-socket, --spdk-prefix and --spdk-expected-identity')
+if (args.spdk_prefix or args.array_shared_members) and not args.sdk_binary:p.error('native namespaces/shared members require --sdk-binary')
+if args.sdk_binary and (posixpath.normpath(args.spdk_prefix)!=args.spdk_prefix or args.spdk_prefix.startswith('/') or args.spdk_prefix in ('.','..') or args.spdk_prefix.startswith('../')):p.error('--spdk-prefix must be a clean relative private namespace')
+requested_prefix=args.spdk_prefix
+namespace_nonce=os.urandom(16).hex() if args.sdk_binary else ''
+if args.sdk_binary:args.spdk_prefix+='/run-'+namespace_nonce
 if args.seed is None:args.seed=int.from_bytes(os.urandom(4),'little')
 assert args.jobs>0 and args.gib>0 and args.gib*1024%args.jobs==0 and args.read_cache_mib>=0 and args.read_workers>0
 base=args.output.resolve();base.mkdir(mode=0o700)
@@ -61,13 +72,24 @@ if array_members or array_sockets:
  for index,path in enumerate(array_sockets):
   config_text+=f"[[storage.array.members]]\nid='member{index}'\ntype='spdk'\n[storage.array.members.spdk]\nsocket={str(path)!r}\nmax_conns={args.spdk_max_conns}\nexpected_identity={array_identities[index]!r}\n"
 config.write_text(config_text)
-(base/'owner.json').write_text(json.dumps({'kind':'compactfs-native-fuse-benchmark-v1','pid':os.getpid()})+'\n')
-command=[str(binary),'mount','--foreground','--config',str(config),'--metadata',str(base/'metadata.db'),'--cache','','--writeback=false','--sync-mode','backend','--codec','raw','--chunk-size','4MiB','--workers','32','--write-queue','128','--read-cache-bytes',str(args.read_cache_mib)+'MiB','--read-ahead','0','--read-workers',str(args.read_workers),'--metadata-backup=false','--new-volume']
-if args.socket: command+=['--backend-type','spdk','--spdk-socket',args.socket,'--spdk-max-conns',str(args.spdk_max_conns)]
-elif array_members or array_sockets: command+=['--backend-type','array']
-else: command+=['--backend',str(base/'backend')]
-command+=[str(mount)];(base/'mount-command.json').write_text(json.dumps(command,indent=2)+'\n')
-report={'command':command,'argv':os.sys.argv,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'logical_bytes':args.gib*2**30,'jobs':args.jobs,'read_workers':args.read_workers,'fio_seed':args.seed,'profile':False,'codec':'raw','chunk_bytes':4*2**20,'raw_cache':False,'encoded_cache':False,'decoded_cache_mib':args.read_cache_mib,'sync_boundary':'each file fsync waits for backend and metadata; fio end_fsync=1','cases':{}}
+(base/'owner.json').write_text(json.dumps({'kind':'compactfs-native-fuse-benchmark-v1','pid':os.getpid(),'spdk_prefix':args.spdk_prefix,'namespace_nonce':namespace_nonce})+'\n')
+if args.sdk_binary:
+ temp=(args.array_temp or base/'array-temp').resolve()
+ if args.array_shared_members:temp.mkdir(mode=0o700,exist_ok=True)
+ command=[str(args.sdk_binary.resolve(strict=True)),'--output',str(base),'--spdk-socket',args.socket,'--spdk-prefix',args.spdk_prefix,'--spdk-expected-identity',args.spdk_expected_identity,'--spdk-max-conns',str(args.spdk_max_conns),'--read-cache-mib',str(args.read_cache_mib),'--read-workers',str(args.read_workers),'--array-shared-members',str(args.array_shared_members),'--array-id',args.array_id or base.name,'--array-level',args.array_level,'--array-temp',str(temp),'--array-parallel',str(args.array_parallel)]
+else:
+ command=[str(binary),'mount','--foreground','--config',str(config),'--metadata',str(base/'metadata.db'),'--cache','','--writeback=false','--sync-mode','backend','--codec','raw','--chunk-size','4MiB','--workers','32','--write-queue','128','--read-cache-bytes',str(args.read_cache_mib)+'MiB','--read-ahead','0','--read-workers',str(args.read_workers),'--metadata-backup=false','--new-volume']
+ if args.socket:
+  command+=['--backend-type','spdk','--spdk-socket',args.socket,'--spdk-max-conns',str(args.spdk_max_conns)]
+  if args.spdk_expected_identity:command+=['--spdk-expected-identity',args.spdk_expected_identity]
+ elif array_members or array_sockets: command+=['--backend-type','array']
+ else: command+=['--backend',str(base/'backend')]
+ command+=[str(mount)]
+(base/'mount-command.json').write_text(json.dumps(command,indent=2)+'\n')
+report={'command':command,'argv':os.sys.argv,'binary_sha256':hashlib.sha256(pathlib.Path(command[0]).read_bytes()).hexdigest(),'logical_bytes':args.gib*2**30,'jobs':args.jobs,'read_workers':args.read_workers,'fio_seed':args.seed,'profile':False,'codec':'raw','chunk_bytes':4*2**20,'raw_cache':False,'encoded_cache':False,'decoded_cache_mib':args.read_cache_mib,'sync_boundary':'each file fsync waits for backend and metadata; fio end_fsync=1','cases':{}}
+if args.sdk_binary:
+ report['sdk']={'binary':command[0],'stats_cli':str(binary),'stats_cli_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'spdk_prefix':args.spdk_prefix,'requested_prefix_root':requested_prefix,'native_identity':args.spdk_expected_identity,'shared_max_conns':args.spdk_max_conns}
+ if args.array_shared_members:report['shared_array']={'id':args.array_id or base.name,'level':args.array_level,'parallel':args.array_parallel,'spool_dir':str(temp),'prefixes':[args.spdk_prefix+'/member'+str(i) for i in range(args.array_shared_members)],'topology':'logical namespaces sharing one native service and failure domain; not independent SPDK leaves'}
 report['daemon_cpu_ticks_per_second']=os.sysconf('SC_CLK_TCK')
 if array_members or array_sockets: report['array']={'id':args.array_id or base.name,'level':args.array_level,'parallel':args.array_parallel,'member_type':'spdk' if array_sockets else 'local','members':[str(path) for path in (array_sockets or array_members)],'storage_identities':array_identities,'spool_dir':str(temp)}
 report['metric_scope']={
@@ -87,7 +109,9 @@ def start():
   if time.monotonic()>until: raise TimeoutError('mount timeout')
   time.sleep(.05)
  report['mount_pid']=proc.pid
- if args.socket:
+ if args.array_shared_members:
+  report['backend']='array-shared-spdk'
+ elif args.socket:
   report['backend']='spdk'
  elif array_members or array_sockets:
   report['backend']='array'
