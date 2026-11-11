@@ -127,7 +127,10 @@ def test_case(args, root, test, helper_digest):
     finally:
         stop_check(check_process)
         if mount_process is not None:
-            if mount_process.poll() is None:
+            # Upstream may already have unmounted the test filesystem. Let the
+            # helper finish draining core (and the race runtime exit delay)
+            # instead of signalling a process that is already exiting.
+            if mount_process.poll() is None and mount_record(mountpoint):
                 mount_process.terminate()
             try:
                 record["helper_exit_code"] = mount_process.wait(timeout=30)

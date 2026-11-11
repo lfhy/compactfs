@@ -1,0 +1,56 @@
+{
+  "kind": "compactfs-xfstests-runner-race-cleanup-v1",
+  "product_base_commit": "a71b2d49d829d643804db519ae76f2cff9f92b3c",
+  "source_sha256": {
+    "scripts/verify-xfstests.py": "475350dca335172b33272cd06aa8369d2a1ad657a0788d906e066e8135de5e8c",
+    "scripts/xfstests-mount.go": "0254638b6b81141100d198902574acc8445413b6fb5223740a54646e8585ff3d"
+  },
+  "change": "When upstream already unmounted the test mount, wait for the owned helper to exit instead of sending SIGTERM during its cleanup or Go race runtime exit delay. Live owned mounts still receive SIGTERM.",
+  "before": {
+    "report": "/data1/compactfs-xfstests-2j7p51gc/cpfs-xfstests-z3ev770g/report.json",
+    "report_sha256": "9fd00cb5180e1f577dc6d7b8af94f770a16b33102c6d2afbc4d651efc13ca8d0",
+    "counts": {
+      "PASS": 0,
+      "FAIL": 0,
+      "NOTRUN": 0,
+      "HARNESS_ERROR": 1
+    },
+    "helper_exit_code": -15,
+    "test_check_exit_code": 0
+  },
+  "after": {
+    "report": "/data1/compactfs-xfstests-2j7p51gc/cpfs-xfstests-k7wlce4v/report.json",
+    "report_sha256": "f67c3c43f19a5dd034831a96458099d0e84f8429953e54901ce0da190bc23a32",
+    "counts": {
+      "PASS": 1,
+      "FAIL": 1,
+      "NOTRUN": 0,
+      "HARNESS_ERROR": 0
+    },
+    "cases": [
+      {
+        "test": "generic/002",
+        "status": "PASS",
+        "helper_exit_code": 0,
+        "mount_remaining": ""
+      },
+      {
+        "test": "generic/471",
+        "status": "FAIL",
+        "helper_exit_code": 0,
+        "mount_remaining": ""
+      }
+    ]
+  },
+  "normal_suite_regression": {
+    "report": "/data1/compactfs-xfstests-2j7p51gc/cpfs-xfstests-flkjnqh5/report.json",
+    "report_sha256": "dc769568dab9cd77e25419495dafa0339a2a631306c77825fa4fdaf651ffacc1",
+    "counts": {
+      "PASS": 6,
+      "FAIL": 5,
+      "NOTRUN": 4,
+      "HARNESS_ERROR": 0
+    }
+  },
+  "scope": "Own small volumes only; no product modifications or production mount operations. generic/471 remains expected existing missing dot-entry compatibility failure, not a race failure."
+}

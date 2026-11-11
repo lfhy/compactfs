@@ -17,6 +17,8 @@
 
 15 例无 HARNESS_ERROR，所有 helper 正常关闭、后台队列排空，自有挂载全部卸载。**这份基线暴露了真实兼容缺口，并未通过全部所选测试，也不是完整 xfstests 认证。** 后续修复保留本次失败证据，另外记录重跑结果。
 
+随后补充[race helper 清理验证](xfstests-cleanup-validation-20261111.json)：上游已经卸载时，runner 等待 helper 完成关闭和 race runtime 的退出延迟，避免向正在正常退出的进程发 SIGTERM。修复后 race 002 通过、471 保留真实兼容失败；正常构建 15 例仍为 6/5/4/0，无自有挂载残留。
+
 ## 工具与隔离边界
 
 [verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
