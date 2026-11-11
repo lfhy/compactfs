@@ -75,7 +75,7 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	if err != nil {
 		return nil, 0, core.Errno(err)
 	}
-	return &Handle{file: handle}, flags, 0
+	return newHandle(handle), flags, 0
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
@@ -101,7 +101,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	if err != nil {
 		return nil, nil, 0, core.Errno(err)
 	}
-	return child, &Handle{file: handle}, flags, 0
+	return child, newHandle(handle), flags, 0
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {

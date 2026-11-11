@@ -10,15 +10,39 @@ import (
 	"github.com/lfhy/compactfs/fs/core"
 )
 
-type Handle struct{ file core.DataFile }
+type Handle struct {
+	file     core.DataFile
+	borrower borrowedReader
+}
+
+type borrowedReader interface {
+	ReadBorrowed(context.Context, []byte, int64) (core.ReadResult, syscall.Errno)
+}
+
+func newHandle(file core.DataFile) *Handle {
+	borrower, _ := file.(borrowedReader)
+	return &Handle{file: file, borrower: borrower}
+}
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadResult, syscall.Errno) {
-	result, status := h.file.Read(ctx, dest, off)
+	var result core.ReadResult
+	var status syscall.Errno
+	if h.borrower != nil {
+		result, status = h.borrower.ReadBorrowed(ctx, dest, off)
+	} else {
+		result, status = h.file.Read(ctx, dest, off)
+	}
 	if status != 0 {
+		if result != nil {
+			result.Done()
+		}
 		return gofuse.ReadResultData(nil), status
 	}
 	if file, ok := result.(*core.FileReadResult); ok {
 		return prepareReadResult((*fileReadResult)(file), dest)
+	}
+	if borrowed, ok := result.(*core.BorrowedReadResult); ok {
+		return prepareBorrowedReadResult(borrowed, dest)
 	}
 	defer result.Done()
 	data, status := result.Bytes(dest)
@@ -54,3 +78,35 @@ func (r *fileReadResult) Bytes(dest []byte) ([]byte, gofuse.Status) {
 	return data, gofuse.Status(status)
 }
 func (r *fileReadResult) Done() { (*core.FileReadResult)(r).Done() }
+
+// The vector path keeps the lease until go-fuse completes its writev, including
+// a failed reply. go-fuse bypasses Done for zero-length payloads, so empty and
+// failed results are consumed here instead of transferring their ownership.
+func prepareBorrowedReadResult(result core.ReadResult, dest []byte) (gofuse.ReadResult, syscall.Errno) {
+	data, status := result.Bytes(dest)
+	if status != 0 || len(data) == 0 {
+		result.Done()
+		return gofuse.ReadResultData(nil), status
+	}
+	return &borrowedReadResult{owner: result, slices: [1][]byte{data}}, 0
+}
+
+type borrowedReadResult struct {
+	owner  core.ReadResult
+	slices [1][]byte
+}
+
+func (r *borrowedReadResult) Size() int { return len(r.slices[0]) }
+func (r *borrowedReadResult) Bytes(dest []byte) ([]byte, gofuse.Status) {
+	return append(dest[:0], r.slices[0]...), gofuse.OK
+}
+func (r *borrowedReadResult) Slices() ([][]byte, gofuse.Status) {
+	return r.slices[:], gofuse.OK
+}
+func (r *borrowedReadResult) Done() {
+	if owner := r.owner; owner != nil {
+		r.owner = nil
+		r.slices[0] = nil
+		owner.Done()
+	}
+}

@@ -334,7 +334,7 @@ func (f *FileSystem) flushAllStaged(ctx context.Context) error {
 	return nil
 }
 
-func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (ReadResult, error) {
+func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64, borrow bool) (ReadResult, error) {
 	f := h.fs
 	f.stagedMu.RLock()
 	state := f.stagedFiles[h.inode]
@@ -362,7 +362,7 @@ func (h *Handle) readStaged(ctx context.Context, dest []byte, off int64) (ReadRe
 	if len(ranges) == 0 {
 		return result, nil
 	}
-	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, result.Size()))
+	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, result.Size()), borrow)
 }
 
 func (h *Handle) planStagedReadLocked(ctx context.Context, state *stagedFile, dest []byte, off int64) (ReadResult, []readRange, error) {

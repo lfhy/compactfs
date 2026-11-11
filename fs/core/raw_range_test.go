@@ -22,7 +22,7 @@ func TestLocalRawReadFDWorksWithAndWithoutWriteback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, status := file.Read(context.Background(), make([]byte, 256), 100)
+			result, status := file.(*File).ReadBorrowed(context.Background(), make([]byte, 256), 100)
 			if status != 0 {
 				t.Fatal(status)
 			}

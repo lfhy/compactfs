@@ -33,6 +33,10 @@ type Handle struct {
 }
 
 func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, syscall.Errno) {
+	return h.read(ctx, dest, off, false)
+}
+
+func (h *Handle) read(ctx context.Context, dest []byte, off int64, borrow bool) (ReadResult, syscall.Errno) {
 	d := h.fs.diag
 	started := time.Now()
 	if d != nil {
@@ -45,7 +49,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, 
 		return readResultData(nil), syscall.EINVAL
 	}
 	if h.fs.staging != nil {
-		result, err := h.readStaged(ctx, dest, off)
+		result, err := h.readStaged(ctx, dest, off, borrow)
 		if err != nil {
 			h.fs.recordHandleError("read", h, err)
 			return readResultData(nil), Errno(err)
@@ -55,7 +59,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (ReadResult, 
 		}
 		return result, 0
 	}
-	result, err := h.readUnstagedResult(ctx, dest, off)
+	result, err := h.readUnstagedResult(ctx, dest, off, borrow)
 	if err != nil {
 		h.fs.recordHandleError("read", h, err)
 		return readResultData(nil), Errno(err)
@@ -96,7 +100,7 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 // releases it before backend fetch/decode. Decoded data is immutable and shared
 // across handles rather than copied into a per-handle scratch buffer.
 func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, error) {
-	result, err := h.readUnstagedResult(ctx, dest, off)
+	result, err := h.readUnstagedResult(ctx, dest, off, false)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +112,7 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 	return data, nil
 }
 
-func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64) (ReadResult, error) {
+func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64, borrow bool) (ReadResult, error) {
 	h.mu.Lock()
 	data, ranges, err := h.planReadLocked(dest, off)
 	h.mu.Unlock()
@@ -120,7 +124,7 @@ func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64)
 	if len(ranges) == 0 {
 		return result, nil
 	}
-	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, len(data)))
+	return h.finishReadResult(ctx, result, ranges, h.sequentialRead(off, len(data)), borrow)
 }
 
 func (h *Handle) planReadLocked(dest []byte, off int64) ([]byte, []readRange, error) {

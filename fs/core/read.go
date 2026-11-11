@@ -109,20 +109,38 @@ func (f *FileSystem) prefetchChunks(inode uint64, index int) {
 	}
 }
 
-// finishReadResult resolves an immutable local raw range after releasing the
-// inode/handle lock. File replies transfer FD ownership to the caller, allowing
-// protocol adapters to use splice. Compressed/remote and cross-chunk reads retain
-// the shared decoded-cache path.
-func (h *Handle) finishReadResult(ctx context.Context, result ReadResult, ranges []readRange, sequential bool) (ReadResult, error) {
+// finishReadResult resolves immutable ranges outside the inode/handle lock.
+// A local raw FD takes precedence; an opted-in single-range reply can otherwise
+// retain a decoded cache slice until Done, subject to the borrow budget.
+func (h *Handle) finishReadResult(ctx context.Context, result ReadResult, ranges []readRange, sequential, borrow bool) (ReadResult, error) {
 	if len(ranges) == 1 {
 		r := ranges[0]
-		if r.file == nil && r.ref.Codec == "raw" && len(r.dest) == result.Size() && int64(r.within)+int64(result.Size()) <= r.ref.RawSize {
-			file, err := h.fs.chunks.OpenRawRange(ctx, r.ref, int64(r.within), int64(result.Size()))
-			if err == nil {
-				return &FileReadResult{File: file, Offset: int64(r.within), Length: result.Size()}, nil
+		if r.file == nil && len(r.dest) == result.Size() && int64(r.within)+int64(result.Size()) <= r.ref.RawSize {
+			if r.ref.Codec == "raw" {
+				file, err := h.fs.chunks.OpenRawRange(ctx, r.ref, int64(r.within), int64(result.Size()))
+				if err == nil {
+					return &FileReadResult{File: file, Offset: int64(r.within), Length: result.Size()}, nil
+				}
+				if !errors.Is(err, backend.ErrNotSupported) {
+					return nil, err
+				}
 			}
-			if !errors.Is(err, backend.ErrNotSupported) {
-				return nil, err
+			f := h.fs
+			if borrow && f.decoded != nil && r.ref.RawSize <= int64(f.splitter.Size) {
+				raw, err := f.decoded.Get(ctx, r.ref)
+				if err == nil {
+					if sequential {
+						f.prefetchChunks(h.inode, r.index)
+					}
+					if view := f.borrowedReads.retain(raw, r.within, len(r.dest)); view != nil {
+						return view, nil
+					}
+					copyReadRange(r.dest, raw, r.within)
+					return result, nil
+				}
+				if !errors.Is(err, reader.ErrCapacity) {
+					return nil, err
+				}
 			}
 		}
 	}

@@ -120,6 +120,7 @@ flowchart LR
 - raw路径Read（含EOF、跨窗口）只查已有stagedFile，不为未写inode留下常驻写状态；无state时持stagedMu.RLock完成临时规划，使首次writer的状态发布与规划排序。已有state仍持state.mu规划，backend读取/解码在锁外；单范围raw FD交给ReadResult.Done关闭，跨窗口FD在范围读取完成或出错时关闭。
 - raw 单范围读可用 FD/splice，raw backend 也有文件范围能力；图中展示的是一般缓存查找顺序。
 - 共享解码缓存合并重复加载并限制并发，顺序读有界预取；随机读不应无限触发整文件预取。
+- FUSE 使用 core 的可选 `ReadBorrowed`：本地 FD 优先，单个已提交的缓存窗口覆盖整次回复时持有不可变切片，向量回复成功或失败后归还。逐回复按整块容量计费，上限跟随解码缓存；淘汰不影响在途回复，预算不足时复制。普通 `Read` / `ReadAt`、跨窗口和可变数据继续使用原路径。
 - 输入是可用本地文件时可通过 FD 和 mmap 减少复制，协议回复完成前保持 FD/切片所有权。
 - 无编码缓存的非文件raw流若目标为容量足够的bytes.Buffer且RawSize=StoredSize，直接借用目标尾部读取；完整长度与终结错误/EOF检查成功后才发布Len。错误不改变原前缀、Len和容量。core原有预分配窗口得以复用，避免先ReadAll整对象再复制；未符合条件的路径保留原实现，后端仍读取完整对象。
 - 编码缓存损坏可在未向目标写入任何字节时重试 backend；已经写出部分内容则返回错误，避免重复输出。

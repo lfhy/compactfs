@@ -48,10 +48,18 @@ type Stats struct {
 	Memory                 MemoryStats         `json:"memory"`
 	FuseMetadata           FuseMetadataStats   `json:"fuse_metadata"`
 
-	FuseOperations    int64 `json:"fuse_operations"`
-	ReadOperations    int64 `json:"read_operations"`
-	ReadBytes         int64 `json:"read_bytes"`
-	ReadNanos         int64 `json:"read_nanos"`
+	FuseOperations int64 `json:"fuse_operations"`
+	ReadOperations int64 `json:"read_operations"`
+	ReadBytes      int64 `json:"read_bytes"`
+	ReadNanos      int64 `json:"read_nanos"`
+	// Borrowed bytes count logical replies. The in-flight, peak and limit
+	// counters charge whole backing buffers, including repeated borrows.
+	ReadBorrowedOperations    int64 `json:"read_borrowed_operations"`
+	ReadBorrowedBytes         int64 `json:"read_borrowed_bytes"`
+	ReadBorrowedInFlightBytes int64 `json:"read_borrowed_inflight_bytes"`
+	ReadBorrowedPeakBytes     int64 `json:"read_borrowed_peak_bytes"`
+	ReadBorrowedLimitBytes    int64 `json:"read_borrowed_limit_bytes"`
+
 	WriteOperations   int64 `json:"write_operations"`
 	WriteBytes        int64 `json:"write_bytes"`
 	WriteNanos        int64 `json:"write_nanos"`
@@ -345,6 +353,11 @@ func (f *FileSystem) StatsSnapshot() Stats {
 		read := f.decoded.Snapshot()
 		stats.ReadCache = &read
 	}
+	stats.ReadBorrowedOperations = f.borrowedReads.operations.Load()
+	stats.ReadBorrowedBytes = f.borrowedReads.bytes.Load()
+	stats.ReadBorrowedInFlightBytes = f.borrowedReads.inFlight.Load()
+	stats.ReadBorrowedPeakBytes = f.borrowedReads.peak.Load()
+	stats.ReadBorrowedLimitBytes = max(0, f.borrowedReads.limit.Load())
 	if f.staging != nil {
 		stats.WriteBufferBytes = f.stagedBuffers.Load() * int64(f.splitter.Size)
 		stats.WriteBufferPoolBytes = f.rawBuffers.retainedBytes()

@@ -1,0 +1,1231 @@
+{
+  "schema": "compactfs-fuse-borrow-validation-v1",
+  "report_date_shanghai": "2026-11-11",
+  "artifact_root": "/data1/cpfs-fuse-borrow-g5b5ym6n",
+  "measurement_status": "completed",
+  "timing": {
+    "started": "2026-11-11T00:24:40.373531+00:00",
+    "ended": "2026-11-11T00:27:44.105256+00:00",
+    "order": [
+      [
+        "baseline",
+        1
+      ],
+      [
+        "borrow",
+        1
+      ],
+      [
+        "borrow",
+        2
+      ],
+      [
+        "baseline",
+        2
+      ],
+      [
+        "baseline",
+        3
+      ],
+      [
+        "borrow",
+        3
+      ]
+    ]
+  },
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "fio": "fio-3.36",
+    "logical_cpus_allowed": 96,
+    "test_nvme": [
+      {
+        "bdf": "0000:ca:00.0",
+        "serial": "PHAO330601FE3P8UGN",
+        "name": "nvme0n1"
+      },
+      {
+        "bdf": "0000:cc:00.0",
+        "serial": "PHAO3482048B3P8UGN",
+        "name": "nvme1n1"
+      },
+      {
+        "bdf": "0000:cd:00.0",
+        "serial": "PHAO348203ZW3P8UGN",
+        "name": "nvme2n1"
+      },
+      {
+        "bdf": "0000:4c:00.0",
+        "serial": "PHAO348204HS3P8UGN",
+        "name": "nvme4n1"
+      },
+      {
+        "bdf": "0000:4b:00.0",
+        "serial": "PHAO348204FT3P8UGN",
+        "name": "nvme5n1"
+      }
+    ],
+    "store_identity": "spdk-v1:75b77a3b-9835-417e-93f9-4c2f3ef9a031",
+    "native_launch": {
+      "pid": 3342866,
+      "command": [
+        "prlimit",
+        "--memlock=unlimited:unlimited",
+        "--",
+        "/root/compactfs/bin/compactfs-spdk",
+        "-s",
+        "1024",
+        "-m",
+        "0x1000000",
+        "--num-trace-entries",
+        "0",
+        "-r",
+        "/data1/cpfs-fuse-borrow-g5b5ym6n/s5.rpc",
+        "--iova-mode=pa",
+        "--huge-dir",
+        "/dev/hugepages",
+        "--huge-unlink",
+        "-c",
+        "/data1/cpfs-fuse-borrow-g5b5ym6n/native-5.json",
+        "--members",
+        "Disk0n1,Disk1n1,Disk2n1,Disk3n1,Disk4n1",
+        "--max-clients",
+        "128",
+        "-A",
+        "0000:ca:00.0",
+        "-A",
+        "0000:cc:00.0",
+        "-A",
+        "0000:cd:00.0",
+        "-A",
+        "0000:4c:00.0",
+        "-A",
+        "0000:4b:00.0",
+        "--socket",
+        "/data1/cpfs-fuse-borrow-g5b5ym6n/s5.sock"
+      ],
+      "started": "2026-11-11T00:24:47.562677+00:00",
+      "identity": "spdk-v1:75b77a3b-9835-417e-93f9-4c2f3ef9a031",
+      "ready_seconds": 58.37256065499969
+    },
+    "go": "1.26.0",
+    "spdk": {
+      "version": "26.09",
+      "commit": "0bbb7fe4dccfb31e8d446da8822360704949d1e9"
+    }
+  },
+  "workload": {
+    "logical_bytes": 68719476736,
+    "jobs": 32,
+    "jobs_file_gib": 2,
+    "iodepth_per_job": 4,
+    "fio_io_size_bytes": 1048576,
+    "chunk_bytes": 4194304,
+    "codec": "raw",
+    "decoded_cache_mib": 512,
+    "read_workers": 32,
+    "read_ahead": 0,
+    "write_workers": 32,
+    "write_queue": 128,
+    "spdk_max_conns": 64,
+    "raw_cache": false,
+    "encoded_cache": false,
+    "writeback": false,
+    "sync_boundary": "each file fsync waits for backend and metadata; fio end_fsync=1",
+    "metric_scope": {
+      "daemon_cpu": "FUSE mount process user + system CPU ticks around fio; excludes fio and SPDK service",
+      "daemon_peak_rss": "/proc VmHWM sampled after fio; peak since this phase mount started, including startup",
+      "fio_completion_p99": "fio clat for 1MiB data I/O; excludes separate fsync, submission and whole-run wall time"
+    },
+    "fio_direct": true,
+    "verify": "all 1 MiB CRC32C intervals after FUSE unmount and fresh remount"
+  },
+  "versions": {
+    "baseline_source": "619c102467815ea4e50c040c1444cd132505078e",
+    "baseline_source_kind": "clean detached git worktree",
+    "baseline_buildinfo_contains_vcs_stamp": false,
+    "borrow_source_parent": "619c102467815ea4e50c040c1444cd132505078e",
+    "borrow_source_worktree": true,
+    "candidate_matches_bin": true,
+    "binaries_sha256": {
+      "baseline": "9726185d4617310c4a18903e018e73f4fb6ba8b5228b64aa2d82cd6919674f56",
+      "borrow": "9701e8052769efe1dab5617a61361e66eafca5377ac355610bc86e1b6737e5ea"
+    },
+    "sidecar_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+    "runner_sha256": "fcd696044fecee1ad4d715aed423aa9f51591481324426d896e84c19d0551d1b",
+    "baseline_buildinfo": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-buildinfo.txt",
+      "sha256": "95753460f7c73ff1bffc4bb20dc2a7a257fd07199e95923354322ca1730270a1"
+    },
+    "borrow_buildinfo": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-buildinfo.txt",
+      "sha256": "e4934486ca58645f4b944ed90f82ec44e4eb9538fdb840977621b1e271dbc48f"
+    },
+    "source_sha256": {
+      "export/fuse/handle.go": "26b4d1c516dae5da236e1922750e6df78e5596aef26e75e528f7dce1d4b5656b",
+      "export/fuse/handle_test.go": "ecd8f08adc2f5661b904d716ae61ef86507d11fbf1ce8151b97deed7699b9d18",
+      "export/fuse/node.go": "29356fc4cbada0e07d506cf65f0e5443a968386d0103f60814a92868db5e5363",
+      "fs/core/access.go": "c1e50133615bb62822feff657403df1b3b18afd626f9dd2f625cb6dbbe5078b9",
+      "fs/core/borrowed_read.go": "a2e88a930c36e639f578d81c6ab82fd009ab3b8cbbfafd06f414b03586845fa9",
+      "fs/core/borrowed_read_test.go": "862bd5f2155cb05b78e22f691c55d830c9e64a8f8a8d38157097c571a412ba07",
+      "fs/core/diagnostics.go": "5d038e845cf2febde225929f97a7912835d2ff8732b83ef4a494970bb4baea34",
+      "fs/core/filesystem.go": "f400e7026d111e1597897148554b2ef6f1ecf554388d37ec6cf56707ce40455f",
+      "fs/core/handle.go": "4452c2251c91d072528d7b4dceb5e2440f7cbb60514bb77061408860a2a4340a",
+      "fs/core/raw_range_test.go": "4009923dcb43b50b8e1da715ad0ed5fb91e84b3e5015485180d12a8d82bcfd79",
+      "fs/core/read.go": "3163f7b47a1bff9c0cf2e48aa84ce0fa370541531e65b68ca5bdb2a3810e05c3",
+      "fs/core/resources.go": "817d3d3c4aec3ea0077609703b307bfdd8c1fedd0eb04699fb3c28d697f3144e",
+      "fs/core/staging.go": "40b35cfa57703a2dc08535aac077dce5fa41334c1fabb369a6c26404bdb1d701",
+      "scripts/benchmark-native-fuse.py": "fcd696044fecee1ad4d715aed423aa9f51591481324426d896e84c19d0551d1b"
+    }
+  },
+  "rounds": [
+    {
+      "variant": "baseline",
+      "round": 1,
+      "fio_seed": 3465213874,
+      "verified": true,
+      "binary_sha256": "9726185d4617310c4a18903e018e73f4fb6ba8b5228b64aa2d82cd6919674f56",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r1/report.json",
+        "sha256": "874eb99d1e631db0dad17828f1f4b4628b7965136d92cb69011e7bb436b33805"
+      },
+      "write": {
+        "wall_seconds": 10.83549398300238,
+        "wall_mib_s": 6048.270628252501,
+        "fio_mib_s": 6268.987946510315,
+        "daemon_cpu_seconds": 95.78,
+        "daemon_cpu_seconds_per_gib": 1.4965625,
+        "daemon_peak_rss_kib": 964420,
+        "fio_completion_p99_ms": 23.461888,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r1/write.fio.json",
+          "sha256": "971dd5520d51e40ae94d8736ba23a8ac16cde098fe8c54ad78f38fe628536ce3"
+        }
+      },
+      "read": {
+        "wall_seconds": 6.482471668976359,
+        "wall_mib_s": 10109.724090834126,
+        "fio_mib_s": 10682.314587593079,
+        "daemon_cpu_seconds": 207.24,
+        "daemon_cpu_seconds_per_gib": 3.238125,
+        "daemon_peak_rss_kib": 1886736,
+        "fio_completion_p99_ms": 19.267584,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r1/read.fio.json",
+          "sha256": "208d67142a4e1a05625ac648d7914c9660994e256dde62585cf442ac17259e30"
+        }
+      },
+      "read_borrow": {}
+    },
+    {
+      "variant": "borrow",
+      "round": 1,
+      "fio_seed": 3257881909,
+      "verified": true,
+      "binary_sha256": "9701e8052769efe1dab5617a61361e66eafca5377ac355610bc86e1b6737e5ea",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r1/report.json",
+        "sha256": "fa7d336ff001422a34d3500ff2706688e0dd8e5ad033dab23eedce0b1923952c"
+      },
+      "write": {
+        "wall_seconds": 10.985038663027808,
+        "wall_mib_s": 5965.93257523741,
+        "fio_mib_s": 6170.998116493225,
+        "daemon_cpu_seconds": 97.2,
+        "daemon_cpu_seconds_per_gib": 1.51875,
+        "daemon_peak_rss_kib": 964316,
+        "fio_completion_p99_ms": 23.986176,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r1/write.fio.json",
+          "sha256": "d9218b51da23bf39fcdd71874fb337b56d5527201bdc94ae7ee206ea46f4274a"
+        }
+      },
+      "read": {
+        "wall_seconds": 5.42676212801598,
+        "wall_mib_s": 12076.446037991333,
+        "fio_mib_s": 12967.154728889465,
+        "daemon_cpu_seconds": 121.1,
+        "daemon_cpu_seconds_per_gib": 1.8921875,
+        "daemon_peak_rss_kib": 1766376,
+        "fio_completion_p99_ms": 14.7456,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r1/read.fio.json",
+          "sha256": "9bfde768cd65f74d1f6d49a397e89a9afd5daef7b78fd87044b06b699750b146"
+        }
+      },
+      "read_borrow": {
+        "operations": 65536,
+        "bytes": 68719476736,
+        "inflight_bytes": 0,
+        "peak_bytes": 213909504,
+        "limit_bytes": 536870912
+      }
+    },
+    {
+      "variant": "borrow",
+      "round": 2,
+      "fio_seed": 2622644994,
+      "verified": true,
+      "binary_sha256": "9701e8052769efe1dab5617a61361e66eafca5377ac355610bc86e1b6737e5ea",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r2/report.json",
+        "sha256": "58b420f6e2246e26bb83bf9d0e282dff570d9cffa772798cb2aa56749ce8243c"
+      },
+      "write": {
+        "wall_seconds": 10.984818876953796,
+        "wall_mib_s": 5966.051942603701,
+        "fio_mib_s": 6186.727083206177,
+        "daemon_cpu_seconds": 95.7,
+        "daemon_cpu_seconds_per_gib": 1.4953125,
+        "daemon_peak_rss_kib": 967464,
+        "fio_completion_p99_ms": 23.986176,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r2/write.fio.json",
+          "sha256": "6720089cf2920bbfab0c7b95c62a9fbf9f80f5a57fd0453831e2d3d70f96ff10"
+        }
+      },
+      "read": {
+        "wall_seconds": 5.5785932230064645,
+        "wall_mib_s": 11747.764603041045,
+        "fio_mib_s": 12656.624178886414,
+        "daemon_cpu_seconds": 131.6,
+        "daemon_cpu_seconds_per_gib": 2.05625,
+        "daemon_peak_rss_kib": 1780240,
+        "fio_completion_p99_ms": 15.663104,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r2/read.fio.json",
+          "sha256": "861b64a93caa818210a149f272e6552c0e856d2bf5cea4c0ec4ddad8c42ed1ad"
+        }
+      },
+      "read_borrow": {
+        "operations": 65536,
+        "bytes": 68719476736,
+        "inflight_bytes": 0,
+        "peak_bytes": 201326592,
+        "limit_bytes": 536870912
+      }
+    },
+    {
+      "variant": "baseline",
+      "round": 2,
+      "fio_seed": 641015288,
+      "verified": true,
+      "binary_sha256": "9726185d4617310c4a18903e018e73f4fb6ba8b5228b64aa2d82cd6919674f56",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r2/report.json",
+        "sha256": "e572d8aa8bb447fa0c7b68a67d99452dd352fff40a542375fc230e38d164eec7"
+      },
+      "write": {
+        "wall_seconds": 10.784758160938509,
+        "wall_mib_s": 6076.724115832834,
+        "fio_mib_s": 6305.176062583923,
+        "daemon_cpu_seconds": 93.9,
+        "daemon_cpu_seconds_per_gib": 1.4671875,
+        "daemon_peak_rss_kib": 965696,
+        "fio_completion_p99_ms": 22.9376,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r2/write.fio.json",
+          "sha256": "7a2e360263a3af492d56bab31dbdb9fdaf599a5d93ee874f2c076190bdc7bf5a"
+        }
+      },
+      "read": {
+        "wall_seconds": 6.3315490579698235,
+        "wall_mib_s": 10350.705554039214,
+        "fio_mib_s": 10999.664316177368,
+        "daemon_cpu_seconds": 182.55,
+        "daemon_cpu_seconds_per_gib": 2.85234375,
+        "daemon_peak_rss_kib": 1821216,
+        "fio_completion_p99_ms": 17.69472,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r2/read.fio.json",
+          "sha256": "9629d85b5d360d6ceb3b19ce28596619c4be5c7b1c0dc3afd4d6e49fecc1794b"
+        }
+      },
+      "read_borrow": {}
+    },
+    {
+      "variant": "baseline",
+      "round": 3,
+      "fio_seed": 1943115201,
+      "verified": true,
+      "binary_sha256": "9726185d4617310c4a18903e018e73f4fb6ba8b5228b64aa2d82cd6919674f56",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r3/report.json",
+        "sha256": "e0fe9bb15b2581ace52324083be4e678d61bc9ab7da1f9af201bf22d5ee0f035"
+      },
+      "write": {
+        "wall_seconds": 10.733840259024873,
+        "wall_mib_s": 6105.55014966784,
+        "fio_mib_s": 6347.312348365784,
+        "daemon_cpu_seconds": 92.36,
+        "daemon_cpu_seconds_per_gib": 1.443125,
+        "daemon_peak_rss_kib": 972512,
+        "fio_completion_p99_ms": 23.724032,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r3/write.fio.json",
+          "sha256": "b349cce4bf694c868c3e8fa84129fb0fc924f5a505be673f0588da2fbd2496d1"
+        }
+      },
+      "read": {
+        "wall_seconds": 6.482209267909639,
+        "wall_mib_s": 10110.133334392309,
+        "fio_mib_s": 10787.818929672241,
+        "daemon_cpu_seconds": 202.36,
+        "daemon_cpu_seconds_per_gib": 3.161875,
+        "daemon_peak_rss_kib": 1823060,
+        "fio_completion_p99_ms": 18.743296,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/baseline-r3/read.fio.json",
+          "sha256": "7b9e3aa4e3f83a750665cd25e07795b28c4fb5fbaffb51656d03e19c60e820d9"
+        }
+      },
+      "read_borrow": {}
+    },
+    {
+      "variant": "borrow",
+      "round": 3,
+      "fio_seed": 3659075130,
+      "verified": true,
+      "binary_sha256": "9701e8052769efe1dab5617a61361e66eafca5377ac355610bc86e1b6737e5ea",
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r3/report.json",
+        "sha256": "b027134836451ac2e7a3c531439c38bbc4e28c9bf8a0375d05cc8a46df3c58bb"
+      },
+      "write": {
+        "wall_seconds": 10.784037137054838,
+        "wall_mib_s": 6077.130407388242,
+        "fio_mib_s": 6309.425242424011,
+        "daemon_cpu_seconds": 92.51,
+        "daemon_cpu_seconds_per_gib": 1.44546875,
+        "daemon_peak_rss_kib": 965260,
+        "fio_completion_p99_ms": 23.199744,
+        "native_device_delta": {
+          "bytes_read": 0,
+          "bytes_written": 69256347648,
+          "num_read_ops": 0,
+          "num_write_ops": 114688
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r3/write.fio.json",
+          "sha256": "d789ffa1e2f8a6a4f0c3abad726894b9f79deb65db7618002a14cf8ac3e8ede0"
+        }
+      },
+      "read": {
+        "wall_seconds": 6.030391153995879,
+        "wall_mib_s": 10867.620080759489,
+        "fio_mib_s": 11626.042220115662,
+        "daemon_cpu_seconds": 163.04,
+        "daemon_cpu_seconds_per_gib": 2.5475,
+        "daemon_peak_rss_kib": 1756388,
+        "fio_completion_p99_ms": 17.432576,
+        "native_device_delta": {
+          "bytes_read": 68987912192,
+          "bytes_written": 0,
+          "num_read_ops": 131072,
+          "num_write_ops": 0
+        },
+        "fio_json": {
+          "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/borrow-r3/read.fio.json",
+          "sha256": "bb09e2527d096e40b4cacf68d7859c47b0581118ebec7cd28ba2a7cf26d2b681"
+        }
+      },
+      "read_borrow": {
+        "operations": 65536,
+        "bytes": 68719476736,
+        "inflight_bytes": 0,
+        "peak_bytes": 201326592,
+        "limit_bytes": 536870912
+      }
+    }
+  ],
+  "summary": {
+    "write": {
+      "wall_seconds": {
+        "baseline": {
+          "median": 10.784758160938509,
+          "minimum": 10.733840259024873,
+          "maximum": 10.83549398300238
+        },
+        "borrow": {
+          "median": 10.984818876953796,
+          "minimum": 10.784037137054838,
+          "maximum": 10.985038663027808
+        },
+        "borrow_vs_baseline_percent": 1.8550320093397188
+      },
+      "wall_mib_s": {
+        "baseline": {
+          "median": 6076.724115832834,
+          "minimum": 6048.270628252501,
+          "maximum": 6105.55014966784
+        },
+        "borrow": {
+          "median": 5966.051942603701,
+          "minimum": 5965.93257523741,
+          "maximum": 6077.130407388242
+        },
+        "borrow_vs_baseline_percent": -1.8212472891566467
+      },
+      "fio_mib_s": {
+        "baseline": {
+          "median": 6305.176062583923,
+          "minimum": 6268.987946510315,
+          "maximum": 6347.312348365784
+        },
+        "borrow": {
+          "median": 6186.727083206177,
+          "minimum": 6170.998116493225,
+          "maximum": 6309.425242424011
+        },
+        "borrow_vs_baseline_percent": -1.8785990779963235
+      },
+      "daemon_cpu_seconds": {
+        "baseline": {
+          "median": 93.9,
+          "minimum": 92.36,
+          "maximum": 95.78
+        },
+        "borrow": {
+          "median": 95.7,
+          "minimum": 92.51,
+          "maximum": 97.2
+        },
+        "borrow_vs_baseline_percent": 1.9169329073482455
+      },
+      "daemon_cpu_seconds_per_gib": {
+        "baseline": {
+          "median": 1.4671875,
+          "minimum": 1.443125,
+          "maximum": 1.4965625
+        },
+        "borrow": {
+          "median": 1.4953125,
+          "minimum": 1.44546875,
+          "maximum": 1.51875
+        },
+        "borrow_vs_baseline_percent": 1.9169329073482455
+      },
+      "daemon_peak_rss_kib": {
+        "baseline": {
+          "median": 965696,
+          "minimum": 964420,
+          "maximum": 972512
+        },
+        "borrow": {
+          "median": 965260,
+          "minimum": 964316,
+          "maximum": 967464
+        },
+        "borrow_vs_baseline_percent": -0.04514878388229837
+      },
+      "fio_completion_p99_ms": {
+        "baseline": {
+          "median": 23.461888,
+          "minimum": 22.9376,
+          "maximum": 23.724032
+        },
+        "borrow": {
+          "median": 23.986176,
+          "minimum": 23.199744,
+          "maximum": 23.986176
+        },
+        "borrow_vs_baseline_percent": 2.2346368715083997
+      }
+    },
+    "read": {
+      "wall_seconds": {
+        "baseline": {
+          "median": 6.482209267909639,
+          "minimum": 6.3315490579698235,
+          "maximum": 6.482471668976359
+        },
+        "borrow": {
+          "median": 5.5785932230064645,
+          "minimum": 5.42676212801598,
+          "maximum": 6.030391153995879
+        },
+        "borrow_vs_baseline_percent": -13.939939418132507
+      },
+      "wall_mib_s": {
+        "baseline": {
+          "median": 10110.133334392309,
+          "minimum": 10109.724090834126,
+          "maximum": 10350.705554039214
+        },
+        "borrow": {
+          "median": 11747.764603041045,
+          "minimum": 10867.620080759489,
+          "maximum": 12076.446037991333
+        },
+        "borrow_vs_baseline_percent": 16.197919596944367
+      },
+      "fio_mib_s": {
+        "baseline": {
+          "median": 10787.818929672241,
+          "minimum": 10682.314587593079,
+          "maximum": 10999.664316177368
+        },
+        "borrow": {
+          "median": 12656.624178886414,
+          "minimum": 11626.042220115662,
+          "maximum": 12967.154728889465
+        },
+        "borrow_vs_baseline_percent": 17.32329084680837
+      },
+      "daemon_cpu_seconds": {
+        "baseline": {
+          "median": 202.36,
+          "minimum": 182.55,
+          "maximum": 207.24
+        },
+        "borrow": {
+          "median": 131.6,
+          "minimum": 121.1,
+          "maximum": 163.04
+        },
+        "borrow_vs_baseline_percent": -34.96738485866773
+      },
+      "daemon_cpu_seconds_per_gib": {
+        "baseline": {
+          "median": 3.161875,
+          "minimum": 2.85234375,
+          "maximum": 3.238125
+        },
+        "borrow": {
+          "median": 2.05625,
+          "minimum": 1.8921875,
+          "maximum": 2.5475
+        },
+        "borrow_vs_baseline_percent": -34.96738485866773
+      },
+      "daemon_peak_rss_kib": {
+        "baseline": {
+          "median": 1823060,
+          "minimum": 1821216,
+          "maximum": 1886736
+        },
+        "borrow": {
+          "median": 1766376,
+          "minimum": 1756388,
+          "maximum": 1780240
+        },
+        "borrow_vs_baseline_percent": -3.109277807642097
+      },
+      "fio_completion_p99_ms": {
+        "baseline": {
+          "median": 18.743296,
+          "minimum": 17.69472,
+          "maximum": 19.267584
+        },
+        "borrow": {
+          "median": 15.663104,
+          "minimum": 14.7456,
+          "maximum": 17.432576
+        },
+        "borrow_vs_baseline_percent": -16.433566433566437
+      }
+    }
+  },
+  "separate_profiles": [
+    {
+      "variant": "baseline",
+      "separate_reread": "baseline-r3",
+      "verified_bytes": 68719476736,
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-baseline/report.json",
+        "sha256": "4e52f4ab08bf1efde731c9b2c178897ccb049c7e21393ef0fc0402a269d3a3dd"
+      },
+      "profile": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-baseline/cpu.pprof",
+        "sha256": "7ec0cd983c8be3aaa31330cd8888defaf7f519c83a563d7aa9caa6b7f5ff6a12"
+      },
+      "top": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-baseline/pprof-top.txt",
+        "sha256": "212c4176bcbe36f31974b0718bfb5951e6b47e5ade35b949d10ca451aba1d317"
+      },
+      "samples": {
+        "duration_seconds": 5.0,
+        "sample_cpu_seconds": 157.24,
+        "top_symbols": {
+          "internal/runtime/syscall/linux.Syscall6": {
+            "flat_cpu_seconds": 83.54,
+            "flat_percent": 53.13,
+            "cumulative_cpu_seconds": 83.54,
+            "cumulative_percent": 53.13
+          },
+          "runtime.memmove": {
+            "flat_cpu_seconds": 28.15,
+            "flat_percent": 17.9,
+            "cumulative_cpu_seconds": 28.15,
+            "cumulative_percent": 17.9
+          },
+          "runtime.memclrNoHeapPointers": {
+            "flat_cpu_seconds": 22.89,
+            "flat_percent": 14.56,
+            "cumulative_cpu_seconds": 22.89,
+            "cumulative_percent": 14.56
+          },
+          "hash/crc32.castagnoliSSE42Triple": {
+            "flat_cpu_seconds": 12.12,
+            "flat_percent": 7.71,
+            "cumulative_cpu_seconds": 12.12,
+            "cumulative_percent": 7.71
+          },
+          "runtime.stealWork": {
+            "flat_cpu_seconds": 0.82,
+            "flat_percent": 0.52,
+            "cumulative_cpu_seconds": 2.16,
+            "cumulative_percent": 1.37
+          },
+          "hash/crc32.archUpdateCastagnoli": {
+            "flat_cpu_seconds": 0.15,
+            "flat_percent": 0.095,
+            "cumulative_cpu_seconds": 12.74,
+            "cumulative_percent": 8.1
+          },
+          "runtime.findRunnable": {
+            "flat_cpu_seconds": 0.13,
+            "flat_percent": 0.083,
+            "cumulative_cpu_seconds": 4.67,
+            "cumulative_percent": 2.97
+          },
+          "runtime.netpoll": {
+            "flat_cpu_seconds": 0.12,
+            "flat_percent": 0.076,
+            "cumulative_cpu_seconds": 1.27,
+            "cumulative_percent": 0.81
+          },
+          "runtime.runqsteal": {
+            "flat_cpu_seconds": 0.11,
+            "flat_percent": 0.07,
+            "cumulative_cpu_seconds": 0.81,
+            "cumulative_percent": 0.52
+          },
+          "runtime.memclrNoHeapPointersChunked": {
+            "flat_cpu_seconds": 0.1,
+            "flat_percent": 0.064,
+            "cumulative_cpu_seconds": 22.85,
+            "cumulative_percent": 14.53
+          },
+          "github.com/lfhy/compactfs/fs/core.(*Handle).Read": {
+            "flat_cpu_seconds": 0.09,
+            "flat_percent": 0.057,
+            "cumulative_cpu_seconds": 28.96,
+            "cumulative_percent": 18.42
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.doRead": {
+            "flat_cpu_seconds": 0.06,
+            "flat_percent": 0.038,
+            "cumulative_cpu_seconds": 29.36,
+            "cumulative_percent": 18.67
+          },
+          "github.com/lfhy/compactfs/fs/backend.(*spdkObjectReader).Read": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.032,
+            "cumulative_cpu_seconds": 41.75,
+            "cumulative_percent": 26.55
+          },
+          "syscall.RawSyscall6": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.032,
+            "cumulative_cpu_seconds": 82.48,
+            "cumulative_percent": 52.45
+          },
+          "runtime.schedule": {
+            "flat_cpu_seconds": 0.04,
+            "flat_percent": 0.025,
+            "cumulative_cpu_seconds": 4.89,
+            "cumulative_percent": 3.11
+          },
+          "internal/poll.(*FD).Read": {
+            "flat_cpu_seconds": 0.03,
+            "flat_percent": 0.019,
+            "cumulative_cpu_seconds": 28.99,
+            "cumulative_percent": 18.44
+          },
+          "github.com/hanwen/go-fuse/v2/fs.(*rawBridge).Read": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 29.3,
+            "cumulative_percent": 18.63
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).write": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 53.75,
+            "cumulative_percent": 34.18
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).writeWithSlice": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 53.71,
+            "cumulative_percent": 34.16
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).writevFD.(*fuseFD).withFD.func2": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 53.38,
+            "cumulative_percent": 33.95
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*protocolServer).handleRequest": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 29.4,
+            "cumulative_percent": 18.7
+          },
+          "github.com/lfhy/compactfs/export/fuse.(*Handle).Read": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 29.23,
+            "cumulative_percent": 18.59
+          },
+          "github.com/lfhy/compactfs/fs/chunk.(*Store).Get": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 42.51,
+            "cumulative_percent": 27.04
+          },
+          "github.com/lfhy/compactfs/fs/chunk.readRawBuffer": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.013,
+            "cumulative_cpu_seconds": 41.84,
+            "cumulative_percent": 26.61
+          }
+        }
+      },
+      "memmove_focus": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-baseline/pprof-memmove.txt",
+        "sha256": "bd5359394bbe91117076b024e1bc81363a8a74536673dbc17297f30df13e522d",
+        "sample": {
+          "flat_cpu_seconds": 28.15,
+          "flat_percent": 17.9,
+          "cumulative_cpu_seconds": 28.15,
+          "cumulative_percent": 17.9
+        },
+        "copy_read_range_sample": {
+          "flat_cpu_seconds": 0.0,
+          "flat_percent": 0.0,
+          "cumulative_cpu_seconds": 28.13,
+          "cumulative_percent": 17.89
+        }
+      }
+    },
+    {
+      "variant": "borrow",
+      "separate_reread": "borrow-r3",
+      "verified_bytes": 68719476736,
+      "report": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-borrow/report.json",
+        "sha256": "2a253089e14dffb05c9148e274586ac0af6d5c74c7474bafe0984f8faabd8c10"
+      },
+      "profile": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-borrow/cpu.pprof",
+        "sha256": "8cc06ffc68f4bd98bfee3ec2b5ca5cffd5d6d21de47f5d7b29fec9992ffcf014"
+      },
+      "top": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-borrow/pprof-top.txt",
+        "sha256": "2467d9486b3b13b33ab77d841a94a7bc80f2d4bdafaa00058b8ba951cbb69b13"
+      },
+      "samples": {
+        "duration_seconds": 5.0,
+        "sample_cpu_seconds": 114.14,
+        "top_symbols": {
+          "internal/runtime/syscall/linux.Syscall6": {
+            "flat_cpu_seconds": 73.38,
+            "flat_percent": 64.29,
+            "cumulative_cpu_seconds": 73.38,
+            "cumulative_percent": 64.29
+          },
+          "runtime.memclrNoHeapPointers": {
+            "flat_cpu_seconds": 21.81,
+            "flat_percent": 19.11,
+            "cumulative_cpu_seconds": 21.81,
+            "cumulative_percent": 19.11
+          },
+          "hash/crc32.castagnoliSSE42Triple": {
+            "flat_cpu_seconds": 9.96,
+            "flat_percent": 8.73,
+            "cumulative_cpu_seconds": 9.96,
+            "cumulative_percent": 8.73
+          },
+          "runtime.stealWork": {
+            "flat_cpu_seconds": 0.94,
+            "flat_percent": 0.82,
+            "cumulative_cpu_seconds": 2.0,
+            "cumulative_percent": 1.75
+          },
+          "runtime.findRunnable": {
+            "flat_cpu_seconds": 0.13,
+            "flat_percent": 0.11,
+            "cumulative_cpu_seconds": 4.31,
+            "cumulative_percent": 3.78
+          },
+          "runtime.gcDrain": {
+            "flat_cpu_seconds": 0.11,
+            "flat_percent": 0.096,
+            "cumulative_cpu_seconds": 1.55,
+            "cumulative_percent": 1.36
+          },
+          "hash/crc32.archUpdateCastagnoli": {
+            "flat_cpu_seconds": 0.06,
+            "flat_percent": 0.053,
+            "cumulative_cpu_seconds": 10.45,
+            "cumulative_percent": 9.16
+          },
+          "runtime.netpoll": {
+            "flat_cpu_seconds": 0.06,
+            "flat_percent": 0.053,
+            "cumulative_cpu_seconds": 1.12,
+            "cumulative_percent": 0.98
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).withFD (inline)": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.044,
+            "cumulative_cpu_seconds": 47.32,
+            "cumulative_percent": 41.46
+          },
+          "github.com/lfhy/compactfs/fs/core.(*Handle).read": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.044,
+            "cumulative_cpu_seconds": 0.67,
+            "cumulative_percent": 0.59
+          },
+          "runtime.memclrNoHeapPointersChunked": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.044,
+            "cumulative_cpu_seconds": 21.82,
+            "cumulative_percent": 19.12
+          },
+          "syscall.RawSyscall6": {
+            "flat_cpu_seconds": 0.05,
+            "flat_percent": 0.044,
+            "cumulative_cpu_seconds": 72.37,
+            "cumulative_percent": 63.4
+          },
+          "github.com/lfhy/compactfs/fs/backend.(*spdkObjectReader).Read": {
+            "flat_cpu_seconds": 0.04,
+            "flat_percent": 0.035,
+            "cumulative_cpu_seconds": 35.91,
+            "cumulative_percent": 31.46
+          },
+          "os.(*rawConn).Control": {
+            "flat_cpu_seconds": 0.04,
+            "flat_percent": 0.035,
+            "cumulative_cpu_seconds": 47.24,
+            "cumulative_percent": 41.39
+          },
+          "internal/poll.(*FD).Read": {
+            "flat_cpu_seconds": 0.03,
+            "flat_percent": 0.026,
+            "cumulative_cpu_seconds": 25.43,
+            "cumulative_percent": 22.28
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 2.51,
+            "cumulative_percent": 2.2
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).writevFD.func1": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 46.87,
+            "cumulative_percent": 41.06
+          },
+          "runtime.mallocgcLarge": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 22.07,
+            "cumulative_percent": 19.34
+          },
+          "runtime.markroot": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 0.75,
+            "cumulative_percent": 0.66
+          },
+          "runtime.mcall": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 4.47,
+            "cumulative_percent": 3.92
+          },
+          "syscall.Syscall": {
+            "flat_cpu_seconds": 0.02,
+            "flat_percent": 0.018,
+            "cumulative_cpu_seconds": 72.65,
+            "cumulative_percent": 63.65
+          },
+          "github.com/hanwen/go-fuse/v2/fs.(*rawBridge).Read": {
+            "flat_cpu_seconds": 0.01,
+            "flat_percent": 0.0088,
+            "cumulative_cpu_seconds": 0.72,
+            "cumulative_percent": 0.63
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.(*Server).handleRequest": {
+            "flat_cpu_seconds": 0.01,
+            "flat_percent": 0.0088,
+            "cumulative_cpu_seconds": 48.96,
+            "cumulative_percent": 42.89
+          },
+          "github.com/hanwen/go-fuse/v2/fuse.doRead": {
+            "flat_cpu_seconds": 0.01,
+            "flat_percent": 0.0088,
+            "cumulative_cpu_seconds": 0.73,
+            "cumulative_percent": 0.64
+          }
+        }
+      },
+      "memmove_focus": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/profile-borrow/pprof-memmove.txt",
+        "sha256": "81f36cd2509a4123c584eac65c194cc111dd71fd9c7807880fc6eea9d4aa4ee6",
+        "sample": {
+          "flat_cpu_seconds": 0.01,
+          "flat_percent": 0.0088,
+          "cumulative_cpu_seconds": 0.01,
+          "cumulative_percent": 0.0088
+        },
+        "copy_read_range_sample": null
+      }
+    }
+  ],
+  "validation": {
+    "status": "passed",
+    "go_checks": [
+      {
+        "name": "test",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit": 0,
+        "log": "/data1/cpfs-fuse-borrow-g5b5ym6n/go-test.log",
+        "log_sha256": "c56dcd63b09a876ef08fc22f572285efcb4b8c750498d3ca3c24e23799483312"
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit": 0,
+        "log": "/data1/cpfs-fuse-borrow-g5b5ym6n/go-vet.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit": 0,
+        "log": "/data1/cpfs-fuse-borrow-g5b5ym6n/go-build.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./fs/core",
+          "./export/fuse",
+          "./export/afero",
+          "./export/blk",
+          "./fs/option",
+          "-count=1"
+        ],
+        "env": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off"
+        },
+        "exit": 0,
+        "log": "/data1/cpfs-fuse-borrow-g5b5ym6n/go-race.log",
+        "log_sha256": "4abc72c88af8f63e9f9fec03d3f31c9fcb0b1a846703f3c637aab0c09cd85a86"
+      }
+    ],
+    "local_smoke": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/local-smoke/report.json",
+      "sha256": "d293bf14db7b855f3eea6818a807e14ccc19e26663d66f1fa7c9fb42621614f7"
+    },
+    "native_exports": {
+      "argv": [
+        "go",
+        "test",
+        "./fs/option",
+        "-run",
+        "^TestSPDKAcrossExportsAndBackupRecovery$",
+        "-count=1",
+        "-timeout=180s",
+        "-v"
+      ],
+      "exit": 0,
+      "log": "/data1/cpfs-fuse-borrow-g5b5ym6n/native-exports.log",
+      "evidence": {
+        "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/native-exports.log",
+        "sha256": "1dbe7f25309c2eece0794af2b48648f84f47bf49404c97ca29e0d23cbbbcfc7c"
+      }
+    },
+    "host_restoration": {
+      "completed": true,
+      "sidecar_exit": 0,
+      "disks": [
+        {
+          "bdf": "0000:ca:00.0",
+          "serial": "PHAO330601FE3P8UGN",
+          "name": "nvme0n1"
+        },
+        {
+          "bdf": "0000:cc:00.0",
+          "serial": "PHAO3482048B3P8UGN",
+          "name": "nvme1n1"
+        },
+        {
+          "bdf": "0000:cd:00.0",
+          "serial": "PHAO348203ZW3P8UGN",
+          "name": "nvme2n1"
+        },
+        {
+          "bdf": "0000:4c:00.0",
+          "serial": "PHAO348204HS3P8UGN",
+          "name": "nvme4n1"
+        },
+        {
+          "bdf": "0000:4b:00.0",
+          "serial": "PHAO348204FT3P8UGN",
+          "name": "nvme5n1"
+        }
+      ],
+      "hugepages": {
+        "/sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages": 0,
+        "/sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages": 0
+      },
+      "preserved_data1": "/data1 /dev/nvme3n1 xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+      "preserved_model": "/mnt/model 20006-model fuse.jwanfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other",
+      "remaining_mounts": [],
+      "utc": "2026-11-11T00:27:46.044738+00:00"
+    }
+  },
+  "evidence": {
+    "owner": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/owner.json",
+      "sha256": "6ecce86615095da4065e7bc38b74a4c50e84136ab77a80cb664083056684ccd9"
+    },
+    "preflight": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/preflight.json",
+      "sha256": "aa7cf9418cb040a7546141cfbdf4ecdd900f9853b3fefb336e294c654c207e31"
+    },
+    "native": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/native.json",
+      "sha256": "ab94d562ebf3b8a58a95ba90de9151a2802568eef5919ab5523b475bd88d50a1"
+    },
+    "rounds": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/rounds.json",
+      "sha256": "0337c7bd58d7ef4ccfa09dde9b6169f5bbb356b7c114d5c7a41fc3c9fede301d"
+    },
+    "checks": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/checks.json",
+      "sha256": "ce1b0a885210efe1b0ada8f9475c80801091fec4a2c5a5608f1b3d725faa1a8f"
+    },
+    "ab-run": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/ab-run.json",
+      "sha256": "a37c5953bc23fd1d5be3454d809f7fc5c167aea9c5e0a593a4b2b5733a25a84a"
+    },
+    "restoration": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/restoration.json",
+      "sha256": "9227b9c646f3c582a3538afa60e685ede446c410d970fc2d420097fda744836d"
+    },
+    "run-ab.py": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/run-ab.py",
+      "sha256": "563a879123955784bf9dd0f5172595daeeeba99c902faedf12cfec85ea7dbdcb"
+    },
+    "recheck-fuse.py": {
+      "path": "/data1/cpfs-fuse-borrow-g5b5ym6n/recheck-fuse.py",
+      "sha256": "2b5716119c9336959475036bde4504b1d035faad8776a208c8eef18a61d2c601"
+    }
+  },
+  "limits": [
+    "read reply copy eliminated only on eligible one-chunk cached ranges",
+    "not end-to-end zero-copy or protocol/device I/O changes",
+    "logical borrow charge may count repeated views of one buffer; not RSS",
+    "CPU profiles collected separately and excluded from throughput measurements",
+    "64 GiB large sequential raw workload, six short rounds; no random/compressed/steady-state extrapolation"
+  ]
+}

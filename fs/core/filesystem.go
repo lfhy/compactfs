@@ -65,6 +65,7 @@ type FileSystem struct {
 	rawBuffers        *rawBufferPool
 	rawRefill         *rawRefiller
 	decoded           *reader.Cache
+	borrowedReads     readBorrowBudget
 	readAhead         int
 	backup            *meta.BackupService
 	history           *historyState
@@ -342,6 +343,7 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 			return nil, err
 		}
 		f.readAhead = read.Ahead
+		f.borrowedReads.resize(read.CacheBytes)
 	}
 	if err := f.startHistoryJournal(config.History); err != nil {
 		_ = f.Close()
@@ -385,6 +387,7 @@ func (f *FileSystem) close() error {
 		f.rawRefill.close()
 	}
 	if f.decoded != nil {
+		f.borrowedReads.close()
 		f.decoded.Close()
 	}
 	if f.staging != nil {

@@ -111,6 +111,19 @@ func (f *File) Read(ctx context.Context, dest []byte, off int64) (ReadResult, sy
 	return f.h.Read(ctx, dest, off)
 }
 
+// ReadBorrowed is an optional read path for reply writers. A borrowed result
+// exposes shared immutable bytes; the caller must not modify them and must
+// call Done after the last use. Other results have the same ownership as Read.
+// Read and ReadAt keep their usual destination-buffer behavior.
+func (f *File) ReadBorrowed(ctx context.Context, dest []byte, off int64) (ReadResult, syscall.Errno) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.closed {
+		return nil, syscall.EBADF
+	}
+	return f.h.read(ctx, dest, off, true)
+}
+
 func (f *File) Flush(ctx context.Context) syscall.Errno {
 	f.mu.RLock()
 	defer f.mu.RUnlock()

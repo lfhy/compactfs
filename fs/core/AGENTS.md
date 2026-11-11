@@ -16,6 +16,7 @@
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
+- `File.ReadBorrowed` 是回复适配器可选能力，单个完整不可变范围先尝试 raw FD，再尝试借解码缓存只读切片；普通 Read/ReadAt、空洞、跨块和可变范围沿用原路径。缓存淘汰只删引用，借用结果持有切片到回复后 Done，不得修改或提前回收。按每次借用的完整 backing capacity 计费，上限为本卷解码缓存容量；满额则复制，缩容和关闭不撤销在途结果。`read_borrowed_*` 统计逻辑回复量及保守计费的在途、峰值与上限。
 - `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/stat](../stat/AGENTS.md)，core 不反导该包。
 - `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
 

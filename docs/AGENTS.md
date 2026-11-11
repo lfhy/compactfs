@@ -25,6 +25,7 @@
 - [performance.md](performance.md) 是元数据、数据 I/O 与编解码的汇总入口，引用对应日期报告和原始 JSON；汇总不表示当前 HEAD 全量重测，不把独立原型数字归到生产引擎。
 - spdk-backend.md 记录原生 NVMe 对象后端的 CLI/TOML、setup、三个导出和客户端所有权；Go 产品保持纯 Go，native/spdk 独立构建，不在运行时自动格式化。设备/对象/FUSE 吞吐与 local/backend 同步分开，不用历史文件 AIO 结果代表当前后端。
 - native-spdk-performance-20261110.md/.json 保存三轮对象/FUSE中位数、同配置raw读取代码对照和独立read-workers调参；保留真实设备计数、全部校验、排除的错误cache参数尝试及二进制/源码摘要。裸盘、对象API、FUSE、内存微基准必须分层，SIGKILL不等于断电，append-only不宣称已有回收。
+- fuse-borrow-validation-20261111.md/.json 保存同五盘、交错各三轮的 FUSE 借用回复 A/B。只与当批基线比较；分别记录完整 CRC、设备字节和请求、FUSE CPU/GiB、进程 VmHWM、fio I/O 完成 p99、借用计费峰值、独立 profile、功能和硬件恢复。借用计费不是 RSS，profile 不混入吞吐轮次，写入对照不归因为读路径变化。
 - native-spdk-validation-20261110.md/.json 记录原生对象日志、独占 AIO 边界、真实 NVMe 强杀后 ACK 前缀、三导出/备份和内核 FUSE 回归；保留失败尝试，不把进程强杀称为断电，不将无回收实验格式称为长期容量管理。
 - spdk-20261105.md/.json 区分 SPDK 文件 AIO、fio 完成轮询、原生 NVMe 直通和 Local 对象持久化。文件 AIO 仍走内核 NVMe，不能称为直通性能；记录设备归属与 IOMMU/hugepage/io_uring 条件，不把未挂载设备认定为空盘。
 - 已实现、仅接口支持、实验 build tag 和计划能力明确区分；不把 page cache 热读称作裸盘性能。

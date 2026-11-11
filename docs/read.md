@@ -54,3 +54,14 @@ Local raw 文件的范围 FD 路径绕过解码加载器；SPDK 等流式后端�
 共享加载并发限制，默认仍是 4。`--workers` 管写入/后台任务，`--spdk-max-conns` 管连接池，
 都不能替代读并发设置。对比时记录实际 `read_cache.workers`、后端字节及设备计数；
 先保持相同配置测代码变化，再单列调整 `--read-workers` 的结果。
+
+启用解码缓存时，FUSE 单窗口读可以直接回复已加载的不可变切片，省掉一次复制到回复缓冲。
+本地 raw FD 优先；请求必须完全落在一个已提交的 chunk 内，跨块、空洞和可变数据仍走原路径。
+FUSE 借用接口在回复完成或发送失败时调用 `Done`。缓存淘汰只删除自己的引用，已借出的切片
+在回复结束前仍有效。Afero、块设备和普通 `Read` / `ReadAt` 保留原有缓冲契约。
+
+借用按整块缓冲容量计费，所有在途回复的额外持有预算为该卷当前解码缓存容量。
+达到上限时复制回复；缩容后，已借出的结果可继续完成，新借用受新上限约束。
+`stat --json` 的 `read_borrowed_operations`、`read_borrowed_bytes` 记录逻辑回复量，
+`read_borrowed_inflight_bytes`、`read_borrowed_peak_bytes`、`read_borrowed_limit_bytes`
+按整块容量统计。这一优化不改变读取的数据量和校验，内核回复仍有数据传输开销。

@@ -37,6 +37,7 @@ func (f *FileSystem) SetResourceLimits(quotaBytes, cacheBytes, readBytes int64, 
 		if err := f.decoded.Resize(readBytes); err != nil {
 			return err
 		}
+		f.borrowedReads.resize(readBytes)
 	}
 	return f.quota.SetLimit(quotaBytes)
 }

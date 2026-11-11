@@ -28,6 +28,12 @@ if args.socket: command+=['--backend-type','spdk','--spdk-socket',args.socket,'-
 else: command+=['--backend',str(base/'backend')]
 command+=[str(mount)];(base/'mount-command.json').write_text(json.dumps(command,indent=2)+'\n')
 report={'command':command,'argv':os.sys.argv,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'logical_bytes':args.gib*2**30,'jobs':args.jobs,'read_workers':args.read_workers,'fio_seed':args.seed,'profile':False,'codec':'raw','chunk_bytes':4*2**20,'raw_cache':False,'encoded_cache':False,'decoded_cache_mib':args.read_cache_mib,'sync_boundary':'each file fsync waits for backend and metadata; fio end_fsync=1','cases':{}}
+report['daemon_cpu_ticks_per_second']=os.sysconf('SC_CLK_TCK')
+report['metric_scope']={
+ 'daemon_cpu':'FUSE mount process user + system CPU ticks around fio; excludes fio and SPDK service',
+ 'daemon_peak_rss':'/proc VmHWM sampled after fio; peak since this phase mount started, including startup',
+ 'fio_completion_p99':'fio clat for 1MiB data I/O; excludes separate fsync, submission and whole-run wall time',
+}
 proc=None;log=None
 
 def save(): (base/'report.json').write_text(json.dumps(report,indent=2)+'\n')
@@ -55,6 +61,13 @@ def stop():
  proc=None
 
 def stats():return json.loads(subprocess.check_output([str(binary),'stat','--json',str(mount)],text=True,timeout=15))
+
+def daemon_usage(pid):
+ root=pathlib.Path('/proc')/str(pid)
+ fields=(root/'stat').read_text().rsplit(') ',1)[1].split() # starts at stat field 3
+ status=dict(line.split(':',1) for line in (root/'status').read_text().splitlines() if ':' in line)
+ return {'pid':pid,'user_ticks':int(fields[11]),'system_ticks':int(fields[12]),'peak_rss_kib':int(status['VmHWM'].split()[0])}
+
 def native_stats():
  if not args.spdk_rpc:return None
  with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
@@ -77,12 +90,20 @@ def phase(mode):
  if mode=='write':fio+=['--rw=write','--do_verify=0','--end_fsync=1']
  else:fio+=['--rw=read','--verify_only=1','--do_verify=1','--allow_file_create=0']
  (base/(mode+'.command.json')).write_text(json.dumps(fio,indent=2)+'\n')
+ usagebefore=daemon_usage(proc.pid)
  started=time.monotonic()
  with (base/(mode+'.log')).open('w') as f: result=subprocess.run(fio,stdout=f,stderr=subprocess.STDOUT,timeout=900)
  elapsed=time.monotonic()-started
  if result.returncode:raise RuntimeError('fio '+mode+' failed '+str(result.returncode))
+ usageafter=daemon_usage(proc.pid)
  d=json.loads((base/(mode+'.fio.json')).read_text());assert all(j['error']==0 for j in d['jobs']);j=d['jobs'][0];io=j['write' if mode=='write' else 'read'];assert io['io_bytes']==args.gib*2**30
  after=stats();item={'native_bdev_before':nativebefore,'native_bdev_after':native_stats(),'wall_seconds':elapsed,'wall_mib_s':args.gib*1024/elapsed,'fio_mib_s':io['bw_bytes']/2**20,'before':before,'after':after,'diskstats_before':diskbefore,'diskstats_after':pathlib.Path('/proc/diskstats').read_text()}
+ ticks=sum(usageafter[k]-usagebefore[k] for k in ('user_ticks','system_ticks'))
+ cpu=ticks/report['daemon_cpu_ticks_per_second']
+ p99=io.get('clat_ns',{}).get('percentile',{}).get('99.000000')
+ item.update(daemon_process_before=usagebefore,daemon_process_after=usageafter,
+             daemon_cpu_seconds=cpu,daemon_cpu_seconds_per_gib=cpu/(io['io_bytes']/2**30),
+             daemon_peak_rss_kib=usageafter['peak_rss_kib'],fio_completion_p99_ms=None if p99 is None else p99/1e6)
  assert after['queue_pending_jobs']==0 and after['queue_errors']==0,after
  assert after['cache_put_operations']==0 and after['cache_get_operations']==0,'unexpected encoded cache active'
  for k in ['backend_put_errors','backend_get_errors','decode_errors','encode_errors']:assert after[k]==0,(k,after[k])
