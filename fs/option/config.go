@@ -109,6 +109,10 @@ type Config struct {
 	// QuotaBytes limits the sum of logical file sizes in the namespace. Zero is
 	// unlimited; compressed backend bytes are reported separately by quota.
 	QuotaBytes int64
+	// StatFSMode selects capacity accounting: logical (the default) reports
+	// namespace usage, while physical reports the backend's filesystem pools.
+	// This only changes reporting; it does not change quota admission.
+	StatFSMode string
 	// MetadataBackup enables periodic standalone metadata snapshots in Backend.
 	// Nil leaves scheduling to the embedding application.
 	MetadataBackup *MetadataBackupConfig

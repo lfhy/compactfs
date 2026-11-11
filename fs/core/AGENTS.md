@@ -18,6 +18,8 @@
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
 - `File.ReadBorrowed` 是回复适配器可选能力，单个完整不可变范围先尝试 raw FD，再尝试借解码缓存只读切片；普通 Read/ReadAt、空洞、跨块和可变范围沿用原路径。缓存淘汰只删引用，借用结果持有切片到回复后 Done，不得修改或提前回收。按每次借用的完整 backing capacity 计费，上限为本卷解码缓存容量；满额则复制，缩容和关闭不撤销在途结果。`read_borrowed_*` 统计逻辑回复量及保守计费的在途、峰值与上限。
 - `attributes.go`、`errors.go`、`diagnostics.go` 分别维护属性、错误映射和统计快照/有界日志 ring；Unix socket、HTTP 和 pprof 服务归独立的 [fs/stat](../stat/AGENTS.md)，core 不反导该包。
+- `statfs.go` 的 `StatFS` / `StatFSProvider` 是可选容量能力，不扩展 Access。StatFSMode 默认 logical：有 QuotaBytes 时返回独立逻辑额度；无限额时总量为逻辑用量加物理空闲量，空闲/可用保留真实物理采样，容量会随两者变化。后端容量未知且无限额时只报告已知逻辑用量、零可用；逻辑单位为 1 字节，inode 容量未知。physical 模式直接报告物理池，不被 quota 遮盖，单位为 4096 字节。
+- 物理容量经 backend.SpaceReporter 按文件系统 ID 去重；未知能力与真实错误区分，后者继续传递。StatFS 不扫描文件、不排空上传、不从缓存或元数据目录推算容量，不改变配额准入、卷格式或同步边界；远程 Access 尚无容量 RPC，保持未知。
 - `rename.go` 处理原子替换后的配额和 raw 引用退休；调用方先处理源的可变 manifest 与目标打开状态。
 
 ## 开发思路

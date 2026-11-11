@@ -162,6 +162,7 @@ type Profile struct {
 	chunkAvgText                            string
 	chunkMaxText                            string
 	directoryPageSize                       int
+	statFSMode                              string
 	metadataBackup                          bool
 	backupInterval                          time.Duration
 	backupTimeout                           time.Duration

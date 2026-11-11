@@ -3,6 +3,7 @@
 继承[命令约定](../AGENTS.md)。本包没有命令注册、Init/Run 或按名称分派；只连接 CLI 配置与公开存储组件，不承载存储算法。
 
 - `Profile` 保留原始配置字段私有，`Flags` 绑定 storage/block.storage 的 backend、metadata、cache、writeback、chunking、history、worker 与 codec schema；`Validate` 沿调用方原有时机校验。只读取 worker 数时使用 Workers，不解析整组 Budget 或未使用的字段。
+- StatFSMode 经共享 --statfs-mode 与 storage.statfs_mode / block.storage.statfs_mode 解析、校验并传给 option.WithStatFSMode，默认 logical，可选 physical；不在 CLI 重算容量或将显示选择当作配额/块几何变更，远程 Access 无容量 RPC 时保持未知。
 - `MountConfig`/`MountFlags`/`ParseMount` 拥有 mount、setup 初始化和 service enable 共用的完整 FUSE/daemon 配置校验；不打开卷或启动进程。FUSEConfig 只管理挂载身份和权限，不改变 core/Afero/blk 的存储语义。完整 mount 参数由命令保留。
 - `Open`/`OpenWithCodec` 拥有完整本地 Runtime：writer 锁、cache/staging、codec/core 按构造顺序登记并逆序关闭。OpenWithCodec 在任何验证前接管注入 codec closer，所有早失败和最终关闭都恰好关闭一次。
 - `Runtime.Backend` 是 runtime 使用的对象后端，供离线备份组装借用；自己打开的资源由 Runtime 关闭，注入资源由原 owner 管理。`BackendConfig.Open(ctx)` 只打开对象后端，与 `storage.Open(profile)` 不同。

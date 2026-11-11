@@ -6,6 +6,7 @@ import (
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/conf"
 	lfhflag "github.com/lfhy/flag"
+	"github.com/pelletier/go-toml/v2"
 	"io"
 	"os"
 	"path/filepath"
@@ -50,12 +51,55 @@ func TestSetupAllLayoutsRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			var generated struct {
+				Storage struct {
+					StatFSMode string `toml:"statfs_mode"`
+				} `toml:"storage"`
+			}
+			if err := toml.Unmarshal(original, &generated); err != nil {
+				t.Fatal(err)
+			}
+			if generated.Storage.StatFSMode != "logical" || mount.value("statfs-mode") != "logical" {
+				t.Fatal("setup did not persist the logical capacity default")
+			}
 			if err := command.run(strings.NewReader(""), io.Discard); err == nil {
 				t.Fatal("overwrote config")
 			}
 			now, _ := os.ReadFile(file)
 			if !bytes.Equal(original, now) {
 				t.Fatal("existing config changed")
+			}
+		})
+	}
+}
+
+func TestSetupStatFSModeRoundTrip(t *testing.T) {
+	for _, mode := range []string{"logical", " PHYSICAL ", "unknown"} {
+		t.Run(mode, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "volume.toml")
+			command := &Command{}
+			if err := command.Init("-c", file, "--yes", "--config-only", "--statfs-mode", mode); err != nil {
+				t.Fatal(err)
+			}
+			err := command.run(strings.NewReader(""), io.Discard)
+			if mode == "unknown" {
+				if err == nil || !strings.Contains(err.Error(), "statfs-mode") {
+					t.Fatalf("invalid mode accepted: %v", err)
+				}
+				if _, err := os.Stat(file); !os.IsNotExist(err) {
+					t.Fatalf("invalid mode published config: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			mount := &mountCommand{}
+			if err := mount.Init("-c", file); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := mount.value("statfs-mode"), strings.ToLower(strings.TrimSpace(mode)); got != want {
+				t.Fatalf("generated capacity mode: got %q want %q", got, want)
 			}
 		})
 	}

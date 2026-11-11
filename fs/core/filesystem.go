@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -39,6 +40,7 @@ type HistoryConfig = option.HistoryConfig
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
 	directoryPageSize int
+	statFSMode        string
 	namespace         *meta.Namespace
 	chunks            *chunk.Store
 	cache             *cache.Cache
@@ -136,6 +138,13 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		if int64(read.Ahead) > maxAhead {
 			read.Ahead = int(maxAhead)
 		}
+	}
+	config.StatFSMode = strings.ToLower(strings.TrimSpace(config.StatFSMode))
+	if config.StatFSMode == "" {
+		config.StatFSMode = "logical"
+	}
+	if config.StatFSMode != "logical" && config.StatFSMode != "physical" {
+		return nil, errors.New("statfs mode must be logical or physical")
 	}
 	if config.QuotaBytes < 0 {
 		return nil, errors.New("quota bytes must not be negative")
@@ -253,6 +262,7 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	quotaState := quota.NewState(config.QuotaBytes, config.Namespace.Snapshot())
 	f := &FileSystem{
 		directoryPageSize: config.DirectoryPageSize,
+		statFSMode:        config.StatFSMode,
 		namespace:         config.Namespace,
 		chunks:            config.Chunks,
 		cache:             config.Cache,

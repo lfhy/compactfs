@@ -27,6 +27,7 @@ import (
 type Command struct {
 	storage.FUSEConfig
 	path, root, mountpoint, level, codec, engine, cachePath, cacheBytes, quota string
+	statFSMode                                                                 string
 	members                                                                    []string
 	data, parity, group                                                        int
 	yes, configOnly                                                            bool
@@ -70,6 +71,7 @@ func (c *Command) Init(args ...string) error {
 	f.StringVar(&c.cachePath, "cache", "", "可选缓存目录；默认 root/cache，none 禁用")
 	f.StringVar(&c.cacheBytes, "cache-bytes", "100GiB", "本地缓存容量")
 	f.StringVar(&c.quota, "quota", "0", "文件系统逻辑容量上限，0 不限")
+	f.StringVar(&c.statFSMode, "statfs-mode", "logical", "容量显示：logical 逻辑用量（默认），physical 后端真实容量")
 	c.FUSEConfig.Flags(f)
 	f.BoolVar(&c.history, "history", false, "启用逐次修改历史；写入等待 backend，默认关闭")
 	f.IntVar(&c.historyVersions, "history-max-versions", 64, "每文件保留版本数")
@@ -316,6 +318,13 @@ func (c *Command) settings() (map[string]any, error) {
 	if _, err := c.FUSEConfig.Options(); err != nil {
 		return nil, err
 	}
+	c.statFSMode = strings.ToLower(strings.TrimSpace(c.statFSMode))
+	if c.statFSMode == "" {
+		c.statFSMode = "logical"
+	}
+	if c.statFSMode != "logical" && c.statFSMode != "physical" {
+		return nil, errors.New("statfs-mode 必须为 logical 或 physical")
+	}
 	c.normalizeGeometry()
 	var err error
 	if c.root == "" {
@@ -402,7 +411,7 @@ func (c *Command) settings() (map[string]any, error) {
 		members = append(members, m)
 	}
 	storage := map[string]any{"metadata": filepath.Join(c.root, "metadata.db"), "metadata_engine": c.engine,
-		"cache": c.cachePath, "cache_bytes": c.cacheBytes, "backup": map[string]any{"enabled": true, "interval": "5m", "retain": 7}}
+		"cache": c.cachePath, "cache_bytes": c.cacheBytes, "statfs_mode": c.statFSMode, "backup": map[string]any{"enabled": true, "interval": "5m", "retain": 7}}
 	historyBytes, err := conf.ParseBytes(c.historyBytes)
 	if err != nil {
 		return nil, err

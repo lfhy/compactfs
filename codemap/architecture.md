@@ -121,6 +121,7 @@ flowchart TD
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
 - `fs/core.Access` / `DataFile` 是三种 export 共用的文件语义边界，不要求启动诊断或实现 FUSE 专属计数；本地 `*FileSystem` / `*File` 实现它。FUSE 构造时发现并保存可选 RecordFuseMetadata 观察器，远程 Client 无须空方法。命名空间、块几何与同步操作都通过文件入口，不向导出泄漏 Engine 事务。`ReadResult` 明确持有缓冲/FD 直到 Done；core 不引入 go-fuse 或 NBD。
+- `core.StatFSProvider` 是独立于 Access 的可选容量接口。共享 Config.StatFSMode / WithStatFSMode 和 --statfs-mode（storage / block.storage 的 statfs_mode）默认 logical：有 quota 显示独立额度，否则总量为逻辑用量加物理空闲，容量未知则只报已知用量/零可用；单位 1 字节、inode 容量未知。physical 不受 quota 遮盖，以 4096 字节单位显示物理池。Linux Local 采样、Prefix 转发、RAID0 按文件系统 ID 去重；物理空间包含其他使用者，不承诺压缩后的可写量，真实错误传递。FUSE 映射 Statfs，Afero SDK 查询 core，远程尚无容量 RPC；NBD 仍使用持久卷几何。显示模式不改变格式、准入或确认边界。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。

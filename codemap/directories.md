@@ -182,6 +182,7 @@ compactfs/
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与统计/日志ring | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
+| 可选逻辑/物理容量查询、配额与 FUSE Statfs | [core/statfs.go](../fs/core/statfs.go)、[fuse/statfs.go](../export/fuse/statfs.go)、[共享配置](../fs/option/config.go) |
 | 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
@@ -194,6 +195,7 @@ compactfs/
 | 不可变文件输入、raw 范围/流读取、输出池 | `fs/chunk/file*.go`、[range.go](../fs/chunk/range.go)、[raw_read.go](../fs/chunk/raw_read.go)、[output_pool.go](../fs/chunk/output_pool.go) |
 | 解码缓存回复借用和在途容量预算 | [borrowed_read.go](../fs/core/borrowed_read.go)、[read.go](../fs/core/read.go)、[FUSE 回复](../export/fuse/handle.go) |
 | Backend 与可选文件能力、本地原子发布 | [backend.go](../fs/backend/backend.go)、[local.go](../fs/backend/local.go)、`fs/backend/import_*.go` |
+| 物理文件系统空间、Prefix 转发与 RAID0 去重 | [space.go](../fs/backend/space.go)、[Linux 采样](../fs/backend/space_linux.go)、[其他平台](../fs/backend/space_other.go) |
 | 混合存储 RAID/EC、分片校验及修复 | [array.go](../fs/backend/array.go)、[array_object.go](../fs/backend/array_object.go)、[故障测试](../fs/backend/array_test.go) |
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
 | S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |

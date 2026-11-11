@@ -7,6 +7,7 @@
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
 - Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/stat，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
+- `statfs.go` 的 Node.Statfs 通过可选 core.StatFSProvider 提供 `df` 容量，不在适配器重复计算物理池或配额。共享 StatFSMode 默认 logical，逻辑统计使用 1 字节单位、inode 容量未知；physical 使用 4096 字节单位。缺少接口（含当前远程 Access）或 ErrNotSupported 保留零容量，真实错误映射为 errno；logical 后端容量未知时仍可由 core 返回已知逻辑用量。
 - FUSE 类型和属性 TTL 留在这里，文件语义、配额、缓存和后台上传留在 `fs/`。
 - permissions.go 的不可变挂载策略统一处理 UID/GID 覆盖与 umask/fmask/dmask，Lookup/Getattr/Create/Mkdir/Setattr/READDIRPLUS 必须一致。默认增加 default_permissions，NodeFS 必须设置 NullPermissions=true 保留 chmod 000；内核执行 DAC/补充组/sticky 授权，不在数据热路径重复查权限。创建使用 FUSE Caller，setgid 目录继承实时父目录 GID/位；显式固定身份时拒绝 chown 改变对应字段。Options 指针值初始化时复制，不污染共享元数据或 Afero/blk 的视图。
 - 通用存储选项统一在 fs/option/core.New 设置，Options 只保留 FUSE 挂载参数；CLI mount 与 blk 共用该选项入口。新增共享能力必须同时核对 Afero/blk 的可达性、默认值和示例，不在 Mount 中改已运行引擎。

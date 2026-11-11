@@ -18,6 +18,7 @@ shared := []option.Option{
     option.WithRead(option.ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4}),
     option.WithDirectoryPageSize(256),
     option.WithQuotaBytes(100 << 30),
+    option.WithStatFSMode("logical"), // 默认 logical；physical 查看真实后端空间
     option.WithMetadataBackup(option.MetadataBackupConfig{}), // 显式开启，需 bbolt 等支持快照的引擎
 }
 storage, err := core.New(option.Config{Namespace: namespace, Chunks: chunks}, shared...)
@@ -43,6 +44,7 @@ if err != nil { return err }
 | 工作并发与有界队列 | `WithWorkers`、`WithWriteQueue` | `--workers`、`--write-queue` |
 | chunk 重试默认值 | `WithChunkRetry` | `--chunk-attempts`、`--retry-backoff` |
 | 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
+| 容量显示模式 | `WithStatFSMode("logical")` / `Config.StatFSMode`，默认 logical，可选 physical | `--statfs-mode logical\|physical`，storage.statfs_mode / block.storage.statfs_mode |
 | 同步至少等待 backend | `WithSyncBackend(true)` | `--sync-mode backend` |
 | 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions`、`--history-max-age`、`--history-max-bytes`、`--history-mode`、`--history-journal-bytes`、`--history-journal-codec`，见[文件历史](../../docs/history.md) |
 | 自动元数据备份 | `WithMetadataBackup` / `WithoutMetadataBackup` | `--metadata-backup` 及 interval/timeout/retain/prefix 参数 |
@@ -81,6 +83,16 @@ CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固�
 各适配器保持原来的生命周期：先停用导出和句柄，再关闭 core，最后关闭注入的资源。
 同 inode 不能交给多个独立前端同时维护可变内容；切换导出前应停止旧入口并完成所需同步。
 新建另一引擎时重用选项值并重新提供该引擎独占的资源，不能借选项在线改已有卷策略。
+
+## 容量显示
+
+`Config.StatFSMode` / `option.WithStatFSMode(string)` 统一选择 core.StatFS 的统计口径，空值采用默认 `logical`，也可设置 `physical`。它只影响显示，不改变 `WithQuotaBytes` 的写入准入、NBD 卷几何、卷格式或同步边界。
+
+logical 模式使用 1 字节统计单位，inode 容量未知。有逻辑配额时，总量为 quota，空闲和可用均为 `max(quota - logicalUsed, 0)`；未设配额时，总量为 `logicalUsed + physicalFree`，空闲和可用分别采用真实物理空闲和普通用户可用空间，使 `df` 的 Used 对应命名空间逻辑大小。总量随逻辑量和物理占用变化，不是固定压缩倍数预算。后端不支持容量查询且无配额时，仅报告已知逻辑用量和零可用；空卷容量仍未知。
+
+physical 模式使用 4096 字节单位，始终显示真实后端物理池，即使设置了 quota。Linux Local、Prefix 和 RAID0 的池发现/去重及未知能力边界见[对象阵列容量](../../docs/storage-arrays.md#容量与-df)；物理统计包含同文件系统其他使用者，不承诺压缩后的可写量，真实 I/O 错误继续返回。
+
+FUSE 将可选 `core.StatFSProvider` 映射为 Statfs；Afero 没有原生 Statfs 接口，SDK 查询所持 core。blk 同样接受该共享选项，NBD 对外容量仍由持久几何决定，guest 的 `df` 不采用该统计。远程 Access 尚无容量 RPC，保持未知。CLI 使用 `--statfs-mode logical|physical`，TOML 使用 `[storage] statfs_mode` 或 `[block.storage] statfs_mode`。
 
 ## 新能力维护
 

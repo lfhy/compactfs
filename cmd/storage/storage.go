@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,6 +54,7 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
 	opts.MetadataSelection.Flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
+	flags.StringConfigVar(&opts.statFSMode, "statfs-mode", storageGroup, "statfs_mode", "logical", "容量显示：logical 逻辑用量（默认），physical 后端真实容量；不改变写入配额")
 	backupGroup := storageGroup + ".backup"
 	flags.BoolConfigVar(&opts.metadataBackup, "metadata-backup", backupGroup, "enabled", true, "自动把可独立恢复的元数据快照上传 backend")
 	flags.DurationConfigVar(&opts.backupInterval, "metadata-backup-interval", backupGroup, "interval", 5*time.Minute, "元数据自动备份间隔")
@@ -111,6 +113,13 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 // Validate checks the parsed configuration and normalizes paths without
 // starting a storage runtime. Remote profiles are accepted only by mount/blk.
 func (opts *Profile) Validate() error {
+	opts.statFSMode = strings.ToLower(strings.TrimSpace(opts.statFSMode))
+	if opts.statFSMode == "" {
+		opts.statFSMode = "logical"
+	}
+	if opts.statFSMode != "logical" && opts.statFSMode != "physical" {
+		return errors.New("statfs-mode 必须为 logical 或 physical")
+	}
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
 		if !opts.allowRemote {
 			return errors.New("远程配置仅支持 mount/blk；离线维护不能操作远端卷")
@@ -363,6 +372,7 @@ func OpenWithCodec(opts *Profile, primary codec.Codec, closeCodec func() error) 
 		option.WithRead(option.ReadConfig{CacheBytes: readBytes, Workers: opts.readWorkers, Ahead: opts.readAhead, RawRefill: opts.readRawRefill}),
 		option.WithChunkRetry(opts.chunkAttempts, opts.retryBackoff),
 		option.WithQuotaBytes(quotaBytes),
+		option.WithStatFSMode(opts.statFSMode),
 	}
 	coreConfig := option.Config{Chunks: store}
 	if opts.injectMetadata != nil {

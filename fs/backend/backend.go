@@ -15,9 +15,10 @@ import (
 
 var ErrNotFound = errors.New("backend object not found")
 
-// ErrNotSupported asks the caller to fall back to streaming Put. ImportFile
-// must not publish an object when returning this error.
-var ErrNotSupported = errors.New("backend file import not supported")
+// ErrNotSupported means an optional backend capability is unavailable. Import
+// callers may fall back to streaming Put; an unsupported ImportFile must not
+// publish an object before returning this error.
+var ErrNotSupported = errors.New("backend operation not supported")
 
 // ErrExists means an immutable import found an already published object.
 // Callers must inspect its stored representation rather than overwrite it.

@@ -9,6 +9,7 @@
 - `Config` 是协议服务配置，`VolumeConfig` 是存储卷配置；保持用途明确，不为它们新增中间包。
 - 通用存储能力由 fs/option/core.New 配置，VolumeConfig 保留名称、几何、只读及更强的同步要求；FLUSH/FUA 不得削弱共享 SyncBackend。新增共享能力时同时核对 FUSE/Afero、CLI/TOML 和本层用例。
 - 卷大小与几何持久化，按 sector/chunk 边界处理随机读写、洞、TRIM 和 WRITE_ZEROES。
+- NBD 对外容量仍由 VolumeConfig 与 EnsureBlockGeometry 固定，不随 backend 物理可用空间或逻辑配额变化。共享 option.WithStatFSMode / --statfs-mode（block.storage.statfs_mode）只选择 core.StatFS 的逻辑/物理显示，默认 logical；SDK 可独立查询，不替代块几何，也不决定 guest 文件系统的 `df`。
 - FLUSH/FUA、只读、多连接、失败传播和取消必须覆盖；core 未确认持久化时不得返回成功。
 - 内核设备只操作本次拥有且空闲的资源，不依赖 go-fuse、cgo 或外部 nbd-client。
 - NBD 服务和卷不负责诊断 listener。CLI 在开始 serve 前通过 storage.Export 显式启动本地 fs/stat；SDK 可单独使用 stat.Listen。诊断通过 Source 借用引擎的统计/日志/同步能力，不要求通用 Access 暴露统计；必须先停止并等待诊断服务，再关闭卷所借用的引擎。

@@ -24,6 +24,27 @@
 RAID0 是按对象散列分布；RAID10/50/60 按对象选择固定子组，组内镜像或校验，
 不是磁盘扇区级 mdraid。混合介质的空间均衡取决于对象与成员布局，不会自动按不同成员容量加权。
 
+## 容量与 df
+
+FUSE 的 `Statfs` 复用 core.StatFS，默认以 `logical` 模式显示命名空间逻辑占用，可切换为 `physical` 查看底层文件系统。用 `df -Th /cpfs` 查询挂载容量：
+
+| 模式与配置 | 总量 | 空闲 / 普通用户可用 |
+| --- | --- | --- |
+| logical，有 quota | quota | `max(quota - logicalUsed, 0)` |
+| logical，无 quota 且物理空间已知 | `logicalUsed + physicalFree` | 物理空闲 / 物理可用 |
+| logical，无 quota 且物理空间未知 | 已知 logicalUsed | 0 / 0；空卷容量仍未知 |
+| physical | 物理池总量 | 物理空闲 / 物理可用；不被 quota 遮盖 |
+
+无 quota 的 logical 模式使 `df` 的 Used 对应命名空间逻辑文件大小；总量会随逻辑量和物理占用变化，不是固定压缩倍数的容量预算。逻辑统计单位为 1 字节，inode 容量保持未知；physical 统计单位为 4096 字节，支持时返回物理 inode 计数。
+
+Linux Local 可报告所在文件系统的物理空间；RAID0 在所有成员都能报告空间时，按文件系统 ID 去重汇总。多个成员目录或 Prefix 位于同一文件系统时只计一次。其他阵列布局或不支持容量查询的 backend，其物理容量保持未知，不用简单相加推算镜像或 EC 容量；真实 I/O 错误会返回给调用方。
+
+物理统计包括同一文件系统的其他使用者，不能当作当前命名空间的逻辑用量，也不承诺压缩后还能写入多少数据。RAID0 按对象散列，某个成员写满时，即使汇总仍有空闲空间也可能写入失败。
+
+已有 `QuotaBytes` / `option.WithQuotaBytes` 大于零时，logical 模式显示独立额度，不与物理池取较小值；physical 模式仍显示真实物理空间。两种模式都只影响显示，不扫描对象、不等待后台上传，不改变配额准入、卷格式和持久化确认。
+
+CLI 使用 `--statfs-mode logical|physical`，TOML 使用 `[storage] statfs_mode = "logical"`，blk 对应 `[block.storage]`。SDK 使用 `option.WithStatFSMode("physical")` 或 `Config.StatFSMode`，再通过可选 `core.StatFSProvider` 查询；afero.Fs 没有原生 Statfs 接口，应用直接查询所持 core。NBD 对外容量仍是持久化的卷几何，guest 文件系统的 `df` 不使用 backend 物理池统计。远程 Access 尚无容量 RPC，保持未知。
+
 ## 持久化、故障与布局
 
 成员必须是独立命名空间，目录、bucket prefix 不允许相同或互相嵌套。

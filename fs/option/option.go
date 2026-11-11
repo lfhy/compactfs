@@ -101,6 +101,12 @@ func WithQuotaBytes(size int64) Option {
 	return func(config *Config) { config.QuotaBytes = size }
 }
 
+// WithStatFSMode selects logical (the default) or physical capacity reporting.
+// Core validates the mode; this setting does not change write admission.
+func WithStatFSMode(mode string) Option {
+	return func(config *Config) { config.StatFSMode = mode }
+}
+
 // WithSyncBackend requires file syncs in every export to wait for backend
 // persistence. False permits local durability when a raw cache is configured.
 func WithSyncBackend(enabled bool) Option {

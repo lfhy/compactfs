@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `backend.go` 定义基础接口、Prefix 视图及可选的 FileOpener/FileImporter/ImmutablePutter。
+- `space.go` 的可选 SpaceReporter 报告物理文件系统池，不扫描对象。Linux Local 通过一次临时目录 FD 的 fstat/fstatfs 取得设备/fsid 和容量，返回前释放 FD；Prefix 保留同一池身份，RAID0 按池 ID 去重、重复采样取保守最小值，不能将同盘多个目录相加。所有叶必须支持且成功，否则整次返回不支持或错误；镜像/EC、S3、Memory、Afero 和非 Linux Local 当前不报告物理容量。逻辑配额与未知容量的显示策略由 core/导出负责。
 - `local.go` 是本地持久实现，`memory.go` 用于内存场景与测试，`afero.go` 适配调用方拥有的 Fs，`s3.go` 使用 AWS SDK v2 访问 S3 及兼容服务。
 - Afero 要求底层原子 Rename 和文件/目录 Sync；同一 root 只允许一个适配器写入，不扩大实例内不可变发布锁的保证范围。能力与所有权见 [README](README.md)。
 - AferoOptions 可注入 fs/cache 或按目录/容量创建有界对象读缓存；每实例隔离命名空间。填充不得发布部分对象，失败回退必须恢复输入位置，取消须关闭源 FD；修改前持锁失效缓存，失效失败中止修改，缓存不承担写入持久化确认。

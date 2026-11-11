@@ -13,6 +13,23 @@
 | Array | `NewArray(ctx, options)` / `ArrayConfig.Open(ctx)` | 跨 Local/S3/Memory 的 RAID0/1/5/6/10/50/60、通用 EC |
 | Prefix | `Prefix{Base: objects, Prefix: "instance"}` | 在同一 backend 上划分对象键空间 |
 
+## 文件系统容量
+
+可选 `SpaceReporter.StorageSpace(ctx)` 返回底层文件系统的容量、空闲、普通用户可用字节及 inode 计数，
+每个 `Space.ID` 表示一个共享容量池。这是整个底层文件系统的实时采样，包含其他目录和应用的占用，
+不是当前卷的逻辑用量，也不预测压缩或去重后的容量。
+
+Linux `Local` 使用同一个临时目录 FD 的 `fstat/fstatfs`，查询返回前关闭 FD，不枚举或同步对象。
+`Prefix` 透传池身份；RAID0 按池身份去重，因此同一 XFS 上配置多个成员目录不会将磁盘容量重复相加。
+两次采样的空闲数可能随其他写入变化，重复池使用各项保守最小值。不同文件系统的容量由上层汇总，
+查询本身不保证散列布局始终均衡，也不包含独立元数据、spool、写回缓存的容量限制。
+
+RAID0 仅在所有叶支持且查询成功时返回完整列表，任何未知叶或失败都不返回部分容量。
+镜像/EC 等其他布局、S3、Memory、Afero 以及非 Linux Local 当前不提供该能力，返回 `ErrNotSupported`；
+不把原始物理空间合计冒充镜像或校验后的逻辑容量。
+
+FUSE 的 `df` 口径由共享 core 的 `Config.StatFSMode` / `option.WithStatFSMode` 选择，CLI 为 `--statfs-mode logical|physical`，TOML 为 `[storage] statfs_mode`（blk 为 `[block.storage]`）。默认 logical：有 quota 时显示独立逻辑额度；无 quota 时总量为逻辑已用加物理空闲，空闲/可用保留物理采样，物理容量未知则只报告已知逻辑用量和零可用。physical 始终显示真实物理池，不被 quota 遮盖。逻辑统计单位为 1 字节、inode 容量未知，物理单位为 4096 字节。显示模式不改变配额准入、卷格式或 NBD 几何；完整说明见[容量与 df](../../docs/storage-arrays.md#容量与-df)。
+
 ## Afero 用法与边界
 
 ```go

@@ -38,3 +38,19 @@ func TestMetadataSelectionOptionsReplaceOneAnother(t *testing.T) {
 		t.Fatal("namespace selection did not replace metadata")
 	}
 }
+
+func TestStatFSModeOptionsAreReusableAndLastWins(t *testing.T) {
+	physical := WithStatFSMode("physical")
+	first := Config{StatFSMode: "logical"}
+	var second Config
+	physical(&first)
+	physical(&second)
+	WithStatFSMode("logical")(&first)
+	if first.StatFSMode != "logical" || second.StatFSMode != "physical" {
+		t.Fatalf("capacity options: first=%q second=%q", first.StatFSMode, second.StatFSMode)
+	}
+	WithStatFSMode("unknown")(&second)
+	if second.StatFSMode != "unknown" {
+		t.Fatal("option must leave validation to core")
+	}
+}

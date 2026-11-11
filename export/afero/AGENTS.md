@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `FS` 实现 `github.com/spf13/afero.Fs`，`File` 实现 afero.File 与 io/fs.ReadDirFile。
+- afero.Fs 没有原生 Statfs 接口；需要容量的 SDK 调用方可查询所持 core 的可选 StatFSProvider，不在适配器另造容量计算或改变引擎所有权。通过 option.WithStatFSMode("logical") 或 option.WithStatFSMode("physical") 选择共享显示模式，默认 logical；沿用 core 的逻辑用量、配额与物理空间边界。
 - `fs.go` 管理命名空间、共享 inode 和适配器生命周期，`file.go` 处理打开标志、偏移、目录游标和同步，路径与错误转换留在本层。
 - 不挂 FUSE、不启动 daemon、不复制存储管线；同 inode 在一个 FS 实例中共用一个 core.File，句柄各自保存偏移。
 - 通用能力用 fs/option 在 core.New 时设置，包含 fixed/FastCDC、三类缓存、备份、配额和重试。Options 保留 Context/SyncBackend，不能覆盖或削弱共享 core 的持久化要求。新增 core 能力时更新本层示例并与 FUSE/blk 一起验证，不只增加 CLI 参数。

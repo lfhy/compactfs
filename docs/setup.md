@@ -71,6 +71,7 @@ Memory 成员只用于进程存活期间的测试，退出会丢失内容。
 ```bash
 cpfs mount -c /data1/my-volume.toml --workers 8 --read-cache-bytes 256MiB
 cpfs mount /mnt/other -c /data1/my-volume.toml --quota 2TiB
+cpfs mount -c /data1/my-volume.toml --statfs-mode physical
 cpfs mount --help
 ```
 
@@ -84,6 +85,17 @@ cpfs mount /mnt/direct \
 
 已初始化卷的 chunk 大小、分块策略、阵列 ID/几何等固定项仍必须匹配；
 参数覆盖不会把已有数据自动转换为另一种格式。
+
+容量显示默认 `logical`，让 `df` 显示命名空间逻辑占用；`--statfs-mode physical` 查看真实后端物理空间，即使设置了 quota 也使用物理口径。无 quota 的 logical 总量为“逻辑已用 + 物理空闲”，会随占用变化，不是固定压缩倍数预算；有 quota 时显示独立逻辑额度。该选项只影响显示，不改变配额门禁或卷格式。
+
+`setup/new/mkfs` 也接受并保存 `--statfs-mode`；省略时保存默认 logical。配置文件可设置：
+
+```toml
+[storage]
+statfs_mode = "logical" # 可选 physical
+```
+
+SDK 对应 `option.WithStatFSMode("logical")` / `Config.StatFSMode`；blk 使用 `[block.storage] statfs_mode`，NBD 几何保持固定。物理池去重、容量未知和远程限制见[容量说明](storage-arrays.md#容量与-df)。
 
 基础权限也可通过 mount/new 参数设置并保存到 `[fuse]`：
 
