@@ -63,10 +63,16 @@ def response(conn, op):
     return status, size, crc
 
 
-def upload_body(conn, data, bad_crc=False):
-    for offset in range(0, len(data), CHUNK):
-        frame = data[offset:offset + CHUNK]
+def upload_body(conn, data, bad_crc=False, frame_lengths=None):
+    if frame_lengths is None:
+        frame_lengths = [min(CHUNK, len(data) - offset) for offset in range(0, len(data), CHUNK)]
+    assert sum(frame_lengths) == len(data)
+    assert all(0 < length <= CHUNK for length in frame_lengths)
+    offset = 0
+    for length in frame_lengths:
+        frame = data[offset:offset + length]
         conn.sendall(struct.pack('!I', len(frame)) + frame)
+        offset += length
     conn.sendall(struct.pack('!IQQ', 0, len(data), crc32c(data) ^ int(bad_crc)))
 
 
@@ -278,6 +284,14 @@ def member_key(prefix, member=0):
                 if crc32c(f'{prefix}-{number}'.encode()) % 2 == member)
 
 
+def uneven_upload():
+    lengths = [17, CHUNK - 9, 73, CHUNK, CHUNK, 137]
+    size = 3 * CHUNK + 218
+    assert sum(lengths) == size
+    content = (bytes(range(251)) * (size // 251 + 1))[:size]
+    return content, lengths
+
+
 def begin_injected_upload(store, conn, key, size, member=0):
     before = store.stat(member)['num_write_ops']
     request(conn, 2, key, size)
@@ -340,11 +354,18 @@ def pipeline_pending(store, mode):
 def pipeline_io_failure(store, io_type='write'):
     key = member_key('io-failure-' + io_type)
     old = b'acknowledged before injected I/O failure'
+    if io_type == 'write':
+        # The first DATA write fails. Reusing slot zero in the third native
+        # frame then discovers the error mid-wire-frame, before receiving the
+        # remaining bytes, which must drain through scratch and stay aligned.
+        content, lengths = uneven_upload()
+    else:
+        content, lengths = b'f' * (CHUNK + 17), None
     with store.connect() as conn:
         assert put(conn, key, old)[:2] == (0, 0)
-        begin_injected_upload(store, conn, key, CHUNK + 17)
+        begin_injected_upload(store, conn, key, len(content))
         store.inject(0, 'failure', io_type=io_type)
-        upload_body(conn, b'f' * (CHUNK + 17), bad_crc=io_type == 'write')
+        upload_body(conn, content, bad_crc=io_type == 'write', frame_lengths=lengths)
         assert response(conn, 2)[0] == 4, 'I/O failure must take priority over a bad upload CRC'
         assert get(conn, key) == (0, old)
         assert put(conn, member_key('poisoned-' + io_type), b'must not commit')[0] == 4
@@ -354,6 +375,46 @@ def pipeline_io_failure(store, io_type='write'):
         assert get(conn, key) == (0, old)
         assert get(conn, member_key('poisoned-' + io_type))[0] == 1
         assert put(conn, member_key('recovered-' + io_type), b'new commit after restart')[:2] == (0, 0)
+
+
+def uneven_wire_uploads(store):
+    content, lengths = uneven_upload()
+    keys = [member_key('uneven-wire-known'), member_key('uneven-wire-unknown')]
+    with store.connect() as conn:
+        for key, hint in zip(keys, [len(content), (1 << 64) - 1]):
+            request(conn, 2, key, hint)
+            upload_body(conn, content, frame_lengths=lengths)
+            assert response(conn, 2)[:2] == (0, 0)
+            assert get(conn, key) == (0, content)
+    store.stop()
+    store.start()
+    with store.connect() as conn:
+        for key in keys:
+            assert get(conn, key) == (0, content)
+
+
+def immutable_upload_drain(store):
+    key = member_key('immutable-drain')
+    next_key = member_key('after-immutable-drain')
+    old, following = b'immutable acknowledged content', b'next request stays aligned'
+    content, lengths = uneven_upload()
+    with store.connect() as conn:
+        assert put(conn, key, old)[:2] == (0, 0)
+        request(conn, 3, key, (1 << 64) - 1)
+        upload_body(conn, content, frame_lengths=lengths)
+        # Pipeline the next request before reading EXISTS. Every refused byte,
+        # including the trailer, must be drained before parsing its header.
+        request(conn, 2, next_key, len(following))
+        upload_body(conn, following)
+        assert response(conn, 3)[0] == 2
+        assert response(conn, 2)[:2] == (0, 0)
+        assert get(conn, key) == (0, old)
+        assert get(conn, next_key) == (0, following)
+    store.stop()
+    store.start()
+    with store.connect() as conn:
+        assert get(conn, key) == (0, old)
+        assert get(conn, next_key) == (0, following)
 
 
 def run(binary, output):
@@ -468,6 +529,10 @@ def run(binary, output):
             with pipeline.connect() as conn:
                 assert get(conn, key) == (0, b'short replacement')
         check('two-slot-write-pipeline-reuses-slots-for-five-chunks-and-recovers', pipeline_normal)
+        check('uneven-wire-frames-cross-native-slots-with-known-and-unknown-size',
+              lambda: uneven_wire_uploads(pipeline))
+        check('immutable-existing-drains-uneven-upload-before-pipelined-next-request',
+              lambda: immutable_upload_drain(pipeline))
         check('two-pending-data-writes-drain-before-bad-crc-and-next-member-write',
               lambda: pipeline_pending(pipeline, 'bad-crc'))
         check('pending-data-and-partial-second-slot-drain-before-disconnect-and-retry',

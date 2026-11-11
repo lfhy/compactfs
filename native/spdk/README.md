@@ -97,7 +97,7 @@ recovery.
 
 Each key hashes to one member with CRC32C modulo the fixed member count. A member
 serializes its mutations; different members can commit concurrently. A request
-streams into a bounded 1 MiB DMA data buffer, including unknown-length uploads.
+streams through fixed-size DMA write slots, including unknown-length uploads.
 No whole-object upload or download allocation is required.
 
 GET reads a DATA header and payload together in a bounded window that never
@@ -118,6 +118,16 @@ releasing the writer. I/O failures retain priority over a later invalid upload
 CRC and disable further mutations until restart. This bounds active DATA
 requests at two per member; it does not prescribe physical NVMe queue depth,
 because a bdev request may be split by the device's transfer limit.
+
+Valid uploads receive payload directly into the available DMA write slot and
+update the upload CRC over those newly received bytes. Wire frames can cross
+native DATA boundaries; each receive is bounded by both the wire frame and the
+remaining slot space. This removes the intermediate 64 KiB copy on the valid
+path without claiming a fixed number of socket system calls: short socket reads
+still loop. Rejected uploads and requests that encounter an error consume the
+remaining body through the bounded scratch buffer, retaining framing, CRC and
+connection reuse behavior. A slot is joined before receiving into it; a partial
+receive closes the stream and drains earlier writes before releasing the writer.
 
 Each socket worker lazily owns a separate GET DMA workspace, reusing it across
 requests and connections. It grows only when needed, up to 1 MiB + 4 KiB. At 128

@@ -304,17 +304,21 @@ static int mutate(struct client *c,unsigned op,const char *key,uint64_t hint) {
    uint32_t len=from_be32(wire);if(!len)break;
    if(len>CHUNK) { rc=-EPROTO;close_stream=true;goto finished; }
    while(len) {
-    size_t amount=len;if(amount>sizeof(scratch))amount=sizeof(scratch);
-    if(read_exact(fd,scratch,amount)) { rc=-ECONNRESET;close_stream=true;goto finished; }
-    if(total>INT64_MAX-amount) { rc=-EINVAL;close_stream=true;goto finished; }
-    crc=crc_update(crc,scratch,amount);total+=amount;len-=(uint32_t)amount;
+    size_t amount=len;uint8_t *target=scratch;struct write_slot *slot=NULL;
     if(!rc&&status==OK) {
-     size_t at=0;while(at<amount) {
-      struct write_slot *slot=&d->writes[frames%WRITE_SLOTS];
-      if(!used) { rc=write_wait(slot);if(rc) { io_error=rc;break; } }
-      size_t n=amount-at;if(n>CHUNK-used)n=CHUNK-used;memcpy(slot->buffer+PAGE+used,scratch+at,n);used+=n;at+=n;
-      if(used==CHUNK) { rc=append_data(d,slot,used,&cursor,seq,frames++);used=0;if(rc) { if(rc!=-ENOSPC)io_error=rc;break; } }
-     }
+     slot=&d->writes[frames%WRITE_SLOTS];
+     // Join before recv can overwrite a slot still owned by an in-flight I/O.
+     // On failure no wire bytes were consumed; drain them via scratch instead.
+     if(!used) { rc=write_wait(slot);if(rc) { io_error=rc;continue; } }
+     if(amount>CHUNK-used)amount=CHUNK-used;
+     target=slot->buffer+PAGE+used;
+    } else if(amount>sizeof(scratch))amount=sizeof(scratch);
+    if(total>INT64_MAX-amount) { rc=-EINVAL;close_stream=true;goto finished; }
+    if(read_exact(fd,target,amount)) { rc=-ECONNRESET;close_stream=true;goto finished; }
+    crc=crc_update(crc,target,amount);total+=amount;len-=(uint32_t)amount;
+    if(slot) {
+     used+=amount;
+     if(used==CHUNK) { rc=append_data(d,slot,used,&cursor,seq,frames++);used=0;if(rc&&rc!=-ENOSPC)io_error=rc; }
     }
    }
   }
