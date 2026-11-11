@@ -1,0 +1,3572 @@
+{
+  "date": "2026-11-11",
+  "kind": "same-Go-same-Array-five-SPDK-leaves-native-service-AB",
+  "artifact_root": "/data1/spdk-array-optimization-dhpv1w7d",
+  "source_commit": "37bdbb4132d12c3b94e372df57363700d00f0b45",
+  "go_source_diff_from_2fe8a208": "No .go/go.mod/go.sum changes across the five native optimization commits.",
+  "source_sha256": {
+    "native/spdk/sidecar.c": "801c5c549ae907844bf6ba8d618c85854b284007f77efd2ab948cb86796f3f53",
+    "native/spdk/test_aio.py": "48e9a0c4d3690c2faa1ab674578a9a7db79a6fec0891a5c9dca94d06c9b90b06",
+    "native/spdk/README.md": "2285a70458ea7c3548824009db960e281fff08dd62445ec19f2068c0d681520d",
+    "native/spdk/AGENTS.md": "dfc8e68fbe908497b6874ff158ea3563bbe045f2181fcfb2e452809b12a2e2fd",
+    "fs/backend/array.go": "a44890f74e16855ee264eb5122702c1e9ac6793547388799bbe636ab34a7262f",
+    "fs/backend/array_object.go": "50ef33cebf104dd7a7b30613da1016c5c5f3644d43397bd5f9de857765d0e9b3",
+    "fs/backend/spdk.go": "e32ba9bd625a72cffa1971d2921d841f80aab94d81bb6a57c07e6c049622982a",
+    "scripts/benchmark-native-fuse.py": "614363b1bb69cf5ffc5200e698fc878f711e6cee2cc322f3918eaa6c792fbf41",
+    "scripts/benchmark-native-backend.go": "23d2ff2ff471e465676ab301669f96a40a616e32cadbbd9448223b0604964299"
+  },
+  "formal": {
+    "order": {
+      "candidate": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+      "candidate_sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+      "candidate_source": "37bdbb4132d12c3b94e372df57363700d00f0b45",
+      "baseline": "/usr/bin/compactfs-spdk",
+      "baseline_sha256": "4dfc46e8f9e30f6d82ad69819884fb096ccd90dbd86037642915ef69dbd0358f",
+      "started": 1794369726.984593,
+      "order": [
+        {
+          "round": 1,
+          "label": "baseline",
+          "binary": "/usr/bin/compactfs-spdk",
+          "started": 1794369726.9846382,
+          "completed": 1794369860.7645192
+        },
+        {
+          "round": 1,
+          "label": "candidate",
+          "binary": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+          "started": 1794369860.7647147,
+          "completed": 1794370001.691353
+        },
+        {
+          "round": 2,
+          "label": "candidate",
+          "binary": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+          "started": 1794370001.6915503,
+          "completed": 1794370038.6511557
+        },
+        {
+          "round": 2,
+          "label": "baseline",
+          "binary": "/usr/bin/compactfs-spdk",
+          "started": 1794370038.6513488,
+          "completed": 1794370215.8239782
+        },
+        {
+          "round": 3,
+          "label": "baseline",
+          "binary": "/usr/bin/compactfs-spdk",
+          "started": 1794370215.8242078,
+          "completed": 1794370260.2473612
+        },
+        {
+          "round": 3,
+          "label": "candidate",
+          "binary": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+          "started": 1794370260.247564,
+          "completed": 1794370459.2973845
+        }
+      ],
+      "completed": 1794370459.2975845
+    },
+    "fuse": {
+      "baseline": {
+        "write": {
+          "rounds": [
+            {
+              "round": 1,
+              "mib_s": 4136.49185951145,
+              "fio_mib_s": 4243.735025405884,
+              "daemon_cpu_s_per_gib": 3.3940625,
+              "sidecar_cpu_s_per_gib": 1.83359375,
+              "total_cpu_s_per_gib": 5.22765625,
+              "p99_ms": 37.486592,
+              "daemon_peak_rss_mib": 989.91015625,
+              "sidecar_peak_rss_mib_sum": 414.64453125,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 893389,
+              "nonvoluntary_ctxt_switches": 1190,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 98304,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 81174528,
+                    "num_read_ops": 19818,
+                    "bytes_written": 14043193344,
+                    "num_write_ops": 36333
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 81321984,
+                    "num_read_ops": 19854,
+                    "bytes_written": 14068703232,
+                    "num_write_ops": 36399
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 81764352,
+                    "num_read_ops": 19962,
+                    "bytes_written": 14145232896,
+                    "num_write_ops": 36597
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 80363520,
+                    "num_read_ops": 19620,
+                    "bytes_written": 13902888960,
+                    "num_write_ops": 35970
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 78028800,
+                    "num_read_ops": 19050,
+                    "bytes_written": 13498982400,
+                    "num_write_ops": 34925
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/report.json"
+            },
+            {
+              "round": 2,
+              "mib_s": 4071.549369897238,
+              "fio_mib_s": 4177.194211959839,
+              "daemon_cpu_s_per_gib": 3.49953125,
+              "sidecar_cpu_s_per_gib": 1.86328125,
+              "total_cpu_s_per_gib": 5.3628125,
+              "p99_ms": 37.486592,
+              "daemon_peak_rss_mib": 1008.78125,
+              "sidecar_peak_rss_mib_sum": 456.4921875,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 882826,
+              "nonvoluntary_ctxt_switches": 434,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 98304,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 81567744,
+                    "num_read_ops": 19914,
+                    "bytes_written": 14111219712,
+                    "num_write_ops": 36509
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 81764352,
+                    "num_read_ops": 19962,
+                    "bytes_written": 14145232896,
+                    "num_write_ops": 36597
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 80928768,
+                    "num_read_ops": 19758,
+                    "bytes_written": 14000676864,
+                    "num_write_ops": 36223
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 78471168,
+                    "num_read_ops": 19158,
+                    "bytes_written": 13575512064,
+                    "num_write_ops": 35123
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 79921152,
+                    "num_read_ops": 19512,
+                    "bytes_written": 13826359296,
+                    "num_write_ops": 35772
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/report.json"
+            },
+            {
+              "round": 3,
+              "mib_s": 4084.4827389651173,
+              "fio_mib_s": 4181.72536945343,
+              "daemon_cpu_s_per_gib": 3.46546875,
+              "sidecar_cpu_s_per_gib": 1.8599999999999999,
+              "total_cpu_s_per_gib": 5.32546875,
+              "p99_ms": 38.01088,
+              "daemon_peak_rss_mib": 1008.65625,
+              "sidecar_peak_rss_mib_sum": 484.40625,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 883202,
+              "nonvoluntary_ctxt_switches": 919,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 98304,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 79208448,
+                    "num_read_ops": 19338,
+                    "bytes_written": 13703061504,
+                    "num_write_ops": 35453
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 80732160,
+                    "num_read_ops": 19710,
+                    "bytes_written": 13966663680,
+                    "num_write_ops": 36135
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 78028800,
+                    "num_read_ops": 19050,
+                    "bytes_written": 13498982400,
+                    "num_write_ops": 34925
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 82034688,
+                    "num_read_ops": 20028,
+                    "bytes_written": 14192001024,
+                    "num_write_ops": 36718
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 82649088,
+                    "num_read_ops": 20178,
+                    "bytes_written": 14298292224,
+                    "num_write_ops": 36993
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/report.json"
+            }
+          ],
+          "median": {
+            "mib_s": 4084.4827389651173,
+            "daemon_cpu_s_per_gib": 3.46546875,
+            "sidecar_cpu_s_per_gib": 1.8599999999999999,
+            "total_cpu_s_per_gib": 5.32546875,
+            "p99_ms": 37.486592,
+            "daemon_peak_rss_mib": 1008.65625,
+            "sidecar_peak_rss_mib_sum": 456.4921875,
+            "hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 883202,
+            "nonvoluntary_ctxt_switches": 919
+          }
+        },
+        "read": {
+          "rounds": [
+            {
+              "round": 1,
+              "mib_s": 7131.194197515399,
+              "fio_mib_s": 7424.493032455444,
+              "daemon_cpu_s_per_gib": 3.90046875,
+              "sidecar_cpu_s_per_gib": 1.44390625,
+              "total_cpu_s_per_gib": 5.344374999999999,
+              "p99_ms": 21.889024,
+              "daemon_peak_rss_mib": 1637.03515625,
+              "sidecar_peak_rss_mib_sum": 414.90234375,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 497709,
+              "nonvoluntary_ctxt_switches": 1464,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 163840,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 13934960640,
+                    "num_read_ops": 33030,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 13960273920,
+                    "num_read_ops": 33090,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 14036213760,
+                    "num_read_ops": 33270,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 13795737600,
+                    "num_read_ops": 32700,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 13394944000,
+                    "num_read_ops": 31750,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/report.json"
+            },
+            {
+              "round": 2,
+              "mib_s": 7253.534151785338,
+              "fio_mib_s": 7569.41556930542,
+              "daemon_cpu_s_per_gib": 3.82734375,
+              "sidecar_cpu_s_per_gib": 1.40828125,
+              "total_cpu_s_per_gib": 5.235625,
+              "p99_ms": 21.889024,
+              "daemon_peak_rss_mib": 1640.85546875,
+              "sidecar_peak_rss_mib_sum": 456.76171875,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 499917,
+              "nonvoluntary_ctxt_switches": 1448,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 163840,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 14002462720,
+                    "num_read_ops": 33190,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 14036213760,
+                    "num_read_ops": 33270,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 13892771840,
+                    "num_read_ops": 32930,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 13470883840,
+                    "num_read_ops": 31930,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 13719797760,
+                    "num_read_ops": 32520,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/report.json"
+            },
+            {
+              "round": 3,
+              "mib_s": 7173.363427799108,
+              "fio_mib_s": 7482.986983299255,
+              "daemon_cpu_s_per_gib": 3.8603125,
+              "sidecar_cpu_s_per_gib": 1.431875,
+              "total_cpu_s_per_gib": 5.2921875,
+              "p99_ms": 21.889024,
+              "daemon_peak_rss_mib": 1651.09375,
+              "sidecar_peak_rss_mib_sum": 484.6640625,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 498452,
+              "nonvoluntary_ctxt_switches": 1602,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 163840,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 13597450240,
+                    "num_read_ops": 32230,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 13859020800,
+                    "num_read_ops": 32850,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 13394944000,
+                    "num_read_ops": 31750,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 14082621440,
+                    "num_read_ops": 33380,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 14188093440,
+                    "num_read_ops": 33630,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/report.json"
+            }
+          ],
+          "median": {
+            "mib_s": 7173.363427799108,
+            "daemon_cpu_s_per_gib": 3.8603125,
+            "sidecar_cpu_s_per_gib": 1.431875,
+            "total_cpu_s_per_gib": 5.2921875,
+            "p99_ms": 21.889024,
+            "daemon_peak_rss_mib": 1640.85546875,
+            "sidecar_peak_rss_mib_sum": 456.76171875,
+            "hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 498452,
+            "nonvoluntary_ctxt_switches": 1464
+          }
+        }
+      },
+      "candidate": {
+        "write": {
+          "rounds": [
+            {
+              "round": 1,
+              "mib_s": 5311.668417630372,
+              "fio_mib_s": 5494.759788513184,
+              "daemon_cpu_s_per_gib": 3.59421875,
+              "sidecar_cpu_s_per_gib": 1.37015625,
+              "total_cpu_s_per_gib": 4.964375,
+              "p99_ms": 27.918336,
+              "daemon_peak_rss_mib": 988.18359375,
+              "sidecar_peak_rss_mib_sum": 419.515625,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 774718,
+              "nonvoluntary_ctxt_switches": 1251,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 49152,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 79257600,
+                    "num_read_ops": 9675,
+                    "bytes_written": 13711564800,
+                    "num_write_ops": 35475
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 80044032,
+                    "num_read_ops": 9771,
+                    "bytes_written": 13847617536,
+                    "num_write_ops": 35827
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 80633856,
+                    "num_read_ops": 9843,
+                    "bytes_written": 13949657088,
+                    "num_write_ops": 36091
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 82034688,
+                    "num_read_ops": 10014,
+                    "bytes_written": 14192001024,
+                    "num_write_ops": 36718
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 80683008,
+                    "num_read_ops": 9849,
+                    "bytes_written": 13958160384,
+                    "num_write_ops": 36113
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/report.json"
+            },
+            {
+              "round": 2,
+              "mib_s": 5355.062264201062,
+              "fio_mib_s": 5539.814031600952,
+              "daemon_cpu_s_per_gib": 3.58515625,
+              "sidecar_cpu_s_per_gib": 1.36484375,
+              "total_cpu_s_per_gib": 4.949999999999999,
+              "p99_ms": 27.918336,
+              "daemon_peak_rss_mib": 987.45703125,
+              "sidecar_peak_rss_mib_sum": 437.1640625,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 771964,
+              "nonvoluntary_ctxt_switches": 1355,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 49152,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 81739776,
+                    "num_read_ops": 9978,
+                    "bytes_written": 14140981248,
+                    "num_write_ops": 36586
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 81813504,
+                    "num_read_ops": 9987,
+                    "bytes_written": 14153736192,
+                    "num_write_ops": 36619
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 78864384,
+                    "num_read_ops": 9627,
+                    "bytes_written": 13643538432,
+                    "num_write_ops": 35299
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 80363520,
+                    "num_read_ops": 9810,
+                    "bytes_written": 13902888960,
+                    "num_write_ops": 35970
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 79872000,
+                    "num_read_ops": 9750,
+                    "bytes_written": 13817856000,
+                    "num_write_ops": 35750
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/report.json"
+            },
+            {
+              "round": 3,
+              "mib_s": 5247.423222392049,
+              "fio_mib_s": 5415.303255081177,
+              "daemon_cpu_s_per_gib": 3.6246875,
+              "sidecar_cpu_s_per_gib": 1.391875,
+              "total_cpu_s_per_gib": 5.0165625,
+              "p99_ms": 28.18048,
+              "daemon_peak_rss_mib": 1001.74609375,
+              "sidecar_peak_rss_mib_sum": 479.15234375,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 777385,
+              "nonvoluntary_ctxt_switches": 1313,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 402653184,
+                  "num_read_ops": 49152,
+                  "bytes_written": 69659000832,
+                  "num_write_ops": 180224
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 79577088,
+                    "num_read_ops": 9714,
+                    "bytes_written": 13766836224,
+                    "num_write_ops": 35618
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 81469440,
+                    "num_read_ops": 9945,
+                    "bytes_written": 14094213120,
+                    "num_write_ops": 36465
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 81420288,
+                    "num_read_ops": 9939,
+                    "bytes_written": 14085709824,
+                    "num_write_ops": 36443
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 81002496,
+                    "num_read_ops": 9888,
+                    "bytes_written": 14013431808,
+                    "num_write_ops": 36256
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 79183872,
+                    "num_read_ops": 9666,
+                    "bytes_written": 13698809856,
+                    "num_write_ops": 35442
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/report.json"
+            }
+          ],
+          "median": {
+            "mib_s": 5311.668417630372,
+            "daemon_cpu_s_per_gib": 3.59421875,
+            "sidecar_cpu_s_per_gib": 1.37015625,
+            "total_cpu_s_per_gib": 4.964375,
+            "p99_ms": 27.918336,
+            "daemon_peak_rss_mib": 988.18359375,
+            "sidecar_peak_rss_mib_sum": 437.1640625,
+            "hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 774718,
+            "nonvoluntary_ctxt_switches": 1313
+          }
+        },
+        "read": {
+          "rounds": [
+            {
+              "round": 1,
+              "mib_s": 7460.696437077513,
+              "fio_mib_s": 7806.551518440247,
+              "daemon_cpu_s_per_gib": 3.7875,
+              "sidecar_cpu_s_per_gib": 1.265625,
+              "total_cpu_s_per_gib": 5.053125,
+              "p99_ms": 21.364736,
+              "daemon_peak_rss_mib": 1649.78125,
+              "sidecar_peak_rss_mib_sum": 419.7890625,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 460388,
+              "nonvoluntary_ctxt_switches": 995,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 81920,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 13605888000,
+                    "num_read_ops": 16125,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 13740892160,
+                    "num_read_ops": 16285,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 13842145280,
+                    "num_read_ops": 16405,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 14082621440,
+                    "num_read_ops": 16690,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 13850583040,
+                    "num_read_ops": 16415,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/report.json"
+            },
+            {
+              "round": 2,
+              "mib_s": 7334.504933963218,
+              "fio_mib_s": 7659.654043197632,
+              "daemon_cpu_s_per_gib": 3.89296875,
+              "sidecar_cpu_s_per_gib": 1.29890625,
+              "total_cpu_s_per_gib": 5.191875,
+              "p99_ms": 20.840448,
+              "daemon_peak_rss_mib": 1647.45703125,
+              "sidecar_peak_rss_mib_sum": 437.4296875,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 458286,
+              "nonvoluntary_ctxt_switches": 927,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 81920,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 14031994880,
+                    "num_read_ops": 16630,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 14044651520,
+                    "num_read_ops": 16645,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 13538385920,
+                    "num_read_ops": 16045,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 13795737600,
+                    "num_read_ops": 16350,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 13711360000,
+                    "num_read_ops": 16250,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/report.json"
+            },
+            {
+              "round": 3,
+              "mib_s": 7373.44472697401,
+              "fio_mib_s": 7724.658179283142,
+              "daemon_cpu_s_per_gib": 3.8659375,
+              "sidecar_cpu_s_per_gib": 1.2878125,
+              "total_cpu_s_per_gib": 5.15375,
+              "p99_ms": 20.840448,
+              "daemon_peak_rss_mib": 1642.20703125,
+              "sidecar_peak_rss_mib_sum": 479.43359375,
+              "hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 458315,
+              "nonvoluntary_ctxt_switches": 1081,
+              "bdev_counts": {
+                "total": {
+                  "bytes_read": 69122129920,
+                  "num_read_ops": 81920,
+                  "bytes_written": 0,
+                  "num_write_ops": 0
+                },
+                "services": [
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.rpc",
+                    "bytes_read": 13660733440,
+                    "num_read_ops": 16190,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.rpc",
+                    "bytes_read": 13985587200,
+                    "num_read_ops": 16575,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.rpc",
+                    "bytes_read": 13977149440,
+                    "num_read_ops": 16565,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.rpc",
+                    "bytes_read": 13905428480,
+                    "num_read_ops": 16480,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  },
+                  {
+                    "service": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.rpc",
+                    "bytes_read": 13593231360,
+                    "num_read_ops": 16110,
+                    "bytes_written": 0,
+                    "num_write_ops": 0
+                  }
+                ]
+              },
+              "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/report.json"
+            }
+          ],
+          "median": {
+            "mib_s": 7373.44472697401,
+            "daemon_cpu_s_per_gib": 3.8659375,
+            "sidecar_cpu_s_per_gib": 1.2878125,
+            "total_cpu_s_per_gib": 5.15375,
+            "p99_ms": 20.840448,
+            "daemon_peak_rss_mib": 1647.45703125,
+            "sidecar_peak_rss_mib_sum": 437.4296875,
+            "hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 458315,
+            "nonvoluntary_ctxt_switches": 995
+          }
+        }
+      }
+    },
+    "object": {
+      "baseline": {
+        "rounds": [
+          {
+            "round": 1,
+            "write_mib_s": 5574.804567251498,
+            "read_mib_s": 10585.22627363271,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 1.9712695625,
+            "sidecar_cpu_s_per_io_gib": 1.1959374999999999,
+            "total_cpu_s_per_io_gib": 3.1672070625,
+            "sidecar_rss_mib": 400.96875,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1301273,
+            "nonvoluntary_ctxt_switches": 1205,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 262154,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 14279237632,
+                  "num_read_ops": 53842,
+                  "bytes_written": 14306795520,
+                  "num_write_ops": 37015
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13990682624,
+                  "num_read_ops": 52754,
+                  "bytes_written": 14017683456,
+                  "num_write_ops": 36267
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 13731831808,
+                  "num_read_ops": 51778,
+                  "bytes_written": 13758332928,
+                  "num_write_ops": 35596
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 13307486208,
+                  "num_read_ops": 50178,
+                  "bytes_written": 13333168128,
+                  "num_write_ops": 34496
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 14215585792,
+                  "num_read_ops": 53602,
+                  "bytes_written": 14243020800,
+                  "num_write_ops": 36850
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-r1/aggregate-metrics.json"
+          },
+          {
+            "round": 2,
+            "write_mib_s": 5568.370401131064,
+            "read_mib_s": 10226.990529785235,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 2.033666609375,
+            "sidecar_cpu_s_per_io_gib": 1.21796875,
+            "total_cpu_s_per_io_gib": 3.2516353593750003,
+            "sidecar_rss_mib": 443.10546875,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1309336,
+            "nonvoluntary_ctxt_switches": 1116,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 262154,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 13634232320,
+                  "num_read_ops": 51410,
+                  "bytes_written": 13660545024,
+                  "num_write_ops": 35343
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13829431296,
+                  "num_read_ops": 52146,
+                  "bytes_written": 13856120832,
+                  "num_write_ops": 35849
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 13944004608,
+                  "num_read_ops": 52578,
+                  "bytes_written": 13970915328,
+                  "num_write_ops": 36146
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 14139203584,
+                  "num_read_ops": 53314,
+                  "bytes_written": 14166491136,
+                  "num_write_ops": 36652
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 13977952256,
+                  "num_read_ops": 52706,
+                  "bytes_written": 14004928512,
+                  "num_write_ops": 36234
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-r1/aggregate-metrics.json"
+          },
+          {
+            "round": 3,
+            "write_mib_s": 5567.323772841543,
+            "read_mib_s": 10655.761907838038,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 1.954149078125,
+            "sidecar_cpu_s_per_io_gib": 1.195625,
+            "total_cpu_s_per_io_gib": 3.1497740781249997,
+            "sidecar_rss_mib": 470.734375,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1289482,
+            "nonvoluntary_ctxt_switches": 995,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 262154,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 13990682624,
+                  "num_read_ops": 52754,
+                  "bytes_written": 14017683456,
+                  "num_write_ops": 36267
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13816700928,
+                  "num_read_ops": 52098,
+                  "bytes_written": 13843365888,
+                  "num_write_ops": 35816
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 14258020352,
+                  "num_read_ops": 53762,
+                  "bytes_written": 14285537280,
+                  "num_write_ops": 36960
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 13655449600,
+                  "num_read_ops": 51490,
+                  "bytes_written": 13681803264,
+                  "num_write_ops": 35398
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 13803970560,
+                  "num_read_ops": 52050,
+                  "bytes_written": 13830610944,
+                  "num_write_ops": 35783
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-r1/aggregate-metrics.json"
+          }
+        ],
+        "median": {
+          "write_mib_s": 5568.370401131064,
+          "read_mib_s": 10585.22627363271,
+          "caller_cpu_s_per_io_gib": 1.9712695625,
+          "sidecar_cpu_s_per_io_gib": 1.1959374999999999,
+          "total_cpu_s_per_io_gib": 3.1672070625,
+          "sidecar_rss_mib": 443.10546875,
+          "voluntary_ctxt_switches": 1301273,
+          "nonvoluntary_ctxt_switches": 1116
+        }
+      },
+      "candidate": {
+        "rounds": [
+          {
+            "round": 1,
+            "write_mib_s": 7470.662930611267,
+            "read_mib_s": 10815.834032135823,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 2.04715090625,
+            "sidecar_cpu_s_per_io_gib": 0.9824999999999999,
+            "total_cpu_s_per_io_gib": 3.02965090625,
+            "sidecar_rss_mib": 410.87109375,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1180070,
+            "nonvoluntary_ctxt_switches": 866,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 131077,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 14266507264,
+                  "num_read_ops": 26897,
+                  "bytes_written": 14294040576,
+                  "num_write_ops": 36982
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13634232320,
+                  "num_read_ops": 25705,
+                  "bytes_written": 13660545024,
+                  "num_write_ops": 35343
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 13960978432,
+                  "num_read_ops": 26321,
+                  "bytes_written": 13987921920,
+                  "num_write_ops": 36190
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 13863378944,
+                  "num_read_ops": 26137,
+                  "bytes_written": 13890134016,
+                  "num_write_ops": 35937
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 13799727104,
+                  "num_read_ops": 26017,
+                  "bytes_written": 13826359296,
+                  "num_write_ops": 35772
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-r1/aggregate-metrics.json"
+          },
+          {
+            "round": 2,
+            "write_mib_s": 7442.255661703574,
+            "read_mib_s": 11515.764218974335,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 1.9482433828125,
+            "sidecar_cpu_s_per_io_gib": 0.95625,
+            "total_cpu_s_per_io_gib": 2.9044933828125004,
+            "sidecar_rss_mib": 428.49609375,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1178705,
+            "nonvoluntary_ctxt_switches": 865,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 131077,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 14173151232,
+                  "num_read_ops": 26721,
+                  "bytes_written": 14200504320,
+                  "num_write_ops": 36740
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13910056960,
+                  "num_read_ops": 26225,
+                  "bytes_written": 13936902144,
+                  "num_write_ops": 36058
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 13918543872,
+                  "num_read_ops": 26241,
+                  "bytes_written": 13945405440,
+                  "num_write_ops": 36080
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 13731831808,
+                  "num_read_ops": 25889,
+                  "bytes_written": 13758332928,
+                  "num_write_ops": 35596
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 13791240192,
+                  "num_read_ops": 26001,
+                  "bytes_written": 13817856000,
+                  "num_write_ops": 35750
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-r1/aggregate-metrics.json"
+          },
+          {
+            "round": 3,
+            "write_mib_s": 7477.163412790402,
+            "read_mib_s": 11242.17663209183,
+            "verified_objects": 16384,
+            "caller_cpu_s_per_io_gib": 1.9843411796875001,
+            "sidecar_cpu_s_per_io_gib": 0.963515625,
+            "total_cpu_s_per_io_gib": 2.9478568046875,
+            "sidecar_rss_mib": 470.48828125,
+            "sidecar_hugetlb_mib": 5120.0,
+            "voluntary_ctxt_switches": 1179677,
+            "nonvoluntary_ctxt_switches": 877,
+            "bdev_counts": {
+              "total": {
+                "bytes_read": 69524824064,
+                "num_read_ops": 131077,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              },
+              "services": [
+                {
+                  "service": "0",
+                  "bytes_read": 13905813504,
+                  "num_read_ops": 26217,
+                  "bytes_written": 13932650496,
+                  "num_write_ops": 36047
+                },
+                {
+                  "service": "1",
+                  "bytes_read": 13765779456,
+                  "num_read_ops": 25953,
+                  "bytes_written": 13792346112,
+                  "num_write_ops": 35684
+                },
+                {
+                  "service": "2",
+                  "bytes_read": 14308941824,
+                  "num_read_ops": 26977,
+                  "bytes_written": 14336557056,
+                  "num_write_ops": 37092
+                },
+                {
+                  "service": "3",
+                  "bytes_read": 13663936512,
+                  "num_read_ops": 25761,
+                  "bytes_written": 13690306560,
+                  "num_write_ops": 35420
+                },
+                {
+                  "service": "4",
+                  "bytes_read": 13880352768,
+                  "num_read_ops": 26169,
+                  "bytes_written": 13907140608,
+                  "num_write_ops": 35981
+                }
+              ]
+            },
+            "report": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-r1/report.json",
+            "metrics": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-r1/aggregate-metrics.json"
+          }
+        ],
+        "median": {
+          "write_mib_s": 7470.662930611267,
+          "read_mib_s": 11242.17663209183,
+          "caller_cpu_s_per_io_gib": 1.9843411796875001,
+          "sidecar_cpu_s_per_io_gib": 0.963515625,
+          "total_cpu_s_per_io_gib": 2.9478568046875,
+          "sidecar_rss_mib": 428.49609375,
+          "voluntary_ctxt_switches": 1179677,
+          "nonvoluntary_ctxt_switches": 866
+        }
+      }
+    },
+    "scope": {
+      "object_cpu": "Whole clean-tool process, 64GiB write +64GiB verified XXH3 read; 128 actual I/O GiB denominator. No phase CPU attribution.",
+      "fuse_cpu": "FUSE daemon and five sidecars separately; total includes all busy-poll reactor CPU. hugetlb is separate from VmRSS.",
+      "counters": "SPDK application/bdev counters, not physical NVMe command counts.",
+      "spool": {
+        "object": "/data1",
+        "fuse": "/dev/shm"
+      }
+    },
+    "fuse_gain_pct": {
+      "write": 30.045069525160617,
+      "read": 2.7892257403204113
+    },
+    "object_gain_pct": {
+      "write": 34.162463924702344,
+      "read": 6.206294900804843
+    }
+  },
+  "paired_round_gains": {
+    "fuse_write": {
+      "rounds": [
+        {
+          "round": 1,
+          "gain_pct": 28.409981163548558
+        },
+        {
+          "round": 2,
+          "gain_pct": 31.52394279665136
+        },
+        {
+          "round": 3,
+          "gain_pct": 28.47216055861177
+        }
+      ],
+      "min_pct": 28.409981163548558,
+      "max_pct": 31.52394279665136
+    },
+    "fuse_read": {
+      "rounds": [
+        {
+          "round": 1,
+          "gain_pct": 4.6205758872324365
+        },
+        {
+          "round": 2,
+          "gain_pct": 1.1162942158058353
+        },
+        {
+          "round": 3,
+          "gain_pct": 2.7892257403204113
+        }
+      ],
+      "min_pct": 1.1162942158058353,
+      "max_pct": 4.6205758872324365
+    },
+    "object_write": {
+      "rounds": [
+        {
+          "round": 1,
+          "gain_pct": 34.00762018630672
+        },
+        {
+          "round": 2,
+          "gain_pct": 33.65230984260461
+        },
+        {
+          "round": 3,
+          "gain_pct": 34.30444712530311
+        }
+      ],
+      "min_pct": 33.65230984260461,
+      "max_pct": 34.30444712530311
+    },
+    "object_read": {
+      "rounds": [
+        {
+          "round": 1,
+          "gain_pct": 2.1785812843467145
+        },
+        {
+          "round": 2,
+          "gain_pct": 12.601690452686508
+        },
+        {
+          "round": 3,
+          "gain_pct": 5.503264143152875
+        }
+      ],
+      "min_pct": 2.1785812843467145,
+      "max_pct": 12.601690452686508
+    }
+  },
+  "devices": [
+    {
+      "index": 0,
+      "bdf": "0000:ca:00.0",
+      "serial": "PHAO330601FE3P8UGN",
+      "model": "INTEL SSDPF2KX038XZ",
+      "vwc": 0,
+      "mdts": 5,
+      "reactor": 24,
+      "memory_mib": 1024,
+      "socket": "/data1/spdk-array-optimization-dhpv1w7d/leaf0/store.sock"
+    },
+    {
+      "index": 1,
+      "bdf": "0000:cc:00.0",
+      "serial": "PHAO3482048B3P8UGN",
+      "model": "INTEL SSDPF2KX038XZ",
+      "vwc": 0,
+      "mdts": 5,
+      "reactor": 25,
+      "memory_mib": 1024,
+      "socket": "/data1/spdk-array-optimization-dhpv1w7d/leaf1/store.sock"
+    },
+    {
+      "index": 2,
+      "bdf": "0000:cd:00.0",
+      "serial": "PHAO348203ZW3P8UGN",
+      "model": "INTEL SSDPF2KX038XZ",
+      "vwc": 0,
+      "mdts": 5,
+      "reactor": 26,
+      "memory_mib": 1024,
+      "socket": "/data1/spdk-array-optimization-dhpv1w7d/leaf2/store.sock"
+    },
+    {
+      "index": 3,
+      "bdf": "0000:4c:00.0",
+      "serial": "PHAO348204HS3P8UGN",
+      "model": "INTEL SSDPF2KX038XZ",
+      "vwc": 0,
+      "mdts": 5,
+      "reactor": 27,
+      "memory_mib": 1024,
+      "socket": "/data1/spdk-array-optimization-dhpv1w7d/leaf3/store.sock"
+    },
+    {
+      "index": 4,
+      "bdf": "0000:4b:00.0",
+      "serial": "PHAO348204FT3P8UGN",
+      "model": "INTEL SSDPF2KX038XZ",
+      "vwc": 0,
+      "mdts": 5,
+      "reactor": 28,
+      "memory_mib": 1024,
+      "socket": "/data1/spdk-array-optimization-dhpv1w7d/leaf4/store.sock"
+    }
+  ],
+  "storage_identities": [
+    "spdk-v1:be43dcf3-9cc4-4cdd-8a88-f01063e0689f",
+    "spdk-v1:9c407bb0-4c68-4e78-bedd-0e93aa266c96",
+    "spdk-v1:7d11b923-1b46-4426-9d07-9f97e384e025",
+    "spdk-v1:e89575db-9522-4e4f-add5-3717c3f1c944",
+    "spdk-v1:960d0393-6ec3-4448-a089-924cc0404077"
+  ],
+  "diagnostics_single_round_excluded_from_formal_medians": {
+    "get": {
+      "candidate_prefix": "candidate-get",
+      "cases": {
+        "baseline": {
+          "fuse": {
+            "write": {
+              "mib_s": 4229.4953292458,
+              "daemon_cpu_s_per_gib": 3.38828125,
+              "sidecar_cpu_s_per_gib": 1.806875,
+              "total_cpu_s_per_gib": 5.19515625,
+              "p99_ms": 35.913728,
+              "daemon_peak_rss_mib": 978.03125,
+              "sidecar_peak_rss_mib_sum": 271.3125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 875673,
+              "nonvoluntary_ctxt_switches": 1907,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 98304,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7253.517510191989,
+              "daemon_cpu_s_per_gib": 3.846875,
+              "sidecar_cpu_s_per_gib": 1.3592187500000001,
+              "total_cpu_s_per_gib": 5.20609375,
+              "p99_ms": 23.986176,
+              "daemon_peak_rss_mib": 1653.80859375,
+              "sidecar_peak_rss_mib_sum": 271.5859375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 501665,
+              "nonvoluntary_ctxt_switches": 1757,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 163840,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5212.070865362903,
+            "read_mib_s": 11369.556313435842,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8078611640625,
+            "sidecar_cpu_per_io_gib": 1.224296875,
+            "total_cpu_per_io_gib": 3.0321580390625,
+            "voluntary_ctxt_switches": 1300020,
+            "nonvoluntary_ctxt_switches": 2192,
+            "bdev_counts": {
+              "bytes_read": 69524783104,
+              "num_read_ops": 262144,
+              "bytes_written": 69659123712,
+              "num_write_ops": 180244
+            }
+          }
+        },
+        "candidate-get": {
+          "fuse": {
+            "write": {
+              "mib_s": 4313.180563255132,
+              "daemon_cpu_s_per_gib": 3.45546875,
+              "sidecar_cpu_s_per_gib": 1.6885937500000001,
+              "total_cpu_s_per_gib": 5.1440625,
+              "p99_ms": 35.913728,
+              "daemon_peak_rss_mib": 979.36328125,
+              "sidecar_peak_rss_mib_sum": 354.9375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 901289,
+              "nonvoluntary_ctxt_switches": 1765,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 49152,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7418.515673998907,
+              "daemon_cpu_s_per_gib": 3.896875,
+              "sidecar_cpu_s_per_gib": 1.2853125,
+              "total_cpu_s_per_gib": 5.1821875,
+              "p99_ms": 23.724032,
+              "daemon_peak_rss_mib": 1637.24609375,
+              "sidecar_peak_rss_mib_sum": 355.203125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 449837,
+              "nonvoluntary_ctxt_switches": 1360,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 81920,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5342.030998839143,
+            "read_mib_s": 11691.54933313866,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.81702425,
+            "sidecar_cpu_per_io_gib": 1.1463281250000001,
+            "total_cpu_per_io_gib": 2.9633523750000004,
+            "voluntary_ctxt_switches": 1264482,
+            "nonvoluntary_ctxt_switches": 2054,
+            "bdev_counts": {
+              "bytes_read": 69524824064,
+              "num_read_ops": 131077,
+              "bytes_written": 69659000832,
+              "num_write_ops": 180224
+            }
+          }
+        }
+      }
+    },
+    "workspace": {
+      "candidate_prefix": "candidate-workspace",
+      "cases": {
+        "baseline": {
+          "fuse": {
+            "write": {
+              "mib_s": 4229.4953292458,
+              "daemon_cpu_s_per_gib": 3.38828125,
+              "sidecar_cpu_s_per_gib": 1.806875,
+              "total_cpu_s_per_gib": 5.19515625,
+              "p99_ms": 35.913728,
+              "daemon_peak_rss_mib": 978.03125,
+              "sidecar_peak_rss_mib_sum": 271.3125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 875673,
+              "nonvoluntary_ctxt_switches": 1907,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 98304,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7253.517510191989,
+              "daemon_cpu_s_per_gib": 3.846875,
+              "sidecar_cpu_s_per_gib": 1.3592187500000001,
+              "total_cpu_s_per_gib": 5.20609375,
+              "p99_ms": 23.986176,
+              "daemon_peak_rss_mib": 1653.80859375,
+              "sidecar_peak_rss_mib_sum": 271.5859375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 501665,
+              "nonvoluntary_ctxt_switches": 1757,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 163840,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5212.070865362903,
+            "read_mib_s": 11369.556313435842,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8078611640625,
+            "sidecar_cpu_per_io_gib": 1.224296875,
+            "total_cpu_per_io_gib": 3.0321580390625,
+            "voluntary_ctxt_switches": 1300020,
+            "nonvoluntary_ctxt_switches": 2192,
+            "bdev_counts": {
+              "bytes_read": 69524783104,
+              "num_read_ops": 262144,
+              "bytes_written": 69659123712,
+              "num_write_ops": 180244
+            }
+          }
+        },
+        "candidate-workspace": {
+          "fuse": {
+            "write": {
+              "mib_s": 4371.121239664067,
+              "daemon_cpu_s_per_gib": 3.485625,
+              "sidecar_cpu_s_per_gib": 1.6404687500000001,
+              "total_cpu_s_per_gib": 5.126093750000001,
+              "p99_ms": 36.438016,
+              "daemon_peak_rss_mib": 980.72265625,
+              "sidecar_peak_rss_mib_sum": 296.39453125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 909321,
+              "nonvoluntary_ctxt_switches": 1825,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 49152,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7460.562878165652,
+              "daemon_cpu_s_per_gib": 3.86375,
+              "sidecar_cpu_s_per_gib": 1.24125,
+              "total_cpu_s_per_gib": 5.105,
+              "p99_ms": 23.461888,
+              "daemon_peak_rss_mib": 1632.9765625,
+              "sidecar_peak_rss_mib_sum": 296.65234375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 458926,
+              "nonvoluntary_ctxt_switches": 1416,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 81920,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5459.244368488653,
+            "read_mib_s": 11758.913802074543,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8058443203125,
+            "sidecar_cpu_per_io_gib": 1.1087500000000001,
+            "total_cpu_per_io_gib": 2.9145943203125,
+            "voluntary_ctxt_switches": 1275919,
+            "nonvoluntary_ctxt_switches": 2516,
+            "bdev_counts": {
+              "bytes_read": 69524824064,
+              "num_read_ops": 131077,
+              "bytes_written": 69659000832,
+              "num_write_ops": 180224
+            }
+          }
+        }
+      }
+    },
+    "pipeline": {
+      "candidate_prefix": "candidate-pipeline",
+      "cases": {
+        "baseline": {
+          "fuse": {
+            "write": {
+              "mib_s": 4229.4953292458,
+              "daemon_cpu_s_per_gib": 3.38828125,
+              "sidecar_cpu_s_per_gib": 1.806875,
+              "total_cpu_s_per_gib": 5.19515625,
+              "p99_ms": 35.913728,
+              "daemon_peak_rss_mib": 978.03125,
+              "sidecar_peak_rss_mib_sum": 271.3125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 875673,
+              "nonvoluntary_ctxt_switches": 1907,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 98304,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7253.517510191989,
+              "daemon_cpu_s_per_gib": 3.846875,
+              "sidecar_cpu_s_per_gib": 1.3592187500000001,
+              "total_cpu_s_per_gib": 5.20609375,
+              "p99_ms": 23.986176,
+              "daemon_peak_rss_mib": 1653.80859375,
+              "sidecar_peak_rss_mib_sum": 271.5859375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 501665,
+              "nonvoluntary_ctxt_switches": 1757,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 163840,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5212.070865362903,
+            "read_mib_s": 11369.556313435842,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8078611640625,
+            "sidecar_cpu_per_io_gib": 1.224296875,
+            "total_cpu_per_io_gib": 3.0321580390625,
+            "voluntary_ctxt_switches": 1300020,
+            "nonvoluntary_ctxt_switches": 2192,
+            "bdev_counts": {
+              "bytes_read": 69524783104,
+              "num_read_ops": 262144,
+              "bytes_written": 69659123712,
+              "num_write_ops": 180244
+            }
+          }
+        },
+        "candidate-pipeline": {
+          "fuse": {
+            "write": {
+              "mib_s": 4949.794195785237,
+              "daemon_cpu_s_per_gib": 3.54609375,
+              "sidecar_cpu_s_per_gib": 1.5103125,
+              "total_cpu_s_per_gib": 5.05640625,
+              "p99_ms": 30.539776,
+              "daemon_peak_rss_mib": 978.421875,
+              "sidecar_peak_rss_mib_sum": 322.88671875,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 869803,
+              "nonvoluntary_ctxt_switches": 1614,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 49152,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7460.849458053529,
+              "daemon_cpu_s_per_gib": 3.85796875,
+              "sidecar_cpu_s_per_gib": 1.23953125,
+              "total_cpu_s_per_gib": 5.0975,
+              "p99_ms": 23.199744,
+              "daemon_peak_rss_mib": 1642.0703125,
+              "sidecar_peak_rss_mib_sum": 323.140625,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 458108,
+              "nonvoluntary_ctxt_switches": 1279,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 81920,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 6552.18711061456,
+            "read_mib_s": 11850.80173057032,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8132016874999999,
+            "sidecar_cpu_per_io_gib": 1.030078125,
+            "total_cpu_per_io_gib": 2.8432798124999996,
+            "voluntary_ctxt_switches": 1222846,
+            "nonvoluntary_ctxt_switches": 1954,
+            "bdev_counts": {
+              "bytes_read": 69524824064,
+              "num_read_ops": 131077,
+              "bytes_written": 69659000832,
+              "num_write_ops": 180224
+            }
+          }
+        }
+      }
+    },
+    "noop-flush": {
+      "candidate_prefix": "candidate-noop-flush",
+      "cases": {
+        "baseline": {
+          "fuse": {
+            "write": {
+              "mib_s": 4229.4953292458,
+              "daemon_cpu_s_per_gib": 3.38828125,
+              "sidecar_cpu_s_per_gib": 1.806875,
+              "total_cpu_s_per_gib": 5.19515625,
+              "p99_ms": 35.913728,
+              "daemon_peak_rss_mib": 978.03125,
+              "sidecar_peak_rss_mib_sum": 271.3125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 875673,
+              "nonvoluntary_ctxt_switches": 1907,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 98304,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7253.517510191989,
+              "daemon_cpu_s_per_gib": 3.846875,
+              "sidecar_cpu_s_per_gib": 1.3592187500000001,
+              "total_cpu_s_per_gib": 5.20609375,
+              "p99_ms": 23.986176,
+              "daemon_peak_rss_mib": 1653.80859375,
+              "sidecar_peak_rss_mib_sum": 271.5859375,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 501665,
+              "nonvoluntary_ctxt_switches": 1757,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 163840,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 5212.070865362903,
+            "read_mib_s": 11369.556313435842,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 1.8078611640625,
+            "sidecar_cpu_per_io_gib": 1.224296875,
+            "total_cpu_per_io_gib": 3.0321580390625,
+            "voluntary_ctxt_switches": 1300020,
+            "nonvoluntary_ctxt_switches": 2192,
+            "bdev_counts": {
+              "bytes_read": 69524783104,
+              "num_read_ops": 262144,
+              "bytes_written": 69659123712,
+              "num_write_ops": 180244
+            }
+          }
+        },
+        "candidate-noop-flush": {
+          "fuse": {
+            "write": {
+              "mib_s": 4968.581568371254,
+              "daemon_cpu_s_per_gib": 3.54390625,
+              "sidecar_cpu_s_per_gib": 1.5,
+              "total_cpu_s_per_gib": 5.04390625,
+              "p99_ms": 30.80192,
+              "daemon_peak_rss_mib": 983.24609375,
+              "sidecar_peak_rss_mib_sum": 327.51953125,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 805062,
+              "nonvoluntary_ctxt_switches": 1371,
+              "bdev_counts": {
+                "bytes_read": 402653184,
+                "num_read_ops": 49152,
+                "bytes_written": 69659000832,
+                "num_write_ops": 180224
+              }
+            },
+            "read": {
+              "mib_s": 7418.905190139206,
+              "daemon_cpu_s_per_gib": 3.851875,
+              "sidecar_cpu_s_per_gib": 1.24484375,
+              "total_cpu_s_per_gib": 5.09671875,
+              "p99_ms": 23.986176,
+              "daemon_peak_rss_mib": 1629.52734375,
+              "sidecar_peak_rss_mib_sum": 327.7890625,
+              "sidecar_hugetlb_mib": 5120.0,
+              "voluntary_ctxt_switches": 459970,
+              "nonvoluntary_ctxt_switches": 1478,
+              "bdev_counts": {
+                "bytes_read": 69122129920,
+                "num_read_ops": 81920,
+                "bytes_written": 0,
+                "num_write_ops": 0
+              }
+            }
+          },
+          "object": {
+            "write_mib_s": 6838.5309900853545,
+            "read_mib_s": 9789.352262134966,
+            "verified_objects": 16384,
+            "caller_cpu_per_io_gib": 2.2171512499999997,
+            "sidecar_cpu_per_io_gib": 1.0928125,
+            "total_cpu_per_io_gib": 3.3099637499999996,
+            "voluntary_ctxt_switches": 1194726,
+            "nonvoluntary_ctxt_switches": 1039,
+            "bdev_counts": {
+              "bytes_read": 69524824064,
+              "num_read_ops": 131077,
+              "bytes_written": 69659000832,
+              "num_write_ops": 180224
+            }
+          }
+        }
+      }
+    }
+  },
+  "profile": {
+    "scope": "Independent baseline 5s Go CPU profiles; excludes native; CPU samples are not wall waits.",
+    "write_top": "File: compactfs-clean\nBuild ID: b58ba18ad4d18d3926094685698138bd72c9c3ed\nType: cpu\nTime: 2026-11-11 11:04:57 CST\nDuration: 5s, Total samples = 67.19s (1343.55%)\nShowing nodes accounting for 64.39s, 95.83% of 67.19s total\nDropped 439 nodes (cum <= 0.34s)\nShowing top 30 nodes out of 104\n      flat  flat%   sum%        cum   cum%\n    24.06s 35.81% 35.81%     24.06s 35.81%  internal/runtime/syscall/linux.Syscall6\n    20.74s 30.87% 66.68%     20.74s 30.87%  crypto/internal/fips140/sha256.blockSHANI\n    14.30s 21.28% 87.96%     14.30s 21.28%  runtime.memmove\n     2.93s  4.36% 92.32%      2.93s  4.36%  github.com/zeebo/xxh3.accumAVX512\n     1.40s  2.08% 94.40%      1.40s  2.08%  hash/crc32.castagnoliSSE42Triple\n     0.47s   0.7% 95.10%      0.95s  1.41%  runtime.stealWork\n     0.07s   0.1% 95.21%      1.98s  2.95%  runtime.findRunnable\n     0.05s 0.074% 95.28%      0.54s   0.8%  runtime.netpoll\n     0.04s  0.06% 95.34%     29.26s 43.55%  io.(*multiWriter).Write\n     0.04s  0.06% 95.40%     23.62s 35.15%  syscall.RawSyscall6\n     0.03s 0.045% 95.45%     31.73s 47.22%  io.copyBuffer\n     0.03s 0.045% 95.49%      0.46s  0.68%  runtime.mallocgc\n     0.02s  0.03% 95.52%     20.76s 30.90%  crypto/internal/fips140/sha256.(*Digest).Write\n     0.02s  0.03% 95.55%      9.24s 13.75%  github.com/lfhy/compactfs/fs/backend.(*SPDK).put\n     0.02s  0.03% 95.58%      1.48s  2.20%  hash/crc32.archUpdateCastagnoli\n     0.02s  0.03% 95.61%     11.53s 17.16%  internal/poll.(*FD).Write\n     0.02s  0.03% 95.64%      2.04s  3.04%  runtime.schedule\n     0.01s 0.015% 95.65%      2.36s  3.51%  bytes.(*Reader).Read\n     0.01s 0.015% 95.67%     12.02s 17.89%  github.com/hanwen/go-fuse/v2/fs.(*rawBridge).Writev\n     0.01s 0.015% 95.68%      3.22s  4.79%  github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest.handleEINTR.(*fuseFD).readRequest.func1.func3\n     0.01s 0.015% 95.70%      2.49s  3.71%  github.com/lfhy/compactfs/fs/backend.(*arrayFile).Close\n     0.01s 0.015% 95.71%      2.50s  3.72%  github.com/lfhy/compactfs/fs/backend.contextReader.Read\n     0.01s 0.015% 95.73%      3.09s  4.60%  github.com/lfhy/compactfs/fs/backend.spdkWriteAll\n     0.01s 0.015% 95.74%     11.99s 17.84%  github.com/lfhy/compactfs/fs/core.(*Handle).writeBuffered\n     0.01s 0.015% 95.76%      1.49s  2.22%  hash/crc32.(*digest).Write (inline)\n     0.01s 0.015% 95.77%      3.05s  4.54%  net.(*conn).Write\n     0.01s 0.015% 95.79%      4.59s  6.83%  os.(*File).ReadAt\n     0.01s 0.015% 95.80%      4.58s  6.82%  os.(*File).pread (inline)\n     0.01s 0.015% 95.82%      2.06s  3.07%  runtime.park_m\n     0.01s 0.015% 95.83%     19.10s 28.43%  syscall.Syscall\n",
+    "read_top": "File: compactfs-clean\nBuild ID: b58ba18ad4d18d3926094685698138bd72c9c3ed\nType: cpu\nTime: 2026-11-11 11:05:12 CST\nDuration: 5s, Total samples = 130.66s (2612.98%)\nShowing nodes accounting for 125.09s, 95.74% of 130.66s total\nDropped 433 nodes (cum <= 0.65s)\nShowing top 30 nodes out of 77\n      flat  flat%   sum%        cum   cum%\n    70.06s 53.62% 53.62%     70.06s 53.62%  internal/runtime/syscall/linux.Syscall6\n       41s 31.38% 85.00%        41s 31.38%  crypto/internal/fips140/sha256.blockSHANI\n     9.82s  7.52% 92.51%      9.82s  7.52%  runtime.memclrNoHeapPointers\n     2.06s  1.58% 94.09%      2.06s  1.58%  hash/crc32.castagnoliSSE42Triple\n     1.05s   0.8% 94.90%      1.93s  1.48%  runtime.stealWork\n     0.15s  0.11% 95.01%      0.90s  0.69%  runtime.netpoll\n     0.09s 0.069% 95.08%     69.42s 53.13%  syscall.RawSyscall6\n     0.08s 0.061% 95.14%      2.50s  1.91%  hash/crc32.archUpdateCastagnoli\n     0.08s 0.061% 95.20%     72.38s 55.40%  io.copyBuffer\n     0.07s 0.054% 95.25%     61.32s 46.93%  io.(*multiWriter).Write\n     0.06s 0.046% 95.30%      3.48s  2.66%  runtime.findRunnable\n     0.05s 0.038% 95.34%     11.01s  8.43%  github.com/lfhy/compactfs/fs/backend.(*spdkObjectReader).Read\n     0.05s 0.038% 95.38%      2.55s  1.95%  hash/crc32.(*digest).Write\n     0.05s 0.038% 95.42%     20.19s 15.45%  os.(*File).Write\n     0.04s 0.031% 95.45%     41.09s 31.45%  crypto/internal/fips140/sha256.(*Digest).Write\n     0.04s 0.031% 95.48%     41.04s 31.41%  crypto/internal/fips140/sha256.block\n     0.04s 0.031% 95.51%     94.38s 72.23%  github.com/lfhy/compactfs/fs/chunk.(*Store).Get\n     0.04s 0.031% 95.54%     11.05s  8.46%  io.(*LimitedReader).Read\n     0.04s 0.031% 95.57%     24.92s 19.07%  syscall.Read (inline)\n     0.04s 0.031% 95.60%     69.79s 53.41%  syscall.Syscall\n     0.03s 0.023% 95.62%     20.14s 15.41%  os.(*File).write (inline)\n     0.03s 0.023% 95.65%     10.41s  7.97%  runtime.mallocgc\n     0.02s 0.015% 95.66%     21.25s 16.26%  github.com/hanwen/go-fuse/v2/fuse.(*Server).handleRequest\n     0.02s 0.015% 95.68%     20.71s 15.85%  github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).write\n     0.02s 0.015% 95.69%     24.96s 19.10%  internal/poll.(*FD).Read\n     0.02s 0.015% 95.71%      8.26s  6.32%  net.(*conn).Read\n     0.01s 0.0077% 95.71%     73.30s 56.10%  github.com/lfhy/compactfs/fs/backend.(*Array).Get\n     0.01s 0.0077% 95.72%     11.07s  8.47%  github.com/lfhy/compactfs/fs/backend.contextReader.Read\n     0.01s 0.0077% 95.73%     20.63s 15.79%  golang.org/x/sys/unix.writev\n     0.01s 0.0077% 95.74%      0.87s  0.67%  runtime.gcDrain\n",
+    "sampling": {
+      "write": {
+        "memory_before": {
+          "heap_alloc": 7983184,
+          "heap_objects": 6821,
+          "total_alloc": 8893296,
+          "num_gc": 2,
+          "pause_total_ns": 925678,
+          "staged_inodes": 0
+        },
+        "memory_after": {
+          "heap_alloc": 61247968,
+          "heap_objects": 37246,
+          "total_alloc": 4957668912,
+          "num_gc": 95,
+          "pause_total_ns": 90539974,
+          "staged_inodes": 0
+        },
+        "memory_delta": {
+          "heap_alloc": 53264784,
+          "heap_objects": 30425,
+          "total_alloc": 4948775616,
+          "num_gc": 93,
+          "pause_total_ns": 89614296,
+          "staged_inodes": 0
+        },
+        "sidecar": {
+          "leaves": [
+            {
+              "index": 0,
+              "cpu_seconds": 23.26,
+              "user_seconds": 20.55,
+              "system_seconds": 2.71,
+              "rss_mib": 64.33984375,
+              "peak_rss_mib": 64.33984375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 176651,
+              "nonvoluntary_ctxt_switches": 349
+            },
+            {
+              "index": 1,
+              "cpu_seconds": 23.03,
+              "user_seconds": 20.44,
+              "system_seconds": 2.59,
+              "rss_mib": 55.34375,
+              "peak_rss_mib": 55.34375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 171300,
+              "nonvoluntary_ctxt_switches": 484
+            },
+            {
+              "index": 2,
+              "cpu_seconds": 23.39,
+              "user_seconds": 20.69,
+              "system_seconds": 2.7,
+              "rss_mib": 56.46484375,
+              "peak_rss_mib": 56.46484375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 177529,
+              "nonvoluntary_ctxt_switches": 393
+            },
+            {
+              "index": 3,
+              "cpu_seconds": 23.049999999999997,
+              "user_seconds": 20.31,
+              "system_seconds": 2.74,
+              "rss_mib": 64.59375,
+              "peak_rss_mib": 64.59375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 177183,
+              "nonvoluntary_ctxt_switches": 432
+            },
+            {
+              "index": 4,
+              "cpu_seconds": 23.01,
+              "user_seconds": 20.39,
+              "system_seconds": 2.62,
+              "rss_mib": 55.90625,
+              "peak_rss_mib": 55.90625,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 175749,
+              "nonvoluntary_ctxt_switches": 359
+            }
+          ],
+          "cpu_seconds": 115.74000000000001,
+          "cpu_seconds_per_gib": 1.8084375000000001,
+          "rss_mib": 296.6484375,
+          "peak_rss_mib_sum": 296.6484375,
+          "hugetlb_mib": 5120.0,
+          "voluntary_ctxt_switches": 878412,
+          "nonvoluntary_ctxt_switches": 2017
+        }
+      },
+      "read": {
+        "memory_before": {
+          "heap_alloc": 12175312,
+          "heap_objects": 26507,
+          "total_alloc": 18708528,
+          "num_gc": 4,
+          "pause_total_ns": 1448506,
+          "staged_inodes": 0
+        },
+        "memory_after": {
+          "heap_alloc": 961345328,
+          "heap_objects": 40065,
+          "total_alloc": 75577160384,
+          "num_gc": 108,
+          "pause_total_ns": 99309854,
+          "staged_inodes": 0
+        },
+        "memory_delta": {
+          "heap_alloc": 949170016,
+          "heap_objects": 13558,
+          "total_alloc": 75558451856,
+          "num_gc": 104,
+          "pause_total_ns": 97861348,
+          "staged_inodes": 0
+        },
+        "sidecar": {
+          "leaves": [
+            {
+              "index": 0,
+              "cpu_seconds": 16.79,
+              "user_seconds": 12.22,
+              "system_seconds": 4.57,
+              "rss_mib": 64.39453125,
+              "peak_rss_mib": 64.39453125,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 101385,
+              "nonvoluntary_ctxt_switches": 296
+            },
+            {
+              "index": 1,
+              "cpu_seconds": 16.58,
+              "user_seconds": 12.28,
+              "system_seconds": 4.3,
+              "rss_mib": 55.39453125,
+              "peak_rss_mib": 55.39453125,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 98502,
+              "nonvoluntary_ctxt_switches": 313
+            },
+            {
+              "index": 2,
+              "cpu_seconds": 16.91,
+              "user_seconds": 12.45,
+              "system_seconds": 4.46,
+              "rss_mib": 56.5234375,
+              "peak_rss_mib": 56.5234375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 102344,
+              "nonvoluntary_ctxt_switches": 296
+            },
+            {
+              "index": 3,
+              "cpu_seconds": 16.97,
+              "user_seconds": 12.44,
+              "system_seconds": 4.53,
+              "rss_mib": 64.65234375,
+              "peak_rss_mib": 64.65234375,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 102127,
+              "nonvoluntary_ctxt_switches": 304
+            },
+            {
+              "index": 4,
+              "cpu_seconds": 16.8,
+              "user_seconds": 12.49,
+              "system_seconds": 4.31,
+              "rss_mib": 55.95703125,
+              "peak_rss_mib": 55.95703125,
+              "hugetlb_mib": 1024.0,
+              "voluntary_ctxt_switches": 101582,
+              "nonvoluntary_ctxt_switches": 299
+            }
+          ],
+          "cpu_seconds": 84.05,
+          "cpu_seconds_per_gib": 1.31328125,
+          "rss_mib": 296.921875,
+          "peak_rss_mib_sum": 296.921875,
+          "hugetlb_mib": 5120.0,
+          "voluntary_ctxt_switches": 505940,
+          "nonvoluntary_ctxt_switches": 1508
+        }
+      }
+    }
+  },
+  "validation": {
+    "summary": {
+      "binary": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+      "sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+      "commit": "37bdbb4132d12c3b94e372df57363700d00f0b45",
+      "native_aio_report": "/data1/cpfs-direct-aio-qg1l_oaz/regression/report.json",
+      "native_aio_checks": 18,
+      "go_exports_race_log": "/data1/cpfs-direct-go-8qqxjjsu/go-test.log",
+      "go_race_command": "CGO_ENABLED=1 GOWORK=off CPFS_SPDK_TEST_SOCKET=<owned-AIO-service> go test -race -count=1 -v ./fs/backend ./fs/option",
+      "go_full_checks": [
+        "CGO_ENABLED=0 GOWORK=off go test ./...",
+        "CGO_ENABLED=0 GOWORK=off go vet ./...",
+        "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs ."
+      ],
+      "result": "passed",
+      "notes": [
+        "Native AIO includes uneven wire frames crossing native DATA slots for known/unknown sizes, immutable refusal then a pipelined next request, and failure while reusing slot zero requiring scratch drain.",
+        "Existing deterministic two-pending-DATA, bad CRC, partial disconnect, WRITE/FLUSH failure poisoning and reopen verification all passed.",
+        "Go exports cover actual native Unix/AIO service, FUSE Node/Handle methods, backup restore and race detection; kernel FUSE performance remains separate.",
+        "Native candidates are immutable files. No hardware, pre-existing services or /usr/bin were changed by this agent."
+      ]
+    },
+    "native_aio": {
+      "binary": "/root/compactfs/bin/compactfs-spdk",
+      "binary_sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+      "directory": "/data1/cpfs-direct-aio-qg1l_oaz/regression",
+      "checks": [
+        {
+          "name": "bad-upload-crc-does-not-replace-or-desync",
+          "passed": true,
+          "seconds": 0.001401767018251121
+        },
+        {
+          "name": "idle-connection-survives-31-seconds",
+          "passed": true,
+          "seconds": 31.00030372897163
+        },
+        {
+          "name": "kill-mid-upload-recovers-ack-prefix-and-allows-new-write",
+          "passed": true,
+          "seconds": 0.0006064450135454535
+        },
+        {
+          "name": "wrong-member-order-rejected-without-disk-modification",
+          "passed": true,
+          "seconds": 0.7443446220131591
+        },
+        {
+          "name": "ordinary-format-refuses-recognized-identity",
+          "passed": true,
+          "seconds": 0.5644387509673834
+        },
+        {
+          "name": "cross-member-index-capacity-reserved-before-durable-commit",
+          "passed": true,
+          "seconds": 0.6173414620570838
+        },
+        {
+          "name": "physical-enospc-aborts-without-poisoning-next-small-commit",
+          "passed": true,
+          "seconds": 0.6226408280199394
+        },
+        {
+          "name": "two-slot-write-pipeline-reuses-slots-for-five-chunks-and-recovers",
+          "passed": true,
+          "seconds": 1.9339989110594615
+        },
+        {
+          "name": "uneven-wire-frames-cross-native-slots-with-known-and-unknown-size",
+          "passed": true,
+          "seconds": 2.9340312799904495
+        },
+        {
+          "name": "immutable-existing-drains-uneven-upload-before-pipelined-next-request",
+          "passed": true,
+          "seconds": 1.1040354389697313
+        },
+        {
+          "name": "two-pending-data-writes-drain-before-bad-crc-and-next-member-write",
+          "passed": true,
+          "seconds": 0.990987317985855
+        },
+        {
+          "name": "pending-data-and-partial-second-slot-drain-before-disconnect-and-retry",
+          "passed": true,
+          "seconds": 0.9439253489254043
+        },
+        {
+          "name": "data-io-failure-takes-priority-over-bad-crc-and-poisons-until-restart",
+          "passed": true,
+          "seconds": 1.126351683982648
+        },
+        {
+          "name": "flush-io-failure-does-not-publish-or-allow-another-commit-before-restart",
+          "passed": true,
+          "seconds": 0.8909690040163696
+        },
+        {
+          "name": "bounded-coalesced-get-handles-uneven-page-and-chunk-boundaries",
+          "passed": true,
+          "seconds": 1.681441658991389
+        },
+        {
+          "name": "mixed-size-requests-and-reconnect-preserve-stream-and-content",
+          "passed": true,
+          "seconds": 0.48858036496676505
+        },
+        {
+          "name": "coalesced-get-retains-all-frame-header-and-data-crc-checks",
+          "passed": true,
+          "seconds": 0.2508570089703426
+        },
+        {
+          "name": "coalesced-get-retains-whole-object-crc",
+          "passed": true,
+          "seconds": 1.6563672239426523
+        }
+      ],
+      "result": "passed"
+    }
+  },
+  "deployment_build": {
+    "source_commit": "37bdbb4132d12c3b94e372df57363700d00f0b45",
+    "git_status": "",
+    "go_source_diff_from_ab_product": "",
+    "binaries": {
+      "compactfs-deploy-clean": {
+        "path": "/data1/spdk-array-optimization-dhpv1w7d/compactfs-deploy-clean",
+        "sha256": "0e6c03cec205e17645478dd7f424b02846a4862d56489d3da3700b025f9118c0"
+      },
+      "candidate-final": {
+        "path": "/data1/spdk-array-optimization-dhpv1w7d/candidate-final",
+        "sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c"
+      }
+    },
+    "build_info": "/data1/spdk-array-optimization-dhpv1w7d/compactfs-deploy-clean: go1.26.0\n\tpath\tgithub.com/lfhy/compactfs\n\tmod\tgithub.com/lfhy/compactfs\tv0.0.0-20261111035803-37bdbb4132d1\t\n\tdep\tgithub.com/RaduBerinde/axisds\tv0.1.0\th1:YItk/RmU5nvlsv/awo2Fjx97Mfpt4JfgtEVAGPrLdz8=\n\tdep\tgithub.com/RaduBerinde/btreemap\tv0.0.0-20250419174037-3d62b7205d54\th1:bsU8Tzxr/PNz75ayvCnxKZWEYdLMPDkUgticP4a4Bvk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.47.5\th1:5yA+A+BiXbDq1ZLbYwPViwhEGDMdR0MEhL8Jh2LnLS4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.25\th1:MW0Iql1SOTgQPj8mCxrU/eH/K/AIDWi08ItOsXaWRLU=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.33.13\th1:u52x6ISQOx172tpwM0VRxhJzEsTJYpMcEYUGM2A1wrw=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.20.13\th1:j4z41OtspmQ3ftQycaDunJ26b69a9SHfaSVUPqgRv8k=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.20.5\th1:iXjy2SFhGYNB1jWZBhQqq8HbhsbPF23w+/zbMvPXsTg=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.5.8\th1:gzIWc3DTPfPbWKrQnmL6BV6WD7NPD1htxzgdk/bQ/Z4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.8.8\th1:PWv+vG8aCLS8qd+HPdYhK7Vees90aKHWFFQ1AGYD/8E=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.5.8\th1:WOp5De9iWdEHDPh2Kb0tBP3vGBm/dVAuRGh4a4tqduo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.23\th1:MCIR6iZaCKO4UE0hUvoWWLI6JVjppopV64JfAJaMjng=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.11.9\th1:GACgECI422Xt5n4Pojr3O0aocPv8lfH4PJe2Aon5Wv8=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.14.8\th1:+PMpWlJYOn2tm7sm6OZ/ZLd4jStl17T7wjNapd1Rczs=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.20.8\th1:RS1Wt+K0r4X0ci9Vf4JYTUfHzsQihYA2LgGJeEneKpk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.114.6\th1:to7+Vr3rLkpYRwVKJ5QRriI0eE306vrVN/6TnVHgxvY=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/signin\tv1.12.1\th1:WZLC+k/CZx11kZGQDqu9mpA8yhiXGX2I//jhuJE1FDo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.39.1\th1:4VB/dnDo7pmXSLQMszSoBzWndENuc7mzwTpD6lQn77A=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.44.1\th1:w8yui2ZqdHmGwVBDGvazoIvKw/DnLENBLkYnN8q8iqo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.51.6\th1:BVjKrtRUtSYKztBCCfE1oAB+d3ViKcW2cKZfserOqMQ=\n\tdep\tgithub.com/aws/smithy-go\tv1.28.7\th1:h/n1SHrwVtaDYLz8mR1/Kq4Xh4RaFbFW7bOYckg9mfE=\n\tdep\tgithub.com/beorn7/perks\tv1.0.1\th1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=\n\tdep\tgithub.com/cespare/xxhash/v2\tv2.2.0\th1:DC2CZ1Ep5Y4k3ZQ899DldepgrayRUGE6BBZ/cd9Cj44=\n\tdep\tgithub.com/cockroachdb/crlib\tv0.0.0-20241112164430-1264a2edc35b\th1:SHlYZ/bMx7frnmeqCu+xm0TCxXLzX3jQIVuFbnFGtFU=\n\tdep\tgithub.com/cockroachdb/errors\tv1.11.3\th1:5bA+k2Y6r+oz/6Z/RFlNeVCesGARKuC6YymtcDrbC/I=\n\tdep\tgithub.com/cockroachdb/logtags\tv0.0.0-20230118201751-21c54148d20b\th1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=\n\tdep\tgithub.com/cockroachdb/pebble/v2\tv2.1.7\th1:hFQnbsniSWg9BVcNKMuaUufYPiVXY6uJvaY9grbQ9+U=\n\tdep\tgithub.com/cockroachdb/redact\tv1.1.5\th1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=\n\tdep\tgithub.com/cockroachdb/swiss\tv0.0.0-20260820225851-333444432258\th1:IJ+uNItEm0qx9FE2AgIc1PMsCUtk8nbSIzhQE1t5GWw=\n\tdep\tgithub.com/cockroachdb/tokenbucket\tv0.0.0-20230807174530-cc333fc44b06\th1:zuQyyAKVxetITBuuhv3BI9cMrmStnpT18zmgmTxunpo=\n\tdep\tgithub.com/coder/websocket\tv1.8.14\th1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=\n\tdep\tgithub.com/fatih/color\tv1.13.0\th1:8LOYc1KYPPmyKMuN8QV2DNRWNbLo6LZ0iLs8+mlH53w=\n\tdep\tgithub.com/fsnotify/fsnotify\tv1.6.0\th1:n+5WquG0fcWoWp6xPWfHdbskMCQaFnG6PfBrh1Ky4HY=\n\tdep\tgithub.com/getsentry/sentry-go\tv0.27.0\th1:Pv98CIbtB3LkMWmXi4Joa5OOcwbmnX88sF5qbK3r3Ps=\n\tdep\tgithub.com/gogo/protobuf\tv1.3.2\th1:Ov1cvc58UF3b5XjBnZv7+opcTcQFZebYjWzi34vdm4Q=\n\tdep\tgithub.com/golang/protobuf\tv1.5.3\th1:KhyjKVUg7Usr/dYsdSqoFveMYd5ko72D+zANwlG1mmg=\n\tdep\tgithub.com/golang/snappy\tv0.0.5-0.20231225225746-43d5d4cd4e0e\th1:4bw4WeyTYPp0smaXiJZCNnLrvVBqirQVreixayXezGc=\n\tdep\tgithub.com/hanwen/go-fuse/v2\tv2.12.1\th1:b6NXOPCraS9NvN4vtHZXDN1nsNKdoDlyafWxWnuO30Q=\n\tdep\tgithub.com/hashicorp/hcl\tv1.0.0\th1:0Anlzjpi4vEasTeNFn2mLJgTSwt0+6sfsiTG8qcWGx4=\n\tdep\tgithub.com/klauspost/compress\tv1.20.1\th1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=\n\tdep\tgithub.com/klauspost/cpuid/v2\tv2.2.10\th1:tBs3QSyvjDyFTq3uoc/9xFpCuOsJQFNPiAhYdw2skhE=\n\tdep\tgithub.com/klauspost/reedsolomon\tv1.12.4\th1:5aDr3ZGoJbgu/8+j45KtUJxzYm8k08JGtB9Wx1VQ4OA=\n\tdep\tgithub.com/kr/pretty\tv0.3.1\th1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=\n\tdep\tgithub.com/kr/text\tv0.2.0\th1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=\n\tdep\tgithub.com/lfhy/flag\tv1.1.3\th1:4RH8hQSP5ODmUVSMVcJPGQQsKIVADA/g9s2MkB1TjIM=\n\tdep\tgithub.com/lfhy/fpga-gzip\tv0.0.2\th1:pRXAuUBD7uH+xGEdMjAornWqYDGdw4l83EAFkIOgNv4=\n\tdep\tgithub.com/magiconair/properties\tv1.8.7\th1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=\n\tdep\tgithub.com/mattn/go-colorable\tv0.1.13\th1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=\n\tdep\tgithub.com/mattn/go-isatty\tv0.0.17\th1:BTarxUcIeDqL27Mc+vyvdWYSL28zpIhv3RoTdsLMPng=\n\tdep\tgithub.com/mattn/go-runewidth\tv0.0.13\th1:lTGmDsbAYt5DmK6OnoV7EuIF1wEIFAcxld6ypU4OSgU=\n\tdep\tgithub.com/matttproud/golang_protobuf_extensions\tv1.0.4\th1:mmDVorXM7PCGKw94cs5zkfA9PSy5pEvNWRP0ET0TIVo=\n\tdep\tgithub.com/minio/minlz\tv1.2.3\th1:xUNhxBd8AlRJbJIsFkVmrN96gk9as9PjheVh3f9x90s=\n\tdep\tgithub.com/mitchellh/mapstructure\tv1.5.0\th1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyuac5Z2hdY=\n\tdep\tgithub.com/pelletier/go-toml/v2\tv2.0.8\th1:0ctb6s9mE31h0/lhu+J6OPmVeDxJn+kYnJc2jZR9tGQ=\n\tdep\tgithub.com/pierrec/lz4/v4\tv4.1.22\th1:cKFw6uJDK+/gfw5BcDL0JL5aBsAFdsIT18eRtLj7VIU=\n\tdep\tgithub.com/pkg/errors\tv0.9.1\th1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=\n\tdep\tgithub.com/prometheus/client_golang\tv1.16.0\th1:yk/hx9hDbrGHovbci4BY+pRMfSuuat626eFsHb7tmT8=\n\tdep\tgithub.com/prometheus/client_model\tv0.3.0\th1:UBgGFHqYdG/TPFD1B1ogZywDqEkwp3fBMvqdiQ7Xew4=\n\tdep\tgithub.com/prometheus/common\tv0.42.0\th1:EKsfXEYo4JpWMHH5cg+KOUWeuJSov1Id8zGR8eeI1YM=\n\tdep\tgithub.com/prometheus/procfs\tv0.10.1\th1:kYK1Va/YMlutzCGazswoHKo//tZVlFpKYh+PymziUAg=\n\tdep\tgithub.com/rivo/uniseg\tv0.2.0\th1:S1pD9weZBuJdFmowNwbpi7BJ8TNftyUImj/0WQi72jY=\n\tdep\tgithub.com/rogpeppe/go-internal\tv1.9.0\th1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=\n\tdep\tgithub.com/spf13/afero\tv1.9.5\th1:stMpOSZFs//0Lv29HduCmli3GUfpFoF3Y1Q/aXj/wVM=\n\tdep\tgithub.com/spf13/cast\tv1.5.1\th1:R+kOtfhWQE6TVQzY+4D7wJLBgkdVasCEFxSUBYBYIlA=\n\tdep\tgithub.com/spf13/jwalterweatherman\tv1.1.0\th1:ue6voC5bR5F8YxI5S67j9i582FU4Qvo2bmqnqMYADFk=\n\tdep\tgithub.com/spf13/pflag\tv1.0.10\th1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=\n\tdep\tgithub.com/spf13/viper\tv1.16.0\th1:rGGH0XDZhdUOryiDWjmIvUSWpbNqisK8Wk0Vyefw8hc=\n\tdep\tgithub.com/subosito/gotenv\tv1.4.2\th1:X1TuBLAMDFbaTAChgCBLu3DU3UPyELpnF2jjJ2cz/S8=\n\tdep\tgithub.com/zeebo/xxh3\tv1.1.0\th1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=\n\tdep\tgo.etcd.io/bbolt\tv1.5.0\th1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=\n\tdep\tgolang.org/x/exp\tv0.0.0-20230626212559-97b1e661b5df\th1:UA2aFVmmsIlefxMk29Dp2juaUSth8Pyn3Tq5Y5mJGME=\n\tdep\tgolang.org/x/sys\tv0.45.0\th1:dO4czNzziLiiXplLQgBCEpCvXQ3dnkn0SdaZSYdQ+FY=\n\tdep\tgolang.org/x/text\tv0.14.0\th1:ScX5w1eTa3QqT8oi6+ziP7dTV1S2+ALU0bI+0zXKWiQ=\n\tdep\tgoogle.golang.org/protobuf\tv1.33.0\th1:uNO2rsAINq/JlFpSdYEKIZ0uKD/R9cpdv0T+yoGwGmI=\n\tdep\tgopkg.in/ini.v1\tv1.67.0\th1:Dgnx+6+nfE+IfzjUEISNeydPJh9AXNNsWbGP9KzCsOA=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=37bdbb4132d12c3b94e372df57363700d00f0b45\n\tbuild\tvcs.time=2026-11-11T03:58:03Z\n\tbuild\tvcs.modified=false\n"
+  },
+  "deployment": {
+    "identity": "spdk-v1:d67e194c-c9f6-4452-a554-862bc8224c8e",
+    "cpfs_entries": 0,
+    "services": "active\nactive",
+    "mount": "TARGET SOURCE    FSTYPE         OPTIONS\n/cpfs  compactfs fuse.compactfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+    "stat": {
+      "mount_point": "/cpfs",
+      "pid": 593594,
+      "started_at": "2026-11-11T04:20:14.808813117Z",
+      "updated_at": "2026-11-11T04:20:14.90063164Z",
+      "uptime_nanos": 91953308,
+      "codec_name": "raw",
+      "metadata_engine": "bbolt",
+      "hash_algorithm": "xxh3-128",
+      "sync_mode": "backend",
+      "write_buffer_bytes": 0,
+      "write_buffer_pool_bytes": 0,
+      "write_buffer_allocations": 0,
+      "write_buffer_reuses": 0,
+      "write_buffer_zero_bytes": 0,
+      "raw_pending_jobs": 0,
+      "raw_pending_bytes": 0,
+      "raw_errors": 0,
+      "read_cache": {
+        "capacity_bytes": 536870912,
+        "used_bytes": 0,
+        "reserved_bytes": 0,
+        "in_flight": 0,
+        "workers": 32,
+        "ahead": 0,
+        "hits": 0,
+        "misses": 0,
+        "coalesced": 0,
+        "prefetches": 0,
+        "prefetch_hits": 0,
+        "evictions": 0,
+        "errors": 0
+      },
+      "metadata_backup": {
+        "volume_id": "306f4cbaf945d793a26a666e966f524e",
+        "running": false,
+        "completed": 1,
+        "errors": 0,
+        "last_key": "metadata/backups/306f4cbaf945d793a26a666e966f524e/20261111T042014.809587894Z-3c3182a70642f51d-33f0187cab5cb83b19ac70bdba1a6878d8f7cdcb45d45570aec0896374b553e2.db",
+        "last_success": "2026-11-11T04:20:14.811146588Z"
+      },
+      "memory": {
+        "heap_alloc": 6350656,
+        "heap_objects": 8159,
+        "total_alloc": 7263504,
+        "num_gc": 2,
+        "pause_total_ns": 1098920,
+        "staged_inodes": 0
+      },
+      "fuse_metadata": {
+        "lookup_requests": 0,
+        "getattr_requests": 2,
+        "opendir_requests": 2,
+        "readdir_requests": 0,
+        "readdirplus_requests": 2,
+        "getxattr_requests": 0
+      },
+      "fuse_operations": 0,
+      "read_operations": 0,
+      "read_bytes": 0,
+      "read_nanos": 0,
+      "read_borrowed_operations": 0,
+      "read_borrowed_bytes": 0,
+      "read_borrowed_inflight_bytes": 0,
+      "read_borrowed_peak_bytes": 0,
+      "read_borrowed_limit_bytes": 536870912,
+      "write_operations": 0,
+      "write_bytes": 0,
+      "write_nanos": 0,
+      "flush_operations": 0,
+      "flush_nanos": 0,
+      "fsync_operations": 0,
+      "fsync_nanos": 0,
+      "release_operations": 0,
+      "release_nanos": 0,
+      "queue_submitted_jobs": 0,
+      "queue_completed_jobs": 0,
+      "queue_pending_jobs": 0,
+      "queue_pending_bytes": 0,
+      "queue_errors": 0,
+      "chunk_put_operations": 0,
+      "chunk_put_bytes": 0,
+      "chunk_put_nanos": 0,
+      "chunk_put_errors": 0,
+      "put_operations": 0,
+      "put_bytes": 0,
+      "put_nanos": 0,
+      "put_errors": 0,
+      "encode_operations": 0,
+      "encode_bytes": 0,
+      "encode_nanos": 0,
+      "encode_errors": 0,
+      "encode_buffer_allocations": 0,
+      "encode_buffer_reuses": 0,
+      "encode_buffer_pool_bytes": 0,
+      "backend_stat_operations": 0,
+      "backend_stat_nanos": 0,
+      "backend_stat_errors": 0,
+      "backend_put_operations": 0,
+      "backend_put_bytes": 0,
+      "backend_put_nanos": 0,
+      "backend_put_errors": 0,
+      "backend_import_operations": 0,
+      "backend_import_bytes": 0,
+      "backend_import_nanos": 0,
+      "backend_import_fallbacks": 0,
+      "backend_range_operations": 0,
+      "backend_range_bytes": 0,
+      "backend_get_operations": 0,
+      "backend_get_bytes": 0,
+      "backend_get_nanos": 0,
+      "backend_get_errors": 0,
+      "cache_get_operations": 0,
+      "cache_get_bytes": 0,
+      "cache_get_nanos": 0,
+      "cache_get_errors": 0,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_put_operations": 0,
+      "cache_put_bytes": 0,
+      "cache_put_nanos": 0,
+      "cache_put_errors": 0,
+      "decode_operations": 0,
+      "decode_bytes": 0,
+      "decode_nanos": 0,
+      "decode_errors": 0,
+      "last_error_at": "0001-01-01T00:00:00Z"
+    },
+    "time": 1794370814.9017992
+  },
+  "independent_deployment_verification": {
+    "verified_at_epoch": 1794370840.6210983,
+    "services": "active\nactive",
+    "cpfs_mount": "/cpfs compactfs fuse.compactfs",
+    "protected_data1": "/data1 /dev/nvme3n1 xfs",
+    "protected_model": "/mnt/model 20006-model fuse.jwanfs",
+    "entries": 0,
+    "cron": "# Mount /cpfs after boot; systemd orders and supervises its SPDK dependency.\n@reboot root /usr/bin/systemctl start compactfs-cpfs.service\n",
+    "cpfs_symlink": "compactfs",
+    "installed_product_sha256": "0e6c03cec205e17645478dd7f424b02846a4862d56489d3da3700b025f9118c0",
+    "sidecar_sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+    "expected_identity": "spdk-v1:d67e194c-c9f6-4452-a554-862bc8224c8e",
+    "helper_identity": "spdk-v1:d67e194c-c9f6-4452-a554-862bc8224c8e",
+    "hello_identity": "spdk-v1:d67e194c-c9f6-4452-a554-862bc8224c8e",
+    "stat": {
+      "mount_point": "/cpfs",
+      "pid": 593594,
+      "started_at": "2026-11-11T04:20:14.808813117Z",
+      "updated_at": "2026-11-11T04:20:40.718950505Z",
+      "uptime_nanos": 25910236393,
+      "codec_name": "raw",
+      "metadata_engine": "bbolt",
+      "hash_algorithm": "xxh3-128",
+      "sync_mode": "backend",
+      "write_buffer_bytes": 0,
+      "write_buffer_pool_bytes": 0,
+      "write_buffer_allocations": 0,
+      "write_buffer_reuses": 0,
+      "write_buffer_zero_bytes": 0,
+      "raw_pending_jobs": 0,
+      "raw_pending_bytes": 0,
+      "raw_errors": 0,
+      "read_cache": {
+        "capacity_bytes": 536870912,
+        "used_bytes": 0,
+        "reserved_bytes": 0,
+        "in_flight": 0,
+        "workers": 32,
+        "ahead": 0,
+        "hits": 0,
+        "misses": 0,
+        "coalesced": 0,
+        "prefetches": 0,
+        "prefetch_hits": 0,
+        "evictions": 0,
+        "errors": 0
+      },
+      "metadata_backup": {
+        "volume_id": "306f4cbaf945d793a26a666e966f524e",
+        "running": false,
+        "completed": 1,
+        "errors": 0,
+        "last_key": "metadata/backups/306f4cbaf945d793a26a666e966f524e/20261111T042014.809587894Z-3c3182a70642f51d-33f0187cab5cb83b19ac70bdba1a6878d8f7cdcb45d45570aec0896374b553e2.db",
+        "last_success": "2026-11-11T04:20:14.811146588Z"
+      },
+      "memory": {
+        "heap_alloc": 7451928,
+        "heap_objects": 8311,
+        "total_alloc": 8364776,
+        "num_gc": 2,
+        "pause_total_ns": 1098920,
+        "staged_inodes": 0
+      },
+      "fuse_metadata": {
+        "lookup_requests": 0,
+        "getattr_requests": 4,
+        "opendir_requests": 3,
+        "readdir_requests": 0,
+        "readdirplus_requests": 3,
+        "getxattr_requests": 0
+      },
+      "fuse_operations": 0,
+      "read_operations": 0,
+      "read_bytes": 0,
+      "read_nanos": 0,
+      "read_borrowed_operations": 0,
+      "read_borrowed_bytes": 0,
+      "read_borrowed_inflight_bytes": 0,
+      "read_borrowed_peak_bytes": 0,
+      "read_borrowed_limit_bytes": 536870912,
+      "write_operations": 0,
+      "write_bytes": 0,
+      "write_nanos": 0,
+      "flush_operations": 0,
+      "flush_nanos": 0,
+      "fsync_operations": 0,
+      "fsync_nanos": 0,
+      "release_operations": 0,
+      "release_nanos": 0,
+      "queue_submitted_jobs": 0,
+      "queue_completed_jobs": 0,
+      "queue_pending_jobs": 0,
+      "queue_pending_bytes": 0,
+      "queue_errors": 0,
+      "chunk_put_operations": 0,
+      "chunk_put_bytes": 0,
+      "chunk_put_nanos": 0,
+      "chunk_put_errors": 0,
+      "put_operations": 0,
+      "put_bytes": 0,
+      "put_nanos": 0,
+      "put_errors": 0,
+      "encode_operations": 0,
+      "encode_bytes": 0,
+      "encode_nanos": 0,
+      "encode_errors": 0,
+      "encode_buffer_allocations": 0,
+      "encode_buffer_reuses": 0,
+      "encode_buffer_pool_bytes": 0,
+      "backend_stat_operations": 0,
+      "backend_stat_nanos": 0,
+      "backend_stat_errors": 0,
+      "backend_put_operations": 0,
+      "backend_put_bytes": 0,
+      "backend_put_nanos": 0,
+      "backend_put_errors": 0,
+      "backend_import_operations": 0,
+      "backend_import_bytes": 0,
+      "backend_import_nanos": 0,
+      "backend_import_fallbacks": 0,
+      "backend_range_operations": 0,
+      "backend_range_bytes": 0,
+      "backend_get_operations": 0,
+      "backend_get_bytes": 0,
+      "backend_get_nanos": 0,
+      "backend_get_errors": 0,
+      "cache_get_operations": 0,
+      "cache_get_bytes": 0,
+      "cache_get_nanos": 0,
+      "cache_get_errors": 0,
+      "cache_hits": 0,
+      "cache_misses": 0,
+      "cache_put_operations": 0,
+      "cache_put_bytes": 0,
+      "cache_put_nanos": 0,
+      "cache_put_errors": 0,
+      "decode_operations": 0,
+      "decode_bytes": 0,
+      "decode_nanos": 0,
+      "decode_errors": 0,
+      "last_error_at": "0001-01-01T00:00:00Z"
+    }
+  },
+  "experiment_notes": {
+    "notes": [
+      {
+        "kind": "setup-orchestration",
+        "detail": "First prepare invocation returned an exec session without retaining session_id; managed process ended before h.prepare and before any format. Original services were stopped. The full-result prepare rerun completed ownership checks, rebound only authorized five BDFs, and successfully initialized leaves. No performance or correctness result is taken from the failed invocation."
+      },
+      {
+        "kind": "manifest",
+        "detail": "Initial baseline object and FUSE wrappers both wrote baseline-manifest.json; latter replaced manifest but individual reports retain exact argv/hash and object aggregate metrics. Harness now writes prefix-phases-manifest.json to preserve independent runs."
+      },
+      {
+        "kind": "step-1",
+        "source": "327907612bc9509315cdcf97957669558baf444d",
+        "binary": "candidate-read-window",
+        "sha256": "9ffecfeb9740188645ebfa22680eb7c45f5334558386e2d06fd5d5127de9cd90",
+        "scope": "One exploratory 64GiB object and FUSE round each, not formal multi-round medians. Same Go clean binaries, format and CRC unchanged. Five leaf UUIDs preserved across restart and baseline formal 64GiB CRC rechecked."
+      },
+      {
+        "kind": "step-2",
+        "source": "c1d3930ee134682976015ba6bf804318e59eb703",
+        "binary": "candidate-workspace",
+        "sha256": "b8da84ca8877f688fc8cbd0f33697582fefbd05f993a4c007926185cb1e2b844",
+        "scope": "One exploratory 64GiB object/data1 and FUSE/tmpfs round each, excluded from later formal multi-round medians. Same Go binaries and data format. Five leaf UUIDs preserved and previous GET candidate64GiB verified after restart. All CRC passed."
+      },
+      {
+        "kind": "step-3",
+        "source": "06714f9b114ad43f439300475b6c6a004c36ab31",
+        "binary": "candidate-pipeline",
+        "sha256": "c31be8dc7499beb7fcf293f7cd65f41005e543dff4ad183f21df0d9298fbb8c2",
+        "scope": "One exploratory 64GiB object/data1 and FUSE/tmpfs round each. Five leaf UUIDs preserved and previous workspace64GiB verified after restart. All CRC passed. Two bounded bdev DATA slots do not imply physical NVMe QD2; formal final A/B remains separate."
+      },
+      {
+        "kind": "auxiliary-metric-fix",
+        "detail": "Recovery-only recheck.py originally divided five-sidecar CPU by first fio job read bytes (2GiB) instead of all 32 jobs (64GiB). Existing candidate-{get,workspace,pipeline}-recovery.json CPU-per-GiB fields are 32x overstated and excluded from performance comparisons; verified=true and full fio CRC results remain valid. Formal benchmark and all comparison CPU metrics already used correct64/128GiB denominators. Fixed helper before final recovery recheck."
+      },
+      {
+        "kind": "step-4",
+        "source": "9ccfb3e2995ce17d546730ad1847d2cb5085be26",
+        "binary": "candidate-noop-flush",
+        "sha256": "26a8d9dbd2d4342297b5cae8bfd33f41cdfc33a29abf519ad6549d22c5348a29",
+        "scope": "Exploratory single64GiB object/data1 and FUSE/tmpfs round. All5 UUIDs preserved and previous pipeline64GiB fullCRC verified. FUSE close to pipeline; object verified read lower with callerCPU higher. Raw result retained; no causal or formal conclusion from single round. Five NVMe identify VWC=0 evidence recorded at preflight; real cached devices retain flush path."
+      },
+      {
+        "kind": "final-formal",
+        "source": "37bdbb4132d12c3b94e372df57363700d00f0b45",
+        "binary": "candidate-final",
+        "sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+        "scope": "Three counterbalancedAB/BA/AB64GiB object/data1 and FUSE/tmpfs rounds. Complete18AIO failures/race validation by implementation agents before hardware. Every formal run verified. Five identities unchanged through normal final restart; final64GiB FUSE CRC32C re-read passed. Object full verification uses size+XXH3-128; native wire/frameCRC32C unchanged."
+      },
+      {
+        "kind": "native-validation-orchestration",
+        "detail": "Implementation-side pipeline validation initially launched AIO/race services in parallel, contending on SPDK core0 process lock; one service exited before readiness. Same-source serial rerun completed successfully. Not a hardware benchmark or formal sample; validation logs retained in pipeline-validation.json / native test outputs."
+      },
+      {
+        "kind": "completed-deployment",
+        "detail": "Formal final AB fully completed; final formal64GiB FUSE volume passed complete CRC32C after normal five-service restart with identical UUIDs. All test leaves stopped before replacing either installed binary. Backed-up original binaries/config remain in artifact. Fixed clean37bdbb4 Go and finalnative binaries atomically installed to/usr/bin and verified. Five owned disk signatures reset only after kernel restoration/ownership validation; new empty original single-service/five-native-member topology restored. Empty/cpfs read/write/fsync/delete, systemd restart, config/helper/HELLO identity agreement, protected mounts, cron and cpfs symlink independently passed. TestArray volumes intentionally discarded after validation, original emptyvolume metadata retained. No further artifact writes after completion signal to parent."
+      }
+    ],
+    "updated": 1794370893.841938
+  },
+  "limitations": [
+    "Three rounds, no statistical-significance claim. Gain is ratio of group medians; paired gains retained separately.",
+    "A/B,B/A,A/B; adjacent same version does not restart. Log position/index/workspace accumulate. New random seeds, not byte-identical files.",
+    "FUSE read remount clears daemon cache, not device cache; decoded cache512MiB remains enabled.",
+    "FUSE spool tmpfs; object spool /data1. No direct layer-to-layer hardware inference.",
+    "FUSE CPU includes daemon and5 polling services, excludes fio and external IRQ/kworker. Busy-poll CPU falls with wall time.",
+    "Object CPU entire write64+verified read64GiB process /128GiB, not phase specific.",
+    "p99 is fio1MiB completion latency, excludes separatefsync/submission.",
+    "Sidecar VmHWM is process-lifetime peak sum, not simultaneous or phase-local; hugetlb separate.",
+    "Bdev counts are not physical NVMe commands; two DATA slots are not hardwareQD2.",
+    "Canonical frame read count reduction is workload specific; uneven short frames can prefetch/re-read DATA.",
+    "Formal throughput is not fault injection or power-loss validation. Original append-only format lacks physical reclamation.",
+    "Deployment restored original native five-member topology, not the benchmark five independent leaves/Array topology."
+  ],
+  "evidence_sha256": [
+    {
+      "path": "/data1/cpfs-direct-aio-qg1l_oaz/regression/report.json",
+      "bytes": 2883,
+      "sha256": "89ed85710a9c327cbb4aef1da0b0e973371f146f7efcfc6ce47a7ea0dc128139"
+    },
+    {
+      "path": "/data1/cpfs-direct-go-8qqxjjsu/go-test.log",
+      "bytes": 36284,
+      "sha256": "ecb0201515fd0034f85161c26ad13c1deda475f12b0ce072c904e48a1bf28a60"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/assemble-report.py",
+      "bytes": 14119,
+      "sha256": "4fd197fd9ed7d481278f378f92a431321e2346f6d5331aed4114ad94cda1e969"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/profile-summary.json",
+      "bytes": 5208,
+      "sha256": "fb798ad7162f84c7ea98ac800e5efb29146cc7c0ff0d468213dc88e8a2f4b85c"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/read-cum.txt",
+      "bytes": 2916,
+      "sha256": "ed0b78f7745895a3b8f59f721e868b1a04ad9bdf656ece01fb371026820f0874"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/read-top.txt",
+      "bytes": 2589,
+      "sha256": "da4b56602eb7ada81c92d113c8913d3ee748b0260125f094f61dcd62c31c78cd"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/read.cpu.pprof",
+      "bytes": 33797,
+      "sha256": "0cb218198b8f772c192e1208fa9f5555344d5e884f2dc878c057c2f7b370f3c6"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/write-cum.txt",
+      "bytes": 3004,
+      "sha256": "877348e71a0ee8971d74d2cc9e99c78a33eb7420d5f0217c3b7f5951ecccaa2c"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/write-top.txt",
+      "bytes": 2639,
+      "sha256": "4deecfc9f8a61c3c8d75178b7514b14a159c77b3e0f74ef243d33267eae9f37b"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/baseline-profile/write.cpu.pprof",
+      "bytes": 32844,
+      "sha256": "dccb0632ce43f45a3226de56811a4091525b2c3a97c0d530e14ca7c85ff301f8"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/candidate-get-comparison.json",
+      "bytes": 3878,
+      "sha256": "4ef1c5ad8e6b56ab6bc0365d96075ad93e283e641b0d4144f5743cb4c3b354e3"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/candidate-noop-flush-comparison.json",
+      "bytes": 3884,
+      "sha256": "a8380705c52a4f30a785b46d7dc797e9300e0ee4020f1e998733659ed5a56a11"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/candidate-pipeline-comparison.json",
+      "bytes": 3881,
+      "sha256": "c2e41bf41d7fc023fb6ac2136aeac115cd13d60c8fba41c873d58e2e88a07373"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/candidate-workspace-comparison.json",
+      "bytes": 3897,
+      "sha256": "f6ac64d0b73eedd8f1e120a037c5d588dd38e8c5fee58507587b7988292a6db3"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/completion-evidence.json",
+      "bytes": 1082,
+      "sha256": "b04703fe0a9e5952663f6d11a616d1444e8d3f74a463dc0f3cab7b8e94c9cfc3"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/deployment-build-manifest.json",
+      "bytes": 8606,
+      "sha256": "b18467c2d0a455bbed538b9e9d2fec5a9dd75151df8bed34138100eaf2c10b3a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/direct-recv-validation.json",
+      "bytes": 1388,
+      "sha256": "879711d0addb02eb13a4ab87040b2b346d4fdca0e49417981e7eabd3684154c9"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/experiment-notes.json",
+      "bytes": 5264,
+      "sha256": "1e03d42d6ee140cd39b082aa5014ad7f04457467783b043fb41f42b6eaca8044"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/experiment-source-manifest.json",
+      "bytes": 22451,
+      "sha256": "8301a94f21645797107c6fef37bcb88801cd9d5a56e9e62767b2908b083e240c"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/final-formal-restart-recheck.json",
+      "bytes": 11945,
+      "sha256": "868ddb52ef4da4151e8518b0b57b7e05651300330c107bd03cf778854ed7c330"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/final-native-build.log",
+      "bytes": 281,
+      "sha256": "d624bd749ba9a9904e2b84a04f0045cf6b61a67854079f85937207a1617bce3d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-order.json",
+      "bytes": 1600,
+      "sha256": "598a5de6027a9f0be5bc2bd6cebd46b2d9b3cc79691c332f88602e29362ab912"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-manifest.json",
+      "bytes": 11144,
+      "sha256": "f80cd7b16e9d7612da7d80e53297361efa603ffb0cea86fd60a704c0936a19aa"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/mount-command.json",
+      "bytes": 716,
+      "sha256": "9cbe5bf615a65aa070cb4c49a0c58e4d39e688b535a8ff3124480c953531a043"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "6a0241f4d397bb993c91cb0c24360e84d7705753dd77fd162a7350c3551d0d48"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/read.command.json",
+      "bytes": 833,
+      "sha256": "d3ee6c09a67ca376eada40a57b750be9fa20bb7719e98c77ebb207388497cbea"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/read.fio.json",
+      "bytes": 6962,
+      "sha256": "ec61db4c7f9785b0184a304e7cbf735e2cf63488be5c51001dc13453577f1c3a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/report.json",
+      "bytes": 498147,
+      "sha256": "93648246f194e788a94296723844d1caa701efe6a4505d3eb2ab417d42651bfb"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/write.command.json",
+      "bytes": 806,
+      "sha256": "d97ee9611fddd5fe31d920692fdf1f03051c16444e7d47445432015efcaa4ea4"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-fuse-r1/write.fio.json",
+      "bytes": 6928,
+      "sha256": "64672df649dea94de1be89cabcec7dee6e6df1d2e712a884680ed3ecb889eff1"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-manifest.json",
+      "bytes": 10648,
+      "sha256": "707b293cfe9498f687e0330777e803934acb785f0e24d18f2310132ef5bc770b"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-r1/aggregate-metrics.json",
+      "bytes": 202839,
+      "sha256": "c5e6c7956405792920effeb51c99bcf237261a1187c562932f2810e61db590bd"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-baseline-object-r1/report.json",
+      "bytes": 7513,
+      "sha256": "3031b7030040d7185011a5c9d0ec766c024ce8e5cdebceb5ebfb2350dfe9a336"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-manifest.json",
+      "bytes": 11304,
+      "sha256": "05001a2b2e00a08ac67b28c9995e502634a0d2203072ee60f865e7a5469d4283"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/mount-command.json",
+      "bytes": 719,
+      "sha256": "2463a59902b91655070b0cc3aaa319ba676ef78fa8a67ad1e9f300868afb1544"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "60314ada149f0faa42bab10cbbec6ee54147f281d55f61e5229e78a454cb40a7"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/read.command.json",
+      "bytes": 836,
+      "sha256": "b60b0bf26fff960ee01d3165c5faf876dcf2837474982944da43b82b57f97f62"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/read.fio.json",
+      "bytes": 6961,
+      "sha256": "7042e5dd3ea512bc40dcb75df4e213d87e6022872445014a0bda93127e0f8d53"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/report.json",
+      "bytes": 497855,
+      "sha256": "d9d0b62497be8f5c3178d82a13266610367eeb92cfa322e120e6c3db4e43d2de"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/write.command.json",
+      "bytes": 809,
+      "sha256": "9b015f81f0b703fba807160dec0923796f939e35c03727555f9e0fcb53474259"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-fuse-r1/write.fio.json",
+      "bytes": 6929,
+      "sha256": "223da0c434dd8d22b87c276e2f89e14a8bc1882e5949aea58526ad7b7c12f03b"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-manifest.json",
+      "bytes": 10810,
+      "sha256": "81c5d96c9876cb42f20d53426147da2f7afb3dc68487dd5848d4c47c569a11af"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-r1/aggregate-metrics.json",
+      "bytes": 202843,
+      "sha256": "5c9dbccf9169f48876d35c55f07785eb6528ab2bee6777eacde0cbc3b4231575"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r1-candidate-object-r1/report.json",
+      "bytes": 7515,
+      "sha256": "1429f06712fdef764b6601a37d88566ac3ce789f69678c0f207cbf0b3c9cf5f9"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-manifest.json",
+      "bytes": 11144,
+      "sha256": "569595a4d2f0d1c2c4b8d17acb493ef7397d79f5716024ce7c77dc1fd4cbd5b0"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/mount-command.json",
+      "bytes": 716,
+      "sha256": "4fd3e8ca07eaae253ae58cf3f84d875b4363736e6f3cc0ac6d1ffbff05f72254"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "0c6667f7e56c69719f137cffd1de7588fb1543a6372fc2d90f2bbccf8971ab64"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/read.command.json",
+      "bytes": 833,
+      "sha256": "3ab3e1d75c2713a2c6da31a355281e086f72192c46ae1608ae06e1d06bdac079"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/read.fio.json",
+      "bytes": 6960,
+      "sha256": "c0eafc25238f5e1fc3e06675e9f0e5557a8723195dc0de4146180ec8f4783dfe"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/report.json",
+      "bytes": 497998,
+      "sha256": "e99f27aced8e2be3fe07ef6fa4c8add772810554bcf7dfe76c8381c1111e405a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/write.command.json",
+      "bytes": 806,
+      "sha256": "4c11ef6615813860d15986229984e575e920a1c78a1c29c02b29f36ca88e26fa"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-fuse-r1/write.fio.json",
+      "bytes": 6928,
+      "sha256": "426a389eaf150e2cae44edc9e7bab1044df84d1ddaeb9ca1d2acb0b0a76ef4de"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-manifest.json",
+      "bytes": 10649,
+      "sha256": "ff3faf3b1318ce23907f7c01f35258cd23a89028b1aaaf5c9f1ae3df61be9094"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-r1/aggregate-metrics.json",
+      "bytes": 202879,
+      "sha256": "d06137fe11340a36e407501cf97d0766c0fe882286a57d12aeca8501ecb62f13"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-baseline-object-r1/report.json",
+      "bytes": 7513,
+      "sha256": "370359b815594b723d984caf4a64c7210c4907cb6e98aca9647349fbe628f9c6"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-manifest.json",
+      "bytes": 11305,
+      "sha256": "340e502c1bc5f6e42a3430e3040df7780efaa8067e6471eac27abbd835cc223d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/mount-command.json",
+      "bytes": 719,
+      "sha256": "d4f3f8efe424ca14f99771df40be44d9603df6026386137f3e0734c156cb755a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "f80968b691c39c1b467753004b304f6ca27df1dbd8def2a42069f2af46237d20"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/read.command.json",
+      "bytes": 836,
+      "sha256": "f2ccabf9c1cc09a4775b18f92eb2bc1a096282926513bc44fe8f79f828e83e01"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/read.fio.json",
+      "bytes": 6961,
+      "sha256": "b5162ca596892ec1cc3147d225b7c92fe6f916218f8134957a7b706dd091c79a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/report.json",
+      "bytes": 501486,
+      "sha256": "7dc99459e890bf3faedaa9ab7a52452c1bc0db16f24ceb2a4af0c100a736caa2"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/write.command.json",
+      "bytes": 809,
+      "sha256": "67b86ded3b418d555c84d96e36e921629c66be895eab1929c19fbcc216e26edf"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-fuse-r1/write.fio.json",
+      "bytes": 6929,
+      "sha256": "dbd0d17378306df66fe29d1f58bf52d91b6dc2be95b11248c059380e766263c2"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-manifest.json",
+      "bytes": 10811,
+      "sha256": "cbd6cca6f0dca38eff322f6287b6d564a3cb204f4268fd0180a3350fee2a9c2b"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-r1/aggregate-metrics.json",
+      "bytes": 204740,
+      "sha256": "a1dbbf2c8c5e9332598d0511857854e0335771fd41de471bf6ed3302e73c8710"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r2-candidate-object-r1/report.json",
+      "bytes": 7515,
+      "sha256": "b81ab7ecb59d5c7c529dfa4755288104dd6f88c09fb4f4bbb41ba81d8e9fe45d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-manifest.json",
+      "bytes": 11143,
+      "sha256": "b2ef24b11df240d36c7239aefa392952a1c910a1c9033f6e165790624545d823"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/mount-command.json",
+      "bytes": 716,
+      "sha256": "2561c0cd472e749082758660178d098fa4308f79cf40c8cf7dde155ef0f09c8e"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "788592fc159e400a429e0ec59420b432559f095785a4dcba146ea39402afd8a4"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/read.command.json",
+      "bytes": 832,
+      "sha256": "29e86084a956d7bf7b9214de60d1a96f02c2000bcb9738be3f8f1eef3c7f4bda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/read.fio.json",
+      "bytes": 6959,
+      "sha256": "37486d6dec37b16f2587cc80e85cc4e978e35b93e35aa7a12021d3157e330ef5"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/report.json",
+      "bytes": 501977,
+      "sha256": "87657179097b946fcf19f33f2403c92f0b892094dbd02d8171aad40519ebb7db"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/write.command.json",
+      "bytes": 805,
+      "sha256": "cd90b4be65fdea1c9d305e27c9fa3f94810dc01455aed49343d8e1854f3524c0"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-fuse-r1/write.fio.json",
+      "bytes": 6927,
+      "sha256": "5e83895eeb601458fd928f0dff9b280f9afdfa6f93bed7690f50d346d099cdef"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-manifest.json",
+      "bytes": 10649,
+      "sha256": "bde1d45b7a1ef0cddea25b75853b5d069c66a0b9074fca03a8e1e8e22bf0f281"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-r1/aggregate-metrics.json",
+      "bytes": 204875,
+      "sha256": "cf6f7b02245bf37f108cba99046e8cd42311ec4d92eee065c8b7c125517ef7ea"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-baseline-object-r1/report.json",
+      "bytes": 7514,
+      "sha256": "dd2b2e6529bc35397c74a8bf53ae0347ad9a8886ffacf29d36419460064bd126"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-manifest.json",
+      "bytes": 11304,
+      "sha256": "c4e3be9c0c6c75e8b292927e1a8e952e6e5fe15d703d3e620e696c266c586d0d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/mount-command.json",
+      "bytes": 719,
+      "sha256": "1c634a9327798cfc18f5634773d06024e811fb00bea1b85c9be35bde610290a9"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/owner.json",
+      "bytes": 62,
+      "sha256": "60f13376e45913f1f05343bd408696c0bc36be0dc975ce1195709d419c0c11fd"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/read.command.json",
+      "bytes": 836,
+      "sha256": "20bd8bba93a17bcab9980e58264f1677121a21c9d61af50472080a3c3c22dc2c"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/read.fio.json",
+      "bytes": 6961,
+      "sha256": "4f4ff3470dc5ce1e4d8b93ace436d1a13ae9e8ec62908949c563b5bf58f57fa9"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/recheck-read.fio.json",
+      "bytes": 6963,
+      "sha256": "65cc39bcbaf58b769d5be30e9bb0aad25a12bf4e6a68425d1f246912b4f3eec5"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/recheck.json",
+      "bytes": 11512,
+      "sha256": "6c359306779fa1ae2fa5539380c96d964cfba2345bfc2756d858d67fe942dc11"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/report.json",
+      "bytes": 497832,
+      "sha256": "e0226957fa71d08e867f9b5b69718f9ecb15c0c9f76d0aa6ff1d4397f6a4798d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/write.command.json",
+      "bytes": 809,
+      "sha256": "152a0168a478c1c7a06fe25be69689bc13521dea4c159c55a349f0cfd2f10fb6"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-fuse-r1/write.fio.json",
+      "bytes": 6929,
+      "sha256": "55c40e20cf46780d0ed4f6f93f780173967e463883fc1aee7ba6491965ebbdcb"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-manifest.json",
+      "bytes": 10810,
+      "sha256": "a7c8242a295fe15fde7b5cb55119278a6884ee40d2f5e5a342e3335c12b4a0fe"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-r1/aggregate-metrics.json",
+      "bytes": 202831,
+      "sha256": "e8ed5be388c91c001dbdacaf85bc5c7073c34d6e28d627f061f81ce74aec5885"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-r1/owner.json",
+      "bytes": 48,
+      "sha256": "5f8bceee703d43747fb838d7ed66a6a492f87ac80b6a376f4df6be130f134fda"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-r3-candidate-object-r1/report.json",
+      "bytes": 7514,
+      "sha256": "dbd3cb2b5a7ddcdc30c9581508198094d1e2f0e70c26adc78e23e45ed73f8179"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/formal-ab-summary.json",
+      "bytes": 47068,
+      "sha256": "e7f2015e46e66f5593f88354dcc4cc9638f963fb8dbc84b915b17c25879a6bba"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/fuse.py",
+      "bytes": 12941,
+      "sha256": "e9eeabfab2d6e98687ff5f9fbd396d88b467eec7de6d69555a8dd9d32523c476"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/hardware-summary.json",
+      "bytes": 325,
+      "sha256": "4a2ac0b9d1b7a181741c6337e1fe6ea62fa192f5b81593171e99e843ae590bf5"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/installed-after-manifest.json",
+      "bytes": 729,
+      "sha256": "0bee4efb6f577b17c42791ed46951fe34f702c68ad765b381407f9b6b37e459b"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/installed-before-manifest.json",
+      "bytes": 574,
+      "sha256": "f922bee6487361afcd55423ae06a717d90e22daa1ca836155983de0743c93d0d"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/manage.py",
+      "bytes": 11363,
+      "sha256": "181d0a9f0fc19730a51b7700b2c8bed296e0c3b652c32655b5704474d72d83ff"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/metrics.py",
+      "bytes": 4027,
+      "sha256": "be40addb8b2c771854410b45eab3ed3c55be64f5801b0efb9bd2c4812ea62e89"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/pipeline-validation.json",
+      "bytes": 1453,
+      "sha256": "d1eb01c0850bfb05d948fdd1a358d2ecac05e9f97cab557b753a21653c5c87e9"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/plan.json",
+      "bytes": 76386,
+      "sha256": "19b73fa6991a36f043090cd59da25e8dbc01e6dff121abf6a7e55e01dfb21122"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/preflight.json",
+      "bytes": 931,
+      "sha256": "fa7b6f3d4d327daab4fcb2977da3726abf864bf8a38f38bd9ca6fc827bd08c31"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/recheck.py",
+      "bytes": 1761,
+      "sha256": "2f5f56ca654487d8d07c05cadeb964ec01c96c1f0e3cd59ffc8342262dae5bab"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/report-recovery-text.txt",
+      "bytes": 1433,
+      "sha256": "a2a2c8ae324e9de7b8c295db3522ca34f80611ab96dc06baec5b960cce66529f"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/restore-evidence.json",
+      "bytes": 3960,
+      "sha256": "38bc0ebb12d98ca8eee885fb65365f9df4c9a36190dd6c471bf64b949ed84aba"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/root-final-verification.json",
+      "bytes": 4464,
+      "sha256": "4aac14c56b027221e8958650f70cebf4bffd722816a92b305be4c5d9f06f999a"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/run-ab.py",
+      "bytes": 2237,
+      "sha256": "72a1c78a5894960a4ae1764fc5a736fa70cc8201ed711f1f2e0631b92f172152"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/run-rounds.py",
+      "bytes": 3517,
+      "sha256": "7241ddd0fe9ecc4258e8d54a61d755008ea28f45a55d0cfdf3f0b00be94fdcdc"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/summarize-ab.py",
+      "bytes": 3874,
+      "sha256": "bfafc8096d0755f17261d2d11e68f142b4a68879a7c536652027bed976ef9577"
+    },
+    {
+      "path": "/data1/spdk-array-optimization-dhpv1w7d/verify-restoration.py",
+      "bytes": 3043,
+      "sha256": "4f7de4877a40a799b8663271ac5fdb22b3b0066a72675b4307ae865cb30234e1"
+    }
+  ],
+  "workload": {
+    "fuse": {
+      "logical_bytes": 68719476736,
+      "files": 32,
+      "file_bytes": 2147483648,
+      "fio_version": "3.36",
+      "engine": "libaio",
+      "direct": true,
+      "bs_bytes": 1048576,
+      "iodepth_per_job": 4,
+      "end_fsync": true,
+      "codec": "raw",
+      "chunk_bytes": 4194304,
+      "write_workers": 32,
+      "write_queue": 128,
+      "read_workers": 32,
+      "decoded_cache_mib": 512,
+      "read_ahead": 0,
+      "raw_cache": false,
+      "encoded_cache": false,
+      "writeback": false,
+      "sync": "backend and metadata per file fsync",
+      "read_verification": "remount then full CRC32C",
+      "array_parallel": 8,
+      "array_spool": "/dev/shm"
+    },
+    "object": {
+      "objects": 16384,
+      "object_bytes": 4194304,
+      "concurrency": 32,
+      "payload": "32 fixed-seed worker payloads reused across objects; fresh keys eachround; full physical writes confirmed",
+      "verification": "size + XXH3-128 on all objects",
+      "array_parallel": 8,
+      "array_spool": "/data1",
+      "core_dedup": false
+    }
+  },
+  "hardware": {
+    "Model name": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "CPU(s)": "96",
+    "Socket(s)": "2",
+    "Core(s) per socket": "24",
+    "Thread(s) per core": "2",
+    "NUMA node(s)": "2",
+    "kernel": "Linux 6.12.0-211.73.1.el10_2.x86_64",
+    "spdk_commit": "0bbb7fe4dccfb31e8d446da8822360704949d1e9",
+    "spdk_describe": "v26.09"
+  },
+  "formal_native_restart_recheck": {
+    "elapsed": 8.884901016950607,
+    "native_before": {
+      "0": {
+        "tick_rate": 2394400000,
+        "ticks": 2476028736645551,
+        "bdevs": [
+          {
+            "name": "Disk0n1",
+            "bytes_read": 3512234496,
+            "num_read_ops": 701568,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 74581870856,
+            "max_read_latency_ticks": 2085148,
+            "min_read_latency_ticks": 13584,
+            "write_latency_ticks": 23216,
+            "max_write_latency_ticks": 23216,
+            "min_write_latency_ticks": 23216,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "1": {
+        "tick_rate": 2394400000,
+        "ticks": 2476028752033331,
+        "bdevs": [
+          {
+            "name": "Disk1n1",
+            "bytes_read": 3509215744,
+            "num_read_ops": 700965,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 74602999274,
+            "max_read_latency_ticks": 2926820,
+            "min_read_latency_ticks": 12616,
+            "write_latency_ticks": 21896,
+            "max_write_latency_ticks": 21896,
+            "min_write_latency_ticks": 21896,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "2": {
+        "tick_rate": 2394400000,
+        "ticks": 2476028770828769,
+        "bdevs": [
+          {
+            "name": "Disk2n1",
+            "bytes_read": 3521696256,
+            "num_read_ops": 703458,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 74697674012,
+            "max_read_latency_ticks": 2818858,
+            "min_read_latency_ticks": 12778,
+            "write_latency_ticks": 22770,
+            "max_write_latency_ticks": 22770,
+            "min_write_latency_ticks": 22770,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "3": {
+        "tick_rate": 2394400000,
+        "ticks": 2476028786885197,
+        "bdevs": [
+          {
+            "name": "Disk3n1",
+            "bytes_read": 3489030656,
+            "num_read_ops": 696933,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 74973996196,
+            "max_read_latency_ticks": 1840610,
+            "min_read_latency_ticks": 14114,
+            "write_latency_ticks": 21756,
+            "max_write_latency_ticks": 21756,
+            "min_write_latency_ticks": 21756,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "4": {
+        "tick_rate": 2394400000,
+        "ticks": 2476028801385623,
+        "bdevs": [
+          {
+            "name": "Disk4n1",
+            "bytes_read": 3500384768,
+            "num_read_ops": 699201,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 74880819188,
+            "max_read_latency_ticks": 4145570,
+            "min_read_latency_ticks": 13526,
+            "write_latency_ticks": 22958,
+            "max_write_latency_ticks": 22958,
+            "min_write_latency_ticks": 22958,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      }
+    },
+    "native_after": {
+      "0": {
+        "tick_rate": 2394400000,
+        "ticks": 2476050168963843,
+        "bdevs": [
+          {
+            "name": "Disk0n1",
+            "bytes_read": 17172967936,
+            "num_read_ops": 717758,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 98646795196,
+            "max_read_latency_ticks": 5149720,
+            "min_read_latency_ticks": 13584,
+            "write_latency_ticks": 23216,
+            "max_write_latency_ticks": 23216,
+            "min_write_latency_ticks": 23216,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "1": {
+        "tick_rate": 2394400000,
+        "ticks": 2476050187986409,
+        "bdevs": [
+          {
+            "name": "Disk1n1",
+            "bytes_read": 17494802944,
+            "num_read_ops": 717540,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 99335682494,
+            "max_read_latency_ticks": 9570554,
+            "min_read_latency_ticks": 12616,
+            "write_latency_ticks": 21896,
+            "max_write_latency_ticks": 21896,
+            "min_write_latency_ticks": 21896,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "2": {
+        "tick_rate": 2394400000,
+        "ticks": 2476050199402937,
+        "bdevs": [
+          {
+            "name": "Disk2n1",
+            "bytes_read": 17498845696,
+            "num_read_ops": 720023,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 99072652176,
+            "max_read_latency_ticks": 5165356,
+            "min_read_latency_ticks": 12778,
+            "write_latency_ticks": 22770,
+            "max_write_latency_ticks": 22770,
+            "min_write_latency_ticks": 22770,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "3": {
+        "tick_rate": 2394400000,
+        "ticks": 2476050215747465,
+        "bdevs": [
+          {
+            "name": "Disk3n1",
+            "bytes_read": 17394459136,
+            "num_read_ops": 713413,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 99297859872,
+            "max_read_latency_ticks": 5463344,
+            "min_read_latency_ticks": 14114,
+            "write_latency_ticks": 21756,
+            "max_write_latency_ticks": 21756,
+            "min_write_latency_ticks": 21756,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      },
+      "4": {
+        "tick_rate": 2394400000,
+        "ticks": 2476050233332583,
+        "bdevs": [
+          {
+            "name": "Disk4n1",
+            "bytes_read": 17093616128,
+            "num_read_ops": 715311,
+            "bytes_written": 4096,
+            "num_write_ops": 1,
+            "bytes_unmapped": 0,
+            "num_unmap_ops": 0,
+            "bytes_copied": 0,
+            "num_copy_ops": 0,
+            "read_latency_ticks": 99202281002,
+            "max_read_latency_ticks": 20305218,
+            "min_read_latency_ticks": 13526,
+            "write_latency_ticks": 22958,
+            "max_write_latency_ticks": 22958,
+            "min_write_latency_ticks": 22958,
+            "unmap_latency_ticks": 0,
+            "max_unmap_latency_ticks": 0,
+            "min_unmap_latency_ticks": 0,
+            "copy_latency_ticks": 0,
+            "max_copy_latency_ticks": 0,
+            "min_copy_latency_ticks": 0,
+            "io_error": {},
+            "driver_specific": {}
+          }
+        ]
+      }
+    },
+    "sidecar": {
+      "leaves": [
+        {
+          "index": 0,
+          "cpu_seconds": 16.46,
+          "user_seconds": 11.79,
+          "system_seconds": 4.67,
+          "rss_mib": 96.4921875,
+          "peak_rss_mib": 96.4921875,
+          "hugetlb_mib": 1024.0,
+          "voluntary_ctxt_switches": 90589,
+          "nonvoluntary_ctxt_switches": 203
+        },
+        {
+          "index": 1,
+          "cpu_seconds": 16.66,
+          "user_seconds": 11.88,
+          "system_seconds": 4.78,
+          "rss_mib": 96.40234375,
+          "peak_rss_mib": 96.40234375,
+          "hugetlb_mib": 1024.0,
+          "voluntary_ctxt_switches": 92820,
+          "nonvoluntary_ctxt_switches": 252
+        },
+        {
+          "index": 2,
+          "cpu_seconds": 16.73,
+          "user_seconds": 11.85,
+          "system_seconds": 4.88,
+          "rss_mib": 96.34765625,
+          "peak_rss_mib": 96.34765625,
+          "hugetlb_mib": 1024.0,
+          "voluntary_ctxt_switches": 92561,
+          "nonvoluntary_ctxt_switches": 168
+        },
+        {
+          "index": 3,
+          "cpu_seconds": 16.53,
+          "user_seconds": 11.8,
+          "system_seconds": 4.73,
+          "rss_mib": 95.37890625,
+          "peak_rss_mib": 95.37890625,
+          "hugetlb_mib": 1024.0,
+          "voluntary_ctxt_switches": 92346,
+          "nonvoluntary_ctxt_switches": 208
+        },
+        {
+          "index": 4,
+          "cpu_seconds": 16.51,
+          "user_seconds": 11.82,
+          "system_seconds": 4.69,
+          "rss_mib": 95.203125,
+          "peak_rss_mib": 95.203125,
+          "hugetlb_mib": 1024.0,
+          "voluntary_ctxt_switches": 89949,
+          "nonvoluntary_ctxt_switches": 190
+        }
+      ],
+      "cpu_seconds": 82.89,
+      "cpu_seconds_per_gib": 1.29515625,
+      "rss_mib": 479.82421875,
+      "peak_rss_mib_sum": 479.82421875,
+      "hugetlb_mib": 5120.0,
+      "voluntary_ctxt_switches": 458265,
+      "nonvoluntary_ctxt_switches": 1021
+    },
+    "verified": true,
+    "candidate_sha256": "ab0c5c59e06ea5ac309999d94895bb6899a54fa5f5843d21216e60afcbac5c4c",
+    "identities": [
+      "spdk-v1:be43dcf3-9cc4-4cdd-8a88-f01063e0689f",
+      "spdk-v1:9c407bb0-4c68-4e78-bedd-0e93aa266c96",
+      "spdk-v1:7d11b923-1b46-4426-9d07-9f97e384e025",
+      "spdk-v1:e89575db-9522-4e4f-add5-3717c3f1c944",
+      "spdk-v1:960d0393-6ec3-4448-a089-924cc0404077"
+    ],
+    "logical_bytes": 68719476736,
+    "cpu_denominator_gib": 64
+  }
+}

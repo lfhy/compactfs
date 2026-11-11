@@ -85,6 +85,8 @@ storage, err := core.New(option.Config{},
 
 2026-11-11 的五盘独立 NVMe 测试分开记录 XFS direct fio、Array 对象 API 和 FUSE。旧[性能对照](xfs-array-raid0-performance-20261111.md)的 SPDK 列使用原生服务自身多盘聚合；复用同一 `backend.Array`、只替换五个 Local/SPDK 叶成员的比较见[后续实测](spdk-array-raid0-performance-20261111.md)。RAID0 仍是对象散列分布且无冗余；两条 Array 路径保留相同 spool、SHA-256 和提交记录，不能用裸设备吞吐推算 FUSE，也不能把不同聚合实现的差值解释成叶 backend 收益。
 
+原生服务有界双槽、GET 合并和 DMA 复用的后续[三轮交错 A/B](spdk-array-optimization-20261111.md)固定 Go 产品与五个单盘 store，仅更换原生二进制；该结果与历史 Local 参照分开。
+
 成员在启动时无法打开（例如本地目录 I/O 失败）也可以降级读取；它不会被当成可写空目录。介质/凭据恢复后须重新打开配置执行离线修复，再重挂。所有成员均不可用时拒绝启动。
 
 枚举要求每个条带组至少有一份有效成员目录；丢失完整组时会报错，空替换盘不会让不完整列表变成成功。物理提交记录损坏使枚举失败时，可用已知逻辑 key 执行单对象 Repair，修复后重新枚举。

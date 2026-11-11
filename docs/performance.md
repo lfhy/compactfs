@@ -12,6 +12,8 @@
 
 后续[相同 Array RAID0 对照](spdk-array-raid0-performance-20261111.md)及[JSON](spdk-array-raid0-performance-20261111.json)使用五个独立单盘 SPDK store 作为叶成员。64 GiB、32 jobs、相同 Array 算法和 FUSE spool 下，SPDK 写/校验读中位数 **4,162.80 / 7,252.90 MiB/s**，相对 Local/XFS 为 **−39.1% / −18.3%**。SPDK 合计 FUSE 与五 sidecar CPU 为 **5.168 / 5.212 秒/GiB**，其中包含五个轮询核的开销，另用 5 GiB hugepage；进程外内核 CPU 未计入。对象 API 同 `/data1` spool 三轮也另列；没有把不同聚合实现或不同 spool 混为后端收益。
 
+同日[原生服务优化 A/B](spdk-array-optimization-20261111.md)及[JSON](spdk-array-optimization-20261111.json)固定 Go/Array 和五个 store UUID，按 A/B、B/A、A/B 各三轮执行，仅替换原生二进制。FUSE 持久写 **4,084.48 → 5,311.67 MiB/s（+30.0%）**，完整校验读 **7,173.36 → 7,373.44 MiB/s（+2.8%）**；对象持久写 **5,568.37 → 7,470.66 MiB/s（+34.2%）**。完整校验、故障排空和 COMMIT/anchor 确认保留，报告分开逐步探索、独立 profile、进程 CPU/hugetlb 与历史 Local 参照；本轮未重测 Local。
+
 ## 测量范围与环境
 
 - 主机：双路 Xeon Gold 6336Y，96 逻辑 CPU；历史报告使用 Go 1.26.0、`CGO_ENABLED=0`。

@@ -8,6 +8,7 @@
 
 - SPDK 可作为 Array 的独立叶 backend；storage-arrays、spdk-backend 与 setup 说明同一对象 RAID0 路径、独立 socket/身份和配置拥有的客户端关闭责任。多服务对照保留相同 SHA-256/spool/提交记录，区分 Array 与原生服务自身多盘聚合，性能证据按实际拓扑单列。
 - spdk-array-raid0-performance-20261111.md/.json 记录相同 Array 连接五个 Local/XFS 或五个独立单盘 SPDK store 的三轮对照；FUSE spool 同为 tmpfs、对象主组同为 /data1，另列敏感性。保留各盘 RPC、完整校验与正常重启、FUSE/sidecar CPU/RSS/hugetlb 以及部署恢复证据；不同构建的算法审计不称同二进制 A/B，整对象工具 CPU 不虚拆读写，不以相同 Array 推导纯 NVMe 驱动差值。
+- spdk-array-optimization-20261111.md/.json 记录仅替换原生服务、固定 Go/Array/五个 store UUID 的三轮 A/B、B/A、A/B。分开单步诊断、独立 Go profile 和正式中位数；保留全部校验、逐盘 bdev 请求、故障 drain、实际 SDK/race、恢复部署与二进制摘要。组中位数比值不称配对收益，busy-poll CPU、生命周期 RSS、hugetlb 和物理命令分开；旧 Local 只作历史参照，不使用有分母错误的 recovery 辅助 CPU。
 
 - 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。全WAL暂不压缩、在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
 

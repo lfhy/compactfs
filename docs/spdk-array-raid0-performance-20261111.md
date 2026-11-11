@@ -1,5 +1,7 @@
 # 同一 Array RAID0：5×Local/XFS 与 5×SPDK 实测
 
+本报告保留优化前的测量快照。后续对原生服务的定位、有界流水线与固定 Go 产品的三轮交错 A/B 见[优化实测](spdk-array-optimization-20261111.md)；以下原始指标不改写。
+
 2026-11-11，在同一台服务器、同五块授权 NVMe 上，保留 compactfs **同一套 `backend.Array(level=raid0)`**，只替换五个叶 backend。Local/XFS 的 FUSE 持久写/完整校验读三轮中位数为 **6,838.38 / 8,879.65 MiB/s**；独立 SPDK 叶为 **4,162.80 / 7,252.90 MiB/s**，分别变化 **-39.1% / -18.3%**。当前这套 SPDK 叶实现没有带来吞吐收益。
 
 [前一份报告](xfs-array-raid0-performance-20261111.md)的 SPDK 列由原生服务自身聚合五盘，Local 则经过 Array，聚合实现不同。这里纠正比较口径；原始历史 JSON 保留。
