@@ -15,6 +15,7 @@
 - 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 100 µs 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。
 - 默认 `SyncInterval` 每 50 ms 建立一次 fsync 边界；显式 `Sync` 在队列尾部插入屏障，等待此前事务并执行 `db.Sync`。普通 create/unlink 成功不承诺崩溃持久，文件 fsync 和 `compactfs sync` 才建立确认边界。
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
+- UpdateFileChunk 供有/无 raw 写回共用，按已接受的 Count 截断，单引用与 size/mtime 同事务；保留最新 canonical 名字、权限及 Nlink，不为单块发布复制或遍历整个 manifest。ReplaceChunk 仍是只改预期引用的 CAS，不能拿不带比较的更新替代后台 staged 上传发布。
 - `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。源与目标是同 inode 时保持两个名字不变；普通 Rename 保留目标存在时报错，目录移动禁止环。
 - Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v3。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。

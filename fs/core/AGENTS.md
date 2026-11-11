@@ -17,6 +17,7 @@
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
 - namespace最后链接删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败或仍有其他链接时不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
+- 未启用 raw 写回时，每个编码任务通过 Namespace.UpdateFileChunk 仅提交自己的引用和当时 size/mtime，不复制或 diff 整份 manifest，也不发布缓存中的权限或名字。metaMu 串行同 inode 提交，namespace I/O 前后均检查 active 任务身份，旧任务不得清理后续覆盖；截断与属性变更仍先排空任务。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
 - `read.go`、`raw_refill.go` 处理后端加载、预取和 raw 回填；`result.go` 描述切片/FD 读取结果。
 - `File.ReadBorrowed` 是回复适配器可选能力，单个完整不可变范围先尝试 raw FD，再尝试借解码缓存只读切片；普通 Read/ReadAt、空洞、跨块和可变范围沿用原路径。缓存淘汰只删引用，借用结果持有切片到回复后 Done，不得修改或提前回收。按每次借用的完整 backing capacity 计费，上限为本卷解码缓存容量；满额则复制，缩容和关闭不撤销在途结果。`read_borrowed_*` 统计逻辑回复量及保守计费的在途、峰值与上限。

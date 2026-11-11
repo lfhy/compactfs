@@ -206,18 +206,15 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 				h.metaMu.Lock()
 				h.mu.Lock()
 				if h.active[job.index] == job {
-					updated := meta.Entry{
-						Inode: h.entry.Inode, Parent: h.entry.Parent, Name: h.entry.Name,
-						Kind: h.entry.Kind, Mode: h.entry.Mode, UID: h.entry.UID, GID: h.entry.GID,
+					// Only this job's slot changes. The namespace owns the current
+					// manifest and attributes; copying and diffing the full manifest
+					// here makes each small update grow with the entire file.
+					update := meta.FileChunkUpdate{
 						Size: h.entry.Size, ModTime: h.entry.ModTime,
-						Chunks: append([]chunk.Ref(nil), h.entry.Chunks...),
+						Count: len(h.entry.Chunks), Index: job.index, Ref: ref,
 					}
-					if len(updated.Chunks) <= job.index {
-						updated.Chunks = append(updated.Chunks, make([]chunk.Ref, job.index+1-len(updated.Chunks))...)
-					}
-					updated.Chunks[job.index] = ref
 					h.mu.Unlock()
-					if updateErr := f.namespace.Update(ctx, updated); updateErr != nil {
+					if _, updateErr := f.namespace.UpdateFileChunk(ctx, h.inode, update); updateErr != nil {
 						runErr = updateErr
 					} else {
 						h.mu.Lock()

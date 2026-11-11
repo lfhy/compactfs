@@ -98,6 +98,9 @@ S3 复用可 seek 的输入，其他输入以有界内存复制到临时文件�
 cache 为空或 `writeback=false` 时，`writeback.go` 使用有界编码提交队列：
 可变块 → 编码/去重 → backend → 元数据。此时 fsync 等待该路径的后端提交，
 无法提供依赖原始 NVMe 层的“先本地确认、稍后压缩”边界。
+单个任务经 `Namespace.UpdateFileChunk` 提交 inode 的 size/mtime 和自己的 chunk 键，
+不复制或 diff 整份 manifest，不重写名字、权限和其他块。每 inode 的提交锁及
+namespace I/O 前后的 active 任务身份检查保持旧任务与覆盖写入的发布顺序。
 
 ## 读取与回填
 
