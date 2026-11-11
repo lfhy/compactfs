@@ -12,12 +12,17 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/klauspost/reedsolomon"
 )
 
 const arrayStripeBytes = 256 << 10
+
+// Each active copy borrows one fixed-size buffer until its read/write finishes;
+// only private temporary files retain the snapshot after that buffer is returned.
+var arraySpoolBuffers = sync.Pool{New: func() any { return make([]byte, 1<<20) }}
 
 type arrayRecord struct {
 	layout         [32]byte
@@ -162,7 +167,9 @@ func (a *Array) spool(ctx context.Context, r io.Reader, size int64) (_ *arrayFil
 		}
 	}()
 	h := sha256.New()
-	f.size, err = io.Copy(io.MultiWriter(f.File, h), contextReader{ctx, r})
+	buffer := arraySpoolBuffers.Get().([]byte)
+	defer arraySpoolBuffers.Put(buffer)
+	f.size, err = io.CopyBuffer(io.MultiWriter(f.File, h), contextReader{ctx, r}, buffer)
 	if err != nil {
 		return nil, err
 	}

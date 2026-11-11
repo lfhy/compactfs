@@ -75,6 +75,8 @@ Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个
 
 RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`，无需 cgo。
 对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
+
+Array 的私有 spool 用共享池中固定 1 MiB CopyBuffer 逐段复制和计算原 SHA-256，输入只消费一次，错误删除与 Get Close 所有权不变；并发复制各自独占缓冲，不按对象大小驻留。可重读输入的双 SHA 方案未启用。
 临时文件承接大对象，有界 stripe 不随备份体积增长；只有所有选定成员持久化成功才确认写入。详见 [backend 指导](../fs/backend/README.md)。
 
 - 公共存储配置使用 fs/option.Config 与有类型的 With*，在 core.New 统一应用；Afero/FUSE/blk 和 CLI 复用，协议参数留在导出层，不新增转发包；运行时资源上限由组装方quiesce后调用core的显式SetResourceLimits调整，卷格式仍固定。

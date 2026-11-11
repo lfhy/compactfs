@@ -231,6 +231,9 @@ ID、成员顺序和布局固定在各成员的二进制 superblock 中，重开
 
 编码复用 [klauspost/reedsolomon](https://github.com/klauspost/reedsolomon/tree/v1.12.4)，支持无 cgo 构建。逐对象最多使用组宽 × 256 KiB 的编码 stripe，元数据备份不整体读入内存；物理容量还包括 padding、提交记录和校验片，List/Stat 的 Size 返回逻辑编码对象长度。
 
+写入与读回的私有 spool 以固定 1 MiB 池缓冲复制并计算 SHA-256，每次复制结束后归还缓冲；
+输入仍只消费一次，文件快照与调用方 Close 删除责任保持。内存随同时复制数增长，不随对象大小增长。
+
 ### 阵列配置文件
 
 CLI 的 `--backend-type array` 使用 `[storage.array]`，块模式使用 `[block.storage.array]`。成员只从配置读取，几何和并发参数可由 CLI 覆盖：
