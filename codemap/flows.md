@@ -199,6 +199,8 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 
 元数据读取：OpenNamespace 单次装载；路径 LookupAttr 不复制 Chunks；core.Attr 只合并已有写状态。FUSE 使用可由内核 FORGET 回收的动态 inode，持久编号仍来自 Namespace。Stats.memory 区分 Go 堆/GC/写状态数量，RSS 由系统测量。实测见 [元数据调查](../docs/metadata-performance.md)。
 
+SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
+
 目录读取：fh 名字游标 → Namespace 结构修改锁 → Barrier 等待此前异步更新（无 fsync）→ 短只读事务 Seek(parent/name) → 有限属性页。FUSE cookie 记录序号，READDIRPLUS 复用 inode 后刷新 dirty 属性；Afero 同页处理打开文件状态。rename/unlink 与 inode/dentry 同事务，快照/备份携带完整索引。CLI 的 directory-page-size 经 fs/option 作用到同一个 core。
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；go-fuse bridge 仍负责 Lookup 登记和 FORGET。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。

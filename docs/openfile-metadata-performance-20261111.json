@@ -1,0 +1,112 @@
+{
+  "kind": "compactfs-openfile-manifest-before-after-v1",
+  "scope": "SDK-only pure Memory metadata/backend, virtual full raw4MiB refs; no payload reads/writes or disk throughput; shared host and short microbench timings",
+  "before_report": "/data1/compactfs-open-manifest-probe-s162ddjd/results.json",
+  "before_report_sha256": "cacc95b12f9e966cd6e233a5ef473e2404aa3c8ea4b0739ea4820413e02658dd",
+  "after_report": "/data1/compactfs-open-optimization-ylys57vb/results-after.json",
+  "after_report_sha256": "3efea2dd2824c358ecbdb03de1903dab2c29f72a5e9cd21e7b6309070bc8153a",
+  "same_probe_sha256": "a20094bb66bf5f90b7fd68e3bb2594119494c5f994557e843d4d6a02f2c6c999",
+  "rows": [
+    {
+      "refs": 0,
+      "before_median_ns": 497.232,
+      "after_median_ns": 524.197,
+      "before_median_bytes_per_op": 336,
+      "after_median_bytes_per_op": 336,
+      "before_iterations": [
+        1000,
+        1000,
+        1000
+      ],
+      "after_iterations": [
+        1000,
+        1000,
+        1000
+      ],
+      "all_refs_and_aliases_verified": true,
+      "all_backend_io_zero": true
+    },
+    {
+      "refs": 1024,
+      "before_median_ns": 29350.379,
+      "after_median_ns": 511.687,
+      "before_median_bytes_per_op": 82256,
+      "after_median_bytes_per_op": 336,
+      "before_iterations": [
+        1000,
+        1000,
+        1000
+      ],
+      "after_iterations": [
+        1000,
+        1000,
+        1000
+      ],
+      "all_refs_and_aliases_verified": true,
+      "all_backend_io_zero": true
+    },
+    {
+      "refs": 65536,
+      "before_median_ns": 3608911.475,
+      "after_median_ns": 888.85,
+      "before_median_bytes_per_op": 5243216,
+      "after_median_bytes_per_op": 336,
+      "before_iterations": [
+        40,
+        40,
+        40
+      ],
+      "after_iterations": [
+        40,
+        40,
+        40
+      ],
+      "all_refs_and_aliases_verified": true,
+      "all_backend_io_zero": true
+    }
+  ],
+  "checks": {
+    "core_and_afero_test": 0,
+    "core_and_afero_race": 0,
+    "core_and_afero_vet": 0,
+    "benchmark": 0
+  },
+  "before_identity": {
+    "base_commit": "738a4f5458ee711b2c12f6d6682c417e5e5c48f2",
+    "source_sha256": {
+      "fs/core/file.go": "23eac248846ee6de5f99ca6eba3eac3110698436efc692aed3cba64a39e59319",
+      "fs/core/attributes.go": "98efe89c2565ac7e038930e3ea0ce4671332e156c9edfc1982c6bc5e6b10ef8c",
+      "fs/meta/store.go": "7a9bb9ac8f337657c5dd8ebf0333a747839853188259cb5842af408d4875bf54"
+    },
+    "probe_sha256": "a20094bb66bf5f90b7fd68e3bb2594119494c5f994557e843d4d6a02f2c6c999",
+    "binary_sha256": "9cda396be155ea42df20851451eab8b4cf6649752ffd7bfd486c4b96c6de73c0",
+    "go_version": "go1.26.0",
+    "gomaxprocs": 1
+  },
+  "after_identity": {
+    "base_commit": "738a4f5458ee711b2c12f6d6682c417e5e5c48f2",
+    "source_sha256": {
+      "fs/core/file.go": "9c0e78ec152ce278b1061356a7f41a0026ae10c9e49a2fbd79a7d4ca9690d4b3",
+      "fs/core/attributes.go": "98efe89c2565ac7e038930e3ea0ce4671332e156c9edfc1982c6bc5e6b10ef8c",
+      "fs/meta/store.go": "7a9bb9ac8f337657c5dd8ebf0333a747839853188259cb5842af408d4875bf54",
+      "fs/core/open_bench_test.go": "9485f80461d4c3b8c5fc0a870918a1d46fde621ad0a28a87199553f1c4da53dd"
+    },
+    "probe_sha256": "a20094bb66bf5f90b7fd68e3bb2594119494c5f994557e843d4d6a02f2c6c999",
+    "binary_sha256": "4e478d1a12ec0595af04b659862c1e76d259a9d44203c5ef492b38bf6697d841",
+    "go_version": "go1.26.0",
+    "gomaxprocs": 1
+  },
+  "integrated_checks": {
+    "core_afero_option_test": 0,
+    "core_afero_race": 0,
+    "core_afero_vet": 0,
+    "BenchmarkOpenFileManifest_count3_100x": 0,
+    "benchmark_median_ns_by_refs": {
+      "0": 544.6,
+      "1024": 563.4,
+      "65536": 764.7
+    },
+    "benchmark_bytes_per_op": 337,
+    "benchmark_allocs_per_op": 2
+  }
+}

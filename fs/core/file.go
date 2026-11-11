@@ -29,7 +29,7 @@ func (f *FileSystem) OpenFile(ctx context.Context, parent uint64, name string) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	entry, err := f.namespace.Lookup(parent, name)
+	entry, err := f.namespace.LookupAttr(parent, name)
 	if err != nil {
 		return nil, err
 	}

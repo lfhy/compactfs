@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- openfile-metadata-performance-20261111.md/.json 记录 SDK OpenFile 去掉 manifest 复制的独立三轮纯 RAM A/B；明确 FUSE OpenData 原本不走该路径，不换算为文件系统吞吐。保留原始报告/源码/二进制摘要、别名生命周期和完整引用校验。
+
 - metadata-reader-progress-20261111.md/.json 记录三条增量更新等待时释放 RAM 锁、ClearChunks 修改门禁及满 512 队列的读进展验证。50ms 是注入停顿，不作业务吞吐或瓶颈占比；保留回滚、取消、打洞/CAS和两引擎关闭重开证据。
 
 - xfstests-metadata.md 与 xfstests-metadata-validation-20261111.json 记录独立 SDK plain-FUSE helper、上游测试白名单和逐例隔离；验证报告保留真实 FAIL、NOTRUN 与早期 harness 错误，不把小型兼容测试称作全套认证或性能测量。原生引擎与源码/二进制 SHA 绑定，打开删除、时间戳、点目录项等差异必须明确。
