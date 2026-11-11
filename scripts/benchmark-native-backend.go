@@ -78,9 +78,12 @@ func main() {
 	connections := flag.Int("spdk-max-conns", 32, "bounded native connection pool")
 	var arrayMembers multiFlag
 	flag.Var(&arrayMembers, "array-member", "repeatable independent Local directory for an Array backend")
+	var arraySockets multiFlag
+	flag.Var(&arraySockets, "array-spdk-socket", "repeatable independent SPDK object socket for an Array backend; excludes array-member")
 	arrayLevel := flag.String("array-level", "raid0", "Array level used with --array-member")
 	arrayID := flag.String("array-id", "", "Array identity; defaults to the output directory name")
 	arrayParallel := flag.Int("array-parallel", 8, "Array member fan-out limit")
+	arrayTemp := flag.String("array-temp", "", "Array spool directory; defaults to output/temp")
 	count := flag.Int("objects", 4096, "fresh objects per case")
 	sizeMiB := flag.Int("object-mib", 4, "object size in MiB")
 	concurrency := flag.String("concurrency", "1,8,32", "comma separated publisher/reader counts")
@@ -94,23 +97,38 @@ func main() {
 	must(os.Mkdir(root, 0700))
 	ctx := context.Background()
 	var store backend.Backend
+	var arrayConfig *backend.ArrayConfig
 	kind := "local"
-	if len(arrayMembers) > 0 {
+	if len(arrayMembers)+len(arraySockets) > 0 {
 		kind = "array"
-		if *socket != "" || len(arrayMembers) < 2 {
-			panic("array backend needs at least two members and no SPDK socket")
+		if *socket != "" || len(arrayMembers)+len(arraySockets) < 2 || (len(arrayMembers) > 0 && len(arraySockets) > 0) {
+			panic("array backend needs at least two Local members or two SPDK sockets, without mixing them or --spdk-socket")
 		}
 		id := *arrayID
 		if id == "" {
 			id = filepath.Base(root)
 		}
 		config := backend.ArrayConfig{ID: id, Level: *arrayLevel, Parallel: *arrayParallel, TempDir: filepath.Join(root, "temp")}
+		if *arrayTemp != "" {
+			config.TempDir, err = filepath.Abs(*arrayTemp)
+			must(err)
+		}
 		for index, path := range arrayMembers {
 			absolute, err := filepath.Abs(path)
 			must(err)
 			config.Members = append(config.Members, backend.MemberConfig{ID: fmt.Sprintf("member%d", index), Type: "local", Path: absolute})
 		}
+		for index, path := range arraySockets {
+			absolute, err := filepath.Abs(path)
+			must(err)
+			client, err := backend.NewSPDK(ctx, backend.SPDKConfig{Socket: absolute, MaxConns: *connections})
+			must(err)
+			identity := client.StorageIdentity()
+			must(client.Close())
+			config.Members = append(config.Members, backend.MemberConfig{ID: fmt.Sprintf("member%d", index), Type: "spdk", SPDK: backend.SPDKConfig{Socket: absolute, MaxConns: *connections, ExpectedIdentity: identity}})
+		}
 		store, err = config.Open(ctx)
+		arrayConfig = &config
 	} else if *socket == "" {
 		store, err = backend.NewLocal(filepath.Join(root, "objects"))
 	} else {
@@ -135,6 +153,11 @@ func main() {
 	}
 	if id, ok := store.(interface{ StorageIdentity() string }); ok {
 		report["storage_identity"] = id.StorageIdentity()
+	}
+	if arrayConfig != nil {
+		report["array"] = arrayConfig
+		report["write_boundary"] = "Array PutImmutable: SHA-256 spool, durable leaf part and commit record publication; SPDK leaves additionally include CSP1 CRC32C"
+		report["read_boundary"] = "Array Get: full leaf read, SHA-256 verified spool, full XXH3-128 verification and Close; file fadvise only for Local members"
 	}
 	save := func() {
 		b, e := json.MarshalIndent(report, "", "  ")

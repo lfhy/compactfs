@@ -97,6 +97,7 @@ func (o *BackendConfig) Validate() error {
 		for i := range o.Array.Members {
 			o.Array.Members[i].Path = conf.ExpandUser(o.Array.Members[i].Path)
 			o.Array.Members[i].S3.TempDir = conf.ExpandUser(o.Array.Members[i].S3.TempDir)
+			o.Array.Members[i].SPDK.Socket = conf.ExpandUser(o.Array.Members[i].SPDK.Socket)
 		}
 		if err := o.Array.Validate(); err != nil {
 			return err

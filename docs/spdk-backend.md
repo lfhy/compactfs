@@ -2,7 +2,7 @@
 
 `--backend-type=spdk` 通过 Unix socket 将对象交给独立原生 SPDK 服务，服务直接访问
 NVMe。Go 客户端位于 `fs/backend`，产品仍以 `CGO_ENABLED=0` 构建；SPDK 服务单独构建和启动。
-这条路径不在 SPDK 上再挂 XFS，也不使用 Local Array 代替原生后端。
+这条路径不在 SPDK 上再挂 XFS。原生客户端也可作为 `backend.Array` 的叶成员，复用项目内部 RAID/EC 算法。
 服务的初始化、启动及当前持久化和空间回收边界见[原生服务指导](../native/spdk/README.md)。
 
 原生磁盘格式 v1 当前是实验性 append-only 日志：覆盖和删除追加记录，不回收旧 extent，
@@ -80,6 +80,10 @@ defer storage.Close()
 
 三个导出使用现有 `WithChunks`，没有独立 SPDK 存储选项。应用拥有客户端，先停止导出和请求，
 再关闭 core，最后关闭 SPDK 客户端。Get 的流必须由调用方关闭；客户端不冒充本地 FD 或 hardlink。
+
+同层 RAID0 对照可以用五个独立单盘服务作为 `ArrayConfig` 的五个 `type="spdk"` 叶成员，配置见[对象阵列](../fs/backend/README.md#阵列配置文件)。`cpfs setup --level raid0 --members 'spdk:/run/cpfs-a.sock,spdk:/run/cpfs-b.sock'` 可生成配置；各叶的预期身份和连接上限由 TOML 设置。配置打开的客户端随 `Array.Close()` 关闭，直接 SDK `NewArray` 注入的客户端仍由应用持有。
+
+对象和 FUSE 基准均支持重复 `--array-spdk-socket PATH`，与 Local `--array-member`、单服务 `--spdk-socket` 互斥。两侧使用同一 `--array-id`、`--array-level raid0`、`--array-parallel`、`--array-temp`；工具先记录并固定每叶 UUID，复用完整 Array 的 spool/SHA-256/提交记录。FUSE 可重复 `--array-spdk-rpc PATH` 采集全部服务的 bdev 计数；SPDK 成员不执行文件 fadvise。FUSE daemon CPU 与 sidecar CPU/hugepage 应分别记录。
 CLI Runtime 只关闭自己打开的后端；命名空间注入的共享 backend 继续由外层 owner 关闭。
 
 有 raw 缓存时，`fsync local` 仍只确认本地可恢复；`cpfs sync` 和 backend 同步等待对象提交。

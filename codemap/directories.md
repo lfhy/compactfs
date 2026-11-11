@@ -202,6 +202,7 @@ compactfs/
 | Afero 对象适配、可选缓存与所有权 | [afero.go](../fs/backend/afero.go)、[缓存边界测试](../fs/backend/afero_cache_test.go)、[README](../fs/backend/README.md) |
 | S3 请求、条件发布与有界上传准备 | [s3.go](../fs/backend/s3.go)、[s3_test.go](../fs/backend/s3_test.go) |
 | SPDK Unix 流客户端、连接池和身份校验 | [spdk.go](../fs/backend/spdk.go)、[接入指导](../docs/spdk-backend.md) |
+| Array 独立 SPDK 叶配置与客户端所有权 | [array_config.go](../fs/backend/array_config.go)、[边界测试](../fs/backend/array_spdk_test.go) |
 | CLI 后端选择与共享配置 | [cmd/storage/backend.go](../cmd/storage/backend.go)、[配置与重开测试](../cmd/storage/backend_test.go) |
 | 编码缓存、解码缓存、raw 缓存 | [cache.go](../fs/cache/cache.go)、[reader/cache.go](../fs/cache/reader/cache.go)、[writer/store.go](../fs/cache/writer/store.go) |
 | 分片目录 FD、合并目录同步 | [fs/cache/writer/directory.go](../fs/cache/writer/directory.go) |

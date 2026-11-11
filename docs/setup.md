@@ -59,7 +59,7 @@ cpfs new --yes --config-only -c /data1/ec.toml \
 ```
 
 示例中的磁盘和 bucket 需替换成实际的独立存储。RAID/EC 可用模式、容量开销、故障边界和 Go 接入见[对象阵列](storage-arrays.md)。
-`--members` 可重复或使用逗号分隔；本地路径也接受 `local:/absolute/path`。
+`--members` 可重复或使用逗号分隔；本地路径也接受 `local:/absolute/path`，原生对象服务使用 `spdk:/absolute/socket`。例如 `--level raid0 --members 'spdk:/run/cpfs-a.sock,spdk:/run/cpfs-b.sock'` 创建相同的内部对象阵列，每个叶成员连接独立服务；各成员的 `max_conns` 和 `expected_identity` 在生成的 TOML `storage.array.members.spdk` 中设置。`--config-only` 不连接或初始化这些服务。
 不填 members 时创建布局所需的最少成员目录，适合本机试用；这些目录不会自动变成独立故障域。
 Memory 成员只用于进程存活期间的测试，退出会丢失内容。
 

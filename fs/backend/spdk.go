@@ -23,9 +23,9 @@ import (
 // socket, not a filesystem root. ExpectedIdentity optionally pins its persistent
 // storage identity; moving a socket does not change that identity.
 type SPDKConfig struct {
-	Socket           string `toml:"socket" json:"socket"`
-	MaxConns         int    `toml:"max_conns" json:"max_conns"`
-	ExpectedIdentity string `toml:"expected_identity" json:"expected_identity"`
+	Socket           string `toml:"socket" json:"socket" mapstructure:"socket"`
+	MaxConns         int    `toml:"max_conns" json:"max_conns" mapstructure:"max_conns"`
+	ExpectedIdentity string `toml:"expected_identity" json:"expected_identity" mapstructure:"expected_identity"`
 }
 
 // Validate checks configuration without opening a socket. Zero MaxConns uses 32.
@@ -86,6 +86,7 @@ const (
 )
 
 var spdkCRCTable = crc32.MakeTable(crc32.Castagnoli)
+var errSPDKIdentityMismatch = errors.New("SPDK storage identity mismatch")
 
 // NewSPDK validates and performs a HELLO handshake before returning. Each new
 // connection verifies the same identity. Dial and HELLO have a five-second
@@ -233,7 +234,7 @@ func (b *SPDK) dial(ctx context.Context) (net.Conn, error) {
 	}
 	if wanted != "" && wanted != string(identity) {
 		b.mu.Unlock()
-		return nil, fmt.Errorf("SPDK storage identity mismatch: got %q want %q", identity, wanted)
+		return nil, fmt.Errorf("%w: got %q want %q", errSPDKIdentityMismatch, identity, wanted)
 	}
 	b.identity = string(identity)
 	b.mu.Unlock()

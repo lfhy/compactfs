@@ -65,7 +65,7 @@ func (c *Command) Init(args ...string) error {
 	f.StringVar(&c.level, "level", "single", "single、raid0/1/5/6/10/50/60 或 ec")
 	f.StringVar(&c.backendType, "backend-type", "", "spdk 连接原生对象服务；留空使用 level/members 选择后端")
 	storage.SPDKFlags(f, &c.spdk, "storage.spdk")
-	f.StringsVar(&c.members, "members", "", "逗号分隔成员：本地路径、local:/path、s3://bucket/prefix 或 memory")
+	f.StringsVar(&c.members, "members", "", "逗号分隔成员：本地路径、local:/path、s3://bucket/prefix、spdk:/absolute/socket 或 memory")
 	f.IntVar(&c.data, "data-shards", 0, "EC 数据片数，默认 4")
 	f.IntVar(&c.parity, "parity-shards", 0, "EC 校验片数，默认 2")
 	f.IntVar(&c.group, "group-size", 0, "RAID50/60 每组成员数，默认 3/4")
@@ -406,6 +406,12 @@ func (c *Command) settings() (map[string]any, error) {
 			if err := m.S3.Validate(); err != nil {
 				return nil, err
 			}
+		case strings.HasPrefix(location, "spdk:"):
+			m.Type = "spdk"
+			m.SPDK.Socket = conf.ExpandUser(strings.TrimPrefix(location, "spdk:"))
+			if err := m.SPDK.Validate(); err != nil {
+				return nil, err
+			}
 		default:
 			if location == "" {
 				return nil, errors.New("成员位置不能为空")
@@ -452,6 +458,9 @@ func (c *Command) settings() (map[string]any, error) {
 		}
 		if m.Type == "s3" {
 			storage["s3"] = m.S3
+		}
+		if m.Type == "spdk" {
+			storage["spdk"] = m.SPDK
 		}
 	} else {
 		id := make([]byte, 16)

@@ -7,6 +7,7 @@
 - `Open`/`OpenWithCodec` 拥有完整本地 Runtime：writer 锁、cache/staging、codec/core 按构造顺序登记并逆序关闭。OpenWithCodec 在任何验证前接管注入 codec closer，所有早失败和最终关闭都恰好关闭一次。
 - `Runtime.Backend` 是 runtime 使用的对象后端，供离线备份组装借用；自己打开的资源由 Runtime 关闭，注入资源由原 owner 管理。`BackendConfig.Open(ctx)` 只打开对象后端，与 `storage.Open(profile)` 不同。
 - SPDK通过独立原生服务的Unix socket直接访问NVMe；BackendConfig统一storage/block.storage的spdk字段与CLI。解析只校验，不连接或格式化设备；显式SPDK失败不回退其他后端。Runtime登记自己打开的io.Closer，先排空core再关连接，构造失败也释放；注入backend仍借用。SPDKFlags供setup输出schema复用，不复制默认值与字段绑定。
+- Array 的每个 type=spdk 成员通过 members.spdk 配置独立 socket、max_conns、expected_identity；两个配置作用域均展开 socket 的 ~。ArrayConfig 创建的客户端由 Array.Close 接入既有 Runtime io.Closer 链，FUSE/blk 和离线命令共用，不增加导出专属选项。
 - `OpenExport` 创建 mount/blk 共享的本地或远程 Export；只有这两种导出允许远程配置，离线命令及 Open 拒绝退回本地卷。
 - `export.go` 拥有 Export/OpenExport；本地 `Export.StartDiagnostics` 显式创建 fs/stat 服务，借用 Export.FileSystem 的统计/日志/同步能力；mount 在 FUSE Mount 前调用，blk 在开始 serve 前调用。远程 Export 保留原行为，不创建本地 socket。Export.Close 串行启停，先停止并等待诊断 listener/请求，再关闭引擎与资源；底层closer仍按其原有重复调用语义执行，Export不额外缓存该结果，不据此声称Client.Close会重试。失败清理和重复关闭不能提前释放仍被诊断请求借用的引擎。
 - `ForNamespace` 浅拷贝 Profile 并保留外层 backend、native metadata 和 writer 锁的借用关系；命名空间关闭不得关闭共用 native DB。metadataPath 后缀仅作为 raw-cache owner，不能另开 native 库。CoordinatedBackup 禁用单 core 快照。

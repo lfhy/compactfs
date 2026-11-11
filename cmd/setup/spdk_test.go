@@ -82,3 +82,38 @@ func TestSPDKSetupRejectsMixedGeometryAndInvalidClientOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestSPDKArraySetupConfigOnly(t *testing.T) {
+	for _, level := range []string{"single", "raid0"} {
+		t.Run(level, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv("HOME", root)
+			path, state := filepath.Join(root, "volume.toml"), filepath.Join(root, "state")
+			members := "spdk:~/one.sock"
+			if level != "single" {
+				members += ",spdk:~/two.sock"
+			}
+			command := New()
+			if err := command.Init("--yes", "--config-only", "-c", path, "--root", state, "--level", level, "--members", members); err != nil {
+				t.Fatal(err)
+			}
+			if err := command.run(strings.NewReader(""), io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			parsed, _, err := storage.ParseMount("compactfs mount", []string{"-c", path, "--foreground"}, conf.GatewayOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if level == "single" {
+				if parsed.Profile.Kind != "spdk" || parsed.Profile.SPDK.Socket != filepath.Join(root, "one.sock") {
+					t.Fatal("single SPDK member lost")
+				}
+			} else if parsed.Profile.Kind != "array" || len(parsed.Profile.Array.Members) != 2 || parsed.Profile.Array.Members[1].SPDK.Socket != filepath.Join(root, "two.sock") {
+				t.Fatal("Array SPDK members lost")
+			}
+			if _, err := os.Stat(state); !os.IsNotExist(err) {
+				t.Fatalf("config-only opened storage: %v", err)
+			}
+		})
+	}
+}

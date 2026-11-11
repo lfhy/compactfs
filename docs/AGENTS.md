@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- SPDK 可作为 Array 的独立叶 backend；storage-arrays、spdk-backend 与 setup 说明同一对象 RAID0 路径、独立 socket/身份和配置拥有的客户端关闭责任。多服务对照保留相同 SHA-256/spool/提交记录，区分 Array 与原生服务自身多盘聚合，性能证据按实际拓扑单列。
+
 - 当前默认部署入口weighted-deployment.md：typed MetaServer/AuthServer组装独立固定成员加权Raft，未配成员加入自身；weight改变票份额，priority仅影响等待。Gateway按Consensus.Generation/Term路由、物理路径经owner转发，region只作网络标签。全WAL暂不压缩、在线票权变更未实现，Raft在线GC拒启。两物理机仅Gateway公开的证据在weighted-crosshost-validation-20261109.md，不以功能短测宣称峰值。
 
 - 用户操作说明写在对应主题文档，代码导航、分层依赖与流程维护在 `codemap/`；避免复制大段地图形成不同版本。

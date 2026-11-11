@@ -56,6 +56,8 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 
 [SPDK 后端](../docs/spdk-backend.md)由纯 Go Unix socket 客户端和独立原生服务组成；后者直接访问 NVMe，不是 Go 模块或 cgo 运行依赖。连接池有界，构造和每条新连接核对持久存储身份。原生服务的构建、提交和回收边界见[native/spdk](../native/spdk/README.md)。[2026-11-05 实验](../docs/spdk-20261105.md)保留当时文件 AIO/XFS/内核 NVMe 的结果，不能替代当前原生对象或 FUSE 测量。
 
+Array 的 SPDK 叶与 Local/S3/Memory 使用相同对象 RAID/EC 实现。五个单盘 SPDK 服务与五个 Local 成员的同层对照保留 SHA-256、spool 和提交记录成本；SPDK 叶另含 Unix socket/CRC32C/原生日志确认，CPU、hugepage 与持久边界需单独记录。
+
 单机Local/S3后端没有全局对象GC；集群Data提供需显式启用的有界GC，根包含全部空间当前/历史/备份与有效上传计划。元数据事务、raw clean淘汰和释放引用仍是不同机制。
 活动元数据位于本地；CLI 默认启动、每 5 分钟和正常关闭时生成一致 bbolt 快照到 backend，每卷保留 7 份。快照中的 staged 数据上传后才发布，SHA-256 标识快照；显式 compact 回收空闲页，rebuild 校验备份和对象存在性后原子恢复。库用户用 MetadataBackup 显式开启；local fsync 不等待备份。
 

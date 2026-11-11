@@ -1,11 +1,12 @@
 # Chunk 对象 RAID / EC
 
-阵列位于编码对象与叶 backend 之间：`raw cache → codec → backend.Array → Local/S3/Memory`。
+阵列位于编码对象与叶 backend 之间：`raw cache → codec → backend.Array → Local/S3/SPDK/Memory`。
 内容寻址和去重仍由 chunk.Store 负责；编码不小于原数据时保存 raw，再做镜像或 EC。
 元数据在本地 bbolt/Pebble 中，自动备份同样经过阵列保护。
 
 支持 RAID0、RAID1、RAID5、RAID6、RAID10、RAID50、RAID60 和通用 k+m EC。
 成员可以混用不同介质，例如 RAID1 的本地盘 + S3，或 EC 的多个本地盘 + 多个 S3 prefix。
+SPDK 成员连接独立原生对象服务；五个单盘服务可作为五个 Array RAID0 叶成员，复用与 Local 完全相同的对象散列、SHA-256、spool 和提交记录。成员 TOML 见 [backend 指导](../fs/backend/README.md#阵列配置文件)，不由 Array 启动或格式化设备。
 引导和非交互命令见[创建文件系统](setup.md)，完整布局表、TOML 和 SDK 参数见[backend 指导](../fs/backend/README.md#raid-与-ec-对象阵列)。
 
 | 布局 | 数据占用估算（编码后） | 故障恢复 |
@@ -70,7 +71,7 @@ storage, err := core.New(option.Config{},
 ```
 
 共用选项与生命周期见 [fs/option](../fs/option/README.md)；
-应用应先停止导出、关闭 core，再释放自己拥有的成员资源。
+应用应先停止导出、关闭 core，再调用配置创建的 `objects.Close()`；直接 `NewArray` 注入的成员仍由应用自行释放。
 同一元数据库不能同时由独立 Afero 与 CLI mount 进程写入，切换导出先正常关闭前一个入口。
 
 ## 已验证范围
