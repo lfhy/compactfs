@@ -101,6 +101,9 @@ cache 为空或 `writeback=false` 时，`writeback.go` 使用有界编码提交�
 单个任务经 `Namespace.UpdateFileChunk` 提交 inode 的 size/mtime 和自己的 chunk 键，
 不复制或 diff 整份 manifest，不重写名字、权限和其他块。每 inode 的提交锁及
 namespace I/O 前后的 active 任务身份检查保持旧任务与覆盖写入的发布顺序。
+`SetAttr` 不改大小时只经 `Namespace.UpdateAttributes` 写一条 inode metadata，
+不遍历 chunk/dentry；有 raw 状态时合并未提交的 size/mtime，显式 mtime 只在
+更新被接受后写回该状态。原有 flush、history、引用退休与 fsync 边界继续生效。
 
 ## 读取与回填
 

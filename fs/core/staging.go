@@ -54,7 +54,7 @@ func (f *FileSystem) forgetStagedFile(inode uint64, state *stagedFile) {
 }
 
 func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (meta.Entry, error) {
-	entry, err := f.namespace.Get(inode)
+	entry, _, err := f.namespace.GetChunk(inode, -1)
 	if err != nil {
 		return meta.Entry{}, err
 	}

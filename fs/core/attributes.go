@@ -92,6 +92,15 @@ func applyAttr(entry *meta.Entry, update AttrUpdate) {
 	}
 }
 
+func metadataAttributes(update AttrUpdate) meta.AttributeUpdate {
+	attrs := meta.AttributeUpdate{Mode: update.Mode, UID: update.UID, GID: update.GID, ModTime: update.ModTime}
+	if update.Mode != nil {
+		mode := *update.Mode & 0o7777
+		attrs.Mode = &mode
+	}
+	return attrs
+}
+
 // SetAttr preserves pending writes and retires truncated raw references through
 // the same durable metadata path used by regular writes.
 func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
@@ -140,16 +149,11 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	if update.Size == nil && (attr.Kind != meta.KindFile || f.staging == nil) {
+		return f.namespace.UpdateAttributes(ctx, inode, metadataAttributes(update))
+	}
 	if attr.Kind != meta.KindFile {
-		if update.Size != nil {
-			return meta.Entry{}, regularFileError(attr.Kind)
-		}
-		// Special inodes have no stream or raw writeback state. Attribute-only
-		// changes stay in metadata even when the volume has a staging cache.
-		return f.namespace.Modify(ctx, inode, func(entry *meta.Entry) error {
-			applyAttr(entry, update)
-			return nil
-		})
+		return meta.Entry{}, regularFileError(attr.Kind)
 	}
 	if update.Size != nil && (*update.Size < 0 || *update.Size > math.MaxInt64-int64(f.splitter.Size)) {
 		return meta.Entry{}, syscall.EFBIG
@@ -237,15 +241,12 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 			return meta.Entry{}, jobs, err
 		}
 	}
-	updated, err := f.namespace.Modify(ctx, inode, func(current *meta.Entry) error {
-		applyAttr(current, update)
-		if update.ModTime != nil {
-			state.modTime = *update.ModTime
-		}
-		return nil
-	})
+	updated, err := f.namespace.UpdateAttributes(ctx, inode, metadataAttributes(update))
 	if err != nil {
 		return meta.Entry{}, jobs, err
+	}
+	if update.ModTime != nil {
+		state.modTime = *update.ModTime
 	}
 	updated.Size, updated.ModTime = state.size, state.modTime
 	return updated, jobs, nil

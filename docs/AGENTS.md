@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- metadata-update-performance-20261111.md/.json 记录默认非 raw 写路径复用单 chunk 更新、属性专用事务及三轮大 manifest 微基准；保留旧源码独立二进制与新源码覆盖 SHA、async accept + Barrier/SyncNever 的边界，不把分配/延迟变化换算成端到端吞吐。清理阶段 profile 与业务写阶段明确区分。
+
 - xfs-spdk-final-comparison-20261111.md/.json 记录同五盘、同Go/Array的最终三轮XFS/SPDK取舍和Local部署；保留SPDK对象读优势、固定先后顺序、全部校验/失败尝试、CPU范围和tmpfs基准与持久spool生产配置的差别。原始历史JSON不改，删除前源码从本地git访问。
 
 - 当前对象阵列通过 Local/S3/Memory 叶工作；XFS 是 Local 使用的文件系统，不增加独立 backend 类型。setup、block、storage-arrays 与当前 CLI/TOML 保持一致，不保留已移除的 SPDK 使用入口。

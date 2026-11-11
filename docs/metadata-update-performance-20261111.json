@@ -1,0 +1,1702 @@
+{
+  "date": "2026-11-11",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "scope": "metadata microbenchmark; bbolt async acceptance plus final native Barrier, SyncNever; not per-operation fsync or end-to-end throughput",
+  "production_change": {
+    "chunk_path_commit": "738c0601d9c48c0ff33de236913672d704a0b222",
+    "attribute_api_source_sha256": "705354bcdecf31134bbbd6b9d0dd9d75d02470620a21bb0872c2a82a0243ae86"
+  },
+  "baseline": {
+    "head": "5c841ca107f5e699e4297393a480343a8701624a",
+    "benchmark_sha256": "741f0f53837bfcff32d6b4c526d59a99967a352e0547da9b104beeaa7e5354c1",
+    "boundary": "bbolt async accept plus final timed Barrier; SyncNever, not per-operation fsync",
+    "dataset": "1/1024/65536 refs; sparse first/middle/last populated and full; metadata only 4KiB refs; no object I/O",
+    "status": "complete",
+    "environment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/data1/compactfs-slow-olzjwpfm/meta-update-head-5c841ca-7bh0bg60/tmp"
+    },
+    "binary_sha256": "6233d01f34f0228b1d51d507992ec8c1067330d507f378e010f16a3936236586",
+    "benchmark_command": [
+      "/data1/compactfs-slow-olzjwpfm/meta-update-head-5c841ca-7bh0bg60/meta-update-head.test",
+      "-test.run=^$",
+      "-test.bench=^BenchmarkNamespaceUpdateManifest$",
+      "-test.benchmem",
+      "-test.benchtime=20x",
+      "-test.cpu=1",
+      "-test.count=1",
+      "-test.timeout=30s"
+    ],
+    "host_load_limitations": "Host is shared. User may run a local-disk application benchmark. No user processes were stopped. No simultaneous host/process CPU snapshot was captured for the three baseline repeats, so timings are observational, not an isolated hardware capacity measurement."
+  },
+  "current": {
+    "head": "738c0601d9c48c0ff33de236913672d704a0b222",
+    "source_snapshot_overlays": {
+      "codemap/flows.md": "2ba0198dd0c13288c0ccae97c60db170c77bc00ce2da6f1f371b0c5c23a63230",
+      "fs/core/AGENTS.md": "fcc94658d328ad239b5999e58ee8b1901887d831f2062c4364d36b0b94e50c3a",
+      "fs/core/attributes.go": "98efe89c2565ac7e038930e3ea0ce4671332e156c9edfc1982c6bc5e6b10ef8c",
+      "fs/core/staging.go": "af43e0abf7bca2968734180577362b6d037484ecfe358f9ee5bd2fe6bc3fb3ab",
+      "fs/meta/AGENTS.md": "c14fbd296895d3967181dbd1101f474d51862aee76b0123427453baa340379d9",
+      "fs/core/attributes_metadata_test.go": "17c43b287a23541b201d43482bd54e4ac2f4c787315912cb6e47387ea64fc3f9",
+      "fs/meta/attributes.go": "705354bcdecf31134bbbd6b9d0dd9d75d02470620a21bb0872c2a82a0243ae86",
+      "fs/meta/update_bench_test.go": "744ed7e24a14924ccd39887c8682e3eb42ecda5a2c30845c7623a7d4e61bb7d8"
+    },
+    "worktree_patch_sha256": "7e2f33fb0e63cf358234f19a1fa4fe3bcb8038d9b232fab93a80fe2824345424",
+    "benchmark_sha256": "744ed7e24a14924ccd39887c8682e3eb42ecda5a2c30845c7623a7d4e61bb7d8",
+    "boundary": "bbolt async accept plus final timed Barrier; SyncNever, not per-operation fsync",
+    "dataset": "same seed/inputs as original baseline: 1/1024/65536 refs; sparse first/middle/last populated and full; metadata only 4KiB refs; no object I/O",
+    "host_load_limitations": "Shared host; user may run local-disk application benchmark. No user process stopped. Timings are microbenchmark observations, not isolated hardware capacity. CPU and process counter deltas recorded per round.",
+    "status": "complete",
+    "environment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/data1/compactfs-slow-olzjwpfm/meta-update-attrs-7dva4xu_/tmp"
+    },
+    "binary_sha256": "6665d14a2926d21ebe9fc0b9b3b17f3f6343a78760e3e1d9f65d92fd30dde015",
+    "benchmark_command": [
+      "/data1/compactfs-slow-olzjwpfm/meta-update-attrs-7dva4xu_/meta-update-attrs.test",
+      "-test.run=^$",
+      "-test.bench=^BenchmarkNamespaceUpdateManifest$",
+      "-test.benchmem",
+      "-test.benchtime=20x",
+      "-test.cpu=1",
+      "-test.count=1",
+      "-test.timeout=30s"
+    ]
+  },
+  "current_results": {
+    "rounds": 3,
+    "iterations_per_case": 20,
+    "boundary": "bbolt async accept plus final timed Barrier; SyncNever, not per-operation fsync",
+    "rows": [
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3445.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3535.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3479.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          }
+        ],
+        "ns_per_op": {
+          "median": 3479.0,
+          "min": 3445.0,
+          "max": 3535.0
+        },
+        "bytes_per_op": {
+          "median": 2258,
+          "min": 2258,
+          "max": 2258
+        },
+        "allocs_per_op": {
+          "median": 32,
+          "min": 32,
+          "max": 32
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 1880.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1978.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1937.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          }
+        ],
+        "ns_per_op": {
+          "median": 1937.0,
+          "min": 1880.0,
+          "max": 1978.0
+        },
+        "bytes_per_op": {
+          "median": 1118,
+          "min": 1118,
+          "max": 1118
+        },
+        "allocs_per_op": {
+          "median": 18,
+          "min": 18,
+          "max": 18
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 3223.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 3227.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 2868.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          }
+        ],
+        "ns_per_op": {
+          "median": 3223.0,
+          "min": 2868.0,
+          "max": 3227.0
+        },
+        "bytes_per_op": {
+          "median": 2263,
+          "min": 2244,
+          "max": 2263
+        },
+        "allocs_per_op": {
+          "median": 28,
+          "min": 28,
+          "max": 28
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 1429.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1452.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1437.0,
+            "bytes_per_op": 687,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 1437.0,
+          "min": 1429.0,
+          "max": 1452.0
+        },
+        "bytes_per_op": {
+          "median": 668,
+          "min": 668,
+          "max": 687
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 268813.0,
+            "bytes_per_op": 609108,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 347363.0,
+            "bytes_per_op": 609105,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 265234.0,
+            "bytes_per_op": 609105,
+            "allocs_per_op": 40
+          }
+        ],
+        "ns_per_op": {
+          "median": 268813.0,
+          "min": 265234.0,
+          "max": 347363.0
+        },
+        "bytes_per_op": {
+          "median": 609105,
+          "min": 609105,
+          "max": 609108
+        },
+        "allocs_per_op": {
+          "median": 40,
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 2378.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 3088.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2504.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          }
+        ],
+        "ns_per_op": {
+          "median": 2504.0,
+          "min": 2378.0,
+          "max": 3088.0
+        },
+        "bytes_per_op": {
+          "median": 1416,
+          "min": 1416,
+          "max": 1416
+        },
+        "allocs_per_op": {
+          "median": 19,
+          "min": 19,
+          "max": 19
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 400627.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 378844.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 346605.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          }
+        ],
+        "ns_per_op": {
+          "median": 378844.0,
+          "min": 346605.0,
+          "max": 400627.0
+        },
+        "bytes_per_op": {
+          "median": 690202,
+          "min": 690202,
+          "max": 690202
+        },
+        "allocs_per_op": {
+          "median": 33,
+          "min": 33,
+          "max": 33
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 1462.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1464.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1652.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 1464.0,
+          "min": 1462.0,
+          "max": 1652.0
+        },
+        "bytes_per_op": {
+          "median": 678,
+          "min": 678,
+          "max": 678
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 23331092.0,
+            "bytes_per_op": 38808741,
+            "allocs_per_op": 303
+          },
+          {
+            "ns_per_op": 23450786.0,
+            "bytes_per_op": 38808485,
+            "allocs_per_op": 302
+          },
+          {
+            "ns_per_op": 23113928.0,
+            "bytes_per_op": 38808470,
+            "allocs_per_op": 302
+          }
+        ],
+        "ns_per_op": {
+          "median": 23331092.0,
+          "min": 23113928.0,
+          "max": 23450786.0
+        },
+        "bytes_per_op": {
+          "median": 38808485,
+          "min": 38808470,
+          "max": 38808741
+        },
+        "allocs_per_op": {
+          "median": 302,
+          "min": 302,
+          "max": 303
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3555.0,
+            "bytes_per_op": 1726,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3565.0,
+            "bytes_per_op": 1726,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3605.0,
+            "bytes_per_op": 1726,
+            "allocs_per_op": 21
+          }
+        ],
+        "ns_per_op": {
+          "median": 3565.0,
+          "min": 3555.0,
+          "max": 3605.0
+        },
+        "bytes_per_op": {
+          "median": 1726,
+          "min": 1726,
+          "max": 1726
+        },
+        "allocs_per_op": {
+          "median": 21,
+          "min": 21,
+          "max": 21
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 25241175.0,
+            "bytes_per_op": 44048345,
+            "allocs_per_op": 290
+          },
+          {
+            "ns_per_op": 25996196.0,
+            "bytes_per_op": 44048342,
+            "allocs_per_op": 290
+          },
+          {
+            "ns_per_op": 26331130.0,
+            "bytes_per_op": 44048701,
+            "allocs_per_op": 292
+          }
+        ],
+        "ns_per_op": {
+          "median": 25996196.0,
+          "min": 25241175.0,
+          "max": 26331130.0
+        },
+        "bytes_per_op": {
+          "median": 44048345,
+          "min": 44048342,
+          "max": 44048701
+        },
+        "allocs_per_op": {
+          "median": 290,
+          "min": 290,
+          "max": 292
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 2258.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 2117.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 2320.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 2258.0,
+          "min": 2117.0,
+          "max": 2320.0
+        },
+        "bytes_per_op": {
+          "median": 678,
+          "min": 678,
+          "max": 678
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3294.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3543.0,
+            "bytes_per_op": 2278,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 3663.0,
+            "bytes_per_op": 2278,
+            "allocs_per_op": 33
+          }
+        ],
+        "ns_per_op": {
+          "median": 3543.0,
+          "min": 3294.0,
+          "max": 3663.0
+        },
+        "bytes_per_op": {
+          "median": 2278,
+          "min": 2258,
+          "max": 2278
+        },
+        "allocs_per_op": {
+          "median": 33,
+          "min": 32,
+          "max": 33
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 1942.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1882.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1911.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          }
+        ],
+        "ns_per_op": {
+          "median": 1911.0,
+          "min": 1882.0,
+          "max": 1942.0
+        },
+        "bytes_per_op": {
+          "median": 1118,
+          "min": 1118,
+          "max": 1118
+        },
+        "allocs_per_op": {
+          "median": 18,
+          "min": 18,
+          "max": 18
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 2841.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 2886.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 2868.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          }
+        ],
+        "ns_per_op": {
+          "median": 2868.0,
+          "min": 2841.0,
+          "max": 2886.0
+        },
+        "bytes_per_op": {
+          "median": 2244,
+          "min": 2244,
+          "max": 2263
+        },
+        "allocs_per_op": {
+          "median": 28,
+          "min": 28,
+          "max": 28
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 1365.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1438.0,
+            "bytes_per_op": 687,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1434.0,
+            "bytes_per_op": 687,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 1434.0,
+          "min": 1365.0,
+          "max": 1438.0
+        },
+        "bytes_per_op": {
+          "median": 687,
+          "min": 668,
+          "max": 687
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 442105.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 432305.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 452185.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          }
+        ],
+        "ns_per_op": {
+          "median": 442105.0,
+          "min": 432305.0,
+          "max": 452185.0
+        },
+        "bytes_per_op": {
+          "median": 609092,
+          "min": 609092,
+          "max": 609092
+        },
+        "allocs_per_op": {
+          "median": 40,
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 2466.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2437.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2442.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          }
+        ],
+        "ns_per_op": {
+          "median": 2442.0,
+          "min": 2437.0,
+          "max": 2466.0
+        },
+        "bytes_per_op": {
+          "median": 1403,
+          "min": 1403,
+          "max": 1403
+        },
+        "allocs_per_op": {
+          "median": 19,
+          "min": 19,
+          "max": 19
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 490319.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 482654.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 496491.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          }
+        ],
+        "ns_per_op": {
+          "median": 490319.0,
+          "min": 482654.0,
+          "max": 496491.0
+        },
+        "bytes_per_op": {
+          "median": 690202,
+          "min": 690202,
+          "max": 690202
+        },
+        "allocs_per_op": {
+          "median": 33,
+          "min": 33,
+          "max": 33
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 1474.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1678.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 1485.0,
+            "bytes_per_op": 678,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 1485.0,
+          "min": 1474.0,
+          "max": 1678.0
+        },
+        "bytes_per_op": {
+          "median": 678,
+          "min": 678,
+          "max": 678
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 28487476.0,
+            "bytes_per_op": 38810118,
+            "allocs_per_op": 306
+          },
+          {
+            "ns_per_op": 30212419.0,
+            "bytes_per_op": 38809312,
+            "allocs_per_op": 306
+          },
+          {
+            "ns_per_op": 29571934.0,
+            "bytes_per_op": 38810136,
+            "allocs_per_op": 306
+          }
+        ],
+        "ns_per_op": {
+          "median": 29571934.0,
+          "min": 28487476.0,
+          "max": 30212419.0
+        },
+        "bytes_per_op": {
+          "median": 38810118,
+          "min": 38809312,
+          "max": 38810136
+        },
+        "allocs_per_op": {
+          "median": 306,
+          "min": 306,
+          "max": 306
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 4696.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3625.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3552.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          }
+        ],
+        "ns_per_op": {
+          "median": 3625.0,
+          "min": 3552.0,
+          "max": 4696.0
+        },
+        "bytes_per_op": {
+          "median": 1723,
+          "min": 1723,
+          "max": 1723
+        },
+        "allocs_per_op": {
+          "median": 21,
+          "min": 21,
+          "max": 21
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 31958166.0,
+            "bytes_per_op": 44048657,
+            "allocs_per_op": 291
+          },
+          {
+            "ns_per_op": 32229295.0,
+            "bytes_per_op": 44048664,
+            "allocs_per_op": 291
+          },
+          {
+            "ns_per_op": 31966603.0,
+            "bytes_per_op": 44049198,
+            "allocs_per_op": 293
+          }
+        ],
+        "ns_per_op": {
+          "median": 31966603.0,
+          "min": 31958166.0,
+          "max": 32229295.0
+        },
+        "bytes_per_op": {
+          "median": 44048664,
+          "min": 44048657,
+          "max": 44049198
+        },
+        "allocs_per_op": {
+          "median": 291,
+          "min": 291,
+          "max": 293
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "attrs-indexed",
+        "samples": [
+          {
+            "ns_per_op": 2135.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 2272.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          },
+          {
+            "ns_per_op": 2272.0,
+            "bytes_per_op": 668,
+            "allocs_per_op": 10
+          }
+        ],
+        "ns_per_op": {
+          "median": 2272.0,
+          "min": 2135.0,
+          "max": 2272.0
+        },
+        "bytes_per_op": {
+          "median": 668,
+          "min": 668,
+          "max": 668
+        },
+        "allocs_per_op": {
+          "median": 10,
+          "min": 10,
+          "max": 10
+        }
+      }
+    ]
+  },
+  "original_repeat_results": {
+    "rounds": 3,
+    "iterations_per_case": 20,
+    "rows": [
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3251.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3415.0,
+            "bytes_per_op": 2278,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 3681.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          }
+        ],
+        "ns_per_op": {
+          "median": 3415.0,
+          "min": 3251.0,
+          "max": 3681.0
+        },
+        "bytes_per_op": {
+          "median": 2258,
+          "min": 2258,
+          "max": 2278
+        },
+        "allocs_per_op": {
+          "median": 32,
+          "min": 32,
+          "max": 33
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 1877.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1880.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1868.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          }
+        ],
+        "ns_per_op": {
+          "median": 1877.0,
+          "min": 1868.0,
+          "max": 1880.0
+        },
+        "bytes_per_op": {
+          "median": 1118,
+          "min": 1118,
+          "max": 1118
+        },
+        "allocs_per_op": {
+          "median": 18,
+          "min": 18,
+          "max": 18
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 3473.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 3495.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 3134.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          }
+        ],
+        "ns_per_op": {
+          "median": 3473.0,
+          "min": 3134.0,
+          "max": 3495.0
+        },
+        "bytes_per_op": {
+          "median": 2244,
+          "min": 2244,
+          "max": 2263
+        },
+        "allocs_per_op": {
+          "median": 28,
+          "min": 28,
+          "max": 28
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 305402.0,
+            "bytes_per_op": 609105,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 259260.0,
+            "bytes_per_op": 609105,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 273496.0,
+            "bytes_per_op": 609105,
+            "allocs_per_op": 40
+          }
+        ],
+        "ns_per_op": {
+          "median": 273496.0,
+          "min": 259260.0,
+          "max": 305402.0
+        },
+        "bytes_per_op": {
+          "median": 609105,
+          "min": 609105,
+          "max": 609105
+        },
+        "allocs_per_op": {
+          "median": 40,
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 2427.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2424.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2664.0,
+            "bytes_per_op": 1416,
+            "allocs_per_op": 19
+          }
+        ],
+        "ns_per_op": {
+          "median": 2427.0,
+          "min": 2424.0,
+          "max": 2664.0
+        },
+        "bytes_per_op": {
+          "median": 1416,
+          "min": 1416,
+          "max": 1416
+        },
+        "allocs_per_op": {
+          "median": 19,
+          "min": 19,
+          "max": 19
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 1024,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 407398.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 462045.0,
+            "bytes_per_op": 690205,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 375798.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          }
+        ],
+        "ns_per_op": {
+          "median": 407398.0,
+          "min": 375798.0,
+          "max": 462045.0
+        },
+        "bytes_per_op": {
+          "median": 690202,
+          "min": 690202,
+          "max": 690205
+        },
+        "allocs_per_op": {
+          "median": 33,
+          "min": 33,
+          "max": 33
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 24890236.0,
+            "bytes_per_op": 38808486,
+            "allocs_per_op": 302
+          },
+          {
+            "ns_per_op": 22424343.0,
+            "bytes_per_op": 38808470,
+            "allocs_per_op": 302
+          },
+          {
+            "ns_per_op": 23456686.0,
+            "bytes_per_op": 38810172,
+            "allocs_per_op": 306
+          }
+        ],
+        "ns_per_op": {
+          "median": 23456686.0,
+          "min": 22424343.0,
+          "max": 24890236.0
+        },
+        "bytes_per_op": {
+          "median": 38808486,
+          "min": 38808470,
+          "max": 38810172
+        },
+        "allocs_per_op": {
+          "median": 302,
+          "min": 302,
+          "max": 306
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3732.0,
+            "bytes_per_op": 1726,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3370.0,
+            "bytes_per_op": 1726,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 4798.0,
+            "bytes_per_op": 1736,
+            "allocs_per_op": 21
+          }
+        ],
+        "ns_per_op": {
+          "median": 3732.0,
+          "min": 3370.0,
+          "max": 4798.0
+        },
+        "bytes_per_op": {
+          "median": 1726,
+          "min": 1726,
+          "max": 1736
+        },
+        "allocs_per_op": {
+          "median": 21,
+          "min": 21,
+          "max": 21
+        }
+      },
+      {
+        "layout": "sparse",
+        "refs": 65536,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 26853899.0,
+            "bytes_per_op": 44048897,
+            "allocs_per_op": 292
+          },
+          {
+            "ns_per_op": 24617588.0,
+            "bytes_per_op": 44048140,
+            "allocs_per_op": 290
+          },
+          {
+            "ns_per_op": 25620283.0,
+            "bytes_per_op": 44048860,
+            "allocs_per_op": 291
+          }
+        ],
+        "ns_per_op": {
+          "median": 25620283.0,
+          "min": 24617588.0,
+          "max": 26853899.0
+        },
+        "bytes_per_op": {
+          "median": 44048860,
+          "min": 44048140,
+          "max": 44048897
+        },
+        "allocs_per_op": {
+          "median": 291,
+          "min": 290,
+          "max": 292
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 3863.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3172.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          },
+          {
+            "ns_per_op": 3463.0,
+            "bytes_per_op": 2258,
+            "allocs_per_op": 32
+          }
+        ],
+        "ns_per_op": {
+          "median": 3463.0,
+          "min": 3172.0,
+          "max": 3863.0
+        },
+        "bytes_per_op": {
+          "median": 2258,
+          "min": 2258,
+          "max": 2258
+        },
+        "allocs_per_op": {
+          "median": 32,
+          "min": 32,
+          "max": 32
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 1919.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1869.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          },
+          {
+            "ns_per_op": 1942.0,
+            "bytes_per_op": 1118,
+            "allocs_per_op": 18
+          }
+        ],
+        "ns_per_op": {
+          "median": 1919.0,
+          "min": 1869.0,
+          "max": 1942.0
+        },
+        "bytes_per_op": {
+          "median": 1118,
+          "min": 1118,
+          "max": 1118
+        },
+        "allocs_per_op": {
+          "median": 18,
+          "min": 18,
+          "max": 18
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 3467.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 2824.0,
+            "bytes_per_op": 2263,
+            "allocs_per_op": 28
+          },
+          {
+            "ns_per_op": 3165.0,
+            "bytes_per_op": 2244,
+            "allocs_per_op": 28
+          }
+        ],
+        "ns_per_op": {
+          "median": 3165.0,
+          "min": 2824.0,
+          "max": 3467.0
+        },
+        "bytes_per_op": {
+          "median": 2263,
+          "min": 2244,
+          "max": 2263
+        },
+        "allocs_per_op": {
+          "median": 28,
+          "min": 28,
+          "max": 28
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 469831.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 491983.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          },
+          {
+            "ns_per_op": 506662.0,
+            "bytes_per_op": 609092,
+            "allocs_per_op": 40
+          }
+        ],
+        "ns_per_op": {
+          "median": 491983.0,
+          "min": 469831.0,
+          "max": 506662.0
+        },
+        "bytes_per_op": {
+          "median": 609092,
+          "min": 609092,
+          "max": 609092
+        },
+        "allocs_per_op": {
+          "median": 40,
+          "min": 40,
+          "max": 40
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 2960.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2484.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          },
+          {
+            "ns_per_op": 2509.0,
+            "bytes_per_op": 1403,
+            "allocs_per_op": 19
+          }
+        ],
+        "ns_per_op": {
+          "median": 2509.0,
+          "min": 2484.0,
+          "max": 2960.0
+        },
+        "bytes_per_op": {
+          "median": 1403,
+          "min": 1403,
+          "max": 1403
+        },
+        "allocs_per_op": {
+          "median": 19,
+          "min": 19,
+          "max": 19
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 1024,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 501959.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 453850.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          },
+          {
+            "ns_per_op": 532580.0,
+            "bytes_per_op": 690202,
+            "allocs_per_op": 33
+          }
+        ],
+        "ns_per_op": {
+          "median": 501959.0,
+          "min": 453850.0,
+          "max": 532580.0
+        },
+        "bytes_per_op": {
+          "median": 690202,
+          "min": 690202,
+          "max": 690202
+        },
+        "allocs_per_op": {
+          "median": 33,
+          "min": 33,
+          "max": 33
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "full-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 28749418.0,
+            "bytes_per_op": 38809280,
+            "allocs_per_op": 305
+          },
+          {
+            "ns_per_op": 31065445.0,
+            "bytes_per_op": 38809297,
+            "allocs_per_op": 306
+          },
+          {
+            "ns_per_op": 30717931.0,
+            "bytes_per_op": 38811041,
+            "allocs_per_op": 314
+          }
+        ],
+        "ns_per_op": {
+          "median": 30717931.0,
+          "min": 28749418.0,
+          "max": 31065445.0
+        },
+        "bytes_per_op": {
+          "median": 38809297,
+          "min": 38809280,
+          "max": 38811041
+        },
+        "allocs_per_op": {
+          "median": 306,
+          "min": 305,
+          "max": 314
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "indexed-update-chunk",
+        "samples": [
+          {
+            "ns_per_op": 5383.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3404.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          },
+          {
+            "ns_per_op": 3592.0,
+            "bytes_per_op": 1723,
+            "allocs_per_op": 21
+          }
+        ],
+        "ns_per_op": {
+          "median": 3592.0,
+          "min": 3404.0,
+          "max": 5383.0
+        },
+        "bytes_per_op": {
+          "median": 1723,
+          "min": 1723,
+          "max": 1723
+        },
+        "allocs_per_op": {
+          "median": 21,
+          "min": 21,
+          "max": 21
+        }
+      },
+      {
+        "layout": "full",
+        "refs": 65536,
+        "operation": "modify-attributes",
+        "samples": [
+          {
+            "ns_per_op": 31888257.0,
+            "bytes_per_op": 44049457,
+            "allocs_per_op": 294
+          },
+          {
+            "ns_per_op": 33112461.0,
+            "bytes_per_op": 44048660,
+            "allocs_per_op": 291
+          },
+          {
+            "ns_per_op": 33592004.0,
+            "bytes_per_op": 44049202,
+            "allocs_per_op": 293
+          }
+        ],
+        "ns_per_op": {
+          "median": 33112461.0,
+          "min": 31888257.0,
+          "max": 33592004.0
+        },
+        "bytes_per_op": {
+          "median": 44049202,
+          "min": 44048660,
+          "max": 44049457
+        },
+        "allocs_per_op": {
+          "median": 293,
+          "min": 291,
+          "max": 294
+        }
+      }
+    ]
+  },
+  "raw_logs": {
+    "meta-update-head-5c841ca-7bh0bg60/baseline-repeat-1.log": {
+      "sha256": "217cfb579b0145043e14259ca490ec34774018b7ae27b0ffb8d4265c69654860",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3251 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1877 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      3473 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    305402 ns/op\t      1024 manifest_refs\t  609105 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      2427 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    407398 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  24890236 ns/op\t     65536 manifest_refs\t38808486 B/op\t     302 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      3732 ns/op\t     65536 manifest_refs\t    1726 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  26853899 ns/op\t     65536 manifest_refs\t44048897 B/op\t     292 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3863 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1919 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      3467 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    469831 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2960 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    501959 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  28749418 ns/op\t     65536 manifest_refs\t38809280 B/op\t     305 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      5383 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  31888257 ns/op\t     65536 manifest_refs\t44049457 B/op\t     294 allocs/op\nPASS\n"
+    },
+    "meta-update-head-5c841ca-7bh0bg60/baseline-repeat-2.log": {
+      "sha256": "74b1734539dfbe7a6fe54c52ed65da8d8f1394b0537e74d3500f698cb6309bdb",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3415 ns/op\t         1.000 manifest_refs\t    2278 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1880 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      3495 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    259260 ns/op\t      1024 manifest_refs\t  609105 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      2424 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    462045 ns/op\t      1024 manifest_refs\t  690205 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  22424343 ns/op\t     65536 manifest_refs\t38808470 B/op\t     302 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      3370 ns/op\t     65536 manifest_refs\t    1726 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  24617588 ns/op\t     65536 manifest_refs\t44048140 B/op\t     290 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3172 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1869 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      2824 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    491983 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2484 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    453850 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  31065445 ns/op\t     65536 manifest_refs\t38809297 B/op\t     306 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      3404 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  33112461 ns/op\t     65536 manifest_refs\t44048660 B/op\t     291 allocs/op\nPASS\n"
+    },
+    "meta-update-head-5c841ca-7bh0bg60/baseline-repeat-3.log": {
+      "sha256": "80fa39a6dbc3eb87b2cdd41f20c1a06f397db5e8ea05e5235b7761407604a840",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3681 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1868 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      3134 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    273496 ns/op\t      1024 manifest_refs\t  609105 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      2664 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    375798 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  23456686 ns/op\t     65536 manifest_refs\t38810172 B/op\t     306 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      4798 ns/op\t     65536 manifest_refs\t    1736 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  25620283 ns/op\t     65536 manifest_refs\t44048860 B/op\t     291 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3463 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1942 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      3165 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    506662 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2509 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    532580 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  30717931 ns/op\t     65536 manifest_refs\t38811041 B/op\t     314 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      3592 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  33592004 ns/op\t     65536 manifest_refs\t44049202 B/op\t     293 allocs/op\nPASS\n"
+    },
+    "meta-update-attrs-7dva4xu_/attrs-repeat-1.log": {
+      "sha256": "5923d0cc72d1dfeac05152713ac0f8efa5f68657a30f49afea28fdb3bf1d3076",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3445 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1880 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      3223 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/attrs-indexed             \t      20\t      1429 ns/op\t         1.000 manifest_refs\t     668 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    268813 ns/op\t      1024 manifest_refs\t  609108 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      2378 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    400627 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/attrs-indexed          \t      20\t      1462 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  23331092 ns/op\t     65536 manifest_refs\t38808741 B/op\t     303 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      3555 ns/op\t     65536 manifest_refs\t    1726 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  25241175 ns/op\t     65536 manifest_refs\t44048345 B/op\t     290 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/attrs-indexed         \t      20\t      2258 ns/op\t     65536 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3294 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1942 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      2841 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/attrs-indexed               \t      20\t      1365 ns/op\t         1.000 manifest_refs\t     668 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    442105 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2466 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    490319 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/attrs-indexed            \t      20\t      1474 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  28487476 ns/op\t     65536 manifest_refs\t38810118 B/op\t     306 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      4696 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  31958166 ns/op\t     65536 manifest_refs\t44048657 B/op\t     291 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/attrs-indexed           \t      20\t      2135 ns/op\t     65536 manifest_refs\t     668 B/op\t      10 allocs/op\nPASS\n"
+    },
+    "meta-update-attrs-7dva4xu_/attrs-repeat-2.log": {
+      "sha256": "27c2c6f78480f24d922e61c9d2617078211b39238f2086651c36ab7ffbdcc542",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3535 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1978 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      3227 ns/op\t         1.000 manifest_refs\t    2263 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/attrs-indexed             \t      20\t      1452 ns/op\t         1.000 manifest_refs\t     668 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    347363 ns/op\t      1024 manifest_refs\t  609105 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      3088 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    378844 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/attrs-indexed          \t      20\t      1464 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  23450786 ns/op\t     65536 manifest_refs\t38808485 B/op\t     302 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      3565 ns/op\t     65536 manifest_refs\t    1726 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  25996196 ns/op\t     65536 manifest_refs\t44048342 B/op\t     290 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/attrs-indexed         \t      20\t      2117 ns/op\t     65536 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3543 ns/op\t         1.000 manifest_refs\t    2278 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1882 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      2886 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/attrs-indexed               \t      20\t      1438 ns/op\t         1.000 manifest_refs\t     687 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    432305 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2437 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    482654 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/attrs-indexed            \t      20\t      1678 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  30212419 ns/op\t     65536 manifest_refs\t38809312 B/op\t     306 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      3625 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  32229295 ns/op\t     65536 manifest_refs\t44048664 B/op\t     291 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/attrs-indexed           \t      20\t      2272 ns/op\t     65536 manifest_refs\t     668 B/op\t      10 allocs/op\nPASS\n"
+    },
+    "meta-update-attrs-7dva4xu_/attrs-repeat-3.log": {
+      "sha256": "f25c8ed2e21b231a28c222a1398828365d9a44081ed1f8b6b0c716817d81ebdc",
+      "text": "goos: linux\ngoarch: amd64\npkg: github.com/lfhy/compactfs/fs/meta\ncpu: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/full-update-chunk         \t      20\t      3479 ns/op\t         1.000 manifest_refs\t    2258 B/op\t      32 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/indexed-update-chunk      \t      20\t      1937 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/modify-attributes         \t      20\t      2868 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1/attrs-indexed             \t      20\t      1437 ns/op\t         1.000 manifest_refs\t     687 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/full-update-chunk      \t      20\t    265234 ns/op\t      1024 manifest_refs\t  609105 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/indexed-update-chunk   \t      20\t      2504 ns/op\t      1024 manifest_refs\t    1416 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/modify-attributes      \t      20\t    346605 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=1024/attrs-indexed          \t      20\t      1652 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/full-update-chunk     \t      20\t  23113928 ns/op\t     65536 manifest_refs\t38808470 B/op\t     302 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/indexed-update-chunk  \t      20\t      3605 ns/op\t     65536 manifest_refs\t    1726 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/modify-attributes     \t      20\t  26331130 ns/op\t     65536 manifest_refs\t44048701 B/op\t     292 allocs/op\nBenchmarkNamespaceUpdateManifest/sparse/refs=65536/attrs-indexed         \t      20\t      2320 ns/op\t     65536 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/full-update-chunk           \t      20\t      3663 ns/op\t         1.000 manifest_refs\t    2278 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/indexed-update-chunk        \t      20\t      1911 ns/op\t         1.000 manifest_refs\t    1118 B/op\t      18 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/modify-attributes           \t      20\t      2868 ns/op\t         1.000 manifest_refs\t    2244 B/op\t      28 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1/attrs-indexed               \t      20\t      1434 ns/op\t         1.000 manifest_refs\t     687 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/full-update-chunk        \t      20\t    452185 ns/op\t      1024 manifest_refs\t  609092 B/op\t      40 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/indexed-update-chunk     \t      20\t      2442 ns/op\t      1024 manifest_refs\t    1403 B/op\t      19 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/modify-attributes        \t      20\t    496491 ns/op\t      1024 manifest_refs\t  690202 B/op\t      33 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=1024/attrs-indexed            \t      20\t      1485 ns/op\t      1024 manifest_refs\t     678 B/op\t      10 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/full-update-chunk       \t      20\t  29571934 ns/op\t     65536 manifest_refs\t38810136 B/op\t     306 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/indexed-update-chunk    \t      20\t      3552 ns/op\t     65536 manifest_refs\t    1723 B/op\t      21 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/modify-attributes       \t      20\t  31966603 ns/op\t     65536 manifest_refs\t44049198 B/op\t     293 allocs/op\nBenchmarkNamespaceUpdateManifest/full/refs=65536/attrs-indexed           \t      20\t      2272 ns/op\t     65536 manifest_refs\t     668 B/op\t      10 allocs/op\nPASS\n"
+    }
+  },
+  "evidence_directory": "/data1/compactfs-slow-olzjwpfm",
+  "limitations": [
+    "Single shared host, GOMAXPROCS=1, 20 iterations per case per round; three rounds.",
+    "Dataset only contains metadata refs (4KiB sizes), no object or compression I/O.",
+    "Warm OS caches retained, no drop_caches; sparse refers to first/middle/last populated RAM slots.",
+    "Old repeat rounds have no synchronized process-load capture. Current rounds observed 1.16–1.49% host CPU busy and 0–0.01% iowait.",
+    "Exact old production write stalls were not profiled; cleanup CPU profile cannot establish original bottleneck.",
+    "Short direct-write probes elsewhere in evidence are not sustained or isolated comparisons and are excluded from this report."
+  ],
+  "validation": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/core ./fs/meta ./fs/option ./export/fuse ./export/afero ./export/blk ./fs/cluster/files",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off COMPACTFS_TEST_FUSE=1 go test ./export/fuse -count=1 -timeout=180s",
+      "exit_code": 0
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "regression_controls": {
+    "old_source": "5c841ca107f5e699e4297393a480343a8701624a",
+    "chunk_publication": "New persistent-engine regression fails on the old source and passes after indexed publication; checks preservation of independent chunk/attributes and alias names.",
+    "staged_attribute_rollback": "New persistent-engine rollback regression fails on old source because pending mtime changes before a rejected metadata transaction; passes after publishing mtime only after acceptance.",
+    "production_deployment": "Running /cpfs was not restarted or replaced during this investigation."
+  }
+}

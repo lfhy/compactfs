@@ -30,6 +30,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+2026-11-11 的[增量更新报告](metadata-update-performance-20261111.md)和[原始 JSON](metadata-update-performance-20261111.json)记录非 raw 写回接入单 chunk 更新、属性专用事务的三轮微基准。65,536 槽位时，单块更新分配由约 38.8 MB 降至 1.7 KB，纯属性由约 44.0 MB 降至 0.7 KB；计时包含批量 KV 提交而非逐次 fsync，不能作为业务吞吐倍数。
+
 ### 百万文件生命周期：生产 bbolt + FUSE
 
 2026-11-04，mdtest 4.0.0，单进程、深度 4、分支 10、百万个零字节叶文件。固定 4 MiB、codec=raw、16 GiB cache、16 workers、队列 512。bbolt 修改采用有界异步合并，后台每 50 ms 同步；create/unlink 返回不代表逐操作 fsync。
