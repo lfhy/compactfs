@@ -841,7 +841,7 @@ func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()
-	if err := n.store.apply(ctx, []Entry{entry, parentEntry}, nil, inode+1, map[uint64][]chunk.Ref{inode: nil, parent: nil}); err != nil {
+	if err := n.store.applyCreate(ctx, entry, parentEntry); err != nil {
 		return Entry{}, err
 	}
 	n.mu.Lock()

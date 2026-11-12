@@ -195,6 +195,8 @@ flowchart TD
 
 公共选项覆盖 chunk Store/算法、分块、缓存、队列、重试、配额、备份及同步策略；协议专属参数保留在导出的 Options/Config。共享 SyncBackend 是持久化下限，Afero/blk 的局部 false 不能降低到 local。选项与导出覆盖表见 [fs/option](../fs/option/README.md)。
 
+Namespace 创建通过 `fs/meta/create.go` 预编码独立事务，避免通用 manifest 差分和已有 inode 读取；新 dentry、新/父 inode 和 allocator 仍原子提交，持久 allocator 只前进。异步队列、RAM 发布与同步边界保持，见[创建事务](../docs/metadata-create.md)。
+
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
 `fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble/native bucket 引擎，共用现有 Namespace、schema v7、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。

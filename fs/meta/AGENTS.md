@@ -11,6 +11,7 @@
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
+- `create.go` 为 Namespace.Create/Symlink/CreateDevice 预编码新 inode 与父目录属性，异步回调独占不可变键和值；只写 dentry、新 inode、父 inode 和 allocator，不克隆通用 manifest 差分或读取既有 inode。allocator 仍读取并保留高水位，允许不同父目录乱序准入及回调重试；原 mutationMu/dirLock、父目录时间、RAM 发布与 queue/fsync 边界保持。create_test.go 覆盖三引擎四写形状、逐写回滚/取消、延迟回调所有权和乱序 allocator。
 - `links.go` 管理多 dentry 共享 inode：Snapshot.Dentries 必须保留完整名字表，Nlink 由目录索引派生，不写入 inode 二进制。Parent/Name 为活跃 canonical 名称；orphan 保留最后的属性位置而不再有 dentry。Lookup/ReadDirPage 返回实际目录项视图。Link 禁止目录，Unlink/RenameEntry 指定 parent/name；最后链接消失时无 owner 可直接退休；Retained 入口把 inode 与历史路径持久到 orphan bucket，ReapOrphan 才最终删除，数据/属性 Update 不得用旧句柄恢复已删名字。
 - KindSocket / KindFIFO 表示只有路径和属性的特殊节点，Size=0 且 Chunks 为空；创建、更新、解码、快照校验和 RestoreEntry 使用同一类型约束，未知 kind（含整数截断）必须拒绝。history 也仅接受零数据、无 Patches 的特殊节点；生产 bbolt/Pebble、复制、迁移与备份保留类型，不保存内核端点或消息。独立 pebble/ 原型的能力另行界定。
 - 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
