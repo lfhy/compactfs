@@ -135,3 +135,5 @@
 - fuse-cache-policy-validation-20261112.md/.json 绑定clean e872f6c发布产品的29项双引擎真实上游终态、guard/helper/挂载清理、root全量与mounted race、生产Array更新和独立holetest/smoke。逐例PASS/FAIL/NOTRUN/HARNESS与旧full/f053分开；source/helper/release/documentation身份不混用，性能仍为早先policy-only短burst，未解释的staging旧收尾失败保留。宿主资源释放另存初始detach失败与独立恢复证据，完整清单校验并恢复原始绝对路径后才删除owned image，不以用例退出成功推断宿主清理成功。
 
 - xattrs.md 维护持久扩展属性的名字/容量/权限、独立键空间、history与RPC边界；区分已支持的user/trusted/普通security与尚未支持的ACL及file capability，不能用单元测试代替上游/内核验证。
+
+- xfstests-xattrs-validation-20261112.md/.json 绑定schema7持久属性的clean源码、14项双引擎原规模上游与真实挂载/RPC/history检查；旧809基线和capability direct失败保持原样，明确ACL/file capability未支持、生产旧卷未更新及资源原路径释放证据。

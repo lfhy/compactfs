@@ -1,0 +1,595 @@
+{
+  "kind": "compactfs-persistent-xattr-regression-v1",
+  "date": "2026-11-12",
+  "product_source": {
+    "head": "959bf2cbfb69e8b520cb4fb9f693ee852de69e00",
+    "tree": "c5213b010066ecffe8dfc8c2e13a5f7661b0a9c9",
+    "status": ""
+  },
+  "release": {
+    "path": "/data1/compactfs-xattr-integration-qoj36oxb/compactfs-release",
+    "sha256": "f5d13519d81c1d732dd232596237241bb313944d0b1ff64e01fda6af663c67ed",
+    "size_bytes": 54819584
+  },
+  "mount_helper": {
+    "path": "/data1/compactfs-xattr-integration-qoj36oxb/xfstests-mount-release",
+    "sha256": "021d6a49e2acbcc0195510791196f8fb679538e0824e1f182625ff372b4b0224",
+    "size_bytes": 31418722
+  },
+  "upstream_commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "scope": {
+    "selected_tests": [
+      "generic/020",
+      "generic/037",
+      "generic/337",
+      "generic/377",
+      "generic/486",
+      "generic/523",
+      "generic/533",
+      "generic/611",
+      "generic/618",
+      "generic/728",
+      "generic/806",
+      "generic/097",
+      "generic/403",
+      "generic/062"
+    ],
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "per_case_seconds": 600,
+    "TIME_FACTOR": "1",
+    "LOAD_FACTOR": "1",
+    "scratch": true,
+    "allow_dev": false,
+    "global_vm_actions": false,
+    "staging": false,
+    "history": false,
+    "backup": false,
+    "full_generic_rerun": false,
+    "performance_benchmark": false,
+    "chunk_bytes": 4194304,
+    "codec": "raw",
+    "backend": "Local",
+    "workers": 4,
+    "read_cache_bytes": 33554432,
+    "sync_boundary": "backend",
+    "kernel_policy": "local cached/write-through; no WRITEBACK_CACHE"
+  },
+  "totals": {
+    "PASS": 28,
+    "FAIL": 0,
+    "NOTRUN": 0,
+    "HARNESS_ERROR": 0
+  },
+  "runs": [
+    {
+      "engine": "bbolt",
+      "counts": {
+        "PASS": 14,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": {
+        "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/report.json",
+        "sha256": "362b666ea5bae78d2c5beb5421594fb623003e3b50cbd5cee2f7624de6f549a6"
+      },
+      "bootstrap": {
+        "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/bootstrap-result.json",
+        "sha256": "2a584b7499b1721494750133479b4b681365a535a3d8e3f5498412c5d796dcbd"
+      },
+      "duration_seconds": 28.575356245040894,
+      "cases": [
+        {
+          "test": "generic/020",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 3.162750720977783,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-020/attempt-0001/results/result.xml",
+            "sha256": "5eee280e1c71c8a3c821632648284bc7c3bc24214360614fe89def11b4ace89f"
+          }
+        },
+        {
+          "test": "generic/037",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 3.8662831783294678,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-037/attempt-0001/results/result.xml",
+            "sha256": "9e944d3747a9e3e25da30723869505f55d19ed4408ef5cfdac8f941c8af965f4"
+          }
+        },
+        {
+          "test": "generic/337",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.3627040386199951,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-337/attempt-0001/results/result.xml",
+            "sha256": "15666d9434730e55602b4c9ffe6ff82086e36d95b5786d916c036ed038c164c5"
+          }
+        },
+        {
+          "test": "generic/377",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.3642020225524902,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-377/attempt-0001/results/result.xml",
+            "sha256": "f96e89fd0698a134f0e04d0ad7cc7a12c26d4e3c1c0ea4a258c1aa0015d96439"
+          }
+        },
+        {
+          "test": "generic/486",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.415346384048462,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-486/attempt-0001/results/result.xml",
+            "sha256": "feedcf4836a57815d01d6c624c10e9b277b97ba69186dd14c2e6f6417397a3ee"
+          }
+        },
+        {
+          "test": "generic/523",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.3941259384155273,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-523/attempt-0001/results/result.xml",
+            "sha256": "33daf4be2c157b652b453ea6a3f79633c604ae34dbaa62be66090fde84c3f690"
+          }
+        },
+        {
+          "test": "generic/533",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.4657819271087646,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-533/attempt-0001/results/result.xml",
+            "sha256": "815c6fb51a88b10e82f309dffa0f9440c94dfadb9201042fcdf1008bcaf9c42a"
+          }
+        },
+        {
+          "test": "generic/611",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.518301248550415,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-611/attempt-0001/results/result.xml",
+            "sha256": "21febbc45ab73ae8cb3d23ef106ca2f1a0a6d1531a48b8d9a90af5f9984dea52"
+          }
+        },
+        {
+          "test": "generic/618",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.4692540168762207,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-618/attempt-0001/results/result.xml",
+            "sha256": "d14bd4a8a2064549c4585f14dd54046bf740137bbd0fa85eed1819039b6df5db"
+          }
+        },
+        {
+          "test": "generic/728",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 5.071106195449829,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-728/attempt-0001/results/result.xml",
+            "sha256": "7bf39224a4a23a39effa0ce4695f461d3f61a73e27d543a13602d9ff9d5fbbe3"
+          }
+        },
+        {
+          "test": "generic/806",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.3695404529571533,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-806/attempt-0001/results/result.xml",
+            "sha256": "b85e0639b75db93af4987daf2ee92b1271611f7544d77170f8e1f10b6a566068"
+          }
+        },
+        {
+          "test": "generic/097",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.2690629959106445,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-097/attempt-0001/results/result.xml",
+            "sha256": "0ad1ce335b1b336e626e19db176ea07a9a5e5bf9ffeddab54545bd9a78fe99e1"
+          }
+        },
+        {
+          "test": "generic/403",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.5205039978027344,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-403/attempt-0001/results/result.xml",
+            "sha256": "4ea8ed5c4f2ac0aef312c2ee26577c31434fa3f1d155847f6db951368150c0d2"
+          }
+        },
+        {
+          "test": "generic/062",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.9718987941741943,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-yenhuhsc/cases/cpfs-xfstests-bw6fm7ij/generic-062/attempt-0001/results/result.xml",
+            "sha256": "39362373401d2109eadb8c973ebb74a826edf1f49c39f7577e806b705f400d29"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "pebble",
+      "counts": {
+        "PASS": 14,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": {
+        "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/report.json",
+        "sha256": "090b5c0d595a3dd32d597afc07664a6d411d74e5ac08b112c71dcd02d7ae6daa"
+      },
+      "bootstrap": {
+        "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/bootstrap-result.json",
+        "sha256": "7f84eee57876ade50f313f88ed15d2b0539219ce467f39dd2e79d82c88386d9f"
+      },
+      "duration_seconds": 29.57438635826111,
+      "cases": [
+        {
+          "test": "generic/020",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 3.2133848667144775,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-020/attempt-0001/results/result.xml",
+            "sha256": "5f2ab75d9a18e58a1c51e8a1e842ce1b069959484b2d2af61b7fb50cb3387740"
+          }
+        },
+        {
+          "test": "generic/037",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 3.917436122894287,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-037/attempt-0001/results/result.xml",
+            "sha256": "7494544904f89161b28d63177748e6360d1adc965e0ff9c97d90bc4c7e0ff5e5"
+          }
+        },
+        {
+          "test": "generic/337",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.414405345916748,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-337/attempt-0001/results/result.xml",
+            "sha256": "4cf7cb88719ad8ecb115aacb1e74089ca27f2b38852931057ba2dd6aef618444"
+          }
+        },
+        {
+          "test": "generic/377",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.414320945739746,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-377/attempt-0001/results/result.xml",
+            "sha256": "efecb20b53ef91954af72f3cf69c7e0a125836337c1ae7789fde877a44557546"
+          }
+        },
+        {
+          "test": "generic/486",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.4155819416046143,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-486/attempt-0001/results/result.xml",
+            "sha256": "25c52beda6d0c630e925be6b1bd654928b138ea8f6da0b58f7edef807d85fbd1"
+          }
+        },
+        {
+          "test": "generic/523",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.416635274887085,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-523/attempt-0001/results/result.xml",
+            "sha256": "f7bd6dab032a4e763c4e9c1ccc0ed0bf6c22288d9d9d366a6af412790389fc1f"
+          }
+        },
+        {
+          "test": "generic/533",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.4671680927276611,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-533/attempt-0001/results/result.xml",
+            "sha256": "cde94ec46048ec2d2f99ffae4637fa974f114153201803433916f716a5c60835"
+          }
+        },
+        {
+          "test": "generic/611",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.5699865818023682,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-611/attempt-0001/results/result.xml",
+            "sha256": "b519092482985ad3bbbd2bf170b45126d62f0bcbce508395cabc0bed1fe7b125"
+          }
+        },
+        {
+          "test": "generic/618",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.5695302486419678,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-618/attempt-0001/results/result.xml",
+            "sha256": "d2b31d208a35237101a661c200f793e4afa194e34cd3c5ba1d2edc912539f763"
+          }
+        },
+        {
+          "test": "generic/728",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 5.122691631317139,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-728/attempt-0001/results/result.xml",
+            "sha256": "e1708e2f82af59ac2a3328aeec15153711bdd51f879fccc483d8dd9ca551dfe7"
+          }
+        },
+        {
+          "test": "generic/806",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.419463872909546,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-806/attempt-0001/results/result.xml",
+            "sha256": "28cc4fd5ee3b2dbec7ce2eddcbc35b4c9cec47fb22e9368265624210207e2a80"
+          }
+        },
+        {
+          "test": "generic/097",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.3193633556365967,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-097/attempt-0001/results/result.xml",
+            "sha256": "ee54f63b8127a72aab39e2f475e71addffd68a1c7ca90113056f4cabf4fd4eb3"
+          }
+        },
+        {
+          "test": "generic/403",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 1.5702340602874756,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-403/attempt-0001/results/result.xml",
+            "sha256": "199c2aedd3eaebafdf919669dca5fd45a9555ebf986b4e98286477ae98b38c9e"
+          }
+        },
+        {
+          "test": "generic/062",
+          "attempt": 1,
+          "status": "PASS",
+          "seconds": 2.023606538772583,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "guard_before_exit": 0,
+          "guard_after_exit": 0,
+          "xml": {
+            "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/workspace/host-namespace-z0uo410k/cases/cpfs-xfstests-1mr7gcwo/generic-062/attempt-0001/results/result.xml",
+            "sha256": "bb0e8ebb8d605b1e310af1414831a1c56fe431c02a486f3433071c5910f16a1c"
+          }
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "pair_state": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/focus-pair-state.json",
+      "sha256": "59afd200a0d14507fefc1fb755635094f71608b7107881f02cd67a4d39adcadd"
+    },
+    "independent_audit": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/final-audit.json",
+      "sha256": "0f7ec349fb99cecae709d2cf14417fa61ec9a29bbf0a414274f2b24e4142e626"
+    },
+    "clean_source_checks": {
+      "path": "/data1/compactfs-xattr-integration-qoj36oxb/clean-validation.json",
+      "sha256": "788f0acec89dd65822a15d88d29139c4606a1225f225a4ac2545012e60e94d4b"
+    },
+    "scope_audit": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/scope-audit.json",
+      "sha256": "5da91ee05421e61bf0f9879284ecfe9b5ebc19477b8cb3acb55b8c3c1cb5d6f0"
+    },
+    "resource_before": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-before.json",
+      "sha256": "9d7f6798a0db2396d349e43718b857f3e42cb79be547c5a12b7619beecf7c7c2"
+    },
+    "resource_after": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-after.json",
+      "sha256": "4d15e54453283e84a9cfe8b3377874ebfe7d71b8e2b433c4d152a8a13a63a1d1"
+    },
+    "release": {
+      "path": "/data1/compactfs-xattr-release-oievXp5W/release-state.json",
+      "sha256": "d39eabdc6f2068b5759a52d7d1b13df2215244e27140d347686d97e47abfa87b"
+    },
+    "release_script": {
+      "path": "/data1/compactfs-xattr-release-oievXp5W/release-owned-workspace.py",
+      "sha256": "56df984017d93621423b97049fe2a88cd9378437598ec7450b3e1ea106fff5d4"
+    },
+    "release_script_validation": {
+      "path": "/data1/compactfs-xattr-release-oievXp5W/validation.json",
+      "sha256": "ef9895b9af5f220d6951f6028264f8883414d1471e07db143903c4684c7f3785"
+    },
+    "release_final": {
+      "path": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/host-workspace-release-final.json",
+      "sha256": "d39eabdc6f2068b5759a52d7d1b13df2215244e27140d347686d97e47abfa87b"
+    },
+    "capability_failed_experiment": {
+      "path": "/data1/compactfs-fuse-xattr-o_vdoxu5/capability-first.log",
+      "sha256": "9a94c74158fdc884ce68d75af6959647ce0d86bfd124b41340702534623bf549"
+    },
+    "capability_experiment_source": {
+      "path": "/data1/compactfs-fuse-xattr-o_vdoxu5/capability-experiment-source.json",
+      "sha256": "9220a8900ff5c17892917f2607b51029cf6c541dc22d26b7dce2751647a59042"
+    },
+    "fuse_validation_notes": {
+      "path": "/data1/compactfs-fuse-xattr-o_vdoxu5/report-notes.md",
+      "sha256": "d77ee353dcff02fda6e37c0756bfdefc1d388c26e9e41c90bc904b2899f21703"
+    }
+  },
+  "known_boundaries": [
+    "POSIX ACL remains unsupported; system.* gets EOPNOTSUPP.",
+    "security.capability is excluded in shared core/RPC/FUSE pending shared direct-I/O killpriv.",
+    "Old schema6/history05/batch4/files7/8 are explicitly rejected; this feature is schema7/history06/batch5/files9/10.",
+    "The currently mounted /cpfs remains on its prior matching binary/schema; no production deployment inferred.",
+    "The 809-case older full baseline and earlier failures are preserved unchanged."
+  ],
+  "resource_release": {
+    "completed": true,
+    "workspace_mounted": false,
+    "allocated_loop": "/dev/loop0",
+    "loop_unbound": true,
+    "image_removed": true,
+    "owner_unit_state": "inactive",
+    "evidence_entries": 1406,
+    "source_before": {
+      "manifest": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/.workspace-evidence-release-8wus_eqy/source-before.jsonl",
+      "sha256": "dea6f67540e86d2398993ce49c28c5697c6dcb9b204eb11d81181cd274570bbd",
+      "entries": 1406,
+      "regular_logical_bytes": 6604710
+    },
+    "source_after": {
+      "manifest": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/.workspace-evidence-release-8wus_eqy/source-after.jsonl",
+      "sha256": "dea6f67540e86d2398993ce49c28c5697c6dcb9b204eb11d81181cd274570bbd",
+      "entries": 1406,
+      "regular_logical_bytes": 6604710
+    },
+    "copied": {
+      "manifest": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/.workspace-evidence-release-8wus_eqy/copied.jsonl",
+      "sha256": "dea6f67540e86d2398993ce49c28c5697c6dcb9b204eb11d81181cd274570bbd",
+      "entries": 1406,
+      "regular_logical_bytes": 6604710
+    },
+    "restored": {
+      "manifest": "/data1/compactfs-xattr-audit-zgka9z8b/host-resource/.workspace-evidence-release-8wus_eqy/restored.jsonl",
+      "sha256": "dea6f67540e86d2398993ce49c28c5697c6dcb9b204eb11d81181cd274570bbd",
+      "entries": 1406,
+      "regular_logical_bytes": 6604710
+    },
+    "host_production_unchanged": true
+  }
+}

@@ -56,3 +56,5 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 本地FUSE缓存策略的e872f6c发布验收、29项双引擎上游终态与生产Array功能检查见[缓存策略最终验证](../docs/fuse-cache-policy-validation-20261112.md)，旧完整与f053失败记录分别保留。
 
 持久扩展属性的存储、权限、SDK与远端恢复边界见[扩展属性](../docs/xattrs.md)；ACL与file capability仍为明确未支持的独立能力。
+
+持久属性14项双引擎共28PASS的源码、运行边界与原始证据见[扩展属性回归](../docs/xfstests-xattrs-validation-20261112.md)，不代替完整generic基线或ACL验证。
