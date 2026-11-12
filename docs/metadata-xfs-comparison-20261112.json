@@ -1,0 +1,3346 @@
+{
+  "kind": "compactfs-xfs-metadata-performance-v1",
+  "date": "2026-11-12",
+  "product_commit": "4ee0ee34b48304b7f9fac44cf108cc48b36fc13f",
+  "benchmark_commit": "e8b0c9e197ab139a85b2a5c869abdf60a9378e77",
+  "completed": true,
+  "formal_samples": 171,
+  "formal_groups": 57,
+  "repetitions_per_group": 3,
+  "errors": 0,
+  "owner": {
+    "kind": "compactfs-owned-metadata-xfs-comparison-v1",
+    "created_at": 1794474264.586657,
+    "source": "4ee0ee34b48304b7f9fac44cf108cc48b36fc13f",
+    "product_source": "4ee0ee34b48304b7f9fac44cf108cc48b36fc13f",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "cpus_reserved": false,
+    "root": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0",
+    "production_mount_untouched": true,
+    "cache_policy": "No global drop_caches; host caches remain warm. Read measurements after seeding, with explicit hot prewarm and default FUSE TTL.",
+    "datasets": {
+      "hot": 1024,
+      "wide": 100000
+    },
+    "operations": 100000,
+    "concurrency": [
+      1,
+      16
+    ],
+    "repetitions": 3,
+    "binary": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/compactfs-release",
+    "previous_rejected_attempt": "/data1/compactfs-meta-xfs-current-_qs0p50s/rejected-attempt.json",
+    "binary_sha256": "a47798d7807635fcf8b9b9ac7ec64bcc1ebeb9f5c8756a493129535181f4d5f0",
+    "benchmark_tool_commit": "e8b0c9e197ab139a85b2a5c869abdf60a9378e77",
+    "previous_incomplete_attempt": "/data1/compactfs-meta-xfs-measured-h21sqjr5/incomplete-attempt.json",
+    "mutation_apis": "Go os.Chmod/os.Rename/os.Remove, standard EINTR handling, same wrappers on all systems"
+  },
+  "host": {
+    "uname": [
+      "Linux",
+      "pve30.ihep.ac.cn",
+      "6.12.0-211.73.1.el10_2.x86_64",
+      "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+      "x86_64"
+    ],
+    "loadavg": "0.26 0.90 0.77 2/2639 3629856",
+    "data1": {
+      "filesystems": [
+        {
+          "target": "/data1",
+          "source": "/dev/nvme3n1",
+          "fstype": "xfs",
+          "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+        }
+      ]
+    }
+  },
+  "policy": {
+    "metadata_engine": [
+      "bbolt",
+      "pebble"
+    ],
+    "staging": false,
+    "history": false,
+    "metadata_backup": false,
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "directory_page_size": 256,
+    "kernel_writeback_cache": false,
+    "sync_mode": "backend",
+    "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+  },
+  "groups": [
+    {
+      "dataset": "hot",
+      "action": "lookup",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 556087.1006788578,
+          "min_ops_per_second": 552929.450918551,
+          "max_ops_per_second": 557115.4447549254,
+          "median_seconds": 0.179827944,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.179827944,
+              "ops_per_second": 556087.1006788578,
+              "p50_ns": 1160,
+              "p99_ns": 1398,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.180854899,
+              "ops_per_second": 552929.450918551,
+              "p50_ns": 1169,
+              "p99_ns": 1432,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.179496011,
+              "ops_per_second": 557115.4447549254,
+              "p50_ns": 1164,
+              "p99_ns": 1395,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 522000.0496630847,
+          "min_ops_per_second": 521187.07820460055,
+          "max_ops_per_second": 522824.57881787827,
+          "median_seconds": 0.191570863,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.191869684,
+              "ops_per_second": 521187.07820460055,
+              "p50_ns": 1252,
+              "p99_ns": 1623,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.191570863,
+              "ops_per_second": 522000.0496630847,
+              "p50_ns": 1248,
+              "p99_ns": 1613,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.191268743,
+              "ops_per_second": 522824.57881787827,
+              "p50_ns": 1249,
+              "p99_ns": 1620,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0653008578021668
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 519335.2890530893,
+          "min_ops_per_second": 519227.8295025907,
+          "max_ops_per_second": 521667.9150527652,
+          "median_seconds": 0.192553832,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.191692832,
+              "ops_per_second": 521667.9150527652,
+              "p50_ns": 1248,
+              "p99_ns": 1633,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.192553832,
+              "ops_per_second": 519335.2890530893,
+              "p50_ns": 1251,
+              "p99_ns": 1654,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.192593683,
+              "ops_per_second": 519227.8295025907,
+              "p50_ns": 1253,
+              "p99_ns": 1646,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0707670216148388
+        }
+      }
+    },
+    {
+      "dataset": "hot",
+      "action": "lookup",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 2238238.9106509127,
+          "min_ops_per_second": 1899415.466286743,
+          "max_ops_per_second": 2239390.9358278117,
+          "median_seconds": 0.044677983,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.044654999,
+              "ops_per_second": 2239390.9358278117,
+              "p50_ns": 2573,
+              "p99_ns": 4176,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.052647776,
+              "ops_per_second": 1899415.466286743,
+              "p50_ns": 3097,
+              "p99_ns": 4597,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.044677983,
+              "ops_per_second": 2238238.9106509127,
+              "p50_ns": 2532,
+              "p99_ns": 3978,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 2091383.985273143,
+          "min_ops_per_second": 1930115.6837996475,
+          "max_ops_per_second": 2254861.136744498,
+          "median_seconds": 0.047815227,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.047815227,
+              "ops_per_second": 2091383.985273143,
+              "p50_ns": 2470,
+              "p99_ns": 4488,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.044348629,
+              "ops_per_second": 2254861.136744498,
+              "p50_ns": 2293,
+              "p99_ns": 4176,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.051810366,
+              "ops_per_second": 1930115.6837996475,
+              "p50_ns": 3112,
+              "p99_ns": 4698,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.070219015930061
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 2028572.1959513107,
+          "min_ops_per_second": 1941168.275432522,
+          "max_ops_per_second": 2094464.978346374,
+          "median_seconds": 0.049295756,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.04774489,
+              "ops_per_second": 2094464.978346374,
+              "p50_ns": 2545,
+              "p99_ns": 4334,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.051515369,
+              "ops_per_second": 1941168.275432522,
+              "p50_ns": 2651,
+              "p99_ns": 4580,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.049295756,
+              "ops_per_second": 2028572.1959513107,
+              "p50_ns": 2891,
+              "p99_ns": 4606,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.103356792091532
+        }
+      }
+    },
+    {
+      "dataset": "hot",
+      "action": "stat",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 670207.0892321024,
+          "min_ops_per_second": 659413.1310176476,
+          "max_ops_per_second": 672062.5719287569,
+          "median_seconds": 0.149207613,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.148795669,
+              "ops_per_second": 672062.5719287569,
+              "p50_ns": 850,
+              "p99_ns": 1239,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.149207613,
+              "ops_per_second": 670207.0892321024,
+              "p50_ns": 852,
+              "p99_ns": 1334,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.151649998,
+              "ops_per_second": 659413.1310176476,
+              "p50_ns": 883,
+              "p99_ns": 1272,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 614230.014153088,
+          "min_ops_per_second": 614020.4998848957,
+          "max_ops_per_second": 615604.8617566327,
+          "median_seconds": 0.16280546,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.162861012,
+              "ops_per_second": 614020.4998848957,
+              "p50_ns": 963,
+              "p99_ns": 1393,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.162441862,
+              "ops_per_second": 615604.8617566327,
+              "p50_ns": 964,
+              "p99_ns": 1364,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.16280546,
+              "ops_per_second": 614230.014153088,
+              "p50_ns": 964,
+              "p99_ns": 1379,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0911337345769347
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 611898.4061160176,
+          "min_ops_per_second": 611447.132902076,
+          "max_ops_per_second": 612105.1930686285,
+          "median_seconds": 0.163425822,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.163370612,
+              "ops_per_second": 612105.1930686285,
+              "p50_ns": 964,
+              "p99_ns": 1374,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.163425822,
+              "ops_per_second": 611898.4061160176,
+              "p50_ns": 966,
+              "p99_ns": 1387,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.163546437,
+              "ops_per_second": 611447.132902076,
+              "p50_ns": 965,
+              "p99_ns": 1380,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0952914446798367
+        }
+      }
+    },
+    {
+      "dataset": "hot",
+      "action": "stat",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 3717287.083739586,
+          "min_ops_per_second": 3707525.613348012,
+          "max_ops_per_second": 3894433.7403769516,
+          "median_seconds": 0.026901339,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.025677674,
+              "ops_per_second": 3894433.7403769516,
+              "p50_ns": 873,
+              "p99_ns": 2370,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.026972167,
+              "ops_per_second": 3707525.613348012,
+              "p50_ns": 870,
+              "p99_ns": 2565,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.026901339,
+              "ops_per_second": 3717287.083739586,
+              "p50_ns": 867,
+              "p99_ns": 2948,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 3525437.103963413,
+          "min_ops_per_second": 3429764.006513122,
+          "max_ops_per_second": 3540748.7423083433,
+          "median_seconds": 0.028365277,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.028242614,
+              "ops_per_second": 3540748.7423083433,
+              "p50_ns": 992,
+              "p99_ns": 3159,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.029156525,
+              "ops_per_second": 3429764.006513122,
+              "p50_ns": 991,
+              "p99_ns": 2960,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.028365277,
+              "ops_per_second": 3525437.103963413,
+              "p50_ns": 991,
+              "p99_ns": 3043,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0544187781879555
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 3453926.6050958196,
+          "min_ops_per_second": 3400115.8011439554,
+          "max_ops_per_second": 3532590.888706254,
+          "median_seconds": 0.028952555,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.028307835,
+              "ops_per_second": 3532590.888706254,
+              "p50_ns": 987,
+              "p99_ns": 2616,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.029410763,
+              "ops_per_second": 3400115.8011439554,
+              "p50_ns": 988,
+              "p99_ns": 2920,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.028952555,
+              "ops_per_second": 3453926.6050958196,
+              "p50_ns": 988,
+              "p99_ns": 2630,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 1.0762495874275997
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "chmod",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 554878.6036590915,
+          "min_ops_per_second": 551073.7341064824,
+          "max_ops_per_second": 562847.6217267737,
+          "median_seconds": 0.00901098,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.00901098,
+              "ops_per_second": 554878.6036590915,
+              "p50_ns": 1692,
+              "p99_ns": 2591,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.68759099021554e-05
+            },
+            {
+              "round": 1,
+              "seconds": 0.008883399,
+              "ops_per_second": 562847.6217267737,
+              "p50_ns": 1665,
+              "p99_ns": 2561,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.742399323731661e-05
+            },
+            {
+              "round": 2,
+              "seconds": 0.009073196,
+              "ops_per_second": 551073.7341064824,
+              "p50_ns": 1700,
+              "p99_ns": 2601,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.2884028516709805e-05
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 67236.68312943407,
+          "min_ops_per_second": 57179.189126366255,
+          "max_ops_per_second": 68182.53905720839,
+          "median_seconds": 0.074364168,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.087444402,
+              "ops_per_second": 57179.189126366255,
+              "p50_ns": 14767,
+              "p99_ns": 29461,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 423
+              },
+              "final_directory_fsync_seconds": 0.0002349599963054061
+            },
+            {
+              "round": 1,
+              "seconds": 0.074364168,
+              "ops_per_second": 67236.68312943407,
+              "p50_ns": 14769,
+              "p99_ns": 20519,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00023738795425742865
+            },
+            {
+              "round": 2,
+              "seconds": 0.073332558,
+              "ops_per_second": 68182.53905720839,
+              "p50_ns": 14606,
+              "p99_ns": 18436,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.000219636014662683
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 8.252617140422018
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 61919.649570449146,
+          "min_ops_per_second": 61616.286890163894,
+          "max_ops_per_second": 61969.53919525018,
+          "median_seconds": 0.080749811,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.081147376,
+              "ops_per_second": 61616.286890163894,
+              "p50_ns": 16001,
+              "p99_ns": 20526,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00046364497393369675
+            },
+            {
+              "round": 1,
+              "seconds": 0.080684802,
+              "ops_per_second": 61969.53919525018,
+              "p50_ns": 15873,
+              "p99_ns": 21225,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0005195379490032792
+            },
+            {
+              "round": 2,
+              "seconds": 0.080749811,
+              "ops_per_second": 61919.649570449146,
+              "p50_ns": 15964,
+              "p99_ns": 20559,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0004004519432783127
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 8.96126847468311
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "chmod",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 2886867.696585586,
+          "min_ops_per_second": 2884920.520439662,
+          "max_ops_per_second": 2968872.558770317,
+          "median_seconds": 0.001731981,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.00173315,
+              "ops_per_second": 2884920.520439662,
+              "p50_ns": 2303,
+              "p99_ns": 3633,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0026076240465044975
+            },
+            {
+              "round": 1,
+              "seconds": 0.001731981,
+              "ops_per_second": 2886867.696585586,
+              "p50_ns": 2331,
+              "p99_ns": 3864,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.9152993597090244e-05
+            },
+            {
+              "round": 2,
+              "seconds": 0.001684141,
+              "ops_per_second": 2968872.558770317,
+              "p50_ns": 2317,
+              "p99_ns": 3831,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.8238085582852364e-05
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 108099.00675605821,
+          "min_ops_per_second": 98090.54589193655,
+          "max_ops_per_second": 124586.11868442441,
+          "median_seconds": 0.046253894,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.046253894,
+              "ops_per_second": 108099.00675605821,
+              "p50_ns": 17045,
+              "p99_ns": 382550,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00022226606961339712
+            },
+            {
+              "round": 1,
+              "seconds": 0.050973312,
+              "ops_per_second": 98090.54589193655,
+              "p50_ns": 17311,
+              "p99_ns": 741660,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00023817492183297873
+            },
+            {
+              "round": 2,
+              "seconds": 0.040132882,
+              "ops_per_second": 124586.11868442441,
+              "p50_ns": 15924,
+              "p99_ns": 453140,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0002658599987626076
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 26.70577448597877
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 101566.42649456926,
+          "min_ops_per_second": 98596.06499555145,
+          "max_ops_per_second": 111500.39864737529,
+          "median_seconds": 0.049228866,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.050711963,
+              "ops_per_second": 98596.06499555145,
+              "p50_ns": 18703,
+              "p99_ns": 1419304,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0005001749377697706
+            },
+            {
+              "round": 1,
+              "seconds": 0.044842889,
+              "ops_per_second": 111500.39864737529,
+              "p50_ns": 17714,
+              "p99_ns": 885998,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00046421110164374113
+            },
+            {
+              "round": 2,
+              "seconds": 0.049228866,
+              "ops_per_second": 101566.42649456926,
+              "p50_ns": 18095,
+              "p99_ns": 848270,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5000,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0004268410848453641
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 28.423444598988095
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "rename",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 131342.60671678736,
+          "min_ops_per_second": 130738.1770328793,
+          "max_ops_per_second": 134427.79786188825,
+          "median_seconds": 0.038068378,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.038068378,
+              "ops_per_second": 131342.60671678736,
+              "p50_ns": 7219,
+              "p99_ns": 18294,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0017977749230340123
+            },
+            {
+              "round": 1,
+              "seconds": 0.038244376,
+              "ops_per_second": 130738.1770328793,
+              "p50_ns": 7265,
+              "p99_ns": 17894,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0005827900022268295
+            },
+            {
+              "round": 2,
+              "seconds": 0.037194688,
+              "ops_per_second": 134427.79786188825,
+              "p50_ns": 7089,
+              "p99_ns": 17483,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.7509907744824886e-05
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 19740.60513214199,
+          "min_ops_per_second": 19610.979048163405,
+          "max_ops_per_second": 19792.64199033541,
+          "median_seconds": 0.253285042,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.254959224,
+              "ops_per_second": 19610.979048163405,
+              "p50_ns": 49849,
+              "p99_ns": 84885,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15000,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 423
+              },
+              "final_directory_fsync_seconds": 0.0002294920850545168
+            },
+            {
+              "round": 1,
+              "seconds": 0.253285042,
+              "ops_per_second": 19740.60513214199,
+              "p50_ns": 49543,
+              "p99_ns": 71397,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15006,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0002355279866605997
+            },
+            {
+              "round": 2,
+              "seconds": 0.25261913,
+              "ops_per_second": 19792.64199033541,
+              "p50_ns": 49536,
+              "p99_ns": 71541,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15002,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00023034506011754274
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 6.653423531730194
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 18404.51576732534,
+          "min_ops_per_second": 18270.5257700431,
+          "max_ops_per_second": 18675.39187947422,
+          "median_seconds": 0.271672456,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.273664812,
+              "ops_per_second": 18270.5257700431,
+              "p50_ns": 53875,
+              "p99_ns": 68063,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15002,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00045919197145849466
+            },
+            {
+              "round": 1,
+              "seconds": 0.267731999,
+              "ops_per_second": 18675.39187947422,
+              "p50_ns": 52744,
+              "p99_ns": 67187,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15000,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 423
+              },
+              "final_directory_fsync_seconds": 0.0004938440397381783
+            },
+            {
+              "round": 2,
+              "seconds": 0.271672456,
+              "ops_per_second": 18404.51576732534,
+              "p50_ns": 53599,
+              "p99_ns": 65882,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15002,
+                "getxattr_requests": 0,
+                "getattr_requests": 5001,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0023795460583642125
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 7.136433708838343
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "rename",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 124942.1049521178,
+          "min_ops_per_second": 122048.93307873925,
+          "max_ops_per_second": 131103.6758429101,
+          "median_seconds": 0.040018535,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.040967175,
+              "ops_per_second": 122048.93307873925,
+              "p50_ns": 52616,
+              "p99_ns": 118682,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0008725590305402875
+            },
+            {
+              "round": 1,
+              "seconds": 0.040018535,
+              "ops_per_second": 124942.1049521178,
+              "p50_ns": 46957,
+              "p99_ns": 662929,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 5.1721930503845215e-05
+            },
+            {
+              "round": 2,
+              "seconds": 0.038137756,
+              "ops_per_second": 131103.6758429101,
+              "p50_ns": 46026,
+              "p99_ns": 121376,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 4.826404619961977e-05
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 21591.73874856329,
+          "min_ops_per_second": 19655.970974892523,
+          "max_ops_per_second": 21926.176353394112,
+          "median_seconds": 0.231570049,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.25437563,
+              "ops_per_second": 19655.970974892523,
+              "p50_ns": 747685,
+              "p99_ns": 4398433,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15031,
+                "getxattr_requests": 0,
+                "getattr_requests": 7406,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00023019895888864994
+            },
+            {
+              "round": 1,
+              "seconds": 0.228037936,
+              "ops_per_second": 21926.176353394112,
+              "p50_ns": 736823,
+              "p99_ns": 1235540,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15015,
+                "getxattr_requests": 0,
+                "getattr_requests": 7421,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 423
+              },
+              "final_directory_fsync_seconds": 0.00023530505131930113
+            },
+            {
+              "round": 2,
+              "seconds": 0.231570049,
+              "ops_per_second": 21591.73874856329,
+              "p50_ns": 692034,
+              "p99_ns": 1238340,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15011,
+                "getxattr_requests": 0,
+                "getattr_requests": 7426,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0002363530220463872
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 5.786569873185013
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 20812.718422455553,
+          "min_ops_per_second": 19287.49300587285,
+          "max_ops_per_second": 20879.535569641837,
+          "median_seconds": 0.240237719,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.239468928,
+              "ops_per_second": 20879.535569641837,
+              "p50_ns": 730231,
+              "p99_ns": 1315347,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15013,
+                "getxattr_requests": 0,
+                "getattr_requests": 7367,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.0004532210296019912
+            },
+            {
+              "round": 1,
+              "seconds": 0.25923535,
+              "ops_per_second": 19287.49300587285,
+              "p50_ns": 745792,
+              "p99_ns": 1576130,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15020,
+                "getxattr_requests": 0,
+                "getattr_requests": 7331,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.000489894999191165
+            },
+            {
+              "round": 2,
+              "seconds": 0.240237719,
+              "ops_per_second": 20812.718422455553,
+              "p50_ns": 738182,
+              "p99_ns": 1292141,
+              "fuse_metadata_delta": {
+                "lookup_requests": 15014,
+                "getxattr_requests": 0,
+                "getattr_requests": 7261,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 422
+              },
+              "final_directory_fsync_seconds": 0.00046633800957351923
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 6.003161260151077
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "seed",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 76326.63709569207,
+          "min_ops_per_second": 75102.43897573852,
+          "max_ops_per_second": 76490.50429286892,
+          "median_seconds": 0.06550793,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.066575734,
+              "ops_per_second": 75102.43897573852,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0009340210817754269
+            },
+            {
+              "round": 1,
+              "seconds": 0.06550793,
+              "ops_per_second": 76326.63709569207,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0021990520181134343
+            },
+            {
+              "round": 2,
+              "seconds": 0.065367591,
+              "ops_per_second": 76490.50429286892,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0019356359262019396
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 16428.372412921108,
+          "min_ops_per_second": 16269.645768096256,
+          "max_ops_per_second": 17391.247909445912,
+          "median_seconds": 0.304351513,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.287500933,
+              "ops_per_second": 17391.247909445912,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5004,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0007290159119293094
+            },
+            {
+              "round": 1,
+              "seconds": 0.304351513,
+              "ops_per_second": 16428.372412921108,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5003,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.000770656974054873
+            },
+            {
+              "round": 2,
+              "seconds": 0.307320766,
+              "ops_per_second": 16269.645768096256,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5003,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.000662407954223454
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 4.646025496455162
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 14124.579788101473,
+          "min_ops_per_second": 13966.584142962714,
+          "max_ops_per_second": 14162.642259811366,
+          "median_seconds": 0.353992832,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.353992832,
+              "ops_per_second": 14124.579788101473,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5004,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0005230760434642434
+            },
+            {
+              "round": 1,
+              "seconds": 0.353041467,
+              "ops_per_second": 14162.642259811366,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5004,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.00040257000364363194
+            },
+            {
+              "round": 2,
+              "seconds": 0.357997342,
+              "ops_per_second": 13966.584142962714,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5006,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0005646290956065059
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 5.403816484508058
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "seed",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 80680.69202604967,
+          "min_ops_per_second": 79477.22425158485,
+          "max_ops_per_second": 80803.17711628167,
+          "median_seconds": 0.061972696,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.062911105,
+              "ops_per_second": 79477.22425158485,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0006083269836381078
+            },
+            {
+              "round": 1,
+              "seconds": 0.061972696,
+              "ops_per_second": 80680.69202604967,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.001892970991320908
+            },
+            {
+              "round": 2,
+              "seconds": 0.061878755,
+              "ops_per_second": 80803.17711628167,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0012888479977846146
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 21096.166516430316,
+          "min_ops_per_second": 21080.819963789476,
+          "max_ops_per_second": 21196.786775701185,
+          "median_seconds": 0.237009885,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.235884809,
+              "ops_per_second": 21196.786775701185,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5008,
+                "getxattr_requests": 0,
+                "getattr_requests": 5179,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0007306699408218265
+            },
+            {
+              "round": 1,
+              "seconds": 0.237182425,
+              "ops_per_second": 21080.819963789476,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5011,
+                "getxattr_requests": 0,
+                "getattr_requests": 5183,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0006260480731725693
+            },
+            {
+              "round": 2,
+              "seconds": 0.237009885,
+              "ops_per_second": 21096.166516430316,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5005,
+                "getxattr_requests": 0,
+                "getattr_requests": 5226,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0005624869372695684
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.82442430776289
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 16583.687477703024,
+          "min_ops_per_second": 15714.719656064375,
+          "max_ops_per_second": 16688.662713525224,
+          "median_seconds": 0.301501099,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.318173032,
+              "ops_per_second": 15714.719656064375,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5007,
+                "getxattr_requests": 0,
+                "getattr_requests": 5051,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0005462369881570339
+            },
+            {
+              "round": 1,
+              "seconds": 0.299604593,
+              "ops_per_second": 16688.662713525224,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5008,
+                "getxattr_requests": 0,
+                "getattr_requests": 5041,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0007738280110061169
+            },
+            {
+              "round": 2,
+              "seconds": 0.301501099,
+              "ops_per_second": 16583.687477703024,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5010,
+                "getxattr_requests": 0,
+                "getattr_requests": 5047,
+                "readdir_requests": 0,
+                "opendir_requests": 4,
+                "readdirplus_requests": 2
+              },
+              "final_directory_fsync_seconds": 0.0005263420753180981
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 4.865063462786902
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "unlink",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 120560.48376003266,
+          "min_ops_per_second": 119223.20360139915,
+          "max_ops_per_second": 121957.65352206264,
+          "median_seconds": 0.041472959,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.041938145,
+              "ops_per_second": 119223.20360139915,
+              "p50_ns": 4916,
+              "p99_ns": 111935,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0007704810705035925
+            },
+            {
+              "round": 1,
+              "seconds": 0.040997837,
+              "ops_per_second": 121957.65352206264,
+              "p50_ns": 4895,
+              "p99_ns": 110368,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0034245570423081517
+            },
+            {
+              "round": 2,
+              "seconds": 0.041472959,
+              "ops_per_second": 120560.48376003266,
+              "p50_ns": 4829,
+              "p99_ns": 110364,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.00289280794095248
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 33119.11711746466,
+          "min_ops_per_second": 31724.004410169575,
+          "max_ops_per_second": 33783.097621679386,
+          "median_seconds": 0.150970208,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.148003006,
+              "ops_per_second": 33783.097621679386,
+              "p50_ns": 26436,
+              "p99_ns": 70617,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5002,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00022854795679450035
+            },
+            {
+              "round": 1,
+              "seconds": 0.157609359,
+              "ops_per_second": 31724.004410169575,
+              "p50_ns": 26797,
+              "p99_ns": 65989,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5003,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00022764003369957209
+            },
+            {
+              "round": 2,
+              "seconds": 0.150970208,
+              "ops_per_second": 33119.11711746466,
+              "p50_ns": 26569,
+              "p99_ns": 50431,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5004,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00024579092860221863
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.6402082619665506
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 32967.084410175674,
+          "min_ops_per_second": 32735.80043899887,
+          "max_ops_per_second": 32989.0007413948,
+          "median_seconds": 0.15166643,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.15166643,
+              "ops_per_second": 32967.084410175674,
+              "p50_ns": 29891,
+              "p99_ns": 39603,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5004,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00048310705460608006
+            },
+            {
+              "round": 1,
+              "seconds": 0.15156567,
+              "ops_per_second": 32989.0007413948,
+              "p50_ns": 30036,
+              "p99_ns": 37132,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5006,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.0024318209616467357
+            },
+            {
+              "round": 2,
+              "seconds": 0.152737979,
+              "ops_per_second": 32735.80043899887,
+              "p50_ns": 30145,
+              "p99_ns": 39326,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5005,
+                "getxattr_requests": 0,
+                "getattr_requests": 5002,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00040317303501069546
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.656995634191426
+        }
+      }
+    },
+    {
+      "dataset": "mutation",
+      "action": "unlink",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 70536.44063471172,
+          "min_ops_per_second": 67120.7465717139,
+          "max_ops_per_second": 70775.71700437134,
+          "median_seconds": 0.070885346,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.074492616,
+              "ops_per_second": 67120.7465717139,
+              "p50_ns": 16539,
+              "p99_ns": 4013399,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0019021760672330856
+            },
+            {
+              "round": 1,
+              "seconds": 0.070645699,
+              "ops_per_second": 70775.71700437134,
+              "p50_ns": 18095,
+              "p99_ns": 3971402,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.0007038130424916744
+            },
+            {
+              "round": 2,
+              "seconds": 0.070885346,
+              "ops_per_second": 70536.44063471172,
+              "p50_ns": 14873,
+              "p99_ns": 4340389,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": 0.002427985891699791
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 30868.68225497255,
+          "min_ops_per_second": 30828.522080034913,
+          "max_ops_per_second": 31170.166968360634,
+          "median_seconds": 0.161976464,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.161976464,
+              "ops_per_second": 30868.68225497255,
+              "p50_ns": 488065,
+              "p99_ns": 681795,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5005,
+                "getxattr_requests": 0,
+                "getattr_requests": 9985,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.0002235219581052661
+            },
+            {
+              "round": 1,
+              "seconds": 0.16218747,
+              "ops_per_second": 30828.522080034913,
+              "p50_ns": 493504,
+              "p99_ns": 681831,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5005,
+                "getxattr_requests": 0,
+                "getattr_requests": 9974,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00022757099941372871
+            },
+            {
+              "round": 2,
+              "seconds": 0.160409792,
+              "ops_per_second": 31170.166968360634,
+              "p50_ns": 487003,
+              "p99_ns": 657928,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5007,
+                "getxattr_requests": 0,
+                "getattr_requests": 9983,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00021806906443089247
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 2.285048647431304
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 5000,
+          "median_ops_per_second": 28434.42565923481,
+          "min_ops_per_second": 28254.07125485773,
+          "max_ops_per_second": 28494.064905684445,
+          "median_seconds": 0.175843186,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.175843186,
+              "ops_per_second": 28434.42565923481,
+              "p50_ns": 546654,
+              "p99_ns": 729607,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5009,
+                "getxattr_requests": 0,
+                "getattr_requests": 9975,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.0004618460079655051
+            },
+            {
+              "round": 1,
+              "seconds": 0.175475139,
+              "ops_per_second": 28494.064905684445,
+              "p50_ns": 542976,
+              "p99_ns": 686476,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5006,
+                "getxattr_requests": 0,
+                "getattr_requests": 9980,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.00047136994544416666
+            },
+            {
+              "round": 2,
+              "seconds": 0.176965647,
+              "ops_per_second": 28254.07125485773,
+              "p50_ns": 538410,
+              "p99_ns": 729210,
+              "fuse_metadata_delta": {
+                "lookup_requests": 5006,
+                "getxattr_requests": 0,
+                "getattr_requests": 9981,
+                "readdir_requests": 0,
+                "opendir_requests": 6,
+                "readdirplus_requests": 214
+              },
+              "final_directory_fsync_seconds": 0.0024526729248464108
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 2.4806704900615144
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "lookup",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 461597.2995708636,
+          "min_ops_per_second": 457863.411707126,
+          "max_ops_per_second": 462187.3120847493,
+          "median_seconds": 0.216639049,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.216362495,
+              "ops_per_second": 462187.3120847493,
+              "p50_ns": 1527,
+              "p99_ns": 2093,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.218405746,
+              "ops_per_second": 457863.411707126,
+              "p50_ns": 1558,
+              "p99_ns": 2135,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.216639049,
+              "ops_per_second": 461597.2995708636,
+              "p50_ns": 1534,
+              "p99_ns": 2108,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 117491.35085364593,
+          "min_ops_per_second": 90628.54686429937,
+          "max_ops_per_second": 136294.01886564365,
+          "median_seconds": 0.851126481,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.851126481,
+              "ops_per_second": 117491.35085364593,
+              "p50_ns": 2079,
+              "p99_ns": 16648,
+              "fuse_metadata_delta": {
+                "lookup_requests": 47045,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.733707912,
+              "ops_per_second": 136294.01886564365,
+              "p50_ns": 1834,
+              "p99_ns": 17004,
+              "fuse_metadata_delta": {
+                "lookup_requests": 36629,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 1.103405091,
+              "ops_per_second": 90628.54686429937,
+              "p50_ns": 14198,
+              "p99_ns": 17264,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63884,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.9287768522285194
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 93856.95202061803,
+          "min_ops_per_second": 93812.85681280341,
+          "max_ops_per_second": 153093.156441662,
+          "median_seconds": 1.065451177,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 1.065451177,
+              "ops_per_second": 93856.95202061803,
+              "p50_ns": 13891,
+              "p99_ns": 17414,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63657,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 1.065951975,
+              "ops_per_second": 93812.85681280341,
+              "p50_ns": 13952,
+              "p99_ns": 17356,
+              "fuse_metadata_delta": {
+                "lookup_requests": 62729,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.653197062,
+              "ops_per_second": 153093.156441662,
+              "p50_ns": 1785,
+              "p99_ns": 16383,
+              "fuse_metadata_delta": {
+                "lookup_requests": 31499,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 4.918093861277982
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "lookup",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 2105569.6845130194,
+          "min_ops_per_second": 1992214.5054014712,
+          "max_ops_per_second": 2131060.1116223712,
+          "median_seconds": 0.047493085,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.050195398,
+              "ops_per_second": 1992214.5054014712,
+              "p50_ns": 2268,
+              "p99_ns": 4336,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.046925002,
+              "ops_per_second": 2131060.1116223712,
+              "p50_ns": 2749,
+              "p99_ns": 4411,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.047493085,
+              "ops_per_second": 2105569.6845130194,
+              "p50_ns": 2513,
+              "p99_ns": 4377,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 323800.9779307615,
+          "min_ops_per_second": 278197.20333692874,
+          "max_ops_per_second": 357467.04528289224,
+          "median_seconds": 0.30883168,
+          "open_eintr_retries": 4,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.359457244,
+              "ops_per_second": 278197.20333692874,
+              "p50_ns": 15123,
+              "p99_ns": 913725,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63222,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.30883168,
+              "ops_per_second": 323800.9779307615,
+              "p50_ns": 14936,
+              "p99_ns": 886352,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63231,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.279746067,
+              "ops_per_second": 357467.04528289224,
+              "p50_ns": 4330,
+              "p99_ns": 871119,
+              "fuse_metadata_delta": {
+                "lookup_requests": 49646,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 6.502666230252257
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 378279.01184307225,
+          "min_ops_per_second": 327834.93712861894,
+          "max_ops_per_second": 406752.81422815163,
+          "median_seconds": 0.264355137,
+          "open_eintr_retries": 1,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.245849559,
+              "ops_per_second": 406752.81422815163,
+              "p50_ns": 12293,
+              "p99_ns": 673439,
+              "fuse_metadata_delta": {
+                "lookup_requests": 50407,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.264355137,
+              "ops_per_second": 378279.01184307225,
+              "p50_ns": 14131,
+              "p99_ns": 690038,
+              "fuse_metadata_delta": {
+                "lookup_requests": 54614,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.305031553,
+              "ops_per_second": 327834.93712861894,
+              "p50_ns": 15401,
+              "p99_ns": 787047,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63231,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 5.5661816241248605
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "ls-ln",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 249834.50023778158,
+          "min_ops_per_second": 249638.8363175882,
+          "max_ops_per_second": 249843.953070154,
+          "median_seconds": 0.40026497503276914,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.40057869791053236,
+              "ops_per_second": 249638.8363175882,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.40024983102921396,
+              "ops_per_second": 249843.953070154,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.40026497503276914,
+              "ops_per_second": 249834.50023778158,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 32117.367177236512,
+          "min_ops_per_second": 31946.626909229315,
+          "max_ops_per_second": 32262.809262086732,
+          "median_seconds": 3.1135802461067215,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 3.1302209239220247,
+              "ops_per_second": 31946.626909229315,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 3.0995440969709307,
+              "ops_per_second": 32262.809262086732,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 3.1135802461067215,
+              "ops_per_second": 32117.367177236512,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 7.778797647363017
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 31841.304689736484,
+          "min_ops_per_second": 31783.115719760506,
+          "max_ops_per_second": 31855.5443429317,
+          "median_seconds": 3.140574828023091,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 3.146324636065401,
+              "ops_per_second": 31783.115719760506,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 3.1391709689050913,
+              "ops_per_second": 31855.5443429317,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 3.140574828023091,
+              "ops_per_second": 31841.304689736484,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 8,
+                "getxattr_requests": 100001,
+                "getattr_requests": 4,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4168
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 7.846239426185058
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "readdir",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 5687321.311473546,
+          "min_ops_per_second": 5667240.814833617,
+          "max_ops_per_second": 5695224.286760011,
+          "median_seconds": 0.01758297,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.017645271,
+              "ops_per_second": 5667240.814833617,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.01758297,
+              "ops_per_second": 5687321.311473546,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.017558571,
+              "ops_per_second": 5695224.286760011,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 251412.73024286696,
+          "min_ops_per_second": 247450.7322437106,
+          "max_ops_per_second": 263526.45868100924,
+          "median_seconds": 0.397752333,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.379468538,
+              "ops_per_second": 263526.45868100924,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.404120849,
+              "ops_per_second": 247450.7322437106,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4171
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.397752333,
+              "ops_per_second": 251412.73024286696,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 22.621453201592225
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 239759.05116851596,
+          "min_ops_per_second": 237355.63567394819,
+          "max_ops_per_second": 255284.87428031745,
+          "median_seconds": 0.417085401,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.391719252,
+              "ops_per_second": 255284.87428031745,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4170
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.417085401,
+              "ops_per_second": 239759.05116851596,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4172
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.421308724,
+              "ops_per_second": 237355.63567394819,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 0,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 23.720986898117896
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "readdir-stat",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 728612.6963618502,
+          "min_ops_per_second": 727464.3334421813,
+          "max_ops_per_second": 733326.0108286733,
+          "median_seconds": 0.137247128,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.137247128,
+              "ops_per_second": 728612.6963618502,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.136364998,
+              "ops_per_second": 733326.0108286733,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.137463784,
+              "ops_per_second": 727464.3334421813,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 207959.38120729508,
+          "min_ops_per_second": 201387.68033904277,
+          "max_ops_per_second": 208481.94099822638,
+          "median_seconds": 0.480863135,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.496554704,
+              "ops_per_second": 201387.68033904277,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4170
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.480863135,
+              "ops_per_second": 207959.38120729508,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.479657852,
+              "ops_per_second": 208481.94099822638,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.503629853733624
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 201458.0027361341,
+          "min_ops_per_second": 193620.09436117896,
+          "max_ops_per_second": 202341.24440520894,
+          "median_seconds": 0.496381373,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.516475319,
+              "ops_per_second": 193620.09436117896,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4170
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.496381373,
+              "ops_per_second": 201458.0027361341,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4169
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.494214614,
+              "ops_per_second": 202341.24440520894,
+              "p50_ns": null,
+              "p99_ns": null,
+              "fuse_metadata_delta": {
+                "lookup_requests": 2,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 1,
+                "readdirplus_requests": 4170
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 3.616697706053273
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "stat",
+      "concurrency": 1,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 566947.4608143916,
+          "min_ops_per_second": 562105.5719254438,
+          "max_ops_per_second": 571167.7044507792,
+          "median_seconds": 0.176383187,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.177902524,
+              "ops_per_second": 562105.5719254438,
+              "p50_ns": 1131,
+              "p99_ns": 1726,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.176383187,
+              "ops_per_second": 566947.4608143916,
+              "p50_ns": 1118,
+              "p99_ns": 1716,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.175079927,
+              "ops_per_second": 571167.7044507792,
+              "p50_ns": 1105,
+              "p99_ns": 1690,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 95559.13105333853,
+          "min_ops_per_second": 94811.73984675726,
+          "max_ops_per_second": 98281.83847233604,
+          "median_seconds": 1.046472471,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 1.017481984,
+              "ops_per_second": 98281.83847233604,
+              "p50_ns": 13543,
+              "p99_ns": 16729,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63491,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 1.046472471,
+              "ops_per_second": 95559.13105333853,
+              "p50_ns": 13736,
+              "p99_ns": 17401,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63576,
+                "getxattr_requests": 0,
+                "getattr_requests": 1,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 1.054721706,
+              "ops_per_second": 94811.73984675726,
+              "p50_ns": 13936,
+              "p99_ns": 17606,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63612,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 5.932949102456121
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 97098.79444234155,
+          "min_ops_per_second": 96653.92323672539,
+          "max_ops_per_second": 97776.8168359132,
+          "median_seconds": 1.029878904,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 1.022737324,
+              "ops_per_second": 97776.8168359132,
+              "p50_ns": 13622,
+              "p99_ns": 16527,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63506,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 1.029878904,
+              "ops_per_second": 97098.79444234155,
+              "p50_ns": 13669,
+              "p99_ns": 17040,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63527,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 1.034619151,
+              "ops_per_second": 96653.92323672539,
+              "p50_ns": 13844,
+              "p99_ns": 16965,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63534,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 5.838872295691085
+        }
+      }
+    },
+    {
+      "dataset": "wide",
+      "action": "stat",
+      "concurrency": 16,
+      "systems": {
+        "xfs": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 3406169.2674017954,
+          "min_ops_per_second": 3072961.1317740437,
+          "max_ops_per_second": 3415109.7295246753,
+          "median_seconds": 0.029358494,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.029281636,
+              "ops_per_second": 3415109.7295246753,
+              "p50_ns": 1129,
+              "p99_ns": 2998,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.032541902,
+              "ops_per_second": 3072961.1317740437,
+              "p50_ns": 1126,
+              "p99_ns": 3390,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.029358494,
+              "ops_per_second": 3406169.2674017954,
+              "p50_ns": 1119,
+              "p99_ns": 2606,
+              "fuse_metadata_delta": null,
+              "final_directory_fsync_seconds": null
+            }
+          ]
+        },
+        "bbolt": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 322672.2736782319,
+          "min_ops_per_second": 310446.66693903186,
+          "max_ops_per_second": 430595.29968113085,
+          "median_seconds": 0.30991197,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.32211652,
+              "ops_per_second": 310446.66693903186,
+              "p50_ns": 14927,
+              "p99_ns": 756133,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63229,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.30991197,
+              "ops_per_second": 322672.2736782319,
+              "p50_ns": 14495,
+              "p99_ns": 810949,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63235,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.232236627,
+              "ops_per_second": 430595.29968113085,
+              "p50_ns": 2116,
+              "p99_ns": 684290,
+              "fuse_metadata_delta": {
+                "lookup_requests": 47245,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 10.556126278139471
+        },
+        "pebble": {
+          "samples": 3,
+          "operations_per_sample": 100000,
+          "median_ops_per_second": 373406.682553951,
+          "min_ops_per_second": 314191.73890822334,
+          "max_ops_per_second": 447915.52900788083,
+          "median_seconds": 0.267804527,
+          "open_eintr_retries": 0,
+          "rounds": [
+            {
+              "round": 0,
+              "seconds": 0.223256381,
+              "ops_per_second": 447915.52900788083,
+              "p50_ns": 2125,
+              "p99_ns": 576967,
+              "fuse_metadata_delta": {
+                "lookup_requests": 46917,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 1,
+              "seconds": 0.267804527,
+              "ops_per_second": 373406.682553951,
+              "p50_ns": 12788,
+              "p99_ns": 763447,
+              "fuse_metadata_delta": {
+                "lookup_requests": 53091,
+                "getxattr_requests": 0,
+                "getattr_requests": 0,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            },
+            {
+              "round": 2,
+              "seconds": 0.318276987,
+              "ops_per_second": 314191.73890822334,
+              "p50_ns": 14941,
+              "p99_ns": 789196,
+              "fuse_metadata_delta": {
+                "lookup_requests": 63227,
+                "getxattr_requests": 0,
+                "getattr_requests": 2,
+                "readdir_requests": 0,
+                "opendir_requests": 0,
+                "readdirplus_requests": 0
+              },
+              "final_directory_fsync_seconds": null
+            }
+          ],
+          "xfs_ops_per_second_divided_by_cpfs": 9.121875495384744
+        }
+      }
+    }
+  ],
+  "preparation": [
+    {
+      "system": "xfs",
+      "dataset": "hot",
+      "operations": 1024,
+      "seconds": 0.012520031,
+      "errors": 0
+    },
+    {
+      "system": "xfs",
+      "dataset": "wide",
+      "operations": 100000,
+      "seconds": 1.2566639099999999,
+      "errors": 0
+    },
+    {
+      "system": "bbolt",
+      "dataset": "hot",
+      "operations": 1024,
+      "seconds": 0.047977341,
+      "errors": 0
+    },
+    {
+      "system": "bbolt",
+      "dataset": "wide",
+      "operations": 100000,
+      "seconds": 4.510203447,
+      "errors": 0
+    },
+    {
+      "system": "pebble",
+      "dataset": "hot",
+      "operations": 1024,
+      "seconds": 0.056708198,
+      "errors": 0
+    },
+    {
+      "system": "pebble",
+      "dataset": "wide",
+      "operations": 100000,
+      "seconds": 5.464259458,
+      "errors": 0
+    }
+  ],
+  "artifacts": {
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/compactfs-release": {
+      "sha256": "a47798d7807635fcf8b9b9ac7ec64bcc1ebeb9f5c8756a493129535181f4d5f0"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/metadata-bench": {
+      "sha256": "ca013997f8b421b0cb13edeaab16f6cd64506616849d26e9314995d76fab0423"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/metadata-mutate": {
+      "sha256": "870ea811baf0cc8585b207341de79e6592401ca48aa30c92125a870c2d6e9bba"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/compare.py": {
+      "sha256": "a1363f0ddc5a4512deecc1949cd234785754cb45e1ad60419e1c96ba342a285d"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/benchmark-metadata.go": {
+      "sha256": "53a8c3db892c699f5fd3db7b16f0b96d326928d5201fb60a5ec50fae632f52eb"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/benchmark-sdk.py": {
+      "sha256": "51108b8c44ec08e35522d572d1c0910ede01404c340118b5a933cd1852f182ec"
+    },
+    "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/metadata-mutate.go": {
+      "sha256": "adcd8aece49905b9d7bc3553b8153052130177d9e92f8312a2e0425097ed94ae"
+    }
+  },
+  "evidence": {
+    "results": {
+      "path": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/results.json",
+      "sha256": "27b95467a7fd0fedee54ec4b2da9a5c71203c4be8052605341bec39824c62ea0"
+    },
+    "independent_audit": {
+      "path": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/independent-audit.json",
+      "sha256": "06cb436bb1ab7191027ae326cc0ea377593e7157ce91033fe1158f0bc894fe25"
+    },
+    "host_after": {
+      "path": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/host-after.json",
+      "sha256": "78e5b82ecf726ee8afd42cc6cdbd08666110f5928c8b0a497042fc6c2a6ab895"
+    },
+    "go_api_smoke": {
+      "path": "/data1/compactfs-meta-xfs-osapi-m6t7v4a0/os-api-smoke.json",
+      "sha256": "bf8a48881a968cb24c5f70955936b38c22f8b09a168a59ac185a9b51aae49a13"
+    },
+    "prior_attempts": [
+      {
+        "path": "/data1/compactfs-meta-xfs-current-_qs0p50s/rejected-attempt.json",
+        "sha256": "1a23610d66e396ad89aff02eb19c743a07eed90508015fdf5d4fe09f9e38ed0d"
+      },
+      {
+        "path": "/data1/compactfs-meta-xfs-final-_xgsjmn5/incomplete-attempt.json",
+        "sha256": "f82f86e00c33a9a132f17d157aa5fced833dbfd0accd7be33e3f48e3ce1c240e"
+      },
+      {
+        "path": "/data1/compactfs-meta-xfs-measured-h21sqjr5/incomplete-attempt.json",
+        "sha256": "a185fea57108340cfddd969c30fdc4a10185b2caf11d4e3015b5e10cdfaba7aa"
+      }
+    ],
+    "create_cancel_validation": {
+      "path": "/data1/compactfs-create-cancel-ez7w0c8e/validation.json",
+      "sha256": "38f77add3975f23e2688206eebdb6078a96e63b03d0022e46925593662d2cba7"
+    },
+    "create_cancel_root_all_tests": {
+      "path": "/data1/compactfs-create-cancel-ez7w0c8e/root-all-tests.log",
+      "sha256": "01b3757cc7701c78b97eb533b7de35943865f30e759f6c195feee2b9e3256b8b"
+    },
+    "create_cancel_root_vet": {
+      "path": "/data1/compactfs-create-cancel-ez7w0c8e/root-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "create_cancel_root_mounted_race": {
+      "path": "/data1/compactfs-create-cancel-ez7w0c8e/root-mounted-race.log",
+      "sha256": "7437634941021b69fc1209e6d69b39c7e73be17e0f7cea93b845069fe71e3ca0"
+    }
+  },
+  "limits": [
+    "API-return performance; explicit parent-directory fsync separate and after validation. No per-file fsync; chmod durability is not equivalent across filesystems.",
+    "Warm host caches; no global drops. Hot1024 is immediately prewarmed; default1s FUSE TTL can expire. Wide100k uses normal cache behavior; lookup is O_PATH, not necessarily a daemon request.",
+    "Same8CPU affinity and GOMAXPROCS8 for caller/daemon, not reserved CPUs. Serial Latin3-round filesystem order.",
+    "Go os APIs for chmod/rename/remove; Rename includes target Lstat. Per-call timing includes standard EINTR handling.",
+    "Nine ls stdout streams discarded by design; exit status checked, directory membership independently verified by the directory tool.",
+    "Source4ee0ee3 is tested in isolated CLI mounts, production /cpfs stays on its previous matching schema6 binary.",
+    "No claim of a before/after throughput gain from the Create cancellation fix, or causal proof of all19 first-attempt EEXIST events."
+  ]
+}

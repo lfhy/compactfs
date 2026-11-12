@@ -58,3 +58,5 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 持久扩展属性的存储、权限、SDK与远端恢复边界见[扩展属性](../docs/xattrs.md)；ACL与file capability仍为明确未支持的独立能力。
 
 持久属性14项双引擎共28PASS的源码、运行边界与原始证据见[扩展属性回归](../docs/xfstests-xattrs-validation-20261112.md)，不代替完整generic基线或ACL验证。
+
+当前单机元数据与同盘XFS的差距、FUSE请求计数及三轮工作负载见[2026-11-12性能对照](../docs/metadata-xfs-comparison-20261112.md)；API返回与持久确认分开，不用热VFS命中率代替Meta吞吐。

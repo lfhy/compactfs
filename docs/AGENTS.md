@@ -137,3 +137,5 @@
 - xattrs.md 维护持久扩展属性的名字/容量/权限、独立键空间、history与RPC边界；区分已支持的user/trusted/普通security与尚未支持的ACL及file capability，不能用单元测试代替上游/内核验证。
 
 - xfstests-xattrs-validation-20261112.md/.json 绑定schema7持久属性的clean源码、14项双引擎原规模上游与真实挂载/RPC/history检查；旧809基线和capability direct失败保持原样，明确ACL/file capability未支持、生产旧卷未更新及资源原路径释放证据。
+
+- metadata-xfs-comparison-20261112.md/.json 记录clean4ee0ee3、e8b0c9e工具与同/data1原生XFS的171个三轮API样本；绑定TTL/热缓存/8CPU、目录及xattr计数、非等价chmod持久边界与完整重开验证。保留19EEXIST、O_PATH EINTR和raw chmod EINTR三份失败，区分已证取消窗口与未逐次追踪根因，不改历史基线。
