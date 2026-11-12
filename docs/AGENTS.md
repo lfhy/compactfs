@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-clone-validation-20261113.md/.json` 保存外部多FD原型32正式样本及512次内核小验证。区分官方与patched单FD控制、配对比值与组中位数比；P16四FD仅约0.8%配对收益且有反向轮次，未采用fork。额外六次SETATTR原因未知，RAM无持久化、本轮无XFS，普通卸载/进程退出不冒充Serve回调或完整中断/splice验证。
+
 `metadata-native-ownership-validation-20261113.md/.json` 记录 native 私有节点复用的32个四轮真实 chmod 样本、713项独立审计与负面筛选。保留小事务微回退、真实批次远小于256、P1持平、P16约4%及与XFS仍差6.17/11.19倍；普通接受/目录Sync/CPU观察边界分开，额外386两版共同失败不称通过。
 
 `metadata-fuse-poll-validation-20261113.md/.json` 记录外部稳定Go-FUSE轮询原型的24正式与10smoke；P1波动且CPU成本大增、P16回退，未进入产品。保留stock/poll0/poll20区别、RUSAGE_SELF计量边界与空闲唤醒代价，不将默认禁用smoke说成正式第五条件。
