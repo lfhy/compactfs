@@ -31,10 +31,6 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	if err != nil {
 		return nil, core.Errno(err)
 	}
-	entry, err = n.FS.GetAttr(ctx, entry.Inode)
-	if err != nil {
-		return nil, core.Errno(err)
-	}
 	// Attributes belong to the inode; the requested name belongs to its
 	// directory entry and may be one of several hard links.
 	entry.Parent, entry.Name = n.Entry.Inode, name

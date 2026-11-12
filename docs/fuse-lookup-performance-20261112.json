@@ -1,0 +1,209 @@
+{
+  "kind": "compactfs-fuse-lookup-validation-v1",
+  "date": "2026-11-12",
+  "baseline_commit": "bd972af3c6e4fcf6667f53c9524e3ed892173643",
+  "production_source_sha256": {
+    "fs/core/access.go": "dc65618df56156588e67f65dbda122ef87d35f19b5b8e60ec9ce6e6f6c67a526",
+    "fs/core/lookup_test.go": "718109f5773e3be91460f812c5d1e77f4d63d4ef26c70834e4081ae147416673",
+    "export/fuse/node.go": "42caa01c07842469d267f830656004721c0ec7d111f217d7922cb98db2053e80",
+    "export/fuse/lookup_remote_test.go": "a12f77e411242561a4b0a52187504464c5e3423ee1a66ac02803bc72bbe6b58a"
+  },
+  "baseline_negative": {
+    "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/fuse -run '^(TestLookupIncludesPendingWritesAndRequestedAlias|TestRemoteLookupUsesOneRPCAndIncludesPendingAttributes)$' -count=1",
+    "tree": "/data1/compactfs-fuse-lookup-7a4ga8qg/before",
+    "exit_code": 1,
+    "output": "--- FAIL: TestLookupIncludesPendingWritesAndRequestedAlias (0.08s)\n    --- FAIL: TestLookupIncludesPendingWritesAndRequestedAlias/staged=false (0.00s)\n        lookup_test.go:43: lookup 1/original: {Inode:2 Parent:1 Name:original Kind:2 Nlink:2 Mode:384 UID:0 GID:0 Size:0 ModTime:2026-11-12 00:24:04.901868717 +0000 UTC Chunks:[]} want size=4103 mtime=2026-11-12 00:24:04.901915861 +0000 UTC err=<nil>\n    --- FAIL: TestLookupIncludesPendingWritesAndRequestedAlias/staged=true (0.08s)\n        lookup_test.go:43: lookup 1/original: {Inode:2 Parent:1 Name:original Kind:2 Nlink:2 Mode:384 UID:0 GID:0 Size:0 ModTime:2026-11-12 00:24:04.979087911 +0000 UTC Chunks:[]} want size=4103 mtime=2026-11-12 00:24:04.979150137 +0000 UTC err=<nil>\nFAIL\nFAIL\tgithub.com/lfhy/compactfs/fs/core\t0.091s\n--- FAIL: TestRemoteLookupUsesOneRPCAndIncludesPendingAttributes (0.00s)\n    lookup_remote_test.go:86: one FUSE lookup sent 2 metadata RPCs\nFAIL\nFAIL\tgithub.com/lfhy/compactfs/export/fuse\t0.012s\nFAIL\n",
+    "output_sha256": "0aac487e60162037bb1a224298881cbd7fbaf2bbf4b771503cfcbd3f4f74c9dc"
+  },
+  "conditions": {
+    "metadata": "Memory Engine, RAM Namespace; upstream separately fresh native bbolt/Pebble",
+    "backend": "Memory, CPU raw",
+    "dataset": "7 byte pending tail at offset4096 with 1024B chunk in core test; offset19 with default4MiB chunk in real WS test;65536 sparse virtual refs in allocation test",
+    "cache": "existing mutable write state is included; kernel not mounted for RPC count test",
+    "synchronization": "no altered confirmation; pending attributes read before close/backend completion",
+    "concurrency": 1,
+    "go": "go version go1.26.0 linux/amd64",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "cpu": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz"
+  },
+  "assertions": {
+    "old_positive_lookup_rpc_count": 2,
+    "new_positive_lookup_rpc_count": 1,
+    "new_negative_lookup_rpc_count": 1,
+    "large_manifest_allocations_per_lookup": 0,
+    "lookup_creates_write_state": false,
+    "pending_size_and_mtime_match_stat": true,
+    "requested_hardlink_name_preserved": true
+  },
+  "verification": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/core ./export/fuse ./fs/cluster/files ./export/afero",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/core ./export/fuse ./fs/cluster/files ./export/afero",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0
+    }
+  ],
+  "full_test_log": "/data1/compactfs-fuse-lookup-7a4ga8qg/full-tests.log",
+  "full_test_log_sha256": "8322f076296659cf7774b783528a81b6abdfb0410412fe45750530882fea65ae",
+  "xfstests": {
+    "bbolt": {
+      "raw_report": "/data1/compactfs-fuse-lookup-7a4ga8qg/cpfs-xfstests-jzh18o7g/report.json",
+      "raw_report_sha256": "1e271c11209abdae9677628e3f774e853724da4200f4a976922c66acfbad2047",
+      "upstream_sha": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+      "helper_sha256": "b044b6c579e41a73d8965cdf4928b4cd50d27cc744daca3f14b658d95fd79279",
+      "counts": {
+        "PASS": 7,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "cases": [
+        {
+          "test": "generic/002",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "c537190db08c8ccdc62eed0e4a01318e3944327fefb24a6cc1626db656751549",
+          "helper_report_sha256": "ac65ae4c1e88b0f86d956b4589e9066187f901ddc69153d7ee35d08e0782df7a"
+        },
+        {
+          "test": "generic/006",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "d4e3e0183820f02509bced814f885cd0c635bad211355ad46e416dc9b6886260",
+          "helper_report_sha256": "886ddd70289c19ac47bfb6a3b3d3cbe9ae0b0af51a6c6c6b9b055983bb5f385a"
+        },
+        {
+          "test": "generic/088",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "fd3256a9630ba6b6efc15eaa66bc968cb5386e0812df8939e318c6d7e6b4f080",
+          "helper_report_sha256": "72841f8049453c23841b278dbca0ee90dafe21cbac2dacad895dea31b94be6a0"
+        },
+        {
+          "test": "generic/126",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "0ebaea693ef7059d5749494d530d9f48ca05d9133116f47a12c89622d0e9c045",
+          "helper_report_sha256": "06e6910d22c35859472c71fe057890e76900e51d637fbe2fddb16302cfd106b1"
+        },
+        {
+          "test": "generic/245",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "b80b024b775b3307f1e4bc1c280a9f0e57f8f3ccc863fc75f4732382d5dcc798",
+          "helper_report_sha256": "e4c9b0616bb95ba1741ac9c7a8548160ed221ffec243e1717f8f9a81347cc631"
+        },
+        {
+          "test": "generic/471",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "14ee8b044201cd06014031c138e398f5eac80077d86a0e9c1630ed650a919cb6",
+          "helper_report_sha256": "2bad8099d5d98110c6eba115dfa35886170cb90f4c17fa0ec0ce1ade47e2e035"
+        },
+        {
+          "test": "generic/637",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "62f7d43605826f1c8680cb2def56680624ee4e699ac32818099d8b7899f9088e",
+          "helper_report_sha256": "62fa9029e02b360ebd305f2c0cde71dcbe55a562e701ba87b014634042d78406"
+        }
+      ]
+    },
+    "pebble": {
+      "raw_report": "/data1/compactfs-fuse-lookup-7a4ga8qg/cpfs-xfstests-0bg0u4yv/report.json",
+      "raw_report_sha256": "8805e8b3d083f4ccea02bcdb6916c96b9d98ce7800f556ba089825613d0c6a76",
+      "upstream_sha": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+      "helper_sha256": "b044b6c579e41a73d8965cdf4928b4cd50d27cc744daca3f14b658d95fd79279",
+      "counts": {
+        "PASS": 7,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "cases": [
+        {
+          "test": "generic/002",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "1c85dd5377b5cdf899f370972e9073af3ce99a5aff9d3d005f404062ad8be1b1",
+          "helper_report_sha256": "b77fce8c992391386e7ec0e95ff50e21777cc113a2913a8636f86465287119bf"
+        },
+        {
+          "test": "generic/006",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "57acd392f18b5af3b980f4e481f212bf3d4df963fdf49a04928eaf9fa03eb2a8",
+          "helper_report_sha256": "4db4e453be422f8d17ed2de3819a321352cc8be3720162eb4ca4a8dba0957581"
+        },
+        {
+          "test": "generic/088",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "8a14c677b58875e95d5b5f118068193eaa32905f4994806bfe337272a3dab8e0",
+          "helper_report_sha256": "9ebd71eeaca64ac734acf988c2eb68813ea945610e921aca0a74775f3789eb2e"
+        },
+        {
+          "test": "generic/126",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "be7520db91c1ad94af2b2f3d8e7022db3ade083c906f0534e86fe929712eadbc",
+          "helper_report_sha256": "c81216736b8e5e2a088efdfaccf2af13170db3e39570de3a3b214863d80c00ff"
+        },
+        {
+          "test": "generic/245",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "0402477e0875ae1cd4e6c564adddb15607ace64c9b93f616c731817c277c928d",
+          "helper_report_sha256": "1da5a98edfdff5a4407d01ba744e232e212f70dd4755eb41db4847f321bab637"
+        },
+        {
+          "test": "generic/471",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "dea146c36231f129778f0f5d1c53e2c3b1b97bbac9e3544e8c193d28d3464c78",
+          "helper_report_sha256": "bc0e9af9143bccd810c08e79b127786c70f5aab9341c1c6c2c9e9adf28795298"
+        },
+        {
+          "test": "generic/637",
+          "status": "PASS",
+          "helper_exit_code": 0,
+          "mount_remaining": "",
+          "xunit_sha256": "68d9a4447573161eef9a23abb45a4d44c9a21ea7efb2cbcb785abd530cb4da9e",
+          "helper_report_sha256": "f8f7c8060892af3db17e4a10a4fe6878b74ad08f65957e23a7a494b448c6bce5"
+        }
+      ]
+    }
+  },
+  "limits": [
+    "RPC counts and regression tests, no business throughput or latency-halving claim",
+    "Only previously passing7 upstream tests rerun here; original15 and remaining features separately tracked",
+    "Production mount/devices/config/installed binary untouched"
+  ]
+}

@@ -19,6 +19,8 @@ type Access interface {
 	DirectoryPageSize() int
 	HasWriteback() bool
 	GetAttr(context.Context, uint64) (meta.Entry, error)
+	// Lookup returns current inode attributes, including pending writes, with
+	// the requested dentry's parent/name. Chunks are never included.
 	Lookup(context.Context, uint64, string) (meta.Entry, error)
 	Create(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32) (meta.Entry, error)
 	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
@@ -70,7 +72,16 @@ func (f *FileSystem) Lookup(ctx context.Context, parent uint64, name string) (me
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
 	}
-	return f.namespace.LookupAttr(parent, name)
+	entry, err := f.namespace.LookupAttr(parent, name)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	attr, err := f.Attr(entry.Inode)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	attr.Parent, attr.Name = entry.Parent, entry.Name
+	return attr, nil
 }
 
 func (f *FileSystem) Create(ctx context.Context, parent uint64, name string, kind meta.Kind, mode, uid, gid uint32) (meta.Entry, error) {
