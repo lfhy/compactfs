@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/codec"
@@ -63,7 +64,15 @@ func newRemoteNamespaceFixture(t *testing.T) remoteNamespaceFixture {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = storage.Close() })
-		service, err := clusterfs.NewServer(clusterfs.ServerConfig{NamespaceID: namespace, Namespaces: children, FileSystem: storage, Authority: authority, ClusterID: "export-scopes", NodeID: "meta", Keys: identities})
+		if _, err := ns.EnableChangeJournal(64); err != nil {
+			t.Fatal(err)
+		}
+		service, err := clusterfs.NewServer(clusterfs.ServerConfig{NamespaceID: namespace, Namespaces: children, FileSystem: storage, Authority: authority, ClusterID: "export-scopes", NodeID: "meta", Keys: identities, ReadMetadataChanges: func(ctx context.Context, after meta.ChangeCursor, limit int) (meta.ChangePage, error) {
+			if err := ctx.Err(); err != nil {
+				return meta.ChangePage{}, err
+			}
+			return ns.ReadChanges(after, limit)
+		}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,6 +115,7 @@ func TestRemoteNamespaceOptionsReachAllExports(t *testing.T) {
 				remote := option.RemoteConfig{CredentialsFile: fixture.credentials[key]}
 				if key == "a" {
 					remote.NamespaceID = "scope-a" // explicit assertion; B infers it from credentials
+					remote.MetadataCache = &option.MetadataCacheConfig{TTL: time.Second}
 				}
 				storage, err := clusterfs.Open(ctx, option.Config{}, option.WithRemote(remote))
 				if err != nil {
@@ -128,7 +138,11 @@ func TestRemoteNamespaceOptionsReachAllExports(t *testing.T) {
 			// A new connection and adapter must recover the same namespace, while
 			// the default identity cannot resolve either namespace's file/volume.
 			for i, key := range []string{"a", "b"} {
-				storage, err := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{CredentialsFile: fixture.credentials[key]}))
+				remote := option.RemoteConfig{CredentialsFile: fixture.credentials[key]}
+				if key == "a" {
+					remote.MetadataCache = &option.MetadataCacheConfig{TTL: time.Second}
+				}
+				storage, err := clusterfs.Open(ctx, option.Config{}, option.WithRemote(remote))
 				if err != nil {
 					t.Fatal(err)
 				}

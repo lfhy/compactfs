@@ -67,9 +67,13 @@ func (r *Export) Close() error {
 
 func OpenExport(opts *Profile) (*Export, error) {
 	if opts.remoteServer != "" || opts.remoteCredentials != "" {
+		metadataCache, e := opts.MetadataClientCache()
+		if e != nil {
+			return nil, e
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute}))
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute, MetadataCache: metadataCache}))
 		if e != nil {
 			return nil, e
 		}

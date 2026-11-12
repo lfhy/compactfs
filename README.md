@@ -405,6 +405,7 @@ Meta 默认后台 repair/rebalance，Data 可 draining 迁出；Raft 模式尚�
 | 本地盘、Afero 对象 backend、S3、RAID/EC | [Backend](fs/backend/README.md)、[对象阵列](docs/storage-arrays.md) |
 | 同步、恢复与读取缓存 | [Writeback](docs/writeback.md)、[Read](docs/read.md) |
 | 元数据、迁移与灾后恢复 | [Metadata](docs/metadata.md)、[卷格式](docs/format.md) |
+| 挂载进程的远端元数据缓存 | [配置、失效与一致性边界](docs/metadata-client-cache.md) |
 | 多机存储架构与后续范围 | [加权 Raft 与跨区域网关](docs/weighted-deployment.md)、[共识规则](docs/weighted-raft.md)、[Auth 恢复](docs/weighted-auth.md)、[多用户隔离](docs/namespace-multiuser.md) |
 | 性能与复现 | [指标总览](docs/performance.md)、[元数据分析](docs/metadata-performance.md) |
 | FPGA、独立 worker 与算法 | [Worker](docs/worker.md)、[多算法](docs/multialgo-firmware.md)、[压缩预测](docs/compressibility.md) |

@@ -1,5 +1,7 @@
 # files：共享文件操作的网络入口
 
+可选客户端 MetadataCache 缓存 GetAttr/Lookup/目录页，使用共享 option.MetadataCacheConfig；nil 为严格 RPC。缓存模式允许有界陈旧，不缓存负查询/文件句柄Stat，不改变修改/数据/fsync门禁。metadata.changes 通过认证WS提供绑定scope/卷/实例/authority epoch的有界失效，等待释放守卫，交付前重验Gate；溢出/断连/换代清缓存，关闭cancel/join后最终清空。详见[缓存契约](../../../docs/metadata-client-cache.md)，并验证晚到响应、硬链接/目录依赖、预算和正常关闭。
+
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
 - 每个命名空间服务端独占一个 core.Access；客户端实现同一接口，三个 export 共享接入方式。不能把远端 KV 当作各客户端的 Namespace。

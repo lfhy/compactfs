@@ -51,6 +51,9 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.StringConfigVar(&opts.remoteDataRoute, "data-route", storageGroup+".remote", "data_route", "direct", "Data 路径：direct 内外入口竞速；proxy 经 Gateway/Meta 转发")
 	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
 	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
+	flags.DurationConfigVar(&opts.remoteMetadataTTL, "client-metadata-cache-ttl", storageGroup+".remote", "metadata_cache_ttl", 0, "客户端元数据缓存期限；0 严格远端读取，正值启用异步失效且允许短暂旧值，最大 1m")
+	flags.IntConfigVar(&opts.remoteMetadataEntries, "client-metadata-cache-entries", storageGroup+".remote", "metadata_cache_entries", 4096, "客户端元数据缓存总条目上限，最大 65536")
+	flags.StringConfigVar(&opts.remoteMetadataBytes, "client-metadata-cache-bytes", storageGroup+".remote", "metadata_cache_bytes", "8MiB", "客户端元数据缓存字节预算，最大 256MiB")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble/native 目录")
 	opts.MetadataSelection.Flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
@@ -113,6 +116,9 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 // Validate checks the parsed configuration and normalizes paths without
 // starting a storage runtime. Remote profiles are accepted only by mount/blk.
 func (opts *Profile) Validate() error {
+	if _, err := opts.MetadataClientCache(); err != nil {
+		return err
+	}
 	opts.statFSMode = strings.ToLower(strings.TrimSpace(opts.statFSMode))
 	if opts.statFSMode == "" {
 		opts.statFSMode = "logical"
@@ -141,6 +147,9 @@ func (opts *Profile) Validate() error {
 			return errors.New("远程 mount 不允许 --new-volume")
 		}
 		return nil
+	}
+	if opts.remoteMetadataTTL != 0 {
+		return errors.New("client-metadata-cache-ttl 仅用于远程 mount/blk")
 	}
 
 	if _, err := opts.HistoryConfig(); err != nil {

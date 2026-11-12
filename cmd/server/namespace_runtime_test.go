@@ -93,9 +93,18 @@ func TestNamespaceCacheFailureDoesNotPublishUninitializedCatalog(t *testing.T) {
 	if err = os.Remove(blocked); err != nil {
 		t.Fatal(err)
 	}
+	clientConfig.MetadataCache = &clusterfs.MetadataCacheConfig{TTL: time.Second}
 	client, err := clusterfs.Dial(ctx, clientConfig)
 	if err != nil {
 		t.Fatal("retry after correcting cache setup:", err)
+	}
+	// Production namespace assembly must publish its own bounded journal feed;
+	// enabling a cache must not depend on test-only ServerConfig callbacks.
+	if _, err := client.GetAttr(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.GetAttr(ctx, 1); err != nil {
+		t.Fatal(err)
 	}
 	if err = client.Close(); err != nil {
 		t.Fatal(err)

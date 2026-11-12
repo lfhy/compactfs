@@ -25,6 +25,9 @@ type RemoteConfig struct {
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
+	// MetadataCache is an explicit bounded-staleness client cache. Nil keeps
+	// each metadata read on the authoritative server's normal admission path.
+	MetadataCache *MetadataCacheConfig
 }
 
 // ReadConfig controls decoded caching and raw SSD refill. Nil in Config

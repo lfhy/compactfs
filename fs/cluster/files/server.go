@@ -24,16 +24,24 @@ type ServerConfig struct {
 	NamespaceID string
 	// Namespaces contains additional, independently owned file services. The
 	// default service routes authenticated requests and owns their lifecycle.
-	Namespaces                  map[string]*Server
-	ResolveNamespace            func(context.Context, string) (*Server, error)
-	AuthorizePrincipal          func(context.Context, cluster.Principal) error
-	BeginPrincipal              func(context.Context, cluster.Principal) (func(), error)
-	Admission                   *Admission
-	FileSystem                  core.Access
-	Store                       *clusterstore.Store
-	DataKeys                    map[string]cluster.NodeKeys
-	Encoder                     string
-	Gate                        func(context.Context) error
+	Namespaces         map[string]*Server
+	ResolveNamespace   func(context.Context, string) (*Server, error)
+	AuthorizePrincipal func(context.Context, cluster.Principal) error
+	BeginPrincipal     func(context.Context, cluster.Principal) (func(), error)
+	Admission          *Admission
+	FileSystem         core.Access
+	Store              *clusterstore.Store
+	DataKeys           map[string]cluster.NodeKeys
+	Encoder            string
+	Gate               func(context.Context) error
+	// ReadMetadataChanges is an immediate, bounded journal read. The caller
+	// explicitly enables the namespace journal and owns its lifetime. Waiting
+	// polls may invoke it without Gate for a private RAM-only change hint; only
+	// freshly gated samples are delivered. It must not block or access storage.
+	ReadMetadataChanges func(context.Context, meta.ChangeCursor, int) (meta.ChangePage, error)
+	// MetadataCacheEpoch changes on authority term/activation transitions. A
+	// random server-instance ID additionally fences service reconstruction.
+	MetadataCacheEpoch          func() string
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
@@ -92,6 +100,8 @@ type Server struct {
 	cancel           context.CancelFunc
 	wg               sync.WaitGroup
 	closed           bool
+	metadataInstance string
+	metadataWatchers map[string]struct{}
 }
 
 func NewServer(cfg ServerConfig) (*Server, error) {
@@ -128,7 +138,12 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cfg.SessionTTL = 2 * time.Minute
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel}
+	instance, err := cluster.NewSecret()
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -173,6 +188,9 @@ func mutation(method string) bool {
 }
 
 func (s *Server) handle(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
+	if method == "metadata.changes" {
+		return s.handleMetadataChanges(ctx, p, raw)
+	}
 	if s.cfg.BeginPrincipal != nil {
 		release, err := s.cfg.BeginPrincipal(ctx, p)
 		if err != nil {
@@ -259,7 +277,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":

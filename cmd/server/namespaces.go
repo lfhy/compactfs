@@ -259,7 +259,27 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if err != nil {
 			return nil, err
 		}
+		// A bounded RAM journal feeds interested clients without participating
+		// in mutation acknowledgement or replicated commit. Each namespace owns
+		// its own incarnation; replacement and overflow cause a full reset.
+		ns := runtime.FileSystem.Namespace()
+		if _, err := ns.EnableChangeJournal(1024); err != nil {
+			return nil, errors.Join(err, runtime.Close())
+		}
 		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, Authority: authority, Compute: compute, Admission: admission}
+		fileConfig.ReadMetadataChanges = func(ctx context.Context, after meta.ChangeCursor, limit int) (meta.ChangePage, error) {
+			if err := ctx.Err(); err != nil {
+				return meta.ChangePage{}, err
+			}
+			return ns.ReadChanges(after, limit)
+		}
+		if len(replicas) != 0 && replicas[0] != nil {
+			authority := replicas[0]
+			fileConfig.MetadataCacheEpoch = func() string {
+				state := authority.Status()
+				return fmt.Sprintf("%s/%d/%d/%d", state.Incarnation, state.Epoch, state.Term, state.Activation)
+			}
+		}
 		if accounts != nil {
 			fileConfig.AuthorizePrincipal = accounts.Authorize
 		}

@@ -1,5 +1,7 @@
 # cmd/server：分布式存储服务命令
 
+每空间 runtime 开启 1024 笔 Namespace RAM change journal，提供 files.ReadMetadataChanges；复制 authority 的 incarnation/epoch/term/activation 组成 MetadataCacheEpoch。构造失败关闭已接管资源；journal 仅作异步失效，不改变多数派、同步或备份边界。实际组装回归见 namespace_runtime_test.go，缓存限制见[说明](../../docs/metadata-client-cache.md)。
+
 继承[命令层约定](../AGENTS.md)。`New` 返回真实 `server` 命令；本包拥有
 init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/namespace-backup。
 同一 namespace/authority/native 数据库的所有权集中在本包，不为 nested action 再拆生命周期。

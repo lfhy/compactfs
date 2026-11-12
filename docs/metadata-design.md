@@ -20,11 +20,11 @@ flowchart LR
 
 Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、chunk 引用及提交版本；服务层负责文件句柄、写租约和引用发布，placement 负责对象位置与副本确认。Data 负责对象存取和持久化；Compress 执行编码；Auth 负责身份和授权；Gateway 负责发现、连接和转发。Gateway 不成为第二份命名空间权威。
 
-这里的客户端就是 FUSE 挂载进程。应用经过 Linux VFS/FUSE 调用它；集群挂载在进程内使用 `files.Client` 访问 Meta/Data，本地挂载直接使用 `core.FileSystem` 和 Namespace RAM 索引。嵌入式 Afero、blk 复用同一 Access 边界。后续热元数据副本与订阅消费者也由挂载进程持有，随挂载启动和关闭。
+这里的客户端就是 FUSE 挂载进程。应用经过 Linux VFS/FUSE 调用它；集群挂载在进程内使用 `files.Client` 访问 Meta/Data，本地挂载直接使用 `core.FileSystem` 和 Namespace RAM 索引。嵌入式 Afero、blk 复用同一 Access 边界。可选热元数据缓存与订阅消费者由该客户端持有，随导出启动和关闭。
 
-当前远端属性/目录项 TTL 为 0，数据句柄使用 DIRECT_IO，尚未启用客户端元数据副本。规划中的异步失效只服务于显式缓存模式：先取得带游标的快照，后台消费有界变更队列，溢出或换代后重新同步；写入不等待订阅者 ACK。仅靠异步通知无法保证跨客户端缓存命中线性一致，默认强一致查询继续经过权威门禁。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，接入缓存时必须一并处理。
+远端内核属性/目录项 TTL 为 0，数据句柄使用 DIRECT_IO。现在可通过 `--client-metadata-cache-ttl` 在挂载进程显式开启有界属性、Lookup、目录页缓存；后台消费认证长轮询失效，溢出或换代后清空重取，写入不等待订阅者 ACK。TTL 默认为0，保持权威查询；显式缓存允许短暂陈旧，异步通知无法保证跨客户端线性一致命中。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，这部分依靠 TTL 到期回源，不能宣称已实现完整事件覆盖。配置和边界见[客户端缓存](metadata-client-cache.md)。
 
-Namespace 现已提供可选[有界变更游标](metadata-changes.md)：成功 RAM 发布后记录 inode/dentry 失效批次，属性及目录页可携带同一时刻的游标，覆盖或换代要求 RESET。该基础接口尚未接入远端 RPC、FUSE 客户端缓存和 core pending 属性事件。
+Namespace 提供可选[有界变更游标](metadata-changes.md)：成功 RAM 发布后记录 inode/dentry 失效批次，属性及目录页可携带同一时刻的游标，覆盖或换代要求 RESET。files 已提供网络消费者，按连接代数、实例、authority epoch 和 cursor 失效本地缓存；完整 core pending 事件和内核通知尚未实现。
 
 集群写入必须保留顺序：有效主节点接收请求 → 校验当前版本/租约与数据回执 → 元数据修改经多数派提交 → 本机数据库应用 → 原子发布 RAM 状态 → 成功回复。读者只能看到完整旧状态或完整新状态；已返回的成功修改必须对其后的强一致查询可见。失去多数派或主身份后停止准入，不能用地址缓存或凭据有效期代替新鲜的一致性检查。
 
@@ -40,13 +40,13 @@ metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 
 目录读取采用有限页和名字游标；FUSE 虚拟 `.`/`..` 不写入持久命名空间。三种导出共用 core，FUSE/SDK 的命名与属性行为应一致；NBD 导出镜像文件的数据和同步接口，块设备上由客户机文件系统维护自己的目录和 inode。
 
-## FUSE 挂载进程的内存副本（计划）
+## FUSE 挂载进程的内存副本
 
-本地 FUSE 已直接查询同进程的 Namespace RAM 索引，无需再复制一份。集群挂载的副本则应放在 FUSE 挂载进程里，由其中的 `files.Client` 接收订阅，随挂载启动和关闭，不增加独立客户端服务。下一步分三层接入，以下接口与模式均尚未实现：
+本地 FUSE 直接查询同进程 Namespace RAM 索引。集群挂载由 `files.Client` 缓存正查询并接收失效，不增加独立服务。当前三层状态如下：
 
-1. core 增加可选的元数据视图接口，组合 Namespace cursor 与 pending cursor。`currentAttr` 会合并 Handle/staged 的大小和时间，因此这些 RAM 可见变化也须在原有状态锁内记录失效，包括后续提交失败但 RAM 已改变的情况。快照前后核对两类 cursor，避免引入覆盖所有读写的全局热路径锁；不能只在 files RPC 成功回复后补发事件。
-2. files 在现有签名请求/响应上增加有界长轮询，每个挂载会话只登记有限活跃 inode/目录。当前 RPC 没有现成 Watch/Subscribe。等待通知须释放服务请求锁，发布者只追加记录、不遍历订阅者、不等待 ACK；响应绑定命名空间、卷、服务实例、leader/activation 和会话代数。重连、RESET 或会话退出后丢弃旧视图，再取快照。
-3. FUSE 持有有界属性/dentry 缓存，inode、文件和目录句柄生命周期维护活跃集合，接收失效后通知内核；卸载取消并等待订阅退出。默认继续强一致读取与远端 DIRECT_IO，只有显式异步模式才允许直接使用可能尚未失效的可变元数据。
+1. **尚未实现**完整 core pending 事件：需要组合 Namespace cursor 与 pending cursor。`currentAttr` 合并 Handle/staged 的大小和时间，这些 RAM 可见变化也须在原状态锁内记录失效，包括后续提交失败但 RAM 已改变的情况。不能只在 files RPC 成功回复后补发事件；当前显式缓存依靠 TTL 到期回源。
+2. **已实现** files 认证长轮询，响应绑定命名空间、卷、实例、authority epoch 和连续 cursor。等待释放守卫，返回重新检查门禁；发布者只追加记录、不等待 ACK。每会话一个等待者、每服务最多64个；当前传输整个命名空间的有界失效，尚未按活跃inode过滤。
+3. **已实现** 客户端有界正属性/Lookup/目录页 LRU，共享条目/字节预算。断连、RESET、换代、feed过期清空并回源；本端修改和晚到RPC有代数隔离，关闭取消并等待订阅退出。内核通知尚未实现，远端内核仍零TTL；显式缓存允许有界陈旧，默认保持权威读取。
 
 强一致模式中，新 Getattr、Lookup、负查询和新目录页仍需权威 RPC。另一客户端可能已完成写入，而当前挂载尚未收到通知；异步订阅本身不能证明新鲜。卷格式等常量、句柄身份和同一次枚举已取得的页可以复用，但不能由此推导当前名字或属性仍有效。以后可用带 Gate 的批量版本校验减少回复和合并读取，仍保留一次权威往返。
 

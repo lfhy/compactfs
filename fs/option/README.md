@@ -1,5 +1,7 @@
 # 各导出共用的存储选项
 
+远端 `WithRemote` 可配置 `MetadataCache: &option.MetadataCacheConfig{TTL: time.Second}`，默认 4096 条、8MiB；nil 为严格查询。FUSE/Afero/blk 共享 files 客户端的属性、Lookup、目录页缓存及异步失效。显式缓存允许有界陈旧，不改变写入或 fsync 确认；配置、生命周期及限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
+
 `github.com/lfhy/compactfs/fs/option` 定义公共 `Config` 与 `With*` 选项。
 在 `core.New` 中配置一次，再选择 Afero、FUSE 或 blk 导出；切换导出时复用同一份配置代码。
 本包不打开资源、不启动 worker，不依赖 core 或具体导出协议。

@@ -133,15 +133,18 @@ func NewCodecProfile(c CodecConfig) *Profile {
 // Profile is one parsed invocation. CLI fields remain private; namespace
 // runtimes derive isolated borrowed views through ForNamespace.
 type Profile struct {
-	namespaceID          string // server-owned storage scope; never a client selector
-	allowRemote          bool
-	remoteServer         string
-	remoteDataRoute      string
-	remoteCredentials    string
-	injectBackend        backend.Backend
-	chunkAdmission       func(context.Context) (func(), error)
-	injectMetadata       meta.Engine
-	injectMetadataLocked bool // outer owner holds metadata lock through runtime.Close
+	namespaceID           string // server-owned storage scope; never a client selector
+	allowRemote           bool
+	remoteServer          string
+	remoteDataRoute       string
+	remoteCredentials     string
+	remoteMetadataTTL     time.Duration
+	remoteMetadataEntries int
+	remoteMetadataBytes   string
+	injectBackend         backend.Backend
+	chunkAdmission        func(context.Context) (func(), error)
+	injectMetadata        meta.Engine
+	injectMetadataLocked  bool // outer owner holds metadata lock through runtime.Close
 
 	BackendConfig
 	MetadataSelection

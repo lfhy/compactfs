@@ -33,40 +33,42 @@ type VolumeInfo struct {
 	HasWriteback      bool            `json:"has_writeback"`
 	MaxIO             int             `json:"max_io"`
 	NodeID            string          `json:"node_id"`
+	MetadataChanges   bool            `json:"metadata_changes,omitempty"`
 }
 
 type request struct {
-	XattrName   []byte                  `json:"xattr_name,omitempty"`
-	XattrValue  []byte                  `json:"xattr_value,omitempty"`
-	XattrFlags  uint32                  `json:"xattr_flags,omitempty"`
-	Rdev        uint32                  `json:"rdev,omitempty"`
-	GrantFormat int                     `json:"grant_format,omitempty"`
-	Lease       string                  `json:"lease,omitempty"`
-	ObjectID    string                  `json:"object_id,omitempty"`
-	Descriptor  *clusterdata.Descriptor `json:"descriptor,omitempty"`
-	Reference   wireRef                 `json:"reference,omitempty"`
-	Receipts    []clusterdata.Receipt   `json:"receipts,omitempty"`
-	Session     string                  `json:"session"`
-	Handle      string                  `json:"handle,omitempty"`
-	Inode       uint64                  `json:"inode,omitempty"`
-	Parent      uint64                  `json:"parent,omitempty"`
-	Name        string                  `json:"name,omitempty"`
-	NewParent   uint64                  `json:"new_parent,omitempty"`
-	NewName     string                  `json:"new_name,omitempty"`
-	RenameFlags meta.RenameFlags        `json:"rename_flags,omitempty"`
-	Target      []byte                  `json:"target,omitempty"`
-	Kind        meta.Kind               `json:"kind,omitempty"`
-	Mode        uint32                  `json:"mode,omitempty"`
-	UID         uint32                  `json:"uid,omitempty"`
-	GID         uint32                  `json:"gid,omitempty"`
-	Cursor      string                  `json:"cursor,omitempty"`
-	Limit       int                     `json:"limit,omitempty"`
-	Attr        core.AttrUpdate         `json:"attr,omitempty"`
-	Offset      int64                   `json:"offset,omitempty"`
-	Size        int64                   `json:"size,omitempty"`
-	Hash        string                  `json:"hash,omitempty"`
-	Backend     bool                    `json:"backend,omitempty"`
-	ReadOnly    bool                    `json:"read_only,omitempty"`
+	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitempty"`
+	XattrName    []byte                  `json:"xattr_name,omitempty"`
+	XattrValue   []byte                  `json:"xattr_value,omitempty"`
+	XattrFlags   uint32                  `json:"xattr_flags,omitempty"`
+	Rdev         uint32                  `json:"rdev,omitempty"`
+	GrantFormat  int                     `json:"grant_format,omitempty"`
+	Lease        string                  `json:"lease,omitempty"`
+	ObjectID     string                  `json:"object_id,omitempty"`
+	Descriptor   *clusterdata.Descriptor `json:"descriptor,omitempty"`
+	Reference    wireRef                 `json:"reference,omitempty"`
+	Receipts     []clusterdata.Receipt   `json:"receipts,omitempty"`
+	Session      string                  `json:"session"`
+	Handle       string                  `json:"handle,omitempty"`
+	Inode        uint64                  `json:"inode,omitempty"`
+	Parent       uint64                  `json:"parent,omitempty"`
+	Name         string                  `json:"name,omitempty"`
+	NewParent    uint64                  `json:"new_parent,omitempty"`
+	NewName      string                  `json:"new_name,omitempty"`
+	RenameFlags  meta.RenameFlags        `json:"rename_flags,omitempty"`
+	Target       []byte                  `json:"target,omitempty"`
+	Kind         meta.Kind               `json:"kind,omitempty"`
+	Mode         uint32                  `json:"mode,omitempty"`
+	UID          uint32                  `json:"uid,omitempty"`
+	GID          uint32                  `json:"gid,omitempty"`
+	Cursor       string                  `json:"cursor,omitempty"`
+	Limit        int                     `json:"limit,omitempty"`
+	Attr         core.AttrUpdate         `json:"attr,omitempty"`
+	Offset       int64                   `json:"offset,omitempty"`
+	Size         int64                   `json:"size,omitempty"`
+	Hash         string                  `json:"hash,omitempty"`
+	Backend      bool                    `json:"backend,omitempty"`
+	ReadOnly     bool                    `json:"read_only,omitempty"`
 }
 
 type plan struct {
@@ -79,18 +81,19 @@ type plan struct {
 }
 
 type reply struct {
-	XattrValue []byte        `json:"xattr_value,omitempty"`
-	Direct     *directPlan   `json:"direct,omitempty"`
-	Object     *directObject `json:"object,omitempty"`
-	Errno      uint32        `json:"errno,omitempty"`
-	Message    string        `json:"message,omitempty"`
-	Volume     *VolumeInfo   `json:"volume,omitempty"`
-	Entry      meta.Entry    `json:"entry,omitempty"`
-	Entries    []meta.Entry  `json:"entries,omitempty"`
-	Handle     string        `json:"handle,omitempty"`
-	Plan       *plan         `json:"plan,omitempty"`
-	N          int           `json:"n,omitempty"`
-	Target     []byte        `json:"target,omitempty"`
+	Changes    *metadataChangeReply `json:"changes,omitempty"`
+	XattrValue []byte               `json:"xattr_value,omitempty"`
+	Direct     *directPlan          `json:"direct,omitempty"`
+	Object     *directObject        `json:"object,omitempty"`
+	Errno      uint32               `json:"errno,omitempty"`
+	Message    string               `json:"message,omitempty"`
+	Volume     *VolumeInfo          `json:"volume,omitempty"`
+	Entry      meta.Entry           `json:"entry,omitempty"`
+	Entries    []meta.Entry         `json:"entries,omitempty"`
+	Handle     string               `json:"handle,omitempty"`
+	Plan       *plan                `json:"plan,omitempty"`
+	N          int                  `json:"n,omitempty"`
+	Target     []byte               `json:"target,omitempty"`
 }
 
 func failure(err error) reply {

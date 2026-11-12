@@ -44,6 +44,23 @@ func TestLookupIncludesPendingWritesAndRequestedAlias(t *testing.T) {
 				if err != nil || got.Inode != file.Inode() || got.Parent != dentry.parent || got.Name != dentry.name || got.Size != want.Size || !got.ModTime.Equal(want.ModTime) || !got.ChangeTime.Equal(want.ChangeTime) || !got.AccessTime.Equal(want.AccessTime) || got.Nlink != 2 || got.Chunks != nil {
 					t.Fatalf("lookup %d/%s: %+v want size=%d mtime=%s err=%v", dentry.parent, dentry.name, got, want.Size, want.ModTime, err)
 				}
+				page, err := f.ReadDirectory(ctx, dentry.parent, "", 8)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := false
+				for _, item := range page {
+					if item.Name != dentry.name {
+						continue
+					}
+					found = true
+					if item.Inode != file.Inode() || item.Parent != dentry.parent || item.Size != want.Size || item.Nlink != 2 || !item.ModTime.Equal(want.ModTime) || !item.ChangeTime.Equal(want.ChangeTime) || item.Chunks != nil || item.Xattrs != nil {
+						t.Fatalf("directory alias: %+v want %+v", item, want)
+					}
+				}
+				if !found {
+					t.Fatalf("directory omitted %s", dentry.name)
+				}
 			}
 			cancelled, cancel := context.WithCancel(ctx)
 			cancel()

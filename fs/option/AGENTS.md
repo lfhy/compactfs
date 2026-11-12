@@ -1,5 +1,7 @@
 # option：共享存储配置与选项
 
+远端 `RemoteConfig.MetadataCache` 使用共享 `MetadataCacheConfig`；nil 默认严格查询，显式 TTL 允许有界陈旧。`WithRemote` 复制策略值，选项本身不启动订阅；FUSE/Afero/blk 均由 files.Client 执行同一缓存。条目/字节预算、TTL 和跨导出验证见 metadata_cache_test.go、remote_namespaces_test.go 与[使用说明](../../docs/metadata-client-cache.md)。
+
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。
 
 ## 架构与开发思路

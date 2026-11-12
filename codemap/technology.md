@@ -63,6 +63,8 @@ Local 在已有文件系统上执行文件与目录同步，独立 XFS 成员仍
 
 ## 缓存和队列
 
+远端 `files.Client` 可用共享 `option.MetadataCacheConfig` 缓存正属性/Lookup/目录页，nil默认严格。三类共用LRU条目/字节预算和TTL；认证WS长轮询消费Namespace RAM失效，绑定实例/authority epoch/连接代数，断连与RESET清空。显式缓存允许有界陈旧，不改变数据/fsync/多数派确认；[配置与限制](../docs/metadata-client-cache.md)。
+
 RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`，无需 cgo。
 对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
 

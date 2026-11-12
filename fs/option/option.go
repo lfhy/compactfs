@@ -18,7 +18,18 @@ type Option func(*Config)
 
 // WithRemote selects a remote core.Access through clusterfs.Open.
 func WithRemote(remote RemoteConfig) Option {
-	return func(config *Config) { value := remote; config.Remote = &value }
+	if remote.MetadataCache != nil {
+		cache := *remote.MetadataCache
+		remote.MetadataCache = &cache
+	}
+	return func(config *Config) {
+		value := remote
+		if remote.MetadataCache != nil {
+			cache := *remote.MetadataCache
+			value.MetadataCache = &cache
+		}
+		config.Remote = &value
+	}
 }
 
 // WithNamespace injects the authoritative metadata namespace.

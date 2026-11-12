@@ -1,5 +1,7 @@
 # blk：NBD 协议与稀疏卷
 
+远端 Access 的可选元数据缓存复用 option.RemoteConfig.MetadataCache / files.Client，nil 为严格查询；CLI使用 block.storage.remote 的 metadata_cache_*。块数据和fsync不走该缓存，镜像属性允许显式TTL的有界陈旧，见[共享说明](../../docs/metadata-client-cache.md)及 option/remote_namespaces_test.go。
+
 继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
 
 ## 架构与开发思路

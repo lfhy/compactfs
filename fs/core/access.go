@@ -99,7 +99,24 @@ func (f *FileSystem) Create(ctx context.Context, parent uint64, name string, kin
 }
 
 func (f *FileSystem) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
-	return f.namespace.ReadDirPage(ctx, parent, cursor, limit)
+	entries, err := f.namespace.ReadDirPage(ctx, parent, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		attr, err := f.currentAttr(entry)
+		if err != nil {
+			return nil, err
+		}
+		// Mutable state is shared by inode, while a directory page identifies
+		// the actual alias traversed, rather than its canonical name.
+		attr.Parent, attr.Name = entry.Parent, entry.Name
+		entries[i] = attr
+	}
+	return entries, nil
 }
 
 func (f *FileSystem) OpenData(ctx context.Context, inode uint64) (DataFile, error) {

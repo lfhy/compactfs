@@ -28,30 +28,38 @@ type ClientConfig struct {
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
+	// MetadataCache explicitly permits bounded-stale metadata reads. Nil keeps
+	// every metadata query on the authoritative, gated RPC path.
+	MetadataCache *MetadataCacheConfig
 }
 
 type Client struct {
-	connectionMu sync.RWMutex
-	reconnectMu  sync.Mutex
-	config       ClientConfig
-	generation   uint64
-	routeMu      sync.Mutex
-	writeRoutes  map[string]writeRoute
-	route        string
-	encoder      codec.Codec
-	rpc          *cluster.RPCClient
-	http         *http.Client
-	base         string
-	session      string
-	info         VolumeInfo
-	ctx          context.Context
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	closeOnce    sync.Once
-	closeErr     error
+	connectionMu  sync.RWMutex
+	reconnectMu   sync.Mutex
+	config        ClientConfig
+	generation    uint64
+	routeMu       sync.Mutex
+	writeRoutes   map[string]writeRoute
+	route         string
+	encoder       codec.Codec
+	rpc           *cluster.RPCClient
+	http          *http.Client
+	base          string
+	session       string
+	info          VolumeInfo
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	closeOnce     sync.Once
+	closeErr      error
+	metadataCache *metadataCache
 }
 
 func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
+	cache, err := newMetadataCache(cfg.MetadataCache)
+	if err != nil {
+		return nil, err
+	}
 	u, err := url.Parse(cfg.Server)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("server must be an http(s) or ws(s) URL")
@@ -85,7 +93,7 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		return nil, err
 	}
 	life, cancel := context.WithCancel(context.Background())
-	c := &Client{rpc: rpc, http: httpClient, base: base, session: session, ctx: life, cancel: cancel, config: cfg, generation: 1}
+	c := &Client{rpc: rpc, http: httpClient, base: base, session: session, ctx: life, cancel: cancel, config: cfg, generation: 1, metadataCache: cache}
 	r, err := c.call(ctx, "volume", request{})
 	if err != nil {
 		cancel()
@@ -127,6 +135,20 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		_ = rpc.Close()
 		return nil, err
 	}
+	if cache != nil {
+		if !c.info.MetadataChanges {
+			cancel()
+			_ = rpc.Close()
+			c.wg.Wait()
+			return nil, errors.New("remote server does not provide metadata invalidation")
+		}
+		if err = c.startMetadataChanges(ctx); err != nil {
+			cancel()
+			_ = rpc.Close()
+			c.wg.Wait()
+			return nil, err
+		}
+	}
 	c.wg.Add(1)
 	go c.heartbeat()
 	return c, nil
@@ -153,8 +175,12 @@ func (c *Client) heartbeat() {
 }
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
+		c.metadataCache.offline()
 		c.cancel()
 		c.wg.Wait()
+		// An already decoded feed reply may race cancellation. Join its
+		// publisher before releasing the final retained cache state.
+		c.metadataCache.offline()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		c.reconnectMu.Lock()
@@ -177,11 +203,11 @@ func (c *Client) ChunkSize() int          { return int(c.info.Format.ChunkSize) 
 func (c *Client) DirectoryPageSize() int  { return c.info.DirectoryPageSize }
 func (c *Client) HasWriteback() bool      { return c.info.HasWriteback }
 func (c *Client) GetAttr(ctx context.Context, inode uint64) (meta.Entry, error) {
-	r, e := c.call(ctx, "getattr", request{Inode: inode})
+	r, e := c.cachedMetadataCall(ctx, "getattr", request{Inode: inode})
 	return r.Entry, e
 }
 func (c *Client) Lookup(ctx context.Context, parent uint64, name string) (meta.Entry, error) {
-	r, e := c.call(ctx, "lookup", request{Parent: parent, Name: name})
+	r, e := c.cachedMetadataCall(ctx, "lookup", request{Parent: parent, Name: name})
 	return r.Entry, e
 }
 func (c *Client) Create(ctx context.Context, parent uint64, name string, kind meta.Kind, mode, uid, gid uint32) (meta.Entry, error) {
@@ -189,7 +215,7 @@ func (c *Client) Create(ctx context.Context, parent uint64, name string, kind me
 	return r.Entry, e
 }
 func (c *Client) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
-	r, e := c.call(ctx, "readdir", request{Parent: parent, Cursor: cursor, Limit: limit})
+	r, e := c.cachedMetadataCall(ctx, "readdir", request{Parent: parent, Cursor: cursor, Limit: limit})
 	return r.Entries, e
 }
 func (c *Client) OpenData(ctx context.Context, inode uint64) (core.DataFile, error) {
@@ -245,7 +271,8 @@ func (c *Client) EnsureBlockGeometry(ctx context.Context, inode uint64, size int
 }
 
 // File is a server-owned handle. The server orders operations with all other
-// handles of the same inode; the client keeps no content/attribute cache.
+// handles of the same inode. Handle operations always use the server; the
+// optional namespace metadata cache never hides a stale handle generation.
 type File struct {
 	client     *Client
 	id         string
@@ -352,6 +379,8 @@ func (f *File) ReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	return total, nil
 }
 func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
+	done := f.client.metadataCache.beginMutation()
+	defer done()
 	if f.client.info.Direct {
 		return f.directWriteAt(ctx, p, off)
 	}

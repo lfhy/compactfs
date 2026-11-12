@@ -1,5 +1,7 @@
 # afero：应用内文件系统适配
 
+远端 Access 的可选元数据缓存复用 option.RemoteConfig.MetadataCache / files.Client，nil 为严格查询；不在适配器重复实现。TTL允许有界陈旧，修改/fsync边界不变，见[共享说明](../../docs/metadata-client-cache.md)及 option/remote_namespaces_test.go 的三导出往返/隔离覆盖。
+
 继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
 
 ## 架构与开发思路

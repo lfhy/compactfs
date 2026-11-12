@@ -215,7 +215,9 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 
 元数据读取：OpenNamespace 单次装载；路径 LookupAttr 不复制 Chunks；core.Attr 只合并已有写状态。FUSE 使用可由内核 FORGET 回收的动态 inode，持久编号仍来自 Namespace。Stats.memory 区分 Go 堆/GC/写状态数量，RSS 由系统测量。实测见 [元数据调查](../docs/metadata-performance.md)。
 
-可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页从有序 RAM 索引取页，不跨持久 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；默认未启用不建 ring/goroutine。该 cursor 不含 core pending 属性，不改变远端 Gate/RPC/零TTL，网络订阅与异步缓存尚待接入；见 [变更游标](../docs/metadata-changes.md)。
+可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页从有序 RAM 索引取页，不跨持久 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；Namespace 默认关闭，Meta服务为每空间开启1024笔。cursor 不含完整 core pending 属性；见 [变更游标](../docs/metadata-changes.md)。
+
+显式远端客户端缓存：查询本地LRU → 未命中走原Gate/RPC → 以查询开始时间及失效epoch限制填充；后台metadata.changes长轮询按scope/卷/实例/authority epoch/cursor失效依赖。等待释放守卫、交付重新校验；断连/RESET/feed过期清空回源，写者不等ACK。默认TTL=0严格，显式TTL允许有界陈旧；远端内核TTL仍0、数据仍DIRECT_IO。完整pending事件、服务端活跃过滤及内核通知尚未实现，见[缓存契约](../docs/metadata-client-cache.md)。
 
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。
 

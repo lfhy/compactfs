@@ -1,5 +1,7 @@
 # fuse：FUSE 适配
 
+远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。FUSE 内核 TTL 仍为0，数据仍强制DIRECT_IO；无ACK异步失效只用于显式有界陈旧模式，不提供跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
+
 继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。
 
 ## 架构与开发思路

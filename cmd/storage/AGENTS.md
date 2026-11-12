@@ -1,5 +1,7 @@
 # cmd/storage：共享存储配置与实际组装
 
+`--client-metadata-cache-{ttl,entries,bytes}` 对应 storage.remote / block.storage.remote 的 metadata_cache_*，默认 TTL=0 严格查询。MetadataClientCache 统一校验并在 OpenExport 传入 RemoteConfig.MetadataCache；不与 Pebble 的 --metadata-cache-bytes 混用。不在 FUSE/blk 各复制配置，见[缓存说明](../../docs/metadata-client-cache.md)。
+
 继承[命令约定](../AGENTS.md)。本包没有命令注册、Init/Run 或按名称分派；只连接 CLI 配置与公开存储组件，不承载存储算法。
 
 - `Profile` 保留原始配置字段私有，`Flags` 绑定 storage/block.storage 的 backend、metadata、cache、writeback、chunking、history、worker 与 codec schema；`Validate` 沿调用方原有时机校验。只读取 worker 数时使用 Workers，不解析整组 Budget 或未使用的字段。

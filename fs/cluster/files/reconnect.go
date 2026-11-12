@@ -14,7 +14,7 @@ import (
 // lease operation. A transport failure never proves a mutation did not commit.
 func replayableQuery(method string) bool {
 	switch method {
-	case "volume", "getattr", "lookup", "readlink", "getxattr", "listxattr", "readdir", "heartbeat", "compute.members":
+	case "volume", "getattr", "lookup", "readlink", "getxattr", "listxattr", "readdir", "heartbeat", "compute.members", "metadata.changes":
 		return true
 	}
 	return false
@@ -27,6 +27,10 @@ func (c *Client) connectionGeneration() uint64 {
 }
 
 func (c *Client) handleCall(ctx context.Context, generation uint64, method string, q request) (reply, error) {
+	if mutation(method) {
+		done := c.metadataCache.beginMutation()
+		defer done()
+	}
 	c.connectionMu.RLock()
 	defer c.connectionMu.RUnlock()
 	if generation != c.generation {
@@ -35,6 +39,7 @@ func (c *Client) handleCall(ctx context.Context, generation uint64, method strin
 	q.Session = c.session
 	r, err := call(ctx, c.rpc, method, q)
 	if err != nil {
+		c.metadataCache.controlError(err)
 		select {
 		case <-c.rpc.Done():
 			return r, errors.Join(syscall.ESTALE, err)
@@ -69,11 +74,16 @@ func (c *Client) controlCall(ctx context.Context, method string, args, result an
 }
 
 func (c *Client) callGeneration(ctx context.Context, method string, q request) (reply, uint64, error) {
+	if mutation(method) {
+		done := c.metadataCache.beginMutation()
+		defer done()
+	}
 	c.connectionMu.RLock()
 	rpc, session, generation := c.rpc, c.session, c.generation
 	c.connectionMu.RUnlock()
 	q.Session = session
 	r, err := call(ctx, rpc, method, q)
+	c.metadataCache.controlError(err)
 	if err == nil || !replayableQuery(method) || q.Handle != "" || ctx.Err() != nil || c.ctx.Err() != nil {
 		return r, generation, err
 	}
@@ -92,10 +102,12 @@ func (c *Client) callGeneration(ctx context.Context, method string, q request) (
 	rpc, q.Session, generation = c.rpc, c.session, c.generation
 	c.connectionMu.RUnlock()
 	r, err = call(ctx, rpc, method, q)
+	c.metadataCache.controlError(err)
 	return r, generation, err
 }
 
 func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) error {
+	c.metadataCache.offline()
 	c.reconnectMu.Lock()
 	defer c.reconnectMu.Unlock()
 	if err := c.ctx.Err(); err != nil {
@@ -126,7 +138,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct {
+	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
