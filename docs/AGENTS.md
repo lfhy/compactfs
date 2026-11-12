@@ -141,3 +141,5 @@
 - metadata-xfs-comparison-20261112.md/.json 记录clean4ee0ee3、e8b0c9e工具与同/data1原生XFS的171个三轮API样本；绑定TTL/热缓存/8CPU、目录及xattr计数、非等价chmod持久边界与完整重开验证。保留19EEXIST、O_PATH EINTR和raw chmod EINTR三份失败，区分已证取消窗口与未逐次追踪根因，不改历史基线。
 
 - metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
+
+- metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。

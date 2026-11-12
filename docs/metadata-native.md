@@ -21,7 +21,7 @@ flowchart LR
 - **内存有序索引**：bucket 前缀与键组合保存在不可变 AVL 树中，目录使用 parent+name 的现有编码；分页直接 seek，复杂度为 O(log N + 页大小)，不逐页扫描并排序整个目录。View 捕获树根，更新只复制受影响的搜索路径；旧读事务继续看原状态。
 - **顺序事务日志**：一个事务同时修改 inode、dentry、父目录时间、chunk 或 xattr。回调先在独立 overlay 中执行，完整记录写入后才原子发布引擎索引。同组小事务合为一个 WAL frame；大组按回调边界分帧，不拆单个事务。同步回调失败不发布该回调；已接受的异步回调失败则 poison 并由后续 Barrier/Sync 报错，不能静默丢弃。
 - **读取与 I/O 分离**：writer 串行，RAM 读锁不跨日志写入、fsync 或检查点 I/O。引擎 Update 等待日志写入，Namespace 普通修改通过容量 512 的队列接受后发布 RAM，仍不表示掉电持久。后台 writer 用 100µs 窗口收集最多 256 个回调，同步操作立即结束收集。
-- **故障停止写入**：已接受回调、追加或同步失败后记住错误，后续修改和同步返回失败；不以静默重试或截断掩盖写入失败。
+- **故障停止写入**：已接受的异步回调、日志追加或同步失败后记住错误，后续修改和同步返回失败；同步回调拒绝只移除该回调，不使引擎停止写入。不以静默重试或截断掩盖写入失败。
 - **可恢复格式**：引擎目录内保存版本化日志和稳定的进程锁；CPFSNAT1/NTX1 使用 CRC32C 校验头及事务，校验长度与连续序号。仅物理不完整的末尾允许截断；完整坏记录拒绝打开。检查点头记录必须完整的结束位置与批次数，检查点缺失尾部不能当成普通 WAL 尾部丢弃。恢复不接受半个多键事务，不自动读取旧 LogEngine 格式。
 - **检查点**：`cpfs compact` 将完整活跃键空间分批写入同目录临时文件，同步后原子替换并同步目录。此版本检查点串行阻塞修改、允许引擎 View 和 Namespace RAM 属性读取；经过 Barrier 的目录操作需等待。没有自动阈值触发，也没有增量后台检查点。
 
@@ -41,7 +41,7 @@ metadata_engine = "native"
 
 SDK 通过所有导出共用的 `option.WithMetadata(meta.Options{Path: path, Engine: meta.EngineNative})` 选择；FUSE、Afero 和 blk 不各自实现引擎。CLI 的 `[block.storage]` 使用同名选项。
 
-Barrier 等待此前接受的队列更新可见，不执行 fsync。同步 Update 成功入队后等待 writer 决定；开始追加前取消可拒绝，开始追加后不再用请求取消覆盖提交结果。异步更新一经接受即使原 context 取消也必须执行。Close 停止同步任务、封闭准入、排空队列，再同步并释放资源；Compact 也先排空并封闭准入，防止切换丢更新。
+Barrier 等待此前接受的队列更新可见，不执行 fsync。同步 Update 成功入队后等待 writer 决定；开始追加前取消可拒绝，开始追加后不再用请求取消覆盖提交结果。异步更新一经接受即使原 context 取消也必须执行。Close 停止同步任务、封闭准入、排空队列，再同步并释放资源；Compact 也先封闭准入并排空队列，防止切换丢更新。
 
 默认每 50ms 请求一次后台 fsync，调度或设备阻塞时不承诺严格延迟上限。SDK `SyncAlways` 对每个提交批次同步，Engine.Update 等待完成；Namespace 的 UpdateAsync 仍只确认接受，逐次持久需显式 Sync。`SyncNever` 仍在显式 Sync/Close 同步。文件 fsync、local/backend sync 和集群多数派提交沿原确认边界执行；不能将普通 API 返回速度作为持久事务速度。
 
@@ -61,4 +61,4 @@ cpfs metadata migrate --config /etc/compactfs/volume.toml \
 
 当前 `LookupAttr` 原本就在 Namespace RAM 中。替换引擎不会自动消除 FUSE 请求、READDIRPLUS 编码、内核 dentry 管理或 `ls -l` 的 xattr 查询；原有与 XFS 的差距见[同盘实测](metadata-xfs-comparison-20261112.md)。Range 为回调复用本次调用独有的 key/value 缓冲，回调不得跨迭代保留借用切片；Get 仍返回独立字节。嵌套 Range 有独立缓冲，回调写入不污染不可变树。
 
-新增 `BenchmarkMetadataEngines` 分开测同一 Engine 事务、Namespace 修改和目录分页；真实 FUSE 的效果需要另行实测。
+`BenchmarkMetadataEngines` 分开测同一 Engine 事务、Namespace 修改和目录分页。[两轮实现与实测](metadata-native-validation-20261112.md)记录 608 个真实 FUSE/XFS 正式样本及各轮 45 个微基准样本：批量提交和 Range 缓冲减少了首版开销，但多数端到端操作仍未超过 bbolt，与原生 XFS 仍有明显差距，当前保留为可选引擎。

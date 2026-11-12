@@ -1,0 +1,3877 @@
+{
+  "kind": "compactfs-native-metadata-validation-20261112-v1",
+  "date": "2026-11-12",
+  "outcome": {
+    "native_engine_implemented": true,
+    "online_database_independent": true,
+    "backup_exchange_uses_bbolt": true,
+    "default_engine": "bbolt",
+    "production_cpfs_upgraded": false,
+    "overall_faster_than_bbolt_demonstrated": false,
+    "xfs_performance_parity_demonstrated": false
+  },
+  "environment": {
+    "cpu": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "cpus_reserved": false,
+    "CGO_ENABLED": 0,
+    "GOWORK": "off",
+    "storage": "existing /dev/nvme3n1 XFS mounted /data1; no device initialized",
+    "fpga": false,
+    "cache": "warm host; no drop_caches; FUSE default1s Entry/Attr TTL; hot prewarm",
+    "data": "1024 hot and 100000 wide empty files; mutation 5000 unique files per round/P; no payload data",
+    "round_orders": [
+      [
+        "xfs",
+        "bbolt",
+        "pebble",
+        "native"
+      ],
+      [
+        "bbolt",
+        "pebble",
+        "native",
+        "xfs"
+      ],
+      [
+        "pebble",
+        "native",
+        "xfs",
+        "bbolt"
+      ],
+      [
+        "native",
+        "xfs",
+        "bbolt",
+        "pebble"
+      ]
+    ]
+  },
+  "counting": {
+    "formal_total": 608,
+    "formal_per_version": 304,
+    "groups_per_version_including_system": 76,
+    "samples_per_group": 4,
+    "workload_types": 19,
+    "preparation_per_version": 8,
+    "microbenchmark_samples_per_version": 45,
+    "microbenchmark_groups": 15,
+    "microbenchmark_samples_per_group": 3,
+    "microbenchmark_iterations_per_sample": 1000
+  },
+  "boundaries": [
+    "FUSE mutation rates time API return; no per-file fsync. Parent/root directory barrier is measured separately after complete untimed validation. Directory fsync is not equivalent chmod durability across XFS and CPFS.",
+    "Microbench write ns/op includes contiguous API returns plus final local Sync; no FUSE, no remote data durability, no Compaction lifecycle cost.",
+    "Daemon CPU/FUSE counters include untimed utility validation and Python parent traversal/barrier; caller CPU only covers utility child.",
+    "Four-round cyclic Latin order balances positions, not all carry-over effects. Two versions ran sequentially, not randomized interleaved AB. No statistical confidence interval.",
+    "Peak RSS is process lifetime high-water mark, not isolated metadata memory. No cold-cache, payload/codec/FPGA throughput, long-term capacity, physical power-loss, full upstream xfstests or distributed cross-host claim.",
+    "Benchmark reopen verifies complete name membership/uniqueness and successful Info for each entry, plus eight expected empty mutation subdirectories. It does not compare every persisted attribute value; independent integration tests cover attribute persistence semantics."
+  ],
+  "runs": [
+    {
+      "label": "initial-synchronous",
+      "source_commit": "0fb402058426d95cf5d71cd99cac07dfbfb5cb64",
+      "artifact_root": "/data1/compactfs-meta-native-xr72elgu",
+      "release_binary": {
+        "path": "/data1/compactfs-meta-native-xr72elgu/compactfs-release",
+        "sha256": "18ff78595837bec41c56dcda0f0729293b0ca6a4bcd417eb7b3befab8f60690e"
+      },
+      "runner_sha256": "d2a07c938fc1e727efcc17ddd687cffff6b498c948d55f10d36df0f2a7f4f6fa",
+      "formal_samples": 304,
+      "preparation_samples": 8,
+      "elapsed_comparison_seconds": 149.95783138275146,
+      "matrix": {
+        "formal": 304,
+        "preparation": 8,
+        "groups": 76,
+        "samples_each": 4
+      },
+      "host": {
+        "uname": [
+          "Linux",
+          "pve30.ihep.ac.cn",
+          "6.12.0-211.73.1.el10_2.x86_64",
+          "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+          "x86_64"
+        ],
+        "loadavg": "0.36 0.24 0.16 1/2679 3663303",
+        "data1": {
+          "filesystems": [
+            {
+              "target": "/data1",
+              "source": "/dev/nvme3n1",
+              "fstype": "xfs",
+              "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+            }
+          ]
+        }
+      },
+      "policy": {
+        "metadata_engine": [
+          "bbolt",
+          "pebble",
+          "native"
+        ],
+        "staging": false,
+        "history": false,
+        "metadata_backup": false,
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": 33554432,
+        "directory_page_size": 256,
+        "kernel_writeback_cache": false,
+        "sync_mode": "backend",
+        "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+      },
+      "fuse_samples": [
+        {
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                672640.684548039,
+                676920.6974947545,
+                677162.0142690631,
+                680514.9878832606
+              ],
+              "median_rate": 677041.3558819088
+            },
+            "bbolt": {
+              "rates": [
+                617431.9017839219,
+                615824.5301114117,
+                617762.5564378605,
+                616182.8356934974
+              ],
+              "median_rate": 616807.3687387097
+            },
+            "pebble": {
+              "rates": [
+                617792.4052073697,
+                616432.4481238036,
+                619730.1095204401,
+                615554.6599919202
+              ],
+              "median_rate": 617112.4266655867
+            },
+            "native": {
+              "rates": [
+                614768.3148779373,
+                618359.548882222,
+                616626.7559109748,
+                617084.4228447344
+              ],
+              "median_rate": 616855.5893778546
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                3779309.2042581323,
+                3899121.1575866854,
+                4077771.9184726165,
+                3522025.9933266765
+              ],
+              "median_rate": 3839215.1809224086
+            },
+            "bbolt": {
+              "rates": [
+                3612116.0921108387,
+                3597049.326049644,
+                3539934.156516702,
+                3569872.2346297097
+              ],
+              "median_rate": 3583460.780339677
+            },
+            "pebble": {
+              "rates": [
+                3640953.6210958604,
+                3431764.224345272,
+                3434314.662418374,
+                3419823.169151499
+              ],
+              "median_rate": 3433039.4433818227
+            },
+            "native": {
+              "rates": [
+                3553651.0512961354,
+                3753918.7627203884,
+                3568312.1605152413,
+                3093189.255052385
+              ],
+              "median_rate": 3560981.6059056884
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                559733.5874105885,
+                560066.3580062558,
+                556990.3130918301,
+                560915.4422719261
+              ],
+              "median_rate": 559899.9727084222
+            },
+            "bbolt": {
+              "rates": [
+                522692.26933272625,
+                524549.9638010693,
+                519915.9443574102,
+                525562.7824817837
+              ],
+              "median_rate": 523621.1165668978
+            },
+            "pebble": {
+              "rates": [
+                523938.9596860826,
+                524654.3802544267,
+                522097.06383784174,
+                521591.4991768556
+              ],
+              "median_rate": 523018.0117619622
+            },
+            "native": {
+              "rates": [
+                519638.80280956643,
+                522972.1970094421,
+                515704.5069696278,
+                515821.5254220782
+              ],
+              "median_rate": 517730.1641158223
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                2067723.6139185342,
+                2223999.8900454454,
+                2019481.6568158707,
+                2161374.113477285
+              ],
+              "median_rate": 2114548.8636979098
+            },
+            "bbolt": {
+              "rates": [
+                2013172.6314253951,
+                2172843.626528161,
+                2173556.6274425914,
+                1961896.5167076678
+              ],
+              "median_rate": 2093008.1289767781
+            },
+            "pebble": {
+              "rates": [
+                2207074.578926035,
+                2107394.1548641357,
+                2013446.763944065,
+                1938208.4794023773
+              ],
+              "median_rate": 2060420.4594041002
+            },
+            "native": {
+              "rates": [
+                2195480.007234546,
+                2107511.584358926,
+                1973874.8972302035,
+                2059501.5960828445
+              ],
+              "median_rate": 2083506.5902208854
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                560285.6802555629,
+                575037.8870899883,
+                575513.8416344865,
+                573196.3548426145
+              ],
+              "median_rate": 574117.1209663014
+            },
+            "bbolt": {
+              "rates": [
+                96293.19574098739,
+                95131.2743233842,
+                96890.91058965294,
+                97829.35397843148
+              ],
+              "median_rate": 96592.05316532016
+            },
+            "pebble": {
+              "rates": [
+                99454.7160479541,
+                98747.44894482619,
+                95922.42343835946,
+                97201.72826383603
+              ],
+              "median_rate": 97974.5886043311
+            },
+            "native": {
+              "rates": [
+                99507.20034201181,
+                98156.58151078696,
+                97862.0975704059,
+                97846.73398937487
+              ],
+              "median_rate": 98009.33954059643
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                3335222.9594880803,
+                3131835.4265581775,
+                3382624.7151745427,
+                3401400.342915577
+              ],
+              "median_rate": 3358923.837331312
+            },
+            "bbolt": {
+              "rates": [
+                345822.6108727348,
+                345318.191669325,
+                359247.25313622673,
+                326628.9902303963
+              ],
+              "median_rate": 345570.4012710299
+            },
+            "pebble": {
+              "rates": [
+                283565.44861969457,
+                324990.6521313774,
+                306018.89187431737,
+                302266.2609386948
+              ],
+              "median_rate": 304142.5764065061
+            },
+            "native": {
+              "rates": [
+                340477.01319835987,
+                294972.83577456983,
+                314143.37924152426,
+                300994.95145381853
+              ],
+              "median_rate": 307569.16534767137
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                459017.93754886533,
+                462317.01405899104,
+                462421.3198794625,
+                462492.81118517776
+              ],
+              "median_rate": 462369.1669692268
+            },
+            "bbolt": {
+              "rates": [
+                92649.84977081647,
+                98211.90948590463,
+                91686.76672866501,
+                94697.10788659399
+              ],
+              "median_rate": 93673.47882870524
+            },
+            "pebble": {
+              "rates": [
+                92649.20846501426,
+                93858.64481307783,
+                97050.37681837151,
+                94021.1679784105
+              ],
+              "median_rate": 93939.90639574417
+            },
+            "native": {
+              "rates": [
+                94800.65216478085,
+                94629.68727242743,
+                94383.28034015742,
+                96209.66385549918
+              ],
+              "median_rate": 94715.16971860414
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                1930610.9839331852,
+                2212702.634605284,
+                2162815.3557813955,
+                1998984.5957847252
+              ],
+              "median_rate": 2080899.9757830603
+            },
+            "bbolt": {
+              "rates": [
+                336396.9395077399,
+                317589.303079048,
+                292040.5473184465,
+                312461.9421354479
+              ],
+              "median_rate": 315025.62260724796
+            },
+            "pebble": {
+              "rates": [
+                327138.75170107244,
+                350629.5451801141,
+                330849.24879784766,
+                355583.3928360657
+              ],
+              "median_rate": 340739.3969889809
+            },
+            "native": {
+              "rates": [
+                346839.7362729148,
+                336579.23503826454,
+                345536.78377450764,
+                322059.6814206243
+              ],
+              "median_rate": 341058.00940638606
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "rate_unit": "items/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                5553297.214688249,
+                5585179.034868776,
+                5602813.419141541,
+                5603343.986037362
+              ],
+              "median_rate": 5593996.227005159
+            },
+            "bbolt": {
+              "rates": [
+                251012.08259963233,
+                247014.01370524155,
+                243780.5903502915,
+                261338.72686288544
+              ],
+              "median_rate": 249013.04815243694
+            },
+            "pebble": {
+              "rates": [
+                247341.35742994837,
+                234060.63900726533,
+                249668.76071013443,
+                233237.25591050612
+              ],
+              "median_rate": 240700.99821860687
+            },
+            "native": {
+              "rates": [
+                235108.9065952071,
+                229695.34548498737,
+                227847.52080263244,
+                226588.82452316105
+              ],
+              "median_rate": 228771.4331438099
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "rate_unit": "items/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                728493.8843521203,
+                730675.0799128375,
+                731539.7213230156,
+                725829.6406992306
+              ],
+              "median_rate": 729584.4821324788
+            },
+            "bbolt": {
+              "rates": [
+                202497.8207437654,
+                206585.59253650217,
+                198502.54483934783,
+                196738.84238987116
+              ],
+              "median_rate": 200500.1827915566
+            },
+            "pebble": {
+              "rates": [
+                199587.25236458651,
+                201656.58261079193,
+                191467.12878355946,
+                193010.92799501703
+              ],
+              "median_rate": 196299.09017980177
+            },
+            "native": {
+              "rates": [
+                187766.4043827863,
+                179544.84183235953,
+                185132.82482258548,
+                195649.9721278028
+              ],
+              "median_rate": 186449.6146026859
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                249767.07405977423,
+                250791.39797488446,
+                250311.5076708636,
+                247833.96033648483
+              ],
+              "median_rate": 250039.2908653189,
+              "seconds": [
+                0.4003730290569365,
+                0.39873775898013264,
+                0.39950220799073577,
+                0.40349595295265317
+              ],
+              "median_seconds": 0.39993761852383614
+            },
+            "bbolt": {
+              "rates": [
+                32148.761422934556,
+                31862.68681791275,
+                31976.263319187034,
+                32164.477859491
+              ],
+              "median_rate": 32062.512371060795,
+              "seconds": [
+                3.1105397400679067,
+                3.13846727903001,
+                3.127319755963981,
+                3.1090198459569365
+              ],
+              "median_seconds": 3.118929748015944
+            },
+            "pebble": {
+              "rates": [
+                31672.26266204526,
+                31961.509649264586,
+                31860.07011306744,
+                31878.248736694943
+              ],
+              "median_rate": 31869.15942488119,
+              "seconds": [
+                3.157336786040105,
+                3.128763349959627,
+                3.138725045020692,
+                3.13693518191576
+              ],
+              "median_seconds": 3.137830113468226
+            },
+            "native": {
+              "rates": [
+                31659.22009456225,
+                31704.33787535128,
+                31662.435036377014,
+                31460.523767027666
+              ],
+              "median_rate": 31660.827565469634,
+              "seconds": [
+                3.158637505955994,
+                3.154142514918931,
+                3.1583167840726674,
+                3.178586623049341
+              ],
+              "median_seconds": 3.1584771450143307
+            }
+          },
+          "rate_note": "Derived from fixed 100000 input files and elapsed time; stdout discarded, no independently validated output-line count. Prefer seconds."
+        },
+        {
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                73987.42329224412,
+                75981.63639340458,
+                75240.57836349124,
+                75526.05635349506
+              ],
+              "median_rate": 75383.31735849315,
+              "final_directory_fsync_seconds_samples": [
+                0.0018338189693167806,
+                0.0011575130047276616,
+                0.0015182490460574627,
+                0.001166480011306703
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                16239.314859668464,
+                17482.80808835543,
+                15799.538489160917,
+                16481.752392655995
+              ],
+              "median_rate": 16360.533626162229,
+              "final_directory_fsync_seconds_samples": [
+                0.0007410621037706733,
+                0.00034532102290540934,
+                0.0007479280466213822,
+                0.0006690119626000524
+              ]
+            },
+            "pebble": {
+              "rates": [
+                14201.017308620245,
+                13391.468017183717,
+                14218.241296652648,
+                14174.01776112148
+              ],
+              "median_rate": 14187.517534870862,
+              "final_directory_fsync_seconds_samples": [
+                0.0005015769274905324,
+                0.0004058999475091696,
+                0.0004894169978797436,
+                0.0005167711060494184
+              ]
+            },
+            "native": {
+              "rates": [
+                14365.536306110409,
+                14431.139434165645,
+                14495.42233547966,
+                14479.778818019246
+              ],
+              "median_rate": 14455.459126092446,
+              "final_directory_fsync_seconds_samples": [
+                0.0004815399879589677,
+                0.00036825507413595915,
+                0.00034348596818745136,
+                0.00034895294811576605
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                542868.4779509625,
+                538007.0797427638,
+                547325.1835153974,
+                543219.2869790554
+              ],
+              "median_rate": 543043.8824650089,
+              "final_directory_fsync_seconds_samples": [
+                5.286408122628927e-05,
+                5.19150635227561e-05,
+                4.77649737149477e-05,
+                5.736597813665867e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                68147.88920636113,
+                65401.031999508494,
+                66206.31912303851,
+                66765.94139002576
+              ],
+              "median_rate": 66486.13025653214,
+              "final_directory_fsync_seconds_samples": [
+                0.00022733001969754696,
+                0.00024251197464764118,
+                0.00022382906172424555,
+                0.000248040072619915
+              ]
+            },
+            "pebble": {
+              "rates": [
+                61443.5465726292,
+                62255.891536490846,
+                61778.63253046316,
+                60879.16824445177
+              ],
+              "median_rate": 61611.08955154618,
+              "final_directory_fsync_seconds_samples": [
+                0.0004513129824772477,
+                0.0006956669967621565,
+                0.00048300798516720533,
+                0.0004463399527594447
+              ]
+            },
+            "native": {
+              "rates": [
+                48373.20851394398,
+                57277.964405296356,
+                56808.65668489334,
+                57094.75856071102
+              ],
+              "median_rate": 56951.70762280218,
+              "final_directory_fsync_seconds_samples": [
+                0.00024472700897604227,
+                0.00024528801441192627,
+                0.0002241979818791151,
+                0.000207234057597816
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                131618.81054975308,
+                132560.49855685362,
+                132047.52496061352,
+                131479.64563605908
+              ],
+              "median_rate": 131833.1677551833,
+              "final_directory_fsync_seconds_samples": [
+                5.893595516681671e-05,
+                4.69390070065856e-05,
+                5.4529053159058094e-05,
+                5.079701077193022e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                19214.8946238654,
+                19665.09903707679,
+                18768.22988667266,
+                18830.164009598713
+              ],
+              "median_rate": 19022.529316732056,
+              "final_directory_fsync_seconds_samples": [
+                0.00025097804609686136,
+                0.00023656408302485943,
+                0.00023636897094547749,
+                0.0002473610220476985
+              ]
+            },
+            "pebble": {
+              "rates": [
+                18331.91463257056,
+                18288.23435842703,
+                18153.969200890813,
+                18069.848594979285
+              ],
+              "median_rate": 18221.101779658922,
+              "final_directory_fsync_seconds_samples": [
+                0.0004969319561496377,
+                0.00047557405196130276,
+                0.00045255094300955534,
+                0.00043975200969725847
+              ]
+            },
+            "native": {
+              "rates": [
+                15450.146969059537,
+                15091.630965325943,
+                15617.482524786696,
+                17394.657251203098
+              ],
+              "median_rate": 15533.814746923115,
+              "final_directory_fsync_seconds_samples": [
+                0.00026305706705898046,
+                0.0002454989589750767,
+                0.00023808598052710295,
+                0.0002474159700796008
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                117220.41512625366,
+                119169.4499486165,
+                116071.3614158552,
+                119714.27076710391
+              ],
+              "median_rate": 118194.93253743509,
+              "final_directory_fsync_seconds_samples": [
+                0.0022631899919360876,
+                0.0016760809812694788,
+                0.00249608198646456,
+                0.0014751460403203964
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                37464.83831262265,
+                33404.745329804486,
+                37379.438228908395,
+                37449.012514104325
+              ],
+              "median_rate": 37414.225371506356,
+              "final_directory_fsync_seconds_samples": [
+                0.00021595298312604427,
+                0.00024844298604875803,
+                0.0002301209606230259,
+                0.0002209239173680544
+              ]
+            },
+            "pebble": {
+              "rates": [
+                27922.41667176018,
+                32934.94043722609,
+                32699.88126149916,
+                32987.855481419094
+              ],
+              "median_rate": 32817.410849362626,
+              "final_directory_fsync_seconds_samples": [
+                0.0004914409946650267,
+                0.000517025007866323,
+                0.00046010292135179043,
+                0.0004825670039281249
+              ]
+            },
+            "native": {
+              "rates": [
+                30779.38701988927,
+                30538.031933656643,
+                30245.233128956414,
+                27650.173761986975
+              ],
+              "median_rate": 30391.632531306528,
+              "final_directory_fsync_seconds_samples": [
+                0.00022516201715916395,
+                0.00023338000755757093,
+                0.00025011005345731974,
+                0.00024232699070125818
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                79856.88241190657,
+                78859.54089016239,
+                79965.47154910886,
+                80410.13414066823
+              ],
+              "median_rate": 79911.1769805077,
+              "final_directory_fsync_seconds_samples": [
+                0.0013499129563570023,
+                0.001170222065411508,
+                0.0011200020089745522,
+                0.0018993100384250283
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                19903.4333183633,
+                21120.038917642276,
+                19982.76566392549,
+                19493.01574407607
+              ],
+              "median_rate": 19943.099491144392,
+              "final_directory_fsync_seconds_samples": [
+                0.00035761494655162096,
+                0.0007742349989712238,
+                0.0007060000207275152,
+                0.0008034150814637542
+              ]
+            },
+            "pebble": {
+              "rates": [
+                16786.645691551435,
+                16875.22338998843,
+                16653.81558333363,
+                16775.447784763033
+              ],
+              "median_rate": 16781.046738157234,
+              "final_directory_fsync_seconds_samples": [
+                0.000491756945848465,
+                0.0005434589693322778,
+                0.0004312989767640829,
+                0.0005318080075085163
+              ]
+            },
+            "native": {
+              "rates": [
+                17779.609788770413,
+                17901.83453130978,
+                17763.33487598423,
+                17452.305588837684
+              ],
+              "median_rate": 17771.47233237732,
+              "final_directory_fsync_seconds_samples": [
+                0.0003287870204076171,
+                0.00035201699938625097,
+                0.0004023010842502117,
+                0.0003945740172639489
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                2948871.29002503,
+                3043432.21241696,
+                2902791.3241372905,
+                2852726.836000728
+              ],
+              "median_rate": 2925831.30708116,
+              "final_directory_fsync_seconds_samples": [
+                5.65449008718133e-05,
+                4.763994365930557e-05,
+                5.024392157793045e-05,
+                5.415396299213171e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                104796.8604034348,
+                109502.85964527907,
+                110575.95787639845,
+                110540.08559339907
+              ],
+              "median_rate": 110021.47261933907,
+              "final_directory_fsync_seconds_samples": [
+                0.00024040392599999905,
+                0.00025541894137859344,
+                0.0002457679947838187,
+                0.0002579779829829931
+              ]
+            },
+            "pebble": {
+              "rates": [
+                102551.92044776795,
+                92664.48478870784,
+                106769.1171866013,
+                84532.58585788774
+              ],
+              "median_rate": 97608.20261823789,
+              "final_directory_fsync_seconds_samples": [
+                0.00047133793123066425,
+                0.00048012903425842524,
+                0.0003912620013579726,
+                0.0005580090219154954
+              ]
+            },
+            "native": {
+              "rates": [
+                87709.27938389353,
+                93632.90795216609,
+                81103.18630250233,
+                88279.37356674024
+              ],
+              "median_rate": 87994.32647531689,
+              "final_directory_fsync_seconds_samples": [
+                0.00024204596411436796,
+                0.00026183505542576313,
+                0.00023756898008286953,
+                0.00024511106312274933
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                126316.13518100155,
+                123867.93379268848,
+                127937.62048205564,
+                125885.5291663679
+              ],
+              "median_rate": 126100.83217368473,
+              "final_directory_fsync_seconds_samples": [
+                5.8175064623355865e-05,
+                0.001022130949422717,
+                0.0016864530043676496,
+                0.00010952807497233152
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                19835.503849210436,
+                19497.37331386716,
+                21588.01713069606,
+                19517.956060904064
+              ],
+              "median_rate": 19676.72995505725,
+              "final_directory_fsync_seconds_samples": [
+                0.00023874698672443628,
+                0.0002381129888817668,
+                0.00033976498525589705,
+                0.00026744906790554523
+              ]
+            },
+            "pebble": {
+              "rates": [
+                20757.005155052047,
+                20869.019791948813,
+                20825.058930022882,
+                20696.922332878272
+              ],
+              "median_rate": 20791.032042537467,
+              "final_directory_fsync_seconds_samples": [
+                0.00045310205314308405,
+                0.0004931590519845486,
+                0.002279926906339824,
+                0.0024222949286922812
+              ]
+            },
+            "native": {
+              "rates": [
+                18870.69560093817,
+                16165.679436167486,
+                17254.797592941934,
+                19059.96373231981
+              ],
+              "median_rate": 18062.74659694005,
+              "final_directory_fsync_seconds_samples": [
+                0.0002481930423527956,
+                0.0002501349663361907,
+                0.00023275893181562424,
+                0.00024786603171378374
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                68892.39342963323,
+                70394.73325753135,
+                69005.89949376306,
+                69031.41510631853
+              ],
+              "median_rate": 69018.6573000408,
+              "final_directory_fsync_seconds_samples": [
+                0.001256869058124721,
+                0.0022780849831178784,
+                0.0024980719899758697,
+                0.001404068898409605
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                31069.16117067704,
+                31117.993968809988,
+                30502.813936440423,
+                30761.967915931924
+              ],
+              "median_rate": 30915.564543304485,
+              "final_directory_fsync_seconds_samples": [
+                0.00022434198763221502,
+                0.0002501190174371004,
+                0.00030904903542250395,
+                0.00022699299734085798
+              ]
+            },
+            "pebble": {
+              "rates": [
+                28647.92278151804,
+                28613.0165281831,
+                28848.88311693257,
+                28717.08078468045
+              ],
+              "median_rate": 28682.501783099244,
+              "final_directory_fsync_seconds_samples": [
+                0.00042048306204378605,
+                0.000441579963080585,
+                0.00044331897515803576,
+                0.000399173004552722
+              ]
+            },
+            "native": {
+              "rates": [
+                26559.736882673165,
+                26497.455049280044,
+                26128.50297719398,
+                23941.387843468237
+              ],
+              "median_rate": 26312.97901323701,
+              "final_directory_fsync_seconds_samples": [
+                0.0002549650380387902,
+                0.00023663591127842665,
+                0.00024345109704881907,
+                0.00027287390548735857
+              ]
+            }
+          }
+        }
+      ],
+      "microbenchmarks": {
+        "command": {
+          "args": [
+            "go",
+            "test",
+            "./fs/meta",
+            "-run",
+            "^$",
+            "-bench",
+            "^BenchmarkMetadataEngines$",
+            "-benchmem",
+            "-benchtime=1000x",
+            "-count=3",
+            "-cpu=8"
+          ],
+          "started_at": 1794478412.462348,
+          "source": "0fb402058426d95cf5d71cd99cac07dfbfb5cb64",
+          "cpu_affinity": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "GOMAXPROCS": "8",
+            "COMPACTFS_META_BENCH_ROOT": "/data1/compactfs-meta-native-xr72elgu"
+          },
+          "limits": [
+            "fixed1000 iterations;3 repeated samples; warm local filesystem; no FUSE; includes final Sync; no Compact lifecycle cost; CPU affinity not reserved"
+          ],
+          "exit_code": 0,
+          "finished_at": 1794478432.3168576,
+          "log_sha256": "afe82a82ee599c078bc36ca0b353bc18f4f34fb25e039331faf60cd493010f9c"
+        },
+        "samples": [
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 11316.0,
+            "final-sync-ns/op": 118.4,
+            "write-return-ns/op": 11197.0,
+            "B/op": 8110.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 11908.0,
+            "final-sync-ns/op": 284.5,
+            "write-return-ns/op": 11623.0,
+            "B/op": 8092.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 12021.0,
+            "final-sync-ns/op": 324.3,
+            "write-return-ns/op": 11696.0,
+            "B/op": 8097.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 4048.0,
+            "final-sync-ns/op": 310.4,
+            "write-return-ns/op": 3737.0,
+            "B/op": 1100.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 3319.0,
+            "final-sync-ns/op": 151.9,
+            "write-return-ns/op": 3167.0,
+            "B/op": 1100.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 3236.0,
+            "final-sync-ns/op": 150.9,
+            "write-return-ns/op": 3085.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 3648.0,
+            "final-sync-ns/op": 258.7,
+            "write-return-ns/op": 3389.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 2760.0,
+            "final-sync-ns/op": 239.6,
+            "write-return-ns/op": 2520.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 3269.0,
+            "final-sync-ns/op": 248.7,
+            "write-return-ns/op": 3020.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 38497.0,
+            "final-sync-ns/op": 0.9,
+            "write-return-ns/op": 38495.0,
+            "B/op": 8096.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 37007.0,
+            "final-sync-ns/op": 0.902,
+            "write-return-ns/op": 37006.0,
+            "B/op": 8090.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 36975.0,
+            "final-sync-ns/op": 0.909,
+            "write-return-ns/op": 36974.0,
+            "B/op": 8093.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 42995.0,
+            "final-sync-ns/op": 38.65,
+            "write-return-ns/op": 42956.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 42953.0,
+            "final-sync-ns/op": 44.49,
+            "write-return-ns/op": 42908.0,
+            "B/op": 1104.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 45190.0,
+            "final-sync-ns/op": 42.33,
+            "write-return-ns/op": 45148.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 38104.0,
+            "final-sync-ns/op": 1.222,
+            "write-return-ns/op": 38103.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 37737.0,
+            "final-sync-ns/op": 1.124,
+            "write-return-ns/op": 37736.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 38234.0,
+            "final-sync-ns/op": 1.117,
+            "write-return-ns/op": 38233.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 853.4,
+            "final-sync-ns/op": 108.8,
+            "write-return-ns/op": 744.5,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 802.6,
+            "final-sync-ns/op": 97.33,
+            "write-return-ns/op": 705.1,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 807.5,
+            "final-sync-ns/op": 121.1,
+            "write-return-ns/op": 686.2,
+            "B/op": 353.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 1944.0,
+            "final-sync-ns/op": 110.9,
+            "write-return-ns/op": 1833.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 2018.0,
+            "final-sync-ns/op": 125.8,
+            "write-return-ns/op": 1892.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 2035.0,
+            "final-sync-ns/op": 118.3,
+            "write-return-ns/op": 1916.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 2134.0,
+            "final-sync-ns/op": 139.4,
+            "write-return-ns/op": 1995.0,
+            "B/op": 728.0,
+            "allocs/op": 12.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 2036.0,
+            "final-sync-ns/op": 133.3,
+            "write-return-ns/op": 1903.0,
+            "B/op": 728.0,
+            "allocs/op": 12.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 2101.0,
+            "final-sync-ns/op": 152.0,
+            "write-return-ns/op": 1949.0,
+            "B/op": 728.0,
+            "allocs/op": 12.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4347.0,
+            "final-sync-ns/op": 796.0,
+            "write-return-ns/op": 3551.0,
+            "B/op": 3581.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4231.0,
+            "final-sync-ns/op": 886.6,
+            "write-return-ns/op": 3344.0,
+            "B/op": 3585.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4341.0,
+            "final-sync-ns/op": 1092.0,
+            "write-return-ns/op": 3250.0,
+            "B/op": 3587.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 15658.0,
+            "final-sync-ns/op": 284.7,
+            "write-return-ns/op": 15373.0,
+            "B/op": 5145.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 14587.0,
+            "final-sync-ns/op": 152.9,
+            "write-return-ns/op": 14434.0,
+            "B/op": 5137.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 14932.0,
+            "final-sync-ns/op": 145.5,
+            "write-return-ns/op": 14786.0,
+            "B/op": 5131.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 10343.0,
+            "final-sync-ns/op": 241.6,
+            "write-return-ns/op": 10101.0,
+            "B/op": 6024.0,
+            "allocs/op": 88.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 10667.0,
+            "final-sync-ns/op": 272.5,
+            "write-return-ns/op": 10394.0,
+            "B/op": 6024.0,
+            "allocs/op": 88.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 10259.0,
+            "final-sync-ns/op": 267.1,
+            "write-return-ns/op": 9991.0,
+            "B/op": 6024.0,
+            "allocs/op": 88.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 44812.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 45110.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 43151.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 82228.0,
+            "B/op": 52736.0,
+            "allocs/op": 284.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 78324.0,
+            "B/op": 52376.0,
+            "allocs/op": 283.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 82303.0,
+            "B/op": 52790.0,
+            "allocs/op": 284.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 84467.0,
+            "B/op": 57840.0,
+            "allocs/op": 781.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 85899.0,
+            "B/op": 57840.0,
+            "allocs/op": 781.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 85694.0,
+            "B/op": 57840.0,
+            "allocs/op": 781.0
+          }
+        ],
+        "medians": {
+          "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8": {
+            "ns/op": 37007.0,
+            "final-sync-ns/op": 0.902,
+            "write-return-ns/op": 37006.0,
+            "B/op": 8093.0,
+            "allocs/op": 55.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-always/native-8": {
+            "ns/op": 38104.0,
+            "final-sync-ns/op": 1.124,
+            "write-return-ns/op": 38103.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8": {
+            "ns/op": 42995.0,
+            "final-sync-ns/op": 42.33,
+            "write-return-ns/op": 42956.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8": {
+            "ns/op": 11908.0,
+            "final-sync-ns/op": 284.5,
+            "write-return-ns/op": 11623.0,
+            "B/op": 8097.0,
+            "allocs/op": 55.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/native-8": {
+            "ns/op": 3269.0,
+            "final-sync-ns/op": 248.7,
+            "write-return-ns/op": 3020.0,
+            "B/op": 2272.0,
+            "allocs/op": 26.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8": {
+            "ns/op": 3319.0,
+            "final-sync-ns/op": 151.9,
+            "write-return-ns/op": 3167.0,
+            "B/op": 1100.0,
+            "allocs/op": 10.0
+          },
+          "BenchmarkMetadataEngines/directory-page/bbolt-8": {
+            "ns/op": 44812.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          "BenchmarkMetadataEngines/directory-page/native-8": {
+            "ns/op": 85694.0,
+            "B/op": 57840.0,
+            "allocs/op": 781.0
+          },
+          "BenchmarkMetadataEngines/directory-page/pebble-8": {
+            "ns/op": 82228.0,
+            "B/op": 52736.0,
+            "allocs/op": 284.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/bbolt-8": {
+            "ns/op": 807.5,
+            "final-sync-ns/op": 108.8,
+            "write-return-ns/op": 705.1,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/native-8": {
+            "ns/op": 2101.0,
+            "final-sync-ns/op": 139.4,
+            "write-return-ns/op": 1949.0,
+            "B/op": 728.0,
+            "allocs/op": 12.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/pebble-8": {
+            "ns/op": 2018.0,
+            "final-sync-ns/op": 118.3,
+            "write-return-ns/op": 1892.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8": {
+            "ns/op": 4341.0,
+            "final-sync-ns/op": 886.6,
+            "write-return-ns/op": 3344.0,
+            "B/op": 3585.0,
+            "allocs/op": 67.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/native-8": {
+            "ns/op": 10343.0,
+            "final-sync-ns/op": 267.1,
+            "write-return-ns/op": 10101.0,
+            "B/op": 6024.0,
+            "allocs/op": 88.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/pebble-8": {
+            "ns/op": 14932.0,
+            "final-sync-ns/op": 152.9,
+            "write-return-ns/op": 14786.0,
+            "B/op": 5137.0,
+            "allocs/op": 84.0
+          }
+        }
+      },
+      "daemon_peak_rss_kib": {
+        "bbolt": 400204,
+        "pebble": 470964,
+        "native": 487176
+      },
+      "reopen": {
+        "bbolt": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-bbolt/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.005331,
+              "ops_per_second": 192084.03676608516,
+              "first_batch_ns": 1202216,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-bbolt/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.514909736,
+              "ops_per_second": 194208.79623841489,
+              "first_batch_ns": 1186595,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        },
+        "pebble": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-pebble/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.006461278,
+              "ops_per_second": 158482.57883347536,
+              "first_batch_ns": 1687772,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-pebble/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.542532835,
+              "ops_per_second": 184320.64116451124,
+              "first_batch_ns": 1351432,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        },
+        "native": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-native/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.005558263,
+              "ops_per_second": 184230.21724592737,
+              "first_batch_ns": 1250626,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-xr72elgu/volume-native/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.536549104,
+              "ops_per_second": 186376.23146603932,
+              "first_batch_ns": 1216468,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        }
+      },
+      "audit": {
+        "passed": true,
+        "errors": [],
+        "hashed_files": 620,
+        "open_eintr_retries": {
+          "xfs": 0,
+          "bbolt": 0,
+          "pebble": 0,
+          "native": 0
+        },
+        "limits": [
+          "Cyclic Latin balances positions, not every carry-over predecessor.",
+          "Host caches warm, no global cache drop; hot stat/O_PATH may be served by VFS.",
+          "FUSE counters cover whole utility including untimed validation and Python directory barrier; per-call syscall latency excludes those stages.",
+          "Mutation rates are API-return rates, not per-file power-loss durability; directory fsync cannot guarantee chmod inode durability.",
+          "ls-ln stdout was discarded: only exit0 and fixed input dataset are established, not independent row count.",
+          "Reopen reports verify membership/count and mutation directory existence/emptiness through the audited runner; this audit does not remount or re-execute validation.",
+          "This is the initial native implementation baseline; native generally trails bbolt here. No speedup claim or isolated DB-engine attribution."
+        ]
+      },
+      "evidence": [
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/owner.json",
+          "sha256": "53f2a9244d702371bb9b29ebb558b5b93617eb513ddbe58d5c17c6a7d11d73f4",
+          "bytes": 1179
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/results.json",
+          "sha256": "aa1299620e2160a341e5ca209a47127c63493d6a37ec07fea2aff28e67ca2fdd",
+          "bytes": 809642
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/host-before.json",
+          "sha256": "4115a0a7227e60f6f690724ab4e253939c63454a8ead77df85566bac08361d28",
+          "bytes": 364
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/host-after.json",
+          "sha256": "90fa1a568d484a4df62f3abdd80b80d46546313e3c6a4ceb2613876bace8e592",
+          "bytes": 503
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/build-info.txt",
+          "sha256": "30a98a2ed4e311ff07468ff53b9ce66983f1d30af4b3dff27fe50f69cbc2b52e",
+          "bytes": 7623
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/engine-bench.json",
+          "sha256": "3c75bdd0a217f80003097109288e224f2b22e32977aeaa6c8e6f612e943f36da",
+          "bytes": 838
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/engine-bench-parsed.json",
+          "sha256": "1afee4e3376f47c06a9cd32d5a785346a2311d5f09f78c30e7dcc71bf0469eef",
+          "bytes": 12522
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/engine-bench.log",
+          "sha256": "afe82a82ee599c078bc36ca0b353bc18f4f34fb25e039331faf60cd493010f9c",
+          "bytes": 10291
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/root-validation.json",
+          "sha256": "eefd9c3228cd6d75781e975986d1b46ffd13522a717770ee6cdad5b3b266db23",
+          "bytes": 701
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/integration-validation.json",
+          "sha256": "1537281dbad1a5583d01bba14fde5b4a055a063f86e74c1e86ab7775462cd612",
+          "bytes": 2930
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/independent-audit.json",
+          "sha256": "978840546038a6f013d9fdf9530ea4b05bc1fa439c9bc0a20a00aec8da768d04",
+          "bytes": 104915
+        },
+        {
+          "path": "/data1/compactfs-meta-native-xr72elgu/independent-audit.md",
+          "sha256": "3f9c992ab1cb7a86583ae6d78a81634aa94be2636c4d3ed7b64019783b3a90ce",
+          "bytes": 1571
+        }
+      ],
+      "raw_metric_note": "Rates retain rounds0-3 in order. Full latencies, actual counter deltas including untimed validation, commands, errno retries, checks and per-log digests remain in the immutable results.json and hashed raw logs linked in evidence."
+    },
+    {
+      "label": "batched-native",
+      "source_commit": "63ffec893105befb205d99d4732fde24a5ecdb08",
+      "artifact_root": "/data1/compactfs-meta-native-batched-hvlo8zif",
+      "release_binary": {
+        "path": "/data1/compactfs-meta-native-batched-hvlo8zif/compactfs-release",
+        "sha256": "0cc6fbcd89c7f043f26acf0ff11f8d4628f70416f041b94d0cc491d06263b029"
+      },
+      "runner_sha256": "d2a07c938fc1e727efcc17ddd687cffff6b498c948d55f10d36df0f2a7f4f6fa",
+      "formal_samples": 304,
+      "preparation_samples": 8,
+      "elapsed_comparison_seconds": 147.61846685409546,
+      "matrix": {
+        "formal": 304,
+        "preparation": 8,
+        "groups": 76,
+        "samples_each": 4
+      },
+      "host": {
+        "uname": [
+          "Linux",
+          "pve30.ihep.ac.cn",
+          "6.12.0-211.73.1.el10_2.x86_64",
+          "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+          "x86_64"
+        ],
+        "loadavg": "1.17 0.79 0.64 1/2686 3691902",
+        "data1": {
+          "filesystems": [
+            {
+              "target": "/data1",
+              "source": "/dev/nvme3n1",
+              "fstype": "xfs",
+              "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+            }
+          ]
+        }
+      },
+      "policy": {
+        "metadata_engine": [
+          "bbolt",
+          "pebble",
+          "native"
+        ],
+        "staging": false,
+        "history": false,
+        "metadata_backup": false,
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": 33554432,
+        "directory_page_size": 256,
+        "kernel_writeback_cache": false,
+        "sync_mode": "backend",
+        "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+      },
+      "fuse_samples": [
+        {
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                668043.664990692,
+                668611.3405803804,
+                665568.0224063208,
+                669235.8094000889
+              ],
+              "median_rate": 668327.5027855362
+            },
+            "bbolt": {
+              "rates": [
+                609247.51333952,
+                609471.303512967,
+                608241.7869126719,
+                600908.4064580275
+              ],
+              "median_rate": 608744.6501260959
+            },
+            "pebble": {
+              "rates": [
+                608474.4352082487,
+                608481.873443644,
+                609154.3719009272,
+                607075.7655141931
+              ],
+              "median_rate": 608478.1543259464
+            },
+            "native": {
+              "rates": [
+                608103.1804179441,
+                606362.6150670839,
+                598527.1981382691,
+                608670.0779743498
+              ],
+              "median_rate": 607232.897742514
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                3829000.6595453634,
+                3701339.5073650363,
+                3921556.3245291775,
+                3875754.1733152
+              ],
+              "median_rate": 3852377.4164302815
+            },
+            "bbolt": {
+              "rates": [
+                3251151.1676054257,
+                3468356.2093391595,
+                3683533.7642282015,
+                3518168.7734516733
+              ],
+              "median_rate": 3493262.4913954167
+            },
+            "pebble": {
+              "rates": [
+                3491252.701269496,
+                3497094.4565562424,
+                3306882.790416482,
+                3471114.1172502083
+              ],
+              "median_rate": 3481183.409259852
+            },
+            "native": {
+              "rates": [
+                3382254.144538128,
+                3568611.534972946,
+                3400049.443519008,
+                3608780.480481694
+              ],
+              "median_rate": 3484330.4892459773
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                556421.8796923752,
+                554195.252519621,
+                552789.8129947442,
+                556602.7665539758
+              ],
+              "median_rate": 555308.5661059981
+            },
+            "bbolt": {
+              "rates": [
+                517785.7059974445,
+                508617.43915127293,
+                518363.79690844414,
+                518038.27938185685
+              ],
+              "median_rate": 517911.9926896507
+            },
+            "pebble": {
+              "rates": [
+                516080.07190812007,
+                517458.35673668113,
+                518790.4258036231,
+                514104.4345990475
+              ],
+              "median_rate": 516769.2143224006
+            },
+            "native": {
+              "rates": [
+                518562.5586922068,
+                517424.3771466547,
+                501626.79073114484,
+                517563.37868934445
+              ],
+              "median_rate": 517493.8779179996
+            }
+          }
+        },
+        {
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                2023002.386798906,
+                2143433.0986409844,
+                2090670.1045088354,
+                2176396.927441168
+              ],
+              "median_rate": 2117051.60157491
+            },
+            "bbolt": {
+              "rates": [
+                2041587.0464731767,
+                2097711.1328424662,
+                2202373.793355187,
+                1883810.2745348297
+              ],
+              "median_rate": 2069649.0896578215
+            },
+            "pebble": {
+              "rates": [
+                2054727.502655016,
+                1960985.7954032924,
+                2145837.097489242,
+                2080150.1835150095
+              ],
+              "median_rate": 2067438.8430850129
+            },
+            "native": {
+              "rates": [
+                2046936.2900700315,
+                2107824.8529075505,
+                2126945.192408354,
+                2166776.7172561362
+              ],
+              "median_rate": 2117385.0226579523
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                560747.9098612315,
+                570269.939328753,
+                570476.3518612338,
+                565641.0197844655
+              ],
+              "median_rate": 567955.4795566093
+            },
+            "bbolt": {
+              "rates": [
+                97148.27485788743,
+                95105.88338670855,
+                95458.62757787073,
+                96816.85795810848
+              ],
+              "median_rate": 96137.7427679896
+            },
+            "pebble": {
+              "rates": [
+                98232.40174258583,
+                95701.9818846867,
+                97972.89418423064,
+                97653.82467571372
+              ],
+              "median_rate": 97813.35942997219
+            },
+            "native": {
+              "rates": [
+                97074.1016368271,
+                97434.03607605872,
+                97262.52881380533,
+                95836.48777136239
+              ],
+              "median_rate": 97168.31522531621
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                3311498.416607032,
+                3204785.2314779516,
+                3375399.018575732,
+                3121669.8611234636
+              ],
+              "median_rate": 3258141.8240424916
+            },
+            "bbolt": {
+              "rates": [
+                329812.65470377903,
+                353487.4747280758,
+                362295.96605252015,
+                328553.6023324993
+              ],
+              "median_rate": 341650.0647159274
+            },
+            "pebble": {
+              "rates": [
+                250774.090717096,
+                304592.68443789124,
+                309268.2731522582,
+                354725.1329833485
+              ],
+              "median_rate": 306930.47879507474
+            },
+            "native": {
+              "rates": [
+                340030.2945910602,
+                358486.6353332379,
+                333966.7904091551,
+                341039.68779453577
+              ],
+              "median_rate": 340534.991192798
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                451243.0690643942,
+                456712.015383851,
+                457476.79533588863,
+                457578.808946978
+              ],
+              "median_rate": 457094.4053598698
+            },
+            "bbolt": {
+              "rates": [
+                93793.01834372526,
+                97650.25499909105,
+                92130.50818999449,
+                93139.77341056515
+              ],
+              "median_rate": 93466.3958771452
+            },
+            "pebble": {
+              "rates": [
+                94817.97925741215,
+                94212.54786814726,
+                98888.61342037229,
+                92700.35478085112
+              ],
+              "median_rate": 94515.2635627797
+            },
+            "native": {
+              "rates": [
+                91318.9868909777,
+                91661.30532817203,
+                90711.27509972025,
+                98020.65211234329
+              ],
+              "median_rate": 91490.14610957487
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                1996988.1026038907,
+                2042086.9630493145,
+                1936591.2013225213,
+                2257886.849567995
+              ],
+              "median_rate": 2019537.5328266025
+            },
+            "bbolt": {
+              "rates": [
+                302796.45424625365,
+                348015.9923232127,
+                350413.38950866443,
+                326135.8542121594
+              ],
+              "median_rate": 337075.92326768604
+            },
+            "pebble": {
+              "rates": [
+                342326.32344417856,
+                314193.93931327725,
+                336219.5551889925,
+                341335.4631209867
+              ],
+              "median_rate": 338777.5091549896
+            },
+            "native": {
+              "rates": [
+                344127.7075817477,
+                339748.4372786486,
+                346618.5847533375,
+                340220.8793560465
+              ],
+              "median_rate": 342174.2934688971
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "rate_unit": "items/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                5671793.287183085,
+                5672878.885056922,
+                5619732.589520513,
+                5546991.924522747
+              ],
+              "median_rate": 5645762.938351799
+            },
+            "bbolt": {
+              "rates": [
+                251225.28980080746,
+                245477.52641340028,
+                246624.76985346412,
+                259698.7592039967
+              ],
+              "median_rate": 248925.0298271358
+            },
+            "pebble": {
+              "rates": [
+                233177.36154027955,
+                248622.4643488998,
+                235930.86730133247,
+                245047.86986858337
+              ],
+              "median_rate": 240489.3685849579
+            },
+            "native": {
+              "rates": [
+                236850.34983684862,
+                237648.37766578264,
+                236623.28352287016,
+                243592.8390613609
+              ],
+              "median_rate": 237249.36375131563
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "rate_unit": "items/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                727820.4452405183,
+                729654.8513656585,
+                725301.8684617482,
+                724878.5351845929
+              ],
+              "median_rate": 726561.1568511333
+            },
+            "bbolt": {
+              "rates": [
+                203066.33372370873,
+                205790.401068905,
+                198786.59469876307,
+                200311.52167414632
+              ],
+              "median_rate": 201688.92769892752
+            },
+            "pebble": {
+              "rates": [
+                197782.1653377772,
+                189344.8327398468,
+                198707.92832294243,
+                189669.8896853747
+              ],
+              "median_rate": 193726.02751157596
+            },
+            "native": {
+              "rates": [
+                202882.92744547818,
+                202496.34415125233,
+                202500.41764698637,
+                202072.41589956207
+              ],
+              "median_rate": 202498.38089911937
+            }
+          }
+        },
+        {
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                247741.10834435574,
+                250199.5453998095,
+                247802.52927297918,
+                247979.96879118594
+              ],
+              "median_rate": 247891.24903208256,
+              "seconds": [
+                0.4036471809959039,
+                0.39968098199460655,
+                0.40354713203851134,
+                0.4032583780353889
+              ],
+              "median_seconds": 0.4034027550369501
+            },
+            "bbolt": {
+              "rates": [
+                32285.99573570147,
+                31954.557969740268,
+                31959.55872276045,
+                32305.139722071304
+              ],
+              "median_rate": 32122.77722923096,
+              "seconds": [
+                3.097318131942302,
+                3.129444009042345,
+                3.128954340936616,
+                3.0954826649976894
+              ],
+              "median_seconds": 3.113136236439459
+            },
+            "pebble": {
+              "rates": [
+                31912.51730276242,
+                31943.706664141002,
+                32040.42675462595,
+                31787.605958332453
+              ],
+              "median_rate": 31928.11198345171,
+              "seconds": [
+                3.133566651958972,
+                3.130507083958946,
+                3.1210570560069755,
+                3.1458801940316334
+              ],
+              "median_seconds": 3.132036867958959
+            },
+            "native": {
+              "rates": [
+                31733.62286244393,
+                32121.41799390745,
+                31884.991234508263,
+                32020.37257092645
+              ],
+              "median_rate": 31952.681902717355,
+              "seconds": [
+                3.151231752941385,
+                3.1131875939900056,
+                3.1362718360032886,
+                3.123011756921187
+              ],
+              "median_seconds": 3.129641796462238
+            }
+          },
+          "rate_note": "Derived from fixed 100000 input files and elapsed time; stdout discarded, no independently validated output-line count. Prefer seconds."
+        },
+        {
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                74311.52305984653,
+                75708.02714799004,
+                75116.79534924877,
+                75561.24246257717
+              ],
+              "median_rate": 75339.01890591296,
+              "final_directory_fsync_seconds_samples": [
+                0.00037770404014736414,
+                0.002241102047264576,
+                0.0021788780577480793,
+                0.0020033379551023245
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                16135.968225929164,
+                16276.716260258547,
+                16074.490939920204,
+                16170.790873795542
+              ],
+              "median_rate": 16153.379549862353,
+              "final_directory_fsync_seconds_samples": [
+                0.0007260669954121113,
+                0.0006743069970980287,
+                0.0007450710982084274,
+                0.0006761000258848071
+              ]
+            },
+            "pebble": {
+              "rates": [
+                13418.378191316033,
+                14098.559652515845,
+                12919.251713116679,
+                14059.783922154555
+              ],
+              "median_rate": 13739.081056735293,
+              "final_directory_fsync_seconds_samples": [
+                0.0005260349716991186,
+                0.00041615101508796215,
+                0.0005269419634714723,
+                0.0004894729936495423
+              ]
+            },
+            "native": {
+              "rates": [
+                16965.65466084197,
+                15784.723446152138,
+                15722.64776406937,
+                15757.2474261986
+              ],
+              "median_rate": 15770.98543617537,
+              "final_directory_fsync_seconds_samples": [
+                0.0003665550611913204,
+                0.00037275196518749,
+                0.0003537830198183656,
+                0.00038571201730519533
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                542443.9617416443,
+                542742.1962627424,
+                550076.7302030959,
+                550005.9345640339
+              ],
+              "median_rate": 546374.0654133882,
+              "final_directory_fsync_seconds_samples": [
+                4.785298369824886e-05,
+                4.979502409696579e-05,
+                4.760397132486105e-05,
+                4.7348905354738235e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                67295.44570130353,
+                67563.9875892522,
+                68196.01225182277,
+                68045.9100856042
+              ],
+              "median_rate": 67804.94883742821,
+              "final_directory_fsync_seconds_samples": [
+                0.00025334302335977554,
+                0.00021860795095562935,
+                0.0002554298844188452,
+                0.00022031506523489952
+              ]
+            },
+            "pebble": {
+              "rates": [
+                59108.57530068975,
+                62865.57905862064,
+                60555.512534228095,
+                61606.09327633192
+              ],
+              "median_rate": 61080.80290528001,
+              "final_directory_fsync_seconds_samples": [
+                0.00043873803224414587,
+                0.0004275690298527479,
+                0.00045780197251588106,
+                0.0004120339872315526
+              ]
+            },
+            "native": {
+              "rates": [
+                67049.49694438679,
+                66683.27257975962,
+                66739.91594908465,
+                66227.630458829
+              ],
+              "median_rate": 66711.59426442214,
+              "final_directory_fsync_seconds_samples": [
+                0.0002630070084705949,
+                0.00021403201390057802,
+                0.00021841004490852356,
+                0.0002305060625076294
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                131380.83198856292,
+                129795.17231529199,
+                129512.67488744052,
+                130450.57733772915
+              ],
+              "median_rate": 130122.87482651057,
+              "final_directory_fsync_seconds_samples": [
+                0.000844756024889648,
+                0.00011007499415427446,
+                0.00035957410000264645,
+                0.0002667430089786649
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                18245.705353242513,
+                18755.804171158805,
+                18914.947015204525,
+                17985.155606505185
+              ],
+              "median_rate": 18500.75476220066,
+              "final_directory_fsync_seconds_samples": [
+                0.00024900201242417097,
+                0.0002214940031990409,
+                0.0002469520550221205,
+                0.00025106396060436964
+              ]
+            },
+            "pebble": {
+              "rates": [
+                18425.812183728536,
+                18516.574621082833,
+                18499.034581632768,
+                18436.87144787399
+              ],
+              "median_rate": 18467.95301475338,
+              "final_directory_fsync_seconds_samples": [
+                0.000504542957060039,
+                0.00042940303683280945,
+                0.0022466840455308557,
+                0.0006256420165300369
+              ]
+            },
+            "native": {
+              "rates": [
+                19289.17440261899,
+                19578.41164042765,
+                19566.019657659068,
+                19299.22819530161
+              ],
+              "median_rate": 19432.623926480337,
+              "final_directory_fsync_seconds_samples": [
+                0.00022443605121225119,
+                0.00023773300927132368,
+                0.00022707798052579165,
+                0.00023826607502996922
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                116651.7966733054,
+                116114.6352418972,
+                118499.40412574635,
+                118184.1012837748
+              ],
+              "median_rate": 117417.94897854011,
+              "final_directory_fsync_seconds_samples": [
+                4.310591612011194e-05,
+                0.0030453569488599896,
+                0.003290155087597668,
+                0.003408516990020871
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                37427.88255235253,
+                37286.79392589775,
+                37223.91127374023,
+                37566.96866276926
+              ],
+              "median_rate": 37357.338239125136,
+              "final_directory_fsync_seconds_samples": [
+                0.0002177800051867962,
+                0.0002207549987360835,
+                0.00021701003424823284,
+                0.0002173120155930519
+              ]
+            },
+            "pebble": {
+              "rates": [
+                33077.22782505624,
+                33409.93384779643,
+                32851.7559388386,
+                32408.857493722844
+              ],
+              "median_rate": 32964.49188194742,
+              "final_directory_fsync_seconds_samples": [
+                0.00044223410077393055,
+                0.00039285793900489807,
+                0.0004417269956320524,
+                0.0004025240195915103
+              ]
+            },
+            "native": {
+              "rates": [
+                31882.621755938453,
+                32698.40251104374,
+                37255.758974731645,
+                37668.05877515963
+              ],
+              "median_rate": 34977.080742887694,
+              "final_directory_fsync_seconds_samples": [
+                0.00022938894107937813,
+                0.0002561159199103713,
+                0.00021169602405279875,
+                0.00024059799034148455
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                79836.2806972096,
+                79899.90778751641,
+                80653.92264788764,
+                79511.49283766038
+              ],
+              "median_rate": 79868.094242363,
+              "final_directory_fsync_seconds_samples": [
+                0.0010628500021994114,
+                0.0004664900479838252,
+                0.0014322130009531975,
+                0.0011990490602329373
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                19919.551465244756,
+                21243.053686078318,
+                19910.941861379815,
+                19542.55078534398
+              ],
+              "median_rate": 19915.246663312286,
+              "final_directory_fsync_seconds_samples": [
+                0.000759446993470192,
+                0.0007258859695866704,
+                0.0007524359971284866,
+                0.0004854700528085232
+              ]
+            },
+            "pebble": {
+              "rates": [
+                16695.481509507135,
+                16840.40604846086,
+                16860.089945949687,
+                16668.429853176538
+              ],
+              "median_rate": 16767.943778983998,
+              "final_directory_fsync_seconds_samples": [
+                0.00053503701929003,
+                0.00058730598539114,
+                0.0004530629375949502,
+                0.0005494039505720139
+              ]
+            },
+            "native": {
+              "rates": [
+                20469.998786988814,
+                20647.37072416903,
+                19019.75384025948,
+                18948.79103245584
+              ],
+              "median_rate": 19744.876313624147,
+              "final_directory_fsync_seconds_samples": [
+                0.0003779990365728736,
+                0.00037557107862085104,
+                0.0003309400053694844,
+                0.00044213898945599794
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                2892535.9267424783,
+                2999475.6916491,
+                2966123.3124241414,
+                2832556.268730278
+              ],
+              "median_rate": 2929329.6195833096,
+              "final_directory_fsync_seconds_samples": [
+                4.809093661606312e-05,
+                5.1573035307228565e-05,
+                4.6261935494840145e-05,
+                5.026604048907757e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                110296.58796622753,
+                125271.78339767041,
+                112771.54683656077,
+                135064.9634110365
+              ],
+              "median_rate": 119021.6651171156,
+              "final_directory_fsync_seconds_samples": [
+                0.000217352993786335,
+                0.00024554692208766937,
+                0.0002351350849494338,
+                0.00023564393632113934
+              ]
+            },
+            "pebble": {
+              "rates": [
+                106455.76275490141,
+                89427.11132401918,
+                100156.88574583226,
+                104257.85536545434
+              ],
+              "median_rate": 102207.3705556433,
+              "final_directory_fsync_seconds_samples": [
+                0.00047170696780085564,
+                0.00046566000673919916,
+                0.0003812350332736969,
+                0.0004075799370184541
+              ]
+            },
+            "native": {
+              "rates": [
+                111315.27073866386,
+                112059.69895296347,
+                106642.45115199868,
+                108972.79130295999
+              ],
+              "median_rate": 110144.03102081193,
+              "final_directory_fsync_seconds_samples": [
+                0.00022549403365701437,
+                0.00022218306548893452,
+                0.00023156101815402508,
+                0.00022643792908638716
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                125218.42789515962,
+                122130.66520494173,
+                125393.92501543599,
+                121137.05734974747
+              ],
+              "median_rate": 123674.54655005067,
+              "final_directory_fsync_seconds_samples": [
+                0.0012880180729553103,
+                0.0012690939474850893,
+                5.206500645726919e-05,
+                5.124800372868776e-05
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                19963.3585330675,
+                21836.04916938486,
+                21450.022278207638,
+                19966.993999842427
+              ],
+              "median_rate": 20708.508139025034,
+              "final_directory_fsync_seconds_samples": [
+                0.0002296139718964696,
+                0.00022471603006124496,
+                0.00026158697437494993,
+                0.0002276881132274866
+              ]
+            },
+            "pebble": {
+              "rates": [
+                19952.462539710486,
+                20932.97604371609,
+                21323.860762609926,
+                20500.926947361833
+              ],
+              "median_rate": 20716.95149553896,
+              "final_directory_fsync_seconds_samples": [
+                0.00048591301310807467,
+                0.0004340399755164981,
+                0.0004399099852889776,
+                0.00042599497828632593
+              ]
+            },
+            "native": {
+              "rates": [
+                21871.630770968117,
+                21825.0670157234,
+                22023.279381525706,
+                21837.84776095586
+              ],
+              "median_rate": 21854.739265961987,
+              "final_directory_fsync_seconds_samples": [
+                0.00022056803572922945,
+                0.00022393802646547556,
+                0.00024125596974045038,
+                0.00024272501468658447
+              ]
+            }
+          }
+        },
+        {
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "rate_unit": "operations/s",
+          "systems": {
+            "xfs": {
+              "rates": [
+                68264.1916510081,
+                68167.83231160432,
+                68283.3971842276,
+                68658.62455380992
+              ],
+              "median_rate": 68273.79441761784,
+              "final_directory_fsync_seconds_samples": [
+                0.0025161829544231296,
+                0.0021527339704334736,
+                0.0008686829824000597,
+                0.0006049490766599774
+              ]
+            },
+            "bbolt": {
+              "rates": [
+                30845.133715011838,
+                28427.663703217284,
+                30801.104320617516,
+                30842.10240101079
+              ],
+              "median_rate": 30821.60336081415,
+              "final_directory_fsync_seconds_samples": [
+                0.0002261740155518055,
+                0.00021903100423514843,
+                0.00022864900529384613,
+                0.000219514942727983
+              ]
+            },
+            "pebble": {
+              "rates": [
+                28450.3142829403,
+                28581.322281949688,
+                29053.63270963493,
+                28271.928043826738
+              ],
+              "median_rate": 28515.818282444994,
+              "final_directory_fsync_seconds_samples": [
+                0.00045065092854201794,
+                0.0005036339862272143,
+                0.0004673219518736005,
+                0.00044876697938889265
+              ]
+            },
+            "native": {
+              "rates": [
+                27080.716377022607,
+                26774.637857092075,
+                31404.21096678134,
+                30406.914143067635
+              ],
+              "median_rate": 28743.81526004512,
+              "final_directory_fsync_seconds_samples": [
+                0.00022788799833506346,
+                0.00022979802452027798,
+                0.00022301299031823874,
+                0.00022164499387145042
+              ]
+            }
+          }
+        }
+      ],
+      "microbenchmarks": {
+        "command": {
+          "args": [
+            "go",
+            "test",
+            "./fs/meta",
+            "-run",
+            "^$",
+            "-bench",
+            "^BenchmarkMetadataEngines$",
+            "-benchmem",
+            "-benchtime=1000x",
+            "-count=3",
+            "-cpu=8"
+          ],
+          "started_at": 1794479327.2771993,
+          "source": "63ffec893105befb205d99d4732fde24a5ecdb08",
+          "cpu_affinity": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "GOMAXPROCS": "8",
+            "COMPACTFS_META_BENCH_ROOT": "/data1/compactfs-meta-native-batched-hvlo8zif"
+          },
+          "limits": [
+            "fixed1000 iterations;3samples;warm /data1;no FUSE;includes final Sync;no Compact cost;CPUs not reserved"
+          ],
+          "exit_code": 0,
+          "finished_at": 1794479343.5660243,
+          "log_sha256": "30e470492354bded0bf42f26421b4af6fb192eea0035af4cc3ef824b888fbd51"
+        },
+        "samples": [
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 11034.0,
+            "final-sync-ns/op": 121.0,
+            "write-return-ns/op": 10913.0,
+            "B/op": 8099.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 11841.0,
+            "final-sync-ns/op": 101.8,
+            "write-return-ns/op": 11739.0,
+            "B/op": 8110.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8",
+            "ns/op": 11509.0,
+            "final-sync-ns/op": 301.8,
+            "write-return-ns/op": 11207.0,
+            "B/op": 8101.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 4134.0,
+            "final-sync-ns/op": 167.1,
+            "write-return-ns/op": 3967.0,
+            "B/op": 1108.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 3263.0,
+            "final-sync-ns/op": 150.5,
+            "write-return-ns/op": 3113.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8",
+            "ns/op": 3320.0,
+            "final-sync-ns/op": 165.1,
+            "write-return-ns/op": 3155.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 4886.0,
+            "final-sync-ns/op": 247.9,
+            "write-return-ns/op": 4638.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 4687.0,
+            "final-sync-ns/op": 234.7,
+            "write-return-ns/op": 4452.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-interval/native-8",
+            "ns/op": 4607.0,
+            "final-sync-ns/op": 245.8,
+            "write-return-ns/op": 4361.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 37923.0,
+            "final-sync-ns/op": 0.888,
+            "write-return-ns/op": 37922.0,
+            "B/op": 8086.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 38697.0,
+            "final-sync-ns/op": 0.894,
+            "write-return-ns/op": 38696.0,
+            "B/op": 8084.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8",
+            "ns/op": 38633.0,
+            "final-sync-ns/op": 0.959,
+            "write-return-ns/op": 38632.0,
+            "B/op": 8092.0,
+            "allocs/op": 55.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 43563.0,
+            "final-sync-ns/op": 40.84,
+            "write-return-ns/op": 43521.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 43662.0,
+            "final-sync-ns/op": 39.14,
+            "write-return-ns/op": 43623.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8",
+            "ns/op": 43587.0,
+            "final-sync-ns/op": 40.16,
+            "write-return-ns/op": 43547.0,
+            "B/op": 1101.0,
+            "allocs/op": 10.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 41394.0,
+            "final-sync-ns/op": 1.43,
+            "write-return-ns/op": 41392.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 41687.0,
+            "final-sync-ns/op": 1.139,
+            "write-return-ns/op": 41686.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/direct-update/sync-always/native-8",
+            "ns/op": 41413.0,
+            "final-sync-ns/op": 1.304,
+            "write-return-ns/op": 41411.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 820.0,
+            "final-sync-ns/op": 101.4,
+            "write-return-ns/op": 718.3,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 771.9,
+            "final-sync-ns/op": 94.89,
+            "write-return-ns/op": 676.8,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/bbolt-8",
+            "ns/op": 811.6,
+            "final-sync-ns/op": 103.0,
+            "write-return-ns/op": 708.3,
+            "B/op": 353.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 1979.0,
+            "final-sync-ns/op": 105.7,
+            "write-return-ns/op": 1873.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 1995.0,
+            "final-sync-ns/op": 107.6,
+            "write-return-ns/op": 1887.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/pebble-8",
+            "ns/op": 1915.0,
+            "final-sync-ns/op": 106.1,
+            "write-return-ns/op": 1809.0,
+            "B/op": 353.0,
+            "allocs/op": 8.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 1087.0,
+            "final-sync-ns/op": 355.6,
+            "write-return-ns/op": 731.0,
+            "B/op": 899.0,
+            "allocs/op": 13.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 1046.0,
+            "final-sync-ns/op": 329.3,
+            "write-return-ns/op": 716.6,
+            "B/op": 896.0,
+            "allocs/op": 13.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-attributes/native-8",
+            "ns/op": 995.8,
+            "final-sync-ns/op": 238.5,
+            "write-return-ns/op": 757.1,
+            "B/op": 897.0,
+            "allocs/op": 13.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4300.0,
+            "final-sync-ns/op": 571.9,
+            "write-return-ns/op": 3728.0,
+            "B/op": 3587.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4083.0,
+            "final-sync-ns/op": 589.5,
+            "write-return-ns/op": 3493.0,
+            "B/op": 3578.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8",
+            "ns/op": 4088.0,
+            "final-sync-ns/op": 823.2,
+            "write-return-ns/op": 3265.0,
+            "B/op": 3582.0,
+            "allocs/op": 67.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 14794.0,
+            "final-sync-ns/op": 175.9,
+            "write-return-ns/op": 14618.0,
+            "B/op": 5158.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 14174.0,
+            "final-sync-ns/op": 143.5,
+            "write-return-ns/op": 14030.0,
+            "B/op": 5133.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/pebble-8",
+            "ns/op": 14031.0,
+            "final-sync-ns/op": 154.3,
+            "write-return-ns/op": 13876.0,
+            "B/op": 5166.0,
+            "allocs/op": 84.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 6723.0,
+            "final-sync-ns/op": 1699.0,
+            "write-return-ns/op": 5024.0,
+            "B/op": 7181.0,
+            "allocs/op": 93.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 6695.0,
+            "final-sync-ns/op": 1710.0,
+            "write-return-ns/op": 4985.0,
+            "B/op": 7427.0,
+            "allocs/op": 93.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/namespace-create-remove/native-8",
+            "ns/op": 6658.0,
+            "final-sync-ns/op": 1748.0,
+            "write-return-ns/op": 4910.0,
+            "B/op": 7426.0,
+            "allocs/op": 93.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 42991.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 46389.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/bbolt-8",
+            "ns/op": 43338.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 79562.0,
+            "B/op": 52742.0,
+            "allocs/op": 284.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 78394.0,
+            "B/op": 52804.0,
+            "allocs/op": 284.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/pebble-8",
+            "ns/op": 79230.0,
+            "B/op": 52656.0,
+            "allocs/op": 283.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 63139.0,
+            "B/op": 51620.0,
+            "allocs/op": 266.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 67263.0,
+            "B/op": 51620.0,
+            "allocs/op": 266.0
+          },
+          {
+            "name": "BenchmarkMetadataEngines/directory-page/native-8",
+            "ns/op": 69137.0,
+            "B/op": 51620.0,
+            "allocs/op": 266.0
+          }
+        ],
+        "medians": {
+          "BenchmarkMetadataEngines/direct-update/sync-always/bbolt-8": {
+            "ns/op": 38633.0,
+            "final-sync-ns/op": 0.894,
+            "write-return-ns/op": 38632.0,
+            "B/op": 8086.0,
+            "allocs/op": 55.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-always/native-8": {
+            "ns/op": 41413.0,
+            "final-sync-ns/op": 1.304,
+            "write-return-ns/op": 41411.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-always/pebble-8": {
+            "ns/op": 43587.0,
+            "final-sync-ns/op": 40.16,
+            "write-return-ns/op": 43547.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/bbolt-8": {
+            "ns/op": 11509.0,
+            "final-sync-ns/op": 121.0,
+            "write-return-ns/op": 11207.0,
+            "B/op": 8101.0,
+            "allocs/op": 55.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/native-8": {
+            "ns/op": 4687.0,
+            "final-sync-ns/op": 245.8,
+            "write-return-ns/op": 4452.0,
+            "B/op": 2432.0,
+            "allocs/op": 27.0
+          },
+          "BenchmarkMetadataEngines/direct-update/sync-interval/pebble-8": {
+            "ns/op": 3320.0,
+            "final-sync-ns/op": 165.1,
+            "write-return-ns/op": 3155.0,
+            "B/op": 1103.0,
+            "allocs/op": 10.0
+          },
+          "BenchmarkMetadataEngines/directory-page/bbolt-8": {
+            "ns/op": 43338.0,
+            "B/op": 51988.0,
+            "allocs/op": 270.0
+          },
+          "BenchmarkMetadataEngines/directory-page/native-8": {
+            "ns/op": 67263.0,
+            "B/op": 51620.0,
+            "allocs/op": 266.0
+          },
+          "BenchmarkMetadataEngines/directory-page/pebble-8": {
+            "ns/op": 79230.0,
+            "B/op": 52742.0,
+            "allocs/op": 284.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/bbolt-8": {
+            "ns/op": 811.6,
+            "final-sync-ns/op": 101.4,
+            "write-return-ns/op": 708.3,
+            "B/op": 346.0,
+            "allocs/op": 8.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/native-8": {
+            "ns/op": 1046.0,
+            "final-sync-ns/op": 329.3,
+            "write-return-ns/op": 731.0,
+            "B/op": 897.0,
+            "allocs/op": 13.0
+          },
+          "BenchmarkMetadataEngines/namespace-attributes/pebble-8": {
+            "ns/op": 1979.0,
+            "final-sync-ns/op": 106.1,
+            "write-return-ns/op": 1873.0,
+            "B/op": 352.0,
+            "allocs/op": 8.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/bbolt-8": {
+            "ns/op": 4088.0,
+            "final-sync-ns/op": 589.5,
+            "write-return-ns/op": 3493.0,
+            "B/op": 3582.0,
+            "allocs/op": 67.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/native-8": {
+            "ns/op": 6695.0,
+            "final-sync-ns/op": 1710.0,
+            "write-return-ns/op": 4985.0,
+            "B/op": 7426.0,
+            "allocs/op": 93.0
+          },
+          "BenchmarkMetadataEngines/namespace-create-remove/pebble-8": {
+            "ns/op": 14174.0,
+            "final-sync-ns/op": 154.3,
+            "write-return-ns/op": 14030.0,
+            "B/op": 5158.0,
+            "allocs/op": 84.0
+          }
+        }
+      },
+      "daemon_peak_rss_kib": {
+        "bbolt": 408972,
+        "pebble": 469272,
+        "native": 482868
+      },
+      "reopen": {
+        "bbolt": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-bbolt/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.00628744,
+              "ops_per_second": 162864.37723461376,
+              "first_batch_ns": 1503777,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-bbolt/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.521118235,
+              "ops_per_second": 191895.03126867168,
+              "first_batch_ns": 1397057,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        },
+        "pebble": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-pebble/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.005856375,
+              "ops_per_second": 174852.19098845276,
+              "first_batch_ns": 1595204,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-pebble/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.524698384,
+              "ops_per_second": 190585.6832217726,
+              "first_batch_ns": 1474886,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        },
+        "native": {
+          "normal_close": true,
+          "verified_datasets": [
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-native/mnt/hot",
+              "files": 1024,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 1024,
+              "seconds": 0.005817635,
+              "ops_per_second": 176016.54280476517,
+              "first_batch_ns": 1222316,
+              "open_eintr_retries": 0,
+              "errors": 0
+            },
+            {
+              "action": "readdir-stat",
+              "root": "/data1/compactfs-meta-native-batched-hvlo8zif/volume-native/mnt/wide",
+              "files": 100000,
+              "directories": 1,
+              "concurrency": 1,
+              "operations": 100000,
+              "seconds": 0.534601627,
+              "ops_per_second": 187055.17332815749,
+              "first_batch_ns": 1172091,
+              "open_eintr_retries": 0,
+              "errors": 0
+            }
+          ],
+          "eight_expected_mutation_directories_empty": true
+        }
+      },
+      "audit": {
+        "passed": true,
+        "errors": [],
+        "hashed_files": 624,
+        "open_eintr_retries": {
+          "xfs": 0,
+          "bbolt": 1,
+          "pebble": 1,
+          "native": 3
+        },
+        "limits": [
+          "Cyclic Latin balances positions, not every carry-over predecessor; CPUs share host, not reserved.",
+          "Host caches warm, no global drop; hot stat/O_PATH may be VFS-only.",
+          "FUSE counters cover whole utility including untimed validation and Python directory barrier; per-call syscall latency excludes those stages.",
+          "Mutation rates measure API return, not per-file power-loss durability; directory fsync cannot guarantee chmod inode durability.",
+          "ls-ln stdout discarded: fixed input dataset and exit0 established, not an independently checked row count.",
+          "Reopen membership/count/empty mutation checks are recorded by the audited runner; this audit does not remount or re-execute.",
+          "Initial and optimized runs are separate sequential benchmark runs, not a randomized interleaved cross-version A/B experiment; gains are descriptive medians without statistical confidence intervals.",
+          "Earlier integration-validation.json used working-tree hashes before final cancellation/close edits; it is not final-release test coverage. Parent is arranging fresh final-HEAD integration checks separately."
+        ]
+      },
+      "evidence": [
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/owner.json",
+          "sha256": "1646a655d93858dbc2c22e96a7731496f3ea320fa8f57dd45cce6378586a3882",
+          "bytes": 1263
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/results.json",
+          "sha256": "eeda5786df02036cd058ee786f778555f30b7a026fc7daabd4ded65b17f1c1ea",
+          "bytes": 819542
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/host-before.json",
+          "sha256": "90fa1a568d484a4df62f3abdd80b80d46546313e3c6a4ceb2613876bace8e592",
+          "bytes": 503
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/host-after.json",
+          "sha256": "57a68591eda68c5442653cc4a628410d7e19b6fb28d7669c5e7287a28fb106a4",
+          "bytes": 503
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/build-info.txt",
+          "sha256": "41bb5329bf4c7f01693498e9eb14f457b3a0eafc4c7c5e28c6a4465e049c234b",
+          "bytes": 7631
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/engine-bench.json",
+          "sha256": "6f30f9f29889d7297169287f1977b1cc4afad8caacbf924507a134b719778e10",
+          "bytes": 804
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/engine-bench-parsed.json",
+          "sha256": "25a6247fe9f5cefb7b2ffc740c70a6fecb3207af8d22f7e9a7cd3aa268280fb2",
+          "bytes": 12514
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/engine-bench.log",
+          "sha256": "30e470492354bded0bf42f26421b4af6fb192eea0035af4cc3ef824b888fbd51",
+          "bytes": 10295
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/root-validation.json",
+          "sha256": "46efac0c5a3b2029c9f00c846ce98a73d4b9cb1394b1cf7cea7132490c6208e2",
+          "bytes": 724
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/integration-validation.json",
+          "sha256": "3534c4c0fff852ad44376c0662c758b1ec41a09750e65d57f04dcb6132a77ebe",
+          "bytes": 3701
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/independent-audit.json",
+          "sha256": "d84134ce7b853bd3d65c1cfded00f4014a6e76a542540db5416631e3f2effc6f",
+          "bytes": 112866
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/independent-audit.md",
+          "sha256": "ec1fc0dc3926ad9d49b05e0c3b2fcb529785f3561e40294446113055f2b33ba4",
+          "bytes": 1656
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/native-queue-validation.json",
+          "sha256": "697bf22a0b1aaadc982f4af69021286cc409eb037af504f20388bfd8a88c4ce7",
+          "bytes": 2909
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/native-queue-unit.log",
+          "sha256": "3efddf6510e21b4cd62f2bfdde304b98f88311a84879c796c126496e8f916a17",
+          "bytes": 46
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/native-queue-race.log",
+          "sha256": "2f92e419517522c8ccbc99c90a084a60184e936d223286af12b185bd78824254",
+          "bytes": 47
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/final-root-validation.json",
+          "sha256": "33049ab2b84da068f14992666f67f126dc56d702ed3e5f8263803cf0bced5505",
+          "bytes": 2006
+        },
+        {
+          "path": "/data1/compactfs-meta-native-batched-hvlo8zif/integration-final-validation.json",
+          "sha256": "c20593a4418d5d7ab94f6130f15eec0e8c9e9fd4d7ceb7ecadc5d666e96a054f",
+          "bytes": 5250
+        }
+      ],
+      "raw_metric_note": "Rates retain rounds0-3 in order. Full latencies, actual counter deltas including untimed validation, commands, errno retries, checks and per-log digests remain in the immutable results.json and hashed raw logs linked in evidence."
+    }
+  ],
+  "final_validation": {
+    "source_commit": "63ffec893105befb205d99d4732fde24a5ecdb08",
+    "root": {
+      "kind": "compactfs-native-final-head-validation",
+      "source": "63ffec893105befb205d99d4732fde24a5ecdb08",
+      "env": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off"
+      },
+      "checks": [
+        {
+          "name": "go-test",
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "exit_code": 0,
+          "seconds": 0.9374184608459473,
+          "log": "/data1/compactfs-meta-native-batched-hvlo8zif/final-root-go-test.log",
+          "log_sha256": "a65d1ac7cdfda6e82db1a619be4a53042628f504fcc04744e52b6c6494511ae4"
+        },
+        {
+          "name": "go-vet",
+          "argv": [
+            "go",
+            "vet",
+            "./..."
+          ],
+          "exit_code": 0,
+          "seconds": 0.33251047134399414,
+          "log": "/data1/compactfs-meta-native-batched-hvlo8zif/final-root-go-vet.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "go-build",
+          "argv": [
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "bin/compactfs",
+            "."
+          ],
+          "exit_code": 0,
+          "seconds": 1.3565194606781006,
+          "log": "/data1/compactfs-meta-native-batched-hvlo8zif/final-root-go-build.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "product_hashes": {
+        "fs/meta/native_format.go": "1c5e6f9d15650a9bafcde6d2f8a2c7dbab49c479eff1c955b26be06bc14bbb2b",
+        "fs/meta/native_range_test.go": "1da30e19685d30459d0e2fa33d3a239e37937e844bc7e8c2e053e23a22455241",
+        "fs/meta/native_queue.go": "445b6c11bb140094d11a228a1c9a1e849382fde9f437535aaea41d9acf2d63cf",
+        "fs/meta/native.go": "691fb21a69f10a40b70bef980a30f5c6283fae26de63ab24222fe9794c9a9fd7",
+        "fs/meta/native_test.go": "7ec2f46c9ff5a366c630640c535fd2f8391479e17d7b62e67304d61b6fd3ff59",
+        "fs/meta/native_tree.go": "460d9650ce71b912d54d99633d727f16d5b6f8c947a5303ceeb820741fed9d05",
+        "fs/meta/native_queue_test.go": "1ca6080a7004ee13f5ba06b4e17c8acaf2375cfa4d3f835e4a0b08e102668d4d"
+      },
+      "passed": true
+    },
+    "native_unit_and_race": {
+      "kind": "compactfs-native-batched-queue-validation-v1",
+      "created_at": 1794479227.068746,
+      "base": "0fb402058426d95cf5d71cd99cac07dfbfb5cb64",
+      "files": {
+        "fs/meta/native.go": "691fb21a69f10a40b70bef980a30f5c6283fae26de63ab24222fe9794c9a9fd7",
+        "fs/meta/native_queue.go": "445b6c11bb140094d11a228a1c9a1e849382fde9f437535aaea41d9acf2d63cf",
+        "fs/meta/native_queue_test.go": "1ca6080a7004ee13f5ba06b4e17c8acaf2375cfa4d3f835e4a0b08e102668d4d",
+        "fs/meta/native_test.go": "7ec2f46c9ff5a366c630640c535fd2f8391479e17d7b62e67304d61b6fd3ff59",
+        "fs/meta/native_tree.go": "460d9650ce71b912d54d99633d727f16d5b6f8c947a5303ceeb820741fed9d05",
+        "fs/meta/native_format.go": "1c5e6f9d15650a9bafcde6d2f8a2c7dbab49c479eff1c955b26be06bc14bbb2b",
+        "fs/meta/native_range_test.go": "1da30e19685d30459d0e2fa33d3a239e37937e844bc7e8c2e053e23a22455241"
+      },
+      "checks": [
+        {
+          "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run '^TestNative' -count=1 -timeout=90s",
+          "exit_code": 0,
+          "log": "/data1/compactfs-meta-native-batched-hvlo8zif/native-queue-unit.log",
+          "log_sha256": "3efddf6510e21b4cd62f2bfdde304b98f88311a84879c796c126496e8f916a17",
+          "result": "ok  \tgithub.com/lfhy/compactfs/fs/meta\t1.184s"
+        },
+        {
+          "command": "CGO_ENABLED=1 GOWORK=off COMPACTFS_TEST_FUSE=0 go test -race ./fs/meta -run '^TestNative' -count=3 -timeout=90s",
+          "exit_code": 0,
+          "log": "/data1/compactfs-meta-native-batched-hvlo8zif/native-queue-race.log",
+          "log_sha256": "2f92e419517522c8ccbc99c90a084a60184e936d223286af12b185bd78824254",
+          "result": "ok  \tgithub.com/lfhy/compactfs/fs/meta\t16.518s"
+        }
+      ],
+      "protocol": "512 admission queue, at most 256 callbacks per collection, 100us async collection window; synchronous marker ends window; callback-local atomic overlays combined into bounded sequential frames; one final root publication",
+      "cancellation": "Rejected before queue admission may cancel; accepted async ignores request cancellation. Synchronous Update waits done after enqueue, may be removed before append but cannot return cancellation after append acceptance. Barrier/Sync waiter cancellation does not remove earlier accepted callbacks.",
+      "ownership": "Lifecycle admission R lock protects enqueue and synchronous completion from queue close. Close stops/joins periodic Sync, excludes admission, drains worker, final sync+close+release. Compact excludes admission, drains marker then holds writer through checkpoint publication.",
+      "bounds": "A single encoded frame is <=128MiB. Queue, prepared values and COW roots are limited by callback count and per-callback limits, not by an engine-wide 128MiB RAM budget. Temporary-file errors before checkpoint publication do not imply active-WAL poison.",
+      "scope": "No benchmark, mounted FUSE or upstream check started by this agent; root and integration agent own those evidence."
+    },
+    "integration": {
+      "evidence": {
+        "path": "/data1/compactfs-meta-native-batched-hvlo8zif/integration-final-validation.json",
+        "sha256": "c20593a4418d5d7ab94f6130f15eec0e8c9e9fd4d7ceb7ecadc5d666e96a054f",
+        "bytes": 5250
+      },
+      "passed": true,
+      "errors": [],
+      "all_files_match_release": {
+        "fs/meta/native.go": true,
+        "fs/meta/native_queue.go": true,
+        "fs/meta/native_format.go": true,
+        "fs/meta/native_tree.go": true,
+        "fs/option/export_test.go": true,
+        "fs/option/history_export_test.go": true,
+        "fs/meta/engine_crash_linux_test.go": true,
+        "fs/meta/transfer_test.go": true,
+        "fs/meta/xattr_test.go": true,
+        "fs/meta/scope_test.go": true,
+        "fs/meta/directory_test.go": true,
+        "export/fuse/directory_mount_linux_test.go": true,
+        "export/fuse/xattr_mount_linux_test.go": true,
+        "export/fuse/create_cancellation_test.go": true,
+        "export/fuse/create_dio_mount_linux_test.go": true,
+        "export/fuse/cache_policy_mount_linux_test.go": true,
+        "export/fuse/mmap_mount_linux_test.go": true
+      },
+      "results": {
+        "normal_packages": [
+          [
+            "github.com/lfhy/compactfs/fs/meta",
+            "3.149s"
+          ],
+          [
+            "github.com/lfhy/compactfs/fs/option",
+            "1.685s"
+          ],
+          [
+            "github.com/lfhy/compactfs/export/fuse",
+            "0.334s"
+          ]
+        ],
+        "targeted_race_packages": [
+          [
+            "github.com/lfhy/compactfs/fs/meta",
+            "2.473s"
+          ],
+          [
+            "github.com/lfhy/compactfs/fs/option",
+            "4.161s"
+          ],
+          [
+            "github.com/lfhy/compactfs/export/fuse",
+            "1.057s"
+          ]
+        ],
+        "native_kernel_mounts": {
+          "packages": [
+            [
+              "github.com/lfhy/compactfs/export/fuse",
+              "0.703s"
+            ]
+          ],
+          "top_level_tests": 7,
+          "native_leaf_subtests": 18,
+          "skips": 0,
+          "failures": 0
+        }
+      },
+      "limits": [
+        "Earlier integration-validation.json is preserved and is not claimed as final product coverage.",
+        "No formal benchmark or upstream xfstests run during these final tests.",
+        "Only fixture-owned temporary FUSE mounts and clients; no production service changes.",
+        "Targeted race covers named integration paths, not a claim of full repository race execution."
+      ]
+    },
+    "earlier_integration_scope": "Preserved working-tree integration reports predate final cancellation/close changes. Only the fresh final-release integration report is final product coverage."
+  },
+  "production_preserved": {
+    "at": 1794479573.3847783,
+    "binary_sha256": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+    "config_sha256": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490",
+    "cpfs_mounts": [
+      "compactfs /cpfs fuse.compactfs rw,nosuid,nodev,noatime,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576 0 0"
+    ],
+    "own_mounts": [],
+    "result_sha256": "eeda5786df02036cd058ee786f778555f30b7a026fc7daabd4ded65b17f1c1ea",
+    "production_unchanged": true
+  },
+  "remaining_work": [
+    "Unify raw KV and Namespace RAM object ownership and measure byte budget.",
+    "Profile directory seek/Range/attribute assembly, AVL locality, prepare/COW/WAL allocation and namespace mutation serialization separately before claiming their CPU shares.",
+    "Automatic segmented checkpoint/log reclamation and bounded engine RAM are not implemented."
+  ],
+  "raw_evidence_note": "Curated repository report. Runtime datasets, binaries, 592 logs/version and full result documents stay in artifact_root with SHA256 references; they are not copied into this file."
+}

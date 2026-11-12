@@ -62,3 +62,5 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 当前单机元数据与同盘XFS的差距、FUSE请求计数及三轮工作负载见[2026-11-12性能对照](../docs/metadata-xfs-comparison-20261112.md)；API返回与持久确认分开，不用热VFS命中率代替Meta吞吐。
 
 自研可选元数据引擎的事务、恢复和性能验证边界见[原生引擎](../docs/metadata-native.md)；默认引擎与已有历史基准保持原义。
+
+native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式样本与分层微基准见[两轮实测](../docs/metadata-native-validation-20261112.md)。目前多数端到端操作仍未超过 bbolt，不据此改变默认引擎或生产挂载。
