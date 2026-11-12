@@ -189,21 +189,21 @@ func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader
 }
 
 func (b *rawFileSystem) SetXAttr(cancel <-chan struct{}, input *gofuse.SetXAttrIn, attr string, data []byte) gofuse.Status {
-	end, failure := b.metadataCache.begin(input.NodeId)
+	failure := b.metadataCache.begin(input.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 	status := b.RawFileSystem.SetXAttr(cancel, input, attr, data)
 	return status
 }
 
 func (b *rawFileSystem) RemoveXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string) gofuse.Status {
-	end, failure := b.metadataCache.begin(header.NodeId)
+	failure := b.metadataCache.begin(header.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 	status := b.RawFileSystem.RemoveXAttr(cancel, header, attr)
 	return status
 }

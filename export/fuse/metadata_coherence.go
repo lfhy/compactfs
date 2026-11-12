@@ -64,15 +64,14 @@ func (c *exclusiveMetadataCache) fence(id uint64) gofuse.Status {
 	} // already forgotten
 	return status
 }
-func (c *exclusiveMetadataCache) begin(ids ...uint64) (func(), gofuse.Status) {
+func (c *exclusiveMetadataCache) begin(ids ...uint64) gofuse.Status {
 	if c == nil {
-		return func() {}, gofuse.OK
+		return gofuse.OK
 	}
 	c.mu.Lock()
 	c.active++
 	c.epoch++
 	c.mu.Unlock()
-	end := func() { c.mu.Lock(); c.epoch++; c.active--; c.mu.Unlock() }
 	for i, id := range ids {
 		duplicate := false
 		for _, previous := range ids[:i] {
@@ -85,11 +84,20 @@ func (c *exclusiveMetadataCache) begin(ids ...uint64) (func(), gofuse.Status) {
 			continue
 		}
 		if status := c.fence(id); status != gofuse.OK {
-			end()
-			return nil, status
+			c.end()
+			return status
 		}
 	}
-	return end, gofuse.OK
+	return gofuse.OK
+}
+func (c *exclusiveMetadataCache) end() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.epoch++
+	c.active--
+	c.mu.Unlock()
 }
 func (n *Node) fenceRenameAttributes(parentChanged bool, nodes ...*fusefs.Inode) gofuse.Status {
 	if n.metadataCache == nil {
@@ -127,51 +135,51 @@ func (b *rawFileSystem) Init(server *gofuse.Server) {
 }
 
 func (b *rawFileSystem) Mkdir(cancel <-chan struct{}, in *gofuse.MkdirIn, name string, out *gofuse.EntryOut) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Mkdir(cancel, in, name, out)
 }
 
 func (b *rawFileSystem) Mknod(cancel <-chan struct{}, in *gofuse.MknodIn, name string, out *gofuse.EntryOut) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Mknod(cancel, in, name, out)
 }
 
 func (b *rawFileSystem) Create(cancel <-chan struct{}, in *gofuse.CreateIn, name string, out *gofuse.CreateOut) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Create(cancel, in, name, out)
 }
 
 func (b *rawFileSystem) Symlink(cancel <-chan struct{}, in *gofuse.InHeader, target, name string, out *gofuse.EntryOut) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Symlink(cancel, in, target, name, out)
 }
 
 func (b *rawFileSystem) Link(cancel <-chan struct{}, in *gofuse.LinkIn, name string, out *gofuse.EntryOut) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId, in.Oldnodeid)
+	failure := b.metadataCache.begin(in.NodeId, in.Oldnodeid)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	status := b.RawFileSystem.Link(cancel, in, name, out)
 	if b.metadataCache != nil {
@@ -183,31 +191,31 @@ func (b *rawFileSystem) Link(cancel <-chan struct{}, in *gofuse.LinkIn, name str
 }
 
 func (b *rawFileSystem) Unlink(cancel <-chan struct{}, in *gofuse.InHeader, name string) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Unlink(cancel, in, name)
 }
 
 func (b *rawFileSystem) Rmdir(cancel <-chan struct{}, in *gofuse.InHeader, name string) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId)
+	failure := b.metadataCache.begin(in.NodeId)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Rmdir(cancel, in, name)
 }
 
 func (b *rawFileSystem) Rename(cancel <-chan struct{}, in *gofuse.RenameIn, oldName, newName string) gofuse.Status {
-	end, failure := b.metadataCache.begin(in.NodeId, in.Newdir)
+	failure := b.metadataCache.begin(in.NodeId, in.Newdir)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 
 	return b.RawFileSystem.Rename(cancel, in, oldName, newName)
 }
@@ -219,11 +227,11 @@ func (b *rawFileSystem) Write(cancel <-chan struct{}, in *gofuse.WriteIn, data [
 	if writeNeedsMetadataFence(in) {
 		ids = []uint64{in.NodeId}
 	}
-	end, failure := b.metadataCache.begin(ids...)
+	failure := b.metadataCache.begin(ids...)
 	if failure != gofuse.OK {
 		return 0, failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 	return b.RawFileSystem.Write(cancel, in, data)
 }
 func (b *rawFileSystem) Writev(cancel <-chan struct{}, in *gofuse.WriteIn, data [][]byte) (uint32, gofuse.Status) {
@@ -231,11 +239,11 @@ func (b *rawFileSystem) Writev(cancel <-chan struct{}, in *gofuse.WriteIn, data 
 	if writeNeedsMetadataFence(in) {
 		ids = []uint64{in.NodeId}
 	}
-	end, failure := b.metadataCache.begin(ids...)
+	failure := b.metadataCache.begin(ids...)
 	if failure != gofuse.OK {
 		return 0, failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 	return b.RawFileSystem.Writev(cancel, in, data)
 }
 
@@ -248,11 +256,11 @@ func (b *rawFileSystem) SetAttr(cancel <-chan struct{}, in *gofuse.SetAttrIn, ou
 	if b.metadataCache != nil && !b.metadataCache.setAttrFailureAtomic {
 		ids = []uint64{in.NodeId}
 	}
-	end, failure := b.metadataCache.begin(ids...)
+	failure := b.metadataCache.begin(ids...)
 	if failure != gofuse.OK {
 		return failure
 	}
-	defer end()
+	defer b.metadataCache.end()
 	status := b.RawFileSystem.SetAttr(cancel, in, out)
 	if b.metadataCache != nil {
 		out.SetTimeout(0)

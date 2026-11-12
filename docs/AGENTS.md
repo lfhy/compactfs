@@ -8,6 +8,8 @@
 
 `metadata-setattr-validation-20261113.md/.json` 绑定干净 c4e7e5f 的具体 core 通知精简、24 个真实内核场景及同卷十万项长窗口30样本；保留off回退、1秒TTL长窗额外LOOKUP、旧工具statx EINTR失败与新只读有界重试。API接受与重开/同步分开，不能称逐文件持久吞吐，也不将较早b14的84项结果写成新源码已重跑。
 
+`metadata-interval-validation-20261113.md/.json` 绑定同快照三轮包装层基准与独立rate1分配profile：启用区间16B/1alloc变零，disabled约+2.7ns回退保留。源码和实际内核/race/full检查分别绑定，不将mock的约42%延迟下降写成FUSE吞吐或XFS达标。
+
 `metadata-client-cache.md` 记录实际挂载进程 RAM 缓存、共享CLI/TOML、无ACK失效和有界陈旧边界；不能写成默认强一致缓存或完整core pending事件流。`metadata-design.md`/`metadata-changes.md` 与当前网络消费者同步，历史报告保留原结论和版本。
 
 - metadata-changes.md 与 metadata-changes-validation-20261112.json 说明 Namespace opt-in RAM journal/cursor、原子属性快照、固定记录/名字上限及 RESET。只覆盖成功 Namespace publication，journal基础与后续files网络消费者分开；完整core pending属性事件仍未实现，显式客户端缓存允许有界陈旧，默认权威查询和确认边界保持原状。保留旧 feature 基线 mmap 夹具阻塞的额外 mounted FAIL，不以普通 race 通过代替挂载验证。

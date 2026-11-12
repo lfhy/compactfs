@@ -1,0 +1,326 @@
+{
+  "kind": "compactfs-fuse-interval-allocation-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "measured_base_commit": "c4e7e5f3eb9961de48949a02aec603d3a318a0d1",
+  "implementation_base_commit": "5c9d002c76ac2965ae574e3c1960dcecc2c2f1f9",
+  "scope": "RAM wrappers only; no FUSE mount, core operation, database or kernel I/O in timed sections",
+  "configuration": {
+    "artifact": "/data1/compactfs-cache-interval-measure-ttuc_ycf",
+    "source": "/data1/compactfs-cache-interval-measure-ttuc_ycf/source",
+    "base_commit": "c4e7e5f3eb9961de48949a02aec603d3a318a0d1",
+    "cpu_mask": [
+      16
+    ],
+    "GOMAXPROCS": 1,
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "repetitions": 3,
+    "orders": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "benchtime": "500ms",
+    "allocation_profile_iterations": 100000,
+    "scope": "RAM wrappers only; no FUSE mount, core operation, database or kernel I/O in timed sections"
+  },
+  "summary": [
+    {
+      "benchmark": "BenchmarkExclusiveMetadataInterval/disabled",
+      "baseline_ns_median": 4.694,
+      "candidate_ns_median": 7.412,
+      "ns_delta": 2.718,
+      "ns_percent_delta": 57.90370685982105,
+      "baseline_ns_all": [
+        4.695,
+        4.694,
+        4.693
+      ],
+      "candidate_ns_all": [
+        7.411,
+        7.413,
+        7.412
+      ],
+      "baseline_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "candidate_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "benchmark": "BenchmarkExclusiveMetadataInterval/active-only",
+      "baseline_ns_median": 64.01,
+      "candidate_ns_median": 37.72,
+      "ns_delta": -26.290000000000006,
+      "ns_percent_delta": -41.07170754569599,
+      "baseline_ns_all": [
+        63.93,
+        64.01,
+        64.07
+      ],
+      "candidate_ns_all": [
+        37.72,
+        37.72,
+        37.73
+      ],
+      "baseline_allocs_all": [
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ]
+      ],
+      "candidate_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "benchmark": "BenchmarkExclusiveMetadataInterval/one-fence",
+      "baseline_ns_median": 66.3,
+      "candidate_ns_median": 39.62,
+      "ns_delta": -26.68,
+      "ns_percent_delta": -40.24132730015083,
+      "baseline_ns_all": [
+        66.22,
+        66.35,
+        66.3
+      ],
+      "candidate_ns_all": [
+        39.61,
+        39.63,
+        39.62
+      ],
+      "baseline_allocs_all": [
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ]
+      ],
+      "candidate_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "benchmark": "BenchmarkExclusiveMetadataInterval/two-deduplicated",
+      "baseline_ns_median": 69.57,
+      "candidate_ns_median": 42.25,
+      "ns_delta": -27.319999999999993,
+      "ns_percent_delta": -39.26980020123616,
+      "baseline_ns_all": [
+        69.43,
+        69.63,
+        69.57
+      ],
+      "candidate_ns_all": [
+        42.25,
+        42.43,
+        42.25
+      ],
+      "baseline_allocs_all": [
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ]
+      ],
+      "candidate_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "benchmark": "BenchmarkExclusiveMetadataRawSetAttr",
+      "baseline_ns_median": 64.13,
+      "candidate_ns_median": 36.91,
+      "ns_delta": -27.22,
+      "ns_percent_delta": -42.44503352565102,
+      "baseline_ns_all": [
+        64.13,
+        64.72,
+        64.13
+      ],
+      "candidate_ns_all": [
+        36.94,
+        36.82,
+        36.91
+      ],
+      "baseline_allocs_all": [
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ],
+        [
+          16,
+          1
+        ]
+      ],
+      "candidate_allocs_all": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  ],
+  "allocation_profile": {
+    "iterations_per_subbenchmark": 100000,
+    "memprofilerate": 1,
+    "baseline_begin_objects": 400004,
+    "baseline_begin_bytes": 6400064,
+    "bytes_per_object": 16,
+    "source_line": "metadata_coherence.go:75 returned closure",
+    "candidate_begin_allocations": "No matching allocation sample under alloc_objects or alloc_space; both function-list commands report no matches. Benchmem independently reports 0 B/op and 0 allocs/op in all three rounds.",
+    "profile_timing_used": false
+  },
+  "micro_binary_and_source_hashes": {
+    "snapshot_tar": "4c8f5180d3ee7a51a2da7a19d42476f651967a800485880de05310e45818c6c4",
+    "baseline_source_manifest": "dd59574dd990cba9c375b195eb1141bf976a9d62686ea599b2bde82a959c814a",
+    "candidate_source_manifest": "fe6803b7e748a81d5fef94563fbc18a00d1fbf0aac4ac65b9a25ea20ff6ed409",
+    "baseline_binary": "cafe7944ebb2ad81da1b046becf3cef51704de6a86cac6ebe9d64fed950572b4",
+    "candidate_binary": "d7572df7a17e17ec6533ebf07795d9d61e6bf14c6f6ca089a4331a397952b13b",
+    "commands": "334308f4d68e2de40ea2bc46abb0c0ef79c8bc2833d831ed142e8d9ebe6fa746",
+    "baseline_profile": "c15a8ba0925c0fba8430e12e22b93f99f1ea7522f4bf8840e6d8d2346f6b4c7c",
+    "candidate_profile": "42974722a5566041264a6edd6a4bc332570e51e28fe7f26e00007005db0d886d",
+    "run_script": "616bc256deb0c3d84179337eb3b1ada75a949b84e95d6e068772c4efc5ca8df8",
+    "analysis_script": "ba727661ad937c358f42a2f30013a103ae430ec9e9e621bffb43ff66f70193d6",
+    "benchmark_before": "11acde6ee4f44b704fded1652de2c90b6e7dea0fede4664d2aaa0748c40e53fa",
+    "benchmark_after": "8c590a0a86a57a09a2fd7280f481757fedf6c650d4d692fb87001e7bd8d6d334",
+    "candidate_overlay": "a5986c31e5712e2ca87ef1adb564ac92a0c001da0855d92602feeb3311a8f79a"
+  },
+  "artifacts": {
+    "micro_report": {
+      "path": "/data1/compactfs-cache-interval-measure-ttuc_ycf/report.json",
+      "sha256": "8d122efa300e1a1b940d2fa89a06b262f7c6864046a47ca465aa32746a8ab042"
+    },
+    "micro_readable_report": {
+      "path": "/data1/compactfs-cache-interval-measure-ttuc_ycf/report.md",
+      "sha256": "b76d5b49a5edd7cba94fc755f821f75600f1463f1771eebe17e2fd539d445197"
+    },
+    "implementation_validation": {
+      "path": "/data1/compactfs-cache-interval-implementation-y9mxihhc/validation.json",
+      "sha256": "1bb3d8a45667f37f91e43b3d9f89393eabd310b9f274b050628505068fc5dcb5"
+    },
+    "implementation_patch": {
+      "path": "/data1/compactfs-cache-interval-implementation-y9mxihhc/final.patch",
+      "sha256": "36d36888764c9874340f381aa493a6d70c5cdcf25e8e87da67cca50fc47f8b58"
+    },
+    "implementation_source_manifest": {
+      "path": "/data1/compactfs-cache-interval-implementation-y9mxihhc/source-manifest.json",
+      "sha256": "4dcf334cd12638224079f4ebe88422e3416c7d3f5850b4bcc01978febbc7bcc5"
+    },
+    "root_checks": {
+      "path": "/data1/compactfs-interval-final-checks-t9dps_sf/validation.json",
+      "sha256": "b952b4203cfdc86c25ef8400bc6b9b92c9ec49030fa621386d7904feff461d93"
+    }
+  },
+  "limits": [
+    "RAM wrapper/mock measurements only, no kernel/core/database in timed benchmark.",
+    "Enabled interval16B/1alloc becomes0/0; this is not a42%FUSE throughput or XFS parity claim.",
+    "Disabled interval stays allocation-free but measured+2.718ns/op on this toolchain.",
+    "Single CPU16/GOMAXPROCS1, three alternating rounds; no parallel contention measurement.",
+    "Allocation profiles run separately at rate1; profile timings excluded. No sample for the new begin is expected and pprof-list nonzero retained.",
+    "Product private begin/end API changed;13callbacks/3directtest calls adapted, no options/dataformat/confirmation change. Failure begin balances itself; only successful begin defers nil-safe end.",
+    "Related real-kernel exclusive late reply/directory/mmap/CoreSetAttr race and package tests passed on implementation; full root test/vet/build/race passed with unchanged source manifest.",
+    "No new end-to-end FUSE throughput matrix for this final allocation step. Prior c4e7 sustained chmod and b14 reads remain separately versioned.",
+    "No production deployment or /cpfs data change."
+  ]
+}

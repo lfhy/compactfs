@@ -100,20 +100,20 @@ func TestExclusiveMetadataReplyDuringPreCommitHasNoLease(t *testing.T) {
 func TestExclusiveMetadataEpochAndNestedMutations(t *testing.T) {
 	c := &exclusiveMetadataCache{notify: func(uint64, int64, int64) gofuse.Status { return gofuse.ENOENT }}
 	old := c.replyStamp()
-	end, status := c.begin(10)
+	status := c.begin(10)
 	if status != gofuse.OK {
 		t.Fatal(status)
 	}
 	during := c.replyStamp()
-	end2, status := c.begin(20)
+	status = c.begin(20)
 	if status != gofuse.OK {
 		t.Fatal(status)
 	}
-	end()
+	c.end()
 	if c.validReply(c.replyStamp()) {
 		t.Fatal("nested mutation prematurely cleared active state")
 	}
-	end2()
+	c.end()
 	if c.validReply(old) || c.validReply(during) {
 		t.Fatal("old or overlapping reply received a lease")
 	}
@@ -178,11 +178,11 @@ func TestExclusiveMetadataLookupAndPlusReplyEpoch(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("lookup gate not reached")
 			}
-			end, status := raw.metadataCache.begin(1)
+			status := raw.metadataCache.begin(1)
 			if status != gofuse.OK {
 				t.Fatal(status)
 			}
-			end()
+			raw.metadataCache.end()
 			unblock()
 			select {
 			case status := <-done:
