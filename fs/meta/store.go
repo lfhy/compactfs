@@ -62,6 +62,8 @@ type Snapshot struct {
 	// Dentries includes every name, including hard-link aliases. Nil permits
 	// callers constructing a single-name image to use Entry.Parent/Name.
 	Dentries []Dentry
+	// Orphans retain unlinked open inodes and their last absolute history path.
+	Orphans map[uint64]string
 }
 
 type Dentry struct {
@@ -96,9 +98,9 @@ func (s Snapshot) Validate() error {
 		if entry.Inode != inode || entry.Name == "." || entry.Name == ".." {
 			return fmt.Errorf("metadata entry %d is invalid", inode)
 		}
-		if inode != 1 {
+		if inode != 1 && s.Orphans[inode] == "" {
 			parent, ok := s.Entries[entry.Parent]
-			if !ok || parent.Kind != KindDirectory {
+			if !ok || parent.Kind != KindDirectory || s.Orphans[entry.Parent] != "" {
 				return fmt.Errorf("entry %d has invalid parent %d", inode, entry.Parent)
 			}
 		}
@@ -221,6 +223,10 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 		if err != nil {
 			return err
 		}
+		snapshot.Orphans, err = readOrphans(view)
+		if err != nil {
+			return err
+		}
 		return view.ForEach([]byte(chunksBucket), nil, func(key, value []byte) error {
 			inode, index, err := decodeChunkKey(key)
 			if err != nil {
@@ -285,6 +291,20 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 		}
 		for _, key := range oldDentries {
 			if err := tx.Delete([]byte(dentriesBucket), key); err != nil {
+				return err
+			}
+		}
+		var oldOrphans [][]byte
+		if err := tx.ForEach([]byte(orphansBucket), nil, func(key, _ []byte) error { oldOrphans = append(oldOrphans, append([]byte(nil), key...)); return nil }); err != nil {
+			return err
+		}
+		for _, key := range oldOrphans {
+			if err := tx.Delete([]byte(orphansBucket), key); err != nil {
+				return err
+			}
+		}
+		for inode, oldPath := range snapshot.Orphans {
+			if err := tx.Put([]byte(orphansBucket), inodeKey(inode), []byte(oldPath)); err != nil {
 				return err
 			}
 		}
@@ -709,7 +729,7 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	defer dirLock.Unlock()
 	n.mu.Lock()
 	parentEntry, ok := n.snapshot.Entries[parent]
-	if !ok {
+	if !ok || n.snapshot.Orphans[parent] != "" {
 		n.mu.Unlock()
 		return Entry{}, ErrNotFound
 	}
@@ -1110,6 +1130,12 @@ func cloneSnapshot(snapshot Snapshot) Snapshot {
 	copySnapshot := Snapshot{Version: snapshot.Version, NextInode: snapshot.NextInode, Entries: make(map[uint64]Entry, len(snapshot.Entries)), Dentries: append([]Dentry(nil), snapshot.Dentries...)}
 	for inode, entry := range snapshot.Entries {
 		copySnapshot.Entries[inode] = cloneEntry(entry)
+	}
+	if snapshot.Orphans != nil {
+		copySnapshot.Orphans = make(map[uint64]string, len(snapshot.Orphans))
+		for inode, oldPath := range snapshot.Orphans {
+			copySnapshot.Orphans[inode] = oldPath
+		}
 	}
 	return copySnapshot
 }

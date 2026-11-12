@@ -62,10 +62,10 @@ metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和�
 
 ## 本地语义的未完成部分
 
-目录修复时两引擎原 15 例为 7 PASS / 4 FAIL / 4 NOTRUN；后续时间戳修复的 221/236/309 已分别通过。逐轮版本和结果保留在验证记录，不以选定用例代表完整 POSIX 兼容性。
+早期小型 xfstests 列表在两引擎上均为 7 PASS / 4 FAIL / 4 NOTRUN；该历史基线保留在原始报告，不能作为当前修复后的结果或完整 POSIX 兼容性证明。
 
-- **时间戳**：三种时间及 noatime 策略已实现，覆盖普通/staging/direct 写、truncate/TRIM、history/journal 与备份恢复；epoch、负秒和超出 UnixNano 年份可精确保存。共享 mmap 的时间行为和更多并发组合继续由扩展上游用例检验。
-- **打开后的删除与覆盖**：目前最后链接仍打开时返回 EBUSY，目录被覆盖后的旧 FD 属性也未完整保留。需要孤儿 inode、打开引用和远程会话的生命周期：名字先消失，旧句柄继续访问原 inode，最后引用释放后才回收数据、raw pin 与额度；恢复、备份和 GC 必须理解该状态。
+- **时间戳**：schema v4 已保存独立 atime/mtime/ctime；共享 core、FUSE/Afero 与远端传递显式 setter，默认 noatime。命名操作同事务维护父目录 mtime/ctime 与源/幸存目标 ctime；数据发布按 Namespace.WriteStamp 的运行期顺序合并，旧任务不能覆盖更新更晚的属性事件。原始历史、备份及复制使用相同版本门禁，旧编码明确拒绝。打开 inode 被 detach 后保留时间顺序状态，直到最终回收；本项仍须按实际测试范围评估兼容性。
+- **打开后的删除与覆盖**：共享 core 已支持名字先消失、旧文件 FD 继续访问同一 inode、打开目录被覆盖后 fstat；Nlink=0 的持久 orphan 在最后前端 owner 与可变 RAM/raw 持久化任务结束后回收数据引用、raw pin 与额度。备份/引用扫描保留其数据，启动先恢复 journal 再清无主 orphan。远端目录引用绑定会话；失效 term/新 runtime 不延续旧 FD。FUSE cwd/O_PATH 的独立引用生命周期仍需补齐，不能把 generic/035 通过等同于完整 POSIX 兼容。
 - **其他能力**：symlink、设备节点、ACL/xattr 等尚未实现。Unix socket/FIFO 的路径元数据已支持，实际 IPC 由同主机内核提供，不能解释成跨主机通信。
 
 目标体验包含原子命名操作、共享硬链接属性、完整目录遍历、准确错误和同步语义；网络文件系统仍有网络与共识延迟。性能优化以这些行为不退化为前提。

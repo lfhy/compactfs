@@ -179,7 +179,7 @@ compactfs/
 | 公共配置、可重用选项及各导出对照 | [fs/option/config.go](../fs/option/config.go)、[option.go](../fs/option/option.go)、[README](../fs/option/README.md)、[跨导出验证](../fs/option/export_test.go) |
 | 文件句柄、Stat/SetAttr/Truncate/CloseLocal 与读取结果所有权 | [handle.go](../fs/core/handle.go)、[file.go](../fs/core/file.go)、[result.go](../fs/core/result.go) |
 | Unix 路径 socket/FIFO 的零数据元数据与 FUSE Mknod | [meta/store.go](../fs/meta/store.go)、[core/access.go](../fs/core/access.go)、[fuse/node.go](../export/fuse/node.go)、[运行边界](../docs/setup.md#unix-路径-socket-与-fifo) |
-| 硬链接、完整目录项表及最后链接退休 | [meta/links.go](../fs/meta/links.go)、[core/links.go](../fs/core/links.go)、[fuse/node.go](../export/fuse/node.go)、[Afero Link](../export/afero/fs.go)、[使用说明](../docs/setup.md#硬链接) |
+| 硬链接、完整目录项表、打开删除生命周期及最终退休 | [meta/links.go](../fs/meta/links.go)、[core/links.go](../fs/core/links.go)、[meta/orphan.go](../fs/meta/orphan.go)、[core/orphan.go](../fs/core/orphan.go)、[fuse/node.go](../export/fuse/node.go)、[Afero Link](../export/afero/fs.go)、[使用说明](../docs/setup.md#硬链接) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
 | 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |

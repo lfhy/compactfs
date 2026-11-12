@@ -163,7 +163,7 @@ raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、Wit
 `File.SetAttr`/`Truncate` 与该文件的写入排序，先处理旧 manifest，再修改属性并重载。
 截断后的扩展区间读零，文件访问偏移由具体适配器持有。
 
-删除：namespace.Remove成功 → 立即移除inode的logical quota → 清理写状态并退休raw引用，按需同步。无chunk refs或压力同步分支的早退、后续退休同步失败均不保留已删除inode的额度；namespace删除失败则不释放。无refs删除仍走普通异步元数据路径，不增加per-unlink fsync；raw pin仍须等待持久屏障才能解除。
+删除：namespace 最终删除 inode 成功 → 立即移除该 inode 的 logical quota → 清理写状态并退休raw引用，按需同步。无chunk refs或压力同步分支的早退、后续退休同步失败均不保留已删除inode的额度；namespace删除失败则不释放。无refs删除仍走普通异步元数据路径，不增加per-unlink fsync；raw pin仍须等待持久屏障才能解除。
 
 替换式重命名由 `core.Rename` 调用 `meta.RenameReplace`，在同一个事务中移动源并删除目标，
 成功后释放目标额度，并在元数据同步后退休其 raw 引用。调用方负责刷新源的可变 manifest，
@@ -251,9 +251,9 @@ CLI allow-other 在读取配置前按有效 UID 选择默认值（root=true，�
 
 WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操作前版本 → Write → 排空编码/backend → metadata Sync → 返回。截断/删除/重命名/TRIM 同样先保护旧状态。恢复：停止导出及句柄 → 读取版本/检查对象/记录被替换目标 → 原子新 inode + origin → 配额重算及 Sync → 重新打开导出。
 
-硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失才释放逻辑 quota 并退休引用。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。
+硬链接：Link(inode,parent,name) → 同事务追加 dentry → 派生 Nlink，不复制 chunk。Unlink/RenameEntry 指定实际源名字；其他链接继续使用同一 inode，最后链接消失且没有 owner 才释放逻辑 quota 并退休引用；已有打开者保留 Nlink=0 的持久 orphan。一个 core 内各次 Open 共享 Handle 的可变 I/O 状态，File 的关闭状态各自独立；Release 后仍有任务时保留 Handle 到完成。完整元数据备份保存全部 Dentries，不能从 canonical Parent/Name 推导别名。
 
-最后链接删除/覆盖：topologyMu 内查目标和打开引用 → 仍有引用则 EBUSY；零引用在途任务在拓扑/registry锁外排空 → 重新检查路径及新打开者 → 原子移除目录项和 inode → 退休配额/引用。排空失败保留 inode；Open 注册使用同一拓扑门禁，Close 仍扫描已释放 Handle 的异步错误。
+最后链接删除/覆盖：topologyMu 内查目标及文件/目录 owner → 有 owner 时同事务移除 dentry 并写 orphan marker（inode→最后历史绝对路径），保留 inode/chunks/quota；旧 FD 按同一 inode 继续工作。最后 Close 成功归还 owner 后最终 ReapOrphan；异步 Release 的 jobs 完成后由按需单 reaper 回收。零引用的既有在途任务仍在拓扑/registry 锁外排空并重查，排空失败保留名字。Reap 不操作旧 dentry，防止破坏复用名字；raw pin 仍须原 metadata 屏障后解除。启动先恢复 journal，再清理上个进程的无主 orphan；备份/引用扫描包含 orphan 数据。Open 注册使用同一拓扑门禁，Close 仍扫描异步错误。
 
 硬链接历史：按 inode 自动写前记录使用 canonical 路径，Unlink/RenameEntry 使用所选路径，CheckpointTree 按实际遍历名字记录。文件恢复只替换一个名字并发布新 inode，其他别名保留旧 inode；逐项配额只在原 inode 的最后链接被替换时扣除，不把按路径版本当作完整链接拓扑快照。
 

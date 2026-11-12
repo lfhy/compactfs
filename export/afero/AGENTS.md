@@ -14,7 +14,7 @@
 - 普通 I/O 不持有整个 FS 的命名空间锁；共享 inode 锁协调追加、截断、属性与重命名。
 - Close/Sync 按配置确认本地或 backend，FS.Close 不关闭调用方传入的引擎；调用方之后依次关闭 core、缓存、元数据和 worker。
 - New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/stat.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
-- core 当前没有最后 unlink 后仍开放的 inode 生命周期；Remove、RemoveAll 和覆盖 Rename 只有移除打开目标的最后链接时返回 EBUSY。RemoveAll 按 inode 累计所删名字数，不能因每个别名单独看仍有链接而删空活动 inode。
+- Remove/RemoveAll/覆盖 Rename 允许移除已打开 inode 的最后名字；数据句柄通过共享 core.DataFile 保留 orphan，目录通过可选 core.InodeRetainer 保留引用，最后 Close/FS.Close 释放。Stat 继续返回真实 Nlink=0，逻辑配额与 raw pin 由 core 最终回收，不能用保存的假 FileInfo 替代真实生命周期。
 - 不模拟符号链接或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
 - 可运行接入示例维护在 `examples/afero/main.go`，README 区分 SDK With* 与 CLI TOML；更新配置时同步说明 Afero/FUSE 同卷切换所需的 backend、元数据、分块与关闭/排空顺序，并在隔离目录验证双向读回。
 

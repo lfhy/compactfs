@@ -330,7 +330,9 @@ func (f *File) close(ctx context.Context, backend bool) error {
 	if err := f.sync(ctx, backend); err != nil {
 		return err
 	}
+	if err := f.h.closeReference(ctx); err != nil {
+		return err
+	}
 	f.closed = true
-	f.h.releaseReference()
 	return nil
 }

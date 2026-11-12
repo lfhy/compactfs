@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path"
-	"syscall"
 
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -56,7 +55,12 @@ func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string) err
 func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string) error {
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		return f.namespace.LookupAttr(parent, name)
-	}, func() (meta.Entry, error) { return f.namespace.Unlink(ctx, parent, name) })
+	}, func(retain bool) (meta.Entry, error) {
+		if retain {
+			return f.namespace.UnlinkRetained(ctx, parent, name)
+		}
+		return f.namespace.Unlink(ctx, parent, name)
+	})
 	if err != nil || removed.Inode == 0 {
 		return err
 	}
@@ -110,7 +114,12 @@ func (f *FileSystem) renameEntry(ctx context.Context, parent uint64, name string
 			return meta.Entry{}, err
 		}
 		return f.renameTarget(source.Inode, newParent, newName)
-	}, func() (meta.Entry, error) { return f.namespace.RenameEntry(ctx, parent, name, newParent, newName) })
+	}, func(retain bool) (meta.Entry, error) {
+		if retain {
+			return f.namespace.RenameEntryRetained(ctx, parent, name, newParent, newName)
+		}
+		return f.namespace.RenameEntry(ctx, parent, name, newParent, newName)
+	})
 	if err != nil || removed.Inode == 0 {
 		return err
 	}
@@ -150,7 +159,7 @@ func (f *FileSystem) renameTarget(source, parent uint64, name string) (meta.Entr
 // mutateDentry prevents publishing a new open after the final-link check. A
 // released handle's jobs drain outside both topologyMu and openMu; retry then
 // revalidates the target and any opens which arrived while it was draining.
-func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry, error), change func() (meta.Entry, error)) (meta.Entry, error) {
+func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry, error), change func(bool) (meta.Entry, error)) (meta.Entry, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return meta.Entry{}, err
@@ -162,19 +171,16 @@ func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry
 			return meta.Entry{}, err
 		}
 		var drain *Handle
+		retain := entry.Inode != 0 && f.metadataRefs[entry.Inode] > 0
 		if entry.Inode != 0 && (entry.Kind == meta.KindDirectory || entry.Nlink <= 1) {
 			f.openMu.Lock()
 			h := f.openHandles[entry.Inode]
 			if h != nil && h.refs > 0 {
-				err = syscall.EBUSY
-			} else {
+				retain = true
+			} else if !retain {
 				drain = h
 			}
 			f.openMu.Unlock()
-		}
-		if err != nil {
-			f.topologyMu.Unlock()
-			return meta.Entry{}, err
 		}
 		if drain != nil {
 			f.topologyMu.Unlock()
@@ -186,8 +192,15 @@ func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry
 			drain.forgetIfIdle()
 			continue
 		}
-		removed, err := change()
+		removed, err := change(retain)
+		if err == nil && retain && removed.Inode != 0 {
+			f.orphansPending.Store(true)
+		}
 		f.topologyMu.Unlock()
+		if err == nil && retain && removed.Inode != 0 {
+			f.requestOrphanReap()
+			return meta.Entry{}, nil
+		}
 		return removed, err
 	}
 }

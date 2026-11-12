@@ -45,10 +45,11 @@ type FS struct {
 }
 
 type openInode struct {
-	mu     sync.RWMutex
-	data   core.DataFile // nil for directories
-	refs   int           // protected by FS.mu
-	closed bool          // protected by mu
+	mu        sync.RWMutex
+	data      core.DataFile // nil for directories
+	reference core.InodeReference
+	refs      int  // protected by FS.mu
+	closed    bool // protected by mu
 }
 
 // New adapts an existing storage engine. It accepts at most one Options value;
@@ -128,6 +129,11 @@ func (f *FS) OpenFile(name string, flag int, perm os.FileMode) (aferofs.File, er
 				if created {
 					err = errors.Join(err, f.storage.Remove(f.ctx, entry.Inode))
 				}
+				return nil, pathError("open", name, err)
+			}
+		} else if provider, ok := f.storage.(core.InodeRetainer); ok {
+			shared.reference, err = provider.RetainInode(f.ctx, entry.Inode)
+			if err != nil {
 				return nil, pathError("open", name, err)
 			}
 		}
@@ -244,8 +250,6 @@ func (f *FS) Remove(name string) error {
 		if err == nil {
 			if entry.Inode == 1 {
 				err = syscall.EBUSY
-			} else if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 && (entry.Kind == meta.KindDirectory || entry.Nlink <= 1) {
-				err = syscall.EBUSY
 			} else {
 				err = f.storage.Unlink(f.ctx, entry.Parent, entry.Name)
 			}
@@ -275,17 +279,10 @@ func (f *FS) RemoveAll(name string) error {
 		return pathError("removeall", name, err)
 	}
 	var entries []meta.Entry
-	removing := make(map[uint64]uint64)
 	var collect func(meta.Entry) error
 	collect = func(entry meta.Entry) error {
 		if err := f.ctx.Err(); err != nil {
 			return err
-		}
-		if entry.Inode != 1 {
-			removing[entry.Inode]++
-			if shared := f.files[entry.Inode]; shared != nil && shared.refs != 0 && (entry.Kind == meta.KindDirectory || removing[entry.Inode] >= uint64(entry.Nlink)) {
-				return syscall.EBUSY
-			}
 		}
 		if entry.Kind == meta.KindDirectory {
 			cursor := ""
@@ -358,9 +355,6 @@ func (f *FS) Rename(oldname, newname string) error {
 	}
 	if newdir && source.Kind != meta.KindDirectory {
 		return wrap(syscall.ENOTDIR)
-	}
-	if shared := f.files[target.Inode]; shared != nil && shared.refs != 0 && (target.Kind == meta.KindDirectory || target.Nlink <= 1) {
-		return wrap(syscall.EBUSY)
 	}
 	if shared := f.files[source.Inode]; shared != nil && shared.data != nil {
 		shared.mu.Lock()
@@ -497,6 +491,11 @@ func (f *FS) closeInode(ctx context.Context, shared *openInode) error {
 			err = shared.data.CloseLocal(ctx)
 		}
 		if err != nil {
+			return err
+		}
+	}
+	if shared.reference != nil {
+		if err := shared.reference.Close(ctx); err != nil {
 			return err
 		}
 	}

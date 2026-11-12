@@ -10,12 +10,12 @@
 - `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
 - 共享 Access.Create 接受 meta.KindSocket / KindFIFO，管理零数据的路径元数据；Attr/SetAttr/Remove/Rename、历史与备份复用原有元数据边界。特殊节点不进入 DataFile、raw 状态或 chunk 管线，数据打开和 resize 显式拒绝；IPC 端点、连接与 FIFO 缓冲归当前主机内核，core 不转发或备份其通信。
 - 同一 FileSystem 的 Open/OpenFile/OpenData 按 inode 共用一个 Handle 的可变 manifest、pending/active/jobs 与操作锁，所有硬链接可见同一写状态；每个 File 独立保存 closed，不因关闭一个 File 关闭其他打开者。每次成功 Open 借一个引用，Release/Close 成功后归还，失败保留供重试；零引用且无后台任务才移除共享 Handle。File.Stat 包括未落盘大小，SetAttr/Truncate 与共享待提交写入排序。
-- 普通 SetAttr 通过临时 Open 进入同一共享 Handle；topologyMu 排序 Open 注册与最终删除，最后链接仍有打开引用时返回 EBUSY。零引用但该 Handle 有在途任务时在 topologyMu/openMu 外排空，再重新检查名字与打开引用；排空失败不删除 inode。FileSystem.Close 同时检查已释放 Handle 的异步错误，不能因没有前端句柄漏报；raw 队列仍使用原有退休与同步屏障。
-- `links.go` 提供 Access.Link/Unlink/RenameEntry；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接才返回退休 inode。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
+- 普通 SetAttr 通过临时 Open 进入同一共享 Handle；topologyMu 排序 Open 注册与最终删除，最后链接仍有打开引用时移除名字并保留持久 orphan inode，旧 FD 继续访问真实元数据与数据；最后 owner 和后台任务结束后才回收。零引用但该 Handle 有在途任务时在 topologyMu/openMu 外排空，再重新检查名字与打开引用；排空失败不删除 inode。FileSystem.Close 同时检查已释放 Handle 的异步错误，不能因没有前端句柄漏报；raw 队列仍使用原有退休与同步屏障。
+- `links.go` 提供 Access.Link/Unlink/RenameEntry；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接无 owner 时立即退休，有 owner 时保留 orphan 到最后 close/release。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。
-- namespace最后链接删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败或仍有其他链接时不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。
+- namespace最终 inode 删除成功后立即移除该inode的logical quota，无chunk refs早退、压力同步早退或后续退休同步失败都不能保留已不存在inode的配额；namespace删除失败或仍有其他链接时不释放额度。logical quota释放不替代raw pin的持久屏障，无refs删除仍不增加per-unlink fsync。
 - `writeback.go` 还包含未启用原始缓存时的编码写路径；`raw_pool.go` 管理缓冲复用和初始化范围。
 - 未启用 raw 写回时，每个编码任务通过 Namespace.UpdateFileChunk 仅提交自己的引用和当时 size/mtime，不复制或 diff 整份 manifest，也不发布缓存中的权限或名字。metaMu 串行同 inode 提交，namespace I/O 前后均检查 active 任务身份，旧任务不得清理后续覆盖；截断与属性变更仍先排空任务。
 - 无 raw 缓存的 chunk job 在 namespace I/O 后再次比对 active 指针，只能清理自己的状态；替换任务拥有复制后的 raw，旧任务完成后独立释放自己的映射。
@@ -79,3 +79,5 @@
 - SetResourceLimits只供组装方在Quiesce后在线调整已有namespace的quota/cache；不创建新缓存、不重建core。缩小quota保留已有用量和句柄；解码块超过新cache容量直接后端读取。ChunkAdmission通过fs/option传入，跨core共用后台chunk任务预算，失败/取消不丢raw。
 
 - inode时间统一保存在meta schema4。普通/staging/direct写、truncate与TRIM维护mtime/ctime；默认noatime，读取不产生元数据持久更新，显式AccessTime/ModTime setter经UpdateAttributes并刷新ctime。前台成功写获得Namespace.WriteStamp，提交和AttrWithWrite对mtime/ctime独立比较运行期顺序，不能用墙上时间max或后台完成now覆盖更晚setter/link。票据绑定Namespace及Load代数，重建前任务拒绝；票据不持久化，Load仍要求先停止导出和任务；journal持久保存旧/新mtime/ctime并按记录顺序恢复，原始buffer/ref所有权和Sync边界不变。
+
+- `orphan.go` 用 topologyMu 排序文件 owner 与可选 InodeRetainer 元数据 owner；目录 FD 归适配器持有 InodeReference，Close 释放。最后 close 失败保留文件 owner 供重试；异步 Release 保留 jobs/pending/active，单个按需 reaper 在任务完成后清理。已关闭目录 owner 的清理失败由 SyncMetadata/reaper 重试。普通无 orphan 的 Release 只查 atomic 标志，不启动维护 goroutine。启动先恢复历史 journal，再删除上个进程无 owner 的持久 orphan；配额/raw pin 到实际 ReapOrphan 才退休，pin 仍等原 metadata 屏障。

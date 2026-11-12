@@ -14,7 +14,7 @@
 
 - fuse-lookup-performance-20261112.md/.json 记录共享 Lookup 返回 pending 属性、FUSE 去掉第二次 GetAttr，以及旧源码确定失败、真实签名 WS 请求计数和两引擎原已通过七例的重跑；减少RPC不等于已测吞吐提升，也不代表全部 xfstests 通过。
 
-- metadata-design.md 定义 Meta 专注命名空间与文件语义的目标及当前差距；direct 默认路径、服务全局锁、完整版本 hash、去重/CDC 校验和转发职责以源码为准。计划拆锁不能删除 Gate/校验或提前确认，时间戳与孤儿 inode 的格式/生命周期不能当作已实现能力。
+- metadata-design.md 定义 Meta 专注命名空间与文件语义的目标及当前差距；direct 默认路径、服务全局锁、完整版本 hash、去重/CDC 校验和转发职责以源码为准。计划拆锁不能删除 Gate/校验或提前确认，时间戳/孤儿 inode 的当前实现与待补边界分别核对，不把目标图当作已实现能力。
 
 - openfile-metadata-performance-20261111.md/.json 记录 SDK OpenFile 去掉 manifest 复制的独立三轮纯 RAM A/B；明确 FUSE OpenData 原本不走该路径，不换算为文件系统吞吐。保留原始报告/源码/二进制摘要、别名生命周期和完整引用校验。
 
@@ -94,3 +94,5 @@
 
 - distributed-release-validation-20261109维护最终代码检查与跨机复验的不同源码版本/二进制hash，保留原失败和性能样本，不能把功能短测重新解释为峰值吞吐。
 - weighted-crosshost-validation-20261109记录真实两机3Meta、单成员Raft Auth、仅GW公开端口的HMAC WS与HTTP bulk、自动换主/空盘恢复及RF3 spare修复；原始JSON/log保留在/data1并保留各失败尝试。注明等权成员、priority、Auth单成员、SDK新会话、去重与缓存边界，不把功能计时称为吞吐或网络分区的完整证明。
+
+- open-unlink.md 维护持久 orphan、core 文件/目录 owner、FUSE/Afero/远端会话及启动恢复；035 两引擎单例证据不覆盖完整 POSIX。raw pin 沿原屏障回收，journal 先恢复再清无主 inode，失效远端 term 不延续 FD。

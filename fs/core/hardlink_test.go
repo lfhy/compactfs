@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -80,16 +79,16 @@ func TestHardLinksShareIOAndKeepIndependentDescriptors(t *testing.T) {
 			if _, err := second.WriteAt(ctx, []byte("Z"), 1); err != nil {
 				t.Fatalf("closing another descriptor disabled this one: %v", err)
 			}
-			if err := f.Unlink(ctx, 1, "alias"); !errors.Is(err, syscall.EBUSY) {
+			if err := f.Unlink(ctx, 1, "alias"); err != nil {
 				t.Fatalf("last open link deletion: %v", err)
 			}
-			if err := second.Close(ctx); err != nil {
-				t.Fatal(err)
+			if info, err := second.Stat(ctx); err != nil || info.Nlink != 0 {
+				t.Fatalf("unlinked descriptor: %+v, %v", info, err)
 			}
 			if f.quota.UsageBytes() != int64(len(want)) {
-				t.Fatal("aliases were counted twice")
+				t.Fatal("orphan lost its quota while still open")
 			}
-			if err := f.Unlink(ctx, 1, "alias"); err != nil {
+			if err := second.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if f.quota.UsageBytes() != 0 || len(f.openHandles) != 0 {
@@ -251,8 +250,8 @@ func TestLastUnlinkDrainsReleaseJobsAndRechecksNewOpens(t *testing.T) {
 	unblock()
 	select {
 	case err := <-done:
-		if !errors.Is(err, syscall.EBUSY) {
-			t.Fatalf("new open missed final delete check: %v", err)
+		if err != nil {
+			t.Fatalf("new open prevented detaching the final name: %v", err)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("unlink did not finish")
@@ -260,8 +259,8 @@ func TestLastUnlinkDrainsReleaseJobsAndRechecksNewOpens(t *testing.T) {
 	if err := newOpen.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.Unlink(ctx, 1, "released"); err != nil {
-		t.Fatal(err)
+	if _, err := f.GetAttr(ctx, file.Inode()); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("closed orphan was not reaped: %v", err)
 	}
 }
 

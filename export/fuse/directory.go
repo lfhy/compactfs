@@ -23,6 +23,7 @@ type directoryHandle struct {
 	position  int
 	cursor    string
 	eof       bool
+	reference core.InodeReference
 }
 
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
@@ -36,7 +37,14 @@ func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, 
 	if err := ctx.Err(); err != nil {
 		return nil, 0, core.RequestErrno(ctx, err)
 	}
-	return &directoryHandle{node: n}, 0, 0
+	var reference core.InodeReference
+	if provider, ok := n.FS.(core.InodeRetainer); ok {
+		reference, err = provider.RetainInode(ctx, entry.Inode)
+		if err != nil {
+			return nil, 0, core.RequestErrno(ctx, err)
+		}
+	}
+	return &directoryHandle{node: n, reference: reference}, 0, 0
 }
 
 func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, syscall.Errno) {
@@ -127,7 +135,11 @@ func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno
 	return 0
 }
 
-func (h *directoryHandle) Releasedir(context.Context, uint32) {
+func (h *directoryHandle) Releasedir(ctx context.Context, _ uint32) {
+	if h.reference != nil {
+		_ = h.reference.Close(ctx)
+		h.reference = nil
+	}
 	h.page = nil
 	h.cursor = ""
 	h.eof = true

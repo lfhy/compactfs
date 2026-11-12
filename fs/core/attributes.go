@@ -273,7 +273,12 @@ func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		entry, _, err := f.namespace.GetChunk(inode, -1)
 		return entry, err
-	}, func() (meta.Entry, error) { return f.namespace.UnlinkInode(ctx, inode) })
+	}, func(retain bool) (meta.Entry, error) {
+		if retain {
+			return f.namespace.UnlinkInodeRetained(ctx, inode)
+		}
+		return f.namespace.UnlinkInode(ctx, inode)
+	})
 	if err != nil || removed.Inode == 0 {
 		return err
 	}

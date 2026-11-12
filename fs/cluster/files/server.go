@@ -55,6 +55,11 @@ type remoteHandle struct {
 	file               *sharedFile
 	principal, session string
 }
+type remoteReference struct {
+	reference          core.InodeReference
+	principal, session string
+}
+
 type session struct {
 	principal string
 	touched   time.Time
@@ -79,6 +84,7 @@ type Server struct {
 	mu               sync.Mutex
 	files            map[uint64]*sharedFile
 	handles          map[string]remoteHandle
+	references       map[string]remoteReference
 	sessions         map[string]session
 	leases           map[string]*writeLease
 	plans            map[string]*transferPlan
@@ -258,6 +264,37 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return reply{}, nil
 	case "session.close":
 		return failure(s.closeSession(ctx, q.Session)), nil
+	case "inode.retain":
+		if len(s.references)+len(s.handles) >= s.cfg.MaxHandles {
+			return failure(syscall.EMFILE), nil
+		}
+		provider, ok := fs.(core.InodeRetainer)
+		if !ok {
+			return failure(syscall.ENOTSUP), nil
+		}
+		id, err := cluster.NewSecret()
+		if err != nil {
+			return failure(err), nil
+		}
+		reference, err := provider.RetainInode(ctx, q.Inode)
+		if err != nil {
+			return failure(err), nil
+		}
+		if s.references == nil {
+			s.references = make(map[string]remoteReference)
+		}
+		s.references[id] = remoteReference{reference, p.ID, q.Session}
+		return reply{Handle: id}, nil
+	case "inode.release":
+		r, ok := s.references[q.Handle]
+		if !ok || r.principal != p.ID || r.session != q.Session {
+			return failure(syscall.EBADF), nil
+		}
+		if err := r.reference.Close(ctx); err != nil {
+			return failure(err), nil
+		}
+		delete(s.references, q.Handle)
+		return reply{}, nil
 	case "getattr":
 		if f := s.files[q.Inode]; f != nil {
 			f.mu.Lock()
@@ -303,10 +340,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			if s.liveLease(f) {
 				return failure(syscall.EAGAIN), nil
 			}
-			if e.Nlink <= 1 {
-				if f.refs > 0 {
-					return failure(syscall.EBUSY), nil
-				}
+			if e.Nlink <= 1 && f.refs == 0 {
 				f.mu.Lock()
 				err = f.file.CloseLocal(ctx)
 				f.mu.Unlock()
@@ -344,10 +378,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				if s.liveLease(f) {
 					return failure(syscall.EAGAIN), nil
 				}
-				if dst.Nlink <= 1 {
-					if f.refs > 0 {
-						return failure(syscall.EBUSY), nil
-					}
+				if dst.Nlink <= 1 && f.refs == 0 {
 					f.mu.Lock()
 					err = f.file.CloseLocal(ctx)
 					f.mu.Unlock()
@@ -360,7 +391,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		return failure(fs.RenameEntry(ctx, q.Parent, q.Name, q.NewParent, q.NewName)), nil
 	case "open", "create_data":
-		if len(s.handles) >= s.cfg.MaxHandles {
+		if len(s.handles)+len(s.references) >= s.cfg.MaxHandles {
 			return failure(syscall.EMFILE), nil
 		}
 		inode := q.Inode
@@ -436,11 +467,8 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			if s.liveLease(f) {
 				return failure(syscall.EAGAIN), nil
 			}
-			if f.refs > 0 && entry.Nlink <= 1 {
-				return failure(syscall.EBUSY), nil
-			}
 		}
-		if f := s.files[q.Inode]; f != nil && entry.Nlink <= 1 {
+		if f := s.files[q.Inode]; f != nil && f.refs == 0 && entry.Nlink <= 1 {
 			f.mu.Lock()
 			err = f.file.CloseLocal(ctx)
 			f.mu.Unlock()
@@ -467,10 +495,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			if f := s.files[dst.Inode]; f != nil && s.liveLease(f) {
 				return failure(syscall.EAGAIN), nil
 			}
-			if f := s.files[dst.Inode]; f != nil && f.refs > 0 && dst.Nlink <= 1 {
-				return failure(syscall.EBUSY), nil
-			}
-			if f := s.files[dst.Inode]; f != nil && dst.Nlink <= 1 {
+			if f := s.files[dst.Inode]; f != nil && f.refs == 0 && dst.Nlink <= 1 {
 				f.mu.Lock()
 				err = f.file.CloseLocal(ctx)
 				f.mu.Unlock()
@@ -546,7 +571,13 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		// final reference; otherwise sync the requested boundary without invalidating it.
 		var err error
 		if method == "file.release" {
-			if e := f.file.Flush(ctx); e != 0 {
+			var e syscall.Errno
+			if f.refs == 1 {
+				e = f.file.Release(ctx)
+			} else {
+				e = f.file.Flush(ctx)
+			}
+			if e != 0 {
 				err = e
 			}
 
@@ -568,7 +599,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 			}
 		}
 		f.refs--
-		if f.refs == 0 && method != "file.release" {
+		if f.refs == 0 {
 			delete(s.files, f.file.Inode())
 		}
 		return reply{}, nil
@@ -722,6 +753,16 @@ func (s *Server) consume(ctx context.Context, id string, t *transferPlan) error 
 func (s *Server) closeSession(ctx context.Context, id string) error {
 	s.revokeLeases("", id)
 	var result error
+	for key, r := range s.references {
+		if r.session != id {
+			continue
+		}
+		if err := r.reference.Close(ctx); err != nil {
+			result = errors.Join(result, err)
+		} else {
+			delete(s.references, key)
+		}
+	}
 	for key, h := range s.handles {
 		if h.session != id {
 			continue
@@ -835,6 +876,13 @@ func (s *Server) Close(ctx context.Context) error {
 	s.closed = true
 	s.plans = map[string]*transferPlan{}
 	var result error
+	for id, r := range s.references {
+		if err := r.reference.Close(ctx); err != nil {
+			result = errors.Join(result, err)
+		} else {
+			delete(s.references, id)
+		}
+	}
 	// Keep failed files and their handles reachable even though RPC is stopped.
 	// A later Close with a fresh context retries each remaining file exactly once.
 	for inode, f := range s.files {
@@ -862,6 +910,14 @@ func (s *Server) Close(ctx context.Context) error {
 			if h.session == id {
 				live = true
 				break
+			}
+		}
+		if !live {
+			for _, r := range s.references {
+				if r.session == id {
+					live = true
+					break
+				}
 			}
 		}
 		if !live {

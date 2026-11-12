@@ -71,15 +71,18 @@ func TestRemoteHardLinksShareDataAndEnforceMutationRoles(t *testing.T) {
 			if err != nil || entry.Inode != alias.Inode || entry.Nlink != 1 || entry.Parent != dir.Inode || entry.Name != "renamed" {
 				t.Fatalf("renamed alias: %+v, %v", entry, err)
 			}
-			if err := writer.Unlink(ctx, dir.Inode, "renamed"); !errors.Is(err, syscall.EBUSY) {
-				t.Fatalf("last open link must remain protected: %v", err)
+			if err := writer.Unlink(ctx, dir.Inode, "renamed"); err != nil {
+				t.Fatalf("detach open last link: %v", err)
+			}
+			if info, err := other.Stat(ctx); err != nil || info.Nlink != 0 {
+				t.Fatalf("unlinked remote descriptor: %+v %v", info, err)
 			}
 			read(other, payload)
 			if err := other.Close(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := writer.Unlink(ctx, dir.Inode, "renamed"); err != nil {
-				t.Fatal(err)
+			if _, err := writer.GetAttr(ctx, alias.Inode); !errors.Is(err, meta.ErrNotFound) {
+				t.Fatalf("closed remote orphan retained metadata: %v", err)
 			}
 			// Remote special inode creation also retains its kind through RPC.
 			socket, err := writer.Create(ctx, 1, "socket", meta.KindSocket, 0o600, 0, 0)

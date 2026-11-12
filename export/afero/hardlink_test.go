@@ -3,7 +3,6 @@ package afero_test
 import (
 	"errors"
 	"os"
-	"syscall"
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/meta"
@@ -56,7 +55,7 @@ func TestHardLinkPathsAndOpenHandles(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.fs.Remove("dir/renamed"); !errors.Is(err, syscall.EBUSY) {
+	if err := f.fs.Remove("dir/renamed"); err != nil {
 		t.Fatalf("last open link: %v", err)
 	}
 	if err := other.Close(); err != nil {
@@ -100,5 +99,42 @@ func TestRemoveAllPreservesOutsideHardLink(t *testing.T) {
 	}
 	if err := f.fs.Remove("keep"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRemovedOpenDirectoryRetainsAttributesUntilClose(t *testing.T) {
+	f := testFixture(t, false)
+	if err := f.fs.Mkdir("target", 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.fs.Mkdir("source", 0700); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.fs.Open("target")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := old.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inode := info.Sys().(*meta.Entry).Inode
+	if err := f.fs.Rename("source", "target"); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := old.Stat(); err != nil || info.Sys().(*meta.Entry).Nlink != 0 || info.Mode().Perm() != 0750 {
+		t.Fatalf("replaced directory FD: %+v %v", info, err)
+	}
+	if items, err := old.Readdir(-1); err != nil || len(items) != 0 {
+		t.Fatalf("removed directory contents: %+v %v", items, err)
+	}
+	if err := f.fs.RemoveAll("target"); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.storage.Namespace().Get(inode); !errors.Is(err, meta.ErrNotFound) {
+		t.Fatalf("closed directory inode remains: %v", err)
 	}
 }

@@ -272,9 +272,7 @@ func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 	out.Size = uint64(entry.Size)
 	out.Mode = typeMode(entry) | entry.Mode
 	out.Nlink = uint32(entry.Nlink)
-	if out.Nlink == 0 {
-		out.Nlink = 1
-	}
+
 	out.Uid = entry.UID
 	out.Gid = entry.GID
 	if !entry.ModTime.IsZero() {

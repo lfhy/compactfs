@@ -45,3 +45,5 @@
 - 本地 Mount 请求 CAP_DIRECT_IO_ALLOW_MMAP，在支持该能力的内核允许现有 DIRECT_IO 句柄共享 mmap；没有启用 writeback-cache。COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 覆盖两引擎、跨 chunk 映射写、msync/fsync、普通读写与映射互相可见，以及卸载重开读回。客户端映射与普通 I/O 在独立 test 子进程运行，子进程先 munmap/关闭 FD，父进程只服务 FUSE、卸载并重开 core 比对数据；避免 self-FUSE 页故障占住服务 runtime。子进程有继承测试 deadline 的有界 context，失败先强制卸载本次 mount 再 kill/wait；stop/wait 同样有界，未 join 时不能关闭底层 core。真实阻塞 mmap READ 回归验证取消、子进程退出与挂载清空。远程未请求该能力，须先具备跨客户端数据失效协议。
 
 - Setattr映射显式atime/mtime及UTIME_NOW/OMIT，两个NOW共享同一取时，ctime由共享meta操作维护；fillAttr返回三种时间的秒/纳秒。Mount固定noatime，普通读取不引入metadata写；FUSE不自行补虚拟ctime。COMPACTFS_TEST_FUSE=1的TestMountedTimestamps覆盖两引擎实际utimensat、link、覆盖rename和读后时间不变。
+
+- OpendirHandle 在 Access 支持 core.InodeRetainer 时借一个真实 inode 引用，Releasedir 归还；raw 分页包装不重复取得引用。删除或覆盖打开目录后 Getattr/fstat 仍读真实 Nlink=0，最后 close 才允许 core 回收。普通打开文件经 DataFile 持有同一生命周期；fillAttr 不把零链接伪装为 1。不以 kernel Lookup 引用模拟 owner，cwd/O_PATH 的独立生命周期未在本步扩展。

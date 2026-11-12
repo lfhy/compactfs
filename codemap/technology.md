@@ -82,7 +82,7 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 
 目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。bbolt Range 直接 Seek；每页先通过无 fsync 的 Barrier 追平异步写队列，闲置库跳过空事务。FUSE 使用目录 fh 和有界 READDIRPLUS 回复，Lookup 继续由上游登记，Afero 有限数量枚举同样分页；每句柄默认 256、最多 4096 条。跨页不持有长期数据库快照，远处 cookie seek 可有界重扫。
 
-生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v4 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 才退休 inode，原有同步边界保持。
+生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v4 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
 
 实验 `fs/meta/pebble` 固定 `github.com/cockroachdb/pebble/v2 v2.1.7`：紧凑 I/D、只用 block cache、MemTable、Bloom、WAL/WriteBatch/Snapshot；默认每次修改同步 WAL，NoSync 另行显式选择。原型不承担现有 chunk 与备份契约。FreeCache v1.2.7、Ristretto/v2 v2.4.2 只在临时 modfile 的静态读取基准中比较，没有加入产品依赖或可变元数据缓存；[数据与边界](../docs/metadata-pebble.md)。
 

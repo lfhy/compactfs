@@ -7,9 +7,8 @@ import (
 )
 
 // Rename atomically replaces a compatible destination and retires its quota
-// and raw-cache references. Frontends must order this operation against their
-// own open handles: flush mutable source manifests and do not replace an open
-// destination unless the frontend implements detached-inode lifetime.
+// and raw-cache references after its last open owner releases. Open destination
+// files and explicitly retained metadata remain usable without a name.
 func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newName string) error {
 	if f.history != nil {
 		return f.renameHistory(ctx, inode, newParent, newName)
@@ -20,7 +19,12 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newName string) error {
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		return f.renameTarget(inode, newParent, newName)
-	}, func() (meta.Entry, error) { return f.namespace.RenameReplace(ctx, inode, newParent, newName) })
+	}, func(retain bool) (meta.Entry, error) {
+		if retain {
+			return f.namespace.RenameReplaceRetained(ctx, inode, newParent, newName)
+		}
+		return f.namespace.RenameReplace(ctx, inode, newParent, newName)
+	})
 	if err != nil || removed.Inode == 0 {
 		return err
 	}

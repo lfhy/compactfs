@@ -862,6 +862,13 @@ func (s *EngineStore) WalkHistory(ctx context.Context, visit func(HistoryVersion
 func (n *Namespace) Path(inode uint64) (string, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
+	return n.pathLocked(inode)
+}
+
+func (n *Namespace) pathLocked(inode uint64) (string, error) {
+	if oldPath := n.snapshot.Orphans[inode]; oldPath != "" {
+		return oldPath, nil
+	}
 	var names []string
 	for inode != 1 {
 		e, ok := n.snapshot.Entries[inode]
@@ -895,7 +902,7 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	dir, ok := n.snapshot.Entries[parent]
-	if !ok {
+	if !ok || n.snapshot.Orphans[parent] != "" {
 		err = ErrNotFound
 		return
 	}

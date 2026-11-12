@@ -7,7 +7,7 @@
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。
-- `links.go` 管理多 dentry 共享 inode：Snapshot.Dentries 必须保留完整名字表，Nlink 由目录索引派生，不写入 inode 二进制。Parent/Name 仅为仍存在的 canonical 名称；Lookup/ReadDirPage 返回实际目录项视图。Link 禁止目录，Unlink/RenameEntry 指定 parent/name；最后链接消失才返回退休 inode，数据/属性 Update 不得用旧句柄恢复已删名字。
+- `links.go` 管理多 dentry 共享 inode：Snapshot.Dentries 必须保留完整名字表，Nlink 由目录索引派生，不写入 inode 二进制。Parent/Name 为活跃 canonical 名称；orphan 保留最后的属性位置而不再有 dentry。Lookup/ReadDirPage 返回实际目录项视图。Link 禁止目录，Unlink/RenameEntry 指定 parent/name；最后链接消失时无 owner 可直接退休；Retained 入口把 inode 与历史路径持久到 orphan bucket，ReapOrphan 才最终删除，数据/属性 Update 不得用旧句柄恢复已删名字。
 - KindSocket / KindFIFO 表示只有路径和属性的特殊节点，Size=0 且 Chunks 为空；创建、更新、解码、快照校验和 RestoreEntry 使用同一类型约束，未知 kind（含整数截断）必须拒绝。history 也仅接受零数据、无 Patches 的特殊节点；生产 bbolt/Pebble、复制、迁移与备份保留类型，不保存内核端点或消息。独立 pebble/ 原型的能力另行界定。
 - 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
@@ -74,3 +74,5 @@
 - times.go 的 WriteStamp 为前台数据修改发本 Namespace 内票据，发票本身不更新inode。mtime/ctime各自记录已接受order，延迟chunk只更新较新字段，防chmod/link/utimens被旧任务回滚；这些order不编码，只有成功接受后发布，最终inode退休删除。AttrWithWrite在一次短读锁下合并size/时间且Chunks=nil、无manifest复制；恢复按journal扫描顺序ReplayWriteStamp保留精确历史时间。显式空AttributeUpdate与PreserveTimes的clean flush不动时间；ReplaceChunk仅换ref不改时间。
 
 - WriteStamp绑定Namespace指针与Load代数；Load先由调用方停止导出/任务，再替换RAM索引并推进代数。旧代数/其他Namespace的票据在属性合并和chunk发布返回ErrStaleWriteStamp，不能在重建后重放旧任务；journal恢复重新分配本代顺序并保留已记录时间。
+
+- `orphan.go` 的 Retained 拓扑事务在移除最后 dentry 同时保留 inode/chunks 和最后绝对历史路径；Nlink=0 从索引派生。ReapOrphan 只删目标 inode/chunks/marker，不碰旧名字，禁止误删复用名字。普通 canonical Unlink/Rename、Link 及在 orphan 目录创建名字均拒绝无名 inode。Snapshot.Validate/Save/Load、原生快照、Export/Import、备份与引用扫描保留 marker 和所有 chunks；孤儿 inode 的 Path 不再跟随可已删除或复用的旧 parent。owner 生命周期由 core/适配器管理，不在 meta 模拟 FD。

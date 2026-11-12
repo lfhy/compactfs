@@ -265,6 +265,7 @@ func (h *Handle) releaseReference() {
 	}
 	h.refs--
 	h.forgetIfIdleLocked()
+	h.fs.requestOrphanReap()
 }
 
 func (h *Handle) forgetIfIdle() {

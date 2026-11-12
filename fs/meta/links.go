@@ -15,7 +15,7 @@ func snapshotDentries(snapshot Snapshot) []Dentry {
 	}
 	result := make([]Dentry, 0, len(snapshot.Entries))
 	for inode, entry := range snapshot.Entries {
-		if inode != 1 {
+		if inode != 1 && snapshot.Orphans[inode] == "" {
 			result = append(result, Dentry{Parent: entry.Parent, Name: entry.Name, Inode: inode})
 		}
 	}
@@ -32,7 +32,7 @@ func validateSnapshotDentries(snapshot Snapshot) error {
 		}
 		entry, ok := snapshot.Entries[dentry.Inode]
 		parent, parentOK := snapshot.Entries[dentry.Parent]
-		if !ok || dentry.Inode == 1 || !parentOK || parent.Kind != KindDirectory {
+		if !ok || dentry.Inode == 1 || !parentOK || parent.Kind != KindDirectory || snapshot.Orphans[dentry.Inode] != "" || snapshot.Orphans[dentry.Parent] != "" {
 			return fmt.Errorf("invalid dentry %d/%s: %w", dentry.Parent, dentry.Name, ErrInvalidEntry)
 		}
 		key := Dentry{Parent: dentry.Parent, Name: dentry.Name}
@@ -48,8 +48,16 @@ func validateSnapshotDentries(snapshot Snapshot) error {
 			canonical[dentry.Inode] = true
 		}
 	}
+	for inode, oldPath := range snapshot.Orphans {
+		if inode == 1 || oldPath == "" || oldPath[0] != '/' || oldPath == "/" {
+			return fmt.Errorf("invalid orphan %d: %w", inode, ErrInvalidEntry)
+		}
+		if _, ok := snapshot.Entries[inode]; !ok {
+			return fmt.Errorf("orphan references absent inode %d: %w", inode, ErrInvalidEntry)
+		}
+	}
 	for inode := range snapshot.Entries {
-		if inode != 1 && !canonical[inode] {
+		if inode != 1 && !canonical[inode] && snapshot.Orphans[inode] == "" {
 			return fmt.Errorf("inode %d has no canonical dentry: %w", inode, ErrInvalidEntry)
 		}
 	}
@@ -59,7 +67,7 @@ func validateSnapshotDentries(snapshot Snapshot) error {
 func setSnapshotNlinks(snapshot *Snapshot) {
 	for inode, entry := range snapshot.Entries {
 		entry.Nlink = 0
-		if entry.Kind == KindDirectory {
+		if entry.Kind == KindDirectory && snapshot.Orphans[inode] == "" {
 			entry.Nlink = 2
 		}
 		snapshot.Entries[inode] = entry
@@ -154,14 +162,14 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	entry, ok := n.snapshot.Entries[inode]
-	if !ok {
+	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
 	if entry.Kind == KindDirectory {
 		return Entry{}, ErrLinkDirectory
 	}
 	dir, ok := n.snapshot.Entries[parent]
-	if !ok {
+	if !ok || n.snapshot.Orphans[parent] != "" {
 		return Entry{}, ErrNotFound
 	}
 	if dir.Kind != KindDirectory {
@@ -201,7 +209,7 @@ func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string) (Ent
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name)
+	return n.unlinkLocked(ctx, parent, name, false)
 }
 
 func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, error) {
@@ -213,10 +221,10 @@ func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, e
 		return Entry{}, ErrRootMutation
 	}
 	entry, ok := n.snapshot.Entries[inode]
-	if !ok {
+	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name)
+	return n.unlinkLocked(ctx, entry.Parent, entry.Name, false)
 }
 
 // UnlinkInode removes the current canonical name atomically with its lookup.
@@ -224,7 +232,7 @@ func (n *Namespace) UnlinkInode(ctx context.Context, inode uint64) (Entry, error
 	return n.unlinkCanonical(ctx, inode)
 }
 
-func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string) (Entry, error) {
+func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, retain bool) (Entry, error) {
 	inode := n.children[parent][name]
 	entry, ok := n.snapshot.Entries[inode]
 	if !ok {
@@ -241,10 +249,20 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	puts := []Entry{dir}
 	var deletes []uint64
 	removed := Entry{}
+	var orphanPath string
 	if len(n.links[inode]) == 1 {
-		deletes = []uint64{inode}
 		removed = cloneEntry(entry)
 		removed.Nlink = 0
+		if retain {
+			var err error
+			orphanPath, err = n.pathLocked(inode)
+			if err != nil {
+				return Entry{}, err
+			}
+			puts = append(puts, entry)
+		} else {
+			deletes = []uint64{inode}
+		}
 	} else {
 		entry = n.remainingCanonicalLocked(entry, dentry)
 		puts = append(puts, entry)
@@ -254,6 +272,11 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 		removedEntries = []Entry{entry}
 	}
 	if err := n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
+		if orphanPath != "" {
+			if err := tx.Put([]byte(orphansBucket), inodeKey(inode), []byte(orphanPath)); err != nil {
+				return err
+			}
+		}
 		return tx.Delete([]byte(dentriesBucket), dentryKey(parent, name))
 	}); err != nil {
 		return Entry{}, err
@@ -263,8 +286,17 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	n.acceptTimesLocked(inode, stamp, false, true)
 	n.removeDentryLocked(dentry)
 	if removed.Inode != 0 {
-		delete(n.snapshot.Entries, inode)
-		delete(n.timeOrders, inode)
+		if orphanPath != "" {
+			if n.snapshot.Orphans == nil {
+				n.snapshot.Orphans = make(map[uint64]string)
+			}
+			n.snapshot.Orphans[inode] = orphanPath
+			entry.Nlink = 0
+			n.snapshot.Entries[inode] = entry
+		} else {
+			delete(n.snapshot.Entries, inode)
+			delete(n.timeOrders, inode)
+		}
 		delete(n.links, inode)
 		delete(n.children, inode)
 	}
@@ -279,7 +311,7 @@ func (n *Namespace) RenameEntry(ctx context.Context, parent uint64, name string,
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true)
+	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, false)
 }
 
 func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64, newName string, replace bool) (Entry, error) {
@@ -291,13 +323,13 @@ func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64
 		return Entry{}, ErrRootMutation
 	}
 	entry, ok := n.snapshot.Entries[inode]
-	if !ok {
+	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace)
+	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace, false)
 }
 
-func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string, replace bool) (Entry, error) {
+func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string, replace, retain bool) (Entry, error) {
 	if err := validateName(newName); err != nil {
 		return Entry{}, err
 	}
@@ -310,7 +342,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		return Entry{}, ErrNotFound
 	}
 	dir, ok := n.snapshot.Entries[newParent]
-	if !ok {
+	if !ok || n.snapshot.Orphans[newParent] != "" {
 		return Entry{}, ErrNotFound
 	}
 	if dir.Kind != KindDirectory {
@@ -329,6 +361,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	var deletes []uint64
 	var removed, target Entry
 	stamp := n.NewWriteStamp()
+	var orphanPath string
 	if targetID := n.children[newParent][newName]; targetID != 0 {
 		if targetID == inode {
 			return Entry{}, nil
@@ -348,9 +381,18 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		}
 		target.ChangeTime = stamp.ChangeTime
 		if len(n.links[targetID]) == 1 {
-			deletes = []uint64{targetID}
 			removed = cloneEntry(target)
 			removed.Nlink = 0
+			if retain {
+				var err error
+				orphanPath, err = n.pathLocked(targetID)
+				if err != nil {
+					return Entry{}, err
+				}
+				puts = append(puts, target)
+			} else {
+				deletes = []uint64{targetID}
+			}
 		} else {
 			target = n.remainingCanonicalLocked(target, Dentry{Parent: newParent, Name: newName, Inode: targetID})
 			puts = append(puts, target)
@@ -371,6 +413,11 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		removedEntries = []Entry{target}
 	}
 	if err := n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
+		if orphanPath != "" {
+			if err := tx.Put([]byte(orphansBucket), inodeKey(target.Inode), []byte(orphanPath)); err != nil {
+				return err
+			}
+		}
 		if err := tx.Delete([]byte(dentriesBucket), dentryKey(parent, name)); err != nil {
 			return err
 		}
@@ -387,8 +434,17 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		n.snapshot.Entries[target.Inode] = target
 		n.removeDentryLocked(Dentry{Parent: newParent, Name: newName, Inode: target.Inode})
 		if removed.Inode != 0 {
-			delete(n.snapshot.Entries, target.Inode)
-			delete(n.timeOrders, target.Inode)
+			if orphanPath != "" {
+				if n.snapshot.Orphans == nil {
+					n.snapshot.Orphans = make(map[uint64]string)
+				}
+				n.snapshot.Orphans[target.Inode] = orphanPath
+				target.Nlink = 0
+				n.snapshot.Entries[target.Inode] = target
+			} else {
+				delete(n.snapshot.Entries, target.Inode)
+				delete(n.timeOrders, target.Inode)
+			}
 			delete(n.links, target.Inode)
 			delete(n.children, target.Inode)
 		}

@@ -108,6 +108,11 @@ func (f *FileSystem) CreateData(ctx context.Context, parent uint64, name string,
 }
 
 func (f *FileSystem) SyncMetadata(ctx context.Context) error {
+	if f.orphansPending.Load() {
+		if err := f.reapOrphans(ctx); err != nil {
+			return err
+		}
+	}
 	if syncer, ok := f.namespace.Store().Engine.(meta.Syncer); ok {
 		return syncer.Sync(ctx)
 	}

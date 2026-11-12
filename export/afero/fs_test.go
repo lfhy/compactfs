@@ -454,26 +454,23 @@ func TestDirectoryCursorsAndNamespaceOperations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := x.fs.Remove("dir/b"); !errors.Is(err, syscall.EBUSY) {
-		t.Fatalf("remove open file: %v", err)
-	}
-	if err := x.fs.RemoveAll("dir"); !errors.Is(err, syscall.EBUSY) {
-		t.Fatalf("RemoveAll open subtree: %v", err)
-	}
-	if _, err := x.fs.Stat("dir/a"); err != nil {
-		t.Fatalf("RemoveAll deleted before busy preflight: %v", err)
-	}
-	if err := x.fs.Rename("dir/a", "dir/b"); !errors.Is(err, syscall.EBUSY) {
-		t.Fatalf("replace open target: %v", err)
-	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
 	if err := x.fs.Rename("dir/a", "dir/b"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := afero.ReadFile(x.fs, "dir/b"); err != nil || string(got) != "a" {
 		t.Fatalf("replaced target: %q %v", got, err)
+	}
+	if info, err := file.Stat(); err != nil || info.Sys().(*meta.Entry).Nlink != 0 {
+		t.Fatalf("old target descriptor: %+v %v", info, err)
+	}
+	if err := x.fs.RemoveAll("dir"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt([]byte("open"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
 	}
 	if err := x.fs.RemoveAll("dir"); err != nil {
 		t.Fatal(err)

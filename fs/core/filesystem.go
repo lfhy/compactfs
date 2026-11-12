@@ -58,7 +58,14 @@ type FileSystem struct {
 	stagedFiles       map[uint64]*stagedFile
 	openMu            sync.Mutex
 	openHandles       map[uint64]*Handle
-	topologyMu        sync.RWMutex // Open registration versus final inode removal
+	topologyMu        sync.RWMutex   // Open registration versus final inode removal
+	metadataRefs      map[uint64]int // guarded by topologyMu
+	orphansPending    atomic.Bool
+	orphanMu          sync.Mutex
+	orphanCancel      context.CancelFunc
+	orphanWake        chan struct{}
+	orphanDone        chan struct{}
+	orphanClosing     bool
 	retireMu          sync.Mutex
 	retired           []string
 	stagedBufferLimit int64
@@ -362,6 +369,18 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		_ = f.Close()
 		return nil, err
 	}
+	// A previous process's unlinked inodes have no surviving owners. Recover
+	// the history journal first so its committed versions retain their objects.
+	if len(f.namespace.OrphanInodes()) != 0 {
+		if err := f.reapOrphans(context.Background()); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		if err := f.SyncMetadata(context.Background()); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+	}
 	if config.MetadataBackup != nil {
 		if err := f.startMetadataBackup(*config.MetadataBackup); err != nil {
 			_ = f.Close()
@@ -391,6 +410,7 @@ func (f *FileSystem) Close() error {
 }
 
 func (f *FileSystem) close() error {
+	f.stopOrphanReaper()
 	var backupErr error
 	if f.backup != nil {
 		f.backup.Stop()
