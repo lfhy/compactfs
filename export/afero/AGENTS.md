@@ -15,7 +15,7 @@
 - Close/Sync 按配置确认本地或 backend，FS.Close 不关闭调用方传入的引擎；调用方之后依次关闭 core、缓存、元数据和 worker。
 - New 不隐式启动诊断；SDK 如需 stat/log/sync 或 pprof，通过 fs/stat.Listen 显式借用引擎。先停止应用及适配句柄，并在关闭 core 前关闭和等待诊断服务；诊断服务不会代为关闭 core。
 - core 当前没有最后 unlink 后仍开放的 inode 生命周期；Remove、RemoveAll 和覆盖 Rename 只有移除打开目标的最后链接时返回 EBUSY。RemoveAll 按 inode 累计所删名字数，不能因每个别名单独看仍有链接而删空活动 inode。
-- 不模拟符号链接、atime 或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
+- 不模拟符号链接或宿主权限检查；这些限制、根路径语义与跨实例共享边界明确写进 README。
 - 可运行接入示例维护在 `examples/afero/main.go`，README 区分 SDK With* 与 CLI TOML；更新配置时同步说明 Afero/FUSE 同卷切换所需的 backend、元数据、分块与关闭/排空顺序，并在隔离目录验证双向读回。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/afero ./fs/option ./fs/core ./fs/meta`，包含实际 afero helpers、io/fs fstest、并发追加、重开与同步失败；fs/option 的跨导出用例覆盖共同选项、阻塞编码器同步和无原缓存的备份恢复。并发变化追加 race。新入口同步更新 codemap 与使用示例。
@@ -31,3 +31,5 @@
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
 
 - New 接受 core.Access，同 inode 的共享内容使用 core.DataFile；路径遍历、分页、元数据同步经 Access。RemoveAll 按页收集后序删除项，不要求远端返回完整目录。适配器仍不拥有 Access 生命周期。
+
+- Chtimes精确设置atime/mtime，ctime经共享core/meta更新；Stat.Sys返回meta.Entry包含三时间。默认noatime，Read/ReadAt和目录枚举不产生时间持久更新；不能给读取额外添加每次事务。

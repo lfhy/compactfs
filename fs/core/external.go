@@ -112,6 +112,7 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 			}
 			e.Size = size
 			e.ModTime = time.Now().UTC()
+			e.ChangeTime = e.ModTime
 			return nil
 		})
 		return err

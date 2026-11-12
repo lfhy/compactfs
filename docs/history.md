@@ -161,7 +161,7 @@ cpfs history checkpoint /projects --label before-edit --json
 
 历史列表每页最多 8 MiB 编码记录，单个更大的版本独占一页（单记录最大 64 MiB）。因此可能少于 --limit，SDK/CLI 分页应继续使用最后 ID，直到空页；该限制不等于严格的 Go Heap 字节上限，解码对象仍有额外开销。
 
-历史二进制记录 `CPFSHV02` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。journal 模式产生此类增量版本；backend 模式继续产生完整引用版本。本次开发格式不兼容先前的 `CPFSHV01` 测试记录。
+历史二进制记录 `CPFSHV03` 支持不可变 base manifest 与 `Patches` 范围列表；保存属性是回放后的状态，增量对象可由多个版本共享。备份、迁移及恢复同时验证两类对象；恢复只物化受修改窗口，完成后再原子发布新 inode。journal 模式产生此类增量版本；backend 模式继续产生完整引用版本。本次 schema4 开发格式不兼容先前的 CPFSHV01/02 测试记录。历史 preimage 精确保留 atime/mtime/ctime；恢复保留保存的 atime/mtime，并给新操作分配 ctime。
 
 ## 源码参考与验证
 
@@ -172,3 +172,5 @@ cpfs history checkpoint /projects --label before-edit --json
 restore --version 发布所选文件的保存状态；重命名后的新路径不会因此自动移走。目录可用 restore 路径 --at 递归选择镜像，不提供整卷事务撤销或对新建路径的反向删除。
 
 未处理日志的 epoch 在首条记录前提交到元数据库，local/backend fsync 同步这个绑定与日志；换缓存、禁用 journal 或裸元数据迁移时显式拒绝遗漏日志。请先在原配置上 `compactfs sync` 并正常卸载，再切换模式或迁移。原缓存丢失且尚未 backend sync 的历史无法由旧的远端备份凭空重建；只有完成的 backend 快照是独立恢复点。
+
+本地 journal 的写记录使用 tag 4（raw）/5（MinLZ），94 字节头保存 inode、offset、旧 size、旧/新 mtime 与 ctime、操作时间和原文长度。每条时间用 presence、64 位 Unix 秒、32 位纳秒，避免 UnixNano 截断；恢复精确保留已确认写的时间，按原记录顺序重新分配运行期排序。该记录变化不修改原始数据对象、压缩格式、日志容量限制或 local/backend 确认边界。

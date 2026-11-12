@@ -17,8 +17,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-const Version = 1
-const NamespaceVersion = 2
+const Version = 3
+const NamespaceVersion = 4
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 

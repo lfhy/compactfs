@@ -525,7 +525,8 @@ func TestRenameAndAttributesPreserveOpenWrites(t *testing.T) {
 				t.Fatal(err)
 			}
 			modified := time.Unix(1700000000, 123).UTC()
-			if err := x.fs.Chtimes("after", time.Now(), modified); err != nil {
+			accessed := time.Unix(-1, 987654321).UTC()
+			if err := x.fs.Chtimes("after", accessed, modified); err != nil {
 				t.Fatal(err)
 			}
 			if err := file.Close(); err != nil {
@@ -542,7 +543,7 @@ func TestRenameAndAttributesPreserveOpenWrites(t *testing.T) {
 				t.Fatalf("renamed metadata: %v %v", info, err)
 			}
 			entry := info.Sys().(*meta.Entry)
-			if entry.UID != 321 || entry.GID != 655 || len(entry.Chunks) != 0 {
+			if entry.UID != 321 || entry.GID != 655 || len(entry.Chunks) != 0 || !entry.AccessTime.Equal(accessed) || entry.ChangeTime.IsZero() {
 				t.Fatalf("owner metadata: %+v", entry)
 			}
 		})

@@ -31,3 +31,5 @@
 - 兼容 `/v1/files/` HTTP 在取得用户门禁之前，用已验STS到期时间与请求开始时 PlanTTL 的较早值绑定期限；默认路由与目标 namespace 服务取消也必须唤醒请求。门禁覆盖 Admission、服务/计划/文件锁、body、写入、签名 ACK 和 Flush；所有锁排队遵守 context。真实 socket 读写 deadline 由取消回调提前触发，清理先等待回调结束再还原 keepalive deadline，超时不得隐式返回成功。
 
 - 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。
+
+- schema4文件服务协议为默认空间v3/命名空间v4，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。

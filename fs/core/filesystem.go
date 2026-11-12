@@ -543,6 +543,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	entry.Size = newSize
 	entry.Chunks = refs[:int((newSize+int64(f.splitter.Size)-1)/int64(f.splitter.Size))]
 	entry.ModTime = time.Now().UTC()
+	entry.ChangeTime = entry.ModTime
 	if err := f.namespace.Update(ctx, entry); err != nil {
 		f.quota.Reconcile(f.namespace.Snapshot())
 		return err
@@ -555,6 +556,8 @@ func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) 
 		return errors.New("negative file size")
 	}
 	if size == entry.Size {
+		entry.ModTime = time.Now().UTC()
+		entry.ChangeTime = entry.ModTime
 		return nil
 	}
 	if err := f.quota.Set(entry.Inode, size); err != nil {
@@ -581,6 +584,7 @@ func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) 
 	}
 	entry.Size = size
 	entry.ModTime = time.Now().UTC()
+	entry.ChangeTime = entry.ModTime
 	return nil
 }
 

@@ -174,7 +174,7 @@ mkdir -p "$HOME/mnt/compactfs-afero"
 - 支持 OpenFile 标志、追加、定位读写、Seek、Truncate、属性、目录枚举与重命名。`ReadAt` / `WriteAt` 不改偏移，追加句柄不允许 WriteAt，扩展区域读零。
 - Remove/RemoveAll 和覆盖 Rename 移除打开目标的最后链接时返回 `EBUSY`；仍有其他名字时可移除所选链接，源文件可以在打开时重命名。尚不支持最后 unlink 后继续访问。
 - 目录按名称排序，有限数量的 Readdir/ReadDir 使用有界页；全部结果请求仍会分配完整结果。跨页不维持数据库快照，Seek(0) 重新枚举。
-- mode/uid/gid/mtime 会保存，不执行宿主权限检查，不存 atime，不支持符号链接。
+- mode/uid/gid 与 atime/mtime/ctime 会保存；Chtimes 设置访问和修改时间，修改操作维护 ctime。默认 noatime，读取不更新时间；不执行宿主权限检查，不支持符号链接。
 - 具体 `*FS` 的 `Link(oldname, newname)` 为同卷非目录 inode 创建硬链接；所有名字共享数据与属性，删除一个名字保留其他链接。`afero.Fs` 没有硬链接方法，`afero.Linker` 是符号链接接口，不能用于此操作。完整备份保留链接关系，按路径历史恢复生成新 inode。
 - Stat/Readdir 以 `os.ModeSocket` / `os.ModeNamedPipe` 标识共享元数据中的 socket/FIFO，支持其属性与路径管理；Open/OpenFile 明确拒绝把它们作为普通文件流打开。afero.Fs 没有 Mknod 或内核 IPC 接口，应用需通过 FUSE 路径使用当前主机的 socket/FIFO；[路径持久化不恢复通信状态](../../docs/setup.md#unix-路径-socket-与-fifo)。
 - 路径错误为 `*os.PathError`，Rename 为 `*os.LinkError`，可用 `errors.Is` / `os.IsNotExist` 判断。

@@ -5,14 +5,15 @@ import (
 	"time"
 )
 
-// AttributeUpdate changes only inode permissions, ownership and modification
-// time. A nil field preserves its current value; Mode contains permission and
+// AttributeUpdate changes only inode permissions, ownership and access/modify
+// times. Any nonempty request updates ctime, including setting the same value. A nil field preserves its current value; Mode contains permission and
 // special bits only (0o7777), without file-type bits.
 type AttributeUpdate struct {
-	Mode    *uint32
-	UID     *uint32
-	GID     *uint32
-	ModTime *time.Time
+	Mode       *uint32
+	UID        *uint32
+	GID        *uint32
+	ModTime    *time.Time
+	AccessTime *time.Time
 }
 
 // UpdateAttributes updates the latest inode without copying or diffing its
@@ -37,6 +38,15 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	if update.GID != nil {
 		entry.GID = *update.GID
 	}
+	changed := update.Mode != nil || update.UID != nil || update.GID != nil || update.ModTime != nil || update.AccessTime != nil
+	stamp := WriteStamp{}
+	if changed {
+		stamp = n.NewWriteStamp()
+		entry.ChangeTime = stamp.ChangeTime
+	}
+	if update.AccessTime != nil {
+		entry.AccessTime = *update.AccessTime
+	}
 	if update.ModTime != nil {
 		entry.ModTime = *update.ModTime
 	}
@@ -57,6 +67,9 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	// backpressure or synchronous storage I/O.
 	n.mu.Lock()
 	n.snapshot.Entries[inode] = entry
+	if changed {
+		n.acceptTimesLocked(inode, stamp, update.ModTime != nil, true)
+	}
 	n.mu.Unlock()
 	entry.Chunks = nil
 	return entry, nil

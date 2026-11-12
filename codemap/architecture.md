@@ -182,7 +182,7 @@ flowchart TD
 - 集群使用离线角色 AK/SK、WebSocket AUTH 和小型控制请求/响应 HMAC-SHA256，绑定 request ID/序号。Meta 发放目标隔离的 STS，Data/compute 本地验证范围和持久 epoch/incarnation，临时 SK 无签票权。bulk 以 XXH3-128 校验，明文可信网络不承诺保密；Gateway 不持签票密钥。
 - Data 对象授权范围、receipt 序列化、响应证明和签名 header 由 `fs/cluster/data/auth.go` 统一定义，cmd 与 SDK 复用该规范，cmd 保留身份与 Issuer 策略。
 - 标准 net/http 同端口提供 WebSocket 控制 RPC、HTTP stream 和签名 HEAD 探测；Nginx 管公网 TLS。direct 连接注册的 Data 内网/public入口，读只竞速同节点，双入口写先探测再单次PUT；proxy 经 Gateway/Meta 的 /nodes。远程压缩按能力/队列/网络成本选择，失败回退 CPU，结果经完整验证后复用 chunk.Store。
-- afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile，具体 FS 另提供硬链接 Link；不提供符号链接、atime 或宿主权限检查。删除/覆盖打开目标的最后链接返回 EBUSY，不提供完整 POSIX unlink-open。
+- afero 已实现完整 Fs/File 方法及 io/fs.ReadDirFile，具体 FS 另提供硬链接 Link；不提供符号链接或宿主权限检查，显式Chtimes支持atime/mtime并维护ctime，默认读取noatime。删除/覆盖打开目标的最后链接返回 EBUSY，不提供完整 POSIX unlink-open。
 
 集群 `fs/cluster/authority` 为 namespace 与 placement 提供统一应用 WAL，独立 `utils/raft` 的 WAL另存 term/vote/commit 与确定命令。多数派提交并完成本机 native Apply 后确认，`replica.Engine` 调用 `meta.ApplyReplication` 应用确定 edits。失主或不确定结果后关闭旧会话并重建 core，不能将正常 Commit/Apply 短暂水位差当成失主。候选必须日志足够新，每 term 单票持久；配置哈希固定，优先级不改变 quorum。全 WAL 保留用于 native 丢失与恢复态节点重建，不能凭丢失的自身权重恢复投票。
 
@@ -196,7 +196,7 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v3、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v4、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
 
 对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
 

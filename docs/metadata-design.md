@@ -30,6 +30,8 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 `UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk` 和 `Modify` 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。50ms 人为停顿、满队列及后续 Modify 修复的验证见[读锁证据](metadata-reader-progress-20261111.md)，不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
 
+metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。兼容性验证见[时间戳记录](metadata-timestamps-validation-20261112.md)。
+
 目录读取采用有限页和名字游标；FUSE 虚拟 `.`/`..` 不写入持久命名空间。三种导出共用 core，FUSE/SDK 的命名与属性行为应一致；NBD 导出镜像文件的数据和同步接口，块设备上由客户机文件系统维护自己的目录和 inode。
 
 ## 当前仍会限制 Meta 的路径
@@ -60,9 +62,9 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 ## 本地语义的未完成部分
 
-当前小型 xfstests 列表在两引擎上均为 7 PASS / 4 FAIL / 4 NOTRUN，不能据此声称已具有完整 POSIX 兼容性。
+目录修复时两引擎原 15 例为 7 PASS / 4 FAIL / 4 NOTRUN；后续时间戳修复的 221/236/309 已分别通过。逐轮版本和结果保留在验证记录，不以选定用例代表完整 POSIX 兼容性。
 
-- **时间戳**：Entry 尚无独立 atime/ctime；显式 atime setter、link 的 ctime、目录命名修改的 mtime/ctime 尚不完整。完整实现要覆盖元数据编码、FUSE/Afero、普通/staging/direct 写、truncate/TRIM、history/journal、备份恢复与复制；旧任务不得覆盖更新更晚的属性事件。排序不能只依赖墙上时钟或取时间最大值。格式变更必须显式版本化，不自动改写现有卷。noatime 可作为性能策略，但不能忽略显式设置 atime。
+- **时间戳**：三种时间及 noatime 策略已实现，覆盖普通/staging/direct 写、truncate/TRIM、history/journal 与备份恢复；epoch、负秒和超出 UnixNano 年份可精确保存。共享 mmap 的时间行为和更多并发组合继续由扩展上游用例检验。
 - **打开后的删除与覆盖**：目前最后链接仍打开时返回 EBUSY，目录被覆盖后的旧 FD 属性也未完整保留。需要孤儿 inode、打开引用和远程会话的生命周期：名字先消失，旧句柄继续访问原 inode，最后引用释放后才回收数据、raw pin 与额度；恢复、备份和 GC 必须理解该状态。
 - **其他能力**：symlink、设备节点、ACL/xattr 等尚未实现。Unix socket/FIFO 的路径元数据已支持，实际 IPC 由同主机内核提供，不能解释成跨主机通信。
 

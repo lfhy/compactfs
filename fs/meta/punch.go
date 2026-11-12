@@ -3,7 +3,6 @@ package meta
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 )
@@ -39,7 +38,8 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 	if len(retired) == 0 {
 		return nil, nil
 	}
-	entry.ModTime = time.Now().UTC()
+	stamp := n.NewWriteStamp()
+	entry.ModTime, entry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	value, err := encodeEntryMetadata(entry)
 	if err != nil {
 		return nil, err
@@ -63,5 +63,6 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 		entry.Chunks = entry.Chunks[:len(entry.Chunks)-1]
 	}
 	n.snapshot.Entries[inode] = entry
+	n.acceptTimesLocked(inode, stamp, true, true)
 	return retired, nil
 }

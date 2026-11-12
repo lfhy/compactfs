@@ -453,9 +453,9 @@ func (f *FS) Chown(name string, uid, gid int) error {
 	return f.setAttr("chown", name, update)
 }
 
-// Chtimes updates mtime. The current metadata format does not store atime.
+// Chtimes updates access and modification time; reads use noatime semantics.
 func (f *FS) Chtimes(name string, atime, mtime time.Time) error {
-	return f.setAttr("chtimes", name, core.AttrUpdate{ModTime: &mtime})
+	return f.setAttr("chtimes", name, core.AttrUpdate{AccessTime: &atime, ModTime: &mtime})
 }
 
 // Sync drains open files and background uploads to the backend. Concurrent

@@ -106,7 +106,7 @@ func run() (err error) {
 		return err
 	}
 	data := fmt.Sprintf("fd=%d,rootmode=40755,user_id=%d,group_id=%d,max_read=1048576,allow_other,default_permissions", fd, os.Getuid(), os.Getgid())
-	if err = syscall.Mount(source, mountpoint, "fuse", syscall.MS_NOSUID|syscall.MS_NODEV, data); err != nil {
+	if err = syscall.Mount(source, mountpoint, "fuse", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOATIME, data); err != nil {
 		_ = syscall.Close(fd)
 		return err
 	}

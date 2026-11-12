@@ -84,13 +84,6 @@ func (f *File) Stat(ctx context.Context) (meta.Entry, error) {
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	if f.h.fs.staging == nil {
-		f.h.mu.Lock()
-		if f.h.entryLoaded {
-			entry.Size, entry.ModTime = f.h.entry.Size, f.h.entry.ModTime
-		}
-		f.h.mu.Unlock()
-	}
 	return entry, nil
 }
 

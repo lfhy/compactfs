@@ -18,7 +18,10 @@ import (
 	"github.com/minio/minlz"
 )
 
-const journalWriteHeader = 53
+const journalWriteRaw = 4
+const journalWriteMinLZ = 5
+const journalTimeBytes = 13
+const journalWriteHeader = 25 + 5*journalTimeBytes + 4
 const maxJournalWrites = 256
 const maxJournalFiles = 256
 const maxJournalMetadataBytes = 16 << 20
@@ -300,11 +303,14 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 		return err
 	}
 	var header [journalWriteHeader]byte
-	header[0] = 2
-	for i, value := range []uint64{h.inode, uint64(off), uint64(old.Size), uint64(old.ModTime.UnixNano()), uint64(current.ModTime.UnixNano()), uint64(when.UnixNano())} {
+	header[0] = journalWriteRaw
+	for i, value := range []uint64{h.inode, uint64(off), uint64(old.Size)} {
 		binary.LittleEndian.PutUint64(header[1+8*i:], value)
 	}
-	binary.LittleEndian.PutUint32(header[49:], uint32(len(data)))
+	for i, stamp := range []time.Time{old.ModTime, old.ChangeTime, current.ModTime, current.ChangeTime, when} {
+		putJournalTime(header[25+i*journalTimeBytes:], stamp)
+	}
+	binary.LittleEndian.PutUint32(header[journalWriteHeader-4:], uint32(len(data)))
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	stored := data
@@ -315,7 +321,7 @@ func (h *Handle) appendJournalWrite(ctx context.Context, data []byte, off int64)
 				j.encodeBuffer = make([]byte, length)
 			}
 			if encoded := minlz.TryEncode(j.encodeBuffer, data, minlz.LevelSuperFast); len(encoded) > 0 && len(encoded) < len(data) {
-				stored, header[0] = encoded, 3
+				stored, header[0] = encoded, journalWriteMinLZ
 			}
 		}
 	}
@@ -330,27 +336,32 @@ type journalWrite struct {
 	inode                  uint64
 	offset, oldSize        int64
 	oldTime, newTime, when time.Time
+	oldChange, newChange   time.Time
 	data                   []byte // borrowed only during Scan callback
 	patches                []meta.HistoryPatch
 }
 
 func journalWriteInfo(data []byte, limit int64) (journalWrite, error) {
 	var w journalWrite
-	if len(data) < journalWriteHeader || (data[0] != 2 && data[0] != 3) {
+	if len(data) < journalWriteHeader || (data[0] != journalWriteRaw && data[0] != journalWriteMinLZ) {
 		return w, errors.New("invalid history journal write")
 	}
-	rawLength := int64(binary.LittleEndian.Uint32(data[49:]))
+	rawLength := int64(binary.LittleEndian.Uint32(data[journalWriteHeader-4:]))
 	if rawLength <= 0 || rawLength > limit-journalWriteHeader {
 		return w, errors.New("invalid history journal decoded length")
 	}
 	w.inode = binary.LittleEndian.Uint64(data[1:])
 	w.offset = int64(binary.LittleEndian.Uint64(data[9:]))
 	w.oldSize = int64(binary.LittleEndian.Uint64(data[17:]))
-	w.oldTime = time.Unix(0, int64(binary.LittleEndian.Uint64(data[25:]))).UTC()
-	w.newTime = time.Unix(0, int64(binary.LittleEndian.Uint64(data[33:]))).UTC()
-	w.when = time.Unix(0, int64(binary.LittleEndian.Uint64(data[41:]))).UTC()
+	for i, stamp := range []*time.Time{&w.oldTime, &w.oldChange, &w.newTime, &w.newChange, &w.when} {
+		value, err := readJournalTime(data[25+i*journalTimeBytes:])
+		if err != nil {
+			return w, err
+		}
+		*stamp = value
+	}
 	w.data = data[journalWriteHeader:]
-	if data[0] == 3 {
+	if data[0] == journalWriteMinLZ {
 		ok, n, err := minlz.IsMinLZ(w.data)
 		if err != nil || !ok || int64(n) != rawLength {
 			return w, errors.New("invalid minlz journal length")
@@ -366,7 +377,7 @@ func journalWriteInfo(data []byte, limit int64) (journalWrite, error) {
 
 func decodeJournalWrite(data, decoded []byte, limit int64) (journalWrite, error) {
 	w, err := journalWriteInfo(data, limit)
-	if err == nil && data[0] == 3 {
+	if err == nil && data[0] == journalWriteMinLZ {
 		w.data, err = minlz.Decode(decoded, w.data)
 	}
 	return w, err
@@ -428,7 +439,7 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 		return err
 	}
 	f.quota.Reconcile(f.namespace.Snapshot())
-	lastTimes := make(map[uint64]time.Time)
+	lastTimes := make(map[uint64]meta.WriteStamp)
 	var decoded []byte
 	if err := j.log.Scan(ctx, func(data []byte) error {
 		if len(data) > 0 && data[0] == 1 {
@@ -438,7 +449,7 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if data[0] == 3 {
+		if data[0] == journalWriteMinLZ {
 			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists {
@@ -449,9 +460,10 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 		}
 		state := f.stagedFile(w.inode)
 		state.mu.Lock()
+		state.writeStamp = f.namespace.ReplayWriteStamp(w.newTime, w.newChange)
 		state.modTime = w.newTime
+		lastTimes[w.inode] = state.writeStamp
 		state.mu.Unlock()
-		lastTimes[w.inode] = w.newTime
 		return nil
 	}); err != nil {
 		return err
@@ -459,8 +471,11 @@ func (f *FileSystem) recoverHistoryJournal(ctx context.Context) error {
 	if err := f.syncBackendData(ctx); err != nil {
 		return err
 	}
-	for inode, modTime := range lastTimes {
-		if _, err := f.namespace.Modify(ctx, inode, func(e *meta.Entry) error { e.ModTime = modTime; return nil }); err != nil {
+	for inode, stamp := range lastTimes {
+		if _, err := f.namespace.Modify(ctx, inode, func(e *meta.Entry) error {
+			e.ModTime, e.ChangeTime = stamp.ModTime, stamp.ChangeTime
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
@@ -666,7 +681,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		if err != nil {
 			return err
 		}
-		if data[0] == 3 {
+		if data[0] == journalWriteMinLZ {
 			decoded = w.data
 		}
 		if _, exists := bases[w.inode]; !exists || len(writes) >= maxJournalWrites {
@@ -719,7 +734,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		if v.Entry.Size != w.oldSize {
 			return nil, errors.New("history journal preimage size mismatch")
 		}
-		v.Entry.Size, v.Entry.ModTime = w.oldSize, w.oldTime
+		v.Entry.Size, v.Entry.ModTime, v.Entry.ChangeTime = w.oldSize, w.oldTime, w.oldChange
 		v.ID, v.Time, v.Operation, v.Offset, v.Length = 0, w.when, "write", w.offset, 0
 		for _, patch := range w.patches {
 			v.Length += patch.Length
@@ -727,7 +742,7 @@ func (f *FileSystem) packHistoryJournal(ctx context.Context) ([]meta.HistoryVers
 		v.Patches = append([]meta.HistoryPatch(nil), v.Patches...)
 		versions = append(versions, v)
 		v.Entry.Size = max(w.oldSize, w.offset+v.Length)
-		v.Entry.ModTime = w.newTime
+		v.Entry.ModTime, v.Entry.ChangeTime = w.newTime, w.newChange
 		v.Patches = append([]meta.HistoryPatch(nil), v.Patches...)
 		for _, patch := range w.patches {
 			if n := len(v.Patches); n > 0 && v.Patches[n-1].Ref == patch.Ref && v.Patches[n-1].Offset+v.Patches[n-1].Length == patch.Offset && v.Patches[n-1].DataOffset+v.Patches[n-1].Length == patch.DataOffset {

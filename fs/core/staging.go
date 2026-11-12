@@ -16,16 +16,17 @@ import (
 // All handles of an inode share the mutable tail. Sealed chunks belong to the
 // disk cache, so a slow encoder cannot accumulate raw buffers in this map.
 type stagedFile struct {
-	mu        sync.Mutex
-	loaded    bool
-	size      int64
-	modTime   time.Time
-	lastWrite time.Time
-	pending   map[int]*pendingChunk
-	active    map[int]*pendingChunk
-	jobs      map[*pendingChunk]struct{}
-	firstErr  error
-	removed   bool
+	mu         sync.Mutex
+	loaded     bool
+	size       int64
+	modTime    time.Time
+	writeStamp meta.WriteStamp
+	lastWrite  time.Time
+	pending    map[int]*pendingChunk
+	active     map[int]*pendingChunk
+	jobs       map[*pendingChunk]struct{}
+	firstErr   error
+	removed    bool
 }
 
 func (f *FileSystem) stagedFile(inode uint64) *stagedFile {
@@ -63,9 +64,7 @@ func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (meta.Entry, e
 		state.modTime = entry.ModTime
 		state.loaded = true
 	}
-	entry.Size = state.size
-	entry.ModTime = state.modTime
-	return entry, nil
+	return f.namespace.AttrWithWrite(inode, state.size, state.writeStamp)
 }
 
 func (f *FileSystem) writeStaged(ctx context.Context, inode uint64, data []byte, off int64) error {
@@ -137,7 +136,8 @@ func (f *FileSystem) writeStagedLocked(ctx context.Context, state *stagedFile, i
 		markStagedWritten(pending, int(from-start), int(to-start))
 	}
 	state.size = newSize
-	state.modTime = time.Now().UTC()
+	state.writeStamp = f.namespace.NewWriteStamp()
+	state.modTime = state.writeStamp.ModTime
 	state.lastWrite = time.Now()
 	// Async direct I/O can deliver sequential requests out of order. Seal a
 	// chunk only once all of its bytes have been written, or on memory pressure;
@@ -210,7 +210,7 @@ func (f *FileSystem) sealStaged(ctx context.Context, state *stagedFile, index in
 }
 
 func (f *FileSystem) persistStaged(ctx context.Context, state *stagedFile, inode uint64, index int, ref *chunk.Ref) error {
-	update := meta.FileChunkUpdate{Size: state.size, ModTime: state.modTime, Count: int((state.size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size)), Index: -1}
+	update := meta.FileChunkUpdate{Size: state.size, ModTime: state.modTime, WriteStamp: state.writeStamp, PreserveTimes: state.writeStamp == (meta.WriteStamp{}), Count: int((state.size + int64(f.splitter.Size) - 1) / int64(f.splitter.Size)), Index: -1}
 	if ref != nil {
 		update.Index = index
 		update.Ref = *ref

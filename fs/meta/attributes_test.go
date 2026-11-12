@@ -87,6 +87,10 @@ func TestUpdateAttributesPreservesDataAndTopologyAcrossEngines(t *testing.T) {
 				}
 				expected := want.Entries[inode]
 				expected.Mode, expected.UID, expected.GID, expected.ModTime = mode, uid, gid, stamp
+				if !updated.ChangeTime.After(expected.ChangeTime) {
+					t.Fatal("attribute request did not advance ctime")
+				}
+				expected.ChangeTime = updated.ChangeTime
 				want.Entries[inode] = expected
 				expected.Chunks = nil
 				if guard.puts != 1 || !reflect.DeepEqual(updated, expected) {
@@ -345,12 +349,16 @@ func TestUpdateAttributesAcceptedAsyncMutationSurvivesCancellation(t *testing.T)
 	// queued callback, even though the native writer has not reached it yet.
 	mode, uid, gid, stamp = 0, 0, 0, time.Time{}
 	laterGID := uint32(2002)
-	if _, err := ns.UpdateAttributes(ctx, file.Inode, AttributeUpdate{GID: &laterGID}); err != nil {
+	later, err := ns.UpdateAttributes(ctx, file.Inode, AttributeUpdate{GID: &laterGID})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !later.ChangeTime.After(accepted.ChangeTime) {
+		t.Fatal("later ownership request did not advance ctime")
 	}
 	want := ns.Snapshot()
 	expected := accepted
-	expected.GID = laterGID
+	expected.GID, expected.ChangeTime = laterGID, later.ChangeTime
 	if current := want.Entries[file.Inode]; !reflect.DeepEqual(current, expected) {
 		t.Fatalf("queued update changed RAM attributes: got=%+v want=%+v", current, expected)
 	}

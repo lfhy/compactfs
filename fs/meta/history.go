@@ -22,7 +22,7 @@ const (
 	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV02"
+	historyMagic          = "CPFSHV03"
 	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.
@@ -903,9 +903,11 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 		err = ErrNotDirectory
 		return
 	}
+	stamp := n.NewWriteStamp()
+	dir.ModTime, dir.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	var deletes []uint64
 	var target Entry
-	var puts []Entry
+	puts := []Entry{dir}
 	previous := make(map[uint64][]chunk.Ref)
 	if id, ok := n.children[parent][name]; ok {
 		if !replace {
@@ -926,6 +928,7 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 			return
 		}
 		previous[id] = target.Chunks
+		target.ChangeTime = stamp.ChangeTime
 		if len(n.links[id]) == 1 {
 			deletes = []uint64{id}
 			displaced = cloneEntry(target)
@@ -939,8 +942,10 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	restored.Inode = n.snapshot.NextInode
 	restored.Parent, restored.Name = parent, name
 	restored.Nlink = 0
+	restored.ChangeTime = stamp.ChangeTime
 	puts = append(puts, restored)
 	previous[restored.Inode] = nil
+	previous[parent] = nil
 	origin, originErr := n.store.RestoreOrigin(ctx, source.Inode)
 	if originErr != nil {
 		return Entry{}, Entry{}, originErr
@@ -955,11 +960,15 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 		return Entry{}, Entry{}, err
 	}
 	n.snapshot.NextInode++
+	n.publishDirectoryTimesLocked(parent, stamp)
+	n.acceptTimesLocked(restored.Inode, stamp, true, true)
 	if target.Inode != 0 {
+		n.acceptTimesLocked(target.Inode, stamp, false, true)
 		n.snapshot.Entries[target.Inode] = target
 		n.removeDentryLocked(Dentry{Parent: parent, Name: name, Inode: target.Inode})
 		if displaced.Inode != 0 {
 			delete(n.snapshot.Entries, displaced.Inode)
+			delete(n.timeOrders, displaced.Inode)
 			delete(n.children, displaced.Inode)
 			delete(n.links, displaced.Inode)
 		}

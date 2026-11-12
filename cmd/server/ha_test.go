@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -151,7 +150,12 @@ func TestPromoteValidatesNativeWatermarkBeforeFence(t *testing.T) {
 	}
 	// Simulate a mismatched native restore: the database has a committed native
 	// sequence but the authority journal does not contain that transaction.
-	payload := []byte(`{"version":1,"operations":[{"bucket":"` + base64.StdEncoding.EncodeToString([]byte("test")) + `","key":"aw==","value":"dg=="}]}`)
+	payload, err := meta.PrepareReplication(context.Background(), base, func(tx meta.Tx) error {
+		return tx.Put([]byte("test"), []byte("k"), []byte("v"))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := e.Apply(context.Background(), 1, payload); err != nil {
 		t.Fatal(err)
 	}

@@ -4,8 +4,8 @@ compactfs 固定的是卷结构和 codec 标识，不把整卷锁死为一种压
 `compression.codec` 选择编码器；每个 chunk 引用保存它实际使用的 wire codec，所以切换
 gzip、LZ4、Zstd、MinLZ、FPGA 编码器或 raw 后，旧 chunk 仍按原格式解码。
 
-当前格式为 `compactfs-v2`，codec 注册表为 v2、metadata schema 为 v3。整数采用大端序；下文的 `uvarint` 是
-Go `encoding/binary.Uvarint` 所表示的 compact unsigned integer。字符串统一为
+当前格式为 `compactfs-v2`，codec 注册表为 v2、metadata schema 为 v4。整数采用大端序；下文的 `uvarint` 是
+Go `encoding/binary.Uvarint` 所表示的 compact unsigned integer，`varint` 为有符号 `binary.Varint`。字符串统一为
 `uvarint 长度 + 原始字节`（名称为 UTF-8/ASCII，manifest 为二进制），不追加 NUL。
 
 ## 卷格式标记
@@ -74,7 +74,7 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | bucket | key | value |
 | --- | --- | --- |
 | `format` | `volume` | 上节的卷格式标记 |
-| `state` | `version` | 8 字节 metadata schema version，当前 `3` |
+| `state` | `version` | 8 字节 metadata schema version，当前 `4` |
 | `state` | `volume_id` | 32 字节小写十六进制卷 ID，用于隔离 backend 备份 |
 | `state` | `next_inode` | 8 字节下一 inode |
 | `entries` | 8 字节 inode | 目录、普通文件或 socket/FIFO 的共享 inode 属性记录 |
@@ -82,12 +82,17 @@ compact 会按确定顺序重写当前状态，不改变 key/value 语义。
 | `chunks` | 8 字节 inode + 8 字节 index | 一个 chunk 引用 |
 | `compactfs.block.v1` | 8 字节卷 inode | block 几何记录 |
 
-entry record 依次为：`inode、parent、kind、mode、uid、gid、size、mtime` 八个
-`uvarint`，name 字符串，chunk count，以及当前编码中的零个内嵌 chunk。kind 为目录 `1`、
-普通文件 `2`、Unix 路径 socket `3`、FIFO `4`；mtime 是 `uint64(time.UnixNano())`。未知 kind 必须拒绝，不能截断成已知类型。socket/FIFO 的 size 必须为零，且不允许 chunk 引用；其历史记录也不允许数据 patch。旧记录若内嵌 chunk，读取端仍能重建，但
-当前写入把每个 chunk 作为独立 `chunks` 记录。
+entry record 依次为 `inode、parent、kind、mode、uid、gid、size` 七个 `uvarint`，
+随后为 mtime、atime、ctime 三条 timestamp、name 字符串、chunk count 和内嵌 chunk 引用。
+每条 timestamp 用一字节 presence：`0` 表示未设置且不再跟随负载，`1` 后跟有符号 Unix 秒
+`varint` 和纳秒 `uvarint`（范围 0..999999999）。这可区分 Go 零值和 Unix epoch，保留负秒、
+纳秒精度及 UnixNano 范围以外的年份；其他 presence、无效纳秒、截断或尾随字节均拒绝。
+普通当前 inode 记录不内嵌 chunk，而将每个引用保存到独立 `chunks` 记录；历史镜像仍可内嵌完整引用。
 
-socket/FIFO 只扩展节点类型，metadata schema v3 与卷/codec registry v2 的其他字段布局不变。快照、复制、迁移和恢复保留节点元数据，不包含内核通信端点、连接或 FIFO 缓冲；详见[运行边界](setup.md#unix-路径-socket-与-fifo)。
+kind 为目录 `1`、普通文件 `2`、Unix 路径 socket `3`、FIFO `4`；未知 kind 必须拒绝，不能截断成已知类型。
+socket/FIFO 的 size 必须为零，且不允许 chunk 引用；其历史记录也不允许数据 patch。
+快照、复制、迁移和恢复保留路径属性，不包含内核通信端点、连接或 FIFO 缓冲；
+详见[运行边界](setup.md#unix-路径-socket-与-fifo)。
 
 chunk ref record 依次为 `hash 字符串、raw_size uvarint、stored_size uvarint、codec
 字符串、content_type 字符串、manifest 二进制字符串`。`raw_size` 是未压缩长度，`stored_size` 是 backend
@@ -137,7 +142,7 @@ stored size 不超过 raw size。叶子均按原来的对象键保存，原始�
 读出先按顺序解码，检查每个子块长度和 hash，再检查完整窗口 hash，成功后向调用方输出。
 单子块窗口直接记录叶子引用。参数与算法边界见[内容分块](chunking.md)。
 
-## 元数据 schema v3 的目录索引
+## 元数据 schema v4 的目录索引
 
 `dentries` bucket 的 key 为大端 u64 parent inode + 原始文件名字节，value 为大端 u64 child inode。
 entries/chunks 的编码继续按上文定义；文件名不使用完整路径。Create、rename/replace 和 unlink 的
@@ -149,8 +154,14 @@ inode/dentry 更改在同一事务中提交，Snapshot/备份也包含该索引�
 `Entry.Nlink` 由完整目录项表派生，不增加 inode 二进制字段；目录保持单一父目录，禁止创建目录硬链接。
 `Snapshot.Dentries` 保存全部名字，不能只从每个 inode 的 canonical 名称重建快照，否则会丢失别名。
 
-这一扩展沿用既有 metadata schema v3、dentry 键值及 inode 字节布局。原有单名字 v3 卷直接打开，不执行迁移；
-写入别名后的目录索引不符合旧程序的一 inode 一名字校验，旧程序会明确拒绝，不能用它挂载或重写该卷。
+Create、link、unlink、rename 和覆盖 rename 在同一事务更新目录项及受影响父目录的 mtime/ctime。
+链接数或名字变化更新对应 inode ctime；同 inode rename、失败请求不更新。显式设置 atime/mtime
+保留未指定字段并刷新 ctime，包括设置相同值；空属性同步请求保留所有时间。
+数据写、截断和打洞更新 mtime/ctime；后台压缩完成或引用表示替换不另取完成时间。
+
+默认读取采用 noatime：FUSE、Afero 和 SDK 的读操作不更新或持久写入 atime；显式 utimens/Chtimes 可准确设置。
+未提交写携带当前 Namespace 的运行期顺序，mtime 与 ctime 分别合并，防止旧任务覆盖更晚的显式时间或 link ctime。
+票据绑定 Namespace 实例和 Load 代数，不进入持久格式；旧实例或重载前的任务显式拒绝。Load 要求先停止导出和任务；重开无旧进程任务，journal 按已持久化顺序重放准确时间。
 
 ## 挂载规则
 
@@ -173,11 +184,11 @@ compactfs format --metadata /data1/compactfs/metadata.db --json
 
 ## 兼容和升级
 
-- volume format version 控制元数据、entry、chunk ref 和对象寻址的语义。
+- volume format version 固定 raw 地址窗口、分块策略、哈希及 codec registry；metadata schema version 独立固定 inode、目录索引及引用记录编码。
 - codec registry version 控制 `Ref.Codec` 名称到 wire format 的映射。
-- 当前只支持 v2 卷、codec registry v2 和 metadata schema v3，不提供旧 schema 兼容或迁移。不能把未知版本回退到“当前默认值”。
+- 当前只支持 v2 卷、codec registry v2 和 metadata schema v4，不提供旧 schema 兼容或迁移。不能把未知版本回退到“当前默认值”。
 - 增加新算法需要固定实现参数、设置新 codec ID/registry 版本，并提供跨版本读取测试。
 - 修改已有字段宽度、字节序、哈希、chunk 边界含义或原子发布顺序属于不兼容变更，必须
-  升 volume format version；当前开发阶段不做旧卷迁移，不在原版本内静默替换。
+  升所属格式版本。schema v4 不读取或自动升级现有 schema3 卷；历史记录为 CPFSHV03，复制批次为 v2。已有卷继续使用匹配的程序，本次实现仅在新测试卷验证，不安装或改写生产卷。
 - 压缩 level、CPU/FPGA 选择、worker 地址、缓存容量和 backend 位置都是运行时配置，
   不属于卷结构标记。

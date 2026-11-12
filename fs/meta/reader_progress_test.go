@@ -256,6 +256,9 @@ func TestMetadataReadersProgressDuringNativeCommit(t *testing.T) {
 					} else if err != nil {
 						t.Fatal(err)
 					}
+					if outcome == "commit" && (operation == "attributes" || operation == "file-chunk") {
+						want = committedMetadataCTime(t, f.ns, want)
+					}
 					assertMetadataEntry(t, f.ns, want)
 					if err := engine.(Syncer).Sync(context.Background()); err != nil {
 						t.Fatal(err)
@@ -319,6 +322,9 @@ func TestMetadataReadersProgressWithFullBoltQueue(t *testing.T) {
 					if err := <-finished; err != nil {
 						t.Fatal(err)
 					}
+				}
+				if outcome == "commit" && (operation == "attributes" || operation == "file-chunk") {
+					want = committedMetadataCTime(t, f.ns, want)
 				}
 				assertMetadataEntry(t, f.ns, want)
 				if err := engine.Barrier(context.Background()); err != nil {
@@ -523,6 +529,9 @@ func TestPreparedModifySerializesFollowingWriters(t *testing.T) {
 				if err := <-second; err != nil {
 					t.Fatal(err)
 				}
+				if next == "attributes" || next == "file-chunk" {
+					want = committedMetadataCTime(t, f.ns, want)
+				}
 				assertMetadataEntry(t, f.ns, want)
 				if err := engine.(Syncer).Sync(context.Background()); err != nil {
 					t.Fatal(err)
@@ -535,4 +544,17 @@ func TestPreparedModifySerializesFollowingWriters(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Data writes and nonempty attribute requests now set ctime at admission.
+// Capture that exact accepted value for the subsequent native reopen check;
+// pre-admission and rollback comparisons above still compare every timestamp.
+func committedMetadataCTime(t *testing.T, ns *Namespace, want Entry) Entry {
+	t.Helper()
+	got, err := ns.Get(want.Inode)
+	if err != nil || !got.ChangeTime.After(want.ChangeTime) || got.ChangeTime.After(time.Now()) {
+		t.Fatalf("accepted mutation did not advance ctime: old=%s got=%s err=%v", want.ChangeTime, got.ChangeTime, err)
+	}
+	want.ChangeTime = got.ChangeTime
+	return want
 }

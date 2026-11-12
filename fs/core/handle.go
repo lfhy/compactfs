@@ -30,6 +30,7 @@ type Handle struct {
 	readEnd     int64
 	entry       meta.Entry
 	entryLoaded bool
+	writeStamp  meta.WriteStamp
 	pending     map[int]*pendingChunk
 	active      map[int]*pendingChunk
 	jobs        map[*pendingChunk]struct{}

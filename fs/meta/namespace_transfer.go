@@ -142,7 +142,7 @@ func NamespaceReplacementMutations(ctx context.Context, current, selected, names
 		if len(batch) == 0 {
 			return nil
 		}
-		data, err := json.Marshal(replicatedBatch{Version: 1, Operations: batch})
+		data, err := json.Marshal(replicatedBatch{Version: 2, Operations: batch})
 		if err != nil {
 			return err
 		}

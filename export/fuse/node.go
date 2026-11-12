@@ -229,8 +229,21 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 		}
 		update.GID = &value
 	}
+	var now time.Time
+	if in.Valid&(gofuse.FATTR_MTIME_NOW|gofuse.FATTR_ATIME_NOW) != 0 {
+		now = time.Now().UTC()
+	}
 	if value, ok := in.GetMTime(); ok {
+		if in.Valid&gofuse.FATTR_MTIME_NOW != 0 {
+			value = now
+		}
 		update.ModTime = &value
+	}
+	if value, ok := in.GetATime(); ok {
+		if in.Valid&gofuse.FATTR_ATIME_NOW != 0 {
+			value = now
+		}
+		update.AccessTime = &value
 	}
 	entry, err := n.FS.SetAttr(ctx, n.Entry.Inode, update)
 	if err != nil {
@@ -267,6 +280,14 @@ func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 	if !entry.ModTime.IsZero() {
 		out.Mtime = uint64(entry.ModTime.Unix())
 		out.Mtimensec = uint32(entry.ModTime.Nanosecond())
+	}
+	if !entry.AccessTime.IsZero() {
+		out.Atime = uint64(entry.AccessTime.Unix())
+		out.Atimensec = uint32(entry.AccessTime.Nanosecond())
+	}
+	if !entry.ChangeTime.IsZero() {
+		out.Ctime = uint64(entry.ChangeTime.Unix())
+		out.Ctimensec = uint32(entry.ChangeTime.Nanosecond())
 	}
 	out.Blksize = 4096
 	out.Blocks = uint64((entry.Size + 511) / 512)

@@ -77,3 +77,5 @@
 - ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。
 
 - SetResourceLimits只供组装方在Quiesce后在线调整已有namespace的quota/cache；不创建新缓存、不重建core。缩小quota保留已有用量和句柄；解码块超过新cache容量直接后端读取。ChunkAdmission通过fs/option传入，跨core共用后台chunk任务预算，失败/取消不丢raw。
+
+- inode时间统一保存在meta schema4。普通/staging/direct写、truncate与TRIM维护mtime/ctime；默认noatime，读取不产生元数据持久更新，显式AccessTime/ModTime setter经UpdateAttributes并刷新ctime。前台成功写获得Namespace.WriteStamp，提交和AttrWithWrite对mtime/ctime独立比较运行期顺序，不能用墙上时间max或后台完成now覆盖更晚setter/link。票据绑定Namespace及Load代数，重建前任务拒绝；票据不持久化，Load仍要求先停止导出和任务；journal持久保存旧/新mtime/ctime并按记录顺序恢复，原始buffer/ref所有权和Sync边界不变。

@@ -1,0 +1,291 @@
+{
+  "kind": "compactfs-integrated-timestamps-validation-v1",
+  "base_commit": "796ff21bae14d4ab365010d7f9044b8350c3013f",
+  "formats": {
+    "metadata_schema": 4,
+    "volume": 2,
+    "codec_registry": 2,
+    "history_magic": "CPFSHV03",
+    "journal_write_tags": [
+      4,
+      5
+    ],
+    "journal_write_header_bytes": 94,
+    "replication_batch": 2,
+    "file_protocol_default": 3,
+    "file_protocol_namespace": 4
+  },
+  "isolated_validation": {
+    "path": "/data1/compactfs-timestamps-U6xSjmjU/validation.json",
+    "sha256": "bb447653cc118bd5bf1017ba94484aab966975cbcf4cbc2318134a51f2f49bb4",
+    "checks": [
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+        "exit_code": 0,
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/final-all-tests.log",
+        "log_sha256": "617dc287707fce938af343163ea181225cea76aedaeda8b44c33c59da0417821"
+      },
+      {
+        "command": "CGO_ENABLED=1 GOWORK=off COMPACTFS_TEST_FUSE=1 go test -race ./fs/meta ./fs/core ./export/fuse ./export/afero ./fs/cluster/files ./export/blk",
+        "exit_code": 0,
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/final-race.log",
+        "log_sha256": "5921356168046140707cae05939c763f489694a4967741f25f805a12551aeff4"
+      },
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+        "exit_code": 0,
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/final-vet.log",
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o /data1/compactfs-timestamps-U6xSjmjU/compactfs-final .",
+        "exit_code": 0,
+        "binary_sha256": "6837c7ef49f3664272bc605bcba0277b211c49c96aa6ca87d3eac3f35f294450"
+      },
+      {
+        "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o /data1/compactfs-timestamps-U6xSjmjU/xfstests-mount-final ./scripts/xfstests-mount.go",
+        "exit_code": 0,
+        "binary_sha256": "62b51c7980f07b399b7dc63737336c82f79e7a3b856235d9fb6072eef98ac8fb"
+      },
+      {
+        "command": "git diff --check",
+        "exit_code": 0
+      },
+      {
+        "command": "local Markdown file-target check (modified docs only, anchors excluded)",
+        "exit_code": 0,
+        "missing": []
+      }
+    ],
+    "semantic_regressions": [
+      "two-engine real FUSE utimensat atime-only/UTIME_OMIT, link ctime, overwrite-rename parent mtime/ctime, noatime reads",
+      "blocked chunk encoding: pending write then link, staged explicit epoch/year2500 times, delayed completion preserves independent mtime/ctime",
+      "both-engine SIGKILL journal recovery compares saved foreground atime/mtime/ctime and historical preimage exactly; restore retains atime/mtime and assigns fresh ctime",
+      "two-engine backup/reopen/cross-engine migration preserves epoch/pre-epoch/year2500 timestamps and history",
+      "cross-Namespace/pre-Load write tickets rejected; new recovery-incarnation tickets accepted",
+      "16384 virtual-ref attribute overlay allocates zero and does not expose manifest; existing65536-ref sparse attributes preserve refs",
+      "empty attributes/reference CAS/noatime reads/empty writes preserve times; same-value setters and same-size truncate update ctime as applicable"
+    ]
+  },
+  "integrated_source_sha256": {
+    "cmd/server/ha_test.go": "662ab8e7d2a2b0cceb0a3f26fec0b68aeebaaad491128e2f6df63386b8dd01b3",
+    "export/afero/fs.go": "cb80c58358830f577882324d0c7f87ed8f792045875c77073675394066f07d5b",
+    "export/afero/fs_test.go": "fe27fea6663aa1a4ee4026a51306376148aa3b8497e5fde4f43244ad6641d0e6",
+    "export/fuse/mount.go": "795274b85f8e93872434c022dd2690b185d91880f227f5db8f77dd2f470c12ef",
+    "export/fuse/node.go": "c82833a6a7e8151f6cd2d140770faef62c2b1bc41dd451ae83d49427b942d773",
+    "export/fuse/timestamps_mount_linux_test.go": "2e3da06cac7bce55cc064d0e8bd3646d34cf3641a60d983cc82c44c29096ded5",
+    "fs/cluster/files/protocol.go": "d176024ba0eb8469aba33cea89ef2bad3e11acb3bd8512edc964fb0cee6707b9",
+    "fs/core/attributes.go": "cae5be5b4d5bf4d9d53998eee602b996860c41708f946f5023fb5ad1cfdaaa4b",
+    "fs/core/external.go": "5802e58465f80f473fb31da7cfe68fd5aef3b354539ef8aebdcce665004d4d6f",
+    "fs/core/file.go": "15d79a42f37ae9282161fd2a76c760c9dcb69c283c0ad261b2b223da11bbe615",
+    "fs/core/filesystem.go": "0aaf7f45dc71fa77b0ca9874fe476c6a4e76d4edaed93f9ea6ec5089ca4f9d59",
+    "fs/core/handle.go": "61729a1d3938aae2665425119b671e9c3f2a3ffad5a98cdae3c30aadf656026c",
+    "fs/core/history.go": "0c929bebc72b0f72f12a6baafa82f82f33c894049df2c7fd2115e9402995f888",
+    "fs/core/history_journal.go": "e8fdc24c716c8e65a6efe55536237b40097127ae64de3bbecdde6159e9b4700c",
+    "fs/core/history_journal_crash_linux_test.go": "e1064c6d4de6cd1006ff47c0b6c3b8cb6e01120a3deac7c76a7561662da463d9",
+    "fs/core/history_time.go": "6d26fdb5aac5c0191a040ce15624c16bddc7feb46e24f5e2469cc5812480f4ff",
+    "fs/core/staging.go": "45e9878858899cce4a3d1a20451513b651bd0ecd7c8a5f4f7a177c1f4abc0d93",
+    "fs/core/timestamps_test.go": "a5279b3045828901b8426f3e57399cc3a6ab8ce3318df4d55df3652ee1b964ea",
+    "fs/core/writeback.go": "7c3855a303d82c6483867d7d6f8e8ec1e82242ce026a4ee950e05f29677b278b",
+    "fs/meta/attributes.go": "b8d964f57efa95c06a31e75853f6616ebe7bcf7faa0c7d14c639869c43956a6b",
+    "fs/meta/attributes_test.go": "895b6e4d34b886b84d12b72dd2ca036e7f07e6a6ed3f9ad4bce5d4c05386a039",
+    "fs/meta/history.go": "d6dbe5b81539054817d7c80a8a3f50240d25ce1019bf16aff45d60e45720833e",
+    "fs/meta/links.go": "a578c2c8f4be738f07a66a80ebb42b5a24f019df27da7bd613f8eb45b42a4475",
+    "fs/meta/namespace_transfer.go": "fae7c46ec1884c2947803ff31d145f995bdfb5f7738b2f03328925a183001e02",
+    "fs/meta/punch.go": "5846f6e241821f99e1322de5c66a9a96d4bdd6b109841209bd56a5494d2e8d80",
+    "fs/meta/reader_progress_test.go": "9f32d843e67ffedf7d1d20973c7fb7bed44e0242a76ddbc870df058fe0231888",
+    "fs/meta/replication.go": "03a278a18466ad48438779924a85b6e53ab02c0f8c0a28246613f98ca39e1816",
+    "fs/meta/store.go": "8d3bb13ed78f26c1982f7c12d39900fb9f8ba2066c590dbaa666688e8ad5ba09",
+    "fs/meta/times.go": "19fe26f1074e0074fbe4a908c92136134a2d46815457a2ef1b8f0b6db8ca3ba8",
+    "fs/meta/times_test.go": "83defa3ab49f25561623f96182edaf500b904f0b058eb6b38a00178e3d9ead9d",
+    "scripts/xfstests-mount.go": "545470f1faf4def771b44be719a99799e2cfcfa3ac0288163d1c433f13c50edc"
+  },
+  "integrated_checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test -timeout=90s ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-time-final-all.log",
+      "sha256": "a65d1ac7cdfda6e82db1a619be4a53042628f504fcc04744e52b6c6494511ae4"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-time-final-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race -timeout=60s ./fs/meta ./fs/core ./export/fuse ./export/afero ./export/blk ./fs/cluster/files",
+      "exit_code": 0,
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-time-final-race.log",
+      "sha256": "b6b5be830187c89b35f95c1281f04f77bbc66edaf5f9ff4409d12b7ad1d23ee6"
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=30s ./export/fuse -run ^TestMountedTimestamps$ -count=3",
+      "exit_code": 0,
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-time-final-mounted.log",
+      "sha256": "75718208d2ef4751b5de7a8ab22075d47abbd5bdb4746c9032f0456e409ca60c"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0,
+      "binary_sha256": "060eacb5f22dadee143b520204996cf53db78ed76f9515e8b47ab7f7e431048f"
+    }
+  ],
+  "upstream_xfstests": [
+    {
+      "report": "/data1/compactfs-timestamps-U6xSjmjU/cpfs-xfstests-hj62m2j4/report.json",
+      "sha256": "129afad0889c760a67c6d7caf6628e51ce3b341c87b5c6fe857878eb392fe194",
+      "engine": "bbolt",
+      "counts": {
+        "PASS": 19,
+        "FAIL": 1,
+        "NOTRUN": 6,
+        "HARNESS_ERROR": 0
+      },
+      "helper_sha256": "2b7c8327f9d07ec43ab3e59c1e54dc8b0929940afd1f530e8a4963f120964d74",
+      "upstream_head": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+      "results": {
+        "generic/002": "PASS",
+        "generic/005": "NOTRUN",
+        "generic/006": "PASS",
+        "generic/023": "NOTRUN",
+        "generic/024": "NOTRUN",
+        "generic/025": "NOTRUN",
+        "generic/035": "FAIL",
+        "generic/080": "PASS",
+        "generic/088": "PASS",
+        "generic/126": "PASS",
+        "generic/184": "NOTRUN",
+        "generic/215": "PASS",
+        "generic/221": "PASS",
+        "generic/236": "PASS",
+        "generic/245": "PASS",
+        "generic/257": "PASS",
+        "generic/309": "PASS",
+        "generic/313": "PASS",
+        "generic/360": "NOTRUN",
+        "generic/471": "PASS",
+        "generic/532": "PASS",
+        "generic/637": "PASS",
+        "generic/676": "PASS",
+        "generic/736": "PASS",
+        "generic/755": "PASS",
+        "generic/799": "PASS"
+      },
+      "helper_exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "report": "/data1/compactfs-timestamps-U6xSjmjU/cpfs-xfstests-uazaqf16/report.json",
+      "sha256": "dbca6813e250477f604f01a52d4b74f59ee64f8e0c9e0f9d7832526ff02e984a",
+      "engine": "pebble",
+      "counts": {
+        "PASS": 19,
+        "FAIL": 1,
+        "NOTRUN": 6,
+        "HARNESS_ERROR": 0
+      },
+      "helper_sha256": "2b7c8327f9d07ec43ab3e59c1e54dc8b0929940afd1f530e8a4963f120964d74",
+      "upstream_head": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+      "results": {
+        "generic/002": "PASS",
+        "generic/005": "NOTRUN",
+        "generic/006": "PASS",
+        "generic/023": "NOTRUN",
+        "generic/024": "NOTRUN",
+        "generic/025": "NOTRUN",
+        "generic/035": "FAIL",
+        "generic/080": "PASS",
+        "generic/088": "PASS",
+        "generic/126": "PASS",
+        "generic/184": "NOTRUN",
+        "generic/215": "PASS",
+        "generic/221": "PASS",
+        "generic/236": "PASS",
+        "generic/245": "PASS",
+        "generic/257": "PASS",
+        "generic/309": "PASS",
+        "generic/313": "PASS",
+        "generic/360": "NOTRUN",
+        "generic/471": "PASS",
+        "generic/532": "PASS",
+        "generic/637": "PASS",
+        "generic/676": "PASS",
+        "generic/736": "PASS",
+        "generic/755": "PASS",
+        "generic/799": "PASS"
+      },
+      "helper_exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "historical_failures": [
+    {
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-race.log",
+      "sha256": "7e15c3278363d592fd1c7e2c556040195722c1818600509c7213d0e7820d5bdc"
+    },
+    {
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-cancel-race.log",
+      "sha256": "4e63facc6452c84db85b0e96ceaf09cd4024ca352e557251811185acc40920b7"
+    }
+  ],
+  "limits": [
+    "Fresh test volumes only; no production deployment or volume migration.",
+    "26 cases per engine: FAIL and NOTRUN preserved; not full xfstests certification.",
+    "The 26-case helper predates the separate cancellation fix; current source is bound by integrated checks.",
+    "No benchmark or throughput claim; no RAM client cache/watch implemented in this step.",
+    "Initial mmap fixture hang is tracked separately; integrated race here does not enable all kernel-mounted tests."
+  ]
+}

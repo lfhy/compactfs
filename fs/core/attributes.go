@@ -11,11 +11,12 @@ import (
 
 // AttrUpdate changes only the fields whose pointers are non-nil.
 type AttrUpdate struct {
-	Size    *int64
-	Mode    *uint32
-	UID     *uint32
-	GID     *uint32
-	ModTime *time.Time
+	Size       *int64
+	Mode       *uint32
+	UID        *uint32
+	GID        *uint32
+	ModTime    *time.Time
+	AccessTime *time.Time
 }
 
 // Open creates a handle for an existing regular-file inode.
@@ -61,7 +62,7 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 		if state != nil {
 			state.mu.Lock()
 			if state.loaded {
-				entry.Size, entry.ModTime = state.size, state.modTime
+				entry, err = f.namespace.AttrWithWrite(inode, state.size, state.writeStamp)
 			}
 			state.mu.Unlock()
 		}
@@ -69,12 +70,12 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 		if h := f.sharedHandle(inode); h != nil {
 			h.mu.Lock()
 			if h.entryLoaded {
-				entry.Size, entry.ModTime = h.entry.Size, h.entry.ModTime
+				entry, err = f.namespace.AttrWithWrite(inode, h.entry.Size, h.writeStamp)
 			}
 			h.mu.Unlock()
 		}
 	}
-	return entry, nil
+	return entry, err
 }
 
 func applyAttr(entry *meta.Entry, update AttrUpdate) {
@@ -90,10 +91,13 @@ func applyAttr(entry *meta.Entry, update AttrUpdate) {
 	if update.ModTime != nil {
 		entry.ModTime = *update.ModTime
 	}
+	if update.AccessTime != nil {
+		entry.AccessTime = *update.AccessTime
+	}
 }
 
 func metadataAttributes(update AttrUpdate) meta.AttributeUpdate {
-	attrs := meta.AttributeUpdate{Mode: update.Mode, UID: update.UID, GID: update.GID, ModTime: update.ModTime}
+	attrs := meta.AttributeUpdate{Mode: update.Mode, UID: update.UID, GID: update.GID, ModTime: update.ModTime, AccessTime: update.AccessTime}
 	if update.Mode != nil {
 		mode := *update.Mode & 0o7777
 		attrs.Mode = &mode
@@ -182,6 +186,7 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 		}
 	}
 	applyAttr(&entry, update)
+	entry.ChangeTime = time.Now().UTC()
 	if err := f.namespace.Update(ctx, entry); err != nil {
 		f.quota.Reconcile(f.namespace.Snapshot())
 		return meta.Entry{}, err
@@ -235,7 +240,8 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 				}
 			}
 		}
-		state.size, state.modTime = size, time.Now().UTC()
+		state.writeStamp = f.namespace.NewWriteStamp()
+		state.size, state.modTime = size, state.writeStamp.ModTime
 		jobs, err = f.flushStagedLocked(ctx, state, inode)
 		if err != nil {
 			return meta.Entry{}, jobs, err
@@ -248,8 +254,8 @@ func (f *FileSystem) setAttrStagedLocked(ctx context.Context, state *stagedFile,
 	if update.ModTime != nil {
 		state.modTime = *update.ModTime
 	}
-	updated.Size, updated.ModTime = state.size, state.modTime
-	return updated, jobs, nil
+	updated, err = f.namespace.AttrWithWrite(inode, state.size, state.writeStamp)
+	return updated, jobs, err
 }
 
 // Remove retires raw data only after the namespace deletion is durable. Files

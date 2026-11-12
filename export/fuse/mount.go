@@ -51,6 +51,8 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	}
 	mountOptions := options.Mount
 	mountOptions.Options = append([]string(nil), mountOptions.Options...)
+	// Reads never generate metadata writes; explicit utimens remains supported.
+	mountOptions.Options = append(mountOptions.Options, "noatime")
 	if !options.DisablePermissions {
 		mountOptions.Options = append(mountOptions.Options, "default_permissions")
 	}

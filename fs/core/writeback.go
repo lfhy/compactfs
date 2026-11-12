@@ -59,6 +59,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			return nil, err
 		}
 		h.entry = entry
+		h.writeStamp = meta.WriteStamp{}
 		h.entryLoaded = true
 	}
 	if h.entry.Kind != meta.KindFile {
@@ -128,7 +129,8 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 		}
 	}
 	h.entry.Size = newSize
-	h.entry.ModTime = time.Now().UTC()
+	h.writeStamp = h.fs.namespace.NewWriteStamp()
+	h.entry.ModTime, h.entry.ChangeTime = h.writeStamp.ModTime, h.writeStamp.ChangeTime
 	// A chunk before the current write range cannot be modified by this write.
 	// Scheduling it now lets sequential writes reuse one raw buffer and compress
 	// each full chunk once instead of once per FUSE request.
@@ -210,7 +212,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 					// manifest and attributes; copying and diffing the full manifest
 					// here makes each small update grow with the entire file.
 					update := meta.FileChunkUpdate{
-						Size: h.entry.Size, ModTime: h.entry.ModTime,
+						Size: h.entry.Size, ModTime: h.entry.ModTime, WriteStamp: h.writeStamp,
 						Count: len(h.entry.Chunks), Index: job.index, Ref: ref,
 					}
 					h.mu.Unlock()

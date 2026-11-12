@@ -10,10 +10,12 @@
 - 新字段先评估旧读者行为，再增加 feature bit 与解析测试；不要在未升版本时改变已有字节语义。
 - 记录使用明确字节序和长度边界，不引入 JSON 或依赖反射的序列化。
 
-- 当前卷/codec registry v2 固定 raw 窗口、chunking ID 与 CDC min/avg/max；metadata schema v3 包含内联 manifest 和持久目录索引。旧版当前不兼容，未知模式/范围显式拒绝。
+- 当前卷/codec registry v2 固定 raw 窗口、chunking ID 与 CDC min/avg/max；metadata schema v4 包含内联 manifest 和持久目录索引。旧版当前不兼容，未知模式/范围显式拒绝。
 - socket/FIFO 以 fs/meta.Kind 的新值保存路径属性，不改变本包卷/codec 字段布局；节点类型及零数据校验归 meta。同步维护 docs/format.md，不能将保留路径描述为恢复内核 IPC 状态。
-- 硬链接复用 schema v3 的多对一 dentry 索引，Nlink 由完整名字表派生，不新增 inode 字段或卷标记；单名字 v3 卷无需迁移，含别名的卷由旧 binary 的索引校验明确拒绝。不能从 canonical Parent/Name 丢弃别名后重写快照。
+- 硬链接复用 schema v4 的多对一 dentry 索引，Nlink 由完整名字表派生，不新增 inode 字段或卷标记；旧 schema 卷显式拒绝，不自动迁移。不能从 canonical Parent/Name 丢弃别名后重写快照。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/format`，并检查格式文档、挂载校验和 codec 注册表同步。
 
-- 当前 metadata schema v3 增加持久 parent/name 目录索引；卷格式/codec registry 仍为 v2。开发阶段旧 metadata schema 显式拒绝，不增加迁移或双读逻辑。
+- 当前 metadata schema v4 增加持久 parent/name 目录索引；卷格式/codec registry 仍为 v2。开发阶段旧 metadata schema 显式拒绝，不增加迁移或双读逻辑。
+
+- metadata schema v4 独立保存 atime/mtime/ctime，使用 presence、有符号 Unix 秒和纳秒；卷/codec registry 仍为 v2。元数据编码变化提升 metadata schema，不能直接在旧卷写新记录。

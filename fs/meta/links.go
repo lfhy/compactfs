@@ -174,11 +174,17 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 		return Entry{}, ErrInvalidEntry
 	}
 	dentry := Dentry{Parent: parent, Name: name, Inode: inode}
-	if err := n.store.applyExtra(ctx, nil, nil, 0, nil, func(tx Tx) error {
+	stamp := n.NewWriteStamp()
+	entry.ChangeTime = stamp.ChangeTime
+	dir.ModTime, dir.ChangeTime = stamp.ModTime, stamp.ChangeTime
+	if err := n.store.applyTopology(ctx, []Entry{entry, dir}, nil, func(tx Tx) error {
 		return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(inode))
 	}); err != nil {
 		return Entry{}, err
 	}
+	n.snapshot.Entries[inode] = entry
+	n.publishDirectoryTimesLocked(parent, stamp)
+	n.acceptTimesLocked(inode, stamp, false, true)
 	n.addDentryLocked(dentry)
 	entry = n.snapshot.Entries[inode]
 	entry.Parent, entry.Name = parent, name
@@ -228,7 +234,11 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 		return Entry{}, ErrNotEmpty
 	}
 	dentry := Dentry{Parent: parent, Name: name, Inode: inode}
-	var puts []Entry
+	stamp := n.NewWriteStamp()
+	entry.ChangeTime = stamp.ChangeTime
+	dir := n.snapshot.Entries[parent]
+	dir.ModTime, dir.ChangeTime = stamp.ModTime, stamp.ChangeTime
+	puts := []Entry{dir}
 	var deletes []uint64
 	removed := Entry{}
 	if len(n.links[inode]) == 1 {
@@ -237,7 +247,7 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 		removed.Nlink = 0
 	} else {
 		entry = n.remainingCanonicalLocked(entry, dentry)
-		puts = []Entry{entry}
+		puts = append(puts, entry)
 	}
 	var removedEntries []Entry
 	if len(deletes) > 0 {
@@ -249,9 +259,12 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 		return Entry{}, err
 	}
 	n.snapshot.Entries[inode] = entry
+	n.publishDirectoryTimesLocked(parent, stamp)
+	n.acceptTimesLocked(inode, stamp, false, true)
 	n.removeDentryLocked(dentry)
 	if removed.Inode != 0 {
 		delete(n.snapshot.Entries, inode)
+		delete(n.timeOrders, inode)
 		delete(n.links, inode)
 		delete(n.children, inode)
 	}
@@ -315,6 +328,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	var puts []Entry
 	var deletes []uint64
 	var removed, target Entry
+	stamp := n.NewWriteStamp()
 	if targetID := n.children[newParent][newName]; targetID != 0 {
 		if targetID == inode {
 			return Entry{}, nil
@@ -332,6 +346,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 		if len(n.children[targetID]) != 0 {
 			return Entry{}, ErrNotEmpty
 		}
+		target.ChangeTime = stamp.ChangeTime
 		if len(n.links[targetID]) == 1 {
 			deletes = []uint64{targetID}
 			removed = cloneEntry(target)
@@ -344,7 +359,13 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	if entry.Parent == parent && entry.Name == name {
 		entry.Parent, entry.Name = newParent, newName
 	}
+	entry.ChangeTime = stamp.ChangeTime
 	puts = append(puts, entry)
+	for _, parentID := range uniqueParents(parent, newParent) {
+		parentEntry := n.snapshot.Entries[parentID]
+		parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
+		puts = append(puts, parentEntry)
+	}
 	var removedEntries []Entry
 	if len(deletes) > 0 {
 		removedEntries = []Entry{target}
@@ -357,11 +378,17 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	}); err != nil {
 		return Entry{}, err
 	}
+	for _, parentID := range uniqueParents(parent, newParent) {
+		n.publishDirectoryTimesLocked(parentID, stamp)
+	}
+	n.acceptTimesLocked(inode, stamp, false, true)
 	if target.Inode != 0 {
+		n.acceptTimesLocked(target.Inode, stamp, false, true)
 		n.snapshot.Entries[target.Inode] = target
 		n.removeDentryLocked(Dentry{Parent: newParent, Name: newName, Inode: target.Inode})
 		if removed.Inode != 0 {
 			delete(n.snapshot.Entries, target.Inode)
+			delete(n.timeOrders, target.Inode)
 			delete(n.links, target.Inode)
 			delete(n.children, target.Inode)
 		}

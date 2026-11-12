@@ -11,12 +11,13 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 3
+const CurrentVersion = 4
 
 const (
 	entriesBucket  = "entries"
@@ -43,13 +44,15 @@ type Entry struct {
 	Name   string
 	Kind   Kind
 	// Nlink is derived from dentries, never encoded in the inode record.
-	Nlink   uint32
-	Mode    uint32
-	UID     uint32
-	GID     uint32
-	Size    int64
-	ModTime time.Time
-	Chunks  []chunk.Ref
+	Nlink      uint32
+	Mode       uint32
+	UID        uint32
+	GID        uint32
+	Size       int64
+	ModTime    time.Time
+	AccessTime time.Time
+	ChangeTime time.Time
+	Chunks     []chunk.Ref
 }
 
 type Snapshot struct {
@@ -73,7 +76,7 @@ func NewSnapshot() Snapshot {
 		Version:   CurrentVersion,
 		NextInode: 2,
 		Entries: map[uint64]Entry{
-			1: {Inode: 1, Kind: KindDirectory, Mode: 0o755, UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), ModTime: now},
+			1: {Inode: 1, Kind: KindDirectory, Mode: 0o755, UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), ModTime: now, AccessTime: now, ChangeTime: now},
 		},
 	}
 }
@@ -505,12 +508,15 @@ type Namespace struct {
 	// mutationMu admits concurrent creates while excluding structural and
 	// chunk-manifest mutations during the bbolt commit window. mu protects the
 	// in-memory maps, which remain authoritative for path reads.
-	mutationMu sync.RWMutex
-	mu         sync.RWMutex
-	snapshot   Snapshot
-	children   map[uint64]map[string]uint64
-	links      map[uint64]map[Dentry]struct{}
-	dirLocks   [256]sync.Mutex
+	mutationMu    sync.RWMutex
+	mu            sync.RWMutex
+	snapshot      Snapshot
+	children      map[uint64]map[string]uint64
+	links         map[uint64]map[Dentry]struct{}
+	dirLocks      [256]sync.Mutex
+	writeSequence atomic.Uint64
+	timeEpoch     atomic.Uint64
+	timeOrders    map[uint64]inodeTimeOrder
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
@@ -542,7 +548,7 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 		return nil, err
 	}
 	setSnapshotNlinks(&snapshot)
-	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), links: buildLinks(snapshot)}, nil
+	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), links: buildLinks(snapshot), timeOrders: make(map[uint64]inodeTimeOrder)}, nil
 }
 
 // VolumeID returns the stable identifier used to scope remote metadata backups.
@@ -609,6 +615,8 @@ func (n *Namespace) Load(ctx context.Context) error {
 	n.snapshot = snapshot
 	n.children = buildChildren(snapshot)
 	n.links = buildLinks(snapshot)
+	n.timeOrders = make(map[uint64]inodeTimeOrder)
+	n.timeEpoch.Add(1)
 	n.mu.Unlock()
 	return nil
 }
@@ -714,14 +722,19 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 		return Entry{}, ErrExists
 	}
 	inode := n.snapshot.NextInode
-	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: time.Now().UTC()}
+	stamp := n.NewWriteStamp()
+	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime}
+	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()
-	if err := n.store.apply(ctx, []Entry{entry}, nil, inode+1, map[uint64][]chunk.Ref{inode: nil}); err != nil {
+	if err := n.store.apply(ctx, []Entry{entry, parentEntry}, nil, inode+1, map[uint64][]chunk.Ref{inode: nil, parent: nil}); err != nil {
 		return Entry{}, err
 	}
 	n.mu.Lock()
 	n.snapshot.Entries[inode] = entry
+	n.snapshot.Entries[parent] = parentEntry
+	n.acceptTimesLocked(inode, stamp, true, true)
+	n.acceptTimesLocked(parent, stamp, true, true)
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: inode})
 	entry = n.snapshot.Entries[inode]
 	n.mu.Unlock()
@@ -751,9 +764,13 @@ func (n *Namespace) GetChunk(inode uint64, index int) (Entry, chunk.Ref, error) 
 type FileChunkUpdate struct {
 	Size    int64
 	ModTime time.Time
-	Count   int
-	Index   int
-	Ref     chunk.Ref
+	// WriteStamp orders a foreground write against later metadata mutations.
+	WriteStamp WriteStamp
+	// PreserveTimes commits refs/size without treating a clean flush as a write.
+	PreserveTimes bool
+	Count         int
+	Index         int
+	Ref           chunk.Ref
 }
 
 // UpdateFileChunk avoids copying and diffing a growing file manifest for each
@@ -764,6 +781,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
+	if err := n.checkWriteStamp(update.WriteStamp); err != nil {
+		return nil, err
+	}
 	n.mu.RLock()
 	entry, ok := n.snapshot.Entries[inode]
 	n.mu.RUnlock()
@@ -781,7 +801,16 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 		retired = append(retired, entry.Chunks[update.Count:]...)
 	}
 	entry.Size = update.Size
-	entry.ModTime = update.ModTime
+	stamp := update.WriteStamp
+	if !update.PreserveTimes {
+		if stamp.order == 0 {
+			stamp = n.NewWriteStamp()
+			stamp.ModTime = update.ModTime
+		}
+		n.mu.RLock()
+		n.mergeWriteTimesLocked(&entry, stamp)
+		n.mu.RUnlock()
+	}
 	value, err := encodeEntryMetadata(entry)
 	if err != nil {
 		return nil, err
@@ -829,6 +858,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 		entry.Chunks[update.Index] = update.Ref
 	}
 	n.snapshot.Entries[inode] = entry
+	if !update.PreserveTimes {
+		n.acceptTimesLocked(inode, stamp, true, true)
+	}
 	return retired, nil
 }
 
@@ -899,6 +931,7 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	if err != nil {
 		return Entry{}, err
 	}
+	stamp := n.NewWriteStamp()
 	previousChunks := map[uint64][]chunk.Ref{inode: append([]chunk.Ref(nil), old.Chunks...)}
 	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return Entry{}, err
@@ -907,6 +940,7 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	// independent entry. Keep RAM readers available until the engine accepts it.
 	n.mu.Lock()
 	n.snapshot.Entries[inode] = cloneEntry(entry)
+	n.acceptTimesLocked(inode, stamp, true, true)
 	n.mu.Unlock()
 	return cloneEntry(entry), nil
 }
@@ -920,11 +954,13 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	if err != nil {
 		return err
 	}
+	stamp := n.NewWriteStamp()
 	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), old.Chunks...)}
 	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
 		return err
 	}
 	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
+	n.acceptTimesLocked(entry.Inode, stamp, true, true)
 	return nil
 }
 
@@ -1104,11 +1140,9 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	data = appendUvarint(data, uint64(entry.UID))
 	data = appendUvarint(data, uint64(entry.GID))
 	data = appendUvarint(data, uint64(entry.Size))
-	modTime := int64(0)
-	if !entry.ModTime.IsZero() {
-		modTime = entry.ModTime.UnixNano()
-	}
-	data = appendUvarint(data, uint64(modTime))
+	data = appendTimestamp(data, entry.ModTime)
+	data = appendTimestamp(data, entry.AccessTime)
+	data = appendTimestamp(data, entry.ChangeTime)
 	data = appendString(data, entry.Name)
 	data = appendUvarint(data, uint64(len(entry.Chunks)))
 	for _, ref := range entry.Chunks {
@@ -1250,12 +1284,14 @@ func decodeEntry(data []byte) (Entry, error) {
 		return Entry{}, err
 	}
 	entry.Size = int64(size)
-	modTime, err := read()
-	if err != nil {
+	if entry.ModTime, err = readTimestamp(data, &offset); err != nil {
 		return Entry{}, err
 	}
-	if int64(modTime) != 0 {
-		entry.ModTime = time.Unix(0, int64(modTime)).UTC()
+	if entry.AccessTime, err = readTimestamp(data, &offset); err != nil {
+		return Entry{}, err
+	}
+	if entry.ChangeTime, err = readTimestamp(data, &offset); err != nil {
+		return Entry{}, err
 	}
 	if entry.Name, err = readString(); err != nil {
 		return Entry{}, err
