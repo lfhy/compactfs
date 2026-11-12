@@ -105,10 +105,16 @@ def mount_records(path, text=None):
     for line in text.splitlines():
         before, separator, after = line.partition(" - ")
         fields, extra = before.split(), after.split()
-        if separator and len(fields) >= 6 and len(extra) >= 3 and unescape(fields[4]) == str(path):
+        if separator and len(fields) >= 6 and len(extra) >= 3 and (path is None or unescape(fields[4]) == str(path)):
             records.append({"source": unescape(extra[1]), "fstype": extra[0],
                             "target": unescape(fields[4]), "options": fields[5], "mount_id": fields[0]})
     return records
+
+
+def source_mounts(sources):
+    # A test can move a known source outside its original directory. Never
+    # declare cleanup safe just because its original target is now absent.
+    return [record for record in mount_records(None) if record["source"] in sources]
 
 
 def owned_mount(path, source):
@@ -219,35 +225,42 @@ def stop_adopted(exclude=()):
     return remaining
 
 
-def cleanup(mount_process, check_process, mountpoint, source, record):
+def cleanup(mount_process, check_process, mountpoint, source, record, scratch=None):
     errors = []
+    owners = [(mount_process, mountpoint, source, record)]
+    if scratch is not None:
+        owners.append((scratch["process"], scratch["mountpoint"], scratch["source"], record["scratch"]))
     stop_check(check_process, grace=5)
-    try:
-        mounted = owned_mount(mountpoint, source)
-        if mount_process is not None:
-            if mount_process.poll() is None and mounted is not None:
-                mount_process.terminate()
-            try:
-                record["helper_exit_code"] = mount_process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                record["forced_detach"] = detach_owned(mountpoint, source)
-                stop_check(mount_process)
-                record["helper_exit_code"] = mount_process.poll()
-                errors.append("mount helper exceeded graceful close deadline")
-            if record["helper_exit_code"] != 0:
-                errors.append("mount helper returned failure")
-        if owned_mount(mountpoint, source) is not None:
-            record["forced_detach"] = detach_owned(mountpoint, source)
-            errors.append("owned mount required forced detach")
-    except Exception as err:
-        errors.append(f"{type(err).__name__}: {err}")
+    for process, target, tag, details in reversed(owners):
+        try:
+            mounted = owned_mount(target, tag)
+            if process is not None:
+                if process.poll() is None and mounted is not None:
+                    process.terminate()
+                try:
+                    details["helper_exit_code"] = process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    details["forced_detach"] = detach_owned(target, tag)
+                    stop_check(process)
+                    details["helper_exit_code"] = process.poll()
+                    errors.append(tag + ": mount helper exceeded graceful close deadline")
+                if details["helper_exit_code"] != 0:
+                    errors.append(tag + ": mount helper returned failure")
+            if owned_mount(target, tag) is not None:
+                details["forced_detach"] = detach_owned(target, tag)
+                errors.append(tag + ": owned mount required forced detach")
+        except Exception as err:
+            errors.append(f"{tag}: {type(err).__name__}: {err}")
     # Unmount releases children blocked in FUSE, then join both owned groups.
-    remaining = stop_check(check_process) + stop_check(mount_process)
-    remaining += stop_adopted(exclude=tuple(p.pid for p in (check_process, mount_process)
+    remaining = stop_check(check_process)
+    for process, _, _, _ in owners:
+        remaining += stop_check(process)
+    remaining += stop_adopted(exclude=tuple(p.pid for p in (check_process, *(o[0] for o in owners))
                                            if p is not None and p.poll() is None))
     record["processes_remaining"] = sorted(set(remaining))
-    record["mount_remaining"] = mounts_under(mountpoint.parent)
-    record["cleanup_safe"] = not record["processes_remaining"] and not record["mount_remaining"]
+    record["mount_remaining"] = mounts_under(mountpoint.parent.parent)
+    record["source_mounts_remaining"] = source_mounts({owner[2] for owner in owners})
+    record["cleanup_safe"] = not record["processes_remaining"] and not record["mount_remaining"] and not record["source_mounts_remaining"]
     if not record["cleanup_safe"]:
         errors.append("owned processes or mount remain; stop before next case")
     if errors:
@@ -282,6 +295,60 @@ def result_xml(results, test, exit_code):
             **({"notrun": skipped.attrib} if skipped is not None else {})}
 
 
+def wait_ready(process, volume, target, source, helper_digest, allow_dev):
+    until = time.monotonic() + 30
+    while not (volume / "ready.json").exists():
+        if process.poll() is not None:
+            raise RuntimeError("mount helper exited before ready")
+        if time.monotonic() > until:
+            raise TimeoutError("mount readiness timed out")
+        time.sleep(.05)
+    ready = json.loads((volume / "ready.json").read_text())
+    if ready["binary_sha256"] != helper_digest:
+        raise RuntimeError("mounted helper binary differs from recorded binary")
+    actual = owned_mount(target, source)
+    if actual is None:
+        raise RuntimeError("ready helper has no owned mount")
+    if ("nodev" in actual["options"].split(",")) == allow_dev:
+        raise RuntimeError("mounted device policy differs from --allow-dev")
+    return actual
+
+
+def initialize_scratch(args, owner, helper_digest, details, progress):
+    command = [str(args.mount_helper), "--root", str(owner["volume"]), "--source", owner["source"], "--engine", args.engine]
+    if args.allow_dev:
+        command.append("--allow-dev")
+    details["mount_argv"] = command
+    with (owner["volume"].parent / "scratch-initial-mount.log").open("w") as log:
+        owner["process"] = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        details["helper_process"] = process_info(owner["process"].pid)
+        progress()
+        details["actual_mount"] = wait_ready(owner["process"], owner["volume"], owner["mountpoint"], owner["source"], helper_digest, args.allow_dev)
+        # The first scratch mount creates the marker and native DB. Upstream's
+        # FUSE _scratch_mkfs then uses its own real mount/clear/unmount sequence.
+        # Do not leave the initial mount present or pretend a mkfs succeeded.
+        unmount = ["umount", "-i", "--", str(owner["mountpoint"])]
+        details["initial_unmount_argv"] = unmount
+        unmount_process = None
+        try:
+            unmount_process = subprocess.Popen(unmount, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            details["initial_unmount_process"] = process_info(unmount_process.pid)
+            if unmount_process.wait(timeout=10) != 0:
+                raise RuntimeError("scratch initialization ordinary unmount failed")
+        finally:
+            remaining = stop_check(unmount_process)
+            if remaining:
+                raise RuntimeError("scratch initialization unmount process remains")
+        details["helper_exit_code"] = owner["process"].wait(timeout=10)
+        if details["helper_exit_code"] != 0 or owned_mount(owner["mountpoint"], owner["source"]) is not None:
+            raise RuntimeError("scratch initialization helper did not drain normally")
+        final = owner["volume"] / "helper-report.json"
+        if not final.is_file() or not json.loads(final.read_text()).get("completed"):
+            raise RuntimeError("scratch initialization helper has no successful final report")
+        details["initialized"] = True
+        progress()
+
+
 def test_case(args, root, test, helper_digest, number, adapter, progress):
     case_root = root / test.replace("/", "-") / f"attempt-{number:04d}"
     case_root.parent.mkdir(mode=0o755, exist_ok=True)
@@ -291,14 +358,16 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
     volume, results = case_root / "volume", case_root / "results"
     mountpoint = volume / "mnt"
     results.mkdir()
-    scratch = case_root / "unused-scratch"
-    scratch.mkdir()
+    scratch = case_root / "scratch-volume" / "mnt" if args.scratch else case_root / "unused-scratch"
+    if not args.scratch:
+        scratch.mkdir()
     source = root.name + "-" + test.replace("/", "-") + f"-a{number}"
+    scratch_source = source + "-scratch" if args.scratch else ""
     config = case_root / "fstests.config"
     config.write_text("\n".join([
         "export TEST_DEV=" + source, "export TEST_DIR=" + str(mountpoint), "export FSTYP=fuse",
-        "export MOUNT_OPTIONS=" + ("dev" if args.allow_dev else "nodev"),
-        "export RESULT_BASE=" + str(results), "export SCRATCH_DEV=''", "export SCRATCH_MNT=" + str(scratch),
+        "export MOUNT_OPTIONS='-o " + ("dev" if args.allow_dev else "nodev") + "'",
+        "export RESULT_BASE=" + str(results), "export SCRATCH_DEV=" + (scratch_source or "''"), "export SCRATCH_MNT=" + str(scratch),
         "export SCRATCH_DEV_POOL=''", "export TEST_LOGDEV=''", "export TEST_RTDEV=''",
         "export RECREATE_TEST_DEV=false", "export KEEP_DMESG=yes",
     ]) + "\n")
@@ -306,6 +375,11 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
     save(registry / (source + ".json"), {"source": source, "volume": str(volume),
          "mountpoint": str(mountpoint), "engine": args.engine, "mount_helper": str(args.mount_helper),
          "helper_sha256": helper_digest})
+    scratch_owner = None
+    if args.scratch:
+        scratch_owner = {"volume": scratch.parent, "mountpoint": scratch, "source": scratch_source, "process": None}
+        save(registry / (scratch_source + ".json"), {"source": scratch_source, "volume": str(scratch.parent),
+             "mountpoint": str(scratch), "engine": args.engine, "mount_helper": str(args.mount_helper), "helper_sha256": helper_digest})
     env = environment(config, adapter)
     command = ["./check", "--fs", "fuse", "-R", "xunit", test]
     mount_command = [str(args.mount_helper), "--root", str(volume), "--source", source, "--engine", args.engine]
@@ -315,7 +389,10 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
               "allow_dev": args.allow_dev, "timeout": args.timeout, "status": "HARNESS_ERROR", "phase": "STARTING",
               "argv": command, "mount_argv": mount_command, "results": str(results), "source": source,
               "mountpoint": str(mountpoint), "volume": str(volume), "started_at": time.time(),
+              "scratch_enabled": args.scratch,
               "isolation": isolation(args.isolation_label), "source_script_sha256": sha(script_path(args.xfstests, test))}
+    if scratch_owner is not None:
+        record["scratch"] = {"volume": str(scratch.parent), "mountpoint": str(scratch), "source": scratch_source, "initialized": False}
     mount_process = check_process = None
     progress(record)
     try:
@@ -330,22 +407,11 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
             mount_process = subprocess.Popen(mount_command, stdout=mount_log, stderr=subprocess.STDOUT, start_new_session=True)
             record["helper_process"] = process_info(mount_process.pid)
             progress(record)
-            until = time.monotonic() + 30
-            while not (volume / "ready.json").exists():
-                if mount_process.poll() is not None:
-                    raise RuntimeError("mount helper exited before ready")
-                if time.monotonic() > until:
-                    raise TimeoutError("mount readiness timed out")
-                time.sleep(.05)
-            ready = json.loads((volume / "ready.json").read_text())
-            if ready["binary_sha256"] != helper_digest:
-                raise RuntimeError("mounted helper binary differs from recorded binary")
-            actual = owned_mount(mountpoint, source)
-            if actual is None:
-                raise RuntimeError("ready helper has no owned mount")
+            actual = wait_ready(mount_process, volume, mountpoint, source, helper_digest, args.allow_dev)
             record["actual_mount"], record["actual_mount_options"] = actual, actual["options"]
-            if ("nodev" in actual["options"].split(",")) == args.allow_dev:
-                raise RuntimeError("mounted device policy differs from --allow-dev")
+            if scratch_owner is not None:
+                record["phase"] = "SCRATCH_INITIALIZING"
+                initialize_scratch(args, scratch_owner, helper_digest, record["scratch"], lambda: progress(record))
             record["phase"] = "CHECK"
             with (case_root / "check.log").open("w") as log:
                 check_process = subprocess.Popen(command, cwd=args.xfstests, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -363,13 +429,19 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
         record["phase"] = "CLEANUP"
         progress(record)
         try:
-            cleanup(mount_process, check_process, mountpoint, source, record)
+            cleanup(mount_process, check_process, mountpoint, source, record, scratch_owner)
         except Exception as err:
             record.update(status="HARNESS_ERROR", cleanup_safe=False, cleanup_exception=f"{type(err).__name__}: {err}")
         try:
             collect_evidence(volume, case_root, record, mount_process is not None)
         except Exception as err:
             record.update(status="HARNESS_ERROR", evidence_error=f"{type(err).__name__}: {err}")
+        if scratch_owner is not None:
+            try:
+                record["scratch"]["cleanup_safe"] = record.get("cleanup_safe", False)
+                collect_evidence(scratch_owner["volume"], case_root, record["scratch"], scratch_owner["process"] is not None, "scratch-mount-evidence")
+            except Exception as err:
+                record.update(status="HARNESS_ERROR", scratch_evidence_error=f"{type(err).__name__}: {err}")
         if args.state_guard:
             try:
                 record["guard_after"] = state_guard(args.state_guard, "after", case_root)
@@ -382,6 +454,12 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
                 discard_volume(volume, case_root, record)
             except Exception as err:
                 record.update(status="HARNESS_ERROR", cleanup_safe=False, discard_error=f"{type(err).__name__}: {err}")
+            if scratch_owner is not None:
+                try:
+                    record["scratch"]["cleanup_safe"] = record.get("cleanup_safe", False)
+                    discard_volume(scratch_owner["volume"], case_root, record["scratch"])
+                except Exception as err:
+                    record.update(status="HARNESS_ERROR", cleanup_safe=False, scratch_discard_error=f"{type(err).__name__}: {err}")
         record["safe_to_continue"] = bool(record.get("cleanup_safe")) and not record.get("guard_before_failed", False)
         record["finished"], record["phase"] = True, "FINISHED"
         record["seconds"] = time.time() - record["started_at"]
@@ -405,8 +483,8 @@ def state_guard(script, phase, case_root):
     return {"argv": command, "exit_code": code}
 
 
-def collect_evidence(volume, case_root, record, started):
-    evidence = case_root / "mount-evidence"
+def collect_evidence(volume, case_root, record, started, evidence_name="mount-evidence"):
+    evidence = case_root / evidence_name
     evidence.mkdir()
     files = []
     candidates = [volume / "ready.json", volume / "helper-report.json"]
@@ -516,6 +594,13 @@ def literal_path(path):
     return path
 
 
+def require_scratch_adapter():
+    installed = pathlib.Path("/sbin/mount.fuse")
+    expected = pathlib.Path(__file__).with_name("xfstests-mount-adapter.py")
+    if not installed.is_file() or not os.access(installed, os.X_OK) or sha(installed) != sha(expected):
+        raise ValueError("--scratch requires this repository's mount.fuse adapter visible in the separately prepared private mount namespace")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xfstests", type=pathlib.Path)
@@ -531,6 +616,7 @@ def main(argv=None):
     parser.add_argument("--engine", choices=("bbolt", "pebble"))
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--allow-dev", action="store_true", default=None)
+    parser.add_argument("--scratch", action="store_true", default=None, help="one separate owned FUSE scratch volume per attempt; no block device")
     parser.add_argument("--state-guard", type=pathlib.Path, help="fixed Python before/after hook; failures stop the run")
     parser.add_argument("--environment-blocked", type=pathlib.Path, help="JSON suite/NNN to explicit environment reason")
     parser.add_argument("--discard-volumes", action="store_true", help="remove owned payload after verified cleanup, preserving evidence")
@@ -548,9 +634,11 @@ def main(argv=None):
             if report.get("kind") != KIND or report.get("root") != str(root) or not root.name.startswith("cpfs-xfstests-"):
                 raise ValueError("resume requires an owned v2 run directory")
             if ((args.engine is not None and args.engine != report["engine"])
-                    or (args.allow_dev is not None and args.allow_dev != report["allow_dev"])):
-                raise ValueError("resume engine/device policy must match original run")
+                    or (args.allow_dev is not None and args.allow_dev != report["allow_dev"])
+                    or (args.scratch is not None and args.scratch != report.get("scratch", False))):
+                raise ValueError("resume engine/device/scratch policy must match original run")
             args.engine, args.allow_dev = report["engine"], report["allow_dev"]
+            args.scratch = report.get("scratch", False)
             args.xfstests = args.xfstests or pathlib.Path(report["xfstests"])
             args.mount_helper = args.mount_helper or pathlib.Path(report["mount_helper"])
             args.isolation_label = args.isolation_label or report.get("isolation_label", "")
@@ -558,6 +646,7 @@ def main(argv=None):
         else:
             report = None
             args.engine, args.allow_dev = args.engine or "bbolt", bool(args.allow_dev)
+            args.scratch = bool(args.scratch)
         if args.xfstests is None:
             raise ValueError("--xfstests is required")
         args.xfstests = literal_path(args.xfstests)
@@ -581,6 +670,8 @@ def main(argv=None):
         if args.mount_helper is None:
             raise ValueError("--mount-helper is required for execution")
         args.mount_helper, parent = literal_path(args.mount_helper), literal_path(args.root)
+        if args.scratch:
+            require_scratch_adapter()
         for ancestor in (parent, *parent.parents):
             if not ancestor.stat().st_mode & stat.S_IXOTH:
                 raise ValueError("numeric UID helpers need searchable ancestors: " + str(ancestor))
@@ -600,9 +691,10 @@ def main(argv=None):
             report = {"kind": KIND, "completed": False, "root": str(root), "xfstests": str(args.xfstests),
                       "xfstests_head": upstream_head, "mount_helper": str(args.mount_helper),
                       "mount_helper_sha256": helper_digest, "engine": args.engine, "allow_dev": args.allow_dev,
+                      "scratch": args.scratch,
                       "isolation_label": args.isolation_label, "environment_blocked": blocked,
                       "state_guard": str(args.state_guard) if args.state_guard else None, "state_guard_sha256": guard_digest, "selection": chosen, "attempts": [], "runs": [],
-                      "limits": "One fresh owned SDK FUSE volume per attempt; no scratch/mkfs/block devices. Full enumeration is not full supported capability coverage. Isolation/backing budget must be prepared separately; upstream can use global facilities."}
+                      "limits": "Fresh owned SDK FUSE TEST volume per attempt; --scratch adds a separate owned FUSE scratch volume initialized and normally unmounted before check. No block devices or raw mkfs. Full enumeration is not full supported capability coverage. Isolation/backing budget must be prepared separately; upstream can use global facilities."}
         elif helper_digest != report["mount_helper_sha256"] or upstream_head != report["xfstests_head"]:
             raise ValueError("helper/upstream revision changed; start a separate run")
         run_lock = lock_file(root / ".runner.lock")

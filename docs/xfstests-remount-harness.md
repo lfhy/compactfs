@@ -68,7 +68,7 @@ volume/mounts/mount-UUID/helper-report.json
 
 helper 在预挂载 syscall 中实施选项，再用 Statfs 核验相关 flags，不能依赖 go-fuse 对 `/dev/fd/N` 改写既有挂载。只读挂载支持与普通 umount→mount 分开验证；本步不实现原地 `mount -o remount`。自动更新 atime 仍遵循产品 noatime 策略。
 
-本步只提供 TEST 重挂接口。可登记多个自有 source，但 scratch 的创建、清理、容量与 runner 配置尚需独立实现和验证；非块 source 会让上游要求真实块设备的用例正常 NOTRUN。不能伪造上游 `_notrun`、改测试预期或把 harness 限制算作文件系统通过。
+adapter 可登记多个自有 source。runner 的显式 `--scratch` 用第二条 source 记录接入独立新 FUSE 卷，先初始化并普通卸载，再交给上游真实清空/复挂流程，详见[runner 的 scratch 边界](xfstests-runner.md)。非块 source 会让上游要求真实块设备的用例正常 NOTRUN；不能伪造上游 `_notrun`、改测试预期或把 harness 限制算作文件系统通过。真实 scratch 兼容结果需要另行绑定执行证据，原 TEST 重挂报告不扩展为 scratch 通过证明。
 
 ## 轻量验证
 

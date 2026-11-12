@@ -225,7 +225,7 @@ compactfs/
 | [build-fpga-worker.sh](../scripts/build-fpga-worker.sh) | 临时 modfile 构建本地扩展 SDK worker |
 | [benchmark-sdk.py](../scripts/benchmark-sdk.py) | 共享挂载、fio、校验与结果工具 |
 | [profile-storage.go](../scripts/profile-storage.go)、[diagnose-storage.py](../scripts/diagnose-storage.py) | 新目录 dat/idx 追加重放；native/core/FUSE、Local/Array、错位/同步批次对照，完整校验与独立 profile；默认小规模功能验证 |
-| [verify-xfstests.py](../scripts/verify-xfstests.py)、[xfstests-mount.go](../scripts/xfstests-mount.go)、[mount adapter](../scripts/xfstests-mount-adapter.py) | 逐例自有 plain-FUSE SDK 卷与重挂；保留27例选择并显式枚举完整 suite，attempt/resume 与进程收尾，环境阻断单列；默认无 scratch。见 [runner](../docs/xfstests-runner.md)与[重挂契约](../docs/xfstests-remount-harness.md) |
+| [verify-xfstests.py](../scripts/verify-xfstests.py)、[xfstests-mount.go](../scripts/xfstests-mount.go)、[mount adapter](../scripts/xfstests-mount-adapter.py) | 逐例自有 plain-FUSE SDK 卷与重挂；保留27例选择并显式枚举完整 suite，attempt/resume 与进程收尾，环境阻断单列；默认无 scratch，显式 `--scratch` 初始化第二独立 FUSE 卷并由 adapter 复挂，双卷分代留证和收尾。见 [runner](../docs/xfstests-runner.md)与[重挂契约](../docs/xfstests-remount-harness.md) |
 | [xfstests-mount-adapter.py](../scripts/xfstests-mount-adapter.py) | 私有 mount namespace 的 mount.fuse 接口；registry 精确绑定自有卷、helper SHA 与目标，普通卸载后重开原卷，逐代证据和 check PGID 归属；未知选项明确失败，详见[重挂边界](../docs/xfstests-remount-harness.md) |
 | [benchmark-backend.go](../scripts/benchmark-backend.go) | Local 不可变对象持久化吞吐及完整读回校验 |
 | [benchmark-array-backend.go](../scripts/benchmark-array-backend.go) | Local 与独立 Local Array 成员的不可变提交、完整对象校验、运行参数和设备计数；spool 位置显式记录 |

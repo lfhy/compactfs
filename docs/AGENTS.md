@@ -111,3 +111,5 @@
 - xfstests-remount-harness.md 与 xfstests-remount-validation-20261112.json 维护私有 mount namespace 的 mount.fuse adapter、owned source registry、卷身份与跨代关闭屏障、逐代报告和真实 mount options。只读挂载、普通卸载重挂和原地 remount 分开；mock 测试和主任务独立真实重挂证据分别绑定。mount namespace 不隔离模块、sysctl、CPU hotplug、keyring、loop 或全局内存操作，全量用例必须另有资源审查和归属清理。
 
 - xfstests-runner.md 维护完整suite枚举、attempt/resume、进程/挂载归属与state-guard/ENVIRONMENT_BLOCKED/discard边界；工具模拟回归不称全集执行，外部隔离不是参数标签提供的保证。
+
+- runner 的 `--scratch` 维护每例独立第二 FUSE 卷、真实初始卸载/关闭、第二 registry source 与上游 FUSE 清空流程。两边初挂和全部复挂证据分开；默认不启用 scratch，不将非块 source 描述为 block/scratch-pool 支持或完整 mkfs。真实 scratch 用例通过需另有执行报告，mock 只验证工具编排和失败边界。

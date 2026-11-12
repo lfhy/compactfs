@@ -57,3 +57,5 @@
 - `xfstests-mount-adapter.py` 只用作专属 mount namespace 可见的 mount.fuse，不安装宿主 helper。显式环境配置绑定当前 namespace，registry 核对 source/volume/target/engine/helper SHA，所有 argv 和 PID/start_ticks/PGID 分代保留。复挂进程继承 check PGID；runner 必须收集每代最终 helper-report，adapter 的 ready 成功不能替代正常关闭。mount 选项逐项传给 helper，实际 syscall flags 与内核 Statfs 核验；不支持的选项直接报 harness 错误，不能滤掉并冒充通过。接口与限制见[重挂工具](../docs/xfstests-remount-harness.md)。
 
 - runner 单元/自有 dummy 进程回归：`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-xfstests_test.py`，不运行上游/FUSE；真实全集必须另有资源审计、隔离及执行证据。
+
+- `verify-xfstests.py --scratch` 仅显式启用每 attempt 的第二个新 SDK/FUSE 卷；用第二 source/metadata/backend/target，初始真实挂载→普通 umount→join/最终报告成功后才启动 check。namespace 可见 mount.fuse 必须为仓库 adapter；不创建块设备、不伪造 mkfs 或 NOTRUN。两卷所有代际报告分别留证、统一 owned process/整 attempt 子挂载核验；任何残留禁止删除和后继。scratch 模式绑定 run/resume，默认单卷不变；容量与全局资源隔离仍由编排方负责。
