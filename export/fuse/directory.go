@@ -28,20 +28,20 @@ type directoryHandle struct {
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
 	entry, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
-		return nil, 0, core.Errno(err)
+		return nil, 0, core.RequestErrno(ctx, err)
 	}
 	if entry.Kind != meta.KindDirectory {
 		return nil, 0, syscall.ENOTDIR
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, 0, core.Errno(err)
+		return nil, 0, core.RequestErrno(ctx, err)
 	}
 	return &directoryHandle{node: n}, 0, 0
 }
 
 func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, syscall.Errno) {
 	if err := ctx.Err(); err != nil {
-		return nil, core.Errno(err)
+		return nil, core.RequestErrno(ctx, err)
 	}
 	if h.offset < 2 {
 		entry := gofuse.DirEntry{Ino: h.node.Entry.Inode, Name: ".", Mode: syscall.S_IFDIR, Off: h.offset + 1}
@@ -50,7 +50,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 			// its current parent rather than using the adapter's original entry.
 			current, err := h.node.FS.GetAttr(ctx, h.node.Entry.Inode)
 			if err != nil {
-				return nil, core.Errno(err)
+				return nil, core.RequestErrno(ctx, err)
 			}
 			entry.Name, entry.Ino = "..", current.Parent
 			if entry.Ino == 0 {
@@ -66,7 +66,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		}
 		page, err := h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 		if err != nil {
-			return nil, core.Errno(err)
+			return nil, core.RequestErrno(ctx, err)
 		}
 		if len(page) == 0 {
 			h.eof = true
@@ -84,7 +84,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 
 func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {
 	if err := ctx.Err(); err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	if off == 0 {
 		h.page = nil
@@ -134,7 +134,7 @@ func (h *directoryHandle) Releasedir(context.Context, uint32) {
 }
 
 func (h *directoryHandle) Fsyncdir(ctx context.Context, _ uint32) syscall.Errno {
-	return core.Errno(h.node.FS.SyncMetadata(ctx))
+	return core.RequestErrno(ctx, h.node.FS.SyncMetadata(ctx))
 }
 
 var _ fusefs.FileReaddirenter = (*directoryHandle)(nil)

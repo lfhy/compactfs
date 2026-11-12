@@ -1,0 +1,82 @@
+{
+  "kind": "compactfs-writeback-cancellation-validation-v1",
+  "base": "ddf9666fb7cf09a27833af786564877131988993",
+  "source_files": {
+    "export/fuse/directory.go": "2cd95dafedb96c8dadef290c93d1380222ca381893cdbc3a8fcd6e22ff8e167e",
+    "export/fuse/handle.go": "fc6a955ce0e2d607f270de1d937d17437940fa4411225c33ecfb7ffa39c79a6e",
+    "export/fuse/node.go": "1c568baf724e27215198d64d5cbea7075cbe3efb2850b55236167b1f3b6635d7",
+    "export/fuse/permissions.go": "224661a0cc52dd4b8612fd5c2c48080523d6d58e89aa94f38d217878b54e8db2",
+    "export/fuse/raw.go": "7b7ce83b84c442898a8e68f03962df2214a9e0dd3b74160a82351c45e688b389",
+    "export/fuse/statfs.go": "7bcde453075b2b2276339d37f962b58dad35837739d371642db9526c26148299",
+    "export/fuse/statfs_test.go": "d6191bd3ea77c54ff1bc7962f60a23b3c42d32fa0bde25dce366d0ef32570d50",
+    "fs/core/errors.go": "61b18ca99c1d0587780c8c0ccd492e5544a3c17db0228db1c823db04cfee7da8",
+    "fs/core/handle.go": "572ac7027f0f739a7d3f5a7dbde0ca4d27bfe2820f089cf91c9fc823310a7a80",
+    "fs/core/staging_raw.go": "5df78bfb2297c6505e8739f4c70a6a06433e88ba504a14a39e70bb6daf80352b",
+    "fs/core/staging_cancel_test.go": "cba71a9d9b6210eb90c19c228d1282cb634a2769aa6dd3a0fea50e96ee6ebf59",
+    "export/fuse/cancellation_test.go": "1714b9ad2e966ed3220e499e695e020f4f7adb9bafb970b4b8efa065e028eee8",
+    "export/fuse/cancellation_remote_test.go": "7f8d2a5f14c4610ced762b25b3099c687780e164664d80cf15b0d0b0d0e3fe54"
+  },
+  "patch": {
+    "path": "/data1/compactfs-timestamps-U6xSjmjU/cancel-fix-final3.patch",
+    "sha256": "439bef7def91b6899f9d71c9a43bda73edcc5a5e8ee0f0e6ad2dfc5a7cc11bf2"
+  },
+  "checks": {
+    "all_go_tests": {
+      "status": "PASS",
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-cancel-final-all.log",
+      "sha256": "9b32fa5d5bdd0f7903b8dd4b66c5dee4a38f4bb4b03f064f2ec2a555a43b70c8"
+    },
+    "vet": {
+      "status": "PASS",
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-cancel-final-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "six_package_race": {
+      "status": "PASS",
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-cancel-final-race.log",
+      "sha256": "6fba9836f3b444ac9f48001ab824b2369fa9ac1dc231c6d9dba634160f8ca558"
+    },
+    "mounted_hardlinks_race_count3": {
+      "status": "PASS",
+      "log": "/data1/compactfs-timestamps-U6xSjmjU/main-cancel-final-hardlinks.log",
+      "sha256": "e8c5c2ea333a43ac9e472f94aa62bf6a2348fe8b3cf4665ffe2004c4db1a0fa9"
+    }
+  },
+  "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+  "regression_evidence": {
+    "path": "/data1/compactfs-timestamps-U6xSjmjU/cancel-validation.json",
+    "sha256": "27fa748837aeb59a5b33d9bcaac5c9a8806f502268e45ce0d241142d9480efe3",
+    "details": [
+      {
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/cancel-before.log",
+        "log_sha256": "12f18947164f93d42bfca9c1ddca38d53e5a66820730ffe44b2883314c991e9b",
+        "expected_exit_code": 1,
+        "purpose": "ddf9666 product before cancellation fix: saturated write/request cancellation becomes sticky; healthy handle maps old cancellation to EINTR"
+      },
+      {
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/cancel-waiter-before.log",
+        "log_sha256": "0bb31e4f01daa252ba080c0c09becedf728d542395bf7cc0b2e8b3ea003b3248",
+        "expected_exit_code": 1,
+        "purpose": "first fix before job.err checking: waiter snapshots old job, admission cancellation restores RAM, waiter incorrectly succeeds"
+      },
+      {
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/cancel-adapter-before.log",
+        "log_sha256": "d49d784c18e895a41f33054b1073765a7e2ecfe88b2f912e47921bdc70a1b5b8",
+        "expected_exit_code": 1,
+        "purpose": "temporarily restore Node core.Errno mapping: real codec background Canceled then healthy chmod/truncate produce EINTR"
+      },
+      {
+        "log": "/data1/compactfs-timestamps-U6xSjmjU/cancel-remote-before.log",
+        "log_sha256": "b82f81597b81d5787e2e1ea6cf681724450e4458ae5ee60f0294d95c29ab0da9",
+        "expected_exit_code": 1,
+        "purpose": "before syscall.EINTR recognition: real signed files RPC reduces injected persistent Canceled to errno-only EINTR and healthy FUSE callbacks still return EINTR"
+      }
+    ]
+  },
+  "boundary": "Canceled raw queue admission retains owned bytes for retry; existing sync waiter fails; true background failures retain dirty buffer; healthy local/remote FUSE request maps internal EINTR to EIO. Current request cancellation remains EINTR.",
+  "limits": [
+    "No throughput claim",
+    "Full mounted race exposed independent same-process mmap/GC hang and is not counted as PASS; original logs retained in evidence directory",
+    "No installed binaries, production mounts, existing data or devices changed"
+  ]
+}

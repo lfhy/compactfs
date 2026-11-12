@@ -160,11 +160,15 @@ func (f *FileSystem) submitRawStaged(ctx context.Context, state *stagedFile, ino
 					}
 				}
 			}
-			f.finishRawStaged(poolCtx, state, inode, job, ref, pinned, runErr)
+			f.finishRawStaged(poolCtx, state, inode, job, ref, pinned, runErr, false)
 			return nil
 		})
 		if err != nil {
-			f.finishRawStaged(context.Background(), state, inode, job, chunk.Ref{}, false, err)
+			// The pool never took this job. A canceled admission must retain
+			// accepted bytes for the next write/flush, without poisoning the inode
+			// with a short-lived request's error. Pool/backend failures still stick.
+			retry := ctx.Err() != nil && errors.Is(err, ctx.Err())
+			f.finishRawStaged(context.Background(), state, inode, job, chunk.Ref{}, false, err, retry)
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -173,9 +177,25 @@ func (f *FileSystem) submitRawStaged(ctx context.Context, state *stagedFile, ino
 	return firstErr
 }
 
-func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, inode uint64, job *pendingChunk, ref chunk.Ref, pinned bool, runErr error) {
+func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, inode uint64, job *pendingChunk, ref chunk.Ref, pinned bool, runErr error, retry bool) {
 	state.mu.Lock()
+	admissionErr := runErr
 	current := state.active[job.index] == job && int64(job.index)*int64(f.splitter.Size) < state.size
+	transferred := false
+	if retry && current {
+		if state.pending[job.index] == nil {
+			// Waiters may still hold job.done, so transfer only buffer ownership
+			// to a fresh mutable record. A later pending record already copied
+			// this job's initialized prefix and owns all newer writes.
+			pending := *job
+			pending.done, pending.err, pending.rawSize = nil, nil, 0
+			pending.ref = chunk.Ref{}
+			state.pending[job.index] = &pending
+			f.stagedMutable.Add(1)
+			transferred = true
+		}
+		runErr = nil
+	}
 	committed := false
 	if !current {
 		runErr = nil
@@ -203,7 +223,12 @@ func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, ino
 	}
 	job.ref = ref
 	job.err = runErr
-	if release {
+	if retry {
+		// An already waiting fsync must fail this canceled attempt rather than
+		// confirm bytes now returned to mutable RAM. A later sync can retry.
+		job.err = admissionErr
+	}
+	if release && !transferred {
 		f.rawBuffers.put(job.raw, job.mapped)
 		f.stagedBuffers.Add(-1)
 	}
@@ -232,6 +257,9 @@ func (f *FileSystem) waitRawStaged(ctx context.Context, state *stagedFile) error
 	for _, job := range jobs {
 		select {
 		case <-job.done:
+			if job.err != nil {
+				return job.err
+			}
 		case <-ctx.Done():
 			return ctx.Err()
 		}

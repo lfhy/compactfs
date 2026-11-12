@@ -48,10 +48,11 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
 		return status
 	}
-	entry, err := b.storage.GetAttr(&gofuse.Context{Caller: input.Caller, Cancel: cancel}, attr.Ino)
+	ctx := &gofuse.Context{Caller: input.Caller, Cancel: cancel}
+	entry, err := b.storage.GetAttr(ctx, attr.Ino)
 	if err != nil {
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
-		return gofuse.Status(core.Errno(err))
+		return gofuse.Status(core.RequestErrno(ctx, err))
 	}
 	dir := &rawDirectory{nodeID: input.NodeId, handle: directoryHandle{node: &Node{FS: b.storage, Entry: entry}}}
 	b.mu.Lock()

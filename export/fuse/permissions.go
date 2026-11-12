@@ -69,7 +69,7 @@ func (n *Node) createAttributes(ctx context.Context, kind meta.Kind, mode uint32
 	}
 	parent, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
-		return 0, 0, 0, core.Errno(err)
+		return 0, 0, 0, core.RequestErrno(ctx, err)
 	}
 	parent = n.permissions.attr(parent)
 	if parent.Mode&syscall.S_ISGID != 0 {

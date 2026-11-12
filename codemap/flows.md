@@ -69,6 +69,16 @@ sequenceDiagram
 相同 hash 合并 IO；脏数据容量用尽时等待，支持取消。队列与活跃/空闲缓冲均有约束，
 但后台队列仍占用任务描述内存，不能称为“完全不占内存”。
 
+raw 入队仍受本次请求取消和超时约束。任务尚未被 pool 接管时取消，
+core 在 inode 锁内把仍有效的 raw buffer 转交新 pending 记录，结束旧 job.done；
+更晚 pending 已复制旧有效前缀，更晚 active 或截断也优先保留，因此仅释放被替代的旧 buffer。
+转交不改变 buffer 总数、只恢复 mutable 计数；取消保留在旧 job.err 而不成为 inode sticky 错误。
+已快照旧 job 的同步等待者检查 done 后的 job.err，必须失败；后续新写入或同步可以重新封口重试。
+实际后台失败继续保留 raw 并报告 I/O 错误。Handle 及 FUSE 数据/元数据回调用
+`core.RequestErrno(ctx, err)` 只把当前请求的取消映射为 EINTR，健康请求遇到内部 sticky
+cancellation 或远端 errno-only EINTR 返回 EIO，避免内核无进展重放；
+无请求上下文的通用 `Errno(err)` 映射不变。
+
 ## 后台压缩与对象发布
 
 入口为 `fs/core/staging_queue.go` 的 `uploadStaged`：

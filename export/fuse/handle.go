@@ -36,7 +36,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadR
 		if result != nil {
 			result.Done()
 		}
-		return gofuse.ReadResultData(nil), status
+		return gofuse.ReadResultData(nil), core.RequestErrno(ctx, status)
 	}
 	if file, ok := result.(*core.FileReadResult); ok {
 		return prepareReadResult((*fileReadResult)(file), dest)
@@ -47,7 +47,7 @@ func (h *Handle) Read(ctx context.Context, dest []byte, off int64) (gofuse.ReadR
 	defer result.Done()
 	data, status := result.Bytes(dest)
 	if status != 0 {
-		return gofuse.ReadResultData(nil), status
+		return gofuse.ReadResultData(nil), core.RequestErrno(ctx, status)
 	}
 	return prepareReadResult(gofuse.ReadResultData(data), dest)
 }
@@ -57,14 +57,18 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 	if errors.Is(err, io.ErrShortWrite) {
 		return uint32(n), syscall.EIO
 	}
-	return uint32(n), core.Errno(err)
+	return uint32(n), core.RequestErrno(ctx, err)
 }
 
-func (h *Handle) Flush(ctx context.Context) syscall.Errno { return h.file.Flush(ctx) }
-func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
-	return h.file.Fsync(ctx)
+func (h *Handle) Flush(ctx context.Context) syscall.Errno {
+	return core.RequestErrno(ctx, h.file.Flush(ctx))
 }
-func (h *Handle) Release(ctx context.Context) syscall.Errno { return h.file.Release(ctx) }
+func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
+	return core.RequestErrno(ctx, h.file.Fsync(ctx))
+}
+func (h *Handle) Release(ctx context.Context) syscall.Errno {
+	return core.RequestErrno(ctx, h.file.Release(ctx))
+}
 
 // Convert the engine's file range without allocating another FD owner.
 type fileReadResult core.FileReadResult

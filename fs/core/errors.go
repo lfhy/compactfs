@@ -52,6 +52,17 @@ func Errno(err error) syscall.Errno {
 	return syscall.EIO
 }
 
+// RequestErrno reserves EINTR for cancellation of the current operation. An
+// earlier worker's sticky cancellation is an I/O failure: reporting EINTR to a
+// healthy FUSE request makes the kernel replay an operation that cannot recover.
+// Errno-only remote failures have already lost their cancellation cause.
+func RequestErrno(ctx context.Context, err error) syscall.Errno {
+	if ctx.Err() == nil && (errors.Is(err, context.Canceled) || errors.Is(err, syscall.EINTR)) {
+		return syscall.EIO
+	}
+	return Errno(err)
+}
+
 func regularFileError(kind meta.Kind) error {
 	if kind == meta.KindDirectory {
 		return syscall.EISDIR

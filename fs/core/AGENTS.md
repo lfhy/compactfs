@@ -40,6 +40,7 @@
 - 保护并发覆盖：上传完成仅在预期引用仍匹配时替换元数据；同步替换后再解除旧 raw pin。
 - 缓冲复用与稀疏写必须正确补零；读锁外加载仍要保持对象/FD 生命周期，不能泄漏旧内容。
 - local/backend 同步、正常关闭保留脏任务与重新挂载恢复分别验证；缓存满时允许有界反压。
+- raw任务尚未进入有界pool时，当前请求取消只终止准入：在state锁内将仍有效的raw所有权移到新pending记录，已有更晚pending/active或截断则保留新版并释放旧buffer；旧job.done正常结束，不能复用给后续任务，也不能把请求取消写成sticky错误。旧job.err保留此次取消，已snapshot该任务的waitRawStaged必须检查done后的job.err并失败，不能确认退回RAM的字节已经持久化；后续新Sync可重试。恢复pending只增加stagedMutable，释放旧buffer才减少stagedBuffers；后续write/Sync可重新封口，Sync/Close准入仍可超时。真实worker失败继续保留raw并报告；RequestErrno(ctx,err)在健康Handle/协议请求遇到内部context.Canceled时映射EIO，只有当前请求取消才返回EINTR，避免内核永久重放；无请求上下文的Errno保留通用映射。
 
 - `backup.go` 在快照期间为 staged raw 加独立 pin；持 retireMu 只到 pin 完成，释放后上传并改写副本。周期备份不承诺包含 RAM 尾块，关闭先封口再做最终备份，错误进入 stat/log。
 

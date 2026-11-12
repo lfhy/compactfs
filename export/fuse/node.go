@@ -29,7 +29,7 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 	}
 	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
-		return nil, core.Errno(err)
+		return nil, core.RequestErrno(ctx, err)
 	}
 	// Attributes belong to the inode; the requested name belongs to its
 	// directory entry and may be one of several hard links.
@@ -41,7 +41,7 @@ func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*
 func (n *Node) Getattr(ctx context.Context, _ fusefs.FileHandle, out *gofuse.AttrOut) syscall.Errno {
 	entry, err := n.FS.GetAttr(ctx, n.Entry.Inode)
 	if err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	fillAttr(&out.Attr, n.permissions.attr(entry))
 	out.SetTimeout(n.attrTTL)
@@ -72,7 +72,7 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	}
 	handle, err := n.FS.OpenData(ctx, n.Entry.Inode)
 	if err != nil {
-		return nil, 0, core.Errno(err)
+		return nil, 0, core.RequestErrno(ctx, err)
 	}
 	return newHandle(handle), flags, 0
 }
@@ -84,7 +84,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	}
 	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, meta.KindFile, mode, uid, gid)
 	if err != nil {
-		return nil, nil, 0, core.Errno(err)
+		return nil, nil, 0, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
@@ -98,7 +98,7 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	}
 	handle, err := n.FS.OpenData(ctx, entry.Inode)
 	if err != nil {
-		return nil, nil, 0, core.Errno(err)
+		return nil, nil, 0, core.RequestErrno(ctx, err)
 	}
 	return child, newHandle(handle), flags, 0
 }
@@ -110,7 +110,7 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 	}
 	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, meta.KindDirectory, mode, uid, gid)
 	if err != nil {
-		return nil, core.Errno(err)
+		return nil, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
@@ -138,7 +138,7 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, _ uint32, ou
 	}
 	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, kind, mode, uid, gid)
 	if err != nil {
-		return nil, core.Errno(err)
+		return nil, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
@@ -149,13 +149,13 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, _ uint32, ou
 func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	if entry.Kind == meta.KindDirectory {
 		return syscall.EISDIR
 	}
 	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	n.RmChild(name)
 	return 0
@@ -164,13 +164,13 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
 	if err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	if entry.Kind != meta.KindDirectory {
 		return syscall.ENOTDIR
 	}
 	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	n.RmChild(name)
 	return 0
@@ -185,7 +185,7 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEm
 		return syscall.EXDEV
 	}
 	if err := n.FS.RenameEntry(ctx, n.Entry.Inode, name, parent.Entry.Inode, newName); err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	// go-fuse updates its dentry cache after this authoritative path mutation.
 	return 0
@@ -198,7 +198,7 @@ func (n *Node) Link(ctx context.Context, target fusefs.InodeEmbedder, name strin
 	}
 	entry, err := n.FS.Link(ctx, source.Entry.Inode, n.Entry.Inode, name)
 	if err != nil {
-		return nil, core.Errno(err)
+		return nil, core.RequestErrno(ctx, err)
 	}
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return source.EmbeddedInode(), 0
@@ -234,7 +234,7 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 	}
 	entry, err := n.FS.SetAttr(ctx, n.Entry.Inode, update)
 	if err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	fillAttr(&out.Attr, n.permissions.attr(entry))
 	out.SetTimeout(n.attrTTL)

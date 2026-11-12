@@ -16,7 +16,7 @@ import (
 func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno {
 	*out = gofuse.StatfsOut{Bsize: 4096, Frsize: 4096, NameLen: 255}
 	if err := ctx.Err(); err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	provider, ok := n.FS.(core.StatFSProvider)
 	if !ok {
@@ -27,7 +27,7 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 		return 0
 	}
 	if err != nil {
-		return core.Errno(err)
+		return core.RequestErrno(ctx, err)
 	}
 	if stats.BlockSize == 0 || stats.AvailableBytes > stats.FreeBytes || stats.FreeBytes > stats.TotalBytes || stats.FreeFiles > stats.Files {
 		return syscall.EIO

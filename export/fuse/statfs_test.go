@@ -71,7 +71,7 @@ func TestRawStatfsUnknownErrorsAndCancellation(t *testing.T) {
 		{name: "wrapped-unsupported", err: fmt.Errorf("space: %w", backend.ErrNotSupported), wantCall: 1},
 		{name: "io-error", err: fmt.Errorf("space: %w", syscall.EACCES), want: syscall.EACCES, wantCall: 1},
 		{name: "generic-error", err: errors.New("capacity query failed"), want: syscall.EIO, wantCall: 1},
-		{name: "provider-cancel", err: context.Canceled, want: syscall.EINTR, wantCall: 1},
+		{name: "provider-cancel", err: context.Canceled, want: syscall.EIO, wantCall: 1},
 		{name: "request-cancel", cancel: true, want: syscall.EINTR},
 		{name: "invalid-block-unit", stats: core.FSStats{TotalBytes: 4096}, want: syscall.EIO, wantCall: 1},
 		{name: "invalid-free", stats: core.FSStats{TotalBytes: 1, FreeBytes: 2, BlockSize: 1}, want: syscall.EIO, wantCall: 1},

@@ -18,6 +18,7 @@
 - 不增加整块数据复制以简化适配；FD 与切片保持有效直到回复 `Done`，所有错误路径也要释放资源。
 - Open/Create 发现本地 DataFile 的可选借用读取能力，完整落在单个不可变 chunk 内时将 core 只读切片作为向量回复；成功或失败写回后由 go-fuse `Done` 归还借用额度，空回复或准备失败立即释放。未实现该能力的 DataFile 使用普通读取，FD 仍按原有 splice/复制边界处理。
 - 变更异步 direct I/O、并发写入或协商大小时，验证跨 chunk、乱序写、截断和稀疏区间。
+- 有请求context的错误转换统一用core.RequestErrno(ctx,err)：当前请求取消返回EINTR，健康请求遇到后台sticky context.Canceled或远端已丢原因的syscall.EINTR返回EIO；覆盖数据及Setattr、打开、创建、目录与Statfs回调，避免内核对无法恢复的后台失败无进展重放。测试用真实core编码器返回Canceled后验证chmod/truncate失败不改属性；真实签名files RPC另注入持久取消，验证errno-only EINTR经过Node.Setattr/Handle.Write后健康请求EIO、当前请求取消仍EINTR。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/option ./fs/core ./cmd/...`；fs/option 通过实际 Node/Handle 检查共同选项与同步，不宣称该测试经过内核挂载。挂载验证使用隔离目录，覆盖 fsync、重挂读回、元数据操作和卸载清理，不干扰已有挂载。
 

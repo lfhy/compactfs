@@ -58,7 +58,7 @@ func (h *Handle) read(ctx context.Context, dest []byte, off int64, borrow bool) 
 		result, err := h.readStaged(ctx, dest, off, borrow)
 		if err != nil {
 			h.fs.recordHandleError("read", h, err)
-			return readResultData(nil), Errno(err)
+			return readResultData(nil), RequestErrno(ctx, err)
 		}
 		if d != nil {
 			d.readBytes.Add(int64(result.Size()))
@@ -68,7 +68,7 @@ func (h *Handle) read(ctx context.Context, dest []byte, off int64, borrow bool) 
 	result, err := h.readUnstagedResult(ctx, dest, off, borrow)
 	if err != nil {
 		h.fs.recordHandleError("read", h, err)
-		return readResultData(nil), Errno(err)
+		return readResultData(nil), RequestErrno(ctx, err)
 	}
 	if d != nil {
 		d.readBytes.Add(int64(result.Size()))
@@ -96,7 +96,7 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 	}
 	if err := write(ctx, data, off); err != nil {
 		h.fs.recordHandleError("write", h, err)
-		return 0, Errno(err)
+		return 0, RequestErrno(ctx, err)
 	}
 	if d != nil {
 		d.writeBytes.Add(int64(len(data)))
@@ -194,7 +194,7 @@ func (h *Handle) Flush(ctx context.Context) syscall.Errno {
 	// filesystem shutdown path so close-heavy sequential writes stay async.
 	if err := h.schedulePending(ctx); err != nil {
 		h.fs.recordHandleError("flush", h, err)
-		return Errno(err)
+		return RequestErrno(ctx, err)
 	}
 	return 0
 }
@@ -210,7 +210,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 	}
 	var syncErr error
 	if err := h.fs.syncHistoryJournal(ctx, h.fs.syncBackend); err != nil {
-		return Errno(err)
+		return RequestErrno(ctx, err)
 	}
 	if h.fs.staging != nil {
 		syncErr = h.flushStaged(ctx, true, h.fs.syncBackend)
@@ -219,7 +219,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 	}
 	if syncErr != nil {
 		h.fs.recordHandleError("fsync", h, syncErr)
-		return Errno(syncErr)
+		return RequestErrno(ctx, syncErr)
 	}
 	if h.fs.staging != nil {
 		return 0
@@ -227,7 +227,7 @@ func (h *Handle) Fsync(ctx context.Context) syscall.Errno {
 	if syncer, ok := h.fs.namespace.Store().Engine.(meta.Syncer); ok {
 		if err := syncer.Sync(ctx); err != nil {
 			h.fs.recordHandleError("fsync-metadata", h, err)
-			return Errno(err)
+			return RequestErrno(ctx, err)
 		}
 	}
 	return 0
@@ -244,7 +244,7 @@ func (h *Handle) Release(ctx context.Context) syscall.Errno {
 	}
 	if err := h.schedulePending(ctx); err != nil {
 		h.fs.recordHandleError("release", h, err)
-		return Errno(err)
+		return RequestErrno(ctx, err)
 	}
 	h.releaseReference()
 	return 0
