@@ -49,6 +49,7 @@ type request struct {
 	Name        string                  `json:"name,omitempty"`
 	NewParent   uint64                  `json:"new_parent,omitempty"`
 	NewName     string                  `json:"new_name,omitempty"`
+	RenameFlags meta.RenameFlags        `json:"rename_flags,omitempty"`
 	Kind        meta.Kind               `json:"kind,omitempty"`
 	Mode        uint32                  `json:"mode,omitempty"`
 	UID         uint32                  `json:"uid,omitempty"`

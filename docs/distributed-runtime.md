@@ -79,7 +79,7 @@ cpfs server namespace-backup create -gw http://127.0.0.1:7420 \
 
 ## 当前范围与验证
 
-服务端支持同命名空间的非目录硬链接，多个名字共享 inode、属性和数据；Link/Unlink/RenameEntry 经过 writer 与 direct lease 门禁。
+服务端支持同命名空间的非目录硬链接，多个名字共享 inode、属性和数据；Link/Unlink/RenameEntry/RenameEntryFlags 经过 writer 与 direct lease 门禁；原子 Exchange 保留两侧 inode，任一侧活动 direct lease 都返回 EAGAIN。
 尚未提供逐 inode POSIX ACL。删除或替换打开目标的最后链接后，既有远端文件句柄继续读写和 Stat；目录引用绑定会话，关闭/过期时释放，core 在最后 owner 与任务结束后回收持久 orphan。活动 direct lease 仍阻止拓扑变更。
 文件控制仍有共享锁，RF3 与持久提交会影响小块写入成本；不能用本地缓存或单节点的吞吐样本代替多数派确认路径。
 

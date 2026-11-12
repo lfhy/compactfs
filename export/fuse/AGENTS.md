@@ -7,7 +7,7 @@
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
 - Node.Link 为非目录 inode 增加 dentry，返回同一 go-fuse inode，属性报告派生 Nlink；不同 Access 拒绝 EXDEV。Unlink/Rename 必须传实际 parent/name，不能用 Node.Entry 的 canonical 名称猜路径；Lookup/READDIRPLUS 保留所查名字并使用共享 inode 属性，不能为别名新建数据副本。
 - Node.Lookup 使用 Access.Lookup 的当前属性快照，不再发送第二次 GetAttr；本地与远端的 Lookup 均须包含 pending 写入大小/时间。真实签名 WS 测试核对一次内核 Lookup 只有一次 metadata RPC，同时覆盖硬链接名字、未提交写入和负查询。
-- Rename 仅实现普通替换，非零 renameat2 flags 明确 EOPNOTSUPP，不能将 RENAME_EXCHANGE 当普通替换后让 go-fuse 交换缓存。
+- Rename 将 Linux renameat2 的 0、RENAME_NOREPLACE、RENAME_EXCHANGE 传入共享 Access.RenameEntryFlags；无效组合、未知位及未实现的 WHITEOUT 返回 EINVAL。Exchange 成功后 go-fuse 才交换 dentry 缓存，不能把它当普通替换；真实挂载回归覆盖同 inode 别名、打开 FD、混合类型/非空目录与目录环。
 - Node.Mknod 将 S_IFSOCK / S_IFIFO 映射为共享特殊 inode，沿用创建权限、属性类型、目录项和非目录 unlink；设备节点拒绝，symlink 不在本次范围。Linux 内核拥有同主机、同挂载视图的 Unix 路径 socket/FIFO 通信，不创建 DataFile 或传输 IPC body；重挂、备份及远程元数据只保留路径，不能恢复活端点或提供跨主机通信。
 - Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/stat，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
@@ -36,7 +36,7 @@
 
 - COMPACTFS_TEST_FUSE=1 的内核分页回归使用两种原生引擎，各 10,000 项六轮；fixture 必须从应用选项后的 storage.Namespace 取得属性，不能继续读被覆盖的内存 Namespace。
 
-- 可选历史由 option.WithHistory 保护；Rename 必须经 core.Rename，不能直接改 Namespace 绕过 preimage。按实际 core 请求记录，内核可合并 write；离线恢复先卸载以清除页/dentry 缓存。
+- 可选历史由 option.WithHistory 保护；Rename 必须经 core.RenameEntryFlags，不能直接改 Namespace 绕过 preimage。按实际 core 请求记录，内核可合并 write；离线恢复先卸载以清除页/dentry 缓存。
 
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
 

@@ -223,7 +223,11 @@ func (c *Client) Unlink(ctx context.Context, parent uint64, name string) error {
 	return e
 }
 func (c *Client) RenameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
-	_, e := c.call(ctx, "rename_entry", request{Parent: parent, Name: name, NewParent: newParent, NewName: newName})
+	return c.RenameEntryFlags(ctx, parent, name, newParent, newName, 0)
+}
+
+func (c *Client) RenameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
+	_, e := c.call(ctx, "rename_entry", request{Parent: parent, Name: name, NewParent: newParent, NewName: newName, RenameFlags: flags})
 	return e
 }
 func (c *Client) Rename(ctx context.Context, inode, parent uint64, name string) error {

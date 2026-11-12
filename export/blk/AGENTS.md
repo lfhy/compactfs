@@ -27,3 +27,5 @@
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
 
 - VolumeConfig.FileSystem 接受 core.Access，卷句柄使用 core.DataFile；EnsureBlockGeometry 在共享存储端校验创建资格并持久校验几何，包含历史 RestoreOrigin 的原 inode 记录。blk 不读取 Namespace/Store/Engine，远端与本地遵循相同只读、TRIM 和 FLUSH/FUA 边界。
+
+- NBD 不暴露目录项或 renameat2；共享 core.Access 的 RenameEntryFlags 属于路径导出语义，不改变块协议、块文件 inode 或同步确认。

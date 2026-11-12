@@ -348,6 +348,9 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	if dir.Kind != KindDirectory {
 		return Entry{}, ErrNotDirectory
 	}
+	if !replace && n.children[newParent][newName] != 0 {
+		return Entry{}, ErrExists
+	}
 	if entry.Kind == KindDirectory {
 		for ancestor := newParent; ancestor != 0; ancestor = n.snapshot.Entries[ancestor].Parent {
 			if ancestor == inode {

@@ -96,3 +96,5 @@
 - weighted-crosshost-validation-20261109记录真实两机3Meta、单成员Raft Auth、仅GW公开端口的HMAC WS与HTTP bulk、自动换主/空盘恢复及RF3 spare修复；原始JSON/log保留在/data1并保留各失败尝试。注明等权成员、priority、Auth单成员、SDK新会话、去重与缓存边界，不把功能计时称为吞吐或网络分区的完整证明。
 
 - open-unlink.md 维护持久 orphan、core 文件/目录 owner、FUSE/Afero/远端会话及启动恢复；035 两引擎单例证据不覆盖完整 POSIX。raw pin 沿原屏障回收，journal 先恢复再清无主 inode，失效远端 term 不延续 FD。
+
+- rename-flags.md 维护共享/远端/FUSE 的原子 NoReplace/Exchange、双向目录环、别名和打开 FD；Afero 标准接口仅普通 Rename，blk 无路径操作。区分真实两引擎内核回归与上游 024/025，未完成上游组合不可声称通过。

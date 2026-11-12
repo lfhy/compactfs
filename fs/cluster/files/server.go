@@ -352,6 +352,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		}
 		return failure(fs.Unlink(ctx, q.Parent, q.Name)), nil
 	case "rename_entry":
+		if err := meta.ValidateRenameFlags(q.RenameFlags); err != nil {
+			return failure(err), nil
+		}
 		source, err := fs.Lookup(ctx, q.Parent, q.Name)
 		if err != nil {
 			return failure(err), nil
@@ -360,8 +363,14 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if dstErr != nil && !errors.Is(dstErr, meta.ErrNotFound) {
 			return failure(dstErr), nil
 		}
+		if q.RenameFlags == meta.RenameNoReplace && dstErr == nil {
+			return failure(meta.ErrExists), nil
+		}
+		if q.RenameFlags == meta.RenameExchange && dstErr != nil {
+			return failure(dstErr), nil
+		}
 		if dstErr == nil && dst.Inode == source.Inode {
-			return failure(fs.RenameEntry(ctx, q.Parent, q.Name, q.NewParent, q.NewName)), nil
+			return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 		}
 		if f := s.files[source.Inode]; f != nil {
 			if s.liveLease(f) {
@@ -378,7 +387,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				if s.liveLease(f) {
 					return failure(syscall.EAGAIN), nil
 				}
-				if dst.Nlink <= 1 && f.refs == 0 {
+				if q.RenameFlags != meta.RenameExchange && dst.Nlink <= 1 && f.refs == 0 {
 					f.mu.Lock()
 					err = f.file.CloseLocal(ctx)
 					f.mu.Unlock()
@@ -389,7 +398,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				}
 			}
 		}
-		return failure(fs.RenameEntry(ctx, q.Parent, q.Name, q.NewParent, q.NewName)), nil
+		return failure(fs.RenameEntryFlags(ctx, q.Parent, q.Name, q.NewParent, q.NewName, q.RenameFlags)), nil
 	case "open", "create_data":
 		if len(s.handles)+len(s.references) >= s.cfg.MaxHandles {
 			return failure(syscall.EMFILE), nil

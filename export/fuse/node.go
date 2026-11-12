@@ -177,14 +177,11 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 }
 
 func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEmbedder, newName string, flags uint32) syscall.Errno {
-	if flags != 0 {
-		return syscall.EOPNOTSUPP
-	}
 	parent, ok := newParent.(*Node)
 	if !ok || parent.FS != n.FS {
 		return syscall.EXDEV
 	}
-	if err := n.FS.RenameEntry(ctx, n.Entry.Inode, name, parent.Entry.Inode, newName); err != nil {
+	if err := n.FS.RenameEntryFlags(ctx, n.Entry.Inode, name, parent.Entry.Inode, newName, meta.RenameFlags(flags)); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
 	// go-fuse updates its dentry cache after this authoritative path mutation.

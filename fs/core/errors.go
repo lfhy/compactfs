@@ -33,7 +33,7 @@ func Errno(err error) syscall.Errno {
 	if errors.Is(err, meta.ErrNotEmpty) {
 		return syscall.ENOTEMPTY
 	}
-	if errors.Is(err, meta.ErrInvalidName) || errors.Is(err, meta.ErrInvalidMove) || errors.Is(err, meta.ErrInvalidEntry) {
+	if errors.Is(err, meta.ErrRenameFlags) || errors.Is(err, meta.ErrInvalidName) || errors.Is(err, meta.ErrInvalidMove) || errors.Is(err, meta.ErrInvalidEntry) {
 		return syscall.EINVAL
 	}
 	if errors.Is(err, meta.ErrRootMutation) {

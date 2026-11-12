@@ -33,3 +33,5 @@
 - New 接受 core.Access，同 inode 的共享内容使用 core.DataFile；路径遍历、分页、元数据同步经 Access。RemoveAll 按页收集后序删除项，不要求远端返回完整目录。适配器仍不拥有 Access 生命周期。
 
 - Chtimes精确设置atime/mtime，ctime经共享core/meta更新；Stat.Sys返回meta.Entry包含三时间。默认noatime，Read/ReadAt和目录枚举不产生时间持久更新；不能给读取额外添加每次事务。
+
+- afero.Fs.Rename 只定义普通替换，沿共享 RenameEntry 的 flags=0；没有 renameat2 标志接口。需要 NoReplace/Exchange 的 SDK 调用方使用同一 core.Access.RenameEntryFlags，不能在适配器以两次 Rename 拼装交换。

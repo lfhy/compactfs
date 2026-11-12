@@ -132,7 +132,7 @@ cat /mnt/my-volume/alias.txt
 删除或覆盖已打开 inode 的最后链接会移除名字；已有文件 FD 仍可读写和查询属性，链接数为 0。打开目录被删除/覆盖后仍可 fstat；最后句柄关闭且后台任务结束后回收 inode、逻辑配额和缓存 pin。进程重启会清理没有存活句柄的持久 orphan。
 若已释放的共享句柄仍有待提交任务，最终删除会先等待并重新检查，提交失败则保留 inode；raw 队列仍沿用原有退休屏障。
 不支持目录硬链接、跨卷链接或符号链接。Afero 的具体 `*FS` 提供 `Link(oldname, newname)`；
-共享 SDK/远程入口使用 `core.Access.Link`，删除和重命名所选名字使用 `Unlink(parent, name)` / `RenameEntry(...)`。
+共享 SDK/远程入口使用 `core.Access.Link`，删除和重命名所选名字使用 `Unlink(parent, name)` / `RenameEntry(...)`。`RenameEntryFlags(..., meta.RenameNoReplace)` 仅在目标不存在时移动；`meta.RenameExchange` 在单条事务中交换已有名字，可交换文件与非空目录。FUSE 对应 Linux `renameat2`，具体行为与验证见 [rename-flags.md](rename-flags.md)。
 FUSE 重命名支持普通替换，不支持 `renameat2` 的特殊 flags。
 完整元数据备份保留链接关系；按文件历史恢复会生成新 inode，边界见[历史版本](history.md)。
 

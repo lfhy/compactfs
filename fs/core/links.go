@@ -72,23 +72,61 @@ func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string
 }
 
 func (f *FileSystem) RenameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
+	return f.RenameEntryFlags(ctx, parent, name, newParent, newName, 0)
+}
+
+func (f *FileSystem) RenameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
+	if err := meta.ValidateRenameFlags(flags); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.history != nil {
+		// History topology mutations (including Link) must finish before the
+		// preflight observes either name. Checking before this lock can miss
+		// an alias published while Rename waits, then mistake it for a no-op.
 		f.history.topology.Lock()
 		defer f.history.topology.Unlock()
+	}
+	if flags != 0 {
+		if _, err := f.namespace.LookupAttr(parent, name); err != nil {
+			return err
+		}
+		if _, err := f.namespace.LookupAttr(newParent, newName); err == nil {
+			if flags == meta.RenameNoReplace {
+				return meta.ErrExists
+			}
+		} else if flags == meta.RenameExchange || !errors.Is(err, meta.ErrNotFound) {
+			return err
+		}
+	}
+	if f.history != nil {
 		if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
 			return err
 		}
-		source, err := f.historyImageAt(ctx, parent, name, "rename")
+		operation := "rename"
+		if flags == meta.RenameExchange {
+			operation = "exchange"
+		}
+		source, err := f.historyImageAt(ctx, parent, name, operation)
 		if err != nil {
 			return err
 		}
 		versions := []meta.HistoryVersion{source}
 		target, err := f.namespace.LookupAttr(newParent, newName)
 		if err == nil {
+			if flags == meta.RenameNoReplace {
+				return meta.ErrExists
+			}
 			if target.Inode == source.Entry.Inode {
 				return nil
 			}
-			image, err := f.historyImageAt(ctx, newParent, newName, "replace")
+			targetOperation := "replace"
+			if flags == meta.RenameExchange {
+				targetOperation = "exchange"
+			}
+			image, err := f.historyImageAt(ctx, newParent, newName, targetOperation)
 			if err != nil {
 				return err
 			}
@@ -99,26 +137,41 @@ func (f *FileSystem) RenameEntry(ctx context.Context, parent uint64, name string
 		if _, err := f.namespace.Store().RecordHistory(ctx, versions, f.history.retention); err != nil {
 			return err
 		}
-		if err := f.renameEntry(ctx, parent, name, newParent, newName); err != nil {
+		if err := f.renameEntryFlags(ctx, parent, name, newParent, newName, flags); err != nil {
 			return err
 		}
 		return f.syncHistoryMetadata(ctx)
 	}
-	return f.renameEntry(ctx, parent, name, newParent, newName)
+	return f.renameEntryFlags(ctx, parent, name, newParent, newName, flags)
 }
 
 func (f *FileSystem) renameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {
+	return f.renameEntryFlags(ctx, parent, name, newParent, newName, 0)
+}
+
+func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		source, err := f.namespace.LookupAttr(parent, name)
 		if err != nil {
 			return meta.Entry{}, err
 		}
+		if flags == meta.RenameExchange {
+			return meta.Entry{}, nil
+		}
+		if flags == meta.RenameNoReplace {
+			if _, err := f.namespace.LookupAttr(newParent, newName); err == nil {
+				return meta.Entry{}, meta.ErrExists
+			} else if !errors.Is(err, meta.ErrNotFound) {
+				return meta.Entry{}, err
+			}
+			return meta.Entry{}, nil
+		}
 		return f.renameTarget(source.Inode, newParent, newName)
 	}, func(retain bool) (meta.Entry, error) {
 		if retain {
-			return f.namespace.RenameEntryRetained(ctx, parent, name, newParent, newName)
+			return f.namespace.RenameEntryFlagsRetained(ctx, parent, name, newParent, newName, flags)
 		}
-		return f.namespace.RenameEntry(ctx, parent, name, newParent, newName)
+		return f.namespace.RenameEntryFlags(ctx, parent, name, newParent, newName, flags)
 	})
 	if err != nil || removed.Inode == 0 {
 		return err

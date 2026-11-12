@@ -26,6 +26,7 @@ type Access interface {
 	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
 	Unlink(context.Context, uint64, string) error
 	RenameEntry(context.Context, uint64, string, uint64, string) error
+	RenameEntryFlags(context.Context, uint64, string, uint64, string, meta.RenameFlags) error
 	ReadDirectory(context.Context, uint64, string, int) ([]meta.Entry, error)
 	OpenData(context.Context, uint64) (DataFile, error)
 	CreateData(context.Context, uint64, string, int64) (DataFile, error)

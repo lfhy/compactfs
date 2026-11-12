@@ -255,6 +255,8 @@ WithHistory backend 写入：同 inode gate → 排空既有 raw → 同步操�
 
 最后链接删除/覆盖：topologyMu 内查目标及文件/目录 owner → 有 owner 时同事务移除 dentry 并写 orphan marker（inode→最后历史绝对路径），保留 inode/chunks/quota；旧 FD 按同一 inode 继续工作。最后 Close 成功归还 owner 后最终 ReapOrphan；异步 Release 的 jobs 完成后由按需单 reaper 回收。零引用的既有在途任务仍在拓扑/registry 锁外排空并重查，排空失败保留名字。Reap 不操作旧 dentry，防止破坏复用名字；raw pin 仍须原 metadata 屏障后解除。启动先恢复 journal，再清理上个进程的无主 orphan；备份/引用扫描包含 orphan 数据。Open 注册使用同一拓扑门禁，Close 仍扫描异步错误。
 
+renameat2：Access.RenameEntryFlags → 按已认证 namespace 的 rename_entry（远端）→ core 门禁/可选历史 → meta 单条拓扑事务。NoReplace 检查已有目标并返回 EEXIST；Exchange 同时交换两个 dentry 与所选 canonical 属性，不动数据引用、orphan 或配额，双方向目录环返回 EINVAL。两侧在途 direct lease 阻止远端交换，FUSE 仅在成功后更新内核 dentry 缓存。Afero 标准 Rename 仍使用 flags=0，blk 不提供路径重命名。
+
 硬链接历史：按 inode 自动写前记录使用 canonical 路径，Unlink/RenameEntry 使用所选路径，CheckpointTree 按实际遍历名字记录。文件恢复只替换一个名字并发布新 inode，其他别名保留旧 inode；逐项配额只在原 inode 的最后链接被替换时扣除，不把按路径版本当作完整链接拓扑快照。
 
 历史 CLI：setup/new 的 --history → storage.history（块模式 block.storage.history）→ mount/blk 统一 WithHistory。离线 history list 用索引分页，show --version 查看详情；rollback/restore --version 共用实现，用保存路径或 --to 解析目标，--parents 可建目录，--replace 才允许替换，成功 Sync 后重新挂载。
@@ -328,3 +330,6 @@ Auth HA：独立物理成员身份 → 固定成员加权 Raft 复制确定 auth
 Auth恢复：严格离线Restore退休用户AK并归零native marker → raft-init在新目录生成独立GroupID/更高Consensus.Generation及一次性材料 → 各节点相同可信seed启动 → 首条共识日志记录完整typed状态 → 后续变更多数提交后native与内存原子发布。节点丢盘从首条seed+全WAL重建，不从旧JSON复活已退休账号。
 
 Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 → 新epoch/incarnation及确定placement清理suffix；单空间恢复以当前全库为基础保留其他租户 → server raft-init --journal冻结完整稳定应用日志 → 有界生成新组各成员term1 committed genesis → 空namespace/placement重放 → 新quorum屏障与Data门禁持久ACK → 开放客户端。省略journal仅创建空卷组，不恢复旧卷。
+
+
+- history开启时，rename flags的history.topology门禁覆盖source/target preflight、checkpoint、preimage和命名事务；并发Link先发布的同inode别名或其他目标均让NoReplace返回EEXIST，不作为普通rename的同inodeno-op，也不追加失败操作的版本。

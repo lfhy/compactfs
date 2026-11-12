@@ -20,8 +20,8 @@ func TestRenameSpecialFlagsDoNotReplaceEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, flags := range []uint32{1, 2, 4} {
-		if status := root.Rename(ctx, "source", root, "target", flags); status != syscall.EOPNOTSUPP {
+	for _, flags := range []uint32{3, 4, 1 << 31} {
+		if status := root.Rename(ctx, "source", root, "target", flags); status != syscall.EINVAL {
 			t.Fatalf("rename flags=%d: %v", flags, status)
 		}
 		for name, want := range map[string]uint64{"source": source.Inode, "target": target.Inode} {
