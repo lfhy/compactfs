@@ -51,3 +51,5 @@
 - Symlink创建沿用Caller属主、fixed ownership及父setgid策略，mode固定0777；Readlink返回原始target字节、无需打开DataFile。内核处理相对/绝对目标和40次遍历上限；远端调用继续由files按认证namespace路由，target不能改变服务端namespace。
 
 - 字符/块设备Mknod沿用Caller身份、掩码及setgid，Attr.Rdev返回持久设备号；实际设备I/O由客户端Linux内核拥有。默认nodev仍允许保存/查询设备节点，CLI --allow-dev / fuse.allow_dev 显式传dev允许打开；不把设备I/O导向DataFile。TestMountedDevicePolicy用两引擎核对nodev拒绝与dev下自建c1:3读写EOF，b7:123仅stat。
+
+- COMPACTFS_TEST_FUSE=1 的 TestMountedSparseTruncate 用两引擎和真实 Local 后端验证短 ref 扩洞再截短、全洞、多窗口尾引用；关闭 FD、卸载并关闭 core 后重开原卷，逐字节核对及再次扩展读零。FUSE 不自行物化空洞或修补 core 引用，截短错误须经共享语义修复。

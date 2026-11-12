@@ -89,3 +89,5 @@
 - Symlink/Readlink 是共享 Access 能力，target 只占内联元数据，不分配DataFile/raw/chunk、不计普通文件逻辑payload quota。ResolvePath 保留组件顺序、相对目标基于实际父dentry、绝对目标基于当前Access卷根，最多40次；AllowMissingFinal只用于解析完成后的末级创建。路径多次查询不承诺跨并发rename的整体原子快照。FUSE的绝对target仍由客户端内核按主机根解释，不能与SDK虚拟根混淆。
 
 - Access.CreateDevice只创建类型/rdev/属性，无DataFile/raw/chunk，不计文件payload配额；普通OpenData拒绝设备。设备打开由FUSE客户端内核及挂载dev/nodev决定，不经backend或远程文件流，NBD卷仍要求KindFile。
+
+- 无 staging 的 resize 不能按逻辑 EOF 切片短对象或假定 manifest 覆盖所有空洞。截短仅在新 EOF 落入已存对象时完整读取校验并发布短引用；落在短对象后的零区或缺失 ref 中保留隐式洞，裁掉后续引用即可。缓存原文不可变，不向借用切片 append 或写零；File.Truncate/SetAttr 为各导出共用入口，卷格式与同步边界不变。稀疏回归覆盖两原生引擎、有无 staging、原卷重开及再次扩展不复活旧尾。

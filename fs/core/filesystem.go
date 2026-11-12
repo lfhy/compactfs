@@ -588,18 +588,25 @@ func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) 
 		if count == 0 {
 			entry.Chunks = nil
 		} else {
-			raw, err := f.readChunk(ctx, *entry, count-1)
-			if err != nil {
-				f.quota.Reconcile(f.namespace.Snapshot())
-				return err
-			}
 			lastSize := size - int64((count-1)*f.splitter.Size)
-			ref, err := f.chunks.Put(ctx, raw[:lastSize])
-			if err != nil {
-				f.quota.Reconcile(f.namespace.Snapshot())
-				return err
+			refs := append([]chunk.Ref(nil), entry.Chunks[:min(count, len(entry.Chunks))]...)
+			// A logical extension need not extend the last stored object or
+			// create refs for holes. Keep a short immutable object unchanged
+			// when the new end is still in its implicit zero suffix.
+			if count <= len(refs) && refs[count-1].Hash != "" && refs[count-1].RawSize > lastSize {
+				raw, err := f.readChunk(ctx, *entry, count-1)
+				if err != nil {
+					f.quota.Reconcile(f.namespace.Snapshot())
+					return err
+				}
+				ref, err := f.chunks.Put(ctx, raw[:lastSize])
+				if err != nil {
+					f.quota.Reconcile(f.namespace.Snapshot())
+					return err
+				}
+				refs[count-1] = ref
 			}
-			entry.Chunks = append(append([]chunk.Ref(nil), entry.Chunks[:count-1]...), ref)
+			entry.Chunks = refs
 		}
 	}
 	entry.Size = size

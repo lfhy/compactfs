@@ -167,6 +167,8 @@ raw 写回、编码磁盘、解码内存缓存分别由 option.WithStaging、Wit
 `File.SetAttr`/`Truncate` 与该文件的写入排序，先处理旧 manifest，再修改属性并重载。
 截断后的扩展区间读零，文件访问偏移由具体适配器持有。
 
+无 raw staging 的截短按已存 ref 的 RawSize 判断是否需要重写尾对象；EOF 落在隐式空洞时保留短 ref/缺失 ref，manifest 仅裁掉后续引用。只有截入已存原文才读取并完整校验、提交短对象，不扩写共享解码缓存，也不为纯空洞物化零块。验证见[稀疏截短回归](../docs/xfstests-sparse-truncate-20261112.md)。
+
 删除：namespace 最终删除 inode 成功 → 立即移除该 inode 的 logical quota → 清理写状态并退休raw引用，按需同步。无chunk refs或压力同步分支的早退、后续退休同步失败均不保留已删除inode的额度；namespace删除失败则不释放。无refs删除仍走普通异步元数据路径，不增加per-unlink fsync；raw pin仍须等待持久屏障才能解除。
 
 替换式重命名由 `core.Rename` 调用 `meta.RenameReplace`，在同一个事务中移动源并删除目标，

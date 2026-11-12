@@ -1,0 +1,141 @@
+{
+  "kind": "compactfs-sparse-truncate-validation-v1",
+  "date": "2026-11-12",
+  "base_commit": "0990e939761255cf53a6f8f006b703de5427562e",
+  "source_sha256": {
+    "fs/core/filesystem.go": "cb90cebe642600ddefa4344cef90ff3adef9f1ef4abb71af1a4c01dacd9c3583",
+    "fs/core/sparse_truncate_test.go": "a942b0574f7559b9e847a239cf6a4aee82588f0d78afa70cd55a7f78fb9d249b",
+    "export/fuse/sparse_truncate_mount_linux_test.go": "b7888455b349f80c2624b3920978386db6923df0d29373c72d221f66f22fcdaa"
+  },
+  "baseline_core_source_sha256": "72e1ed76c9b929024eb7e1db536164e23e13458fab91cb2ad922c82b05f777cd",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "checks": [
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-truncate-baseline-unit.log",
+      "sha256": "87c0597c2d4ca194ad8b5650356a1e81110b36d828d97c09cdcb92bf450eb913",
+      "passed": false,
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/core -run ^TestSparseTruncatePreservesImplicitZerosAfterReopen$ -count=1"
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-truncate-fixed-unit.log",
+      "sha256": "2f3f2c2cf551caf5c6fc2bb5bea74c8f02568f71fc5a9c1a61a1b75bfc06228b",
+      "passed": true,
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/core -run ^TestSparseTruncatePreservesImplicitZerosAfterReopen$ -count=1"
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-full-go-test.log",
+      "sha256": "0011b05bbaf848699719783903cc887b725cde94506a1c8ba2bb579939cf2859",
+      "passed": true,
+      "command": "taskset -c 8-15 env CGO_ENABLED=0 GOWORK=off go test ./..."
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-full-go-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": true,
+      "command": "taskset -c 8-15 env CGO_ENABLED=0 GOWORK=off go vet ./..."
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-full-go-build.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "passed": true,
+      "command": "taskset -c 8-15 env CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs ."
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-core-race.log",
+      "sha256": "0452db87d9cf3bba752abb7c63dc7fa18b66d90ea9e3a03a0ebe6b353730fb51",
+      "passed": true,
+      "command": "taskset -c 16-23 env CGO_ENABLED=1 GOWORK=off go test -race ./fs/core"
+    },
+    {
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-main-mounted.log",
+      "sha256": "7c497738ee0a0163581022166efb7a2d35a92f1dfe04cc6d1b98dd47a783269e",
+      "passed": true,
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedSparseTruncate -count=1 -timeout=45s"
+    }
+  ],
+  "native_engines": [
+    "bbolt",
+    "pebble"
+  ],
+  "core_staging": [
+    false,
+    true
+  ],
+  "fuse_validation": {
+    "kind": "compactfs-sparse-truncate-fuse-validation-v1",
+    "base_commit": "0990e939761255cf53a6f8f006b703de5427562e",
+    "date": "2026-11-12",
+    "test_patch": {
+      "path": "/data1/compactfs-sparse-truncate-GI9tvbHQ/sparse-truncate-fuse-test.patch",
+      "sha256": "6c4c8480389e7c348537895fc2a4c7bb4a491e38b61a14dd128e767045eaa39d",
+      "only_file": "export/fuse/sparse_truncate_mount_linux_test.go",
+      "file_sha256": "b7888455b349f80c2624b3920978386db6923df0d29373c72d221f66f22fcdaa"
+    },
+    "fixed_product": {
+      "owner": "root agent; applied only for validation and excluded from returned patch",
+      "patch": "/data1/compactfs-xfstests-full-5yu7jf78/sparse-truncate-product.patch",
+      "sha256": "283a8a9f2a3bb4c7c4a8271d04707e64244acc0631282c6ae5f0f5608fcc67c8",
+      "fs_core_filesystem_sha256": "cb90cebe642600ddefa4344cef90ff3adef9f1ef4abb71af1a4c01dacd9c3583"
+    },
+    "cases": {
+      "engines": [
+        "bbolt",
+        "pebble"
+      ],
+      "chunk_bytes": 4194304,
+      "codec": "raw",
+      "backend": "Local in per-subtest fresh temp directory",
+      "staging": false,
+      "names": [
+        "short-ref: Write 1 byte/fsync, grow 512KiB, shrink 256KiB",
+        "all-hole: grow 3 chunks, shrink 2 chunks minus one byte",
+        "stored-tail-after-hole: prefix and chunk2 tail, shrink into actual tail",
+        "hole-tail-before-ref: prefix and chunk2 tail, shrink into chunk1 hole"
+      ],
+      "fixed_mounted_cases_passed": 8,
+      "fixed_mounted_race_cases_passed": 8,
+      "checks": [
+        "full bytes and logical size after sparse extension",
+        "full bytes and logical size after shrink and fsync",
+        "close descriptors, unmount/join, core.Close",
+        "reopen real metadata and backend, remount and read back",
+        "re-expand and verify removed data stays zero"
+      ]
+    },
+    "baseline_failure": "Both engines: short-ref and all-hole panic, go-fuse returns EIO; original log retained",
+    "commands": [
+      {
+        "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedSparseTruncate$ -count=1 -timeout=60s",
+        "passed": false,
+        "log": "/data1/compactfs-sparse-truncate-GI9tvbHQ/baseline-mounted.log",
+        "log_sha256": "cc8cddb9e20407d2b44b0acab312e99572d97802ca0d45210919aab0550b5809"
+      },
+      {
+        "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedSparseTruncate$ -count=1 -timeout=60s",
+        "passed": true,
+        "log": "/data1/compactfs-sparse-truncate-GI9tvbHQ/fixed-mounted.log",
+        "log_sha256": "5e147056d60813dd677a5cdf4e191591594dd8955e57f35b1964a77d10ebe7f5"
+      },
+      {
+        "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse -run ^TestMountedSparseTruncate$ -count=1 -timeout=60s",
+        "passed": true,
+        "log": "/data1/compactfs-sparse-truncate-GI9tvbHQ/fixed-mounted-race.log",
+        "log_sha256": "ac39b44c821540c750b31e3870777ccb71baa3bc4e1169971f4dccb406f96633"
+      }
+    ],
+    "mounts_remaining": [],
+    "scope": "Only new test file returned; no main/product/docs edits, upstream execution or existing mounts touched; this is correctness validation, not performance data"
+  },
+  "invariants": [
+    "Keep short immutable object when the new EOF is in its zero suffix",
+    "Do not materialize missing refs for holes",
+    "Read and verify before trimming inside an existing object",
+    "Discarded data remains zero after reopen and re-extension",
+    "Unchanged format, durability and raw-buffer ownership"
+  ],
+  "limitations": [
+    "Correctness validation only; no throughput claim",
+    "Original full-suite failures retained; fixed upstream reruns tracked separately",
+    "Full Go suite covered product change; new FUSE test additionally compiled and executed in main mounted check"
+  ]
+}
