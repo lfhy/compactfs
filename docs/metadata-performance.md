@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[GOMAXPROCS探索](metadata-fuse-gmax-exploration-20261113.md)保留24个RAM FUSE样本和CPU/配对数字；因外部枚举进入活跃挂载整组降级为受污染探索，不用于判断稳定收益、调整默认值或改变XFS差距结论。
+
 [native准备暂存复用对照](metadata-native-prepare-validation-20261113.md)区分十组RAM准备微基准与18例同盘FUSE删除：多回调分配下降，单同步Put微回退1.51%；真实P1/P16配对变化+0.67%/+0.32%且轮次符号混合，没有确认FUSE提速，XFS仍快约2.70/2.32倍。
 
 [native启动回放对照](metadata-native-replay-validation-20261113.md)在同一1.58GB WAL上以六个独立进程验证局部私有节点复用，暖态Open中位32.71→13.81秒；包含原fsync/init，不包含Namespace/FUSE，不能换算为日常修改吞吐。

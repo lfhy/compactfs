@@ -1,0 +1,1360 @@
+{
+  "kind": "metadata-fuse-gmax-contaminated-exploration-v1",
+  "date": "2026-11-13",
+  "classification": "CONTAMINATED_EXPLORATION",
+  "workload_completed": true,
+  "clean_performance_evidence": false,
+  "adoption_decision": "Keep current GOMAXPROCS8 reference because evidence is insufficient to adopt another setting; not proof other settings lack benefits.",
+  "scope": {
+    "dependency": "official github.com/hanwen/go-fuse/v2 v2.12.1, unchanged",
+    "source_changes": "Common actual-GOMAXPROCS and RUSAGE_SELF observation plus explicit Serve join only; RAM Node/TTL/permissions/helper mutation loop unchanged. No product imports or persistence.",
+    "common_binaries": {
+      "ram-fuse": {
+        "sha256": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+        "bytes": 9625682,
+        "build_info_sha256": "447eae3a5925292145212e20fdf3eb8c8a42c9ec2c7b22d9f507ae78ebc5023f"
+      },
+      "chmod-loop": {
+        "sha256": "ab008d5d8d15cebf209d5847ee532dc1f2b115b87302f41260cacde3b141ac7c",
+        "bytes": 9054932,
+        "build_info_sha256": "6acf32656835bbe8ed606918f6e7a9454ef5b0b2970bb1b2b7ecd175cd97929b"
+      }
+    },
+    "daemon_gomaxprocs": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "stock_maxReaders_configuration": {
+      "1": 2,
+      "2": 2,
+      "4": 4,
+      "8": 8
+    },
+    "reader_limit_is_not_observed_goroutine_count": true,
+    "helper_gomaxprocs": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "files": 100000,
+    "setattr_reply_ttl_seconds": 0,
+    "entry_attr_ttl_seconds": 3600,
+    "round_orders": [
+      [
+        1,
+        2,
+        4,
+        8
+      ],
+      [
+        8,
+        4,
+        2,
+        1
+      ],
+      [
+        2,
+        8,
+        1,
+        4
+      ]
+    ],
+    "not_balanced_Williams": true,
+    "xfs_condition": false,
+    "minimum_api_seconds": 2,
+    "whole_passes_minimum": 2,
+    "smoke_measure_samples": 8,
+    "smoke_generations": 4,
+    "smoke_functionality_only": true
+  },
+  "contamination": {
+    "actor": {
+      "kind": "external-readonly-enumeration-interference-v1",
+      "recorded_at_utc": "2026-11-12T23:53:49.075522+00:00",
+      "unchanged_raw_results": true,
+      "description": "Unintended recursive path enumeration included active common RAM mount; no Go/build/test/performance/write operation was started. First and third independent calls traversed directories and cannot be assumed free of kernel/FUSE work. No exact command start timestamp is available in returned tool results.",
+      "ordering": "After netpoll source-ready final response and parent new commonRAM text-preparation task; before explicit top-level source reads. Parent notified immediately after discovery.",
+      "time_bound": {
+        "earliest_available_utc": "2026-11-12T23:47:53.431562+00:00",
+        "earliest_basis": "Existing source-ready.json mtime, created before this task; loose lower bound, not command start",
+        "latest_available_utc": "2026-11-12T23:53:49.075522+00:00",
+        "latest_basis": "Event record creation, after returned command completion; loose upper bound, not command end"
+      },
+      "tool": {
+        "namespace": "functions.exec",
+        "script": "const rs=await Promise.allSettled([\ntools.exec_command({cmd:\"rg --files /data1/compactfs-ram-gmax-common-9cil8hje\",\"max_output_tokens\":2500}),\ntools.exec_command({cmd:\"rg --files /data1/compactfs-clone-ram-formal-j9uc_hlb\",\"max_output_tokens\":4000}),\ntools.exec_command({cmd:\"rg --files /data1 -g '*gmax*' -g 'run-formal.py' -g 'run-smoke.py' -g 'plan.json'\",\"max_output_tokens\":3500})\n]);for(let i=0;i<rs.length;i++)text({i,result:rs[i]});",
+        "results": [
+          {
+            "index": 0,
+            "command": "rg --files /data1/compactfs-ram-gmax-common-9cil8hje",
+            "wall_time_seconds": 0.184372896,
+            "exit_code": 0,
+            "original_token_count": 1927541,
+            "output_truncated": true,
+            "known_active_mount_path": "/data1/compactfs-ram-gmax-common-9cil8hje/volume/mnt"
+          },
+          {
+            "index": 1,
+            "command": "rg --files /data1/compactfs-clone-ram-formal-j9uc_hlb",
+            "wall_time_seconds": 1.5578e-05,
+            "exit_code": 0,
+            "original_token_count": 2981,
+            "output_truncated": false
+          },
+          {
+            "index": 2,
+            "command": "rg --files /data1 -g '*gmax*' -g 'run-formal.py' -g 'run-smoke.py' -g 'plan.json'",
+            "wall_time_seconds": 1.043704941,
+            "exit_code": 0,
+            "original_token_count": 722,
+            "output_truncated": false,
+            "risk": "This broader recursive walk also may have traversed live mount directories despite filtered output."
+          }
+        ]
+      },
+      "scope_limit": "Do not infer clean timing for any potentially overlapping API interval; parent owns contamination classification. No evidence is rewritten or rerun."
+    },
+    "scope": "All24 samples downgraded together; do not promote round3 separately. Exact overlap and impact are unknown. Timed GETATTR/LOOKUP0 cannot exclude CPU/cache contention.",
+    "source_freeze_not_proof_of_uncontaminated_timing": true,
+    "no_replacement_or_rerun": true,
+    "source_mutation_observed": false,
+    "actor_event_original_sha256": "8d565cda8c02642183a8f352f938ad5a1d01833cedf92dc8074d9c4f8506ed5f"
+  },
+  "row_round_numbering": "raw rows are zero-based; paired table uses rounds1..3",
+  "samples": 24,
+  "successful_API_operations": 12400000,
+  "errors": 0,
+  "extra_setattr_requests": 6,
+  "rows": [
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.339348911,
+      "ops_per_second": 85493.87355582888,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "5cc2c07afa1ce9ef1aa927a0189baab319eb8d259304f4570aba8c0aff3c0d28",
+      "final_digest": "c98ed861feec2a06504996eb58454bc17bf584599b8f89547b92819bf524e59a",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.08438800000000002,
+        "system_seconds": 0.5436589999999999,
+        "voluntary_switches": 208199,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.4644609999999998,
+        "system_seconds": 0.5368969999999997,
+        "voluntary_switches": 211224,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/01-ram-measure-p1.json",
+      "log_sha256": "4943e7ac29876d3c0c021351115f9558bcce5078ff108ce3e87d2797fb828d54",
+      "helper_api_adjacent_cpu_us_per_op": 3.1402349999999997,
+      "daemon_http_observer_cpu_us_per_op": 5.006789999999998,
+      "mixed_observation_cpu_us_per_op": 8.147024999999998
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 6,
+      "operations": 600000,
+      "seconds": 2.335275174,
+      "ops_per_second": 256929.03632092482,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "e693e577ecb0e4d81baf094ee363f5d1b1ecf97cf15fbc582450372cc135672b",
+      "final_digest": "75f9881ebcac83a8540cd4184aabe765d39ecbd115c54e8cc63e8247b697bd6f",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 600000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.524246,
+        "system_seconds": 1.526677,
+        "voluntary_switches": 629862,
+        "involuntary_switches": 2
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 1.1200130000000001,
+        "system_seconds": 1.0908410000000002,
+        "voluntary_switches": 18212,
+        "involuntary_switches": 10
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/03-ram-measure-p16.json",
+      "log_sha256": "3c6035b8ba97a3b1d3adf4920612b3b48c170bd7477b6a74d8c5e7d7000ac25e",
+      "helper_api_adjacent_cpu_us_per_op": 3.418205,
+      "daemon_http_observer_cpu_us_per_op": 3.684756666666667,
+      "mixed_observation_cpu_us_per_op": 7.102961666666667
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.171646488,
+      "ops_per_second": 92096.02074055435,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "09282633ad40e33fc943c3f4f57c8a99d10b5b6232ee6baee6cf1b06ff37a415",
+      "final_digest": "918497a230748f2c3fd69f8b129e35c32f5025856a6e1110092e674bb1af6ae5",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.09642799999999996,
+        "system_seconds": 0.527542,
+        "voluntary_switches": 207285,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.43311900000000003,
+        "system_seconds": 0.538041,
+        "voluntary_switches": 214133,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/05-ram-measure-p1.json",
+      "log_sha256": "8405d96161d63735ee86790a7b86ebf36d3534155a578946b07d2bf7831cf1fb",
+      "helper_api_adjacent_cpu_us_per_op": 3.1198499999999996,
+      "daemon_http_observer_cpu_us_per_op": 4.8558,
+      "mixed_observation_cpu_us_per_op": 7.97565
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 8,
+      "operations": 800000,
+      "seconds": 2.164015515,
+      "ops_per_second": 369683.11662035383,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "f505f543f05f8fe2f08648dac8a181e09138a29eded01cb108ae774b697c6935",
+      "final_digest": "2489637d2fdb1985206e19b59dd26e4b85ffdb90b01f5c2fa890cb71c08c3e5a",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 800003
+      },
+      "additional_setattr_requests": 3,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.68123,
+        "system_seconds": 2.1267530000000003,
+        "voluntary_switches": 827777,
+        "involuntary_switches": 23
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 1.8409160000000004,
+        "system_seconds": 1.9758440000000004,
+        "voluntary_switches": 29749,
+        "involuntary_switches": 31
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/07-ram-measure-p16.json",
+      "log_sha256": "cb1da122f067572a43eae3af76777f87f01c19bfd789738879606c4877398e44",
+      "helper_api_adjacent_cpu_us_per_op": 3.50997875,
+      "daemon_http_observer_cpu_us_per_op": 4.770950000000001,
+      "mixed_observation_cpu_us_per_op": 8.280928750000001
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.168176442,
+      "ops_per_second": 92243.4153078027,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "b319518fbfa32bba2f66443923e5361e9cc458a44e113eeae8f0ea475fbe2d82",
+      "final_digest": "1428d341956690d56d2a694d6cbfc0e83dd08d6fda33fee1742695a52ca66861",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.093503,
+        "system_seconds": 0.532284,
+        "voluntary_switches": 207359,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.4805840000000001,
+        "system_seconds": 0.525199,
+        "voluntary_switches": 210773,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/09-ram-measure-p1.json",
+      "log_sha256": "8f9adccf2de3bbc5e1cf41625efc5db9b12b1bdc89dbfcfef909dadb6345f6c2",
+      "helper_api_adjacent_cpu_us_per_op": 3.128935,
+      "daemon_http_observer_cpu_us_per_op": 5.0289150000000005,
+      "mixed_observation_cpu_us_per_op": 8.15785
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 10,
+      "operations": 1000000,
+      "seconds": 2.019435034,
+      "ops_per_second": 495188.0021707101,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "273b257fc7058e725e951eba41abaa9246153959fa007b4d70e6befd084feb1c",
+      "final_digest": "4e2a134473daa8e58a6dec520cf3545d457519b723095965fce758df672c9059",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 1000001
+      },
+      "additional_setattr_requests": 1,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.9204089999999999,
+        "system_seconds": 3.2125410000000003,
+        "voluntary_switches": 1026886,
+        "involuntary_switches": 15726
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.3611190000000004,
+        "system_seconds": 3.574236,
+        "voluntary_switches": 86267,
+        "involuntary_switches": 17195
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/11-ram-measure-p16.json",
+      "log_sha256": "f5638e808f445a39e12c8c8d63d8b637bc8e4f96cc2e4020083fc158c2791092",
+      "helper_api_adjacent_cpu_us_per_op": 4.13295,
+      "daemon_http_observer_cpu_us_per_op": 5.935355,
+      "mixed_observation_cpu_us_per_op": 10.068305
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.163974506,
+      "ops_per_second": 92422.53060073711,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "20ec434f8da8ba10ca78576b3ea34ac32c4cbc658f2cd29fd05dd543f5c5b214",
+      "final_digest": "3cb7a6f6e1a0ebc8bfb4a5c5503759d31de15aadf34aa177da0c97314123f2ee",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.08948299999999998,
+        "system_seconds": 0.5427660000000001,
+        "voluntary_switches": 207422,
+        "involuntary_switches": 1
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.43322300000000014,
+        "system_seconds": 0.540377,
+        "voluntary_switches": 208514,
+        "involuntary_switches": 2
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/13-ram-measure-p1.json",
+      "log_sha256": "fdcaec66bbe2c0cb1d273ea8de951cd2ee208458ecb08acb322ddb9609ec44a6",
+      "helper_api_adjacent_cpu_us_per_op": 3.1612450000000005,
+      "daemon_http_observer_cpu_us_per_op": 4.868,
+      "mixed_observation_cpu_us_per_op": 8.029245000000001
+    },
+    {
+      "round": 0,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.014737188,
+      "ops_per_second": 446708.3872579018,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "eb4599b0463a4e1e2144ebc75c5bd235be01b873612004f91cfd523d8e008960",
+      "final_digest": "ae0b45f4b0dced3dd181fb9678055ceec6c1824a200f2688a4876ed5e4aa7f5c",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 900000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.7814429999999999,
+        "system_seconds": 4.234838,
+        "voluntary_switches": 901675,
+        "involuntary_switches": 69398
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.577062,
+        "system_seconds": 5.181806999999999,
+        "voluntary_switches": 473657,
+        "involuntary_switches": 225898
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/15-ram-measure-p16.json",
+      "log_sha256": "a730be2a65afeb9c9a50f2abc84094e523d48646578a29c1ddab7d914227bd08",
+      "helper_api_adjacent_cpu_us_per_op": 5.573645555555555,
+      "daemon_http_observer_cpu_us_per_op": 8.620965555555554,
+      "mixed_observation_cpu_us_per_op": 14.194611111111108
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.128486444,
+      "ops_per_second": 93963.48309559636,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "73c9b91f3d9225a2aee251625765b03d0dc31bd4d979502e84389437437e67b2",
+      "final_digest": "bd3a78ac16add35dabafa0f6fdaebfe219dcbe4744844d24b36cd949c35f73ee",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.10073500000000002,
+        "system_seconds": 0.5210049999999999,
+        "voluntary_switches": 207333,
+        "involuntary_switches": 2
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.46104500000000015,
+        "system_seconds": 0.4955149999999999,
+        "voluntary_switches": 208122,
+        "involuntary_switches": 8
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/17-ram-measure-p1.json",
+      "log_sha256": "f1314840bd6c2ae6b5ee8d9ff6d317b4856eb605e4e4c79b54c129b70fa386f8",
+      "helper_api_adjacent_cpu_us_per_op": 3.1087,
+      "daemon_http_observer_cpu_us_per_op": 4.7828,
+      "mixed_observation_cpu_us_per_op": 7.8915
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.0628324239999998,
+      "ops_per_second": 436293.31666933314,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "12056eaf83f7d33a6f2c5270b19cb9545bf6dbb7e46a6001a24649e4fa738537",
+      "final_digest": "855693d2e1f4cf0a89cebf1a515d10fa97d8c7581a0c4cb77b6591a841350a5f",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 900000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.7836350000000001,
+        "system_seconds": 4.275011,
+        "voluntary_switches": 904391,
+        "involuntary_switches": 67174
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.4890749999999997,
+        "system_seconds": 5.472116999999999,
+        "voluntary_switches": 474311,
+        "involuntary_switches": 232354
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/19-ram-measure-p16.json",
+      "log_sha256": "d41a72ef201b47fdcefc517fa7c4c83ffca9345c80171b4fa90c802a35cdc093",
+      "helper_api_adjacent_cpu_us_per_op": 5.620717777777778,
+      "daemon_http_observer_cpu_us_per_op": 8.845768888888887,
+      "mixed_observation_cpu_us_per_op": 14.466486666666665
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.160369574,
+      "ops_per_second": 92576.75279590843,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "ca736803b1d57449cbcdc5fff47bcf442225fb118bed85b479b122cfda204479",
+      "final_digest": "bfb43c485e3c28989ca1a2c99ad08afed6553ccae628d6ee6e025d9252bc8e4d",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.07603700000000002,
+        "system_seconds": 0.554585,
+        "voluntary_switches": 207413,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.48771600000000004,
+        "system_seconds": 0.49064399999999986,
+        "voluntary_switches": 213780,
+        "involuntary_switches": 1
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/21-ram-measure-p1.json",
+      "log_sha256": "26550ae636edeb078ec4b0b591279945ece9be8d3334454f55c5d6eec318eb36",
+      "helper_api_adjacent_cpu_us_per_op": 3.1531100000000003,
+      "daemon_http_observer_cpu_us_per_op": 4.891799999999999,
+      "mixed_observation_cpu_us_per_op": 8.04491
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 11,
+      "operations": 1100000,
+      "seconds": 2.185021113,
+      "ops_per_second": 503427.62980890245,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "3bece32faf2d7eb6c2f8852aed2b469c690a32986ca3fc4d62d87266bb8b954a",
+      "final_digest": "3430419cd80bb30a7507bde6163534422da4dd34215aa745162689a37eb2c71e",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 1100000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 1.045737,
+        "system_seconds": 3.395245,
+        "voluntary_switches": 1129117,
+        "involuntary_switches": 17173
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.674352,
+        "system_seconds": 3.7292650000000003,
+        "voluntary_switches": 99267,
+        "involuntary_switches": 17346
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/23-ram-measure-p16.json",
+      "log_sha256": "8a06aec2da20c06116b972495fb41dc242c54c831a59e179f7f7536911e361ed",
+      "helper_api_adjacent_cpu_us_per_op": 4.037256363636364,
+      "daemon_http_observer_cpu_us_per_op": 5.821470000000001,
+      "mixed_observation_cpu_us_per_op": 9.858726363636364
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.171337322,
+      "ops_per_second": 92109.1338382107,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "c396424fddc7e8339fa816f653b17f58575ad66df80a5e7c05564598f4381dbb",
+      "final_digest": "d83b80d88876c3f3b9bf447256400dde9e0f47a704b2e6da0c2f2ef81ef87215",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.09858499999999998,
+        "system_seconds": 0.5256149999999999,
+        "voluntary_switches": 207651,
+        "involuntary_switches": 1
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.41746099999999986,
+        "system_seconds": 0.5505420000000001,
+        "voluntary_switches": 214559,
+        "involuntary_switches": 1
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/25-ram-measure-p1.json",
+      "log_sha256": "bd6fb89483a6e622afd566e4209ae6318672f71a313a52d4a8d42eec8f391845",
+      "helper_api_adjacent_cpu_us_per_op": 3.1209999999999996,
+      "daemon_http_observer_cpu_us_per_op": 4.840014999999999,
+      "mixed_observation_cpu_us_per_op": 7.961014999999999
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 8,
+      "operations": 800000,
+      "seconds": 2.004142182,
+      "ops_per_second": 399173.2758210066,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "8b8f3eb4690088c1e6dda5a526e238684e79d021c85802881cf99e3261d60949",
+      "final_digest": "72458e10b26453bfba9561920fc0ee332900c20affdc0cebad8ff55985d44c59",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 800000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.6606829999999999,
+        "system_seconds": 2.09976,
+        "voluntary_switches": 827131,
+        "involuntary_switches": 10
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 1.7889989999999996,
+        "system_seconds": 1.8456410000000005,
+        "voluntary_switches": 15174,
+        "involuntary_switches": 20
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/27-ram-measure-p16.json",
+      "log_sha256": "fceef7f642f208fb1401eb5909ab9e736d72a0e221ad28169b96647299d31870",
+      "helper_api_adjacent_cpu_us_per_op": 3.450553749999999,
+      "daemon_http_observer_cpu_us_per_op": 4.5433,
+      "mixed_observation_cpu_us_per_op": 7.9938537499999995
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.275440036,
+      "ops_per_second": 87895.08703186059,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "d1d0d59cf359e62b9334dc3f2b38ae6166a771aebadbe19ec5304fa433824f9e",
+      "final_digest": "c5bb40cd874dd9433f3d7c4c160d10480c55156a0ca72aae6d73387ea07f57ef",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.080146,
+        "system_seconds": 0.547439,
+        "voluntary_switches": 207919,
+        "involuntary_switches": 1
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.4723060000000001,
+        "system_seconds": 0.5106440000000001,
+        "voluntary_switches": 210942,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/29-ram-measure-p1.json",
+      "log_sha256": "52d72c3e0df8e00f368ac39e635130d242ef60889a8e34bbba0d77eebbc48f69",
+      "helper_api_adjacent_cpu_us_per_op": 3.137925,
+      "daemon_http_observer_cpu_us_per_op": 4.914750000000001,
+      "mixed_observation_cpu_us_per_op": 8.052675
+    },
+    {
+      "round": 1,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 5,
+      "operations": 500000,
+      "seconds": 2.038280696,
+      "ops_per_second": 245304.7811232374,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "670f1d1480c1b030cf9b60eacee124ec40710cc2331007872e7dbd1ac96a41c6",
+      "final_digest": "b3e5f4fcff158392753cb605f0258a576505be8172f99314690c7e5e23348dd4",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 500000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.41161200000000003,
+        "system_seconds": 1.300312,
+        "voluntary_switches": 524578,
+        "involuntary_switches": 3
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.9644349999999999,
+        "system_seconds": 0.9042060000000003,
+        "voluntary_switches": 23854,
+        "involuntary_switches": 6
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/31-ram-measure-p16.json",
+      "log_sha256": "0f017f3dacda36b3f9f9a536aa08060266425c5dadece185db9381156046c772",
+      "helper_api_adjacent_cpu_us_per_op": 3.423848,
+      "daemon_http_observer_cpu_us_per_op": 3.7372820000000004,
+      "mixed_observation_cpu_us_per_op": 7.16113
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.180993964,
+      "ops_per_second": 91701.30834896708,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "aa2c7b4a500a0fe5f00840a7c7618489c13fd05a164a606e41afe43861e83fdb",
+      "final_digest": "09dee9e7063672ad2dea9015ec19ae677d55f520c8cd9db208f4049bf0d24ea3",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.08310700000000001,
+        "system_seconds": 0.542473,
+        "voluntary_switches": 207748,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.47556600000000016,
+        "system_seconds": 0.502648,
+        "voluntary_switches": 215054,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/33-ram-measure-p1.json",
+      "log_sha256": "f4f0842799310ad62462ce59e39fab509e0393773f17c147f7a526db92b4c8ad",
+      "helper_api_adjacent_cpu_us_per_op": 3.1279000000000003,
+      "daemon_http_observer_cpu_us_per_op": 4.891070000000001,
+      "mixed_observation_cpu_us_per_op": 8.018970000000001
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 2,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 8,
+      "operations": 800000,
+      "seconds": 2.026732675,
+      "ops_per_second": 394723.9859839927,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "8a56ae5bdd83822130c652ebc9ad3a4a17918c3a4a5852b13cc50546595227cd",
+      "final_digest": "0e9a2101590bc00ac29e6cca59511af9450ac3afcb1802536cf3e86132c28171",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 800001
+      },
+      "additional_setattr_requests": 1,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.664344,
+        "system_seconds": 2.142508,
+        "voluntary_switches": 827353,
+        "involuntary_switches": 21
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 1.7693700000000003,
+        "system_seconds": 1.8900729999999997,
+        "voluntary_switches": 16437,
+        "involuntary_switches": 14
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/35-ram-measure-p16.json",
+      "log_sha256": "4b6595eaf8eeeace4126845910a08ebda3bab4f059b81101be4867a7303ae419",
+      "helper_api_adjacent_cpu_us_per_op": 3.5085650000000004,
+      "daemon_http_observer_cpu_us_per_op": 4.5743037499999994,
+      "mixed_observation_cpu_us_per_op": 8.08286875
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.162073115,
+      "ops_per_second": 92503.80970580636,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "d63cba3a355f03d2d3fec05b73d7d897d1babaab449c6603dd11438568deee2c",
+      "final_digest": "dc9f42e14b38ff92e8858cbd80a42c8cba139ac01fedf44fbb46c51f070cfd0c",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.09926999999999997,
+        "system_seconds": 0.5318689999999999,
+        "voluntary_switches": 207532,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.49633700000000003,
+        "system_seconds": 0.4804769999999998,
+        "voluntary_switches": 208156,
+        "involuntary_switches": 1
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/37-ram-measure-p1.json",
+      "log_sha256": "01f6f7520170a51d4e0c35907b4d8b12f7edcb9c09dd80e39608e23ae51eafb7",
+      "helper_api_adjacent_cpu_us_per_op": 3.1556949999999993,
+      "daemon_http_observer_cpu_us_per_op": 4.8840699999999995,
+      "mixed_observation_cpu_us_per_op": 8.039765
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 8,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.062093329,
+      "ops_per_second": 436449.6928160132,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "3021d95435a6e363447c1095ed44389d8411d18f667cdbcb816426a887afa32c",
+      "final_digest": "422835c51b089fd2fc8783e310d928406b156532f4384148ccbfb200a30ae933",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 900001
+      },
+      "additional_setattr_requests": 1,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.843562,
+        "system_seconds": 4.101065999999999,
+        "voluntary_switches": 902560,
+        "involuntary_switches": 68647
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.562151,
+        "system_seconds": 5.091293,
+        "voluntary_switches": 493664,
+        "involuntary_switches": 220160
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/39-ram-measure-p16.json",
+      "log_sha256": "352968ab92c8c87bb9dae2484b687076557fabd1ee4e32aa36bb6ea85ffd0baf",
+      "helper_api_adjacent_cpu_us_per_op": 5.49403111111111,
+      "daemon_http_observer_cpu_us_per_op": 8.503826666666667,
+      "mixed_observation_cpu_us_per_op": 13.997857777777778
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.348111172,
+      "ops_per_second": 85174.84282043185,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "33601b579dce829af9b96f8f3e1450b738c2378b796336b0aee5b86ff5a1acf9",
+      "final_digest": "46a6563d280700973acb09558a5fa3c400be6b571cc1b5a2c5e4b86acfd82a54",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.08634800000000004,
+        "system_seconds": 0.538171,
+        "voluntary_switches": 208080,
+        "involuntary_switches": 0
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.5093460000000001,
+        "system_seconds": 0.507395,
+        "voluntary_switches": 210509,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/41-ram-measure-p1.json",
+      "log_sha256": "1c894737ab93e51324bafae18ce6885eb1e1ac122ef736ef1f3f24c0f02e3cb0",
+      "helper_api_adjacent_cpu_us_per_op": 3.122595,
+      "daemon_http_observer_cpu_us_per_op": 5.083705,
+      "mixed_observation_cpu_us_per_op": 8.2063
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 1,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 6,
+      "operations": 600000,
+      "seconds": 2.347331406,
+      "ops_per_second": 255609.4118053989,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "fc2ab7f45873a05cf0de58c6d5e1b2db39064f446a9c3cad13bb2c595ef1829c",
+      "final_digest": "eec555e2e6daf68874e00a8e62663bd7728545ac6942c44ff524592933f6aeb4",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 600000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.49136499999999994,
+        "system_seconds": 1.563031,
+        "voluntary_switches": 628836,
+        "involuntary_switches": 6
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 1.137517,
+        "system_seconds": 1.064146,
+        "voluntary_switches": 23452,
+        "involuntary_switches": 5
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/43-ram-measure-p16.json",
+      "log_sha256": "addd87aa499ca175191d18774c717a830ee877227f49113a358e454f48218194",
+      "helper_api_adjacent_cpu_us_per_op": 3.4239933333333332,
+      "daemon_http_observer_cpu_us_per_op": 3.6694383333333334,
+      "mixed_observation_cpu_us_per_op": 7.093431666666667
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.173226509,
+      "ops_per_second": 92029.06331748597,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "e84a3d23413cead617b11f0415315c8854e0e6b4b7ac93d6b0beb056e6bc9374",
+      "final_digest": "0cea9f1233c5e4388e0301968188ea04a77c72d5c6e5344c480045467553d059",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 200000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.09251999999999999,
+        "system_seconds": 0.532959,
+        "voluntary_switches": 207806,
+        "involuntary_switches": 1
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 0.46999199999999997,
+        "system_seconds": 0.5172040000000002,
+        "voluntary_switches": 212203,
+        "involuntary_switches": 0
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/45-ram-measure-p1.json",
+      "log_sha256": "e0cba5ba0608dec9cdf51853a509fa3d725849d5077cb881dcf3013b227966d9",
+      "helper_api_adjacent_cpu_us_per_op": 3.1273949999999995,
+      "daemon_http_observer_cpu_us_per_op": 4.935980000000001,
+      "mixed_observation_cpu_us_per_op": 8.063375
+    },
+    {
+      "round": 2,
+      "daemon_gomaxprocs": 4,
+      "helper_gomaxprocs": 8,
+      "files": 100000,
+      "concurrency": 16,
+      "passes": 11,
+      "operations": 1100000,
+      "seconds": 2.169772668,
+      "ops_per_second": 506965.55276176985,
+      "errors": 0,
+      "preflight_validated": true,
+      "final_validated": true,
+      "initial_digest": "701d2c3110e935dbfc9a3023264e1845af7fed01023d9eb4d0af31c12fbbbcbb",
+      "final_digest": "05fa1fde66a228db721fa54e585ef9c1fb1ee95ebf9975444a58d90298b41eea",
+      "timed_metadata_delta": {
+        "getattr": 0,
+        "lookup": 0,
+        "setattr": 1100000
+      },
+      "additional_setattr_requests": 0,
+      "helper_api_usage_delta": {
+        "user_seconds": 0.9959370000000001,
+        "system_seconds": 3.4661220000000004,
+        "voluntary_switches": 1129784,
+        "involuntary_switches": 16550
+      },
+      "daemon_http_observation_usage_delta": {
+        "user_seconds": 2.6896839999999997,
+        "system_seconds": 3.852623,
+        "voluntary_switches": 92326,
+        "involuntary_switches": 17122
+      },
+      "log": "/data1/compactfs-ram-gmax-common-9cil8hje/logs/47-ram-measure-p16.json",
+      "log_sha256": "b8bf7d6b0404f0fc8d6bc11ccc394ed29fc94ce193ea556d53019e63134a1f1b",
+      "helper_api_adjacent_cpu_us_per_op": 4.0564172727272725,
+      "daemon_http_observer_cpu_us_per_op": 5.947551818181817,
+      "mixed_observation_cpu_us_per_op": 10.00396909090909
+    }
+  ],
+  "groups": [
+    {
+      "concurrency": 1,
+      "daemon_gomaxprocs": 1,
+      "medians": {
+        "ops_per_second": 85493.87355582888,
+        "helper_api_adjacent_cpu_us_per_op": 3.137925,
+        "daemon_http_observer_cpu_us_per_op": 5.006789999999998,
+        "mixed_observation_cpu_us_per_op": 8.147024999999998
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 0.9250328139700064,
+          "throughput_change_percent": -7.496718602999364,
+          "mixed_observation_cpu_change_percent": 1.4668876089843685
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 0.9354175062075774,
+          "throughput_change_percent": -6.458249379242265,
+          "mixed_observation_cpu_change_percent": 2.042387378825339
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 0.9207711886820324,
+          "throughput_change_percent": -7.922881131796755,
+          "mixed_observation_cpu_change_percent": 2.071391390171251
+        }
+      ],
+      "paired_median_throughput_change_percent": -7.496718602999364,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 1,
+      "daemon_gomaxprocs": 2,
+      "medians": {
+        "ops_per_second": 92096.02074055435,
+        "helper_api_adjacent_cpu_us_per_op": 3.1209999999999996,
+        "daemon_http_observer_cpu_us_per_op": 4.8558,
+        "mixed_observation_cpu_us_per_op": 7.97565
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 0.9964672049330344,
+          "throughput_change_percent": -0.3532795066965577,
+          "mixed_observation_cpu_change_percent": -0.667497379890658
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 0.9802652137160659,
+          "throughput_change_percent": -1.9734786283934103,
+          "mixed_observation_cpu_change_percent": 0.8808844959766748
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 0.9913246669581339,
+          "throughput_change_percent": -0.8675333041866073,
+          "mixed_observation_cpu_change_percent": -0.2586518387042158
+        }
+      ],
+      "paired_median_throughput_change_percent": -0.8675333041866073,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 1,
+      "daemon_gomaxprocs": 4,
+      "medians": {
+        "ops_per_second": 92243.4153078027,
+        "helper_api_adjacent_cpu_us_per_op": 3.128935,
+        "daemon_http_observer_cpu_us_per_op": 4.935980000000001,
+        "mixed_observation_cpu_us_per_op": 8.063375
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 0.998061995362276,
+          "throughput_change_percent": -0.1938004637723978,
+          "mixed_observation_cpu_change_percent": 1.6017072589016523
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 0.9852418167781509,
+          "throughput_change_percent": -1.4758183221849075,
+          "mixed_observation_cpu_change_percent": 1.9439903693847738
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 0.9948678179868456,
+          "throughput_change_percent": -0.5132182013154352,
+          "mixed_observation_cpu_change_percent": 0.2936652999186107
+        }
+      ],
+      "paired_median_throughput_change_percent": -0.5132182013154352,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 1,
+      "daemon_gomaxprocs": 8,
+      "medians": {
+        "ops_per_second": 92503.80970580636,
+        "helper_api_adjacent_cpu_us_per_op": 3.1556949999999993,
+        "daemon_http_observer_cpu_us_per_op": 4.868,
+        "mixed_observation_cpu_us_per_op": 8.029245000000001
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        }
+      ],
+      "paired_median_throughput_change_percent": 0.0,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 16,
+      "daemon_gomaxprocs": 1,
+      "medians": {
+        "ops_per_second": 255609.4118053989,
+        "helper_api_adjacent_cpu_us_per_op": 3.423848,
+        "daemon_http_observer_cpu_us_per_op": 3.684756666666667,
+        "mixed_observation_cpu_us_per_op": 7.102961666666667
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 0.5751605379475221,
+          "throughput_change_percent": -42.48394620524779,
+          "mixed_observation_cpu_change_percent": -49.960153109748205
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 0.5622473958480413,
+          "throughput_change_percent": -43.77526041519587,
+          "mixed_observation_cpu_change_percent": -50.49848546502651
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 0.5856560699039188,
+          "throughput_change_percent": -41.434393009608115,
+          "mixed_observation_cpu_change_percent": -49.32487685417261
+        }
+      ],
+      "paired_median_throughput_change_percent": -42.48394620524779,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 16,
+      "daemon_gomaxprocs": 2,
+      "medians": {
+        "ops_per_second": 394723.9859839927,
+        "helper_api_adjacent_cpu_us_per_op": 3.5085650000000004,
+        "daemon_http_observer_cpu_us_per_op": 4.5743037499999994,
+        "mixed_observation_cpu_us_per_op": 8.08286875
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 0.8275714698119641,
+          "throughput_change_percent": -17.242853018803594,
+          "mixed_observation_cpu_change_percent": -41.661460922180936
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 0.9149195290642973,
+          "throughput_change_percent": -8.50804709357027,
+          "mixed_observation_cpu_change_percent": -44.742258889857155
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 0.9043974425487565,
+          "throughput_change_percent": -9.560255745124346,
+          "mixed_observation_cpu_change_percent": -42.256387525011775
+        }
+      ],
+      "paired_median_throughput_change_percent": -9.560255745124346,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 16,
+      "daemon_gomaxprocs": 4,
+      "medians": {
+        "ops_per_second": 503427.62980890245,
+        "helper_api_adjacent_cpu_us_per_op": 4.0564172727272725,
+        "daemon_http_observer_cpu_us_per_op": 5.935355,
+        "mixed_observation_cpu_us_per_op": 10.00396909090909
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 1.1085263144719493,
+          "throughput_change_percent": 10.852631447194927,
+          "mixed_observation_cpu_change_percent": -29.069525602439093
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 1.1538742643414142,
+          "throughput_change_percent": 15.387426434141416,
+          "mixed_observation_cpu_change_percent": -31.85127397689027
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 1.1615669826476034,
+          "throughput_change_percent": 16.156698264760337,
+          "mixed_observation_cpu_change_percent": -28.532142205424915
+        }
+      ],
+      "paired_median_throughput_change_percent": 15.387426434141416,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    },
+    {
+      "concurrency": 16,
+      "daemon_gomaxprocs": 8,
+      "medians": {
+        "ops_per_second": 436449.6928160132,
+        "helper_api_adjacent_cpu_us_per_op": 5.573645555555555,
+        "daemon_http_observer_cpu_us_per_op": 8.620965555555554,
+        "mixed_observation_cpu_us_per_op": 14.194611111111108
+      },
+      "paired_to_same_round_gmax8": [
+        {
+          "round": 1,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        },
+        {
+          "round": 2,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        },
+        {
+          "round": 3,
+          "ops_ratio_to_gmax8": 1.0,
+          "throughput_change_percent": 0.0,
+          "mixed_observation_cpu_change_percent": 0.0
+        }
+      ],
+      "paired_median_throughput_change_percent": 0.0,
+      "interpretation": "contaminated exploration only; not adoption evidence"
+    }
+  ],
+  "cpu_scope": "Helper RUSAGE_SELF brackets adjacent API clocks; daemon RUSAGE_SELF brackets wider HTTP stats window. Sum is explicitly mixed observation, not exact syscall CPU or a profile.",
+  "cleanup": {
+    "generations": 12,
+    "ordinary_unmount_and_process_exit_zero": true,
+    "final_reports_completed_after_Serve_join": true,
+    "production_mounts_unchanged": true,
+    "production_files_unchanged": true
+  },
+  "limits": [
+    "RAM-only chmod reference, no filesystem persistence or XFS comparator.",
+    "GOMAXPROCS also changes stock maxReaders; not a pure scheduler experiment.",
+    "External directory traversal timing only has a loose bound overlapping smoke and early rounds; no clean performance conclusions from this campaign.",
+    "No automatic API replay/replacement or selective clean-round claim. Extra SETATTR causes unknown.",
+    "Future netpoll stock8 comparison is a distinct axis; no conditions/results merged."
+  ],
+  "artifact_sha256": {
+    "/data1/compactfs-ram-gmax-common-9cil8hje/results.json": "ffd40c4e0d8fb9ab5f1bb143d2ee8095bedc4d4d239344649c4c79cd38488099",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/source-freeze.json": "4ccadba921f1beb397d9375f9ed647c760f34bc3acca86d47bd7cd5669d13cb0",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/plan.json": "076f1bc15a05dfaf5938e3849e26e024212a2cbc72ca18c7b9bfde2af8707142",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/build-validation.json": "338d890d9412776344b2da7015ea871327c4777bc89ffb2c194dffb2c4585ee9",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/common-source.patch": "26bca53e7fbef7ca94234693e80d320857cb72771bbdf8d8762cc0c9f92d7807",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/external-contamination-notice.json": "36499d76c725608e6e23dd53269cfcb38c76bef90f71ab80e39fde8e0164035a",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/external-contamination-actor-event.json": "8d565cda8c02642183a8f352f938ad5a1d01833cedf92dc8074d9c4f8506ed5f",
+    "/data1/compactfs-fuse-netpoll-bqyt870g/enumeration-event.json": "8d565cda8c02642183a8f352f938ad5a1d01833cedf92dc8074d9c4f8506ed5f",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/derived-summary.json": "419e503e3f7b5d68c48b64f8f85f33ba51832c15b9b2d469a2c8b2632b32e737",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/REPORT.md": "8c549a605d0469453b47e14c5a3777a03bc05821e8d922fc4246d200b1e0d760",
+    "/data1/compactfs-ram-gmax-common-9cil8hje/receipt.json": "2ecb657334ea9e88824e6dc92161713d8f7c609589af2cd887e6ff817e158dc5"
+  }
+}

@@ -44,6 +44,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[GOMAXPROCS探索](metadata-fuse-gmax-exploration-20261113.md)保留24个RAM FUSE样本和CPU/配对数字；因外部枚举进入活跃挂载整组降级为受污染探索，不用于判断稳定收益、调整默认值或改变XFS差距结论。
+
 [native准备暂存复用对照](metadata-native-prepare-validation-20261113.md)区分十组RAM准备微基准与18例同盘FUSE删除：多回调分配下降，单同步Put微回退1.51%；真实P1/P16配对变化+0.67%/+0.32%且轮次符号混合，没有确认FUSE提速，XFS仍快约2.70/2.32倍。
 
 2026-11-13 的[native启动回放实测](metadata-native-replay-validation-20261113.md)保留同一1.58GB WAL、三轮AB/BA/AB暖态public OpenNative对照：中位32.71→13.81秒，累计分配34.26→4.97GB。六次完整KV、正常Close及WAL字节验证通过；Open含原fsync/init，不是FUSE/XFS吞吐或冷盘恢复速度。
