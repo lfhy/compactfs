@@ -1,6 +1,8 @@
 # docs：使用说明与实测证据
 
-`metadata-typed-unlink-performance-20261113.md/.json` 保存干净929/8fdd同盘18例及独立parent NodeID诊断。原17例后启动超时与仅续未执行第18例分列，13代exit0和1代未知wait状态不混；保留P1回退/P16收益、配对与组中位数差异、两次早期失败、helper-only asyncpreemptoff、真实目录fsync与重开边界。NodeID不当CPU归因，不称整体XFS达标；CPU/profile和启动回放候选仍属后续工作。
+`metadata-native-replay-validation-20261113.md/.json` 记录同一1.58GB既有WAL的六进程暖态OpenNative对照及完整KV/WAL校验，32.71→13.81秒只指含原fsync/init的Open。绑定局部私有回放owner、13新叶、root六项检查及32项独立审查；微基准未运行、RSS为进程高水位、无CLI/FUSE/XFS/cold-cache计时，不将恢复收益算成日常修改吞吐。
+
+`metadata-typed-unlink-performance-20261113.md/.json` 保存干净929/8fdd同盘18例及独立parent NodeID诊断。原17例后启动超时与仅续未执行第18例分列，13代exit0和1代未知wait状态不混；保留P1回退/P16收益、配对与组中位数差异、两次早期失败、helper-only asyncpreemptoff、真实目录fsync与重开边界。NodeID不当CPU归因，不称整体XFS达标；CPU/profile和启动回放对照另行绑定，不合并样本。
 
 `metadata-typed-unlink.md` 维护单一 Access.Unlink 的 Any/NonDirectory/Directory 约束、Namespace 最终原子重验及 core/server 在 history/drain/CloseLocal 前的类型拒绝；FUSE 省一次外层 Lookup，保留服务端必要查询。files11/12、Afero Any、blk无路径删除及持久性边界分开，不以 RPC 减少预设吞吐收益。
 
@@ -172,7 +174,7 @@
 
 - metadata-xfs-comparison-20261112.md/.json 记录clean4ee0ee3、e8b0c9e工具与同/data1原生XFS的171个三轮API样本；绑定TTL/热缓存/8CPU、目录及xattr计数、非等价chmod持久边界与完整重开验证。保留19EEXIST、O_PATH EINTR和raw chmod EINTR三份失败，区分已证取消窗口与未逐次追踪根因，不改历史基线。
 
-- metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制；私有节点复用需保留跨回调换代冻结、失败整次重做和代数耗尽回退，amd64节点大小不推及32位。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
+- metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制；私有节点复用需保留跨回调换代冻结、失败整次重做和代数耗尽回退，amd64节点大小不推及32位。启动回放在尚无读者时独立复用局部owner，完整帧校验、尾部截断和Open同步/发布顺序不变；启动构树基准不冒称普通API收益。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
 
 - metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。
 

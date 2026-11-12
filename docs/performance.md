@@ -44,6 +44,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+2026-11-13 的[native启动回放实测](metadata-native-replay-validation-20261113.md)保留同一1.58GB WAL、三轮AB/BA/AB暖态public OpenNative对照：中位32.71→13.81秒，累计分配34.26→4.97GB。六次完整KV、正常Close及WAL字节验证通过；Open含原fsync/init，不是FUSE/XFS吞吐或冷盘恢复速度。
+
 2026-11-13 的[原子删除门禁实测](metadata-typed-unlink-performance-20261113.md)绑定干净 `929cc610` / `8fdd3b8`，同盘18例共540万次成功删除。新版单并发配对中位回退3.47%、16并发提升6.47%；XFS仍快约2.76倍/2.21倍（配对中位）。原正式run末例启动超时后只续尚未执行的一例，原失败及全部短验证保留；额外parent GETATTR由独立协议日志确认，不能据此声称CPU占比或整体达到XFS。
 
 2026-11-11 的[增量更新报告](metadata-update-performance-20261111.md)和[原始 JSON](metadata-update-performance-20261111.json)记录非 raw 写回接入单 chunk 更新、属性专用事务的三轮微基准。65,536 槽位时，单块更新分配由约 38.8 MB 降至 1.7 KB，纯属性由约 44.0 MB 降至 0.7 KB；计时包含批量 KV 提交而非逐次 fsync，不能作为业务吞吐倍数。

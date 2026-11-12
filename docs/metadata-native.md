@@ -27,6 +27,8 @@ flowchart LR
 
 私有节点的所有权代数与 AVL 高度共用一个 64 位字段，不写入 WAL。代数在进程内跨引擎唯一，遍历开始前丢弃当前代数并重新计数，后续启用复用时领取新代数，确保 `Range`、`ForEach`、`Buckets` 的回调内修改和嵌套遍历仍使用各自冻结的快照。代数耗尽后退回逐路径复制，永不循环复用；回调失败或追加前取消重试时，从已发布树重新准备。准备状态在回调间按值传递，前四次修改不另分配 owner 对象或申请全局代数；WAL frame 只保留不可变修改记录，不保存会被后续回调修改的中间树根。amd64 节点仍为 64 字节；32 位平台的字段布局会增大，本轮性能验证仅覆盖 amd64。
 
+启动回放同样只构造尚未发布的私有 AVL：一个局部 owner 贯穿已校验的检查点与后续完整 WAL 帧，复用路径而不改变记录格式。完整帧的长度、连续序号、CRC 和全部操作解码通过后才应用；坏记录仍拒绝打开，物理不完整尾部仍只截到上一完整帧。回放没有外部 View 或迭代回调，不需要逐帧冻结；owner 不传给后续 writer，后续准备继续领取不同的进程唯一代数，耗尽沿原规则退回路径复制。Open 仍在回放和文件/目录同步成功后才发布引擎、启动后台任务。这一步只针对启动构树的分配，不减少 WAL 读取、校验、Namespace 装载或普通 API 的确认工作。
+
 目前引擎原始键值与 Namespace 都保留 RAM 索引，内存随活跃元数据增长；`metadata_cache_bytes` 只约束 Pebble block cache，对 native 不构成内存上限。日志在显式 Compact 前保留历史修改，启动需要重放；需要在维护窗口管理日志体积。后续可以统一 inode/dentry 的对象所有权、做分段日志和后台增量检查点，但这些尚未实现。
 
 当前单个 key 上限 1MiB、value 上限 64MiB、事务 payload 上限 128MiB、单事务最多 1048576 条修改；超限事务拒绝发布。批量导入和检查点分批执行，调用方整卷 Save 仍需满足单事务上限。同步失败的完整事务可能在重开后出现，失败回复不保证未执行；不要自动重试非幂等修改。恢复依赖底层 fsync 的存储保证，不能区分已确认 WAL 后来被外部截短与未完成写入尾部。
@@ -66,3 +68,7 @@ cpfs metadata migrate --config /etc/compactfs/volume.toml \
 `BenchmarkMetadataEngines` 分开测同一 Engine 事务、Namespace 修改和目录分页。[两轮实现与实测](metadata-native-validation-20261112.md)记录 608 个真实 FUSE/XFS 正式样本及各轮 45 个微基准样本：批量提交和 Range 缓冲减少了首版开销，但多数端到端操作仍未超过 bbolt，与原生 XFS 仍有明显差距，当前保留为可选引擎。
 
 [私有索引节点复用验证](metadata-native-ownership-validation-20261113.md)另外记录同十万文件32个四轮真实 chmod 样本：P1持平、P16组中位提高4.29%，仍比同轮XFS慢6.17/11.19倍。新增路径只减少未发布批次的索引复制，不改变WAL或同步确认；小事务微回退和额外386既有依赖失败保留。
+
+`BenchmarkNativeReplay` 单独测已有日志的 ReadAt、校验、解码及构树：三个形状分别为十万键有序/打乱检查点，以及4096活跃键上的十万次混合修改。数据准备与最终键值核对不计时，不含 Open/Close 的 fsync、Namespace 装载或 FUSE；已写入的样本具有暖页缓存，不声称冷盘恢复速度。可用 `COMPACTFS_META_BENCH_ROOT` 指向自有目录。
+
+[启动回放对照](metadata-native-replay-validation-20261113.md)用同一份1.58GB既有WAL做三轮暖态 public OpenNative：中位32.71秒降至13.81秒，六次完整KV/WAL验证通过。该计时包含原有fsync和引擎初始化，不是上述微基准，也不能换算成日常API或FUSE吞吐。

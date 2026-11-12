@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[native启动回放对照](metadata-native-replay-validation-20261113.md)在同一1.58GB WAL上以六个独立进程验证局部私有节点复用，暖态Open中位32.71→13.81秒；包含原fsync/init，不包含Namespace/FUSE，不能换算为日常修改吞吐。
+
 2026-11-13 的[本地独占内核缓存](metadata-kernel-cache-validation-20261113.md)使预热查询接近 XFS，修改仍有明显差距；[native 私有节点复用](metadata-native-ownership-validation-20261113.md)的同轮 chmod P16 提升约4.3%，仍慢于 XFS 约11.2倍。[多FD传输实验](metadata-fuse-clone-validation-20261113.md)只有约0.8%的 P16 配对收益，未引入产品。各报告使用独立数据集，不能混合分母或称当前 HEAD 全矩阵已重测。
 
 [原子删除门禁对照](metadata-typed-unlink-performance-20261113.md)记录同盘18例、540万次成功删除：新版相对旧版单并发配对中位回退3.47%、16并发提升6.47%，仍未达到XFS。保留末例启动超时后只续未执行样本的事实；独立小诊断确认连续删除之间的GETATTR来自父目录，CPU归因另测。

@@ -163,6 +163,9 @@ func nativeReplay(file *os.File) (*nativeNode, uint64, error) {
 		return nil, 0, errors.New("truncated native checkpoint")
 	}
 	var root *nativeNode
+	// Open has not published an engine or started readers. One private owner
+	// may reuse paths across every verified frame; it never escapes this replay.
+	var owner nativeTreeOwner
 	var seq uint64
 	offset := int64(nativeHeaderSize)
 	checkpointSeen := checkpointEnd == nativeHeaderSize
@@ -215,9 +218,9 @@ func nativeReplay(file *os.File) (*nativeNode, uint64, error) {
 		}
 		for _, op := range ops {
 			if op.remove {
-				root = nativeDelete(root, op.key)
+				root = owner.delete(root, op.key)
 			} else {
-				root = nativePut(root, op.key, op.value)
+				root = owner.put(root, op.key, op.value)
 			}
 		}
 		seq = nextSeq
