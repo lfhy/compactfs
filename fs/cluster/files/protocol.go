@@ -37,7 +37,7 @@ type VolumeInfo struct {
 }
 
 type request struct {
-	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitempty"`
+	ChangesAfter meta.ChangeCursor       `json:"changes_after,omitzero"`
 	XattrName    []byte                  `json:"xattr_name,omitempty"`
 	XattrValue   []byte                  `json:"xattr_value,omitempty"`
 	XattrFlags   uint32                  `json:"xattr_flags,omitempty"`
