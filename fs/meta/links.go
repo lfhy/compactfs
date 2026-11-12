@@ -185,8 +185,10 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	stamp := n.NewWriteStamp()
 	entry.ChangeTime = stamp.ChangeTime
 	dir.ModTime, dir.ChangeTime = stamp.ModTime, stamp.ChangeTime
-	if err := n.store.applyTopology(ctx, []Entry{entry, dir}, nil, func(tx Tx) error {
-		return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(inode))
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.applyTopology(ctx, []Entry{entry, dir}, nil, func(tx Tx) error {
+			return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(inode))
+		})
 	}); err != nil {
 		return Entry{}, err
 	}
@@ -271,13 +273,15 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	if len(deletes) > 0 {
 		removedEntries = []Entry{entry}
 	}
-	if err := n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
-		if orphanPath != "" {
-			if err := tx.Put([]byte(orphansBucket), inodeKey(inode), []byte(orphanPath)); err != nil {
-				return err
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
+			if orphanPath != "" {
+				if err := tx.Put([]byte(orphansBucket), inodeKey(inode), []byte(orphanPath)); err != nil {
+					return err
+				}
 			}
-		}
-		return tx.Delete([]byte(dentriesBucket), dentryKey(parent, name))
+			return tx.Delete([]byte(dentriesBucket), dentryKey(parent, name))
+		})
 	}); err != nil {
 		return Entry{}, err
 	}
@@ -415,16 +419,18 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	if len(deletes) > 0 {
 		removedEntries = []Entry{target}
 	}
-	if err := n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
-		if orphanPath != "" {
-			if err := tx.Put([]byte(orphansBucket), inodeKey(target.Inode), []byte(orphanPath)); err != nil {
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.applyTopology(ctx, puts, removedEntries, func(tx Tx) error {
+			if orphanPath != "" {
+				if err := tx.Put([]byte(orphansBucket), inodeKey(target.Inode), []byte(orphanPath)); err != nil {
+					return err
+				}
+			}
+			if err := tx.Delete([]byte(dentriesBucket), dentryKey(parent, name)); err != nil {
 				return err
 			}
-		}
-		if err := tx.Delete([]byte(dentriesBucket), dentryKey(parent, name)); err != nil {
-			return err
-		}
-		return tx.Put([]byte(dentriesBucket), dentryKey(newParent, newName), inodeKey(inode))
+			return tx.Put([]byte(dentriesBucket), dentryKey(newParent, newName), inodeKey(inode))
+		})
 	}); err != nil {
 		return Entry{}, err
 	}

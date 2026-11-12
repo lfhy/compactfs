@@ -17,7 +17,7 @@
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - UpdateFileChunk 供有/无 raw 写回共用，按已接受的 Count 截断，单引用与 size/mtime 同事务；保留最新 canonical 名字、权限及 Nlink，不为单块发布复制或遍历整个 manifest。ReplaceChunk 仍是只改预期引用的 CAS，不能拿不带比较的更新替代后台 staged 上传发布。
 - attributes.go 的 UpdateAttributes 只接受 Mode/UID/GID/AccessTime/ModTime，只编码并更新一条 inode metadata，不读写 chunk 或 dentry 键；返回独立属性值（Chunks=nil）。预编码内容归异步回调所有，接受前失败不发布 RAM；size、kind、canonical 名称与 Nlink 保留最新状态，不给回调共享可变 manifest。
-- UpdateFileChunk、ReplaceChunk、UpdateAttributes、Modify 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；读者可见完整旧状态，成功接受后才短暂持 mu 发布。所有 Namespace 修改入口（包括 ClearChunks）遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。Modify callback 只操作独立 Entry，返回后不得保留引用；callback/校验/引擎接收失败均不发布 RAM，拓扑仍保留最新 canonical 名称与 Nlink。
+- UpdateFileChunk、ReplaceChunk、UpdateAttributes、Update、Modify，以及 Link/Unlink/Rename/Exchange、ReapOrphan、RestoreEntry、ClearChunks 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；RestoreEntry 的 RestoreOrigin Barrier/View 同样释放 mu。acceptPreparedLocked 仅供同时独占 mutationMu/mu 的已准备修改使用，返回前重获 mu；期间不得修改任何已发布的 map 或 chunk slice。读者可见完整旧状态，成功接受后才短暂持 mu 一起发布名字、父链、Nlink、orphan、分配器及时间顺序。所有 Namespace 修改入口遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。Modify callback 只操作独立 Entry，返回后不得保留引用；callback/校验/引擎接收失败均不发布 RAM，拓扑仍保留最新 canonical 名称与 Nlink。
 - `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。`rename_flags.go` 提供 RenameEntryFlags：NoReplace 对任何已有目标（包括同路径/同 inode 别名）返回 ErrExists；Exchange 以单条拓扑事务交换两个已存在的 dentry，允许不同类型和非空目录，预演两个目录的新 parent 防止双向成环。交换不删除 inode/chunks、不建立 orphan，别名与 Nlink 保留；普通替换的同 inode 两个名字仍不变。无替换的 canonical Rename 保留目标存在时报错。
 - Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v6。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。
@@ -80,3 +80,5 @@
 - schema v6 增加 KindSymlink=5 和内联 SymlinkTarget；名称后编码 target 原始字节串，mode 固定0777、size等于target字节数（1..4095，不含NUL）、无chunk/patch，其他类型target必须为空。Symlink原子创建完整节点，Readlink不跟随目标；Update/Modify不能改target。持久化、快照、历史CPFSHV05、复制batch v4、备份和跨引擎迁移必须精确保留非UTF8目标和三时间；拒绝schema3/4，不实现旧卷双读。
 
 - schema v6 增加KindCharDevice=6/KindBlockDevice=7和target后rdev uvarint；值限制uint32，未知类型和溢出拒绝。CreateDevice同事务发布设备号/dentry/父时间，Rdev随后不可修改；设备size=0、无chunk/patch，其他kind的Rdev必须0。历史CPFSHV05、复制batch4及备份/迁移保留设备号；旧schema5显式拒绝。
+
+- topology_progress_test.go 使用两种原生事务引擎的门控提交/回滚/取消及真实 Bolt 512 满队列，核对等待时完整旧态、修改门禁、失败不发布和成功后重开；topology_bench_test.go 仅测 MemoryEngine 的一个写者与并行 LookupAttr 争用，同时记录读者/写者计数，不当作磁盘或 FUSE 吞吐。ClearChunks 仍同步完成 Engine.Update 后才归还 retired refs，不能为减少等待改成异步接收。

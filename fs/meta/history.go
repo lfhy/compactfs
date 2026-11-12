@@ -953,16 +953,20 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	puts = append(puts, restored)
 	previous[restored.Inode] = nil
 	previous[parent] = nil
-	origin, originErr := n.store.RestoreOrigin(ctx, source.Inode)
-	if originErr != nil {
-		return Entry{}, Entry{}, originErr
-	}
 	newInode := restored.Inode
-	if err = n.store.applyExtra(ctx, puts, deletes, restored.Inode+1, previous, func(tx Tx) error {
-		if err := tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin)); err != nil {
-			return err
+	if err = n.acceptPreparedLocked(func() error {
+		// RestoreOrigin may wait for the queue barrier and a native read. Its
+		// provenance lookup must not hold the RAM lock either.
+		origin, originErr := n.store.RestoreOrigin(ctx, source.Inode)
+		if originErr != nil {
+			return originErr
 		}
-		return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(newInode))
+		return n.store.applyExtra(ctx, puts, deletes, restored.Inode+1, previous, func(tx Tx) error {
+			if err := tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin)); err != nil {
+				return err
+			}
+			return tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(newInode))
+		})
 	}); err != nil {
 		return Entry{}, Entry{}, err
 	}

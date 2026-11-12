@@ -44,16 +44,18 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 	if err != nil {
 		return nil, err
 	}
-	err = n.store.Engine.Update(ctx, func(tx Tx) error {
-		if err := tx.Put([]byte(entriesBucket), inodeKey(inode), value); err != nil {
-			return err
-		}
-		for i := first; i < end; i++ {
-			if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(i))); err != nil {
+	err = n.acceptPreparedLocked(func() error {
+		return n.store.Engine.Update(ctx, func(tx Tx) error {
+			if err := tx.Put([]byte(entriesBucket), inodeKey(inode), value); err != nil {
 				return err
 			}
-		}
-		return nil
+			for i := first; i < end; i++ {
+				if err := tx.Delete([]byte(chunksBucket), chunkKey(inode, uint64(i))); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
 	})
 	if err != nil {
 		return nil, err

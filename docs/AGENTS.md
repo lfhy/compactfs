@@ -100,3 +100,5 @@
 - rename-flags.md 维护共享/远端/FUSE 的原子 NoReplace/Exchange、双向目录环、别名和打开 FD；Afero 标准接口仅普通 Rename，blk 无路径操作。区分真实两引擎内核回归与上游 024/025，未完成上游组合不可声称通过。
 
 - xfstests-device-scope-audit-20261112.json 审查184/423的owned null设备I/O、20KiB statx/AF_UNIX与block仅stat边界，绑定未修改上游脚本及helper SHA。当前可选白名单27例不代表全量通过；runner/helper默认nodev，仅显式allow-dev打开客户端设备，报告核对实际mount options。
+
+- metadata-topology-progress-20261112.md/.json 绑定拓扑/Update/ClearChunks 等待期释放 RAM 锁的产品与测试源码；区分 50ms 定位注入、真实 512 满队列、两引擎原子性回归与 MemoryEngine 并行读写微基准。保留每轮 reader/writer 完成计数和写者退让，不将读进展或 RAM 争用解释为磁盘/FUSE 吞吐。

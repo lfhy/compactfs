@@ -8,6 +8,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 [元数据读进展修复](metadata-reader-progress-20261111.md)消除三条增量更新在队列反压时持全局 RAM 锁的问题；注入真实 bbolt writer 停顿后，无关文件查询可在提交等待期间完成。该结果验证锁隔离，不代表已测得业务吞吐收益。
 
+[拓扑修改读进展](metadata-topology-progress-20261112.md)补齐 Link/Unlink/Rename/Exchange、回收/恢复及 Update/ClearChunks 的等待期 RAM 锁释放。真实 512 满队列和两引擎回滚/取消验证查询进展；短 RAM 争用中查询更快，写者完成率下降约 22%–28%，不推导磁盘或 FUSE 吞吐收益。
+
 [SDK OpenFile 元数据优化](openfile-metadata-performance-20261111.md)去掉打开文件时的 manifest 复制；纯 RAM、65,536 引用微基准中每次分配从约 5 MiB 降为 336B。FUSE OpenData 原本不走该路径，不将这个结果当作 FUSE 或业务吞吐提升。
 
 [2026-11-12 FUSE Lookup](fuse-lookup-performance-20261112.md)在共享 Lookup 内返回 pending 属性，成功查询从两次远端控制 RPC 减为一次；真实签名 WS 和旧源码反例验证请求数及属性完整性，没有测量端到端吞吐。

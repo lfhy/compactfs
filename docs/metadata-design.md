@@ -28,7 +28,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 `fs/meta` 保存协议无关的 inode/dentry/ref，查询 RAM 索引不访问对象。数据库按 inode、dentry、单 chunk 独立记录；bbolt/Pebble 共用 Namespace，切换引擎不会自动去掉全量 RAM 索引。`LookupAttr` 不复制 manifest；属性更新和单块发布不重写整份 manifest。
 
-`UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk` 和 `Modify` 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。50ms 人为停顿、满队列及后续 Modify 修复的验证见[读锁证据](metadata-reader-progress-20261111.md)，不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
+`UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk`、`Update/Modify` 与 Link/Unlink/Rename/Exchange、孤儿回收、历史恢复、ClearChunks 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。历史恢复的 Barrier/View 一并释放 RAM 锁；ClearChunks 保留同步完成边界。50ms 人为停顿、满队列及早期增量更新修复见[读锁证据](metadata-reader-progress-20261111.md)，完整拓扑路径与读写争用取舍见[拓扑修改验证](metadata-topology-progress-20261112.md)，均不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
 
 metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。兼容性验证见[时间戳记录](metadata-timestamps-validation-20261112.md)。
 
@@ -53,7 +53,7 @@ metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和�
 
 ## 后续实施顺序
 
-1. 已将 Modify 补入释放等待期 RAM 锁的路径，保留修改串行性、回滚、取消和 CAS；继续按真实队列反压审查其他持久化入口，不把四个 API 的进展保证扩展成所有修改均无阻塞。
+1. 已将 Update/Modify、拓扑修改、孤儿回收、历史恢复及 ClearChunks 补入释放等待期 RAM 锁的路径，保留修改串行性、回滚、取消和 CAS；ReadDirPage 仍等待修改门禁与 Barrier，整份 manifest 准备、备份和维护路径也不属于无阻塞查询保证。
 2. 拆分服务的会话/句柄登记短锁与 inode 操作锁。请求先取得资源引用，关闭/reap 等待使用者退出；准入、租约/term 校验、快照屏障和拓扑操作锁序必须一起验证。不能仅删除 `s.mu`。
 3. 数据 body 的公网转发集中到 Gateway；Meta 的去重编码识别与 CDC 校验逐项移交给受信任的 Data/Compress 验证流程。只有等价校验和持久回执存在后才能提交引用，不能只删除 Meta 上的读取。
 4. 将每 chunk 计划中的整文件版本 hash 改为受事务保护的版本机制；属性、截断、命名变化、后台替换和失败重试的失效规则必须完整。随后再评估合并同一次操作的一致性屏障。

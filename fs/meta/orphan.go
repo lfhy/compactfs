@@ -97,8 +97,10 @@ func (n *Namespace) ReapOrphan(ctx context.Context, inode uint64) (Entry, error)
 	if !ok {
 		return Entry{}, ErrInvalidEntry
 	}
-	if err := n.store.applyTopology(ctx, nil, []Entry{entry}, func(tx Tx) error {
-		return tx.Delete([]byte(orphansBucket), inodeKey(inode))
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.applyTopology(ctx, nil, []Entry{entry}, func(tx Tx) error {
+			return tx.Delete([]byte(orphansBucket), inodeKey(inode))
+		})
 	}); err != nil {
 		return Entry{}, err
 	}

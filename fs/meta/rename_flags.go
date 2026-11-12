@@ -116,11 +116,13 @@ func (n *Namespace) exchangeLocked(ctx context.Context, parent uint64, name stri
 		dir.ModTime, dir.ChangeTime = stamp.ModTime, stamp.ChangeTime
 		puts = append(puts, dir)
 	}
-	if err := n.store.applyTopology(ctx, puts, nil, func(tx Tx) error {
-		if err := tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(targetID)); err != nil {
-			return err
-		}
-		return tx.Put([]byte(dentriesBucket), dentryKey(newParent, newName), inodeKey(sourceID))
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.applyTopology(ctx, puts, nil, func(tx Tx) error {
+			if err := tx.Put([]byte(dentriesBucket), dentryKey(parent, name), inodeKey(targetID)); err != nil {
+				return err
+			}
+			return tx.Put([]byte(dentriesBucket), dentryKey(newParent, newName), inodeKey(sourceID))
+		})
 	}); err != nil {
 		return err
 	}

@@ -998,12 +998,24 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	}
 	stamp := n.NewWriteStamp()
 	previousChunks := map[uint64][]chunk.Ref{entry.Inode: append([]chunk.Ref(nil), old.Chunks...)}
-	if err := n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks); err != nil {
+	if err := n.acceptPreparedLocked(func() error {
+		return n.store.apply(ctx, []Entry{entry}, nil, 0, previousChunks)
+	}); err != nil {
 		return err
 	}
 	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
 	n.acceptTimesLocked(entry.Inode, stamp, true, true)
 	return nil
+}
+
+// acceptPreparedLocked is called with mutationMu and mu held exclusively.
+// mutationMu preserves the prepared image while RAM readers keep seeing the
+// complete previous state through engine admission/transaction waits. Reacquire
+// mu before the caller publishes all accepted attributes and names together.
+func (n *Namespace) acceptPreparedLocked(accept func() error) error {
+	n.mu.Unlock()
+	defer n.mu.Lock()
+	return accept()
 }
 
 // prepareEntryUpdate preserves the current topology while validating a data or

@@ -27,10 +27,14 @@
 50 ms 执行一次元数据同步，显式 `Sync` 在队列尾部插入屏障，等待此前事务并调用
 `db.Sync`。异步事务失败会记录首个错误并毒化引擎，后续写和同步都返回该错误。
 
-单 chunk 更新、条件替换、属性更新和通用 Modify 持 `mutationMu` 保持准备/接收/发布的顺序，
-等待引擎接收时释放 RAM 索引 `mu`，让 Lookup/GetChunk 继续读取完整旧状态；
-成功接受后只在 `mu` 独占下发布属性或修改 chunk slice。打洞同样先取得
-`mutationMu`，接受前取消/拒绝或原生事务回滚不发布 RAM，显式 Sync 的确认边界不变。
+单 chunk 更新、条件替换、属性更新、Update/Modify，以及 Link/Unlink/Rename/Exchange、
+ReapOrphan/RestoreEntry 和 ClearChunks，持 `mutationMu` 保持准备/接收/发布的顺序；
+等待引擎接收或同步事务期间释放 RAM 索引 `mu`，让 Lookup/GetChunk 继续读取完整旧状态。
+RestoreEntry 的来源查询含 Barrier/View，也不持 `mu` 等待；成功接受后才在 `mu` 独占下
+一起发布属性、名字、父链、orphan、分配器和时间顺序，或修改 chunk slice。接受前取消/
+拒绝或原生事务回滚不发布 RAM；ClearChunks 仍等待同步事务完成才返回 retired refs。
+ReadDirPage 的修改门禁与 Barrier 保留，显式 Sync 的确认边界不变。
+锁进展及读写争用取舍见[拓扑修改验证](../docs/metadata-topology-progress-20261112.md)。
 
 mount 与 quota 读取 storage/backend_type 和 storage.s3/array，blk 读取
 block.storage/backend_type 和 block.storage.s3/array；命令参数覆盖对应配置。
