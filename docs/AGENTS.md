@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-typed-unlink-performance-20261113.md/.json` 保存干净929/8fdd同盘18例及独立parent NodeID诊断。原17例后启动超时与仅续未执行第18例分列，13代exit0和1代未知wait状态不混；保留P1回退/P16收益、配对与组中位数差异、两次早期失败、helper-only asyncpreemptoff、真实目录fsync与重开边界。NodeID不当CPU归因，不称整体XFS达标；CPU/profile和启动回放候选仍属后续工作。
+
 `metadata-typed-unlink.md` 维护单一 Access.Unlink 的 Any/NonDirectory/Directory 约束、Namespace 最终原子重验及 core/server 在 history/drain/CloseLocal 前的类型拒绝；FUSE 省一次外层 Lookup，保留服务端必要查询。files11/12、Afero Any、blk无路径删除及持久性边界分开，不以 RPC 减少预设吞吐收益。
 
 `metadata-typed-unlink-validation-20261113.md/.json` 绑定三引擎类型/owner/history边界、真实签名WS单次RPC、两种外部断言RED及最终full/race/八组内核回归；保留首次只读Stat EINTR失败和有限重试、测试join清理修复。70通过事件含父组，不冒充70独立叶子或完整xfstests，吞吐另测。

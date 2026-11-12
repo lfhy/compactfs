@@ -2,6 +2,8 @@
 
 2026-11-13 的[本地独占内核缓存](metadata-kernel-cache-validation-20261113.md)使预热查询接近 XFS，修改仍有明显差距；[native 私有节点复用](metadata-native-ownership-validation-20261113.md)的同轮 chmod P16 提升约4.3%，仍慢于 XFS 约11.2倍。[多FD传输实验](metadata-fuse-clone-validation-20261113.md)只有约0.8%的 P16 配对收益，未引入产品。各报告使用独立数据集，不能混合分母或称当前 HEAD 全矩阵已重测。
 
+[原子删除门禁对照](metadata-typed-unlink-performance-20261113.md)记录同盘18例、540万次成功删除：新版相对旧版单并发配对中位回退3.47%、16并发提升6.47%，仍未达到XFS。保留末例启动超时后只续未执行样本的事实；独立小诊断确认连续删除之间的GETATTR来自父目录，CPU归因另测。
+
 当前schema7版本的三轮同盘XFS对照见[2026-11-12实测](metadata-xfs-comparison-20261112.md)：热集接近原生，宽集查询、目录与修改仍有差距。下文保留2026-11-04的历史源码、数据和逐步优化，不用旧的xattr禁用结果代表当前版本。
 
 本轮先检查现有实现，在独立目录建立基线，再验证可复用的优化。开发阶段不提供旧版本升级路径；schema 变化后创建新测试卷，不修改已有用户数据。

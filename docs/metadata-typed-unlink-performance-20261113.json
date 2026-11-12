@@ -1,0 +1,837 @@
+{
+  "kind": "compactfs-typed-unlink-performance-parent-getattr-v1",
+  "complete_combined_dataset": true,
+  "original_run_completed": false,
+  "external_continuation_completed": true,
+  "execution_history": "Original17 API samples completed; last generation exceeded30s readiness and later published mount. Its ordinary supplemental unmount succeeded but orphaned daemon exitcode was unavailable. Root authorized only last unstarted job17 API with180s readiness on same volume, then final reopen. No completed API was replayed.",
+  "original_results": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/formal-run/results.json",
+  "original_results_sha256": "2e15185ec9e8f036b26cb5e957f2f7d1af258179018d603b73d1164d581bd6df",
+  "continuation_results": "/data1/compactfs-typed-unlink-cont-uguainn0/continuation-run/results.json",
+  "continuation_results_sha256": "587031812298458b5a641a9f5b0034140f5ba2ccf0ceee51a5e5141d175cde93",
+  "late_cleanup": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/late-mount-cleanup.json",
+  "late_cleanup_sha256": "49310b8e757d5176a91c94e21307059d6538904c9244ed6015ed4587b25c6951",
+  "startup_witness": "/data1/compactfs-typed-unlink-cont-uguainn0/startup-witness.json",
+  "startup_witness_sha256": "668891b4bb10d146ec0e984a0abe80f75e6e29760278bba185580625e76057df",
+  "groups": [
+    {
+      "condition": "baseline",
+      "concurrency": 1,
+      "api_seconds": [
+        8.904524863,
+        8.922305943,
+        8.878855962
+      ],
+      "ops_per_second": [
+        33690.73640824534,
+        33623.59483260773,
+        33788.13681446678
+      ],
+      "median_ops_per_second": 33690.73640824534,
+      "median_api_seconds": 8.904524863,
+      "terminal_directory_fsync_seconds": [
+        0.00014066,
+        0.00022802,
+        0.000296776
+      ],
+      "helper_cpu_seconds": [
+        1.8189070000000003,
+        1.8123269999999998,
+        1.7988309999999998
+      ],
+      "daemon_cpu_seconds": [
+        10.04,
+        10.61,
+        10.39
+      ],
+      "getattr_deltas": [
+        299999,
+        299999,
+        299999
+      ]
+    },
+    {
+      "condition": "candidate",
+      "concurrency": 1,
+      "api_seconds": [
+        9.049915805,
+        9.242963638,
+        9.237942124
+      ],
+      "ops_per_second": [
+        33149.47967076695,
+        32457.122168762984,
+        32474.765047575438
+      ],
+      "median_ops_per_second": 32474.765047575438,
+      "median_api_seconds": 9.237942124,
+      "terminal_directory_fsync_seconds": [
+        0.000129253,
+        0.000277735,
+        0.000148836
+      ],
+      "helper_cpu_seconds": [
+        1.8304780000000003,
+        1.834176,
+        1.832771
+      ],
+      "daemon_cpu_seconds": [
+        10.56,
+        10.86,
+        10.72
+      ],
+      "getattr_deltas": [
+        299999,
+        299999,
+        299999
+      ]
+    },
+    {
+      "condition": "xfs",
+      "concurrency": 1,
+      "api_seconds": [
+        3.274512236,
+        3.343660707,
+        3.503126717
+      ],
+      "ops_per_second": [
+        91616.69842054608,
+        89722.02214535279,
+        85637.7813980173
+      ],
+      "median_ops_per_second": 89722.02214535279,
+      "median_api_seconds": 3.343660707,
+      "terminal_directory_fsync_seconds": [
+        0.160896373,
+        0.098957156,
+        0.101254755
+      ],
+      "helper_cpu_seconds": [
+        2.0280169999999997,
+        2.040445,
+        2.0680680000000002
+      ],
+      "daemon_cpu_seconds": [
+        null,
+        null,
+        null
+      ],
+      "getattr_deltas": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "condition": "baseline",
+      "concurrency": 16,
+      "api_seconds": [
+        10.990389992,
+        10.362692136,
+        10.892452939
+      ],
+      "ops_per_second": [
+        27296.574572728772,
+        28950.006046961465,
+        27542.00561435173
+      ],
+      "median_ops_per_second": 27542.00561435173,
+      "median_api_seconds": 10.892452939,
+      "terminal_directory_fsync_seconds": [
+        0.000214883,
+        0.000283758,
+        0.000263166
+      ],
+      "helper_cpu_seconds": [
+        3.753269,
+        3.763877,
+        3.7674000000000003
+      ],
+      "daemon_cpu_seconds": [
+        13.99,
+        14.19,
+        13.29
+      ],
+      "getattr_deltas": [
+        599723,
+        599616,
+        599763
+      ]
+    },
+    {
+      "condition": "candidate",
+      "concurrency": 16,
+      "api_seconds": [
+        10.292018588,
+        10.124112161,
+        10.230719379
+      ],
+      "ops_per_second": [
+        29148.800833860292,
+        29632.228014586493,
+        29323.451155917
+      ],
+      "median_ops_per_second": 29323.451155917,
+      "median_api_seconds": 10.230719379,
+      "terminal_directory_fsync_seconds": [
+        0.000289936,
+        0.000257425,
+        0.000262669
+      ],
+      "helper_cpu_seconds": [
+        3.7669949999999996,
+        3.7364790000000005,
+        3.731372
+      ],
+      "daemon_cpu_seconds": [
+        13.8,
+        13.84,
+        14.03
+      ],
+      "getattr_deltas": [
+        599637,
+        599621,
+        599586
+      ]
+    },
+    {
+      "condition": "xfs",
+      "concurrency": 16,
+      "api_seconds": [
+        4.649786163,
+        4.706150377,
+        4.625144344
+      ],
+      "ops_per_second": [
+        64519.096036546056,
+        63746.369318364006,
+        64862.84052716691
+      ],
+      "median_ops_per_second": 64519.096036546056,
+      "median_api_seconds": 4.649786163,
+      "terminal_directory_fsync_seconds": [
+        0.177967199,
+        0.180720252,
+        0.205931167
+      ],
+      "helper_cpu_seconds": [
+        4.216451,
+        4.2961,
+        4.183343000000001
+      ],
+      "daemon_cpu_seconds": [
+        null,
+        null,
+        null
+      ],
+      "getattr_deltas": [
+        null,
+        null,
+        null
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "concurrency": 1,
+      "candidate_over_baseline_round_percent": [
+        -1.606544692047529,
+        -3.4692086603229977,
+        -3.887079580928554
+      ],
+      "median_round_candidate_over_baseline_percent": -3.4692086603229977,
+      "ratio_of_group_medians_candidate_over_baseline_percent": -3.6092157379270295,
+      "xfs_over_candidate_round_ratios": [
+        2.7637446901267277,
+        2.764324627391089,
+        2.637056227275492
+      ],
+      "median_round_xfs_over_candidate_ratio": 2.7637446901267277,
+      "ratio_of_group_medians_xfs_over_candidate": 2.7628228260900514
+    },
+    {
+      "concurrency": 16,
+      "candidate_over_baseline_round_percent": [
+        6.7855629877531465,
+        2.3565520729714518,
+        6.468103908297018
+      ],
+      "median_round_candidate_over_baseline_percent": 6.468103908297018,
+      "ratio_of_group_medians_candidate_over_baseline_percent": 6.468103908297018,
+      "xfs_over_candidate_round_ratios": [
+        2.21343911896363,
+        2.1512513094521544,
+        2.211978398527577
+      ],
+      "median_round_xfs_over_candidate_ratio": 2.211978398527577,
+      "ratio_of_group_medians_xfs_over_candidate": 2.2002558871221796
+    }
+  ],
+  "total_successful_unlinks": 5400000,
+  "errors": 0,
+  "all_api_durations_sufficient": true,
+  "shortest_api_seconds": 3.274512236,
+  "total_generations": 14,
+  "observed_normal_wait_exit0_generations": 13,
+  "late_daemon_wait_exitcode_unknown_generations": 1,
+  "current_all_pids_absent": true,
+  "continuation_final_guards": {
+    "all_owned_pids_absent": true,
+    "all_owned_sockets_absent": true,
+    "all_owned_mounts_absent": true,
+    "bound_files_unchanged_after": true
+  },
+  "production_mount_and_files_unchanged": true,
+  "limits": [
+    "Three rounds perP: P1 AB/BA/AB, P16 BA/AB/BA, eachP has2:1 order count; descriptive paired values, no statistical significance claim",
+    "Original startup failure and externally continued last baselineP16 row must remain visible; this is not a fault-free uninterrupted18-row run",
+    "API, preparation/full attribute validation, directory fsync and persistence reopen are separate phases",
+    "prepare_seconds includes base validation and fresh-job creation/validation, not pure creation",
+    "CPFS directory fsync drains/syncs namespace metadata; XFS host remains mounted and only owned directories are fsynced/reopened",
+    "No UNLINK callback counter exists; kernel LOOKUP counters do not include the removed internal core.Lookup. Aggregate GETATTR counters do not identify NodeIDs or causes",
+    "Daemon CPU uses process-wide proc stat ticks; helper CPU/context switches use RUSAGE_SELF, daemon context switches and total host/kernel background CPU are not measured",
+    "All helpers use asyncpreemptoff1; daemon environment unchanged. Prior19 EINTR remains preserved, cause unproven",
+    "Empty files exercise metadata only; no data/chunk/GC throughput claim",
+    "Startup witness is process-tick/mounted-log time with quantization, not isolated recovery CPU sampling",
+    "NodeID diagnosis confirms observed request identity, not CPU attribution or performance.",
+    "Full/race/mounted function checks are separately bound to8fdd; no new full xfstests or production deployment."
+  ],
+  "date": "2026-11-13",
+  "baseline": {
+    "commit": "929cc6109c9867db605be40b697e2b79121a2cd0",
+    "binary_sha256": "6a48b2808e6eeb88b586a662068780d499a93b4ebd423faddcb1e2ad9a5fee26"
+  },
+  "candidate": {
+    "commit": "8fdd3b8f9cf3a2d29972df97188ff107b436b7c9",
+    "binary_sha256": "09445624972fcb08f56429f6640a2ecc82dbc6aaa68bc198c147bdef29f3d19a",
+    "vcs_modified": false,
+    "source_files_verified": 752
+  },
+  "conditions": {
+    "host": "Xeon Gold 6336Y, 96 logical CPUs, AlmaLinux10.2",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "go": "go1.26.0",
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "filesystem": "isolated /data1 XFS /dev/nvme3n1",
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "warm_base_files": 100000,
+    "fresh_empty_files_per_sample": 300000,
+    "concurrency": [
+      1,
+      16
+    ],
+    "rounds": 3,
+    "samples": 18,
+    "same_parent_per_sample": true,
+    "gomaxprocs": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "cpu_reservation": false,
+    "cache": "local cached/write-through, exclusive kernel metadata cache; prewarmed names/attrs; no drop_caches",
+    "history": false,
+    "staging": false,
+    "metadata_backup": false,
+    "sync": "default50ms interval plus explicit directory fsync outside API; not per-op durability",
+    "data_bytes": 0
+  },
+  "rows": [
+    {
+      "schedule_index": 0,
+      "round": 1,
+      "condition": "baseline",
+      "concurrency": 1,
+      "job": "j000000",
+      "files": 300000,
+      "api_seconds": 8.904524863,
+      "ops_per_second": 33690.73640824534,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.8189070000000003,
+      "daemon_cpu_seconds": 10.04,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 1,
+      "round": 1,
+      "condition": "candidate",
+      "concurrency": 1,
+      "job": "j000001",
+      "files": 300000,
+      "api_seconds": 9.049915805,
+      "ops_per_second": 33149.47967076695,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.8304780000000003,
+      "daemon_cpu_seconds": 10.56,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 2,
+      "round": 1,
+      "condition": "xfs",
+      "concurrency": 1,
+      "job": "j000002",
+      "files": 300000,
+      "api_seconds": 3.274512236,
+      "ops_per_second": 91616.69842054608,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 2.0280169999999997,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 3,
+      "round": 1,
+      "condition": "candidate",
+      "concurrency": 16,
+      "job": "j000003",
+      "files": 300000,
+      "api_seconds": 10.292018588,
+      "ops_per_second": 29148.800833860292,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.7669949999999996,
+      "daemon_cpu_seconds": 13.8,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599637,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 4,
+      "round": 1,
+      "condition": "baseline",
+      "concurrency": 16,
+      "job": "j000004",
+      "files": 300000,
+      "api_seconds": 10.990389992,
+      "ops_per_second": 27296.574572728772,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.753269,
+      "daemon_cpu_seconds": 13.99,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599723,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 5,
+      "round": 1,
+      "condition": "xfs",
+      "concurrency": 16,
+      "job": "j000005",
+      "files": 300000,
+      "api_seconds": 4.649786163,
+      "ops_per_second": 64519.096036546056,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 4.216451,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 6,
+      "round": 2,
+      "condition": "baseline",
+      "concurrency": 16,
+      "job": "j000006",
+      "files": 300000,
+      "api_seconds": 10.362692136,
+      "ops_per_second": 28950.006046961465,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.763877,
+      "daemon_cpu_seconds": 14.19,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599616,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 7,
+      "round": 2,
+      "condition": "xfs",
+      "concurrency": 16,
+      "job": "j000007",
+      "files": 300000,
+      "api_seconds": 4.706150377,
+      "ops_per_second": 63746.369318364006,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 4.2961,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 8,
+      "round": 2,
+      "condition": "candidate",
+      "concurrency": 16,
+      "job": "j000008",
+      "files": 300000,
+      "api_seconds": 10.124112161,
+      "ops_per_second": 29632.228014586493,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.7364790000000005,
+      "daemon_cpu_seconds": 13.84,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599621,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 9,
+      "round": 2,
+      "condition": "candidate",
+      "concurrency": 1,
+      "job": "j000009",
+      "files": 300000,
+      "api_seconds": 9.242963638,
+      "ops_per_second": 32457.122168762984,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.834176,
+      "daemon_cpu_seconds": 10.86,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 10,
+      "round": 2,
+      "condition": "xfs",
+      "concurrency": 1,
+      "job": "j000010",
+      "files": 300000,
+      "api_seconds": 3.343660707,
+      "ops_per_second": 89722.02214535279,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 2.040445,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 11,
+      "round": 2,
+      "condition": "baseline",
+      "concurrency": 1,
+      "job": "j000011",
+      "files": 300000,
+      "api_seconds": 8.922305943,
+      "ops_per_second": 33623.59483260773,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.8123269999999998,
+      "daemon_cpu_seconds": 10.61,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 12,
+      "round": 3,
+      "condition": "xfs",
+      "concurrency": 1,
+      "job": "j000012",
+      "files": 300000,
+      "api_seconds": 3.503126717,
+      "ops_per_second": 85637.7813980173,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 2.0680680000000002,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 13,
+      "round": 3,
+      "condition": "baseline",
+      "concurrency": 1,
+      "job": "j000013",
+      "files": 300000,
+      "api_seconds": 8.878855962,
+      "ops_per_second": 33788.13681446678,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.7988309999999998,
+      "daemon_cpu_seconds": 10.39,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 14,
+      "round": 3,
+      "condition": "candidate",
+      "concurrency": 1,
+      "job": "j000014",
+      "files": 300000,
+      "api_seconds": 9.237942124,
+      "ops_per_second": 32474.765047575438,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 1.832771,
+      "daemon_cpu_seconds": 10.72,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 299999,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 15,
+      "round": 3,
+      "condition": "xfs",
+      "concurrency": 16,
+      "job": "j000015",
+      "files": 300000,
+      "api_seconds": 4.625144344,
+      "ops_per_second": 64862.84052716691,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+      "helper_cpu_seconds": 4.183343000000001,
+      "daemon_cpu_seconds": null,
+      "supported_fuse_callback_deltas": null
+    },
+    {
+      "schedule_index": 16,
+      "round": 3,
+      "condition": "candidate",
+      "concurrency": 16,
+      "job": "j000016",
+      "files": 300000,
+      "api_seconds": 10.230719379,
+      "ops_per_second": 29323.451155917,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.731372,
+      "daemon_cpu_seconds": 14.03,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599586,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    },
+    {
+      "schedule_index": 17,
+      "round": 3,
+      "condition": "baseline",
+      "concurrency": 16,
+      "job": "j000017",
+      "files": 300000,
+      "api_seconds": 10.892452939,
+      "ops_per_second": 27542.00561435173,
+      "attempted": 300000,
+      "succeeded": 300000,
+      "errors": 0,
+      "reopen_verified": true,
+      "helper_cpu_seconds": 3.7674000000000003,
+      "daemon_cpu_seconds": 13.29,
+      "supported_fuse_callback_deltas": {
+        "getattr_requests": 599763,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      }
+    }
+  ],
+  "nodeid_diagnosis": {
+    "source_commit": "8fdd3b8",
+    "only_external_source_change": "mountOptions.Debug=true",
+    "modified_build": true,
+    "performance_evidence": false,
+    "unlink_count": 16,
+    "parent_protocol_node_id": 7,
+    "inter_unlink_getattr_histogram": {
+      "7": 15
+    },
+    "every_gap_has_parent_getattr": true,
+    "all_inter_unlink_getattrs_are_parent": true,
+    "limits": "Only GETATTR between successive P1 UNLINK inputs; preflight and after-last requests excluded. Protocol NodeID is not st_ino. Debug overhead makes this non-performance evidence; timing/rate fields in the reused helper are not compared."
+  },
+  "independent_review": {
+    "checks_passed": 1284,
+    "failed_checks": [],
+    "scope": "formal17+1 only; NodeID debug run separately bound; no CPU profile included"
+  },
+  "decision": "Retain atomic type correctness and one remote RPC; no uniform local speedup or XFS parity. Investigate P1 regression and required parent GETATTR with separate CPU/kernel diagnostics. Notification memo not implemented; native replay private ownership only a future startup candidate.",
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-typed-unlink-analysis-7eltkwvl/derived-summary.json",
+      "sha256": "2df87ea911abfbb55eaacb20fd95c2d031391224e1905b89c2bb3069ed801e15"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-analysis-7eltkwvl/REPORT.md",
+      "sha256": "8ffa5b1c602e1bf4ed345c5a4c8b68ae835c0267b11ff8ab93dd697b78669565"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-analysis-7eltkwvl/final-receipt.json",
+      "sha256": "5774c1fb6bd17b0ce0e5e833df6a550b741e3960e76b466c87b784c433c6cc90"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-post-audit-pp6m4a8G/independent-receipt.json",
+      "sha256": "f096b8a72a7f305c08b8e97c35692b37351c6d303dce9f15f4df2eb6c1c1bec0"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/formal-run/results.json",
+      "sha256": "2e15185ec9e8f036b26cb5e957f2f7d1af258179018d603b73d1164d581bd6df"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-cont-uguainn0/continuation-run/results.json",
+      "sha256": "587031812298458b5a641a9f5b0034140f5ba2ccf0ceee51a5e5141d175cde93"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/late-mount-cleanup.json",
+      "sha256": "49310b8e757d5176a91c94e21307059d6538904c9244ed6015ed4587b25c6951"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-cont-uguainn0/startup-witness.json",
+      "sha256": "668891b4bb10d146ec0e984a0abe80f75e6e29760278bba185580625e76057df"
+    },
+    {
+      "path": "/data1/compactfs-unlink-nodeid-wqmrgt64/nodeid-diagnosis.json",
+      "sha256": "39b68d26b491c285cb5996553f61755821ad611788a76c98eaa052b93c1cd9ab"
+    },
+    {
+      "path": "/data1/compactfs-unlink-nodeid-wqmrgt64/daemon-debug.log",
+      "sha256": "c07d5eb4469f84c3a958fec33c1d580c29c7d9fe76dbbe21168f928e266fb8e1"
+    },
+    {
+      "path": "/data1/compactfs-unlink-nodeid-wqmrgt64/final-manifest.json",
+      "sha256": "9218d48465566006100bad5a6ab111f1a9347f0c11b049e0314c8d8e30b09311"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/clean-release.json",
+      "sha256": "6ae1bd64343ea5a9ff0736f7044e1a4d03250e400f34f2e5a132c642d0a322d7"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-validation.json",
+      "sha256": "8a37b19f1f79b9b12316e59eb5414ed9eba141a4b5bcdba48148d4c64c50bd94"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/plan.json",
+      "sha256": "469c8f5e5c1a3687a1f15efa7e42759eed27179f80779c0a9ffe8c19949180e8"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/run-formal.py",
+      "sha256": "6e5e4ff581a40ba95cb66dfd4236fed058ebb789c987d4e433d298b74d52732e"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-cont-review-p29zctwe/review.json",
+      "sha256": "cab5625c1731eedc7d7eca06824a4afcde83405a78123fc16be6e465fa1269a6"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-plan-88kabbmk/smoke-run/results.json",
+      "sha256": "f4cdcbb28a78804221fb8db4750f6375a10d532bf6e56d8fc4c910fbbddd1c6c"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-plan-rdlqkmg9/smoke-run/results.json",
+      "sha256": "aa1ae6debd55da1b1353df541a62325a48617aba3acbc9e40bdd633e5937ea86"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-plan-1f0pt1bn/smoke-run/results.json",
+      "sha256": "81ec9182934787a81720ab41a867ebe0af333d568aa19eba177be5cfbc2ec0ee"
+    }
+  ]
+}
