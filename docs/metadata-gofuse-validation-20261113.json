@@ -1,0 +1,285 @@
+{
+  "kind": "compactfs-gofuse-dependency-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "decision": "Retain v2.12.1. The isolated RAM results do not justify migrating the product Raw API.",
+  "baseline_module": "github.com/hanwen/go-fuse/v2 v2.12.1",
+  "candidate_module": "github.com/hanwen/go-fuse/v2 v2.12.1-0.20261031204528-cddb59210b55",
+  "candidate_commit": "cddb59210b55ffa72f3f56546abb1b190a7b37ec",
+  "candidate_is_direct_tag_descendant": false,
+  "cumulative_commits": 54,
+  "cumulative_changed_files": 140,
+  "campaigns": {
+    "err_only": {
+      "formal_samples": 12,
+      "formal_api_operations": 6600000,
+      "groups": {
+        "baseline-p1": {
+          "median_ops_per_second": 92976.15219248501,
+          "round_ops_per_second": [
+            92836.7863924198,
+            94022.51454765354,
+            92976.15219248501
+          ],
+          "round_seconds": [
+            2.154318431,
+            2.127150087,
+            2.151089234
+          ],
+          "round_operations": [
+            200000,
+            200000,
+            200000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        },
+        "baseline-p16": {
+          "median_ops_per_second": 436651.38571018877,
+          "round_ops_per_second": [
+            433031.41771834565,
+            436651.38571018877,
+            437410.1810998875
+          ],
+          "round_seconds": [
+            2.078371137,
+            2.061140831,
+            2.057565276
+          ],
+          "round_operations": [
+            900000,
+            900000,
+            900000
+          ],
+          "round_extra_setattr_requests": [
+            1,
+            0,
+            0
+          ]
+        },
+        "candidate-p1": {
+          "median_ops_per_second": 95106.00757649266,
+          "round_ops_per_second": [
+            95106.00757649266,
+            95238.48975220112,
+            94821.97185925007
+          ],
+          "round_seconds": [
+            2.102916578,
+            2.099991301,
+            2.109215787
+          ],
+          "round_operations": [
+            200000,
+            200000,
+            200000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate-p16": {
+          "median_ops_per_second": 445921.56016300485,
+          "round_ops_per_second": [
+            446318.758196052,
+            445510.9247765738,
+            445921.56016300485
+          ],
+          "round_seconds": [
+            2.016496021,
+            2.020152481,
+            2.018292185
+          ],
+          "round_operations": [
+            900000,
+            900000,
+            900000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "candidate_vs_baseline_percent": {
+        "p1": 2.290754493257885,
+        "p16": 2.1230150083547006
+      },
+      "observed_extra_setattr_total": 1,
+      "normal_closed_generations": 6,
+      "node_sha256": "75d2b28232f4286cf90d41f565c084a88bc8d8c1504fb5d5ba1de9c491ccfb4e",
+      "binary_sha256": {
+        "baseline": "eaf6c335a5cb9ca926c0bcee9d6f8f8aff5e800ce92a364a35abee813aca173c",
+        "candidate": "8203e7fdf77bdde87386645eb742652d8237ad39099a3b3f9dcc9cfa20a812db"
+      },
+      "baseline_source_sha256": "f48074cfd2f473f7e5d688e32d3ad86ed6300cd2695b68bc7b0fc43584e40b9b",
+      "candidate_source_sha256": "5bce964d59a10ff1d41239aac8667d4311234fbc720086c0a3be61805bd6d02e"
+    },
+    "explicit_done": {
+      "formal_samples": 12,
+      "formal_api_operations": 6600000,
+      "groups": {
+        "baseline-p1": {
+          "median_ops_per_second": 92184.0494444415,
+          "round_ops_per_second": [
+            93387.69316396838,
+            91836.67353814984,
+            92184.0494444415
+          ],
+          "round_seconds": [
+            2.141609812,
+            2.177779228,
+            2.169572732
+          ],
+          "round_operations": [
+            200000,
+            200000,
+            200000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        },
+        "baseline-p16": {
+          "median_ops_per_second": 434544.8266062334,
+          "round_ops_per_second": [
+            436952.6739908771,
+            434544.8266062334,
+            433069.0390298978
+          ],
+          "round_seconds": [
+            2.05971963,
+            2.0711327,
+            2.078190586
+          ],
+          "round_operations": [
+            900000,
+            900000,
+            900000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate-p1": {
+          "median_ops_per_second": 93236.51578323611,
+          "round_ops_per_second": [
+            93236.51578323611,
+            93333.10004413867,
+            92468.62029864412
+          ],
+          "round_seconds": [
+            2.145082303,
+            2.142862499,
+            2.162895903
+          ],
+          "round_operations": [
+            200000,
+            200000,
+            200000
+          ],
+          "round_extra_setattr_requests": [
+            0,
+            0,
+            0
+          ]
+        },
+        "candidate-p16": {
+          "median_ops_per_second": 425093.0640894628,
+          "round_ops_per_second": [
+            420470.0123961708,
+            429279.08983613946,
+            425093.0640894628
+          ],
+          "round_seconds": [
+            2.140461801,
+            2.096538176,
+            2.11718345
+          ],
+          "round_operations": [
+            900000,
+            900000,
+            900000
+          ],
+          "round_extra_setattr_requests": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "candidate_vs_baseline_percent": {
+        "p1": 1.1417011349983408,
+        "p16": -2.1750949356797555
+      },
+      "observed_extra_setattr_total": 1,
+      "normal_closed_generations": 6,
+      "node_sha256": "e363428580e47b57204c76fb6815f46656f0c785f2a6443ac8ba6f4e5c172e99",
+      "binary_sha256": {
+        "baseline": "9fbad4ac2787d1f1cf0b516f9e17ae500ac80666356ea1da835f251acf48c12f",
+        "candidate": "61d30d097b7710d829d0d90cb3ba05dff38808d60822c8e32b476179ee1df657"
+      },
+      "baseline_source_sha256": "fe1b70dba59bf4038e23891398913985d1d31dc9e83d094ce1f5330596cba88d",
+      "candidate_source_sha256": "1e27f3e552f634caf6c352e4b293fd6de892f31874bbbaa790dd6a2587c592af"
+    }
+  },
+  "evidence": {
+    "err_only_report.json": {
+      "path": "/data1/compactfs-gofuse-ram-ab-oid6jbs_/report.json",
+      "sha256": "9a92265ee439460c34eef3cc2f72a9ec24d560ad63a6f256ab7bf5f4f19711ba"
+    },
+    "err_only_source-freeze.json": {
+      "path": "/data1/compactfs-gofuse-ram-ab-oid6jbs_/source-freeze.json",
+      "sha256": "ee0f43120bfffa759c284a0463f9cbfe3287140bae79fa1d7323fedf55bea1ae"
+    },
+    "err_only_results.json": {
+      "path": "/data1/compactfs-gofuse-ram-ab-oid6jbs_/results.json",
+      "sha256": "87eb1f96642d4c26c647442c48a7e65c4980fe8210f98dfd1910872c4d6f475d"
+    },
+    "explicit_done_report.json": {
+      "path": "/data1/compactfs-gofuse-done-ab-7xu_084t/report.json",
+      "sha256": "ab90722b5e5986e593f4c00a1dd2d5014661b9ade2a5bf3fbbb2233a65ad2ecf"
+    },
+    "explicit_done_source-freeze.json": {
+      "path": "/data1/compactfs-gofuse-done-ab-7xu_084t/source-freeze.json",
+      "sha256": "9ff420676a719004f788c7a88f37b12b7942e85e0fddc4cf19d85b8a3717027f"
+    },
+    "explicit_done_results.json": {
+      "path": "/data1/compactfs-gofuse-done-ab-7xu_084t/results.json",
+      "sha256": "87e96409ef06ee50aef42669e0c216c558b5b5b760ff9001d8920f2ff4e10138"
+    },
+    "official_investigation": {
+      "path": "/data1/compactfs-gofuse-official-iywffq1o/investigation.json",
+      "sha256": "1b297c36c4de95f4e1aa3563afa8d372afaa15b6cbc8e9f2c331fc6397b80da4"
+    },
+    "fdcall_source_review": {
+      "path": "/data1/compactfs-gofuse-fdcall-review-e4388whg/review.json",
+      "sha256": "b67acd3280a7c2be483cfde37b8a3a2f98d4b262abb1aa580637f3acdbfa4c3b"
+    },
+    "independent_ab_audit": {
+      "path": "/data1/compactfs-gofuse-ab-independent-99w_cqsm/independent-audit.json",
+      "sha256": "a66d2e57ee97e2f01553fcbbd5ee066ea8bc037d94685bd1e14d74a2fbc68a63"
+    }
+  },
+  "product_dependency_changed": false,
+  "candidate_product_build_succeeded": false,
+  "candidate_product_validation_claimed": false,
+  "limitations": [
+    "RAM is neither a product workload nor equivalent durability.",
+    "The two independent campaigns use their own baseline medians; no cross-campaign subtraction is a causal allocation measurement.",
+    "The official version difference contains more than the fdCall optimization.",
+    "Each campaign observed one extra SETATTR. Its cause was not traced.",
+    "No new product binary, product full/race/mounted checks, or upstream xfstests coverage is claimed for the candidate.",
+    "The Done report limits field contains an inherited Err-only f480 baseline caption. The actual Done source hashes and one-line patch are authoritative; the old caption applies only to the Err-only campaign."
+  ]
+}

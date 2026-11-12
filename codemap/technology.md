@@ -8,7 +8,7 @@
 | 选择 | 当前版本/实现 | 原因与边界 |
 | --- | --- | --- |
 | Go | `go 1.25` | 公开包复用、单进程/独立 worker；产品保持 CGO_ENABLED=0 |
-| FUSE | `github.com/hanwen/go-fuse/v2 v2.12.1` | 纯 Go 协议适配、并发 direct I/O 和 Linux splice；只留在导出/组装层 |
+| FUSE | `github.com/hanwen/go-fuse/v2 v2.12.1` | 纯 Go 协议适配、并发 direct I/O 和 Linux splice；只留在导出/组装层；[官方候选实测](../docs/metadata-gofuse-validation-20261113.md)未支持迁移 |
 | NBD | `export/blk` 自实现 | Unix/TCP、多连接、FLUSH/FUA/TRIM/WRITE_ZEROES；Linux ioctl 挂接，无 nbd-client 依赖 |
 | 应用内文件系统 | `github.com/spf13/afero v1.9.5`，`export/afero` 自有适配 | 直接依赖保持既有版本，复用 core；Fs/File 兼容及 NewIOFS 桥接，不需要挂载 |
 | 配置与参数 | `github.com/lfhy/flag v1.1.3` | 顶级 conf 统一 TOML/CLI 原语，各命令包复用；原生 ConfigFiles 提供服务分层配置，默认 ~/.compactfs/config.toml |

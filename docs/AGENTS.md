@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-gofuse-validation-20261113.md/.json` 保存官方依赖候选的 Err-only/显式 Done 两组各12样本；Done组P16回退，主线保留v2.12.1。不得将跨54提交的RAM变化归因单点fdCall，也不把未迁移/构建失败的产品说成完成新版回归。
+
 `metadata-fuse-cost-validation-20261113.md/.json` 记录属性共享锁候选三轮回退并撤回，以及独立最小 RAM FUSE/XFS 的 12 个参照样本。RAM 无持久化，不能称同语义替代、数学上限或用于跨轮精确拆分引擎成本；候选检查、保留主线和待测传输方案必须分开。
 
 `metadata-closed-setattr.md` 维护无history/staging/Size且共享Handle完全缺席时的直接属性更新、固定inode门禁与Open排序、碰撞反压及原有错误/同步边界。不能将瞬时nil或refs0视为可绕过flush的证明；不把避免448B句柄分配推算为真实FUSE吞吐收益。

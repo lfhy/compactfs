@@ -298,3 +298,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 同日[关闭文件 SetAttr 实机对照](metadata-fastgate-validation-20261113.md)验证干净6c1ecaa：同一十万文件卷30个长窗口、2600万次chmod，单线程/16并发为73,276/211,088次/s，比本轮741基线高4.82%/20.30%，仍比本轮XFS慢5.86倍/12.66倍。Open约十余ns额外固定成本、4次只读statx重试和API/持久化边界均保留；四份CPUprofile独立采集，不将嵌套百分比或core微基准推算为整体收益。
 
 随后[属性锁与 FUSE 成本验证](metadata-fuse-cost-validation-20261113.md)拒绝了共享属性锁候选：同卷三轮 P16 回退8.99%，候选未合入。独立最小 RAM FUSE 参照的 P1/P16 为93,149/434,861次/s，同轮 XFS 为429,949/2,635,460次/s；移除数据库后仍有请求路径差距。RAM不提供持久化，不能作为同语义性能或数学上限；产品API吞吐、独立参照与待测传输方案分开记录。
+
+[官方Go-FUSE候选验证](metadata-gofuse-validation-20261113.md)另以24个RAM样本评估精确cddb592：Err-only约提高2%，显式访问Done后P16三轮均回退，中位−2.18%。因此保留现有v2.12.1，未迁移产品API；两组参照不提供新版产品吞吐或精确分配因果结论。
