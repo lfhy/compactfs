@@ -219,13 +219,15 @@ FUSE默认目录携带属性，显式ReadDirPlusAuto/--readdirplus-auto才按REA
 
 可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页从有序 RAM 索引取页，不跨持久 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；Namespace 默认关闭，Meta服务为每空间开启1024笔。cursor 不含完整 core pending 属性；见 [变更游标](../docs/metadata-changes.md)。
 
-显式远端客户端缓存：查询本地LRU → 未命中走原Gate/RPC → 以查询开始时间及失效epoch限制填充；后台metadata.changes长轮询按scope/卷/实例/authority epoch/cursor失效依赖。等待释放守卫、交付重新校验；断连/RESET/feed过期清空回源，写者不等ACK。默认TTL=0严格，显式TTL允许有界陈旧；远端内核TTL仍0、数据仍DIRECT_IO。完整pending事件、服务端活跃过滤及内核通知尚未实现，见[缓存契约](../docs/metadata-client-cache.md)。
+显式远端客户端缓存：查询本地LRU → 未命中走原Gate/RPC → 以查询开始时间及失效epoch限制填充；后台metadata.changes长轮询按scope/卷/实例/authority epoch/cursor失效依赖。等待释放守卫、交付重新校验；断连/RESET/feed过期清空回源，写者不等ACK。默认TTL=0严格，显式TTL允许有界陈旧；远端内核TTL仍0、数据仍DIRECT_IO。完整pending事件、服务端活跃过滤及跨导出/远端内核通知尚未实现，见[缓存契约](../docs/metadata-client-cache.md)。
 
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。
 
 本地Lookup将LookupAttr结果交给与Attr共用的currentAttr，无loaded写状态直接返回已有属性；有state/Handle时保持原锁和AttrWithWrite重新读取，分别比较mtime/ctime写顺序，最后还原实际dentry的parent/name。stagedFiles只读查找使用RLock，不创建写状态或第二份缓存。纯RAM基准见[Lookup重复查询优化](../docs/lookup-ram-performance-20261112.md)，不代表FUSE往返或磁盘吞吐。
 
-FUSE Mount 固定数据缓存策略并复制到全部子 Node：本地默认 Open/Create flags=0，使用 kernel cached/write-through，普通 write 等待共享 core 接受；同挂载的 mmap 和普通读写共用内核页视图，msync/fsync 保持原确认边界。显式 Options.DirectIO / --direct-io / fuse.direct_io 或远端令两条路径均 DIRECT_IO，仅 direct+staging 追加 PARALLEL_DIRECT_WRITES。所有模式禁用 WRITEBACK_CACHE 和 DIRECT_IO_ALLOW_MMAP，不设置 KEEP_CACHE；direct/remote 不支持共享 mmap。
+FUSE Mount 固定数据缓存策略并复制到全部子 Node：本地默认 Open/Create flags=0，使用 kernel cached/write-through，普通 write 等待共享 core 接受；同挂载的 mmap 和普通读写共用内核页视图，msync/fsync 保持原确认边界。显式 Options.DirectIO / --direct-io / fuse.direct_io 或远端令两条路径均 DIRECT_IO，仅 direct+staging 追加 PARALLEL_DIRECT_WRITES。所有模式禁用 WRITEBACK_CACHE 和 DIRECT_IO_ALLOW_MMAP，数据句柄不设置 KEEP_CACHE；direct/remote 不支持共享 mmap。
+
+独占元数据缓存：CLI打开真实本地core并持writer锁 → 校验无history/staging/direct且kernel_metadata_cache未关闭 → Options.ExclusiveMetadataCache → 属性/正目录项1h、负项0。拓扑/xattr/setattr/mmap写回/应用O_DIRECT：标记active/epoch → 相关真实node ID属性专用prefence（失败不修改）→ 原core操作 → 结束epoch；GetAttr/Lookup/PLUS重叠快照及已有inode的Link/Setattr回复属性TTL0，旧long回复由内核版本拒绝。目录OPENDIR在协议7.28起设置CACHE_DIR/KEEP_CACHE，Linux以mtime/i_version检查页；这些flag只用于目录，不改变数据Open/Create。无外部修改入口，不消费异步Namespace ring，也不声称完整core pending事件流，见[契约](../docs/metadata-kernel-cache.md)。
 
 cached 模式要求 FUSE 拥有数据修改路径。同 core 的外部 SDK/Afero/NBD 或另一挂载修改时须使用 direct，当前未实现这些外部修改的内核页失效协议；元数据仍按各自 TTL 管理。远端保持强制 direct、零属性/目录项 TTL 和权威 Gate，不因配置 false 改变。Afero/NBD 的公共存储选项和同步语义保持原状。策略、错误拒绝、同页混写及重开回归见[数据缓存策略](../docs/cache-policy.md)；[创建句柄历史](../docs/fuse-create-coherence-20261112.md)与[direct-mmap 历史](../docs/fuse-mmap-validation-20261112.md)保留旧源码结果。
 

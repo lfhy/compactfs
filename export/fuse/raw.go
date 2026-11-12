@@ -19,6 +19,7 @@ type rawFileSystem struct {
 	recordMetadata func(string)
 	mu             sync.Mutex
 	dirs           map[uint64]*rawDirectory
+	metadataCache  *exclusiveMetadataCache
 }
 
 type rawDirectory struct {
@@ -58,6 +59,12 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 	b.mu.Lock()
 	b.dirs[out.Fh] = dir
 	b.mu.Unlock()
+	if b.metadataCache != nil && b.metadataCache.cacheDirectories {
+		// Linux validates cached directory pages against mtime and i_version.
+		// Successful local topology operations advance i_version; the attribute
+		// fence prevents a late old GETATTR from restoring an old mtime lease.
+		out.OpenFlags |= gofuse.FOPEN_CACHE_DIR | gofuse.FOPEN_KEEP_CACHE
+	}
 	return gofuse.OK
 }
 
@@ -149,18 +156,32 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// must not acquire lookup references in the upstream inode tree.
 			// Upstream owns lookup counts, node IDs, child registration and
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
-			b.RawFileSystem.Lookup(cancel, &input.InHeader, e.Name, attr)
+			b.lookupWithCache(cancel, &input.InHeader, e.Name, attr)
 		}
 	}
 }
 
 func (b *rawFileSystem) Lookup(cancel <-chan struct{}, header *gofuse.InHeader, name string, out *gofuse.EntryOut) gofuse.Status {
 	b.recordMetadata("lookup")
-	return b.RawFileSystem.Lookup(cancel, header, name, out)
+	return b.lookupWithCache(cancel, header, name, out)
+}
+
+func (b *rawFileSystem) lookupWithCache(cancel <-chan struct{}, header *gofuse.InHeader, name string, out *gofuse.EntryOut) gofuse.Status {
+	stamp := b.metadataCache.replyStamp()
+	status := b.RawFileSystem.Lookup(cancel, header, name, out)
+	if !b.metadataCache.validReply(stamp) {
+		out.SetAttrTimeout(0)
+	}
+	return status
 }
 func (b *rawFileSystem) GetAttr(cancel <-chan struct{}, input *gofuse.GetAttrIn, out *gofuse.AttrOut) gofuse.Status {
 	b.recordMetadata("getattr")
-	return b.RawFileSystem.GetAttr(cancel, input, out)
+	stamp := b.metadataCache.replyStamp()
+	status := b.RawFileSystem.GetAttr(cancel, input, out)
+	if !b.metadataCache.validReply(stamp) {
+		out.SetTimeout(0)
+	}
+	return status
 }
 func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string, dest []byte) (uint32, gofuse.Status) {
 	b.recordMetadata("getxattr")
@@ -168,9 +189,21 @@ func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader
 }
 
 func (b *rawFileSystem) SetXAttr(cancel <-chan struct{}, input *gofuse.SetXAttrIn, attr string, data []byte) gofuse.Status {
-	return b.RawFileSystem.SetXAttr(cancel, input, attr, data)
+	end, failure := b.metadataCache.begin(input.NodeId)
+	if failure != gofuse.OK {
+		return failure
+	}
+	defer end()
+	status := b.RawFileSystem.SetXAttr(cancel, input, attr, data)
+	return status
 }
 
 func (b *rawFileSystem) RemoveXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string) gofuse.Status {
-	return b.RawFileSystem.RemoveXAttr(cancel, header, attr)
+	end, failure := b.metadataCache.begin(header.NodeId)
+	if failure != gofuse.OK {
+		return failure
+	}
+	defer end()
+	status := b.RawFileSystem.RemoveXAttr(cancel, header, attr)
+	return status
 }

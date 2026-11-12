@@ -66,3 +66,5 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式样本与分层微基准见[两轮实测](../docs/metadata-native-validation-20261112.md)。目前多数端到端操作仍未超过 bbolt，不据此改变默认引擎或生产挂载。
 
 挂载进程的远端元数据缓存、无ACK失效、RAM目录及PLUS/AUTO实测见[当前契约](../docs/metadata-client-cache.md)和[集成验证](../docs/metadata-cache-validation-20261112.md)，不将显式有界陈旧模式写成默认强一致缓存。
+
+本地CLI独占挂载的操作失效、长属性缓存和目录页缓存见[内核元数据缓存](../docs/metadata-kernel-cache.md)；只适用于无history/staging/direct的唯一路径，不扩展远端或跨导出的一致性范围。

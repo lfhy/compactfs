@@ -290,7 +290,7 @@ def result_xml(results, test, exit_code):
             **({"notrun": skipped.attrib} if skipped is not None else {})}
 
 
-def wait_ready(process, volume, target, source, helper_digest, allow_dev):
+def wait_ready(process, volume, target, source, helper_digest, allow_dev, exclusive_metadata_cache):
     until = time.monotonic() + 30
     while not (volume / "ready.json").exists():
         if process.poll() is not None:
@@ -301,6 +301,8 @@ def wait_ready(process, volume, target, source, helper_digest, allow_dev):
     ready = json.loads((volume / "ready.json").read_text())
     if ready["binary_sha256"] != helper_digest:
         raise RuntimeError("mounted helper binary differs from recorded binary")
+    if ready.get("exclusive_metadata_cache") is not exclusive_metadata_cache:
+        raise RuntimeError("mounted metadata cache policy differs from requested policy")
     actual = owned_mount(target, source)
     if actual is None:
         raise RuntimeError("ready helper has no owned mount")
@@ -313,12 +315,15 @@ def initialize_scratch(args, owner, helper_digest, details, progress):
     command = [str(args.mount_helper), "--root", str(owner["volume"]), "--source", owner["source"], "--engine", args.engine]
     if args.allow_dev:
         command.append("--allow-dev")
+    if args.exclusive_metadata_cache:
+        command.append("--exclusive-metadata-cache")
+    details["exclusive_metadata_cache"] = args.exclusive_metadata_cache
     details["mount_argv"] = command
     with (owner["volume"].parent / "scratch-initial-mount.log").open("w") as log:
         owner["process"] = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         details["helper_process"] = process_info(owner["process"].pid)
         progress()
-        details["actual_mount"] = wait_ready(owner["process"], owner["volume"], owner["mountpoint"], owner["source"], helper_digest, args.allow_dev)
+        details["actual_mount"] = wait_ready(owner["process"], owner["volume"], owner["mountpoint"], owner["source"], helper_digest, args.allow_dev, args.exclusive_metadata_cache)
         # The first scratch mount creates the marker and native DB. Upstream's
         # FUSE _scratch_mkfs then uses its own real mount/clear/unmount sequence.
         # Do not leave the initial mount present or pretend a mkfs succeeded.
@@ -369,19 +374,23 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
     registry = pathlib.Path(json.loads(adapter.read_text())["registry_dir"])
     save(registry / (source + ".json"), {"source": source, "volume": str(volume),
          "mountpoint": str(mountpoint), "engine": args.engine, "mount_helper": str(args.mount_helper),
-         "helper_sha256": helper_digest})
+         "helper_sha256": helper_digest, "exclusive_metadata_cache": args.exclusive_metadata_cache})
     scratch_owner = None
     if args.scratch:
         scratch_owner = {"volume": scratch.parent, "mountpoint": scratch, "source": scratch_source, "process": None}
         save(registry / (scratch_source + ".json"), {"source": scratch_source, "volume": str(scratch.parent),
-             "mountpoint": str(scratch), "engine": args.engine, "mount_helper": str(args.mount_helper), "helper_sha256": helper_digest})
+             "mountpoint": str(scratch), "engine": args.engine, "mount_helper": str(args.mount_helper), "helper_sha256": helper_digest,
+             "exclusive_metadata_cache": args.exclusive_metadata_cache})
     env = environment(config, adapter)
     command = ["./check", "--fs", "fuse", "-R", "xunit", test]
     mount_command = [str(args.mount_helper), "--root", str(volume), "--source", source, "--engine", args.engine]
     if args.allow_dev:
         mount_command.append("--allow-dev")
+    if args.exclusive_metadata_cache:
+        mount_command.append("--exclusive-metadata-cache")
     record = {"test": test, "attempt": number, "directory": str(case_root), "finished": False,
               "allow_dev": args.allow_dev, "timeout": args.timeout, "status": "HARNESS_ERROR", "phase": "STARTING",
+              "exclusive_metadata_cache": args.exclusive_metadata_cache,
               "argv": command, "mount_argv": mount_command, "results": str(results), "source": source,
               "mountpoint": str(mountpoint), "volume": str(volume), "started_at": time.time(),
               "scratch_enabled": args.scratch,
@@ -402,7 +411,7 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
             mount_process = subprocess.Popen(mount_command, stdout=mount_log, stderr=subprocess.STDOUT, start_new_session=True)
             record["helper_process"] = process_info(mount_process.pid)
             progress(record)
-            actual = wait_ready(mount_process, volume, mountpoint, source, helper_digest, args.allow_dev)
+            actual = wait_ready(mount_process, volume, mountpoint, source, helper_digest, args.allow_dev, args.exclusive_metadata_cache)
             record["actual_mount"], record["actual_mount_options"] = actual, actual["options"]
             if scratch_owner is not None:
                 record["phase"] = "SCRATCH_INITIALIZING"
@@ -611,6 +620,8 @@ def main(argv=None):
     parser.add_argument("--engine", choices=("bbolt", "pebble", "native"))
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--allow-dev", action="store_true", default=None)
+    parser.add_argument("--exclusive-metadata-cache", action=argparse.BooleanOptionalAction, default=None,
+                        help="explicitly select local exclusive kernel metadata caching; default off, preserved across resume/remount")
     parser.add_argument("--scratch", action="store_true", default=None, help="one separate owned FUSE scratch volume per attempt; no block device")
     parser.add_argument("--state-guard", type=pathlib.Path, help="fixed Python before/after hook; failures stop the run")
     parser.add_argument("--environment-blocked", type=pathlib.Path, help="JSON suite/NNN to explicit environment reason")
@@ -630,10 +641,12 @@ def main(argv=None):
                 raise ValueError("resume requires an owned v2 run directory")
             if ((args.engine is not None and args.engine != report["engine"])
                     or (args.allow_dev is not None and args.allow_dev != report["allow_dev"])
-                    or (args.scratch is not None and args.scratch != report.get("scratch", False))):
-                raise ValueError("resume engine/device/scratch policy must match original run")
+                    or (args.scratch is not None and args.scratch != report.get("scratch", False))
+                    or (args.exclusive_metadata_cache is not None and args.exclusive_metadata_cache != report.get("exclusive_metadata_cache", False))):
+                raise ValueError("resume engine/device/scratch/metadata-cache policy must match original run")
             args.engine, args.allow_dev = report["engine"], report["allow_dev"]
             args.scratch = report.get("scratch", False)
+            args.exclusive_metadata_cache = report.get("exclusive_metadata_cache", False)
             args.xfstests = args.xfstests or pathlib.Path(report["xfstests"])
             args.mount_helper = args.mount_helper or pathlib.Path(report["mount_helper"])
             args.isolation_label = args.isolation_label or report.get("isolation_label", "")
@@ -642,6 +655,7 @@ def main(argv=None):
             report = None
             args.engine, args.allow_dev = args.engine or "bbolt", bool(args.allow_dev)
             args.scratch = bool(args.scratch)
+            args.exclusive_metadata_cache = bool(args.exclusive_metadata_cache)
         if args.xfstests is None:
             raise ValueError("--xfstests is required")
         args.xfstests = literal_path(args.xfstests)
@@ -688,6 +702,7 @@ def main(argv=None):
                       "xfstests_head": upstream_head, "mount_helper": str(args.mount_helper),
                       "mount_helper_sha256": helper_digest, "engine": args.engine, "allow_dev": args.allow_dev,
                       "scratch": args.scratch,
+                      "exclusive_metadata_cache": args.exclusive_metadata_cache,
                       "isolation_label": args.isolation_label, "environment_blocked": blocked,
                       "state_guard": str(args.state_guard) if args.state_guard else None, "state_guard_sha256": guard_digest, "selection": chosen, "attempts": [], "runs": [],
                       "limits": "Fresh owned SDK FUSE TEST volume per attempt; --scratch adds a separate owned FUSE scratch volume initialized and normally unmounted before check. No block devices or raw mkfs. Full enumeration is not full supported capability coverage. Isolation/backing budget must be prepared separately; upstream can use global facilities."}

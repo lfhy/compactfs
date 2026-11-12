@@ -2,6 +2,8 @@
 
 上游 `_test_mount` 通过 `mount -t fuse SOURCE TARGET` 重新挂载，单次预挂 FD 无法覆盖卸载后重新启动服务的场景。[helper](../scripts/xfstests-mount.go) 和 [mount.fuse adapter](../scripts/xfstests-mount-adapter.py) 在独立测试卷上提供这个接口，不改变产品 CLI、卷格式或上游判断。
 
+helper 的 `--exclusive-metadata-cache` 默认 false；显式 true 才验证[本地独占缓存](metadata-kernel-cache.md)。卷标记与 registry 固定该布尔值，adapter 每次复挂原样传递并核对 ready；不能切换缓存模式后沿用原卷身份或把默认 TTL 回归当成长缓存验收。bbolt、Pebble、native 三种引擎均保留同一复挂策略。
+
 测试编排方先创建专属 mount namespace、将传播设为 private，并只在该 namespace 的独立路径视图中暴露 adapter 为 mount.fuse。仓库脚本不安装 `/sbin/mount.fuse`，不能直接替换宿主 helper。namespace 只约束挂载视图；模块、sysctl、CPU hotplug、keyring、loop 和内存回收仍需独立审查，不能以 namespace 为由直接运行所有用例的全局操作。
 
 ## helper 的卷与生命周期

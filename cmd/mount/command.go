@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/lfhy/compactfs/cmd/storage"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/export/fuse"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 // Command starts the public FUSE daemon. Keeping construction here makes
@@ -95,6 +97,12 @@ func (c *Command) Run(args ...string) (result error) {
 	fuseOptions, err := opts.FUSEConfig.Options()
 	if err != nil {
 		return err
+	}
+	// OpenExport owns the local writer lock, and this command exposes mutations
+	// only through this mount. History and raw writeback can report a topology
+	// error after committing it, which still requires the short TTL policy.
+	if local, ok := filesystem.(*core.FileSystem); ok && runtime.GOOS == "linux" {
+		fuseOptions.ExclusiveMetadataCache = opts.KernelMetadataCache && !local.HasWriteback() && !local.HistoryEnabled() && !fuseOptions.DirectIO
 	}
 	if err := storage.StartDiagnostics(c.Mountpoint); err != nil {
 		return err

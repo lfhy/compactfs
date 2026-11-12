@@ -24,7 +24,9 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 远端内核属性/目录项 TTL 为 0，数据句柄使用 DIRECT_IO。现在可通过 `--client-metadata-cache-ttl` 在挂载进程显式开启有界属性、Lookup、目录页缓存；后台消费认证长轮询失效，溢出或换代后清空重取，写入不等待订阅者 ACK。TTL 默认为0，保持权威查询；显式缓存允许短暂陈旧，异步通知无法保证跨客户端线性一致命中。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，这部分依靠 TTL 到期回源，不能宣称已实现完整事件覆盖。配置和边界见[客户端缓存](metadata-client-cache.md)。
 
-Namespace 提供可选[有界变更游标](metadata-changes.md)：成功 RAM 发布后记录 inode/dentry 失效批次，属性及目录页可携带同一时刻的游标，覆盖或换代要求 RESET。files 已提供网络消费者，按连接代数、实例、authority epoch 和 cursor 失效本地缓存；完整 core pending 事件和内核通知尚未实现。
+Namespace 提供可选[有界变更游标](metadata-changes.md)：成功 RAM 发布后记录 inode/dentry 失效批次，属性及目录页可携带同一时刻的游标，覆盖或换代要求 RESET。files 已提供网络消费者，按连接代数、实例、authority epoch 和 cursor 失效本地缓存；完整 core pending 事件和远端内核通知尚未实现。
+
+本地CLI独占、没有history/staging/direct时，已另行支持[内核元数据缓存](metadata-kernel-cache.md)：修改前推进内核属性版本，重叠快照回复TTL0，目录页依赖mtime/i_version失效。它利用唯一修改入口，不依赖Namespace异步订阅，不扩展到共享SDK或分布式挂载。
 
 集群写入必须保留顺序：有效主节点接收请求 → 校验当前版本/租约与数据回执 → 元数据修改经多数派提交 → 本机数据库应用 → 原子发布 RAM 状态 → 成功回复。读者只能看到完整旧状态或完整新状态；已返回的成功修改必须对其后的强一致查询可见。失去多数派或主身份后停止准入，不能用地址缓存或凭据有效期代替新鲜的一致性检查。
 

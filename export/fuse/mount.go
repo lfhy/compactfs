@@ -3,6 +3,7 @@ package fuse
 import (
 	"context"
 	"errors"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -21,6 +22,11 @@ type Options struct {
 	// The default keeps attributes with directory entries, benefiting callers
 	// which enumerate names first and then stat them in a separate pass.
 	ReadDirPlusAuto bool
+	// ExclusiveMetadataCache keeps local metadata in the kernel for an hour.
+	// The caller guarantees that this mount is the only namespace/data writer,
+	// with no external changes, history or staging. Mount enforces the latter
+	// restrictions where they are exposed by Access. SDK callers opt in.
+	ExclusiveMetadataCache bool
 	// DirectIO bypasses the kernel data cache for local files. The default is
 	// kernel cached, write-through I/O: FUSE must own the data modification path.
 	// Remote storage always uses direct I/O, regardless of this setting.
@@ -45,6 +51,18 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	permissions, err := newPermissions(options)
 	if err != nil {
 		return nil, err
+	}
+	if options.ExclusiveMetadataCache {
+		if runtime.GOOS != "linux" {
+			return nil, errors.New("exclusive metadata cache requires Linux attribute version fencing")
+		}
+		if storage.IsRemote() || options.DirectIO || storage.HasWriteback() {
+			return nil, errors.New("exclusive metadata cache requires local cached I/O without staging")
+		}
+		if history, ok := storage.(interface{ HistoryEnabled() bool }); ok && history.HistoryEnabled() {
+			return nil, errors.New("exclusive metadata cache does not support history")
+		}
+		options.AttrTTL = time.Hour
 	}
 	if storage.IsRemote() {
 		options.AttrTTL = 0
@@ -77,13 +95,19 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	if mountOptions.MaxReadAhead == 0 {
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
-	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO}
+	var cache *exclusiveMetadataCache
+	if options.ExclusiveMetadataCache {
+		cache = &exclusiveMetadataCache{}
+	}
+	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO, metadataCache: cache}
 	raw := fusefs.NewNodeFS(root, &fusefs.Options{
 		MountOptions:    mountOptions,
 		RootStableAttr:  &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
 		NullPermissions: true,
 	})
-	server, err := gofuse.NewServer(newRawFileSystem(raw, storage), mountpoint, &mountOptions)
+	bridge := newRawFileSystem(raw, storage)
+	bridge.metadataCache = cache
+	server, err := gofuse.NewServer(bridge, mountpoint, &mountOptions)
 	if err != nil {
 		return nil, err
 	}

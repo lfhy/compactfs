@@ -125,6 +125,7 @@ flowchart TD
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - Meta 服务的常规客户端优先 direct，仍组装完整 core 并保留数据 body/转发及对象校验路径；不能将包级元数据隔离等同于运行时 metadata-only。服务锁、完整版本计算和一致性往返的当前限制及后续分步边界见[高性能元数据设计](../docs/metadata-design.md)。
 - FUSE 客户端是挂载进程：应用 → Linux VFS/FUSE → export/fuse → core.Access；本地 Access 为 core.FileSystem，集群 Access 为 files.Client。远端默认严格查询、内核TTL=0；显式 option.RemoteConfig.MetadataCache 在files.Client内保存有界属性/Lookup/目录页并消费认证失效，随导出cancel/join关闭，允许TTL内陈旧。Meta的Namespace索引仍是权威状态，本地FUSE直接查询它及有序RAM目录；默认PLUS逐emit取得新属性，AUTO仅显式开启。见[客户端缓存](../docs/metadata-client-cache.md)。
+- 本地CLI持writer锁且无history/staging/direct时，默认kernel_metadata_cache启用独占内核元数据缓存；SDK须显式保证唯一修改入口。修改前属性专用通知推进内核版本，epoch重叠属性回复TTL0，不等待DB/磁盘或远端ACK；协议7.28起缓存目录页，由mtime/i_version失效。其他组合保留原TTL，不提供跨导出/分布式内核失效。见[本地缓存](../docs/metadata-kernel-cache.md)。
 - 硬链接由完整 Dentries 表多对一指向共享 inode，Nlink 由索引派生，Parent/Name 只保留 canonical 名称；数据与属性发布不重写目录拓扑。Access.Link/Unlink/RenameEntry、FUSE ln、具体 Afero FS.Link 和 files 控制 RPC 共用事务边界，禁止目录或跨卷链接。逻辑 quota 按唯一 inode 计量，最后链接消失后有 owner 时保留持久 orphan 到最后关闭，没有 owner 才退休数据；备份/迁移保留链接表，文件历史按路径恢复新 inode。
 - socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；字符/块设备只保存类型/rdev，设备I/O由客户端内核处理；symlink的target由meta内联保存，不进入数据流。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
@@ -201,7 +202,7 @@ Namespace 创建通过 `fs/meta/create.go` 预编码独立事务，避免通用 
 
 `fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble/native bucket 引擎，共用现有 Namespace、schema v7、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
 
-Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。Namespace默认关闭，Meta服务开启1024笔；journal本身不创建goroutine，不等待订阅ACK。files认证长轮询和显式客户端缓存已消费该记录，RESET后清空重取；完整core pending事件和内核通知尚未实现，不替代authority Gate、复制序号或fsync。契约见[metadata-changes](../docs/metadata-changes.md)和[客户端缓存](../docs/metadata-client-cache.md)。
+Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。Namespace默认关闭，Meta服务开启1024笔；journal本身不创建goroutine，不等待订阅ACK。files认证长轮询和显式客户端缓存已消费该记录，RESET后清空重取；完整core pending事件和跨导出/远端内核通知尚未实现，不替代authority Gate、复制序号或fsync。契约见[metadata-changes](../docs/metadata-changes.md)和[客户端缓存](../docs/metadata-client-cache.md)。
 
 对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
 

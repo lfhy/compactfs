@@ -212,7 +212,11 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 					// here makes each small update grow with the entire file.
 					update := meta.FileChunkUpdate{
 						Size: h.entry.Size, ModTime: h.entry.ModTime, WriteStamp: h.writeStamp,
-						Count: len(h.entry.Chunks), Index: job.index, Ref: ref,
+						// A failed multi-chunk write may leave a partial raw
+						// buffer without an accepted foreground timestamp. Merely
+						// publishing that buffer must not create a new ctime.
+						PreserveTimes: h.writeStamp == (meta.WriteStamp{}),
+						Count:         len(h.entry.Chunks), Index: job.index, Ref: ref,
 					}
 					h.mu.Unlock()
 					if _, updateErr := f.namespace.UpdateFileChunk(ctx, h.inode, update); updateErr != nil {

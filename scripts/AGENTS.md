@@ -56,6 +56,7 @@
 - 白名单新增generic/423（27例范围）：全类型statx、20KiB普通文件及AF_UNIX；字符1:3/块7:123仅stat，184才写入自建null。helper/runner默认MS_NODEV，必须显式--allow-dev才移除此标志并传dev；报告记录requested flags及findmnt实际options并核验策略，不能改上游_notrun或判PASS。范围和脚本/helper源码SHA见docs/xfstests-device-scope-audit-20261112.json。
 
 - `xfstests-mount.go --reuse` 仅重开 `volume.json` 身份完全匹配的自有卷；新建仍拒绝覆盖。`mount.lock` 跨外部卸载、go-fuse join 和 core.Close 持有，后继挂载有界等待上一代排空。外部 mountpoint 必须显式指定，禁止覆盖已有挂载；初次报告位置兼容旧 runner，复挂每代独立目录，完整 JSON 原子发布且拒绝替换历史报告。
+- helper/runner 的 `--exclusive-metadata-cache` 默认 false，显式向本地无 staging/history 的 SDK 挂载传 `Options.ExclusiveMetadataCache`；与生产 CLI 默认启用的 `--kernel-metadata-cache` 是不同入口，不能用未传该参数的 helper 证明独占长 TTL 失效正确。策略写入 volume 身份、TEST/SCRATCH registry、run/attempt/ready/final 报告，resume 继承且拒绝改值，adapter 每代原样传递并核对 ready；runner 可用 `--no-exclusive-metadata-cache` 明确拒绝错误 resume。复挂 registry 接受 bbolt/Pebble/native，不能把原生引擎选择丢在 adapter。脚本 Go/Python 测试只验证参数、身份及生命周期，不冒充已跑真实 xfstests。
 - `xfstests-mount-adapter.py` 只用作专属 mount namespace 可见的 mount.fuse，不安装宿主 helper。显式环境配置绑定当前 namespace，registry 核对 source/volume/target/engine/helper SHA，所有 argv 和 PID/start_ticks/PGID 分代保留。复挂进程继承 check PGID；runner 必须收集每代最终 helper-report，adapter 的 ready 成功不能替代正常关闭。mount 选项逐项传给 helper，实际 syscall flags 与内核 Statfs 核验；不支持的选项直接报 harness 错误，不能滤掉并冒充通过。接口与限制见[重挂工具](../docs/xfstests-remount-harness.md)。
 - helper 预挂成功后的只读 Statfs flags 校验仅对 EINTR 最多尝试 8 次；其他错误立即返回，耗尽明确失败并按原生命周期卸载/join。每代 ready/最终报告保存 mount_statfs_attempts；不得扩大到重放 mount 或写入。注入式边界测试覆盖首次/重试成功、非 EINTR 及耗尽，不把单元测试称为已重跑实际失败用例。
 

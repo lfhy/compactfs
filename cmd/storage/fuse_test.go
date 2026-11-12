@@ -152,3 +152,38 @@ func TestFuseDirectoryReadPolicyConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestFuseKernelMetadataCacheConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "volume.toml")
+	if err := os.WriteFile(file, []byte("[fuse]\nmountpoint='/mnt/metadata-cache'\nkernel_metadata_cache=false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"/mnt/metadata-cache"}, true},
+		{[]string{"/mnt/metadata-cache", "--kernel-metadata-cache=false"}, false},
+		{[]string{"-c", file}, false},
+		{[]string{"-c", file, "--kernel-metadata-cache=true"}, true},
+	} {
+		c := &mountCommand{}
+		if err := c.Init(tc.args...); err != nil {
+			t.Fatal(err)
+		}
+		if c.opts.KernelMetadataCache != tc.want || c.opts.FUSEConfig.Settings()["kernel_metadata_cache"] != tc.want {
+			t.Fatalf("args=%v enabled=%t settings=%v", tc.args, c.opts.KernelMetadataCache, c.opts.FUSEConfig.Settings())
+		}
+		// Parsing configuration cannot establish exclusive ownership. Only the
+		// command, after opening the real storage, may make this assertion.
+		options, err := c.opts.FUSEConfig.Options()
+		if err != nil || options.ExclusiveMetadataCache {
+			t.Fatalf("configuration asserted exclusive ownership: %+v %v", options, err)
+		}
+	}
+	c := &mountCommand{}
+	if err := c.Init("/mnt/metadata-cache", "--kernel-metadata-cache=invalid"); err == nil {
+		t.Fatal("invalid metadata cache setting accepted")
+	}
+}

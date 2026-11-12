@@ -94,6 +94,8 @@ cpfs mount -c ~/.compactfs/work.toml --foreground   # 前台调试或 systemd
 
 本地 FUSE 默认使用内核缓存和 write-through，支持共享 mmap；普通写入等待 core 接受，fsync 的持久化边界保持原配置。同一 core 若还会被 SDK、Afero/NBD 或其他挂载修改，使用 `--direct-io` / `fuse.direct_io = true`；该模式不支持共享 mmap。远端始终强制 direct，让数据读写请求继续经过服务端 Gate，详见[数据缓存策略](docs/cache-policy.md)。
 
+本地 CLI 独占且没有 history、raw writeback、direct 时，默认还启用由修改操作失效的内核元数据和目录页缓存，减少重复查询的 FUSE 往返；`--kernel-metadata-cache=false` 可关闭。其他组合及 SDK 默认保持原策略，适用条件见[元数据缓存](docs/metadata-kernel-cache.md)。
+
 FUSE 支持属主和基础权限参数，默认由内核检查权限：
 
 ```bash
@@ -273,6 +275,7 @@ dmask = "000"                       # 仅目录的额外掩码
 # allow_other = false                # 取消注释可显式关闭
 default_permissions = true          # 内核执行基础权限检查
 allow_dev = false                   # 保存设备节点但默认禁止打开；--allow-dev 显式允许
+kernel_metadata_cache = true        # 仅本地独占、无history/writeback/direct时启用操作失效缓存
 ```
 
 使用 `config` 修改默认配置，无需手工编辑：

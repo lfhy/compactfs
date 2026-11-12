@@ -32,10 +32,10 @@ class AdapterTests(unittest.TestCase):
         self.helper.write_bytes(b"#!/bin/sh\nexit 1\n")
         self.helper.chmod(0o700)
         self.entry = {"source": "owned-1", "volume": str(self.volume), "mountpoint": str(self.target),
-                      "engine": "bbolt", "mount_helper": str(self.helper),
+                      "engine": "bbolt", "exclusive_metadata_cache": False, "mount_helper": str(self.helper),
                       "helper_sha256": hashlib.sha256(self.helper.read_bytes()).hexdigest()}
         self.marker = {"kind": ADAPTER.VOLUME_KIND, "root": str(self.volume), "source": "owned-1",
-                       "engine": "bbolt", "mountpoint": str(self.target)}
+                       "engine": "bbolt", "mountpoint": str(self.target), "exclusive_metadata_cache": False}
         self.write(self.volume / "volume.json", self.marker)
         self.write(self.registry / "owned-1.json", self.entry)
         self.config = self.root / "adapter.json"
@@ -84,7 +84,7 @@ class AdapterTests(unittest.TestCase):
         report.mkdir()
         self.write(report / "ready.json", {"pid": 777, "process_start_ticks": 123, "process_group": 88,
                   "mount_namespace": "mnt:[owned]", "source": "owned-1", "mountpoint": str(self.target),
-                  "binary_sha256": self.entry["helper_sha256"]})
+                  "binary_sha256": self.entry["helper_sha256"], "exclusive_metadata_cache": self.entry["exclusive_metadata_cache"]})
         process = mock.Mock(pid=777)
         process.poll.return_value = None
         return process
@@ -105,6 +105,54 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(all(record["completed"] for record in records))
         self.assertEqual(self.launched[0][self.launched[0].index("--mount-options") + 1], "ro,unknown=value")
         self.assertNotEqual(records[0]["report_dir"], records[1]["report_dir"])
+        self.assertTrue(all("--exclusive-metadata-cache" not in argv for argv in self.launched))
+
+    def test_exclusive_cache_policy_survives_every_remount(self):
+        self.entry["engine"], self.marker["engine"] = "native", "native"
+        self.entry["exclusive_metadata_cache"] = self.marker["exclusive_metadata_cache"] = True
+        self.write(self.volume / "volume.json", self.marker)
+        self.write(self.registry / "owned-1.json", self.entry)
+        entry = ADAPTER.load_entry("owned-1", str(self.target))
+        mounted = {"source": "owned-1", "target": str(self.target), "fstype": "fuse", "options": "rw,nodev"}
+        self.launched = []
+        with mock.patch.object(ADAPTER, "mount_at", side_effect=[None, mounted, None, mounted]), \
+             mock.patch.object(ADAPTER, "process_identity", return_value={"pid": 777, "process_start_ticks": 123, "process_group": 88}), \
+             mock.patch.object(ADAPTER.subprocess, "Popen", side_effect=self.fake_process):
+            ADAPTER.mount_entry(entry, "rw,nodev")
+            ADAPTER.mount_entry(entry, "ro,nodev")
+        self.assertTrue(all(argv.count("--exclusive-metadata-cache") == 1 for argv in self.launched))
+        records = [json.loads(path.read_text()) for path in (self.volume / "mounts").glob("*.adapter.json")]
+        self.assertEqual(len(records), 2)
+        self.assertTrue(all(record["completed"] and record["exclusive_metadata_cache"] for record in records))
+
+    def test_registry_rejects_changed_or_malformed_cache_policy(self):
+        for value in (None, "true", 1, 0):
+            self.entry["exclusive_metadata_cache"] = value
+            self.write(self.registry / "owned-1.json", self.entry)
+            with self.subTest(value=value), self.assertRaisesRegex(ADAPTER.HarnessError, "boolean"):
+                ADAPTER.load_entry("owned-1", str(self.target))
+        self.entry["exclusive_metadata_cache"] = True
+        self.write(self.registry / "owned-1.json", self.entry)
+        with self.assertRaisesRegex(ADAPTER.HarnessError, "marker"):
+            ADAPTER.load_entry("owned-1", str(self.target))
+
+    def test_helper_cannot_silently_drop_cache_policy(self):
+        self.entry["exclusive_metadata_cache"] = True
+        self.launched = []
+        def wrong_policy(argv, **kwargs):
+            process = self.fake_process(argv, **kwargs)
+            ready_path = Path(argv[argv.index("--report-dir") + 1]) / "ready.json"
+            ready = json.loads(ready_path.read_text())
+            ready["exclusive_metadata_cache"] = False
+            self.write(ready_path, ready)
+            return process
+        with mock.patch.object(ADAPTER, "mount_at", return_value=None), \
+             mock.patch.object(ADAPTER, "process_identity", return_value={"pid": 777, "process_start_ticks": 123, "process_group": 88}), \
+             mock.patch.object(ADAPTER.subprocess, "Popen", side_effect=wrong_policy), \
+             mock.patch.object(ADAPTER, "cleanup_failed") as cleanup:
+            with self.assertRaisesRegex(ADAPTER.HarnessError, "metadata cache policy"):
+                ADAPTER.mount_entry(self.entry, "rw,nodev")
+            cleanup.assert_called_once()
 
     def test_existing_mount_and_wrong_actual_type_fail(self):
         mounted = {"source": "owned-1", "target": str(self.target), "fstype": "xfs", "options": "rw"}

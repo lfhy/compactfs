@@ -17,11 +17,12 @@ import (
 // the embedded go-fuse inode only holds kernel-side references and children.
 type Node struct {
 	fusefs.Inode
-	FS          core.Access
-	attrTTL     time.Duration
-	Entry       meta.Entry
-	permissions permissions
-	directIO    bool
+	FS            core.Access
+	attrTTL       time.Duration
+	Entry         meta.Entry
+	permissions   permissions
+	directIO      bool
+	metadataCache *exclusiveMetadataCache
 }
 
 func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
@@ -200,6 +201,13 @@ func (n *Node) Rename(ctx context.Context, name string, newParent fusefs.InodeEm
 	if !ok || parent.FS != n.FS {
 		return syscall.EXDEV
 	}
+	// Capture both adapters before the bridge moves/exchanges its children.
+	// Attribute invalidation (and read-only directory pages on a cross-parent
+	// move) is safe here; entry/delete notifications are not.
+	source, target := n.GetChild(name), parent.GetChild(newName)
+	if status := n.fenceRenameAttributes(n.Entry.Inode != parent.Entry.Inode, source, target); status != 0 {
+		return syscall.Errno(status)
+	}
 	if err := n.FS.RenameEntryFlags(ctx, n.Entry.Inode, name, parent.Entry.Inode, newName, meta.RenameFlags(flags)); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
@@ -280,7 +288,7 @@ func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
 			return child
 		}
 	}
-	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions, directIO: n.directIO}
+	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions, directIO: n.directIO, metadataCache: n.metadataCache}
 	// Metadata owns the inode. Kernel FORGET may release this adapter and a
 	// later lookup reconstructs it using the same stable inode number.
 	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})

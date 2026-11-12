@@ -75,6 +75,19 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(R.detach_owned(pathlib.Path("/tmp/owned mount"), "cpfs-owned"))
             libc.return_value.umount2.assert_called_once()
 
+    def test_ready_must_match_explicit_metadata_cache_policy(self):
+        volume = self.root / "ready-volume"
+        volume.mkdir()
+        target = volume / "mnt"
+        process = mock.Mock()
+        mounted = {"source": "owned", "fstype": "fuse", "target": str(target), "options": "rw,nodev"}
+        for enabled in (False, True):
+            (volume / "ready.json").write_text(json.dumps({"binary_sha256": "digest", "exclusive_metadata_cache": enabled}))
+            with mock.patch.object(R, "owned_mount", return_value=mounted):
+                self.assertEqual(R.wait_ready(process, volume, target, "owned", "digest", False, enabled), mounted)
+                with self.assertRaisesRegex(RuntimeError, "metadata cache policy"):
+                    R.wait_ready(process, volume, target, "owned", "digest", False, not enabled)
+
     def test_explicit_selection_accepts_numeric_scripts_without_execution(self):
         self.script("generic/075")
         self.script("other/1000")
@@ -243,7 +256,7 @@ print('ok')
         volume.mkdir()
         (volume / "helper-report.json").write_text('{"completed":true}')
         owner = {"volume": volume, "mountpoint": volume / "mnt", "source": "owned-scratch", "process": None}
-        args = SimpleNamespace(mount_helper=self.root / "helper", allow_dev=True, engine="bbolt")
+        args = SimpleNamespace(mount_helper=self.root / "helper", allow_dev=True, engine="bbolt", exclusive_metadata_cache=True)
         helper, unmount = mock.Mock(pid=101), mock.Mock(pid=102)
         helper.wait.return_value, unmount.wait.return_value = 0, 0
         details = {}
@@ -255,6 +268,8 @@ print('ok')
         self.assertIs(owner["process"], helper)
         self.assertTrue(details["initialized"])
         self.assertIn("--allow-dev", popen.call_args_list[0].args[0])
+        self.assertIn("--exclusive-metadata-cache", popen.call_args_list[0].args[0])
+        self.assertTrue(details["exclusive_metadata_cache"])
         self.assertEqual(popen.call_args_list[1].args[0], ["umount", "-i", "--", str(volume / "mnt")])
         self.assertTrue(all(call.kwargs["start_new_session"] for call in popen.call_args_list))
         unmount.wait.assert_called_once_with(timeout=10)
@@ -268,7 +283,7 @@ print('ok')
                 R.initialize_scratch(args, owner, "digest", details, lambda: None)
         self.assertNotIn("initialized", details)
 
-    def scratch_case(self, enabled=True, fail_initialization=False, allow_dev=False):
+    def scratch_case(self, enabled=True, fail_initialization=False, allow_dev=False, exclusive_metadata_cache=False):
         run = self.root / (("scratch-run" if enabled else "plain-run") + ("-dev" if allow_dev else ""))
         run.mkdir()
         registry = run / "registry"
@@ -276,7 +291,7 @@ print('ok')
         adapter = run / "adapter.json"
         adapter.write_text(json.dumps({"registry_dir": str(registry)}))
         args = SimpleNamespace(mount_helper=self.root / "helper", allow_dev=allow_dev, engine="bbolt", scratch=enabled,
-                               state_guard=None, discard_volumes=False, timeout=1, isolation_label="mock", xfstests=self.checkout)
+                               state_guard=None, discard_volumes=False, timeout=1, isolation_label="mock", xfstests=self.checkout, exclusive_metadata_cache=exclusive_metadata_cache)
         initialized = []
         launches = []
         def initialize(args, owner, digest, details, progress):
@@ -326,6 +341,21 @@ print('ok')
         self.assertNotEqual(record["volume"], record["scratch"]["volume"])
         self.assertEqual(evidence.call_count, 2)
         self.assertEqual(evidence.call_args_list[1].args[-1], "scratch-mount-evidence")
+
+    def test_cache_policy_is_registered_for_test_and_scratch(self):
+        for enabled in (False, True):
+            # The fixture creates one owned run; give each policy its own root.
+            original = self.root
+            self.root = original / ("cache-on" if enabled else "cache-off")
+            self.root.mkdir()
+            try:
+                record, _, entries, launches, _, _ = self.scratch_case(exclusive_metadata_cache=enabled)
+            finally:
+                self.root = original
+            self.assertEqual(record["status"], "PASS")
+            self.assertIs(record["exclusive_metadata_cache"], enabled)
+            self.assertTrue(all(entry["exclusive_metadata_cache"] is enabled for entry in entries))
+            self.assertEqual("--exclusive-metadata-cache" in launches[0], enabled)
 
     def test_mount_options_expand_to_option_flag_and_value(self):
         for enabled, allow_dev, expected in ((True, False, "nodev,nosuid,noatime"), (False, True, "dev,nosuid,noatime")):
@@ -422,6 +452,34 @@ print('ok')
             self.assertEqual(R.main(["--resume", str(run), "--root", str(self.root), "--retry", "PASS"]), 0)
         self.assertEqual(observed, [True, True])
         self.assertTrue(json.loads((run / "report.json").read_text())["scratch"])
+
+    def test_metadata_cache_policy_survives_resume_and_refuses_changes(self):
+        helper = self.root / "helper"
+        helper.write_text("fake")
+        for enabled in (False, True):
+            parent = self.root / ("enabled" if enabled else "default")
+            parent.mkdir(mode=0o755)
+            observed = []
+            def fake_case(args, root, test, digest, number, adapter, progress):
+                observed.append(args.exclusive_metadata_cache)
+                record = {"test": test, "attempt": number, "finished": True, "status": "PASS", "cleanup_safe": True,
+                          "exclusive_metadata_cache": args.exclusive_metadata_cache}
+                progress(record)
+                return record
+            with mock.patch.object(R.subprocess, "check_output", return_value="fake-head\n"), \
+                 mock.patch.object(R, "enable_subreaper"), mock.patch.object(R, "test_case", side_effect=fake_case), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                argv = ["--xfstests", str(self.checkout), "--mount-helper", str(helper), "--root", str(parent), "--tests", "generic/002"]
+                if enabled:
+                    argv.append("--exclusive-metadata-cache")
+                self.assertEqual(R.main(argv), 0)
+                run = next(parent.glob("cpfs-xfstests-*"))
+                self.assertEqual(R.main(["--resume", str(run), "--retry", "PASS"]), 0)
+                wrong_flag = "--no-exclusive-metadata-cache" if enabled else "--exclusive-metadata-cache"
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    R.main(["--resume", str(run), wrong_flag])
+            self.assertEqual(observed, [enabled, enabled])
+            self.assertIs(json.loads((run / "report.json").read_text())["exclusive_metadata_cache"], enabled)
 
     def test_scratch_requires_namespace_adapter_but_list_is_read_only(self):
         with mock.patch.object(R.pathlib.Path, "is_file", return_value=False):

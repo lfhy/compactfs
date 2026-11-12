@@ -2,6 +2,8 @@
 
 本地 FUSE 默认使用内核页缓存和 write-through。Open 与 Create 使用相同策略，普通写入等待 FUSE WRITE 交给共享 core 并接受后返回；没有开启 FUSE writeback-cache。远端始终使用 DIRECT_IO，让数据请求继续经过服务端 Gate。这个选项只属于 FUSE，不改变 core、Afero 或 NBD 的存储配置。
 
+本地CLI独占、无history/staging/direct时另有[内核元数据缓存](metadata-kernel-cache.md)，通过修改前属性版本通知及重叠回复TTL0保持失效；它与本页的数据页策略独立。其他组合和SDK默认保留原元数据TTL。
+
 | 接入 | 配置 | 数据句柄 | 共享 mmap |
 | --- | --- | --- | --- |
 | 本地默认 | `direct_io = false` | 内核 cached/write-through | 支持 |

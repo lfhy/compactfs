@@ -40,28 +40,51 @@ func TestOwnedVolumeReuseAndRefusal(t *testing.T) {
 	if err := os.Mkdir(external, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	identity, err := volumePaths(root, "owned-test", "bbolt", external, false)
+	identity, err := volumePaths(root, "owned-test", "bbolt", external, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = volumePaths(root, "owned-test", "bbolt", external, true); err == nil {
+	if _, err = volumePaths(root, "owned-test", "bbolt", external, true, false); err == nil {
 		t.Fatal("reuse without marker accepted")
 	}
 	if err = save(filepath.Join(root, "volume.json"), identity); err != nil {
 		t.Fatal(err)
 	}
-	got, err := volumePaths(root, "owned-test", "bbolt", external, true)
+	got, err := volumePaths(root, "owned-test", "bbolt", external, true, false)
 	if err != nil || got != identity {
 		t.Fatalf("reuse=%+v err=%v", got, err)
 	}
-	if _, err = volumePaths(root, "owned-test", "bbolt", external, false); err == nil {
+	if _, err = volumePaths(root, "owned-test", "bbolt", external, false, false); err == nil {
 		t.Fatal("new overwrote existing volume")
 	}
 	for _, mismatch := range []struct{ source, engine, target string }{
 		{"different", "bbolt", external}, {"owned-test", "pebble", external}, {"owned-test", "bbolt", parent},
 	} {
-		if _, err = volumePaths(root, mismatch.source, mismatch.engine, mismatch.target, true); err == nil {
+		if _, err = volumePaths(root, mismatch.source, mismatch.engine, mismatch.target, true, false); err == nil {
 			t.Fatalf("accepted mismatch %+v", mismatch)
+		}
+	}
+}
+
+func TestExclusiveMetadataCachePolicyBoundToOwnedVolume(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		parent := t.TempDir()
+		root := filepath.Join(parent, "volume")
+		identity, err := volumePaths(root, "owned-cache-policy", "native", "", false, enabled)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if identity.ExclusiveMetadataCache != enabled {
+			t.Fatal("cache policy was not saved in volume identity")
+		}
+		if err := save(filepath.Join(root, "volume.json"), identity); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := volumePaths(root, identity.Source, identity.Engine, "", true, enabled); err != nil || got != identity {
+			t.Fatal("same policy could not reopen the owned volume", got, err)
+		}
+		if _, err := volumePaths(root, identity.Source, identity.Engine, "", true, !enabled); err == nil {
+			t.Fatal("reopened an owned volume with a different cache policy")
 		}
 	}
 }

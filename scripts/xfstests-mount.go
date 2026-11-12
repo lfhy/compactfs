@@ -33,11 +33,12 @@ import (
 )
 
 type volumeIdentity struct {
-	Kind       string `json:"kind"`
-	Root       string `json:"root"`
-	Source     string `json:"source"`
-	Engine     string `json:"engine"`
-	Mountpoint string `json:"mountpoint"`
+	Kind                   string `json:"kind"`
+	Root                   string `json:"root"`
+	Source                 string `json:"source"`
+	Engine                 string `json:"engine"`
+	Mountpoint             string `json:"mountpoint"`
+	ExclusiveMetadataCache bool   `json:"exclusive_metadata_cache"`
 }
 
 const volumeKind = "compactfs-xfstests-volume-v1"
@@ -99,8 +100,8 @@ func mountFlags(options string, allowDev bool) (uintptr, error) {
 	return flags, nil
 }
 
-func volumePaths(root, source, engine, target string, reuse bool) (volumeIdentity, error) {
-	identity := volumeIdentity{Kind: volumeKind, Source: source, Engine: engine}
+func volumePaths(root, source, engine, target string, reuse, exclusiveMetadataCache bool) (volumeIdentity, error) {
+	identity := volumeIdentity{Kind: volumeKind, Source: source, Engine: engine, ExclusiveMetadataCache: exclusiveMetadataCache}
 	var err error
 	root, err = filepath.Abs(root)
 	if err != nil {
@@ -138,7 +139,7 @@ func volumePaths(root, source, engine, target string, reuse bool) (volumeIdentit
 		}
 		identity.Mountpoint = target
 		if old != identity {
-			return identity, errors.New("harness: source, engine, root or mountpoint differs from owned volume marker")
+			return identity, errors.New("harness: source, engine, root, mountpoint or metadata cache policy differs from owned volume marker")
 		}
 	} else {
 		if target == filepath.Join(root, "mnt") {
@@ -224,7 +225,7 @@ func mountStatfs(path string, statfs func(string, *syscall.Statfs_t) error) (sys
 
 func run() (err error) {
 	var root, source, engine, target, options, reportDir string
-	var allowDev, reuse bool
+	var allowDev, reuse, exclusiveMetadataCache bool
 	flag.StringVar(&root, "root", "", "new nonexistent volume directory")
 	flag.StringVar(&source, "source", "", "unique FUSE source tag")
 	flag.StringVar(&engine, "engine", "bbolt", "bbolt|pebble|native")
@@ -233,6 +234,7 @@ func run() (err error) {
 	flag.StringVar(&options, "mount-options", "", "explicit supported mount options; unsupported options fail")
 	flag.StringVar(&reportDir, "report-dir", "", "new per-mount evidence directory; reuse defaults to a unique root/mounts child")
 	flag.BoolVar(&allowDev, "allow-dev", false, "explicitly permit host device access in this isolated mount")
+	flag.BoolVar(&exclusiveMetadataCache, "exclusive-metadata-cache", false, "explicitly enable local exclusive kernel metadata caching; no staging/history")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("harness: unexpected positional helper arguments")
@@ -244,7 +246,7 @@ func run() (err error) {
 	if err != nil {
 		return err
 	}
-	identity, err := volumePaths(root, source, engine, target, reuse)
+	identity, err := volumePaths(root, source, engine, target, reuse, exclusiveMetadataCache)
 	if err != nil {
 		return err
 	}
@@ -291,7 +293,8 @@ func run() (err error) {
 	}
 	report := map[string]any{"completed": false, "pid": os.Getpid(), "process_start_ticks": ticks, "process_group": pgid, "mount_namespace": namespace, "source": source, "engine": engine, "root": root, "reuse": reuse, "report_dir": reportDir,
 		"mount_options_requested": options, "argv": os.Args, "allow_dev": flags&syscall.MS_NODEV == 0,
-		"boundary": "production core and FUSE; raw4MiB, backend Sync, no staging/history/backup; unique plain fuse source; reuse preserves the owned volume"}
+		"exclusive_metadata_cache": exclusiveMetadataCache,
+		"boundary":                 "production core and FUSE; raw4MiB, backend Sync, no staging/history/backup; unique plain fuse source; reuse preserves the owned volume"}
 	defer func() {
 		if err != nil {
 			report["error"] = err.Error()
@@ -361,7 +364,7 @@ func run() (err error) {
 		return err
 	}
 	closeCore = false
-	server, err := cpfsfuse.Mount(store, fmt.Sprintf("/dev/fd/%d", fd), cpfsfuse.Options{Mount: gofuse.MountOptions{AllowOther: true, FsName: source, Options: []string{deviceOption}}})
+	server, err := cpfsfuse.Mount(store, fmt.Sprintf("/dev/fd/%d", fd), cpfsfuse.Options{ExclusiveMetadataCache: exclusiveMetadataCache, Mount: gofuse.MountOptions{AllowOther: true, FsName: source, Options: []string{deviceOption}}})
 	if err != nil {
 		// The pre-mounted fd has been handed to go-fuse, which closes it on
 		// initialization failure. Never close the numeric fd again: it may

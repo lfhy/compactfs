@@ -85,8 +85,10 @@ def load_entry(source, target):
         raise HarnessError("adapter config does not own this mount namespace")
     registry_dir = canonical(config.get("registry_dir"))
     entry = load_json(os.path.join(registry_dir, source + ".json"))
-    if entry.get("source") != source or entry.get("engine") not in ("bbolt", "pebble"):
+    if entry.get("source") != source or entry.get("engine") not in ("bbolt", "pebble", "native"):
         raise HarnessError("source or engine differs from registry")
+    if type(entry.get("exclusive_metadata_cache")) is not bool:
+        raise HarnessError("registered metadata cache policy must be a boolean")
     entry = dict(entry)
     for key in ("volume", "mountpoint", "mount_helper"):
         entry[key] = canonical(entry.get(key))
@@ -94,7 +96,8 @@ def load_entry(source, target):
         raise HarnessError("mountpoint differs from registry")
     marker = load_json(os.path.join(entry["volume"], "volume.json"))
     expected = {"kind": VOLUME_KIND, "root": entry["volume"], "source": source,
-                "engine": entry["engine"], "mountpoint": target}
+                "engine": entry["engine"], "mountpoint": target,
+                "exclusive_metadata_cache": entry["exclusive_metadata_cache"]}
     if marker != expected:
         raise HarnessError("volume marker differs from registered identity")
     with open(entry["mount_helper"], "rb") as stream:
@@ -183,9 +186,12 @@ def mount_entry(entry, options, timeout=30):
             "--source", entry["source"], "--engine", entry["engine"],
             "--mountpoint", entry["mountpoint"], "--mount-options", options,
             "--report-dir", str(report_dir)]
+    if entry["exclusive_metadata_cache"]:
+        argv.append("--exclusive-metadata-cache")
     record = {"kind": CONFIG_KIND, "completed": False, "source": entry["source"],
               "mountpoint": entry["mountpoint"], "mount_namespace": namespace(),
               "argv": argv, "mount_options_requested": options,
+              "exclusive_metadata_cache": entry["exclusive_metadata_cache"],
               "report_dir": str(report_dir), "log": str(log_path)}
     write_record(record_path, record, first=True)
     process = None
@@ -210,6 +216,8 @@ def mount_entry(entry, options, timeout=30):
                 raise HarnessError("mount helper ready identity differs for " + key)
         if ready.get("binary_sha256") != entry["helper_sha256"]:
             raise HarnessError("running mount helper SHA256 differs from registry")
+        if ready.get("exclusive_metadata_cache") is not entry["exclusive_metadata_cache"]:
+            raise HarnessError("mount helper metadata cache policy differs from registry")
         mounted = mount_at(entry["mountpoint"])
         if mounted is None or not exact_mount(mounted, entry):
             raise HarnessError("actual source, type or target differs from registry")

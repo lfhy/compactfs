@@ -26,3 +26,5 @@
 - FUSEConfig.DirectIO 经 --direct-io / fuse.direct_io 解析，默认 false；Options 传给 FUSE，Settings 让 setup/new/mkfs 持久保存同一值。本地默认内核缓存与 write-through；显式 true 强制 direct，远程 Access 始终 forced direct，false 不能绕过远端 Gate。该策略仅影响 FUSE，不改变共享 core 的确认边界或 Afero/NBD；同 core 另有 SDK/导出修改数据时须显式 direct。默认值、TOML、CLI 覆盖、无效参数与生成配置重读由真实共享 schema 验证。
 
 `--readdirplus-auto` / fuse.readdirplus_auto 默认false，Options和Settings共用；纯名字扫描可选AUTO，但随后逐项stat可能增加FUSE往返。默认保持目录携带属性，不能把名字页收益当成全部元数据操作提速。
+
+`--kernel-metadata-cache` / fuse.kernel_metadata_cache 默认true，Settings供setup持久保存。Options不凭配置宣称独占；mount打开真实存储并确认local writer所有权及无history/staging/direct之后才设置ExclusiveMetadataCache。它是FUSE参数，不扩展core/Afero/NBD存储选项，详见[本地缓存契约](../../docs/metadata-kernel-cache.md)。

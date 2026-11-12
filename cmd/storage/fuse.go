@@ -18,9 +18,12 @@ type FUSEConfig struct {
 	AllowDev                       bool
 	DirectIO                       bool
 	ReadDirPlusAuto                bool
-	UID, GID                       int64
-	umask, fmask, dmask            string
-	MaxWrite                       int
+	// KernelMetadataCache requests coherent caching when mount owns the local
+	// writer. The mount command checks the live core before enabling it.
+	KernelMetadataCache bool
+	UID, GID            int64
+	umask, fmask, dmask string
+	MaxWrite            int
 }
 
 // Flags binds export-specific FUSE mount, identity and permission options.
@@ -29,6 +32,7 @@ func (o *FUSEConfig) Flags(f *lfhflag.FlagSet) {
 	f.BoolConfigVar(&o.AllowDev, "allow-dev", "fuse", "allow_dev", false, "允许打开挂载内的设备节点；默认 nodev，只保留设备节点属性")
 	f.BoolConfigVar(&o.DirectIO, "direct-io", "fuse", "direct_io", false, "本地挂载强制绕过内核页缓存；默认使用内核缓存和 write-through，远程始终 direct")
 	f.BoolConfigVar(&o.ReadDirPlusAuto, "readdirplus-auto", "fuse", "readdirplus_auto", false, "内核按需选择目录属性；纯名字扫描更快，随后逐项stat可能增加往返，默认目录携带属性")
+	f.BoolConfigVar(&o.KernelMetadataCache, "kernel-metadata-cache", "fuse", "kernel_metadata_cache", true, "本地独占且无history/writeback的cached挂载缓存元数据，由修改操作失效；关闭保留1秒TTL")
 	f.BoolConfigVar(&o.DefaultPermissions, "default-permissions", "fuse", "default_permissions", true, "由内核检查 UID/GID 和文件权限")
 	f.Int64ConfigVar(&o.UID, "uid", "fuse", "uid", -1, "固定挂载视图的 UID；-1 保留文件属主，新建时使用调用者")
 	f.Int64ConfigVar(&o.GID, "gid", "fuse", "gid", -1, "固定挂载视图的 GID；-1 保留文件属组，新建时使用调用者或 setgid 父目录")
@@ -81,5 +85,5 @@ func (o *FUSEConfig) Options() (fuse.Options, error) {
 // Settings returns the FUSE configuration for new-volume configuration output.
 func (o *FUSEConfig) Settings() map[string]any {
 	return map[string]any{"uid": o.UID, "gid": o.GID, "umask": o.umask, "fmask": o.fmask, "dmask": o.dmask,
-		"allow_other": o.AllowOther, "allow_dev": o.AllowDev, "direct_io": o.DirectIO, "readdirplus_auto": o.ReadDirPlusAuto, "default_permissions": o.DefaultPermissions, "max_write": o.MaxWrite}
+		"allow_other": o.AllowOther, "allow_dev": o.AllowDev, "direct_io": o.DirectIO, "readdirplus_auto": o.ReadDirPlusAuto, "kernel_metadata_cache": o.KernelMetadataCache, "default_permissions": o.DefaultPermissions, "max_write": o.MaxWrite}
 }
