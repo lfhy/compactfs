@@ -22,20 +22,39 @@ import (
 )
 
 type report struct {
-	Action       string  `json:"action"`
-	Root         string  `json:"root"`
-	Files        int     `json:"files"`
-	Directories  int     `json:"directories"`
-	Concurrency  int     `json:"concurrency"`
-	Operations   int64   `json:"operations"`
-	Seconds      float64 `json:"seconds"`
-	OpsPerSecond float64 `json:"ops_per_second"`
-	P50NS        int64   `json:"p50_ns,omitempty"`
-	P95NS        int64   `json:"p95_ns,omitempty"`
-	P99NS        int64   `json:"p99_ns,omitempty"`
-	FirstBatchNS int64   `json:"first_batch_ns,omitempty"`
-	Errors       int64   `json:"errors"`
-	FirstError   string  `json:"first_error,omitempty"`
+	Action           string  `json:"action"`
+	Root             string  `json:"root"`
+	Files            int     `json:"files"`
+	Directories      int     `json:"directories"`
+	Concurrency      int     `json:"concurrency"`
+	Operations       int64   `json:"operations"`
+	Seconds          float64 `json:"seconds"`
+	OpsPerSecond     float64 `json:"ops_per_second"`
+	P50NS            int64   `json:"p50_ns,omitempty"`
+	P95NS            int64   `json:"p95_ns,omitempty"`
+	P99NS            int64   `json:"p99_ns,omitempty"`
+	FirstBatchNS     int64   `json:"first_batch_ns,omitempty"`
+	OpenEINTRRetries int64   `json:"open_eintr_retries"`
+	Errors           int64   `json:"errors"`
+	FirstError       string  `json:"first_error,omitempty"`
+}
+
+// lookupPath owns a descriptor only after a successful O_PATH open. An
+// interrupted open has no descriptor to release and is safe to retry. Close is
+// called exactly once: retrying an interrupted close could close a reused FD.
+func lookupPath(path string, openAt func(int, string, int, uint32) (int, error), closeFD func(int) error) (int64, error) {
+	var retries int64
+	for {
+		fd, err := openAt(unix.AT_FDCWD, path, unix.O_PATH|unix.O_CLOEXEC, 0)
+		if err == unix.EINTR {
+			retries++
+			continue
+		}
+		if err != nil {
+			return retries, err
+		}
+		return retries, closeFD(fd)
+	}
 }
 
 func main() {
@@ -53,6 +72,7 @@ func main() {
 	}
 	r := report{Action: *action, Root: *root, Files: *files, Directories: *dirs, Concurrency: *parallel}
 	count, failures := atomic.Int64{}, atomic.Int64{}
+	var openEINTRRetries atomic.Int64
 	var firstErr string
 	var errMu sync.Mutex
 	fail := func(err error) {
@@ -116,10 +136,10 @@ func main() {
 					if *action == "stat" {
 						_, err = os.Stat(p)
 					} else {
-						var fd int
-						fd, err = unix.Openat(unix.AT_FDCWD, p, unix.O_PATH|unix.O_CLOEXEC, 0)
-						if err == nil {
-							err = unix.Close(fd)
+						var retries int64
+						retries, err = lookupPath(p, unix.Openat, unix.Close)
+						if retries != 0 {
+							openEINTRRetries.Add(retries)
 						}
 					}
 					latencies[i] = time.Since(t).Nanoseconds()
@@ -185,6 +205,7 @@ func main() {
 	}
 	r.Seconds = time.Since(started).Seconds()
 	r.Operations = count.Load()
+	r.OpenEINTRRetries = openEINTRRetries.Load()
 	r.OpsPerSecond = float64(r.Operations) / r.Seconds
 	r.Errors = failures.Load()
 	r.FirstError = firstErr
