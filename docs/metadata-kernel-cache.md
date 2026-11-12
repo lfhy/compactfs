@@ -25,7 +25,9 @@ staging/history 的部分拓扑操作可能在名字已提交后因后续同步�
 
 创建、链接、删除、重命名、xattr 和 mmap 写回先进入短暂的 epoch/active 记录，再对相关 inode 发送属性专用失效。负 offset 仅推进内核属性版本并清属性，不丢弃脏页或干净数据页。rename/exchange 还处理源和目标；使用真实 FUSE node ID，不将持久 inode 号误当协议号。通知失败时不进入存储修改，已经 FORGET 的 ENOENT 可以继续。
 
-属性专用失效在修改前阻止旧回复恢复长缓存。取快照期间若存在修改或 epoch 变化，GETATTR、LOOKUP 和 READDIRPLUS 内部查询回复的属性 TTL 降为零，防止“已经失效、尚未提交”的旧快照重新长期生效。这个检查不持锁等待数据库或磁盘。普通 cached write 只记录修改区间，Linux 在成功或失败时都会推进属性版本；mmap 页写回、应用 O_DIRECT 和 setattr 仍先发失效。已有 inode 的 Link 和 Setattr 回复属性 TTL 为零，避免其快照长期覆盖并发修改。
+属性专用失效在修改前阻止旧回复恢复长缓存。取快照期间若存在修改或 epoch 变化，GETATTR、LOOKUP 和 READDIRPLUS 内部查询回复的属性 TTL 降为零，防止“已经失效、尚未提交”的旧快照重新长期生效。这个检查不持锁等待数据库或磁盘。普通 cached write 只记录修改区间，Linux 在成功或失败时都会推进属性版本；mmap 页写回和应用 O_DIRECT 仍先发失效。已有 inode 的 Link 和 Setattr 回复属性 TTL 为零，避免其快照长期覆盖并发修改。
+
+直接挂载具体 `*core.FileSystem` 时，Setattr 保留修改区间及回复 TTL0，省去额外属性通知：Linux 成功回复会推进属性版本；这里无 history/staging 的 core 失败路径不会发布本次新属性。flush 只提交前台 GetAttr 已经可见的 size/有序时间，失败的零 WriteStamp 则保留原时间。未知或包装的 Access 继续在 Setattr 前通知，包括嵌入 core 后覆写 SetAttr 的类型；只在 Mount 构造时识别具体类型，不接受可被继承的“安全”接口声明。这样不把任意自定义 Access 的提交后错误行为当成本地 core 已证明的边界。
 
 目录项名字仍由 Linux 成功的拓扑操作更新。回调里不发送会取得父目录锁的 EntryNotify/DeleteNotify。协议至少 7.28 时，为独占模式的 OPENDIR 设置 `FOPEN_CACHE_DIR | FOPEN_KEEP_CACHE`，Linux 根据目录 mtime 和 i_version 判断目录页是否失效；重新打开或 rewind 后会检查修改。跨父移动或交换目录时，还在提交前清除被移动目录的只读目录页，避免其虚拟 `..` 留下旧父 inode。默认保持 READDIRPLUS，`--readdirplus-auto` 仍是单独的显式选择。
 
@@ -34,6 +36,8 @@ core 的后台 chunk 提交必须保留前台已观察到的大小和时间。�
 ## 验证与限制
 
 `metadata_coherence_test.go` 验证通知失败不修改、修改期间回复无长租约及 epoch 并发。真实内核测试在三个元数据引擎上门控旧 GETATTR，覆盖父目录、硬链接、重命名、xattr 和数据属性，另验证目录缓存命中、修改后 rewind/重开、exchange、跨父目录移动及共享/私有 mmap。
+
+`setattr_cache_test.go` 检查具体 core 省去通知、epoch 仍变化及自定义 Access 保留通知；嵌入 core 但提交后返回 EIO 的实现不能误选优化。`setattr_cache_linux_test.go` 在真实内核中将门控放在 raw 回复、元数据引擎和 backend 层，使 Access 保持具体 core，覆盖三引擎的 chmod/chown/utimens/truncate 晚回复、提交前失败和 pending flush EIO。SDK 包装类型的旧路径测试不能代替这条优化路径的实际覆盖。
 
 完整预热后的命中吞吐、第一次填充的代价和修改吞吐必须分别测量；一小时 TTL 与旧的一秒 TTL 是不同缓存机制，不能称参数完全相同。真实对照结果另行记录，不以单元测试或“没有 RPC”推断已经超过 XFS。当前实现也没有跨导出或分布式内核缓存失效协议。
 

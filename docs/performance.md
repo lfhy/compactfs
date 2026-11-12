@@ -288,3 +288,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 2026-11-12 自研 native 元数据引擎的两轮实现、批量提交及 Range 分配优化见[实测报告](metadata-native-validation-20261112.md)与[JSON](metadata-native-validation-20261112.json)。同盘四轮对照中，native 的单线程 create 为 15,771 次/s、rename 为 19,433 次/s，bbolt 分别为 16,153 和 18,501；多数操作未整体超过 bbolt，与原生 XFS 仍有明显差距。这些是空文件元数据 API 返回吞吐，不能替代上文数据 I/O、逐文件持久写或分布式测量。
 
 2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。
+
+2026-11-13 整理的[独占本地缓存与 XFS 对照](metadata-kernel-cache-validation-20261113.md)记录干净 b14a15e 的 132 个三轮样本：10 万项完整预热后 stat 达到本轮 XFS 的约 90%–92%，遍历加 Info 约 95%，名字遍历的独立长窗口控制高约 16.6%。修改操作仍明显落后，部分项目回退；cache-off 控制卷工作集不同，不能据此归因一致性开销。84 个轻量 xfstests PASS 不代表全量兼容性认证，后续实现不能沿用这些数字作为新源码实测。

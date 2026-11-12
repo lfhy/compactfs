@@ -6,6 +6,7 @@ import (
 
 	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 // A negative-offset invalidation advances Linux's attribute version without
@@ -14,11 +15,19 @@ import (
 // attribute lease, including snapshots taken after the fence but before commit.
 // No lock here is held while notifying, querying storage, or doing disk I/O.
 type exclusiveMetadataCache struct {
-	mu               sync.Mutex
-	epoch            uint64
-	active           uint64
-	notify           func(uint64, int64, int64) gofuse.Status
-	cacheDirectories bool // immutable after Init, before requests are served
+	mu                   sync.Mutex
+	epoch                uint64
+	active               uint64
+	notify               func(uint64, int64, int64) gofuse.Status
+	cacheDirectories     bool // immutable after Init, before requests are served
+	setAttrFailureAtomic bool // immutable; only the concrete local core is proven
+}
+
+func newExclusiveMetadataCache(storage core.Access) *exclusiveMetadataCache {
+	// An interface could be inherited by a wrapper which overrides SetAttr.
+	// Unknown implementations keep the explicit attribute notification.
+	_, actualCore := storage.(*core.FileSystem)
+	return &exclusiveMetadataCache{setAttrFailureAtomic: actualCore}
 }
 
 type metadataReplyStamp struct {
@@ -231,10 +240,15 @@ func (b *rawFileSystem) Writev(cancel <-chan struct{}, in *gofuse.WriteIn, data 
 }
 
 func (b *rawFileSystem) SetAttr(cancel <-chan struct{}, in *gofuse.SetAttrIn, out *gofuse.AttrOut) gofuse.Status {
-	// Linux's successful SETATTR reply advances its attribute version. Track
-	// the interval for other replies, and avoid leasing this reply's snapshot:
-	// SETATTR applies it without GETATTR's old-version check.
-	end, failure := b.metadataCache.begin(in.NodeId)
+	// Linux's successful SETATTR reply advances its attribute version. Local
+	// core failures publish no new inode attributes; flushing pending writes
+	// persists size/times already visible through GetAttr. Other Access
+	// implementations retain their explicit attribute notification.
+	var ids []uint64
+	if b.metadataCache != nil && !b.metadataCache.setAttrFailureAtomic {
+		ids = []uint64{in.NodeId}
+	}
+	end, failure := b.metadataCache.begin(ids...)
 	if failure != gofuse.OK {
 		return failure
 	}

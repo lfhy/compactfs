@@ -97,7 +97,7 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	}
 	var cache *exclusiveMetadataCache
 	if options.ExclusiveMetadataCache {
-		cache = &exclusiveMetadataCache{}
+		cache = newExclusiveMetadataCache(storage)
 	}
 	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO, metadataCache: cache}
 	raw := fusefs.NewNodeFS(root, &fusefs.Options{
