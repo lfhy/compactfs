@@ -125,3 +125,5 @@
 - write-range.md 维护共享文件大小/写入范围的整数边界，以及拒绝时 quota、pending、history/journal、外部提交和 dentry 不发生变更的契约。最大合法偏移仅验证整数运算，不声称支持接近8EiB的稀疏 manifest；真实上游564复验与单元边界测试分开记录。
 
 - fuse-create-coherence-20261112.md/.json 记录本地无 staging 的 Create 缓存标志缺口与统一 DIRECT_IO；保留受控 WRITE gate 旧版已通过的事实，以及原版官方 209 C 程序仅控制 open 顺序后两引擎旧失败。修后 standalone functional probe、内核读写/mmap/重开与 race 分开记录，不改写完整基线、不冒充整个上游 case 或吞吐测试；open-order shim 不改读写数据、时间戳或官方二进制。
+
+- xfstests-full-generic-20261112.md/.json 发布冻结旧 helper 的完整 generic 809 项双引擎基线，区分 796 条完成记录与 13 项 ENVIRONMENT_BLOCKED；精确保留 PASS/FAIL/NOTRUN/HARNESS_ERROR、forced-detach、guard 恢复及父组内存压力，不把 NOTRUN 计为 PASS 或称整个 checkout/POSIX 已认证。原始 report、终态、差异、归因、部署与最终新版 MAP_PRIVATE 四轮失败按路径和 SHA 绑定；生产更新和修复版重点回归各有独立版本与证据，不回填旧基线。

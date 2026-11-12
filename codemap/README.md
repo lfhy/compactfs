@@ -46,3 +46,5 @@ git diff --check
 诊断边界、只读状态与删除配额的后续回归见[core 边界验证](../docs/core-boundaries-validation-20261110.md)。
 
 FUSE 元数据的双引擎 27 项最终集成结果见[兼容性回归](../docs/xfstests-metadata-validation-20261112.md)；客户端是挂载进程，内存副本和订阅的已实现边界见[元数据设计](../docs/metadata-design.md)。
+
+完整 generic 809 项的双引擎旧基线见[完整套件报告](../docs/xfstests-full-generic-20261112.md)：保留真实失败、前置门禁、环境阻断与资源/清理警告。修复版重点复验、生产部署和仍失败的 MAP_PRIVATE 有独立证据，不能改写旧基线或据此宣称全部 POSIX 兼容。

@@ -1,0 +1,598 @@
+{
+  "kind": "compactfs-full-generic-baseline-v1",
+  "date": "2026-11-12",
+  "publication_source_commit": "f053efa9878bc1946dc18bef1acdac392dee634e",
+  "scope": {
+    "suite": "generic",
+    "selection": "--all",
+    "selected_per_engine": 809,
+    "auto_cases": 799,
+    "non_auto_cases": 10,
+    "checkout_all_directories_cases": 2204,
+    "fuse_directory_exists": false,
+    "shared_directory_exists": false,
+    "execution": "sequential cases and sequential engines; fresh owned TEST/SCRATCH FUSE volumes",
+    "meaning": "Completed enumeration with preserved failures, prerequisites and environment blocks; not all-checkout or POSIX certification. NOTRUN is not PASS."
+  },
+  "baseline": {
+    "controller_source_commit": "e4d4c4281a28b2dca9328303bc85b6e4dc9f8ee8",
+    "helper_source_commit": "e642c22a207d4207d6c5055a0f6bacc9cdf081a8",
+    "helper_path": "/data1/compactfs-xfstests-full-5yu7jf78/xfstests-mount-e642c22",
+    "helper_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9",
+    "upstream_source": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests",
+      "commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+      "scripts_modified": false
+    },
+    "runner_evidence": "runner",
+    "mount_adapter_evidence": "mount_adapter",
+    "state_guard_evidence": "state_guard",
+    "mount_contract": {
+      "kind": "SDK production core/FUSE; unique plain fuse source",
+      "backend": "Local",
+      "codec": "raw",
+      "chunk_bytes": 4194304,
+      "sync_boundary": "backend",
+      "staging": false,
+      "history": false,
+      "backup": false,
+      "allow_dev": true,
+      "scratch": "second FUSE volume; no block scratch/pool"
+    },
+    "completed": true,
+    "all_passed": false
+  },
+  "engines": {
+    "bbolt": {
+      "selected": 809,
+      "finished": 796,
+      "environment_blocked": 13,
+      "enumeration_completed": true,
+      "all_passed": false,
+      "counts": {
+        "FAIL": 49,
+        "HARNESS_ERROR": 22,
+        "NOTRUN": 607,
+        "PASS": 118
+      },
+      "terminal_summary_evidence": "bbolt_terminal",
+      "raw_report_evidence": "bbolt_raw_report",
+      "case_artifacts_root": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-d7gxc04q/cases/cpfs-xfstests-rw2umv7s",
+      "guard": {
+        "before_exit0": 796,
+        "after_exit0": 796,
+        "after_completed": 796,
+        "after_errors": [],
+        "missing_after": [],
+        "changed_controls": {},
+        "module_name_change_cases": []
+      },
+      "cleanup": {
+        "all_cleanup_safe": true,
+        "all_safe_to_continue": true,
+        "remaining_mount_cases": [],
+        "remaining_process_cases": [],
+        "bootstrap_errors": [],
+        "bootstrap_remaining_cgroup_procs": "",
+        "bootstrap_fallback_guard": [],
+        "bootstrap_exit_code": 1,
+        "bootstrap_completed": false,
+        "bootstrap_exit_interpretation": "exit1/completedfalse reflects nonpassing results; errors empty and no remaining processes",
+        "forced_detach_cases": [
+          "generic/340",
+          "generic/344",
+          "generic/345",
+          "generic/346",
+          "generic/354",
+          "generic/761"
+        ],
+        "initial_helper_nonzero_exits": [
+          {
+            "exit_code": 1,
+            "test": "generic/564"
+          }
+        ]
+      },
+      "resource": {
+        "leaf_memory_events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "leaf_pids_events": {
+          "max": 0
+        }
+      },
+      "notrun_classification_counts": {
+        "block_device_or_special_fixture_required": 99,
+        "capability_or_other_prerequisite_probe": 366,
+        "combined_kernel_and_filesystem_flag_probe_not_kernel_proof": 4,
+        "environment_user_or_tool_missing": 30,
+        "harness_debugfs_detection_false_negative": 1,
+        "upstream_type_or_fixture_dispatch": 107
+      },
+      "generic795_seconds": 113.10753870010376
+    },
+    "pebble": {
+      "selected": 809,
+      "finished": 796,
+      "environment_blocked": 13,
+      "enumeration_completed": true,
+      "all_passed": false,
+      "counts": {
+        "FAIL": 50,
+        "HARNESS_ERROR": 19,
+        "NOTRUN": 610,
+        "PASS": 117
+      },
+      "terminal_summary_evidence": "pebble_terminal",
+      "raw_report_evidence": "pebble_raw_report",
+      "case_artifacts_root": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-ey_6fojk/cases/cpfs-xfstests-phi54n_8",
+      "guard": {
+        "before_exit0": 796,
+        "after_exit0": 796,
+        "after_completed": 796,
+        "after_errors": [],
+        "missing_after": [],
+        "changed_controls": {},
+        "module_name_change_cases": []
+      },
+      "cleanup": {
+        "all_cleanup_safe": true,
+        "all_safe_to_continue": true,
+        "remaining_mount_cases": [],
+        "remaining_process_cases": [],
+        "bootstrap_errors": [],
+        "bootstrap_remaining_cgroup_procs": "",
+        "bootstrap_fallback_guard": [],
+        "bootstrap_exit_code": 1,
+        "bootstrap_completed": false,
+        "bootstrap_exit_interpretation": "exit1/completedfalse reflects nonpassing results; errors empty and no remaining processes",
+        "forced_detach_cases": [
+          "generic/340",
+          "generic/344",
+          "generic/345",
+          "generic/346",
+          "generic/354",
+          "generic/551",
+          "generic/761"
+        ],
+        "initial_helper_nonzero_exits": [
+          {
+            "exit_code": 1,
+            "test": "generic/564"
+          }
+        ]
+      },
+      "resource": {
+        "leaf_memory_events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "leaf_pids_events": {
+          "max": 0
+        }
+      },
+      "notrun_classification_counts": {
+        "block_device_or_special_fixture_required": 100,
+        "capability_or_other_prerequisite_probe": 367,
+        "combined_kernel_and_filesystem_flag_probe_not_kernel_proof": 4,
+        "environment_user_or_tool_missing": 30,
+        "harness_debugfs_detection_false_negative": 1,
+        "upstream_type_or_fixture_dispatch": 108
+      },
+      "generic795_seconds": 116.02921557426453
+    }
+  },
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "workspace": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace",
+      "filesystem": "xfs",
+      "new_owned_image": "/data1/compactfs-xfstests-full-5yu7jf78/host-workspace.img",
+      "loop": "/dev/loop123",
+      "image_inode": 1747156305,
+      "capacity_bytes": 274877906944,
+      "device_evidence": "workspace_device"
+    },
+    "namespace": "private mount/PID with private mount.fuse overlay and temporary directories; not isolation of kernel-global state",
+    "parent_and_leaf_limits": {
+      "memory_max_bytes": 17179869184,
+      "cpu_max": "800000 100000",
+      "cpuset_effective": "0-7",
+      "pids_max": 2048
+    },
+    "parent_resource_observations": [
+      {
+        "timing": "after Bbolt; old Pebble already active",
+        "memory_events": {
+          "low": 0,
+          "high": 0,
+          "max": 81205,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "memory_peak_bytes": 17179873280
+      },
+      {
+        "timing": "after old full pair; new focus-final-f053efa already active; cumulative, not attributable to old Pebble or focus",
+        "memory_events": {
+          "low": 0,
+          "high": 0,
+          "max": 192140,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        },
+        "memory_peak_bytes": 17179873280
+      }
+    ],
+    "resource_interpretation": "Leaf terminal memory/pids events all zero; parent max events and 16GiB peak show limit/reclaim pressure, not an OOM. Parent counters span runs.",
+    "guard": {
+      "sysctls_snapshotted": 13,
+      "dirty_ratio_bytes_pairs": "restore originally nonzero side last; verify all paired fields together",
+      "blocked_debugfs_writes": [
+        "kmemleak",
+        "clear_warn_once"
+      ],
+      "global_vm_actions": "explicitly authorized drop_caches/compact_memory/split_huge_pages triggers; cache/page effects are not reversible",
+      "actual_invocation_limit": "No per-write syscall trace; static source access plus authorization does not prove every trigger ran."
+    },
+    "blocked": {
+      "status": "ENVIRONMENT_BLOCKED",
+      "count": 13,
+      "policy_evidence": "environment_blocked",
+      "scsi_debug_raw_device_cases": [
+        "generic/108",
+        "generic/349",
+        "generic/350",
+        "generic/351",
+        "generic/704",
+        "generic/730",
+        "generic/731",
+        "generic/767",
+        "generic/803",
+        "generic/804"
+      ],
+      "global_verity_keyring_cases": [
+        "generic/577",
+        "generic/625"
+      ],
+      "cpu_hotplug_cases": [
+        "generic/650"
+      ],
+      "notrun_fabricated": false
+    }
+  },
+  "notrun_notes": {
+    "environment_missing_per_engine": {
+      "fsgqa": 25,
+      "fsgqa2": 2,
+      "dbench": 1,
+      "file_attr_not_built": 2,
+      "total": 30
+    },
+    "confirmed_type_mapping_cases": [
+      "generic/026",
+      "generic/402",
+      "generic/453",
+      "generic/454"
+    ],
+    "reflink_dedupe": "Observed operation probes, not merely static FSTYP rejection",
+    "generic751": "Both true NOTRUN records are debugfs detection false negatives: three same-target debugfs layers cause findmnt output to fail single-value comparison.",
+    "generic750": "PASS in both engines",
+    "classification_limit": "Observed reasons only; unsupported features and missing environment remain distinct. No status rewritten."
+  },
+  "runtime_budget": {
+    "timeout_seconds": 120,
+    "ordinary_success_over_budget": [
+      {
+        "test": "generic/208",
+        "timed_seconds": 200,
+        "qualification": "Early exceptional EIO path may pass sooner; ordinary no-error completion requires 200s."
+      },
+      {
+        "test": "generic/323",
+        "timed_seconds_at_least": 120,
+        "qualification": "Two sequential >=60s helpers plus setup/teardown.100 is threads; failed out-of-cpuset affinity is allowed by official helper."
+      }
+    ],
+    "generic761": {
+      "observed_blocksize": 1,
+      "filesize": 67108864,
+      "derived_loops": 67108864,
+      "derived_thread_creations": 134217728,
+      "qualification": "Derived planned work, not observed completed operations.600s not proven sufficient; not evidence of deadlock.",
+      "evidence": "generic761_workload"
+    },
+    "policy": "Timeout preserves HARNESS_ERROR; it does not prove a deadlock or unsupported feature."
+  },
+  "paired_comparison": {
+    "different_status_cases": 4,
+    "same_status_and_normalized_notrun_reason_cases": 792,
+    "differences": [
+      {
+        "test": "generic/209",
+        "bbolt_status": "PASS",
+        "pebble_status": "FAIL",
+        "interpretation": "BboltPASS/PebbleFAIL: normalpread reader found old byte atpos5517312 while O_DIRECTwriter advances. One run per engine does not establish an engine-specific cause."
+      },
+      {
+        "test": "generic/457",
+        "bbolt_status": "HARNESS_ERROR",
+        "pebble_status": "NOTRUN",
+        "interpretation": "BboltHARNESS dueinterrupted-system-call remount readiness; Pebble genuineNOTRUN reflink unsupported."
+      },
+      {
+        "test": "generic/594",
+        "bbolt_status": "HARNESS_ERROR",
+        "pebble_status": "NOTRUN",
+        "interpretation": "BboltHARNESS missing xunit caused Statfsreadiness EINTR beforecheck started; Pebble genuineNOTRUN quota type prerequisite."
+      },
+      {
+        "test": "generic/690",
+        "bbolt_status": "HARNESS_ERROR",
+        "pebble_status": "NOTRUN",
+        "interpretation": "BboltHARNESS missing xunit caused Statfsreadiness EINTR beforecheck started; Pebble genuineNOTRUN rawblock prerequisite."
+      }
+    ],
+    "evidence": "paired_differences",
+    "causation_limit": "One run per engine is not proof of engine-specific failure."
+  },
+  "product_fixes_since_baseline": [
+    {
+      "commit": "0990e93",
+      "behavior": "unsupported_xattr_mutation_errno",
+      "documentation": "xfstests-xattr-capability-20261112.md"
+    },
+    {
+      "commit": "b8dc4b5",
+      "behavior": "implicit_hole_truncation",
+      "documentation": "xfstests-sparse-truncate-20261112.md"
+    },
+    {
+      "commit": "e9895d1",
+      "behavior": "seek_data_hole_eof",
+      "documentation": "fuse-seek.md"
+    },
+    {
+      "commit": "4f54ffb",
+      "behavior": "statfs_io_block_size_and_capacity_units",
+      "documentation": "xfstests-fallocate-statfs-20261112.md"
+    },
+    {
+      "commit": "ac5cd85",
+      "behavior": "write_range_overflow_before_acceptance",
+      "documentation": "write-range.md"
+    },
+    {
+      "commit": "f053efa",
+      "behavior": "uniform_direct_io_create_open",
+      "documentation": "fuse-create-coherence-20261112.md"
+    }
+  ],
+  "tool_fix_since_baseline": {
+    "commit": "ca7bb86",
+    "behavior": "At most8 EINTR retries of read-only pre-mounted Statfs; log actual attempts. No replay of mount/writes."
+  },
+  "followup": {
+    "product_commit": "f053efa9878bc1946dc18bef1acdac392dee634e",
+    "focus_cases_per_engine": 25,
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "timeout_seconds": 600,
+    "state_at_publication": "running separately; results not imported into this baseline",
+    "artifact_root": "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa",
+    "baseline_backfilled": false
+  },
+  "map_private_final": {
+    "product_commit": "f053efa9878bc1946dc18bef1acdac392dee634e",
+    "helper": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/xfstests-mount-f053efa",
+      "sha256": "134e41e5ac2c34c555f13e724dd3c2ffd3816765345e192c2331f019bcf064d3"
+    },
+    "official_source": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/mmap-rw-fault.c",
+      "sha256": "a49723a06f7cba04868ded99efdc9588830a4b6961cacb3099ef60b98296c621"
+    },
+    "official_binary": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/mmap-rw-fault",
+      "sha256": "050be6a383bb60ac28ac32bdc63424d45bac8fd67e749c806e6efb7bc2f2b882"
+    },
+    "report_evidence": "map_private_final",
+    "cases": [
+      {
+        "name": "bbolt-normal",
+        "engine": "bbolt",
+        "mode": "normal",
+        "client_exit": 1,
+        "client_output": "mmap-rw-fault: pwrite is broken",
+        "ordinary_unmount_exit": 0,
+        "helper_exit": 0,
+        "helper_completed": true,
+        "remaining_mounts": []
+      },
+      {
+        "name": "bbolt-2",
+        "engine": "bbolt",
+        "mode": "-2",
+        "client_exit": 1,
+        "client_output": "mmap-rw-fault: pwrite is broken",
+        "ordinary_unmount_exit": 0,
+        "helper_exit": 0,
+        "helper_completed": true,
+        "remaining_mounts": []
+      },
+      {
+        "name": "pebble-normal",
+        "engine": "pebble",
+        "mode": "normal",
+        "client_exit": 1,
+        "client_output": "mmap-rw-fault: pwrite is broken",
+        "ordinary_unmount_exit": 0,
+        "helper_exit": 0,
+        "helper_completed": true,
+        "remaining_mounts": []
+      },
+      {
+        "name": "pebble-2",
+        "engine": "pebble",
+        "mode": "-2",
+        "client_exit": 1,
+        "client_output": "mmap-rw-fault: pwrite is broken",
+        "ordinary_unmount_exit": 0,
+        "helper_exit": 0,
+        "helper_completed": true,
+        "remaining_mounts": []
+      }
+    ],
+    "failure_stage": "Third ordinary O_RDWR MAP_PRIVATE same-inode source-pwrite; later O_DIRECT and -2 additional stages not reached.",
+    "scope": "Unchanged official standalone functional processes; no check or LD_PRELOAD. Old instrumented pread/remap observations were not rerun.",
+    "performance_claim": false
+  },
+  "production_deployment": {
+    "independent_of_old_full_helper": true,
+    "source_commit": "f053efa9878bc1946dc18bef1acdac392dee634e",
+    "binary_sha256": "b8fcf266f498e660fb6e32e74e283afa961711f3e0971f349598cc6a00c489d9",
+    "installed_paths": [
+      "/usr/bin/compactfs",
+      "/usr/bin/cpfs"
+    ],
+    "mount": "/cpfs",
+    "pid_at_deployment": 261321,
+    "config_unchanged": true,
+    "config_sha256": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490",
+    "data_roots_replaced": false,
+    "old_owner_closed_normally": true,
+    "preservation_marker": {
+      "path": "/cpfs/.cpfs-preserve-wjnoshfi",
+      "readback": true,
+      "removed": true
+    },
+    "statvfs": {
+      "f_bsize": 4096,
+      "f_frsize": 1
+    },
+    "cron": "Current-user @reboot registered for /etc/compactfs/cpfs.toml; no actual host reboot tested.",
+    "prior_smoke": "Earlier initial-deployment smoke passed hardlink/symlink/Unix socket/shared mmap/fsync readback/explicit times; not a new f053 smoke or MAP_PRIVATE result.",
+    "external_event_during_old_pebble": "First60s normal close wait retained old binary because test namespace inherited /cpfs clone.Ordinary unmount of only that inherited clone allowed normal owner close; no forced unmount/kill or TEST/SCRATCH changes.",
+    "evidence": [
+      "deployment_final",
+      "deployment_inherited_mount_close",
+      "deployment_prior_smoke",
+      "deployment_cron_registration"
+    ]
+  },
+  "evidence": {
+    "bbolt_raw_report": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-d7gxc04q/cases/cpfs-xfstests-rw2umv7s/report.json",
+      "sha256": "63bae96898e6cb037ee18e3f6cb2e0b52908ca74fa806003be349c1537b69a09"
+    },
+    "pebble_raw_report": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-ey_6fojk/cases/cpfs-xfstests-phi54n_8/report.json",
+      "sha256": "c007a43101c86811ef9d3bce5f6249c7eacb2deeb784559504196d7e12afd9d9"
+    },
+    "bbolt_terminal": {
+      "path": "/data1/compactfs-bbolt-full-terminal-cipc8hs7/terminal-summary.json",
+      "sha256": "ad444f66f16cd71043445a89c3104311309f7582fb5597f06dde365a4d0c8e14"
+    },
+    "pebble_terminal": {
+      "path": "/data1/compactfs-pebble-full-terminal-qyentazo/terminal-summary.json",
+      "sha256": "25324cf4900e4de9bd62ad08aad4d7f55314a37cae18b2d7c5d8bcc54e19aaf8"
+    },
+    "paired_differences": {
+      "path": "/data1/compactfs-pebble-full-terminal-qyentazo/paired-differences.json",
+      "sha256": "2658200ccd852ceb2b53af0af0026bfc7857b7997319f15f22b7b23b93fa50c1"
+    },
+    "bbolt_triage": {
+      "path": "/data1/compactfs-xfstests-runner-tf5ot2zy/full-bbolt-triage.json",
+      "sha256": "69242a77587a4bae7c14ba4a8c3ccbcf22a90feeeeb8039a95d9d61f40bfc735"
+    },
+    "bbolt_notrun_inventory": {
+      "path": "/data1/compactfs-bbolt-full-terminal-cipc8hs7/notrun-prerequisites.json",
+      "sha256": "3704abeca33f06ebbb960b353f6455e92b2993c8c2555ecbc88465523c151fa1"
+    },
+    "pebble_notrun_inventory": {
+      "path": "/data1/compactfs-pebble-full-terminal-qyentazo/notrun-prerequisites.json",
+      "sha256": "a22892e4e79ff6a7ea8038ba2e3cbe80c0c97d80334f83858e9fcef5b3c25594"
+    },
+    "bbolt_bootstrap": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-d7gxc04q/bootstrap-result.json",
+      "sha256": "b6250f4f74de88a8a3f3ea89e6be2dd3ae4abc42a97d224cbda132f64edbce3a"
+    },
+    "pebble_bootstrap": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-ey_6fojk/bootstrap-result.json",
+      "sha256": "97e7e7fe396aa582053a8928028c33c2fa8d5395460c80efe8887c83cd0bfcf1"
+    },
+    "workspace_device": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/host-workspace-device.json",
+      "sha256": "97440b98db4c3b4cd95e95f21703cb29001aa83a99c7a8488a65f4073f981fdb"
+    },
+    "scope_inventory": {
+      "path": "/data1/compactfs-xfstests-full-audit-TEOWAvlp/summary.json",
+      "sha256": "5963835aa92818967c44d807b3056ba52d4c7e132a42fdae55900c260f5f7726"
+    },
+    "scope_generic_ids": {
+      "path": "/data1/compactfs-xfstests-full-audit-TEOWAvlp/generic-all.txt",
+      "sha256": "ff9fea6772f6b31aa4bc9920daa078b49c28f68a3aea8c3ad99614b655a2bc4a"
+    },
+    "environment_blocked": {
+      "path": "/data1/compactfs-xfstests-full-audit-TEOWAvlp/environment-blocked.json",
+      "sha256": "00f51666e83480890d55acde59acaf9fbd0dd4bca5507885ab9aaa19738e54c6"
+    },
+    "runner": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/frozen/verify-xfstests.py",
+      "sha256": "fb4c5409eeb77ef4828410a9eb7e3c66c96783161bf188f2fb480a40a82acee2"
+    },
+    "mount_adapter": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/frozen/xfstests-mount-adapter.py",
+      "sha256": "cdfe021937140b3d71e24680b996e29ad13274492370f3a259e422568c108211"
+    },
+    "state_guard": {
+      "path": "/data1/compactfs-xfstests-full-audit-TEOWAvlp/state-guard.py",
+      "sha256": "8d4956f36d13f01ec948c107ba8087fd8de5318b19f3a42d6171af2db169dc22"
+    },
+    "generic761_workload": {
+      "path": "/data1/compactfs-bbolt-full-terminal-cipc8hs7/generic761-statfs-workload.json",
+      "sha256": "b644603ee48495f0bfbea823dca56bd0b45c0760d8d624543a8b38f3469d45dd"
+    },
+    "bbolt_generic751_debugfs": {
+      "path": "/data1/compactfs-full-result-audit-bul1sj4o/debugfs-gate-observation.json",
+      "sha256": "8e4c52a7f6f5a972712eef0b9f12f215446bed815f0d548374539c05ca76ffa0"
+    },
+    "pebble_generic751_debugfs": {
+      "path": "/data1/compactfs-full-result-audit-bul1sj4o/pebble-debugfs-gate-observation.json",
+      "sha256": "792c092612ae3dfbe4dcd4b61de1583db0099c4fc63a2c047065cdd28413f3b5"
+    },
+    "deployment_final": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-fixed-f053efa9878b.json",
+      "sha256": "0a137b90677fc2b4553f26ee3bf1a80fcb1dcec78ef7c82658113cd99bfeecc0"
+    },
+    "deployment_inherited_mount_close": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-inherited-mount-close.json",
+      "sha256": "d339f8232fef628882166c9dccdeea54201ebb7ad2a61a6823cd6e7124b6382d"
+    },
+    "deployment_prior_smoke": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-smoke.json",
+      "sha256": "20fb7cc02c930414684f91fe5fcf8bc1ba07b5da8120242e8ea72abd4279a160"
+    },
+    "deployment_cron_registration": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/service-enable.log",
+      "sha256": "86f22a919ee00aa7338814eb3a7d14320d7ec5141dfb225be110a1381090c32b"
+    },
+    "map_private_final": {
+      "path": "/data1/compactfs-mmap-final-90ujnx7u/report.json",
+      "sha256": "19564629040c138b580955c059c579c7aebf7530daef9b89d5313d8e5eed342f"
+    }
+  }
+}
