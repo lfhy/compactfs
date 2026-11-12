@@ -1,0 +1,370 @@
+{
+  "kind": "compactfs-fuse-cost-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "runtime_baseline": "6c1ecaa3399aed3128c5cecef9f802d3221a9421",
+  "baseline_binary_sha256": "cff57c75eda7c8b42da889616852222b5e69a80f5f17dcbca1e55ff854ac59fd",
+  "rejected_candidate": "ecf9c5c6e9a79162c1a3310e7884e8909866b479",
+  "candidate_binary_sha256": "c23dc7484c891249ced6016738259408d1fa0f17f8173f4a34db807431a3c7e6",
+  "decision": "Reject shared mutationMu read lock plus existing inode shard for UpdateAttributes. Restore all seven mainline candidate files. Keep baseline runtime.",
+  "candidate_formal": {
+    "samples": 30,
+    "formal_api_operations": 25300000,
+    "groups": {
+      "base-on-p1": {
+        "median": 73221.92361866168,
+        "rates": [
+          73079.98885553556,
+          73306.83542186566,
+          73221.92361866168
+        ],
+        "seconds": [
+          2.736727292,
+          2.728258543,
+          2.731422368
+        ]
+      },
+      "base-on-p16": {
+        "median": 205326.8381007922,
+        "rates": [
+          205326.8381007922,
+          205538.24182023128,
+          203753.4253879763
+        ],
+        "seconds": [
+          2.435141965,
+          2.432637331,
+          2.453946475
+        ]
+      },
+      "candidate-on-p1": {
+        "median": 72685.286111397,
+        "rates": [
+          73028.91856919893,
+          72685.286111397,
+          72402.44830515239
+        ],
+        "seconds": [
+          2.738641129,
+          2.751588536,
+          2.762337527
+        ]
+      },
+      "candidate-on-p16": {
+        "median": 186875.4330741804,
+        "rates": [
+          196567.35698257797,
+          186073.32401498593,
+          186875.4330741804
+        ],
+        "seconds": [
+          2.543657338,
+          2.149690194,
+          2.140463267
+        ]
+      },
+      "xfs-p1": {
+        "median": 453928.3503014285,
+        "rates": [
+          451691.08675656805,
+          454649.5296092307,
+          453928.3503014285
+        ],
+        "seconds": [
+          2.213902442,
+          2.199496392,
+          2.202990845
+        ]
+      },
+      "xfs-p16": {
+        "median": 2539401.964613309,
+        "rates": [
+          2539401.964613309,
+          2505572.535793337,
+          2547438.2591487453
+        ],
+        "seconds": [
+          2.008346875,
+          2.035462924,
+          2.002011229
+        ]
+      },
+      "base-off-p1": {
+        "median": 39732.41448167496,
+        "rates": [
+          39974.78694248049,
+          39464.45540608807,
+          39732.41448167496
+        ],
+        "seconds": [
+          5.00315362,
+          5.067851512,
+          5.033673453
+        ]
+      },
+      "base-off-p16": {
+        "median": 133959.41564382674,
+        "rates": [
+          132962.10909326628,
+          133959.41564382674,
+          135087.79422615215
+        ],
+        "seconds": [
+          2.256281899,
+          2.239484239,
+          2.220777989
+        ]
+      },
+      "candidate-off-p1": {
+        "median": 39645.59425217128,
+        "rates": [
+          39591.05771736839,
+          39765.197468238475,
+          39645.59425217128
+        ],
+        "seconds": [
+          5.051645789,
+          5.029523622,
+          5.044696738
+        ]
+      },
+      "candidate-off-p16": {
+        "median": 124192.0780096476,
+        "rates": [
+          124741.19201642749,
+          121358.55784172671,
+          124192.0780096476
+        ],
+        "seconds": [
+          2.404979423,
+          2.472013555,
+          2.415613015
+        ]
+      }
+    },
+    "readonly_statx_interruptions": 4,
+    "readonly_statx_retries": 4,
+    "candidate_vs_base_percent": {
+      "on-p1": -0.7328918454252542,
+      "on-p16": -8.986358138702876,
+      "off-p1": -0.21851234221802462,
+      "off-p16": -7.291266229578586
+    }
+  },
+  "ram_reference": {
+    "samples": 12,
+    "provides_durability": false,
+    "source_sha256": "f48074cfd2f473f7e5d688e32d3ad86ed6300cd2695b68bc7b0fc43584e40b9b",
+    "binary_sha256": "8de17522c645e150be473f8d6d4b9e2546a124b776b8aade2e01ae2e0a8743ed",
+    "groups": {
+      "ram-p1": {
+        "median_ops_per_second": 93148.77287557811,
+        "ops_per_second": [
+          93148.77287557811,
+          93064.73693150005,
+          93273.57749776288
+        ],
+        "seconds": [
+          2.147102896,
+          2.149041695,
+          2.144229967
+        ],
+        "operations": [
+          200000,
+          200000,
+          200000
+        ],
+        "additional_setattr_requests": [
+          0,
+          0,
+          0
+        ],
+        "timed_metadata_delta": [
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          },
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          },
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        ]
+      },
+      "ram-p16": {
+        "median_ops_per_second": 434860.6380297798,
+        "ops_per_second": [
+          436905.47435253335,
+          432471.6685479392,
+          434860.6380297798
+        ],
+        "seconds": [
+          2.059942145,
+          2.081061178,
+          2.069628569
+        ],
+        "operations": [
+          900000,
+          900000,
+          900000
+        ],
+        "additional_setattr_requests": [
+          0,
+          0,
+          0
+        ],
+        "timed_metadata_delta": [
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          },
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          },
+          {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        ]
+      },
+      "xfs-p1": {
+        "median_ops_per_second": 429948.92370644683,
+        "ops_per_second": [
+          429948.92370644683,
+          459796.5453163578,
+          429130.08810271486
+        ],
+        "seconds": [
+          2.093271899,
+          2.174874975,
+          2.097266132
+        ],
+        "operations": [
+          900000,
+          1000000,
+          900000
+        ],
+        "additional_setattr_requests": [
+          null,
+          null,
+          null
+        ],
+        "timed_metadata_delta": [
+          null,
+          null,
+          null
+        ]
+      },
+      "xfs-p16": {
+        "median_ops_per_second": 2635460.239650734,
+        "ops_per_second": [
+          2625273.3926275996,
+          2645375.7707243036,
+          2635460.239650734
+        ],
+        "seconds": [
+          2.018837358,
+          2.003496085,
+          2.011033944
+        ],
+        "operations": [
+          5300000,
+          5300000,
+          5300000
+        ],
+        "additional_setattr_requests": [
+          null,
+          null,
+          null
+        ],
+        "timed_metadata_delta": [
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    "xfs_over_ram_p1": 4.615722896110975,
+    "xfs_over_ram_p16": 6.060470893827494,
+    "extra_setattr_cause_in_excluded_attempt": "Untraced. Standard os.Chmod EINTR retry is a possible explanation, not an established cause.",
+    "condition_order": "AB/BA/AB; not a fully balanced Latin square"
+  },
+  "verification": {
+    "candidate_full_checks": {
+      "path": "/data1/compactfs-attrs-shard-checks-xp1ssm_b/validation.json",
+      "sha256": "bae1cd34a8fb41b2fdb16db285de35829650b547f429f697332195b9f3b3e767"
+    },
+    "candidate_kernel_leaf_pass": 80,
+    "candidate_kernel_mounted_leaf_pass": 69,
+    "candidate_new_leaf_pass": 21,
+    "full_upstream_xfstests_rerun": false,
+    "production_replaced": false
+  },
+  "evidence": {
+    "candidate_results": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/results.json",
+      "sha256": "f6a9c62aa546cf41f8f3fad6cf54956a9e559b34d09de36f4f6ac3c5791e1a19"
+    },
+    "candidate_report": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/REPORT.md",
+      "sha256": "7566d47864fac5c5fc84b3dae32fd81914832a1468a6e0b28f21c6cde81b3531"
+    },
+    "candidate_manifest": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/manifest.json",
+      "sha256": "cb38ffc8f455c78365a1ceeb107af9a913e47c6b678591b84a5e67653bc64059"
+    },
+    "candidate_independent_audit": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/independent-audit.json",
+      "sha256": "830772647033ba2046ff30afecff761af6d065b46345ed6167f4507844a3fe29"
+    },
+    "candidate_cleanup": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/source-clean-cleanup-seal.json",
+      "sha256": "baa7505ea2778897b002b9e89a4d4be9d82912a09e06477999cb2bbd2b578c63"
+    },
+    "mainline_rejection": {
+      "path": "/data1/compactfs-chmod-attrs-shard-yenn5ohf/mainline-rejection.json",
+      "sha256": "c9e2b5844e370a7e73d75e677e652f3ca7b42c8c6e18b466ce40a3b1d954f092"
+    },
+    "micro_summary": {
+      "path": "/data1/compactfs-attrs-shard-cost-v_5jm1pg/micro-summary.json",
+      "sha256": "43efdd87c76f1d4a1aeddb2632e7e34d4fc13c852aae0bb60752656a29aa6089"
+    },
+    "lock_profile_review": {
+      "path": "/data1/compactfs-openmu-profile-review-s5_qctql/review.json",
+      "sha256": "6cd7d4acb4947f1c58dd8a921e2adccfcfa4f10f5bb2d48ca67359d3aed0f512"
+    },
+    "ram_report": {
+      "path": "/data1/compactfs-chmod-ramlower-518d8jbq-v2/report.json",
+      "sha256": "b9b0bcdb28f4f2698f6650f3ecf4177beeb1219dcd8d3a10d562c1128865fec6"
+    },
+    "ram_results": {
+      "path": "/data1/compactfs-chmod-ramlower-518d8jbq-v2/results.json",
+      "sha256": "3425493d220f585c5221122f989599f8dae872db0f98f8ada7e2d63ba199234a"
+    },
+    "source_facts": {
+      "path": "/data1/compactfs-fuse-cost-source-ki75yuyu/source-facts.json",
+      "sha256": "6135e46ad436bf47a55399568eccd02975472e755d3b06f94a3c8d406ecbf283"
+    },
+    "ram_independent_audit": {
+      "path": "/data1/compactfs-chmod-ramlower-518d8jbq-v2/independent-audit.json",
+      "sha256": "0b8e7719c45e2555b3b806ee173d7ce0486501d3f82ecb3de5b0b31b2365d718"
+    }
+  },
+  "limitations": [
+    "API acceptance is not per-file durable throughput. Later validation can drain pending writes before separately timed fsync.",
+    "RAM control removes core, Namespace and persistence. It is not an equivalent-durability comparison, a mathematical ceiling, or an exact engine-cost decomposition.",
+    "Two campaigns use separate datasets and independent XFS samples; do not mix denominators.",
+    "Only chmod was measured. Other metadata classes and full upstream xfstests were not rerun.",
+    "Affinity CPU0-7 and GOMAXPROCS8 do not reserve CPUs."
+  ]
+}

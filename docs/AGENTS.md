@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-cost-validation-20261113.md/.json` 记录属性共享锁候选三轮回退并撤回，以及独立最小 RAM FUSE/XFS 的 12 个参照样本。RAM 无持久化，不能称同语义替代、数学上限或用于跨轮精确拆分引擎成本；候选检查、保留主线和待测传输方案必须分开。
+
 `metadata-closed-setattr.md` 维护无history/staging/Size且共享Handle完全缺席时的直接属性更新、固定inode门禁与Open排序、碰撞反压及原有错误/同步边界。不能将瞬时nil或refs0视为可绕过flush的证明；不把避免448B句柄分配推算为真实FUSE吞吐收益。
 
 `metadata-fastgate-validation-20261113.md/.json` 绑定干净6c1ecaa与741的同卷十万文件30样本、2600万API操作及四份独立新daemon profile；保留Open固定成本、held短样本回退、4次只读statx重试、off的TTL额外RPC及未达到XFS的差距。36新叶及80缓存叶不称全套xfstests，未实施的Namespace分片候选不混入实测。

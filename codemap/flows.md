@@ -133,6 +133,10 @@ UpdateAttributes，不创建临时数据Handle。Open在原topology锁之前取�
 干净6c1ecaa与741的同卷三轮实机、开关控制、Open代价及独立daemon CPU采样见
 [关闭文件属性验证](../docs/metadata-fastgate-validation-20261113.md)；不以内部448B分配下降替代端到端测量，整体仍未达到XFS。
 
+属性事务改取共享全局锁并复用创建分片的候选已实测回退并撤回；当前属性路径仍取
+mutationMu独占侧。独立最小RAM FUSE参照只用于定位请求成本，不是现有存储模式，
+见[属性锁与FUSE成本验证](../docs/metadata-fuse-cost-validation-20261113.md)。
+
 ## 读取与回填
 
 ```mermaid
