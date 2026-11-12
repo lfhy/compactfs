@@ -75,6 +75,22 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(R.detach_owned(pathlib.Path("/tmp/owned mount"), "cpfs-owned"))
             libc.return_value.umount2.assert_called_once()
 
+    def test_explicit_selection_accepts_numeric_scripts_without_execution(self):
+        self.script("generic/075")
+        self.script("other/1000")
+        tests = ["generic/075", "other/1000", "generic/002"]
+        with mock.patch.object(R.subprocess, "Popen", side_effect=AssertionError("must not execute")), \
+             mock.patch.object(R.subprocess, "check_output", side_effect=AssertionError("must not execute")), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(R.main(["--xfstests", str(self.checkout), "--tests", *tests, "--list"]), 0)
+        chosen = json.loads(output.getvalue())
+        self.assertEqual(chosen["mode"], "explicit")
+        self.assertEqual(chosen["tests"], tests)
+        self.assertEqual(chosen["suites"], ["generic", "other"])
+        for names in (["generic/075", "generic/075"], ["generic/999"], ["generic/../075"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                R.main(["--xfstests", str(self.checkout), "--tests", *names, "--list"])
+
     def test_xunit_statuses_and_invalid_results(self):
         directory = self.root / "result"
         directory.mkdir()

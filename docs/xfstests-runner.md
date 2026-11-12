@@ -1,10 +1,11 @@
 # xfstests runner 的完整选择与收尾
 
-[verify-xfstests.py](../scripts/verify-xfstests.py) 保留已审查的27例 `--tests`，增加显式完整 suite 枚举。`--all --list` 仅扫描可执行数字脚本并输出名称和 SHA，不运行 `check`、`check -n`、Git、helper，也不创建测试卷。
+[verify-xfstests.py](../scripts/verify-xfstests.py) 通过 `--tests` 逐项选择数字脚本，通过 `--all` 枚举完整 suite。两种选择的 `--list` 都只读脚本并输出名称和 SHA，不运行 `check`、`check -n`、Git、helper，也不创建测试卷。逐项选择不再限于最初27例，便于修复后独立复验；必须是实际存在、非符号链接、可执行的 `suite/NNN` 文件，重复项或非法路径直接报错。完整执行所需的资源审查同样适用于逐项选择。
 
 ```bash
 python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests --all --list
 python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests --all --suites generic --list
+python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests --tests generic/075 generic/285 --list
 ```
 
 默认 suite 为 generic；可指定其他实际存在的目录。不存在的 shared 等目录明确报错，不忽略。上游 `d07dca72` 有809个 generic 数字脚本；数字来自枚举，不代表执行或通过。未启用 scratch 的用例可真实 NOTRUN，不能称完整能力验证。

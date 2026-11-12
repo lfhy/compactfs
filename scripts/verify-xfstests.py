@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run explicit fstests selections on independent owned SDK FUSE volumes.
 
---tests preserves the audited metadata selection. --all explicitly enumerates
+--tests selects literal numeric scripts. --all explicitly enumerates
 numeric scripts in --suites (default generic). --all --list only reads sources,
 does not invoke check (including check -n), and needs no mount helper. Full
 selections need separately prepared isolation and backing/resource budgets.
@@ -24,11 +24,6 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-ALLOWED = (
-    "002", "005", "006", "023", "024", "025", "035", "080", "088", "126",
-    "184", "215", "221", "236", "245", "257", "309", "313", "360", "423", "471",
-    "532", "637", "676", "736", "755", "799",
-)
 STATUSES = ("PASS", "FAIL", "NOTRUN", "HARNESS_ERROR")
 KIND = "compactfs-xfstests-v2"
 
@@ -607,7 +602,7 @@ def main(argv=None):
     parser.add_argument("--mount-helper", type=pathlib.Path, help="not needed for --list")
     parser.add_argument("--root", type=pathlib.Path, default=pathlib.Path("/data1"))
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--tests", nargs="+", help="explicit audited generic/NNN cases")
+    selection.add_argument("--tests", nargs="+", help="explicit regular executable suite/NNN scripts")
     selection.add_argument("--all", action="store_true", help="discover complete numeric script collection")
     selection.add_argument("--resume", type=pathlib.Path, help="owned v2 run directory; preserve all attempts")
     parser.add_argument("--suites", nargs="+", help="literal suites for --all; default generic")
@@ -661,9 +656,10 @@ def main(argv=None):
             chosen = manifest(args.xfstests, tests, "all", suites)
         else:
             tests = args.tests
-            if len(tests) != len(set(tests)) or any(t not in ["generic/" + n for n in ALLOWED] for t in tests):
-                raise ValueError("--tests accepts audited cases; use explicit --all for full suites")
-            chosen = manifest(args.xfstests, tests, "audited", ["generic"])
+            if len(tests) != len(set(tests)):
+                raise ValueError("--tests requires distinct script names")
+            suites = list(dict.fromkeys(test.split("/", 1)[0] for test in tests))
+            chosen = manifest(args.xfstests, tests, "explicit", suites)
         if args.list:
             print(json.dumps(chosen, indent=2))
             return 0
