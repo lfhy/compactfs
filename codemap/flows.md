@@ -33,7 +33,7 @@ ReapOrphan/RestoreEntry 和 ClearChunks，持 `mutationMu` 保持准备/接收/�
 RestoreEntry 的来源查询含 Barrier/View，也不持 `mu` 等待；成功接受后才在 `mu` 独占下
 一起发布属性、名字、父链、orphan、分配器和时间顺序，或修改 chunk slice。接受前取消/
 拒绝或原生事务回滚不发布 RAM；ClearChunks 仍等待同步事务完成才返回 retired refs。
-ReadDirPage 的修改门禁与 Barrier 保留，显式 Sync 的确认边界不变。
+ReadDirPage 从有序 RAM 名字索引读取，不等待修改门禁或 Barrier；显式 Sync 的确认边界不变。
 锁进展及读写争用取舍见[拓扑修改验证](../docs/metadata-topology-progress-20261112.md)。
 
 mount 与 quota 读取 storage/backend_type 和 storage.s3/array，blk 读取
@@ -215,7 +215,7 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 
 元数据读取：OpenNamespace 单次装载；路径 LookupAttr 不复制 Chunks；core.Attr 只合并已有写状态。FUSE 使用可由内核 FORGET 回收的动态 inode，持久编号仍来自 Namespace。Stats.memory 区分 Go 堆/GC/写状态数量，RSS 由系统测量。实测见 [元数据调查](../docs/metadata-performance.md)。
 
-可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页继续跨原生 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；默认未启用不建 ring/goroutine。该 cursor 不含 core pending 属性，不改变远端 Gate/RPC/零TTL，网络订阅与异步缓存尚待接入；见 [变更游标](../docs/metadata-changes.md)。
+可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页从有序 RAM 索引取页，不跨持久 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；默认未启用不建 ring/goroutine。该 cursor 不含 core pending 属性，不改变远端 Gate/RPC/零TTL，网络订阅与异步缓存尚待接入；见 [变更游标](../docs/metadata-changes.md)。
 
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。
 
@@ -227,7 +227,7 @@ cached 模式要求 FUSE 拥有数据修改路径。同 core 的外部 SDK/Afero
 
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
 
-目录读取：fh 名字游标 → Namespace 结构修改锁 → Barrier 等待此前异步更新（无 fsync）→ 短只读事务 Seek(parent/name) → 有限属性页。FUSE cookie 记录序号，READDIRPLUS 复用 inode 后刷新 dirty 属性；Afero 同页处理打开文件状态。rename/unlink 与 inode/dentry 同事务，快照/备份携带完整索引。CLI 的 directory-page-size 经 fs/option 作用到同一个 core。
+目录读取：fh 名字游标 → Namespace 短 RAM 读锁 → 每目录 AVL seek(name) → 有限当前属性页，不等待引擎队列或数据库事务。Open/Load 从完整持久 dentry 重建，成功拓扑发布同时维护哈希与有序树。FUSE cookie 记录序号，Afero 同样分页；rename/unlink 的持久记录仍与 inode 同事务，显式 Sync 排空边界不变。CLI 的 directory-page-size 经 fs/option 作用到同一个 core；见[RAM 目录](../docs/metadata-ram.md)。
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；go-fuse bridge 仍负责 Lookup 登记和 FORGET。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 

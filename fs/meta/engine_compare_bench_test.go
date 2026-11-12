@@ -24,7 +24,7 @@ import (
 //
 // The directory fixture has 100,000 empty files, is fully synced before timing,
 // and reads fixed 256-entry pages at five cursor positions. It measures warm
-// Namespace pagination, including Barrier, Range and attribute assembly, without
+// Namespace RAM pagination and attribute assembly, without
 // a FUSE request or cold-cache claim. Direct transactions overwrite a fixed set
 // of four keys with 64-byte values; SyncAlways is a separate per-transaction
 // durable case, not a Namespace async-acceptance measurement.

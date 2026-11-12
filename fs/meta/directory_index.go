@@ -1,0 +1,118 @@
+package meta
+
+// directoryNode is a Namespace-owned AVL index of one directory's names. It is
+// independent of the persistent engine and only accessed while holding mu.
+// Names borrow immutable dentry strings; no inode attributes or manifests are
+// cached here, so pages always observe the current accepted inode attributes.
+type directoryNode struct {
+	name        string
+	inode       uint64
+	left, right *directoryNode
+	height      int
+}
+
+func directoryHeight(node *directoryNode) int {
+	if node == nil {
+		return 0
+	}
+	return node.height
+}
+
+func directoryBalance(node *directoryNode) *directoryNode {
+	left, right := directoryHeight(node.left), directoryHeight(node.right)
+	node.height = 1 + max(left, right)
+	if left-right > 1 {
+		if directoryHeight(node.left.left) < directoryHeight(node.left.right) {
+			node.left = directoryRotateLeft(node.left)
+		}
+		return directoryRotateRight(node)
+	}
+	if right-left > 1 {
+		if directoryHeight(node.right.right) < directoryHeight(node.right.left) {
+			node.right = directoryRotateRight(node.right)
+		}
+		return directoryRotateLeft(node)
+	}
+	return node
+}
+
+func directoryRotateLeft(node *directoryNode) *directoryNode {
+	root := node.right
+	node.right, root.left = root.left, node
+	node.height = 1 + max(directoryHeight(node.left), directoryHeight(node.right))
+	root.height = 1 + max(directoryHeight(root.left), directoryHeight(root.right))
+	return root
+}
+
+func directoryRotateRight(node *directoryNode) *directoryNode {
+	root := node.left
+	node.left, root.right = root.right, node
+	node.height = 1 + max(directoryHeight(node.left), directoryHeight(node.right))
+	root.height = 1 + max(directoryHeight(root.left), directoryHeight(root.right))
+	return root
+}
+
+func directoryInsert(node *directoryNode, name string, inode uint64) *directoryNode {
+	if node == nil {
+		return &directoryNode{name: name, inode: inode, height: 1}
+	}
+	switch {
+	case name < node.name:
+		node.left = directoryInsert(node.left, name, inode)
+	case name > node.name:
+		node.right = directoryInsert(node.right, name, inode)
+	default:
+		node.inode = inode
+		return node
+	}
+	return directoryBalance(node)
+}
+
+func directoryDelete(node *directoryNode, name string) *directoryNode {
+	if node == nil {
+		return nil
+	}
+	switch {
+	case name < node.name:
+		node.left = directoryDelete(node.left, name)
+	case name > node.name:
+		node.right = directoryDelete(node.right, name)
+	default:
+		if node.left == nil {
+			return node.right
+		}
+		if node.right == nil {
+			return node.left
+		}
+		successor := node.right
+		for successor.left != nil {
+			successor = successor.left
+		}
+		node.name, node.inode = successor.name, successor.inode
+		node.right = directoryDelete(node.right, successor.name)
+	}
+	return directoryBalance(node)
+}
+
+// directoryAfter seeks past an exclusive raw-byte name and visits at most the
+// requested page. False stops traversal. AVL pruning bounds a page to
+// O(log(directory entries) + page size), without an allocated name snapshot.
+func directoryAfter(node *directoryNode, after string, visit func(string, uint64) bool) bool {
+	if node == nil {
+		return true
+	}
+	if node.name > after {
+		if !directoryAfter(node.left, after, visit) || !visit(node.name, node.inode) {
+			return false
+		}
+	}
+	return directoryAfter(node.right, after, visit)
+}
+
+func buildDirectoryIndex(snapshot Snapshot) map[uint64]*directoryNode {
+	index := make(map[uint64]*directoryNode)
+	for _, dentry := range snapshotDentries(snapshot) {
+		index[dentry.Parent] = directoryInsert(index[dentry.Parent], dentry.Name, dentry.Inode)
+	}
+	return index
+}

@@ -119,6 +119,10 @@ func assertTopologyReadersProgress(t *testing.T, f topologyProgressFixture) {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
+		if err := directoryPagesMatchSnapshot(f.ns, f.before); err != nil {
+			done <- err
+			return
+		}
 		if got := f.ns.Snapshot(); !reflect.DeepEqual(got, f.before) {
 			done <- errors.New("partial topology visible before acceptance")
 			return
@@ -252,6 +256,7 @@ func TestTopologyReadersProgressDuringNativeCommit(t *testing.T) {
 						t.Fatal(err)
 					}
 					want := f.ns.Snapshot()
+					assertDirectoryIndex(t, f.ns)
 					if err := engine.(Syncer).Sync(context.Background()); err != nil {
 						t.Fatal(err)
 					}
@@ -267,6 +272,7 @@ func TestTopologyReadersProgressDuringNativeCommit(t *testing.T) {
 						t.Fatal(err)
 					}
 					assertTopologySnapshot(t, reopened.Snapshot(), want)
+					assertDirectoryIndex(t, reopened)
 				})
 			}
 		}
@@ -315,6 +321,7 @@ func TestTopologyReadersProgressWithFullBoltQueue(t *testing.T) {
 					}
 				}
 				want := f.ns.Snapshot()
+				assertDirectoryIndex(t, f.ns)
 				if err := want.Validate(); err != nil {
 					t.Fatal(err)
 				}
@@ -326,6 +333,7 @@ func TestTopologyReadersProgressWithFullBoltQueue(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertTopologySnapshot(t, reopened.Snapshot(), want)
+				assertDirectoryIndex(t, reopened)
 			})
 		}
 	}

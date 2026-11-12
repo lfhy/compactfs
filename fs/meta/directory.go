@@ -1,7 +1,6 @@
 package meta
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -21,7 +20,6 @@ type RangeReadTx interface {
 }
 
 // Barrier applies previously accepted updates without promising an fsync.
-// Namespace holds its mutation lock while crossing this boundary for paging.
 type Barrier interface{ Barrier(context.Context) error }
 
 func dentryKey(parent uint64, name string) []byte {
@@ -83,12 +81,10 @@ func readDentries(tx ReadTx) ([]Dentry, error) {
 	return result, err
 }
 
-var errPageFull = errors.New("metadata directory page complete")
-
 // ReadDirPage returns at most limit attributes ordered by name, strictly after
 // cursor. Returned entries never contain chunk manifests. Use the last name as
 // the next cursor; an empty page means EOF. Each page is consistent, but pages
-// do not hold a long-lived database snapshot: concurrent changes may appear in
+// do not hold a long-lived directory snapshot: concurrent changes may appear in
 // later pages, and names inserted behind the cursor need a rewind to be seen.
 func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor string, limit int) ([]Entry, error) {
 	entries, _, err := n.ReadDirPageSnapshot(ctx, parent, cursor, limit)
@@ -96,9 +92,9 @@ func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor strin
 }
 
 // ReadDirPageSnapshot returns the same bounded page and its accepted Namespace
-// RAM cursor under one lock. It preserves ReadDirPage's mutation lock and native
-// index Barrier; neither is an fsync or a distributed quorum read barrier. Pages
-// remain independent snapshots, not a single long-lived directory snapshot.
+// RAM cursor under one short read lock. It reads the Namespace's ordered RAM
+// index without waiting for engine admission, a Barrier or persistence. This is
+// not a distributed quorum read barrier. Pages remain independent snapshots.
 func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, cursor string, limit int) ([]Entry, ChangeCursor, error) {
 	if limit < 1 || limit > MaxDirectoryPageSize {
 		return nil, ChangeCursor{}, fmt.Errorf("directory page size must be in 1..%d", MaxDirectoryPageSize)
@@ -106,19 +102,12 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 	if err := ctx.Err(); err != nil {
 		return nil, ChangeCursor{}, err
 	}
-	// An accepted asynchronous create is already visible to Lookup. Bring the
-	// persisted index to that same boundary before reading it; never fsync per
-	// page and never leave a bbolt read transaction alive between calls.
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	if barrier, ok := n.store.Engine.(Barrier); ok {
-		if err := barrier.Barrier(ctx); err != nil {
-			return nil, ChangeCursor{}, err
-		}
-	}
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	observed := n.changeCursorLocked()
+	if err := ctx.Err(); err != nil {
+		return nil, observed, err
+	}
 	directory, ok := n.snapshot.Entries[parent]
 	if !ok {
 		return nil, observed, ErrNotFound
@@ -126,53 +115,24 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 	if directory.Kind != KindDirectory {
 		return nil, observed, ErrNotDirectory
 	}
-	prefix := inodeKey(parent)
-	var after []byte
-	if cursor != "" {
-		after = dentryKey(parent, cursor)
-	}
-	entries := make([]Entry, 0, limit)
-	err := n.store.Engine.View(ctx, func(tx ReadTx) error {
-		visit := func(key, value []byte) (bool, error) {
-			if err := ctx.Err(); err != nil {
-				return false, err
-			}
-			if len(value) != 8 || len(key) <= 8 {
-				return false, errors.New("invalid metadata directory record")
-			}
-			entry, ok := n.snapshot.Entries[binary.BigEndian.Uint64(value)]
-			name := string(key[8:])
-			if !ok || n.children[parent][name] != entry.Inode {
-				return false, errors.New("metadata directory index diverged from namespace")
-			}
-			entry.Parent, entry.Name = parent, name
-			entry.Chunks = nil
-			entry.Xattrs = nil
-			entries = append(entries, entry)
-			return len(entries) < limit, nil
+	var entries []Entry
+	var err error
+	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64) bool {
+		if err = ctx.Err(); err != nil {
+			return false
 		}
-		if ordered, ok := tx.(RangeReadTx); ok {
-			return ordered.Range([]byte(dentriesBucket), prefix, after, visit)
+		entry, ok := n.snapshot.Entries[inode]
+		if !ok || n.children[parent][name] != inode {
+			err = errors.New("metadata directory index diverged from namespace")
+			return false
 		}
-		// Ephemeral/test engines may only implement sorted ForEach. The production
-		// B+tree seeks to after directly, rather than scanning earlier pages.
-		err := tx.ForEach([]byte(dentriesBucket), prefix, func(key, value []byte) error {
-			if len(after) > 0 && bytes.Compare(key, after) <= 0 {
-				return nil
-			}
-			more, err := visit(key, value)
-			if err != nil {
-				return err
-			}
-			if !more {
-				return errPageFull
-			}
-			return nil
-		})
-		if errors.Is(err, errPageFull) {
-			return nil
+		entry.Parent, entry.Name = parent, name
+		entry.Chunks, entry.Xattrs = nil, nil
+		if entries == nil {
+			entries = make([]Entry, 0, min(limit, len(n.children[parent])))
 		}
-		return err
+		entries = append(entries, entry)
+		return len(entries) < limit
 	})
 	if err != nil {
 		return nil, observed, err

@@ -587,16 +587,17 @@ type Namespace struct {
 	// mutationMu admits concurrent creates while excluding structural and
 	// chunk-manifest mutations during the bbolt commit window. mu protects the
 	// in-memory maps, which remain authoritative for path reads.
-	mutationMu    sync.RWMutex
-	mu            sync.RWMutex
-	snapshot      Snapshot
-	children      map[uint64]map[string]uint64
-	links         map[uint64]map[Dentry]struct{}
-	dirLocks      [256]sync.Mutex
-	writeSequence atomic.Uint64
-	timeEpoch     atomic.Uint64
-	timeOrders    map[uint64]inodeTimeOrder
-	changes       *changeJournal
+	mutationMu     sync.RWMutex
+	mu             sync.RWMutex
+	snapshot       Snapshot
+	children       map[uint64]map[string]uint64
+	directoryIndex map[uint64]*directoryNode
+	links          map[uint64]map[Dentry]struct{}
+	dirLocks       [256]sync.Mutex
+	writeSequence  atomic.Uint64
+	timeEpoch      atomic.Uint64
+	timeOrders     map[uint64]inodeTimeOrder
+	changes        *changeJournal
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
@@ -628,7 +629,7 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 		return nil, err
 	}
 	setSnapshotNlinks(&snapshot)
-	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), links: buildLinks(snapshot), timeOrders: make(map[uint64]inodeTimeOrder)}, nil
+	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), directoryIndex: buildDirectoryIndex(snapshot), links: buildLinks(snapshot), timeOrders: make(map[uint64]inodeTimeOrder)}, nil
 }
 
 // VolumeID returns the stable identifier used to scope remote metadata backups.
@@ -691,10 +692,18 @@ func (n *Namespace) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	children := buildChildren(snapshot)
+	directoryIndex := buildDirectoryIndex(snapshot)
+	links := buildLinks(snapshot)
 	n.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		n.mu.Unlock()
+		return err
+	}
 	n.snapshot = snapshot
-	n.children = buildChildren(snapshot)
-	n.links = buildLinks(snapshot)
+	n.children = children
+	n.directoryIndex = directoryIndex
+	n.links = links
 	n.timeOrders = make(map[uint64]inodeTimeOrder)
 	n.timeEpoch.Add(1)
 	n.resetChangesLocked()

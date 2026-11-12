@@ -32,7 +32,7 @@
 
 - OpenNamespace 只 Load 一次；LookupAttr 是不复制 manifest 的路径查询，Lookup/Get 继续返回独立的完整引用副本。性能变更须覆盖大 manifest 和并发首写，不能误把属性快照用于数据读取。
 
-- schema v7 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；本轮开发格式不兼容旧 schema，旧卷明确拒绝。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。
+- schema v7 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；旧卷明确拒绝。directory_index.go 在 Namespace 内维护每目录 AVL，add/remove dentry 原子更新、Open/Load 重建。ReadDirPageSnapshot 仅持短 mu.RLock，按名字 seek 返回当前 RAM 属性与 cursor，不跨 mutationMu/Barrier/Engine.View，不复制 Chunks/Xattrs；分页可见性与 Lookup 相同，显式 Sync 仍排空和持久化。非空页仅分配有限结果 slice，句柄不保留全目录快照。原始持久索引与 Range API 仍供恢复/维护使用；见 docs/metadata-ram.md。
 
 - pebble/ 是独立 inode/dentry 原型，只有 Pebble 按需查询与 block cache，不加载全量索引；默认同步 WAL，NoSync 显式选择。尚未接入当前 Namespace 的 chunk/backup/quota 契约和三种导出，不能在 CLI 中冒充可用替换。实测与限制见 docs/metadata-pebble.md。
 

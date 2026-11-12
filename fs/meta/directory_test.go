@@ -21,7 +21,7 @@ func directoryEngine(t *testing.T, kind string) Engine {
 	var e Engine
 	var err error
 	switch kind {
-	case "bolt":
+	case "bolt", EngineBolt:
 		e, err = OpenBolt(filepath.Join(t.TempDir(), "metadata.db"), BoltOptions{SyncPolicy: SyncNever})
 	case "log":
 		e, err = OpenLog(filepath.Join(t.TempDir(), "metadata.log"), LogOptions{SyncPolicy: SyncNever})
@@ -138,7 +138,7 @@ func TestDirectoryPagesAndPersistentIndex(t *testing.T) {
 	}
 }
 
-func TestDirectoryPageWaitsForAcceptedUpdates(t *testing.T) {
+func TestDirectoryPageReadsAcceptedUpdatesBeforePersistence(t *testing.T) {
 	engine := directoryEngine(t, "bolt").(*BoltEngine)
 	ctx := context.Background()
 	ns, err := OpenNamespace(ctx, engine)
@@ -156,15 +156,19 @@ func TestDirectoryPageWaitsForAcceptedUpdates(t *testing.T) {
 	if _, err := ns.Create(ctx, 1, "accepted", KindFile, 0644, 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	short, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	short, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	if _, err := ns.ReadDirPage(short, 1, "", 1); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("page did not wait for queued dentry: %v", err)
+	page, err := ns.ReadDirPage(short, 1, "", 1)
+	if err != nil || len(page) != 1 || page[0].Name != "accepted" {
+		t.Fatalf("RAM page waited for persistence or missed accepted create: %v %v", page, err)
 	}
 	unblock()
-	page, err := ns.ReadDirPage(ctx, 1, "", 1)
+	page, err = ns.ReadDirPage(ctx, 1, "", 1)
 	if err != nil || len(page) != 1 || page[0].Name != "accepted" {
 		t.Fatalf("accepted create missing: %v %v", page, err)
+	}
+	if err := engine.Barrier(ctx); err != nil {
+		t.Fatal(err)
 	}
 	// Once idle, paging must not create a fresh write transaction per page.
 	var before, after int

@@ -16,7 +16,7 @@ page, err := ns.ReadChanges(cursor, 256)
 
 `ChangeCursor` 包含随机 incarnation、reset generation 和 publication sequence。不同 Namespace 实例、重启或重新启用的 cursor 不能通用；成功 `Load` 清历史并推进 generation。失败的 Load 不改变 cursor。序号耗尽时也清历史推进 generation。
 
-`GetAttrSnapshot`、`LookupAttrSnapshot` 在同一次 RAM 读锁下返回独立属性值与 cursor，不复制或暴露 chunk manifest；负查询也返回观察到的 cursor。名字查询保留实际 parent/name。`ReadDirPageSnapshot` 保留现有 mutation 锁和原生索引 `Barrier`，在同一 RAM 锁下取得页面与 cursor；页面之间仍允许目录变化，不能当作跨页固定快照。原有读取 API 与默认行为继续可用。
+`GetAttrSnapshot`、`LookupAttrSnapshot` 在同一次 RAM 读锁下返回独立属性值与 cursor，不复制或暴露 chunk manifest；负查询也返回观察到的 cursor。名字查询保留实际 parent/name。`ReadDirPageSnapshot` 从[有序 RAM 索引](metadata-ram.md)在同一短读锁下取得页面与 cursor，不等待 mutation 锁、Barrier 或持久读取；页面之间仍允许目录变化，不能当作跨页固定快照。
 
 这些快照只覆盖 Namespace **已接受并发布**的属性。core 的打开句柄和 staged 状态可以在 Namespace 发布前已经提供新的 size/mtime/ctime；该状态不在本 cursor 内。未来网络订阅需要另外覆盖这些前台 pending 状态的完成、撤销与重连。直接调用 EngineStore 或裸引擎的维护操作也不属于在线 Namespace publication；恢复/替换仍须停止导出和后台任务，再执行 Load。
 

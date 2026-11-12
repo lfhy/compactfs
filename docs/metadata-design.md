@@ -69,7 +69,7 @@ metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 
 ## 后续实施顺序
 
-1. 已将 Update/Modify、拓扑修改、孤儿回收、历史恢复及 ClearChunks 补入释放等待期 RAM 锁的路径，保留修改串行性、回滚、取消和 CAS；ReadDirPage 仍等待修改门禁与 Barrier，整份 manifest 准备、备份和维护路径也不属于无阻塞查询保证。
+1. 已将 Update/Modify、拓扑修改、孤儿回收、历史恢复及 ClearChunks 补入释放等待期 RAM 锁的路径，保留修改串行性、回滚、取消和 CAS；ReadDirPage 已改为有序 RAM 分页，不等待修改门禁或 Barrier，整份 manifest 准备、备份和维护路径也不属于无阻塞查询保证。
 2. 拆分服务的会话/句柄登记短锁与 inode 操作锁。请求先取得资源引用，关闭/reap 等待使用者退出；准入、租约/term 校验、快照屏障和拓扑操作锁序必须一起验证。不能仅删除 `s.mu`。
 3. 数据 body 的公网转发集中到 Gateway；Meta 的去重编码识别与 CDC 校验逐项移交给受信任的 Data/Compress 验证流程。只有等价校验和持久回执存在后才能提交引用，不能只删除 Meta 上的读取。
 4. 将每 chunk 计划中的整文件版本 hash 改为受事务保护的版本机制；属性、截断、命名变化、后台替换和失败重试的失效规则必须完整。随后再评估合并同一次操作的一致性屏障。
