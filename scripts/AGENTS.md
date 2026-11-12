@@ -9,7 +9,7 @@
 - `benchmark-metastore.go/.py` 比较独立 Pebble 与现有 RAM Namespace API，创建仅接受新目录，查询校验归属和确定 inode，保留冷热 block cache 与 RSS/GC 指标；不称作 FUSE 速度。`benchmark-metacache.go` 仅比较不可变测试数据库上的完整属性 L1，额外依赖通过临时 modfile，不接入生产可变元数据。
 - `benchmark-sdk.py` 提供共享挂载/fio 工具；其余 benchmark/profile 脚本覆盖特定读写、块模式、FPGA 与缓存场景。
 - `profile-storage.go` 与 `diagnose-storage.py` 在新目录对照 native/core/FUSE、Local/Array 的 dat/idx 追加与同步节律；同记录数、同 seed，完整 XXH3 校验，独立 profile。默认仅 24MiB/case 功能 smoke，不能称持续性能或完整业务重放；native 最终目录同步、core Release、跨 worker 延迟重叠和进程 CPU 口径见[定位说明](../docs/storage-bottleneck-diagnosis.md)。
-- `verify-xfstests.py` 和 `xfstests-mount.go` 逐例创建独立 SDK/FUSE 卷与唯一 source，只跑审查过的小型 TEST_DIR 白名单；无 scratch/格式化，不修改上游判断，PASS/FAIL/NOTRUN/HARNESS_ERROR 分开。plain fuse 由自有预挂 FD 交给生产适配器，清理先卸载/join再关 core；权限测试只调整自有祖先目录。原26例范围及新增脚本 SHA/资源审查见[兼容性说明](../docs/xfstests-metadata.md)和[审计记录](../docs/xfstests-scope-audit-20261112.json)，白名单可运行不表示产品已通过。
+- `verify-xfstests.py` 保留显式27例 `--tests`，以 `--all --suites` 枚举完整数字脚本；`--all --list` 只读文件，不执行 check/-n 或构建 helper。每次 attempt 独立卷/source、进程组与增量报告，支持断点续跑并保留历史尝试；subreaper 只收尾本 runner 子孙，挂载核对 source/type/target 后才强制卸载。可选 state-guard 固定 Python before/after argv，恢复失败停止；环境阻断独立记账，不能当 NOTRUN/PASS。可选 discard-volumes 在进程/所有子挂载已清理、挂载证据复制后才删新建 payload。默认无 scratch、不格式化块设备；完整选择须外部准备隔离及容量预算，见[runner说明](../docs/xfstests-runner.md)。
 - `benchmark-backend.go` 测 Local.PutImmutable 的文件/目录同步和逐对象校验；不得把直接块 I/O、对象持久化或 FUSE 吞吐混为同一边界。
 - `benchmark-array-backend.go` 比较真实 Local 与 Array 不可变对象提交：默认 4 MiB 确定随机数据、有界并发、逐对象 XXH3 读回校验；Local 读前按文件 fadvise DONTNEED，保留 diskstats、二进制和配置。`--array-member` 可重复指定独立成员目录，按 `--array-level`/`--array-id` 打开 Array 对象后端，读前遍历成员目录驱逐文件页；Array 的 `temp_dir` 仍须由调用方放在明确的工作盘。该对象持久化测试与原始块 I/O、FUSE/raw 写回排空分别记录，不混用吞吐。
 - `benchmark-array-fuse.py` 仅在新目录启动自己拥有的 foreground FUSE，比较 Local 与 Array；禁用 raw/编码缓存，解压缓存容量与 read-workers 显式配置，逐文件 backend fsync 后卸载重挂并做完整 CRC32C 读回。每轮默认新 seed，并断言完整 raw 对象数与字节，防止跨轮去重冒充吞吐。关闭编码缓存传空字符串，不将 `none` 当作禁用标志；保留设备计数和 backend 字节，不操作设备。Array 用可重复的 `--array-member` 指定独立成员，`--array-id` 跨轮固定阵列身份，`--array-parallel` 记录扇出，`--array-temp` 显式指定 spool 盘；报告记录成员目录和 spool 路径，读前遍历成员文件驱逐页缓存。
@@ -55,3 +55,5 @@
 
 - `xfstests-mount.go --reuse` 仅重开 `volume.json` 身份完全匹配的自有卷；新建仍拒绝覆盖。`mount.lock` 跨外部卸载、go-fuse join 和 core.Close 持有，后继挂载有界等待上一代排空。外部 mountpoint 必须显式指定，禁止覆盖已有挂载；初次报告位置兼容旧 runner，复挂每代独立目录，完整 JSON 原子发布且拒绝替换历史报告。
 - `xfstests-mount-adapter.py` 只用作专属 mount namespace 可见的 mount.fuse，不安装宿主 helper。显式环境配置绑定当前 namespace，registry 核对 source/volume/target/engine/helper SHA，所有 argv 和 PID/start_ticks/PGID 分代保留。复挂进程继承 check PGID；runner 必须收集每代最终 helper-report，adapter 的 ready 成功不能替代正常关闭。mount 选项逐项传给 helper，实际 syscall flags 与内核 Statfs 核验；不支持的选项直接报 harness 错误，不能滤掉并冒充通过。接口与限制见[重挂工具](../docs/xfstests-remount-harness.md)。
+
+- runner 单元/自有 dummy 进程回归：`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-xfstests_test.py`，不运行上游/FUSE；真实全集必须另有资源审计、隔离及执行证据。

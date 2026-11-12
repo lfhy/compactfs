@@ -48,7 +48,7 @@
 
 2026-11-12 将可选白名单扩为 26 例，新增 005、080、215、257、313、360、532、676、736、755、799，覆盖符号链接、mmap/截断时间、目录 cookie/并发 rename、statx 与链接计数。[审计记录](xfstests-scope-audit-20261112.json)绑定逐例上游 SHA、前置能力和负载；这是运行范围审查，**不是通过记录**。目录用例最多创建 5,000 个空文件，不纳入大规模压力组。现有 023/024/025 还需分别验证普通 rename、NOREPLACE 和 EXCHANGE；184 必须能实际访问自建字符设备，仅保存 rdev 不算实现。
 
-[verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
+[verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 保留显式27例 `--tests`，另以 `--all` 明确选择完整 suite 数字脚本。完整枚举、环境隔离、断点续跑和数据回收见[runner说明](xfstests-runner.md)；工具支持不表示全集已经通过。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
 
 [xfstests-mount.go](../scripts/xfstests-mount.go) 直接组装生产 `fs/core` 与 `export/fuse`：raw、4 MiB chunk、backend 同步、无 staging/history/自动备份，4 个 worker、有界队列和缓存。通过预挂载 `/dev/fuse` FD 交给 go-fuse，提供上游所需的 plain `fuse` 类型和唯一 source。产品 CLI 默认使用 `fuse.compactfs` 且 source 相同，因此没有用 CLI 二进制冒充这次被测挂载。
 
@@ -73,11 +73,11 @@ python3 scripts/verify-xfstests.py \
           generic/755 generic/799
 ```
 
-`--engine pebble` 使用相同 Namespace/FUSE，原生引擎另选。默认每例超时 120 秒；完整列表显式 allow-dev，以实际执行设备节点用例。默认 nodev 控制去掉该参数、仅运行 002。新增 ID 必须先读上游脚本及调用的 helper，确认负载和资源范围，再修改白名单；不接受组名或通配符。
+`--engine pebble` 使用相同 Namespace/FUSE，原生引擎另选。默认每例超时 120 秒；完整列表显式 allow-dev，以实际执行设备节点用例。默认 nodev 控制去掉该参数、仅运行 002。`--tests` 仍限定已审查列表；完整 suite 使用 `--all --suites generic`，不接受组名或通配符。执行完整选择前需审查其全局影响并准备专属环境；只读枚举不执行 `check -n`。
 
 权限测试临时使用其他 UID，工作目录的祖先必须允许遍历；只调整本次自有目录，不能修改用户已有目录权限。所有进程必须退出、所有自有挂载必须卸载后，case 才算完成。
 
-结果分为 `PASS`、`FAIL`、`NOTRUN` 和 `HARNESS_ERROR`。缺少前置能力造成的 NOTRUN 不等于通过；超时、挂载不匹配或清理失败不能解释成 POSIX 行为差异。验证报告的 completed 表示整个所选列表已正常执行，FAIL 仍使 runner 返回非零。
+结果分为 `PASS`、`FAIL`、`NOTRUN` 和 `HARNESS_ERROR`。缺少前置能力造成的 NOTRUN 不等于通过；超时、挂载不匹配或清理失败不能解释成 POSIX 行为差异。v2 报告的 completed 表示整个所选列表已完成清理或已独立记为 ENVIRONMENT_BLOCKED；必须同时查看 counts、environment_blocked 与每次 attempt，不能由 completed 推断通过。FAIL/HARNESS_ERROR 使 runner 返回非零。
 
 ## 已知边界
 
