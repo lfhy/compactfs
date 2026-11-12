@@ -14,7 +14,7 @@ import (
 // lease operation. A transport failure never proves a mutation did not commit.
 func replayableQuery(method string) bool {
 	switch method {
-	case "volume", "getattr", "lookup", "readdir", "heartbeat", "compute.members":
+	case "volume", "getattr", "lookup", "readlink", "readdir", "heartbeat", "compute.members":
 		return true
 	}
 	return false

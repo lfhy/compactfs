@@ -22,7 +22,7 @@ const (
 	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV03"
+	historyMagic          = "CPFSHV04"
 	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.
@@ -593,7 +593,7 @@ func validateHistory(v HistoryVersion) error {
 	if err := validateEntryData(e); err != nil {
 		return err
 	}
-	if e.Kind != KindFile && (e.Size != 0 || len(e.Chunks) > 0 || len(v.Patches) > 0) {
+	if e.Kind != KindFile && ((e.Kind != KindSymlink && e.Size != 0) || len(e.Chunks) > 0 || len(v.Patches) > 0) {
 		return errors.New("non-file history cannot contain file data")
 	}
 	for _, patch := range v.Patches {

@@ -17,8 +17,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-const Version = 3
-const NamespaceVersion = 4
+const Version = 5
+const NamespaceVersion = 6
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
@@ -50,6 +50,7 @@ type request struct {
 	NewParent   uint64                  `json:"new_parent,omitempty"`
 	NewName     string                  `json:"new_name,omitempty"`
 	RenameFlags meta.RenameFlags        `json:"rename_flags,omitempty"`
+	Target      []byte                  `json:"target,omitempty"`
 	Kind        meta.Kind               `json:"kind,omitempty"`
 	Mode        uint32                  `json:"mode,omitempty"`
 	UID         uint32                  `json:"uid,omitempty"`
@@ -84,6 +85,7 @@ type reply struct {
 	Handle  string        `json:"handle,omitempty"`
 	Plan    *plan         `json:"plan,omitempty"`
 	N       int           `json:"n,omitempty"`
+	Target  []byte        `json:"target,omitempty"`
 }
 
 func failure(err error) reply {

@@ -109,7 +109,7 @@ cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-ot
 
 ## Unix 路径 socket 与 FIFO
 
-Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点与符号链接不支持。
+Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点不支持。符号链接见[下节](#符号链接)。
 
 compactfs 仅保存这些节点的类型、路径与属性，size 为零且没有数据 chunk；普通创建和元数据同步仍遵守原有确认边界。socket 连接、监听状态和 FIFO 缓冲由当前主机内核拥有，通信不经过压缩、backend 或集群文件数据 RPC。通信限于同一主机的同一挂载视图，使用远程 backend 或远程 Meta 也不会获得跨主机 IPC。
 
@@ -131,10 +131,24 @@ cat /mnt/my-volume/alias.txt
 最后一个名字消失才释放该 inode 的逻辑配额并退休引用。新增链接不复制 chunk，也不重复计算逻辑用量。
 删除或覆盖已打开 inode 的最后链接会移除名字；已有文件 FD 仍可读写和查询属性，链接数为 0。打开目录被删除/覆盖后仍可 fstat；最后句柄关闭且后台任务结束后回收 inode、逻辑配额和缓存 pin。进程重启会清理没有存活句柄的持久 orphan。
 若已释放的共享句柄仍有待提交任务，最终删除会先等待并重新检查，提交失败则保留 inode；raw 队列仍沿用原有退休屏障。
-不支持目录硬链接、跨卷链接或符号链接。Afero 的具体 `*FS` 提供 `Link(oldname, newname)`；
+不支持目录硬链接或跨卷硬链接。Afero 的具体 `*FS` 提供 `Link(oldname, newname)`；
 共享 SDK/远程入口使用 `core.Access.Link`，删除和重命名所选名字使用 `Unlink(parent, name)` / `RenameEntry(...)`。`RenameEntryFlags(..., meta.RenameNoReplace)` 仅在目标不存在时移动；`meta.RenameExchange` 在单条事务中交换已有名字，可交换文件与非空目录。FUSE 对应 Linux `renameat2`，具体行为与验证见 [rename-flags.md](rename-flags.md)。
 FUSE 重命名支持普通替换，不支持 `renameat2` 的特殊 flags。
 完整元数据备份保留链接关系；按文件历史恢复会生成新 inode，边界见[历史版本](history.md)。
+
+## 符号链接
+
+FUSE 支持 `ln -s target link` 和 `readlink link`，无需配置开关；目标可相对、绝对或悬空。目标按原始字节保存，长度为 1..4095 字节且不含 NUL，mode 为 `0777`，不占普通文件的逻辑 payload 配额。`lstat` 查询链接本身，普通打开跟随目标；删除、改名或硬链接 symlink 操作链接本身。完整元数据备份、历史和跨引擎迁移保留目标及时间属性。
+
+FUSE 由客户端内核解释目标：相对目标从链接所在目录解析，绝对目标从客户端主机根解析。SDK 的 `core.ResolvePath` 与 Afero 将绝对目标限制在当前 Access 卷根；最多跟随 40 次，循环返回 `ELOOP`。不同入口共享同一持久目标字节，但绝对目标的解析根不同。远程 files 服务只处理认证命名空间内的 inode，target 不能切换服务端命名空间。NBD 导出普通块镜像，没有链接路径操作。
+
+```bash
+ln -s source.txt /mnt/my-volume/current
+readlink /mnt/my-volume/current
+cat /mnt/my-volume/current
+```
+
+当前开发格式为 metadata schema5；旧 schema3/4 卷明确拒绝，不自动升级。卷格式和 codec registry 仍为 v2，详见[持久格式](format.md)。
 
 ## 后台进程与卸载
 

@@ -19,18 +19,18 @@
 - attributes.go 的 UpdateAttributes 只接受 Mode/UID/GID/AccessTime/ModTime，只编码并更新一条 inode metadata，不读写 chunk 或 dentry 键；返回独立属性值（Chunks=nil）。预编码内容归异步回调所有，接受前失败不发布 RAM；size、kind、canonical 名称与 Nlink 保留最新状态，不给回调共享可变 manifest。
 - UpdateFileChunk、ReplaceChunk、UpdateAttributes、Modify 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；读者可见完整旧状态，成功接受后才短暂持 mu 发布。所有 Namespace 修改入口（包括 ClearChunks）遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。Modify callback 只操作独立 Entry，返回后不得保留引用；callback/校验/引擎接收失败均不发布 RAM，拓扑仍保留最新 canonical 名称与 Nlink。
 - `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。`rename_flags.go` 提供 RenameEntryFlags：NoReplace 对任何已有目标（包括同路径/同 inode 别名）返回 ErrExists；Exchange 以单条拓扑事务交换两个已存在的 dentry，允许不同类型和非空目录，预演两个目录的新 parent 防止双向成环。交换不删除 inode/chunks、不建立 orphan，别名与 Nlink 保留；普通替换的同 inode 两个名字仍不变。无替换的 canonical Rename 保留目标存在时报错。
-- Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v4。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
+- Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v5。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。
 
 - `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
 
-- 当前 metadata schema v4 的 chunk ref 保留 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
+- 当前 metadata schema v5 的 chunk ref 保留 manifest 二进制字符串，Ref 保持可比较以支持 CAS；不读取旧 schema。快照与 rebuild 展开 CDC 叶子后检查 backend 对象，不能查询并不存在的顶层对象。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/meta ./fs/core ./fs/quota ./export/blk`；关注不完整 batch、崩溃恢复、并发 Modify/ReplaceChunk、compact 与大文件局部更新。
 
 - OpenNamespace 只 Load 一次；LookupAttr 是不复制 manifest 的路径查询，Lookup/Get 继续返回独立的完整引用副本。性能变更须覆盖大 manifest 和并发首写，不能误把属性快照用于数据读取。
 
-- schema v4 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；本轮开发格式不兼容旧 schema，旧卷明确拒绝。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。
+- schema v5 的 dentries 用 parent inode + name 排序，inode/dentry 在同一事务更新，加载时校验完整性；本轮开发格式不兼容旧 schema，旧卷明确拒绝。ReadDirPage 通过 RangeReadTx Seek 返回有限属性页，不复制 Chunks；先持 namespace mutation 锁并跨 Barrier 追平异步写队列。Barrier 不承诺 fsync；闲置库不为分页提交空写事务。每页短事务，不在目录 fh 上长期保持 bbolt 读事务。
 
 - pebble/ 是独立 inode/dentry 原型，只有 Pebble 按需查询与 block cache，不加载全量索引；默认同步 WAL，NoSync 显式选择。尚未接入当前 Namespace 的 chunk/backup/quota 契约和三种导出，不能在 CLI 中冒充可用替换。实测与限制见 docs/metadata-pebble.md。
 
@@ -54,13 +54,13 @@
 
 - ListHistory 除条数外限制每页 8 MiB 编码记录（超大单条独占一页，最大 64 MiB）；大 manifest 不能让 limit=4096 一次放大为巨量堆内存。少于 limit 不表示结束，以空页为 EOF。
 
-- 历史二进制 CPFSHV03 可用 Patches 在不可变 base manifest 上回放打包对象的范围；属性描述最终保存状态。validate/backup/迁移/GC 必须同时包含 base 和 delta 引用。RecordHistoryJournal 将版本与单个最近 epoch 标记同事务提交，重复消费不产生副本；普通 RecordHistory 仍强制 Sync，不改变前台写语义。
+- 历史二进制 CPFSHV04 可用 Patches 在不可变 base manifest 上回放打包对象的范围；属性描述最终保存状态。validate/backup/迁移/GC 必须同时包含 base 和 delta 引用。RecordHistoryJournal 将版本与单个最近 epoch 标记同事务提交，重复消费不产生副本；普通 RecordHistory 仍强制 Sync，不改变前台写语义。
 
 - BeginHistoryJournal 在 active 键绑定原缓存 epoch，创建 inode 与绑定均提交后才允许首条日志，local/backend fsync 再同步两者（普通 journal Write 不承诺掉电持久）；RecordHistoryJournal 同一事务清 active 并记最近 committed epoch。Inspect/裸迁移拒绝 active 镜像，必须经 core checkpoint 标准化；不能导出缺本地日志的伪独立备份。
 
 - bbolt 对同步 Update/Barrier 立即提交已有 batch，不等待合并定时器；异步请求保留 100 µs 合并窗口，遇同步请求即结束收集。RecordHistory 对每个 inode 只执行一次保留索引扫描，组内重复写不重复扫描；事务原子性与 Sync 保持。
 
-- 历史校验分开遍历 base/patch，直接 ValidateHash，普通叶子不创建 LeafRefs/后端路径；CDC 仍完整展开校验。编码预留有界容量，解码直接读取 entry 二进制片段，不做 bytes→string→bytes。CPFSHV03 字节布局与校验范围不变；BenchmarkHistoryRecord 的吞吐是序列化字节，不能当成文件数据速度。
+- 历史校验分开遍历 base/patch，直接 ValidateHash，普通叶子不创建 LeafRefs/后端路径；CDC 仍完整展开校验。编码预留有界容量，解码直接读取 entry 二进制片段，不做 bytes→string→bytes。CPFSHV04 字节布局与校验范围不变；BenchmarkHistoryRecord 的吞吐是序列化字节，不能当成文件数据速度。
 
 - HistoryQuery.Recursive 使用 history_subtrees 的 ancestor SHA256 + ID 索引，逐祖先索引同条记录，根查询复用主表。分页保持 ID 升序与 8 MiB 页边界；追加/删除/保留原子更新，WalkHistory 校验缺失/多余索引。history_state.tree_index=1 标记开发格式，旧非空历史库缺标记时拒绝新增和递归查询，不做升级兼容，不允许静默遗漏旧条目。
 
@@ -70,9 +70,11 @@
 - OpenNamespace 拒绝将包含多个 catalog 空间的原始引擎直接作为单卷打开，必须 Scope（默认空间也显式 Scope）。InspectBoltNamespace 校验指定空间及全部物理 scope 与 catalog 的覆盖；InspectBoltFile、旧单卷迁移/备份/引用重写拒绝多空间镜像，防止只校验默认空间却发布整个共享库。多空间协调备份由 backup 逐空间验证，最终只拍一个共享 namespace DB。
 - namespace_transfer.go的ExportNamespaceImage将不可变/离线共享DB的选中scope转为独立逻辑bbolt镜像，不带全局catalog/replication marker或其他空间，保留历史与未知扩展bucket。NamespaceReplacementMutations只生成目标scope的确定复制操作，逐条和总payload有界；只用于新代数、尚inactive且未发布目录的离线WAL追加，不能直接改活动共享DB。backup-protections-v1是运营根，恢复合并current与selected保护，冲突key不同字节拒绝；文件数据和history按备份回退，其他空间完全不变。
 
-- schema v4 每条 inode 保存独立 AccessTime/ModTime/ChangeTime；presence + 有符号 Unix 秒 + 纳秒保留零值、epoch、负秒及 UnixNano 范围外年份，解码拒绝无效presence/纳秒/截断。根和创建节点初始化三时间；命名操作与父目录 mtime/ctime、源及幸存目标 ctime 在同事务更新，失败/noop不发布；RestoreEntry保留原atime/mtime并刷新ctime。历史CPFSHV03、复制batch v2同步拒绝旧编码；卷format版本不变。
+- schema v5 每条 inode 保存独立 AccessTime/ModTime/ChangeTime；presence + 有符号 Unix 秒 + 纳秒保留零值、epoch、负秒及 UnixNano 范围外年份，解码拒绝无效presence/纳秒/截断。根和创建节点初始化三时间；命名操作与父目录 mtime/ctime、源及幸存目标 ctime 在同事务更新，失败/noop不发布；RestoreEntry保留原atime/mtime并刷新ctime。历史CPFSHV04、复制batch v3同步拒绝旧编码；卷format版本不变。
 - times.go 的 WriteStamp 为前台数据修改发本 Namespace 内票据，发票本身不更新inode。mtime/ctime各自记录已接受order，延迟chunk只更新较新字段，防chmod/link/utimens被旧任务回滚；这些order不编码，只有成功接受后发布，最终inode退休删除。AttrWithWrite在一次短读锁下合并size/时间且Chunks=nil、无manifest复制；恢复按journal扫描顺序ReplayWriteStamp保留精确历史时间。显式空AttributeUpdate与PreserveTimes的clean flush不动时间；ReplaceChunk仅换ref不改时间。
 
 - WriteStamp绑定Namespace指针与Load代数；Load先由调用方停止导出/任务，再替换RAM索引并推进代数。旧代数/其他Namespace的票据在属性合并和chunk发布返回ErrStaleWriteStamp，不能在重建后重放旧任务；journal恢复重新分配本代顺序并保留已记录时间。
 
 - `orphan.go` 的 Retained 拓扑事务在移除最后 dentry 同时保留 inode/chunks 和最后绝对历史路径；Nlink=0 从索引派生。ReapOrphan 只删目标 inode/chunks/marker，不碰旧名字，禁止误删复用名字。普通 canonical Unlink/Rename、Link 及在 orphan 目录创建名字均拒绝无名 inode。Snapshot.Validate/Save/Load、原生快照、Export/Import、备份与引用扫描保留 marker 和所有 chunks；孤儿 inode 的 Path 不再跟随可已删除或复用的旧 parent。owner 生命周期由 core/适配器管理，不在 meta 模拟 FD。
+
+- schema v5 增加 KindSymlink=5 和内联 SymlinkTarget；名称后编码 target 原始字节串，mode 固定0777、size等于target字节数（1..4095，不含NUL）、无chunk/patch，其他类型target必须为空。Symlink原子创建完整节点，Readlink不跟随目标；Update/Modify不能改target。持久化、快照、历史CPFSHV04、复制batch v3、备份和跨引擎迁移必须精确保留非UTF8目标和三时间；拒绝schema3/4，不实现旧卷双读。

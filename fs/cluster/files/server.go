@@ -166,7 +166,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -310,6 +310,16 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return r, nil
 	case "lookup":
 		e, err := fs.Lookup(ctx, q.Parent, q.Name)
+		r := failure(err)
+		r.Entry = stripEntry(e)
+		return r, nil
+	case "readlink":
+		target, err := fs.Readlink(ctx, q.Inode)
+		r := failure(err)
+		r.Target = []byte(target)
+		return r, nil
+	case "symlink":
+		e, err := fs.Symlink(ctx, q.Parent, q.Name, string(q.Target), q.UID, q.GID)
 		r := failure(err)
 		r.Entry = stripEntry(e)
 		return r, nil

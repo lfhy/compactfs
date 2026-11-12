@@ -67,6 +67,9 @@ func regularFileError(kind meta.Kind) error {
 	if kind == meta.KindDirectory {
 		return syscall.EISDIR
 	}
+	if kind == meta.KindSymlink {
+		return syscall.ELOOP
+	}
 	if kind != meta.KindFile {
 		return syscall.EINVAL
 	}

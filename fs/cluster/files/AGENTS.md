@@ -32,6 +32,8 @@
 
 - 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。
 
-- schema4文件服务协议为默认空间v3/命名空间v4，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
+- schema5文件服务协议为默认空间v5/命名空间v6，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
 
 - `reference.go` 的 inode.retain/release 为远端目录 FD 保留 core.InodeReference，ID 绑定 namespace/principal/session 与连接 generation，与普通 handle 共用 MaxHandles 预算；读者允许持有目录引用。session 关闭/过期、Server.Close 释放引用，失败保持可重试资源。打开目标替换不预先关闭共享 DataFile；lease 门禁和原有确认边界仍有效。
+
+- symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v5/v6拒绝旧客户端/服务端。

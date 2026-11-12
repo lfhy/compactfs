@@ -17,7 +17,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 4
+const CurrentVersion = 5
 
 const (
 	entriesBucket  = "entries"
@@ -36,13 +36,17 @@ const (
 	KindFile      Kind = 2
 	KindSocket    Kind = 3
 	KindFIFO      Kind = 4
+	KindSymlink   Kind = 5
 )
 
 type Entry struct {
 	Inode  uint64
 	Parent uint64
 	Name   string
-	Kind   Kind
+	// SymlinkTarget is an opaque byte string, persisted inline only for symlinks.
+	// RPCs transport it separately as bytes to preserve non-UTF8 targets.
+	SymlinkTarget string `json:"-"`
+	Kind          Kind
 	// Nlink is derived from dentries, never encoded in the inode record.
 	Nlink      uint32
 	Mode       uint32
@@ -134,7 +138,14 @@ func validateEntryData(entry Entry) error {
 	if entry.Mode&^uint32(0o7777) != 0 || entry.Size < 0 {
 		return ErrInvalidEntry
 	}
+	if entry.Kind != KindSymlink && entry.SymlinkTarget != "" {
+		return fmt.Errorf("non-symlink has a target: %w", ErrInvalidEntry)
+	}
 	switch entry.Kind {
+	case KindSymlink:
+		if err := validateSymlinkTarget(entry.SymlinkTarget); err != nil || entry.Size != int64(len(entry.SymlinkTarget)) || len(entry.Chunks) != 0 || entry.Mode != 0777 {
+			return fmt.Errorf("invalid symlink attributes: %w", ErrInvalidEntry)
+		}
 	case KindFile:
 		return nil
 	case KindDirectory:
@@ -715,11 +726,15 @@ func (n *Namespace) List(parent uint64) ([]Entry, error) {
 }
 
 func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32) (Entry, error) {
+	return n.create(ctx, parent, name, kind, mode, uid, gid, "")
+}
+
+func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string) (Entry, error) {
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
 	mode &= 0o7777
-	if err := validateEntryData(Entry{Kind: kind, Mode: mode}); err != nil {
+	if err := validateEntryData(Entry{Kind: kind, Mode: mode, SymlinkTarget: target, Size: int64(len(target))}); err != nil {
 		return Entry{}, err
 	}
 	n.mutationMu.RLock()
@@ -743,7 +758,7 @@ func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind
 	}
 	inode := n.snapshot.NextInode
 	stamp := n.NewWriteStamp()
-	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime}
+	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, SymlinkTarget: target, Size: int64(len(target))}
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()
@@ -993,6 +1008,9 @@ func prepareEntryUpdate(entry, old Entry) (Entry, error) {
 	if entry.Kind != old.Kind {
 		return Entry{}, fmt.Errorf("cannot change inode kind: %w", ErrInvalidEntry)
 	}
+	if entry.SymlinkTarget != old.SymlinkTarget {
+		return Entry{}, fmt.Errorf("cannot change symlink target: %w", ErrInvalidEntry)
+	}
 	if err := validateEntryData(entry); err != nil {
 		return Entry{}, err
 	}
@@ -1170,6 +1188,7 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	data = appendTimestamp(data, entry.AccessTime)
 	data = appendTimestamp(data, entry.ChangeTime)
 	data = appendString(data, entry.Name)
+	data = appendString(data, entry.SymlinkTarget)
 	data = appendUvarint(data, uint64(len(entry.Chunks)))
 	for _, ref := range entry.Chunks {
 		data = appendString(data, ref.Hash)
@@ -1286,7 +1305,7 @@ func decodeEntry(data []byte) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	if kind < uint64(KindDirectory) || kind > uint64(KindFIFO) {
+	if kind < uint64(KindDirectory) || kind > uint64(KindSymlink) {
 		return Entry{}, fmt.Errorf("unknown kind %d: %w", kind, ErrInvalidEntry)
 	}
 	entry.Kind = Kind(kind)
@@ -1320,6 +1339,9 @@ func decodeEntry(data []byte) (Entry, error) {
 		return Entry{}, err
 	}
 	if entry.Name, err = readString(); err != nil {
+		return Entry{}, err
+	}
+	if entry.SymlinkTarget, err = readString(); err != nil {
 		return Entry{}, err
 	}
 	chunkCount, err := read()

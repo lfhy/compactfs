@@ -24,6 +24,8 @@ type Access interface {
 	Lookup(context.Context, uint64, string) (meta.Entry, error)
 	Create(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32) (meta.Entry, error)
 	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
+	Symlink(context.Context, uint64, string, string, uint32, uint32) (meta.Entry, error)
+	Readlink(context.Context, uint64) (string, error)
 	Unlink(context.Context, uint64, string) error
 	RenameEntry(context.Context, uint64, string, uint64, string) error
 	RenameEntryFlags(context.Context, uint64, string, uint64, string, meta.RenameFlags) error

@@ -39,6 +39,8 @@ func (i fileInfo) Mode() os.FileMode {
 		mode |= os.ModeSocket
 	case meta.KindFIFO:
 		mode |= os.ModeNamedPipe
+	case meta.KindSymlink:
+		mode |= os.ModeSymlink
 	}
 	for _, bit := range []struct {
 		unix   uint32

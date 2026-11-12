@@ -296,6 +296,8 @@ func typeMode(entry meta.Entry) uint32 {
 		return syscall.S_IFSOCK
 	case meta.KindFIFO:
 		return syscall.S_IFIFO
+	case meta.KindSymlink:
+		return syscall.S_IFLNK
 	}
 	return syscall.S_IFREG
 }
@@ -319,3 +321,26 @@ var _ fusefs.FileWriter = (*Handle)(nil)
 var _ fusefs.FileFlusher = (*Handle)(nil)
 var _ fusefs.FileFsyncer = (*Handle)(nil)
 var _ fusefs.FileReleaser = (*Handle)(nil)
+
+func (n *Node) Symlink(ctx context.Context, target, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+	_, uid, gid, status := n.createAttributes(ctx, meta.KindSymlink, 0777)
+	if status != 0 {
+		return nil, status
+	}
+	entry, err := n.FS.Symlink(ctx, n.Entry.Inode, name, target, uid, gid)
+	if err != nil {
+		return nil, core.RequestErrno(ctx, err)
+	}
+	child := n.newChild(ctx, entry)
+	n.AddChild(name, child, false)
+	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
+	return child, 0
+}
+
+func (n *Node) Readlink(ctx context.Context) ([]byte, syscall.Errno) {
+	target, err := n.FS.Readlink(ctx, n.Entry.Inode)
+	return []byte(target), core.RequestErrno(ctx, err)
+}
+
+var _ fusefs.NodeSymlinker = (*Node)(nil)
+var _ fusefs.NodeReadlinker = (*Node)(nil)

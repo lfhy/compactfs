@@ -44,7 +44,7 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | --- | --- | --- |
 | 内容哈希 | `github.com/zeebo/xxh3 v1.1.0` 的 XXH3-128 | 高吞吐非密码学哈希，32 字符小写十六进制，针对原始内容计算 |
 | 分块 | raw 窗口默认 FUSE 4 MiB、blk 64 KiB；backend 可选 fixed/FastCDC | CDC 使用跳过 min、归一化 Gear 切分，默认 min/avg/max 约窗口的 1/32、1/8、1/2；边界限定窗口，保持随机写放大有界 |
-| 卷格式 | `fs/format` v2 二进制标记，metadata schema v4、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
+| 卷格式 | `fs/format` v2 二进制标记，metadata schema v5、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 引用校验 | chunk.ValidateHash + codec/manifest 校验 | 元数据历史直接校验 digest，普通叶子不构造路径/叶子副本；CDC 完整校验，格式与校验和不变 |
 | 元数据 | 自有 Engine + bbolt/Pebble（auto 新库默认 bbolt） | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
@@ -82,7 +82,7 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 
 目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。bbolt Range 直接 Seek；每页先通过无 fsync 的 Barrier 追平异步写队列，闲置库跳过空事务。FUSE 使用目录 fh 和有界 READDIRPLUS 回复，Lookup 继续由上游登记，Afero 有限数量枚举同样分页；每句柄默认 256、最多 4096 条。跨页不持有长期数据库快照，远处 cookie seek 可有界重扫。
 
-生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v4 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
+生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v5 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
 
 实验 `fs/meta/pebble` 固定 `github.com/cockroachdb/pebble/v2 v2.1.7`：紧凑 I/D、只用 block cache、MemTable、Bloom、WAL/WriteBatch/Snapshot；默认每次修改同步 WAL，NoSync 另行显式选择。原型不承担现有 chunk 与备份契约。FreeCache v1.2.7、Ristretto/v2 v2.4.2 只在临时 modfile 的静态读取基准中比较，没有加入产品依赖或可变元数据缓存；[数据与边界](../docs/metadata-pebble.md)。
 
@@ -101,7 +101,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `fs/cache/writer/journal.go` 使用纯 Go 文件 I/O、CRC32C 和随机 epoch 实现有界追加文件，复用 raw cache 的元数据 owner/flock。Append 与 fsync 分离，调用方预留容量后才能改变内存；消费结果和 epoch 提交成功后才能 Reset。重开拒绝完整记录损坏，仅截断不完整尾帧。core 显式 journal 模式使用它，默认 backend 逐次确认仍保持。
 
-历史记录 CPFSHV03 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
+历史记录 CPFSHV04 可表示不可变 base + packed-object 范围增量，按序回放，备份校验两类引用。core 恢复先物化受影响窗口再原子发布新 inode；metadata 的 epoch 和版本同事务提交，消费重试幂等。backend 模式保留严格写历史，journal 模式逐次追加，fsync 本地确认、checkpoint 后远端确认。
 
 本地历史日志使用既有 `github.com/minio/minlz` 的 SuperFast block，raw 可关闭，不与 backend minlz stream/chunk 格式混用。记录自带类型，CRC 覆盖已存内容，先验证 decoded length 和原文预算；复用编码/解码缓冲。原文/物理预算及 stat.history 同时保留，压缩不是放大队列的理由。
 
@@ -124,3 +124,5 @@ AK撤销表复用bbolt持久化revision floor与disabled墓碑，atomic快照服
 RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous补齐；FreeBytes只做准入、Draining不承接新副本。repair/rebalance完整读回校验、验新receipt后CAS发布。当前Raft runtime拒绝在线物理GC，跨leader删除fencing尚未实现；底层GC仍要求publication freeze、全空间根及对象/字节/时间预算。备份保护生命周期绑定backend/key/digest，未知发布保守保留，显式reconcile释放确认删除的备份根。
 
 时间戳使用 presence + signed Unix秒 + 纳秒；inode属性更新与单chunk提交保持增量。前台时间票据只负责单进程在途写的mtime/ctime排序，持久记录保存真实时间；journal写记录带旧/新ctime，重放恢复精确时间。默认noatime，不给读取增加metadata事务；显式utimens/Chtimes准确设置atime/mtime并刷新ctime。
+
+- metadata schema v5 在三时间/name后保存symlink target原始字节，mode0777、size为1..4095字节且无NUL；history为CPFSHV04，复制batch v3，files默认/命名空间协议v5/v6。其他kind的target为空，未知schema拒绝。files用显式[]byte/base64控制字段避免JSON破坏非UTF8；target元数据不进入chunk或普通文件payload quota。

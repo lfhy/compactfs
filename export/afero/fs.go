@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -93,21 +94,29 @@ func (f *FS) OpenFile(name string, flag int, perm os.FileMode) (aferofs.File, er
 	}
 	access := flag & (os.O_WRONLY | os.O_RDWR)
 	writable := access == os.O_WRONLY || access == os.O_RDWR
-	const allowed = os.O_WRONLY | os.O_RDWR | os.O_CREATE | os.O_EXCL | os.O_APPEND | os.O_TRUNC | os.O_SYNC
+	const allowed = os.O_WRONLY | os.O_RDWR | os.O_CREATE | os.O_EXCL | os.O_APPEND | os.O_TRUNC | os.O_SYNC | syscall.O_NOFOLLOW | syscall.O_DIRECTORY
 	if access == os.O_WRONLY|os.O_RDWR || flag&^allowed != 0 || flag&os.O_TRUNC != 0 && !writable {
 		return nil, pathError("open", name, os.ErrInvalid)
 	}
-	entry, err := f.lookup(clean, directory)
+	trailingDirectory := directory
+	if flag&syscall.O_DIRECTORY != 0 {
+		directory = true
+	}
+	if directory && !strings.HasSuffix(clean, "/") {
+		clean += "/"
+	}
+	exclusive := flag&(os.O_CREATE|os.O_EXCL) == os.O_CREATE|os.O_EXCL
+	resolved, err := core.ResolvePath(f.ctx, f.storage, clean, core.PathOptions{FollowFinal: !exclusive && (flag&syscall.O_NOFOLLOW == 0 || trailingDirectory), AllowMissingFinal: flag&os.O_CREATE != 0})
+	entry := resolved.Entry
 	created := false
-	if errors.Is(err, meta.ErrNotFound) && flag&os.O_CREATE != 0 && !directory {
-		parent, base, parentErr := f.parent(clean)
-		if parentErr != nil {
-			return nil, pathError("open", name, parentErr)
-		}
-		entry, err = f.storage.Create(f.ctx, parent.Inode, base, meta.KindFile, unixMode(perm), 0, 0)
+	if err == nil && resolved.Missing {
+		entry, err = f.storage.Create(f.ctx, resolved.Parent, resolved.Name, meta.KindFile, unixMode(perm), 0, 0)
 		created = err == nil
-	} else if err == nil && flag&(os.O_CREATE|os.O_EXCL) == os.O_CREATE|os.O_EXCL {
+	} else if err == nil && exclusive {
 		err = os.ErrExist
+	}
+	if err == nil && entry.Kind == meta.KindSymlink {
+		err = syscall.ELOOP
 	}
 	if err != nil {
 		return nil, pathError("open", name, err)
@@ -182,14 +191,19 @@ func (f *FS) MkdirAll(name string, perm os.FileMode) error {
 	if err != nil {
 		return pathError("mkdir", name, err)
 	}
-	parent, err := f.lookup("/", true)
-	if err != nil {
-		return pathError("mkdir", name, err)
-	}
+	current := ""
 	for _, component := range splitPath(clean) {
-		entry, lookupErr := f.storage.Lookup(f.ctx, parent.Inode, component)
+		if component == "" {
+			continue
+		}
+		current += "/" + component
+		entry, lookupErr := f.lookup(current, true)
 		if errors.Is(lookupErr, meta.ErrNotFound) {
-			entry, lookupErr = f.storage.Create(f.ctx, parent.Inode, component, meta.KindDirectory, unixMode(perm), 0, 0)
+			parent, base, parentErr := f.parent(current)
+			if parentErr != nil {
+				return pathError("mkdir", name, parentErr)
+			}
+			entry, lookupErr = f.storage.Create(f.ctx, parent.Inode, base, meta.KindDirectory, unixMode(perm), 0, 0)
 		}
 		if lookupErr != nil {
 			return pathError("mkdir", name, lookupErr)
@@ -197,7 +211,6 @@ func (f *FS) MkdirAll(name string, perm os.FileMode) error {
 		if entry.Kind != meta.KindDirectory {
 			return pathError("mkdir", name, syscall.ENOTDIR)
 		}
-		parent = entry
 	}
 	return nil
 }
@@ -246,7 +259,7 @@ func (f *FS) Remove(name string) error {
 	clean, directory, err := cleanName(name)
 	if err == nil {
 		var entry meta.Entry
-		entry, err = f.lookup(clean, directory)
+		entry, err = f.lookupNoFollow(clean, directory)
 		if err == nil {
 			if entry.Inode == 1 {
 				err = syscall.EBUSY
@@ -270,7 +283,7 @@ func (f *FS) RemoveAll(name string) error {
 	clean, directory, err := cleanName(name)
 	var entry meta.Entry
 	if err == nil {
-		entry, err = f.lookup(clean, directory)
+		entry, err = f.lookupNoFollow(clean, directory)
 	}
 	if errors.Is(err, meta.ErrNotFound) {
 		return nil
@@ -338,7 +351,7 @@ func (f *FS) Rename(oldname, newname string) error {
 	if err != nil {
 		return wrap(err)
 	}
-	source, err := f.lookup(oldclean, olddir)
+	source, err := f.lookupNoFollow(oldclean, olddir)
 	if err != nil {
 		return wrap(err)
 	}
@@ -346,7 +359,7 @@ func (f *FS) Rename(oldname, newname string) error {
 	if err != nil {
 		return wrap(err)
 	}
-	target, targetErr := f.lookup(newclean, newdir)
+	target, targetErr := f.lookupNoFollow(newclean, newdir)
 	if targetErr != nil && !errors.Is(targetErr, meta.ErrNotFound) {
 		return wrap(targetErr)
 	}
@@ -384,7 +397,7 @@ func (f *FS) Link(oldname, newname string) error {
 	if err != nil {
 		return wrap(err)
 	}
-	source, err := f.lookup(oldclean, olddir)
+	source, err := f.lookupNoFollow(oldclean, olddir)
 	if err != nil {
 		return wrap(err)
 	}
@@ -526,3 +539,86 @@ func (f *FS) Close() error {
 }
 
 var _ aferofs.Fs = (*FS)(nil)
+
+// LstatIfPossible reports the link itself; all intermediate links are resolved.
+func (f *FS) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.ready(); err != nil {
+		return nil, true, pathError("lstat", name, err)
+	}
+	clean, directory, err := cleanName(name)
+	if err != nil {
+		return nil, true, pathError("lstat", name, err)
+	}
+	var entry meta.Entry
+	if directory {
+		entry, err = f.lookup(clean, true)
+	} else {
+		entry, err = f.lookupNoFollow(clean, false)
+	}
+	if err == nil {
+		entry, err = f.statEntry(entry)
+	}
+	if err != nil {
+		return nil, true, pathError("lstat", name, err)
+	}
+	return newInfo(entry, path.Base(clean)), true, nil
+}
+
+// SymlinkIfPossible stores oldname verbatim as a target within this volume.
+func (f *FS) SymlinkIfPossible(oldname, newname string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	wrap := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return &os.LinkError{Op: "symlink", Old: oldname, New: newname, Err: storageError(err)}
+	}
+	if err := f.ready(); err != nil {
+		return wrap(err)
+	}
+	clean, directory, err := cleanName(newname)
+	if err != nil {
+		return wrap(err)
+	}
+	if directory {
+		if _, err := f.lookup(clean, true); err == nil {
+			return wrap(os.ErrExist)
+		} else {
+			return wrap(err)
+		}
+	}
+	parent, base, err := f.parent(clean)
+	if err != nil {
+		return wrap(err)
+	}
+	_, err = f.storage.Symlink(f.ctx, parent.Inode, base, oldname, 0, 0)
+	return wrap(err)
+}
+
+func (f *FS) ReadlinkIfPossible(name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.ready(); err != nil {
+		return "", pathError("readlink", name, err)
+	}
+	clean, directory, err := cleanName(name)
+	if err != nil {
+		return "", pathError("readlink", name, err)
+	}
+	var entry meta.Entry
+	if directory {
+		entry, err = f.lookup(clean, true)
+	} else {
+		entry, err = f.lookupNoFollow(clean, false)
+	}
+	if err != nil {
+		return "", pathError("readlink", name, err)
+	}
+	target, err := f.storage.Readlink(f.ctx, entry.Inode)
+	return target, pathError("readlink", name, err)
+}
+
+var _ aferofs.Symlinker = (*FS)(nil)

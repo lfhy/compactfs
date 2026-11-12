@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -24,7 +23,7 @@ func cleanName(name string) (string, bool, error) {
 		return "", false, os.ErrInvalid
 	}
 	name = filepath.ToSlash(name)
-	return path.Clean("/" + name), strings.HasSuffix(name, "/"), nil
+	return "/" + strings.TrimLeft(name, "/"), strings.HasSuffix(name, "/"), nil
 }
 
 func splitPath(clean string) []string {
@@ -66,33 +65,33 @@ func (f *FS) ready() error {
 
 // lookup is called with FS.mu held so path mutations in this adapter serialize.
 func (f *FS) lookup(clean string, directory bool) (meta.Entry, error) {
-	entry, err := f.storage.GetAttr(f.ctx, 1)
-	if err != nil {
-		return meta.Entry{}, err
+	if directory && !strings.HasSuffix(clean, "/") {
+		clean += "/"
 	}
-	if clean != "/" {
-		for _, component := range strings.Split(strings.TrimPrefix(clean, "/"), "/") {
-			if entry.Kind != meta.KindDirectory {
-				return meta.Entry{}, syscall.ENOTDIR
-			}
-			entry, err = f.storage.Lookup(f.ctx, entry.Inode, component)
-			if err != nil {
-				return meta.Entry{}, err
-			}
-		}
+	result, err := core.ResolvePath(f.ctx, f.storage, clean, core.PathOptions{FollowFinal: true})
+	return result.Entry, err
+}
+
+func (f *FS) lookupNoFollow(clean string, directory bool) (meta.Entry, error) {
+	if directory && !strings.HasSuffix(clean, "/") {
+		clean += "/"
 	}
-	if directory && entry.Kind != meta.KindDirectory {
-		return meta.Entry{}, syscall.ENOTDIR
-	}
-	return entry, nil
+	result, err := core.ResolvePath(f.ctx, f.storage, clean, core.PathOptions{})
+	return result.Entry, err
 }
 
 func (f *FS) parent(clean string) (meta.Entry, string, error) {
-	if clean == "/" {
+	clean = strings.TrimRight(clean, "/")
+	if clean == "" {
 		return meta.Entry{}, "", syscall.EBUSY
 	}
-	entry, err := f.lookup(path.Dir(clean), true)
-	return entry, path.Base(clean), err
+	split := strings.LastIndexByte(clean, '/')
+	parentPath, base := clean[:split], clean[split+1:]
+	if parentPath == "" {
+		parentPath = "/"
+	}
+	entry, err := f.lookup(parentPath, true)
+	return entry, base, err
 }
 
 func (f *FS) syncMetadata(ctx context.Context) error {

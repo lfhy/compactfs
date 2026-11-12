@@ -44,6 +44,9 @@ func newPermissions(options Options) (permissions, error) {
 }
 
 func (p permissions) mode(kind meta.Kind, mode uint32) uint32 {
+	if kind == meta.KindSymlink {
+		return 0777
+	}
 	mask := p.fmask
 	if kind == meta.KindDirectory {
 		mask = p.dmask

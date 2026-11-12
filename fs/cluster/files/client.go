@@ -469,3 +469,13 @@ func readExact(r io.Reader, size int64) ([]byte, error) {
 	}
 	return data, nil
 }
+
+func (c *Client) Symlink(ctx context.Context, parent uint64, name, target string, uid, gid uint32) (meta.Entry, error) {
+	r, err := c.call(ctx, "symlink", request{Parent: parent, Name: name, Target: []byte(target), UID: uid, GID: gid})
+	return r.Entry, err
+}
+
+func (c *Client) Readlink(ctx context.Context, inode uint64) (string, error) {
+	r, err := c.call(ctx, "readlink", request{Inode: inode})
+	return string(r.Target), err
+}
