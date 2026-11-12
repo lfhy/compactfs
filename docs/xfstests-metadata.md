@@ -77,9 +77,9 @@ python3 scripts/verify-xfstests.py \
 首轮验证已经发现以下兼容差异，后续以配对报告和修复后的真实重跑为准：
 
 - 最后链接的打开删除/覆盖已按[持久 orphan 生命周期](open-unlink.md)实现；generic/035 在两引擎均已单独 PASS，覆盖文件/目录旧 FD 的 fstat。FUSE cwd/O_PATH 与远端 FD 跨失效 term 不由此承诺。
-- schema v4 已保存独立 atime/mtime/ctime，命名操作维护父目录时间，默认 noatime；运行期 WriteStamp 保持延迟提交与显式属性修改的顺序。历史报告中的时间戳失败保留，当前通过范围以各次新报告为准，不能把 FUSE 回复补当前时间当作持久实现。
+- 当前 schema v6 保存独立 atime/mtime/ctime，命名操作维护父目录时间，默认 noatime；运行期 WriteStamp 保持延迟提交与显式属性修改的顺序。历史报告中的时间戳失败保留，当前通过范围以各次新报告为准，不能把 FUSE 回复补当前时间当作持久实现。
 - FUSE 的 `.`/`..`、cookie、seek/rewind 与移动后父 inode 已按上述范围修复并重跑；目录被删除/覆盖后旧 FD 的 fstat 已由持久 orphan 生命周期接入并通过 035。
-- symlink、设备 mknod 和 ACL/xattr 等能力尚未实现，不能以这些前置条件未满足声称对应测试通过。
+- symlink、设备 mknod/rdev 与原子 renameat2 已接入共享层和 FUSE；设备访问需显式 dev。ACL/xattr 仍未实现，不能以缺少前置条件造成的 NOTRUN 声称对应测试通过。
 
 这些问题与性能目标同时维护。优化读锁、开文件或批处理时，应保留原子 rename、别名共享、旧/新状态完整可见，以及错误回滚和持久性；不通过减少校验、漏目录项或提前确认换取速度。
 

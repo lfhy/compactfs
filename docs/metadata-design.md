@@ -8,7 +8,7 @@ Meta 的目标是专门处理命名空间、inode 属性、文件引用和并发
 
 ```mermaid
 flowchart LR
-    C[客户端 / FUSE / SDK] -->|命名与属性、小型读写计划| M[Meta：内存索引与事务]
+    C[FUSE 客户端：挂载进程] -->|命名与属性、小型读写计划| M[Meta：内存索引与事务]
     M -->|确定的元数据修改| R[Raft 多数派与本机 Apply]
     M -->|节点位置、范围与凭据| C
     C -->|不可变对象与持久回执| D[Data]
@@ -20,6 +20,10 @@ flowchart LR
 
 Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、chunk 引用及提交版本；服务层负责文件句柄、写租约和引用发布，placement 负责对象位置与副本确认。Data 负责对象存取和持久化；Compress 执行编码；Auth 负责身份和授权；Gateway 负责发现、连接和转发。Gateway 不成为第二份命名空间权威。
 
+这里的客户端就是 FUSE 挂载进程。应用经过 Linux VFS/FUSE 调用它；集群挂载在进程内使用 `files.Client` 访问 Meta/Data，本地挂载直接使用 `core.FileSystem` 和 Namespace RAM 索引。嵌入式 Afero、blk 复用同一 Access 边界。后续热元数据副本与订阅消费者也由挂载进程持有，随挂载启动和关闭。
+
+当前远端属性/目录项 TTL 为 0，数据句柄使用 DIRECT_IO，尚未启用客户端元数据副本。规划中的异步失效只服务于显式缓存模式：先取得带游标的快照，后台消费有界变更队列，溢出或换代后重新同步；写入不等待订阅者 ACK。仅靠异步通知无法保证跨客户端缓存命中线性一致，默认强一致查询继续经过权威门禁。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，接入缓存时必须一并处理。
+
 集群写入必须保留顺序：有效主节点接收请求 → 校验当前版本/租约与数据回执 → 元数据修改经多数派提交 → 本机数据库应用 → 原子发布 RAM 状态 → 成功回复。读者只能看到完整旧状态或完整新状态；已返回的成功修改必须对其后的强一致查询可见。失去多数派或主身份后停止准入，不能用地址缓存或凭据有效期代替新鲜的一致性检查。
 
 本地引擎普通修改可先接受到有界写队列，再由显式同步建立持久化边界；集群复制引擎在共识确认后应用。两者的确认边界不能混写。普通操作成功、local fsync、backend fsync、集群多数派提交分别按实际路径描述，不能为了减少往返提前确认。
@@ -30,7 +34,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 `UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk`、`Update/Modify` 与 Link/Unlink/Rename/Exchange、孤儿回收、历史恢复、ClearChunks 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。历史恢复的 Barrier/View 一并释放 RAM 锁；ClearChunks 保留同步完成边界。50ms 人为停顿、满队列及早期增量更新修复见[读锁证据](metadata-reader-progress-20261111.md)，完整拓扑路径与读写争用取舍见[拓扑修改验证](metadata-topology-progress-20261112.md)，均不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
 
-metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。兼容性验证见[时间戳记录](metadata-timestamps-validation-20261112.md)。
+metadata schema v6 保存独立 atime/mtime/ctime、symlink 原始 target 和设备 rdev，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。时间戳最初合入 schema v4 的验证见[时间戳记录](metadata-timestamps-validation-20261112.md)，当前布局见[格式说明](format.md)。
 
 目录读取采用有限页和名字游标；FUSE 虚拟 `.`/`..` 不写入持久命名空间。三种导出共用 core，FUSE/SDK 的命名与属性行为应一致；NBD 导出镜像文件的数据和同步接口，块设备上由客户机文件系统维护自己的目录和 inode。
 
@@ -64,8 +68,8 @@ metadata schema v4 已持久化独立 atime/mtime/ctime，显式设置时间和�
 
 早期小型 xfstests 列表在两引擎上均为 7 PASS / 4 FAIL / 4 NOTRUN；该历史基线保留在原始报告，不能作为当前修复后的结果或完整 POSIX 兼容性证明。
 
-- **时间戳**：schema v4 已保存独立 atime/mtime/ctime；共享 core、FUSE/Afero 与远端传递显式 setter，默认 noatime。命名操作同事务维护父目录 mtime/ctime 与源/幸存目标 ctime；数据发布按 Namespace.WriteStamp 的运行期顺序合并，旧任务不能覆盖更新更晚的属性事件。原始历史、备份及复制使用相同版本门禁，旧编码明确拒绝。打开 inode 被 detach 后保留时间顺序状态，直到最终回收；本项仍须按实际测试范围评估兼容性。
+- **时间戳**：当前 schema v6 保存独立 atime/mtime/ctime；共享 core、FUSE/Afero 与远端传递显式 setter，默认 noatime。命名操作同事务维护父目录 mtime/ctime 与源/幸存目标 ctime；数据发布按 Namespace.WriteStamp 的运行期顺序合并，旧任务不能覆盖更新更晚的属性事件。原始历史、备份及复制使用相同版本门禁，旧编码明确拒绝。打开 inode 被 detach 后保留时间顺序状态，直到最终回收；本项仍须按实际测试范围评估兼容性。
 - **打开后的删除与覆盖**：共享 core 已支持名字先消失、旧文件 FD 继续访问同一 inode、打开目录被覆盖后 fstat；Nlink=0 的持久 orphan 在最后前端 owner 与可变 RAM/raw 持久化任务结束后回收数据引用、raw pin 与额度。备份/引用扫描保留其数据，启动先恢复 journal 再清无主 orphan。远端目录引用绑定会话；失效 term/新 runtime 不延续旧 FD。FUSE cwd/O_PATH 的独立引用生命周期仍需补齐，不能把 generic/035 通过等同于完整 POSIX 兼容。
-- **其他能力**：symlink、设备节点、ACL/xattr 等尚未实现。Unix socket/FIFO 的路径元数据已支持，实际 IPC 由同主机内核提供，不能解释成跨主机通信。
+- **链接与特殊节点**：共享层与 FUSE/远端已支持 symlink、设备节点、socket/FIFO 和原子 renameat2 NOREPLACE/EXCHANGE。设备节点默认 nodev，可显式开启 dev；设备访问和 IPC 都由挂载客户端的主机内核执行。ACL/xattr、FUSE cwd/O_PATH 的独立生命周期仍未补齐，Afero 部分路径边界也不能由内核用例推导。
 
 目标体验包含原子命名操作、共享硬链接属性、完整目录遍历、准确错误和同步语义；网络文件系统仍有网络与共识延迟。性能优化以这些行为不退化为前提。
