@@ -221,9 +221,9 @@ Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 
 
 本地Lookup将LookupAttr结果交给与Attr共用的currentAttr，无loaded写状态直接返回已有属性；有state/Handle时保持原锁和AttrWithWrite重新读取，分别比较mtime/ctime写顺序，最后还原实际dentry的parent/name。stagedFiles只读查找使用RLock，不创建写状态或第二份缓存。纯RAM基准见[Lookup重复查询优化](../docs/lookup-ram-performance-20261112.md)，不代表FUSE往返或磁盘吞吐。
 
-本地 FUSE 在 INIT 请求 DIRECT_IO_ALLOW_MMAP，支持该能力的内核允许 DIRECT_IO 文件共享映射；未开启 writeback-cache。mmap 修改仍经 FUSE WRITE 进入共享 core，msync/fsync 与卸载重开读回保持现有同步边界。远端仍等待跨客户端数据失效协议，不自动开启共享映射。两引擎真实内核验证见 [mmap 记录](../docs/fuse-mmap-validation-20261112.md)。
+FUSE Mount 固定数据缓存策略并复制到全部子 Node：本地默认 Open/Create flags=0，使用 kernel cached/write-through，普通 write 等待共享 core 接受；同挂载的 mmap 和普通读写共用内核页视图，msync/fsync 保持原确认边界。显式 Options.DirectIO / --direct-io / fuse.direct_io 或远端令两条路径均 DIRECT_IO，仅 direct+staging 追加 PARALLEL_DIRECT_WRITES。所有模式禁用 WRITEBACK_CACHE 和 DIRECT_IO_ALLOW_MMAP，不设置 KEEP_CACHE；direct/remote 不支持共享 mmap。
 
-FUSE Open 与 Create 共用 DIRECT_IO 策略，首个创建 FD 不再成为内核缓存读者；存在 staging 时两条路径才同样追加 PARALLEL_DIRECT_WRITES。普通 pread 在另一个 FD 的 pwrite 成功返回后必须读取共享 core 的最新内容，这与 fsync 持久性边界分开。此前本地无 staging 的 Create flags=0 与 Open DIRECT_IO 混用，官方 209 程序固定 reader-first 后在两引擎复现旧字节；修复和受控窗口测试的证据范围见 [创建句柄一致性](../docs/fuse-create-coherence-20261112.md)。Afero/NBD 不使用 FUSE 的打开回复标志，继续复用原共享 core。
+cached 模式要求 FUSE 拥有数据修改路径。同 core 的外部 SDK/Afero/NBD 或另一挂载修改时须使用 direct，当前未实现这些外部修改的内核页失效协议；元数据仍按各自 TTL 管理。远端保持强制 direct、零属性/目录项 TTL 和权威 Gate，不因配置 false 改变。Afero/NBD 的公共存储选项和同步语义保持原状。策略、错误拒绝、同页混写及重开回归见[数据缓存策略](../docs/cache-policy.md)；[创建句柄历史](../docs/fuse-create-coherence-20261112.md)与[direct-mmap 历史](../docs/fuse-mmap-validation-20261112.md)保留旧源码结果。
 
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
 

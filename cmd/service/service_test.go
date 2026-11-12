@@ -17,7 +17,7 @@ import (
 func TestServiceEnableDisablePreservesOtherJobs(t *testing.T) {
 	state := fakeCrontab(t)
 	config, _ := conf.DefaultPath()
-	createServiceConfig(t, config)
+	createServiceConfig(t, config, "--direct-io")
 	original := "# user job\nSHELL=/bin/sh\n10 3 * * * /usr/bin/true\n"
 	if err := os.WriteFile(state, []byte(original), 0o600); err != nil {
 		t.Fatal(err)

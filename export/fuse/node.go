@@ -21,6 +21,7 @@ type Node struct {
 	attrTTL     time.Duration
 	Entry       meta.Entry
 	permissions permissions
+	directIO    bool
 }
 
 func (n *Node) Lookup(ctx context.Context, name string, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
@@ -62,10 +63,6 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	if n.Entry.Kind != meta.KindFile {
 		return nil, 0, syscall.EINVAL
 	}
-	// Direct I/O lets the kernel issue large concurrent FUSE requests without
-	// first copying the stream through its page cache. Decoded backend chunks
-	// are shared by the filesystem, while mutable writes have explicit
-	// write-back ownership in Handle.
 	handle, err := n.FS.OpenData(ctx, n.Entry.Inode)
 	if err != nil {
 		return nil, 0, core.RequestErrno(ctx, err)
@@ -73,10 +70,12 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	return newHandle(handle), n.fileOpenFlags(), 0
 }
 
-// Every data handle uses the same cache policy, including the first Create FD.
-// Mixing a cached Create reader with direct Open writers can leave kernel
-// readahead pages outside the shared core's mutable-data ownership.
+// Every handle, including the first Create FD and reconstructed children, uses
+// the same mount policy. Remote reads must continue through the authority Gate.
 func (n *Node) fileOpenFlags() uint32 {
+	if !n.directIO && !n.FS.IsRemote() {
+		return 0
+	}
 	flags := uint32(gofuse.FOPEN_DIRECT_IO)
 	if n.FS.HasWriteback() {
 		flags |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
@@ -262,7 +261,7 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 }
 
 func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
-	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions}
+	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions, directIO: n.directIO}
 	// Metadata owns the inode. Kernel FORGET may release this adapter and a
 	// later lookup reconstructs it using the same stable inode number.
 	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})

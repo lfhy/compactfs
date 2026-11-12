@@ -42,9 +42,11 @@
 
 - Mount/Node 接受 core.Access，Handle 适配 core.DataFile；本地仍沿原 Handle 读结果和 Flush/Fsync/Release 边界，保留 FD 生命周期与异步 close。远端挂载属性/目录项 TTL 固定为 0，Open 和 Create 均 DIRECT_IO；不得让创建路径重新启用内核页缓存。目录同步经 Access.SyncMetadata，不直访 Engine。
 
-- 本地与远端 Open/Create 共用 fileOpenFlags，首个创建句柄同样使用 DIRECT_IO；仅共享 core 存在 staging 时额外启用 PARALLEL_DIRECT_WRITES。不能让本地无 staging 的 Create 留下缓存 reader、同时后续 Open 使用 direct writer。TestCreateAndOpenShareDirectIOPolicy 覆盖四种接入组合；COMPACTFS_TEST_FUSE=1 的 TestMountedCreateReadAfterWrite 使用独立客户端进程、两引擎/staging 开关和两种创建顺序，在 WRITE 未进入 core 前填旧零页，确认写 ACK 后 pread 可见新字节。该受控窗口旧版也能通过，不能称作 generic/209 的确定复现；官方程序固定 reader-first 的真实旧失败与修后结果见 docs/fuse-create-coherence-20261112.md。
+- Open/Create 共用 fileOpenFlags。Options.DirectIO默认false：本地cached/write-through，两条路径flags均为0，不追加KEEP_CACHE；显式direct或远端强制DIRECT_IO，且仅direct+staging追加PARALLEL_DIRECT_WRITES。Mount将不可变direct策略复制到每个newChild（包括Lookup重建），remote不能以false配置绕过Gate；属性/目录项远端TTL仍0。所有模式强制禁用CAP_WRITEBACK_CACHE和CAP_DIRECT_IO_ALLOW_MMAP，SDK ExtraCapabilities不能重开。CLI --direct-io/fuse.direct_io经FUSEConfig/Settings保存，是协议选项，不加入core/Afero/NBD公共option。
 
-- 本地 Mount 请求 CAP_DIRECT_IO_ALLOW_MMAP，在支持该能力的内核允许现有 DIRECT_IO 句柄共享 mmap；没有启用 writeback-cache。COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 覆盖两引擎、跨 chunk 映射写、msync/fsync、普通读写与映射互相可见，以及卸载重开读回。客户端映射与普通 I/O 在独立 test 子进程运行，子进程先 munmap/关闭 FD，父进程只服务 FUSE、卸载并重开 core 比对数据；避免 self-FUSE 页故障占住服务 runtime。子进程有继承测试 deadline 的有界 context，失败先强制卸载本次 mount 再 kill/wait；stop/wait 同样有界，未 join 时不能关闭底层 core。真实阻塞 mmap READ 回归验证取消、子进程退出与挂载清空。远程未请求该能力，须先具备跨客户端数据失效协议。
+- 默认cached要求FUSE拥有数据修改路径；同core外部SDK、Afero、NBD或其他挂载修改需选择direct，不声称有跨导出的内核页失效协议。write-through的普通write等待core接受，后台上传与fsync原边界保留；mmap内存修改须检查msync/fsync。TestCreateAndOpenShareDirectIOPolicy覆盖本地/显式direct/remote×staging与嵌套/Lookup重建；真实TestMountedWriteThroughFailures覆盖quota/EIO拒绝不ACK、不污染size/内容和重开，TestMountedDirectIORejectsSharedMmap验证direct/remote返回ENODEV。
+
+- COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 用两引擎和staging开关覆盖cached的跨chunk映射、同页脏mmap+pwrite不同offset、MAP_PRIVATE同inode源pwrite、msync/fsync及core/raw关闭重开完整读回。客户端映射与普通I/O必须在独立test子进程，先munmap/关闭，父进程再卸载join服务、关闭core/staging；deadline有界，失败先仅强卸自有挂载再kill/wait子进程，未join不可关闭底层资源。TestMountedMmapFaultCancellation保留真实受阻页故障取消。direct-mmap旧能力测试与f053创建句柄证据作为历史保留，不能冒充当前默认或上游整项结果；契约见docs/cache-policy.md。
 
 - Setattr映射显式atime/mtime及UTIME_NOW/OMIT，两个NOW共享同一取时，ctime由共享meta操作维护；fillAttr返回三种时间的秒/纳秒。Mount固定noatime，普通读取不引入metadata写；FUSE不自行补虚拟ctime。COMPACTFS_TEST_FUSE=1的TestMountedTimestamps覆盖两引擎实际utimensat、link、覆盖rename和读后时间不变。
 

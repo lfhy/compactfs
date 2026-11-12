@@ -50,3 +50,5 @@ FUSE 元数据的双引擎 27 项最终集成结果见[兼容性回归](../docs/
 完整 generic 809 项的双引擎旧基线见[完整套件报告](../docs/xfstests-full-generic-20261112.md)：保留真实失败、前置门禁、环境阻断与资源/清理警告。修复版重点复验、生产部署和仍失败的 MAP_PRIVATE 有独立证据，不能改写旧基线或据此宣称全部 POSIX 兼容。
 
 f053efa 的[修复版重点回归](../docs/xfstests-fixes-validation-20261112.md)已完成50条记录，明确保留344/346的混合mmap/pwrite失败；后续缓存策略测试按新源码另行记录。
+
+FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct 的数据修改路径和同步边界见[缓存策略](../docs/cache-policy.md)，当前流程见[核心流程](flows.md)。

@@ -3,6 +3,7 @@ package setup
 import (
 	mountcmd "github.com/lfhy/compactfs/cmd/mount"
 	"github.com/lfhy/compactfs/conf"
+	"github.com/pelletier/go-toml/v2"
 	"io"
 	"os"
 	"path/filepath"
@@ -73,5 +74,52 @@ func TestSetupPersistsFusePermissions(t *testing.T) {
 	}
 	if _, err := os.Stat(invalid); !os.IsNotExist(err) {
 		t.Fatal("invalid setup wrote config", err)
+	}
+}
+
+func TestSetupPersistsFuseCachePolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"default", nil, false},
+		{"direct", []string{"--direct-io"}, true},
+		{"cached", []string{"--direct-io=false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "volume.toml")
+			command := &Command{}
+			args := append([]string{"--yes", "--config-only", "-c", file}, tc.args...)
+			if err := command.Init(args...); err != nil {
+				t.Fatal(err)
+			}
+			if err := command.run(strings.NewReader(""), io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved struct {
+				FUSE struct {
+					DirectIO *bool `toml:"direct_io"`
+				} `toml:"fuse"`
+			}
+			if err := toml.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.FUSE.DirectIO == nil || *saved.FUSE.DirectIO != tc.want {
+				t.Fatalf("direct_io was not persisted: %s", data)
+			}
+			mount := mountcmd.New(conf.GatewayOptions{})
+			if err := mount.Init("-c", file); err != nil {
+				t.Fatal(err)
+			}
+			opts, err := mount.Profile.FUSEConfig.Options()
+			if err != nil || opts.DirectIO != tc.want {
+				t.Fatalf("config roundtrip: options=%+v want=%t err=%v", opts, tc.want, err)
+			}
+		})
 	}
 }

@@ -4,7 +4,7 @@
 
 - `Profile` 保留原始配置字段私有，`Flags` 绑定 storage/block.storage 的 backend、metadata、cache、writeback、chunking、history、worker 与 codec schema；`Validate` 沿调用方原有时机校验。只读取 worker 数时使用 Workers，不解析整组 Budget 或未使用的字段。
 - StatFSMode 经共享 --statfs-mode 与 storage.statfs_mode / block.storage.statfs_mode 解析、校验并传给 option.WithStatFSMode，默认 logical，可选 physical；不在 CLI 重算容量或将显示选择当作配额/块几何变更，远程 Access 无容量 RPC 时保持未知。
-- `MountConfig`/`MountFlags`/`ParseMount` 拥有 mount、setup 初始化和 service enable 共用的完整 FUSE/daemon 配置校验；不打开卷或启动进程。FUSEConfig 只管理挂载身份和权限，不改变 core/Afero/blk 的存储语义。完整 mount 参数由命令保留。
+- `MountConfig`/`MountFlags`/`ParseMount` 拥有 mount、setup 初始化和 service enable 共用的完整 FUSE/daemon 配置校验；不打开卷或启动进程。FUSEConfig 管理 FUSE 挂载策略、身份和权限，不改变 core/Afero/blk 的存储语义。完整 mount 参数由命令保留。
 - `Open`/`OpenWithCodec` 拥有完整本地 Runtime：writer 锁、cache/staging、codec/core 按构造顺序登记并逆序关闭。OpenWithCodec 在任何验证前接管注入 codec closer，所有早失败和最终关闭都恰好关闭一次。
 - `Runtime.Backend` 是 runtime 使用的对象后端，供离线备份组装借用；自己打开的资源由 Runtime 关闭，注入资源由原 owner 管理。`BackendConfig.Open(ctx)` 只打开对象后端，与 `storage.Open(profile)` 不同。
 - Runtime 登记自己打开且实现 io.Closer 的 backend，先排空 core 再释放，构造失败也释放；注入 backend 仍借用。参数解析只校验，不打开对象后端。
@@ -20,3 +20,5 @@
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/storage ./cmd/...`。所有权、并发、取消相关追加对应包 race。
 
 - FUSEConfig.AllowDev经--allow-dev/fuse.allow_dev解析，默认false，Options显式传nodev或dev；Settings让setup/new/mkfs保存相同值。它只改变挂载客户端设备打开策略，不是存储backend或公共option开关，不适用于Afero/NBD。
+
+- FUSEConfig.DirectIO 经 --direct-io / fuse.direct_io 解析，默认 false；Options 传给 FUSE，Settings 让 setup/new/mkfs 持久保存同一值。本地默认内核缓存与 write-through；显式 true 强制 direct，远程 Access 始终 forced direct，false 不能绕过远端 Gate。该策略仅影响 FUSE，不改变共享 core 的确认边界或 Afero/NBD；同 core 另有 SDK/导出修改数据时须显式 direct。默认值、TOML、CLI 覆盖、无效参数与生成配置重读由真实共享 schema 验证。

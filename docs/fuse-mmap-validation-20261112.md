@@ -1,5 +1,7 @@
 # 本地 FUSE 共享 mmap
 
+本文保留旧版请求 DIRECT_IO_ALLOW_MMAP 的历史结果与夹具修复。当前[数据缓存策略](cache-policy.md)默认使用本地 cached/write-through，并对所有模式禁用 DIRECT_IO_ALLOW_MMAP；显式 direct/远端不支持共享 mmap。历史 JSON 不回填为新策略的结果。
+
 本地挂载在 FUSE INIT 中请求 `DIRECT_IO_ALLOW_MMAP`，使已存在文件的 DIRECT_IO 句柄在支持该能力的内核上允许共享映射。此前两种元数据引擎均返回 ENODEV；修复后实际内核回归均通过。[证据摘要](fuse-mmap-validation-20261112.json)记录源码和日志摘要。
 
 测试在独立临时卷创建 8 KiB 文件，重新打开后映射，跨 4 KiB chunk 修改、msync/fsync，核对普通读；再普通写入并核对仍存活的映射。最后先 munmap、关闭 FD、卸载、关闭并重开 core，再做完整内容比较。元数据为 bbolt/Pebble，对象为 Memory/raw；这是小规模正确性验证，没有测磁盘吞吐。

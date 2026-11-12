@@ -129,3 +129,5 @@
 - xfstests-full-generic-20261112.md/.json 发布冻结旧 helper 的完整 generic 809 项双引擎基线，区分 796 条完成记录与 13 项 ENVIRONMENT_BLOCKED；精确保留 PASS/FAIL/NOTRUN/HARNESS_ERROR、forced-detach、guard 恢复及父组内存压力，不把 NOTRUN 计为 PASS 或称整个 checkout/POSIX 已认证。原始 report、终态、差异、归因、部署与最终新版 MAP_PRIVATE 四轮失败按路径和 SHA 绑定；生产更新和修复版重点回归各有独立版本与证据，不回填旧基线。
 
 - xfstests-fixes-validation-20261112.md/.json 记录 clean f053efa 的25项双引擎重点回归：每引擎15 PASS/2 FAIL/8 NOTRUN，521/522原百万操作与600秒预算保留；344/346的混合MAP_SHARED/pwrite失败不得以早期小规模mmap成功覆盖。后续缓存策略结果必须以新版本单列，不改写此历史记录。
+
+- cache-policy.md 维护本地默认kernel cached/write-through、显式--direct-io/fuse.direct_io和remote始终DIRECT_IO的策略及修改路径所有权。Open/Create与子Node策略必须一致；禁止WRITEBACK_CACHE/KEEP_CACHE和direct shared-mmap，staging仅direct追加PARALLEL_DIRECT_WRITES。写ACK、core接受、msync/fsync/backend边界分开，记录真实quota/EIO拒绝、同页混写与重开；不外推到跨导出页缓存一致性或未运行的上游case。历史f053与direct-mmap文档增加后继指引，JSON原样保存。

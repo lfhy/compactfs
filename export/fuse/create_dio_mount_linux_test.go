@@ -36,9 +36,9 @@ func TestMountedCreateReadAfterWrite(t *testing.T) {
 	}
 	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
 		for _, staged := range []bool{false, true} {
-			mode := "direct"
+			mode := "cached"
 			if staged {
-				mode = "staging"
+				mode = "cached-staging"
 			}
 			for _, order := range []string{"reader-first", "writer-first"} {
 				t.Run(engine+"/"+mode+"/"+order, func(t *testing.T) {

@@ -51,45 +51,79 @@ func TestRemoteCreateAndOpenUseDirectIO(t *testing.T) {
 
 func TestCreateAndOpenShareDirectIOPolicy(t *testing.T) {
 	for _, remote := range []bool{false, true} {
-		for _, staged := range []bool{false, true} {
-			t.Run(fmt.Sprintf("remote=%v/staging=%v", remote, staged), func(t *testing.T) {
-				var options []option.Option
-				if staged {
-					work := t.TempDir()
-					raw, err := writer.Open(filepath.Join(work, "raw"), 1<<20, filepath.Join(work, "metadata"))
-					if err != nil {
-						t.Fatal(err)
-					}
-					t.Cleanup(func() {
-						if err := raw.Close(); err != nil {
-							t.Error(err)
+		for _, directIO := range []bool{false, true} {
+			for _, staged := range []bool{false, true} {
+				t.Run(fmt.Sprintf("remote=%v/direct=%v/staging=%v", remote, directIO, staged), func(t *testing.T) {
+					var options []option.Option
+					if staged {
+						work := t.TempDir()
+						raw, err := writer.Open(filepath.Join(work, "raw"), 1<<20, filepath.Join(work, "metadata"))
+						if err != nil {
+							t.Fatal(err)
 						}
-					})
-					options = append(options, option.WithStaging(raw))
-				}
-				root, _ := metadataFixture(t, options...)
-				if remote {
-					root.FS = remoteAccess{Access: root.FS}
-				}
-				child, created, createFlags, status := root.Create(t.Context(), "file", 0, 0o600, &gofuse.EntryOut{})
-				if status != 0 {
-					t.Fatal(status)
-				}
-				defer created.(*Handle).Release(t.Context())
-				opened, openFlags, status := child.Operations().(*Node).Open(t.Context(), 0)
-				if status != 0 {
-					t.Fatal(status)
-				}
-				defer opened.(*Handle).Release(t.Context())
-				want := uint32(gofuse.FOPEN_DIRECT_IO)
-				if staged {
-					want |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
-				}
-				if createFlags != want || openFlags != want {
-					t.Fatalf("Create flags=%#x Open flags=%#x, want both %#x", createFlags, openFlags, want)
-				}
-			})
+						t.Cleanup(func() {
+							if err := raw.Close(); err != nil {
+								t.Error(err)
+							}
+						})
+						options = append(options, option.WithStaging(raw))
+					}
+					root, _ := metadataFixture(t, options...)
+					root.directIO = directIO
+					if remote {
+						root.FS = remoteAccess{Access: root.FS}
+					}
+					// Descendants must retain the immutable mount policy, including
+					// a Lookup-created adapter after the original dentry is forgotten.
+					directory, status := root.Mkdir(t.Context(), "dir", 0o700, &gofuse.EntryOut{})
+					if status != 0 {
+						t.Fatal(status)
+					}
+					parent := directory.Operations().(*Node)
+					child, created, createFlags, status := parent.Create(t.Context(), "file", 0, 0o600, &gofuse.EntryOut{})
+					if status != 0 {
+						t.Fatal(status)
+					}
+					defer created.(*Handle).Release(t.Context())
+					opened, openFlags, status := child.Operations().(*Node).Open(t.Context(), 0)
+					if status != 0 {
+						t.Fatal(status)
+					}
+					defer opened.(*Handle).Release(t.Context())
+					var want uint32
+					if directIO || remote {
+						want = gofuse.FOPEN_DIRECT_IO
+						if staged {
+							want |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
+						}
+					}
+					if createFlags != want || openFlags != want {
+						t.Fatalf("Create flags=%#x Open flags=%#x, want both %#x", createFlags, openFlags, want)
+					}
+					parent.RmChild("file")
+					relooked, status := parent.Lookup(t.Context(), "file", &gofuse.EntryOut{})
+					if status != 0 || relooked.Operations().(*Node).fileOpenFlags() != want {
+						t.Fatalf("Lookup reconstructed policy: status=%v", status)
+					}
+				})
+			}
 		}
+	}
+}
+
+func TestMountDataCacheCapabilities(t *testing.T) {
+	for _, directIO := range []bool{false, true} {
+		t.Run(fmt.Sprintf("direct=%v", directIO), func(t *testing.T) {
+			options := gofuse.MountOptions{ExtraCapabilities: gofuse.CAP_WRITEBACK_CACHE | gofuse.CAP_DIRECT_IO_ALLOW_MMAP}
+			applyDataCachePolicy(&options, directIO)
+			const forbidden = gofuse.CAP_WRITEBACK_CACHE | gofuse.CAP_DIRECT_IO_ALLOW_MMAP
+			if options.ExtraCapabilities&forbidden != 0 || options.DisabledCapabilities&forbidden != forbidden {
+				t.Fatalf("caller overrode cache safety policy: %+v", options)
+			}
+			if directIO && options.ExtraCapabilities&gofuse.CAP_ASYNC_DIO == 0 {
+				t.Fatal("direct policy lost async direct I/O")
+			}
+		})
 	}
 }
 

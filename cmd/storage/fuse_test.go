@@ -80,3 +80,49 @@ func TestFuseDevicePolicyConfig(t *testing.T) {
 		t.Fatal(opts, err)
 	}
 }
+
+func TestFuseDirectIOConfigAndOverrides(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "volume.toml")
+	if err := os.WriteFile(file, []byte("[fuse]\nmountpoint = '/mnt/test-cache-policy'\ndirect_io = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"default", []string{"/mnt/test-cache-policy"}, false},
+		{"cli-enabled", []string{"/mnt/test-cache-policy", "--direct-io"}, true},
+		{"toml-enabled", []string{"-c", file}, true},
+		{"cli-overrides-toml", []string{"-c", file, "--direct-io=false"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command := &mountCommand{}
+			if err := command.Init(tc.args...); err != nil {
+				t.Fatal(err)
+			}
+			opts, err := command.opts.FUSEConfig.Options()
+			if err != nil || opts.DirectIO != tc.want || command.opts.FUSEConfig.Settings()["direct_io"] != tc.want {
+				t.Fatalf("direct_io: options=%+v settings=%v want=%t err=%v", opts, command.opts.FUSEConfig.Settings(), tc.want, err)
+			}
+		})
+	}
+	for _, args := range [][]string{{"--direct-io=invalid"}, {"--direct-io-unknown=true"}} {
+		command := &mountCommand{}
+		if err := command.Init(append([]string{"/mnt/test-cache-policy"}, args...)...); err == nil {
+			t.Fatalf("invalid flags accepted: %v", args)
+		}
+	}
+	if err := os.WriteFile(file, []byte("[fuse]\nmountpoint = '/mnt/test-cache-policy'\ndirect_io = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := &mountCommand{}
+	if err := command.Init("-c", file, "--direct-io=true"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := command.opts.FUSEConfig.Options()
+	if err != nil || !opts.DirectIO {
+		t.Fatalf("CLI true override: %+v %v", opts, err)
+	}
+}

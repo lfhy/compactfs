@@ -92,6 +92,8 @@ cpfs mount -c ~/.compactfs/work.toml --workers 8 --read-cache-bytes 256MiB
 cpfs mount -c ~/.compactfs/work.toml --foreground   # 前台调试或 systemd
 ```
 
+本地 FUSE 默认使用内核缓存和 write-through，支持共享 mmap；普通写入等待 core 接受，fsync 的持久化边界保持原配置。同一 core 若还会被 SDK、Afero/NBD 或其他挂载修改，使用 `--direct-io` / `fuse.direct_io = true`；该模式不支持共享 mmap。远端始终强制 direct，让数据读写请求继续经过服务端 Gate，详见[数据缓存策略](docs/cache-policy.md)。
+
 FUSE 支持属主和基础权限参数，默认由内核检查权限：
 
 ```bash

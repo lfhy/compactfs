@@ -8,4 +8,6 @@
 
 共享 --statfs-mode logical|physical 保存为 storage.statfs_mode，默认 logical；只选择后续容量显示，不改变 quota 门禁、格式或阵列布局。生成后复用 storage.ParseMount 校验，配置和初始化必须保留同一解析值。
 
+FUSE --direct-io 通过共享 FUSEConfig 保存为 fuse.direct_io，默认 false；config-only 的配置往返也必须保留显式 true/false。它仅选择后续本地 FUSE 缓存策略，远程挂载仍由适配器强制 direct，不改变新卷格式或 core 的写入确认边界。
+
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/setup`；跨命令接线执行 `go test ./cmd/...`，生命周期或并发变更追加对应包的 `CGO_ENABLED=1 GOWORK=off go test -race`。

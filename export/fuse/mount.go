@@ -17,6 +17,11 @@ import (
 type Options struct {
 	AttrTTL time.Duration
 	Mount   gofuse.MountOptions
+	// DirectIO bypasses the kernel data cache for local files. The default is
+	// kernel cached, write-through I/O: FUSE must own the data modification path.
+	// Remote storage always uses direct I/O, regardless of this setting.
+	// Direct I/O mounts do not support shared mmap.
+	DirectIO bool
 	// UID/GID, when set, fix the ownership exposed by this mount, including
 	// newly created entries. Nil preserves stored ownership and the creator's IDs.
 	UID, GID *uint32
@@ -56,12 +61,8 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	if !options.DisablePermissions {
 		mountOptions.Options = append(mountOptions.Options, "default_permissions")
 	}
-	mountOptions.ExtraCapabilities |= gofuse.CAP_ASYNC_DIO
-	if !storage.IsRemote() {
-		// Local direct I/O and shared mappings are coherent in the kernel.
-		// Remote mappings need cross-client data invalidation before enabling it.
-		mountOptions.ExtraCapabilities |= gofuse.CAP_DIRECT_IO_ALLOW_MMAP
-	}
+	directIO := options.DirectIO || storage.IsRemote()
+	applyDataCachePolicy(&mountOptions, directIO)
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
 	}
@@ -71,7 +72,7 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	if mountOptions.MaxReadAhead == 0 {
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
-	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions}
+	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO}
 	raw := fusefs.NewNodeFS(root, &fusefs.Options{
 		MountOptions:    mountOptions,
 		RootStableAttr:  &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
@@ -86,4 +87,16 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		return nil, err
 	}
 	return server, nil
+}
+
+func applyDataCachePolicy(options *gofuse.MountOptions, directIO bool) {
+	// Cached writes must reach core before an ordinary write is acknowledged.
+	// Direct I/O and mappings must not form independent mutable-data views.
+	// These invariants also apply to SDK callers supplying ExtraCapabilities.
+	const disabled = gofuse.CAP_WRITEBACK_CACHE | gofuse.CAP_DIRECT_IO_ALLOW_MMAP
+	options.ExtraCapabilities &^= disabled
+	options.DisabledCapabilities |= disabled
+	if directIO {
+		options.ExtraCapabilities |= gofuse.CAP_ASYNC_DIO
+	}
 }

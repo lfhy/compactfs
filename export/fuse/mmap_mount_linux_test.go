@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -39,22 +41,39 @@ func TestMountedSharedMmap(t *testing.T) {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise shared mmap")
 	}
 	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
-		t.Run(engine, func(t *testing.T) { testMountedSharedMmap(t, engine) })
+		for _, staged := range []bool{false, true} {
+			for _, mode := range []string{"coherence", "private-source"} {
+				t.Run(fmt.Sprintf("%s/staging=%v/%s", engine, staged, mode), func(t *testing.T) {
+					testMountedSharedMmap(t, engine, staged, mode)
+				})
+			}
+		}
 	}
 }
 
-func testMountedSharedMmap(t *testing.T, engine string) {
+func testMountedSharedMmap(t *testing.T, engine string, staged bool, mode string) {
 	t.Helper()
 	work := t.TempDir()
 	objects := backend.NewMemory()
+	var raw *writer.Store
 	open := func() *core.FileSystem {
 		t.Helper()
+		if staged {
+			var err error
+			raw, err = writer.Open(filepath.Join(work, "raw"), 8<<20, filepath.Join(work, "metadata"))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		storage, err := core.New(core.Config{
 			Metadata: &meta.Options{Path: filepath.Join(work, "metadata"), Engine: engine, CacheBytes: 8 << 20},
 			Chunks:   &chunk.Store{Backend: objects, Codec: codec.Raw{}},
 			Read:     &core.ReadConfig{},
-		}, option.WithChunkSize(4096), option.WithWorkers(2), option.WithSyncBackend(true))
+		}, option.WithStaging(raw), option.WithChunkSize(4096), option.WithWorkers(2), option.WithSyncBackend(true))
 		if err != nil {
+			if raw != nil {
+				_ = raw.Close()
+			}
 			t.Fatal(err)
 		}
 		return storage
@@ -63,6 +82,11 @@ func testMountedSharedMmap(t *testing.T, engine string) {
 	defer func() {
 		if storage != nil {
 			if err := storage.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+		if raw != nil {
+			if err := raw.Close(); err != nil {
 				t.Error(err)
 			}
 		}
@@ -81,21 +105,21 @@ func testMountedSharedMmap(t *testing.T, engine string) {
 				t.Error(err)
 				if errors.Is(err, errMmapServerNotJoined) {
 					// Never close storage beneath a server that has not joined.
-					storage = nil
+					storage, raw = nil, nil
 				}
 			}
 		}
 	}()
 	ctx, cancel := context.WithTimeout(t.Context(), mmapFixtureBudget(t, 5*time.Second))
 	defer cancel()
-	if output, err := runMmapClient(ctx, mountpoint, "coherence"); err != nil {
+	if output, err := runMmapClient(ctx, mountpoint, mode); err != nil {
 		t.Fatalf("mmap client: %v\n%s", err, output)
 	}
 	stopping := server
 	server = nil
 	if err := stopMmapServer(stopping, mountpoint); err != nil {
 		if errors.Is(err, errMmapServerNotJoined) {
-			storage = nil
+			storage, raw = nil, nil
 		}
 		t.Fatal(err)
 	}
@@ -103,6 +127,12 @@ func testMountedSharedMmap(t *testing.T, engine string) {
 		t.Fatal(err)
 	}
 	storage = nil
+	if raw != nil {
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		raw = nil
+	}
 	storage = open()
 	entry, err := storage.Lookup(t.Context(), 1, "file")
 	if err != nil {
@@ -114,6 +144,9 @@ func testMountedSharedMmap(t *testing.T, engine string) {
 	}
 	defer handle.Close(t.Context())
 	want := mmapExpectedContents(true)
+	if mode == "private-source" {
+		want = bytes.Repeat([]byte("b"), 8192)
+	}
 	got := make([]byte, len(want))
 	if n, err := handle.ReadAt(t.Context(), got, 0); err != nil || n != len(got) || !bytes.Equal(got, want) {
 		t.Fatalf("reopened core lost mmap data: n=%d err=%v equal=%v", n, err, bytes.Equal(got, want))
@@ -127,6 +160,8 @@ func mmapExpectedContents(edited bool) []byte {
 	if edited {
 		copy(want[4093:4102], "mapped-io")
 		copy(want[31:40], "direct-io")
+		copy(want[17:26], "dirty-map")
+		copy(want[80:89], "pwrite-io")
 	}
 	return want
 }
@@ -135,13 +170,16 @@ func testMmapClient(t *testing.T, mountpoint, mode string) {
 	t.Helper()
 	path := filepath.Join(mountpoint, "file")
 	want := mmapExpectedContents(false)
+	if mode == "private-source" {
+		copy(want[4096:], bytes.Repeat([]byte("b"), 4096))
+	}
 	if mode != "fault" {
 		if err := os.WriteFile(path, want, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Create and a later Open both use DIRECT_IO. Reopen also exercises a new
-	// handle's view of the same inode before sharing its mapping.
+	// Create and later Open share the mount policy. The child owns mapped
+	// pages, independently of the runtime serving its FUSE requests.
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -150,9 +188,22 @@ func testMmapClient(t *testing.T, mountpoint, mode string) {
 	if err := file.Sync(); err != nil {
 		t.Fatal(err)
 	}
-	mapped, err := unix.Mmap(int(file.Fd()), 0, len(want), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
+	mapFlags := unix.MAP_SHARED
+	if mode == "private-source" {
+		mapFlags = unix.MAP_PRIVATE
+	}
+	mapped, err := unix.Mmap(int(file.Fd()), 0, len(want), unix.PROT_READ|unix.PROT_WRITE, mapFlags)
+	if mode == "direct-reject" {
+		if !errors.Is(err, syscall.ENODEV) {
+			if err == nil {
+				_ = unix.Munmap(mapped)
+			}
+			t.Fatalf("direct shared mmap: %v, want ENODEV", err)
+		}
+		return
+	}
 	if err != nil {
-		t.Fatalf("shared mmap of reopened DIRECT_IO file: %v", err)
+		t.Fatalf("mmap of reopened file: %v", err)
 	}
 	defer func() {
 		if mapped != nil {
@@ -168,8 +219,35 @@ func testMmapClient(t *testing.T, mountpoint, mode string) {
 		}
 		t.Fatal("gated mmap fault unexpectedly completed")
 	}
+	if mode == "private-source" {
+		// Fault the pwrite source from a different page of the same inode.
+		// Page0 has no private COW modification and must observe pagecache
+		// changes from the accepted write (the official mmap-rw-fault boundary).
+		if n, err := file.WriteAt(mapped[4096:8192], 0); err != nil || n != 4096 {
+			t.Fatalf("private mapping source pwrite: %d %v", n, err)
+		}
+		want = bytes.Repeat([]byte("b"), 8192)
+		if !bytes.Equal(mapped, want) {
+			t.Fatal("accepted pwrite left stale bytes in private mapping")
+		}
+		if err := file.Sync(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if !bytes.Equal(mapped, want) {
 		t.Fatal("initial mapped contents")
+	}
+	// Two modifications in one page: a dirty MAP_SHARED byte range must
+	// survive an ordinary pwrite at a different offset, before msync/fsync.
+	copy(mapped[17:26], "dirty-map")
+	copy(want[17:26], "dirty-map")
+	if n, err := file.WriteAt([]byte("pwrite-io"), 80); err != nil || n != 9 {
+		t.Fatalf("mixed same-page pwrite: %d %v", n, err)
+	}
+	copy(want[80:89], "pwrite-io")
+	if !bytes.Equal(mapped, want) {
+		t.Fatal("mixed same-page writes lost a mapped or pwrite modification")
 	}
 	copy(mapped[4093:4102], []byte("mapped-io"))
 	copy(want[4093:4102], []byte("mapped-io"))
@@ -181,15 +259,15 @@ func testMmapClient(t *testing.T, mountpoint, mode string) {
 	}
 	got := make([]byte, len(want))
 	if n, err := file.ReadAt(got, 0); err != nil || n != len(got) || !bytes.Equal(got, want) {
-		t.Fatalf("mapped writes not visible to direct read: n=%d err=%v equal=%v", n, err, bytes.Equal(got, want))
+		t.Fatalf("mapped writes not visible to ordinary read: n=%d err=%v equal=%v", n, err, bytes.Equal(got, want))
 	}
-	// A direct write must invalidate the cached mapping, including partial pages.
+	// An ordinary write must update the same cached mapping, including partial pages.
 	copy(want[31:40], []byte("direct-io"))
 	if n, err := file.WriteAt([]byte("direct-io"), 31); err != nil || n != 9 {
 		t.Fatalf("write: %d %v", n, err)
 	}
 	if !bytes.Equal(mapped, want) {
-		t.Fatal("direct write left stale bytes in shared mapping")
+		t.Fatal("ordinary write left stale bytes in shared mapping")
 	}
 	if err := file.Sync(); err != nil {
 		t.Fatal(err)

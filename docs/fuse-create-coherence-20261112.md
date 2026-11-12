@@ -1,5 +1,7 @@
 # FUSE 创建句柄的读写一致性
 
+本文保存 `f053efa` 及其前置版本统一 DIRECT_IO 的历史修复与原始验证；下文的“修复版”指该历史版本。后续[数据缓存策略](cache-policy.md)将本地默认改为统一 cached/write-through，新增显式 direct 选项，远端继续强制 DIRECT_IO；历史 JSON 和失败不改写。
+
 `Node.Create` 与 `Node.Open` 现在共用 `fileOpenFlags`，本地、远端及有无 staging 均返回 `FOPEN_DIRECT_IO`；配置 staging 时再追加 `FOPEN_PARALLEL_DIRECT_WRITES`。此前本地无 staging 的 Create 返回 0，而后续 Open 返回 DIRECT_IO，留下同一 inode 的缓存读者与直接写者。共享 core 继续管理可变数据和不可变块缓存；不增加存储选项，不改变确认边界、卷格式或 Afero/NBD 行为。
 
 成功 `pwrite` 返回后，另一个已打开 FD 的普通 `pread` 应看到新字节；这不是必须先 `fsync` 才成立的持久性要求。完整 Pebble 基线的 generic/209 在这条路径报 `reader found old byte at pos 5517312`，Bbolt 同例原先通过，不能由此归因为 Pebble 数据库本身。
