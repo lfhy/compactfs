@@ -350,7 +350,7 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 
 - mknod：CLI默认nodev（allow_dev显式dev）→ FUSE Caller/mask/setgid → Access.CreateDevice → meta同事务保存类型/rdev/dentry/父目录时间；远程files.mknod沿writer/namespace/Gate门禁。stat回复Rdev；打开设备由客户端内核dev/nodev及权限处理，不创建DataFile、chunk或HTTP数据计划。
 
-- xfstests 普通重挂：上游 mount -t fuse → 仅私有 namespace 可见的 adapter → 核对当前 namespace、owned registry、volume.json 与 helper SHA → 拒绝已挂载 target → 继承 check PGID 启动 `--reuse` helper → 等待上一代 mount.lock（unmount/server.Wait/core.Close 后释放）→ 重开原 backend/metadata → syscall.Mount 实施选项并核验 flags → 原子发布逐代 ready → 核对实际 source/type/target 后返回。卸载后 helper 正常 drain 并保存该代最终报告；adapter ready 成功不替代最终完成，runner 还须逐代核对 PID/start_ticks 与完成状态。此工具不改变产品 mount 或元数据格式。
+- xfstests 普通重挂：上游 mount -t fuse → 仅私有 namespace 可见的 adapter → 核对当前 namespace、owned registry、volume.json 与 helper SHA → 拒绝已挂载 target → 继承 check PGID 启动 `--reuse` helper → 等待上一代 mount.lock（unmount/server.Wait/core.Close 后释放）→ 重开原 backend/metadata → syscall.Mount 实施选项 → 只读 Statfs 核验 flags（仅 EINTR 最多尝试 8 次，mount_statfs_attempts 分代记录；其他错误/耗尽失败，不重放 mount/写入）→ 原子发布逐代 ready → 核对实际 source/type/target 后返回。卸载后 helper 正常 drain 并保存该代最终报告；adapter ready 成功不替代最终完成，runner 还须逐代核对 PID/start_ticks 与完成状态。此工具不改变产品 mount 或元数据格式。
 
 - xfstests `--scratch`：每 attempt 新 TEST 卷 + 独立新 scratch 卷/第二 source → scratch 初挂核验 → 外部普通 umount、等待 core.Close 和成功最终报告 → check 使用真实 SCRATCH_DEV tag/SCRATCH_MNT → 上游 FUSE `_scratch_mkfs` 自行 mount/清空/umount，adapter 复用该 scratch 卷 → 停 check 组/两边初挂和复挂 helper → 扫描整个 attempt 无残留进程/子挂载 → 两套挂载报告分别留证后才可 explicit discard。任何初始化失败不启动 check；scratch 模式随 run 持久化并约束 resume。没有原始块设备或伪造的 mkfs 确认。
 

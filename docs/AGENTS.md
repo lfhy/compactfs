@@ -108,7 +108,7 @@
 
 - xfstests-metadata-validation-20261112.md/.json 绑定最终干净主树 `46d241ec` 的双引擎 27 项与默认 nodev 双控制：56 PASS、无重跑、所有 helper 正常关闭且自有挂载清空。保留历史失败与不同源码结果，列明 helper SDK/plain fuse、allow-dev 和轻量范围；不称完整 xfstests 认证、远端缓存验证或性能测量。
 
-- xfstests-remount-harness.md 与 xfstests-remount-validation-20261112.json 维护私有 mount namespace 的 mount.fuse adapter、owned source registry、卷身份与跨代关闭屏障、逐代报告和真实 mount options。只读挂载、普通卸载重挂和原地 remount 分开；mock 测试和主任务独立真实重挂证据分别绑定。mount namespace 不隔离模块、sysctl、CPU hotplug、keyring、loop 或全局内存操作，全量用例必须另有资源审查和归属清理。
+- xfstests-remount-harness.md 与 xfstests-remount-validation-20261112.json 维护私有 mount namespace 的 mount.fuse adapter、owned source registry、卷身份与跨代关闭屏障、逐代报告和真实 mount options。只读挂载、普通卸载重挂和原地 remount 分开；mock 测试和主任务独立真实重挂证据分别绑定。mount namespace 不隔离模块、sysctl、CPU hotplug、keyring、loop 或全局内存操作，全量用例必须另有资源审查和归属清理。 helper 预挂后的只读 Statfs 仅对 EINTR 有界重试 8 次并记录实际次数，其他错误/耗尽失败；不描述为 mount 或写操作自动重试，原失败报告保持不变。
 
 - xfstests-runner.md 维护完整suite枚举、attempt/resume、进程/挂载归属与state-guard/ENVIRONMENT_BLOCKED/discard边界；MOUNT_OPTIONS 的 dev/nodev、nosuid、noatime 必须与 helper 真实 flags 一致，shell 展开精确保留 `-o` 与 CSV 两参数。工具模拟回归不称全集执行，外部隔离不是参数标签提供的保证。
 

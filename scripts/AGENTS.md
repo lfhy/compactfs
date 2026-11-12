@@ -55,6 +55,7 @@
 
 - `xfstests-mount.go --reuse` 仅重开 `volume.json` 身份完全匹配的自有卷；新建仍拒绝覆盖。`mount.lock` 跨外部卸载、go-fuse join 和 core.Close 持有，后继挂载有界等待上一代排空。外部 mountpoint 必须显式指定，禁止覆盖已有挂载；初次报告位置兼容旧 runner，复挂每代独立目录，完整 JSON 原子发布且拒绝替换历史报告。
 - `xfstests-mount-adapter.py` 只用作专属 mount namespace 可见的 mount.fuse，不安装宿主 helper。显式环境配置绑定当前 namespace，registry 核对 source/volume/target/engine/helper SHA，所有 argv 和 PID/start_ticks/PGID 分代保留。复挂进程继承 check PGID；runner 必须收集每代最终 helper-report，adapter 的 ready 成功不能替代正常关闭。mount 选项逐项传给 helper，实际 syscall flags 与内核 Statfs 核验；不支持的选项直接报 harness 错误，不能滤掉并冒充通过。接口与限制见[重挂工具](../docs/xfstests-remount-harness.md)。
+- helper 预挂成功后的只读 Statfs flags 校验仅对 EINTR 最多尝试 8 次；其他错误立即返回，耗尽明确失败并按原生命周期卸载/join。每代 ready/最终报告保存 mount_statfs_attempts；不得扩大到重放 mount 或写入。注入式边界测试覆盖首次/重试成功、非 EINTR 及耗尽，不把单元测试称为已重跑实际失败用例。
 
 - runner 单元/自有 dummy 进程回归：`PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/verify-xfstests_test.py`，不运行上游/FUSE；真实全集必须另有资源审计、隔离及执行证据。
 

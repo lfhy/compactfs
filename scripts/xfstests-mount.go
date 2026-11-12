@@ -207,6 +207,21 @@ func rejectMountedTarget(target string, mountinfo []byte) error {
 	return nil
 }
 
+const mountStatfsMaxAttempts = 8
+
+// mountStatfs retries only the read-only mount verification. Mount itself and
+// writes are never replayed; a stream of interrupts still fails before ready.
+func mountStatfs(path string, statfs func(string, *syscall.Statfs_t) error) (syscall.Statfs_t, int, error) {
+	for attempt := 1; attempt <= mountStatfsMaxAttempts; attempt++ {
+		var mounted syscall.Statfs_t
+		err := statfs(path, &mounted)
+		if !errors.Is(err, syscall.EINTR) {
+			return mounted, attempt, err
+		}
+	}
+	return syscall.Statfs_t{}, mountStatfsMaxAttempts, fmt.Errorf("harness: statfs interrupted after %d attempts: %w", mountStatfsMaxAttempts, syscall.EINTR)
+}
+
 func run() (err error) {
 	var root, source, engine, target, options, reportDir string
 	var allowDev, reuse bool
@@ -360,8 +375,10 @@ func run() (err error) {
 	}
 	report["mountpoint"] = mountpoint
 	report["ready"] = true
-	var mounted syscall.Statfs_t
-	if err = syscall.Statfs(mountpoint, &mounted); err == nil {
+	mounted, statfsAttempts, statfsErr := mountStatfs(mountpoint, syscall.Statfs)
+	report["mount_statfs_attempts"] = statfsAttempts
+	err = statfsErr
+	if err == nil {
 		report["actual_mount_flags"] = mounted.Flags
 		const checked = syscall.MS_RDONLY | syscall.MS_NOSUID | syscall.MS_NODEV | syscall.MS_NOEXEC | syscall.MS_SYNCHRONOUS | syscall.MS_DIRSYNC | syscall.MS_NOATIME | syscall.MS_NODIRATIME
 		if uintptr(mounted.Flags)&checked != flags&checked {

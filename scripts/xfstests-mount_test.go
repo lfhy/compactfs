@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -124,5 +125,52 @@ func TestVolumeOwnerLockReleasedAtClose(t *testing.T) {
 	}
 	if err = next.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMountStatfsBoundedInterruptRetry(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		interrupts int
+		finalErr   error
+		wantCalls  int
+		wantErr    error
+	}{
+		{name: "success", wantCalls: 1},
+		{name: "interrupted-then-success", interrupts: 2, wantCalls: 3},
+		{name: "last-attempt-success", interrupts: 7, wantCalls: 8},
+		{name: "other-error", finalErr: syscall.EACCES, wantCalls: 1, wantErr: syscall.EACCES},
+		{name: "interrupted-then-other-error", interrupts: 2, finalErr: syscall.EIO, wantCalls: 3, wantErr: syscall.EIO},
+		{name: "interrupts-exhausted", interrupts: 8, wantCalls: 8, wantErr: syscall.EINTR},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			mounted, attempts, err := mountStatfs("/owned/mount", func(path string, out *syscall.Statfs_t) error {
+				calls++
+				if path != "/owned/mount" || *out != (syscall.Statfs_t{}) {
+					t.Fatalf("attempt %d reused interrupted output or wrong path: %q %+v", calls, path, *out)
+				}
+				if calls <= test.interrupts {
+					out.Flags = syscall.MS_RDONLY // Partial results must not survive retry.
+					return syscall.EINTR
+				}
+				if test.finalErr == nil {
+					out.Flags = syscall.MS_NOATIME | syscall.MS_NOSUID
+				}
+				return test.finalErr
+			})
+			if attempts != test.wantCalls || calls != test.wantCalls || !errors.Is(err, test.wantErr) {
+				t.Fatalf("attempts=%d calls=%d err=%v want calls=%d err=%v", attempts, calls, err, test.wantCalls, test.wantErr)
+			}
+			if test.wantErr == nil && mounted.Flags != syscall.MS_NOATIME|syscall.MS_NOSUID {
+				t.Fatalf("lost successful mount flags: %+v", mounted)
+			}
+			if test.wantErr != nil && mounted != (syscall.Statfs_t{}) {
+				t.Fatalf("failed verification retained partial flags: %+v", mounted)
+			}
+			if test.wantErr == syscall.EINTR && !strings.Contains(err.Error(), "after 8 attempts") {
+				t.Fatalf("exhaustion did not identify bounded retry: %v", err)
+			}
+		})
 	}
 }

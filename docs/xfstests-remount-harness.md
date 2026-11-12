@@ -68,6 +68,8 @@ volume/mounts/mount-UUID/helper-report.json
 
 helper 在预挂载 syscall 中实施选项，再用 Statfs 核验相关 flags，不能依赖 go-fuse 对 `/dev/fd/N` 改写既有挂载。只读挂载支持与普通 umount→mount 分开验证；本步不实现原地 `mount -o remount`。自动更新 atime 仍遵循产品 noatime 策略。
 
+挂载成功后的只读 Statfs 校验遇到 `EINTR` 时最多尝试 8 次。非 EINTR 立即失败，连续 8 次中断仍明确失败，不发布 ready；沿原流程卸载、join 并保存错误。每代报告的 `mount_statfs_attempts` 记录实际尝试数，成功的 ready 报告也保留该值。重试仅限这一次只读校验，不重放 mount、数据写入或其他系统调用。
+
 adapter 可登记多个自有 source。runner 的显式 `--scratch` 用第二条 source 记录接入独立新 FUSE 卷，先初始化并普通卸载，再交给上游真实清空/复挂流程，详见[runner 的 scratch 边界](xfstests-runner.md)。非块 source 会让上游要求真实块设备的用例正常 NOTRUN；不能伪造上游 `_notrun`、改测试预期或把 harness 限制算作文件系统通过。真实 scratch 兼容结果需要另行绑定执行证据，原 TEST 重挂报告不扩展为 scratch 通过证明。
 
 ## 轻量验证
@@ -77,6 +79,6 @@ CGO_ENABLED=0 GOWORK=off go test scripts/xfstests-mount.go scripts/xfstests-moun
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/xfstests-mount-adapter_test.py -v
 ```
 
-这些测试覆盖选项 flags、拒绝未知选项、卷复用与身份错误、报告不覆盖、目标已有挂载、namespace/marker/binary 校验、代际报告和 PGID 继承。Python 测试使用 mock，不执行真实 mount/umount；不能以此声称真实内核重挂、完整 xfstests 或磁盘性能通过。真实验证应在新 owned 卷上写入确定内容，普通卸载后同卷复挂校验内容，分别检验 ro 拒写、rw 恢复及每代正常关闭。
+这些测试覆盖 Statfs 的首次/重试成功、最后一次成功、非 EINTR 立即停止与连续 8 次 EINTR 失败，以及选项 flags、拒绝未知选项、卷复用与身份错误、报告不覆盖、目标已有挂载、namespace/marker/binary 校验、代际报告和 PGID 继承。Python 测试使用 mock，不执行真实 mount/umount；不能以此声称真实内核重挂、完整 xfstests 或磁盘性能通过。真实验证应在新 owned 卷上写入确定内容，普通卸载后同卷复挂校验内容，分别检验 ro 拒写、rw 恢复及每代正常关闭。
 
 2026-11-12，主任务在新隔离卷和私有 mount namespace 中独立执行上述真实流程：初次写入/fsync、rw 重挂读回并继续写、ro 重挂读回且创建返回 EROFS、未知选项拒绝且没有残挂载，全部通过。初次及两次成功重挂的 helper 均 exit 0、最终报告 completed=true；未改宿主 mount.fuse 或既有 `/cpfs`。具体源码/二进制摘要、执行者、原始报告与日志路径见[验证摘要](xfstests-remount-validation-20261112.json)。这项验证仅覆盖 bbolt 的重挂工具流程。
