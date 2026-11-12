@@ -1,0 +1,856 @@
+{
+  "kind": "compactfs-xfstests-fixes-validation-v1",
+  "source": {
+    "head": "f053efa9878bc1946dc18bef1acdac392dee634e",
+    "tree": "322d8e0db3f0d7430bc7f079f4078e7e92e894b0",
+    "status": ""
+  },
+  "date": "2026-11-12",
+  "traversal_completed": true,
+  "all_cases_passed": false,
+  "upstream_head": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "helper_sha256": "134e41e5ac2c34c555f13e724dd3c2ffd3816765345e192c2331f019bcf064d3",
+  "release_sha256": "b8fcf266f498e660fb6e32e74e283afa961711f3e0971f349598cc6a00c489d9",
+  "tools": {
+    "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/frozen/verify-xfstests.py": "417721e25d21d85dbd6a5d7eb64363139299c7e17cb0f2ea9cb5436abf3cea1d",
+    "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/frozen/xfstests-mount-adapter.py": "cdfe021937140b3d71e24680b996e29ad13274492370f3a259e422568c108211",
+    "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/frozen/namespace-bootstrap-reviewed.py": "31e25b53bcb075646e7f700b307b49f3071a6b7050e904d87a5b504728a1b2f0",
+    "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/frozen/state-guard.py": "8d4956f36d13f01ec948c107ba8087fd8de5318b19f3a42d6171af2db169dc22"
+  },
+  "budget": {
+    "old_full_per_case_seconds": 120,
+    "new_per_case_seconds": 600,
+    "per_engine_supervisor_seconds": 18180,
+    "engines": [
+      "bbolt",
+      "pebble"
+    ]
+  },
+  "scale": {
+    "TIME_FACTOR": "1",
+    "LOAD_FACTOR": "1",
+    "SOAK_DURATION": "",
+    "soak_note": "521/522 keep one million operations each; 600s may still time out. No operation/duration reduction."
+  },
+  "selection": [
+    {
+      "test": "generic/003",
+      "sha256": "2f29838df4698663e53bca32106a85301c256191b750a14dd6bb918cf964bf2b"
+    },
+    {
+      "test": "generic/020",
+      "sha256": "b45f0ae4855281fbc1a5d7777fa43f6e5de7233add3c975af5130a3b5525cc82"
+    },
+    {
+      "test": "generic/075",
+      "sha256": "a2313e4ca92a83bb252ad51a5ce12c96bd7755f711b5e0e0b3f20e39e2cf1908"
+    },
+    {
+      "test": "generic/091",
+      "sha256": "e952e45628e6420c6c08423c5bd8a05f2d7bfa6097929ed530bbcc03213252d7"
+    },
+    {
+      "test": "generic/112",
+      "sha256": "913a80c813af3b1dc9c8960f366843afcadaa4b47629127ab1b4aa2cf4503540"
+    },
+    {
+      "test": "generic/127",
+      "sha256": "25a7d96b65ca3b765efde2437b88c31721de237c86e5addb730db3754400656f"
+    },
+    {
+      "test": "generic/192",
+      "sha256": "cb7fbf8ae7b014ae7a32c674b9c93c278a7f6505793e39ca02a4cbe140a4cf13"
+    },
+    {
+      "test": "generic/209",
+      "sha256": "cd51169150ba2c69573e7348d56a7f0cb3413fed49a966d075d7d1787c748332"
+    },
+    {
+      "test": "generic/263",
+      "sha256": "9c86080bbf197b6a29fb10419c605caaec3c3a785f8cea21d6e656d5fbf545bc"
+    },
+    {
+      "test": "generic/285",
+      "sha256": "46c82d4a5638005fa3e9ef78ceb2454bde48cbecb38c434df07272b8cdb49900"
+    },
+    {
+      "test": "generic/340",
+      "sha256": "bbb0fcaf65a3e1bfdfa2b85201dddda48a0e06f3dd4d0149cfbe55f3fe32feef"
+    },
+    {
+      "test": "generic/344",
+      "sha256": "6c03257bac2d6a445d9339fc5e6636f8f10d205beb726e32f609e39531d79098"
+    },
+    {
+      "test": "generic/345",
+      "sha256": "88d47c498a7784c5d6894f15e941593f6256629234a0a4132e03497d5beda7bf"
+    },
+    {
+      "test": "generic/346",
+      "sha256": "1eca59102773252a9e6d9e2f85ef26b60761707347c5670ee94c42c83859df63"
+    },
+    {
+      "test": "generic/354",
+      "sha256": "666dc26ba0a41a263a894db4e72fd992be55f6abd0a15bfe81b7fe4d1c5e5b10"
+    },
+    {
+      "test": "generic/457",
+      "sha256": "19ddd28250823e9cf1bc57422831cced60dcfac5ce531cde8621ba19b57e7468"
+    },
+    {
+      "test": "generic/521",
+      "sha256": "b5fff35f949444b86c5fbe9f55dbb6df2b59240102800c3812c6d910393226ab"
+    },
+    {
+      "test": "generic/522",
+      "sha256": "294b3b8cd30d4a439768fb4f1743e6d9c070d96bcc6180066d73ce44085ec34b"
+    },
+    {
+      "test": "generic/564",
+      "sha256": "d3597ae39228c6b117d0d30f8a6e3cdf61da0a657c68b62e6058c8ea72fc5b70"
+    },
+    {
+      "test": "generic/594",
+      "sha256": "2723f27e15c91ca569beed26243758c840bd54fe42f212020c4f4561d79540e0"
+    },
+    {
+      "test": "generic/690",
+      "sha256": "183a92e493a37f36548254c1c7b589f8faae9afde69666693655c80b6b555f91"
+    },
+    {
+      "test": "generic/759",
+      "sha256": "97f8e724f00a25f1bfc09ec62d93b5b527d89445aa75a293a3e585fa758bec41"
+    },
+    {
+      "test": "generic/760",
+      "sha256": "08898bc23e04e49bf8d1bd94acc2667febcdbd7bb182f0408ff515523e3e4f40"
+    },
+    {
+      "test": "generic/037",
+      "sha256": "94216b4557a0c4e0668d2c40960601262498f697bb44a0e9f48f3ba6a28c41b6"
+    },
+    {
+      "test": "generic/062",
+      "sha256": "bcc3601fbe6c1d559fb0ce11e43e1bc4ef4d943095793c8f356d428e7344c945"
+    }
+  ],
+  "runs": [
+    {
+      "engine": "bbolt",
+      "counts": {
+        "NOTRUN": 8,
+        "PASS": 15,
+        "FAIL": 2,
+        "HARNESS_ERROR": 0
+      },
+      "report": {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/report.json",
+        "sha256": "60ddf118a77519c77cbccd23ed079a2a5a711f66123a54c586589891f0c9f54a"
+      },
+      "bootstrap": {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/bootstrap-result.json",
+        "sha256": "f54d0a0ac9879f4971895af1752cb04ed0bb296f79025e1cea0a1c253a3e309f"
+      },
+      "bootstrap_errors": [],
+      "remaining_cgroup_procs": "",
+      "guards_before_after_exit0": 25,
+      "all_cleanup_safe": true,
+      "cases": [
+        {
+          "test": "generic/003",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0604686737060547,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "2f29838df4698663e53bca32106a85301c256191b750a14dd6bb918cf964bf2b",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-003/attempt-0001/results",
+          "notrun_reason": "mount option \"noatime\" not allowed in this test",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-003/attempt-0001/results/generic/003.notrun",
+            "sha256": "fff908aab1bfb396170ab240eb3b886acdf2c0abde6d7c07d4a0ccb1ce9f8eab"
+          }
+        },
+        {
+          "test": "generic/020",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0598104000091553,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "b45f0ae4855281fbc1a5d7777fa43f6e5de7233add3c975af5130a3b5525cc82",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-020/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-020/attempt-0001/results/generic/020.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        },
+        {
+          "test": "generic/075",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 7.819788217544556,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "a2313e4ca92a83bb252ad51a5ce12c96bd7755f711b5e0e0b3f20e39e2cf1908",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-075/attempt-0001/results"
+        },
+        {
+          "test": "generic/091",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 6.205120801925659,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "e952e45628e6420c6c08423c5bd8a05f2d7bfa6097929ed530bbcc03213252d7",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-091/attempt-0001/results"
+        },
+        {
+          "test": "generic/112",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 7.874557256698608,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "913a80c813af3b1dc9c8960f366843afcadaa4b47629127ab1b4aa2cf4503540",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-112/attempt-0001/results"
+        },
+        {
+          "test": "generic/127",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 40.17461013793945,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "25a7d96b65ca3b765efde2437b88c31721de237c86e5addb730db3754400656f",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-127/attempt-0001/results"
+        },
+        {
+          "test": "generic/192",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.2135579586029053,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "cb7fbf8ae7b014ae7a32c674b9c93c278a7f6505793e39ca02a4cbe140a4cf13",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-192/attempt-0001/results",
+          "notrun_reason": "mount option \"noatime\" not allowed in this test",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-192/attempt-0001/results/generic/192.notrun",
+            "sha256": "fff908aab1bfb396170ab240eb3b886acdf2c0abde6d7c07d4a0ccb1ce9f8eab"
+          }
+        },
+        {
+          "test": "generic/209",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 31.374937057495117,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "cd51169150ba2c69573e7348d56a7f0cb3413fed49a966d075d7d1787c748332",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-209/attempt-0001/results"
+        },
+        {
+          "test": "generic/263",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 5.38011622428894,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "9c86080bbf197b6a29fb10419c605caaec3c3a785f8cea21d6e656d5fbf545bc",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-263/attempt-0001/results"
+        },
+        {
+          "test": "generic/285",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 2.6325254440307617,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "46c82d4a5638005fa3e9ef78ceb2454bde48cbecb38c434df07272b8cdb49900",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-285/attempt-0001/results"
+        },
+        {
+          "test": "generic/340",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 3.021728277206421,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "bbb0fcaf65a3e1bfdfa2b85201dddda48a0e06f3dd4d0149cfbe55f3fe32feef",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-340/attempt-0001/results"
+        },
+        {
+          "test": "generic/344",
+          "status": "FAIL",
+          "upstream_status": "FAIL",
+          "seconds": 9.831568717956543,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "6c03257bac2d6a445d9339fc5e6636f8f10d205beb726e32f609e39531d79098",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-344/attempt-0001/results",
+          "failure_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-344/attempt-0001/results/generic/344.out.bad",
+            "sha256": "f80a7b19ee678ee63e5216cb13c0ced373125f57068729fa58f7e8ff294ad1a9"
+          },
+          "classification": "mixed MAP_SHARED/pwrite marker visibility, thread0 page+0x400 observed zero"
+        },
+        {
+          "test": "generic/345",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.925644159317017,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "88d47c498a7784c5d6894f15e941593f6256629234a0a4132e03497d5beda7bf",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-345/attempt-0001/results"
+        },
+        {
+          "test": "generic/346",
+          "status": "FAIL",
+          "upstream_status": "FAIL",
+          "seconds": 7.480878114700317,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "1eca59102773252a9e6d9e2f85ef26b60761707347c5670ee94c42c83859df63",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-346/attempt-0001/results",
+          "failure_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-346/attempt-0001/results/generic/346.out.bad",
+            "sha256": "4ae959e06da9b639faa9c763d267033cace6960c5074e495e574c679d9932da7"
+          },
+          "classification": "mixed MAP_SHARED/pwrite marker visibility, thread0 page+0x400 observed zero"
+        },
+        {
+          "test": "generic/354",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.875877618789673,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "666dc26ba0a41a263a894db4e72fd992be55f6abd0a15bfe81b7fe4d1c5e5b10",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-354/attempt-0001/results"
+        },
+        {
+          "test": "generic/457",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.3214342594146729,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "19ddd28250823e9cf1bc57422831cced60dcfac5ce531cde8621ba19b57e7468",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-457/attempt-0001/results",
+          "notrun_reason": "Reflink not supported by scratch filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-457/attempt-0001/results/generic/457.notrun",
+            "sha256": "aeef6e9dde4472022c7e1d4e83c0bf735f0c2407cfa9c5eb708fcfd3e82dcc1a"
+          }
+        },
+        {
+          "test": "generic/521",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 247.53878450393677,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "b5fff35f949444b86c5fbe9f55dbb6df2b59240102800c3812c6d910393226ab",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-521/attempt-0001/results"
+        },
+        {
+          "test": "generic/522",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 254.9137499332428,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "294b3b8cd30d4a439768fb4f1743e6d9c070d96bcc6180066d73ce44085ec34b",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-522/attempt-0001/results"
+        },
+        {
+          "test": "generic/564",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 1.4276275634765625,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "d3597ae39228c6b117d0d30f8a6e3cdf61da0a657c68b62e6058c8ea72fc5b70",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-564/attempt-0001/results"
+        },
+        {
+          "test": "generic/594",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0721869468688965,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "2723f27e15c91ca569beed26243758c840bd54fe42f212020c4f4561d79540e0",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-594/attempt-0001/results",
+          "notrun_reason": "disk quotas not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-594/attempt-0001/results/generic/594.notrun",
+            "sha256": "abaa14d221c73646cdbf4495aae1e7577b41822b021a6adecfdd20ffb2d0a888"
+          }
+        },
+        {
+          "test": "generic/690",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0731654167175293,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "183a92e493a37f36548254c1c7b589f8faae9afde69666693655c80b6b555f91",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-690/attempt-0001/results",
+          "notrun_reason": "require cpfs-xfstests-e5r2zv0c-generic-690-a1-scratch to be valid block disk",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-690/attempt-0001/results/generic/690.notrun",
+            "sha256": "715ad31703e472491e2c0f8b87eca4044b47e176e4146317f4a7741b66aef46c"
+          }
+        },
+        {
+          "test": "generic/759",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 8.366466522216797,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "97f8e724f00a25f1bfc09ec62d93b5b527d89445aa75a293a3e585fa758bec41",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-759/attempt-0001/results"
+        },
+        {
+          "test": "generic/760",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.73305082321167,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "08898bc23e04e49bf8d1bd94acc2667febcdbd7bb182f0408ff515523e3e4f40",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-760/attempt-0001/results"
+        },
+        {
+          "test": "generic/037",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.1247105598449707,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "94216b4557a0c4e0668d2c40960601262498f697bb44a0e9f48f3ba6a28c41b6",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-037/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-037/attempt-0001/results/generic/037.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        },
+        {
+          "test": "generic/062",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0752248764038086,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "bcc3601fbe6c1d559fb0ce11e43e1bc4ef4d943095793c8f356d428e7344c945",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-062/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-zz6fuw3m/cases/cpfs-xfstests-e5r2zv0c/generic-062/attempt-0001/results/generic/062.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        }
+      ]
+    },
+    {
+      "engine": "pebble",
+      "counts": {
+        "NOTRUN": 8,
+        "PASS": 15,
+        "FAIL": 2,
+        "HARNESS_ERROR": 0
+      },
+      "report": {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/report.json",
+        "sha256": "ec8ab85def53903eaebf9fa18f59192bc4e9db93de97d25c9978461573ea5aba"
+      },
+      "bootstrap": {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/bootstrap-result.json",
+        "sha256": "4e6bb09d6064dd162e19b2bcbff91b1ea04e4064900f42c123c76fcfe3a9054e"
+      },
+      "bootstrap_errors": [],
+      "remaining_cgroup_procs": "",
+      "guards_before_after_exit0": 25,
+      "all_cleanup_safe": true,
+      "cases": [
+        {
+          "test": "generic/003",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.1101958751678467,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "2f29838df4698663e53bca32106a85301c256191b750a14dd6bb918cf964bf2b",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-003/attempt-0001/results",
+          "notrun_reason": "mount option \"noatime\" not allowed in this test",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-003/attempt-0001/results/generic/003.notrun",
+            "sha256": "fff908aab1bfb396170ab240eb3b886acdf2c0abde6d7c07d4a0ccb1ce9f8eab"
+          }
+        },
+        {
+          "test": "generic/020",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0600638389587402,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "b45f0ae4855281fbc1a5d7777fa43f6e5de7233add3c975af5130a3b5525cc82",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-020/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-020/attempt-0001/results/generic/020.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        },
+        {
+          "test": "generic/075",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 8.316509008407593,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "a2313e4ca92a83bb252ad51a5ce12c96bd7755f711b5e0e0b3f20e39e2cf1908",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-075/attempt-0001/results"
+        },
+        {
+          "test": "generic/091",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 6.959491729736328,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "e952e45628e6420c6c08423c5bd8a05f2d7bfa6097929ed530bbcc03213252d7",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-091/attempt-0001/results"
+        },
+        {
+          "test": "generic/112",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 8.42494535446167,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "913a80c813af3b1dc9c8960f366843afcadaa4b47629127ab1b4aa2cf4503540",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-112/attempt-0001/results"
+        },
+        {
+          "test": "generic/127",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 39.95929503440857,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "25a7d96b65ca3b765efde2437b88c31721de237c86e5addb730db3754400656f",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-127/attempt-0001/results"
+        },
+        {
+          "test": "generic/192",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.2663252353668213,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "cb7fbf8ae7b014ae7a32c674b9c93c278a7f6505793e39ca02a4cbe140a4cf13",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-192/attempt-0001/results",
+          "notrun_reason": "mount option \"noatime\" not allowed in this test",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-192/attempt-0001/results/generic/192.notrun",
+            "sha256": "fff908aab1bfb396170ab240eb3b886acdf2c0abde6d7c07d4a0ccb1ce9f8eab"
+          }
+        },
+        {
+          "test": "generic/209",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 31.426074028015137,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "cd51169150ba2c69573e7348d56a7f0cb3413fed49a966d075d7d1787c748332",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-209/attempt-0001/results"
+        },
+        {
+          "test": "generic/263",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 5.132192373275757,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "9c86080bbf197b6a29fb10419c605caaec3c3a785f8cea21d6e656d5fbf545bc",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-263/attempt-0001/results"
+        },
+        {
+          "test": "generic/285",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 6.0930702686309814,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "46c82d4a5638005fa3e9ef78ceb2454bde48cbecb38c434df07272b8cdb49900",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-285/attempt-0001/results"
+        },
+        {
+          "test": "generic/340",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 3.0231244564056396,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "bbb0fcaf65a3e1bfdfa2b85201dddda48a0e06f3dd4d0149cfbe55f3fe32feef",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-340/attempt-0001/results"
+        },
+        {
+          "test": "generic/344",
+          "status": "FAIL",
+          "upstream_status": "FAIL",
+          "seconds": 9.832175493240356,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "6c03257bac2d6a445d9339fc5e6636f8f10d205beb726e32f609e39531d79098",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-344/attempt-0001/results",
+          "failure_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-344/attempt-0001/results/generic/344.out.bad",
+            "sha256": "f79be8e55bf1c2b7b16001f5a8101b0aee7bbffd0eed604e829dc5a11d7aba27"
+          },
+          "classification": "mixed MAP_SHARED/pwrite marker visibility, thread0 page+0x400 observed zero"
+        },
+        {
+          "test": "generic/345",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.928137302398682,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "88d47c498a7784c5d6894f15e941593f6256629234a0a4132e03497d5beda7bf",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-345/attempt-0001/results"
+        },
+        {
+          "test": "generic/346",
+          "status": "FAIL",
+          "upstream_status": "FAIL",
+          "seconds": 7.631104230880737,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "1eca59102773252a9e6d9e2f85ef26b60761707347c5670ee94c42c83859df63",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-346/attempt-0001/results",
+          "failure_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-346/attempt-0001/results/generic/346.out.bad",
+            "sha256": "3bc83e9f715f6b806d6e5a744b0e8a8999da66d7abbda02a13ca43ab0ab9185d"
+          },
+          "classification": "mixed MAP_SHARED/pwrite marker visibility, thread0 page+0x400 observed zero"
+        },
+        {
+          "test": "generic/354",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.875791549682617,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "666dc26ba0a41a263a894db4e72fd992be55f6abd0a15bfe81b7fe4d1c5e5b10",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-354/attempt-0001/results"
+        },
+        {
+          "test": "generic/457",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.323035478591919,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "19ddd28250823e9cf1bc57422831cced60dcfac5ce531cde8621ba19b57e7468",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-457/attempt-0001/results",
+          "notrun_reason": "Reflink not supported by scratch filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-457/attempt-0001/results/generic/457.notrun",
+            "sha256": "aeef6e9dde4472022c7e1d4e83c0bf735f0c2407cfa9c5eb708fcfd3e82dcc1a"
+          }
+        },
+        {
+          "test": "generic/521",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 249.56100869178772,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "b5fff35f949444b86c5fbe9f55dbb6df2b59240102800c3812c6d910393226ab",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-521/attempt-0001/results"
+        },
+        {
+          "test": "generic/522",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 254.37508940696716,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "294b3b8cd30d4a439768fb4f1743e6d9c070d96bcc6180066d73ce44085ec34b",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-522/attempt-0001/results"
+        },
+        {
+          "test": "generic/564",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 1.4274837970733643,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "d3597ae39228c6b117d0d30f8a6e3cdf61da0a657c68b62e6058c8ea72fc5b70",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-564/attempt-0001/results"
+        },
+        {
+          "test": "generic/594",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0717377662658691,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "2723f27e15c91ca569beed26243758c840bd54fe42f212020c4f4561d79540e0",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-594/attempt-0001/results",
+          "notrun_reason": "disk quotas not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-594/attempt-0001/results/generic/594.notrun",
+            "sha256": "abaa14d221c73646cdbf4495aae1e7577b41822b021a6adecfdd20ffb2d0a888"
+          }
+        },
+        {
+          "test": "generic/690",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.072293758392334,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "183a92e493a37f36548254c1c7b589f8faae9afde69666693655c80b6b555f91",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-690/attempt-0001/results",
+          "notrun_reason": "require cpfs-xfstests-h9ksr97v-generic-690-a1-scratch to be valid block disk",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-690/attempt-0001/results/generic/690.notrun",
+            "sha256": "9c515986ada6df16f5340effa776ea019c024861a6893147de4440145cea299a"
+          }
+        },
+        {
+          "test": "generic/759",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 7.921148777008057,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "97f8e724f00a25f1bfc09ec62d93b5b527d89445aa75a293a3e585fa758bec41",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-759/attempt-0001/results"
+        },
+        {
+          "test": "generic/760",
+          "status": "PASS",
+          "upstream_status": "PASS",
+          "seconds": 4.432656526565552,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "08898bc23e04e49bf8d1bd94acc2667febcdbd7bb182f0408ff515523e3e4f40",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-760/attempt-0001/results"
+        },
+        {
+          "test": "generic/037",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0747394561767578,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "94216b4557a0c4e0668d2c40960601262498f697bb44a0e9f48f3ba6a28c41b6",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-037/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-037/attempt-0001/results/generic/037.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        },
+        {
+          "test": "generic/062",
+          "status": "NOTRUN",
+          "upstream_status": "NOTRUN",
+          "seconds": 1.0747017860412598,
+          "helper_exit_code": 0,
+          "cleanup_safe": true,
+          "safe_to_continue": true,
+          "source_script_sha256": "bcc3601fbe6c1d559fb0ce11e43e1bc4ef4d943095793c8f356d428e7344c945",
+          "results": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-062/attempt-0001/results",
+          "notrun_reason": "attr namespace user not supported by this filesystem type: fuse",
+          "notrun_evidence": {
+            "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-5_g1smjk/cases/cpfs-xfstests-h9ksr97v/generic-062/attempt-0001/results/generic/062.notrun",
+            "sha256": "bd4d915866fa28a229530086f04c68bad5e2b555e384723c8f1021e1b050cee9"
+          }
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "state": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/focus-pair-state.json",
+      "sha256": "a59664b0e1934904fc8a3137ded5955f29970ea19f8f429b7f976a9d4d59fb3a"
+    },
+    "plan": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/plan.json",
+      "sha256": "f4bf53592889b690aad0f37081b4edea26111a7a413f33613f52c2501f01ac43"
+    },
+    "coordinator_provenance": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/focus-final-f053efa/coordinator-provenance.json",
+      "sha256": "986289d9b0596fad093413425f0a099d2c1854dc0d449f6f09c26f179232da45"
+    }
+  },
+  "limitations": [
+    "25 selected upstream cases per engine, not a second full 809-case traversal.",
+    "NOTRUN does not count as PASS; 521/522 retain one million operations.",
+    "Per-case timeout changed from original full120s to600s; no throughput acceleration claim.",
+    "344/346 fail in both engines with mixed MAP_SHARED/pwrite visibility; this alone does not prove persisted data loss.",
+    "This fixed-source report remains historical when a subsequent cache policy is implemented."
+  ]
+}

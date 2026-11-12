@@ -1,6 +1,6 @@
 # 2026-11-12：完整 generic 双引擎基线
 
-旧版本的完整 `generic` 枚举已经结束：Bbolt 与 Pebble 各选择 809 项，各完成 796 条 attempt 记录、另有 13 项明确的环境阻断。原始 FAIL、NOTRUN、HARNESS_ERROR 和清理警告全部保留。这份报告发布旧完整基线；修复版 `f053efa` 的 25 项 × 双引擎、每项 600 秒重点复验正在另行执行，其结果须独立发布，不能回填下表。
+旧版本的完整 `generic` 枚举已经结束：Bbolt 与 Pebble 各选择 809 项，各完成 796 条 attempt 记录、另有 13 项明确的环境阻断。原始 FAIL、NOTRUN、HARNESS_ERROR 和清理警告全部保留。这份报告发布旧完整基线；修复版 `f053efa` 的 25 项 × 双引擎、每项 600 秒[重点复验](xfstests-fixes-validation-20261112.md)已经完成，其结果独立发布，不回填下表。
 
 | 元数据引擎 | PASS | FAIL | NOTRUN | HARNESS_ERROR | ENVIRONMENT_BLOCKED | 选择总数 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

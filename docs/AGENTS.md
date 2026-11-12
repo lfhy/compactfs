@@ -127,3 +127,5 @@
 - fuse-create-coherence-20261112.md/.json 记录本地无 staging 的 Create 缓存标志缺口与统一 DIRECT_IO；保留受控 WRITE gate 旧版已通过的事实，以及原版官方 209 C 程序仅控制 open 顺序后两引擎旧失败。修后 standalone functional probe、内核读写/mmap/重开与 race 分开记录，不改写完整基线、不冒充整个上游 case 或吞吐测试；open-order shim 不改读写数据、时间戳或官方二进制。
 
 - xfstests-full-generic-20261112.md/.json 发布冻结旧 helper 的完整 generic 809 项双引擎基线，区分 796 条完成记录与 13 项 ENVIRONMENT_BLOCKED；精确保留 PASS/FAIL/NOTRUN/HARNESS_ERROR、forced-detach、guard 恢复及父组内存压力，不把 NOTRUN 计为 PASS 或称整个 checkout/POSIX 已认证。原始 report、终态、差异、归因、部署与最终新版 MAP_PRIVATE 四轮失败按路径和 SHA 绑定；生产更新和修复版重点回归各有独立版本与证据，不回填旧基线。
+
+- xfstests-fixes-validation-20261112.md/.json 记录 clean f053efa 的25项双引擎重点回归：每引擎15 PASS/2 FAIL/8 NOTRUN，521/522原百万操作与600秒预算保留；344/346的混合MAP_SHARED/pwrite失败不得以早期小规模mmap成功覆盖。后续缓存策略结果必须以新版本单列，不改写此历史记录。
