@@ -53,3 +53,5 @@
 - 字符/块设备Mknod沿用Caller身份、掩码及setgid，Attr.Rdev返回持久设备号；实际设备I/O由客户端Linux内核拥有。默认nodev仍允许保存/查询设备节点，CLI --allow-dev / fuse.allow_dev 显式传dev允许打开；不把设备I/O导向DataFile。TestMountedDevicePolicy用两引擎核对nodev拒绝与dev下自建c1:3读写EOF，b7:123仅stat。
 
 - COMPACTFS_TEST_FUSE=1 的 TestMountedSparseTruncate 用两引擎和真实 Local 后端验证短 ref 扩洞再截短、全洞、多窗口尾引用；关闭 FD、卸载并关闭 core 后重开原卷，逐字节核对及再次扩展读零。FUSE 不自行物化空洞或修补 core 引用，截短错误须经共享语义修复。
+
+- Handle.Lseek 通过打开的 DataFile.Stat 实现保守 SEEK_DATA/SEEK_HOLE：逻辑范围视作 data、EOF 为唯一 hole；空文件和 offset>=EOF 均返回 ENXIO。包括 pending/已 unlink 但仍打开的 inode，不 flush、不扫 manifest、不新增 FD；非法 whence 或超过 MaxInt64 返回 EINVAL，Stat 错误沿 RequestErrno。TestSeek 和双引擎 TestMountedSeekEOFAndOpenUnlink 核对真实 Linux 边界，不能把保守结果描述成精确 extent。

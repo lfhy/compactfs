@@ -117,3 +117,5 @@
 - xfstests-xattr-capability-20261112.md/.json 记录未实现 xattr 的 SET/REMOVE 从 ENODATA 修为协议 ENOSYS/Linux EOPNOTSUPP；保留原两引擎真实失败及修后新挂载证据，不改写正在运行的完整基线，不把正确的能力拒绝描述为持久 xattr/ACL 已实现或上游用例已通过。
 
 - xfstests-sparse-truncate-20261112.md/.json 记录短对象/隐式洞截短 panic 的最小复现、两引擎与 staging 开关、重开与真实 FUSE 边界；保留完整基线中的原始失败，修后上游结果单列。零区不物化不代表已经测得吞吐收益。
+
+- fuse-seek.md 维护打开文件的 SEEK_DATA/SEEK_HOLE EOF 边界、保守 all-data 表示与 pending/orphan 属性；独立回调和内核回归不代替完整上游执行，不声称精确物理空洞或 extent。

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"syscall"
 
+	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
 )
@@ -69,6 +71,30 @@ func (h *Handle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
 func (h *Handle) Release(ctx context.Context) syscall.Errno {
 	return core.RequestErrno(ctx, h.file.Release(ctx))
 }
+
+// Lseek uses the permitted conservative representation: all bytes before EOF
+// are data, including zero-filled gaps, and EOF is the only reported hole.
+// Stat belongs to this open file, so pending writes and unlinked inodes retain
+// their current size without flushing or looking up a pathname.
+func (h *Handle) Lseek(ctx context.Context, off uint64, whence uint32) (uint64, syscall.Errno) {
+	const seekData, seekHole = 3, 4 // FUSE SEEK_DATA and SEEK_HOLE protocol values.
+	if (whence != seekData && whence != seekHole) || off > math.MaxInt64 {
+		return 0, syscall.EINVAL
+	}
+	entry, err := h.file.Stat(ctx)
+	if err != nil {
+		return 0, core.RequestErrno(ctx, err)
+	}
+	if int64(off) >= entry.Size {
+		return 0, syscall.ENXIO
+	}
+	if whence == seekData {
+		return off, 0
+	}
+	return uint64(entry.Size), 0
+}
+
+var _ fusefs.FileLseeker = (*Handle)(nil)
 
 // Convert the engine's file range without allocating another FD owner.
 type fileReadResult core.FileReadResult
