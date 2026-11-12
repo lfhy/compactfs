@@ -63,3 +63,5 @@ cached 的页缓存和拷贝也有成本。独立策略实验以 f053 加少量 
 原始实验摘要保留在 `/data1/compactfs-local-cache-perf-3s80z71e/summary.json`，SHA256 `4453206931c413aa9d3a8a4703a101838bb2828c1711789deef69f015ae8b26f`。早期正确性实验还保留一次 Bbolt-staging owner 收尾失败，原因尚未定位；本步测试通过不撤销该失败，也不声称已经修复其生命周期原因。
 
 此前 [f053efa 创建句柄修复](fuse-create-coherence-20261112.md)、[direct-mmap 夹具记录](fuse-mmap-validation-20261112.md)与[完整 generic 基线](xfstests-full-generic-20261112.md)保留当时版本和失败。这次策略变更的单元/内核验证不能回填旧报告，也不代替新版本的上游整项回归；本次最终产品验证没有测量吞吐收益或额外内核页缓存占用。
+
+clean e872f6c发布产品的实际上游29项双引擎、root验收与生产Array小型功能结果见[最终验证](fuse-cache-policy-validation-20261112.md)。该报告与此前完整基线、f053失败和独立性能实验分别绑定版本，不回填历史JSON。

@@ -131,3 +131,5 @@
 - xfstests-fixes-validation-20261112.md/.json 记录 clean f053efa 的25项双引擎重点回归：每引擎15 PASS/2 FAIL/8 NOTRUN，521/522原百万操作与600秒预算保留；344/346的混合MAP_SHARED/pwrite失败不得以早期小规模mmap成功覆盖。后续缓存策略结果必须以新版本单列，不改写此历史记录。
 
 - cache-policy.md 维护本地默认kernel cached/write-through、显式--direct-io/fuse.direct_io和remote始终DIRECT_IO的策略及修改路径所有权。Open/Create与子Node策略必须一致；禁止WRITEBACK_CACHE/KEEP_CACHE和direct shared-mmap，staging仅direct追加PARALLEL_DIRECT_WRITES。写ACK、core接受、msync/fsync/backend边界分开，记录真实quota/EIO拒绝、同页混写与重开；不外推到跨导出页缓存一致性或未运行的上游case。历史f053与direct-mmap文档增加后继指引，JSON原样保存。
+
+- fuse-cache-policy-validation-20261112.md/.json 绑定clean e872f6c发布产品的29项双引擎真实上游终态、guard/helper/挂载清理、root全量与mounted race、生产Array更新和独立holetest/smoke。逐例PASS/FAIL/NOTRUN/HARNESS与旧full/f053分开；source/helper/release/documentation身份不混用，性能仍为早先policy-only短burst，未解释的staging旧收尾失败保留。宿主资源释放另存初始detach失败与独立恢复证据，完整清单校验并恢复原始绝对路径后才删除owned image，不以用例退出成功推断宿主清理成功。

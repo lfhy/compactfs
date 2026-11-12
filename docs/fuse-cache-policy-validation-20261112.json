@@ -1,0 +1,767 @@
+{
+  "kind": "compactfs-fuse-cache-policy-validation-v1",
+  "date": "2026-11-12",
+  "captured_at_utc": "2026-11-12T06:59:07.486434+00:00",
+  "release_product_commit": "e872f6c014ef1637052dbc01cef5bdfe72dbe0f9",
+  "release_product_tree": "44a4856244c7fe35ed0f088abcdf29a0c4126c83",
+  "release": {
+    "path": "/data1/compactfs-xfstests-full-5yu7jf78/compactfs-e872f6c",
+    "sha256": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2"
+  },
+  "helper": {
+    "path": "/data1/compactfs-xfstests-full-5yu7jf78/xfstests-mount-e872f6c",
+    "sha256": "34ae2b5351290d50b42bb7944b0bd7d2572dcfa073db6f0d286225f036e58936"
+  },
+  "documentation_version_rule": "Later documentation commits do not replace this tested/deployed product version.",
+  "upstream_commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "upstream_tools_sha256": {
+    "check": "a2307de55f01fe2063dc3a4404b0493963a2fa9161b4661cc9b8cea4929d6db5",
+    "common/config": "8ceb462e8f17a4054d2dcc8f566b7d5c9f787eb4a6a63a365e55538fbda3ab70",
+    "common/rc": "5086bd7956d2a4051bf61a933ee76eaae995e0ddf1785b990d16001f310d3dfa",
+    "common/preamble": "8075d64be89104c414915b9f7039470586693c8f117fa12a28298f19891a7cae",
+    "common/attr": "b5822490003bfce6723d87645738511aba601060bb30365df25c0c956affbebd"
+  },
+  "coordinator_sha256": "3214b6b4bc2af8810b980f27e59868bd21a55eafafde6da6e86a630a9bdeb951",
+  "frozen_tools_sha256": {
+    "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final/frozen/verify-xfstests.py": "417721e25d21d85dbd6a5d7eb64363139299c7e17cb0f2ea9cb5436abf3cea1d",
+    "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final/frozen/xfstests-mount-adapter.py": "cdfe021937140b3d71e24680b996e29ad13274492370f3a259e422568c108211",
+    "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final/frozen/namespace-bootstrap-reviewed.py": "31e25b53bcb075646e7f700b307b49f3071a6b7050e904d87a5b504728a1b2f0",
+    "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final/frozen/state-guard.py": "8d4956f36d13f01ec948c107ba8087fd8de5318b19f3a42d6171af2db169dc22"
+  },
+  "scope": {
+    "selected_per_engine": 29,
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "completed": true,
+    "counts_total": {
+      "PASS": 42,
+      "FAIL": 0,
+      "NOTRUN": 16,
+      "HARNESS_ERROR": 0
+    },
+    "all_selected_passed": false,
+    "notrun_is_pass": false,
+    "full_generic809_rerun": false,
+    "posix_certification": false,
+    "timeout_seconds": 600,
+    "scale": {
+      "TIME_FACTOR": "1",
+      "LOAD_FACTOR": "1",
+      "SOAK_DURATION": "",
+      "soak_note": "521/522 keep one million operations each; 600s may still time out. No operation/duration reduction.",
+      "duration_note": "208 keeps its normal 200s loop; 323 keeps two sequential >=60s helpers plus overhead, original thread count and affinity behavior. No shortening."
+    },
+    "mount_contract": "SDK production core/FUSE, local default cached/write-through; raw4MiB, Local backend Sync, no staging/history/backup; separate owned TEST/SCRATCH, allow-dev, noatime/nosuid",
+    "resource_contract": "Owned256GiB XFS image/loop123; private mount/PID namespace;16GiB memory,8CPU quota/effective0-7,2048 pids; namespace does not isolate global state",
+    "whole_workspace_release": "Not covered by this terminal snapshot. Root records later workspace/loop/parent-scope release separately; per-case cleanup success is not full host-resource release."
+  },
+  "engines": {
+    "bbolt": {
+      "selected": 29,
+      "finished": 29,
+      "counts": {
+        "PASS": 21,
+        "FAIL": 0,
+        "NOTRUN": 8,
+        "HARNESS_ERROR": 0
+      },
+      "environment_blocked": 0,
+      "artifact_root": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-93dyu9dd/cases/cpfs-xfstests-kqxfafwb",
+      "guard": {
+        "before_exit0": 29,
+        "after_exit0": 29,
+        "after_completed": 29,
+        "missing_reports": [],
+        "errors": [],
+        "changed_controls": {},
+        "restored_controls": {},
+        "module_change_cases": []
+      },
+      "cleanup": {
+        "all_cleanup_safe": true,
+        "all_safe_to_continue": true,
+        "remaining_mount_cases": [],
+        "remaining_process_cases": [],
+        "cleanup_warnings": [],
+        "nonzero_initial_helper_exits": [],
+        "incomplete_or_error_helper_reports": [],
+        "bootstrap_exit_code": 0,
+        "bootstrap_completed": true,
+        "bootstrap_errors": [],
+        "bootstrap_remaining_cgroup_procs": "",
+        "bootstrap_fallback_guard": [],
+        "cgroup_final": {
+          "cpu.stat": "usage_usec 2334714134\nuser_usec 1376295714\nsystem_usec 958418419\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 23009\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+          "pids.events": "max 0\n"
+        }
+      }
+    },
+    "pebble": {
+      "selected": 29,
+      "finished": 29,
+      "counts": {
+        "PASS": 21,
+        "FAIL": 0,
+        "NOTRUN": 8,
+        "HARNESS_ERROR": 0
+      },
+      "environment_blocked": 0,
+      "artifact_root": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-944ccbun/cases/cpfs-xfstests-ezrtvgfw",
+      "guard": {
+        "before_exit0": 29,
+        "after_exit0": 29,
+        "after_completed": 29,
+        "missing_reports": [],
+        "errors": [],
+        "changed_controls": {},
+        "restored_controls": {},
+        "module_change_cases": []
+      },
+      "cleanup": {
+        "all_cleanup_safe": true,
+        "all_safe_to_continue": true,
+        "remaining_mount_cases": [],
+        "remaining_process_cases": [],
+        "cleanup_warnings": [],
+        "nonzero_initial_helper_exits": [],
+        "incomplete_or_error_helper_reports": [],
+        "bootstrap_exit_code": 0,
+        "bootstrap_completed": true,
+        "bootstrap_errors": [],
+        "bootstrap_remaining_cgroup_procs": "",
+        "bootstrap_fallback_guard": [],
+        "cgroup_final": {
+          "cpu.stat": "usage_usec 3330497505\nuser_usec 1919938181\nsystem_usec 1410559323\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 32717\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0\n",
+          "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+          "pids.events": "max 0\n"
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "test": "generic/003",
+      "script_sha256": "2f29838df4698663e53bca32106a85301c256191b750a14dd6bb918cf964bf2b",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.0608,
+        "attempt": 1,
+        "directory": "generic-003/attempt-0001",
+        "reason": "mount option \"noatime\" not allowed in this test"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.0606,
+        "attempt": 1,
+        "directory": "generic-003/attempt-0001",
+        "reason": "mount option \"noatime\" not allowed in this test"
+      }
+    },
+    {
+      "test": "generic/020",
+      "script_sha256": "b45f0ae4855281fbc1a5d7777fa43f6e5de7233add3c975af5130a3b5525cc82",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.0607,
+        "attempt": 1,
+        "directory": "generic-020/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.0615,
+        "attempt": 1,
+        "directory": "generic-020/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      }
+    },
+    {
+      "test": "generic/075",
+      "script_sha256": "a2313e4ca92a83bb252ad51a5ce12c96bd7755f711b5e0e0b3f20e39e2cf1908",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 7.3678,
+        "attempt": 1,
+        "directory": "generic-075/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 7.8191,
+        "attempt": 1,
+        "directory": "generic-075/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/091",
+      "script_sha256": "e952e45628e6420c6c08423c5bd8a05f2d7bfa6097929ed530bbcc03213252d7",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 6.2557,
+        "attempt": 1,
+        "directory": "generic-091/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 6.2582,
+        "attempt": 1,
+        "directory": "generic-091/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/112",
+      "script_sha256": "913a80c813af3b1dc9c8960f366843afcadaa4b47629127ab1b4aa2cf4503540",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 7.4184,
+        "attempt": 1,
+        "directory": "generic-112/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 7.4698,
+        "attempt": 1,
+        "directory": "generic-112/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/127",
+      "script_sha256": "25a7d96b65ca3b765efde2437b88c31721de237c86e5addb730db3754400656f",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 37.3178,
+        "attempt": 1,
+        "directory": "generic-127/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 37.8664,
+        "attempt": 1,
+        "directory": "generic-127/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/192",
+      "script_sha256": "cb7fbf8ae7b014ae7a32c674b9c93c278a7f6505793e39ca02a4cbe140a4cf13",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.1644,
+        "attempt": 1,
+        "directory": "generic-192/attempt-0001",
+        "reason": "mount option \"noatime\" not allowed in this test"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.1643,
+        "attempt": 1,
+        "directory": "generic-192/attempt-0001",
+        "reason": "mount option \"noatime\" not allowed in this test"
+      }
+    },
+    {
+      "test": "generic/209",
+      "script_sha256": "cd51169150ba2c69573e7348d56a7f0cb3413fed49a966d075d7d1787c748332",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 31.5807,
+        "attempt": 1,
+        "directory": "generic-209/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 31.2307,
+        "attempt": 1,
+        "directory": "generic-209/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/263",
+      "script_sha256": "9c86080bbf197b6a29fb10419c605caaec3c3a785f8cea21d6e656d5fbf545bc",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 5.2807,
+        "attempt": 1,
+        "directory": "generic-263/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 4.9814,
+        "attempt": 1,
+        "directory": "generic-263/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/285",
+      "script_sha256": "46c82d4a5638005fa3e9ef78ceb2454bde48cbecb38c434df07272b8cdb49900",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 2.5862,
+        "attempt": 1,
+        "directory": "generic-285/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 6.0436,
+        "attempt": 1,
+        "directory": "generic-285/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/340",
+      "script_sha256": "bbb0fcaf65a3e1bfdfa2b85201dddda48a0e06f3dd4d0149cfbe55f3fe32feef",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 4.4227,
+        "attempt": 1,
+        "directory": "generic-340/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 4.4221,
+        "attempt": 1,
+        "directory": "generic-340/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/344",
+      "script_sha256": "6c03257bac2d6a445d9339fc5e6636f8f10d205beb726e32f609e39531d79098",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 9.833,
+        "attempt": 1,
+        "directory": "generic-344/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 9.8828,
+        "attempt": 1,
+        "directory": "generic-344/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/345",
+      "script_sha256": "88d47c498a7784c5d6894f15e941593f6256629234a0a4132e03497d5beda7bf",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 7.7302,
+        "attempt": 1,
+        "directory": "generic-345/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 7.7311,
+        "attempt": 1,
+        "directory": "generic-345/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/346",
+      "script_sha256": "1eca59102773252a9e6d9e2f85ef26b60761707347c5670ee94c42c83859df63",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 6.4565,
+        "attempt": 1,
+        "directory": "generic-346/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 6.4794,
+        "attempt": 1,
+        "directory": "generic-346/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/354",
+      "script_sha256": "666dc26ba0a41a263a894db4e72fd992be55f6abd0a15bfe81b7fe4d1c5e5b10",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 7.3794,
+        "attempt": 1,
+        "directory": "generic-354/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 7.3787,
+        "attempt": 1,
+        "directory": "generic-354/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/457",
+      "script_sha256": "19ddd28250823e9cf1bc57422831cced60dcfac5ce531cde8621ba19b57e7468",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.3207,
+        "attempt": 1,
+        "directory": "generic-457/attempt-0001",
+        "reason": "Reflink not supported by scratch filesystem type: fuse"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.3215,
+        "attempt": 1,
+        "directory": "generic-457/attempt-0001",
+        "reason": "Reflink not supported by scratch filesystem type: fuse"
+      }
+    },
+    {
+      "test": "generic/521",
+      "script_sha256": "b5fff35f949444b86c5fbe9f55dbb6df2b59240102800c3812c6d910393226ab",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 243.1314,
+        "attempt": 1,
+        "directory": "generic-521/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 235.1653,
+        "attempt": 1,
+        "directory": "generic-521/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/522",
+      "script_sha256": "294b3b8cd30d4a439768fb4f1743e6d9c070d96bcc6180066d73ce44085ec34b",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 249.731,
+        "attempt": 1,
+        "directory": "generic-522/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 249.9,
+        "attempt": 1,
+        "directory": "generic-522/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/564",
+      "script_sha256": "d3597ae39228c6b117d0d30f8a6e3cdf61da0a657c68b62e6058c8ea72fc5b70",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 1.2731,
+        "attempt": 1,
+        "directory": "generic-564/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 1.4022,
+        "attempt": 1,
+        "directory": "generic-564/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/594",
+      "script_sha256": "2723f27e15c91ca569beed26243758c840bd54fe42f212020c4f4561d79540e0",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.0719,
+        "attempt": 1,
+        "directory": "generic-594/attempt-0001",
+        "reason": "disk quotas not supported by this filesystem type: fuse"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.0712,
+        "attempt": 1,
+        "directory": "generic-594/attempt-0001",
+        "reason": "disk quotas not supported by this filesystem type: fuse"
+      }
+    },
+    {
+      "test": "generic/690",
+      "script_sha256": "183a92e493a37f36548254c1c7b589f8faae9afde69666693655c80b6b555f91",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.0718,
+        "attempt": 1,
+        "directory": "generic-690/attempt-0001",
+        "reason": "require cpfs-xfstests-kqxfafwb-generic-690-a1-scratch to be valid block disk"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.0735,
+        "attempt": 1,
+        "directory": "generic-690/attempt-0001",
+        "reason": "require cpfs-xfstests-ezrtvgfw-generic-690-a1-scratch to be valid block disk"
+      }
+    },
+    {
+      "test": "generic/759",
+      "script_sha256": "97f8e724f00a25f1bfc09ec62d93b5b527d89445aa75a293a3e585fa758bec41",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 7.7658,
+        "attempt": 1,
+        "directory": "generic-759/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 7.9137,
+        "attempt": 1,
+        "directory": "generic-759/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/760",
+      "script_sha256": "08898bc23e04e49bf8d1bd94acc2667febcdbd7bb182f0408ff515523e3e4f40",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 4.5828,
+        "attempt": 1,
+        "directory": "generic-760/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 4.633,
+        "attempt": 1,
+        "directory": "generic-760/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/037",
+      "script_sha256": "94216b4557a0c4e0668d2c40960601262498f697bb44a0e9f48f3ba6a28c41b6",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.1252,
+        "attempt": 1,
+        "directory": "generic-037/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.1255,
+        "attempt": 1,
+        "directory": "generic-037/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      }
+    },
+    {
+      "test": "generic/062",
+      "script_sha256": "bcc3601fbe6c1d559fb0ce11e43e1bc4ef4d943095793c8f356d428e7344c945",
+      "bbolt": {
+        "status": "NOTRUN",
+        "seconds": 1.0731,
+        "attempt": 1,
+        "directory": "generic-062/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      },
+      "pebble": {
+        "status": "NOTRUN",
+        "seconds": 1.0758,
+        "attempt": 1,
+        "directory": "generic-062/attempt-0001",
+        "reason": "attr namespace user not supported by this filesystem type: fuse"
+      }
+    },
+    {
+      "test": "generic/208",
+      "script_sha256": "bd827ae6375240494ce2b77ce0d5473eb58025b3d0d76c2d79dca52a0bc4c506",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 201.1698,
+        "attempt": 1,
+        "directory": "generic-208/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 201.1588,
+        "attempt": 1,
+        "directory": "generic-208/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/323",
+      "script_sha256": "9af5ae571d2f5d186349135fe4648d72037a6dab22f282e6ca25bb55cad14170",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 121.3792,
+        "attempt": 1,
+        "directory": "generic-323/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 121.3277,
+        "attempt": 1,
+        "directory": "generic-323/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/647",
+      "script_sha256": "06ae73dddb492583f7d6211c71f5887e022f70f32ad19d1be06582753fe78f95",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 1.0764,
+        "attempt": 1,
+        "directory": "generic-647/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 1.077,
+        "attempt": 1,
+        "directory": "generic-647/attempt-0001"
+      }
+    },
+    {
+      "test": "generic/729",
+      "script_sha256": "e0ebb1f4ac427287f2867b8a9c1bea2d5195c66cc92bd4674fa00c36e61c45f6",
+      "bbolt": {
+        "status": "PASS",
+        "seconds": 1.1282,
+        "attempt": 1,
+        "directory": "generic-729/attempt-0001"
+      },
+      "pebble": {
+        "status": "PASS",
+        "seconds": 1.0783,
+        "attempt": 1,
+        "directory": "generic-729/attempt-0001"
+      }
+    }
+  ],
+  "root_verification": {
+    "all_checks_exit0": true,
+    "evidence": "root_verification",
+    "coverage": "full Go/vet/build; four opt-in mounted race packages; default/explicit direct/remote flags and persistence, real mmap/private-source/quota/EIO/reopen/cancellation"
+  },
+  "deployment": {
+    "source_commit": "e872f6c014ef1637052dbc01cef5bdfe72dbe0f9",
+    "evidence": "deployment",
+    "holetest_evidence": "live_holetest",
+    "smoke_evidence": "live_smoke",
+    "smoke_log_evidence": "live_smoke_log",
+    "boundary": "Actual /usr/bin+/cpfs Array deployment is separate from upstream SDK volumes; small functional checks are not throughput or reboot validation"
+  },
+  "historical_boundaries": {
+    "old_full_generic809": "xfstests-full-generic-20261112.json",
+    "old_f053_focus25": "xfstests-fixes-validation-20261112.json",
+    "original_json_unchanged": true,
+    "prior_staging_lifecycle_failure": "One initial bbolt-staging experimental owner failed to close normally; cause remains unexplained. Current passing closes do not erase or claim its cause fixed.",
+    "performance": "Separate f053+policy-only short AB/BA experiment, not final e872; cached fsync-bound throughput mean -4.14%, caller+daemon CPU +44.55%; OS cache retained, kernelpagecache memory not measured."
+  },
+  "evidence": {
+    "root_verification": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-root-verification.json",
+      "sha256": "1a8f6b8835b137060568e6cd43faf7ac23dc81f13623427cf5811c1e424d98d8"
+    },
+    "deployment": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-fixed-e872f6c014ef.json",
+      "sha256": "dd55dea1d99750de68c57bcc1cf4610d56d0ff8a1e6cd4a069662dc854f01236"
+    },
+    "live_holetest": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-kernel-holetest.json",
+      "sha256": "3cabb68b4e039b94a798758e83ba972718601b332c45081fc8a263d62210140f"
+    },
+    "live_smoke_log": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-kernel-smoke.log",
+      "sha256": "80b1f88dba9ab7898df73da86f91672ece3c08f72965b95255089c08f54fe93e"
+    },
+    "live_smoke": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/deployment-fixed-smoke-1794464718715986196.json",
+      "sha256": "12ab688ae8b5e9fdd574d917c31955e5459ba3f8f48d6791f7d9454d236b11ee"
+    },
+    "product_isolated_validation": {
+      "path": "/data1/compactfs-cache-policy-zMmwNORv/validation.json",
+      "sha256": "822f8f10f0661869619ec59fe17b6375a9c5a0be319b1948f2c4f2396a3aa130"
+    },
+    "policy_experiment": {
+      "path": "/data1/compactfs-cache-policy-experiment-h6pzmbwt/summary.json",
+      "sha256": "732583631d4146d89e50849bcdc9d4f1278e1390b989b39dc0dc0b6ccc98cc5b"
+    },
+    "performance_experiment": {
+      "path": "/data1/compactfs-local-cache-perf-3s80z71e/summary.json",
+      "sha256": "4453206931c413aa9d3a8a4703a101838bb2828c1711789deef69f015ae8b26f"
+    },
+    "paired_state": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final/focus-pair-state.json",
+      "sha256": "e903cbfe43550a2713b27ee5a579e0088cd0fb61feb4a09994440b063f307d6c"
+    },
+    "workspace_device": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/host-workspace-device.json",
+      "sha256": "97440b98db4c3b4cd95e95f21703cb29001aa83a99c7a8488a65f4073f981fdb"
+    },
+    "bbolt_raw_report": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-93dyu9dd/cases/cpfs-xfstests-kqxfafwb/report.json",
+      "sha256": "fb343f1f21eef979946331242f49c03a3c0779330808c5aeba2b2bd91d2325a0"
+    },
+    "bbolt_bootstrap": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-93dyu9dd/bootstrap-result.json",
+      "sha256": "d1804f4e11a188f36d0ce5f9f69b02edd076f9937e38a000383421deb0eaa4c8"
+    },
+    "pebble_raw_report": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-944ccbun/cases/cpfs-xfstests-ezrtvgfw/report.json",
+      "sha256": "332a0210d43c364759a7ad7e1684dc86588549cad97fc26c64b1b0f0a544dd1a"
+    },
+    "pebble_bootstrap": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-944ccbun/bootstrap-result.json",
+      "sha256": "3f9f43f2860db785c3f04db3b67d5617a1b0b9cff1a158bf421673118b1132eb"
+    },
+    "official_mmap_rw_fault_source": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/mmap-rw-fault.c",
+      "sha256": "a49723a06f7cba04868ded99efdc9588830a4b6961cacb3099ef60b98296c621"
+    },
+    "official_mmap_rw_fault_binary": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/mmap-rw-fault",
+      "sha256": "050be6a383bb60ac28ac32bdc63424d45bac8fd67e749c806e6efb7bc2f2b882"
+    },
+    "old_f053_map_private_final": {
+      "path": "/data1/compactfs-mmap-final-90ujnx7u/report.json",
+      "sha256": "19564629040c138b580955c059c579c7aebf7530daef9b89d5313d8e5eed342f"
+    },
+    "resource_release_initial_failure": {
+      "path": "/data1/compactfs-xfstests-resource-release-reviewed-h40z6q0w/release-state.json",
+      "sha256": "856aa7397bc9848354070956e37db52ddc0ee27ebd1656b0c10b237f3e7db146"
+    },
+    "resource_release_final": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/host-workspace-release-final.json",
+      "sha256": "b17f5d2890cb6d65879075ba995797e7c028cfeb5e9ecacf78f04829120cb171"
+    },
+    "resource_release_recovery_script": {
+      "path": "/data1/compactfs-xfstests-resource-release-reviewed-h40z6q0w/recover-after-unbound.py",
+      "sha256": "f0b6c0e028fa4bb8dc0afab3b6053898bd1ef9e75fc73c109716a84ae0791504"
+    },
+    "post_release_live_check": {
+      "path": "/data1/compactfs-xfstests-full-5yu7jf78/cache-policy-final-live-check.json",
+      "sha256": "efa014e30008adb000c7b5a25040fbe09d4ac818f154f358fb78a4dae3ecfe37"
+    }
+  },
+  "mmap_upstream": {
+    "cases": {
+      "generic/647": "unchanged official mmap-rw-fault normal",
+      "generic/729": "unchanged official mmap-rw-fault -2"
+    },
+    "observed_status": "Both cases PASS in both engines; exact rows and script SHA in cases list",
+    "program_evidence": [
+      "official_mmap_rw_fault_source",
+      "official_mmap_rw_fault_binary"
+    ],
+    "old_f053_evidence": "old_f053_map_private_final",
+    "scope": "New complete upstream cases are distinct from old four standalone failures and from the minimal product unit regression."
+  },
+  "runtime_notes": {
+    "generic/208": "Ordinary success requires200s; actual201s in both engines. Old120s cannot cover normal completion.",
+    "generic/323": "Two sequential60s helper windows plus setup; actual121s in both engines.100 is threads, out-of-cpuset affinity failures are permitted.",
+    "generic/521/522": "Each keeps one million operations and original scale; measured235-250s here, not a throughput speedup claim."
+  },
+  "resource_release": {
+    "completed": true,
+    "evidence": "resource_release_final",
+    "initial_failure_evidence": "resource_release_initial_failure",
+    "recovery_script_evidence": "resource_release_recovery_script",
+    "post_release_live_check_evidence": "post_release_live_check",
+    "entries_preserved": 74277,
+    "copied_and_restored_manifest_sha256": "f3361fecdd3738fe1e739fe60c73269aaa85c91c20a27b44069a9e70245e10f5",
+    "original_raw_absolute_paths_preserved": true,
+    "owned_image_removed": true,
+    "loop123_unbound": true,
+    "owned_unit_inactive": true,
+    "initial_detach_exit_code": 1,
+    "initial_failure_preserved": true,
+    "initial_detach_root_cause": "Unproven: initial detach returned1; later independent checks found no backing/image association. Recovery used verified current unbound state; no force or original-script replay.",
+    "live_cpfs_and_physical_disks_preserved": true
+  }
+}
