@@ -1,0 +1,127 @@
+{
+  "kind": "compactfs-fuse-mmap-fixture-validation-v1",
+  "base": "ddf9666fb7cf09a27833af786564877131988993",
+  "fixture_file": "export/fuse/mmap_mount_linux_test.go",
+  "fixture_sha256": "e3747ec0a5f1fc5bcf7a2611fbcce74577dcfc85d0dfe5215445e83fbe588397",
+  "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+  "go": "go1.26.0",
+  "root": "/data1/compactfs-mmap-fixture-EXh9JeU2",
+  "diagnosis": {
+    "observed": "Same-runtime mmap faults can stop progress of the serving Go runtime and its test timeout; prior single-pass report is preserved.",
+    "primary_sources": [
+      "https://github.com/hanwen/go-fuse/blob/v2.12.1/fs/api.go#L152",
+      "https://github.com/hanwen/go-fuse/blob/v2.12.1/fuse/test/cachecontrol_test.go#L184",
+      "https://github.com/hanwen/go-fuse/issues/261"
+    ],
+    "limit": "The exact GC/STW trigger sequence of the previously stuck process was not independently proven or inspected here."
+  },
+  "fixture": {
+    "server_runtime": "parent test process",
+    "mmap_and_file_io_runtime": "child test process, GOMAXPROCS=1",
+    "gc": "unchanged; no disabling override",
+    "data": "8192 bytes; raw codec; 4096-byte chunks; Memory backend",
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "checks": [
+      "mapped write across chunk boundary -> msync/fsync -> direct read",
+      "direct partial-page write -> still-live mapping",
+      "child munmap and file close -> parent unmount -> native metadata close/reopen -> full independent expected-content comparison",
+      "real mmap page fault -> blocked FUSE READ -> parent cancellation -> forced own-mount unmount -> child kill/wait -> READ cancellation and mountinfo absence"
+    ],
+    "deadline": "child context <=5 seconds and <= parent test deadline minus 3 seconds; child test timeout disabled in favor of parent supervisor",
+    "failure_cleanup": "force MNT_FORCE|MNT_DETACH on the new fixture mount before killing/reaping the child; bounded server unmount/wait; never close core beneath a server that has not joined"
+  },
+  "checks": {
+    "pure_fuse": {
+      "status": "PASS",
+      "argv": [
+        "go",
+        "test",
+        "./export/fuse",
+        "-count=1"
+      ],
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/fuse-test.log",
+      "sha256": "215db84df6333f05ebae47ec95326b471d43ab7a1abb0cfd2e4a11be52ddd72a",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "COMPACTFS_TEST_FUSE": null
+    },
+    "mounted_race_count3": {
+      "status": "PASS",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./export/fuse",
+        "-run",
+        "TestMountedSharedMmap|TestMountedMmapFaultCancellation",
+        "-count=3",
+        "-timeout",
+        "30s",
+        "-v"
+      ],
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/mounted-race-count3.log",
+      "sha256": "e4f0a0d667f65f05b42c28af3676b7b368eb18bf3e82f3db4ddc38d31eca53c0",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "COMPACTFS_TEST_FUSE": "1"
+    },
+    "full_mounted_fuse_race": {
+      "status": "PASS",
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./export/fuse",
+        "-count=1",
+        "-timeout",
+        "30s"
+      ],
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/full-mounted-race.log",
+      "sha256": "bf4639f8c9c1c87a0c06a93ac04aeea86c7d203b381b7bf8b527614d3eb5da7a",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "COMPACTFS_TEST_FUSE": "1"
+    },
+    "vet": {
+      "status": "PASS",
+      "argv": [
+        "go",
+        "vet",
+        "./export/fuse"
+      ],
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    }
+  },
+  "limits": [
+    "test fixture only; product Mount capability and defaults unchanged",
+    "not a throughput benchmark",
+    "no existing /cpfs or other test process/mount touched",
+    "mmap fault cancellation test requires root for forced unmount",
+    "no full POSIX or mmap timestamp certification"
+  ],
+  "integrated_base": "a61c1780a339e7137750942b68a760972611dec3",
+  "integrated_checks": [
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=40s ./export/fuse -count=1",
+      "exit_code": 0,
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/main-integrated-race.log",
+      "sha256": "71f1285a318593f8dc45778f1db19078c421fe905eee50a8fc933bea2aa10d15"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse",
+      "exit_code": 0,
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/main-pure.log",
+      "sha256": "438b7fd778d16897900e3579c5377c6908f78751cf0cecb660cd36748a71e8e9"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./export/fuse",
+      "exit_code": 0,
+      "log": "/data1/compactfs-mmap-fixture-EXh9JeU2/main-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

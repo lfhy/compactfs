@@ -8,7 +8,7 @@
 
 - writeback-cancellation-validation-20261112.md/.json 记录 raw 准入取消后恢复可重试内存、旧同步等待者必须失败、真实后台失败仍保留 raw，以及当前请求取消/内部 EINTR 的 FUSE 区分。确定性复现和随机挂起分别描述，不当作吞吐测量。
 
-- fuse-mmap-validation-20261112.md/.json 保存本地 DIRECT_IO 共享 mmap 的旧源码 ENODEV、两引擎读写一致性、卸载重开和 race 验证；内核能力协商不等于远端缓存一致性或 mmap 时间戳用例已通过。
+- fuse-mmap-validation-20261112.md/.json 保存本地 DIRECT_IO 共享 mmap 的旧源码 ENODEV、两引擎读写一致性与重开证据；fuse-mmap-fixture-validation-20261112.json 追加客户端/服务分进程、重复 race 与真实阻塞页故障取消收尾的证据，保留初版夹具随机卡住的限制。内核能力协商不等于远端缓存一致性或 mmap 时间戳用例已通过。
 
 - xfstests-scope-audit-20261112.json 记录新增 11 例 TEST_DIR 用例的源码摘要、资源与前置条件；26 例白名单是已审查运行范围，不是通过报告。缺失能力、设备策略和高负载排除项保持显式。
 

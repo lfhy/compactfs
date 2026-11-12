@@ -42,6 +42,6 @@
 
 - Mount/Node 接受 core.Access，Handle 适配 core.DataFile；本地仍沿原 Handle 读结果和 Flush/Fsync/Release 边界，保留 FD 生命周期与异步 close。远端挂载属性/目录项 TTL 固定为 0，Open 和 Create 均 DIRECT_IO；不得让创建路径重新启用内核页缓存。目录同步经 Access.SyncMetadata，不直访 Engine。
 
-- 本地 Mount 请求 CAP_DIRECT_IO_ALLOW_MMAP，在支持该能力的内核允许现有 DIRECT_IO 句柄共享 mmap；没有启用 writeback-cache。COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 覆盖两引擎、跨 chunk 映射写、msync/fsync、普通读写与映射互相可见，以及卸载重开读回。映射由测试先 munmap，再关闭 FD、卸载并关闭 core。远程未请求该能力，须先具备跨客户端数据失效协议。
+- 本地 Mount 请求 CAP_DIRECT_IO_ALLOW_MMAP，在支持该能力的内核允许现有 DIRECT_IO 句柄共享 mmap；没有启用 writeback-cache。COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 覆盖两引擎、跨 chunk 映射写、msync/fsync、普通读写与映射互相可见，以及卸载重开读回。客户端映射与普通 I/O 在独立 test 子进程运行，子进程先 munmap/关闭 FD，父进程只服务 FUSE、卸载并重开 core 比对数据；避免 self-FUSE 页故障占住服务 runtime。子进程有继承测试 deadline 的有界 context，失败先强制卸载本次 mount 再 kill/wait；stop/wait 同样有界，未 join 时不能关闭底层 core。真实阻塞 mmap READ 回归验证取消、子进程退出与挂载清空。远程未请求该能力，须先具备跨客户端数据失效协议。
 
 - Setattr映射显式atime/mtime及UTIME_NOW/OMIT，两个NOW共享同一取时，ctime由共享meta操作维护；fillAttr返回三种时间的秒/纳秒。Mount固定noatime，普通读取不引入metadata写；FUSE不自行补虚拟ctime。COMPACTFS_TEST_FUSE=1的TestMountedTimestamps覆盖两引擎实际utimensat、link、覆盖rename和读后时间不变。

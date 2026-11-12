@@ -14,3 +14,20 @@ COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off \
 ```
 
 全量纯 Go 测试、vet、构建以及上述 FUSE race 均通过。未替换现有程序或挂载。
+
+
+## mmap 客户端与服务进程隔离
+
+初版挂载回归在同一个 Go runtime 执行 FUSE 服务和 mmap 比较。后续重复 race 运行出现卡在映射页故障的情况，连该进程内的 test timeout 都可能无法推进；原始单次通过报告保留，不能由此推导旧夹具运行稳定。go-fuse 的[已知 self-FUSE 死锁说明](https://github.com/hanwen/go-fuse/blob/v2.12.1/fs/api.go#L152)与其[映射测试注释](https://github.com/hanwen/go-fuse/blob/v2.12.1/fuse/test/cachecontrol_test.go#L184)记录了同类页故障占住调度线程的问题，后者引用 [issue 261](https://github.com/hanwen/go-fuse/issues/261)。本次没有单独证明随机故障中 GC/STW 的触发顺序。
+
+夹具现将全部映射及普通文件 I/O 放在独立 test 子进程，客户端以 `GOMAXPROCS=1` 运行；父进程不映射或访问其自身 FUSE 文件数据，只提供服务并在子进程退出后卸载、关闭和重开 core，独立生成预期内容做完整比对。两个 runtime 的调度和 GC 相互独立；未关闭 GC，未修改产品默认挂载能力。
+
+客户端 context 最长 5 秒，并从父测试 deadline 预留 3 秒清理；失败先对本次新建 mount 执行强制卸载，再 kill/wait 自己启动的子进程。正常卸载与 FUSE Wait 各有界，未 join 的服务不能先关闭底层 core。额外测试以真实 mmap 页故障进入受阻 FUSE READ，再触发父端取消，验证在途 READ 收到取消、客户端被回收且自己的挂载消失。原有 `/cpfs` 和其他测试进程不参与。
+
+基于 `ddf9666` 的修复版通过 bbolt/Pebble 双向映射/普通 I/O 一致性、卸载重开及上述取消回归；目标 race 连续 3 次、全局 timeout 30 秒也通过（8.275 秒）；完整 opt-in FUSE 包 race 在 timeout 30 秒下通过（9.713 秒）。证据见[夹具修复摘要](fuse-mmap-fixture-validation-20261112.json)，这不是吞吐测量。
+
+```bash
+COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off \
+  go test -race ./export/fuse \
+  -run 'TestMountedSharedMmap|TestMountedMmapFaultCancellation' -count=3 -timeout 30s -v
+```
