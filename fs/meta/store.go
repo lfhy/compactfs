@@ -1031,6 +1031,8 @@ func (n *Namespace) Update(ctx context.Context, entry Entry) error {
 // Modify changes the latest inode atomically. Background chunk replacement
 // must not overwrite a concurrent write, rename, chmod, or truncation. The
 // callback owns an independent Entry and must not retain it after returning.
+// It must only inspect or edit that entry, without reentering namespace
+// mutations or core file operations while the mutation lock is held.
 func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry) error) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()

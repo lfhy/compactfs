@@ -83,6 +83,11 @@ type FileSystem struct {
 	ownedMetadata     meta.Engine
 	closeOnce         sync.Once
 	closeErr          error
+
+	// A closed-file metadata mutation excludes first Open on the same shard.
+	// Keep this separate from openMu/topologyMu: engine admission may block,
+	// while readers and opens on other shards must remain available.
+	openGates [4096]sync.Mutex
 }
 
 // Format returns the versioned structural format confirmed when the engine was

@@ -124,6 +124,12 @@ namespace I/O 前后的 active 任务身份检查保持旧任务与覆盖写入�
 不遍历 chunk/dentry；有 raw 状态时合并未提交的 size/mtime，显式 mtime 只在
 更新被接受后写回该状态。原有 flush、history、引用退休与 fsync 边界继续生效。
 
+无history/staging、无Size且共享Handle完全缺席时，SetAttr在固定inode门禁内直接
+UpdateAttributes，不创建临时数据Handle。Open在原topology锁之前取得同门禁，
+仅覆盖注册；已有Handle（含refs0后台任务）必须释放门禁后走原Open/flush。
+全局openMu/topology不跨事务，分片碰撞仍可阻塞其他Open；确认边界和三导出可达性
+见[关闭文件属性](../docs/metadata-closed-setattr.md)。
+
 ## 读取与回填
 
 ```mermaid

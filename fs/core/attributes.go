@@ -20,6 +20,9 @@ type AttrUpdate struct {
 
 // Open creates a handle for an existing regular-file inode.
 func (f *FileSystem) Open(inode uint64) (*Handle, error) {
+	gate := &f.openGates[inode%uint64(len(f.openGates))]
+	gate.Lock()
+	defer gate.Unlock()
 	f.topologyMu.RLock()
 	defer f.topologyMu.RUnlock()
 	entry, _, err := f.namespace.GetChunk(inode, -1)
@@ -122,6 +125,24 @@ func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdat
 		return meta.Entry{}, err
 	}
 	if attr.Kind == meta.KindFile {
+		if update.Size == nil && f.staging == nil && f.history == nil {
+			gate := &f.openGates[inode%uint64(len(f.openGates))]
+			gate.Lock()
+			f.openMu.Lock()
+			closed := f.openHandles[inode] == nil
+			f.openMu.Unlock()
+			if closed {
+				defer gate.Unlock()
+				if err := ctx.Err(); err != nil {
+					return meta.Entry{}, err
+				}
+				// No mutable state exists, and Open cannot register any until
+				// this reply is selected. Existing handles, even with zero
+				// references, must use the flush/error path below.
+				return f.namespace.UpdateAttributes(ctx, inode, metadataAttributes(update))
+			}
+			gate.Unlock()
+		}
 		if update.Size != nil {
 			if err := f.checkFileSize(*update.Size); err != nil {
 				return meta.Entry{}, err

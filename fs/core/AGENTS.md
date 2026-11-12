@@ -14,7 +14,7 @@
 - `New` 首次打开空卷时写入并同步版本化格式标记，已有卷必须匹配 chunk 边界、哈希与格式版本。
 - 共享 Access.Create 接受 meta.KindSocket / KindFIFO，管理零数据的路径元数据；Attr/SetAttr/Remove/Rename、历史与备份复用原有元数据边界。特殊节点不进入 DataFile、raw 状态或 chunk 管线，数据打开和 resize 显式拒绝；IPC 端点、连接与 FIFO 缓冲归当前主机内核，core 不转发或备份其通信。
 - 同一 FileSystem 的 Open/OpenFile/OpenData 按 inode 共用一个 Handle 的可变 manifest、pending/active/jobs 与操作锁，所有硬链接可见同一写状态；每个 File 独立保存 closed，不因关闭一个 File 关闭其他打开者。每次成功 Open 借一个引用，Release/Close 成功后归还，失败保留供重试；零引用且无后台任务才移除共享 Handle。File.Stat 包括未落盘大小，SetAttr/Truncate 与共享待提交写入排序。
-- 普通 SetAttr 通过临时 Open 进入同一共享 Handle；topologyMu 排序 Open 注册与最终删除，最后链接仍有打开引用时移除名字并保留持久 orphan inode，旧 FD 继续访问真实元数据与数据；最后 owner 和后台任务结束后才回收。零引用但该 Handle 有在途任务时在 topologyMu/openMu 外排空，再重新检查名字与打开引用；排空失败不删除 inode。FileSystem.Close 同时检查已释放 Handle 的异步错误，不能因没有前端句柄漏报；raw 队列仍使用原有退休与同步屏障。
+- 无history/staging、无Size且openHandles完全nil的普通文件SetAttr，经4096个固定inode门禁直接UpdateAttributes，避免临时Handle；Open先取同门禁再进入原topology/open锁，nil分支持门禁到事务返回，fallback先放门禁再Open。不得将refs0或空pending当成nil；不得持topology/Handle/Namespace修改锁反向Open。门禁32KiB/FS，同分片其他Open可被反压阻塞，全局openMu/topology不跨事务。契约见[关闭文件属性](../../docs/metadata-closed-setattr.md)。其余SetAttr通过临时Open进入同一共享Handle；topologyMu排序Open注册与最终删除，最后链接仍有打开引用时保留持久orphan，最后owner和任务结束才回收。零引用有任务时在topologyMu/openMu外排空，失败不删除inode。Close仍检查已释放Handle的异步错误，raw退休屏障不变。
 - `links.go` 提供 Access.Link/Unlink/RenameEntry/RenameEntryFlags；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接无 owner 时立即退休，有 owner 时保留 orphan 到最后 close/release。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
