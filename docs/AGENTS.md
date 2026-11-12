@@ -105,3 +105,5 @@
 - xfstests-device-scope-audit-20261112.json 审查184/423的owned null设备I/O、20KiB statx/AF_UNIX与block仅stat边界，绑定未修改上游脚本及helper SHA。当前可选白名单27例不代表全量通过；runner/helper默认nodev，仅显式allow-dev打开客户端设备，报告核对实际mount options。
 
 - metadata-topology-progress-20261112.md/.json 绑定拓扑/Update/ClearChunks 等待期释放 RAM 锁的产品与测试源码；区分 50ms 定位注入、真实 512 满队列、两引擎原子性回归与 MemoryEngine 并行读写微基准。保留每轮 reader/writer 完成计数和写者退让，不将读进展或 RAM 争用解释为磁盘/FUSE 吞吐。
+
+- xfstests-metadata-validation-20261112.md/.json 绑定最终干净主树 `46d241ec` 的双引擎 27 项与默认 nodev 双控制：56 PASS、无重跑、所有 helper 正常关闭且自有挂载清空。保留历史失败与不同源码结果，列明 helper SDK/plain fuse、allow-dev 和轻量范围；不称完整 xfstests 认证、远端缓存验证或性能测量。

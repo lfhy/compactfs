@@ -44,3 +44,5 @@ git diff --check
 
 最新逐命令布局的检查与实际回归见[命令包验证](../docs/command-layout-validation-20261110.md)。
 诊断边界、只读状态与删除配额的后续回归见[core 边界验证](../docs/core-boundaries-validation-20261110.md)。
+
+FUSE 元数据的双引擎 27 项最终集成结果见[兼容性回归](../docs/xfstests-metadata-validation-20261112.md)；客户端是挂载进程，内存副本和订阅的已实现边界见[元数据设计](../docs/metadata-design.md)。

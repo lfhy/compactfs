@@ -1,0 +1,231 @@
+{
+  "kind": "compactfs-xfstests-final-main-v1",
+  "completed": true,
+  "source_commit": "46d241ec248d0658b028fdb961183005a72b32f1",
+  "source_tree": "fd34dfb017f780cb116f402e8c46644a3014e76c",
+  "source_clean": true,
+  "helper": {
+    "binary_sha256": "cec79b9cbda132354c25adfaec8bb11a5cdef8a3422729d5ef0a7b5cd5cfe90a",
+    "source_sha256": "a533c92fa65cc2de6403a0f37637855c4fa958da0a32e3e5cda818e4a735adc9",
+    "binary": "/data1/compactfs-final-main-iezIBNEI/xfstests-mount"
+  },
+  "runner_sha256": "169695d432d0772d319eb8aefd6aaf4b90b5b071c972913f1845b55be7ecadf4",
+  "upstream": {
+    "commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+    "tracked_sources_unchanged": true
+  },
+  "scope": {
+    "test_ids": [
+      "generic/002",
+      "generic/005",
+      "generic/006",
+      "generic/023",
+      "generic/024",
+      "generic/025",
+      "generic/035",
+      "generic/080",
+      "generic/088",
+      "generic/126",
+      "generic/184",
+      "generic/215",
+      "generic/221",
+      "generic/236",
+      "generic/245",
+      "generic/257",
+      "generic/309",
+      "generic/313",
+      "generic/360",
+      "generic/423",
+      "generic/471",
+      "generic/532",
+      "generic/637",
+      "generic/676",
+      "generic/736",
+      "generic/755",
+      "generic/799"
+    ],
+    "timeout_seconds_per_case": 120,
+    "fresh_volume_per_case": true,
+    "note": "production SDK core/FUSE raw4MiB/backend sync, no staging/history/backup; plain FUSE pre-mounted own FD; no scratch, formatting, production mount or performance measurements"
+  },
+  "runs": [
+    {
+      "label": "bbolt-27-dev",
+      "engine": "bbolt",
+      "allow_dev": true,
+      "counts": {
+        "PASS": 27,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/report.json",
+      "report_sha256": "8255910911cc92da37d1a8875630e1c16c7b88e46510d37d0296d0dd9aa2ada6",
+      "case_results": {
+        "generic/002": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-002/results",
+        "generic/005": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-005/results",
+        "generic/006": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-006/results",
+        "generic/023": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-023/results",
+        "generic/024": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-024/results",
+        "generic/025": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-025/results",
+        "generic/035": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-035/results",
+        "generic/080": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-080/results",
+        "generic/088": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-088/results",
+        "generic/126": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-126/results",
+        "generic/184": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-184/results",
+        "generic/215": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-215/results",
+        "generic/221": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-221/results",
+        "generic/236": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-236/results",
+        "generic/245": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-245/results",
+        "generic/257": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-257/results",
+        "generic/309": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-309/results",
+        "generic/313": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-313/results",
+        "generic/360": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-360/results",
+        "generic/423": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-423/results",
+        "generic/471": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-471/results",
+        "generic/532": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-532/results",
+        "generic/637": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-637/results",
+        "generic/676": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-676/results",
+        "generic/736": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-736/results",
+        "generic/755": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-755/results",
+        "generic/799": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-0iflp66c/generic-799/results"
+      },
+      "nonpass": [],
+      "helper_close": {
+        "expected": 27,
+        "observed": 27,
+        "all_clean": true,
+        "evidence": "/data1/compactfs-final-main-iezIBNEI/bbolt-27-dev-helper-close.json",
+        "evidence_sha256": "2415c0b2b7ce422083e34264101775bdcc81db067dc5be1db9eca3d421de3e1c"
+      }
+    },
+    {
+      "label": "pebble-27-dev",
+      "engine": "pebble",
+      "allow_dev": true,
+      "counts": {
+        "PASS": 27,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/report.json",
+      "report_sha256": "ee935d61152ee1d7e7a04ccb1df84b35437a1e131676fcf3eca46cfe14a97430",
+      "case_results": {
+        "generic/002": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-002/results",
+        "generic/005": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-005/results",
+        "generic/006": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-006/results",
+        "generic/023": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-023/results",
+        "generic/024": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-024/results",
+        "generic/025": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-025/results",
+        "generic/035": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-035/results",
+        "generic/080": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-080/results",
+        "generic/088": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-088/results",
+        "generic/126": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-126/results",
+        "generic/184": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-184/results",
+        "generic/215": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-215/results",
+        "generic/221": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-221/results",
+        "generic/236": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-236/results",
+        "generic/245": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-245/results",
+        "generic/257": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-257/results",
+        "generic/309": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-309/results",
+        "generic/313": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-313/results",
+        "generic/360": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-360/results",
+        "generic/423": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-423/results",
+        "generic/471": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-471/results",
+        "generic/532": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-532/results",
+        "generic/637": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-637/results",
+        "generic/676": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-676/results",
+        "generic/736": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-736/results",
+        "generic/755": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-755/results",
+        "generic/799": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ll6dv8hn/generic-799/results"
+      },
+      "nonpass": [],
+      "helper_close": {
+        "expected": 27,
+        "observed": 27,
+        "all_clean": true,
+        "evidence": "/data1/compactfs-final-main-iezIBNEI/pebble-27-dev-helper-close.json",
+        "evidence_sha256": "147489e8c351d88a9794761483ee071418cd55deada984db006aaf210bf943ac"
+      }
+    },
+    {
+      "label": "bbolt-002-nodev",
+      "engine": "bbolt",
+      "allow_dev": false,
+      "counts": {
+        "PASS": 1,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-wdfwjbr2/report.json",
+      "report_sha256": "3462344a5bf501ef3780ba4177332395b70b57e9087bc15825d5615839424813",
+      "case_results": {
+        "generic/002": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-wdfwjbr2/generic-002/results"
+      },
+      "nonpass": [],
+      "helper_close": {
+        "expected": 1,
+        "observed": 1,
+        "all_clean": true,
+        "evidence": "/data1/compactfs-final-main-iezIBNEI/bbolt-002-nodev-helper-close.json",
+        "evidence_sha256": "c11e33537da7eb32a09fc4433f9999527cf4e90c23d83934417753d8a8d56db9"
+      }
+    },
+    {
+      "label": "pebble-002-nodev",
+      "engine": "pebble",
+      "allow_dev": false,
+      "counts": {
+        "PASS": 1,
+        "FAIL": 0,
+        "NOTRUN": 0,
+        "HARNESS_ERROR": 0
+      },
+      "report": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ibotcvsk/report.json",
+      "report_sha256": "5271986ea2156b8f26770c800dccc9224f2d260febbe52e714abd1df2c8887f0",
+      "case_results": {
+        "generic/002": "/data1/compactfs-final-main-iezIBNEI/cpfs-xfstests-ibotcvsk/generic-002/results"
+      },
+      "nonpass": [],
+      "helper_close": {
+        "expected": 1,
+        "observed": 1,
+        "all_clean": true,
+        "evidence": "/data1/compactfs-final-main-iezIBNEI/pebble-002-nodev-helper-close.json",
+        "evidence_sha256": "4a018e75ff86e54c0bc2993d75dc51d3da3d25e5af3a8b4631333b8d1edbf523"
+      }
+    }
+  ],
+  "cleanup": {
+    "helper_count": 56,
+    "all_helpers_clean": true,
+    "owned_mounts_remaining": []
+  },
+  "mount_policy": {
+    "allow_dev_full_suites_nodev_absent": true,
+    "default_controls_nodev_present": true,
+    "actual_helper_mount_flags_allow_dev": [
+      1058
+    ],
+    "actual_helper_mount_flags_default": [
+      1062
+    ]
+  },
+  "attempts": {
+    "runs": 4,
+    "cases": 56,
+    "nonpass": 0,
+    "retry_runs": 0,
+    "all_attempts_retained": true
+  },
+  "full_evidence": "/data1/compactfs-final-main-iezIBNEI/final-summary.json",
+  "limitations": [
+    "Only the 27 audited small TEST_DIR metadata cases, not the whole xfstests suite.",
+    "Local SDK plain FUSE helper, raw4MiB/backend sync; no staging/history/backup/remote mount coverage here.",
+    "No performance measurement or native-disk benchmarking; production /cpfs and existing block devices were not accessed.",
+    "SDK trailing slash differences were separately audited and remain unchanged."
+  ],
+  "date": "2026-11-12"
+}

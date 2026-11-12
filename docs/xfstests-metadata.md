@@ -2,6 +2,10 @@
 
 目标是让 meta 提供本地文件系统的命名、属性、目录与并发可见性，同时保持明确的持久化确认边界。xfstests 用于检验行为；吞吐、分配与锁等待另行测量，不能用测试完成时间替代性能对照。
 
+## 2026-11-12 最终集成
+
+固定主树产品 `46d241ec`，bbolt 与 Pebble 分别完整执行选定的 27 个轻量元数据用例，均为 **27 PASS / 0 FAIL / 0 NOTRUN / 0 HARNESS_ERROR**；另有两项默认 nodev 控制 PASS。56 个 helper 全部正常关闭，无自有挂载残留。源码、命令、设备策略与限制见[本轮报告](xfstests-metadata-validation-20261112.md)和[原始摘要](xfstests-metadata-validation-20261112.json)。这不是完整 xfstests 认证；以下历史失败记录保持原样。
+
 ## 2026-11-11 基线
 
 产品源码基于 `738a4f5`，上游 xfstests 为 `d07dca72d2455f4ba8c660ad4c008541ccccb707`，原生引擎为 bbolt。[原始证据摘要](xfstests-metadata-validation-20261111.json)绑定 helper 与工具源码 SHA、逐例 xunit/失败输出和原始报告路径。
@@ -58,13 +62,16 @@
 CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/xfstests-mount scripts/xfstests-mount.go
 python3 scripts/verify-xfstests.py \
   --xfstests /path/to/built/xfstests --mount-helper bin/xfstests-mount \
-  --root /data1 --engine bbolt \
-  --tests generic/002 generic/006 generic/023 generic/024 generic/025 \
-          generic/035 generic/088 generic/126 generic/184 generic/221 \
-          generic/236 generic/245 generic/309 generic/471 generic/637
+  --root /data1 --engine bbolt --allow-dev \
+  --tests generic/002 generic/005 generic/006 generic/023 generic/024 \
+          generic/025 generic/035 generic/080 generic/088 generic/126 \
+          generic/184 generic/215 generic/221 generic/236 generic/245 \
+          generic/257 generic/309 generic/313 generic/360 generic/423 \
+          generic/471 generic/532 generic/637 generic/676 generic/736 \
+          generic/755 generic/799
 ```
 
-`--engine pebble` 使用相同 Namespace/FUSE，原生引擎另选。默认每例超时 120 秒；这份小列表覆盖硬链接计数、目录、覆盖 rename、权限、时间戳和特殊节点前置检查。新增 ID 必须先读上游脚本及调用的 helper，确认负载和资源范围，再修改白名单；不接受组名或通配符。
+`--engine pebble` 使用相同 Namespace/FUSE，原生引擎另选。默认每例超时 120 秒；完整列表显式 allow-dev，以实际执行设备节点用例。默认 nodev 控制去掉该参数、仅运行 002。新增 ID 必须先读上游脚本及调用的 helper，确认负载和资源范围，再修改白名单；不接受组名或通配符。
 
 权限测试临时使用其他 UID，工作目录的祖先必须允许遍历；只调整本次自有目录，不能修改用户已有目录权限。所有进程必须退出、所有自有挂载必须卸载后，case 才算完成。
 
