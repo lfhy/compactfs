@@ -331,3 +331,31 @@ func TestRawMetadataRequestAccounting(t *testing.T) {
 		t.Fatalf("internal READDIRPLUS lookup counted as independent request: got %+v want %+v", got, want)
 	}
 }
+
+func TestRawUnsupportedXattrMutationCapabilities(t *testing.T) {
+	root, raw := metadataFixture(t)
+	entry, err := fixtureStorage(root).Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := gofuse.EntryOut{}
+	if status := raw.Lookup(nil, &gofuse.InHeader{NodeId: 1}, "file", &out); !status.Ok() {
+		t.Fatal(status)
+	}
+	header := gofuse.InHeader{NodeId: out.NodeId}
+	// A missing attribute is different from an unsupported operation. Returning
+	// ENOATTR here makes capability probes assume this filesystem supports xattrs.
+	for _, flags := range []uint32{0, 1, 2} { // normal, XATTR_CREATE, XATTR_REPLACE
+		input := gofuse.SetXAttrIn{InHeader: header, Flags: flags}
+		if status := raw.SetXAttr(nil, &input, "user.test", []byte("value")); status != gofuse.ENOSYS {
+			t.Fatalf("setxattr flags=%d: got %v, want ENOSYS", flags, status)
+		}
+	}
+	if status := raw.RemoveXAttr(nil, &header, "user.test"); status != gofuse.ENOSYS {
+		t.Fatalf("removexattr: got %v, want ENOSYS", status)
+	}
+	after, err := fixtureStorage(root).Namespace().Get(entry.Inode)
+	if err != nil || !reflect.DeepEqual(entry, after) {
+		t.Fatalf("unsupported xattr changed metadata: before=%+v after=%+v err=%v", entry, after, err)
+	}
+}

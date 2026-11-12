@@ -113,3 +113,5 @@
 - xfstests-runner.md 维护完整suite枚举、attempt/resume、进程/挂载归属与state-guard/ENVIRONMENT_BLOCKED/discard边界；工具模拟回归不称全集执行，外部隔离不是参数标签提供的保证。
 
 - runner 的 `--scratch` 维护每例独立第二 FUSE 卷、真实初始卸载/关闭、第二 registry source 与上游 FUSE 清空流程。两边初挂和全部复挂证据分开；默认不启用 scratch，不将非块 source 描述为 block/scratch-pool 支持或完整 mkfs。真实 scratch 用例通过需另有执行报告，mock 只验证工具编排和失败边界。
+
+- xfstests-xattr-capability-20261112.md/.json 记录未实现 xattr 的 SET/REMOVE 从 ENODATA 修为协议 ENOSYS/Linux EOPNOTSUPP；保留原两引擎真实失败及修后新挂载证据，不改写正在运行的完整基线，不把正确的能力拒绝描述为持久 xattr/ACL 已实现或上游用例已通过。

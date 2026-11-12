@@ -30,7 +30,7 @@
 
 - 目录虚拟项 `.`/`..` 分别使用 cookie 1/2，真实名字从 3 开始；不存入 Namespace 或名字游标。`..` 查询当前父 inode，覆盖打开目录后的跨父 rename；根的父 inode 为自身。READDIRPLUS 的虚拟项保持零 EntryOut，不经 Lookup 增加引用；回复空间不足按前一 cookie 回退，不能递减虚拟项不存在的页位置。测试同时覆盖小 buffer、rewind、seek 0/1/2、READDIR/PLUS 切换和两种引擎的真实 getdents64。
 
-- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr 当前未实现，返回 ENOSYS 让内核按挂载记住不支持，不能用每文件 ENODATA 假装已实现；以后真正支持 xattr 时必须同步改能力应答与回归。
+- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr/SetXAttr/RemoveXAttr 当前未实现，raw 层统一返回 ENOSYS，Linux syscall 得到 EOPNOTSUPP 并记住相应挂载能力；不能委托 go-fuse 缺省 ENOATTR/ENODATA 而误报仅缺少属性。TestMountedUnsupportedXattrs 以两引擎的新挂载核对普通/CREATE/REPLACE、Remove/Get 的错误和 inode 属性未变；以后真正支持持久 xattr/ACL 时必须同步替换能力应答与回归，不在 FUSE RAM 中存值。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 

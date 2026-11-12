@@ -227,6 +227,8 @@ SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Hand
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；go-fuse bridge 仍负责 Lookup 登记和 FORGET。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
+未实现的 Get/Set/Remove xattr 请求由 raw 层返回 ENOSYS → Linux 对调用方返回 EOPNOTSUPP，并记住该挂载对应操作不受支持；不进入 core/meta、不修改 inode。不能使用 bridge 的 ENOATTR 默认值误导能力探测。持久 xattr、ACL 及备份/历史/复制契约仍待独立实现。
+
 FUSE 在页前生成 `.`/`..`，cookie 分别为 1/2，真实 dentry 从 3 开始；虚拟项不进入持久索引、名字游标或 Lookup 引用计数。`..` 按当前 inode 属性取得父目录，跨父 rename 后不沿用打开时的旧 Parent；根返回自身。过小回复按前一 cookie 回退，seek/rewind 重新定位虚拟项，READDIRPLUS 为两项写零 EntryOut。
 
 FUSE raw 适配器在独立 Lookup/GetAttr/Opendir/ReadDir/ReadDirPlus/GetXAttr 回调入口记录原子计数，core Stats 与 cmd stat 输出。PLUS 内部注册 inode 直接调用上游 Lookup，不重复计数。未实现 GetXAttr 返回 ENOSYS，由 Linux 记录不支持并消除逐文件请求。

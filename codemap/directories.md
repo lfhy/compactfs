@@ -250,7 +250,7 @@ compactfs/
 元数据源码研究、实际 FUSE/XFS 基线及复现工具见 [metadata-performance](../docs/metadata-performance.md)、
 [benchmark-metadata.go](../scripts/benchmark-metadata.go) 与 [benchmark-metadata.py](../scripts/benchmark-metadata.py)。
 
-FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。
+FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 同时明确拒绝未实现的 Get/Set/Remove xattr；[能力应答验证](../docs/xfstests-xattr-capability-20261112.md)绑定两引擎真实 syscall 错误，不代表已支持持久扩展属性。
 
 生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
 

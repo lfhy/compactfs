@@ -166,3 +166,13 @@ func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader
 	// that capability for the mount, rather than asking for every file.
 	return 0, gofuse.ENOSYS
 }
+
+func (b *rawFileSystem) SetXAttr(cancel <-chan struct{}, input *gofuse.SetXAttrIn, attr string, data []byte) gofuse.Status {
+	// Do not delegate to the bridge's ENOATTR default: missing data implies an
+	// implemented operation and incorrectly passes filesystem capability probes.
+	return gofuse.ENOSYS
+}
+
+func (b *rawFileSystem) RemoveXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string) gofuse.Status {
+	return gofuse.ENOSYS
+}

@@ -1,0 +1,86 @@
+{
+  "kind": "compactfs-xattr-capability-validation-v1",
+  "date": "2026-11-12",
+  "base_commit": "e4d4c4281a28b2dca9328303bc85b6e4dc9f8ee8",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "baseline_raw_sha256": "7b7ce83b84c442898a8e68f03962df2214a9e0dd3b74160a82351c45e688b389",
+  "source_sha256": {
+    "export/fuse/raw.go": "3a899b7979f1a8842d8bf0afd58fa86de3f6b7282147087ce204ab950be83ab7",
+    "export/fuse/metadata_test.go": "e887a8ab4c647f31301f8d631266fbc31e9bff6417b3463b11d8107a5f872c1b",
+    "export/fuse/xattr_mount_linux_test.go": "43a0661d4974759b9c15b69134c5423fbb67c2df19a9092419852218bbbb6f33"
+  },
+  "change": "SETXATTR and REMOVEXATTR return protocol ENOSYS instead of go-fuse default ENOATTR; GET unchanged; no xattr storage or schema changes",
+  "logs": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestRawUnsupportedXattrMutationCapabilities$ -count=1",
+      "passed": false,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/baseline-unit.log",
+      "sha256": "9d55555d76cb412d0c322764f6e1f044a0b75aff75a000e4ca822668a1fc9b2a"
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedUnsupportedXattrs$ -count=1 -timeout=30s",
+      "passed": false,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/baseline-mounted.log",
+      "sha256": "7c2d36b7c69a344f4276c234ec00158a2b648102b63f7d300a7ed823717abe25"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse -count=1",
+      "passed": true,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/fuse-unit.log",
+      "sha256": "d3fd1dbef83e62e30b05563b2207149a9cc54ed9400f4f6f0eca7d491803f056"
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedUnsupportedXattrs$ -count=1 -timeout=30s",
+      "passed": true,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/fuse-mounted.log",
+      "sha256": "98ea5e8c8e2b8f0aff848c0fa067363fb570bf9b3ab0e10a20dd241a4759878e"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse -count=1",
+      "passed": true,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/fuse-race.log",
+      "sha256": "2d6ea5607f57263ff239d8cd0bf1fa39c06ab2f9a3c90d18d85d6a0011698cae"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./export/fuse",
+      "passed": true,
+      "path": "/data1/compactfs-xattr-capability-KlkbUnx6/fuse-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "baseline_failure": {
+    "raw": "61=no data available for normal SET",
+    "mounted_bbolt": "Setxattr returns ENODATA",
+    "mounted_pebble": "Setxattr returns ENODATA"
+  },
+  "fixed_real_mount": {
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "files_per_volume": 3,
+    "operations": [
+      "Setxattr flags=0",
+      "Setxattr XATTR_CREATE",
+      "Setxattr XATTR_REPLACE",
+      "Removexattr",
+      "Getxattr"
+    ],
+    "expected_errno": "EOPNOTSUPP",
+    "same_entry_before_after": true,
+    "cleanup": "each test unmounts its new mount, joins server, then closes core via fixture cleanup",
+    "production_mounts_touched": false
+  },
+  "full_baseline_evidence": {
+    "case": "generic/020",
+    "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-d7gxc04q/cases/cpfs-xfstests-rw2umv7s/generic-020/attempt-0001/results/generic/020.out.bad",
+    "sha256": "6324c448f90059df0abb15c1d8c19fa25dacef234c67358c6acdb1db2562aedf",
+    "status": "FAIL retained unchanged"
+  },
+  "limitations": [
+    "No persistent xattr or ACL support added",
+    "No upstream tests invoked or modified by patch author; no claim of xfstests PASS/NOTRUN after this fix",
+    "No metadata/RPC/replication/backup/history/volume format change",
+    "Not performance evidence"
+  ]
+}
