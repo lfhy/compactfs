@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- fuse-mmap-validation-20261112.md/.json 保存本地 DIRECT_IO 共享 mmap 的旧源码 ENODEV、两引擎读写一致性、卸载重开和 race 验证；内核能力协商不等于远端缓存一致性或 mmap 时间戳用例已通过。
+
 - xfstests-scope-audit-20261112.json 记录新增 11 例 TEST_DIR 用例的源码摘要、资源与前置条件；26 例白名单是已审查运行范围，不是通过报告。缺失能力、设备策略和高负载排除项保持显式。
 
 - fuse-lookup-performance-20261112.md/.json 记录共享 Lookup 返回 pending 属性、FUSE 去掉第二次 GetAttr，以及旧源码确定失败、真实签名 WS 请求计数和两引擎原已通过七例的重跑；减少RPC不等于已测吞吐提升，也不代表全部 xfstests 通过。

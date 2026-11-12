@@ -40,3 +40,5 @@
 - 共享 HistoryConfig.Mode=journal 需要持久 Staging，Write 追加日志后返回，fsync/Sync/FLUSH/FUA 必须包含日志同步并遵守共享 SyncBackend；backend 同步/备份先提交全部增量。所有恢复先停导出。跨导出用例覆盖 journal + CDC 和 backend 模式。
 
 - Mount/Node 接受 core.Access，Handle 适配 core.DataFile；本地仍沿原 Handle 读结果和 Flush/Fsync/Release 边界，保留 FD 生命周期与异步 close。远端挂载属性/目录项 TTL 固定为 0，Open 和 Create 均 DIRECT_IO；不得让创建路径重新启用内核页缓存。目录同步经 Access.SyncMetadata，不直访 Engine。
+
+- 本地 Mount 请求 CAP_DIRECT_IO_ALLOW_MMAP，在支持该能力的内核允许现有 DIRECT_IO 句柄共享 mmap；没有启用 writeback-cache。COMPACTFS_TEST_FUSE=1 的 TestMountedSharedMmap 覆盖两引擎、跨 chunk 映射写、msync/fsync、普通读写与映射互相可见，以及卸载重开读回。映射由测试先 munmap，再关闭 FD、卸载并关闭 core。远程未请求该能力，须先具备跨客户端数据失效协议。

@@ -1,0 +1,66 @@
+{
+  "kind": "compactfs-local-fuse-mmap-validation-v1",
+  "base": "5c47f71",
+  "dirty_product_files": {
+    "export/fuse/mount.go": "d1f7a3a9be7ae25155d80943fdffe44f18cd4dd1255e8624de37466a126255c3",
+    "export/fuse/mmap_mount_linux_test.go": "63d3813ec68d01e7d92d0e6bc51b9e72407ca4f7c3c9925540a20c6fa90ffac3"
+  },
+  "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+  "root": "/data1/compactfs-mmap-fgv6yq4k",
+  "before": {
+    "argv": [
+      "go",
+      "test",
+      "./export/fuse",
+      "-run",
+      "^TestMountedSharedMmap$",
+      "-count=1",
+      "-v"
+    ],
+    "base": "5c47f71d180d203f6a99c8434e8e3d4cfcd50322",
+    "exit_code": 1,
+    "root": "/data1/compactfs-mmap-fgv6yq4k"
+  },
+  "after": {
+    "engines": [
+      "bbolt",
+      "pebble"
+    ],
+    "status": "PASS",
+    "objects": "Memory",
+    "codec": "raw",
+    "chunk_size": 4096,
+    "file_bytes": 8192,
+    "boundary": "msync + backend fsync; unmount, close and reopen native metadata; complete content comparison",
+    "remote_shared_mmap_enabled": false
+  },
+  "checks": {
+    "mounted": {
+      "status": "PASS",
+      "log": "/data1/compactfs-mmap-fgv6yq4k/after.log",
+      "sha256": "8a30737ccc122a594a7c7847499d4cc8bf0fb45778342b3fe57ac5dc6dcf17fa"
+    },
+    "all_go_tests": {
+      "status": "PASS",
+      "log": "/data1/compactfs-mmap-fgv6yq4k/full-tests.log",
+      "sha256": "87f3c9c74b5918355fd64ac2169dd8450cc319dff64a1be6ad691b4deeb8a48c"
+    },
+    "vet": {
+      "status": "PASS",
+      "log": "/data1/compactfs-mmap-fgv6yq4k/vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "mounted_fuse_race": {
+      "status": "PASS",
+      "log": "/data1/compactfs-mmap-fgv6yq4k/race.log",
+      "sha256": "ffbc3969902bdadfea15511e1ee91224ef05699770964bfe6bd5dd61bf8799c8"
+    }
+  },
+  "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+  "limits": [
+    "not a throughput benchmark",
+    "does not certify mmap timestamp behavior",
+    "kernel capability required",
+    "no production program or mount changed"
+  ]
+}

@@ -55,6 +55,11 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		mountOptions.Options = append(mountOptions.Options, "default_permissions")
 	}
 	mountOptions.ExtraCapabilities |= gofuse.CAP_ASYNC_DIO
+	if !storage.IsRemote() {
+		// Local direct I/O and shared mappings are coherent in the kernel.
+		// Remote mappings need cross-client data invalidation before enabling it.
+		mountOptions.ExtraCapabilities |= gofuse.CAP_DIRECT_IO_ALLOW_MMAP
+	}
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
 	}
