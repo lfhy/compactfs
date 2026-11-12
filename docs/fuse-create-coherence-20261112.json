@@ -1,0 +1,411 @@
+{
+  "kind": "compactfs-fuse-create-coherence-v1",
+  "date": "2026-11-12",
+  "baseline_commit": "ac5cd85cf0943b001b56cd195ae9600d821cf565",
+  "workspace": "/data1/compactfs-create-dio-wqhc3j0g",
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "go": "go version go1.26.0 linux/amd64",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95
+    ]
+  },
+  "scope": "Local SDK FUSE cache policy only; no core, protocol, volume schema, confirmation boundary or deployment change",
+  "source": {
+    "baseline_node_sha256": "67ea8a30b07dabdfab5600fbe4da69e9c2c8c8f8db434b5ee4a8bebcad9f7c15",
+    "fixed_files": {
+      "export/fuse/node.go": "8f4702681e285a8237d18c46058e3f1df6822d7c6b5e2cf0adf80a5d150e5540",
+      "export/fuse/mount.go": "795274b85f8e93872434c022dd2690b185d91880f227f5db8f77dd2f470c12ef",
+      "export/fuse/handle.go": "8ee60fd841bf578191c08808c568606ebd952bdbfa8d6c8b96fb96d2e575582b",
+      "export/fuse/create_dio_mount_linux_test.go": "f3f544c41a0aaa41c05d5560d9078d3232d6692c854d098bad292f4baed5c577",
+      "export/fuse/metadata_test.go": "6b5d81490b8367d9c225bcaf8789d6bdd0a343629889f7d989a22adbfba1b699",
+      "export/fuse/mmap_mount_linux_test.go": "f29a5af0a6d2dfa02fe1a8ca2db7b711108d91b5d459cea21b57df5b1a787e0d",
+      "scripts/xfstests-mount.go": "c39a8ca3daab74cef1ab46d750548447606f072cd5b8b69ec2d85333fba846b5"
+    }
+  },
+  "official": {
+    "upstream_commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+    "source": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/aio-dio-regress/aio-dio-invalidate-readahead.c",
+      "sha256": "fa813639f7090a772bb40e62e6b4b9c058f6e86630aeade67eff320fb74c82ae"
+    },
+    "executable": {
+      "path": "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/aio-dio-regress/aio-dio-invalidate-readahead",
+      "sha256": "66eb99fdeeb5466add4436726b7e8f3961336fd71e396ddab7942c15d9b12c33"
+    },
+    "open_order_c": {
+      "path": "/data1/compactfs-create-dio-wqhc3j0g/open-order.c",
+      "sha256": "b83b153316a1d8e10609e256fb35700a7deda8a8bdaf15aaac067df5bb6ece99"
+    },
+    "open_order_so": {
+      "path": "/data1/compactfs-create-dio-wqhc3j0g/open-order.so",
+      "sha256": "08042e55e04ce328f14d68ac7cac8465951db3607d85778b2fddc6d72deaebd0"
+    },
+    "orchestrator": {
+      "path": "/data1/compactfs-create-dio-wqhc3j0g/official-probe.py",
+      "sha256": "9ba4bd10b9717005369b7eea67c3e641b9ead976359264f289ba1fcf9d3ad225"
+    },
+    "shim_scope": "Only serializes open64 by O_DIRECT classification; calls real open64 unchanged; no read, write, data, timestamp or duration changes",
+    "execution": "Standalone upstream original executable, not upstream check generic/209",
+    "config": {
+      "logical_bytes": 8388608,
+      "loop_seconds": 30,
+      "chunk_bytes": 4194304,
+      "codec": "raw",
+      "backend": "Local",
+      "workers": 4,
+      "write_queue": 32,
+      "decoded_cache_bytes": 33554432,
+      "read_ahead": 0,
+      "staging": false,
+      "history": false,
+      "sync_backend": true,
+      "caller_fsync": false,
+      "cache_state": "New own volumes for every attempt; no host cache drop"
+    }
+  },
+  "official_attempts": [
+    {
+      "variant": "after",
+      "engine": "bbolt",
+      "order": "reader-first",
+      "probe_exit": 0,
+      "seconds": 30.330174103030004,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-after",
+        "sha256": "be72da858864dc734bb48668ae67f8eb5be3f73c025743bcdfa666bf7b719fa6"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-bbolt-reader-first/report.json",
+        "sha256": "401b027cdd89356f8093d8c4c0a9bd938e7c363f579b57b6560c55571800c6d9"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-bbolt-reader-first/probe.log",
+        "sha256": "3f66a04d1f89f9d232fc4f99b4ef98945f27d79c2b523c670fd723d04d611407"
+      },
+      "probe_output": "controlled_open role=reader flags=40 fd=3 order=reader-first\ncontrolled_open role=writer flags=4242 fd=4 order=reader-first\ntest ran for 30 seconds without error\n"
+    },
+    {
+      "variant": "after",
+      "engine": "bbolt",
+      "order": "writer-first",
+      "probe_exit": 0,
+      "seconds": 30.869301068014465,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-after",
+        "sha256": "be72da858864dc734bb48668ae67f8eb5be3f73c025743bcdfa666bf7b719fa6"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-bbolt-writer-first/report.json",
+        "sha256": "3e287cc375ff758a03cd658391689180dd4758fde470d9cecf1dac0282cd9113"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-bbolt-writer-first/probe.log",
+        "sha256": "c1e58bf24bedd38cf15d1ecc482fc764c91be47ae4f7e2d1dc1e2552d18272a8"
+      },
+      "probe_output": "controlled_open role=writer flags=4242 fd=3 order=writer-first\ncontrolled_open role=reader flags=40 fd=4 order=writer-first\ntest ran for 30 seconds without error\n"
+    },
+    {
+      "variant": "after",
+      "engine": "pebble",
+      "order": "reader-first",
+      "probe_exit": 0,
+      "seconds": 30.85809099196922,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-after",
+        "sha256": "be72da858864dc734bb48668ae67f8eb5be3f73c025743bcdfa666bf7b719fa6"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-pebble-reader-first/report.json",
+        "sha256": "a17f553fef3ff06907cc0be62368aa3cf055c530ede777b7f4edab3c3e0f488c"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-pebble-reader-first/probe.log",
+        "sha256": "3f66a04d1f89f9d232fc4f99b4ef98945f27d79c2b523c670fd723d04d611407"
+      },
+      "probe_output": "controlled_open role=reader flags=40 fd=3 order=reader-first\ncontrolled_open role=writer flags=4242 fd=4 order=reader-first\ntest ran for 30 seconds without error\n"
+    },
+    {
+      "variant": "after",
+      "engine": "pebble",
+      "order": "writer-first",
+      "probe_exit": 0,
+      "seconds": 30.86115497199353,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-after",
+        "sha256": "be72da858864dc734bb48668ae67f8eb5be3f73c025743bcdfa666bf7b719fa6"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-pebble-writer-first/report.json",
+        "sha256": "4e39bee3cf32e51e52120d9395d8093784c97de764119d5251347ce11d98506f"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-after-pebble-writer-first/probe.log",
+        "sha256": "c1e58bf24bedd38cf15d1ecc482fc764c91be47ae4f7e2d1dc1e2552d18272a8"
+      },
+      "probe_output": "controlled_open role=writer flags=4242 fd=3 order=writer-first\ncontrolled_open role=reader flags=40 fd=4 order=writer-first\ntest ran for 30 seconds without error\n"
+    },
+    {
+      "variant": "before",
+      "engine": "bbolt",
+      "order": "reader-first",
+      "probe_exit": 1,
+      "seconds": 2.6113480330677703,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-before",
+        "sha256": "91bad5b2b17ae28be770d1e755d3b363d092c1cdd7bd5dfd50de59af9e307996"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-before-bbolt-reader-first/report.json",
+        "sha256": "5dd299d246818a4d46066218add71d8007193edd4c64a2d524542720802b3ff3"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-before-bbolt-reader-first/probe.log",
+        "sha256": "102a58748a400c442d4d60e634e411bd7266393889dbd259a45675358857ffae"
+      },
+      "probe_output": "controlled_open role=reader flags=40 fd=3 order=reader-first\ncontrolled_open role=writer flags=4242 fd=4 order=reader-first\nreader found old byte at pos 1757184"
+    },
+    {
+      "variant": "before",
+      "engine": "pebble",
+      "order": "reader-first",
+      "probe_exit": 1,
+      "seconds": 1.6259931739186868,
+      "helper_exit": 0,
+      "helper_completed": true,
+      "helper_ready": true,
+      "own_mounts_remaining": [],
+      "helper_binary": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/helper-before",
+        "sha256": "91bad5b2b17ae28be770d1e755d3b363d092c1cdd7bd5dfd50de59af9e307996"
+      },
+      "report": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-before-pebble-reader-first/report.json",
+        "sha256": "31471b8ed80d3c7e25bfe56fc0719fbca8c64d1e97d0657eae434217ceea613b"
+      },
+      "probe_log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/official-before-pebble-reader-first/probe.log",
+        "sha256": "1c94ae0d55a2ef477e99de92d89df91439dd3e13e2cff52096cf885428d0f99a"
+      },
+      "probe_output": "controlled_open role=reader flags=40 fd=3 order=reader-first\ncontrolled_open role=writer flags=4242 fd=4 order=reader-first\nreader found old byte at pos 131072"
+    }
+  ],
+  "checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestCreateAndOpenShareDirectIOPolicy$ -count=1 -timeout=30s -v",
+      "exit": 1,
+      "note": "Expected old failure only local/no-staging Create0 vs Open1",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/baseline-flags.log",
+        "sha256": "7c2228982a3c2ee53889f973b337375485e1bdb3c5679587138f89921024008e"
+      }
+    },
+    {
+      "command": "Old ordinary prime -> write ACK -> pread, two engines x staging",
+      "exit": 0,
+      "note": "Old version passes; retained attempted reproducer",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/baseline-simple.log",
+        "sha256": "ebb9697b2fe8cdfd54012cb6867b3b50f17a595d88335692e91332a861a3a068"
+      }
+    },
+    {
+      "command": "Old FUSE WRITE gate -> reader fills zeros -> release -> write ACK -> pread, two engines x staging",
+      "exit": 0,
+      "note": "Old version passes; retained attempted reproducer",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/baseline-gated.log",
+        "sha256": "c1e06c0566e7c4bd3f98797379c19a1796494cb3a91f15f8a339ce3d77223a86"
+      }
+    },
+    {
+      "command": "Old bbolt/no-staging gated test with FUSE Debug",
+      "exit": 0,
+      "note": "Actual CREATE flags0/Open DIRECT; GETATTR plus second READ after ACK",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/baseline-debug.log",
+        "sha256": "a5fdd049af4b85c03440cb3a1af7210ee0af37bc61674db196da48a1f5c4844f"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off COMPACTFS_TEST_FUSE=1 go test ./export/fuse -run ^(TestCreateAndOpenShareDirectIOPolicy|TestMountedCreateReadAfterWrite|TestMountedSharedMmap|TestMountedMmapFaultCancellation)$ -count=1 -timeout=30s -v",
+      "exit": 0,
+      "note": "All 8 created/reopened read ordering combinations, four flags modes, shared mmap two engines with reopen, real fault cancellation",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/fixed-focused.log",
+        "sha256": "7ea713cc298e5d3dfac9e04ef217097207508975911c54a5223bdab364aa95a7"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off COMPACTFS_TEST_FUSE=1 go test -race ./export/fuse -run ^(TestCreateAndOpenShareDirectIOPolicy|TestMountedCreateReadAfterWrite|TestMountedSharedMmap|TestMountedMmapFaultCancellation)$ -count=3 -timeout=45s -v",
+      "exit": 0,
+      "note": "PASS 34.902s; final test code",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/fixed-focused-race.log",
+        "sha256": "74aa0bf2c5252ba2ff87a002d4f2f0d86fbef7aa7dc461645c580249b7d0283f"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "exit": 1,
+      "note": "Original unrelated data.TestDataGuardBoundsBlockedGETNetworkWrite/cancel=false initializing 8MiB PUT got EOF with250ms deadline; retained failure",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/all-test.log",
+        "sha256": "9729ddac6fe85fe4ee6d0789cbe8992d4c22e9b387671021603a03f4702c99f7"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./...",
+      "exit": 0,
+      "note": "Same-source full retry passes",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/all-test-retry.log",
+        "sha256": "92841bb1b88c0dcf53ec4477ad950b1b8a89f185f1a627e26157892b978551f8"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit": 0,
+      "note": "Pass",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/all-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o ../compactfs-after .",
+      "exit": 0,
+      "note": "Pass",
+      "log": {
+        "path": "/data1/compactfs-create-dio-wqhc3j0g/all-build.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ],
+  "limitations": [
+    "Old simple-prime and controlled WRITE-gate kernel tests both passed; they do not themselves reproduce original generic/209 stale read.",
+    "Official control shim only fixes open order; old reader-first failed with two engines, new both orders passed four 30s loops.",
+    "No upstream check/full report is rewritten or claimed rerun.",
+    "Functional tests and timings are not throughput measurements.",
+    "Parent owns subsequent main integration/deployment."
+  ],
+  "fixed_cli_binary": {
+    "path": "/data1/compactfs-create-dio-wqhc3j0g/compactfs-after",
+    "sha256": "f8a7f8996c777506962d38270de1d0d9ed47893375a8ab1da7d1b0a14301fde5"
+  }
+}

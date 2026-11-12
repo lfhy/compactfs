@@ -140,7 +140,8 @@ func testMmapClient(t *testing.T, mountpoint, mode string) {
 			t.Fatal(err)
 		}
 	}
-	// Reopen an existing file, which uses DIRECT_IO instead of Create's flags.
+	// Create and a later Open both use DIRECT_IO. Reopen also exercises a new
+	// handle's view of the same inode before sharing its mapping.
 	file, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)

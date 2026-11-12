@@ -123,3 +123,5 @@
 - xfstests-fallocate-statfs-20261112.md/.json 记录逻辑 statfs 的 I/O 粒度与容量单位分离，保留旧 helper 的逐字节 posix_fallocate 进展证据和新 helper 的 1/16 MiB 官方 holetest 结果。并行完整套件下的小卷诊断不是吞吐基准，不重写完整基线的超时或声称整个 mmap 套件已通过。
 
 - write-range.md 维护共享文件大小/写入范围的整数边界，以及拒绝时 quota、pending、history/journal、外部提交和 dentry 不发生变更的契约。最大合法偏移仅验证整数运算，不声称支持接近8EiB的稀疏 manifest；真实上游564复验与单元边界测试分开记录。
+
+- fuse-create-coherence-20261112.md/.json 记录本地无 staging 的 Create 缓存标志缺口与统一 DIRECT_IO；保留受控 WRITE gate 旧版已通过的事实，以及原版官方 209 C 程序仅控制 open 顺序后两引擎旧失败。修后 standalone functional probe、内核读写/mmap/重开与 race 分开记录，不改写完整基线、不冒充整个上游 case 或吞吐测试；open-order shim 不改读写数据、时间戳或官方二进制。

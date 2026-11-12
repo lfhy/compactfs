@@ -66,15 +66,22 @@ func (n *Node) Open(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, s
 	// first copying the stream through its page cache. Decoded backend chunks
 	// are shared by the filesystem, while mutable writes have explicit
 	// write-back ownership in Handle.
-	flags := uint32(gofuse.FOPEN_DIRECT_IO)
-	if n.FS.HasWriteback() {
-		flags |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
-	}
 	handle, err := n.FS.OpenData(ctx, n.Entry.Inode)
 	if err != nil {
 		return nil, 0, core.RequestErrno(ctx, err)
 	}
-	return newHandle(handle), flags, 0
+	return newHandle(handle), n.fileOpenFlags(), 0
+}
+
+// Every data handle uses the same cache policy, including the first Create FD.
+// Mixing a cached Create reader with direct Open writers can leave kernel
+// readahead pages outside the shared core's mutable-data ownership.
+func (n *Node) fileOpenFlags() uint32 {
+	flags := uint32(gofuse.FOPEN_DIRECT_IO)
+	if n.FS.HasWriteback() {
+		flags |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
+	}
+	return flags
 }
 
 func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, fusefs.FileHandle, uint32, syscall.Errno) {
@@ -89,18 +96,11 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
-	flags := uint32(0)
-	if n.FS.IsRemote() {
-		flags = gofuse.FOPEN_DIRECT_IO
-	}
-	if n.FS.HasWriteback() {
-		flags = gofuse.FOPEN_DIRECT_IO | gofuse.FOPEN_PARALLEL_DIRECT_WRITES
-	}
 	handle, err := n.FS.OpenData(ctx, entry.Inode)
 	if err != nil {
 		return nil, nil, 0, core.RequestErrno(ctx, err)
 	}
-	return child, newHandle(handle), flags, 0
+	return child, newHandle(handle), n.fileOpenFlags(), 0
 }
 
 func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {

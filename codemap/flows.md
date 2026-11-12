@@ -223,6 +223,8 @@ Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 
 
 本地 FUSE 在 INIT 请求 DIRECT_IO_ALLOW_MMAP，支持该能力的内核允许 DIRECT_IO 文件共享映射；未开启 writeback-cache。mmap 修改仍经 FUSE WRITE 进入共享 core，msync/fsync 与卸载重开读回保持现有同步边界。远端仍等待跨客户端数据失效协议，不自动开启共享映射。两引擎真实内核验证见 [mmap 记录](../docs/fuse-mmap-validation-20261112.md)。
 
+FUSE Open 与 Create 共用 DIRECT_IO 策略，首个创建 FD 不再成为内核缓存读者；存在 staging 时两条路径才同样追加 PARALLEL_DIRECT_WRITES。普通 pread 在另一个 FD 的 pwrite 成功返回后必须读取共享 core 的最新内容，这与 fsync 持久性边界分开。此前本地无 staging 的 Create flags=0 与 Open DIRECT_IO 混用，官方 209 程序固定 reader-first 后在两引擎复现旧字节；修复和受控窗口测试的证据范围见 [创建句柄一致性](../docs/fuse-create-coherence-20261112.md)。Afero/NBD 不使用 FUSE 的打开回复标志，继续复用原共享 core。
+
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
 
 目录读取：fh 名字游标 → Namespace 结构修改锁 → Barrier 等待此前异步更新（无 fsync）→ 短只读事务 Seek(parent/name) → 有限属性页。FUSE cookie 记录序号，READDIRPLUS 复用 inode 后刷新 dirty 属性；Afero 同页处理打开文件状态。rename/unlink 与 inode/dentry 同事务，快照/备份携带完整索引。CLI 的 directory-page-size 经 fs/option 作用到同一个 core。

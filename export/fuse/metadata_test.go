@@ -3,6 +3,7 @@ package fuse
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"syscall"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/codec"
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/cache/writer"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -44,6 +46,50 @@ func TestRemoteCreateAndOpenUseDirectIO(t *testing.T) {
 	}
 	if status := opened.(*Handle).Release(context.Background()); status != 0 {
 		t.Fatal(status)
+	}
+}
+
+func TestCreateAndOpenShareDirectIOPolicy(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		for _, staged := range []bool{false, true} {
+			t.Run(fmt.Sprintf("remote=%v/staging=%v", remote, staged), func(t *testing.T) {
+				var options []option.Option
+				if staged {
+					work := t.TempDir()
+					raw, err := writer.Open(filepath.Join(work, "raw"), 1<<20, filepath.Join(work, "metadata"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() {
+						if err := raw.Close(); err != nil {
+							t.Error(err)
+						}
+					})
+					options = append(options, option.WithStaging(raw))
+				}
+				root, _ := metadataFixture(t, options...)
+				if remote {
+					root.FS = remoteAccess{Access: root.FS}
+				}
+				child, created, createFlags, status := root.Create(t.Context(), "file", 0, 0o600, &gofuse.EntryOut{})
+				if status != 0 {
+					t.Fatal(status)
+				}
+				defer created.(*Handle).Release(t.Context())
+				opened, openFlags, status := child.Operations().(*Node).Open(t.Context(), 0)
+				if status != 0 {
+					t.Fatal(status)
+				}
+				defer opened.(*Handle).Release(t.Context())
+				want := uint32(gofuse.FOPEN_DIRECT_IO)
+				if staged {
+					want |= gofuse.FOPEN_PARALLEL_DIRECT_WRITES
+				}
+				if createFlags != want || openFlags != want {
+					t.Fatalf("Create flags=%#x Open flags=%#x, want both %#x", createFlags, openFlags, want)
+				}
+			})
+		}
 	}
 }
 
