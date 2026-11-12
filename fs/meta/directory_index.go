@@ -2,25 +2,26 @@ package meta
 
 // directoryNode is a Namespace-owned AVL index of one directory's names. It is
 // independent of the persistent engine and only accessed while holding mu.
-// Names borrow immutable dentry strings; no inode attributes or manifests are
-// cached here, so pages always observe the current accepted inode attributes.
+// Names borrow immutable dentry strings. Kind cannot change for a live inode;
+// mutable attributes and manifests are never cached in the directory index.
 type directoryNode struct {
 	name        string
 	inode       uint64
 	left, right *directoryNode
-	height      int
+	height      uint8
+	kind        Kind
 }
 
 func directoryHeight(node *directoryNode) int {
 	if node == nil {
 		return 0
 	}
-	return node.height
+	return int(node.height)
 }
 
 func directoryBalance(node *directoryNode) *directoryNode {
 	left, right := directoryHeight(node.left), directoryHeight(node.right)
-	node.height = 1 + max(left, right)
+	node.height = uint8(1 + max(left, right))
 	if left-right > 1 {
 		if directoryHeight(node.left.left) < directoryHeight(node.left.right) {
 			node.left = directoryRotateLeft(node.left)
@@ -39,30 +40,30 @@ func directoryBalance(node *directoryNode) *directoryNode {
 func directoryRotateLeft(node *directoryNode) *directoryNode {
 	root := node.right
 	node.right, root.left = root.left, node
-	node.height = 1 + max(directoryHeight(node.left), directoryHeight(node.right))
-	root.height = 1 + max(directoryHeight(root.left), directoryHeight(root.right))
+	node.height = uint8(1 + max(directoryHeight(node.left), directoryHeight(node.right)))
+	root.height = uint8(1 + max(directoryHeight(root.left), directoryHeight(root.right)))
 	return root
 }
 
 func directoryRotateRight(node *directoryNode) *directoryNode {
 	root := node.left
 	node.left, root.right = root.right, node
-	node.height = 1 + max(directoryHeight(node.left), directoryHeight(node.right))
-	root.height = 1 + max(directoryHeight(root.left), directoryHeight(root.right))
+	node.height = uint8(1 + max(directoryHeight(node.left), directoryHeight(node.right)))
+	root.height = uint8(1 + max(directoryHeight(root.left), directoryHeight(root.right)))
 	return root
 }
 
-func directoryInsert(node *directoryNode, name string, inode uint64) *directoryNode {
+func directoryInsert(node *directoryNode, name string, inode uint64, kind Kind) *directoryNode {
 	if node == nil {
-		return &directoryNode{name: name, inode: inode, height: 1}
+		return &directoryNode{name: name, inode: inode, kind: kind, height: 1}
 	}
 	switch {
 	case name < node.name:
-		node.left = directoryInsert(node.left, name, inode)
+		node.left = directoryInsert(node.left, name, inode, kind)
 	case name > node.name:
-		node.right = directoryInsert(node.right, name, inode)
+		node.right = directoryInsert(node.right, name, inode, kind)
 	default:
-		node.inode = inode
+		node.inode, node.kind = inode, kind
 		return node
 	}
 	return directoryBalance(node)
@@ -88,7 +89,7 @@ func directoryDelete(node *directoryNode, name string) *directoryNode {
 		for successor.left != nil {
 			successor = successor.left
 		}
-		node.name, node.inode = successor.name, successor.inode
+		node.name, node.inode, node.kind = successor.name, successor.inode, successor.kind
 		node.right = directoryDelete(node.right, successor.name)
 	}
 	return directoryBalance(node)
@@ -97,12 +98,12 @@ func directoryDelete(node *directoryNode, name string) *directoryNode {
 // directoryAfter seeks past an exclusive raw-byte name and visits at most the
 // requested page. False stops traversal. AVL pruning bounds a page to
 // O(log(directory entries) + page size), without an allocated name snapshot.
-func directoryAfter(node *directoryNode, after string, visit func(string, uint64) bool) bool {
+func directoryAfter(node *directoryNode, after string, visit func(string, uint64, Kind) bool) bool {
 	if node == nil {
 		return true
 	}
 	if node.name > after {
-		if !directoryAfter(node.left, after, visit) || !visit(node.name, node.inode) {
+		if !directoryAfter(node.left, after, visit) || !visit(node.name, node.inode, node.kind) {
 			return false
 		}
 	}
@@ -112,7 +113,7 @@ func directoryAfter(node *directoryNode, after string, visit func(string, uint64
 func buildDirectoryIndex(snapshot Snapshot) map[uint64]*directoryNode {
 	index := make(map[uint64]*directoryNode)
 	for _, dentry := range snapshotDentries(snapshot) {
-		index[dentry.Parent] = directoryInsert(index[dentry.Parent], dentry.Name, dentry.Inode)
+		index[dentry.Parent] = directoryInsert(index[dentry.Parent], dentry.Name, dentry.Inode, snapshot.Entries[dentry.Inode].Kind)
 	}
 	return index
 }

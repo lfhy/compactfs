@@ -13,17 +13,50 @@ import (
 // directoryHandle retains one bounded page. go-fuse serializes operations on
 // each fh, including interrupted-read replay and seeks; no cursor map grows
 // with the number of files visited. Offsets are ordinal cookies within this
-// traversal. Sequential reads seek by name in the database, while uncommon
+// traversal. Sequential reads seek by name in the metadata view, while uncommon
 // seeks outside the retained page rewind and skip with bounded memory.
 type directoryHandle struct {
-	node      *Node
-	page      []meta.Entry
-	pageStart uint64
-	offset    uint64
-	position  int
-	cursor    string
-	eof       bool
-	reference core.InodeReference
+	node       *Node
+	page       []meta.Entry
+	names      []meta.DirectoryItem
+	pageCursor string
+	namesOnly  bool
+	pageStart  uint64
+	offset     uint64
+	position   int
+	cursor     string
+	eof        bool
+	reference  core.InodeReference
+}
+
+func (h *directoryHandle) pageLen() int {
+	return len(h.page) + len(h.names)
+}
+
+func (h *directoryHandle) pageName(position int) string {
+	if h.names != nil {
+		return h.names[position].Name
+	}
+	return h.page[position].Name
+}
+
+// Switching wire formats preserves the last consumed name, not the cursor at
+// the end of a prefetched page. Only one representation is retained at a time.
+func (h *directoryHandle) setNamesOnly(namesOnly bool) {
+	if h.namesOnly == namesOnly {
+		return
+	}
+	if h.pageLen() != 0 {
+		if h.position != 0 {
+			h.cursor = h.pageName(h.position - 1)
+		} else {
+			h.cursor = h.pageCursor
+		}
+	}
+	h.page, h.names = nil, nil
+	h.position, h.pageStart = 0, h.offset
+	h.eof = false
+	h.namesOnly = namesOnly
 }
 
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
@@ -68,26 +101,44 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		h.offset++
 		return &entry, 0
 	}
-	if h.position == len(h.page) {
+	if h.position == h.pageLen() {
 		if h.eof {
 			return nil, 0
 		}
-		page, err := h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+		before := h.cursor
+		var err error
+		var page []meta.Entry
+		var names []meta.DirectoryItem
+		if provider, ok := h.node.FS.(core.DirectoryNamesProvider); h.namesOnly && ok {
+			names, err = provider.ReadDirectoryNames(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+		} else {
+			page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+		}
 		if err != nil {
 			return nil, core.RequestErrno(ctx, err)
 		}
-		if len(page) == 0 {
+		h.page, h.names = page, names
+		h.position, h.pageStart, h.pageCursor = 0, h.offset, before
+		if h.pageLen() == 0 {
 			h.eof = true
 			return nil, 0
 		}
-		h.page, h.position, h.pageStart = page, 0, h.offset
-		h.cursor = page[len(page)-1].Name
-		h.eof = len(page) < h.node.FS.DirectoryPageSize()
+		h.cursor = h.pageName(h.pageLen() - 1)
+		h.eof = h.pageLen() < h.node.FS.DirectoryPageSize()
 	}
-	entry := h.page[h.position]
+	var inode uint64
+	var name string
+	var kind meta.Kind
+	if h.names != nil {
+		entry := h.names[h.position]
+		inode, name, kind = entry.Inode, entry.Name, entry.Kind
+	} else {
+		entry := h.page[h.position]
+		inode, name, kind = entry.Inode, entry.Name, entry.Kind
+	}
 	h.position++
 	h.offset++
-	return &gofuse.DirEntry{Ino: entry.Inode, Name: entry.Name, Mode: typeMode(entry), Off: h.offset}, 0
+	return &gofuse.DirEntry{Ino: inode, Name: name, Mode: typeMode(meta.Entry{Kind: kind}), Off: h.offset}, 0
 }
 
 func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {
@@ -96,6 +147,8 @@ func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno
 	}
 	if off == 0 {
 		h.page = nil
+		h.names = nil
+		h.pageCursor = ""
 		h.pageStart = 0
 		h.position = 0
 		h.offset = 0
@@ -109,15 +162,18 @@ func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno
 	if off <= 2 {
 		// Cookies 1 and 2 are virtual entries, never database name cursors.
 		h.page, h.position, h.pageStart = nil, 0, off
+		h.names, h.pageCursor = nil, ""
 		h.offset, h.cursor, h.eof = off, "", false
 		return 0
 	}
-	if off >= h.pageStart && off-h.pageStart <= uint64(len(h.page)) {
+	if off >= h.pageStart && off-h.pageStart <= uint64(h.pageLen()) {
 		h.position = int(off - h.pageStart)
 		h.offset = off
 		return 0
 	}
 	h.page = nil
+	h.names = nil
+	h.pageCursor = ""
 	h.pageStart = 0
 	h.position = 0
 	h.offset = 0
@@ -141,6 +197,8 @@ func (h *directoryHandle) Releasedir(ctx context.Context, _ uint32) {
 		h.reference = nil
 	}
 	h.page = nil
+	h.names = nil
+	h.pageCursor = ""
 	h.cursor = ""
 	h.eof = true
 }

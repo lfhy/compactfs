@@ -1,0 +1,164 @@
+package fuse
+
+import (
+	"context"
+	"fmt"
+	"syscall"
+	"testing"
+
+	gofuse "github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
+)
+
+func TestDirectoryCachePolicyPreservesExplicitDisable(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		options gofuse.MountOptions
+		want    bool
+	}{
+		{"adaptive", gofuse.MountOptions{}, true},
+		{"no-plus", gofuse.MountOptions{DisableReadDirPlus: true}, false},
+		{"disabled-capability", gofuse.MountOptions{DisabledCapabilities: gofuse.CAP_READDIRPLUS}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			applyDirectoryCachePolicy(&test.options)
+			if got := test.options.ExtraCapabilities&gofuse.CAP_READDIRPLUS_AUTO != 0; got != test.want {
+				t.Fatalf("AUTO=%t want %t", got, test.want)
+			}
+		})
+	}
+}
+
+type countedDirectoryNames struct {
+	core.Access
+	names, attrs int
+	fail         bool
+}
+
+func (c *countedDirectoryNames) ReadDirectoryNames(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.DirectoryItem, error) {
+	c.names++
+	if c.fail {
+		c.fail = false
+		return nil, syscall.EIO
+	}
+	return c.Access.(core.DirectoryNamesProvider).ReadDirectoryNames(ctx, parent, cursor, limit)
+}
+
+func (c *countedDirectoryNames) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
+	c.attrs++
+	return c.Access.ReadDirectory(ctx, parent, cursor, limit)
+}
+
+func TestDirectoryNamesRetryAndModeSwitchPreserveCursor(t *testing.T) {
+	root, _ := metadataFixture(t, option.WithDirectoryPageSize(2))
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		if _, err := root.FS.Create(ctx, 1, fmt.Sprintf("f%d", i), meta.KindFile, 0o600, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counts := &countedDirectoryNames{Access: root.FS}
+	h := directoryHandle{node: &Node{FS: counts, Entry: root.Entry}}
+	h.setNamesOnly(true)
+	next := func(want string) {
+		t.Helper()
+		entry, errno := h.Readdirent(ctx)
+		if errno != 0 || entry == nil || entry.Name != want {
+			t.Fatalf("got %+v errno=%v want %s", entry, errno, want)
+		}
+	}
+	for _, name := range []string{".", "..", "f0", "f1"} {
+		next(name)
+	}
+	counts.fail = true
+	before := h.offset
+	if _, errno := h.Readdirent(ctx); errno != syscall.EIO || h.offset != before {
+		t.Fatalf("failed page advanced offset=%d errno=%v", h.offset, errno)
+	}
+	next("f2")
+	h.setNamesOnly(false)
+	next("f3")
+	h.setNamesOnly(true)
+	next("f4")
+	if entry, errno := h.Readdirent(ctx); entry != nil || errno != 0 {
+		t.Fatalf("EOF %+v %v", entry, errno)
+	}
+	if counts.names < 3 || counts.attrs != 1 {
+		t.Fatalf("names=%d attrs=%d", counts.names, counts.attrs)
+	}
+	if errno := h.Seekdir(ctx, 0); errno != 0 {
+		t.Fatal(errno)
+	}
+	for _, name := range []string{".", "..", "f0", "f1", "f2", "f3", "f4"} {
+		next(name)
+	}
+	if entry, errno := h.Readdirent(ctx); entry != nil || errno != 0 {
+		t.Fatalf("rewind EOF %+v %v", entry, errno)
+	}
+	h.Releasedir(ctx, 0)
+	if h.names != nil || h.page != nil {
+		t.Fatal("release retained directory page")
+	}
+}
+
+func TestLookupReusesAdapterWithFreshAttributes(t *testing.T) {
+	root, raw := metadataFixture(t)
+	storage := fixtureStorage(root)
+	ctx := context.Background()
+	entry, err := storage.Create(ctx, 1, "file", meta.KindFile, 0o600, 12, 34)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := gofuse.InHeader{NodeId: 1}
+	var first gofuse.EntryOut
+	if status := raw.Lookup(nil, &header, "file", &first); !status.Ok() {
+		t.Fatal(status)
+	}
+	adapter := root.GetChild("file")
+	mode := uint32(0o640)
+	if _, err := storage.SetAttr(ctx, entry.Inode, core.AttrUpdate{Mode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	var next gofuse.EntryOut
+	child, errno := root.Lookup(ctx, "file", &next)
+	if errno != 0 || child != adapter || next.Mode&0o7777 != mode {
+		t.Fatalf("reused=%t mode=%o errno=%v", child == adapter, next.Mode, errno)
+	}
+	// Adapter reuse must not create a persistent inode or a hidden lookup ref.
+	raw.Forget(first.NodeId, 1)
+	if root.GetChild("file") != nil {
+		t.Fatal("FORGET retained cached adapter")
+	}
+	if status := raw.Lookup(nil, &header, "file", &next); !status.Ok() || next.Ino != entry.Inode {
+		t.Fatalf("lookup after FORGET: %v %+v", status, next)
+	}
+	raw.Forget(next.NodeId, 1)
+}
+
+func TestLookupDoesNotReuseReplacedName(t *testing.T) {
+	root, raw := metadataFixture(t)
+	storage := fixtureStorage(root)
+	ctx := context.Background()
+	old, err := storage.Create(ctx, 1, "name", meta.KindFile, 0o600, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out gofuse.EntryOut
+	if status := raw.Lookup(nil, &gofuse.InHeader{NodeId: 1}, "name", &out); !status.Ok() {
+		t.Fatal(status)
+	}
+	previous := root.GetChild("name")
+	if err := storage.Unlink(ctx, 1, "name"); err != nil {
+		t.Fatal(err)
+	}
+	next, err := storage.Create(ctx, 1, "name", meta.KindDirectory, 0o700, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, errno := root.Lookup(ctx, "name", &out)
+	if errno != 0 || child == previous || out.Ino == old.Inode || out.Ino != next.Inode || out.Mode&syscall.S_IFMT != syscall.S_IFDIR {
+		t.Fatalf("replacement reused old adapter: inode=%d errno=%v", out.Ino, errno)
+	}
+}

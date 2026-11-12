@@ -12,6 +12,15 @@ const (
 	MaxDirectoryPageSize     = 4096
 )
 
+// DirectoryItem is the compact, immutable part of a directory entry. Name is
+// an opaque byte string. Inode attributes must be obtained separately when a
+// protocol needs more than directory names and file types.
+type DirectoryItem struct {
+	Inode uint64
+	Name  string
+	Kind  Kind
+}
+
 // RangeReadTx can seek directly past an exclusive key within a bucket prefix.
 // Keys and values are borrowed only for the duration of fn. A false result
 // stops iteration without treating a full page as a storage error.
@@ -117,7 +126,7 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 	}
 	var entries []Entry
 	var err error
-	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64) bool {
+	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64, _ Kind) bool {
 		if err = ctx.Err(); err != nil {
 			return false
 		}
@@ -138,4 +147,45 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 		return nil, observed, err
 	}
 	return entries, observed, nil
+}
+
+// ReadDirNames returns at most limit compact entries strictly after cursor in
+// raw-byte name order. It shares ReadDirPage's accepted RAM visibility and
+// independent page/rewind semantics, without copying mutable inode attributes
+// or waiting for the engine. An empty page means EOF.
+func (n *Namespace) ReadDirNames(ctx context.Context, parent uint64, cursor string, limit int) ([]DirectoryItem, error) {
+	if limit < 1 || limit > MaxDirectoryPageSize {
+		return nil, fmt.Errorf("directory page size must be in 1..%d", MaxDirectoryPageSize)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	directory, ok := n.snapshot.Entries[parent]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if directory.Kind != KindDirectory {
+		return nil, ErrNotDirectory
+	}
+	var entries []DirectoryItem
+	var err error
+	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64, kind Kind) bool {
+		if err = ctx.Err(); err != nil {
+			return false
+		}
+		if entries == nil {
+			entries = make([]DirectoryItem, 0, min(limit, len(n.children[parent])))
+		}
+		entries = append(entries, DirectoryItem{Inode: inode, Name: name, Kind: kind})
+		return len(entries) < limit
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
 }

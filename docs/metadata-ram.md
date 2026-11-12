@@ -2,7 +2,7 @@
 
 本地 FUSE 与 core 位于同一进程，Namespace 已持有 inode 属性和名字哈希表。目录枚举现在也直接读取该进程的有序 RAM 索引，持久引擎负责事务记录、同步与启动恢复；分页不再等待引擎队列、Barrier 或数据库 Range。
 
-每个目录有一棵以原始名字字节排序的 AVL，节点只保存名字和 inode。增删为 O(log N)，按独占名字游标取页为 O(log N + 页大小)。分页在一个短 RAM 读锁内取得名字、当前 inode 属性和 ChangeCursor，不复制 chunk manifest 或 xattr。每次非空页只分配有界的结果切片，空页不分配整页空间；不会把全部目录复制到每个打开句柄。
+每个目录有一棵以原始名字字节排序的 AVL，节点保存名字、inode 和不可变 Kind。增删为 O(log N)，按独占名字游标取页为 O(log N + 页大小)。完整属性分页在一个短 RAM 读锁内取得名字、当前 inode 属性和 ChangeCursor，不复制 chunk manifest 或 xattr。只需名字时，`ReadDirNames` 返回紧凑 DirectoryItem，避免逐项查询/复制完整属性。每次非空页只分配有界的结果切片，空页不分配整页空间；不会把全部目录复制到每个打开句柄。
 
 所有拓扑成功发布都经过相同的 add/remove dentry hook，同时更新名字哈希、链接关系和有序树。引擎拒绝、取消或修改尚未接受时，读者继续看完整旧状态；接受后与 Lookup 同时看到新状态。Open/Load 从经校验的持久快照重建索引；失败或取消不替换现有 RAM。目录修改和持久 dentry 仍在原事务中完成，schema 未变化。
 
@@ -12,4 +12,8 @@ RAM 可见性与持久确认不同：普通异步修改仍按原规则接受，�
 
 代价是每个活跃 dentry 额外保留一个有序节点；Namespace 当前仍全量加载元数据，没有字节级淘汰。引擎自己的 KV 索引与该 RAM 索引职责不同，不能把取消目录数据库查询描述为整个进程内存下降。
 
-实现入口是 [directory_index.go](../fs/meta/directory_index.go) 和 [directory.go](../fs/meta/directory.go)。测试覆盖原始字节名、删除游标与前后插入、别名/交换/替换、Load 重建与失败、完整旧/新状态、实际队列反压读进展；`BenchmarkDirectoryRAMPage` 仅测 RAM 分页，不能当成 FUSE 吞吐。
+core 的可选 `DirectoryNamesProvider` 将紧凑页提供给本地 FUSE；未实现该接口的远端 Access 继续用 ReadDirectory。FUSE 启用 READDIRPLUS_AUTO，让内核按属性需求选择 PLUS；显式禁用 PLUS 时保留调用者设置。普通 READDIR 使用名字页，PLUS 使用属性页；切换格式以最后已消费名字续读，失败不推进游标，Seekdir/Releasedir 同时处理两种表示。每个目录句柄只持一页，释放时清除。
+
+Lookup 每次仍取得当前属性。已有子适配器的稳定 inode/type 相同则复用，新的名字替换或类型不同重新构造；lookup 引用登记与 FORGET 仍由 go-fuse 管理，不将适配器变成永久缓存。
+
+实现入口是 [directory_index.go](../fs/meta/directory_index.go)、[directory.go](../fs/meta/directory.go)、[core 可选接口](../fs/core/directory.go)和 [FUSE 句柄](../export/fuse/directory.go)。测试覆盖原始字节名、全部Kind、删除游标与前后插入、别名/跨类型交换/替换、Load 重建与失败、完整旧/新状态、实际队列反压读进展，以及格式切换/失败重试/Lookup复用与FORGET；`BenchmarkDirectoryRAMPage` 的 Names/Full 配对仅测 RAM API，不能当成 FUSE 吞吐。

@@ -162,6 +162,10 @@ func TestDirectoryPageReadsAcceptedUpdatesBeforePersistence(t *testing.T) {
 	if err != nil || len(page) != 1 || page[0].Name != "accepted" {
 		t.Fatalf("RAM page waited for persistence or missed accepted create: %v %v", page, err)
 	}
+	names, err := ns.ReadDirNames(short, 1, "", 1)
+	if err != nil || len(names) != 1 || names[0].Name != "accepted" || names[0].Kind != KindFile {
+		t.Fatalf("compact RAM page waited for persistence or missed accepted create: %v %v", names, err)
+	}
 	unblock()
 	page, err = ns.ReadDirPage(ctx, 1, "", 1)
 	if err != nil || len(page) != 1 || page[0].Name != "accepted" {

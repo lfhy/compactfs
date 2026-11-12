@@ -271,6 +271,15 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 }
 
 func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
+	if child := n.GetChild(entry.Name); child != nil {
+		stable := child.StableAttr()
+		if stable.Ino == entry.Inode && stable.Mode == typeMode(entry) {
+			// Attributes were fetched for this operation, not from this adapter.
+			// The bridge still registers this reply's lookup reference, and FORGET
+			// remains free to detach the adapter after its final reference.
+			return child
+		}
+	}
 	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions, directIO: n.directIO}
 	// Metadata owns the inode. Kernel FORGET may release this adapter and a
 	// later lookup reconstructs it using the same stable inode number.

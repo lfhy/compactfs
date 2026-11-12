@@ -1,5 +1,7 @@
 # fuse：FUSE 适配
 
+默认启用 READDIRPLUS_AUTO（保留显式DisableReadDirPlus/禁用能力），普通READDIR优先core.DirectoryNamesProvider，PLUS走属性页。目录句柄只持一种页表示；切换按最后已消费名字续读，失败不推进游标，seek/release同时处理两种表示。已有child仅在稳定inode/type一致时复用，回复仍用当前属性；go-fuse负责lookup引用/FORGET，不能改成永久inode缓存。协议和真实内核回归入口见 metadata_cache_test.go、raw_directory_test.go、directory_mount_linux_test.go。
+
 远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。FUSE 内核 TTL 仍为0，数据仍强制DIRECT_IO；无ACK异步失效只用于显式有界陈旧模式，不提供跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
 
 继承[根约定](../../AGENTS.md)与 [export 指南](../AGENTS.md)。

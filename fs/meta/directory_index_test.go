@@ -33,7 +33,7 @@ func checkDirectoryTree(node *directoryNode, names map[string]uint64) (int, erro
 		return 0, err
 	}
 	height := 1 + max(left, right)
-	if left-right > 1 || right-left > 1 || node.height != height {
+	if left-right > 1 || right-left > 1 || int(node.height) != height {
 		return 0, fmt.Errorf("unbalanced directory node %q: left=%d right=%d height=%d want=%d", node.name, left, right, node.height, height)
 	}
 	return height, nil
@@ -42,16 +42,20 @@ func checkDirectoryTree(node *directoryNode, names map[string]uint64) (int, erro
 func TestDirectoryIndexRandomizedOrderingAndBalance(t *testing.T) {
 	rng := rand.New(rand.NewSource(5701))
 	want := make(map[string]uint64)
+	wantKinds := make(map[string]Kind)
 	var root *directoryNode
 	for step := 0; step < 10000; step++ {
 		name := fmt.Sprintf("entry-%04d", rng.Intn(1500))
 		if rng.Intn(3) == 0 {
 			root = directoryDelete(root, name)
 			delete(want, name)
+			delete(wantKinds, name)
 		} else {
 			inode := uint64(step + 1)
-			root = directoryInsert(root, name, inode)
+			kind := Kind(1 + step%7)
+			root = directoryInsert(root, name, inode, kind)
 			want[name] = inode
+			wantKinds[name] = kind
 		}
 		if step%31 != 0 {
 			continue
@@ -69,7 +73,10 @@ func TestDirectoryIndexRandomizedOrderingAndBalance(t *testing.T) {
 		}
 		sort.Strings(names)
 		var ordered []string
-		directoryAfter(root, "", func(name string, _ uint64) bool {
+		directoryAfter(root, "", func(name string, _ uint64, kind Kind) bool {
+			if kind != wantKinds[name] {
+				t.Fatal("directory type disagrees with inserted inode", name, kind, wantKinds[name])
+			}
 			ordered = append(ordered, name)
 			return true
 		})
@@ -80,9 +87,12 @@ func TestDirectoryIndexRandomizedOrderingAndBalance(t *testing.T) {
 		start := sort.SearchStrings(names, cursor)
 		end := min(start+17, len(names))
 		var page []string
-		directoryAfter(root, cursor, func(name string, inode uint64) bool {
+		directoryAfter(root, cursor, func(name string, inode uint64, kind Kind) bool {
 			if want[name] != inode {
 				t.Fatal("wrong directory inode", name, inode)
+			}
+			if kind != wantKinds[name] {
+				t.Fatal("wrong directory type", name, kind, wantKinds[name])
 			}
 			page = append(page, name)
 			return len(page) < 17
@@ -120,6 +130,15 @@ func directoryPagesMatchSnapshot(ns *Namespace, snapshot Snapshot) error {
 			page, err := ns.ReadDirPage(context.Background(), parent, cursor, 2)
 			if err != nil {
 				return fmt.Errorf("directory %d: %w", parent, err)
+			}
+			names, err := ns.ReadDirNames(context.Background(), parent, cursor, 2)
+			if err != nil || len(names) != len(page) {
+				return fmt.Errorf("directory %d compact/full page length mismatch: %v", parent, err)
+			}
+			for i, entry := range page {
+				if names[i] != (DirectoryItem{Inode: entry.Inode, Name: entry.Name, Kind: entry.Kind}) {
+					return fmt.Errorf("directory %d compact/full page item mismatch", parent)
+				}
 			}
 			if len(page) == 0 {
 				break
@@ -220,12 +239,19 @@ func TestDirectoryRAMPageRawCursorsAndLatestAttributes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		compact, err := ns.ReadDirNames(ctx, 1, cursor, 3)
+		if err != nil || len(compact) != len(page) {
+			t.Fatal("compact raw-byte cursor disagrees", compact, page, err)
+		}
 		start := sort.Search(len(names), func(i int) bool { return names[i] > cursor })
 		want := names[start:min(start+3, len(names))]
 		if len(page) != len(want) {
 			t.Fatal("wrong exclusive page length", cursor, page, want)
 		}
 		for i, attr := range page {
+			if compact[i] != (DirectoryItem{Inode: attr.Inode, Name: attr.Name, Kind: attr.Kind}) {
+				t.Fatal("compact raw-byte page differs", compact[i], attr)
+			}
 			if attr.Name != want[i] || attr.Parent != 1 || attr.Chunks != nil || attr.Xattrs != nil {
 				t.Fatalf("wrong bounded dentry view: %+v", attr)
 			}

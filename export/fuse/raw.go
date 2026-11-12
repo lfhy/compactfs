@@ -106,6 +106,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		for _, e := range dir.response {
 			if e.Off == input.Offset && e.Off > 2 {
 				h.page, h.position, h.pageStart = nil, 0, input.Offset
+				h.names, h.pageCursor = nil, e.Name
 				h.offset, h.cursor, h.eof = input.Offset, e.Name, false
 				break
 			}
@@ -116,6 +117,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			return gofuse.Status(errno)
 		}
 	}
+	h.setNamesOnly(!plus)
 	dir.response = dir.response[:0]
 	for {
 		previous := h.offset

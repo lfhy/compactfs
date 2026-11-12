@@ -1,5 +1,7 @@
 # core：共享文件读写引擎
 
+可选 `DirectoryNamesProvider` 为本地目录名字扫描提供紧凑页；Access契约保持不变，未实现者走 ReadDirectory。名字页不获取可变属性、不建立持久屏障；FUSE按请求类型选择，Afero仍使用完整属性页，blk不枚举目录。实现与游标语义见[RAM目录](../../docs/metadata-ram.md)。
+
 `Access.ReadDirectory` 的属性页合并已存在的 pending 大小/时间并保留实际 parent/name，不返回 chunk/xattr；与 Lookup/Attr 使用同一 currentAttr 边界。Namespace 失效 cursor 尚未覆盖全部 pending 事件，显式远端缓存的有界陈旧限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。

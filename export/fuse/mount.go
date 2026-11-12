@@ -63,6 +63,7 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	}
 	directIO := options.DirectIO || storage.IsRemote()
 	applyDataCachePolicy(&mountOptions, directIO)
+	applyDirectoryCachePolicy(&mountOptions)
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
 	}
@@ -87,6 +88,15 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		return nil, err
 	}
 	return server, nil
+}
+
+func applyDirectoryCachePolicy(options *gofuse.MountOptions) {
+	// Let the kernel request attributes when it needs them and use dense plain
+	// directory records for name-only scans. Without AUTO every directory read
+	// uses PLUS and registers an inode lookup reference for every returned name.
+	if !options.DisableReadDirPlus && options.DisabledCapabilities&gofuse.CAP_READDIRPLUS == 0 {
+		options.ExtraCapabilities |= gofuse.CAP_READDIRPLUS_AUTO
+	}
 }
 
 func applyDataCachePolicy(options *gofuse.MountOptions, directIO bool) {

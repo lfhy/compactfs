@@ -105,8 +105,8 @@ func (n *Namespace) addDentryLocked(dentry Dentry) {
 		n.children[dentry.Parent] = make(map[string]uint64)
 	}
 	n.children[dentry.Parent][dentry.Name] = dentry.Inode
-	n.directoryIndex[dentry.Parent] = directoryInsert(n.directoryIndex[dentry.Parent], dentry.Name, dentry.Inode)
 	entry := n.snapshot.Entries[dentry.Inode]
+	n.directoryIndex[dentry.Parent] = directoryInsert(n.directoryIndex[dentry.Parent], dentry.Name, dentry.Inode, entry.Kind)
 	if entry.Kind == KindDirectory {
 		if entry.Nlink == 0 {
 			entry.Nlink = 2

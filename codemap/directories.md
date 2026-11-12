@@ -191,6 +191,7 @@ compactfs/
 | 可选 RAM 元数据变更记录与原子属性 cursor | [meta/change.go](../fs/meta/change.go)、[分页 snapshot](../fs/meta/directory.go)、[契约与一致性边界](../docs/metadata-changes.md) |
 | 远端客户端元数据缓存与无ACK失效 | [files/metadata_cache.go](../fs/cluster/files/metadata_cache.go)、[长轮询](../fs/cluster/files/metadata_changes.go)、[共享策略](../fs/option/metadata_cache.go)、[配置与限制](../docs/metadata-client-cache.md) |
 | Namespace 有序 RAM 目录页 | [meta/directory_index.go](../fs/meta/directory_index.go)、[目录读取](../fs/meta/directory.go)、[内存与持久边界](../docs/metadata-ram.md) |
+| FUSE 自适应PLUS与紧凑名字页 | [core可选接口](../fs/core/directory.go)、[目录句柄](../export/fuse/directory.go)、[raw协议](../export/fuse/raw.go)、[模式/复用测试](../export/fuse/metadata_cache_test.go) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[backup](../cmd/backup/)、[compact](../cmd/compact/)、[rebuild](../cmd/rebuild/)、[共享schema](../cmd/storage/metadata.go) |
 | 有界目录页、bbolt Seek、READDIRPLUS 句柄 | [meta/directory.go](../fs/meta/directory.go)、[fuse/directory.go](../export/fuse/directory.go)、[afero/file.go](../export/afero/file.go) |

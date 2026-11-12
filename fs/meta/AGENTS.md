@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`ReadDirNames` 返回 inode/name/不可变Kind 的紧凑 RAM 页，和完整属性页共享有序AVL与名字游标；Kind必须随创建/重建/交换索引保持正确，现有Update/Modify禁止改变live inode类型。不要把可变属性写进有序节点。测试/基准区分 Names/Full，不把 RAM API 数字写成 FUSE 吞吐，见[目录索引](../../docs/metadata-ram.md)。
+
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)，包名统一为 `meta`。
 
 - `change.go` 提供显式 opt-in 的有界 RAM invalidation ring、incarnation/generation/sequence cursor 与原子属性/分页 snapshot；默认无 ring、无 goroutine。每个完整成功 RAM publication 只记一笔，包含后台 ReplaceChunk、truncate/打洞和完整拓扑，不能从 add/removeDentry 中间态发事件；失败/拒绝/CASfalse 不记，写者不等订阅 ACK。最多 4 inode、2 个实际 dentry，名字最多255字节，超长名字成功后以 RESET 代替保留无界字符串。Load/启停/溢出明确 RESET。此 cursor 不含 core pending size/time，不构成 quorum/持久性证明，不授权改变远端默认强一致 Gate。契约见 [metadata-changes](../../docs/metadata-changes.md)。

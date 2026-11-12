@@ -82,7 +82,7 @@ Array 的私有 spool 用共享池中固定 1 MiB CopyBuffer 逐段复制和计�
 验证使用 Go 测试/vet、必要的 race/fuzz，以及隔离工作目录下的 fio、mdtest 和完整读回。
 race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 cgo。
 
-持久目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。Namespace 另用每目录 AVL 服务 RAM 分页，O(log N+page)，与哈希/链接一起在成功 RAM 发布时更新，Open/Load 校验后重建；每页只持短读锁，不再跨数据库 Range/Barrier。FUSE 使用目录 fh 和有界回复，Lookup 引用继续由上游登记，Afero 同样分页；默认 256、最多 4096 条。跨页不持固定快照，远处 cookie seek 可有界重扫；每 dentry 额外常驻一个索引节点，尚无字节预算，见[RAM 目录](../docs/metadata-ram.md)。
+持久目录索引为 dentries(parent inode + name → inode)，和 inode 同事务更新。Namespace 另用每目录 AVL 服务 RAM 分页，O(log N+page)，与哈希/链接一起在成功 RAM 发布时更新，Open/Load 校验后重建；每页只持短读锁，不再跨数据库 Range/Barrier。ReadDirNames只复制inode/name/不可变Kind，完整页另取属性；core可选接口供本地FUSE使用。FUSE默认READDIRPLUS_AUTO、目录fh和有界回复，Lookup复用已有同inode/type适配器但引用继续由上游登记，Afero仍完整属性分页；默认256、最多4096条。跨页不持固定快照，远处cookie seek可有界重扫；每dentry额外常驻索引节点，尚无字节预算，见[RAM目录](../docs/metadata-ram.md)。
 
 生产 Namespace 的硬链接直接复用多对一 dentry 键值；完整 Snapshot.Dentries 保存所有名字，Nlink 派生而不新增 inode 二进制字段，Parent/Name 为 canonical 名称。schema v7 独立保存三时间，旧 schema 卷明确拒绝，不自动迁移。链接不复制内容、不重复计算 quota；最后 unlink 没有 owner 时才退休 inode；持久 orphan bucket 保留打开 inode、chunks 与最后历史路径，Nlink=0，最后 owner 释放后回收。备份/迁移/引用扫描包含 orphan，重启先恢复 journal 再清理无主 inode，原有同步边界保持。
 
