@@ -312,7 +312,7 @@ print('ok')
         self.assertEqual(evidence.call_args_list[1].args[-1], "scratch-mount-evidence")
 
     def test_mount_options_expand_to_option_flag_and_value(self):
-        for enabled, allow_dev, expected in ((True, False, "nodev"), (False, True, "dev")):
+        for enabled, allow_dev, expected in ((True, False, "nodev,nosuid,noatime"), (False, True, "dev,nosuid,noatime")):
             record, _, _, _, _, _ = self.scratch_case(enabled=enabled, allow_dev=allow_dev)
             config = pathlib.Path(record["directory"]) / "fstests.config"
             expanded = subprocess.check_output(["bash", "-c", 'source "$1"; printf "%s\\n" $MOUNT_OPTIONS', "options-test", str(config)], text=True).splitlines()

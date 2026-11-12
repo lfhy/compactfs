@@ -22,7 +22,7 @@ python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests \
 
 `--tests` 和 `--all` 都逐例创建全新 Namespace/Local backend/唯一 source，初挂与上游重挂使用相同 dev/nodev 配置。runner 将本次 mount namespace、source/卷/target/engine/helper SHA 写入自有 adapter registry，通过 `CPFS_XFSTESTS_ADAPTER_CONFIG` 交给独立 mount adapter。此参数不负责使系统 `mount -t fuse` 找到 adapter；外部环境必须正确配置。
 
-上游将 `MOUNT_OPTIONS` 当 mount 参数列表展开，因此配置使用 `MOUNT_OPTIONS='-o dev'` 或 `'-o nodev'`。只写 `dev` 会成为错误的位置参数；两种策略都以 shell 实际展开回归验证。
+上游将 `MOUNT_OPTIONS` 当 mount 参数列表展开，因此配置使用 `MOUNT_OPTIONS='-o dev,nosuid,noatime'` 或 `'-o nodev,nosuid,noatime'`，与 helper 初挂实际 flags 一致。shell 展开必须恰好得到 `-o` 和完整 CSV 两个参数。只写 `dev` 会成为错误的位置参数；漏掉 noatime 会让只检查配置的 `_require_atime` 错误放行。两种策略均由真实 shell 展开回归验证，正在运行的旧基线和报告不改写。
 
 显式 `--scratch` 为每个 attempt 再创建独立的 `scratch-volume`。它与 TEST 卷拥有不同 source、元数据库、backend 目录和 target，使用同一存储引擎及 dev/nodev 策略。runner 先真实挂载 scratch 初始化新卷，核对 ready/实际挂载身份后执行普通 `umount -i`，等待 helper 正常退出和最终 completed 报告；任何失败都不启动 check。随后上游通过第二条 registry 记录重新挂载原 scratch 卷。
 

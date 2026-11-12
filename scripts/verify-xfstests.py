@@ -366,7 +366,7 @@ def test_case(args, root, test, helper_digest, number, adapter, progress):
     config = case_root / "fstests.config"
     config.write_text("\n".join([
         "export TEST_DEV=" + source, "export TEST_DIR=" + str(mountpoint), "export FSTYP=fuse",
-        "export MOUNT_OPTIONS='-o " + ("dev" if args.allow_dev else "nodev") + "'",
+        "export MOUNT_OPTIONS='-o " + ("dev" if args.allow_dev else "nodev") + ",nosuid,noatime'",
         "export RESULT_BASE=" + str(results), "export SCRATCH_DEV=" + (scratch_source or "''"), "export SCRATCH_MNT=" + str(scratch),
         "export SCRATCH_DEV_POOL=''", "export TEST_LOGDEV=''", "export TEST_RTDEV=''",
         "export RECREATE_TEST_DEV=false", "export KEEP_DMESG=yes",

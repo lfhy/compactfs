@@ -23,7 +23,7 @@
 
 验证：改动 Shell 用 `bash -n`，Python 做语法检查且不生成仓库内缓存；执行脚本前先阅读其挂载/设备操作，按受影响功能选择小规模验证。
 
-- xfstests helper 的预挂载 flags 必须同步产品默认策略：当前 NOSUID/NODEV/NOATIME；不能假设交给 `/dev/fd/N` 后 go-fuse 会重写已生效的内核 mount flags。设备用例的 dev 策略需另行显式配置和核验。
+- xfstests helper 的预挂载 flags 必须同步产品默认策略：当前 NOSUID/NODEV/NOATIME；runner 的 MOUNT_OPTIONS 必须完整记录 `-o dev,nosuid,noatime` 或 `-o nodev,nosuid,noatime`，使上游配置前置判断与实际策略一致。不能假设交给 `/dev/fd/N` 后 go-fuse 会重写已生效的内核 mount flags。设备用例的 dev 策略需另行显式配置和核验。
 
 - 由脚本拥有进程/PID 的 FUSE 调用必须显式 --foreground，避免 -c 的默认 daemon 让脚本失去生命周期控制。
 

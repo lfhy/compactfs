@@ -353,3 +353,5 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 - xfstests 普通重挂：上游 mount -t fuse → 仅私有 namespace 可见的 adapter → 核对当前 namespace、owned registry、volume.json 与 helper SHA → 拒绝已挂载 target → 继承 check PGID 启动 `--reuse` helper → 等待上一代 mount.lock（unmount/server.Wait/core.Close 后释放）→ 重开原 backend/metadata → syscall.Mount 实施选项并核验 flags → 原子发布逐代 ready → 核对实际 source/type/target 后返回。卸载后 helper 正常 drain 并保存该代最终报告；adapter ready 成功不替代最终完成，runner 还须逐代核对 PID/start_ticks 与完成状态。此工具不改变产品 mount 或元数据格式。
 
 - xfstests `--scratch`：每 attempt 新 TEST 卷 + 独立新 scratch 卷/第二 source → scratch 初挂核验 → 外部普通 umount、等待 core.Close 和成功最终报告 → check 使用真实 SCRATCH_DEV tag/SCRATCH_MNT → 上游 FUSE `_scratch_mkfs` 自行 mount/清空/umount，adapter 复用该 scratch 卷 → 停 check 组/两边初挂和复挂 helper → 扫描整个 attempt 无残留进程/子挂载 → 两套挂载报告分别留证后才可 explicit discard。任何初始化失败不启动 check；scratch 模式随 run 持久化并约束 resume。没有原始块设备或伪造的 mkfs 确认。
+
+- xfstests 的 MOUNT_OPTIONS 以 `-o dev,nosuid,noatime` / `-o nodev,nosuid,noatime` 记录 helper 实际策略 → 上游按配置判断 atime 等前置条件 → mount 实际接收 `-o` 与完整 CSV 两参数。默认 noatime 不能只在 syscall flags 中生效而从配置中遗漏；更新工具不改写旧运行记录。
