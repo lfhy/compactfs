@@ -36,6 +36,13 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := namespace.SetXattr(ctx, entry.Inode, "user.scope/\xff", []byte(id), 0); err != nil {
+			t.Fatal(err)
+		}
+		entry, err = namespace.Get(entry.Inode)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, err = namespace.Store().RecordHistory(ctx, []HistoryVersion{{Operation: "unlink", Path: "/file", Entry: entry}}, HistoryRetention{}); err != nil {
 			t.Fatal(err)
 		}
@@ -69,6 +76,10 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 	history, err := namespace.Store().ListHistory(ctx, HistoryQuery{Limit: 10})
 	if err != nil || len(history) != 1 {
 		t.Fatalf("history omitted %+v %v", history, err)
+	}
+	assertXattrValue(t, namespace, history[0].Entry.Inode, "user.scope/\xff", []byte("a"))
+	if string(history[0].Entry.Xattrs["user.scope/\xff"]) != "a" {
+		t.Fatal("scope image history lost xattrs")
 	}
 	image.View(ctx, func(tx ReadTx) error {
 		owner, err := tx.Get([]byte("extension-v1"), []byte("owner"))
@@ -131,6 +142,15 @@ func TestNamespaceImagePreservesHistoryAndExtensionsWithoutForeignScopes(t *test
 	}
 	for _, id := range []string{"a", "aa"} {
 		view, _ := Scope(merged, id)
+		ns, err := OpenNamespace(ctx, view)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry, err := ns.LookupAttr(1, "file")
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertXattrValue(t, ns, entry.Inode, "user.scope/\xff", []byte(id))
 		view.View(ctx, func(tx ReadTx) error {
 			for key, want := range map[string]string{"old-pin": "published", "new-pin": "new-binding"} {
 				got, err := tx.Get(backupProtectionLifecycleBucket, []byte(key))

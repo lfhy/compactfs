@@ -69,18 +69,18 @@ func testMountedDirectoryNoGaps(t *testing.T, kind string) {
 	if time.Since(started) < 500*time.Millisecond && (after.LookupRequests != before.LookupRequests || after.GetattrRequests != before.GetattrRequests) {
 		t.Fatalf("kernel cache missed inside TTL: before %+v after %+v", before, after)
 	}
-	// ENOSYS must disable future GetXAttr requests across the mount. Userspace
-	// observes EOPNOTSUPP, rather than an absent attribute on each individual file.
+	// Missing names return ENODATA individually and must not disable xattrs
+	// for other inodes or names in this mount.
 	before = fixtureStorage(root).StatsSnapshot().FuseMetadata
 	for i := 0; i < 50; i++ {
 		path := filepath.Join(mountpoint, fmt.Sprintf("f%09d", i))
-		if _, err := unix.Getxattr(path, "user.compactfs_test", nil); !errors.Is(err, unix.EOPNOTSUPP) {
+		if _, err := unix.Getxattr(path, "user.compactfs_test", nil); !errors.Is(err, unix.ENODATA) {
 			t.Fatal("getxattr capability", err)
 		}
 	}
 	after = fixtureStorage(root).StatsSnapshot().FuseMetadata
-	if after.GetXattrRequests-before.GetXattrRequests > 1 {
-		t.Fatal("kernel retried unsupported xattrs per inode", before, after)
+	if after.GetXattrRequests-before.GetXattrRequests != 50 {
+		t.Fatal("missing xattr disabled subsequent per-inode requests", before, after)
 	}
 	for round := 0; round < 6; round++ {
 		f, err := os.Open(mountpoint)

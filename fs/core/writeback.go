@@ -56,7 +56,7 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 		return nil, nil
 	}
 	if !h.entryLoaded {
-		entry, err := h.fs.namespace.Get(h.inode)
+		entry, err := h.fs.namespace.GetDataEntry(h.inode)
 		if err != nil {
 			return nil, err
 		}

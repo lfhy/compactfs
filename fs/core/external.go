@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -15,6 +16,19 @@ import (
 // ExternalVersion identifies the complete durable inode state, including CDC
 // manifests which Ref's ordinary JSON representation deliberately omits.
 func ExternalVersion(e meta.Entry) string {
+	type xattr struct {
+		Name  []byte
+		Value []byte
+	}
+	names := make([]string, 0, len(e.Xattrs))
+	for name := range e.Xattrs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	xattrs := make([]xattr, 0, len(names))
+	for _, name := range names {
+		xattrs = append(xattrs, xattr{[]byte(name), e.Xattrs[name]})
+	}
 	type ref struct {
 		chunk.Ref
 		Manifest []byte `json:"manifest,omitempty"`
@@ -26,9 +40,10 @@ func ExternalVersion(e meta.Entry) string {
 	e.Chunks = nil
 	e.Nlink = 0 // derived topology is not part of a durable data version
 	b, _ := json.Marshal(struct {
-		Entry meta.Entry
-		Refs  []ref
-	}{e, refs})
+		Entry  meta.Entry
+		Refs   []ref
+		Xattrs []xattr
+	}{e, refs, xattrs})
 	return chunk.Hash(b)
 }
 

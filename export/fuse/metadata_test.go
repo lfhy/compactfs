@@ -402,8 +402,8 @@ func TestRawMetadataRequestAccounting(t *testing.T) {
 	if status := raw.ReadDir(nil, &input, gofuse.NewDirEntryList(make([]byte, 8192), 0)); !status.Ok() {
 		t.Fatal(status)
 	}
-	if _, status := raw.GetXAttr(nil, &header, "user.test", nil); status != gofuse.ENOSYS {
-		t.Fatal("unsupported xattrs must be remembered by the kernel", status)
+	if _, status := raw.GetXAttr(nil, &header, "user.test", nil); status != gofuse.ENOATTR {
+		t.Fatal("missing xattr must not disable the mount capability", status)
 	}
 	got := fixtureStorage(root).StatsSnapshot().FuseMetadata
 	want := core.FuseMetadataStats{LookupRequests: 1, GetattrRequests: 1, OpenDirRequests: 1, ReadDirRequests: 1, ReadDirPlusRequests: 1, GetXattrRequests: 1}
@@ -412,7 +412,7 @@ func TestRawMetadataRequestAccounting(t *testing.T) {
 	}
 }
 
-func TestRawUnsupportedXattrMutationCapabilities(t *testing.T) {
+func TestRawUnsupportedSystemXattrMutationCapabilities(t *testing.T) {
 	root, raw := metadataFixture(t)
 	entry, err := fixtureStorage(root).Namespace().Create(context.Background(), 1, "file", meta.KindFile, 0644, 0, 0)
 	if err != nil {
@@ -423,16 +423,16 @@ func TestRawUnsupportedXattrMutationCapabilities(t *testing.T) {
 		t.Fatal(status)
 	}
 	header := gofuse.InHeader{NodeId: out.NodeId}
-	// A missing attribute is different from an unsupported operation. Returning
-	// ENOATTR here makes capability probes assume this filesystem supports xattrs.
+	// POSIX ACLs are a separate capability. Per-name EOPNOTSUPP must not
+	// disable implemented user/trusted/security operations for the whole mount.
 	for _, flags := range []uint32{0, 1, 2} { // normal, XATTR_CREATE, XATTR_REPLACE
 		input := gofuse.SetXAttrIn{InHeader: header, Flags: flags}
-		if status := raw.SetXAttr(nil, &input, "user.test", []byte("value")); status != gofuse.ENOSYS {
-			t.Fatalf("setxattr flags=%d: got %v, want ENOSYS", flags, status)
+		if status := raw.SetXAttr(nil, &input, "system.posix_acl_access", []byte("value")); status != gofuse.ENOTSUP {
+			t.Fatalf("setxattr flags=%d: got %v, want EOPNOTSUPP", flags, status)
 		}
 	}
-	if status := raw.RemoveXAttr(nil, &header, "user.test"); status != gofuse.ENOSYS {
-		t.Fatalf("removexattr: got %v, want ENOSYS", status)
+	if status := raw.RemoveXAttr(nil, &header, "system.posix_acl_access"); status != gofuse.ENOTSUP {
+		t.Fatalf("removexattr: got %v, want EOPNOTSUPP", status)
 	}
 	after, err := fixtureStorage(root).Namespace().Get(entry.Inode)
 	if err != nil || !reflect.DeepEqual(entry, after) {

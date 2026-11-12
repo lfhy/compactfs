@@ -200,6 +200,7 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	entry = n.snapshot.Entries[inode]
 	entry.Parent, entry.Name = parent, name
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return entry, nil
 }
 
@@ -478,6 +479,7 @@ func (s *EngineStore) applyTopology(ctx context.Context, puts, deletes []Entry, 
 	type deletion struct {
 		inode  uint64
 		chunks int
+		xattrs []string
 	}
 	values := make([]encoded, 0, len(puts))
 	for _, entry := range puts {
@@ -489,10 +491,15 @@ func (s *EngineStore) applyTopology(ctx context.Context, puts, deletes []Entry, 
 	}
 	removed := make([]deletion, 0, len(deletes))
 	for _, entry := range deletes {
-		removed = append(removed, deletion{entry.Inode, len(entry.Chunks)})
+		removed = append(removed, deletion{entry.Inode, len(entry.Chunks), sortedXattrNames(entry.Xattrs)})
 	}
 	return updateNamespace(ctx, s.Engine, func(tx Tx) error {
 		for _, item := range removed {
+			for _, name := range item.xattrs {
+				if err := tx.Delete([]byte(xattrsBucket), xattrKey(item.inode, name)); err != nil {
+					return err
+				}
+			}
 			if err := tx.Delete([]byte(entriesBucket), inodeKey(item.inode)); err != nil {
 				return err
 			}

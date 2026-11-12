@@ -162,17 +162,13 @@ func (b *rawFileSystem) GetAttr(cancel <-chan struct{}, input *gofuse.GetAttrIn,
 }
 func (b *rawFileSystem) GetXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string, dest []byte) (uint32, gofuse.Status) {
 	b.recordMetadata("getxattr")
-	// xattrs are not implemented by this export. ENOSYS lets Linux remember
-	// that capability for the mount, rather than asking for every file.
-	return 0, gofuse.ENOSYS
+	return b.RawFileSystem.GetXAttr(cancel, header, attr, dest)
 }
 
 func (b *rawFileSystem) SetXAttr(cancel <-chan struct{}, input *gofuse.SetXAttrIn, attr string, data []byte) gofuse.Status {
-	// Do not delegate to the bridge's ENOATTR default: missing data implies an
-	// implemented operation and incorrectly passes filesystem capability probes.
-	return gofuse.ENOSYS
+	return b.RawFileSystem.SetXAttr(cancel, input, attr, data)
 }
 
 func (b *rawFileSystem) RemoveXAttr(cancel <-chan struct{}, header *gofuse.InHeader, attr string) gofuse.Status {
-	return gofuse.ENOSYS
+	return b.RawFileSystem.RemoveXAttr(cancel, header, attr)
 }

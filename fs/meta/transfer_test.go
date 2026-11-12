@@ -20,6 +20,9 @@ func TestEngineMigrationExportAndBackupBothDirections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := ns.SetXattr(ctx, file.Inode, "user.\xff/name", []byte{0, 0xff}, 0); err != nil {
+		t.Fatal(err)
+	}
 	data := []byte("payload")
 	ref := chunk.Ref{Hash: chunk.Hash(data), Codec: "raw", RawSize: int64(len(data)), StoredSize: int64(len(data))}
 	file.Size, file.Chunks = int64(len(data)), []chunk.Ref{ref}

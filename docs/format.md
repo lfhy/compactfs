@@ -142,7 +142,7 @@ stored size 不超过 raw size。叶子均按原来的对象键保存，原始�
 读出先按顺序解码，检查每个子块长度和 hash，再检查完整窗口 hash，成功后向调用方输出。
 单子块窗口直接记录叶子引用。参数与算法边界见[内容分块](chunking.md)。
 
-## 元数据 schema v6 的目录索引
+## 元数据 schema v7 的目录索引
 
 `dentries` bucket 的 key 为大端 u64 parent inode + 原始文件名字节，value 为大端 u64 child inode。
 entries/chunks 的编码继续按上文定义；文件名不使用完整路径。Create、rename/replace 和 unlink 的
@@ -162,6 +162,10 @@ Create、link、unlink、rename 和覆盖 rename 在同一事务更新目录项�
 默认读取采用 noatime：FUSE、Afero 和 SDK 的读操作不更新或持久写入 atime；显式 utimens/Chtimes 可准确设置。
 未提交写携带当前 Namespace 的运行期顺序，mtime 与 ctime 分别合并，防止旧任务覆盖更晚的显式时间或 link ctime。
 票据绑定 Namespace 实例和 Load 代数，不进入持久格式；旧实例或重载前的任务显式拒绝。Load 要求先停止导出和任务；重开无旧进程任务，journal 按已持久化顺序重放准确时间。
+
+## 扩展属性的独立键空间
+
+schema v7 的 `xattrs` bucket 用大端 u64 inode + 原始属性名作为键，value 保存原始字节；live inode 编码不内联属性。属性键与 inode ctime 在同一事务修改，完整镜像、跨引擎备份和复制包含该 bucket。历史 Entry 编码在 chunk 引用之后追加按原始名字节排序的属性数量及 name/value 字节串；历史版本为 CPFSHV06，复制批次为5。加载拒绝损坏键、未知 inode、重复或超限属性。API限制、权限与恢复语义见[扩展属性](xattrs.md)。
 
 ## 挂载规则
 
@@ -186,9 +190,9 @@ compactfs format --metadata /data1/compactfs/metadata.db --json
 
 - volume format version 固定 raw 地址窗口、分块策略、哈希及 codec registry；metadata schema version 独立固定 inode、目录索引及引用记录编码。
 - codec registry version 控制 `Ref.Codec` 名称到 wire format 的映射。
-- 当前只支持 v2 卷、codec registry v2 和 metadata schema v6，不提供旧 schema 兼容或迁移。不能把未知版本回退到“当前默认值”。
+- 当前只支持 v2 卷、codec registry v2 和 metadata schema v7，不提供旧 schema 兼容或迁移。不能把未知版本回退到“当前默认值”。
 - 增加新算法需要固定实现参数、设置新 codec ID/registry 版本，并提供跨版本读取测试。
 - 修改已有字段宽度、字节序、哈希、chunk 边界含义或原子发布顺序属于不兼容变更，必须
-  升所属格式版本。schema v6 不读取或自动升级现有 schema3/4/5 卷；历史记录为 CPFSHV05，复制批次为 v4。已有卷继续使用匹配的程序，本次实现仅在新测试卷验证，不安装或改写生产卷。
+  升所属格式版本。schema v7 不读取或自动升级现有 schema3/4/5/6 卷；历史记录为 CPFSHV06，复制批次为 v5。已有卷继续使用匹配的程序，本次实现仅在新测试卷验证，不安装或改写生产卷。
 - 压缩 level、CPU/FPGA 选择、worker 地址、缓存容量和 backend 位置都是运行时配置，
   不属于卷结构标记。

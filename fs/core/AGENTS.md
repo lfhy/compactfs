@@ -77,9 +77,11 @@
 
 - ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。
 
+- xattr.go通过共享Access提供持久Get/Set/List/Remove；Set/Remove与ctime在meta原子发布，history下先checkpoint并验证flags/存在性/容量后记录preimage，目录历史恢复通过RestoreAttributes整组替换。ExternalVersion显式排序原始name/value字节，不用JSON map键；普通数据发布保留最新属性。无staging首写通过GetDataEntry复制manifest，不复制xattr payload。security.capability暂拒Set、Get按ENODATA隐藏、List过滤，Remove允许清理；在所有写路径完成共享killpriv之前不能开放该能力。SDK不模拟宿主DAC，FUSE负责内核权限，Afero/NBD标准接口无xattr请求；见docs/xattrs.md。
+
 - SetResourceLimits只供组装方在Quiesce后在线调整已有namespace的quota/cache；不创建新缓存、不重建core。缩小quota保留已有用量和句柄；解码块超过新cache容量直接后端读取。ChunkAdmission通过fs/option传入，跨core共用后台chunk任务预算，失败/取消不丢raw。
 
-- inode时间统一保存在meta schema6。普通/staging/direct写、truncate与TRIM维护mtime/ctime；默认noatime，读取不产生元数据持久更新，显式AccessTime/ModTime setter经UpdateAttributes并刷新ctime。前台成功写获得Namespace.WriteStamp，提交和AttrWithWrite对mtime/ctime独立比较运行期顺序，不能用墙上时间max或后台完成now覆盖更晚setter/link。票据绑定Namespace及Load代数，重建前任务拒绝；票据不持久化，Load仍要求先停止导出和任务；journal持久保存旧/新mtime/ctime并按记录顺序恢复，原始buffer/ref所有权和Sync边界不变。
+- inode时间统一保存在meta schema7。普通/staging/direct写、truncate与TRIM维护mtime/ctime；默认noatime，读取不产生元数据持久更新，显式AccessTime/ModTime setter经UpdateAttributes并刷新ctime。前台成功写获得Namespace.WriteStamp，提交和AttrWithWrite对mtime/ctime独立比较运行期顺序，不能用墙上时间max或后台完成now覆盖更晚setter/link。票据绑定Namespace及Load代数，重建前任务拒绝；票据不持久化，Load仍要求先停止导出和任务；journal持久保存旧/新mtime/ctime并按记录顺序恢复，原始buffer/ref所有权和Sync边界不变。
 
 - `orphan.go` 用 topologyMu 排序文件 owner 与可选 InodeRetainer 元数据 owner；目录 FD 归适配器持有 InodeReference，Close 释放。最后 close 失败保留文件 owner 供重试；异步 Release 保留 jobs/pending/active，单个按需 reaper 在任务完成后清理。已关闭目录 owner 的清理失败由 SyncMetadata/reaper 重试。普通无 orphan 的 Release 只查 atomic 标志，不启动维护 goroutine。启动先恢复历史 journal，再删除上个进程无 owner 的持久 orphan；配额/raw pin 到实际 ReapOrphan 才退休，pin 仍等原 metadata 屏障。
 

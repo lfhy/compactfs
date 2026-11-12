@@ -240,6 +240,7 @@ func (n *Namespace) GetAttrSnapshot(inode uint64) (Entry, ChangeCursor, error) {
 		return Entry{}, cursor, ErrNotFound
 	}
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return entry, cursor, nil
 }
 

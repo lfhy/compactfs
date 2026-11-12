@@ -22,7 +22,7 @@ const (
 	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV05"
+	historyMagic          = "CPFSHV06"
 	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.
@@ -897,6 +897,9 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	if err = validateEntryData(source); err != nil {
 		return
 	}
+	if err = validateXattrs(source.Xattrs); err != nil {
+		return
+	}
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
@@ -954,6 +957,7 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	previous[restored.Inode] = nil
 	previous[parent] = nil
 	newInode := restored.Inode
+	restoredXattrs := restored.Xattrs // callback owns this immutable image
 	if err = n.acceptPreparedLocked(func() error {
 		// RestoreOrigin may wait for the queue barrier and a native read. Its
 		// provenance lookup must not hold the RAM lock either.
@@ -962,6 +966,9 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 			return originErr
 		}
 		return n.store.applyExtra(ctx, puts, deletes, restored.Inode+1, previous, func(tx Tx) error {
+			if err := putXattrs(tx, newInode, restoredXattrs); err != nil {
+				return err
+			}
 			if err := tx.Put([]byte(restoreOriginsBucket), inodeKey(newInode), inodeKey(origin)); err != nil {
 				return err
 			}

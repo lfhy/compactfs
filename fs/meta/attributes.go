@@ -73,5 +73,6 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	}
 	n.mu.Unlock()
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return entry, nil
 }

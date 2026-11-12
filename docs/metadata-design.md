@@ -36,7 +36,7 @@ Namespace 现已提供可选[有界变更游标](metadata-changes.md)：成功 R
 
 `UpdateAttributes`、`UpdateFileChunk`、`ReplaceChunk`、`Update/Modify` 与 Link/Unlink/Rename/Exchange、孤儿回收、历史恢复、ClearChunks 在引擎接收期间只保持修改串行门禁，释放 RAM 索引锁，使其他内存查询可以继续。历史恢复的 Barrier/View 一并释放 RAM 锁；ClearChunks 保留同步完成边界。50ms 人为停顿、满队列及早期增量更新修复见[读锁证据](metadata-reader-progress-20261111.md)，完整拓扑路径与读写争用取舍见[拓扑修改验证](metadata-topology-progress-20261112.md)，均不是业务吞吐结论。SDK OpenFile 已移除只为查 inode/kind 而复制全部引用的路径，见[独立测量](openfile-metadata-performance-20261111.md)。
 
-metadata schema v6 保存独立 atime/mtime/ctime、symlink 原始 target 和设备 rdev，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。时间戳最初合入 schema v4 的验证见[时间戳记录](metadata-timestamps-validation-20261112.md)，当前布局见[格式说明](format.md)。
+metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设备 rdev，显式设置时间和命名操作使用共享语义；默认 noatime 不给普通读取增加写事务。前台时间票据分别排序 mtime/ctime，延迟 chunk 完成不会覆盖较新的 chmod/link/utimens；历史、journal 和复制编码同步版本化，旧卷拒绝自动打开。时间戳最初合入 schema v4 的验证见[时间戳记录](metadata-timestamps-validation-20261112.md)，当前布局见[格式说明](format.md)。
 
 目录读取采用有限页和名字游标；FUSE 虚拟 `.`/`..` 不写入持久命名空间。三种导出共用 core，FUSE/SDK 的命名与属性行为应一致；NBD 导出镜像文件的数据和同步接口，块设备上由客户机文件系统维护自己的目录和 inode。
 
@@ -80,8 +80,8 @@ metadata schema v6 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 
 早期小型 xfstests 列表在两引擎上均为 7 PASS / 4 FAIL / 4 NOTRUN；该历史基线保留在原始报告，不能作为当前修复后的结果或完整 POSIX 兼容性证明。
 
-- **时间戳**：当前 schema v6 保存独立 atime/mtime/ctime；共享 core、FUSE/Afero 与远端传递显式 setter，默认 noatime。命名操作同事务维护父目录 mtime/ctime 与源/幸存目标 ctime；数据发布按 Namespace.WriteStamp 的运行期顺序合并，旧任务不能覆盖更新更晚的属性事件。原始历史、备份及复制使用相同版本门禁，旧编码明确拒绝。打开 inode 被 detach 后保留时间顺序状态，直到最终回收；本项仍须按实际测试范围评估兼容性。
+- **时间戳**：当前 schema v7 保存独立 atime/mtime/ctime；共享 core、FUSE/Afero 与远端传递显式 setter，默认 noatime。命名操作同事务维护父目录 mtime/ctime 与源/幸存目标 ctime；数据发布按 Namespace.WriteStamp 的运行期顺序合并，旧任务不能覆盖更新更晚的属性事件。原始历史、备份及复制使用相同版本门禁，旧编码明确拒绝。打开 inode 被 detach 后保留时间顺序状态，直到最终回收；本项仍须按实际测试范围评估兼容性。
 - **打开后的删除与覆盖**：共享 core 已支持名字先消失、旧文件 FD 继续访问同一 inode、打开目录被覆盖后 fstat；Nlink=0 的持久 orphan 在最后前端 owner 与可变 RAM/raw 持久化任务结束后回收数据引用、raw pin 与额度。备份/引用扫描保留其数据，启动先恢复 journal 再清无主 orphan。远端目录引用绑定会话；失效 term/新 runtime 不延续旧 FD。FUSE cwd/O_PATH 的独立引用生命周期仍需补齐，不能把 generic/035 通过等同于完整 POSIX 兼容。
-- **链接与特殊节点**：共享层与 FUSE/远端已支持 symlink、设备节点、socket/FIFO 和原子 renameat2 NOREPLACE/EXCHANGE。设备节点默认 nodev，可显式开启 dev；设备访问和 IPC 都由挂载客户端的主机内核执行。ACL/xattr、FUSE cwd/O_PATH 的独立生命周期仍未补齐，Afero 部分路径边界也不能由内核用例推导。
+- **链接与特殊节点**：共享层与 FUSE/远端已支持 symlink、设备节点、socket/FIFO 和原子 renameat2 NOREPLACE/EXCHANGE。设备节点默认 nodev，可显式开启 dev；设备访问和 IPC 都由挂载客户端的主机内核执行。持久xattr已接入共享core/meta、FUSE及远端，具体权限与未支持的file capability见[扩展属性](xattrs.md)；ACL、FUSE cwd/O_PATH 的独立生命周期仍未补齐，Afero 部分路径边界也不能由内核用例推导。
 
 目标体验包含原子命名操作、共享硬链接属性、完整目录遍历、准确错误和同步语义；网络文件系统仍有网络与共识延迟。性能优化以这些行为不退化为前提。

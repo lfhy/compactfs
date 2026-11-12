@@ -166,7 +166,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "mknod", "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -318,6 +318,24 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		r := failure(err)
 		r.Target = []byte(target)
 		return r, nil
+	case "getxattr":
+		value, err := fs.GetXattr(ctx, q.Inode, string(q.XattrName))
+		r := failure(err)
+		r.XattrValue = value
+		return r, nil
+	case "listxattr":
+		value, err := fs.ListXattr(ctx, q.Inode)
+		r := failure(err)
+		r.XattrValue = value
+		return r, nil
+	case "setxattr", "removexattr":
+		if f := s.files[q.Inode]; f != nil && s.liveLease(f) {
+			return failure(syscall.EAGAIN), nil
+		}
+		if method == "setxattr" {
+			return failure(fs.SetXattr(ctx, q.Inode, string(q.XattrName), q.XattrValue, q.XattrFlags)), nil
+		}
+		return failure(fs.RemoveXattr(ctx, q.Inode, string(q.XattrName))), nil
 	case "symlink":
 		e, err := fs.Symlink(ctx, q.Parent, q.Name, string(q.Target), q.UID, q.GID)
 		r := failure(err)

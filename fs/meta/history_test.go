@@ -202,6 +202,7 @@ func TestHistoryMigratesAndBackupRequiresDeletedFilesObjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.Xattrs = map[string][]byte{"user.history/\xff": {0xff, 0}, "user.empty": {}}
 	data := []byte("history survives unlink and total local metadata loss")
 	ref := chunk.Ref{Hash: chunk.Hash(data), RawSize: int64(len(data)), StoredSize: int64(len(data)), Codec: "raw"}
 	f.Size = int64(len(data))

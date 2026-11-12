@@ -17,8 +17,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-const Version = 7
-const NamespaceVersion = 8
+const Version = 9
+const NamespaceVersion = 10
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
@@ -36,6 +36,9 @@ type VolumeInfo struct {
 }
 
 type request struct {
+	XattrName   []byte                  `json:"xattr_name,omitempty"`
+	XattrValue  []byte                  `json:"xattr_value,omitempty"`
+	XattrFlags  uint32                  `json:"xattr_flags,omitempty"`
 	Rdev        uint32                  `json:"rdev,omitempty"`
 	GrantFormat int                     `json:"grant_format,omitempty"`
 	Lease       string                  `json:"lease,omitempty"`
@@ -76,17 +79,18 @@ type plan struct {
 }
 
 type reply struct {
-	Direct  *directPlan   `json:"direct,omitempty"`
-	Object  *directObject `json:"object,omitempty"`
-	Errno   uint32        `json:"errno,omitempty"`
-	Message string        `json:"message,omitempty"`
-	Volume  *VolumeInfo   `json:"volume,omitempty"`
-	Entry   meta.Entry    `json:"entry,omitempty"`
-	Entries []meta.Entry  `json:"entries,omitempty"`
-	Handle  string        `json:"handle,omitempty"`
-	Plan    *plan         `json:"plan,omitempty"`
-	N       int           `json:"n,omitempty"`
-	Target  []byte        `json:"target,omitempty"`
+	XattrValue []byte        `json:"xattr_value,omitempty"`
+	Direct     *directPlan   `json:"direct,omitempty"`
+	Object     *directObject `json:"object,omitempty"`
+	Errno      uint32        `json:"errno,omitempty"`
+	Message    string        `json:"message,omitempty"`
+	Volume     *VolumeInfo   `json:"volume,omitempty"`
+	Entry      meta.Entry    `json:"entry,omitempty"`
+	Entries    []meta.Entry  `json:"entries,omitempty"`
+	Handle     string        `json:"handle,omitempty"`
+	Plan       *plan         `json:"plan,omitempty"`
+	N          int           `json:"n,omitempty"`
+	Target     []byte        `json:"target,omitempty"`
 }
 
 func failure(err error) reply {

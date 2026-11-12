@@ -31,3 +31,5 @@
 - NBD 不暴露目录项或 renameat2；共享 core.Access 的 RenameEntryFlags 属于路径导出语义，不改变块协议、块文件 inode 或同步确认。
 
 - 字符/块设备kind及Rdev是共享namespace路径元数据；NBD卷仍必须KindFile，不增加宿主设备节点打开或passthrough。FUSE allow_dev不适用于本层。
+
+- NBD标准协议不提供inode扩展属性请求；卷数据更新沿共享core保留既有Xattrs。应用需要属性时通过自己持有的core.Access调用，不在NBD适配器增设独立属性存储或权限系统。

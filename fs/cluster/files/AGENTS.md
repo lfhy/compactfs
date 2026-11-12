@@ -32,10 +32,12 @@
 
 - 新client在direct.read/direct.begin请求grant_format=2，Meta仅对该协商格式按node/incarnation批量签读取STS，每页最多256个精确ObjectScope，并在响应字典只传一次票据；写票的upload/attempt不合并。缺省旧格式继续逐对象inline；新client兼容旧server响应，未知格式和无效字典引用拒绝，签发失败不得返回半计划。
 
-- schema6文件服务协议为默认空间v7/命名空间v8，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
+- schema7文件服务协议为默认空间v9/命名空间v10，显式拒绝旧协议；Entry和AttrUpdate传递atime/mtime/ctime与精确atime setter，服务端ctime由权威meta/core维护。direct提交更新时间与本地一致，backend表示替换不更新时间；noatime读取不发额外修改RPC。
 
 - `reference.go` 的 inode.retain/release 为远端目录 FD 保留 core.InodeReference，ID 绑定 namespace/principal/session 与连接 generation，与普通 handle 共用 MaxHandles 预算；读者允许持有目录引用。session 关闭/过期、Server.Close 释放引用，失败保持可重试资源。打开目标替换不预先关闭共享 DataFile；lease 门禁和原有确认边界仍有效。
 
-- symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v7/v8拒绝旧客户端/服务端。
+- symlink 是writer控制操作，readlink是reader查询；均通过已认证namespace和权威Gate。target用显式[]byte的JSON base64字段往返，Entry通用JSON不传target，保留非UTF8路径。Readlink可重新认证重试一次，Symlink结果未知不重放；既有inode数值相同也不允许跨namespace查目标。协议v9/v10拒绝旧客户端/服务端。
 
-- mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema6默认/命名空间协议7/8显式拒绝旧协议。
+- mknod是不可自动重放的writer mutation，CreateDevice按认证namespace及权威Gate保存rdev，reader只能查询。设备inode不允许OpenData、HTTP数据计划或STS；远端只复制设备号，不访问服务端的宿主设备。schema7默认/命名空间协议9/10显式拒绝旧协议。
+
+- getxattr/listxattr是可重连重试的reader查询；setxattr/removexattr是不可重放的writer操作，按已认证namespace和权威Gate执行，活动direct租约拒绝修改。name/value使用[]byte控制字段和NUL名单，不能以JSON string/map损坏非UTF8；单值及名单最大64KiB，继续保持有界控制消息。security.capability在共享core处拒绝/隐藏，不能从RPC绕过；服务器仍为整卷角色权限，不声称有逐inode POSIX ACL。协议9/10匹配schema7/history06/batch5。

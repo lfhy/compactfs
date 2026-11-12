@@ -147,6 +147,7 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 			}
 			entry.Parent, entry.Name = parent, name
 			entry.Chunks = nil
+			entry.Xattrs = nil
 			entries = append(entries, entry)
 			return len(entries) < limit, nil
 		}

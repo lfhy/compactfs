@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"sync"
-	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -359,11 +358,7 @@ func (f *FileSystem) restoreHistoryImageLocked(ctx context.Context, v meta.Histo
 			return meta.Entry{}, err
 		}
 		if directory {
-			restored, err := f.namespace.Modify(ctx, target.Inode, func(e *meta.Entry) error {
-				e.Mode, e.UID, e.GID, e.ModTime = v.Entry.Mode, v.Entry.UID, v.Entry.GID, v.Entry.ModTime
-				e.AccessTime, e.ChangeTime = v.Entry.AccessTime, time.Now().UTC()
-				return nil
-			})
+			restored, err := f.namespace.RestoreAttributes(ctx, target.Inode, v.Entry)
 			if err != nil {
 				return meta.Entry{}, err
 			}

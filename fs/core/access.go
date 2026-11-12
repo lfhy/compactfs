@@ -27,6 +27,12 @@ type Access interface {
 	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
 	Symlink(context.Context, uint64, string, string, uint32, uint32) (meta.Entry, error)
 	Readlink(context.Context, uint64) (string, error)
+	// Xattrs belong to the inode and share its persistence/namespace boundary.
+	// Names and values are opaque bytes; ListXattr returns sorted NUL-terminated names.
+	GetXattr(context.Context, uint64, string) ([]byte, error)
+	ListXattr(context.Context, uint64) ([]byte, error)
+	SetXattr(context.Context, uint64, string, []byte, uint32) error
+	RemoveXattr(context.Context, uint64, string) error
 	Unlink(context.Context, uint64, string) error
 	RenameEntry(context.Context, uint64, string, uint64, string) error
 	RenameEntryFlags(context.Context, uint64, string, uint64, string, meta.RenameFlags) error

@@ -197,7 +197,7 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v6、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v7、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
 
 Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。默认关闭，不创建 ring/goroutine，不等待订阅 ACK。RESET 后由消费者重新取快照；该记录不含 core pending 属性，不替代 authority Gate、复制序号或 fsync，当前未接入 files 网络订阅或 FUSE 客户端缓存。契约见 [metadata-changes](../docs/metadata-changes.md)。
 
@@ -240,3 +240,5 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 - symlink 由meta以KindSymlink和内联target保存，core.Access统一创建/读取，FUSE把原始字节交给内核，Afero通过core.ResolvePath按组件解析。SDK绝对target限制在当前Access根，FUSE绝对target按客户端主机根解释；remote files只按认证namespace访问inode，target不授予跨空间权限。没有独立raw状态或数据传输计划，NBD没有路径树也不暴露symlink操作。
 
 - 设备节点通过Access.CreateDevice原子保存KindCharDevice/KindBlockDevice和Rdev，files.mknod需writer授权且不可重放。FUSE仅回复类型/设备号，由客户端内核访问设备；CLI默认nodev，allow_dev显式允许。Afero仅管理属性，NBD仍限制普通文件镜像；设备流量不进入core/chunk/backend。
+
+扩展属性由 `fs/meta/xattr.go` 管理独立键空间与不可变RAM快照，`core.Access` 统一暴露，FUSE处理内核权限/缓冲，files提供认证命名空间RPC；Afero/NBD标准接口无对应请求。历史、备份、复制及完整外部版本包含原始name/value，普通属性和数据manifest查询省略payload。详见[扩展属性](../docs/xattrs.md)。

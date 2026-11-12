@@ -91,6 +91,7 @@ func (n *Namespace) AttrWithWrite(inode uint64, size int64, stamp WriteStamp) (E
 		return Entry{}, ErrNotFound
 	}
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	entry.Size = size
 	n.mergeWriteTimesLocked(&entry, stamp)
 	return entry, nil

@@ -76,7 +76,7 @@ func copyRecords(ctx context.Context, source, destination Engine) error {
 		} else {
 			// Ephemeral engines need not expose bucket discovery. Production
 			// bbolt/Pebble always do, preserving future extension records too.
-			for _, name := range []string{stateBucket, entriesBucket, dentriesBucket, chunksBucket, orphansBucket, formatBucket} {
+			for _, name := range []string{stateBucket, entriesBucket, dentriesBucket, chunksBucket, orphansBucket, xattrsBucket, formatBucket} {
 				if err := visit([]byte(name)); err != nil {
 					return err
 				}

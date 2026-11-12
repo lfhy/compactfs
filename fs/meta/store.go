@@ -17,7 +17,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 6
+const CurrentVersion = 7
 
 const (
 	entriesBucket  = "entries"
@@ -61,6 +61,9 @@ type Entry struct {
 	AccessTime time.Time
 	ChangeTime time.Time
 	Chunks     []chunk.Ref
+	// Xattrs is owned only by complete inode images; bounded attribute reads omit it.
+	// Names and values are opaque bytes, so generic JSON must not encode map keys.
+	Xattrs map[string][]byte `json:"-"`
 }
 
 type Snapshot struct {
@@ -114,6 +117,9 @@ func (s Snapshot) Validate() error {
 		}
 		if err := validateEntryData(entry); err != nil {
 			return fmt.Errorf("entry %d: %w", inode, err)
+		}
+		if err := validateXattrs(entry.Xattrs); err != nil {
+			return fmt.Errorf("entry %d xattrs: %w", inode, err)
 		}
 	}
 	return validateSnapshotDentries(s)
@@ -228,6 +234,9 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 			if err != nil {
 				return err
 			}
+			if len(entry.Xattrs) != 0 {
+				return errors.New("inline xattrs in metadata inode record")
+			}
 			inode := binary.BigEndian.Uint64(key)
 			if entry.Inode != inode {
 				return errors.New("metadata inode key does not match entry")
@@ -243,6 +252,9 @@ func (s *EngineStore) Load(ctx context.Context) (Snapshot, error) {
 		}
 		snapshot.Orphans, err = readOrphans(view)
 		if err != nil {
+			return err
+		}
+		if err := readXattrs(view, snapshot.Entries); err != nil {
 			return err
 		}
 		return view.ForEach([]byte(chunksBucket), nil, func(key, value []byte) error {
@@ -326,6 +338,9 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 				return err
 			}
 		}
+		if err := clearXattrs(tx); err != nil {
+			return err
+		}
 		var oldChunkKeys [][]byte
 		if err := tx.ForEach([]byte(chunksBucket), nil, func(key, _ []byte) error {
 			oldChunkKeys = append(oldChunkKeys, append([]byte(nil), key...))
@@ -354,6 +369,9 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 			}
 		}
 		for inode, entry := range snapshot.Entries {
+			if err := putXattrs(tx, inode, entry.Xattrs); err != nil {
+				return err
+			}
 			value, err := encodeEntryMetadata(entry)
 			if err != nil {
 				return err
@@ -377,10 +395,28 @@ func (s *EngineStore) Save(ctx context.Context, snapshot Snapshot) error {
 	})
 }
 
-// Apply appends only the changed records. It is the write path used by the
-// FUSE namespace; unchanged entries are never rewritten.
+// Apply writes complete caller-owned inode images, including xattrs. Live
+// Namespace paths use incremental helpers and preserve current xattr records.
 func (s *EngineStore) Apply(ctx context.Context, puts []Entry, deletes []uint64, nextInode uint64) error {
-	return s.apply(ctx, puts, deletes, nextInode, nil)
+	owned := make([]Entry, len(puts))
+	for i, entry := range puts {
+		if err := validateXattrs(entry.Xattrs); err != nil {
+			return err
+		}
+		owned[i] = cloneEntry(entry)
+	}
+	puts = owned
+	return s.applyExtra(ctx, puts, deletes, nextInode, nil, func(tx Tx) error {
+		for _, entry := range puts {
+			if err := deleteXattrs(tx, entry.Inode); err != nil {
+				return err
+			}
+			if err := putXattrs(tx, entry.Inode, entry.Xattrs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // apply appends only the changed records. previousChunks is an optional
@@ -404,7 +440,9 @@ func (s *EngineStore) applyExtra(ctx context.Context, puts []Entry, deletes []ui
 		if err := validateEntryData(entry); err != nil {
 			return err
 		}
-		clonedPuts[index] = cloneEntry(entry)
+		entry.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+		entry.Xattrs = nil
+		clonedPuts[index] = entry
 	}
 	puts = clonedPuts
 	deletes = append([]uint64(nil), deletes...)
@@ -417,6 +455,9 @@ func (s *EngineStore) applyExtra(ctx context.Context, puts []Entry, deletes []ui
 	}
 	return updateNamespace(ctx, s.Engine, func(tx Tx) error {
 		for _, inode := range deletes {
+			if err := deleteXattrs(tx, inode); err != nil {
+				return err
+			}
 			key := inodeKey(inode)
 			if err := deleteDentry(tx, key); err != nil {
 				return err
@@ -671,6 +712,21 @@ func (n *Namespace) Get(inode uint64) (Entry, error) {
 	return cloneEntry(entry), nil
 }
 
+// GetDataEntry returns an owned manifest without unrelated xattr payloads.
+// Writers must publish through methods which preserve current inode xattrs;
+// use Get for complete history, restore or external-version images.
+func (n *Namespace) GetDataEntry(inode uint64) (Entry, error) {
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	entry, ok := n.snapshot.Entries[inode]
+	if !ok {
+		return Entry{}, ErrNotFound
+	}
+	entry.Xattrs = nil
+	entry.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+	return entry, nil
+}
+
 func (n *Namespace) Lookup(parent uint64, name string) (Entry, error) {
 	return n.lookup(parent, name, true)
 }
@@ -714,6 +770,7 @@ func (n *Namespace) lookupLocked(parent uint64, name string, chunks bool) (Entry
 		return cloneEntry(entry), nil
 	}
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return entry, nil
 }
 
@@ -805,6 +862,7 @@ func (n *Namespace) GetChunk(inode uint64, index int) (Entry, chunk.Ref, error) 
 		ref = entry.Chunks[index]
 	}
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return entry, ref, nil
 }
 
@@ -1055,6 +1113,7 @@ func prepareEntryUpdate(entry, old Entry) (Entry, error) {
 	// Data/attribute publishers can hold an old handle image across rename or
 	// unlink. Only explicit dentry operations may change namespace topology.
 	entry.Parent, entry.Name, entry.Nlink = old.Parent, old.Name, old.Nlink
+	entry.Xattrs = old.Xattrs
 	return entry, nil
 }
 
@@ -1179,6 +1238,7 @@ func validateName(name string) error {
 
 func cloneEntry(entry Entry) Entry {
 	entry.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+	entry.Xattrs = cloneXattrs(entry.Xattrs)
 	return entry
 }
 
@@ -1214,6 +1274,9 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	if err := validateEntryData(entry); err != nil {
 		return nil, err
 	}
+	if err := validateXattrs(entry.Xattrs); err != nil {
+		return nil, err
+	}
 	data := make([]byte, 0, 128)
 	data = appendUvarint(data, entry.Inode)
 	data = appendUvarint(data, entry.Parent)
@@ -1237,6 +1300,11 @@ func encodeEntry(entry Entry) ([]byte, error) {
 		data = appendString(data, ref.ContentType)
 		data = appendString(data, ref.Manifest)
 	}
+	data = appendUvarint(data, uint64(len(entry.Xattrs)))
+	for _, name := range sortedXattrNames(entry.Xattrs) {
+		data = appendString(data, name)
+		data = appendString(data, string(entry.Xattrs[name]))
+	}
 	return data, nil
 }
 
@@ -1245,6 +1313,7 @@ func encodeEntryMetadata(entry Entry) ([]byte, error) {
 		return nil, err
 	}
 	entry.Chunks = nil
+	entry.Xattrs = nil
 	return encodeEntry(entry)
 }
 
@@ -1418,6 +1487,29 @@ func decodeEntry(data []byte) (Entry, error) {
 			return Entry{}, err
 		}
 		entry.Chunks = append(entry.Chunks, ref)
+	}
+	xattrCount, err := read()
+	if err != nil || xattrCount > MaxXattrCount || xattrCount > uint64(len(data)-offset)/2 {
+		return Entry{}, errors.New("invalid metadata xattr count")
+	}
+	if xattrCount != 0 {
+		entry.Xattrs = make(map[string][]byte, int(xattrCount))
+	}
+	previous := ""
+	for i := uint64(0); i < xattrCount; i++ {
+		name, err := readString()
+		if err != nil || (i > 0 && name <= previous) {
+			return Entry{}, errors.New("invalid metadata xattr name order")
+		}
+		value, err := readString()
+		if err != nil {
+			return Entry{}, err
+		}
+		entry.Xattrs[name] = []byte(value)
+		previous = name
+	}
+	if err := validateXattrs(entry.Xattrs); err != nil {
+		return Entry{}, err
 	}
 	if offset != len(data) {
 		return Entry{}, errors.New("trailing metadata bytes")

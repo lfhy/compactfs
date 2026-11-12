@@ -30,7 +30,7 @@
 
 - 目录虚拟项 `.`/`..` 分别使用 cookie 1/2，真实名字从 3 开始；不存入 Namespace 或名字游标。`..` 查询当前父 inode，覆盖打开目录后的跨父 rename；根的父 inode 为自身。READDIRPLUS 的虚拟项保持零 EntryOut，不经 Lookup 增加引用；回复空间不足按前一 cookie 回退，不能递减虚拟项不存在的页位置。测试同时覆盖小 buffer、rewind、seek 0/1/2、READDIR/PLUS 切换和两种引擎的真实 getdents64。
 
-- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr/SetXAttr/RemoveXAttr 当前未实现，raw 层统一返回 ENOSYS，Linux syscall 得到 EOPNOTSUPP 并记住相应挂载能力；不能委托 go-fuse 缺省 ENOATTR/ENODATA 而误报仅缺少属性。TestMountedUnsupportedXattrs 以两引擎的新挂载核对普通/CREATE/REPLACE、Remove/Get 的错误和 inode 属性未变；以后真正支持持久 xattr/ACL 时必须同步替换能力应答与回归，不在 FUSE RAM 中存值。
+- stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr 保留计数并委托 Node；四种 xattr 经共享 Access 持久化，ENODATA 表示缺名字、system.* 返回逐名 EOPNOTSUPP，不能以 ENOSYS 禁用整个挂载。xattr.go 处理 size probe/ERANGE、原始字节名/值、命名空间和 user.* 类型限制；真实内核拥有 DAC/LSM/capability 检查，listxattr 不重做 DAC。trusted.* 列表须按真实 Caller PID 的 CAP_SYS_ADMIN 和 host user namespace 过滤，能力查询失败隐藏，不能把 UID0 等价为特权。当前只支持 host proc/userns；子 PID/user namespace 挂载尚未承诺。security.capability 的 Get 固定 ENODATA、Set 固定 EOPNOTSUPP、List 隐藏，Remove 允许清理；direct/remote 尚无共享 killpriv，不能把该特权属性当普通 security.* 开放。List API 对隐藏前全部名字仍有64KiB上限，可能先E2BIG。POSIX ACL 仍未启用或存储，需另实现 chmod/继承/ACL capability，不接受用普通 system.* 属性假冒。TestMountedXattrs 使用两引擎和真实降权子进程覆盖权限、硬链接、打开 orphan、原卷重开、非 UTF8、64KiB 值和失败 ctime。
 
 - `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 

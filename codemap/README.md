@@ -54,3 +54,5 @@ f053efa 的[修复版重点回归](../docs/xfstests-fixes-validation-20261112.md
 FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct 的数据修改路径和同步边界见[缓存策略](../docs/cache-policy.md)，当前流程见[核心流程](flows.md)。
 
 本地FUSE缓存策略的e872f6c发布验收、29项双引擎上游终态与生产Array功能检查见[缓存策略最终验证](../docs/fuse-cache-policy-validation-20261112.md)，旧完整与f053失败记录分别保留。
+
+持久扩展属性的存储、权限、SDK与远端恢复边界见[扩展属性](../docs/xattrs.md)；ACL与file capability仍为明确未支持的独立能力。

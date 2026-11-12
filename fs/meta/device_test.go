@@ -126,10 +126,11 @@ func TestDeviceValidationAndImmutableNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The two final zero fields are rdev and chunk count. Reject overflow
+	// The three final zero fields are rdev, chunk count and xattr count. Reject overflow
 	// before narrowing the wire value to uint32.
-	corrupt := append([]byte(nil), encoded[:len(encoded)-2]...)
+	corrupt := append([]byte(nil), encoded[:len(encoded)-3]...)
 	corrupt = appendUvarint(corrupt, 1<<32)
+	corrupt = appendUvarint(corrupt, 0)
 	corrupt = appendUvarint(corrupt, 0)
 	if _, err := decodeEntry(corrupt); !errors.Is(err, ErrInvalidEntry) {
 		t.Fatal(err)
