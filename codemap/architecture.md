@@ -116,7 +116,7 @@ flowchart TD
 - `fs/cluster` 父包直接实现身份、RPC、STS、Registry和持久门禁；各业务子包导入这些基础原语，父包不导入子包。`authority`是Meta/Auth共同应用日志与准入的适配层，`placement`是RF3位置索引，`files`是远程文件语义入口；`meta`、`replica`、`utils/raft`和`codec/cluster`继续各自独立。
 - 根`cmd`只做全局解析与真实命令注册。每个顶层命令有自己的包和实际Init/Run，别名复用原命令；命令包之间不互相导入。`cmd/server`拥有Meta/Data/Compute及维护生命周期，`cmd/auth`拥有账号服务与管理，`cmd/gw`拥有对等网关；其他命令见[目录索引](directories.md)。
 - 顶级`conf`拥有路径、URL、全局参数与分层配置，生产代码不依赖cmd。`cmd/config`只实现CLI的config命令，与公共配置实现分开。
-- `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
+- `cmd/storage`只提供共享Profile、backend、本地bbolt/Pebble/native、缓存和codec构造；`cmd/cluster`只提供共享HTTP/WS生命周期、发现注册和Raft材料组装。`cmd/automount`实现跨mount/setup/service复用的crontab管理，`cmd/control`实现挂载控制接口客户端。这些组件包不注册命令，也不依赖具体命令包。
 - `fs/stat` 实现 Unix socket/HTTP/pprof 服务，通过 Source 借用 core 的统计、日志和同步；依赖单向为 stat→core，core 不导入诊断服务或 HTTP。CLI 的本地 Export 显式启动并拥有服务，SDK 自行 Listen/Close；FUSE Mount 只挂载，NBD/Afero 不隐式监听。
 - 嵌入应用自行组装 core，再注入 `export/afero`；无需通过 cmd、挂载或启动 daemon，适配器不拥有传入的引擎。
 - `fs/option` 定义 Config/ReadConfig/MetadataBackupConfig 和公共 With*，不依赖 core 或导出包；core 保留配置类型别名，New 按顺序应用选项后统一校验。CLI mount/blk 同样使用这些选项，应用切换导出时复用存储配置。
@@ -124,7 +124,7 @@ flowchart TD
 - `core.StatFSProvider` 是独立于 Access 的可选容量接口。共享 Config.StatFSMode / WithStatFSMode 和 --statfs-mode（storage / block.storage 的 statfs_mode）默认 logical：有 quota 显示独立额度，否则总量为逻辑用量加物理空闲，容量未知则只报已知用量/零可用；单位 1 字节、inode 容量未知。physical 不受 quota 遮盖，以 4096 字节单位显示物理池。Linux Local 采样、Prefix 转发、RAID0 按文件系统 ID 去重；物理空间包含其他使用者，不承诺压缩后的可写量，真实错误传递。FUSE 映射 Statfs：Bsize 为 4096 的首选 I/O 粒度，Frsize 为 core 的容量统计单位，Blocks/free 依 Frsize 计数；避免 glibc posix_fallocate 因 logical Bsize=1 逐字节模拟。Afero SDK 查询 core，远程尚无容量 RPC；NBD 仍使用持久卷几何。显示模式不改变格式、准入或确认边界。
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - Meta 服务的常规客户端优先 direct，仍组装完整 core 并保留数据 body/转发及对象校验路径；不能将包级元数据隔离等同于运行时 metadata-only。服务锁、完整版本计算和一致性往返的当前限制及后续分步边界见[高性能元数据设计](../docs/metadata-design.md)。
-- FUSE 客户端是挂载进程：应用 → Linux VFS/FUSE → export/fuse → core.Access；本地 Access 为 core.FileSystem，集群 Access 为 files.Client。当前远端没有元数据副本、TTL=0；后续缓存与异步订阅归挂载进程生命周期，不能把 Meta 的 Namespace RAM 索引画成客户端已存在的副本。
+- FUSE 客户端是挂载进程：应用 → Linux VFS/FUSE → export/fuse → core.Access；本地 Access 为 core.FileSystem，集群 Access 为 files.Client。远端默认严格查询、内核TTL=0；显式 option.RemoteConfig.MetadataCache 在files.Client内保存有界属性/Lookup/目录页并消费认证失效，随导出cancel/join关闭，允许TTL内陈旧。Meta的Namespace索引仍是权威状态，本地FUSE直接查询它及有序RAM目录；默认PLUS逐emit取得新属性，AUTO仅显式开启。见[客户端缓存](../docs/metadata-client-cache.md)。
 - 硬链接由完整 Dentries 表多对一指向共享 inode，Nlink 由索引派生，Parent/Name 只保留 canonical 名称；数据与属性发布不重写目录拓扑。Access.Link/Unlink/RenameEntry、FUSE ln、具体 Afero FS.Link 和 files 控制 RPC 共用事务边界，禁止目录或跨卷链接。逻辑 quota 按唯一 inode 计量，最后链接消失后有 owner 时保留持久 orphan 到最后关闭，没有 owner 才退休数据；备份/迁移保留链接表，文件历史按路径恢复新 inode。
 - socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；字符/块设备只保存类型/rdev，设备I/O由客户端内核处理；symlink的target由meta内联保存，不进入数据流。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
@@ -174,7 +174,7 @@ flowchart TD
 - backend 当前实现为 Local、Memory、Afero、S3、Array 和 Prefix 视图；Afero 复用调用方的 Fs，同一 root 只使用一个写入实例，持久性依赖底层 Rename/Sync；AferoOptions 可选复用 fs/cache 的有界本地对象读缓存，默认关闭，实例命名空间隔离。S3 通过 AWS SDK v2 执行带校验的对象请求和条件不可变发布；mount/blk/quota 共用 Local/S3/Array/Memory 选择，默认仍为 Local，自定义 Afero 由嵌入应用注入。
 - 本地文件系统（包括 XFS）通过 Local 接入，多个独立目录通过 Array 聚合；setup/mount 不格式化文件系统。Runtime 先排空 core 再逆序关闭自己拥有的资源，注入资源由调用方释放。
 - ArrayConfig 的 Local/S3/Memory 叶成员共用相同阵列算法；配置打开没有额外常驻连接需要关闭，SDK NewArray 借用调用方成员。布局指纹固定阵列 ID、成员 ID/顺序和几何，不包含叶类型；删除叶实现不改变对象格式或放置规则。
-- 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
+- 命令通过 WithMetadata 选择并由 core 管理 bbolt/Pebble/native。Engine 仍可扩展为其他事务引擎，自动备份要求引擎支持一致快照；backend 备份不提供分布式多写者协调。
 - 元数据事务、缓存clean淘汰和TRIM/删文件不直接回收物理对象。集群Data的显式GC单独捕获所有空间当前/历史/备份根，持publication freeze完成精确删除；单机Local/S3 backend没有同等集群GC流程。
 - FPGA gzip 编码通过 SDK 适配；gzip 解码目前是 CPU 纯 Go 路径，含固定 Huffman 快速解码。
 - 多算法 FPGA 依赖镜像与 SDK 能力，扩展构建用 `fpga_multialgo`；硬件细节不进入文件系统元数据接口。
@@ -197,9 +197,9 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v7、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble/native bucket 引擎，共用现有 Namespace、schema v7、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
 
-Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。默认关闭，不创建 ring/goroutine，不等待订阅 ACK。RESET 后由消费者重新取快照；该记录不含 core pending 属性，不替代 authority Gate、复制序号或 fsync，当前未接入 files 网络订阅或 FUSE 客户端缓存。契约见 [metadata-changes](../docs/metadata-changes.md)。
+Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录有界 inode/dentry invalidation，带运行期 incarnation/generation/sequence；点属性与目录页可原子携带该 cursor。Namespace默认关闭，Meta服务开启1024笔；journal本身不创建goroutine，不等待订阅ACK。files认证长轮询和显式客户端缓存已消费该记录，RESET后清空重取；完整core pending事件和内核通知尚未实现，不替代authority Gate、复制序号或fsync。契约见[metadata-changes](../docs/metadata-changes.md)和[客户端缓存](../docs/metadata-client-cache.md)。
 
 对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
 

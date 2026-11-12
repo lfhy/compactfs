@@ -56,7 +56,7 @@ metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 
 | 路径 | 当前行为及影响 |
 | --- | --- |
-| 每空间控制 RPC | `files.Server.handle` 的 `s.mu` 覆盖 Gate 和整次请求；等待 inode 锁、STS、网络或校验时，会阻塞同空间其他控制请求。MaxInflight=64 不代表这些请求并行 |
+| 每空间常规控制 RPC | `files.Server.handle` 的 `s.mu` 覆盖 Gate 和整次常规请求（metadata.changes 等待除外）；等待 inode 锁、STS、网络或校验时，会阻塞同空间其他控制请求。MaxInflight=64 不代表这些请求并行 |
 | direct 读/写计划 | `ExternalSnapshot` 同步该文件的可变数据，并等待共享元数据引擎的同步屏障；启用 history journal 时还处理 journal。之后复制完整引用列表，`ExternalVersion` 对整 inode/manifest 序列化和 hash，而一次计划只使用一个 chunk |
 | direct 提交 | `CommitExternal` 比较完整版本并调用 `Namespace.Modify`；Modify 已释放等待期间的 RAM 索引锁，但整份 manifest 复制、版本计算、修改串行门禁及服务层控制请求锁仍保留 |
 | 已存在对象识别 | `StoredReference` 为判断编码读取对象头；远程 placement 的 `Get` 当前先取得完整对象。CDC 提交还会读取并解码完整 window，校验原文 hash |
@@ -74,7 +74,7 @@ metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 3. 数据 body 的公网转发集中到 Gateway；Meta 的去重编码识别与 CDC 校验逐项移交给受信任的 Data/Compress 验证流程。只有等价校验和持久回执存在后才能提交引用，不能只删除 Meta 上的读取。
 4. 将每 chunk 计划中的整文件版本 hash 改为受事务保护的版本机制；属性、截断、命名变化、后台替换和失败重试的失效规则必须完整。随后再评估合并同一次操作的一致性屏障。
 
-这些改造和本地语义补齐并行规划，但各自分步验证、提交。后续业务测量分别记录 metadata RPC、Gate/共识、签票、对象校验和 fsync 的等待；区分同 inode 与不同 inode、冷/热目录、同步方式、并发和错误。用户本地盘压测结束前只做小规模隔离验证。
+这些改造和本地语义补齐并行规划，但各自分步验证、提交。后续业务测量分别记录 metadata RPC、Gate/共识、签票、对象校验和 fsync 的等待；区分同 inode 与不同 inode、冷/热目录、同步方式、并发和错误。正式性能对照使用独立目录，并与其他硬件负载错开，保留原有挂载和块设备。
 
 ## 本地语义的未完成部分
 

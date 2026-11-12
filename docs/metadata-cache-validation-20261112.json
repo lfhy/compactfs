@@ -1,0 +1,3568 @@
+{
+  "date": "2026-11-12",
+  "product_source": "5688691cfc07c45f7157bc172ca6c7106e83858e",
+  "product_binary": {
+    "path": "/data1/compactfs-meta-ram-plus-h5gl39mj/compactfs-release",
+    "sha256": "8bb475c689c09a9db1322c71d5fb7840d2ec0df2e251ff910f2a52a377064145"
+  },
+  "kind": "compactfs-client-ram-metadata-validation-v1",
+  "changes": [
+    {
+      "revision": "617da88815b43da8591ba6384e3c49173562cade",
+      "behavior": "Accepted RAM directory AVL; no engine Barrier for directory reads."
+    },
+    {
+      "revision": "86180530188057a02516825471a84963a963b519",
+      "behavior": "Bounded remote client metadata cache and authenticated asynchronous invalidation."
+    },
+    {
+      "revision": "aac8d4d4f33db67b24a53689a9b99067b8b2aab3",
+      "behavior": "Compact names and adapter reuse; experimental default AUTO measured separately."
+    },
+    {
+      "revision": "ac4f03b147afa50af56961b5bc68231350b9371a",
+      "behavior": "Omit unused metadata cursor from ordinary RPC JSON."
+    },
+    {
+      "revision": "5688691cfc07c45f7157bc172ca6c7106e83858e",
+      "behavior": "Default PLUS retained; explicit AUTO; compact local enumeration in both formats with fresh bridge lookup for PLUS."
+    }
+  ],
+  "local_series": {
+    "baseline": {
+      "source": "63ffec893105befb205d99d4732fde24a5ecdb08",
+      "results": {
+        "path": "/data1/compactfs-meta-native-batched-hvlo8zif/results.json",
+        "sha256": "eeda5786df02036cd058ee786f778555f30b7a026fc7daabd4ded65b17f1c1ea"
+      },
+      "binary": {
+        "path": "/data1/compactfs-meta-native-batched-hvlo8zif/compactfs-release",
+        "sha256": "0cc6fbcd89c7f043f26acf0ff11f8d4628f70416f041b94d0cc491d06263b029"
+      },
+      "owner": {
+        "path": "/data1/compactfs-meta-native-batched-hvlo8zif/owner.json",
+        "sha256": "1646a655d93858dbc2c22e96a7731496f3ea320fa8f57dd45cce6378586a3882"
+      },
+      "formal_samples": 304,
+      "preparation_samples": 8,
+      "groups": 76,
+      "repetitions": 4,
+      "policy": {
+        "metadata_engine": [
+          "bbolt",
+          "pebble",
+          "native"
+        ],
+        "staging": false,
+        "history": false,
+        "metadata_backup": false,
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": 33554432,
+        "directory_page_size": 256,
+        "kernel_writeback_cache": false,
+        "sync_mode": "backend",
+        "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+      },
+      "cache_note": "No global cache drops. Host caches warm. Local FUSE Entry/Attr TTL default1s. Hot dataset is explicitly prewarmed immediately before each measurement; wide dataset retains normal TTL behavior. O_PATH may be served by VFS; see actual FUSE counter deltas.",
+      "medians": [
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            517785.7059974445,
+            508617.43915127293,
+            518363.79690844414,
+            518038.27938185685
+          ],
+          "median_ops_per_second": 517911.9926896507,
+          "median_seconds": 0.193083009
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2041587.0464731767,
+            2097711.1328424662,
+            2202373.793355187,
+            1883810.2745348297
+          ],
+          "median_ops_per_second": 2069649.0896578215,
+          "median_seconds": 0.048326254
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            609247.51333952,
+            609471.303512967,
+            608241.7869126719,
+            600908.4064580275
+          ],
+          "median_ops_per_second": 608744.6501260959,
+          "median_seconds": 0.16427260300000002
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3251151.1676054257,
+            3468356.2093391595,
+            3683533.7642282015,
+            3518168.7734516733
+          ],
+          "median_ops_per_second": 3493262.4913954167,
+          "median_seconds": 0.02862799
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            67295.44570130353,
+            67563.9875892522,
+            68196.01225182277,
+            68045.9100856042
+          ],
+          "median_ops_per_second": 67804.94883742821,
+          "median_seconds": 0.0737418615
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            110296.58796622753,
+            125271.78339767041,
+            112771.54683656077,
+            135064.9634110365
+          ],
+          "median_ops_per_second": 119021.6651171156,
+          "median_seconds": 0.0421253215
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            18245.705353242513,
+            18755.804171158805,
+            18914.947015204525,
+            17985.155606505185
+          ],
+          "median_ops_per_second": 18500.75476220066,
+          "median_seconds": 0.27031061700000003
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            19963.3585330675,
+            21836.04916938486,
+            21450.022278207638,
+            19966.993999842427
+          ],
+          "median_ops_per_second": 20708.508139025034,
+          "median_seconds": 0.241756624
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16135.968225929164,
+            16276.716260258547,
+            16074.490939920204,
+            16170.790873795542
+          ],
+          "median_ops_per_second": 16153.379549862353,
+          "median_seconds": 0.30953311
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            19919.551465244756,
+            21243.053686078318,
+            19910.941861379815,
+            19542.55078534398
+          ],
+          "median_ops_per_second": 19915.246663312286,
+          "median_seconds": 0.251063937
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            37427.88255235253,
+            37286.79392589775,
+            37223.91127374023,
+            37566.96866276926
+          ],
+          "median_ops_per_second": 37357.338239125136,
+          "median_seconds": 0.1338429895
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            30845.133715011838,
+            28427.663703217284,
+            30801.104320617516,
+            30842.10240101079
+          ],
+          "median_ops_per_second": 30821.60336081415,
+          "median_seconds": 0.162223949
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            93793.01834372526,
+            97650.25499909105,
+            92130.50818999449,
+            93139.77341056515
+          ],
+          "median_ops_per_second": 93466.3958771452,
+          "median_seconds": 1.069916308
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            302796.45424625365,
+            348015.9923232127,
+            350413.38950866443,
+            326135.8542121594
+          ],
+          "median_ops_per_second": 337075.92326768604,
+          "median_seconds": 0.2969819025
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32285.99573570147,
+            31954.557969740268,
+            31959.55872276045,
+            32305.139722071304
+          ],
+          "median_ops_per_second": 32122.77722923096,
+          "median_seconds": 3.113136236439459
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            251225.28980080746,
+            245477.52641340028,
+            246624.76985346412,
+            259698.7592039967
+          ],
+          "median_ops_per_second": 248925.0298271358,
+          "median_seconds": 0.40176168700000003
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            203066.33372370873,
+            205790.401068905,
+            198786.59469876307,
+            200311.52167414632
+          ],
+          "median_ops_per_second": 201688.92769892752,
+          "median_seconds": 0.49583616399999997
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            97148.27485788743,
+            95105.88338670855,
+            95458.62757787073,
+            96816.85795810848
+          ],
+          "median_ops_per_second": 96137.7427679896,
+          "median_seconds": 1.0402261105
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            329812.65470377903,
+            353487.4747280758,
+            362295.96605252015,
+            328553.6023324993
+          ],
+          "median_ops_per_second": 341650.0647159274,
+          "median_seconds": 0.293048945
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            518562.5586922068,
+            517424.3771466547,
+            501626.79073114484,
+            517563.37868934445
+          ],
+          "median_ops_per_second": 517493.8779179996,
+          "median_seconds": 0.19323900449999998
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2046936.2900700315,
+            2107824.8529075505,
+            2126945.192408354,
+            2166776.7172561362
+          ],
+          "median_ops_per_second": 2117385.0226579523,
+          "median_seconds": 0.047229029
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            608103.1804179441,
+            606362.6150670839,
+            598527.1981382691,
+            608670.0779743498
+          ],
+          "median_ops_per_second": 607232.897742514,
+          "median_seconds": 0.164681798
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3382254.144538128,
+            3568611.534972946,
+            3400049.443519008,
+            3608780.480481694
+          ],
+          "median_ops_per_second": 3484330.4892459773,
+          "median_seconds": 0.02871672
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            67049.49694438679,
+            66683.27257975962,
+            66739.91594908465,
+            66227.630458829
+          ],
+          "median_ops_per_second": 66711.59426442214,
+          "median_seconds": 0.074949504
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            111315.27073866386,
+            112059.69895296347,
+            106642.45115199868,
+            108972.79130295999
+          ],
+          "median_ops_per_second": 110144.03102081193,
+          "median_seconds": 0.04540024
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            19289.17440261899,
+            19578.41164042765,
+            19566.019657659068,
+            19299.22819530161
+          ],
+          "median_ops_per_second": 19432.623926480337,
+          "median_seconds": 0.2573113975
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            21871.630770968117,
+            21825.0670157234,
+            22023.279381525706,
+            21837.84776095586
+          ],
+          "median_ops_per_second": 21854.739265961987,
+          "median_seconds": 0.2287834655
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16965.65466084197,
+            15784.723446152138,
+            15722.64776406937,
+            15757.2474261986
+          ],
+          "median_ops_per_second": 15770.98543617537,
+          "median_seconds": 0.317038134
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            20469.998786988814,
+            20647.37072416903,
+            19019.75384025948,
+            18948.79103245584
+          ],
+          "median_ops_per_second": 19744.876313624147,
+          "median_seconds": 0.25357224349999996
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            31882.621755938453,
+            32698.40251104374,
+            37255.758974731645,
+            37668.05877515963
+          ],
+          "median_ops_per_second": 34977.080742887694,
+          "median_seconds": 0.143560054
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            27080.716377022607,
+            26774.637857092075,
+            31404.21096678134,
+            30406.914143067635
+          ],
+          "median_ops_per_second": 28743.81526004512,
+          "median_seconds": 0.17453475499999999
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            91318.9868909777,
+            91661.30532817203,
+            90711.27509972025,
+            98020.65211234329
+          ],
+          "median_ops_per_second": 91490.14610957487,
+          "median_seconds": 1.09301771
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            344127.7075817477,
+            339748.4372786486,
+            346618.5847533375,
+            340220.8793560465
+          ],
+          "median_ops_per_second": 342174.2934688971,
+          "median_seconds": 0.292258247
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            31733.62286244393,
+            32121.41799390745,
+            31884.991234508263,
+            32020.37257092645
+          ],
+          "median_ops_per_second": 31952.681902717355,
+          "median_seconds": 3.129641796462238
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            236850.34983684862,
+            237648.37766578264,
+            236623.28352287016,
+            243592.8390613609
+          ],
+          "median_ops_per_second": 237249.36375131563,
+          "median_seconds": 0.4214986345
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            202882.92744547818,
+            202496.34415125233,
+            202500.41764698637,
+            202072.41589956207
+          ],
+          "median_ops_per_second": 202498.38089911937,
+          "median_seconds": 0.49383110900000005
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            97074.1016368271,
+            97434.03607605872,
+            97262.52881380533,
+            95836.48777136239
+          ],
+          "median_ops_per_second": 97168.31522531621,
+          "median_seconds": 1.0291430265
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            340030.2945910602,
+            358486.6353332379,
+            333966.7904091551,
+            341039.68779453577
+          ],
+          "median_ops_per_second": 340534.991192798,
+          "median_seconds": 0.293656224
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            516080.07190812007,
+            517458.35673668113,
+            518790.4258036231,
+            514104.4345990475
+          ],
+          "median_ops_per_second": 516769.2143224006,
+          "median_seconds": 0.1935103235
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2054727.502655016,
+            1960985.7954032924,
+            2145837.097489242,
+            2080150.1835150095
+          ],
+          "median_ops_per_second": 2067438.8430850129,
+          "median_seconds": 0.048370853000000005
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            608474.4352082487,
+            608481.873443644,
+            609154.3719009272,
+            607075.7655141931
+          ],
+          "median_ops_per_second": 608478.1543259464,
+          "median_seconds": 0.1643444375
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3491252.701269496,
+            3497094.4565562424,
+            3306882.790416482,
+            3471114.1172502083
+          ],
+          "median_ops_per_second": 3481183.409259852,
+          "median_seconds": 0.028726104000000002
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            59108.57530068975,
+            62865.57905862064,
+            60555.512534228095,
+            61606.09327633192
+          ],
+          "median_ops_per_second": 61080.80290528001,
+          "median_seconds": 0.08186483450000001
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            106455.76275490141,
+            89427.11132401918,
+            100156.88574583226,
+            104257.85536545434
+          ],
+          "median_ops_per_second": 102207.3705556433,
+          "median_seconds": 0.0489398485
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            18425.812183728536,
+            18516.574621082833,
+            18499.034581632768,
+            18436.87144787399
+          ],
+          "median_ops_per_second": 18467.95301475338,
+          "median_seconds": 0.2707400305
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            19952.462539710486,
+            20932.97604371609,
+            21323.860762609926,
+            20500.926947361833
+          ],
+          "median_ops_per_second": 20716.95149553896,
+          "median_seconds": 0.2413744955
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            13418.378191316033,
+            14098.559652515845,
+            12919.251713116679,
+            14059.783922154555
+          ],
+          "median_ops_per_second": 13739.081056735293,
+          "median_seconds": 0.3641237575
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            16695.481509507135,
+            16840.40604846086,
+            16860.089945949687,
+            16668.429853176538
+          ],
+          "median_ops_per_second": 16767.943778983998,
+          "median_seconds": 0.2981935915
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            33077.22782505624,
+            33409.93384779643,
+            32851.7559388386,
+            32408.857493722844
+          ],
+          "median_ops_per_second": 32964.49188194742,
+          "median_seconds": 0.151680132
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            28450.3142829403,
+            28581.322281949688,
+            29053.63270963493,
+            28271.928043826738
+          ],
+          "median_ops_per_second": 28515.818282444994,
+          "median_seconds": 0.1753422025
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            94817.97925741215,
+            94212.54786814726,
+            98888.61342037229,
+            92700.35478085112
+          ],
+          "median_ops_per_second": 94515.2635627797,
+          "median_seconds": 1.0580410195
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            342326.32344417856,
+            314193.93931327725,
+            336219.5551889925,
+            341335.4631209867
+          ],
+          "median_ops_per_second": 338777.5091549896,
+          "median_seconds": 0.2951958105
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            31912.51730276242,
+            31943.706664141002,
+            32040.42675462595,
+            31787.605958332453
+          ],
+          "median_ops_per_second": 31928.11198345171,
+          "median_seconds": 3.132036867958959
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            233177.36154027955,
+            248622.4643488998,
+            235930.86730133247,
+            245047.86986858337
+          ],
+          "median_ops_per_second": 240489.3685849579,
+          "median_seconds": 0.415968253
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            197782.1653377772,
+            189344.8327398468,
+            198707.92832294243,
+            189669.8896853747
+          ],
+          "median_ops_per_second": 193726.02751157596,
+          "median_seconds": 0.5164192875
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            98232.40174258583,
+            95701.9818846867,
+            97972.89418423064,
+            97653.82467571372
+          ],
+          "median_ops_per_second": 97813.35942997219,
+          "median_seconds": 1.0223579539999998
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            250774.090717096,
+            304592.68443789124,
+            309268.2731522582,
+            354725.1329833485
+          ],
+          "median_ops_per_second": 306930.47879507474,
+          "median_seconds": 0.3258255815
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            556421.8796923752,
+            554195.252519621,
+            552789.8129947442,
+            556602.7665539758
+          ],
+          "median_ops_per_second": 555308.5661059981,
+          "median_seconds": 0.180080784
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2023002.386798906,
+            2143433.0986409844,
+            2090670.1045088354,
+            2176396.927441168
+          ],
+          "median_ops_per_second": 2117051.60157491,
+          "median_seconds": 0.047242840499999994
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            668043.664990692,
+            668611.3405803804,
+            665568.0224063208,
+            669235.8094000889
+          ],
+          "median_ops_per_second": 668327.5027855362,
+          "median_seconds": 0.1496272675
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3829000.6595453634,
+            3701339.5073650363,
+            3921556.3245291775,
+            3875754.1733152
+          ],
+          "median_ops_per_second": 3852377.4164302815,
+          "median_seconds": 0.0259589525
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            542443.9617416443,
+            542742.1962627424,
+            550076.7302030959,
+            550005.9345640339
+          ],
+          "median_ops_per_second": 546374.0654133882,
+          "median_seconds": 0.009151644
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            2892535.9267424783,
+            2999475.6916491,
+            2966123.3124241414,
+            2832556.268730278
+          ],
+          "median_ops_per_second": 2929329.6195833096,
+          "median_seconds": 0.0017071445
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            131380.83198856292,
+            129795.17231529199,
+            129512.67488744052,
+            130450.57733772915
+          ],
+          "median_ops_per_second": 130122.87482651057,
+          "median_seconds": 0.038425463
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            125218.42789515962,
+            122130.66520494173,
+            125393.92501543599,
+            121137.05734974747
+          ],
+          "median_ops_per_second": 123674.54655005067,
+          "median_seconds": 0.040434992
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            74311.52305984653,
+            75708.02714799004,
+            75116.79534924877,
+            75561.24246257717
+          ],
+          "median_ops_per_second": 75339.01890591296,
+          "median_seconds": 0.06636725
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            79836.2806972096,
+            79899.90778751641,
+            80653.92264788764,
+            79511.49283766038
+          ],
+          "median_ops_per_second": 79868.094242363,
+          "median_seconds": 0.0626032315
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            116651.7966733054,
+            116114.6352418972,
+            118499.40412574635,
+            118184.1012837748
+          ],
+          "median_ops_per_second": 117417.94897854011,
+          "median_seconds": 0.042584740499999996
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            68264.1916510081,
+            68167.83231160432,
+            68283.3971842276,
+            68658.62455380992
+          ],
+          "median_ops_per_second": 68273.79441761784,
+          "median_seconds": 0.0732345425
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            451243.0690643942,
+            456712.015383851,
+            457476.79533588863,
+            457578.808946978
+          ],
+          "median_ops_per_second": 457094.4053598698,
+          "median_seconds": 0.2187733405
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            1996988.1026038907,
+            2042086.9630493145,
+            1936591.2013225213,
+            2257886.849567995
+          ],
+          "median_ops_per_second": 2019537.5328266025,
+          "median_seconds": 0.049522461000000004
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            247741.10834435574,
+            250199.5453998095,
+            247802.52927297918,
+            247979.96879118594
+          ],
+          "median_ops_per_second": 247891.24903208256,
+          "median_seconds": 0.4034027550369501
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            5671793.287183085,
+            5672878.885056922,
+            5619732.589520513,
+            5546991.924522747
+          ],
+          "median_ops_per_second": 5645762.938351799,
+          "median_seconds": 0.0177127745
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            727820.4452405183,
+            729654.8513656585,
+            725301.8684617482,
+            724878.5351845929
+          ],
+          "median_ops_per_second": 726561.1568511333,
+          "median_seconds": 0.1376350765
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            560747.9098612315,
+            570269.939328753,
+            570476.3518612338,
+            565641.0197844655
+          ],
+          "median_ops_per_second": 567955.4795566093,
+          "median_seconds": 0.1760730625
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3311498.416607032,
+            3204785.2314779516,
+            3375399.018575732,
+            3121669.8611234636
+          ],
+          "median_ops_per_second": 3258141.8240424916,
+          "median_seconds": 0.0307005745
+        }
+      ]
+    },
+    "automatic": {
+      "source": "aac8d4d4f33db67b24a53689a9b99067b8b2aab3",
+      "results": {
+        "path": "/data1/compactfs-meta-ram-auto-_vx_4zgq/results.json",
+        "sha256": "d823979f0ae6dede16e89d9ad995e75f1a060b704c7ed29d984a45288c3b03c7"
+      },
+      "binary": {
+        "path": "/data1/compactfs-meta-ram-auto-_vx_4zgq/compactfs-release",
+        "sha256": "03d16d621b90af774e74a26c0da77718c2b73afc72698c4aec2500e320ae9deb"
+      },
+      "owner": {
+        "path": "/data1/compactfs-meta-ram-auto-_vx_4zgq/owner.json",
+        "sha256": "2596ca9d5db9fddd239cd93c9eaeb3b73ed582c4e012ad9784ba328e9a66e037"
+      },
+      "formal_samples": 304,
+      "preparation_samples": 8,
+      "groups": 76,
+      "repetitions": 4,
+      "policy": {
+        "metadata_engine": [
+          "bbolt",
+          "pebble",
+          "native"
+        ],
+        "staging": false,
+        "history": false,
+        "metadata_backup": false,
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": 33554432,
+        "directory_page_size": 256,
+        "kernel_writeback_cache": false,
+        "sync_mode": "backend",
+        "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+      },
+      "cache_note": "No global cache drops. Host caches warm. Local FUSE Entry/Attr TTL default1s. Hot dataset is explicitly prewarmed immediately before each measurement; wide dataset retains normal TTL behavior. O_PATH may be served by VFS; see actual FUSE counter deltas.",
+      "medians": [
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            488188.05804624356,
+            491160.8290515815,
+            523494.2381868421,
+            522176.4582132676
+          ],
+          "median_ops_per_second": 506668.64363242453,
+          "median_seconds": 0.197552721
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2073978.5665929422,
+            2097023.7089290828,
+            1943297.3430131047,
+            2060036.8062656103
+          ],
+          "median_ops_per_second": 2067007.6864292761,
+          "median_seconds": 0.048379664
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            614984.6785484618,
+            614043.0880543744,
+            614901.5487279347,
+            614891.8807628475
+          ],
+          "median_ops_per_second": 614896.7147453912,
+          "median_seconds": 0.1626289385
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3449799.4838548005,
+            3451376.8646753784,
+            3487002.2687831563,
+            3603388.3092678646
+          ],
+          "median_ops_per_second": 3469189.566729267,
+          "median_seconds": 0.028825936
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            67096.59660833683,
+            65295.982968927114,
+            65440.70743394133,
+            65645.33294439787
+          ],
+          "median_ops_per_second": 65543.0201891696,
+          "median_seconds": 0.0762859595
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            121305.14240641454,
+            110877.48239991827,
+            111259.57836491633,
+            128687.78328524315
+          ],
+          "median_ops_per_second": 116282.36038566544,
+          "median_seconds": 0.0430791595
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            19067.005434474075,
+            18959.082947034436,
+            18195.477162614614,
+            18522.51945132193
+          ],
+          "median_ops_per_second": 18740.801199178182,
+          "median_seconds": 0.2668337575
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            18355.111391554372,
+            18630.343428881697,
+            20967.500261370376,
+            18766.547285778313
+          ],
+          "median_ops_per_second": 18698.445357330005,
+          "median_seconds": 0.26740545699999996
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16041.267585327818,
+            16909.885266631383,
+            15883.925154512628,
+            16001.519145824057
+          ],
+          "median_ops_per_second": 16021.393365575937,
+          "median_seconds": 0.31208319900000003
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            20672.271274972376,
+            19278.818497454155,
+            19279.56633222133,
+            20805.806384577936
+          ],
+          "median_ops_per_second": 19975.918803596855,
+          "median_seconds": 0.25060591200000004
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            32433.226958835556,
+            36743.37338221407,
+            36256.56584653541,
+            36354.128767487426
+          ],
+          "median_ops_per_second": 36305.34730701142,
+          "median_seconds": 0.137721008
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            29803.364435051535,
+            29493.81128408445,
+            28010.733713158883,
+            29603.850508891377
+          ],
+          "median_ops_per_second": 29548.830896487914,
+          "median_seconds": 0.169212019
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            102004.0822625345,
+            112887.474416862,
+            97040.22980795511,
+            98986.00429857217
+          ],
+          "median_ops_per_second": 100495.04328055333,
+          "median_seconds": 0.995298375
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            405333.1465558194,
+            401316.43348095036,
+            400170.81851627515,
+            336379.09127040487
+          ],
+          "median_ops_per_second": 400743.6259986127,
+          "median_seconds": 0.249536606
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32484.466218298257,
+            32474.604593250548,
+            32508.51622831254,
+            32614.690319995927
+          ],
+          "median_ops_per_second": 32496.4912233054,
+          "median_seconds": 3.0772557260352187
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            2180184.9616597034,
+            2164176.7416488263,
+            2173343.2968083434,
+            2185043.1306756088
+          ],
+          "median_ops_per_second": 2176764.1292340234,
+          "median_seconds": 0.0459398635
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            76785.2691601378,
+            76322.56167299738,
+            76321.01233546222,
+            76219.0733545121
+          ],
+          "median_ops_per_second": 76321.7870042298,
+          "median_seconds": 1.310241858
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            103402.62338990586,
+            100848.70569565968,
+            102723.54984746082,
+            102645.8644694594
+          ],
+          "median_ops_per_second": 102684.7071584601,
+          "median_seconds": 0.9738549885000001
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            377263.0629419922,
+            411797.421249601,
+            474854.1799977032,
+            415950.3948872908
+          ],
+          "median_ops_per_second": 413873.90806844586,
+          "median_seconds": 0.241625566
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            521046.82684306114,
+            521187.35527343774,
+            521841.64009901293,
+            487517.03134655044
+          ],
+          "median_ops_per_second": 521117.09105824947,
+          "median_seconds": 0.19189545600000002
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            1943035.4091389428,
+            2096591.6987674076,
+            2057309.0595003406,
+            2059456.0428775453
+          ],
+          "median_ops_per_second": 2058382.551188943,
+          "median_seconds": 0.0485818475
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            612708.9437063242,
+            613141.5586772119,
+            618381.6543972532,
+            609787.6131695685
+          ],
+          "median_ops_per_second": 612925.2511917681,
+          "median_seconds": 0.163152052
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3622048.7727701906,
+            3475238.922675934,
+            3376736.896378311,
+            3477787.0437617246
+          ],
+          "median_ops_per_second": 3476512.983218829,
+          "median_seconds": 0.0287644585
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            66126.17424215173,
+            65031.5954705962,
+            65989.27967197732,
+            55698.51942084278
+          ],
+          "median_ops_per_second": 65510.43757128676,
+          "median_seconds": 0.07632779349999999
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            106956.98500238461,
+            110626.06743092464,
+            112100.15835268369,
+            111403.54045353318
+          ],
+          "median_ops_per_second": 111014.8039422289,
+          "median_seconds": 0.045039590500000004
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            19021.105799974546,
+            19043.93228742483,
+            18746.262979340725,
+            18945.929854604463
+          ],
+          "median_ops_per_second": 18983.517827289506,
+          "median_seconds": 0.26338741050000003
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            20617.119368989475,
+            20726.269886327435,
+            20602.13548221408,
+            17868.656270544263
+          ],
+          "median_ops_per_second": 20609.62742560178,
+          "median_seconds": 0.242605097
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16747.153766789084,
+            16699.179523888222,
+            15294.632496777298,
+            16550.450342222433
+          ],
+          "median_ops_per_second": 16624.814933055328,
+          "median_seconds": 0.3007612455
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            20260.31301089545,
+            20155.23643724915,
+            18325.7913294773,
+            20157.581246350746
+          ],
+          "median_ops_per_second": 20156.40884179995,
+          "median_seconds": 0.24806006149999998
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            31740.96226091636,
+            36320.500816121654,
+            36253.06031114943,
+            36336.27052731305
+          ],
+          "median_ops_per_second": 36286.78056363554,
+          "median_seconds": 0.1377913455
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            25697.915158466734,
+            29876.44839752082,
+            29914.304969183657,
+            29962.709131320178
+          ],
+          "median_ops_per_second": 29895.37668335224,
+          "median_seconds": 0.1672500085
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            99069.49070022356,
+            98961.13950529965,
+            98661.07090276183,
+            112762.96145008496
+          ],
+          "median_ops_per_second": 99015.31510276161,
+          "median_seconds": 1.0099450760000002
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            449417.4280528201,
+            411167.2786172066,
+            288856.8501708762,
+            400355.36503052985
+          ],
+          "median_ops_per_second": 405761.3218238682,
+          "median_seconds": 0.2464940545
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32286.745854121888,
+            32376.27290925008,
+            32682.06314306374,
+            32389.848790899403
+          ],
+          "median_ops_per_second": 32383.06085007474,
+          "median_seconds": 3.08803435403388
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            2109938.6931993426,
+            2112989.001913375,
+            2147827.9531388613,
+            2134257.791364178
+          ],
+          "median_ops_per_second": 2123623.3966387766,
+          "median_seconds": 0.0470905095
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            75324.87004435562,
+            74577.56339061752,
+            74487.20477529902,
+            76390.24351601618
+          ],
+          "median_ops_per_second": 74951.21671748656,
+          "median_seconds": 1.3342343159999999
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            104743.78243159477,
+            102963.0175158204,
+            101768.92993408946,
+            104023.79962175927
+          ],
+          "median_ops_per_second": 103493.40856878983,
+          "median_seconds": 0.966270489
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            465258.68501527817,
+            424991.68535641977,
+            400053.86325214827,
+            355718.28924232407
+          ],
+          "median_ops_per_second": 412522.774304284,
+          "median_seconds": 0.2426325305
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            520183.7538706873,
+            487259.97877982794,
+            483956.2291208881,
+            520819.8652571302
+          ],
+          "median_ops_per_second": 503721.8663252576,
+          "median_seconds": 0.198734505
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2097812.4787662043,
+            2078086.3816869054,
+            1991898.5898931583,
+            2167894.4500753097
+          ],
+          "median_ops_per_second": 2087949.4302265549,
+          "median_seconds": 0.047894949
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            612049.8701416851,
+            611630.4540050902,
+            610942.8167298626,
+            609406.6622944582
+          ],
+          "median_ops_per_second": 611286.6353674764,
+          "median_seconds": 0.163589429
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3745766.020201141,
+            3455587.5278032254,
+            3668642.0836830465,
+            3528042.9670474436
+          ],
+          "median_ops_per_second": 3598342.525365245,
+          "median_seconds": 0.027801184
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            61122.80390349785,
+            62673.1989521342,
+            59424.156628005236,
+            59967.780271144795
+          ],
+          "median_ops_per_second": 60545.29208732132,
+          "median_seconds": 0.08259031850000001
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            100267.69670200895,
+            75225.94488676463,
+            97297.46938233504,
+            100832.64167182779
+          ],
+          "median_ops_per_second": 98782.58304217199,
+          "median_seconds": 0.0506276535
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            17802.142945774638,
+            17990.552247094998,
+            17669.52674932582,
+            17809.760815375306
+          ],
+          "median_ops_per_second": 17805.951880574972,
+          "median_seconds": 0.280804995
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            20054.91219464085,
+            19926.621809316934,
+            20046.570589066872,
+            20089.949534649466
+          ],
+          "median_ops_per_second": 20050.74139185386,
+          "median_seconds": 0.2493673485
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            13049.859585468339,
+            13828.456345154975,
+            13120.465053939164,
+            13899.01741174388
+          ],
+          "median_ops_per_second": 13474.46069954707,
+          "median_seconds": 0.371328655
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            16441.077383406348,
+            16499.677500603506,
+            16414.78480323819,
+            15105.10759214066
+          ],
+          "median_ops_per_second": 16427.93109332227,
+          "median_seconds": 0.304359884
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            30001.017334497814,
+            31274.974044117167,
+            29741.02939175074,
+            30954.871227549964
+          ],
+          "median_ops_per_second": 30477.94428102389,
+          "median_seconds": 0.16409324050000001
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            27540.880457381758,
+            27660.823972242033,
+            27893.73933556098,
+            27711.873093277645
+          ],
+          "median_ops_per_second": 27686.34853275984,
+          "median_seconds": 0.1805945715
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            99022.11531900277,
+            98723.89844278886,
+            119974.01741900599,
+            99546.42448147127
+          ],
+          "median_ops_per_second": 99284.26990023702,
+          "median_seconds": 1.0072159195000001
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            404197.47926364874,
+            406013.9237115753,
+            403807.93955944903,
+            429581.1209476024
+          ],
+          "median_ops_per_second": 405105.701487612,
+          "median_seconds": 0.24685039549999999
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32814.91241880846,
+            32712.160557560164,
+            32751.28655161096,
+            32454.34981628762
+          ],
+          "median_ops_per_second": 32731.723554585562,
+          "median_seconds": 3.055141155491583
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            2050649.0211872852,
+            2037150.495002106,
+            2050977.0762497284,
+            2033936.929202296
+          ],
+          "median_ops_per_second": 2043899.7580946956,
+          "median_seconds": 0.048926611999999994
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            75406.06154717396,
+            76398.89225212262,
+            75087.12706631467,
+            76560.8750791649
+          ],
+          "median_ops_per_second": 75902.47689964829,
+          "median_seconds": 1.3175364185
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            103701.83539607398,
+            103460.4844132859,
+            103312.13156259425,
+            102794.01577153782
+          ],
+          "median_ops_per_second": 103386.30798794008,
+          "median_seconds": 0.967246567
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            385933.65531083517,
+            358230.7437801283,
+            410599.605830948,
+            403590.1914361866
+          ],
+          "median_ops_per_second": 394761.9233735109,
+          "median_seconds": 0.253443992
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            558177.6820445994,
+            557178.3654037121,
+            558398.202592128,
+            559177.9538320985
+          ],
+          "median_ops_per_second": 558287.9423183637,
+          "median_seconds": 0.1791190465
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2106143.969472707,
+            2227173.575529848,
+            2219165.149626877,
+            1989833.2653042504
+          ],
+          "median_ops_per_second": 2162654.5595497917,
+          "median_seconds": 0.046271063
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            668492.6409455567,
+            673196.4024922808,
+            672992.1694198025,
+            674052.3299447868
+          ],
+          "median_ops_per_second": 673094.2859560417,
+          "median_seconds": 0.1485675995
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3742657.2806810318,
+            3634627.0776300738,
+            3430272.843902004,
+            3887920.5806687144
+          ],
+          "median_ops_per_second": 3688642.1791555528,
+          "median_seconds": 0.0271160615
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            531367.5850044666,
+            540107.4035978499,
+            533928.4856186362,
+            540156.9998729551
+          ],
+          "median_ops_per_second": 537017.9446082431,
+          "median_seconds": 0.009310984
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            2888468.712973442,
+            2969888.302500943,
+            2770230.438848825,
+            3054834.2752405684
+          ],
+          "median_ops_per_second": 2929178.5077371923,
+          "median_seconds": 0.001707293
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            131109.72979726896,
+            130977.87953885832,
+            132197.84549768115,
+            133436.91596329844
+          ],
+          "median_ops_per_second": 131653.78764747505,
+          "median_seconds": 0.037979047
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            121907.97786043843,
+            122163.01442417804,
+            124502.00133232081,
+            118018.7679581783
+          ],
+          "median_ops_per_second": 122035.49614230823,
+          "median_seconds": 0.0409717305
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            74885.79280068657,
+            75104.94789894659,
+            76792.29020150496,
+            75462.27700387775
+          ],
+          "median_ops_per_second": 75283.61245141216,
+          "median_seconds": 0.06641589049999999
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            80108.9866741905,
+            81230.18369361249,
+            79947.24505151337,
+            78066.07596981447
+          ],
+          "median_ops_per_second": 80028.11586285193,
+          "median_seconds": 0.062478106
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            121977.5101282196,
+            120476.85316772682,
+            124588.00304742255,
+            120688.69798618839
+          ],
+          "median_ops_per_second": 121333.104057204,
+          "median_seconds": 0.041210031499999994
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            68553.25780574129,
+            69657.33370311161,
+            69974.411197518,
+            68668.3594149725
+          ],
+          "median_ops_per_second": 69162.84655904205,
+          "median_seconds": 0.072296845
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            461592.58646486554,
+            460124.012715932,
+            463390.5394206008,
+            460322.64391576627
+          ],
+          "median_ops_per_second": 460957.6151903159,
+          "median_seconds": 0.216940097
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2122124.351733453,
+            1838376.957283179,
+            2122416.798555415,
+            2040496.7597523604
+          ],
+          "median_ops_per_second": 2081310.5557429069,
+          "median_seconds": 0.048065132999999996
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            247148.86593735666,
+            248002.36327091308,
+            248949.85116476333,
+            249659.07491661308
+          ],
+          "median_ops_per_second": 248476.1072178382,
+          "median_seconds": 0.40245464496547356
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            5671701.606333658,
+            5651393.455607259,
+            5718267.916062459,
+            5608983.617392831
+          ],
+          "median_ops_per_second": 5661547.530970458,
+          "median_seconds": 0.017663072000000002
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            726118.8636684169,
+            728929.7887829718,
+            723559.2789723102,
+            730038.3674584172
+          ],
+          "median_ops_per_second": 727524.3262256943,
+          "median_seconds": 0.1374529615
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            565068.0204867672,
+            570986.5690940456,
+            569080.4673748615,
+            570516.8561515743
+          ],
+          "median_ops_per_second": 569798.6617632179,
+          "median_seconds": 0.17550086650000002
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3222692.810568731,
+            3164145.1225035167,
+            3220225.696602443,
+            3300181.6882026624
+          ],
+          "median_ops_per_second": 3221459.253585587,
+          "median_seconds": 0.031041837500000002
+        }
+      ]
+    },
+    "default_plus": {
+      "source": "5688691cfc07c45f7157bc172ca6c7106e83858e",
+      "results": {
+        "path": "/data1/compactfs-meta-ram-plus-h5gl39mj/results.json",
+        "sha256": "3f2a37dd3d7b832e57bbba5cca8d328aadf2b7b572a82ef0240649f904da57d2"
+      },
+      "binary": {
+        "path": "/data1/compactfs-meta-ram-plus-h5gl39mj/compactfs-release",
+        "sha256": "8bb475c689c09a9db1322c71d5fb7840d2ec0df2e251ff910f2a52a377064145"
+      },
+      "owner": {
+        "path": "/data1/compactfs-meta-ram-plus-h5gl39mj/owner.json",
+        "sha256": "7ae76f48bfdc499a45522cf8e798a0e7fbb7519048b2103ddd906999ff892426"
+      },
+      "formal_samples": 304,
+      "preparation_samples": 8,
+      "groups": 76,
+      "repetitions": 4,
+      "policy": {
+        "metadata_engine": [
+          "bbolt",
+          "pebble",
+          "native"
+        ],
+        "staging": false,
+        "history": false,
+        "metadata_backup": false,
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": 33554432,
+        "directory_page_size": 256,
+        "kernel_writeback_cache": false,
+        "sync_mode": "backend",
+        "mutation_boundary": "Same Go os namespace APIs, then parent/root fsync, measured separately after validation. No per-file fsync; directory fsync does not establish per-file chmod durability. API-return ops/s is not durable throughput."
+      },
+      "cache_note": "No global cache drops. Host caches warm. Local FUSE Entry/Attr TTL default1s. Hot dataset is explicitly prewarmed immediately before each measurement; wide dataset retains normal TTL behavior. O_PATH may be served by VFS; see actual FUSE counter deltas.",
+      "medians": [
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            521587.5978987322,
+            523607.70968997804,
+            524445.7429254865,
+            524527.6058485562
+          ],
+          "median_ops_per_second": 524026.7263077323,
+          "median_seconds": 0.1908300835
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2156459.3180714957,
+            2196262.545353645,
+            2154147.661609166,
+            2193480.414676595
+          ],
+          "median_ops_per_second": 2174969.8663740456,
+          "median_seconds": 0.045980979000000005
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            615999.3751795138,
+            613592.5324905223,
+            613360.3149718076,
+            615185.5602660998
+          ],
+          "median_ops_per_second": 614389.046378311,
+          "median_seconds": 0.162763592
+        },
+        {
+          "system": "bbolt",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3234782.3465376394,
+            3648449.0242533204,
+            3450664.912072572,
+            3747238.9874735423
+          ],
+          "median_ops_per_second": 3549556.9681629464,
+          "median_seconds": 0.0281944145
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            67931.40080635116,
+            68176.44866669978,
+            53789.89102695219,
+            68443.95541998786
+          ],
+          "median_ops_per_second": 68053.92473652547,
+          "median_seconds": 0.0734713865
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            125583.19264876177,
+            116556.3519074039,
+            115909.45338956332,
+            110845.83240176647
+          ],
+          "median_ops_per_second": 116232.9026484836,
+          "median_seconds": 0.043017412500000005
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            19208.879161478333,
+            18152.537346966805,
+            19197.699789972172,
+            18058.828301828944
+          ],
+          "median_ops_per_second": 18675.118568469486,
+          "median_seconds": 0.267945728
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            18992.84722156354,
+            20479.990353105346,
+            19166.595855678275,
+            20597.320481396288
+          ],
+          "median_ops_per_second": 19823.29310439181,
+          "median_seconds": 0.2525056345
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16973.41941133676,
+            16002.597285549835,
+            17071.02053257965,
+            16203.068625929192
+          ],
+          "median_ops_per_second": 16588.244018632977,
+          "median_seconds": 0.301580881
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            19477.256610019947,
+            19215.6364736085,
+            19215.97211925397,
+            18968.89840827459
+          ],
+          "median_ops_per_second": 19215.804296431234,
+          "median_seconds": 0.26020248349999997
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            36841.599447387794,
+            36675.625103755345,
+            36894.601465326654,
+            36715.01265265423
+          ],
+          "median_ops_per_second": 36778.30605002101,
+          "median_seconds": 0.1359501115
+        },
+        {
+          "system": "bbolt",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            29845.066975135727,
+            26801.390035869266,
+            30213.71745555106,
+            26454.69766092696
+          ],
+          "median_ops_per_second": 28323.2285055025,
+          "median_seconds": 0.17704468099999998
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            103863.57199088288,
+            113770.47679154403,
+            98902.40827116885,
+            99601.989553327
+          ],
+          "median_ops_per_second": 101732.78077210495,
+          "median_seconds": 0.9833987405
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            380012.2335818308,
+            404010.04860257043,
+            444585.1072205014,
+            400111.95452577196
+          ],
+          "median_ops_per_second": 402061.00156417117,
+          "median_seconds": 0.248724322
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32701.22031436535,
+            32923.471636388196,
+            33029.807502526055,
+            32868.70165144553
+          ],
+          "median_ops_per_second": 32896.08664391686,
+          "median_seconds": 3.0398773684864864
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            332412.00912843266,
+            327598.60723810847,
+            306150.0705887156,
+            329690.39839586633
+          ],
+          "median_ops_per_second": 328644.5028169874,
+          "median_seconds": 0.30428323599999996
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            236543.2166621212,
+            245124.3786712876,
+            242403.31229388126,
+            245022.61849120475
+          ],
+          "median_ops_per_second": 243712.965392543,
+          "median_seconds": 0.41033060200000004
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            101154.63852302931,
+            103497.02827999479,
+            102697.47287553063,
+            102794.68474795017
+          ],
+          "median_ops_per_second": 102746.0788117404,
+          "median_seconds": 0.97327337
+        },
+        {
+          "system": "bbolt",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            393293.8474962912,
+            354239.72093391535,
+            427028.32754756924,
+            365737.1511829924
+          ],
+          "median_ops_per_second": 379515.49933964177,
+          "median_seconds": 0.263841609
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            517413.74320959783,
+            508072.5307273629,
+            521529.07212963497,
+            519970.46401373856
+          ],
+          "median_ops_per_second": 518692.1036116682,
+          "median_seconds": 0.19279377250000002
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            1994962.6793354247,
+            2042706.204961137,
+            2083402.1290078014,
+            2095335.195066592
+          ],
+          "median_ops_per_second": 2063054.1669844692,
+          "median_seconds": 0.0484765405
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            613229.8991103745,
+            614458.0617840899,
+            613749.4132095298,
+            611233.3852936722
+          ],
+          "median_ops_per_second": 613489.6561599522,
+          "median_seconds": 0.16300196249999999
+        },
+        {
+          "system": "native",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3197594.8970222557,
+            3629499.2633931246,
+            3351493.287997907,
+            3334064.049037414
+          ],
+          "median_ops_per_second": 3342778.6685176603,
+          "median_seconds": 0.0299154355
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            67270.56710473842,
+            65892.33769237944,
+            67164.09560046025,
+            67217.85848366137
+          ],
+          "median_ops_per_second": 67190.97704206081,
+          "median_seconds": 0.07441476550000001
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            137569.38449476377,
+            126385.83330072579,
+            106706.62217882629,
+            95166.74555672651
+          ],
+          "median_ops_per_second": 116546.22773977605,
+          "median_seconds": 0.043209422
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            19112.293592962884,
+            18945.40795821413,
+            17960.07609425616,
+            18728.449804894688
+          ],
+          "median_ops_per_second": 18836.92888155441,
+          "median_seconds": 0.2654448535
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            20634.068159683735,
+            20482.914784974684,
+            17979.465120693487,
+            20655.15303270689
+          ],
+          "median_ops_per_second": 20558.49147232921,
+          "median_seconds": 0.243211793
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            16550.954146452117,
+            14865.166061252554,
+            16864.921805216643,
+            15154.779123549779
+          ],
+          "median_ops_per_second": 15852.866635000948,
+          "median_seconds": 0.3160131565
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            20281.374377556505,
+            18437.543354730853,
+            20338.645194925717,
+            18629.76582011769
+          ],
+          "median_ops_per_second": 19455.570098837095,
+          "median_seconds": 0.25745965800000004
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            31094.023632266406,
+            36663.70357947078,
+            36174.10431452666,
+            36420.96746938916
+          ],
+          "median_ops_per_second": 36297.53589195791,
+          "median_seconds": 0.1377519905
+        },
+        {
+          "system": "native",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            26113.09632154004,
+            30177.153167037904,
+            30001.436588789617,
+            30278.439439057754
+          ],
+          "median_ops_per_second": 30089.29487791376,
+          "median_seconds": 0.16617347300000002
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            98719.85764991406,
+            98331.72083897029,
+            99080.69817102997,
+            114758.42535530304
+          ],
+          "median_ops_per_second": 98900.27791047201,
+          "median_seconds": 1.0111228694999999
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            419666.8756523774,
+            387584.9411777838,
+            397673.4006347313,
+            399103.124284221
+          ],
+          "median_ops_per_second": 398388.26245947613,
+          "median_seconds": 0.2510122195
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32781.30912346839,
+            33029.16061439859,
+            32711.787166427228,
+            33063.909902923755
+          ],
+          "median_ops_per_second": 32905.23486893349,
+          "median_seconds": 3.0390732295345515
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            301429.0470793016,
+            332377.19604064705,
+            328769.9570144788,
+            331460.7689215648
+          ],
+          "median_ops_per_second": 330115.3629680218,
+          "median_seconds": 0.30292943699999997
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            243880.55342145843,
+            229207.28573131058,
+            244784.94007850703,
+            228958.46152479097
+          ],
+          "median_ops_per_second": 236543.9195763845,
+          "median_seconds": 0.4231615495
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            103316.70254015437,
+            102108.86949161412,
+            102515.55908113398,
+            102379.89729273276
+          ],
+          "median_ops_per_second": 102447.72818693337,
+          "median_seconds": 0.9761079685
+        },
+        {
+          "system": "native",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            472916.30769363185,
+            383913.38127863745,
+            349524.52204452734,
+            389777.36972937733
+          ],
+          "median_ops_per_second": 386845.3755040074,
+          "median_seconds": 0.25851606650000003
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            523822.523837369,
+            520858.59226225293,
+            523804.5354443313,
+            521886.09991391434
+          ],
+          "median_ops_per_second": 522845.3176791228,
+          "median_seconds": 0.19126179999999998
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2034270.0455241157,
+            2117365.215094239,
+            2234035.4541873387,
+            2142276.142265388
+          ],
+          "median_ops_per_second": 2129820.6786798136,
+          "median_seconds": 0.0469539155
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            613000.2105471822,
+            615016.0788266108,
+            610541.2387026976,
+            613589.565717995
+          ],
+          "median_ops_per_second": 613294.8881325887,
+          "median_seconds": 0.1630537365
+        },
+        {
+          "system": "pebble",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3563674.2707635523,
+            3256834.630313444,
+            3373452.4539876264,
+            3469651.186598153
+          ],
+          "median_ops_per_second": 3421551.8202928896,
+          "median_seconds": 0.0292322815
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            61651.999101212496,
+            60994.091709716,
+            62005.48378978856,
+            60933.56114035746
+          ],
+          "median_ops_per_second": 61323.04540546425,
+          "median_seconds": 0.081537762
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            94039.16396399678,
+            102864.70382433277,
+            78060.67312655166,
+            98620.09773054444
+          ],
+          "median_ops_per_second": 96329.6308472706,
+          "median_seconds": 0.051934470999999996
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            16289.960833688789,
+            17887.53979235271,
+            17852.785757258902,
+            17828.61897698885
+          ],
+          "median_ops_per_second": 17840.70236712388,
+          "median_seconds": 0.280258153
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            20234.3549464896,
+            20288.518641277584,
+            20175.801360939313,
+            20151.45527482438
+          ],
+          "median_ops_per_second": 20205.078153714458,
+          "median_seconds": 0.2474630615
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            13927.035542159592,
+            13004.875538243186,
+            13858.875453759332,
+            13146.821100235582
+          ],
+          "median_ops_per_second": 13502.848276997458,
+          "median_seconds": 0.3705498545
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            16429.108385814834,
+            16445.577638300787,
+            16581.86534908491,
+            16261.877793438942
+          ],
+          "median_ops_per_second": 16437.343012057812,
+          "median_seconds": 0.30418549100000003
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            31691.7527277868,
+            32387.243229725333,
+            32329.863929422096,
+            32104.67768685412
+          ],
+          "median_ops_per_second": 32217.270808138106,
+          "median_seconds": 0.1551981575
+        },
+        {
+          "system": "pebble",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            27705.558007559008,
+            28041.471204760026,
+            28108.00925299924,
+            27851.869320544287
+          ],
+          "median_ops_per_second": 27946.67026265216,
+          "median_seconds": 0.1789142495
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            99047.47214795483,
+            99672.59237870407,
+            111592.6211200476,
+            99210.35305274025
+          ],
+          "median_ops_per_second": 99441.47271572216,
+          "median_seconds": 1.0056220755
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            402039.85211189184,
+            363193.3535906847,
+            403839.7894863945,
+            440744.30006111716
+          ],
+          "median_ops_per_second": 402939.82079914317,
+          "median_seconds": 0.2481772555
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            32907.268190079885,
+            33152.358343549386,
+            32914.458307883215,
+            33020.47469259367
+          ],
+          "median_ops_per_second": 32967.46650023844,
+          "median_seconds": 3.0333012860501185
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            335156.0830425209,
+            327188.82213833387,
+            328945.24326165207,
+            327599.20179668244
+          ],
+          "median_ops_per_second": 328272.22252916725,
+          "median_seconds": 0.3046265065
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            232926.97235362744,
+            244380.57916432834,
+            247642.01219397192,
+            232253.5336242905
+          ],
+          "median_ops_per_second": 238653.7757589779,
+          "median_seconds": 0.4192584635
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            103425.05825605158,
+            103419.53892442142,
+            103186.34628855315,
+            103270.65176545516
+          ],
+          "median_ops_per_second": 103345.09534493828,
+          "median_seconds": 0.967632296
+        },
+        {
+          "system": "pebble",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            416284.33552226046,
+            413611.00507044076,
+            371255.6376885641,
+            459510.89586722146
+          ],
+          "median_ops_per_second": 414947.6702963506,
+          "median_seconds": 0.2409967445
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            559403.6998222293,
+            559990.8385498814,
+            554037.5051035165,
+            560439.1067302309
+          ],
+          "median_ops_per_second": 559697.2691860553,
+          "median_seconds": 0.17866806400000002
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2042394.4722348521,
+            2202468.090146755,
+            1995338.9281705723,
+            2153525.0599466003
+          ],
+          "median_ops_per_second": 2097959.7660907265,
+          "median_seconds": 0.047698816000000005
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            673442.0141239108,
+            678084.0745323433,
+            673974.1777712168,
+            673056.3676765864
+          ],
+          "median_ops_per_second": 673708.0959475639,
+          "median_seconds": 0.1484322605
+        },
+        {
+          "system": "xfs",
+          "label": "hot",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            4061795.1769919125,
+            3900342.5046767057,
+            3993907.374178838,
+            4010577.6579381526
+          ],
+          "median_ops_per_second": 4002242.5160584953,
+          "median_seconds": 0.024986100499999997
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 1,
+          "samples": [
+            527793.7787258362,
+            531875.0595700067,
+            552895.8194994192,
+            552644.4090236222
+          ],
+          "median_ops_per_second": 542259.7342968144,
+          "median_seconds": 0.0092240565
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "chmod",
+          "concurrency": 16,
+          "samples": [
+            2583331.8263897677,
+            2890796.6862219423,
+            2960091.454985593,
+            3077173.0380560146
+          ],
+          "median_ops_per_second": 2925444.0706037674,
+          "median_seconds": 0.0017093820000000002
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 1,
+          "samples": [
+            133774.4393861059,
+            133321.53348880936,
+            136619.17010138644,
+            133181.1835976931
+          ],
+          "median_ops_per_second": 133547.9864374576,
+          "median_seconds": 0.0374398335
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "rename",
+          "concurrency": 16,
+          "samples": [
+            122403.59034211191,
+            125501.21419914713,
+            128449.85482083607,
+            119441.4659060666
+          ],
+          "median_ops_per_second": 123952.40227062952,
+          "median_seconds": 0.0403443635
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 1,
+          "samples": [
+            75454.73019516305,
+            75752.39819593543,
+            75977.95672815274,
+            75033.9753840539
+          ],
+          "median_ops_per_second": 75603.56419554923,
+          "median_seconds": 0.0661347045
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "seed",
+          "concurrency": 16,
+          "samples": [
+            78591.90715240112,
+            80410.85055654682,
+            79484.32604063583,
+            80197.26988604385
+          ],
+          "median_ops_per_second": 79840.79796333984,
+          "median_seconds": 0.062625873
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 1,
+          "samples": [
+            123451.4893298779,
+            119105.45608992747,
+            122773.40606233472,
+            120141.02538010398
+          ],
+          "median_ops_per_second": 121457.21572121934,
+          "median_seconds": 0.0411715945
+        },
+        {
+          "system": "xfs",
+          "label": "mutation",
+          "action": "unlink",
+          "concurrency": 16,
+          "samples": [
+            69107.07331074601,
+            70240.86759496716,
+            68775.91390466035,
+            67833.31282053953
+          ],
+          "median_ops_per_second": 68941.49360770319,
+          "median_seconds": 0.07252568200000001
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 1,
+          "samples": [
+            453597.4276743891,
+            463766.4770316267,
+            463923.1291993626,
+            456704.7483679462
+          ],
+          "median_ops_per_second": 460235.61269978643,
+          "median_seconds": 0.2172928025
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "lookup",
+          "concurrency": 16,
+          "samples": [
+            2174901.2524147113,
+            2155049.752448357,
+            2033760.133489507,
+            1867205.4326117998
+          ],
+          "median_ops_per_second": 2094404.942968932,
+          "median_seconds": 0.047786324000000005
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "ls-ln",
+          "concurrency": 1,
+          "samples": [
+            249258.86424140437,
+            249756.26095085236,
+            245896.12824348942,
+            248198.96472349192
+          ],
+          "median_ops_per_second": 248728.91448244813,
+          "median_seconds": 0.4020459550083615
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir",
+          "concurrency": 1,
+          "samples": [
+            5597855.439189825,
+            5598524.855882773,
+            5566879.206403514,
+            5506174.045426266
+          ],
+          "median_ops_per_second": 5582367.32279667,
+          "median_seconds": 0.017913685
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "readdir-stat",
+          "concurrency": 1,
+          "samples": [
+            726113.7968446871,
+            731257.1533859923,
+            724060.4213650797,
+            725300.9531136308
+          ],
+          "median_ops_per_second": 725707.3749791589,
+          "median_seconds": 0.137796631
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 1,
+          "samples": [
+            566275.7757478389,
+            574555.0471911649,
+            573021.9719888753,
+            566243.2746790804
+          ],
+          "median_ops_per_second": 569648.8738683572,
+          "median_seconds": 0.1755528905
+        },
+        {
+          "system": "xfs",
+          "label": "wide",
+          "action": "stat",
+          "concurrency": 16,
+          "samples": [
+            3514165.495688154,
+            3464828.1826352514,
+            3236975.4788749153,
+            3344813.2900135415
+          ],
+          "median_ops_per_second": 3404820.7363243965,
+          "median_seconds": 0.029379247499999997
+        }
+      ]
+    }
+  },
+  "evidence": {
+    "ram_directory": {
+      "path": "/data1/compactfs-directory-ram-M0w83MWp/directory-validation.json",
+      "sha256": "0c39290fe53a06d2f24e8806afbec432b478fd21fe1a63d43f31fc77d61c94d7"
+    },
+    "compact_names": {
+      "path": "/data1/compactfs-directory-names-T2tPJ3b7/directory-names-validation.json",
+      "sha256": "6470ee664b021da3a79f3a9317f7b67597b7e1ee9370e77d3058d566994cbb96"
+    },
+    "client_cache_unit": {
+      "path": "/data1/compactfs-client-metadata-cache-hfhbur9l/validation.json",
+      "sha256": "fc634516874986b11ccfc71779fa6db8d9e691f34d012f49c3167b613923c521"
+    },
+    "wire_omission": {
+      "path": "/data1/compactfs-metadata-cursor-wire-7lagdkon/validation.json",
+      "sha256": "f31b412da6fc1a7621681f51760101bf5e77c790fe4e056f0c77ce486afbe6f8"
+    },
+    "final_kernel_normal_race": {
+      "path": "/data1/compactfs-directory-plus-auto-ATfZqvWD/validation.json",
+      "sha256": "564206d4b6e42474980f2c653931b4e2db915a22f02b3c78aff90212f5e706e1"
+    },
+    "final_xfstests": {
+      "path": "/data1/cf27-v55hg4z6/final-audit.json",
+      "sha256": "b5b222f8d348d54fb7ee256b6ead432dbad9f9ff65d191d269cc9c17aa65ff61"
+    },
+    "xfstests_source_alignment": {
+      "path": "/data1/cf27-v55hg4z6/final-source-alignment.json",
+      "sha256": "97c7d709dd58706839be314316fe0611133805c49d0282a27d6a0026496cf881"
+    },
+    "earlier_xfstests_with_environment_failures": {
+      "path": "/data1/compactfs-ram-auto-xfstests-w5qpfuj0/final-audit.json",
+      "sha256": "c3159b0ab12201e87b960e6d37f437f0b3b4485a89ca02d3fe708f6f0c6003bd"
+    },
+    "automatic_matrix_audit": {
+      "path": "/data1/compactfs-meta-ram-auto-audit-t4mgo4v2/audit.json",
+      "sha256": "9f20c6ccd3ed1eab2c5bfd41824fc8343d2e7ff490dcca35ed7e418c1eb010f0"
+    },
+    "integration_commands": {
+      "path": "/data1/compactfs-meta-ram-plus-h5gl39mj/integration-validation.json",
+      "sha256": "e5931ae30e8742421acfabb92afab28d622a39184849c02c5a61930fcf4bc36a"
+    },
+    "earlier_race_403_analysis": {
+      "path": "/data1/compactfs-rf3-authorization-audit-nwfx8gae/analysis.json",
+      "sha256": "fc5f295bfb3d67169a94dc273a2a51c7d669ea899eb9eea90671a333e8fbeb45"
+    },
+    "final_three_matrix_audit": {
+      "path": "/data1/compactfs-meta-ram-final-audit-uefrawma/audit.json",
+      "sha256": "0019b939798e3225a86a668557036336605aeb56b6b07543da68a7479ccd3254"
+    }
+  },
+  "limitations": [
+    "Local series are sequential periods with identical tools and controls, not a randomized cross-version AB experiment; changes are composite.",
+    "API-return empty-file mutation rates are not per-file durable throughput. Parent-directory fsync follows untimed validation and is recorded separately.",
+    "No global drop_caches. Local FUSE default entry/attr TTL 1s; hot reads explicitly prewarm. CPU0-7/GOMAXPROCS8, not reserved.",
+    "FUSE counters cover the complete utility and untimed validation/barriers. LOOKUP counts are independent kernel requests, excluding bridge Lookup inside PLUS.",
+    "Reopen checks complete unique names and Info success, not every attribute value. ls output discarded with exit0, without a row-count check.",
+    "Remote benchmark is a warm loopback, single-goroutine stat experiment, with a context-only Gate; not cross-machine or weighted-Raft performance.",
+    "Explicit client metadata cache permits bounded stale reads; no subscriber ACK, complete core pending event stream, server active-inode filtering, or kernel invalidation notifications."
+  ],
+  "remote": {
+    "source": "5688691cfc07c45f7157bc172ca6c7106e83858e",
+    "summary": {
+      "path": "/data1/compactfs-remote-meta-cache-final-o6xe2ax7/summary.json",
+      "sha256": "1539647182e65040b95295065a698c32b5ad1b1f0b5889aa4e912d16a810d2a9"
+    },
+    "independent_audit": {
+      "path": "/data1/compactfs-remote-meta-cache-final-o6xe2ax7/independent-audit.json",
+      "sha256": "45ab1e7cdd6716f1b4bc6dcf50bfea0c045414470907ebdd68518f81c491dc56"
+    },
+    "post_exit_manifest": {
+      "path": "/data1/compactfs-remote-meta-cache-final-o6xe2ax7/final-manifest.json",
+      "sha256": "2495e63721528a36b4aec59c7bf5c231a7d129751241a953c17072539026c957"
+    },
+    "dataset_files": 1024,
+    "formal_samples": 8,
+    "operations_per_sample": 4096,
+    "preparation_samples": 2,
+    "preparation_operations_each": 1024,
+    "client_policy": {
+      "TTL": "30s",
+      "MaxEntries": 8192,
+      "MaxBytes": 8388608
+    },
+    "statistics": {
+      "strict": {
+        "ops_per_second": [
+          2566.739402626233,
+          2542.421481769222,
+          2585.9852044447516,
+          2533.8905761229303
+        ],
+        "median_ops_per_second": 2554.5804421977273,
+        "query_rpc": [
+          12288,
+          12288,
+          12288,
+          12288
+        ],
+        "query_rpc_total": 49152,
+        "query_getattr_total": 32768,
+        "query_lookup_total": 16384,
+        "query_readdir_total": 0,
+        "feed_ram_reads_total": 283,
+        "gate_total": 49202
+      },
+      "cache": {
+        "ops_per_second": [
+          10115.820164248616,
+          21956.690053632807,
+          22272.504043470883,
+          23973.5147913016
+        ],
+        "median_ops_per_second": 22114.597048551845,
+        "query_rpc": [
+          1814,
+          0,
+          0,
+          0
+        ],
+        "query_rpc_total": 1814,
+        "query_getattr_total": 907,
+        "query_lookup_total": 907,
+        "query_readdir_total": 0,
+        "feed_ram_reads_total": 42,
+        "gate_total": 1822
+      },
+      "cache_over_strict_median_ratio": 8.656841132599633
+    },
+    "invalidation": {
+      "after": {
+        "getattr": 37340,
+        "lookup": 19341,
+        "readdir": 0,
+        "feed_ram_reads": 364,
+        "gate": 56753
+      },
+      "attempts": {
+        "cache": 5,
+        "strict": 1
+      },
+      "before": {
+        "getattr": 37337,
+        "lookup": 19339,
+        "readdir": 0,
+        "feed_ram_reads": 361,
+        "gate": 56745
+      },
+      "delta": {
+        "getattr": 3,
+        "lookup": 2,
+        "readdir": 0,
+        "feed_ram_reads": 3,
+        "gate": 8
+      },
+      "inode": 39,
+      "name": "f000037",
+      "new_size": 10,
+      "note": "API mutation completed without subscriber ACK; polling checks may see old cached size before async invalidation.",
+      "observations": [
+        {
+          "elapsed_nanos": 669943,
+          "is_new": true,
+          "mode": "strict",
+          "size": 10
+        },
+        {
+          "elapsed_nanos": 767508,
+          "is_new": false,
+          "mode": "cache",
+          "size": 3
+        },
+        {
+          "elapsed_nanos": 1905608,
+          "is_new": false,
+          "mode": "cache",
+          "size": 3
+        },
+        {
+          "elapsed_nanos": 3023980,
+          "is_new": false,
+          "mode": "cache",
+          "size": 3
+        },
+        {
+          "elapsed_nanos": 4096524,
+          "is_new": false,
+          "mode": "cache",
+          "size": 3
+        },
+        {
+          "elapsed_nanos": 5732025,
+          "is_new": true,
+          "mode": "cache",
+          "size": 10
+        }
+      ],
+      "observed_after_mutation_begin_nanos": {
+        "cache": 5732463,
+        "strict": 670379
+      },
+      "old_size": 3,
+      "peer_setattr_nanos": 177608,
+      "verified_both": true
+    },
+    "note": "First cached formal sample includes1814 query RPC; later three0. Warm traversal did not assert complete RAM residency. Four old-size peer observations precede new-size visibility at about5.7ms. Original producer summary contains a stale pre-print coordinator.stdout hash; post-exit manifest records actual final captures without altering original evidence.",
+    "storage_policy": {
+      "engine": "bbolt",
+      "backend": "Local",
+      "codec": "raw",
+      "chunk_bytes": 65536,
+      "workers": 2,
+      "write_queue": 8,
+      "staging": false,
+      "history": false,
+      "metadata_backup": false,
+      "fpga": false,
+      "timed_scope": "Metadata stat only, no payload or fsync throughput",
+      "cpu_affinity": "Not pinned; not comparable to local 8CPU matrix"
+    }
+  }
+}

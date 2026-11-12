@@ -47,8 +47,8 @@ gzip 固定码快速解码完整验证成员、ISIZE 与 CRC 后才输出；单�
 | 卷格式 | `fs/format` v2 二进制标记，metadata schema v7、codec registry v2，元数据事务校验和原子发布 | 固定 raw 窗口、chunking/CDC 参数、哈希、格式与 codec 注册表版本；实际压缩格式逐 chunk 记录，未知值显式拒绝 |
 | 对象键 | chunks/xxh3-128/ab/cd/hash | 分片目录，raw/压缩共用原始内容标识，Ref.Codec 记录实际表示 |
 | 引用校验 | chunk.ValidateHash + codec/manifest 校验 | 元数据历史直接校验 digest，普通叶子不构造路径/叶子副本；CDC 完整校验，格式与校验和不变 |
-| 元数据 | 自有 Engine + bbolt/Pebble（auto 新库默认 bbolt） | 实时键空间直接落在事务型 B+tree；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
-| 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次 B+tree 提交 |
+| 元数据 | 自有 Engine + bbolt/Pebble/native（auto 新库默认 bbolt） | 统一事务键空间，bbolt B+tree / Pebble LSM / native AVL+WAL；inode、目录和 chunk 引用保持独立记录，不重写 JSON manifest；旧 `metadata.log` 不自动迁移 |
+| 元数据写入 | 容量 512 的异步队列、单 writer、100 µs 收集窗口、每事务最多 256 条 | 命名空间在队列接收后发布，合并小事务避免每个 FUSE 操作承担一次引擎提交 |
 | 默认元数据同步 | SyncInterval，50 ms；显式 Sync/文件 fsync 建立确认边界 | 队列尾部屏障等待此前事务再执行 `db.Sync`；`NoFreelistSync` 避免每次提交复制增长的 freelist，异步写失败毒化引擎 |
 | backend | 自有 Backend，Local/Memory/Afero/S3/Array/Prefix | Afero 复用现有 v1.9.5 依赖，要求原子 Rename/Sync 与单实例写入；CLI 默认 Local，可选择 S3，支持条件 PUT、校验与分页，无远程元数据协调 |
 | S3 SDK | AWS SDK Go v2：core v1.47.5、config v1.33.13、credentials v1.20.13、s3 v1.114.6；smithy-go v1.28.7 | 显式 AK/SK/token 或默认凭据链、SigV4、自定义 endpoint、S3 URI 与 auto/path/virtual 寻址；显式 Content-MD5 避免依赖可选 checksum trailer，单 PUT 上限 5 GiB，非 seek 输入落临时文件而非整对象内存 |
@@ -88,7 +88,7 @@ race 使用 cgo 只是测试工具要求；产品及正式构建继续保持无 
 
 实验 `fs/meta/pebble` 固定 `github.com/cockroachdb/pebble/v2 v2.1.7`：紧凑 I/D、只用 block cache、MemTable、Bloom、WAL/WriteBatch/Snapshot；默认每次修改同步 WAL，NoSync 另行显式选择。原型不承担现有 chunk 与备份契约。FreeCache v1.2.7、Ristretto/v2 v2.4.2 只在临时 modfile 的静态读取基准中比较，没有加入产品依赖或可变元数据缓存；[数据与边界](../docs/metadata-pebble.md)。
 
-生产 bucket 引擎新增 `meta.PebbleEngine`，沿用 Namespace/chunk schema，与 bbolt 实现相同 Engine 合约；默认 128 MiB block cache、16 MiB MemTable、50 ms WAL 同步间隔。公共交换镜像采用二进制 bbolt 容器，保留全部 bucket；可导入两种引擎。当前 RAM Namespace 仍存在，区别于之前的独立 Pebble Store。
+生产 bucket 引擎新增 `meta.PebbleEngine`，沿用 Namespace/chunk schema，与 bbolt 实现相同 Engine 合约；默认 128 MiB block cache、16 MiB MemTable、50 ms WAL 同步间隔。公共交换镜像采用二进制 bbolt 容器，保留全部 bucket；可导入bbolt/Pebble/native。当前 RAM Namespace 仍存在，区别于之前的独立 Pebble Store。
 
 CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage 的 metadata_engine/metadata_cache_bytes；meta.Open 自动识别文件/目录，拒绝类型错配。metadata export/import/migrate 与 backup/rebuild 共用二进制镜像，不转 JSON，不复制 backend 对象；恢复原子交换且保留旧 native 库，Linux 之外目录安装暂不支持。
 

@@ -17,3 +17,5 @@ core 的可选 `DirectoryNamesProvider` 将紧凑页提供给本地 FUSE；未�
 Lookup 每次仍取得当前属性。已有子适配器的稳定 inode/type 相同则复用，新的名字替换或类型不同重新构造；lookup 引用登记与 FORGET 仍由 go-fuse 管理，不将适配器变成永久缓存。
 
 实现入口是 [directory_index.go](../fs/meta/directory_index.go)、[directory.go](../fs/meta/directory.go)、[core 可选接口](../fs/core/directory.go)和 [FUSE 句柄](../export/fuse/directory.go)。测试覆盖原始字节名、全部Kind、删除游标与前后插入、别名/跨类型交换/替换、Load 重建与失败、完整旧/新状态、实际队列反压读进展，以及格式切换/失败重试/Lookup复用与FORGET；`BenchmarkDirectoryRAMPage` 的 Names/Full 配对仅测 RAM API，不能当成 FUSE 吞吐。
+
+2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。

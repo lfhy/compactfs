@@ -55,3 +55,5 @@ Meta 组装方为每个 Namespace 开启 1024 笔 RAM journal，向 files 服务
 当前传输命名空间级失效记录，客户端只清除已有缓存依赖；尚未在服务端按活跃 inode 过滤。溢出读者自行 RESET，发布者不遍历订阅者，也不等 ACK。journal 为易失状态，不替代复制日志或备份。
 
 实现见 [files 缓存](../fs/cluster/files/metadata_cache.go)、[变更传输](../fs/cluster/files/metadata_changes.go)、[共享选项](../fs/option/metadata_cache.go)与[服务组装](../cmd/server/namespaces.go)。Namespace 记录契约见[变更游标](metadata-changes.md)，本地 RAM 查询见[目录索引](metadata-ram.md)。
+
+2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。

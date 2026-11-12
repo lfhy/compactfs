@@ -18,7 +18,7 @@ page, err := ns.ReadChanges(cursor, 256)
 
 `GetAttrSnapshot`、`LookupAttrSnapshot` 在同一次 RAM 读锁下返回独立属性值与 cursor，不复制或暴露 chunk manifest；负查询也返回观察到的 cursor。名字查询保留实际 parent/name。`ReadDirPageSnapshot` 从[有序 RAM 索引](metadata-ram.md)在同一短读锁下取得页面与 cursor，不等待 mutation 锁、Barrier 或持久读取；页面之间仍允许目录变化，不能当作跨页固定快照。
 
-这些快照只覆盖 Namespace **已接受并发布**的属性。core 的打开句柄和 staged 状态可以在 Namespace 发布前已经提供新的 size/mtime/ctime；该状态不在本 cursor 内。未来网络订阅需要另外覆盖这些前台 pending 状态的完成、撤销与重连。直接调用 EngineStore 或裸引擎的维护操作也不属于在线 Namespace publication；恢复/替换仍须停止导出和后台任务，再执行 Load。
+这些快照只覆盖 Namespace **已接受并发布**的属性。core 的打开句柄和 staged 状态可以在 Namespace 发布前已经提供新的 size/mtime/ctime；该状态不在本 cursor 内。若要完整事件覆盖，网络消费者还需纳入这些前台 pending 状态的完成、撤销与重连；当前显式客户端缓存用TTL限制这部分陈旧。直接调用 EngineStore 或裸引擎的维护操作也不属于在线 Namespace publication；恢复/替换仍须停止导出和后台任务，再执行 Load。
 
 ## 有界记录与 RESET
 

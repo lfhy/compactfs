@@ -286,3 +286,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 分布式后续实现的真实主备切换、RF3直连/代理、压缩节点回退、协调备份恢复与三轮同边界性能见[v1报告](distributed-v1-validation-20261109.md)及[原始JSON](distributed-v1-validation-20261109.json)。其单Meta A/B与双Meta功能样本分别记录，未测物理跨机或FPGA吞吐。
 
 2026-11-12 自研 native 元数据引擎的两轮实现、批量提交及 Range 分配优化见[实测报告](metadata-native-validation-20261112.md)与[JSON](metadata-native-validation-20261112.json)。同盘四轮对照中，native 的单线程 create 为 15,771 次/s、rename 为 19,433 次/s，bbolt 分别为 16,153 和 18,501；多数操作未整体超过 bbolt，与原生 XFS 仍有明显差距。这些是空文件元数据 API 返回吞吐，不能替代上文数据 I/O、逐文件持久写或分布式测量。
+
+2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。

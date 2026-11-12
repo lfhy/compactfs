@@ -213,3 +213,5 @@ READDIRPLUS 为登记 inode 而内部调用的 Lookup 不计为另一条内核�
 真实挂载测试另外确认单个未修改 inode 在 TTL 内连续 stat 不增加 lookup/getattr，内核缓存确实生效。
 GetXAttr 能力回归在不同 inode 连续调用 50 次，daemon 最多收到一次；raw 计数回归确认 PLUS 内部
 Lookup 不重复计数。全量 pure Go、相关 race、vet、构建及实际百万 FUSE 读取通过。
+
+2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。

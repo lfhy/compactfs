@@ -147,3 +147,5 @@
 - metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。
 
 - metadata-ram.md 维护每目录 RAM AVL 与成功发布、Open/Load 重建的关系；分页不跨 DB/Barrier，读可见性与持久同步分开。记录每dentry额外索引节点和全量RAM限制，不把RAM微基准等同FUSE吞吐或声称已统一inode所有权。
+
+- metadata-cache-validation-20261112.md/.json 分别绑定最终clean远端缓存、早期AUTO和最终默认PLUS矩阵；保留首轮refill/实际陈旧观测、AUTO的Info回退、历史失败与最终选例范围。RAM微基准不代替FUSE性能，无ACK缓存不声称线性一致。
