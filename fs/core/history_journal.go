@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cache/writer"
@@ -156,11 +155,11 @@ func (f *FileSystem) startHistoryJournal(config *HistoryConfig) error {
 }
 
 func (h *Handle) writeJournalHistory(ctx context.Context, data []byte, off int64) error {
+	if err := h.fs.checkWriteRange(off, len(data)); err != nil {
+		return err
+	}
 	if len(data) == 0 {
 		return nil
-	}
-	if off < 0 || off > math.MaxInt64-int64(len(data)) {
-		return syscall.EFBIG
 	}
 	f := h.fs
 	for {

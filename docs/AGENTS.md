@@ -121,3 +121,5 @@
 - fuse-seek.md 维护打开文件的 SEEK_DATA/SEEK_HOLE EOF 边界、保守 all-data 表示与 pending/orphan 属性；独立回调和内核回归不代替完整上游执行，不声称精确物理空洞或 extent。
 
 - xfstests-fallocate-statfs-20261112.md/.json 记录逻辑 statfs 的 I/O 粒度与容量单位分离，保留旧 helper 的逐字节 posix_fallocate 进展证据和新 helper 的 1/16 MiB 官方 holetest 结果。并行完整套件下的小卷诊断不是吞吐基准，不重写完整基线的超时或声称整个 mmap 套件已通过。
+
+- write-range.md 维护共享文件大小/写入范围的整数边界，以及拒绝时 quota、pending、history/journal、外部提交和 dentry 不发生变更的契约。最大合法偏移仅验证整数运算，不声称支持接近8EiB的稀疏 manifest；真实上游564复验与单元边界测试分开记录。

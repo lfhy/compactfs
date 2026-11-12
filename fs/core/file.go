@@ -48,6 +48,9 @@ func (f *FileSystem) CreateFile(ctx context.Context, parent uint64, name string,
 	if size < 0 {
 		return nil, syscall.EINVAL
 	}
+	if err := f.checkFileSize(size); err != nil {
+		return nil, err
+	}
 	entry, err := f.namespace.Create(ctx, parent, name, meta.KindFile, 0o600, 0, 0)
 	if err != nil {
 		return nil, err
@@ -97,6 +100,11 @@ func (f *File) SetAttr(ctx context.Context, update AttrUpdate) (meta.Entry, erro
 	}
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
+	}
+	if update.Size != nil {
+		if err := f.h.fs.checkFileSize(*update.Size); err != nil {
+			return meta.Entry{}, err
+		}
 	}
 	f.h.opMu.Lock()
 	defer f.h.opMu.Unlock()

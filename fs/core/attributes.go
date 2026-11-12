@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"math"
 	"syscall"
 	"time"
 
@@ -123,6 +122,11 @@ func (f *FileSystem) SetAttr(ctx context.Context, inode uint64, update AttrUpdat
 		return meta.Entry{}, err
 	}
 	if attr.Kind == meta.KindFile {
+		if update.Size != nil {
+			if err := f.checkFileSize(*update.Size); err != nil {
+				return meta.Entry{}, err
+			}
+		}
 		h, err := f.Open(inode)
 		if err != nil {
 			return meta.Entry{}, err
@@ -169,8 +173,10 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 	if attr.Kind != meta.KindFile {
 		return meta.Entry{}, regularFileError(attr.Kind)
 	}
-	if update.Size != nil && (*update.Size < 0 || *update.Size > math.MaxInt64-int64(f.splitter.Size)) {
-		return meta.Entry{}, syscall.EFBIG
+	if update.Size != nil {
+		if err := f.checkFileSize(*update.Size); err != nil {
+			return meta.Entry{}, err
+		}
 	}
 	if f.staging != nil {
 		state := f.stagedFile(inode)

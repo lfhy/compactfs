@@ -68,6 +68,9 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 		return meta.Entry{}, errors.New("invalid external chunk patch")
 	}
 	fs := f.h.fs
+	if err := fs.checkFileSize(size); err != nil {
+		return meta.Entry{}, err
+	}
 	if err := f.sync(ctx, true); err != nil {
 		return meta.Entry{}, err
 	}

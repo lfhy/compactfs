@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"math"
 	"syscall"
 	"time"
@@ -47,6 +46,9 @@ func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) erro
 }
 
 func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64) ([]*pendingChunk, error) {
+	if err := h.fs.checkWriteRange(off, len(data)); err != nil {
+		return nil, err
+	}
 	if h.firstErr != nil {
 		return nil, h.firstErr
 	}
@@ -64,9 +66,6 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 	}
 	if h.entry.Kind != meta.KindFile {
 		return nil, syscall.EISDIR
-	}
-	if off < 0 || off > math.MaxInt64-int64(len(data)) {
-		return nil, errors.New("write offset overflows file size")
 	}
 	end := off + int64(len(data))
 	newSize := h.entry.Size

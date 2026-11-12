@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"math"
 	"sync"
 	"syscall"
 	"time"
@@ -68,8 +67,8 @@ func (f *FileSystem) stagedEntry(state *stagedFile, inode uint64) (meta.Entry, e
 }
 
 func (f *FileSystem) writeStaged(ctx context.Context, inode uint64, data []byte, off int64) error {
-	if off < 0 || off > math.MaxInt64-int64(len(data)) {
-		return syscall.EINVAL
+	if err := f.checkWriteRange(off, len(data)); err != nil {
+		return err
 	}
 	if len(data) == 0 {
 		return nil

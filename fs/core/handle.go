@@ -87,9 +87,9 @@ func (h *Handle) Write(ctx context.Context, data []byte, off int64) (uint32, sys
 		d.writeOperations.Add(1)
 		defer func() { d.writeNanos.Add(time.Since(started).Nanoseconds()) }()
 	}
-	if off < 0 {
-		h.fs.recordHandleError("write", h, syscall.EINVAL)
-		return 0, syscall.EINVAL
+	if err := h.fs.checkWriteRange(off, len(data)); err != nil {
+		h.fs.recordHandleError("write", h, err)
+		return 0, RequestErrno(ctx, err)
 	}
 	write := h.writeBuffered
 	if h.fs.history != nil {

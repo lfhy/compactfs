@@ -91,3 +91,5 @@
 - Access.CreateDevice只创建类型/rdev/属性，无DataFile/raw/chunk，不计文件payload配额；普通OpenData拒绝设备。设备打开由FUSE客户端内核及挂载dev/nodev决定，不经backend或远程文件流，NBD卷仍要求KindFile。
 
 - 无 staging 的 resize 不能按逻辑 EOF 切片短对象或假定 manifest 覆盖所有空洞。截短仅在新 EOF 落入已存对象时完整读取校验并发布短引用；落在短对象后的零区或缺失 ref 中保留隐式洞，裁掉后续引用即可。缓存原文不可变，不向借用切片 append 或写零；File.Truncate/SetAttr 为各导出共用入口，卷格式与同步边界不变。稀疏回归覆盖两原生引擎、有无 staging、原卷重开及再次扩展不复活旧尾。
+
+- `write_range.go` 统一非空 Write 的目标 EOF 与 CreateFile/CommitExternal/SetAttr 大小上限（MaxInt64-raw窗口，与既有truncate一致）；先减法检查再接受quota、history/journal、pending或raw buffer，非法大范围为EFBIG且不得污染sticky error。负Write offset为EINVAL，非负空Write保留no-op。File/Access SetAttr与CommitExternal应在flush已有尾块前拒绝非法size；CreateFile拒绝前不能创建dentry。该整数上限不代表已验证巨大稀疏manifest容量。三导出及直传边界见[写入范围](../../docs/write-range.md)，双引擎staging/history/reopen验证见write_range_test.go。

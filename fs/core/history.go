@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
@@ -114,11 +113,11 @@ func (h *Handle) writeHistory(ctx context.Context, data []byte, off int64) error
 }
 
 func (h *Handle) writeBackendHistory(ctx context.Context, data []byte, off int64) error {
+	if err := h.fs.checkWriteRange(off, len(data)); err != nil {
+		return err
+	}
 	if len(data) == 0 {
 		return nil
-	}
-	if off < 0 || off > math.MaxInt64-int64(len(data)) {
-		return syscall.EFBIG
 	}
 	f := h.fs
 	unlock := f.lockHistory(h.inode)

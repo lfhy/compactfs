@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"runtime"
 	"strings"
 	"sync"
@@ -500,6 +499,9 @@ func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off 
 }
 
 func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off int64) error {
+	if err := f.checkWriteRange(off, len(data)); err != nil {
+		return err
+	}
 	if len(data) == 0 {
 		return nil
 	}
@@ -509,9 +511,6 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 	}
 	if entry.Kind != meta.KindFile {
 		return syscall.EISDIR
-	}
-	if off > math.MaxInt64-int64(len(data)) {
-		return errors.New("write offset overflows file size")
 	}
 	end := off + int64(len(data))
 	newSize := entry.Size

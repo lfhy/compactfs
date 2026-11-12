@@ -211,6 +211,7 @@ compactfs/
 | FPGA 事务、多核和扩展 SDK | [fpga.go](../codec/fpga.go)、[fpga_group.go](../codec/fpga_group.go)、`codec/multifpga*.go` |
 | 编码与解码、gzip 快速路径 | [encoder.go](../codec/encoder/encoder.go)、[decoder.go](../codec/decoder/decoder.go)、[gzip_fixed.go](../codec/decoder/gzip_fixed.go) |
 | worker HTTP、FD、进程与租借 | `codec/worker/{client,server,file,result,process,device_lock}.go`，平台差异见同目录 `*_linux.go`/`*_other.go` |
+| 写入目标 EOF 与 chunk 窗口整数边界 | [write_range.go](../fs/core/write_range.go)、[真实状态与重开回归](../fs/core/write_range_test.go)、[各导出契约](../docs/write-range.md) |
 | FUSE 挂载、命名空间和读回复 | [mount.go](../export/fuse/mount.go)、[node.go](../export/fuse/node.go)、[handle.go](../export/fuse/handle.go)、`read_*.go` |
 | FUSE SEEK_DATA/SEEK_HOLE 的 EOF 边界 | [handle.go](../export/fuse/handle.go)、[回调测试](../export/fuse/seek_test.go)、[Linux 挂载测试](../export/fuse/seek_mount_linux_test.go)、[保守 extent 说明](../docs/fuse-seek.md) |
 | NBD 传输、持久卷与内核挂接 | [server.go](../export/blk/server.go)、[volume.go](../export/blk/volume.go)、[attach_linux.go](../export/blk/attach_linux.go) |
