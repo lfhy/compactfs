@@ -22,14 +22,21 @@ func TestMountedDirectoryNoGaps(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise kernel directory cookies")
 	}
-	for _, kind := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
-		t.Run(kind, func(t *testing.T) {
-			testMountedDirectoryNoGaps(t, kind)
+	for _, mode := range []struct {
+		name    string
+		options Options
+	}{{name: "defaultplus"}, {name: "explicitauto", options: Options{ReadDirPlusAuto: true}}} {
+		t.Run(mode.name, func(t *testing.T) {
+			for _, kind := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
+				t.Run(kind, func(t *testing.T) {
+					testMountedDirectoryNoGaps(t, kind, mode.options)
+				})
+			}
 		})
 	}
 }
 
-func testMountedDirectoryNoGaps(t *testing.T, kind string) {
+func testMountedDirectoryNoGaps(t *testing.T, kind string, options Options) {
 	root, _ := metadataFixture(t, option.WithMetadata(meta.Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20}))
 	ctx := context.Background()
 	const files = 10000
@@ -42,7 +49,7 @@ func testMountedDirectoryNoGaps(t *testing.T, kind string) {
 	if err := os.Mkdir(mountpoint, 0700); err != nil {
 		t.Fatal(err)
 	}
-	server, err := Mount(root.FS, mountpoint, Options{})
+	server, err := Mount(root.FS, mountpoint, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,4 +123,5 @@ func testMountedDirectoryNoGaps(t *testing.T, kind string) {
 			}
 		}
 	}
+	t.Logf("readdirplus_auto=%t metadata=%+v", options.ReadDirPlusAuto, fixtureStorage(root).StatsSnapshot().FuseMetadata)
 }

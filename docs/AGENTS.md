@@ -2,7 +2,7 @@
 
 `metadata-client-cache.md` 记录实际挂载进程 RAM 缓存、共享CLI/TOML、无ACK失效和有界陈旧边界；不能写成默认强一致缓存或完整core pending事件流。`metadata-design.md`/`metadata-changes.md` 与当前网络消费者同步，历史报告保留原结论和版本。
 
-- metadata-changes.md 与 metadata-changes-validation-20261112.json 说明 Namespace opt-in RAM journal/cursor、原子属性快照、固定记录/名字上限及 RESET。只覆盖成功 Namespace publication，不把 core pending 属性、files 网络订阅或异步客户端缓存写成已实现；默认强一致 Gate 和确认边界保持原状。保留旧 feature 基线 mmap 夹具阻塞的额外 mounted FAIL，不以普通 race 通过代替挂载验证。
+- metadata-changes.md 与 metadata-changes-validation-20261112.json 说明 Namespace opt-in RAM journal/cursor、原子属性快照、固定记录/名字上限及 RESET。只覆盖成功 Namespace publication，journal基础与后续files网络消费者分开；完整core pending属性事件仍未实现，显式客户端缓存允许有界陈旧，默认权威查询和确认边界保持原状。保留旧 feature 基线 mmap 夹具阻塞的额外 mounted FAIL，不以普通 race 通过代替挂载验证。
 
 - history-performance-20261105.md/.json 保存 journal 各提交、旧版隔离控制、最新版路径/时间回滚、随机数据和分配/GC。记录同一负载的首轮与去重中位数，Write 和 backend 完成分开；确认策略变化不能冒充同持久性提速，不承诺所有场景 30 倍。二进制构建戳和 runner 的源码工作树戳分别保留。
 

@@ -12,7 +12,7 @@ RAM 可见性与持久确认不同：普通异步修改仍按原规则接受，�
 
 代价是每个活跃 dentry 额外保留一个有序节点；Namespace 当前仍全量加载元数据，没有字节级淘汰。引擎自己的 KV 索引与该 RAM 索引职责不同，不能把取消目录数据库查询描述为整个进程内存下降。
 
-core 的可选 `DirectoryNamesProvider` 将紧凑页提供给本地 FUSE；未实现该接口的远端 Access 继续用 ReadDirectory。FUSE 启用 READDIRPLUS_AUTO，让内核按属性需求选择 PLUS；显式禁用 PLUS 时保留调用者设置。普通 READDIR 使用名字页，PLUS 使用属性页；切换格式以最后已消费名字续读，失败不推进游标，Seekdir/Releasedir 同时处理两种表示。每个目录句柄只持一页，释放时清除。
+core 的可选 `DirectoryNamesProvider` 将紧凑页提供给本地 FUSE；未实现该接口的远端 Access 继续用 ReadDirectory。FUSE 默认保持目录携带属性；显式 `--readdirplus-auto` / `fuse.readdirplus_auto = true`（SDK `Options.ReadDirPlusAuto`）才启用 READDIRPLUS_AUTO，让内核按需求选择 PLUS。纯名字扫描可减少属性和适配器开销，但随后逐项取属性可能增加往返；应按实际负载选择。显式禁用 PLUS 时保留调用者设置。本地两种回复均用紧凑名字页枚举；PLUS 仅在发出每个条目时由桥接 Lookup 获取新属性并登记引用，不把预取的旧页属性重新授予完整TTL。远端无可选接口时继续使用属性页；切换格式以最后已消费名字续读，失败不推进游标，Seekdir/Releasedir 同时处理两种表示。每个目录句柄只持一页，释放时清除。
 
 Lookup 每次仍取得当前属性。已有子适配器的稳定 inode/type 相同则复用，新的名字替换或类型不同重新构造；lookup 引用登记与 FORGET 仍由 go-fuse 管理，不将适配器变成永久缓存。
 

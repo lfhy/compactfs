@@ -109,7 +109,9 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		var err error
 		var page []meta.Entry
 		var names []meta.DirectoryItem
-		if provider, ok := h.node.FS.(core.DirectoryNamesProvider); h.namesOnly && ok {
+		if provider, ok := h.node.FS.(core.DirectoryNamesProvider); ok {
+			// Both wire formats enumerate only names here. PLUS obtains fresh
+			// attributes through the bridge when emitting each lookup reference.
 			names, err = provider.ReadDirectoryNames(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 		} else {
 			page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())

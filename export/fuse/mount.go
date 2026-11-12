@@ -17,6 +17,10 @@ import (
 type Options struct {
 	AttrTTL time.Duration
 	Mount   gofuse.MountOptions
+	// ReadDirPlusAuto lets the kernel choose plain records for name-only scans.
+	// The default keeps attributes with directory entries, benefiting callers
+	// which enumerate names first and then stat them in a separate pass.
+	ReadDirPlusAuto bool
 	// DirectIO bypasses the kernel data cache for local files. The default is
 	// kernel cached, write-through I/O: FUSE must own the data modification path.
 	// Remote storage always uses direct I/O, regardless of this setting.
@@ -63,7 +67,7 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	}
 	directIO := options.DirectIO || storage.IsRemote()
 	applyDataCachePolicy(&mountOptions, directIO)
-	applyDirectoryCachePolicy(&mountOptions)
+	applyDirectoryCachePolicy(&mountOptions, options.ReadDirPlusAuto)
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
 	}
@@ -90,11 +94,11 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	return server, nil
 }
 
-func applyDirectoryCachePolicy(options *gofuse.MountOptions) {
+func applyDirectoryCachePolicy(options *gofuse.MountOptions, automatic bool) {
 	// Let the kernel request attributes when it needs them and use dense plain
 	// directory records for name-only scans. Without AUTO every directory read
 	// uses PLUS and registers an inode lookup reference for every returned name.
-	if !options.DisableReadDirPlus && options.DisabledCapabilities&gofuse.CAP_READDIRPLUS == 0 {
+	if automatic && !options.DisableReadDirPlus && options.DisabledCapabilities&gofuse.CAP_READDIRPLUS == 0 {
 		options.ExtraCapabilities |= gofuse.CAP_READDIRPLUS_AUTO
 	}
 }

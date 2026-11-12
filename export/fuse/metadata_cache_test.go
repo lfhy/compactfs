@@ -16,14 +16,16 @@ func TestDirectoryCachePolicyPreservesExplicitDisable(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		options gofuse.MountOptions
+		auto    bool
 		want    bool
 	}{
-		{"adaptive", gofuse.MountOptions{}, true},
-		{"no-plus", gofuse.MountOptions{DisableReadDirPlus: true}, false},
-		{"disabled-capability", gofuse.MountOptions{DisabledCapabilities: gofuse.CAP_READDIRPLUS}, false},
+		{"default-attributes", gofuse.MountOptions{}, false, false},
+		{"adaptive", gofuse.MountOptions{}, true, true},
+		{"no-plus", gofuse.MountOptions{DisableReadDirPlus: true}, true, false},
+		{"disabled-capability", gofuse.MountOptions{DisabledCapabilities: gofuse.CAP_READDIRPLUS}, true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			applyDirectoryCachePolicy(&test.options)
+			applyDirectoryCachePolicy(&test.options, test.auto)
 			if got := test.options.ExtraCapabilities&gofuse.CAP_READDIRPLUS_AUTO != 0; got != test.want {
 				t.Fatalf("AUTO=%t want %t", got, test.want)
 			}
@@ -85,7 +87,7 @@ func TestDirectoryNamesRetryAndModeSwitchPreserveCursor(t *testing.T) {
 	if entry, errno := h.Readdirent(ctx); entry != nil || errno != 0 {
 		t.Fatalf("EOF %+v %v", entry, errno)
 	}
-	if counts.names < 3 || counts.attrs != 1 {
+	if counts.names < 4 || counts.attrs != 0 {
 		t.Fatalf("names=%d attrs=%d", counts.names, counts.attrs)
 	}
 	if errno := h.Seekdir(ctx, 0); errno != 0 {

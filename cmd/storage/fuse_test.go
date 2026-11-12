@@ -126,3 +126,29 @@ func TestFuseDirectIOConfigAndOverrides(t *testing.T) {
 		t.Fatalf("CLI true override: %+v %v", opts, err)
 	}
 }
+
+func TestFuseDirectoryReadPolicyConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "volume.toml")
+	if err := os.WriteFile(path, []byte("[fuse]\nmountpoint='/mnt/directory-policy'\nreaddirplus_auto=true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"/mnt/directory-policy"}, false},
+		{[]string{"/mnt/directory-policy", "--readdirplus-auto"}, true},
+		{[]string{"-c", path}, true},
+		{[]string{"-c", path, "--readdirplus-auto=false"}, false},
+	} {
+		c := &mountCommand{}
+		if err := c.Init(tc.args...); err != nil {
+			t.Fatal(err)
+		}
+		opts, err := c.opts.FUSEConfig.Options()
+		if err != nil || opts.ReadDirPlusAuto != tc.want || c.opts.FUSEConfig.Settings()["readdirplus_auto"] != tc.want {
+			t.Fatalf("args=%v options=%+v settings=%v err=%v", tc.args, opts, c.opts.FUSEConfig.Settings(), err)
+		}
+	}
+}
