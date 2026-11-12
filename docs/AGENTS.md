@@ -4,6 +4,8 @@
 
 `metadata-kernel-cache.md` 记录CLI独占本地、无history/staging/direct的内核缓存资格、修改前属性版本失效及epoch重叠回复TTL0；不把它写成跨导出或分布式协议，也不将延长TTL等同允许陈旧。性能须区分完整预热、首次填充和修改。
 
+`metadata-kernel-cache-validation-20261113.md/.json` 绑定干净 b14a15e、132 个三轮正式样本与三引擎 84 个轻量上游 PASS；保留修改回退、短名字样本及另加长控制、首次冷态不可比和 cache-off 工作集混杂。零 RPC 的热 stat 是内核命中吞吐，不能称 daemon QPS 或整体达到 XFS；不改写外部已封报告和历史 JSON。
+
 `metadata-client-cache.md` 记录实际挂载进程 RAM 缓存、共享CLI/TOML、无ACK失效和有界陈旧边界；不能写成默认强一致缓存或完整core pending事件流。`metadata-design.md`/`metadata-changes.md` 与当前网络消费者同步，历史报告保留原结论和版本。
 
 - metadata-changes.md 与 metadata-changes-validation-20261112.json 说明 Namespace opt-in RAM journal/cursor、原子属性快照、固定记录/名字上限及 RESET。只覆盖成功 Namespace publication，journal基础与后续files网络消费者分开；完整core pending属性事件仍未实现，显式客户端缓存允许有界陈旧，默认权威查询和确认边界保持原状。保留旧 feature 基线 mmap 夹具阻塞的额外 mounted FAIL，不以普通 race 通过代替挂载验证。

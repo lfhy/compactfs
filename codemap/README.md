@@ -68,3 +68,5 @@ native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式�
 挂载进程的远端元数据缓存、无ACK失效、RAM目录及PLUS/AUTO实测见[当前契约](../docs/metadata-client-cache.md)和[集成验证](../docs/metadata-cache-validation-20261112.md)，不将显式有界陈旧模式写成默认强一致缓存。
 
 本地CLI独占挂载的操作失效、长属性缓存和目录页缓存见[内核元数据缓存](../docs/metadata-kernel-cache.md)；只适用于无history/staging/direct的唯一路径，不扩展远端或跨导出的一致性范围。
+
+对应[本地缓存与 XFS 实测](../docs/metadata-kernel-cache-validation-20261113.md)保留干净源码、三轮读写成绩及修改回退，区分热内核命中、首次填充和未达到 XFS 的项目。

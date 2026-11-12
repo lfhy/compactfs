@@ -1,0 +1,1257 @@
+{
+  "kind": "compactfs-exclusive-local-metadata-validation-v1",
+  "documented_date": "2026-11-13",
+  "measurement_date": "2026-11-12",
+  "goal_achieved": false,
+  "product_source": "b14a15e8569cbcf433d0d8473a8debef45ee2aa5",
+  "product_binary_sha256": "6d250593ee82fd2da0c8fa2fcd5aa3956fa955d441889f30c22b19344926ea29",
+  "baseline_source": "69116f516c4458971773c43533f809a87218ee05",
+  "baseline_binary_sha256": "419e42a4048e3408e57f568f3a0384153a570e7f5def9bc4fc59bf39ed807b7f",
+  "product_changes": [
+    "4655f9b8c76293012203028b6ee7f9bca763c1b1",
+    "b14a15e8569cbcf433d0d8473a8debef45ee2aa5"
+  ],
+  "formal_matrix": {
+    "formal": 132,
+    "primary_formal": 108,
+    "cache_off_mutation_controls": 24,
+    "groups": 44,
+    "samples_each": 3,
+    "cold_diagnostic": 6,
+    "full_prewarm_rows": 36
+  },
+  "phase_counts": {
+    "preparation": 3,
+    "cold-first": 6,
+    "prewarm": 39,
+    "measure": 132,
+    "verification": 9,
+    "extended-control": 3
+  },
+  "normal_fuse_generations": 23,
+  "source_and_environment": {
+    "same_storage": "Owned isolated volumes and native XFS fixture under /data1; no production changes or device initialization.",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "gomaxprocs": 8,
+    "cpu_reserved": false,
+    "metadata_engine": "bbolt",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "staging": false,
+    "history": false,
+    "metadata_backup": false,
+    "kernel_writeback_cache": false,
+    "direct_io": false,
+    "directory_mode": "PLUS",
+    "sync_mode": "backend",
+    "dataset_wide_empty_files": 100000,
+    "mutation_files": 5000,
+    "cache": "Baseline local Entry/Attr TTL1s versus optimized1h positive entries and coherent invalidation; same exclusive-local contract, different cache mechanisms. Negative TTL0.",
+    "mutation_boundary": "API return only; validation and subsequent directory fsync outside API clock. Not per-file durable throughput.",
+    "directory_boundary": "Full per-iteration membership/uniqueness and optional Info inside directory clock, equally for all systems.",
+    "whole_process_cpu_limit": "CPU/RSS include preparation, diagnostic snapshots, validation and fsync; not API-only CPU."
+  },
+  "medians": [
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        67225.58104380596,
+        66943.78447914515,
+        65900.51084230791
+      ],
+      "seconds": [
+        0.074376449,
+        0.074689533,
+        0.075871946
+      ],
+      "median_ops_per_second": 66943.78447914515
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        130465.17305265856,
+        117899.57474566586,
+        143352.38027739603
+      ],
+      "seconds": [
+        0.038324404,
+        0.042408974,
+        0.034879086
+      ],
+      "median_ops_per_second": 130465.17305265856
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        18796.811579557732,
+        19301.955361811622,
+        19376.71779931888
+      ],
+      "seconds": [
+        0.26600256,
+        0.259041113,
+        0.258041638
+      ],
+      "median_ops_per_second": 19301.955361811622
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        20854.388619229594,
+        19285.79047836224,
+        19288.80643018441
+      ],
+      "seconds": [
+        0.239757688,
+        0.259258235,
+        0.259217698
+      ],
+      "median_ops_per_second": 19288.80643018441
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        16388.351648676533,
+        16347.068508648244,
+        16326.390405202397
+      ],
+      "seconds": [
+        0.305094747,
+        0.305865238,
+        0.30625263
+      ],
+      "median_ops_per_second": 16347.068508648244
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        20024.7044779144,
+        20060.41804731658,
+        20958.677577865994
+      ],
+      "seconds": [
+        0.249691575,
+        0.249247049,
+        0.23856467
+      ],
+      "median_ops_per_second": 20060.41804731658
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        36540.71105490467,
+        36654.60085177668,
+        34358.67711589169
+      ],
+      "seconds": [
+        0.136833681,
+        0.136408524,
+        0.145523647
+      ],
+      "median_ops_per_second": 36540.71105490467
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        28063.81068449666,
+        30325.219725776682,
+        29440.43796066557
+      ],
+      "seconds": [
+        0.178165398,
+        0.164879267,
+        0.16983443
+      ],
+      "median_ops_per_second": 29440.43796066557
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "wide",
+      "action": "readdir",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        6400000,
+        6400000,
+        6400000
+      ],
+      "rates": [
+        347435.1678038798,
+        401694.88223813067,
+        400140.0826907262
+      ],
+      "seconds": [
+        18.420702891,
+        15.932490761,
+        15.994398654
+      ],
+      "median_ops_per_second": 400140.0826907262
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "wide",
+      "action": "readdir-stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        800000,
+        800000,
+        800000
+      ],
+      "rates": [
+        253122.53581750722,
+        280151.5923939253,
+        279964.1072156326
+      ],
+      "seconds": [
+        3.160524595,
+        2.855596833,
+        2.857509157
+      ],
+      "median_ops_per_second": 279964.1072156326
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        1000000,
+        1000000,
+        1000000
+      ],
+      "rates": [
+        136691.41200593227,
+        140341.3194665496,
+        140756.9029946879
+      ],
+      "seconds": [
+        7.315748556,
+        7.125485237,
+        7.104447304
+      ],
+      "median_ops_per_second": 140341.3194665496
+    },
+    {
+      "system": "baseline-bbolt",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        8000000,
+        8000000,
+        8000000
+      ],
+      "rates": [
+        2444466.3693386237,
+        2318730.2424274874,
+        2312631.07210597
+      ],
+      "seconds": [
+        3.272697919,
+        3.450164169,
+        3.459263389
+      ],
+      "median_ops_per_second": 2318730.2424274874
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        59487.24823613468,
+        60841.34033764803,
+        62299.29503363726
+      ],
+      "seconds": [
+        0.084051627,
+        0.082180964,
+        0.08025773
+      ],
+      "median_ops_per_second": 60841.34033764803
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        127478.2439892287,
+        102124.33110350303,
+        132129.5450911892
+      ],
+      "seconds": [
+        0.039222379,
+        0.048959929,
+        0.03784165
+      ],
+      "median_ops_per_second": 127478.2439892287
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        16613.719076245055,
+        18818.480568403927,
+        18433.462154723373
+      ],
+      "seconds": [
+        0.300956094,
+        0.265696265,
+        0.271245844
+      ],
+      "median_ops_per_second": 18433.462154723373
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        17853.06789439596,
+        17481.120276474125,
+        18101.36845983529
+      ],
+      "seconds": [
+        0.28006391,
+        0.286022859,
+        0.27622221
+      ],
+      "median_ops_per_second": 17853.06789439596
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        15817.605145110108,
+        17039.77050400867,
+        17153.213920159695
+      ],
+      "seconds": [
+        0.316103478,
+        0.293431182,
+        0.291490564
+      ],
+      "median_ops_per_second": 17039.77050400867
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        18912.905841644355,
+        21714.28664737963,
+        19834.716356534613
+      ],
+      "seconds": [
+        0.26436974,
+        0.230263148,
+        0.252083262
+      ],
+      "median_ops_per_second": 19834.716356534613
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        33389.25833769347,
+        33527.29207069149,
+        34497.83346016346
+      ],
+      "seconds": [
+        0.149748759,
+        0.149132235,
+        0.144936638
+      ],
+      "median_ops_per_second": 33527.29207069149
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        27602.31598888444,
+        24982.839662178645,
+        27458.74589778693
+      ],
+      "seconds": [
+        0.18114422,
+        0.200137377,
+        0.182091346
+      ],
+      "median_ops_per_second": 27458.74589778693
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "wide",
+      "action": "readdir",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        6400000,
+        6400000,
+        6400000
+      ],
+      "rates": [
+        7021320.136566125,
+        7013640.561036231,
+        6993334.690950854
+      ],
+      "seconds": [
+        0.911509499,
+        0.912507555,
+        0.915157115
+      ],
+      "median_ops_per_second": 7013640.561036231
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "wide",
+      "action": "readdir-stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        800000,
+        800000,
+        800000
+      ],
+      "rates": [
+        680897.6870674985,
+        709367.2864371111,
+        705216.8640543252
+      ],
+      "seconds": [
+        1.174919544,
+        1.127765567,
+        1.1344028210000001
+      ],
+      "median_ops_per_second": 705216.8640543252
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        1000000,
+        1000000,
+        1000000
+      ],
+      "rates": [
+        519200.2231040741,
+        519549.9578046982,
+        517977.51502288633
+      ],
+      "seconds": [
+        1.926039234,
+        1.924742722,
+        1.930585732
+      ],
+      "median_ops_per_second": 519200.2231040741
+    },
+    {
+      "system": "optimized-bbolt",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        8000000,
+        8000000,
+        8000000
+      ],
+      "rates": [
+        3622670.2458213978,
+        3601370.612688942,
+        3712640.72260552
+      ],
+      "seconds": [
+        2.208315816,
+        2.221376487,
+        2.154800477
+      ],
+      "median_ops_per_second": 3622670.2458213978
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        71513.89977052333,
+        71237.24345776747,
+        70314.05251230633
+      ],
+      "seconds": [
+        0.069916478,
+        0.070188005,
+        0.071109541
+      ],
+      "median_ops_per_second": 71237.24345776747
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        183492.43350601196,
+        176115.77710294127,
+        112465.95093335492
+      ],
+      "seconds": [
+        0.02724908,
+        0.028390415,
+        0.0444579
+      ],
+      "median_ops_per_second": 176115.77710294127
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        20534.752555246043,
+        20578.824633928125,
+        20060.94217330305
+      ],
+      "seconds": [
+        0.243489664,
+        0.242968201,
+        0.249240537
+      ],
+      "median_ops_per_second": 20534.752555246043
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        20118.55534721808,
+        19835.79012553421,
+        20179.746898107536
+      ],
+      "seconds": [
+        0.248526791,
+        0.252069616,
+        0.247773177
+      ],
+      "median_ops_per_second": 20118.55534721808
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        17770.2282266307,
+        17857.677248134507,
+        17832.995579963645
+      ],
+      "seconds": [
+        0.281369487,
+        0.279991621,
+        0.280379142
+      ],
+      "median_ops_per_second": 17832.995579963645
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        22349.97647575576,
+        22283.62102602259,
+        22066.5171504193
+      ],
+      "seconds": [
+        0.223713882,
+        0.22438005,
+        0.226587638
+      ],
+      "median_ops_per_second": 22283.62102602259
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        37799.09907359322,
+        37622.25794781674,
+        39849.45164086134
+      ],
+      "seconds": [
+        0.132278285,
+        0.132900051,
+        0.125472241
+      ],
+      "median_ops_per_second": 37799.09907359322
+    },
+    {
+      "system": "optimized-cache-off",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        30206.98326368197,
+        30033.873824728715,
+        29943.44957965356
+      ],
+      "seconds": [
+        0.165524639,
+        0.166478691,
+        0.166981429
+      ],
+      "median_ops_per_second": 30033.873824728715
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        525367.3631286677,
+        540472.820756837,
+        517941.81524518225
+      ],
+      "seconds": [
+        0.00951715,
+        0.009251159,
+        0.009653594
+      ],
+      "median_ops_per_second": 525367.3631286677
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "chmod",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        2975158.0255185254,
+        2982848.620432513,
+        2745507.388984036
+      ],
+      "seconds": [
+        0.001680583,
+        0.00167625,
+        0.001821157
+      ],
+      "median_ops_per_second": 2975158.0255185254
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        132318.7134386855,
+        132514.4646163852,
+        129808.00409653291
+      ],
+      "seconds": [
+        0.03778755,
+        0.03773173,
+        0.038518426
+      ],
+      "median_ops_per_second": 132318.7134386855
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "rename",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        122458.21444069389,
+        121690.18219916502,
+        125747.70528671269
+      ],
+      "seconds": [
+        0.040830254,
+        0.041087949,
+        0.039762157
+      ],
+      "median_ops_per_second": 122458.21444069389
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        75395.6458139953,
+        75109.99671243544,
+        75037.44706276944
+      ],
+      "seconds": [
+        0.066316827,
+        0.066569035,
+        0.066633397
+      ],
+      "median_ops_per_second": 75109.99671243544
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "seed",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        79473.9548988167,
+        80036.40952312898,
+        79662.7601323702
+      ],
+      "seconds": [
+        0.062913693,
+        0.062471568,
+        0.062764584
+      ],
+      "median_ops_per_second": 79662.7601323702
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        121442.78595968863,
+        123217.41367634432,
+        122147.68661809065
+      ],
+      "seconds": [
+        0.041171651,
+        0.04057868,
+        0.040934054
+      ],
+      "median_ops_per_second": 122147.68661809065
+    },
+    {
+      "system": "xfs",
+      "label": "mutation",
+      "action": "unlink",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        5000,
+        5000,
+        5000
+      ],
+      "rates": [
+        69750.91738150312,
+        67896.18602544676,
+        69821.15673771649
+      ],
+      "seconds": [
+        0.071683645,
+        0.073641839,
+        0.071611532
+      ],
+      "median_ops_per_second": 69750.91738150312
+    },
+    {
+      "system": "xfs",
+      "label": "wide",
+      "action": "readdir",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        6400000,
+        6400000,
+        6400000
+      ],
+      "rates": [
+        6031676.131321533,
+        5998780.127440278,
+        6011628.435659271
+      ],
+      "seconds": [
+        1.061064928,
+        1.066883577,
+        1.064603388
+      ],
+      "median_ops_per_second": 6011628.435659271
+    },
+    {
+      "system": "xfs",
+      "label": "wide",
+      "action": "readdir-stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        800000,
+        800000,
+        800000
+      ],
+      "rates": [
+        742685.9852486484,
+        740308.2958189738,
+        741185.0777634477
+      ],
+      "seconds": [
+        1.077171262,
+        1.080630873,
+        1.0793525449999999
+      ],
+      "median_ops_per_second": 741185.0777634477
+    },
+    {
+      "system": "xfs",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 1,
+      "samples": 3,
+      "operations": [
+        1000000,
+        1000000,
+        1000000
+      ],
+      "rates": [
+        575097.0792193253,
+        576404.0825762784,
+        573547.6336176271
+      ],
+      "seconds": [
+        1.738836861,
+        1.734894027,
+        1.743534349
+      ],
+      "median_ops_per_second": 575097.0792193253
+    },
+    {
+      "system": "xfs",
+      "label": "wide",
+      "action": "stat",
+      "concurrency": 16,
+      "samples": 3,
+      "operations": [
+        8000000,
+        8000000,
+        8000000
+      ],
+      "rates": [
+        3932589.9169614613,
+        3907654.820988491,
+        4036604.2421226995
+      ],
+      "seconds": [
+        2.034282793,
+        2.047263734,
+        1.981863844
+      ],
+      "median_ops_per_second": 3932589.9169614613
+    }
+  ],
+  "read_findings": {
+    "warm_stat_p1_xfs_fraction": 0.9028042225920149,
+    "warm_stat_p16_xfs_fraction": 0.9211918862632514,
+    "readdir_info_xfs_fraction": 0.9514723044853849,
+    "original_names_ops_s": 7013641,
+    "extended_names_median_ops_s": 7009733,
+    "xfs_names_ops_s": 6011628,
+    "extended_names_xfs_ratio": 1.166029068997616,
+    "warm_stat_operations": {
+      "p1": 1000000,
+      "p16": 8000000
+    },
+    "prewarm": "Visit complete100k names+Info, then wait1.25s. Optimized timed stat has zero Lookup/Getattr, so this is kernel cache/path throughput, not daemon QPS.",
+    "directory_repeats": {
+      "names": 64,
+      "info": 8,
+      "extended_names": 128
+    },
+    "short_names_samples_preserved": 3,
+    "extended_names_seconds": [
+      1.826032536,
+      1.823910774,
+      1.826700369
+    ],
+    "no_separate_1024_hotstat": true
+  },
+  "mutation_findings": {
+    "xfs_parity": false,
+    "cache_on_regressions_retained": true,
+    "cache_off_causal_isolation": false,
+    "cache_off_limit": "Same optimized binary but separate mutation-only volume without100k wide fixture. Namespace/DB/RAM/GC sizes differ. Cannot attribute difference to coherence notification or measure its causal overhead.",
+    "tiny_parent_probe": "New source only:32creates each cache on/off =>31 Node.Getattr parent +32 Node.createAttributes parent. Default permissions retained. Functional count, not performance or independently rebuilt old binary proof."
+  },
+  "validation_artifacts": {
+    "create_step": {
+      "path": "/data1/compactfs-create-step-validation-924xab_j/validation.json",
+      "sha256": "c325045a093bc0f3e7d9b99e4a631af1d0817b4ac18e88982fde16b7d01965ce"
+    },
+    "integrated_checks": {
+      "path": "/data1/compactfs-exclusive-step-validation-pxylxg9a/validation.json",
+      "sha256": "8284c10d37303cf3b2935a0139581a675f6dc163ca2cc77311410ce03878354e"
+    },
+    "kernel_tests": {
+      "path": "/data1/compactfs-exclusive-metadata-cache-1f4szz60/validation.json",
+      "sha256": "23399c1f410f9a755eff14d22a9894a0bb02c96ac1f13725eb30175b0780070e"
+    },
+    "clean_source_kernel_audit": {
+      "path": "/data1/compactfs-exclusive-metadata-cache-1f4szz60/clean-audit-b14a15e.json",
+      "sha256": "8bb58529abd046d7218416eb520250c76eff346ed83bda5092ef7b066539b6f1"
+    },
+    "core_partial_error_flush": {
+      "path": "/data1/compactfs-clean-flush-times-cb5ek6c2/after.json",
+      "sha256": "483c907219505f9686fe588fff3282c47465530393b48ac6c84f264a150b028d"
+    },
+    "protocol_review": {
+      "path": "/data1/compactfs-exclusive-cache-review-h6op9n2d/review.json",
+      "sha256": "ff40c9388b23538b8e9cba19dd643cd13d05bb1310ac4e2e18ed300a4af331d5"
+    },
+    "harness_checks": {
+      "path": "/data1/compactfs-xfstests-kernel-cache-tools-pz0sl5qa/validation.json",
+      "sha256": "1f5eb314c3fd99326e923c4336c58052ea1c0775452eabe9c776ce8b9a58b1dc"
+    },
+    "xfstests": {
+      "path": "/data1/xc-ipafw3d9/compact-summary.json",
+      "sha256": "dd42835364423892141cc3b161eca0591d2d84f0ef2bfd83c6617f3703a27528"
+    },
+    "baseline_profile": {
+      "path": "/data1/compactfs-meta-profile-i75xz4u5/profile-report.json",
+      "sha256": "0404185cf49c2ebe89ebc450cd0b5f7650d8317f2131334b04ae47ee4536a798"
+    }
+  },
+  "xfstests": {
+    "source_commit": "b14a15e8569cbcf433d0d8473a8debef45ee2aa5",
+    "helper_sha256": "ded781b7b0d57354ec31a6277919ab55c43c85f8de004e0f97a5d06063105db9",
+    "upstream_commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+    "counts": {
+      "PASS": 84,
+      "FAIL": 0,
+      "NOTRUN": 0,
+      "HARNESS_ERROR": 0
+    },
+    "total_attempts": 84,
+    "selection": [
+      "generic/002",
+      "generic/005",
+      "generic/006",
+      "generic/023",
+      "generic/024",
+      "generic/025",
+      "generic/035",
+      "generic/080",
+      "generic/088",
+      "generic/126",
+      "generic/184",
+      "generic/215",
+      "generic/221",
+      "generic/236",
+      "generic/245",
+      "generic/257",
+      "generic/309",
+      "generic/313",
+      "generic/360",
+      "generic/423",
+      "generic/471",
+      "generic/532",
+      "generic/637",
+      "generic/676",
+      "generic/736",
+      "generic/755",
+      "generic/799"
+    ],
+    "checks": {
+      "single_attempt_each": true,
+      "xml_count": 84,
+      "normal_helper_closes": 84,
+      "guard_before_after": 168,
+      "namespace_remaining_pids": [],
+      "owned_socket_remaining": [],
+      "forced_detach": 0,
+      "production_files_and_cpfs_unchanged": true
+    },
+    "limits": "Explicit 27 lightweight generic cases per engine plus nodev002; no scratch, formatting, loops, shared host cache controls, retries or physical benchmark. This is not complete generic809 or POSIX certification. SDK helper explicitly opts into exclusive cache. Host inherited mounts exist only inside private namespace until it exits; production unchanged."
+  },
+  "performance_artifacts": {
+    "results.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/results.json",
+      "sha256": "a031615ba2e15f7cc746c7187a4de9fe5fa44d4726fb0ab0ce30be4ae64f9565"
+    },
+    "owner.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/owner.json",
+      "sha256": "5369fc1f1b977f97a1b4dd411a07f01e7ba1ddb1e1ae4cc8f08a4cb0823acb40"
+    },
+    "plan.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/plan.json",
+      "sha256": "ea1ef3b9c140d3f72090a6e937d4e85a59fae6412a87b6ced4320049e83c3500"
+    },
+    "prepared-freeze.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/prepared-freeze.json",
+      "sha256": "3631338f244d0f6c6bbd96b4066c1b6d3333ebcb2bb3cd0b0e48ff6a1072b2b1"
+    },
+    "final-audit.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/final-audit.json",
+      "sha256": "e6c221c1b6771d31371bc6455008a4f3c7e6ef644263ed01a19949ad567da879"
+    },
+    "cleanup-audit.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/cleanup-audit.json",
+      "sha256": "b9a16f7f84228bad82417c17be843b14341dc8af014b6e2b356255a9b6603b64"
+    },
+    "REPORT.md": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/REPORT.md",
+      "sha256": "00c29700c68723cb92ce04ba9d8389c70cce4e4232066a37b16aa776d0f3ca32"
+    },
+    "REPORT-CORRECTION.md": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/REPORT-CORRECTION.md",
+      "sha256": "911d093e9c326909b1aa8d3075dfec58c37ed472191bfaa1bf1d3f7aac278ac5"
+    },
+    "create-parent-getattr.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/create-parent-getattr.json",
+      "sha256": "b0de0013a18ba322c5e826cbc4c75b77fb8248fbf9c803c787dcb1381a6b0c0b"
+    },
+    "independent-review.json": {
+      "path": "/data1/compactfs-meta-exclusive-v2-cwyh_2om/independent-review.json",
+      "sha256": "502f4466e7eed1e570033ac11991b73eabd846b6a85edcb97439cb90c1620e67"
+    }
+  },
+  "limits": [
+    "Only reviewed27lightweight generic cases per engine plus one nodev control each:84PASS, not full809/POSIX certification.",
+    "Kernel late-reply tests cover39cases and directory/PLUS/AUTO/mmap6leaves across3engines. Three sealed controlled failures demonstrate missing fence, missing epoch guard, and missing moved-directory dotdot invalidation.",
+    "Exclusive real-kernel orphan/FORGET and O_DIRECT AIO error paths not fully exercised; injected notify errors are protocol tests.",
+    "Final integrated snapshot differs from clean product by later cmd/mount Linux eligibility guard and docs; full tests/vet and cmd/mount race repeated after guard. The9FUSEfiles and core prerequisite match clean product by clean-source audit.",
+    "First sequential passes are diagnostics: XFS dentry/inode caches uncontrolled, no cold speed ratio.",
+    "All main fixture paths have equal component depth but path byte lengths differ; no dirfd-relative control.",
+    "No global cache drop or hardware isolation; CPU affinity is not reservation.",
+    "API mutation windows can be tens of milliseconds; use longer targeted controls before causal attribution.",
+    "No compression/data-I/O, remote-quorum or cross-host performance conclusions from empty local fixtures.",
+    "All23owned FUSE generations closed normally; production binary/config/mount unchanged. Schema7 product not deployed onto production schema6 volume."
+  ]
+}
