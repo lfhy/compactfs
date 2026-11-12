@@ -39,9 +39,11 @@ func save(path string, value any) error {
 
 func run() (err error) {
 	var root, source, engine string
+	var allowDev bool
 	flag.StringVar(&root, "root", "", "new nonexistent volume directory")
 	flag.StringVar(&source, "source", "", "unique FUSE source tag")
 	flag.StringVar(&engine, "engine", "bbolt", "bbolt|pebble")
+	flag.BoolVar(&allowDev, "allow-dev", false, "explicitly permit host device access in this isolated mount")
 	flag.Parse()
 	if root == "" || source == "" || filepath.Base(source) != source || (engine != "bbolt" && engine != "pebble") {
 		return errors.New("need root, simple unique source tag and bbolt|pebble engine")
@@ -53,7 +55,7 @@ func run() (err error) {
 	if err = os.Mkdir(root, 0o755); err != nil {
 		return err
 	}
-	report := map[string]any{"completed": false, "pid": os.Getpid(), "source": source, "engine": engine, "root": root,
+	report := map[string]any{"completed": false, "pid": os.Getpid(), "source": source, "engine": engine, "root": root, "allow_dev": allowDev,
 		"boundary": "production core and FUSE; raw4MiB, backend Sync, no staging/history/backup; pre-mounted /dev/fuse FD uses a unique source and plain fuse type for upstream fstests"}
 	defer func() {
 		if err != nil {
@@ -106,12 +108,20 @@ func run() (err error) {
 		return err
 	}
 	data := fmt.Sprintf("fd=%d,rootmode=40755,user_id=%d,group_id=%d,max_read=1048576,allow_other,default_permissions", fd, os.Getuid(), os.Getgid())
-	if err = syscall.Mount(source, mountpoint, "fuse", syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOATIME, data); err != nil {
+	mountFlags := uintptr(syscall.MS_NOSUID | syscall.MS_NODEV | syscall.MS_NOATIME)
+	deviceOption := "nodev"
+	if allowDev {
+		mountFlags &^= syscall.MS_NODEV
+		deviceOption = "dev"
+	}
+	report["mount_flags"] = mountFlags
+	report["device_option"] = deviceOption
+	if err = syscall.Mount(source, mountpoint, "fuse", mountFlags, data); err != nil {
 		_ = syscall.Close(fd)
 		return err
 	}
 	closeCore = false
-	server, err := cpfsfuse.Mount(store, fmt.Sprintf("/dev/fd/%d", fd), cpfsfuse.Options{Mount: gofuse.MountOptions{AllowOther: true, FsName: source}})
+	server, err := cpfsfuse.Mount(store, fmt.Sprintf("/dev/fd/%d", fd), cpfsfuse.Options{Mount: gofuse.MountOptions{AllowOther: true, FsName: source, Options: []string{deviceOption}}})
 	if err != nil {
 		// The pre-mounted fd has been handed to go-fuse, which closes it on
 		// initialization failure. Never close the numeric fd again: it may
@@ -125,7 +135,17 @@ func run() (err error) {
 	}
 	report["mountpoint"] = mountpoint
 	report["ready"] = true
-	if err = save(filepath.Join(root, "ready.json"), report); err != nil {
+	var mounted syscall.Statfs_t
+	if err = syscall.Statfs(mountpoint, &mounted); err == nil {
+		report["actual_mount_flags"] = mounted.Flags
+		if (mounted.Flags&syscall.MS_NODEV != 0) == allowDev {
+			err = errors.New("kernel device policy differs from --allow-dev")
+		}
+	}
+	if err == nil {
+		err = save(filepath.Join(root, "ready.json"), report)
+	}
+	if err != nil {
 		if e := syscall.Unmount(mountpoint, 0); e != nil {
 			return errors.Join(err, e)
 		}

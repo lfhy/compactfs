@@ -125,7 +125,7 @@ flowchart TD
 - `fs/meta` 管理 inode/目录/chunk 引用；`fs/quota` 不反向依赖 core。
 - Meta 服务的常规客户端优先 direct，仍组装完整 core 并保留数据 body/转发及对象校验路径；不能将包级元数据隔离等同于运行时 metadata-only。服务锁、完整版本计算和一致性往返的当前限制及后续分步边界见[高性能元数据设计](../docs/metadata-design.md)。
 - 硬链接由完整 Dentries 表多对一指向共享 inode，Nlink 由索引派生，Parent/Name 只保留 canonical 名称；数据与属性发布不重写目录拓扑。Access.Link/Unlink/RenameEntry、FUSE ln、具体 Afero FS.Link 和 files 控制 RPC 共用事务边界，禁止目录或跨卷链接。逻辑 quota 按唯一 inode 计量，最后链接消失后有 owner 时保留持久 orphan 到最后关闭，没有 owner 才退休数据；备份/迁移保留链接表，文件历史按路径恢复新 inode。
-- socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；设备节点不在此范围；symlink的target由meta内联保存，不进入数据流。
+- socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；字符/块设备只保存类型/rdev，设备I/O由客户端内核处理；symlink的target由meta内联保存，不进入数据流。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
@@ -196,7 +196,7 @@ flowchart TD
 
 `fs/meta/pebble` 是独立实验 Store：I/D 分离、snapshot 读取、串行 indexed batch 原子修改，不加载全库；未接入当前 chunk/quota/backup/导出依赖。当前默认 bbolt 不变，原型不能被标记为生产元数据切换。
 
-`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v5、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
+`fs/meta.Open(Options)` 另提供可复用的生产 bbolt/Pebble bucket 引擎，共用现有 Namespace、schema v6、chunk/quota/format。Pebble 原生目录与 bbolt 文件相互转换为统一的二进制 bbolt 交换镜像，Import/Migrate 先构建并校验私有目标库，再原子发布。此实现保留 Namespace 全量 RAM 索引，不等同于上述按需查询原型；公共选项 WithMetadata 在 core.New 打开数据库，Close 在 workers/备份后关闭；注入 Namespace 保留调用方所有权。CLI mount/blk、format/quota 和维护命令已接入同一组选项。
 
 对象阵列由 fs/backend.Array 包装 Local/S3/Memory，实现同一 Backend 契约；cmd 通过 ArrayConfig 打开，fs/option.WithChunks 供三个导出注入。ID、成员顺序和几何固化于成员 superblock 及元数据扩展键；不引入协议专属 RAID 状态。配置成员命名空间不得相同或嵌套，Memory 只用于测试。
 
@@ -235,3 +235,5 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 各区域 Gateway 传播服务 Region/Owner；跨网关连接只拨 owner，私网服务地址只由 owner 使用。Meta/Auth固定副本以 `/v1/services/{kind}/{id}` 复制，Data/Compute发布相同服务前缀作为公开入口。region独立于身份和投票；Data优先分散region，读取可优先本区。真实两机仅公开Gateway NIC的故障与空盘重建证据见[跨机验证](../docs/weighted-crosshost-validation-20261109.md)。
 
 - symlink 由meta以KindSymlink和内联target保存，core.Access统一创建/读取，FUSE把原始字节交给内核，Afero通过core.ResolvePath按组件解析。SDK绝对target限制在当前Access根，FUSE绝对target按客户端主机根解释；remote files只按认证namespace访问inode，target不授予跨空间权限。没有独立raw状态或数据传输计划，NBD没有路径树也不暴露symlink操作。
+
+- 设备节点通过Access.CreateDevice原子保存KindCharDevice/KindBlockDevice和Rdev，files.mknod需writer授权且不可重放。FUSE仅回复类型/设备号，由客户端内核访问设备；CLI默认nodev，allow_dev显式允许。Afero仅管理属性，NBD仍限制普通文件镜像；设备流量不进入core/chunk/backend。

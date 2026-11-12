@@ -109,7 +109,7 @@ cpfs mount -c /data1/my-volume.toml --uid 1000 --gid 1000 --umask 027 --allow-ot
 
 ## Unix 路径 socket 与 FIFO
 
-Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点不支持。符号链接见[下节](#符号链接)。
+Linux FUSE 支持 Unix socket 的文件系统路径和 FIFO（命名管道）。应用可将监听路径设为 `/mnt/my-volume/app.sock`，或使用 `mkfifo -m 600 /mnt/my-volume/events.fifo`；无需新增 CLI/TOML 开关。创建沿用挂载的属主、权限掩码和 setgid 继承，支持属性查询、chmod/chown、重命名和 unlink。设备节点和符号链接分别见[设备节点](#设备节点)与[符号链接](#符号链接)。
 
 compactfs 仅保存这些节点的类型、路径与属性，size 为零且没有数据 chunk；普通创建和元数据同步仍遵守原有确认边界。socket 连接、监听状态和 FIFO 缓冲由当前主机内核拥有，通信不经过压缩、backend 或集群文件数据 RPC。通信限于同一主机的同一挂载视图，使用远程 backend 或远程 Meta 也不会获得跨主机 IPC。
 
@@ -148,7 +148,24 @@ readlink /mnt/my-volume/current
 cat /mnt/my-volume/current
 ```
 
-当前开发格式为 metadata schema5；旧 schema3/4 卷明确拒绝，不自动升级。卷格式和 codec registry 仍为 v2，详见[持久格式](format.md)。
+当前开发格式为 metadata schema6；旧 schema3/4/5 卷明确拒绝，不自动升级。卷格式和 codec registry 仍为 v2，详见[持久格式](format.md)。
+
+## 设备节点
+
+FUSE 支持字符设备与块设备的 `mknod`、stat、chmod/chown、硬链接、重命名和删除。元数据保存设备类型及 Linux major/minor 编码，不保存设备内容，size 为零且没有 chunk；完整备份、历史恢复和跨引擎迁移保留这些属性。设备节点不计普通文件逻辑 payload 配额。
+
+默认使用 `nodev`：可以保存和查询节点，打开设备由内核拒绝。需要使用设备时显式配置：
+
+```bash
+cpfs mount -c /data1/my-volume.toml --allow-dev
+```
+
+```toml
+[fuse]
+allow_dev = false # true 时允许客户端内核打开设备；CLI --allow-dev=false 可覆盖
+```
+
+`setup/new/mkfs` 同样接受并保存此参数。SDK 可在 `fuse.Options.Mount.Options` 设置 `dev`，默认保持 `nodev`。设备操作由挂载客户端内核按本机设备号处理，不经过 core 的压缩或远程文件数据流；远程 Meta 返回相同设备号也不会访问存储服务器上的对应设备。是否允许 mknod 和打开仍遵守客户端内核权限。Afero 通过 Stat/Readdir/Sys 识别设备属性，普通 Open 明确拒绝；NBD 的卷 inode 仍必须是普通文件，不增加路径设备操作。
 
 ## 后台进程与卸载
 

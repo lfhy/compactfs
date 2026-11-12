@@ -335,3 +335,5 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 - history开启时，rename flags的history.topology门禁覆盖source/target preflight、checkpoint、preimage和命名事务；并发Link先发布的同inode别名或其他目标均让NoReplace返回EEXIST，不作为普通rename的同inodeno-op，也不追加失败操作的版本。
 
 - symlink创建：协议调用Access.Symlink → meta同事务保存inode/target/dentry及父目录时间 → 返回属性；不创建DataFile或chunk。readlink直接返回持久target，普通读取保持noatime。FUSE由客户端内核跟随；Afero/core.ResolvePath逐组件Lookup/Readlink，保留link/..顺序、相对父目录和40次上限，最终创建使用解析后的parent/name。
+
+- mknod：CLI默认nodev（allow_dev显式dev）→ FUSE Caller/mask/setgid → Access.CreateDevice → meta同事务保存类型/rdev/dentry/父目录时间；远程files.mknod沿writer/namespace/Gate门禁。stat回复Rdev；打开设备由客户端内核dev/nodev及权限处理，不创建DataFile、chunk或HTTP数据计划。

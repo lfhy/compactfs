@@ -120,11 +120,15 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 
 // Mknod stores the path and attributes only. Linux owns socket endpoints and
 // FIFO buffers; their traffic does not pass through the chunk data backend.
-func (n *Node) Mknod(ctx context.Context, name string, mode uint32, _ uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
+func (n *Node) Mknod(ctx context.Context, name string, mode uint32, rdev uint32, out *gofuse.EntryOut) (*fusefs.Inode, syscall.Errno) {
 	var kind meta.Kind
 	switch mode & syscall.S_IFMT {
 	case 0, syscall.S_IFREG:
 		kind = meta.KindFile
+	case syscall.S_IFCHR:
+		kind = meta.KindCharDevice
+	case syscall.S_IFBLK:
+		kind = meta.KindBlockDevice
 	case syscall.S_IFSOCK:
 		kind = meta.KindSocket
 	case syscall.S_IFIFO:
@@ -136,7 +140,13 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, _ uint32, ou
 	if status != 0 {
 		return nil, status
 	}
-	entry, err := n.FS.Create(ctx, n.Entry.Inode, name, kind, mode, uid, gid)
+	var entry meta.Entry
+	var err error
+	if kind == meta.KindCharDevice || kind == meta.KindBlockDevice {
+		entry, err = n.FS.CreateDevice(ctx, n.Entry.Inode, name, kind, mode, uid, gid, rdev)
+	} else {
+		entry, err = n.FS.Create(ctx, n.Entry.Inode, name, kind, mode, uid, gid)
+	}
 	if err != nil {
 		return nil, core.RequestErrno(ctx, err)
 	}
@@ -266,6 +276,7 @@ func fillEntry(out *gofuse.EntryOut, entry meta.Entry, ttl time.Duration) {
 
 func fillAttr(out *gofuse.Attr, entry meta.Entry) {
 	out.Ino = entry.Inode
+	out.Rdev = entry.Rdev
 	out.Size = uint64(entry.Size)
 	out.Mode = typeMode(entry) | entry.Mode
 	out.Nlink = uint32(entry.Nlink)
@@ -298,6 +309,10 @@ func typeMode(entry meta.Entry) uint32 {
 		return syscall.S_IFIFO
 	case meta.KindSymlink:
 		return syscall.S_IFLNK
+	case meta.KindCharDevice:
+		return syscall.S_IFCHR
+	case meta.KindBlockDevice:
+		return syscall.S_IFBLK
 	}
 	return syscall.S_IFREG
 }

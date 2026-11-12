@@ -17,7 +17,7 @@ import (
 	"github.com/lfhy/compactfs/fs/chunk"
 )
 
-const CurrentVersion = 5
+const CurrentVersion = 6
 
 const (
 	entriesBucket  = "entries"
@@ -32,11 +32,13 @@ const (
 type Kind uint8
 
 const (
-	KindDirectory Kind = 1
-	KindFile      Kind = 2
-	KindSocket    Kind = 3
-	KindFIFO      Kind = 4
-	KindSymlink   Kind = 5
+	KindDirectory   Kind = 1
+	KindFile        Kind = 2
+	KindSocket      Kind = 3
+	KindFIFO        Kind = 4
+	KindSymlink     Kind = 5
+	KindCharDevice  Kind = 6
+	KindBlockDevice Kind = 7
 )
 
 type Entry struct {
@@ -47,6 +49,8 @@ type Entry struct {
 	// RPCs transport it separately as bytes to preserve non-UTF8 targets.
 	SymlinkTarget string `json:"-"`
 	Kind          Kind
+	// Rdev is a Linux 32-bit encoded device number.
+	Rdev uint32
 	// Nlink is derived from dentries, never encoded in the inode record.
 	Nlink      uint32
 	Mode       uint32
@@ -141,6 +145,9 @@ func validateEntryData(entry Entry) error {
 	if entry.Kind != KindSymlink && entry.SymlinkTarget != "" {
 		return fmt.Errorf("non-symlink has a target: %w", ErrInvalidEntry)
 	}
+	if entry.Kind != KindCharDevice && entry.Kind != KindBlockDevice && entry.Rdev != 0 {
+		return fmt.Errorf("non-device has a device number: %w", ErrInvalidEntry)
+	}
 	switch entry.Kind {
 	case KindSymlink:
 		if err := validateSymlinkTarget(entry.SymlinkTarget); err != nil || entry.Size != int64(len(entry.SymlinkTarget)) || len(entry.Chunks) != 0 || entry.Mode != 0777 {
@@ -152,7 +159,7 @@ func validateEntryData(entry Entry) error {
 		if len(entry.Chunks) != 0 {
 			return fmt.Errorf("directory has chunks: %w", ErrInvalidEntry)
 		}
-	case KindSocket, KindFIFO:
+	case KindSocket, KindFIFO, KindCharDevice, KindBlockDevice:
 		if entry.Size != 0 || len(entry.Chunks) != 0 {
 			return fmt.Errorf("special inode cannot contain file data: %w", ErrInvalidEntry)
 		}
@@ -726,15 +733,15 @@ func (n *Namespace) List(parent uint64) ([]Entry, error) {
 }
 
 func (n *Namespace) Create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32) (Entry, error) {
-	return n.create(ctx, parent, name, kind, mode, uid, gid, "")
+	return n.create(ctx, parent, name, kind, mode, uid, gid, "", 0)
 }
 
-func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string) (Entry, error) {
+func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind Kind, mode uint32, uid, gid uint32, target string, rdev uint32) (Entry, error) {
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
 	mode &= 0o7777
-	if err := validateEntryData(Entry{Kind: kind, Mode: mode, SymlinkTarget: target, Size: int64(len(target))}); err != nil {
+	if err := validateEntryData(Entry{Kind: kind, Mode: mode, SymlinkTarget: target, Size: int64(len(target)), Rdev: rdev}); err != nil {
 		return Entry{}, err
 	}
 	n.mutationMu.RLock()
@@ -758,7 +765,7 @@ func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind
 	}
 	inode := n.snapshot.NextInode
 	stamp := n.NewWriteStamp()
-	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, SymlinkTarget: target, Size: int64(len(target))}
+	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: kind, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, SymlinkTarget: target, Size: int64(len(target)), Rdev: rdev}
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
 	n.snapshot.NextInode = inode + 1
 	n.mu.Unlock()
@@ -1011,6 +1018,9 @@ func prepareEntryUpdate(entry, old Entry) (Entry, error) {
 	if entry.SymlinkTarget != old.SymlinkTarget {
 		return Entry{}, fmt.Errorf("cannot change symlink target: %w", ErrInvalidEntry)
 	}
+	if entry.Rdev != old.Rdev {
+		return Entry{}, fmt.Errorf("cannot change device number: %w", ErrInvalidEntry)
+	}
 	if err := validateEntryData(entry); err != nil {
 		return Entry{}, err
 	}
@@ -1189,6 +1199,7 @@ func encodeEntry(entry Entry) ([]byte, error) {
 	data = appendTimestamp(data, entry.ChangeTime)
 	data = appendString(data, entry.Name)
 	data = appendString(data, entry.SymlinkTarget)
+	data = appendUvarint(data, uint64(entry.Rdev))
 	data = appendUvarint(data, uint64(len(entry.Chunks)))
 	for _, ref := range entry.Chunks {
 		data = appendString(data, ref.Hash)
@@ -1305,7 +1316,7 @@ func decodeEntry(data []byte) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	if kind < uint64(KindDirectory) || kind > uint64(KindSymlink) {
+	if kind < uint64(KindDirectory) || kind > uint64(KindBlockDevice) {
 		return Entry{}, fmt.Errorf("unknown kind %d: %w", kind, ErrInvalidEntry)
 	}
 	entry.Kind = Kind(kind)
@@ -1344,6 +1355,11 @@ func decodeEntry(data []byte) (Entry, error) {
 	if entry.SymlinkTarget, err = readString(); err != nil {
 		return Entry{}, err
 	}
+	rdev, err := read()
+	if err != nil || rdev > 1<<32-1 {
+		return Entry{}, ErrInvalidEntry
+	}
+	entry.Rdev = uint32(rdev)
 	chunkCount, err := read()
 	if err != nil || chunkCount > uint64(len(data)-offset)/6 {
 		return Entry{}, errors.New("invalid metadata chunk count")

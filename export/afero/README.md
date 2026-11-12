@@ -185,3 +185,5 @@ mkdir -p "$HOME/mnt/compactfs-afero"
 ## 可选文件历史
 
 在共享 `core.New` 中加 `option.WithHistory(option.HistoryConfig{})`，随后 `afero.WriteFile`、WriteAt、Truncate、Remove、Rename 自动保存操作前版本。默认关闭；`HistoryConfig{Mode: "journal"}` 配合持久 Staging 使用本地增量日志，Write 异步聚合、Sync 确认本地（或更强的共享配置）、backend sync/备份提交远端。Mode 默认 backend，每次写等待远端。关闭 Afero 和所有句柄后可通过 `storage.RestoreVersion` 恢复，再创建新 view；同卷 FUSE/NBD 也必须停止。完整用法见[文件历史](../../docs/history.md)。
+
+设备节点可通过所持 `core.Access.CreateDevice` 保存，`Stat/Readdir` 返回 `os.ModeDevice`（字符设备另含 `os.ModeCharDevice`），`FileInfo.Sys().(*meta.Entry).Rdev` 为 Linux 编码设备号。Afero 普通 Open 明确拒绝设备，不访问宿主设备；FUSE 的 `--allow-dev` 仅控制挂载客户端内核。

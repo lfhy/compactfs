@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -47,5 +48,35 @@ default_permissions = true
 		if err := c.Init(append([]string{"/mnt/test-permissions"}, args...)...); err == nil {
 			t.Fatalf("invalid flags accepted: %v", args)
 		}
+	}
+}
+
+func TestFuseDevicePolicyConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	c := &mountCommand{}
+	if err := c.Init("/mnt/test-devices"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := c.opts.FUSEConfig.Options()
+	if err != nil || !slices.Contains(opts.Mount.Options, "nodev") || c.opts.FUSEConfig.Settings()["allow_dev"] != false {
+		t.Fatal(opts, err)
+	}
+	file := filepath.Join(t.TempDir(), "volume.toml")
+	if err := os.WriteFile(file, []byte("[fuse]\nmountpoint = '/mnt/test-devices'\nallow_dev = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Init("-c", file); err != nil {
+		t.Fatal(err)
+	}
+	opts, err = c.opts.FUSEConfig.Options()
+	if err != nil || !slices.Contains(opts.Mount.Options, "dev") || c.opts.FUSEConfig.Settings()["allow_dev"] != true {
+		t.Fatal(opts, err)
+	}
+	if err := c.Init("-c", file, "--allow-dev=false"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err = c.opts.FUSEConfig.Options()
+	if err != nil || !slices.Contains(opts.Mount.Options, "nodev") || slices.Contains(opts.Mount.Options, "dev") {
+		t.Fatal(opts, err)
 	}
 }

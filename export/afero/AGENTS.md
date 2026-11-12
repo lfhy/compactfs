@@ -36,3 +36,5 @@
 - afero.Fs.Rename 只定义普通替换，沿共享 RenameEntry 的 flags=0；没有 renameat2 标志接口。需要 NoReplace/Exchange 的 SDK 调用方使用同一 core.Access.RenameEntryFlags，不能在适配器以两次 Rename 拼装交换。
 
 - 实现 afero.Symlinker（LstatIfPossible、SymlinkIfPossible、ReadlinkIfPossible），路径解析复用 core.ResolvePath；中间链接始终跟随，Stat/Open 跟随最后链接，Lstat/Readlink/Remove/Rename/Link 保留最后链接。相对目标从实际 dentry 的父目录解析，绝对目标从当前 Access 根解析，最多跟随 40 次；不得先 path.Clean 折叠 link/..。不执行宿主权限检查。
+
+- Stat/Readdir以ModeDevice（字符另加ModeCharDevice）识别设备，Sys的meta.Entry包含Rdev；Open/OpenFile拒绝设备数据流。SDK可用所持Access.CreateDevice创建元数据，不在应用进程打开宿主设备。

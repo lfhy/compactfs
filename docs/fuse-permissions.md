@@ -11,6 +11,7 @@
 | `--fmask` | `fmask` | `"000"` | 文件额外掩码，与 umask 按位或 |
 | `--dmask` | `dmask` | `"000"` | 目录额外掩码，与 umask 按位或 |
 | `--allow-other` | `allow_other` | root 为 `true`，普通用户为 `false` | 允许挂载用户以外的用户访问；文件权限继续生效 |
+| `--allow-dev` | `allow_dev` | `false` | 允许挂载客户端内核打开设备节点，默认 `nodev` 只保留属性 |
 | `--default-permissions` | `default_permissions` | `true` | 由 Linux 内核检查属主、属组与权限 |
 
 UID/GID 支持 `0..4294967294`；`0` 明确表示 root，`-1` 表示不固定。

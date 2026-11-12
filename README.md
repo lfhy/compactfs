@@ -9,7 +9,7 @@ compactfs 是纯 Go 的压缩、去重存储引擎，提供 FUSE、NBD 块设备
 | NBD | 提供块设备，在其上使用 ext4/XFS 或虚拟机磁盘 | [`cpfs blk`](docs/block.md) |
 
 Linux FUSE 也支持[Unix 路径 socket 与 FIFO](docs/setup.md#unix-路径-socket-与-fifo)：保存路径和属性，通信由当前主机内核处理，不跨主机转发。
-同卷[硬链接](docs/setup.md#硬链接)共享 inode、属性和数据，不复制文件内容；目录硬链接不支持；[符号链接](docs/setup.md#符号链接)支持相对、绝对和悬空目标。
+同卷[硬链接](docs/setup.md#硬链接)共享 inode、属性和数据，不复制文件内容；[设备节点](docs/setup.md#设备节点)保存类型和设备号，默认 nodev；目录硬链接不支持；[符号链接](docs/setup.md#符号链接)支持相对、绝对和悬空目标。
 
 ## 快速使用
 
@@ -270,6 +270,7 @@ dmask = "000"                       # 仅目录的额外掩码
 # 未配置 allow_other 时：root 默认 true，普通用户默认 false。
 # allow_other = false                # 取消注释可显式关闭
 default_permissions = true          # 内核执行基础权限检查
+allow_dev = false                   # 保存设备节点但默认禁止打开；--allow-dev 显式允许
 ```
 
 使用 `config` 修改默认配置，无需手工编辑：

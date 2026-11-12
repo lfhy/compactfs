@@ -22,7 +22,7 @@ import xml.etree.ElementTree as ET
 # reading their scripts and helpers first; never accept globs or group names.
 ALLOWED = (
     "002", "005", "006", "023", "024", "025", "035", "080", "088", "126",
-    "184", "215", "221", "236", "245", "257", "309", "313", "360", "471",
+    "184", "215", "221", "236", "245", "257", "309", "313", "360", "423", "471",
     "532", "637", "676", "736", "755", "799",
 )
 
@@ -84,7 +84,9 @@ def test_case(args, root, test, helper_digest):
     env["HOST_OPTIONS"] = str(config)
     command = ["./check", "--fs", "fuse", "-R", "xunit", test]
     mount_command = [str(args.mount_helper), "--root", str(volume), "--source", source, "--engine", args.engine]
-    record = {"test": test, "status": "HARNESS_ERROR", "argv": command, "mount_argv": mount_command, "results": str(results), "source_script_sha256": sha(args.xfstests / "tests" / test)}
+    if args.allow_dev:
+        mount_command.append("--allow-dev")
+    record = {"test": test, "allow_dev": args.allow_dev, "status": "HARNESS_ERROR", "argv": command, "mount_argv": mount_command, "results": str(results), "source_script_sha256": sha(args.xfstests / "tests" / test)}
     mount_process = check_process = None
     try:
         with (case_root / "mount.log").open("w") as mount_log:
@@ -103,6 +105,10 @@ def test_case(args, root, test, helper_digest):
             record["actual_mount"] = actual_mount
             if actual_mount != f"{source} fuse {mountpoint}":
                 raise RuntimeError("wrong source, type or mount target")
+            actual_options = subprocess.check_output(["findmnt", "-rn", "-M", str(mountpoint), "-o", "OPTIONS"], text=True).strip()
+            record["actual_mount_options"] = actual_options
+            if ("nodev" in actual_options.split(",")) == args.allow_dev:
+                raise RuntimeError("mounted device policy differs from explicit --allow-dev")
             started = time.monotonic()
             with (case_root / "check.log").open("w") as log:
                 check_process = subprocess.Popen(command, cwd=args.xfstests, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -166,6 +172,7 @@ def main():
     parser.add_argument("--tests", nargs="+", required=True, help="explicit reviewed generic/NNN cases; no patterns")
     parser.add_argument("--engine", choices=("bbolt", "pebble"), default="bbolt")
     parser.add_argument("--timeout", type=int, default=120, help="seconds per case")
+    parser.add_argument("--allow-dev", action="store_true", help="explicitly permit host device access in isolated test mounts")
     args = parser.parse_args()
     if args.timeout < 1 or len(set(args.tests)) != len(args.tests) or any(t not in ["generic/" + n for n in ALLOWED] for t in args.tests):
         parser.error("need positive timeout and unique explicitly allowed cases: " + ",".join("generic/" + n for n in ALLOWED))
@@ -182,7 +189,7 @@ def main():
     root.chmod(0o755)  # Permission helpers temporarily run under numeric UIDs.
     helper_digest = sha(args.mount_helper)
     report = {"kind": "compactfs-xfstests-metadata-v1", "completed": False, "argv": os.sys.argv, "root": str(root),
-              "mount_helper": str(args.mount_helper), "mount_helper_sha256": helper_digest, "engine": args.engine,
+              "mount_helper": str(args.mount_helper), "mount_helper_sha256": helper_digest, "engine": args.engine, "allow_dev": args.allow_dev,
               "xfstests_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.xfstests, text=True).strip(),
               "limits": "Audited small TEST_DIR-only metadata selection, one fresh volume per case; no scratch device, formatting, recovery/crash tests or performance measurement. Mount helper uses production SDK, not the CLI executable.", "cases": []}
     print(root, flush=True)

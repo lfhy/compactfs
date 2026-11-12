@@ -8,7 +8,7 @@
 - Node.Link 为非目录 inode 增加 dentry，返回同一 go-fuse inode，属性报告派生 Nlink；不同 Access 拒绝 EXDEV。Unlink/Rename 必须传实际 parent/name，不能用 Node.Entry 的 canonical 名称猜路径；Lookup/READDIRPLUS 保留所查名字并使用共享 inode 属性，不能为别名新建数据副本。
 - Node.Lookup 使用 Access.Lookup 的当前属性快照，不再发送第二次 GetAttr；本地与远端的 Lookup 均须包含 pending 写入大小/时间。真实签名 WS 测试核对一次内核 Lookup 只有一次 metadata RPC，同时覆盖硬链接名字、未提交写入和负查询。
 - Rename 将 Linux renameat2 的 0、RENAME_NOREPLACE、RENAME_EXCHANGE 传入共享 Access.RenameEntryFlags；无效组合、未知位及未实现的 WHITEOUT 返回 EINVAL。Exchange 成功后 go-fuse 才交换 dentry 缓存，不能把它当普通替换；真实挂载回归覆盖同 inode 别名、打开 FD、混合类型/非空目录与目录环。
-- Node.Mknod 将 S_IFSOCK / S_IFIFO 映射为共享特殊 inode，沿用创建权限、属性类型、目录项和非目录 unlink；设备节点拒绝；Node.Symlink/Readlink经共享Access处理原始目标。Linux 内核拥有同主机、同挂载视图的 Unix 路径 socket/FIFO 通信，不创建 DataFile 或传输 IPC body；重挂、备份及远程元数据只保留路径，不能恢复活端点或提供跨主机通信。
+- Node.Mknod 将 S_IFSOCK / S_IFIFO 映射为共享特殊 inode，沿用创建权限、属性类型、目录项和非目录 unlink；字符/块设备经Access.CreateDevice原子保存rdev；Node.Symlink/Readlink经共享Access处理原始目标。Linux 内核拥有同主机、同挂载视图的 Unix 路径 socket/FIFO 通信，不创建 DataFile 或传输 IPC body；重挂、备份及远程元数据只保留路径，不能恢复活端点或提供跨主机通信。
 - Mount 只建立并等待 FUSE 挂载，不创建诊断 socket，也不取得传入 Access 的关闭权。本地CLI先显式启动 fs/stat，再调用Mount，二者成功才发布就绪；挂载失败由Export.Close清诊断。SDK自行选择是否启动，并在关闭引擎前停止和等待诊断请求。
 - `read_linux.go` 将核心读取结果转换为 FD splice 或向量回复；其他平台保留普通读取路径。
 - `statfs.go` 的 Node.Statfs 通过可选 core.StatFSProvider 提供 `df` 容量，不在适配器重复计算物理池或配额。共享 StatFSMode 默认 logical，逻辑统计使用 1 字节单位、inode 容量未知；physical 使用 4096 字节单位。缺少接口（含当前远程 Access）或 ErrNotSupported 保留零容量，真实错误映射为 errno；logical 后端容量未知时仍可由 core 返回已知逻辑用量。
@@ -49,3 +49,5 @@
 - OpendirHandle 在 Access 支持 core.InodeRetainer 时借一个真实 inode 引用，Releasedir 归还；raw 分页包装不重复取得引用。删除或覆盖打开目录后 Getattr/fstat 仍读真实 Nlink=0，最后 close 才允许 core 回收。普通打开文件经 DataFile 持有同一生命周期；fillAttr 不把零链接伪装为 1。不以 kernel Lookup 引用模拟 owner，cwd/O_PATH 的独立生命周期未在本步扩展。
 
 - Symlink创建沿用Caller属主、fixed ownership及父setgid策略，mode固定0777；Readlink返回原始target字节、无需打开DataFile。内核处理相对/绝对目标和40次遍历上限；远端调用继续由files按认证namespace路由，target不能改变服务端namespace。
+
+- 字符/块设备Mknod沿用Caller身份、掩码及setgid，Attr.Rdev返回持久设备号；实际设备I/O由客户端Linux内核拥有。默认nodev仍允许保存/查询设备节点，CLI --allow-dev / fuse.allow_dev 显式传dev允许打开；不把设备I/O导向DataFile。TestMountedDevicePolicy用两引擎核对nodev拒绝与dev下自建c1:3读写EOF，b7:123仅stat。

@@ -82,3 +82,15 @@ python3 scripts/verify-xfstests.py \
 - symlink、设备 mknod 和 ACL/xattr 等能力尚未实现，不能以这些前置条件未满足声称对应测试通过。
 
 这些问题与性能目标同时维护。优化读锁、开文件或批处理时，应保留原子 rename、别名共享、旧/新状态完整可见，以及错误回滚和持久性；不通过减少校验、漏目录项或提前确认换取速度。
+
+## 设备节点用例与挂载策略
+
+白名单现为 27 例，新增 423 审查记录见[设备范围审计](xfstests-device-scope-audit-20261112.json)。423 用 20 KiB 普通文件、目录、FIFO、symlink、硬链接和 AF_UNIX 检查 statx；自建字符 1:3 与块 7:123 节点只查询属性，不打开块设备。184 会写入自建 null 字符节点，因此需显式允许设备访问：
+
+```bash
+python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests \
+  --mount-helper /data1/xfstests-mount --root /data1 --engine bbolt \
+  --allow-dev --tests generic/184 generic/423
+```
+
+helper 与 runner 默认保留 `MS_NODEV`，只有 `--allow-dev` 移除该标志。报告同时记录参数、请求 mount flags 与实际 findmnt options，并核对 dev/nodev 策略；不修改上游检查或预期输出。

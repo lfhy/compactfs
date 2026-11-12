@@ -41,6 +41,10 @@ func (i fileInfo) Mode() os.FileMode {
 		mode |= os.ModeNamedPipe
 	case meta.KindSymlink:
 		mode |= os.ModeSymlink
+	case meta.KindCharDevice:
+		mode |= os.ModeDevice | os.ModeCharDevice
+	case meta.KindBlockDevice:
+		mode |= os.ModeDevice
 	}
 	for _, bit := range []struct {
 		unix   uint32

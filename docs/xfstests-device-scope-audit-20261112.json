@@ -1,0 +1,58 @@
+{
+  "kind": "compactfs-xfstests-device-scope-audit",
+  "purpose": "Reviewed execution boundary; this audit alone is not a passing or performance report.",
+  "xfstests_commit": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "source_and_helper_sha256": {
+    "tests/generic/184": "b7566d0140920cc3624f8c0b27eaaf02b4aab83d9e9adee30ecb076a9da374e1",
+    "tests/generic/184.out": "8681c1682594a8cf7c05122fcc6b3024c188114ec7f3e9311a7a7fe288b25431",
+    "tests/generic/423": "0afa597b896502f6ee63a4683f2e5b0f9d68853483bc649661c9e56caf93c78c",
+    "tests/generic/423.out": "24906c428399704679b58267054a672ef6fb88c25fbc4b5ce279119887a5d798",
+    "src/stat_test.c": "8ab751b042561e5c3608fe2909e9594c8330fca53c3f56cd866c47c1fa3e120c",
+    "src/af_unix.c": "4c2ea751f67212a26ab2420454f1e918354b64140b5968c976ee815dd101b0ac",
+    "src/statx.h": "3e1d287ab9c45dce4db06a7dd5318b76456a1278e55ea4b50ea0654a8945d3d0",
+    "src/stat_test": "a162669b5c722c0b4ab006c5f5227b7b942a5876e62846a81d808bb57cf75b85",
+    "src/af_unix": "4ffc7e315183204114f9e3e5c1ed3b8affde61c7d62bdccf96b203961c9de31b",
+    "common/rc": "5086bd7956d2a4051bf61a933ee76eaae995e0ddf1785b990d16001f310d3dfa"
+  },
+  "cases": [
+    {
+      "id": "generic/184",
+      "requires": [
+        "test mount",
+        "chmod",
+        "mknod",
+        "root/CAP_MKNOD",
+        "explicit --allow-dev for actual null driver access"
+      ],
+      "resources": "One owned character node major1 minor3; chmod666; shell writes fred to host null driver. No block node, formatting, remount or cache change.",
+      "device_access": "Only owned null node opened for write; native null driver discards bytes.",
+      "scope": "TEST_DIR/null, framework temporary files, no scratch"
+    },
+    {
+      "id": "generic/423",
+      "requires": [
+        "statx",
+        "stat_test",
+        "af_unix",
+        "symlink",
+        "hardlink",
+        "mknod"
+      ],
+      "resources": "20KiB regular file; one directory, FIFO, symlink, AF_UNIX SOCK_DGRAM bind+stat, hardlink; character1:3 and block7:123 nodes queried through statx/fstatat only.",
+      "device_access": "Character and block devices never opened. stat_test source uses statx and fstatat(AT_SYMLINK_NOFOLLOW), af_unix only socket/bind/stat; no raw-device I/O.",
+      "scope": "Owned TEST_DIR/423-* names; cleanup deletes only these plus framework temp files. No scratch, formatting, mount cycle, sysctl or global cache changes."
+    }
+  ],
+  "mount_policy": {
+    "default": "MS_NOSUID|MS_NODEV|MS_NOATIME",
+    "allow_dev": "Only explicit --allow-dev removes MS_NODEV; helper forwards dev to production FUSE options.",
+    "verification": "helper records numeric actual statfs mount flags and rejects dev/nodev mismatch; runner independently records findmnt options and checks policy; requested flags remain separate.",
+    "upstream": "check, scripts, helpers and expected output unchanged"
+  },
+  "runner": "scripts/verify-xfstests.py",
+  "mount_helper": "scripts/xfstests-mount.go",
+  "runner_source_sha256": "169695d432d0772d319eb8aefd6aaf4b90b5b071c972913f1845b55be7ecadf4",
+  "mount_helper_source_sha256": "a533c92fa65cc2de6403a0f37637855c4fa958da0a32e3e5cda818e4a735adc9",
+  "command": "python3 scripts/verify-xfstests.py --xfstests /path/to/xfstests --mount-helper /data1/xfstests-mount --root /data1 --engine bbolt --allow-dev --tests generic/184 generic/423",
+  "limits": "27 reviewed selectable cases are not full-suite certification. Devices refer to client host kernel major/minor, never backend passthrough."
+}

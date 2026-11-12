@@ -29,3 +29,5 @@
 - VolumeConfig.FileSystem 接受 core.Access，卷句柄使用 core.DataFile；EnsureBlockGeometry 在共享存储端校验创建资格并持久校验几何，包含历史 RestoreOrigin 的原 inode 记录。blk 不读取 Namespace/Store/Engine，远端与本地遵循相同只读、TRIM 和 FLUSH/FUA 边界。
 
 - NBD 不暴露目录项或 renameat2；共享 core.Access 的 RenameEntryFlags 属于路径导出语义，不改变块协议、块文件 inode 或同步确认。
+
+- 字符/块设备kind及Rdev是共享namespace路径元数据；NBD卷仍必须KindFile，不增加宿主设备节点打开或passthrough。FUSE allow_dev不适用于本层。

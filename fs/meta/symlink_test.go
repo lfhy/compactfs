@@ -157,7 +157,7 @@ func TestSymlinkValidationAndImmutableTarget(t *testing.T) {
 }
 
 func TestSymlinkSchemaRejectsPreviousDevelopmentVolumes(t *testing.T) {
-	for _, version := range []uint64{3, 4} {
+	for _, version := range []uint64{3, 4, 5} {
 		engine := NewMemoryEngine()
 		store, err := NewStore(context.Background(), engine)
 		if err != nil {

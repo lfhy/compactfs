@@ -23,22 +23,23 @@ func TestMknodTypesPermissionsAndRemoval(t *testing.T) {
 		name string
 		mode uint32
 		kind meta.Kind
-	}{{"socket", syscall.S_IFSOCK, meta.KindSocket}, {"fifo", syscall.S_IFIFO, meta.KindFIFO}, {"regular", syscall.S_IFREG, meta.KindFile}}
+		rdev uint32
+	}{{"socket", syscall.S_IFSOCK, meta.KindSocket, 0}, {"fifo", syscall.S_IFIFO, meta.KindFIFO, 0}, {"regular", syscall.S_IFREG, meta.KindFile, 0}, {"char", syscall.S_IFCHR, meta.KindCharDevice, 0x103}, {"block", syscall.S_IFBLK, meta.KindBlockDevice, 0x77b}}
 	entries := make(map[string]gofuse.EntryOut)
 	for _, tc := range cases {
 		out := gofuse.EntryOut{}
-		if status := raw.Mknod(nil, &gofuse.MknodIn{InHeader: header, Mode: tc.mode | 0o666}, tc.name, &out); !status.Ok() {
+		if status := raw.Mknod(nil, &gofuse.MknodIn{InHeader: header, Mode: tc.mode | 0o666, Rdev: tc.rdev}, tc.name, &out); !status.Ok() {
 			t.Fatalf("mknod %s: %v", tc.name, status)
 		}
 		entries[tc.name] = out
-		if out.Mode != tc.mode|0o660 || out.Uid != 1234 || out.Gid != 3456 || out.Size != 0 || out.Blocks != 0 {
+		if out.Mode != tc.mode|0o660 || out.Uid != 1234 || out.Gid != 3456 || out.Size != 0 || out.Blocks != 0 || out.Rdev != tc.rdev {
 			t.Fatalf("%s attributes: %+v", tc.name, out.Attr)
 		}
 		stored, err := fixtureStorage(root).Namespace().Get(out.Ino)
-		if err != nil || stored.Kind != tc.kind || stored.Mode != 0o660 || len(stored.Chunks) != 0 {
+		if err != nil || stored.Kind != tc.kind || stored.Mode != 0o660 || len(stored.Chunks) != 0 || stored.Rdev != tc.rdev {
 			t.Fatalf("%s metadata: %+v, %v", tc.name, stored, err)
 		}
-		if status := raw.Mknod(nil, &gofuse.MknodIn{InHeader: header, Mode: tc.mode | 0o666}, tc.name, &gofuse.EntryOut{}); status != gofuse.Status(syscall.EEXIST) {
+		if status := raw.Mknod(nil, &gofuse.MknodIn{InHeader: header, Mode: tc.mode | 0o666, Rdev: tc.rdev}, tc.name, &gofuse.EntryOut{}); status != gofuse.Status(syscall.EEXIST) {
 			t.Fatalf("duplicate %s: %v", tc.name, status)
 		}
 		open := gofuse.OpenOut{}
@@ -92,7 +93,7 @@ func TestMknodTypesPermissionsAndRemoval(t *testing.T) {
 
 func TestMknodUnsupportedTypeAndCancellation(t *testing.T) {
 	root, raw := metadataFixture(t)
-	for _, mode := range []uint32{syscall.S_IFCHR, syscall.S_IFBLK, syscall.S_IFDIR, syscall.S_IFLNK} {
+	for _, mode := range []uint32{syscall.S_IFDIR, syscall.S_IFLNK, 0150000} {
 		status := raw.Mknod(nil, &gofuse.MknodIn{InHeader: gofuse.InHeader{NodeId: 1}, Mode: mode | 0o600, Rdev: 1}, "unsupported", &gofuse.EntryOut{})
 		if status != gofuse.Status(syscall.EOPNOTSUPP) {
 			t.Fatalf("unsupported type %o: %v", mode, status)

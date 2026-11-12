@@ -28,7 +28,7 @@ func (n *Namespace) Symlink(ctx context.Context, parent uint64, name, target str
 	if err := validateSymlinkTarget(target); err != nil {
 		return Entry{}, err
 	}
-	return n.create(ctx, parent, name, KindSymlink, 0777, uid, gid, target)
+	return n.create(ctx, parent, name, KindSymlink, 0777, uid, gid, target, 0)
 }
 
 func (n *Namespace) Readlink(inode uint64) (string, error) {

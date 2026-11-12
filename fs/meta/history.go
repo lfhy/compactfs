@@ -22,7 +22,7 @@ const (
 	historyTreeBucket     = "history_subtrees"
 	historyStateBucket    = "history_state"
 	restoreOriginsBucket  = "restore_origins"
-	historyMagic          = "CPFSHV04"
+	historyMagic          = "CPFSHV05"
 	historyJournalBucket  = "history_journal"
 	MaxHistoryRecordBytes = 64 << 20
 	// A page may return fewer than Limit records to bound manifest memory.

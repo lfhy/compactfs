@@ -17,8 +17,8 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-const Version = 5
-const NamespaceVersion = 6
+const Version = 7
+const NamespaceVersion = 8
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
@@ -36,6 +36,7 @@ type VolumeInfo struct {
 }
 
 type request struct {
+	Rdev        uint32                  `json:"rdev,omitempty"`
 	GrantFormat int                     `json:"grant_format,omitempty"`
 	Lease       string                  `json:"lease,omitempty"`
 	ObjectID    string                  `json:"object_id,omitempty"`

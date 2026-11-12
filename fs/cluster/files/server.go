@@ -166,7 +166,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "mknod", "symlink", "create", "create_data", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -327,6 +327,11 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		e, err := fs.ReadDirectory(ctx, q.Parent, q.Cursor, q.Limit)
 		r := failure(err)
 		r.Entries = e
+		return r, nil
+	case "mknod":
+		e, err := fs.CreateDevice(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID, q.Rdev)
+		r := failure(err)
+		r.Entry = stripEntry(e)
 		return r, nil
 	case "create":
 		e, err := fs.Create(ctx, q.Parent, q.Name, q.Kind, q.Mode, q.UID, q.GID)

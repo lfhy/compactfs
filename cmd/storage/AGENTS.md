@@ -18,3 +18,5 @@
 - 默认配置由 conf.DefaultPath 返回；参数、默认值、输出路径语义与优先级统一复用 conf/lfhy flag。不得导入任何命令包、根 cmd 或 clusterruntime。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/storage ./cmd/...`。所有权、并发、取消相关追加对应包 race。
+
+- FUSEConfig.AllowDev经--allow-dev/fuse.allow_dev解析，默认false，Options显式传nodev或dev；Settings让setup/new/mkfs保存相同值。它只改变挂载客户端设备打开策略，不是存储backend或公共option开关，不适用于Afero/NBD。

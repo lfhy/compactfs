@@ -23,6 +23,7 @@ type Access interface {
 	// the requested dentry's parent/name. Chunks are never included.
 	Lookup(context.Context, uint64, string) (meta.Entry, error)
 	Create(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32) (meta.Entry, error)
+	CreateDevice(context.Context, uint64, string, meta.Kind, uint32, uint32, uint32, uint32) (meta.Entry, error)
 	Link(context.Context, uint64, uint64, string) (meta.Entry, error)
 	Symlink(context.Context, uint64, string, string, uint32, uint32) (meta.Entry, error)
 	Readlink(context.Context, uint64) (string, error)
