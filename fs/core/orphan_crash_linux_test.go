@@ -53,7 +53,7 @@ func TestOrphanJournalCrashRecoversHistoryBeforeReaping(t *testing.T) {
 		if _, err := file.WriteAt(ctx, []byte("before"), 0); err != nil {
 			t.Fatal(err)
 		}
-		if err := fs.Unlink(ctx, 1, "file"); err != nil {
+		if err := fs.Unlink(ctx, 1, "file", meta.UnlinkAny); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := file.WriteAt(ctx, []byte("after!"), 0); err != nil {

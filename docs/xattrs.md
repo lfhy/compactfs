@@ -31,4 +31,4 @@ files控制RPC用显式字节字段传name/value，保留非UTF-8。Set/Remove�
 
 历史preimage保存完整属性。属性修改进入同一history/journal门禁并先完成已有epoch的checkpoint；明显拒绝在记录新preimage前完成校验。文件恢复向新inode复制完整属性，目录原地恢复在一笔事务替换权限、时间和整组属性。备份、bbolt/Pebble迁移、单命名空间恢复与确定复制均保留属性键。
 
-元数据schema为7，历史为CPFSHV06，复制批次为5，files默认/命名空间协议为9/10；卷格式和codec registry仍为2。旧schema6、history05、batch4及旧files协议明确拒绝，不自动升级已有卷。切换开发版本须使用匹配的新卷或保留原卷和对应二进制，不能用新程序猜读旧格式。
+元数据schema为7，历史为CPFSHV06，复制批次为5，files默认/命名空间协议为11/12；卷格式和codec registry仍为2。旧schema6、history05、batch4及旧files协议明确拒绝，不自动升级已有卷。切换开发版本须使用匹配的新卷或保留原卷和对应二进制，不能用新程序猜读旧格式。

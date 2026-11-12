@@ -383,8 +383,14 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		r.Entry = stripEntry(e)
 		return r, nil
 	case "unlink":
+		if err := q.UnlinkKind.Validate(); err != nil {
+			return failure(err), nil
+		}
 		e, err := fs.Lookup(ctx, q.Parent, q.Name)
 		if err != nil {
+			return failure(err), nil
+		}
+		if err := q.UnlinkKind.Check(e.Kind); err != nil {
 			return failure(err), nil
 		}
 		if f := s.files[e.Inode]; f != nil {
@@ -401,7 +407,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 				delete(s.files, e.Inode)
 			}
 		}
-		return failure(fs.Unlink(ctx, q.Parent, q.Name)), nil
+		return failure(fs.Unlink(ctx, q.Parent, q.Name, q.UnlinkKind)), nil
 	case "rename_entry":
 		if err := meta.ValidateRenameFlags(q.RenameFlags); err != nil {
 			return failure(err), nil

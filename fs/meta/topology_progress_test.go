@@ -65,7 +65,7 @@ func topologyProgressState(t *testing.T, engine Engine, operation string) topolo
 			return err
 		}
 	case "unlink":
-		change = func(ctx context.Context) error { _, err := ns.Unlink(ctx, left.Inode, "source"); return err }
+		change = func(ctx context.Context) error { _, err := ns.Unlink(ctx, left.Inode, "source", UnlinkAny); return err }
 	case "unlink-alias":
 		if _, err := ns.Link(ctx, source.Inode, right.Inode, "alias"); err != nil {
 			t.Fatal(err)
@@ -89,7 +89,7 @@ func topologyProgressState(t *testing.T, engine Engine, operation string) topolo
 			return err
 		}
 	case "reap":
-		if _, err := ns.UnlinkRetained(ctx, left.Inode, "source"); err != nil {
+		if _, err := ns.UnlinkRetained(ctx, left.Inode, "source", UnlinkAny); err != nil {
 			t.Fatal(err)
 		}
 		change = func(ctx context.Context) error { _, err := ns.ReapOrphan(ctx, source.Inode); return err }

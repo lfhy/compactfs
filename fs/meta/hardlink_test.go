@@ -143,7 +143,7 @@ func TestHardlinkCanonicalUnlinkAndDirectoryCounts(t *testing.T) {
 			assertHardlinkNlink(t, ns, left.Inode, 2)
 			assertHardlinkNlink(t, ns, right.Inode, 3)
 			assertHardlinkNlink(t, ns, subdir.Inode, 2)
-			if removed, err := ns.Unlink(ctx, right.Inode, "moved-dir"); err != nil || removed.Inode != subdir.Inode || removed.Nlink != 0 {
+			if removed, err := ns.Unlink(ctx, right.Inode, "moved-dir", UnlinkAny); err != nil || removed.Inode != subdir.Inode || removed.Nlink != 0 {
 				t.Fatalf("remove directory: retired=%+v err=%v", removed, err)
 			}
 			assertHardlinkNlink(t, ns, right.Inode, 2)
@@ -164,7 +164,7 @@ func TestHardlinkCanonicalUnlinkAndDirectoryCounts(t *testing.T) {
 				t.Fatalf("same-inode rename: retired=%+v err=%v", removed, err)
 			}
 			assertHardlinkSnapshot(t, ns.Snapshot(), before)
-			if removed, err := ns.Unlink(ctx, left.Inode, "original"); err != nil || removed.Inode != 0 {
+			if removed, err := ns.Unlink(ctx, left.Inode, "original", UnlinkAny); err != nil || removed.Inode != 0 {
 				t.Fatalf("canonical unlink retired a live inode: %+v %v", removed, err)
 			}
 			assertHardlinkNameMissing(t, ns, left.Inode, "original")
@@ -185,7 +185,7 @@ func TestHardlinkCanonicalUnlinkAndDirectoryCounts(t *testing.T) {
 					t.Fatalf("remaining alias after stale update: %+v %v", got, err)
 				}
 			}
-			if removed, err := ns.Unlink(ctx, left.Inode, "second"); err != nil || removed.Inode != 0 {
+			if removed, err := ns.Unlink(ctx, left.Inode, "second", UnlinkAny); err != nil || removed.Inode != 0 {
 				t.Fatalf("non-final unlink retired data: %+v %v", removed, err)
 			}
 			assertHardlinkNlink(t, ns, file.Inode, 1)
@@ -205,7 +205,7 @@ func TestHardlinkCanonicalUnlinkAndDirectoryCounts(t *testing.T) {
 			if err != nil || got.Nlink != 1 || got.Mode != stale.Mode || !reflect.DeepEqual(got.Chunks, file.Chunks) {
 				t.Fatalf("remaining alias did not survive reopen: %+v %v", got, err)
 			}
-			removed, err := ns.Unlink(ctx, right.Inode, "alias")
+			removed, err := ns.Unlink(ctx, right.Inode, "alias", UnlinkAny)
 			if err != nil || removed.Inode != file.Inode || removed.Nlink != 0 || removed.Mode != stale.Mode || !reflect.DeepEqual(removed.Chunks, file.Chunks) {
 				t.Fatalf("final unlink did not retire the full inode: %+v %v", removed, err)
 			}
@@ -217,7 +217,7 @@ func TestHardlinkCanonicalUnlinkAndDirectoryCounts(t *testing.T) {
 				t.Fatalf("stale update recreated an unlinked inode: %v", err)
 			}
 			for _, name := range []string{"left", "right"} {
-				if _, err := ns.Unlink(ctx, 1, name); err != nil {
+				if _, err := ns.Unlink(ctx, 1, name, UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -303,9 +303,9 @@ func TestHardlinkFailedTransactionsPreserveRAMAndNativeState(t *testing.T) {
 				run  func() error
 			}{
 				{"link", func() error { _, err := ns.Link(ctx, file.Inode, right.Inode, "new-alias"); return err }},
-				{"unlink-canonical", func() error { _, err := ns.Unlink(ctx, left.Inode, "original"); return err }},
-				{"unlink-last-with-chunks", func() error { _, err := ns.Unlink(ctx, right.Inode, "single"); return err }},
-				{"unlink-directory", func() error { _, err := ns.Unlink(ctx, left.Inode, "subdir"); return err }},
+				{"unlink-canonical", func() error { _, err := ns.Unlink(ctx, left.Inode, "original", UnlinkAny); return err }},
+				{"unlink-last-with-chunks", func() error { _, err := ns.Unlink(ctx, right.Inode, "single", UnlinkAny); return err }},
+				{"unlink-directory", func() error { _, err := ns.Unlink(ctx, left.Inode, "subdir", UnlinkAny); return err }},
 				{"rename-cross-directory", func() error { _, err := ns.RenameEntry(ctx, left.Inode, "original", right.Inode, "moved"); return err }},
 				{"rename-replace-live-target", func() error { _, err := ns.RenameEntry(ctx, left.Inode, "original", right.Inode, "victim"); return err }},
 				{"rename-replace-last-with-chunks", func() error { _, err := ns.RenameEntry(ctx, left.Inode, "original", right.Inode, "single"); return err }},
@@ -338,8 +338,8 @@ func TestHardlinkFailedTransactionsPreserveRAMAndNativeState(t *testing.T) {
 				{"duplicate-link", ErrExists, func() error { _, err := ns.Link(ctx, file.Inode, right.Inode, "alias"); return err }},
 				{"missing-inode", ErrNotFound, func() error { _, err := ns.Link(ctx, 9999, right.Inode, "absent"); return err }},
 				{"file-parent", ErrNotDirectory, func() error { _, err := ns.Link(ctx, file.Inode, victim.Inode, "not-a-child"); return err }},
-				{"missing-unlink", ErrNotFound, func() error { _, err := ns.Unlink(ctx, right.Inode, "absent"); return err }},
-				{"nonempty-directory", ErrNotEmpty, func() error { _, err := ns.Unlink(ctx, 1, "left"); return err }},
+				{"missing-unlink", ErrNotFound, func() error { _, err := ns.Unlink(ctx, right.Inode, "absent", UnlinkAny); return err }},
+				{"nonempty-directory", ErrNotEmpty, func() error { _, err := ns.Unlink(ctx, 1, "left", UnlinkAny); return err }},
 				{"directory-cycle", ErrInvalidMove, func() error { _, err := ns.RenameEntry(ctx, 1, "left", subdir.Inode, "cycle"); return err }},
 				{"replace-directory", ErrIsDirectory, func() error { _, err := ns.RenameEntry(ctx, left.Inode, "original", left.Inode, "subdir"); return err }},
 				{"replace-file-with-directory", ErrNotDirectory, func() error { _, err := ns.RenameEntry(ctx, left.Inode, "subdir", right.Inode, "victim"); return err }},

@@ -136,7 +136,7 @@ func TestChunkPublicationPreservesOtherSlotsAndCurrentInode(t *testing.T) {
 			if err := f.RenameEntry(ctx, 1, "original", 1, "renamed"); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.Unlink(ctx, 1, "renamed"); err != nil {
+			if err := f.Unlink(ctx, 1, "renamed", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			gate.unblock()

@@ -45,7 +45,7 @@ func TestHardLinksShareIOAndKeepIndependentDescriptors(t *testing.T) {
 			if err := f.RenameEntry(ctx, 1, "original", 1, "alias"); err != nil {
 				t.Fatal(err)
 			}
-			if err := f.Unlink(ctx, 1, "original"); err != nil {
+			if err := f.Unlink(ctx, 1, "original", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := first.WriteAt(ctx, []byte("A"), 100); err != nil {
@@ -79,7 +79,7 @@ func TestHardLinksShareIOAndKeepIndependentDescriptors(t *testing.T) {
 			if _, err := second.WriteAt(ctx, []byte("Z"), 1); err != nil {
 				t.Fatalf("closing another descriptor disabled this one: %v", err)
 			}
-			if err := f.Unlink(ctx, 1, "alias"); err != nil {
+			if err := f.Unlink(ctx, 1, "alias", meta.UnlinkAny); err != nil {
 				t.Fatalf("last open link deletion: %v", err)
 			}
 			if info, err := second.Stat(ctx); err != nil || info.Nlink != 0 {
@@ -237,7 +237,7 @@ func TestLastUnlinkDrainsReleaseJobsAndRechecksNewOpens(t *testing.T) {
 		t.Fatal("encoder did not start")
 	}
 	done := make(chan error, 1)
-	go func() { done <- f.Unlink(ctx, 1, "released") }()
+	go func() { done <- f.Unlink(ctx, 1, "released", meta.UnlinkAny) }()
 	select {
 	case err := <-done:
 		t.Fatalf("inode deleted before release jobs finished: %v", err)
@@ -287,7 +287,7 @@ func TestReleasedHandleBackendFailureReachesCloseAndKeepsInode(t *testing.T) {
 	if status := file.Release(ctx); status != 0 {
 		t.Fatal(status)
 	}
-	if err := f.Unlink(ctx, 1, "failed"); !errors.Is(err, failure) {
+	if err := f.Unlink(ctx, 1, "failed", meta.UnlinkAny); !errors.Is(err, failure) {
 		t.Fatalf("failed release job did not prevent inode deletion: %v", err)
 	}
 	if _, err := f.Lookup(ctx, 1, "failed"); err != nil {
@@ -335,7 +335,7 @@ func TestHardLinkHistoryPathsAndRestoreQuota(t *testing.T) {
 			if f.quota.UsageBytes() != 16 {
 				t.Fatal("independent restored path lost remaining alias accounting")
 			}
-			if err := f.Unlink(ctx, 1, "alias"); err != nil {
+			if err := f.Unlink(ctx, 1, "alias", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			versions, err := f.HistoryVersions(ctx, meta.HistoryQuery{Path: "/alias"})

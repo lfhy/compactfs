@@ -88,10 +88,10 @@ func TestXattrPreservesPendingDataAndSurvivesReopen(t *testing.T) {
 				if _, err := f.Link(ctx, file.Inode(), 1, "alias"); err != nil {
 					t.Fatal(err)
 				}
-				if err := f.Unlink(ctx, 1, "file"); err != nil {
+				if err := f.Unlink(ctx, 1, "file", meta.UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
-				if err := f.Unlink(ctx, 1, "alias"); err != nil {
+				if err := f.Unlink(ctx, 1, "alias", meta.UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
 				if got, err := f.GetXattr(ctx, opened.Inode(), name); err != nil || !bytes.Equal(got, value) {

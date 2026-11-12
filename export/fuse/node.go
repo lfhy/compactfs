@@ -167,14 +167,7 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, rdev uint32,
 }
 
 func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
-	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
-	if err != nil {
-		return core.RequestErrno(ctx, err)
-	}
-	if entry.Kind == meta.KindDirectory {
-		return syscall.EISDIR
-	}
-	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
+	if err := n.FS.Unlink(ctx, n.Entry.Inode, name, meta.UnlinkNonDirectory); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
 	n.RmChild(name)
@@ -182,14 +175,7 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 }
 
 func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
-	entry, err := n.FS.Lookup(ctx, n.Entry.Inode, name)
-	if err != nil {
-		return core.RequestErrno(ctx, err)
-	}
-	if entry.Kind != meta.KindDirectory {
-		return syscall.ENOTDIR
-	}
-	if err := n.FS.Unlink(ctx, n.Entry.Inode, name); err != nil {
+	if err := n.FS.Unlink(ctx, n.Entry.Inode, name, meta.UnlinkDirectory); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
 	n.RmChild(name)

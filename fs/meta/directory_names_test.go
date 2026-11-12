@@ -63,10 +63,10 @@ func TestDirectoryNamesKindsTopologyAndLoad(t *testing.T) {
 			if _, err := ns.Modify(ctx, file.Inode, func(entry *Entry) error { entry.Kind = KindSocket; return nil }); !errors.Is(err, ErrInvalidEntry) {
 				t.Fatal("Modify changed immutable type", err)
 			}
-			if _, err := ns.UnlinkRetained(ctx, 1, "alias"); err != nil {
+			if _, err := ns.UnlinkRetained(ctx, 1, "alias", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ns.UnlinkRetained(ctx, 1, dirName); err != nil {
+			if _, err := ns.UnlinkRetained(ctx, 1, dirName, UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			assertDirectoryIndex(t, ns)

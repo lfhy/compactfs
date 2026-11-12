@@ -127,10 +127,10 @@ RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous
 
 时间戳使用 presence + signed Unix秒 + 纳秒；inode属性更新与单chunk提交保持增量。前台时间票据只负责单进程在途写的mtime/ctime排序，持久记录保存真实时间；journal写记录带旧/新ctime，重放恢复精确时间。默认noatime，不给读取增加metadata事务；显式utimens/Chtimes准确设置atime/mtime并刷新ctime。
 
-- metadata schema v7 在三时间/name后保存symlink target原始字节，mode0777、size为1..4095字节且无NUL；history为CPFSHV06，复制batch v5，files默认/命名空间协议v9/v10。其他kind的target为空，未知schema拒绝。files用显式[]byte/base64控制字段避免JSON破坏非UTF8；target元数据不进入chunk或普通文件payload quota。
+- metadata schema v7 在三时间/name后保存symlink target原始字节，mode0777、size为1..4095字节且无NUL；history为CPFSHV06，复制batch v5，files默认/命名空间协议v11/v12。其他kind的target为空，未知schema拒绝。files用显式[]byte/base64控制字段避免JSON破坏非UTF8；target元数据不进入chunk或普通文件payload quota。
 
-- metadata schema v7在symlink target后编码uint32范围的rdev uvarint，kind6/7为字符/块设备；非device的rdev必须0，既有设备号不可改，设备无数据refs/patch。history CPFSHV06、replication batch5、files v9/v10，volume和codec仍v2。dev/nodev为FUSE客户端内核策略，默认nodev。
+- metadata schema v7在symlink target后编码uint32范围的rdev uvarint，kind6/7为字符/块设备；非device的rdev必须0，既有设备号不可改，设备无数据refs/patch。history CPFSHV06、replication batch5、files v11/v12，volume和codec仍v2。dev/nodev为FUSE客户端内核策略，默认nodev。
 
-- schema v7新增独立xattrs bucket（BE64 inode + raw name → raw value）；live inode不内联属性，历史Entry完整编码追加排序name/value。Namespace以不可变map发布，单值修改只复制map项与新值；stat/目录及首次数据manifest加载省略blob。history06/batch5/files9/10同步拒绝旧格式；属性容量、原始字节及未支持能力见[扩展属性](../docs/xattrs.md)。
+- schema v7新增独立xattrs bucket（BE64 inode + raw name → raw value）；live inode不内联属性，历史Entry完整编码追加排序name/value。Namespace以不可变map发布，单值修改只复制map项与新值；stat/目录及首次数据manifest加载省略blob。history06/batch5/files11/12同步拒绝旧格式；属性容量、原始字节及未支持能力见[扩展属性](../docs/xattrs.md)。
 
 可选 `meta.EngineNative` 使用项目自己的纯 Go AVL 索引、顺序事务 WAL 和手动检查点，在线操作不调用 bbolt/Pebble；默认仍 bbolt。批量准备在已发布不可变树之上复用本轮私有节点，进程唯一代数共用高度字段；迭代换代冻结，耗尽回退完整路径复制，WAL 格式不变。日志格式独立版本化并校验长度、连续序号和记录校验和，schema v7 保持共享。默认 50ms 后台 SyncInterval，Update 不含 fsync；明确 Sync/Close 建立持久边界。异步写队列容量512、100µs窗口最多256回调，Barrier追平不fsync，Sync追平再fsync；没有自动检查点或 RAM 容量限制；检查点串行 writer，原始 KV 与 Namespace 双索引。备份/迁移冷路径仍用 bbolt 二进制镜像，保留未知 bucket；[设计及验证边界](../docs/metadata-native.md)。

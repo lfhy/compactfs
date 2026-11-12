@@ -108,10 +108,10 @@ func TestXattrPersistenceAliasesAndOrphanAcrossEngines(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(got.Xattrs, want) {
 				t.Fatal("reopen lost xattrs", err)
 			}
-			if _, err := ns.UnlinkRetained(ctx, 1, "file"); err != nil {
+			if _, err := ns.UnlinkRetained(ctx, 1, "file", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ns.UnlinkRetained(ctx, 1, "alias"); err != nil {
+			if _, err := ns.UnlinkRetained(ctx, 1, "alias", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			assertXattrValue(t, ns, file.Inode, "user.empty", []byte{})

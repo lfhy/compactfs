@@ -1,0 +1,193 @@
+{
+  "kind": "compactfs-typed-unlink-validation-v1",
+  "date": "2026-11-13",
+  "base_commit": "aff67a9",
+  "source_files": 752,
+  "source_changes_during_validation": [],
+  "validation_binary_sha256": "7cdd3ad4ba021057a70cae178f8498ab327a89a0f07b3d0d17ce8a9df314ae98",
+  "validation_binary_scope": "worktree build with vcs.modified=true; source hashes bound by final-validation.json; not installed",
+  "checks": [
+    {
+      "name": "final-full-test",
+      "args": [
+        "go",
+        "test",
+        "-json",
+        "./...",
+        "-count=1"
+      ],
+      "cgo": "0",
+      "mounted": false,
+      "exit_code": 0,
+      "wall_seconds": 30.825785160064697,
+      "test_pass_events": 2357,
+      "test_skip_events": 26,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-full-test.log",
+      "sha256": "ad89243c1a521f9ed90389005089a45bf8c8e70b50cc6ef836970dd4fba4079d"
+    },
+    {
+      "name": "final-vet",
+      "args": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "cgo": "0",
+      "mounted": false,
+      "exit_code": 0,
+      "wall_seconds": 0.562382698059082,
+      "test_pass_events": 0,
+      "test_skip_events": 0,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "final-build",
+      "args": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "/data1/compactfs-typed-unlink-checks-8g_kzyb7/compactfs",
+        "."
+      ],
+      "cgo": "0",
+      "mounted": false,
+      "exit_code": 0,
+      "wall_seconds": 0.14355158805847168,
+      "test_pass_events": 0,
+      "test_skip_events": 0,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-build.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "final-related-race",
+      "args": [
+        "go",
+        "test",
+        "-race",
+        "-json",
+        "./fs/meta",
+        "./fs/core",
+        "./fs/cluster/files",
+        "./export/fuse",
+        "./fs/option",
+        "./export/afero",
+        "./export/blk",
+        "-count=1"
+      ],
+      "cgo": "1",
+      "mounted": false,
+      "exit_code": 0,
+      "wall_seconds": 17.563385725021362,
+      "test_pass_events": 1434,
+      "test_skip_events": 24,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-related-race.log",
+      "sha256": "98f8fce44cee4129827467c6fd1a887c6dd20d0499ebb8db0ffa98ca16c277d2"
+    },
+    {
+      "name": "final-mounted-normal",
+      "args": [
+        "go",
+        "test",
+        "-json",
+        "./export/fuse",
+        "-run",
+        "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "cgo": "0",
+      "mounted": true,
+      "exit_code": 0,
+      "wall_seconds": 1.2962303161621094,
+      "test_pass_events": 70,
+      "test_skip_events": 0,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-mounted-normal.log",
+      "sha256": "dad1eb8f0c0e8356122860198c8c9ba276ca0f3cc1b26450d1687a7253de809e"
+    },
+    {
+      "name": "final-mounted-race",
+      "args": [
+        "go",
+        "test",
+        "-race",
+        "-json",
+        "./export/fuse",
+        "-run",
+        "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+        "-count=1",
+        "-timeout=180s"
+      ],
+      "cgo": "1",
+      "mounted": true,
+      "exit_code": 0,
+      "wall_seconds": 15.340384244918823,
+      "test_pass_events": 70,
+      "test_skip_events": 0,
+      "failed_tests": [],
+      "stat_eintr_log_events": 0,
+      "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-mounted-race.log",
+      "sha256": "84165c459fb12e7fa3692de48288bf48418d47a098a01117bfe04485f854f01c"
+    }
+  ],
+  "mounted_leaf_pass_counts": {
+    "final-mounted-normal": 59,
+    "final-mounted-race": 59
+  },
+  "mounted_top_groups": 8,
+  "fuse_mounts_before_after_equal": true,
+  "initial_mounted_race_failure": {
+    "test": "TestMountedExclusiveMetadataDirectoryAndMmap/pebble/auto=true",
+    "error": "read-only unix.Stat(other) returned EINTR; no DATA RACE report",
+    "log": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/mounted-race.jsonl",
+    "log_sha256": "568b3e97e8cfcaa6ce435efb8795dac5ae250c116b98ed3846cd9eb0b3a72740"
+  },
+  "fixture_changes": [
+    "Two read-only parent stat probes retry only EINTR at most8 calls, logging each interruption; no mutation retries",
+    "The new queued unlink test releases its lock, cancels and joins before closing; failures retain unjoined owned resources"
+  ],
+  "rpc_validation": "Actual signed net/http + WebSocket exercised from FUSE Node callbacks, one unlink RPC for unlink/rmdir; not a kernel RPC count or throughput benchmark",
+  "red_controls": [
+    "Restoring Node outer Lookup fails eight one-RPC leaves with2RPC",
+    "Removing server early kind check fails CloseLocal and direct lease rejection assertions"
+  ],
+  "limits": [
+    "No new throughput or XFS parity claim",
+    "No complete upstream xfstests rerun",
+    "Production schema6 /cpfs and installed binary/config not changed",
+    "History preimage remains an independent earlier commit and is not rolled back on arbitrary later failure"
+  ],
+  "evidence": [
+    {
+      "path": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/final-validation.json",
+      "sha256": "8a37b19f1f79b9b12316e59eb5414ed9eba141a4b5bcdba48148d4c64c50bd94"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/validation.json",
+      "sha256": "061f74bb89d7f087085d7d58dbe9067006ebc5d44a4a3847d5be5e8343578b48"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-checks-8g_kzyb7/mounted-validation.json",
+      "sha256": "e7fb32581a2a01f6e9a00f311587643e27cbda7ff92e08783b94fab22bef601e"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-layers-2xz8k4sn/validation.json",
+      "sha256": "e069b61de9e23f9d51482de3351b3e46475e802852acc6fbade4633becb84658"
+    },
+    {
+      "path": "/data1/compactfs-typed-unlink-production-review-q52mvq8b/review.json",
+      "sha256": "7f73ac9077c102bb0f5c23fb6cfa40a4cea3a98e7b3b876a50523a139831c97c"
+    }
+  ]
+}

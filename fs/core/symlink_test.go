@@ -116,7 +116,7 @@ func TestSymlinkHistoryRestoresTargetWithoutPayload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := fs.Unlink(ctx, 1, "link"); err != nil {
+			if err := fs.Unlink(ctx, 1, "link", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			restored, err := fs.RestoreVersion(ctx, version.ID, 1, "restored", false)

@@ -660,7 +660,7 @@ func TestClosedMetadataGateFinalUnlinkDoesNotReviveInode(t *testing.T) {
 					go func() {
 						defer close(joined)
 						close(started)
-						removed <- f.storage.Unlink(t.Context(), 1, "file")
+						removed <- f.storage.Unlink(t.Context(), 1, "file", meta.UnlinkAny)
 					}()
 					<-started
 					t.Cleanup(func() {
@@ -690,7 +690,7 @@ func TestClosedMetadataGateFinalUnlinkDoesNotReviveInode(t *testing.T) {
 						t.Fatal("Unlink did not finish after metadata admission")
 					}
 				} else {
-					if err := f.storage.Unlink(t.Context(), 1, "file"); err != nil {
+					if err := f.storage.Unlink(t.Context(), 1, "file", meta.UnlinkAny); err != nil {
 						t.Fatal(err)
 					}
 					if _, err := f.storage.SetAttr(t.Context(), 2, AttrUpdate{Mode: &mode}); !errors.Is(err, meta.ErrNotFound) {

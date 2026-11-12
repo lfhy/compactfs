@@ -32,7 +32,7 @@ func TestRemoteHardLinksShareDataAndEnforceMutationRoles(t *testing.T) {
 			}
 			_, err = reader.Link(ctx, alias.Inode, 1, "forbidden")
 			requirePermissionDenied(t, err)
-			requirePermissionDenied(t, reader.Unlink(ctx, 1, "alias"))
+			requirePermissionDenied(t, reader.Unlink(ctx, 1, "alias", meta.UnlinkAny))
 			requirePermissionDenied(t, reader.RenameEntry(ctx, 1, "alias", 1, "forbidden"))
 			other, err := peer.OpenData(ctx, alias.Inode)
 			if err != nil {
@@ -46,7 +46,7 @@ func TestRemoteHardLinksShareDataAndEnforceMutationRoles(t *testing.T) {
 				}
 			}
 			read(other, payload)
-			if err := writer.Unlink(ctx, 1, "source"); err != nil {
+			if err := writer.Unlink(ctx, 1, "source", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := other.WriteAt(ctx, []byte("ALIAS"), 0); err != nil {
@@ -71,7 +71,7 @@ func TestRemoteHardLinksShareDataAndEnforceMutationRoles(t *testing.T) {
 			if err != nil || entry.Inode != alias.Inode || entry.Nlink != 1 || entry.Parent != dir.Inode || entry.Name != "renamed" {
 				t.Fatalf("renamed alias: %+v, %v", entry, err)
 			}
-			if err := writer.Unlink(ctx, dir.Inode, "renamed"); err != nil {
+			if err := writer.Unlink(ctx, dir.Inode, "renamed", meta.UnlinkAny); err != nil {
 				t.Fatalf("detach open last link: %v", err)
 			}
 			if info, err := other.Stat(ctx); err != nil || info.Nlink != 0 {
@@ -92,7 +92,7 @@ func TestRemoteHardLinksShareDataAndEnforceMutationRoles(t *testing.T) {
 			if _, err := reader.OpenData(ctx, socket.Inode); !errors.Is(err, syscall.EINVAL) {
 				t.Fatalf("socket data handle: %v", err)
 			}
-			if err := writer.Unlink(ctx, 1, "socket"); err != nil {
+			if err := writer.Unlink(ctx, 1, "socket", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 		})

@@ -280,6 +280,19 @@ func TestMountedExclusiveMetadataDirectoryAndMmap(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+				// Raw x/sys Stat exposes EINTR. Only this read-only parent
+				// probe retries; never replay the directory mutations below.
+				statParent := func(path string, out *unix.Stat_t) error {
+					t.Helper()
+					for attempt := 1; attempt <= 8; attempt++ {
+						err := unix.Stat(path, out)
+						if err != unix.EINTR {
+							return err
+						}
+						t.Logf("read-only parent stat interrupted, attempt %d/8: %s", attempt, path)
+					}
+					return unix.EINTR
+				}
 				dir := filepath.Join(mount, "dir")
 				must(os.Mkdir(dir, 0700))
 				want := map[string]bool{}
@@ -379,7 +392,7 @@ func TestMountedExclusiveMetadataDirectoryAndMmap(t *testing.T) {
 					return 0
 				}
 				var initialParent unix.Stat_t
-				must(unix.Stat(mount, &initialParent))
+				must(statParent(mount, &initialParent))
 				if got := dotParent(dir); got != initialParent.Ino {
 					t.Fatalf("before move '..' inode %d want %d", got, initialParent.Ino)
 				}
@@ -388,7 +401,7 @@ func TestMountedExclusiveMetadataDirectoryAndMmap(t *testing.T) {
 				must(os.Rename(dir, filepath.Join(other, "dir")))
 				dir = filepath.Join(other, "dir")
 				var movedParent unix.Stat_t
-				must(unix.Stat(other, &movedParent))
+				must(statParent(other, &movedParent))
 				if got := dotParent(dir); got != movedParent.Ino {
 					t.Fatalf("after move cached '..' inode %d want %d", got, movedParent.Ino)
 				}

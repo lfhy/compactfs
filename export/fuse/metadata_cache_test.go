@@ -152,7 +152,7 @@ func TestLookupDoesNotReuseReplacedName(t *testing.T) {
 		t.Fatal(status)
 	}
 	previous := root.GetChild("name")
-	if err := storage.Unlink(ctx, 1, "name"); err != nil {
+	if err := storage.Unlink(ctx, 1, "name", meta.UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	next, err := storage.Create(ctx, 1, "name", meta.KindDirectory, 0o700, 0, 0)

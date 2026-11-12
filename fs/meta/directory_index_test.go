@@ -415,7 +415,7 @@ func TestDirectoryRAMCursorChangesRequireRewind(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	cursor := page[1].Name
-	if _, err := ns.Unlink(ctx, 1, cursor); err != nil {
+	if _, err := ns.Unlink(ctx, 1, cursor, UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"b", "d"} {

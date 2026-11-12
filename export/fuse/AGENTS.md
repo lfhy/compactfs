@@ -10,6 +10,7 @@
 
 - `mount.go` 配置挂载，`node.go` 映射命名空间操作，`handle.go` 适配 `core.DataFile`。
 - Node.Link 为非目录 inode 增加 dentry，返回同一 go-fuse inode，属性报告派生 Nlink；不同 Access 拒绝 EXDEV。Unlink/Rename 必须传实际 parent/name，不能用 Node.Entry 的 canonical 名称猜路径；Lookup/READDIRPLUS 保留所查名字并使用共享 inode 属性，不能为别名新建数据副本。
+- Node.Unlink/Rmdir 分别用 UnlinkNonDirectory/UnlinkDirectory 调用同一个 Access.Unlink，不先 Lookup 类型；共享 core/meta 在最终原子删除中校验当前 dentry，服务端在租约/CloseLocal 前也检查。不得以省查询为由让 unlink 删除目录或 rmdir 删除文件。FUSE 协议回调及失效 fence 不变，真实 RPC 次数和性能另行测量。
 - Node.Lookup 使用 Access.Lookup 的当前属性快照，不再发送第二次 GetAttr；本地与远端的 Lookup 均须包含 pending 写入大小/时间。真实签名 WS 测试核对一次内核 Lookup 只有一次 metadata RPC，同时覆盖硬链接名字、未提交写入和负查询。
 - Rename 将 Linux renameat2 的 0、RENAME_NOREPLACE、RENAME_EXCHANGE 传入共享 Access.RenameEntryFlags；无效组合、未知位及未实现的 WHITEOUT 返回 EINVAL。Exchange 成功后 go-fuse 才交换 dentry 缓存，不能把它当普通替换；真实挂载回归覆盖同 inode 别名、打开 FD、混合类型/非空目录与目录环。
 - Node.Mknod 将 S_IFSOCK / S_IFIFO 映射为共享特殊 inode，沿用创建权限、属性类型、目录项和非目录 unlink；字符/块设备经Access.CreateDevice原子保存rdev；Node.Symlink/Readlink经共享Access处理原始目标。Linux 内核拥有同主机、同挂载视图的 Unix 路径 socket/FIFO 通信，不创建 DataFile 或传输 IPC body；重挂、备份及远程元数据只保留路径，不能恢复活端点或提供跨主机通信。

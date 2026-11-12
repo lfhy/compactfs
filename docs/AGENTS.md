@@ -1,5 +1,9 @@
 # docs：使用说明与实测证据
 
+`metadata-typed-unlink.md` 维护单一 Access.Unlink 的 Any/NonDirectory/Directory 约束、Namespace 最终原子重验及 core/server 在 history/drain/CloseLocal 前的类型拒绝；FUSE 省一次外层 Lookup，保留服务端必要查询。files11/12、Afero Any、blk无路径删除及持久性边界分开，不以 RPC 减少预设吞吐收益。
+
+`metadata-typed-unlink-validation-20261113.md/.json` 绑定三引擎类型/owner/history边界、真实签名WS单次RPC、两种外部断言RED及最终full/race/八组内核回归；保留首次只读Stat EINTR失败和有限重试、测试join清理修复。70通过事件含父组，不冒充70独立叶子或完整xfstests，吞吐另测。
+
 `metadata-fuse-clone-validation-20261113.md/.json` 保存外部多FD原型32正式样本及512次内核小验证。区分官方与patched单FD控制、配对比值与组中位数比；P16四FD仅约0.8%配对收益且有反向轮次，未采用fork。额外六次SETATTR原因未知，RAM无持久化、本轮无XFS，普通卸载/进程退出不冒充Serve回调或完整中断/splice验证。
 
 `metadata-native-ownership-validation-20261113.md/.json` 记录 native 私有节点复用的32个四轮真实 chmod 样本、713项独立审计与负面筛选。保留小事务微回退、真实批次远小于256、P1持平、P16约4%及与XFS仍差6.17/11.19倍；普通接受/目录Sync/CPU观察边界分开，额外386两版共同失败不称通过。

@@ -61,7 +61,7 @@ func TestOpenUnlinkAndOverwriteKeepInodeUntilLastClose(t *testing.T) {
 							t.Fatal(err)
 						}
 					} else {
-						if err := fs.Unlink(ctx, 1, "name"); err != nil {
+						if err := fs.Unlink(ctx, 1, "name", meta.UnlinkAny); err != nil {
 							t.Fatal(err)
 						}
 						if _, err := fs.Lookup(ctx, 1, "name"); !errors.Is(err, meta.ErrNotFound) {
@@ -196,7 +196,7 @@ func TestOrphanReapFailurePreservesCloseOwnershipAndQuota(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := fs.Unlink(ctx, 1, "open"); err != nil {
+			if err := fs.Unlink(ctx, 1, "open", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			guard.abort.Store(true)
@@ -242,7 +242,7 @@ func TestOrphanStartupCleanupAfterNativeReopen(t *testing.T) {
 				if err := file.Sync(ctx, true); err != nil {
 					t.Fatal(err)
 				}
-				if err := fs.Unlink(ctx, 1, "detached"); err != nil {
+				if err := fs.Unlink(ctx, 1, "detached", meta.UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
 				directory, err := fs.Create(ctx, 1, "directory", meta.KindDirectory, 0700, 0, 0)
@@ -252,7 +252,7 @@ func TestOrphanStartupCleanupAfterNativeReopen(t *testing.T) {
 				if _, err := fs.RetainInode(ctx, directory.Inode); err != nil {
 					t.Fatal(err)
 				}
-				if err := fs.Unlink(ctx, 1, "directory"); err != nil {
+				if err := fs.Unlink(ctx, 1, "directory", meta.UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
 				if err := fs.SyncMetadata(ctx); err != nil {
@@ -292,10 +292,10 @@ func TestOrphanHistoryUsesOldPathWithoutResurrectingName(t *testing.T) {
 			if _, err := file.WriteAt(ctx, []byte("before"), 0); err != nil {
 				t.Fatal(err)
 			}
-			if err := fs.Unlink(ctx, dir.Inode, "file"); err != nil {
+			if err := fs.Unlink(ctx, dir.Inode, "file", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
-			if err := fs.Unlink(ctx, 1, "old"); err != nil {
+			if err := fs.Unlink(ctx, 1, "old", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := fs.Create(ctx, 1, "old", meta.KindFile, 0600, 0, 0); err != nil {
@@ -351,7 +351,7 @@ func TestReleasedOrphanKeepsPendingJobsUntilPublication(t *testing.T) {
 	if _, err := file.WriteAt(ctx, []byte("pending"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.Unlink(ctx, 1, "pending"); err != nil {
+	if err := fs.Unlink(ctx, 1, "pending", meta.UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	if status := file.Release(ctx); status != 0 {
@@ -442,7 +442,7 @@ func TestStagedOrphanCloseFailureKeepsPinUntilSuccessfulReap(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("backend encoding did not block")
 			}
-			if err := fs.Unlink(ctx, 1, "name"); err != nil {
+			if err := fs.Unlink(ctx, 1, "name", meta.UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			guard.abort.Store(true)
@@ -507,7 +507,7 @@ func TestReleasedStagedOrphanWaitsForRawPublication(t *testing.T) {
 	if _, err := file.WriteAt(ctx, []byte("pending raw"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.Unlink(ctx, 1, "pending"); err != nil {
+	if err := fs.Unlink(ctx, 1, "pending", meta.UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	if status := file.Release(ctx); status != 0 {

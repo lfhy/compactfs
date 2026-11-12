@@ -25,7 +25,10 @@ func readOrphans(tx ReadTx) (map[uint64]string, error) {
 
 // UnlinkRetained removes a name while retaining a last-link inode for its owner.
 // The caller must serialize new opens and eventually call ReapOrphan.
-func (n *Namespace) UnlinkRetained(ctx context.Context, parent uint64, name string) (Entry, error) {
+func (n *Namespace) UnlinkRetained(ctx context.Context, parent uint64, name string, kind UnlinkKind) (Entry, error) {
+	if err := kind.Validate(); err != nil {
+		return Entry{}, err
+	}
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -33,7 +36,7 @@ func (n *Namespace) UnlinkRetained(ctx context.Context, parent uint64, name stri
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name, true)
+	return n.unlinkLocked(ctx, parent, name, kind, true)
 }
 
 func (n *Namespace) UnlinkInodeRetained(ctx context.Context, inode uint64) (Entry, error) {
@@ -48,7 +51,7 @@ func (n *Namespace) UnlinkInodeRetained(ctx context.Context, inode uint64) (Entr
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name, true)
+	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, true)
 }
 
 func (n *Namespace) RenameEntryRetained(ctx context.Context, parent uint64, name string, newParent uint64, newName string) (Entry, error) {

@@ -212,7 +212,10 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 }
 
 // Unlink removes exactly one name. Only the last link returns a removed inode.
-func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string) (Entry, error) {
+func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string, kind UnlinkKind) (Entry, error) {
+	if err := kind.Validate(); err != nil {
+		return Entry{}, err
+	}
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -220,7 +223,7 @@ func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string) (Ent
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name, false)
+	return n.unlinkLocked(ctx, parent, name, kind, false)
 }
 
 func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, error) {
@@ -235,7 +238,7 @@ func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, e
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name, false)
+	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, false)
 }
 
 // UnlinkInode removes the current canonical name atomically with its lookup.
@@ -243,11 +246,16 @@ func (n *Namespace) UnlinkInode(ctx context.Context, inode uint64) (Entry, error
 	return n.unlinkCanonical(ctx, inode)
 }
 
-func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, retain bool) (Entry, error) {
+func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, kind UnlinkKind, retain bool) (Entry, error) {
 	inode := n.children[parent][name]
 	entry, ok := n.snapshot.Entries[inode]
 	if !ok {
 		return Entry{}, ErrNotFound
+	}
+	// Resolve and check the same dentry before preparing times, history-free
+	// topology edits, or an orphan. A caller's earlier lookup may be stale.
+	if err := kind.Check(entry.Kind); err != nil {
+		return Entry{}, err
 	}
 	if len(n.children[inode]) != 0 {
 		return Entry{}, ErrNotEmpty

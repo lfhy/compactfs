@@ -241,7 +241,7 @@ func TestUpdateAttributesInterleavesWithAliasesAndChunkReplacement(t *testing.T)
 						return
 					}
 				}
-				if removed, err := ns.Unlink(ctx, left.Inode, "original"); err != nil || removed.Inode != 0 {
+				if removed, err := ns.Unlink(ctx, left.Inode, "original", UnlinkAny); err != nil || removed.Inode != 0 {
 					failures <- fmt.Errorf("unlink canonical: removed=%d err=%v", removed.Inode, err)
 				}
 			})

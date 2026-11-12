@@ -244,8 +244,11 @@ func (c *Client) Link(ctx context.Context, inode, parent uint64, name string) (m
 	r, e := c.call(ctx, "link", request{Inode: inode, Parent: parent, Name: name})
 	return r.Entry, e
 }
-func (c *Client) Unlink(ctx context.Context, parent uint64, name string) error {
-	_, e := c.call(ctx, "unlink", request{Parent: parent, Name: name})
+func (c *Client) Unlink(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
+	if err := kind.Validate(); err != nil {
+		return core.Errno(err)
+	}
+	_, e := c.call(ctx, "unlink", request{Parent: parent, Name: name, UnlinkKind: kind})
 	return e
 }
 func (c *Client) RenameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) error {

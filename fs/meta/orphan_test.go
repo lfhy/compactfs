@@ -30,7 +30,7 @@ func TestRetainedOrphanKeepsTimestampOrderUntilFinalReap(t *testing.T) {
 					if _, err := ns.RenameEntryRetained(ctx, left.Inode, "source", right.Inode, "target"); err != nil {
 						t.Fatal(err)
 					}
-				} else if _, err := ns.UnlinkRetained(ctx, right.Inode, "target"); err != nil {
+				} else if _, err := ns.UnlinkRetained(ctx, right.Inode, "target", UnlinkAny); err != nil {
 					t.Fatal(err)
 				}
 				detached, err := ns.Get(target.Inode)
@@ -97,10 +97,10 @@ func TestOrphanPersistsWithoutNamesAndTransfersAcrossEngines(t *testing.T) {
 			if err := ns.Update(ctx, file); err != nil {
 				t.Fatal(err)
 			}
-			if removed, err := ns.UnlinkRetained(ctx, parent.Inode, "file"); err != nil || removed.Inode != file.Inode {
+			if removed, err := ns.UnlinkRetained(ctx, parent.Inode, "file", UnlinkAny); err != nil || removed.Inode != file.Inode {
 				t.Fatalf("detach: %+v %v", removed, err)
 			}
-			if _, err := ns.Unlink(ctx, 1, "parent"); err != nil {
+			if _, err := ns.Unlink(ctx, 1, "parent", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			replacement := createHardlinkEntry(t, ns, 1, "parent", KindFile)
@@ -197,7 +197,7 @@ func TestOrphanTopologyRollbackIsAtomic(t *testing.T) {
 			ns.store.Engine = guard
 			before := ns.Snapshot()
 			for _, run := range []func() error{
-				func() error { _, err := ns.UnlinkRetained(ctx, 1, "target"); return err },
+				func() error { _, err := ns.UnlinkRetained(ctx, 1, "target", UnlinkAny); return err },
 				func() error { _, err := ns.RenameEntryRetained(ctx, 1, "source", 1, "target"); return err },
 			} {
 				if err := run(); !errors.Is(err, guard.err) {

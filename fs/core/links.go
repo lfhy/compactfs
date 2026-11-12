@@ -30,10 +30,21 @@ func (f *FileSystem) Link(ctx context.Context, inode, parent uint64, name string
 	return entry, err
 }
 
-func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string) error {
+func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
+	if err := kind.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.history != nil {
 		f.history.topology.Lock()
 		defer f.history.topology.Unlock()
+		// Reject a wrong operation type before a history checkpoint can flush
+		// data or record a preimage. The final namespace edit rechecks it.
+		if _, err := f.unlinkTarget(parent, name, kind); err != nil {
+			return err
+		}
 		if err := f.checkpointHistoryJournalLocked(ctx); err != nil {
 			return err
 		}
@@ -44,22 +55,34 @@ func (f *FileSystem) Unlink(ctx context.Context, parent uint64, name string) err
 		if _, err := f.namespace.Store().RecordHistory(ctx, []meta.HistoryVersion{v}, f.history.retention); err != nil {
 			return err
 		}
-		if err := f.unlinkEntry(ctx, parent, name); err != nil {
+		if err := f.unlinkEntry(ctx, parent, name, kind); err != nil {
 			return err
 		}
 		return f.syncHistoryMetadata(ctx)
 	}
-	return f.unlinkEntry(ctx, parent, name)
+	return f.unlinkEntry(ctx, parent, name, kind)
 }
 
-func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string) error {
+func (f *FileSystem) unlinkTarget(parent uint64, name string, kind meta.UnlinkKind) (meta.Entry, error) {
+	entry, err := f.namespace.LookupAttr(parent, name)
+	if err != nil {
+		return meta.Entry{}, err
+	}
+	if err := kind.Check(entry.Kind); err != nil {
+		return meta.Entry{}, err
+	}
+	return entry, nil
+}
+
+func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
-		return f.namespace.LookupAttr(parent, name)
+		// mutateDentry retries this check before any released-handle drain.
+		return f.unlinkTarget(parent, name, kind)
 	}, func(retain bool) (meta.Entry, error) {
 		if retain {
-			return f.namespace.UnlinkRetained(ctx, parent, name)
+			return f.namespace.UnlinkRetained(ctx, parent, name, kind)
 		}
-		return f.namespace.Unlink(ctx, parent, name)
+		return f.namespace.Unlink(ctx, parent, name, kind)
 	})
 	if err != nil || removed.Inode == 0 {
 		return err

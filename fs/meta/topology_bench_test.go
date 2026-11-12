@@ -48,7 +48,7 @@ func BenchmarkNamespaceTopologyReadContention(b *testing.B) {
 					case "link-unlink":
 						_, err = ns.Link(ctx, file.Inode, 1, "alias")
 						if err == nil {
-							_, err = ns.Unlink(ctx, 1, "alias")
+							_, err = ns.Unlink(ctx, 1, "alias", UnlinkAny)
 						}
 					case "rename":
 						_, err = ns.RenameEntry(ctx, 1, "file", 1, "renamed")

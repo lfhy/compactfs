@@ -184,7 +184,7 @@ func TestSymlinkRetainedOrphansAndDetachedParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := createHardlinkEntry(t, ns, 1, "detached-dir", KindDirectory)
-	if _, err := ns.UnlinkRetained(ctx, 1, dir.Name); err != nil {
+	if _, err := ns.UnlinkRetained(ctx, 1, dir.Name, UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	before := ns.Snapshot()
@@ -196,7 +196,7 @@ func TestSymlinkRetainedOrphansAndDetachedParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ns.UnlinkRetained(ctx, 1, "link"); err != nil {
+	if _, err := ns.UnlinkRetained(ctx, 1, "link", UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	if err := ns.Snapshot().Validate(); err != nil {

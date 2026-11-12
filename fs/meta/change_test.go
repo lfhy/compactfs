@@ -249,11 +249,11 @@ func TestChangeJournalAllLivePublicationsAcrossEngines(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertChangeBatch(t, ns, &cursor, []uint64{file.Inode, left.Inode}, DentryChange{left.Inode, "target"}, DentryChange{left.Inode, "noreplace"})
-			if _, err := ns.Unlink(ctx, right.Inode, "alias"); err != nil {
+			if _, err := ns.Unlink(ctx, right.Inode, "alias", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			assertChangeBatch(t, ns, &cursor, []uint64{file.Inode, right.Inode}, DentryChange{right.Inode, "alias"})
-			if _, err := ns.UnlinkRetained(ctx, left.Inode, "noreplace"); err != nil {
+			if _, err := ns.UnlinkRetained(ctx, left.Inode, "noreplace", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			orphan := assertChangeBatch(t, ns, &cursor, []uint64{file.Inode, left.Inode}, DentryChange{left.Inode, "noreplace"})
@@ -274,7 +274,7 @@ func TestChangeJournalAllLivePublicationsAcrossEngines(t *testing.T) {
 				t.Fatal(restored, displaced, err)
 			}
 			assertChangeBatch(t, ns, &cursor, []uint64{restored.Inode, displaced.Inode, right.Inode}, DentryChange{right.Inode, "moved"})
-			if _, err := ns.Unlink(ctx, right.Inode, "moved"); err != nil {
+			if _, err := ns.Unlink(ctx, right.Inode, "moved", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			assertChangeBatch(t, ns, &cursor, []uint64{restored.Inode, right.Inode}, DentryChange{right.Inode, "moved"})
@@ -544,7 +544,7 @@ func TestChangeJournalRejectedAndNoopMutations(t *testing.T) {
 					return err
 				},
 				func() error { _, err := ns.Link(ctx, file.Inode, 1, "new"); return err },
-				func() error { _, err := ns.Unlink(ctx, 1, "alias"); return err },
+				func() error { _, err := ns.Unlink(ctx, 1, "alias", UnlinkAny); return err },
 				func() error { _, err := ns.RenameEntry(ctx, 1, "file", 1, "new"); return err },
 				func() error { _, _, err := ns.RestoreEntry(ctx, alias, 1, "file", true); return err },
 			} {

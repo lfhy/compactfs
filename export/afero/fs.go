@@ -264,7 +264,7 @@ func (f *FS) Remove(name string) error {
 			if entry.Inode == 1 {
 				err = syscall.EBUSY
 			} else {
-				err = f.storage.Unlink(f.ctx, entry.Parent, entry.Name)
+				err = f.storage.Unlink(f.ctx, entry.Parent, entry.Name, meta.UnlinkAny)
 			}
 		}
 	}
@@ -324,7 +324,7 @@ func (f *FS) RemoveAll(name string) error {
 		return pathError("removeall", name, err)
 	}
 	for _, entry := range entries {
-		if err := f.storage.Unlink(f.ctx, entry.Parent, entry.Name); err != nil {
+		if err := f.storage.Unlink(f.ctx, entry.Parent, entry.Name, meta.UnlinkAny); err != nil {
 			return pathError("removeall", name, err)
 		}
 	}

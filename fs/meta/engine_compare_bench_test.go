@@ -239,7 +239,7 @@ func benchmarkEngineCreateRemove(b *testing.B, kind string) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := namespace.Unlink(ctx, parent.Inode, "file"); err != nil {
+		if _, err := namespace.Unlink(ctx, parent.Inode, "file", UnlinkAny); err != nil {
 			b.Fatal(err)
 		}
 	}

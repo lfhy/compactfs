@@ -54,7 +54,7 @@ func TestRemoteOpenReplacementAndDirectoryReferenceSession(t *testing.T) {
 	if _, err := peer.call(ctx, "inode.release", request{Handle: reference.(*inodeReference).id}); !errors.Is(err, syscall.EBADF) {
 		t.Fatalf("foreign session released inode: %v", err)
 	}
-	if err := client.Unlink(ctx, 1, "dir"); err != nil {
+	if err := client.Unlink(ctx, 1, "dir", meta.UnlinkAny); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := reader.GetAttr(ctx, dir.Inode); err != nil || info.Nlink != 0 || info.UID != 11 {

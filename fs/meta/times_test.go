@@ -219,7 +219,7 @@ func TestTopologyTimestampsAndRestoreAcrossEngines(t *testing.T) {
 			if !linked.ChangeTime.After(file.ChangeTime) || !linked.ModTime.Equal(file.ModTime) || !afterLink.ModTime.After(beforeLink.ModTime) || !afterLink.ChangeTime.Equal(linked.ChangeTime) {
 				t.Fatal("link did not update only inode ctime and parent mtime/ctime")
 			}
-			if _, err := ns.Unlink(ctx, right.Inode, "alias"); err != nil {
+			if _, err := ns.Unlink(ctx, right.Inode, "alias", UnlinkAny); err != nil {
 				t.Fatal(err)
 			}
 			unlinked, _ := ns.Get(file.Inode)
@@ -370,7 +370,7 @@ func TestTimestampOrderStateReleasedAfterFinalUnlink(t *testing.T) {
 	}
 	for range 10 {
 		file := createHardlinkEntry(t, ns, 1, "file", KindFile)
-		if _, err := ns.Unlink(context.Background(), 1, "file"); err != nil {
+		if _, err := ns.Unlink(context.Background(), 1, "file", UnlinkAny); err != nil {
 			t.Fatal(err)
 		}
 		if _, exists := ns.timeOrders[file.Inode]; exists {

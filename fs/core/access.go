@@ -33,7 +33,7 @@ type Access interface {
 	ListXattr(context.Context, uint64) ([]byte, error)
 	SetXattr(context.Context, uint64, string, []byte, uint32) error
 	RemoveXattr(context.Context, uint64, string) error
-	Unlink(context.Context, uint64, string) error
+	Unlink(context.Context, uint64, string, meta.UnlinkKind) error
 	RenameEntry(context.Context, uint64, string, uint64, string) error
 	RenameEntryFlags(context.Context, uint64, string, uint64, string, meta.RenameFlags) error
 	ReadDirectory(context.Context, uint64, string, int) ([]meta.Entry, error)
