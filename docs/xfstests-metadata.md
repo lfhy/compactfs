@@ -38,6 +38,8 @@
 
 ## 工具与隔离边界
 
+2026-11-12 将可选白名单扩为 26 例，新增 005、080、215、257、313、360、532、676、736、755、799，覆盖符号链接、mmap/截断时间、目录 cookie/并发 rename、statx 与链接计数。[审计记录](xfstests-scope-audit-20261112.json)绑定逐例上游 SHA、前置能力和负载；这是运行范围审查，**不是通过记录**。目录用例最多创建 5,000 个空文件，不纳入大规模压力组。现有 023/024/025 还需分别验证普通 rename、NOREPLACE 和 EXCHANGE；184 必须能实际访问自建字符设备，仅保存 rdev 不算实现。
+
 [verify-xfstests.py](../scripts/verify-xfstests.py) 对已经构建的上游 xfstests 运行显式白名单。每例使用全新元数据、Local backend、唯一 source 和独立 FUSE 挂载，不配置 scratch 设备，不格式化块设备、不访问现有 `/cpfs`。测试结束只回收本次子进程和挂载；保留原始 xunit、日志、失败输出及 SHA。
 
 [xfstests-mount.go](../scripts/xfstests-mount.go) 直接组装生产 `fs/core` 与 `export/fuse`：raw、4 MiB chunk、backend 同步、无 staging/history/自动备份，4 个 worker、有界队列和缓存。通过预挂载 `/dev/fuse` FD 交给 go-fuse，提供上游所需的 plain `fuse` 类型和唯一 source。产品 CLI 默认使用 `fuse.compactfs` 且 source 相同，因此没有用 CLI 二进制冒充这次被测挂载。

@@ -6,6 +6,8 @@
 
 ## 架构与开发思路
 
+- xfstests-scope-audit-20261112.json 记录新增 11 例 TEST_DIR 用例的源码摘要、资源与前置条件；26 例白名单是已审查运行范围，不是通过报告。缺失能力、设备策略和高负载排除项保持显式。
+
 - fuse-lookup-performance-20261112.md/.json 记录共享 Lookup 返回 pending 属性、FUSE 去掉第二次 GetAttr，以及旧源码确定失败、真实签名 WS 请求计数和两引擎原已通过七例的重跑；减少RPC不等于已测吞吐提升，也不代表全部 xfstests 通过。
 
 - metadata-design.md 定义 Meta 专注命名空间与文件语义的目标及当前差距；direct 默认路径、服务全局锁、完整版本 hash、去重/CDC 校验和转发职责以源码为准。计划拆锁不能删除 Gate/校验或提前确认，时间戳与孤儿 inode 的格式/生命周期不能当作已实现能力。

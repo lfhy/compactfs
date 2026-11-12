@@ -1,0 +1,147 @@
+{
+  "kind": "compactfs-xfstests-safe-expansion-audit-v1",
+  "upstream": "/data1/compactfs-xfstests-2j7p51gc/xfstests",
+  "upstream_sha": "d07dca72d2455f4ba8c660ad4c008541ccccb707",
+  "executed": false,
+  "recommended": [
+    {
+      "id": "generic/005",
+      "requires": "symlink chain and self-cycle ELOOP",
+      "resources": "51 symlinks plus one empty regular file; no writes beyond metadata",
+      "test_sha256": "a71a9caf6b970c124daeddd9d0276216f4508e81b27443f5d1a3ecae7bd63abf",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/080",
+      "requires": "mmap write updates mtime and ctime",
+      "resources": "one 4 KiB regular file, sleep 2s",
+      "test_sha256": "66322cd93f98d4e4a2d4aea7d5afa766dc998dedc001668f31e762d37add8c0b",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/215",
+      "requires": "mmap write updates mtime and ctime",
+      "resources": "one 2 MiB regular file, 4 KiB mmap write, sleep 2s",
+      "test_sha256": "c9da643db19b845cb00d981c28f48a8f189839f9e455e9be2102c3c3a76046c7",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/257",
+      "requires": "getdents d_off unique and seek returns expected inode",
+      "resources": "168 empty regular files; source helper fixed 4096-byte buffer and 1024-entry history",
+      "test_sha256": "1033764c1e9069ff6afd16192dd41bbe17af8c4af14a1c2b14b726e2d4007c26",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/313",
+      "requires": "truncate/ftruncate shrink and expand update ctime and mtime",
+      "resources": "one <128-byte file; helper sleeps 4x1s",
+      "test_sha256": "5510d76aed5336dfbb8161a200cb8709cff24a0fe55d118009c6d9418b30a8dd",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/360",
+      "requires": "long symlink readlink contents",
+      "resources": "one 1023-byte symlink target, md5 only",
+      "test_sha256": "b9a0832d1cab29c7367ae641d1c35e65c0b9356a5bc1a818a895b0ca7929a393",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/532",
+      "requires": "statx attrs consistent with attrs mask",
+      "resources": "one empty file; tries +i/+a then clears on own file only; no required feature support is bypassed",
+      "test_sha256": "0185d638597f6eda820804d3babc27d55052f47a500480c199351273fc2e3ad6",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/676",
+      "requires": "valid/invalid seekdir and raw getdents cookies",
+      "resources": "4000 empty files, ~1MiB user buffers, deterministic seed logged; moderate metadata count",
+      "test_sha256": "72477f2dbee7245adc6a341e915da1aeaddc67eaaf7f093193dde8309434411f",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/736",
+      "requires": "readdir terminates correctly during same-directory renames",
+      "resources": "5000 empty files; one thread; <=15000 entries accepted; no long stress loop",
+      "test_sha256": "8057b3528acfd140bdce5bee5a80971887cefa30985f25f6167104a4afcd66c3",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/755",
+      "requires": "surviving hardlink ctime changes after unlink",
+      "resources": "one inode/two names, sleep2s",
+      "test_sha256": "933ebd3dce19deadd0c0a4cef6a3fee41c7c69aa0bdab6c9c81a8dbfd6ac1520",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    },
+    {
+      "id": "generic/799",
+      "requires": "fstat nlink tracks link/unlink",
+      "resources": "one empty inode, maximum20 names; each xfs_io stat reopens so not last-unlink-open coverage",
+      "test_sha256": "c9ae6eb8fe1051049db0ed13350bfcbc23ba3039255620c30fb1ca1640bc3ceb",
+      "safe_scope": "TEST_DIR-only; no scratch, remount, sysctl, format, user-account changes or production mount access"
+    }
+  ],
+  "original_gates": {
+    "generic/023-025": "50 source/dest combinations per case: none, regular, symlink, empty dir, nonempty dir, within and across parents. 023 zero flags;024 RENAME_NOREPLACE;025 RENAME_EXCHANGE. Existing symlink gate NOTRUN says nothing about complete rename correctness.",
+    "generic/184": "Creates c 1:3 and writes to it. Needs functional character device, not just FIFO metadata. Current helper MS_NODEV blocks device use even if mknod metadata later supported."
+  },
+  "deferred": [
+    {
+      "ids": [
+        "131"
+      ],
+      "reason": "bounded 1KiB lock file but TCP locktest server binds host listener; separate explicit network-boundary review before adding"
+    },
+    {
+      "ids": [
+        "123",
+        "193",
+        "314",
+        "355",
+        "378"
+      ],
+      "reason": "require default host fsgqa account, currently absent; do not replace or spoof upstream require. 193 rich setattr/suid/sgid ownership cases valuable after real test account provided;355 also O_DIRECT"
+    },
+    {
+      "ids": [
+        "423"
+      ],
+      "reason": "20KiB all-type statx test needs symlink, FIFO, char1:3, block7:123 metadata and AF_UNIX socket; not first expansion until symlink/device representation designed. Does not open block device."
+    },
+    {
+      "ids": [
+        "528"
+      ],
+      "reason": "requires STATX_BTIME; unsupported btime must remain honest NOTRUN"
+    },
+    {
+      "ids": [
+        "007",
+        "011",
+        "089"
+      ],
+      "reason": "100000 namespace ops / concurrent dirstress / 30000 mtab rename loops respectively; deferred while user native load may run"
+    },
+    {
+      "ids": [
+        "192",
+        "426",
+        "467",
+        "477",
+        "756",
+        "777"
+      ],
+      "reason": "mount cycling/exportfs/filehandle adaptation outside current fresh-mounted harness"
+    },
+    {
+      "ids": [
+        "597",
+        "598"
+      ],
+      "reason": "host sysctl modifications, excluded"
+    }
+  ],
+  "runner_extension": "Root may add only reviewed explicit IDs to ALLOWED, keep unchanged upstream and result classification. Keep fresh volume per case and serial run; all old failures retained. Current --tests rejects new IDs until that intentional code change. No production code or upstream scripts modified.",
+  "example_after_allowlist_extension": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o /data1/OWNED/xfstests-mount scripts/xfstests-mount.go\npython3 scripts/verify-xfstests.py --xfstests /data1/compactfs-xfstests-2j7p51gc/xfstests --mount-helper /data1/OWNED/xfstests-mount --root /data1/OWNED --engine bbolt --tests generic/005 generic/080 generic/215 generic/257 generic/313 generic/360 generic/532 generic/676 generic/736 generic/755 generic/799"
+}

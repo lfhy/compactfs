@@ -20,7 +20,11 @@ import xml.etree.ElementTree as ET
 
 # Reviewed as TEST_DIR-only, bounded metadata/permission tests. New tests require
 # reading their scripts and helpers first; never accept globs or group names.
-ALLOWED = ("002", "006", "023", "024", "025", "035", "088", "126", "184", "221", "236", "245", "309", "471", "637")
+ALLOWED = (
+    "002", "005", "006", "023", "024", "025", "035", "080", "088", "126",
+    "184", "215", "221", "236", "245", "257", "309", "313", "360", "471",
+    "532", "637", "676", "736", "755", "799",
+)
 
 
 def sha(path):
