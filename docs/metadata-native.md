@@ -8,7 +8,8 @@ XFS 使用 WAL 保证元数据修改的原子性和可恢复性，并通过延�
 
 ```mermaid
 flowchart LR
-    N[共享 Namespace] --> T[私有事务修改集]
+    N[共享 Namespace] --> Q[有界 512 项事务队列]
+    Q --> T[私有事务修改集与合并]
     T --> W[顺序追加完整事务日志]
     W --> I[短锁原子发布 AVL 有序索引]
     I --> R[点查与有界目录分页]
@@ -18,15 +19,17 @@ flowchart LR
 ```
 
 - **内存有序索引**：bucket 前缀与键组合保存在不可变 AVL 树中，目录使用 parent+name 的现有编码；分页直接 seek，复杂度为 O(log N + 页大小)，不逐页扫描并排序整个目录。View 捕获树根，更新只复制受影响的搜索路径；旧读事务继续看原状态。
-- **顺序事务日志**：一个事务同时修改 inode、dentry、父目录时间、chunk 或 xattr。回调先在独立 overlay 中执行，失败不发布；完整记录写入后才原子发布引擎索引，Namespace 随后发布自身状态。
-- **读取与 I/O 分离**：writer 串行，RAM 读锁不跨日志写入、fsync 或检查点 I/O。当前没有异步接收队列，普通 Update 成功表示日志已写入 OS，仍不表示掉电持久。
-- **故障停止写入**：追加或同步失败后记住错误，后续修改和同步返回失败；不以静默重试或截断掩盖写入失败。
+- **顺序事务日志**：一个事务同时修改 inode、dentry、父目录时间、chunk 或 xattr。回调先在独立 overlay 中执行，完整记录写入后才原子发布引擎索引。同组小事务合为一个 WAL frame；大组按回调边界分帧，不拆单个事务。同步回调失败不发布该回调；已接受的异步回调失败则 poison 并由后续 Barrier/Sync 报错，不能静默丢弃。
+- **读取与 I/O 分离**：writer 串行，RAM 读锁不跨日志写入、fsync 或检查点 I/O。引擎 Update 等待日志写入，Namespace 普通修改通过容量 512 的队列接受后发布 RAM，仍不表示掉电持久。后台 writer 用 100µs 窗口收集最多 256 个回调，同步操作立即结束收集。
+- **故障停止写入**：已接受回调、追加或同步失败后记住错误，后续修改和同步返回失败；不以静默重试或截断掩盖写入失败。
 - **可恢复格式**：引擎目录内保存版本化日志和稳定的进程锁；CPFSNAT1/NTX1 使用 CRC32C 校验头及事务，校验长度与连续序号。仅物理不完整的末尾允许截断；完整坏记录拒绝打开。检查点头记录必须完整的结束位置与批次数，检查点缺失尾部不能当成普通 WAL 尾部丢弃。恢复不接受半个多键事务，不自动读取旧 LogEngine 格式。
-- **检查点**：`cpfs compact` 将完整活跃键空间分批写入同目录临时文件，同步后原子替换并同步目录。此版本检查点串行阻塞修改、允许 RAM 读取；没有自动阈值触发，也没有增量后台检查点。
+- **检查点**：`cpfs compact` 将完整活跃键空间分批写入同目录临时文件，同步后原子替换并同步目录。此版本检查点串行阻塞修改、允许引擎 View 和 Namespace RAM 属性读取；经过 Barrier 的目录操作需等待。没有自动阈值触发，也没有增量后台检查点。
 
 目前引擎原始键值与 Namespace 都保留 RAM 索引，内存随活跃元数据增长；`metadata_cache_bytes` 只约束 Pebble block cache，对 native 不构成内存上限。日志在显式 Compact 前保留历史修改，启动需要重放；需要在维护窗口管理日志体积。后续可以统一 inode/dentry 的对象所有权、做分段日志和后台增量检查点，但这些尚未实现。
 
 当前单个 key 上限 1MiB、value 上限 64MiB、事务 payload 上限 128MiB、单事务最多 1048576 条修改；超限事务拒绝发布。批量导入和检查点分批执行，调用方整卷 Save 仍需满足单事务上限。同步失败的完整事务可能在重开后出现，失败回复不保证未执行；不要自动重试非幂等修改。恢复依赖底层 fsync 的存储保证，不能区分已确认 WAL 后来被外部截短与未完成写入尾部。
+
+提交器逐帧编码和写入，一次只保留一个编码 frame。队列的 512 项是回调数量上限，不是整个引擎的内存额度；已准备的不可变值、COW 树和 Namespace 仍占内存。
 
 ## 配置与确认边界
 
@@ -38,7 +41,9 @@ metadata_engine = "native"
 
 SDK 通过所有导出共用的 `option.WithMetadata(meta.Options{Path: path, Engine: meta.EngineNative})` 选择；FUSE、Afero 和 blk 不各自实现引擎。CLI 的 `[block.storage]` 使用同名选项。
 
-默认每 50ms 请求一次后台 fsync，调度或设备阻塞时不承诺严格延迟上限。SDK `SyncAlways` 每次修改等待同步，`SyncNever` 仍在显式 Sync/Close 同步。文件 fsync、local/backend sync 和集群多数派提交沿原确认边界执行；不能将普通 API 返回速度作为持久事务速度。
+Barrier 等待此前接受的队列更新可见，不执行 fsync。同步 Update 成功入队后等待 writer 决定；开始追加前取消可拒绝，开始追加后不再用请求取消覆盖提交结果。异步更新一经接受即使原 context 取消也必须执行。Close 停止同步任务、封闭准入、排空队列，再同步并释放资源；Compact 也先排空并封闭准入，防止切换丢更新。
+
+默认每 50ms 请求一次后台 fsync，调度或设备阻塞时不承诺严格延迟上限。SDK `SyncAlways` 对每个提交批次同步，Engine.Update 等待完成；Namespace 的 UpdateAsync 仍只确认接受，逐次持久需显式 Sync。`SyncNever` 仍在显式 Sync/Close 同步。文件 fsync、local/backend sync 和集群多数派提交沿原确认边界执行；不能将普通 API 返回速度作为持久事务速度。
 
 已有卷需要停止导出并迁移到新路径；不能只改变原库的引擎配置：
 
@@ -54,4 +59,6 @@ cpfs metadata migrate --config /etc/compactfs/volume.toml \
 
 引擎契约需要覆盖事务回滚、读取所有权、范围游标、锁冲突、尾部恢复、完整记录损坏拒绝、写入错误、检查点重开，以及 Sync 后 SIGKILL。跨导出回归复用相同 schema，并核对备份恢复、fixed/CDC、history 与真实内核 FUSE 行为。单元与选定挂载测试不代表完整 xfstests 已通过。
 
-当前 `LookupAttr` 原本就在 Namespace RAM 中。替换引擎不会自动消除 FUSE 请求、READDIRPLUS 编码、内核 dentry 管理或 `ls -l` 的 xattr 查询；原有与 XFS 的差距见[同盘实测](metadata-xfs-comparison-20261112.md)。新增 `BenchmarkMetadataEngines` 分开测同一 Engine 事务、Namespace 修改和目录分页；真实 FUSE 的效果需要另行实测。
+当前 `LookupAttr` 原本就在 Namespace RAM 中。替换引擎不会自动消除 FUSE 请求、READDIRPLUS 编码、内核 dentry 管理或 `ls -l` 的 xattr 查询；原有与 XFS 的差距见[同盘实测](metadata-xfs-comparison-20261112.md)。Range 为回调复用本次调用独有的 key/value 缓冲，回调不得跨迭代保留借用切片；Get 仍返回独立字节。嵌套 Range 有独立缓冲，回调写入不污染不可变树。
+
+新增 `BenchmarkMetadataEngines` 分开测同一 Engine 事务、Namespace 修改和目录分页；真实 FUSE 的效果需要另行实测。

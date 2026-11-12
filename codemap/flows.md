@@ -362,4 +362,4 @@ FUSE Create 成功发布名字后，首个 DataFile 的打开使用保留 Caller
 
 ## 可选原生元数据引擎
 
-`meta.Open` 按 `EngineNative` 或既有 native 格式目录选择自研引擎；取得目录内稳定 owner 锁，校验并重放完整事务，截断物理不完整末尾。Update 在 writer 门禁内准备私有修改集 → 追加完整 WAL → 短 RAM 锁原子发布 AVL 索引 → Namespace 发布；RAM 读者不跨日志 I/O 等待。默认周期 fsync，显式 Sync 与集群 Apply 后 Sync 保留原确认边界。Compact 写私有临时检查点 → fsync → 原子 rename → 同步目录，写者串行等待；Close 停止并等待周期任务，最终同步并释放文件与 owner 锁，失败须报告。
+`meta.Open` 按 `EngineNative` 或既有 native 格式目录选择自研引擎；取得目录内稳定 owner 锁，校验并重放完整事务，截断物理不完整末尾。Namespace 普通修改先进入 512 有界队列并发布其 RAM；writer 在 100µs/最多256回调内准备私有修改集 → 合并追加完整 WAL → 短 RAM 锁原子发布 AVL 索引，显式 Engine.Update 等待提交；RAM 读者不跨日志 I/O 等待。Barrier 等待此前队列可见不 fsync；默认周期 fsync，显式 Sync 与集群 Apply 后 Sync 追平队列并保留原确认边界。Compact 先封闭准入并排空已接受更新，再写私有临时检查点 → fsync → 原子 rename → 同步目录，写者串行等待；Close 停止并等待周期任务、封闭准入并排空队列，最终同步并释放文件与 owner 锁，失败须报告。

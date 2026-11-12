@@ -79,7 +79,7 @@ func nativeEncodeFrame(seq uint64, ops []nativeMutation) ([]byte, error) {
 	}
 	size := 4
 	for _, op := range ops {
-		if _, _, err := nativeSplitKey(op.key); err != nil {
+		if _, err := nativeKeyBoundary(op.key); err != nil {
 			return nil, err
 		}
 		if len(op.value) > nativeMaxValue || (op.remove && len(op.value) != 0) {
@@ -137,7 +137,7 @@ func nativeDecodePayload(payload []byte) ([]nativeMutation, error) {
 		}
 		key := string(payload[offset : offset+int(keyLen)])
 		offset += int(keyLen)
-		if _, _, err := nativeSplitKey(key); err != nil {
+		if _, err := nativeKeyBoundary(key); err != nil {
 			return nil, err
 		}
 		value := bytes.Clone(payload[offset : offset+int(valueLen)])

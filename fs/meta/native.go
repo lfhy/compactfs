@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -29,22 +30,28 @@ type nativeFile interface {
 // immutable ordered RAM tree. Namespace still has its own RAM inode indexes.
 // A writer is serialized across append/fsync/compaction, but readers capture
 // one tree root under a short lock and never hold a RAM lock across file I/O.
-// It deliberately does not implement AsyncUpdater.
+// Async admission is bounded; Sync and Barrier drain accepted work in order.
 type NativeEngine struct {
-	writer    sync.Mutex
-	mu        sync.RWMutex
-	root      *nativeNode
-	failure   error
-	closed    bool
-	file      nativeFile
-	directory string
-	seq       uint64
-	policy    SyncPolicy
-	release   func()
-	cancel    context.CancelFunc
-	done      chan struct{}
-	closeOnce sync.Once
-	closeErr  error
+	lifecycle   sync.RWMutex // admission versus Close and Compact
+	updates     chan *nativeUpdate
+	writerDone  chan struct{}
+	batchWindow time.Duration
+	frameBudget int // grouping only; individual transactions retain the format limit
+	pending     atomic.Int64
+	writer      sync.Mutex
+	mu          sync.RWMutex
+	root        *nativeNode
+	failure     error
+	closed      bool
+	file        nativeFile
+	directory   string
+	seq         uint64
+	policy      SyncPolicy
+	release     func()
+	cancel      context.CancelFunc
+	done        chan struct{}
+	closeOnce   sync.Once
+	closeErr    error
 	// Filesystem operations are instance-owned so deterministic tests can
 	// inject a failure at the publish boundary without global hook races.
 	syncDirectory func(string) error
@@ -133,9 +140,10 @@ func OpenNative(directory string, options NativeOptions) (*NativeEngine, error) 
 		_ = file.Close()
 		return nil, err
 	}
-	e := &NativeEngine{root: root, file: file, directory: directory, seq: seq, policy: options.SyncPolicy, release: release, done: make(chan struct{}), syncDirectory: utils.SyncDir, rename: os.Rename}
+	e := &NativeEngine{root: root, file: file, directory: directory, seq: seq, policy: options.SyncPolicy, release: release, done: make(chan struct{}), syncDirectory: utils.SyncDir, rename: os.Rename, updates: make(chan *nativeUpdate, 512), writerDone: make(chan struct{}), batchWindow: 100 * time.Microsecond, frameBudget: nativeMaxPayload}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
+	go e.updateLoop()
 	if options.SyncPolicy == SyncInterval {
 		go e.syncLoop(ctx, options.SyncInterval)
 	} else {
@@ -181,58 +189,6 @@ func (e *NativeEngine) View(ctx context.Context, fn func(ReadTx) error) error {
 	}
 	return fn(nativeReadTx{root: root, ctx: ctx})
 }
-func (e *NativeEngine) Update(ctx context.Context, fn func(Tx) error) error {
-	if fn == nil {
-		return errors.New("nil native metadata transaction")
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	e.writer.Lock()
-	defer e.writer.Unlock()
-	root, err := e.state()
-	if err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	tx := &nativeWriteTx{nativeReadTx: nativeReadTx{root: root, ctx: ctx}, bytes: 4}
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if len(tx.ops) == 0 {
-		return nil
-	}
-	if e.seq == ^uint64(0) {
-		return errors.New("native metadata transaction sequence exhausted")
-	}
-	frame, err := nativeEncodeFrame(e.seq+1, tx.ops)
-	if err != nil {
-		return err
-	}
-	// This is the acceptance point: cancellation during append cannot undo an
-	// uncertain disk write or turn an accepted mutation into a request retry.
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := nativeWriteFull(e.file, frame); err != nil {
-		return e.poison(fmt.Errorf("append transaction: %w", err))
-	}
-	if e.policy == SyncAlways {
-		if err := e.file.Sync(); err != nil {
-			return e.poison(fmt.Errorf("sync transaction: %w", err))
-		}
-	}
-	e.seq++
-	e.mu.Lock()
-	e.root = tx.root
-	e.mu.Unlock()
-	return nil
-}
 func (e *NativeEngine) syncLoop(ctx context.Context, interval time.Duration) {
 	defer close(e.done)
 	ticker := time.NewTicker(interval)
@@ -249,6 +205,16 @@ func (e *NativeEngine) syncLoop(ctx context.Context, interval time.Duration) {
 func (e *NativeEngine) Sync(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
+	if _, err := e.state(); err != nil {
+		return err
+	}
+	if e.pending.Load() != 0 {
+		if err := e.flushQueue(ctx); err != nil {
+			return err
+		}
 	}
 	e.writer.Lock()
 	defer e.writer.Unlock()
@@ -267,10 +233,15 @@ func (e *NativeEngine) Barrier(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// Every accepted Update has published synchronously. No empty transaction
-	// or file sync is needed just to read the ordered dentry index.
-	_, err := e.state()
-	return err
+	e.lifecycle.RLock()
+	defer e.lifecycle.RUnlock()
+	if _, err := e.state(); err != nil {
+		return err
+	}
+	if e.pending.Load() == 0 {
+		return nil
+	}
+	return e.flushQueue(ctx)
 }
 func (e *NativeEngine) Snapshot(ctx context.Context, w io.Writer) error {
 	if err := e.Sync(ctx); err != nil {
@@ -285,6 +256,18 @@ func (e *NativeEngine) Snapshot(ctx context.Context, w io.Writer) error {
 func (e *NativeEngine) Compact(ctx context.Context) (result error) {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	// Exclude admission while draining, then hold it through checkpoint
+	// publication so no accepted-but-unwritten edit can be lost by the swap.
+	e.lifecycle.Lock()
+	defer e.lifecycle.Unlock()
+	if _, err := e.state(); err != nil {
+		return err
+	}
+	if e.pending.Load() != 0 {
+		if err := e.flushQueue(ctx); err != nil {
+			return err
+		}
 	}
 	e.writer.Lock()
 	defer e.writer.Unlock()
@@ -381,6 +364,10 @@ func (e *NativeEngine) Close() error {
 	e.closeOnce.Do(func() {
 		e.cancel()
 		<-e.done
+		e.lifecycle.Lock()
+		defer e.lifecycle.Unlock()
+		close(e.updates)
+		<-e.writerDone
 		e.writer.Lock()
 		defer e.writer.Unlock()
 		e.mu.Lock()
@@ -400,3 +387,5 @@ var _ Syncer = (*NativeEngine)(nil)
 var _ Barrier = (*NativeEngine)(nil)
 var _ Snapshotter = (*NativeEngine)(nil)
 var _ Compactor = (*NativeEngine)(nil)
+
+var _ AsyncUpdater = (*NativeEngine)(nil)

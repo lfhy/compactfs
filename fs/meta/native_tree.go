@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"strings"
 )
 
 // An immutable AVL node belongs to every View which has captured its root.
@@ -124,28 +125,48 @@ func nativeBucketPrefix(bucket []byte) ([]byte, error) {
 	if len(bucket) == 0 || len(bucket) > 65535 {
 		return nil, errors.New("metadata bucket name must be 1..65535 bytes")
 	}
-	return append(binary.BigEndian.AppendUint16(nil, uint16(len(bucket))), bucket...), nil
+	prefix := make([]byte, 2+len(bucket))
+	binary.BigEndian.PutUint16(prefix[:2], uint16(len(bucket)))
+	copy(prefix[2:], bucket)
+	return prefix, nil
 }
 func nativeKey(bucket, key []byte) (string, error) {
 	if len(key) == 0 || len(key) > nativeMaxKey {
 		return "", errors.New("native metadata key must contain 1..1048576 bytes")
 	}
-	prefix, err := nativeBucketPrefix(bucket)
-	if err != nil {
-		return "", err
+	if len(bucket) == 0 || len(bucket) > 65535 {
+		return "", errors.New("metadata bucket name must be 1..65535 bytes")
 	}
-	return string(append(prefix, key...)), nil
+	// Builder owns its buffer; String does not expose mutable bytes or copy it.
+	var encoded strings.Builder
+	encoded.Grow(2 + len(bucket) + len(key))
+	encoded.WriteByte(byte(len(bucket) >> 8))
+	encoded.WriteByte(byte(len(bucket)))
+	encoded.Write(bucket)
+	encoded.Write(key)
+	return encoded.String(), nil
+}
+
+// nativeKeyBoundary validates the encoded key without copying its raw bytes.
+// The returned offset separates the bucket from its nonempty logical key.
+func nativeKeyBoundary(encoded string) (int, error) {
+	if len(encoded) < 3 {
+		return 0, errors.New("invalid native metadata key")
+	}
+	size := int(encoded[0])<<8 | int(encoded[1])
+	end := 2 + size
+	if size == 0 || end >= len(encoded) || len(encoded)-end > nativeMaxKey {
+		return 0, errors.New("invalid native metadata bucket/key lengths")
+	}
+	return end, nil
 }
 func nativeSplitKey(encoded string) ([]byte, []byte, error) {
-	if len(encoded) < 3 {
-		return nil, nil, errors.New("invalid native metadata key")
+	end, err := nativeKeyBoundary(encoded)
+	if err != nil {
+		return nil, nil, err
 	}
 	b := []byte(encoded)
-	size := int(binary.BigEndian.Uint16(b[:2]))
-	if size == 0 || size+2 >= len(b) || len(b)-size-2 > nativeMaxKey {
-		return nil, nil, errors.New("invalid native metadata bucket/key lengths")
-	}
-	return b[2 : 2+size], b[2+size:], nil
+	return b[2:end], b[end:], nil
 }
 
 type nativeReadTx struct {
@@ -177,30 +198,38 @@ func (tx nativeReadTx) Range(bucket, prefix, after []byte, fn func([]byte, []byt
 	if err != nil {
 		return err
 	}
-	lower := append(bytes.Clone(base), prefix...)
+	start := prefix
 	if bytes.Compare(after, prefix) > 0 {
-		lower = append(bytes.Clone(base), after...)
+		start = after
 	}
+	lower := make([]byte, len(base)+len(start))
+	copy(lower, base)
+	copy(lower[len(base):], start)
+	baseString, prefixString, afterString := string(base), string(prefix), string(after)
 	it := nativeSeek(tx.root, string(lower))
+	var keyScratch, valueScratch []byte
 	for n := it.next(); n != nil; n = it.next() {
 		if tx.ctx != nil {
 			if err := tx.ctx.Err(); err != nil {
 				return err
 			}
 		}
-		if !bytes.HasPrefix([]byte(n.key), base) {
+		if !strings.HasPrefix(n.key, baseString) {
 			break
 		}
-		key := []byte(n.key[len(base):])
-		if !bytes.HasPrefix(key, prefix) {
+		key := n.key[len(base):]
+		if !strings.HasPrefix(key, prefixString) {
 			break
 		}
-		if len(after) > 0 && bytes.Compare(key, after) <= 0 {
+		if len(after) > 0 && key <= afterString {
 			continue
 		}
-		// Both arguments are caller-owned. In particular, callbacks cannot mutate
-		// the immutable root through an allegedly borrowed value.
-		more, err := fn(key, bytes.Clone(n.value))
+		// Range arguments are borrowed for this callback only. Copy into this
+		// invocation's reusable buffers so callback writes cannot alter the COW
+		// tree; nested Range calls own distinct scratch storage. Get stays owned.
+		keyScratch = append(keyScratch[:0], key...)
+		valueScratch = append(valueScratch[:0], n.value...)
+		more, err := fn(keyScratch, valueScratch)
 		if err != nil {
 			return err
 		}
@@ -210,6 +239,7 @@ func (tx nativeReadTx) Range(bucket, prefix, after []byte, fn func([]byte, []byt
 	}
 	return nil
 }
+
 func (tx nativeReadTx) Buckets(fn func([]byte) error) error {
 	it := nativeSeek(tx.root, "")
 	for n := it.next(); n != nil; n = it.next() {
@@ -257,6 +287,11 @@ type nativeWriteTx struct {
 }
 
 func (tx *nativeWriteTx) Put(bucket, key, value []byte) error {
+	if tx.ctx != nil {
+		if err := tx.ctx.Err(); err != nil {
+			return err
+		}
+	}
 	encoded, err := nativeKey(bucket, key)
 	if err != nil {
 		return err
@@ -274,6 +309,11 @@ func (tx *nativeWriteTx) Put(bucket, key, value []byte) error {
 	return nil
 }
 func (tx *nativeWriteTx) Delete(bucket, key []byte) error {
+	if tx.ctx != nil {
+		if err := tx.ctx.Err(); err != nil {
+			return err
+		}
+	}
 	encoded, err := nativeKey(bucket, key)
 	if err != nil {
 		return err

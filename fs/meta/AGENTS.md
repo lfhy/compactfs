@@ -93,4 +93,6 @@
 
 - GetDataEntry供无staging首写取得独立manifest，主动省略Xattrs而不先深拷贝再丢弃；Get继续为历史/恢复/外部版本返回完整独立镜像。返回的chunk slice由调用方拥有，不能从数据镜像恢复或替换属性map。
 
-- `native*.go` 实现独立版本的纯 Go 元数据引擎：AVL bucket 索引、checksummed 原子事务 WAL、目录内稳定进程锁、默认 50ms 后台同步和显式检查点。无 AsyncUpdater；Update 日志写入后短锁发布，读锁不跨存储 I/O。追加/同步错误 poison；只有物理不完整末尾可截断，完整损坏拒绝。Compact 阻塞 writer 但不跨 I/O 持 RAM 锁；无自动检查点，原始 KV 与 Namespace 双份 RAM 不受 Pebble cache 限额约束。Snapshot 冷路径仍经通用 bbolt 镜像，Scope/复制/扩展 bucket 沿原契约。设计及边界见 docs/metadata-native.md；engine_compare_bench_test.go 的默认 SyncInterval、终端 Sync 与逐操作 API 耗时分开，不当成 FUSE/XFS 速度。
+- `native*.go` 实现独立版本的纯 Go 元数据引擎：AVL bucket 索引、checksummed 原子事务 WAL、目录内稳定进程锁、默认 50ms 后台同步和显式检查点。native_queue.go 的 AsyncUpdater 用 512 有界队列、100µs/256 回调合并，Update 等待提交；Barrier 追平不 fsync，Sync 追平再 fsync。async 准入后不取消，sync 入队后等 done，追加前可拒绝取消、追加开始后不返回可重试取消；Close/Compact 封闭准入并排空，读锁不跨存储 I/O。追加/同步错误 poison；只有物理不完整末尾可截断，完整损坏拒绝。Compact 阻塞 writer 但不跨 I/O 持 RAM 锁；无自动检查点，原始 KV 与 Namespace 双份 RAM 不受 Pebble cache 限额约束。Snapshot 冷路径仍经通用 bbolt 镜像，Scope/复制/扩展 bucket 沿原契约。设计及边界见 docs/metadata-native.md；engine_compare_bench_test.go 的默认 SyncInterval、终端 Sync 与逐操作 API 耗时分开，不当成 FUSE/XFS 速度。
+
+- native Range 的 key/value 是仅限当前 callback 的借用缓冲，每个 Range/nested 调用各自持有，仍复制出 COW root 防 callback 写入污染；Get 保留独立返回。nativeKey Builder 一次分配，验证编码键不复制，格式字节与确认边界不变。native_queue_test.go 覆盖真实满队列、同步/异步取消、错误与关闭排空；native_range_test.go 覆盖变长/空值/原始字节、嵌套与所有权。
