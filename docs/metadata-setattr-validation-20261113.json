@@ -1,0 +1,739 @@
+{
+  "kind": "compactfs-local-setattr-notification-elision-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "product_source": "c4e7e5f3eb9961de48949a02aec603d3a318a0d1",
+  "product_binary_sha256": "40b8974bc77ab2f788de3936d4e6a6864cdb0eaa77b86f762ec19610a3932bd0",
+  "baseline_source": "b14a15e8569cbcf433d0d8473a8debef45ee2aa5",
+  "baseline_binary_sha256": "6d250593ee82fd2da0c8fa2fcd5aa3956fa955d441889f30c22b19344926ea29",
+  "formal_samples": 30,
+  "main_samples": 18,
+  "separate_off_controls": 12,
+  "groups": 10,
+  "rounds": 3,
+  "raw_rows": 94,
+  "normal_generations": 26,
+  "formal_api_operations": 25600000,
+  "statx_eintr_retries_all_rows": 0,
+  "statx_eintr_interruptions_all_rows": 0,
+  "summary": [
+    {
+      "phase": "control",
+      "condition": "b14-off",
+      "concurrency": 1,
+      "samples": 3,
+      "median_ops_per_second": 38284.61785057474,
+      "rates": [
+        38284.61785057474,
+        38163.12160191451,
+        38711.15933997674
+      ],
+      "seconds": [
+        5.224030204,
+        5.240661445,
+        5.166468879
+      ],
+      "passes": [
+        2,
+        2,
+        2
+      ],
+      "operations": [
+        200000,
+        200000,
+        200000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 7,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 6,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 6,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/058-b14-off-control-measure-p1.json",
+          "sha256": "023620c80db23fcdba5ddf8bd8c312058f2287a3792825d6046d1aefe2422b25"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/076-b14-off-control-measure-p1.json",
+          "sha256": "ca99a007f70260422e6b54f774ceb42ce63ea060f77ae04bf8d0c7546216b4b5"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/082-b14-off-control-measure-p1.json",
+          "sha256": "b5ee8edbeec2922e25c725fed6cecb57b52705999578fc4296339c947e73c789"
+        }
+      ]
+    },
+    {
+      "phase": "control",
+      "condition": "b14-off",
+      "concurrency": 16,
+      "samples": 3,
+      "median_ops_per_second": 116976.07930770429,
+      "rates": [
+        119807.58939481621,
+        116976.07930770429,
+        112098.54773450478
+      ],
+      "seconds": [
+        2.504014992,
+        2.5646269029999997,
+        2.676216651
+      ],
+      "passes": [
+        3,
+        3,
+        3
+      ],
+      "operations": [
+        300000,
+        300000,
+        300000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 8,
+          "getxattr_requests": 0,
+          "lookup_requests": 200033,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 5,
+          "getxattr_requests": 0,
+          "lookup_requests": 200029,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 5,
+          "getxattr_requests": 0,
+          "lookup_requests": 200022,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/061-b14-off-control-measure-p16.json",
+          "sha256": "9b6d7b5e52c66c9173f85a3975221f73af94ce69a8dde77f343ecc3bc12d3517"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/079-b14-off-control-measure-p16.json",
+          "sha256": "4fda4a48bc2e51417c04b9a6ceff5b8bd49cca797d9d1c070a4014da0e1c2703"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/085-b14-off-control-measure-p16.json",
+          "sha256": "252ac9d5c6c413c8cf278b5318959b42b99db16a03acec3ad1e7267c301941e5"
+        }
+      ]
+    },
+    {
+      "phase": "control",
+      "condition": "candidate-off",
+      "concurrency": 1,
+      "samples": 3,
+      "median_ops_per_second": 38212.663141626064,
+      "rates": [
+        38511.622619384696,
+        38022.617922331076,
+        38212.663141626064
+      ],
+      "seconds": [
+        5.193237428,
+        5.260027082,
+        5.233867089
+      ],
+      "passes": [
+        2,
+        2,
+        2
+      ],
+      "operations": [
+        200000,
+        200000,
+        200000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 6,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 6,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 6,
+          "getxattr_requests": 0,
+          "lookup_requests": 200012,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/064-candidate-off-control-measure-p1.json",
+          "sha256": "bc531fc5cd10b1b0b5544089968061ff5759df70c03d6e0ba9559da7c34bdbaf"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/070-candidate-off-control-measure-p1.json",
+          "sha256": "d9a8f86fc9b5835108844d27662a082499972f350e819e43a7e32d1d846962ec"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/088-candidate-off-control-measure-p1.json",
+          "sha256": "17346ef4ccfe33fe76bb20bcd8a3ed3e3b64f536839685ea744a1053149877d5"
+        }
+      ]
+    },
+    {
+      "phase": "control",
+      "condition": "candidate-off",
+      "concurrency": 16,
+      "samples": 3,
+      "median_ops_per_second": 114957.80737699992,
+      "rates": [
+        114957.80737699992,
+        117981.69720514487,
+        113707.57546054572
+      ],
+      "seconds": [
+        2.609653114,
+        2.542767286,
+        2.638346643
+      ],
+      "passes": [
+        3,
+        3,
+        3
+      ],
+      "operations": [
+        300000,
+        300000,
+        300000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 9,
+          "getxattr_requests": 0,
+          "lookup_requests": 200031,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 12,
+          "getxattr_requests": 0,
+          "lookup_requests": 200035,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 11,
+          "getxattr_requests": 0,
+          "lookup_requests": 200045,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/067-candidate-off-control-measure-p16.json",
+          "sha256": "22e9758126ddd5a6842613b4272ee5fce9ede10c1c788b77b8df3caaaab03ace"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/073-candidate-off-control-measure-p16.json",
+          "sha256": "1b14b982989c3b2ceeddad356f97d373c93ae131d9aa978ba46fd3da5121a032"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/091-candidate-off-control-measure-p16.json",
+          "sha256": "29fc56a66bf2fc1eee5b4e51a8212d4a1e4c1d724a3f32a7d0f91fa9547ac8cc"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "b14-on",
+      "concurrency": 1,
+      "samples": 3,
+      "median_ops_per_second": 60880.778736853244,
+      "rates": [
+        60755.14854879575,
+        60900.386341576086,
+        60880.778736853244
+      ],
+      "seconds": [
+        3.291902082,
+        3.284051416,
+        3.2851090960000002
+      ],
+      "passes": [
+        2,
+        2,
+        2
+      ],
+      "operations": [
+        200000,
+        200000,
+        200000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/004-b14-on-main-measure-p1.json",
+          "sha256": "dc73c2d018d22abc0ce2d1250b00eeae08fe03224675aa6f1e3cfb56faaf14a5"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/028-b14-on-main-measure-p1.json",
+          "sha256": "e21d804c588863afca96bc38b8ef57778fb04bff1edb1a346d580af99bc675dd"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/052-b14-on-main-measure-p1.json",
+          "sha256": "48a761105dded7a1afc6e9e74c1ca919721346fe2036bdafd31725b7e25114d0"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "b14-on",
+      "concurrency": 16,
+      "samples": 3,
+      "median_ops_per_second": 157548.28532266556,
+      "rates": [
+        158224.5830293422,
+        154161.34626473702,
+        157548.28532266556
+      ],
+      "seconds": [
+        2.5280521670000002,
+        2.594684139,
+        2.538904179
+      ],
+      "passes": [
+        4,
+        4,
+        4
+      ],
+      "operations": [
+        400000,
+        400000,
+        400000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/007-b14-on-main-measure-p16.json",
+          "sha256": "be3a64532510b37c6772ae54198f679c051d83ea6aeadd9d0efad9c450a7d5a4"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/031-b14-on-main-measure-p16.json",
+          "sha256": "3e34efeca194916cca9e7a6be554c413f0045a901d502e3ad72f1cffc073d8c8"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/055-b14-on-main-measure-p16.json",
+          "sha256": "db8f0ee97c4bc05282f7eb20de89060468dcfaa3224c4684cbd87da9d8e69e50"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "candidate-on",
+      "concurrency": 1,
+      "samples": 3,
+      "median_ops_per_second": 69830.7066943633,
+      "rates": [
+        69889.31002016655,
+        69549.45731493898,
+        69830.7066943633
+      ],
+      "seconds": [
+        2.861667971,
+        2.875651482,
+        2.86406954
+      ],
+      "passes": [
+        2,
+        2,
+        2
+      ],
+      "operations": [
+        200000,
+        200000,
+        200000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/016-candidate-on-main-measure-p1.json",
+          "sha256": "526d3fff7244d4b5381a3454bb3f3c95bde107e2f3e89b600817a6c2a9c7f3fb"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/022-candidate-on-main-measure-p1.json",
+          "sha256": "ac4262cad7e1de10ce49b16082edef883536eeb9a83326b09d28a51c51255276"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/046-candidate-on-main-measure-p1.json",
+          "sha256": "3f5497e12ed78aa676124e4cc69265fbc57d8fe58a997cb0f22faf8344ea0b73"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "candidate-on",
+      "concurrency": 16,
+      "samples": 3,
+      "median_ops_per_second": 173369.64872691288,
+      "rates": [
+        173295.74805035826,
+        178426.18121653653,
+        173369.64872691288
+      ],
+      "seconds": [
+        2.308192812,
+        2.241823466,
+        2.30720892
+      ],
+      "passes": [
+        4,
+        4,
+        4
+      ],
+      "operations": [
+        400000,
+        400000,
+        400000
+      ],
+      "timed_metadata_delta": [
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        {
+          "getattr_requests": 0,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/019-candidate-on-main-measure-p16.json",
+          "sha256": "14d2f62d9b4b36e52c1c61e1910573656146ddd107f5c4c9a4017f2526f6ab2c"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/025-candidate-on-main-measure-p16.json",
+          "sha256": "73280a3a21b4503192212a300b8f0363614b05e302a7a1c3aa5d36fbfc32e43a"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/049-candidate-on-main-measure-p16.json",
+          "sha256": "04194a717d4f10fcdd0e30c5f04568a17dae68b3a871a3156627ea8352ae09c8"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "xfs",
+      "concurrency": 1,
+      "samples": 3,
+      "median_ops_per_second": 429292.1700576863,
+      "rates": [
+        456565.65129716566,
+        429292.1700576863,
+        426199.60867166443
+      ],
+      "seconds": [
+        2.190265512,
+        2.096474296,
+        2.111686594
+      ],
+      "passes": [
+        10,
+        9,
+        9
+      ],
+      "operations": [
+        1000000,
+        900000,
+        900000
+      ],
+      "timed_metadata_delta": [
+        null,
+        null,
+        null
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/010-xfs-main-measure-p1.json",
+          "sha256": "c06a86a5bccc101969bca7085394d048f65d5f547d0e400b2ca730a55c69c654"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/034-xfs-main-measure-p1.json",
+          "sha256": "51035879b5a15d98687adcf1b10cd0afa7366052dff48979214602ac78af2f80"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/040-xfs-main-measure-p1.json",
+          "sha256": "3fb7bfb1950f444306a14c9d65aea83f4ad29867860e4321ecd856f1863eaad3"
+        }
+      ]
+    },
+    {
+      "phase": "main",
+      "condition": "xfs",
+      "concurrency": 16,
+      "samples": 3,
+      "median_ops_per_second": 2673950.960684177,
+      "rates": [
+        2624607.15022548,
+        2673950.960684177,
+        2707781.0642565116
+      ],
+      "seconds": [
+        2.019349829,
+        2.019483558,
+        2.031183419
+      ],
+      "passes": [
+        53,
+        54,
+        55
+      ],
+      "operations": [
+        5300000,
+        5400000,
+        5500000
+      ],
+      "timed_metadata_delta": [
+        null,
+        null,
+        null
+      ],
+      "logs": [
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/013-xfs-main-measure-p16.json",
+          "sha256": "34221776899d1e72f4bc1cdc13a2408c4213c4186532fcbbee47eb29fb461d2f"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/037-xfs-main-measure-p16.json",
+          "sha256": "bb0539be794b4f6bf3ce8445729e4bd3a7468df34b3426f7c51ead953b69a7d7"
+        },
+        {
+          "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/logs/043-xfs-main-measure-p16.json",
+          "sha256": "696737ffe3d34fd54bbf72bb50a466284ff9458b235ea2b56329558c38211893"
+        }
+      ]
+    }
+  ],
+  "artifacts": {
+    "results.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/results.json",
+      "sha256": "1b709e82b5159df765157fb7afa87d3148241bcbf715e040d335fd8692167a12"
+    },
+    "owner.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/owner.json",
+      "sha256": "f08e9046f098b26fb4b718066128f2d25ecba0af614f08dc7b700d8bbc8f3f03"
+    },
+    "plan.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/plan.json",
+      "sha256": "e75ddf8bf7a562194140aeffa73992d441714ccda65d02a47b19c8a8f0c13672"
+    },
+    "prepared-freeze.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/prepared-freeze.json",
+      "sha256": "c0dfc21ec820e30f5146c6e869ce7ef0ac96e5f7441f62e224cc98f3f309c1c4"
+    },
+    "previous-attempt-audit.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/previous-attempt-audit.json",
+      "sha256": "c93f500bd12ff116f827d3cbbe6eafcdc71db70ca535dd6098f7bf3d02977600"
+    },
+    "parent-clean-before-docs.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/parent-clean-before-docs.json",
+      "sha256": "b6d91916592ed2ee9bab249b876b9ff7b4f70a2592c3ad9a1456d5882b715bca"
+    },
+    "full_checks": {
+      "path": "/data1/compactfs-setattr-final-checks-_stgvwp8/validation.json",
+      "sha256": "8e310cfa0946620ee38724f0d6af1ac8442e92a78a934a38a80e9aa2ac728c34"
+    },
+    "clean_source": {
+      "path": "/data1/compactfs-setattr-final-checks-_stgvwp8/clean-source-audit.json",
+      "sha256": "123537fe7b8da58ced4e1afe0969ebe4d7bd02eabddce19be442ee089f372f19"
+    },
+    "kernel_tests_original": {
+      "path": "/data1/compactfs-setattr-notify-elision-fjknd9r7/implementation/validation.json",
+      "sha256": "4d4e451fe4ed8050395a33cdf8e2b2c25431afae749d14b468b9de98136701ba"
+    },
+    "kernel_cleanup_supplement": {
+      "path": "/data1/compactfs-setattr-notify-elision-fjknd9r7/cleanup-supplement/validation.json",
+      "sha256": "5ae63cf027a103112637424ffed780687ffd80b85699075fb6441f5a887d99a0"
+    },
+    "independent_code_review": {
+      "path": "/data1/compactfs-setattr-notify-independent-qgczc6_1/review.json",
+      "sha256": "86c192fe8387ee04e1d9ba9f95e43feb31df95704a1b7357d78f93cb5d273100"
+    },
+    "run_source_cleanup_seal": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/source-clean-cleanup-seal.json",
+      "sha256": "04c34f2daeed06f7d28fd7deed1a913ec74ad407796653eb565dd3ae478838f2"
+    },
+    "REPORT.md": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/REPORT.md",
+      "sha256": "9fc679aac3bee87b8542988939c05bfdb08ca7412788786a9ff0c7f26469473d"
+    },
+    "final-audit.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/final-audit.json",
+      "sha256": "2b9483e3f0aa3daafb1b260903f290966ebdee3303091e262ec0eab0771a790c"
+    },
+    "manifest.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/manifest.json",
+      "sha256": "409d1cae5b2658d582148050bf35b97b5cfff8e8bdaf071a064840dcdf71fe79"
+    },
+    "independent-audit.json": {
+      "path": "/data1/compactfs-chmod-same-volume-v2-0yh27n5h/independent-audit.json",
+      "sha256": "1a11a99b0cb47fee485e3163676ce8c360fd0c1b944acfc289f8d3729f12091a"
+    }
+  },
+  "scope": {
+    "workload": "100000 empty regular files on the same owned safely closed FUSE volume across b14/candidate and on/off generations; native XFS sibling has equal path depth and bytes.",
+    "api": "Complete100k passes alternating0600/0644; minimum2passes and >=2s; actual passes and operation counts retained; No new application-level chmod replay; identical Go os.Chmod standard-library EINTR behavior applies to every condition.",
+    "conditions": "bbolt/raw4MiB/workers4/readworkers4/readcache32MiB/no history/staging/backup; cached/write-through/default PLUS; CPU0-7/GOMAXPROCS8 affinity, not reservation.",
+    "cache": "Full Lstat and forced statx preflight then1.25s idle; on TTL1h and active/epoch coherence, off TTL1s. Main comparison changes only the concrete-core redundant SetAttr notification; off comparisons retain normal TTL expiration behavior.",
+    "confirmation": "API acceptance timer excludes pre/postvalidation, diagnostic snapshots and subsequent directory fsync. Full close/reopen digest checks are separate; no per-file durable-throughput or crash-proof claim.",
+    "read_only_retry": "Helper forced statx up to16calls/15retries only on EINTR; success-after2EINTR, exhaustion16 and other EIO rejection tested normal/race. Actual successful run retries recorded separately; No mutation replay added by this helper; standard-library os.Chmod behavior is unchanged.",
+    "old_attempt": "First artifact retained: postvalidation statx EINTR after a400k operation sample; five earlier validated samples and failed sample excluded from new matrix. Old total7.2M API operations are not new formal PASS count.",
+    "functional": "24 new real-kernel concrete-core leaves across3engines and related mounted race; custom Access fallback notifications preserved. Earlier b14 xfstests84PASS is a different source, not rerun for this step.",
+    "full_checks": "Pure Go full test/vet/build and related race PASS;742 Go/mod files match final source audit; later fixture join cleanup supplement included. Clean release built after commit. NotJoined branch source-reviewed, not deliberately forced.",
+    "production": "No /cpfs binary/config/mount changes; schema7 build not deployed onto old production volume.",
+    "timed_metadata_counters": "All main on windows Lookup/Getattr=0. Each off window Lookup200012–200045, Getattr5–12; cache expiry adds requests in the long wide pass."
+  },
+  "limits": [
+    "Only chmod in this sustained control; does not replace the fixed5000-file prior matrix or prove create/rename/unlink improvements.",
+    "XFS is still much faster for modifications; no overall XFS parity claim.",
+    "Chown kernel test uses current UID/GID, not a new permission matrix.",
+    "Kernel and core failure proofs do not cover arbitrary custom Access or all kernel versions."
+  ],
+  "off_control_relative_rates": {
+    "p1": -0.0018796059618718663,
+    "p16": -0.017253698362947434
+  },
+  "independent_checks": 1142
+}
