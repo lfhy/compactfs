@@ -90,7 +90,7 @@ func (c *Command) Init(args ...string) error {
 			flags.StringVar(&opts.input, "input", "", "由 metadata export 生成的二进制快照")
 		} else {
 			flags.StringVar(&opts.to, "to", "", "新数据库路径；不覆盖现有文件或目录")
-			flags.StringVar(&opts.toEngine, "to-engine", "", "目标引擎：bbolt 或 pebble（必须明确指定）")
+			flags.StringVar(&opts.toEngine, "to-engine", "", "目标引擎：bbolt、pebble 或 native（必须明确指定）")
 		}
 	}
 	flags.BoolVar(&opts.block, "block", opts.block, "使用 block.storage 配置")
@@ -131,7 +131,7 @@ func (c *Command) Init(args ...string) error {
 				return err
 			}
 			if kind == meta.EngineAuto {
-				return errors.New("migrate 必须指定 --to-engine bbolt 或 pebble")
+				return errors.New("migrate 必须指定 --to-engine bbolt、pebble 或 native")
 			}
 			opts.toEngine = kind
 			if err := meta.ValidateTransferPaths(opts.metadata, opts.to); err != nil {

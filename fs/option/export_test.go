@@ -62,7 +62,7 @@ func TestSharedOptionsAcrossExportsAndBackendRecovery(t *testing.T) {
 		{name: "explicit-fixed", mode: chunk.ChunkingOptions{Mode: chunk.Fixed}},
 		{name: "fastcdc", mode: chunk.ChunkingOptions{Mode: chunk.FastCDC, MinSize: 1024, AvgSize: 4096, MaxSize: 16384}},
 	}
-	for _, engineKind := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engineKind := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, policy := range policies {
 			// No export-specific storage option lists or reconfiguration.
 			shared := []option.Option{
@@ -144,7 +144,10 @@ func TestSharedOptionsAcrossExportsAndBackendRecovery(t *testing.T) {
 					}
 					recovered := filepath.Join(root, "recovered.db")
 					targetKind := meta.EnginePebble
-					if engineKind == meta.EnginePebble {
+					switch engineKind {
+					case meta.EnginePebble:
+						targetKind = meta.EngineNative
+					case meta.EngineNative:
 						targetKind = meta.EngineBolt
 					}
 					if _, err := meta.RestoreBackup(ctx, objects, backups[0], meta.Options{Path: recovered, Engine: targetKind, CacheBytes: 8 << 20}); err != nil {

@@ -359,3 +359,7 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 - xfstests 的 MOUNT_OPTIONS 以 `-o dev,nosuid,noatime` / `-o nodev,nosuid,noatime` 记录 helper 实际策略 → 上游按配置判断 atime 等前置条件 → mount 实际接收 `-o` 与完整 CSV 两参数。默认 noatime 不能只在 syscall flags 中生效而从配置中遗漏；更新工具不改写旧运行记录。
 
 FUSE Create 成功发布名字后，首个 DataFile 的打开使用保留 Caller 的独立 completion context；本地脱离原取消，远端另限30秒。此阶段不因原请求随后中断返回可重试EINTR，真实完成错误按completion context转换。Create准入及普通Open保留原取消语义；不回滚已发布名字或重试整个Create。
+
+## 可选原生元数据引擎
+
+`meta.Open` 按 `EngineNative` 或既有 native 格式目录选择自研引擎；取得目录内稳定 owner 锁，校验并重放完整事务，截断物理不完整末尾。Update 在 writer 门禁内准备私有修改集 → 追加完整 WAL → 短 RAM 锁原子发布 AVL 索引 → Namespace 发布；RAM 读者不跨日志 I/O 等待。默认周期 fsync，显式 Sync 与集群 Apply 后 Sync 保留原确认边界。Compact 写私有临时检查点 → fsync → 原子 rename → 同步目录，写者串行等待；Close 停止并等待周期任务，最终同步并释放文件与 owner 锁，失败须报告。

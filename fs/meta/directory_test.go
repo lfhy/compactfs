@@ -25,8 +25,12 @@ func directoryEngine(t *testing.T, kind string) Engine {
 		e, err = OpenBolt(filepath.Join(t.TempDir(), "metadata.db"), BoltOptions{SyncPolicy: SyncNever})
 	case "log":
 		e, err = OpenLog(filepath.Join(t.TempDir(), "metadata.log"), LogOptions{SyncPolicy: SyncNever})
-	default:
+	case EnginePebble, EngineNative:
+		e, err = Open(Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20, SyncPolicy: SyncNever})
+	case "memory":
 		e = NewMemoryEngine()
+	default:
+		t.Fatalf("unknown metadata engine %q", kind)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +44,7 @@ func directoryEngine(t *testing.T, kind string) Engine {
 }
 
 func TestDirectoryPagesAndPersistentIndex(t *testing.T) {
-	for _, kind := range []string{"memory", "bolt", "log"} {
+	for _, kind := range []string{"memory", "bolt", "log", EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			ctx := context.Background()
 			engine := directoryEngine(t, kind)

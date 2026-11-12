@@ -16,7 +16,7 @@ import (
 
 func TestHistoryAcrossExportsAndBackupWithoutOriginalCache(t *testing.T) {
 	for _, mode := range []string{"backend", "journal"} {
-		for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+		for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 			for _, kind := range []string{"afero", "fuse", "blk"} {
 				t.Run(mode+"/"+engine+"/"+kind, func(t *testing.T) {
 					ctx := context.Background()
@@ -68,7 +68,10 @@ func TestHistoryAcrossExportsAndBackupWithoutOriginalCache(t *testing.T) {
 					}
 					target := filepath.Join(root, "recovered")
 					targetKind := meta.EnginePebble
-					if engine == meta.EnginePebble {
+					switch engine {
+					case meta.EnginePebble:
+						targetKind = meta.EngineNative
+					case meta.EngineNative:
 						targetKind = meta.EngineBolt
 					}
 					if _, err := meta.RestoreBackup(ctx, objects, backups[0], meta.Options{Path: target, Engine: targetKind, CacheBytes: 8 << 20}); err != nil {

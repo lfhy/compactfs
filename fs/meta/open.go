@@ -13,11 +13,12 @@ const (
 	EngineAuto   = "auto"
 	EngineBolt   = "bbolt"
 	EnginePebble = "pebble"
+	EngineNative = "native"
 )
 
 // Options selects an on-disk engine. Auto recognizes an existing file as bbolt
-// and a directory as Pebble; a missing path defaults to bbolt. Engine selection
-// never converts existing data. Use Migrate or Import for conversion.
+// and native/Pebble directories by format; a missing path defaults to bbolt.
+// Selection never converts existing data. Use Migrate or Import for conversion.
 type Options struct {
 	Path         string
 	Engine       string
@@ -34,8 +35,10 @@ func NormalizeEngine(engine string) (string, error) {
 		return EngineBolt, nil
 	case EnginePebble:
 		return EnginePebble, nil
+	case EngineNative:
+		return EngineNative, nil
 	default:
-		return "", fmt.Errorf("metadata engine must be auto, bbolt or pebble: %q", engine)
+		return "", fmt.Errorf("metadata engine must be auto, bbolt, pebble or native: %q", engine)
 	}
 }
 
@@ -61,6 +64,22 @@ func (o Options) Kind() (string, error) {
 	detected := EngineBolt
 	if info.IsDir() {
 		detected = EnginePebble
+		if kind == EngineNative {
+			entries, err := os.ReadDir(o.Path)
+			if err != nil {
+				return "", err
+			}
+			if len(entries) == 0 {
+				return EngineNative, nil
+			}
+		}
+		native, err := isNativeDirectory(o.Path)
+		if err != nil {
+			return "", err
+		}
+		if native {
+			detected = EngineNative
+		}
 	} else if !info.Mode().IsRegular() {
 		return "", errors.New("metadata must be a regular file or database directory")
 	}
@@ -80,6 +99,9 @@ func Open(options Options) (Engine, error) {
 		return nil, errors.New("unknown metadata sync policy")
 	}
 	options.Path = filepath.Clean(options.Path)
+	if kind == EngineNative {
+		return OpenNative(options.Path, NativeOptions{SyncPolicy: options.SyncPolicy, SyncInterval: options.SyncInterval})
+	}
 	if kind == EnginePebble {
 		return OpenPebble(options.Path, PebbleOptions{CacheBytes: options.CacheBytes, SyncPolicy: options.SyncPolicy, SyncInterval: options.SyncInterval})
 	}

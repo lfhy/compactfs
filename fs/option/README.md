@@ -115,7 +115,7 @@ Afero Readdir(-1) 明确请求全部剩余结果，返回切片仍按结果数�
 
 `option.WithMetadata(meta.Options{Path: "/data1/app/metadata", Engine: "pebble", CacheBytes: 128 << 20})`
 允许 core 创建并拥有本地数据库，`storage.Close()` 在 workers 和最终备份结束后同步关闭它。
-`Engine: "auto"` 根据已有文件/目录识别 bbolt/Pebble，新路径默认 bbolt；选择与已有路径不匹配时报错，不能在线转换。
+`Engine: "auto"` 根据已有文件/目录格式识别 bbolt/Pebble/native，新路径默认 bbolt；选择与已有路径不匹配时报错，不能在线转换。
 Pebble 的 CacheBytes 仅限制 block cache，当前 Namespace 仍有全量 RAM 索引。
 
 该选项与 `WithNamespace` 互相替换，最后一个生效；直接同时设置 Config.Metadata 和 Namespace 会被拒绝。
@@ -123,7 +123,7 @@ Pebble 的 CacheBytes 仅限制 block cache，当前 Namespace 仍有全量 RAM 
 继续注入 Namespace 时，core 不会关闭其引擎，由调用方在 core 关闭后释放。
 FUSE/Afero/blk 均复用这一入口，切换导出不需要重配元数据。
 
-跨导出测试覆盖两种引擎的 fixed/FastCDC、raw writeback、backend 同步和最终备份，
+跨导出测试覆盖三种引擎的 fixed/FastCDC、raw writeback、backend 同步和最终备份，
 再恢复到另一种引擎并在无原缓存条件下读回数据；另验证失败初始化与并发 Close 的资源释放。
 
 ## RAID / EC 与三个导出
@@ -155,3 +155,5 @@ JournalCodec 默认 minlz，仅压缩本地日志且仅在变小时采用，raw 
 远程入口包为 `github.com/lfhy/compactfs/fs/cluster/files`。远程卷使用 `files.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: "http://gateway:7420", CredentialsFile: "client.json", DataRoute: "direct"}))`，返回同一个 `core.Access`，可传给 FUSE、Afero 和 blk；停止导出后调用返回值的 Close。远端决定 chunk、缓存、压缩和 fsync 最低边界；客户端不创建本地元数据。CLI 使用 `--server`、`--cluster-credentials`、`--data-route direct|proxy`（TOML `storage.remote`，blk 为 `block.storage.remote`）。Meta/Auth 默认使用独立加权 Raft 自动选主，Gateway 提供入口和跨区域转发，见[运行说明](../../docs/distributed-runtime.md)。
 
 远程凭据可绑定独立命名空间，`files.Open` 自动将 JSON 中的 NamespaceID 与签名卷响应核对。直接传 AK/SK 时同时设置 `RemoteConfig.NamespaceID`；该字段只核对归属。FUSE、Afero、blk 复用同一认证边界，见[多用户隔离](../../docs/namespace-multiuser.md)。
+
+`Engine: "native"` 使用自研有序 RAM 索引和事务 WAL；所有导出沿同一确认边界，内存与检查点限制见[原生引擎](../../docs/metadata-native.md)。

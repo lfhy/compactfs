@@ -608,7 +608,7 @@ def main(argv=None):
     parser.add_argument("--suites", nargs="+", help="literal suites for --all; default generic")
     parser.add_argument("--list", action="store_true", help="read-only JSON manifest; never invokes check")
     parser.add_argument("--retry", nargs="+", choices=STATUSES, default=["HARNESS_ERROR"])
-    parser.add_argument("--engine", choices=("bbolt", "pebble"))
+    parser.add_argument("--engine", choices=("bbolt", "pebble", "native"))
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--allow-dev", action="store_true", default=None)
     parser.add_argument("--scratch", action="store_true", default=None, help="one separate owned FUSE scratch volume per attempt; no block device")

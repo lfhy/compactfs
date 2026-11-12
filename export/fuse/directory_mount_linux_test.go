@@ -22,7 +22,7 @@ func TestMountedDirectoryNoGaps(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise kernel directory cookies")
 	}
-	for _, kind := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, kind := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			testMountedDirectoryNoGaps(t, kind)
 		})

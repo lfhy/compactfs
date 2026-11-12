@@ -94,7 +94,7 @@ func TestNativeEngineCrashRecovery(t *testing.T) {
 			}
 		}
 	}
-	for _, kind := range []string{EngineBolt, EnginePebble} {
+	for _, kind := range []string{EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "metadata")
 			command := exec.Command(os.Args[0], "-test.run=^TestNativeEngineCrashRecovery$")

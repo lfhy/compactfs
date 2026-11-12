@@ -17,7 +17,7 @@ import (
 
 func TestXattrPersistenceAliasesAndOrphanAcrossEngines(t *testing.T) {
 	ctx := context.Background()
-	for _, kind := range []string{EngineBolt, EnginePebble} {
+	for _, kind := range []string{EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			options := hardlinkMetadataOptions(t, kind)
 			engine, ns := openHardlinkMetadata(t, options)
@@ -305,7 +305,7 @@ func TestXattrStaleUpdatesWriteTimesAndExplicitRestore(t *testing.T) {
 }
 
 func TestXattrReadersProgressAndFailedAcceptanceDoesNotPublish(t *testing.T) {
-	for _, kind := range []string{EngineBolt, EnginePebble} {
+	for _, kind := range []string{EngineBolt, EnginePebble, EngineNative} {
 		for _, operation := range []string{"set", "remove", "restore"} {
 			for _, outcome := range []string{"commit", "rollback", "cancel"} {
 				t.Run(kind+"/"+operation+"/"+outcome, func(t *testing.T) {

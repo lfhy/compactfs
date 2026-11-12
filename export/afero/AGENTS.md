@@ -23,7 +23,7 @@
 
 - 有限数量的 Readdir/Readdirnames/ReadDir 共用 core.DirectoryPageSize 和 Namespace.ReadDirPage，不预载目录全部 FileInfo。每页单独一致，跨页允许观察并发变化；Seek(0) 重置游标。刷新尚未落盘的打开文件属性并保留页内名字，跳过刷新时已不存在的 inode；并发改名或删除别名后，本页仍可能返回先前观察到的名字。
 
-- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble/native，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - 通过共享 option.WithHistory 开启逐次 WriteAt/截断/删除/替换 preimage，默认关闭；Mode=backend 逐次远端确认，Mode=journal 复用有界增量和既有 Sync/Close 边界。恢复前关闭 FS 和所有句柄，再调用 core.RestoreVersion 或离线 CLI。
 

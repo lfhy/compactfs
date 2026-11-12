@@ -27,7 +27,7 @@ func TestMountedXattrs(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 for persistent kernel xattrs")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		t.Run(engine, func(t *testing.T) {
 			ctx := context.Background()
 			work := t.TempDir()
@@ -205,7 +205,7 @@ func TestMountedXattrPermissions(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {
 		t.Skip("python3 required for isolated credential client")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		t.Run(engine, func(t *testing.T) {
 			ctx := context.Background()
 			root, _ := metadataFixture(t, option.WithMetadata(meta.Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: engine, CacheBytes: 8 << 20}))
@@ -315,7 +315,7 @@ func TestMountedCapabilityXattrUnsupported(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {
 		t.Skip("python3 required for isolated credential client")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, mode := range []string{"cached", "direct", "remote"} {
 			t.Run(fmt.Sprintf("%s/%s", engine, mode), func(t *testing.T) {
 				ctx := context.Background()

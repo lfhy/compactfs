@@ -1,6 +1,6 @@
 # 元数据引擎、迁移、备份与重建
 
-本地元数据是文件名、目录、inode、属性和 chunk 引用的权威索引。bbolt 使用单个文件，Pebble 使用数据库目录。
+本地元数据是文件名、目录、inode、属性和 chunk 引用的权威索引。bbolt 使用单个文件，Pebble 和 native 使用各自的数据库目录。
 只扫描内容哈希对象无法还原文件名、目录层次和原来的文件偏移。
 CLI 的 mount/blk 默认自动备份元数据到当前 backend；旧 `metadata.log` 不读取、不迁移。
 
@@ -10,9 +10,9 @@ Meta 专精元数据的职责、当前 direct/代理路径中的等待和后续�
 
 ## 选择引擎
 
-mount、blk、backup/compact/rebuild、format、quota 支持 `--metadata-engine auto|bbolt|pebble`，
+mount、blk、backup/compact/rebuild、format、quota 支持 `--metadata-engine auto|bbolt|pebble|native`，
 以及 `--metadata-cache-bytes 128MiB`（Pebble block cache；0 选默认值）。
-默认 auto：已存在的普通文件识别为 bbolt，目录识别为 Pebble；新路径使用 bbolt。
+默认 auto：已存在的普通文件识别为 bbolt，目录按原生格式识别为 native 或 Pebble；新路径使用 bbolt。
 路径与显式类型不一致会报错，修改配置不能直接转换已有数据库。
 
 ```toml
@@ -27,6 +27,7 @@ metadata_cache_bytes = "128MiB"
 Pebble 的缓存预算不含 MemTable、Namespace、Go runtime 和数据缓存，不能当作总 RSS 上限。
 当前生产引擎共用 Namespace 的 RAM 索引，选择 Pebble 不会自动变成按需查询；
 `fs/meta/pebble` 仍是独立的低内存研究实现，不可直接使用其数据库目录。
+可选的 [native 引擎](metadata-native.md)以自研 RAM 有序树和事务 WAL 替代在线数据库，默认 50ms 同步间隔；其原始键值也在 RAM 中，缓存选项不限制这部分内存。检查点当前需要显式 Compact，期间修改串行等待。
 
 ## 双向导出与迁移
 

@@ -254,9 +254,9 @@ compactfs/
 
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 将 Get/Set/Remove xattr 交给上游 inode bridge，`xattr.go` 实现属性、名单及权限边界；持久值由共享 core/meta 管理，见[扩展属性](../docs/xattrs.md)。[旧能力应答验证](../docs/xfstests-xattr-capability-20261112.md)保留未实现阶段的原始证据。
 
-生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
+生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble/native，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。
 
-`fs/option.WithMetadata` 配置 bbolt/Pebble；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。
+`fs/option.WithMetadata` 配置 bbolt/Pebble/native；core/filesystem.go 负责所创建数据库的失败清理与幂等 Close，metadata_test.go 验证资源所有权；跨导出 engine/CDC/恢复验证在 fs/option/export_test.go。
 
 命令引擎统一配置在 cmd/storage/metadata_engine.go；cmd/metadata 负责离线 export/import/migrate 和双路径所有权锁，cmd/backup、cmd/compact、cmd/rebuild 分别拥有实际维护控制流。cmd/metadata/metadata_transfer_test.go 验证 CDC/gzip 数据跨引擎转换、恢复和锁边界。
 
@@ -279,3 +279,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 可选 journal、按路径递归查询/时间恢复及新旧版本控制的实测入口为 [history-performance-20261105](../docs/history-performance-20261105.md)，配对 JSON 保留 15 份原始运行报告与序列化样本，不改写旧报告。
 
 [core/history_journal.go](../fs/core/history_journal.go) 协调有界增量日志、fsync、打包和恢复；[writer/journal.go](../fs/cache/writer/journal.go) 负责 CRC 帧和原子 epoch，metadata active/committed 标记防止错缓存与重复消费；[history_delta.go](../fs/core/history_delta.go) 在离线恢复时只物化受修改窗口。
+
+原生元数据引擎的 `fs/meta/native*.go` 自行维护 AVL 索引、版本化事务 WAL 和检查点；`engine_compare_bench_test.go` 分层测量同 schema 的 Engine/Namespace，不替代内核 FUSE 对照。设计、内存/日志限制和备份桥接见[原生元数据](../docs/metadata-native.md)。

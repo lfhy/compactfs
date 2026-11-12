@@ -55,7 +55,7 @@ fmt.Println(string(data))
 
 | 能力 | Go 配置 | 默认或边界 |
 | --- | --- | --- |
-| 元数据 | `WithMetadata(meta.Options{Path: path, Engine: meta.EngineAuto})` | 必须提供元数据；新路径 auto 为 bbolt，已有库自动识别 |
+| 元数据 | `WithMetadata(meta.Options{Path: path, Engine: meta.EngineAuto})` | 必须提供元数据；新路径 auto 为 bbolt，已有库自动识别；可选 EngineNative |
 | Pebble block cache | `meta.Options{Engine: meta.EnginePebble, CacheBytes: 128 << 20}` | 128 MiB；不是进程 RSS 上限 |
 | Backend/算法 | `option.Config.Chunks: &chunk.Store{Backend: objects, Codec: algorithm}` | 由应用创建；`codec.Raw{}` 关闭压缩 |
 | 固定窗口 | `WithChunkSize(4 << 20)` | 默认 4 MiB，必须匹配已有卷 |

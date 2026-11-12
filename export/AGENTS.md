@@ -16,6 +16,6 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./export/... ./fs/core ./cmd/...`；协议或持久化变化配套实际读回和重开验证，并更新 `codemap/` 流程。
 
-- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble/native，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - 三种导出接受 core.Access 与 core.DataFile；本地 *core.FileSystem 保持可直接传入，远端沿同一语义接口接入。导出不读取 Namespace/Store/Engine，不自行建立元数据副本；网络路由与认证放在存储接入层。

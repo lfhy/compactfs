@@ -17,7 +17,7 @@
 
 - WithDirectoryPageSize/Config.DirectoryPageSize 设置 FUSE/Afero 的每句柄分页，默认 256、最大 4096；CLI mount/blk 绑定各自 storage.directory_page_size。NBD 不使用目录页，但不能再在导出侧另设一套存储参数。
 
-- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble/native，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - RAID/EC 通过 WithChunks 注入 backend.Array，三个导出共用，不新增转发选项。array_export_test.go 覆盖无缓存降级读取与错阵列拒绝；同卷备份同样走阵列。
 - Config.StatFSMode / WithStatFSMode(string) 统一容量显示，默认 logical，可选 physical；CLI --statfs-mode 和 storage.statfs_mode / block.storage.statfs_mode 共用接线。logical 有 quota 时显示独立额度，无 quota 时总量为已知逻辑用量加物理空闲，后端容量未知只返回逻辑用量/零可用；physical 始终报告真实物理池，不被 quota 遮盖。仅影响显示，不改变配额准入、格式或 NBD 几何；FUSE 映射 Statfs，Afero SDK 查询 core，blk 也可通过同一 option 查询 core。

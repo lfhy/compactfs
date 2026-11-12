@@ -229,7 +229,7 @@ CLI 参数覆盖 TOML 中的同名设置；未设置项使用默认值。下面�
 backend_type = "local"
 backend = "/data1/compactfs/backend"
 metadata = "/data1/compactfs/metadata.db"
-metadata_engine = "auto"             # 新库默认 bbolt；新建 Pebble 卷填 pebble
+metadata_engine = "auto"             # 新库默认 bbolt；可显式选 pebble 或 native
 metadata_cache_bytes = "128MiB"       # Pebble block cache，不是进程总内存限制
 cache = "/data1/compactfs/cache"      # 空字符串关闭磁盘缓存
 cache_bytes = "100GiB"

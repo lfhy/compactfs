@@ -32,7 +32,7 @@
 
 - stat.fuse_metadata 只计入 go-fuse 交付的独立协议请求，READDIRPLUS 内部 Lookup 不重复计数；构造时从 Access 发现可选 RecordFuseMetadata 观察器并保存，热路径不重复类型断言，远程 Access 不必实现空计数方法。Afero/blk 不产生这些协议计数。GetXAttr 保留计数并委托 Node；四种 xattr 经共享 Access 持久化，ENODATA 表示缺名字、system.* 返回逐名 EOPNOTSUPP，不能以 ENOSYS 禁用整个挂载。xattr.go 处理 size probe/ERANGE、原始字节名/值、命名空间和 user.* 类型限制；真实内核拥有 DAC/LSM/capability 检查，listxattr 不重做 DAC。trusted.* 列表须按真实 Caller PID 的 CAP_SYS_ADMIN 和 host user namespace 过滤，能力查询失败隐藏，不能把 UID0 等价为特权。当前只支持 host proc/userns；子 PID/user namespace 挂载尚未承诺。security.capability 的 Get 固定 ENODATA、Set 固定 EOPNOTSUPP、List 隐藏，Remove 允许清理；direct/remote 尚无共享 killpriv，不能把该特权属性当普通 security.* 开放。List API 对隐藏前全部名字仍有64KiB上限，可能先E2BIG。POSIX ACL 仍未启用或存储，需另实现 chmod/继承/ACL capability，不接受用普通 system.* 属性假冒。TestMountedXattrs 使用两引擎和真实降权子进程覆盖权限、硬链接、打开 orphan、原卷重开、非 UTF8、64KiB 值和失败 ctime。
 
-- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
+- `option.WithMetadata(meta.Options)` 选择 bbolt/Pebble/native，由 core 创建和关闭数据库；注入 Namespace 时所有权仍属调用方。选项不打开资源、同库单 writer；三种导出复用同一 core。跨导出回归覆盖 fixed/CDC、raw 同步和跨引擎备份恢复。
 
 - COMPACTFS_TEST_FUSE=1 的内核分页回归使用两种原生引擎，各 10,000 项六轮；fixture 必须从应用选项后的 storage.Namespace 取得属性，不能继续读被覆盖的内存 Namespace。
 

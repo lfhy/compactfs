@@ -227,7 +227,7 @@ func run() (err error) {
 	var allowDev, reuse bool
 	flag.StringVar(&root, "root", "", "new nonexistent volume directory")
 	flag.StringVar(&source, "source", "", "unique FUSE source tag")
-	flag.StringVar(&engine, "engine", "bbolt", "bbolt|pebble")
+	flag.StringVar(&engine, "engine", "bbolt", "bbolt|pebble|native")
 	flag.BoolVar(&reuse, "reuse", false, "reopen only a matching owned test volume after its previous mount drains")
 	flag.StringVar(&target, "mountpoint", "", "existing external mountpoint, default root/mnt")
 	flag.StringVar(&options, "mount-options", "", "explicit supported mount options; unsupported options fail")
@@ -237,8 +237,8 @@ func run() (err error) {
 	if flag.NArg() != 0 {
 		return errors.New("harness: unexpected positional helper arguments")
 	}
-	if root == "" || source == "" || filepath.Base(source) != source || source == "." || source == ".." || (engine != "bbolt" && engine != "pebble") {
-		return errors.New("need root, simple unique source tag and bbolt|pebble engine")
+	if root == "" || source == "" || filepath.Base(source) != source || source == "." || source == ".." || (engine != meta.EngineBolt && engine != meta.EnginePebble && engine != meta.EngineNative) {
+		return errors.New("need root, simple unique source tag and bbolt|pebble|native engine")
 	}
 	flags, err := mountFlags(options, allowDev)
 	if err != nil {

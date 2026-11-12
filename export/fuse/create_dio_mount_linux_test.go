@@ -34,7 +34,7 @@ func TestMountedCreateReadAfterWrite(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to check created and reopened file coherence")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, staged := range []bool{false, true} {
 			mode := "cached"
 			if staged {

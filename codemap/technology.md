@@ -130,3 +130,5 @@ RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous
 - metadata schema v7在symlink target后编码uint32范围的rdev uvarint，kind6/7为字符/块设备；非device的rdev必须0，既有设备号不可改，设备无数据refs/patch。history CPFSHV06、replication batch5、files v9/v10，volume和codec仍v2。dev/nodev为FUSE客户端内核策略，默认nodev。
 
 - schema v7新增独立xattrs bucket（BE64 inode + raw name → raw value）；live inode不内联属性，历史Entry完整编码追加排序name/value。Namespace以不可变map发布，单值修改只复制map项与新值；stat/目录及首次数据manifest加载省略blob。history06/batch5/files9/10同步拒绝旧格式；属性容量、原始字节及未支持能力见[扩展属性](../docs/xattrs.md)。
+
+可选 `meta.EngineNative` 使用项目自己的纯 Go AVL 索引、顺序事务 WAL 和手动检查点，在线操作不调用 bbolt/Pebble；默认仍 bbolt。日志格式独立版本化并校验长度、连续序号和记录校验和，schema v7 保持共享。默认 50ms 后台 SyncInterval，Update 不含 fsync；明确 Sync/Close 建立持久边界。没有异步写队列、自动检查点或 RAM 容量限制；检查点串行 writer，原始 KV 与 Namespace 双索引。备份/迁移冷路径仍用 bbolt 二进制镜像，保留未知 bucket；[设计及验证边界](../docs/metadata-native.md)。

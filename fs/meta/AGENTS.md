@@ -21,7 +21,7 @@
 - attributes.go 的 UpdateAttributes 只接受 Mode/UID/GID/AccessTime/ModTime，只编码并更新一条 inode metadata，不读写 chunk 或 dentry 键；返回独立属性值（Chunks=nil）。预编码内容归异步回调所有，接受前失败不发布 RAM；size、kind、canonical 名称与 Nlink 保留最新状态，不给回调共享可变 manifest。
 - UpdateFileChunk、ReplaceChunk、UpdateAttributes、Update、Modify，以及 Link/Unlink/Rename/Exchange、ReapOrphan、RestoreEntry、ClearChunks 跨引擎接收仅持 mutationMu，不在队列反压或同步事务期间持 RAM 索引 mu；RestoreEntry 的 RestoreOrigin Barrier/View 同样释放 mu。acceptPreparedLocked 仅供同时独占 mutationMu/mu 的已准备修改使用，返回前重获 mu；期间不得修改任何已发布的 map 或 chunk slice。读者可见完整旧状态，成功接受后才短暂持 mu 一起发布名字、父链、Nlink、orphan、分配器及时间顺序。所有 Namespace 修改入口遵守 mutationMu → mu，已发布 chunk slice 只在 mu 独占时修改；不能把排队成功改成持久化承诺，也不能跳过修改串行性或 CAS。Modify callback 只操作独立 Entry，返回后不得保留引用；callback/校验/引擎接收失败均不发布 RAM，拓扑仍保留最新 canonical 名称与 Nlink。
 - `RenameReplace` 在同一事务移动 canonical 名称，RenameEntry 按指定源名字替换；只在目标最后链接消失时返回 inode 供 core 退休。`rename_flags.go` 提供 RenameEntryFlags：NoReplace 对任何已有目标（包括同路径/同 inode 别名）返回 ErrExists；Exchange 以单条拓扑事务交换两个已存在的 dentry，允许不同类型和非空目录，预演两个目录的新 parent 防止双向成环。交换不删除 inode/chunks、不建立 orphan，别名与 Nlink 保留；普通替换的同 inode 两个名字仍不变。无替换的 canonical Rename 保留目标存在时报错。
-- Open(Options) 提供本地 bbolt/Pebble 引擎，auto 识别文件/目录；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v7。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
+- Open(Options) 提供本地 bbolt/Pebble/native 引擎，auto 识别文件/目录格式；默认新库 bbolt。pebble.go 的原生 bucket 引擎实现 Engine/Syncer/RangeReadTx/Snapshotter，和原有 Namespace 共用 schema v7。当前 Namespace 仍加载 RAM 索引，不能套用独立原型的低内存指标。
 - 不改成 JSON 快照存储；新引擎先满足事务契约，再由 cmd 和 fs/option 选择，日志格式变化明确记录。
 
 - `backup.go` 调度版本化 backend 快照及保留；`maintenance.go` 校验、重写快照引用与离线 compact/rebuild。远端快照必须无 staged 依赖；恢复校验 SHA-256、卷 ID、页面、命名空间和 backend 对象，保留旧库后原子替换。
@@ -92,3 +92,5 @@
 - xattr_test.go覆盖两引擎1000个小属性加64KiB值、非UTF8/斜杠/空value、别名与orphan重开、独立返回所有权、flags/容量/list边界、旧Update/Modify保护、延迟chunk时间顺序、显式恢复、失败回滚/取消时读进展与invalidation、只写单值+有界inode以及history/schema/复制/迁移/备份。纯RAM的65536个虚拟ref只核对元数据操作形状，不是FUSE或磁盘吞吐。
 
 - GetDataEntry供无staging首写取得独立manifest，主动省略Xattrs而不先深拷贝再丢弃；Get继续为历史/恢复/外部版本返回完整独立镜像。返回的chunk slice由调用方拥有，不能从数据镜像恢复或替换属性map。
+
+- `native*.go` 实现独立版本的纯 Go 元数据引擎：AVL bucket 索引、checksummed 原子事务 WAL、目录内稳定进程锁、默认 50ms 后台同步和显式检查点。无 AsyncUpdater；Update 日志写入后短锁发布，读锁不跨存储 I/O。追加/同步错误 poison；只有物理不完整末尾可截断，完整损坏拒绝。Compact 阻塞 writer 但不跨 I/O 持 RAM 锁；无自动检查点，原始 KV 与 Namespace 双份 RAM 不受 Pebble cache 限额约束。Snapshot 冷路径仍经通用 bbolt 镜像，Scope/复制/扩展 bucket 沿原契约。设计及边界见 docs/metadata-native.md；engine_compare_bench_test.go 的默认 SyncInterval、终端 Sync 与逐操作 API 耗时分开，不当成 FUSE/XFS 速度。

@@ -52,7 +52,7 @@ func (a *createCompletionAccess) OpenData(ctx context.Context, inode uint64) (co
 }
 
 func TestCreateCompletesOpenAfterCommitCancellation(t *testing.T) {
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, remote := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/remote=%t", engine, remote), func(t *testing.T) {
 				root, _ := metadataFixture(t, option.WithMetadata(meta.Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: engine, CacheBytes: 8 << 20}))

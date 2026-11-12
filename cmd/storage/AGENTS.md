@@ -13,7 +13,7 @@
 - `ForNamespace` 浅拷贝 Profile 并保留外层 backend、native metadata 和 writer 锁的借用关系；命名空间关闭不得关闭共用 native DB。metadataPath 后缀仅作为 raw-cache owner，不能另开 native 库。CoordinatedBackup 禁用单 core 快照。
 - `ForMaintenance` 只应用原有 CPU/raw/无后台备份策略和明确的 RequireExisting/History 开关，不扩大验证。history 在策略后校验，backup create、metadata export 在校验后应用策略。ForNewVolume 在原锁内拒绝已有状态。
 - `MaintenanceConfig` 是 backup/compact/rebuild 共用的真实输入 schema；各命令分别执行操作。MetadataDiskSize 和 PrintMetadataResult 只做公共计数/展示，不分派操作。
-- `MetadataSelection` 统一 auto/bbolt/pebble 与 cache 参数；不自动转换旧卷。`backend.go` 统一 Local/S3/Array/Memory 配置、成员、CLI/TOML 和递归凭据隐藏。
+- `MetadataSelection` 统一 auto/bbolt/pebble/native 与 cache 参数；不自动转换旧卷。`backend.go` 统一 Local/S3/Array/Memory 配置、成员、CLI/TOML 和递归凭据隐藏。
 - `codec.go` 管理本地与 worker codec 构造和 FPGA 设备租约；`PredictionOptions` 与独立 worker 共用预测 schema。进程级 GOMAXPROCS 仅由 worker 命令调整。
 - 默认配置由 conf.DefaultPath 返回；参数、默认值、输出路径语义与优先级统一复用 conf/lfhy flag。不得导入任何命令包、根 cmd 或 clusterruntime。
 

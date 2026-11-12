@@ -399,9 +399,13 @@ func CompactMetadata(ctx context.Context, options Options) (string, error) {
 	if kind == EngineBolt {
 		return CompactBoltFile(ctx, options.Path)
 	}
-	e, err := OpenPebble(options.Path, PebbleOptions{CacheBytes: options.CacheBytes})
+	e, err := Open(options)
 	if err != nil {
 		return "", err
 	}
-	return "", errors.Join(e.Compact(ctx), e.Close())
+	compactor, ok := e.(interface{ Compact(context.Context) error })
+	if !ok {
+		return "", errors.Join(errors.New("metadata engine cannot compact"), e.Close())
+	}
+	return "", errors.Join(compactor.Compact(ctx), e.Close())
 }

@@ -11,17 +11,17 @@ import (
 )
 
 func TestScopedNamespacesKeepInodesDirectoriesAndVolumeIDsIndependent(t *testing.T) {
-	for _, kind := range []string{"memory", "bbolt", "pebble"} {
+	for _, kind := range []string{"memory", EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			var base Engine
 			var err error
 			switch kind {
 			case "memory":
 				base = NewMemoryEngine()
-			case "bbolt":
-				base, err = OpenBolt(filepath.Join(t.TempDir(), "meta.db"), BoltOptions{})
-			case "pebble":
-				base, err = OpenPebble(filepath.Join(t.TempDir(), "meta"), PebbleOptions{})
+			case EngineBolt, EnginePebble, EngineNative:
+				base, err = Open(Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20})
+			default:
+				t.Fatalf("unknown metadata engine %q", kind)
 			}
 			if err != nil {
 				t.Fatal(err)

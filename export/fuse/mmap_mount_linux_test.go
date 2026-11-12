@@ -40,7 +40,7 @@ func TestMountedSharedMmap(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to exercise shared mmap")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, staged := range []bool{false, true} {
 			for _, mode := range []string{"coherence", "private-source"} {
 				t.Run(fmt.Sprintf("%s/staging=%v/%s", engine, staged, mode), func(t *testing.T) {

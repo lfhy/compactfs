@@ -89,7 +89,7 @@ func TestMountedWriteThroughFailures(t *testing.T) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 to check write-through failures")
 	}
-	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble} {
+	for _, engine := range []string{meta.EngineBolt, meta.EnginePebble, meta.EngineNative} {
 		for _, staged := range []bool{false, true} {
 			for _, failure := range []string{"quota", "EIO"} {
 				t.Run(fmt.Sprintf("%s/staging=%v/%s", engine, staged, failure), func(t *testing.T) {

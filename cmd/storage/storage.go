@@ -51,7 +51,7 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.StringConfigVar(&opts.remoteDataRoute, "data-route", storageGroup+".remote", "data_route", "direct", "Data 路径：direct 内外入口竞速；proxy 经 Gateway/Meta 转发")
 	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
 	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
-	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble 目录")
+	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble/native 目录")
 	opts.MetadataSelection.Flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
 	flags.StringConfigVar(&opts.statFSMode, "statfs-mode", storageGroup, "statfs_mode", "logical", "容量显示：logical 逻辑用量（默认），physical 后端真实容量；不改变写入配额")

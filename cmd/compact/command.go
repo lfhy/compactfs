@@ -21,7 +21,7 @@ type Command struct {
 func New() *Command           { return &Command{} }
 func (*Command) Name() string { return "compact" }
 func (*Command) Help() string {
-	return "离线回收元数据空间：bbolt 重建并保留旧库，Pebble 原生 compact"
+	return "离线回收元数据空间：bbolt 重建并保留旧库，Pebble compact，native 检查点"
 }
 func (c *Command) Init(args ...string) error {
 	opts := &storage.MaintenanceConfig{}

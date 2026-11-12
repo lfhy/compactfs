@@ -37,7 +37,7 @@ func TestEngineMigrationExportAndBackupBothDirections(t *testing.T) {
 	if err := e.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{EnginePebble, EngineBolt} {
+	for _, kind := range []string{EnginePebble, EngineNative, EngineBolt} {
 		target := filepath.Join(root, kind)
 		info, err := Migrate(ctx, Options{Path: source}, Options{Path: target + string(os.PathSeparator), Engine: kind})
 		if err != nil {
@@ -45,6 +45,17 @@ func TestEngineMigrationExportAndBackupBothDirections(t *testing.T) {
 		}
 		if info.VolumeID != wantedID {
 			t.Fatal("migration changed volume ID")
+		}
+		// Compact via auto detection, then reopen and verify the complete
+		// namespace, opaque xattrs and unknown extension bucket below.
+		previousCompact, err := CompactMetadata(ctx, Options{Path: target})
+		if err != nil {
+			t.Fatal("compact", kind, err)
+		}
+		if previousCompact != "" {
+			if _, err := os.Stat(previousCompact); err != nil {
+				t.Fatal("compaction discarded the previous database", kind, err)
+			}
 		}
 		next, err := Open(Options{Path: target})
 		if err != nil {
@@ -186,7 +197,7 @@ func TestRestoreVerificationLeavesNativeTargetUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{EngineBolt, EnginePebble} {
+	for _, kind := range []string{EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {
 			target := Options{Path: filepath.Join(t.TempDir(), "metadata"), Engine: kind, CacheBytes: 8 << 20}
 			if err := Import(ctx, image, target); err != nil {

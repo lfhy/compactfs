@@ -60,3 +60,5 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 持久属性14项双引擎共28PASS的源码、运行边界与原始证据见[扩展属性回归](../docs/xfstests-xattrs-validation-20261112.md)，不代替完整generic基线或ACL验证。
 
 当前单机元数据与同盘XFS的差距、FUSE请求计数及三轮工作负载见[2026-11-12性能对照](../docs/metadata-xfs-comparison-20261112.md)；API返回与持久确认分开，不用热VFS命中率代替Meta吞吐。
+
+自研可选元数据引擎的事务、恢复和性能验证边界见[原生引擎](../docs/metadata-native.md)；默认引擎与已有历史基准保持原义。

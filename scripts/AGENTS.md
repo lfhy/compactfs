@@ -18,6 +18,7 @@
 - `verify-writeback-recovery.py`、`verify-refill-recovery.py` 验证恢复和回填边界，不用吞吐指标替代数据校验。
 - `verify-metadata-transfer.py` 用新隔离目录实际挂载 bbolt/Pebble，核对双向迁移、export/import、跨引擎备份恢复后的内容、inode、权限和目录。每次换原生库使用新 raw owner/cache；结束卸载自有挂载并保存 JSON/日志，不称作冷盘性能。
 - 参数化二进制、数据集和工作目录，本机默认大文件工作区使用 `/data1`；在隔离目录保存命令、版本和结果。
+- xfstests helper/runner 的 `--engine` 接受 bbolt、pebble、native，保持实际引擎及卷身份匹配；新增选择不代表已执行该引擎的上游套件。
 - 明确数据归属，finally/退出处理只清理本脚本创建的进程、挂载、socket 和空闲设备；不得对已有卷自动 mkfs。
 - fio 数据生成、write 返回、本地 fsync、backend 排空分别测量；读回校验必须从报告说明的缓存层实际发生。
 - 临时文件、编译产物、profile 和大数据留在工作目录，仓库只保留工具及必要的小型报告。
