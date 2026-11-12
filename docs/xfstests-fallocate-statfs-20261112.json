@@ -1,0 +1,316 @@
+{
+  "kind": "compactfs-fuse-statfs-io-size-validation-v1",
+  "base_commit": "a4751e469362ca69e9089e627598756dfca39d24",
+  "scope": "FUSE adapter separates preferred I/O Bsize4096 from byte-accurate capacity Frsize; core API/accounting/format unchanged",
+  "performance_claim": false,
+  "limits": "full suite concurrently active; small functional/progress probes with >=1.05s sampling floor, not independent throughput or latency benchmarks; original full report is unchanged",
+  "host": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "machine": "x86_64",
+    "cpu_affinity": "16-23 for holetest and helper",
+    "glibc": [
+      "glibc",
+      "2.39"
+    ]
+  },
+  "before": {
+    "root": "/data1/compactfs-holetest-diag-e2a7g0tk",
+    "report_sha256": "c0170f9976f7fde019e12fe16ad12e463e5dddd00ccc8544627a2b84ace5c872",
+    "helper": "/data1/compactfs-xfstests-full-5yu7jf78/xfstests-mount-e642c22",
+    "helper_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9",
+    "probe_sha256": "dccd8677bf8eda6a5a6bcec7b6535d70ea5e7a34ab477e2b798c7ba40088d44e",
+    "source": "cpfs-holetest-diag-e2a7g0tk",
+    "cases": [
+      {
+        "name": "native-1",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-diag-e2a7g0tk/native/test-native-1",
+          "1"
+        ],
+        "exit_code": 0,
+        "seconds": 1.0513019561767578,
+        "timeout": null,
+        "pid": 539697,
+        "log_sha256": "eb5d15e9444434b39440e9159b6d08dcbd8a6d96fdc14ee77550ba081e0c01e5",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "native-16",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-diag-e2a7g0tk/native/test-native-16",
+          "16"
+        ],
+        "exit_code": 0,
+        "seconds": 1.0514194965362549,
+        "timeout": null,
+        "pid": 540371,
+        "log_sha256": "c6ab48706844c62b448e475a72d0a309ad0b008da3d44226f750e51578e6160b",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "fuse-1",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-diag-e2a7g0tk/volume/mnt/test-fuse-1",
+          "1"
+        ],
+        "exit_code": 0,
+        "seconds": 10.980286598205566,
+        "timeout": null,
+        "pid": 540925,
+        "log_sha256": "eb5d15e9444434b39440e9159b6d08dcbd8a6d96fdc14ee77550ba081e0c01e5",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "fuse-16",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-diag-e2a7g0tk/volume/mnt/test-fuse-16",
+          "16"
+        ],
+        "exit_code": -15,
+        "seconds": 50.00497603416443,
+        "timeout": true,
+        "pid": 548993,
+        "log_sha256": "1797029db19b0304b01ccc8c9ee824998bb84e8ba3c49fd63171bcc70be6517c",
+        "zero_error_phases": 1
+      }
+    ],
+    "cleanup": {
+      "helper_exit_code": 2,
+      "ordinary_unmount": {
+        "code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "forced_unmount": null,
+      "source_remaining": []
+    }
+  },
+  "after": {
+    "root": "/data1/compactfs-holetest-fixed-hmumxr17",
+    "report_sha256": "41a9d903f5669ce8db517a2f15c3cef04ce41225cdc628b5a1e5b04af243328f",
+    "helper": "/data1/compactfs-statfs-io-unit-epezmehz/xfstests-mount-fixed",
+    "helper_sha256": "4ea73d2f2be7665e84323263dc52d3980587bd2ea87bcfde906e12c17a11e4aa",
+    "probe_sha256": "dccd8677bf8eda6a5a6bcec7b6535d70ea5e7a34ab477e2b798c7ba40088d44e",
+    "source": "cpfs-holetest-diag-hmumxr17",
+    "cases": [
+      {
+        "name": "native-1",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-fixed-hmumxr17/native/test-native-1",
+          "1"
+        ],
+        "exit_code": 0,
+        "seconds": 1.0517654418945312,
+        "timeout": null,
+        "pid": 978687,
+        "log_sha256": "eb5d15e9444434b39440e9159b6d08dcbd8a6d96fdc14ee77550ba081e0c01e5",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "native-16",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-fixed-hmumxr17/native/test-native-16",
+          "16"
+        ],
+        "exit_code": 0,
+        "seconds": 1.0526456832885742,
+        "timeout": null,
+        "pid": 979745,
+        "log_sha256": "c6ab48706844c62b448e475a72d0a309ad0b008da3d44226f750e51578e6160b",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "fuse-1",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-fixed-hmumxr17/volume/mnt/test-fuse-1",
+          "1"
+        ],
+        "exit_code": 0,
+        "seconds": 1.0544133186340332,
+        "timeout": null,
+        "pid": 980591,
+        "log_sha256": "eb5d15e9444434b39440e9159b6d08dcbd8a6d96fdc14ee77550ba081e0c01e5",
+        "zero_error_phases": 3
+      },
+      {
+        "name": "fuse-16",
+        "argv": [
+          "taskset",
+          "-c",
+          "16-23",
+          "stdbuf",
+          "-oL",
+          "-eL",
+          "/data1/compactfs-xfstests-2j7p51gc/xfstests/src/holetest",
+          "-f",
+          "/data1/compactfs-holetest-fixed-hmumxr17/volume/mnt/test-fuse-16",
+          "16"
+        ],
+        "exit_code": 0,
+        "seconds": 1.055593490600586,
+        "timeout": null,
+        "pid": 980984,
+        "log_sha256": "c6ab48706844c62b448e475a72d0a309ad0b008da3d44226f750e51578e6160b",
+        "zero_error_phases": 3
+      }
+    ],
+    "cleanup": {
+      "helper_exit_code": 0,
+      "ordinary_unmount": {
+        "code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "forced_unmount": null,
+      "source_remaining": []
+    },
+    "helper_report_sha256": "61dd5f63d0f177dfa6e4ee902046b80fef501e33507531cd283c206ba1936ade",
+    "helper_completed": true,
+    "final_stats": {
+      "write_operations": 4420,
+      "write_bytes": 71307520,
+      "read_operations": 4650,
+      "read_bytes": 53477376,
+      "queue_errors": 0,
+      "chunk_put_operations": 23,
+      "chunk_put_errors": 0
+    }
+  },
+  "diagnosis": {
+    "pwrite_length": 1,
+    "offsets": [
+      "0x703",
+      "0x177fd",
+      "0x47a81a"
+    ],
+    "old_kernel_stack": "request_wait_answer -> __fuse_simple_request -> fuse_send_write_pages -> fuse_perform_write -> fuse_cache_write_iter -> vfs_write -> __x64_sys_pwrite64",
+    "cause": "glibc posix_fallocate unsupported-native fallback spaces one-byte writes by fstatfs.f_bsize. Exporting logical byte accounting as Bsize1 caused one write per byte; monotonic offsets/counters show progress, not an observed deadlock.",
+    "theoretical_16mib_pwrite_count_before": 16777216,
+    "theoretical_16mib_pwrite_count_after": 4096,
+    "primary_sources": [
+      "https://github.com/bminor/glibc/blob/master/sysdeps/unix/sysv/linux/posix_fallocate.c",
+      "https://github.com/bminor/glibc/blob/master/sysdeps/posix/posix_fallocate.c"
+    ],
+    "original_full_timeout_evidence": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/host-namespace-d7gxc04q/cases/cpfs-xfstests-rw2umv7s/report.json",
+    "old_detailed_evidence": "/data1/compactfs-holetest-diag-e2a7g0tk/diagnosis.json",
+    "old_detailed_evidence_sha256": "b3dc0393ac5dadfc221df5f0c0a38f44a5e06dd46ceae3c654462170b7a5aa78",
+    "old_client_write_syscall_samples": [
+      1784,
+      96240,
+      4696076
+    ],
+    "counter_note": "Linux /proc io syscw counts all writes, not exclusively pwrite; separate syscall snapshots confirm pwrite64 length1. Snapshots of stat/io/syscall are individually read, not atomic."
+  },
+  "checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse ./fs/option ./fs/core ./cmd/...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/affected-test.log",
+      "sha256": "e0e25121ef974d3a8e4ae8b38860b461681d0b7f294dbcc2eb362eabbd384212"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/fuse-test.log",
+      "sha256": "215db84df6333f05ebae47ec95326b471d43ab7a1abb0cfd2e4a11be52ddd72a"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/fuse-race.log",
+      "sha256": "1edbec0690a92127a516d786f57ff4511a10de532899faf59d924cc3e54a58ae"
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run ^TestMountedStatfsVisibleInDF$ -count=1 -timeout 30s -v",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/statfs-mounted.log",
+      "sha256": "b0e45e9d8b982cb4a0baa7fc6b700309c15b120b7b659e517d4335ecacbe4bed"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./export/fuse",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/fuse-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o ../xfstests-mount-fixed scripts/xfstests-mount.go",
+      "exit_code": 0,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/helper-build.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test -overlay ../before-overlay.json ./export/fuse -run ^TestRawStatfsByteQuotaAndOverLimit$ -count=1",
+      "exit_code": 1,
+      "log": "/data1/compactfs-statfs-io-unit-epezmehz/before-unit.log",
+      "sha256": "bd9acea93b88a938e7590936a6febf872525302598ce1017bc1997b8e17a751a"
+    }
+  ],
+  "source_sha256": {
+    "export/fuse/statfs.go": "98878e17523c1ad9587355c717ed5fda8241a512188c81797d996b40aee33b7b",
+    "export/fuse/statfs_test.go": "691c92a319ac81b7f1edfed31c399372f47c6c6e72edc79c74aa0e6056fcacf3",
+    "export/fuse/statfs_mount_linux_test.go": "67312529ec25f36b0efedec3e98f56b63f2c369fd0700411ec1dd39ad4c0c398",
+    "export/fuse/hardlink_mount_linux_test.go": "17e85fa8c6e19ccec945c4a6f25b1ddfa42c389b75554b7f06a41b1c27d229f5",
+    "export/fuse/AGENTS.md": "cfaba983e73c9393ea638b8b41da3645d5eea969d82528207dbe7dc0d2767858",
+    "codemap/architecture.md": "f53ac54c0447949d2c51d2b1c24ac9bb81ecd9c56827c5759e5c294553679d4f",
+    "docs/storage-arrays.md": "b294f8e397caf8a7e469196ceb32afbccbdb2146aeb2a2cce5cd18f899ce19b7",
+    "docs/AGENTS.md": "67564b76da62a1872a83bd8ff2d57dbc5b0f5ca097c3920b5894cb023d5e9f43",
+    "docs/xfstests-fallocate-statfs-20261112.md": "493acd3c53c664cfe4dfdc74410fab4b1c5062e63e56cbc7cd61b7545705c041"
+  },
+  "cleanup_mount_records": []
+}

@@ -119,3 +119,5 @@
 - xfstests-sparse-truncate-20261112.md/.json 记录短对象/隐式洞截短 panic 的最小复现、两引擎与 staging 开关、重开与真实 FUSE 边界；保留完整基线中的原始失败，修后上游结果单列。零区不物化不代表已经测得吞吐收益。
 
 - fuse-seek.md 维护打开文件的 SEEK_DATA/SEEK_HOLE EOF 边界、保守 all-data 表示与 pending/orphan 属性；独立回调和内核回归不代替完整上游执行，不声称精确物理空洞或 extent。
+
+- xfstests-fallocate-statfs-20261112.md/.json 记录逻辑 statfs 的 I/O 粒度与容量单位分离，保留旧 helper 的逐字节 posix_fallocate 进展证据和新 helper 的 1/16 MiB 官方 holetest 结果。并行完整套件下的小卷诊断不是吞吐基准，不重写完整基线的超时或声称整个 mmap 套件已通过。

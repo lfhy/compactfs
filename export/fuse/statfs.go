@@ -33,7 +33,10 @@ func (n *Node) Statfs(ctx context.Context, out *gofuse.StatfsOut) syscall.Errno 
 		return syscall.EIO
 	}
 	unit := uint64(stats.BlockSize)
-	out.Bsize, out.Frsize = stats.BlockSize, stats.BlockSize
+	// Bsize is the preferred I/O size, not the capacity accounting unit.
+	// glibc posix_fallocate emulates unsupported fallocate with one-byte
+	// writes spaced by Bsize; reporting one here makes it write every byte.
+	out.Frsize = stats.BlockSize
 	out.Blocks, out.Bfree, out.Bavail = stats.TotalBytes/unit, stats.FreeBytes/unit, stats.AvailableBytes/unit
 	out.Files, out.Ffree = stats.Files, stats.FreeFiles
 	return 0

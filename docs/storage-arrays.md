@@ -35,7 +35,7 @@ FUSE 的 `Statfs` 复用 core.StatFS，默认以 `logical` 模式显示命名空
 | logical，无 quota 且物理空间未知 | 已知 logicalUsed | 0 / 0；空卷容量仍未知 |
 | physical | 物理池总量 | 物理空闲 / 物理可用；不被 quota 遮盖 |
 
-无 quota 的 logical 模式使 `df` 的 Used 对应命名空间逻辑文件大小；总量会随逻辑量和物理占用变化，不是固定压缩倍数的容量预算。逻辑统计单位为 1 字节，inode 容量保持未知；physical 统计单位为 4096 字节，支持时返回物理 inode 计数。
+无 quota 的 logical 模式使 `df` 的 Used 对应命名空间逻辑文件大小；总量会随逻辑量和物理占用变化，不是固定压缩倍数的容量预算。逻辑统计单位为 1 字节，inode 容量保持未知；physical 统计单位为 4096 字节，支持时返回物理 inode 计数。 FUSE `statfs.f_bsize` 始终为 4096，表示首选 I/O 粒度；`f_frsize` 使用上述统计单位，`df` 按 `f_frsize` 换算容量，因此 logical 模式仍保留单字节配额和非块对齐用量的精度。
 
 Linux Local 可报告所在文件系统的物理空间；RAID0 在所有成员都能报告空间时，按文件系统 ID 去重汇总。多个成员目录或 Prefix 位于同一文件系统时只计一次。其他阵列布局或不支持容量查询的 backend，其物理容量保持未知，不用简单相加推算镜像或 EC 容量；真实 I/O 错误会返回给调用方。
 

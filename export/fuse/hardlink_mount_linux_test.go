@@ -374,7 +374,7 @@ func assertMountedHardlinkUsage(t *testing.T, mountpoint string, quota, used uin
 	if err := unix.Statfs(mountpoint, &capacity); err != nil {
 		t.Fatal(err)
 	}
-	if capacity.Bsize != 1 || capacity.Frsize != 1 || capacity.Blocks != quota || capacity.Bfree != quota-used || capacity.Bavail != quota-used {
+	if capacity.Bsize != 4096 || capacity.Frsize != 1 || capacity.Blocks != quota || capacity.Bfree != quota-used || capacity.Bavail != quota-used {
 		t.Fatalf("hardlink quota accounting: %+v; expected limit=%d used=%d", capacity, quota, used)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

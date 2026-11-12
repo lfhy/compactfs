@@ -126,7 +126,7 @@ func TestRawStatfsByteQuotaAndOverLimit(t *testing.T) {
 				if status := raw.StatFs(nil, &gofuse.InHeader{NodeId: 1}, &out); !status.Ok() {
 					t.Fatal(status)
 				}
-				want := gofuse.StatfsOut{Blocks: total, Bfree: free, Bavail: free, Bsize: 1, Frsize: 1, NameLen: 255}
+				want := gofuse.StatfsOut{Blocks: total, Bfree: free, Bavail: free, Bsize: 4096, Frsize: 1, NameLen: 255}
 				if out != want {
 					t.Fatalf("quota capacity: %+v want %+v", out, want)
 				}
@@ -161,7 +161,7 @@ func TestRawStatfsDefaultLogicalUnknownBackend(t *testing.T) {
 		if status := raw.StatFs(nil, &gofuse.InHeader{NodeId: 1}, &out); !status.Ok() {
 			t.Fatal(status)
 		}
-		want := gofuse.StatfsOut{Blocks: used, Bsize: 1, Frsize: 1, NameLen: 255}
+		want := gofuse.StatfsOut{Blocks: used, Bsize: 4096, Frsize: 1, NameLen: 255}
 		if out != want {
 			t.Fatalf("logical usage without physical discovery: %+v want %+v", out, want)
 		}

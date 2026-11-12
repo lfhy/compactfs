@@ -124,7 +124,7 @@ func TestMountedStatfsVisibleInDF(t *testing.T) {
 					t.Fatalf("filesystem capacity duplicated or changed: mounted=%d before=%d after=%d", got.Blocks, want, after.Blocks*unit(after)/4096)
 				}
 			} else {
-				if got.Bsize != 1 || got.Frsize != 1 || got.Files != 0 || got.Ffree != 0 {
+				if got.Bsize != 4096 || got.Frsize != 1 || got.Files != 0 || got.Ffree != 0 {
 					t.Fatalf("logical accounting unit/inodes: %+v", got)
 				}
 				if got.Blocks-got.Bfree != test.used {
