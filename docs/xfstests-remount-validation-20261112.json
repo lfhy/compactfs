@@ -1,0 +1,118 @@
+{
+  "kind": "compactfs-xfstests-remount-validation-v1",
+  "date": "2026-11-12",
+  "base_commit": "ce9724443d6cd3cce61a275fdf8ae28add51bc52",
+  "scope": "test harness only; no product or volume format change; no upstream tests modified",
+  "source_sha256": {
+    "scripts/xfstests-mount.go": "c39a8ca3daab74cef1ab46d750548447606f072cd5b8b69ec2d85333fba846b5",
+    "scripts/xfstests-mount-adapter.py": "cdfe021937140b3d71e24680b996e29ad13274492370f3a259e422568c108211",
+    "scripts/xfstests-mount_test.go": "e158dee237d51f0b9a953da71260fd888e7b7f98d00592c64c8433feef22ff0f",
+    "scripts/xfstests-mount-adapter_test.py": "72d470e70bdcb441c3300704f848a4d0e1d261af893e74ea8187d2fe3e53284c"
+  },
+  "helper_binary": {
+    "path": "/data1/compactfs-xfstests-remount-fRIsCaHn/xfstests-mount",
+    "sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9",
+    "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o /data1/compactfs-xfstests-remount-fRIsCaHn/xfstests-mount scripts/xfstests-mount.go"
+  },
+  "lightweight_tests": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off go test -v scripts/xfstests-mount.go scripts/xfstests-mount_test.go",
+      "passed": true,
+      "tests": 6,
+      "log": "/data1/compactfs-xfstests-remount-fRIsCaHn/helper-unit.log",
+      "log_sha256": "af6a0e6d3ce111845bbc409f20827a52ec5bef9c305c530be999db13450a6ebe"
+    },
+    {
+      "command": "PYTHONDONTWRITEBYTECODE=1 python3 scripts/xfstests-mount-adapter_test.py -v",
+      "passed": true,
+      "tests": 5,
+      "log": "/data1/compactfs-xfstests-remount-fRIsCaHn/adapter-unit.log",
+      "log_sha256": "90e09084a13a161daf0f1b6be24b1f5a6a24ebdedc85b80ec70c7b085a263e58",
+      "boundary": "mock only; no real mount/umount"
+    }
+  ],
+  "real_mount_validation": {
+    "performed_by": "root agent; independently executed, not rerun by patch author",
+    "environment": "private host mount namespace; namespace overlay of /usr/sbin exposing adapter, host mount.fuse unchanged; new owned volume only; bbolt",
+    "result": {
+      "passed": true,
+      "checks": [
+        "initial create/write/fsync/unmount/close",
+        "rw remount preserves content and normal close",
+        "ro remount preserves content and normal close",
+        "unsupported mount option rejects without mounting"
+      ],
+      "helper_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9",
+      "mount_namespace": "mnt:[4026532972]"
+    },
+    "probe": "/data1/compactfs-xfstests-full-5yu7jf78/probe-remount.py",
+    "probe_sha256": "c378b4d73fbee5c52f67f0ec9e8251102730400650bb0b3ca6383faa429c9eb6",
+    "result_path": "/data1/compactfs-xfstests-full-5yu7jf78/remount-probe/result.json",
+    "result_sha256": "b87c31d8a28fcfc24ec63dae2930cf8e54839fe3da1e25d833da9b6f7bb3e46d",
+    "log": "/data1/compactfs-xfstests-full-5yu7jf78/remount-probe.log",
+    "log_sha256": "21ebfc18b55de9addddef8ae6c80163fae1cf4d815e165650a239429e334807e",
+    "normal_completed_generations": [
+      {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/remount-probe-volume/helper-report.json",
+        "sha256": "61d85170ba93a3b7a151a8599a63cbdd319559e4d7c3d3c45d3c841cccad1a32",
+        "completed": true,
+        "pid": 3384845,
+        "process_start_ticks": 68044412,
+        "process_group": 3384845,
+        "mount_namespace": "mnt:[4026532972]",
+        "mount_options_requested": "",
+        "binary_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9"
+      },
+      {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/remount-probe-volume/mounts/mount-3d151b2da0e640cbade521c5588ad872/helper-report.json",
+        "sha256": "f3b404b898fdec0cedf9fd439ae939fcdc186a34e493c049c2da0fa19d9e7cd6",
+        "completed": true,
+        "pid": 3384884,
+        "process_start_ticks": 68044429,
+        "process_group": 3384841,
+        "mount_namespace": "mnt:[4026532972]",
+        "mount_options_requested": "rw,noatime,nodev,nosuid",
+        "binary_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9"
+      },
+      {
+        "path": "/data1/compactfs-xfstests-full-5yu7jf78/workspace/remount-probe-volume/mounts/mount-9667c08bf88643f1bb31a3965311cd07/helper-report.json",
+        "sha256": "003ab9d3fd1f88003ec916148f40a97c706c7cb84ae06d639af3972cac17bf00",
+        "completed": true,
+        "pid": 3384921,
+        "process_start_ticks": 68044448,
+        "process_group": 3384841,
+        "mount_namespace": "mnt:[4026532972]",
+        "mount_options_requested": "ro,noatime,nodev,nosuid",
+        "binary_sha256": "e42d4c86fa34284110018c643f3ce5619ec3a45bb19ee6cdf79756b70068e9e9"
+      }
+    ],
+    "root_reported_assertions": [
+      "rw remount preserves fsynced content and permits writes",
+      "ro remount preserves content and returns EROFS on create",
+      "unsupported option fails without leaving a mount",
+      "initial and both successful remount helpers exit zero and report completed=true",
+      "existing /cpfs and host mount.fuse preserved"
+    ]
+  },
+  "limitations": [
+    "Not a complete xfstests run or performance measurement",
+    "In-place remount and atime policies other than noatime fail explicitly",
+    "Scratch integration not implemented by this step",
+    "Mount namespace does not isolate host-global modules/sysctls/CPU hotplug/keyrings/loop/memory effects",
+    "Adapter completed means mount ready, not final helper completion; runner must inspect all generations"
+  ],
+  "main_integration": {
+    "base_commit": "ce9724443d6cd3cce61a275fdf8ae28add51bc52",
+    "go_helper_tests": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/main-remount-unit.log",
+      "sha256": "4e5758389006f9fc87ecb0e58be048971e873e928b58fef0d3242925a576b029"
+    },
+    "python_adapter_tests": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-xfstests-full-5yu7jf78/main-adapter-unit.log",
+      "sha256": "775aed2a189b4f3b2977468e18682058786d98a9081fa5cb22cf6ee6c3289e64"
+    },
+    "sources_match_frozen_probe": true
+  }
+}

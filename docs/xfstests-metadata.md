@@ -52,6 +52,8 @@
 
 [xfstests-mount.go](../scripts/xfstests-mount.go) 直接组装生产 `fs/core` 与 `export/fuse`：raw、4 MiB chunk、backend 同步、无 staging/history/自动备份，4 个 worker、有界队列和缓存。通过预挂载 `/dev/fuse` FD 交给 go-fuse，提供上游所需的 plain `fuse` 类型和唯一 source。产品 CLI 默认使用 `fuse.compactfs` 且 source 相同，因此没有用 CLI 二进制冒充这次被测挂载。
 
+需要上游测试自行卸载再挂载 TEST_DIR 时，使用[私有 namespace 重挂工具](xfstests-remount-harness.md)。它显式登记自有卷并逐代保留证据；不安装宿主 mount helper，不扩展上述历史报告的通过范围。
+
 挂载 helper 的 SHA、构建信息与实际 source/type/target 会被核对。上游 check 和测试判断保持原样。每例独立启动可避免失败后的上游恢复卸载影响后续用例；最早一次共用挂载尝试中的后续 mountfail 不计为产品兼容失败。
 
 ## 复现

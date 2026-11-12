@@ -345,3 +345,5 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 - symlink创建：协议调用Access.Symlink → meta同事务保存inode/target/dentry及父目录时间 → 返回属性；不创建DataFile或chunk。readlink直接返回持久target，普通读取保持noatime。FUSE由客户端内核跟随；Afero/core.ResolvePath逐组件Lookup/Readlink，保留link/..顺序、相对父目录和40次上限，最终创建使用解析后的parent/name。
 
 - mknod：CLI默认nodev（allow_dev显式dev）→ FUSE Caller/mask/setgid → Access.CreateDevice → meta同事务保存类型/rdev/dentry/父目录时间；远程files.mknod沿writer/namespace/Gate门禁。stat回复Rdev；打开设备由客户端内核dev/nodev及权限处理，不创建DataFile、chunk或HTTP数据计划。
+
+- xfstests 普通重挂：上游 mount -t fuse → 仅私有 namespace 可见的 adapter → 核对当前 namespace、owned registry、volume.json 与 helper SHA → 拒绝已挂载 target → 继承 check PGID 启动 `--reuse` helper → 等待上一代 mount.lock（unmount/server.Wait/core.Close 后释放）→ 重开原 backend/metadata → syscall.Mount 实施选项并核验 flags → 原子发布逐代 ready → 核对实际 source/type/target 后返回。卸载后 helper 正常 drain 并保存该代最终报告；adapter ready 成功不替代最终完成，runner 还须逐代核对 PID/start_ticks 与完成状态。此工具不改变产品 mount 或元数据格式。

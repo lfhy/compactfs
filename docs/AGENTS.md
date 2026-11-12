@@ -107,3 +107,5 @@
 - metadata-topology-progress-20261112.md/.json 绑定拓扑/Update/ClearChunks 等待期释放 RAM 锁的产品与测试源码；区分 50ms 定位注入、真实 512 满队列、两引擎原子性回归与 MemoryEngine 并行读写微基准。保留每轮 reader/writer 完成计数和写者退让，不将读进展或 RAM 争用解释为磁盘/FUSE 吞吐。
 
 - xfstests-metadata-validation-20261112.md/.json 绑定最终干净主树 `46d241ec` 的双引擎 27 项与默认 nodev 双控制：56 PASS、无重跑、所有 helper 正常关闭且自有挂载清空。保留历史失败与不同源码结果，列明 helper SDK/plain fuse、allow-dev 和轻量范围；不称完整 xfstests 认证、远端缓存验证或性能测量。
+
+- xfstests-remount-harness.md 与 xfstests-remount-validation-20261112.json 维护私有 mount namespace 的 mount.fuse adapter、owned source registry、卷身份与跨代关闭屏障、逐代报告和真实 mount options。只读挂载、普通卸载重挂和原地 remount 分开；mock 测试和主任务独立真实重挂证据分别绑定。mount namespace 不隔离模块、sysctl、CPU hotplug、keyring、loop 或全局内存操作，全量用例必须另有资源审查和归属清理。

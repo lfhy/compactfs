@@ -52,3 +52,6 @@
 - verify-weighted-cluster.py在本机/data1和SSH远端新/root目录部署3Meta/单成员独立Raft Auth/2GW/3Data及spare；仅GW监听NIC，Meta成员使用固定服务路由，私网服务只loopback。用真实SDK proxy读写、SIGKILL已核对归属的Meta主、远程Meta空盘quorum恢复、仅authority目录丢失而native/marker保留的恢复、Data故障后RF3修复及停机applied副本的只读placement检验；保存两GW自有PID的/proc TCP归属，SSH不隧道bulk。远端stdin EOF只终止自身子进程，os.read避免解释器退出buffer锁；结束只停本次Popen/核对PID，保留日志/数据，不修改宿主网络。等实际files health与GW角色/term收敛后再发起新操作，绝不把结果未知的write重试包装成通过。
 
 - 白名单新增generic/423（27例范围）：全类型statx、20KiB普通文件及AF_UNIX；字符1:3/块7:123仅stat，184才写入自建null。helper/runner默认MS_NODEV，必须显式--allow-dev才移除此标志并传dev；报告记录requested flags及findmnt实际options并核验策略，不能改上游_notrun或判PASS。范围和脚本/helper源码SHA见docs/xfstests-device-scope-audit-20261112.json。
+
+- `xfstests-mount.go --reuse` 仅重开 `volume.json` 身份完全匹配的自有卷；新建仍拒绝覆盖。`mount.lock` 跨外部卸载、go-fuse join 和 core.Close 持有，后继挂载有界等待上一代排空。外部 mountpoint 必须显式指定，禁止覆盖已有挂载；初次报告位置兼容旧 runner，复挂每代独立目录，完整 JSON 原子发布且拒绝替换历史报告。
+- `xfstests-mount-adapter.py` 只用作专属 mount namespace 可见的 mount.fuse，不安装宿主 helper。显式环境配置绑定当前 namespace，registry 核对 source/volume/target/engine/helper SHA，所有 argv 和 PID/start_ticks/PGID 分代保留。复挂进程继承 check PGID；runner 必须收集每代最终 helper-report，adapter 的 ready 成功不能替代正常关闭。mount 选项逐项传给 helper，实际 syscall flags 与内核 Statfs 核验；不支持的选项直接报 harness 错误，不能滤掉并冒充通过。接口与限制见[重挂工具](../docs/xfstests-remount-harness.md)。
