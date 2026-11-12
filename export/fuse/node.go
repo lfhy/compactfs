@@ -95,9 +95,19 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 	child := n.newChild(ctx, entry)
 	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
-	handle, err := n.FS.OpenData(ctx, entry.Inode)
+	// Create has already published the name. Finish obtaining its first handle
+	// even if the original request is interrupted: EINTR here would replay an
+	// accepted O_EXCL create and incorrectly report EEXIST. Preserve Caller and
+	// other request values, with an independent bound for the remote RPC.
+	openCtx := context.WithoutCancel(ctx)
+	if n.FS.IsRemote() {
+		var cancel context.CancelFunc
+		openCtx, cancel = context.WithTimeout(openCtx, 30*time.Second)
+		defer cancel()
+	}
+	handle, err := n.FS.OpenData(openCtx, entry.Inode)
 	if err != nil {
-		return nil, nil, 0, core.RequestErrno(ctx, err)
+		return nil, nil, 0, core.RequestErrno(openCtx, err)
 	}
 	return child, newHandle(handle), n.fileOpenFlags(), 0
 }

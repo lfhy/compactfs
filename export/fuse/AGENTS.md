@@ -59,3 +59,5 @@
 - COMPACTFS_TEST_FUSE=1 的 TestMountedSparseTruncate 用两引擎和真实 Local 后端验证短 ref 扩洞再截短、全洞、多窗口尾引用；关闭 FD、卸载并关闭 core 后重开原卷，逐字节核对及再次扩展读零。FUSE 不自行物化空洞或修补 core 引用，截短错误须经共享语义修复。
 
 - Handle.Lseek 通过打开的 DataFile.Stat 实现保守 SEEK_DATA/SEEK_HOLE：逻辑范围视作 data、EOF 为唯一 hole；空文件和 offset>=EOF 均返回 ENXIO。包括 pending/已 unlink 但仍打开的 inode，不 flush、不扫 manifest、不新增 FD；非法 whence 或超过 MaxInt64 返回 EINVAL，Stat 错误沿 RequestErrno。TestSeek 和双引擎 TestMountedSeekEOFAndOpenUnlink 核对真实 Linux 边界，不能把保守结果描述成精确 extent。
+
+- Node.Create 仅在 Access.Create 已成功发布名字后，以保留 Caller/context values 的独立 completion context 打开首个 DataFile；本地使用 WithoutCancel，远端另限 30 秒。不能因原请求随后中断返回 EINTR，令调用方重试 O_EXCL 得到 EEXIST；completion 的真实错误依 completion context 映射，准入前取消仍遵循原请求。TestCreateCompletesOpenAfterCommitCancellation 通过两引擎真实 core/Namespace 定点取消并验证首个句柄、身份与 deadline，另覆盖后台 EINTR/EIO 和准入前取消；这是未挂载协议回调回归，不能冒充原并发 seed 的已证根因。

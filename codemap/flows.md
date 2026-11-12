@@ -357,3 +357,5 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 - xfstests `--scratch`：每 attempt 新 TEST 卷 + 独立新 scratch 卷/第二 source → scratch 初挂核验 → 外部普通 umount、等待 core.Close 和成功最终报告 → check 使用真实 SCRATCH_DEV tag/SCRATCH_MNT → 上游 FUSE `_scratch_mkfs` 自行 mount/清空/umount，adapter 复用该 scratch 卷 → 停 check 组/两边初挂和复挂 helper → 扫描整个 attempt 无残留进程/子挂载 → 两套挂载报告分别留证后才可 explicit discard。任何初始化失败不启动 check；scratch 模式随 run 持久化并约束 resume。没有原始块设备或伪造的 mkfs 确认。
 
 - xfstests 的 MOUNT_OPTIONS 以 `-o dev,nosuid,noatime` / `-o nodev,nosuid,noatime` 记录 helper 实际策略 → 上游按配置判断 atime 等前置条件 → mount 实际接收 `-o` 与完整 CSV 两参数。默认 noatime 不能只在 syscall flags 中生效而从配置中遗漏；更新工具不改写旧运行记录。
+
+FUSE Create 成功发布名字后，首个 DataFile 的打开使用保留 Caller 的独立 completion context；本地脱离原取消，远端另限30秒。此阶段不因原请求随后中断返回可重试EINTR，真实完成错误按completion context转换。Create准入及普通Open保留原取消语义；不回滚已发布名字或重试整个Create。
