@@ -69,6 +69,7 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	n.snapshot.Entries[inode] = entry
 	if changed {
 		n.acceptTimesLocked(inode, stamp, update.ModTime != nil, true)
+		n.recordChangeLocked(false, Dentry{}, Dentry{}, inode)
 	}
 	n.mu.Unlock()
 	entry.Chunks = nil

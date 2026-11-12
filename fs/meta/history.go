@@ -987,6 +987,7 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	n.snapshot.Entries[restored.Inode] = restored
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: restored.Inode})
 	restored = n.snapshot.Entries[restored.Inode]
+	n.recordChangeLocked(true, Dentry{Parent: parent, Name: name}, Dentry{}, parent, restored.Inode, target.Inode)
 	return cloneEntry(restored), cloneEntry(displaced), nil
 }
 

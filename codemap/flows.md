@@ -213,6 +213,8 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 
 元数据读取：OpenNamespace 单次装载；路径 LookupAttr 不复制 Chunks；core.Attr 只合并已有写状态。FUSE 使用可由内核 FORGET 回收的动态 inode，持久编号仍来自 Namespace。Stats.memory 区分 Go 堆/GC/写状态数量，RSS 由系统测量。实测见 [元数据调查](../docs/metadata-performance.md)。
 
+可选 Namespace change journal：成功引擎接受 → 同一短 RAM 写锁发布完整 inode/dentry/父属性 → 追加一笔固定容量 invalidation batch；写者不等读者或 ACK。属性/名字和分页 snapshot 在同一 RAM 读锁携带 cursor，分页继续跨原生 Barrier。覆盖/Load/超长事件名字/新 incarnation 令读者 RESET；默认未启用不建 ring/goroutine。该 cursor 不含 core pending 属性，不改变远端 Gate/RPC/零TTL，网络订阅与异步缓存尚待接入；见 [变更游标](../docs/metadata-changes.md)。
+
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。
 
 本地Lookup将LookupAttr结果交给与Attr共用的currentAttr，无loaded写状态直接返回已有属性；有state/Handle时保持原锁和AttrWithWrite重新读取，分别比较mtime/ctime写顺序，最后还原实际dentry的parent/name。stagedFiles只读查找使用RLock，不创建写状态或第二份缓存。纯RAM基准见[Lookup重复查询优化](../docs/lookup-ram-performance-20261112.md)，不代表FUSE往返或磁盘吞吐。

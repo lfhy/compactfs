@@ -196,6 +196,7 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	n.publishDirectoryTimesLocked(parent, stamp)
 	n.acceptTimesLocked(inode, stamp, false, true)
 	n.addDentryLocked(dentry)
+	n.recordChangeLocked(true, dentry, Dentry{}, parent, inode)
 	entry = n.snapshot.Entries[inode]
 	entry.Parent, entry.Name = parent, name
 	entry.Chunks = nil
@@ -304,6 +305,7 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 		delete(n.links, inode)
 		delete(n.children, inode)
 	}
+	n.recordChangeLocked(true, dentry, Dentry{}, parent, inode)
 	return removed, nil
 }
 
@@ -462,6 +464,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	entry.Nlink = n.snapshot.Entries[inode].Nlink
 	n.snapshot.Entries[inode] = entry
 	n.addDentryLocked(destination)
+	n.recordChangeLocked(true, source, destination, parent, newParent, inode, target.Inode)
 	return removed, nil
 }
 

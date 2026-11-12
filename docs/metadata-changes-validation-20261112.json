@@ -1,0 +1,115 @@
+{
+  "date": "2026-11-12",
+  "scope": "Opt-in Namespace accepted-RAM invalidation journal and atomic attribute/cursor snapshots; no RPC, FUSE cache or consistency-policy change",
+  "isolated_tree": "/data1/compactfs-change-journal-8lln87xz/tree",
+  "feature_baseline": "81f5a149813aa2484f415bc7ef3cf73466223a0b",
+  "temporary_test_baseline": "061887d600f6ff75ecc7c468aac0672f037b7133",
+  "baseline_additions": {
+    "topology_product_patch": "/data1/compactfs-topology-ag67snw2/topology-product-frozen.patch",
+    "sha256": "9c76aba610920f33002e3f845359abe48d45643718b09ae05871971d17f40f11",
+    "tests": "topology_progress_test.go and topology_bench_test.go from topology-final.patch"
+  },
+  "product_sha256": {
+    "fs/meta/change.go": "bf1d94b94789f308f8731b4402fb626e1b8a8acfd7842aed0fd6da0c39ac46c8",
+    "fs/meta/store.go": "a26c136f53b43c5192d831aaac89d12be18fde18db3b3db87fc86365a38c7f9b",
+    "fs/meta/attributes.go": "354e6f25cbd738e11ba4edc252ab786fa56469dbde83470f0c5cb60797406279",
+    "fs/meta/directory.go": "f810630e656cbae47b4762b59b8c545045f4d5f0452a624d9130cf199c317710",
+    "fs/meta/links.go": "7e8a7035f424bd5e503d83eb965aab02814f35a90c9c816a4b88f2cedd217564",
+    "fs/meta/rename_flags.go": "176e0ce14658b7594d09ce9d62af4ef6cc24ff125525e0c955b43b16fbd5a141",
+    "fs/meta/orphan.go": "2da95313ec78d46b6f68d6d3533cab2916d84a015ddd3dcb8a9043ae836b1eeb",
+    "fs/meta/history.go": "f3e9ed21df3bfcee00e4b8cf80ef244b20fd8d837ca4630d80346b94e8a29a9e",
+    "fs/meta/punch.go": "139b85bc0c976bfd66402a13e0386ed5769b4dcf98658fd114334907d527729f"
+  },
+  "journal_tests_sha256": "7642dbfe726c4782466661c4409ef03ad0e06b78d8b4c5a09dbe4422473fac7c",
+  "checks": [
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/all-test.log",
+      "sha256": "0f7804da9ece7898cd1bbf6833ee6f4d4ad6f1c9c83820f52365d09a2382afde"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off GOMAXPROCS=4 go test -race ./fs/meta ./fs/core ./fs/quota ./fs/cluster/files ./export/fuse ./export/blk ./export/afero",
+      "exit_code": 0,
+      "opt_in_mounted_tests": false,
+      "log": "/data1/compactfs-change-journal-8lln87xz/race.log",
+      "sha256": "296deaadcedeb8c199c1e2cd2b654a093449c72711f9e8cb5b1931af211a4264",
+      "note": "Final product logic; final additional directory/pending-state test assertions covered by subsequent journal race count=3"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test -json ./fs/meta -run TestChangeJournal -count=1 -timeout=60s",
+      "exit_code": 0,
+      "passed_top_level_tests": 11,
+      "passed_leaf_cases": 111,
+      "log": "/data1/compactfs-change-journal-8lln87xz/journal-tests.jsonl",
+      "sha256": "4f427d02f75244def906b1b7b1952eb9816af48298554ff61fb18b1d4536b15b"
+    },
+    {
+      "command": "CGO_ENABLED=1 GOWORK=off GOMAXPROCS=4 go test -race ./fs/meta -run TestChangeJournal -count=3 -timeout=60s",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/journal-race-count3.log",
+      "sha256": "c025297b670205341654d5b78ff36cf0d61df1ca444e7a74200086ae1e5d80ec"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go vet ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go build -trimpath -o /data1/compactfs-change-journal-8lln87xz/compactfs .",
+      "exit_code": 0,
+      "binary_sha256": "06c2b836f4ac6bac8fd669ae4b7389651fd0a91e25d82345ec7bb30cb1d75baa"
+    },
+    {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off GOMAXPROCS=4 go test -race ./export/fuse -count=1 -timeout=60s",
+      "exit_code": 1,
+      "log": "/data1/compactfs-change-journal-8lln87xz/mounted-race.log",
+      "sha256": "90febb23758bee43dd21ee67d8d1576ffa8697e08872037b3efec811afa73072",
+      "result": "FAIL: unchanged old self-mmap fixture in feature baseline blocked the test runtime; parent verified and force-unmounted only this owned mount to finish. This run is not a PASS and does not validate mounted behavior. The independent fixture fix is already in main; main integration must validate with that fix.",
+      "owned_mount": "/tmp/TestMountedSharedMmapbbolt1661248108/001/mnt"
+    },
+    {
+      "check": "Changed Markdown local links and git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "independent_review": {
+    "model_probe": "/data1/compactfs-topology-ag67snw2/journal-review-probe.json",
+    "result": "PASS: 320 publications and 3840 page-model checks reported by independent reviewing agent"
+  },
+  "limits": [
+    "No remote subscriptions or client cache enabled",
+    "Namespace cursors exclude core pending size/times and are not quorum/durability proofs",
+    "No end-to-end throughput measurement or performance claim",
+    "The separate opt-in mounted run failed on the old baseline fixture; ordinary seven-package race and journal race passed"
+  ],
+  "main_integration": {
+    "base_commit": "e682100",
+    "all_tests": {
+      "command": "CGO_ENABLED=0 GOWORK=off go test -timeout=90s ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/main-all.log",
+      "sha256": "4088dc8f7ca46a28f2ffa9746cf03fa02fbd9f59b747415c8a8a10b0bfa15c75"
+    },
+    "all_vet": {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/main-vet.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0,
+      "binary_sha256": "090902f84fec2ba5f3e46bc92e23ed686f1c7791e37733c51ef36999ff9c0d17"
+    },
+    "race": {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=90s ./fs/meta ./fs/core ./fs/quota ./fs/cluster/files ./export/fuse ./export/blk ./export/afero",
+      "exit_code": 0,
+      "log": "/data1/compactfs-change-journal-8lln87xz/main-race.log",
+      "sha256": "9d4d85bf91b1a81c7ce5aeeb86741a0d311414324a5fff96ed755ca02a42d440"
+    },
+    "mounted_fixture": "Main includes 6d96992 separate mmap application process; complete opt-in FUSE race passed. All seven packages passed.",
+    "production_sha256_verified": true
+  }
+}

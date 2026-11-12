@@ -91,11 +91,20 @@ var errPageFull = errors.New("metadata directory page complete")
 // do not hold a long-lived database snapshot: concurrent changes may appear in
 // later pages, and names inserted behind the cursor need a rewind to be seen.
 func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor string, limit int) ([]Entry, error) {
+	entries, _, err := n.ReadDirPageSnapshot(ctx, parent, cursor, limit)
+	return entries, err
+}
+
+// ReadDirPageSnapshot returns the same bounded page and its accepted Namespace
+// RAM cursor under one lock. It preserves ReadDirPage's mutation lock and native
+// index Barrier; neither is an fsync or a distributed quorum read barrier. Pages
+// remain independent snapshots, not a single long-lived directory snapshot.
+func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, cursor string, limit int) ([]Entry, ChangeCursor, error) {
 	if limit < 1 || limit > MaxDirectoryPageSize {
-		return nil, fmt.Errorf("directory page size must be in 1..%d", MaxDirectoryPageSize)
+		return nil, ChangeCursor{}, fmt.Errorf("directory page size must be in 1..%d", MaxDirectoryPageSize)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, ChangeCursor{}, err
 	}
 	// An accepted asynchronous create is already visible to Lookup. Bring the
 	// persisted index to that same boundary before reading it; never fsync per
@@ -104,17 +113,18 @@ func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor strin
 	defer n.mutationMu.Unlock()
 	if barrier, ok := n.store.Engine.(Barrier); ok {
 		if err := barrier.Barrier(ctx); err != nil {
-			return nil, err
+			return nil, ChangeCursor{}, err
 		}
 	}
 	n.mu.RLock()
 	defer n.mu.RUnlock()
+	observed := n.changeCursorLocked()
 	directory, ok := n.snapshot.Entries[parent]
 	if !ok {
-		return nil, ErrNotFound
+		return nil, observed, ErrNotFound
 	}
 	if directory.Kind != KindDirectory {
-		return nil, ErrNotDirectory
+		return nil, observed, ErrNotDirectory
 	}
 	prefix := inodeKey(parent)
 	var after []byte
@@ -164,7 +174,7 @@ func (n *Namespace) ReadDirPage(ctx context.Context, parent uint64, cursor strin
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, observed, err
 	}
-	return entries, nil
+	return entries, observed, nil
 }

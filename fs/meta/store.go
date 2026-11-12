@@ -555,6 +555,7 @@ type Namespace struct {
 	writeSequence atomic.Uint64
 	timeEpoch     atomic.Uint64
 	timeOrders    map[uint64]inodeTimeOrder
+	changes       *changeJournal
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
@@ -655,6 +656,7 @@ func (n *Namespace) Load(ctx context.Context) error {
 	n.links = buildLinks(snapshot)
 	n.timeOrders = make(map[uint64]inodeTimeOrder)
 	n.timeEpoch.Add(1)
+	n.resetChangesLocked()
 	n.mu.Unlock()
 	return nil
 }
@@ -682,6 +684,10 @@ func (n *Namespace) LookupAttr(parent uint64, name string) (Entry, error) {
 func (n *Namespace) lookup(parent uint64, name string, chunks bool) (Entry, error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
+	return n.lookupLocked(parent, name, chunks)
+}
+
+func (n *Namespace) lookupLocked(parent uint64, name string, chunks bool) (Entry, error) {
 	var inode uint64
 	if name == "." {
 		inode = parent
@@ -779,6 +785,7 @@ func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind
 	n.acceptTimesLocked(parent, stamp, true, true)
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: inode})
 	entry = n.snapshot.Entries[inode]
+	n.recordChangeLocked(true, Dentry{Parent: parent, Name: name}, Dentry{}, parent, inode)
 	n.mu.Unlock()
 	return cloneEntry(entry), nil
 }
@@ -835,6 +842,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	if entry.Kind != KindFile {
 		return nil, errors.New("chunk update requires a regular file")
 	}
+	// Conservatively invalidate an indexed publication without comparing refs:
+	// a Ref can contain a large CDC manifest string, including in disabled mode.
+	changed := !update.PreserveTimes || entry.Size != update.Size || update.Count < len(entry.Chunks) || update.Index >= 0
 	var retired []chunk.Ref
 	if update.Index >= 0 && update.Index < len(entry.Chunks) {
 		retired = append(retired, entry.Chunks[update.Index])
@@ -903,6 +913,9 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 	if !update.PreserveTimes {
 		n.acceptTimesLocked(inode, stamp, true, true)
 	}
+	if changed {
+		n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
+	}
 	return retired, nil
 }
 
@@ -929,6 +942,7 @@ func (n *Namespace) ReplaceChunk(ctx context.Context, inode uint64, index int, e
 	}
 	n.mu.Lock()
 	entry.Chunks[index] = replacement
+	n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
 	n.mu.Unlock()
 	return true, nil
 }
@@ -983,6 +997,7 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	n.mu.Lock()
 	n.snapshot.Entries[inode] = cloneEntry(entry)
 	n.acceptTimesLocked(inode, stamp, true, true)
+	n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
 	n.mu.Unlock()
 	return cloneEntry(entry), nil
 }
@@ -1005,6 +1020,7 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	}
 	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
 	n.acceptTimesLocked(entry.Inode, stamp, true, true)
+	n.recordChangeLocked(true, Dentry{}, Dentry{}, entry.Inode)
 	return nil
 }
 

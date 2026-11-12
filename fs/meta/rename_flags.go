@@ -139,5 +139,6 @@ func (n *Namespace) exchangeLocked(ctx context.Context, parent uint64, name stri
 	n.snapshot.Entries[targetID] = target
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: targetID})
 	n.addDentryLocked(Dentry{Parent: newParent, Name: newName, Inode: sourceID})
+	n.recordChangeLocked(true, oldSource, oldTarget, parent, newParent, sourceID, targetID)
 	return nil
 }

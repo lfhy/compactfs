@@ -2,6 +2,8 @@
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)，包名统一为 `meta`。
 
+- `change.go` 提供显式 opt-in 的有界 RAM invalidation ring、incarnation/generation/sequence cursor 与原子属性/分页 snapshot；默认无 ring、无 goroutine。每个完整成功 RAM publication 只记一笔，包含后台 ReplaceChunk、truncate/打洞和完整拓扑，不能从 add/removeDentry 中间态发事件；失败/拒绝/CASfalse 不记，写者不等订阅 ACK。最多 4 inode、2 个实际 dentry，名字最多255字节，超长名字成功后以 RESET 代替保留无界字符串。Load/启停/溢出明确 RESET。此 cursor 不含 core pending size/time，不构成 quorum/持久性证明，不授权改变远端默认强一致 Gate。契约见 [metadata-changes](../../docs/metadata-changes.md)。
+
 ## 架构与开发思路
 
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。

@@ -109,6 +109,7 @@ func (n *Namespace) ReapOrphan(ctx context.Context, inode uint64) (Entry, error)
 	delete(n.snapshot.Orphans, inode)
 	delete(n.links, inode)
 	delete(n.children, inode)
+	n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
 	entry.Nlink = 0
 	return cloneEntry(entry), nil
 }

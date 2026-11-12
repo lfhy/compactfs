@@ -188,6 +188,7 @@ compactfs/
 | 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
+| 可选 RAM 元数据变更记录与原子属性 cursor | [meta/change.go](../fs/meta/change.go)、[分页 snapshot](../fs/meta/directory.go)、[契约与一致性边界](../docs/metadata-changes.md) |
 | 元数据契约、bbolt/日志和内存实现 | [engine.go](../fs/meta/engine.go)、[bolt.go](../fs/meta/bolt.go)、[log.go](../fs/meta/log.go)、[memory.go](../fs/meta/memory.go) |
 | 元数据快照、备份调度、compact/rebuild | [fs/meta/backup.go](../fs/meta/backup.go)、[maintenance.go](../fs/meta/maintenance.go)、[core/backup.go](../fs/core/backup.go)、[backup](../cmd/backup/)、[compact](../cmd/compact/)、[rebuild](../cmd/rebuild/)、[共享schema](../cmd/storage/metadata.go) |
 | 有界目录页、bbolt Seek、READDIRPLUS 句柄 | [meta/directory.go](../fs/meta/directory.go)、[fuse/directory.go](../export/fuse/directory.go)、[afero/file.go](../export/afero/file.go) |
