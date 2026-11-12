@@ -130,6 +130,9 @@ UpdateAttributes，不创建临时数据Handle。Open在原topology锁之前取�
 全局openMu/topology不跨事务，分片碰撞仍可阻塞其他Open；确认边界和三导出可达性
 见[关闭文件属性](../docs/metadata-closed-setattr.md)。
 
+干净6c1ecaa与741的同卷三轮实机、开关控制、Open代价及独立daemon CPU采样见
+[关闭文件属性验证](../docs/metadata-fastgate-validation-20261113.md)；不以内部448B分配下降替代端到端测量，整体仍未达到XFS。
+
 ## 读取与回填
 
 ```mermaid

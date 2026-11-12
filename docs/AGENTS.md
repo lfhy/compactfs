@@ -2,6 +2,8 @@
 
 `metadata-closed-setattr.md` 维护无history/staging/Size且共享Handle完全缺席时的直接属性更新、固定inode门禁与Open排序、碰撞反压及原有错误/同步边界。不能将瞬时nil或refs0视为可绕过flush的证明；不把避免448B句柄分配推算为真实FUSE吞吐收益。
 
+`metadata-fastgate-validation-20261113.md/.json` 绑定干净6c1ecaa与741的同卷十万文件30样本、2600万API操作及四份独立新daemon profile；保留Open固定成本、held短样本回退、4次只读statx重试、off的TTL额外RPC及未达到XFS的差距。36新叶及80缓存叶不称全套xfstests，未实施的Namespace分片候选不混入实测。
+
 `metadata-create.md` 记录创建专用事务的编码所有权、allocator 高水位、原子发布和失败边界；包内事务测试及 RAM 微基准不等同于真实 FUSE 或 XFS 性能结论。
 
 `metadata-kernel-cache.md` 记录CLI独占本地、无history/staging/direct的内核缓存资格、修改前属性版本失效及epoch重叠回复TTL0；不把它写成跨导出或分布式协议，也不将延长TTL等同允许陈旧。性能须区分完整预热、首次填充和修改。

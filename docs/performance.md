@@ -294,3 +294,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 同日[SetAttr 长窗口验证](metadata-setattr-validation-20261113.md)将新旧版及开关控制置于同一十万文件卷：干净 c4e7e5f 的 chmod 单线程/16并发为 69,831/173,370 次/s，比同轮 b14a15e 高 14.7%/10.0%，仍仅为 XFS 的约 16.3%/6.5%。30 个至少两秒的正式窗口共 2560 万次 API 操作，确认边界和旧工具 EINTR 失败另列；不覆盖旧表或外推其他修改。
 
 随后[修改区间分配验证](metadata-interval-validation-20261113.md)将启用路径每次的 16B/1 次闭包分配降为零；禁用区间在单 CPU 微基准中约慢 2.7ns。这里只测 RAM/mock 包装层，未重跑端到端 FUSE 吞吐，不能用约42%的包装层耗时下降推算整体收益。
+
+同日[关闭文件 SetAttr 实机对照](metadata-fastgate-validation-20261113.md)验证干净6c1ecaa：同一十万文件卷30个长窗口、2600万次chmod，单线程/16并发为73,276/211,088次/s，比本轮741基线高4.82%/20.30%，仍比本轮XFS慢5.86倍/12.66倍。Open约十余ns额外固定成本、4次只读statx重试和API/持久化边界均保留；四份CPUprofile独立采集，不将嵌套百分比或core微基准推算为整体收益。

@@ -1,0 +1,528 @@
+{
+  "kind": "compactfs-closed-file-setattr-validation-v1",
+  "date": "2026-11-13",
+  "timezone": "Asia/Shanghai",
+  "goal_reached": false,
+  "sources": {
+    "baseline": "741935ae705abfd9166e7b9163a308092118cb21",
+    "baseline_binary_sha256": "56a6228d05397203653dca4a98890f1a5c34eb1598f0728c38808d3c80d2cfab",
+    "candidate": "6c1ecaa3399aed3128c5cecef9f802d3221a9421",
+    "candidate_binary_sha256": "cff57c75eda7c8b42da889616852222b5e69a80f5f17dcbca1e55ff854ac59fd",
+    "source_diff_names": [
+      "codemap/flows.md",
+      "docs/AGENTS.md",
+      "docs/metadata-closed-setattr.md",
+      "fs/core/AGENTS.md",
+      "fs/core/attributes.go",
+      "fs/core/filesystem.go",
+      "fs/core/metadata_gate_test.go",
+      "fs/meta/store.go"
+    ],
+    "binding": "Both binaries carry realcleanVCSbuildmetadata, defaultlocal exclusivecache;384productGo/modfiles match throughformal end. Later source changes do not alter copies/seals."
+  },
+  "implementation": {
+    "product_patch_lines_added": 26,
+    "private_open_gates": 4096,
+    "gate_storage_bytes_per_filesystem": 32768,
+    "fast_path": "regular, Size nil, no history/staging, shared handle completely absent; gate excludes first Open through accepted reply",
+    "fallback": "any existing shared handle including refs0 jobs uses original Open/flush/error path",
+    "new_cli_or_storage_option": false,
+    "format_change": false,
+    "confirmation_change": false
+  },
+  "formal": {
+    "root": "/data1/compactfs-chmod-fastgate-q84amqgn",
+    "matrix": {
+      "main_samples": 18,
+      "off_controls": 12,
+      "groups": 10,
+      "rounds": 3
+    },
+    "dataset_files": 100000,
+    "engine": "bbolt default SyncInterval",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "staging": false,
+    "history": false,
+    "backup": false,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "gomaxprocs": 8,
+    "cpu_exclusive_reservation": false,
+    "cache": "complete normal/forced statx preflight then1.25s idle; on1h/off1s",
+    "paths": "same volume DB reopened across all binary/cache conditions; native/volume six-byte components, equal path length/depth",
+    "api_boundary": ">=2seconds and>=2 whole100k passes; worker scheduling and pass boundaries included; validation/diagnostics/fsync/close excluded",
+    "groups": [
+      {
+        "condition": "base-on",
+        "parallel": 1,
+        "ops_per_second": [
+          69862.72873286624,
+          69919.11822477325,
+          69905.42860867977
+        ],
+        "median_ops_per_second": 69905.42860867977
+      },
+      {
+        "condition": "base-on",
+        "parallel": 16,
+        "ops_per_second": [
+          174678.49611626536,
+          177018.14453462022,
+          175468.494090785
+        ],
+        "median_ops_per_second": 175468.494090785
+      },
+      {
+        "condition": "candidate-on",
+        "parallel": 1,
+        "ops_per_second": [
+          73583.36638937297,
+          73272.42742077188,
+          73276.22760837448
+        ],
+        "median_ops_per_second": 73276.22760837448
+      },
+      {
+        "condition": "candidate-on",
+        "parallel": 16,
+        "ops_per_second": [
+          211088.1509450433,
+          213929.01558524306,
+          207069.2858663506
+        ],
+        "median_ops_per_second": 211088.1509450433
+      },
+      {
+        "condition": "xfs",
+        "parallel": 1,
+        "ops_per_second": [
+          452368.22785508976,
+          426709.4248981008,
+          429507.7606027302
+        ],
+        "median_ops_per_second": 429507.7606027302
+      },
+      {
+        "condition": "xfs",
+        "parallel": 16,
+        "ops_per_second": [
+          2672012.299751599,
+          2668744.934981575,
+          2721305.7682435787
+        ],
+        "median_ops_per_second": 2672012.299751599
+      },
+      {
+        "condition": "base-off",
+        "parallel": 1,
+        "ops_per_second": [
+          38397.840726609094,
+          38391.160001128934,
+          38708.35530676023
+        ],
+        "median_ops_per_second": 38397.840726609094
+      },
+      {
+        "condition": "base-off",
+        "parallel": 16,
+        "ops_per_second": [
+          121026.9117486319,
+          119976.56181080025,
+          118408.6070300757
+        ],
+        "median_ops_per_second": 119976.56181080025
+      },
+      {
+        "condition": "candidate-off",
+        "parallel": 1,
+        "ops_per_second": [
+          39901.47823860322,
+          38391.571527900596,
+          39949.333195522515
+        ],
+        "median_ops_per_second": 39901.47823860322
+      },
+      {
+        "condition": "candidate-off",
+        "parallel": 16,
+        "ops_per_second": [
+          136562.05488409047,
+          123710.3101201724,
+          133812.3616649199
+        ],
+        "median_ops_per_second": 133812.3616649199
+      }
+    ],
+    "totals": {
+      "formal_api_chmod_calls": 26000000,
+      "main_api_chmod_calls": 23000000,
+      "off_control_api_chmod_calls": 3000000,
+      "untimed_reset_chmod_calls": 3000000,
+      "reset_scope": "Derived30successfulfull100kloops fromhelper source, rawresetoperations0 outsideAPIclock.",
+      "seed_creates": 200000,
+      "full_file_snapshots": 154,
+      "full_file_field_checks": 15400000,
+      "logical_lstat_plus_forced_statx_queries": 30800000,
+      "explicit_extra_statx_attempts": 4,
+      "readonly_statx_interruptions": 4,
+      "api_window_seconds_sum": 88.381342498,
+      "complete_matrix_wall_seconds": 443.60450410842896,
+      "on_gain_percent": {
+        "1": 4.821941681473629,
+        "16": 20.299744999138802
+      },
+      "off_gain_percent": {
+        "1": 3.915942885174073,
+        "16": 11.53208563847523
+      },
+      "xfs_over_candidate_on_ratio": {
+        "1": 5.861488433851135,
+        "16": 12.658277064766445
+      }
+    },
+    "minimum_api_seconds": 2.020948781,
+    "normal_close_generations": 26,
+    "production_unchanged": true,
+    "independent_audit_checks": 1139,
+    "on_timed_lookup_getattr_delta_all_zero": true,
+    "off_timed_lookup_range": [
+      200012,
+      200040
+    ],
+    "off_timed_getattr_range": [
+      6,
+      11
+    ]
+  },
+  "correctness": {
+    "new_three_engine_leaf_cases": 36,
+    "new_normal_and_race_passed": true,
+    "old_overlay": "three route assertion failures demonstrate temporaryHandle allocation, not oldsemanticfailure",
+    "actual_kernel_and_protocol_leaves": 80,
+    "mounted_leaves": 69,
+    "skips": 0,
+    "full_checks": [
+      {
+        "name": "test",
+        "argv": [
+          "go",
+          "test",
+          "./...",
+          "-count=1"
+        ],
+        "cgo_enabled": 0,
+        "returncode": 0,
+        "seconds": 33.59943388099782,
+        "log_sha256": "d6eaaad30f2e7f78ee8848a277c651ae92677eed12c1bc4f023986553ec34c47"
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cgo_enabled": 0,
+        "returncode": 0,
+        "seconds": 0.48672509705647826,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "cgo_enabled": 0,
+        "returncode": 0,
+        "seconds": 0.15245788299944252,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./export/fuse",
+          "./fs/core",
+          "./cmd/mount",
+          "-count=1",
+          "-timeout=180s"
+        ],
+        "cgo_enabled": 1,
+        "returncode": 0,
+        "seconds": 10.349206629907712,
+        "log_sha256": "a79926e338a00ba0d66728d07902cb28e4c30d702af221c17d53ea7aeefa6541"
+      }
+    ],
+    "full_source_files_bound_to_commit": 744,
+    "source_changed_during_final_checks": [],
+    "upstream_xfstests_rerun_for_this_commit": false,
+    "join_timeout_guard": "source-reviewed; no deliberate permanently-unjoined worker injected"
+  },
+  "core_micro": {
+    "candidate": "isolated741 plus exact two productfiles; additional GoDoc/test/docs are not claimed as microbench release",
+    "short_rounds": 3,
+    "iterations_per_short_case": 10000,
+    "memory_closed": {
+      "baseline_ns": 1968,
+      "candidate_ns": 1502,
+      "baseline_bytes": 1528,
+      "candidate_bytes": 1080,
+      "baseline_allocs": 15,
+      "candidate_allocs": 14
+    },
+    "bbolt_closed_acceptance": {
+      "baseline_ns": 1382,
+      "candidate_ns": 898.6,
+      "terminal_sync": "outside API timer; batching makes asynchronous total B/op variable"
+    },
+    "open_refined": {
+      "rounds": 5,
+      "iterations_each": 100000,
+      "ordering": "AB/BA/AB/BA/AB",
+      "transient_serial_ns": [
+        449.7,
+        456.3
+      ],
+      "existing_serial_ns": [
+        290.6,
+        302.8
+      ],
+      "parallel": "variable; no performance gain inferred"
+    },
+    "short_existing_handle_setattr_ns": [
+      1812,
+      1883
+    ],
+    "handle_structure_bytes": 432,
+    "handle_heap_size_class_bytes": 448,
+    "extra_gate_cost": "32KiB perFS plus everyOpen mutex; colliding inodeOpen maywait acrossengineadmission"
+  },
+  "daemon_cpu_profiles": {
+    "formal_timing_included": false,
+    "scope": "4separate owned100kvolumes; complete preflight/paths/workers before pipebarrier, nominal8sHTTPsampling with0.2sstartupmargin, API>=10s; noexactHTTPsamplingstartACK",
+    "cases": [
+      {
+        "family": "base",
+        "parallel": 1,
+        "source": "741935ae705abfd9166e7b9163a308092118cb21",
+        "state": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p1-b5j8m4bs/state.json",
+          "sha256": "7d8bfa5e0f082c296c903c47bfa3d1d9220a929bbe3d41368970f82cf8066d59"
+        },
+        "cpu_profile": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p1-b5j8m4bs/cpu.pprof",
+          "sha256": "ab80505a0d716bc573b747b74b427f8670571448717e52c6ec2d81f388b60f0c"
+        },
+        "top": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p1-b5j8m4bs/cpu-top30.txt",
+          "sha256": "f89ff48e94952111acd8cdbad814f30def8d6f59c62e1fb4e71d21487e2befe2"
+        },
+        "cumulative": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p1-b5j8m4bs/cpu-cum30.txt",
+          "sha256": "291a7d5f484688a9b27b59adb5e95a319a1a63aa8a3af4d75676d66057fcc8fc"
+        },
+        "replay_operations": 700000,
+        "replay_seconds": 10.396452104,
+        "completed": true,
+        "cleanup_errors": [],
+        "remaining_mounts": []
+      },
+      {
+        "family": "candidate",
+        "parallel": 1,
+        "source": "6c1ecaa3399aed3128c5cecef9f802d3221a9421",
+        "state": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p1-ua61u40e/state.json",
+          "sha256": "57f9aa53de23a79708c178aff665198b96a5ef221e9dbb8b2c45c6b4f55d9976"
+        },
+        "cpu_profile": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p1-ua61u40e/cpu.pprof",
+          "sha256": "08a3a085efd93216a2a0b6c2af058955c22c29e30e8ae007c21715f92b4d6856"
+        },
+        "top": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p1-ua61u40e/cpu-top30.txt",
+          "sha256": "7ed68269d32436b9b36a1da06f0cf75faf741a2806948324b3efe2714af9d091"
+        },
+        "cumulative": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p1-ua61u40e/cpu-cum30.txt",
+          "sha256": "be33498d2e57204bad89c0f62f6dfdcd2725163cb69199fa2f1b6edc1bb2025a"
+        },
+        "replay_operations": 700000,
+        "replay_seconds": 10.083259956,
+        "completed": true,
+        "cleanup_errors": [],
+        "remaining_mounts": []
+      },
+      {
+        "family": "candidate",
+        "parallel": 16,
+        "source": "6c1ecaa3399aed3128c5cecef9f802d3221a9421",
+        "state": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p16-9hfvcdef/state.json",
+          "sha256": "132802d8c2ad34d9c2665a636aafa2a7b3d58bc76436b9edae2d3eb957b71b8d"
+        },
+        "cpu_profile": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p16-9hfvcdef/cpu.pprof",
+          "sha256": "2b3a6c9627aa687b6d23654ca71222a83a04fff34130b5038d00fe32fb696f6e"
+        },
+        "top": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p16-9hfvcdef/cpu-top30.txt",
+          "sha256": "1f9731ddf638f21d3fd389986565a78bb1f18808f932f4f85c5c4d39f618a1da"
+        },
+        "cumulative": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-candidate-p16-9hfvcdef/cpu-cum30.txt",
+          "sha256": "fd53249086f6b0390373e7ce4520d7b4d4ac52d4895067c2e9eb46ca4fd709ed"
+        },
+        "replay_operations": 2100000,
+        "replay_seconds": 10.250165117,
+        "completed": true,
+        "cleanup_errors": [],
+        "remaining_mounts": []
+      },
+      {
+        "family": "base",
+        "parallel": 16,
+        "source": "741935ae705abfd9166e7b9163a308092118cb21",
+        "state": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p16-a_vrxvfn/state.json",
+          "sha256": "7e383b9919054e7ddaa2ea451b5b64f275f68b8fdb190eac373e8d9de342252a"
+        },
+        "cpu_profile": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p16-a_vrxvfn/cpu.pprof",
+          "sha256": "8b282091927a230f6c1b4170bc1994546b7155c0f4a65591e2615484a9afa8b1"
+        },
+        "top": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p16-a_vrxvfn/cpu-top30.txt",
+          "sha256": "47e7390cb1e914d508b155eb7b882674a4e45b446ed8f4d360374204829db467"
+        },
+        "cumulative": {
+          "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-bbolt-base-p16-a_vrxvfn/cpu-cum30.txt",
+          "sha256": "9b11276945a7516c49bbef78b0f79734e081180e08eed5c478e9512d9bef8097"
+        },
+        "replay_operations": 1800000,
+        "replay_seconds": 10.556858099,
+        "completed": true,
+        "cleanup_errors": [],
+        "remaining_mounts": []
+      }
+    ],
+    "candidate_p16": {
+      "syscall6_flat_percent": 32.83,
+      "bolt_update_loop_cumulative_percent": 26.03,
+      "core_setattr_cumulative_percent": 14.79
+    },
+    "interpretation": "CPU cumulative stacks overlap; notwallwait shares or directcausal speedups. No daemonheap/mutex endpoint; Memorycore lockprofile is separate."
+  },
+  "evidence": [
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/plan.json",
+      "sha256": "dbeae60208923dffd65cffdc0dfed909bf831d72da5c0de56962811457499ba1"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/owner.json",
+      "sha256": "ddd778d1aa3bdd13bb3a4f67968a6e99d5a6fee1f5ea7be85d99f572e2fa5b0a"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/bound-freeze.json",
+      "sha256": "38f85f8cae694634d1f461eb708e95f96c50a3762646b89336edc3da3ec25761"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/results.json",
+      "sha256": "711488ef0d17360d7eea5cc8163e2d4a62101b3a5374a249ebb89443cbfe6349"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/REPORT.md",
+      "sha256": "520503d0713de0a101e50d9b3d1337c945421082462a725fce48ce0ce03b0db2"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/formal-audit.json",
+      "sha256": "00a76b4b687aaf098cc1779e7038cc2cf0b28025d5f97018f640e41ea7de635e"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/manifest.json",
+      "sha256": "781f636fb0400a8cc913e8d5f5ba48a9a80a0ee23933c9b62ca5e51b6f85c44b"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/source-clean-cleanup-seal.json",
+      "sha256": "4db792b3ac0ab3d9563fb864fdc53e6e89bc058b3b6eaca8dcff520b2944c3f5"
+    },
+    {
+      "path": "/data1/compactfs-chmod-fastgate-q84amqgn/independent-audit.json",
+      "sha256": "3fedf2d9d33749a20089bc8255f2dc01cd4a91901b162ab91546f0a91e1990b0"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/summary.json",
+      "sha256": "595e985df6070141b3fabe8558b107fd4899895a9d153f639cd74aa793b95ad9"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/evidence-seal.json",
+      "sha256": "d9788df4adf254c647f0aae53071aacd0030c8ba8e57a2e4bba31fdd3c0d13c2"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/independent-audit.json",
+      "sha256": "b8d3366c29d34e6c494de6bd18c502a276acfd569b091194ae45c0f71ef67321"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/profile-campaign.json",
+      "sha256": "c09eb58d49e038b8de5d5a64f5c40586a0c5a1365145c95bf55cdd1b22cd2c5a"
+    },
+    {
+      "path": "/data1/compactfs-closed-setattr-final-wk7d9we8/validation.json",
+      "sha256": "2dc517bb9f30d6b672b6bc16b189c1b2e7624b832fa71050a0a1149ebd386dcf"
+    },
+    {
+      "path": "/data1/compactfs-closed-setattr-final-wk7d9we8/clean-source-audit.json",
+      "sha256": "154f93d757f2e249cfed5871f48d4ecf174668e54784a05ed8a657ea3ae8d055"
+    },
+    {
+      "path": "/data1/compactfs-closed-setattr-kernel-3u28igz3/validation.json",
+      "sha256": "6c31c851eb35d8103d54e5448ba422ad54641522e6c18a3b7eeda08289424eeb"
+    },
+    {
+      "path": "/data1/compactfs-metadata-gate-validation-x_kd6l5c/validation-supplement.json",
+      "sha256": "4d6fa69c779eb1d8e01e7411c1c82e35c3838a89966d4652e7b859af80ddd2d3"
+    },
+    {
+      "path": "/data1/compactfs-setattr-gate-test-review-2v0e4yki/clean-release-review.json",
+      "sha256": "d69acdded4831e58f5649b1d6b2459559760201f32629918f70bdd6c5ea3d24c"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/daemon-profile-summary.json",
+      "sha256": "24b336a78c8b853204ea3afcbab59e1852a376f0bde5f33bfd5ee1d327b639b7"
+    },
+    {
+      "path": "/data1/compactfs-setattr-core-vpvmrdfj/daemon-profile-seal.json",
+      "sha256": "6f2465dac1d61b61db3113cac3ece2ba329317d217fe27d91a6e3e34d57572cd"
+    }
+  ],
+  "limits": [
+    "Only chmod measured end-to-end here; no new create/rename/unlink/warmstat claims.",
+    "API acceptance and later sync/reopen are separate, not perfile durability or powerfail verification.",
+    "4readonlystatx EINTR/4bounded retries occurred outsideAPI; no application mutation replay added; stdlibChmod behavior unchanged.",
+    "Cache-off adds TTL-inducedlookup; do notattribute all on/offgap to notifications or gates.",
+    "26normalclosed exit0/PID/socket/mount gone; SDK retains unlogged30sSIGTERMfallback, exit0alone doesnotprove unused.",
+    "Actualkernel regressions and36newunit leaves are not fullupstream xfstests.",
+    "CPUprofiles use separate fixture/runs; profilerthroughput notmerged into formalmedians.",
+    "Production binary/config/mount unchanged; deployed oldvolume format notmigrated.",
+    "Next Namespace shared-entry-shard candidate notimplemented ormeasured in thisreport."
+  ]
+}
