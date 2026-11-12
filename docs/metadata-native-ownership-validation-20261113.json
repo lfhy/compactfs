@@ -1,0 +1,552 @@
+{
+  "kind": "compactfs-native-private-index-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "decision": "Retain private-node reuse in the optional native engine; default bbolt and production unchanged. Parallel chmod improves about4%; single-thread FUSE unchanged; this does not reach XFS.",
+  "source": {
+    "baseline_commit": "bdff520c234d4cd90cc998ed9b363bc2837cbcbb",
+    "candidate_private_commit": "1788c565c139f9e0febeb9bbcfb9d4f7ff348fdf",
+    "baseline_binary_sha256": "54608c475ce6ce97eb0abd0a55ca6c959b80fa468ec2b4ac856604d5df8a9e2b",
+    "candidate_binary_sha256": "27af90808f68b61f5c34c0941eed7a4a7aa8ab448df86367e00d4f0597d4dc27",
+    "main_candidate_go_mod_files_identical": 747,
+    "private_candidate_clean": true
+  },
+  "matrix": {
+    "formal_samples": 32,
+    "conditions": [
+      "base-native",
+      "candidate-native",
+      "bbolt",
+      "xfs"
+    ],
+    "rounds": 4,
+    "concurrency": [
+      1,
+      16
+    ],
+    "files": 100000,
+    "api_operations": 32500000,
+    "untimed_reset_operations": 3200000,
+    "normal_fuse_generations": 28,
+    "whole_pass_minimum_seconds": 2,
+    "whole_pass_minimum_passes": 2,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "gomaxprocs": 8,
+    "cpu_reserved": false,
+    "native_same_volume": true,
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "history": false,
+    "staging": false,
+    "cache_mode": "exclusive local kernel metadata cache, cached write-through, default PLUS",
+    "sync_policy": "SyncInterval50ms; API acceptance and postvalidation directory Sync measured separately"
+  },
+  "groups": {
+    "base-native-p1": {
+      "median_ops_per_second": 71814.31465001777,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 71522.1807571227,
+          "operations": 200000,
+          "seconds": 2.796335317,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/005-base-native-main-measure-p1.json",
+          "log_sha256": "d5cb774b423bc4b7fe79b7e8678ff9b3e55950a9e3b86e12bfe54ffd9fdad50d"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 71799.45987240823,
+          "operations": 200000,
+          "seconds": 2.785536275,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/041-base-native-main-measure-p1.json",
+          "log_sha256": "61e9280585e7847a2e7987fbf96f25e9259e32b148f6a9dc9a10b32e744716f9"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 71932.72045473411,
+          "operations": 200000,
+          "seconds": 2.780375867,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/059-base-native-main-measure-p1.json",
+          "log_sha256": "78a276be6a3a66c0ddb9d1f308b7d35c406deef60aa6ddb9d4355f1f482e879d"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 71829.1694276273,
+          "operations": 200000,
+          "seconds": 2.784384138,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/095-base-native-main-measure-p1.json",
+          "log_sha256": "e776868c0a7bfbe96836903bd222cea3f5e6ade234a14d678053b71c5b45c0fa"
+        }
+      ]
+    },
+    "base-native-p16": {
+      "median_ops_per_second": 215861.75171288013,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 215290.1570335706,
+          "operations": 500000,
+          "seconds": 2.322447096,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/008-base-native-main-measure-p16.json",
+          "log_sha256": "6028e3e3902ecd9c066a08ba11bf38a4e1d431e30df1df4c2f7d4d58edadd89a"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 216061.3805111493,
+          "operations": 500000,
+          "seconds": 2.314157203,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/044-base-native-main-measure-p16.json",
+          "log_sha256": "a4025268242f4782d8535832218907919d4c4ff6c5ab3b09cb4e552bfba560dd"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 215662.12291461095,
+          "operations": 500000,
+          "seconds": 2.3184414269999998,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/062-base-native-main-measure-p16.json",
+          "log_sha256": "16a2e30a29cd88a085118f5231f3da6d64addc1cc7be2a6dab1625c31cd7338e"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 217805.56124490302,
+          "operations": 500000,
+          "seconds": 2.295625498,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/098-base-native-main-measure-p16.json",
+          "log_sha256": "e8cb85e85e80777b8f6fc70a18f97858d197e6a25defcdda5c6db5cec155a566"
+        }
+      ]
+    },
+    "candidate-native-p1": {
+      "median_ops_per_second": 71806.01192209867,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 72107.00371887618,
+          "operations": 200000,
+          "seconds": 2.773655674,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/023-candidate-native-main-measure-p1.json",
+          "log_sha256": "f67429ed8e02d3925335ea8f3c6ef3563ecf4c7b73e0541b9d7ba274d193c58d"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 71992.66488911185,
+          "operations": 200000,
+          "seconds": 2.778060797,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/035-candidate-native-main-measure-p1.json",
+          "log_sha256": "63ee1235ef485442c495dba04c443884bdc898870d86cee035dccc9a694162b3"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 71619.35895508548,
+          "operations": 200000,
+          "seconds": 2.792541052,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/065-candidate-native-main-measure-p1.json",
+          "log_sha256": "30ff37e03b4342badc70fcceeab7d242ae1facdf686b4ba1e1b6bd4288b9fc9b"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 71616.87018681994,
+          "operations": 200000,
+          "seconds": 2.792638096,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/077-candidate-native-main-measure-p1.json",
+          "log_sha256": "b0a91595e17b00f7cfee4072dabcc388d703d723148a2d21894cf84b0e5118df"
+        }
+      ]
+    },
+    "candidate-native-p16": {
+      "median_ops_per_second": 225123.88645240723,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 224920.75010712087,
+          "operations": 500000,
+          "seconds": 2.223005213,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/026-candidate-native-main-measure-p16.json",
+          "log_sha256": "70f0efc83c14c99b48d1592d6d533397f986bb531c92c82bd1c8fa517381f708"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 228577.5286395277,
+          "operations": 500000,
+          "seconds": 2.187441622,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/038-candidate-native-main-measure-p16.json",
+          "log_sha256": "3fe56174e458833ace67ff9b0747d7e26c4487a1c7368d9c4679e2f6269532fb"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 216243.70679941884,
+          "operations": 500000,
+          "seconds": 2.312206017,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/068-candidate-native-main-measure-p16.json",
+          "log_sha256": "a860fee3f59393b15044ffd3604ded4d6a093bb310785a7ab9c45a0f34913cb4"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 225327.02279769361,
+          "operations": 500000,
+          "seconds": 2.218997055,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/080-candidate-native-main-measure-p16.json",
+          "log_sha256": "90070b2564e4d66135552f4158add1283185c0a2449bf5f0f8b0317dfc8ebdb2"
+        }
+      ]
+    },
+    "bbolt-p1": {
+      "median_ops_per_second": 73079.13206435551,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 72912.03981672248,
+          "operations": 200000,
+          "seconds": 2.743031199,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/017-bbolt-main-measure-p1.json",
+          "log_sha256": "8b61d5fded81a78b88eeeafdca39a7b356ba35b6b93f1bbe50bd5ad26f780021"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 73529.48137441711,
+          "operations": 200000,
+          "seconds": 2.719997425,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/047-bbolt-main-measure-p1.json",
+          "log_sha256": "48e98a94b6974d4d716ae54b58fb41950b1f48abe54670da33ed3e94fa65b84e"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 73141.59972925438,
+          "operations": 200000,
+          "seconds": 2.734422008,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/053-bbolt-main-measure-p1.json",
+          "log_sha256": "70225d41efe4e965bff89c85a08ab3d733b6a1973477fdcad0e58db7677ee4e7"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 73016.66439945664,
+          "operations": 200000,
+          "seconds": 2.739100747,
+          "passes": 2,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/083-bbolt-main-measure-p1.json",
+          "log_sha256": "d509fbb46ead70809464364c3a20c735bb88ea6e27e58f71f46e346038cdbf42"
+        }
+      ]
+    },
+    "bbolt-p16": {
+      "median_ops_per_second": 208911.2259150704,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 207608.73852518373,
+          "operations": 500000,
+          "seconds": 2.408376466,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/020-bbolt-main-measure-p16.json",
+          "log_sha256": "c5c3ca9e5f433c11c4a8193024e9f1f8bf0d505e5e811094d5278a3d3adfd757"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 206436.89597162904,
+          "operations": 500000,
+          "seconds": 2.422047656,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/050-bbolt-main-measure-p16.json",
+          "log_sha256": "5e3646b269dfb4b960a65d2311c0b4fd665f0f1aceffc57743be19982b6b865f"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 213101.63886629418,
+          "operations": 500000,
+          "seconds": 2.3462982390000002,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/056-bbolt-main-measure-p16.json",
+          "log_sha256": "aba5dba609d787440f8d26d80f84ea5be9d8be6381093d2fc66aaefda6965f2e"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 210213.71330495705,
+          "operations": 500000,
+          "seconds": 2.378531791,
+          "passes": 5,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/086-bbolt-main-measure-p16.json",
+          "log_sha256": "163d8ca0fcfbca9c285954eee233cdabf868ffb760173d0e18947c62af3364dc"
+        }
+      ]
+    },
+    "xfs-p1": {
+      "median_ops_per_second": 442778.1122451422,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 447947.72614880605,
+          "operations": 900000,
+          "seconds": 2.009163006,
+          "passes": 9,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/011-xfs-main-measure-p1.json",
+          "log_sha256": "a2e8e5568c829d40c5fa5f5609f9bff3680e8b33e71c39454ac1a6f8adf80d1c"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 437608.4983414784,
+          "operations": 900000,
+          "seconds": 2.05663282,
+          "passes": 9,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/029-xfs-main-measure-p1.json",
+          "log_sha256": "2e0af4576e1d790d4cef146a1d7ff79dfec5ac8928c369540ed5088b8739deb9"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 448254.06498514,
+          "operations": 900000,
+          "seconds": 2.007789935,
+          "passes": 9,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/071-xfs-main-measure-p1.json",
+          "log_sha256": "ffa42b178bf7feaa0d19b403c8531c57ab60e7836a228e39208e8a0704d8eb72"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 418196.38353943627,
+          "operations": 900000,
+          "seconds": 2.152098955,
+          "passes": 9,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/089-xfs-main-measure-p1.json",
+          "log_sha256": "d4d66f1a85a41d5d9556501f0b02aacf8e5fdface82132322e9dd28a261cc7ef"
+        }
+      ]
+    },
+    "xfs-p16": {
+      "median_ops_per_second": 2520192.7973158555,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 2464771.8223239104,
+          "operations": 5000000,
+          "seconds": 2.028585346,
+          "passes": 50,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/014-xfs-main-measure-p16.json",
+          "log_sha256": "abc12d95bb81f2b3b41fe96929ddf595d5b32a8790a8ef735d45e4eba906ee8b"
+        },
+        {
+          "round": 1,
+          "ops_per_second": 2529670.652163275,
+          "operations": 5100000,
+          "seconds": 2.016072723,
+          "passes": 51,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/032-xfs-main-measure-p16.json",
+          "log_sha256": "37f341c7fd32d5093c3993268ea59742ba6436d6969603982e520a0bc0e7ff21"
+        },
+        {
+          "round": 2,
+          "ops_per_second": 2510714.9424684364,
+          "operations": 5100000,
+          "seconds": 2.031293921,
+          "passes": 51,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/074-xfs-main-measure-p16.json",
+          "log_sha256": "6ea3927f120006e225e43c2adf4f9d251ab29870fd181ccda5d6357c56d4c76b"
+        },
+        {
+          "round": 3,
+          "ops_per_second": 2635462.661457194,
+          "operations": 5300000,
+          "seconds": 2.011032096,
+          "passes": 53,
+          "log": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/logs/092-xfs-main-measure-p16.json",
+          "log_sha256": "680c6254eaa93dacf4997de2e5fd4645b5cdfbb70563358e7356fac834788ce2"
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "1": {
+      "median_rate_percent_vs_baseline": -0.011561382935376674,
+      "rounds": [
+        {
+          "round": 0,
+          "candidate_percent_vs_baseline": 0.8176805510718976
+        },
+        {
+          "round": 1,
+          "candidate_percent_vs_baseline": 0.2690897912699608
+        },
+        {
+          "round": 2,
+          "candidate_percent_vs_baseline": -0.43563137563499277
+        },
+        {
+          "round": 3,
+          "candidate_percent_vs_baseline": -0.29556131930673635
+        }
+      ],
+      "xfs_over_candidate_ratio": 6.166309761437607,
+      "candidate_percent_vs_bbolt": -1.7421117442058542,
+      "median_paired_percent_vs_baseline": -0.013235764018387774
+    },
+    "16": {
+      "median_rate_percent_vs_baseline": 4.290771600819188,
+      "rounds": [
+        {
+          "round": 0,
+          "candidate_percent_vs_baseline": 4.473308583284896
+        },
+        {
+          "round": 1,
+          "candidate_percent_vs_baseline": 5.792866869020363
+        },
+        {
+          "round": 2,
+          "candidate_percent_vs_baseline": 0.26967363436283254
+        },
+        {
+          "round": 3,
+          "candidate_percent_vs_baseline": 3.453291784562551
+        }
+      ],
+      "xfs_over_candidate_ratio": 11.194693006726508,
+      "candidate_percent_vs_bbolt": 7.7605501888768025,
+      "median_paired_percent_vs_baseline": 3.9633001839237236
+    }
+  },
+  "statx_readonly_eintr_retries": 3,
+  "native_wal": {
+    "base-native-p1": {
+      "frames": 86345,
+      "operations": 800000,
+      "mean_ops_per_frame": 9.265157218136546,
+      "frames_at_most_4": 146,
+      "operations_in_frames_at_most_4": 384
+    },
+    "base-native-p16": {
+      "frames": 29466,
+      "operations": 2000000,
+      "mean_ops_per_frame": 67.87483879725785,
+      "frames_at_most_4": 20,
+      "operations_in_frames_at_most_4": 55
+    },
+    "candidate-native-p1": {
+      "frames": 87733,
+      "operations": 800000,
+      "mean_ops_per_frame": 9.118575678479022,
+      "frames_at_most_4": 152,
+      "operations_in_frames_at_most_4": 400
+    },
+    "candidate-native-p16": {
+      "frames": 34184,
+      "operations": 2000000,
+      "mean_ops_per_frame": 58.50690381465013,
+      "frames_at_most_4": 24,
+      "operations_in_frames_at_most_4": 56
+    }
+  },
+  "verification": {
+    "full_test": true,
+    "vet": true,
+    "pure_go_build": true,
+    "related_race": true,
+    "actual_kernel_normal_leaf_passes": 69,
+    "actual_kernel_race_leaf_passes": 69,
+    "kernel_skips": 0,
+    "fields_names_and_reopen_digests": true,
+    "native_wal_exact_api_operations": true,
+    "native_observer_samples": 16,
+    "timed_fuse_read_counters_zero": true,
+    "independent_checks": 713,
+    "independent_failures": 0,
+    "current_owned_pid_socket_mount_residues": false,
+    "production_binary_config_and_mount_signature_unchanged": true,
+    "upstream_full_xfstests_rerun": false,
+    "optional_386": "Baseline and candidate both fail in unchanged fpga-gzip v0.0.2 config due math.MaxUint32 overflowing int; optional check not passed."
+  },
+  "evidence": {
+    "results": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/results.json",
+      "sha256": "2ca26b21bb3d3b18ca8515b2e63a559aa0c4ef023969091a302ec810c706861e"
+    },
+    "derived_summary": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/derived-summary.json",
+      "sha256": "580041e7029c803f8ab20dd0ce9736d2159b028cae7cfe6d015d4b1f1c9917b4"
+    },
+    "owner": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/owner.json",
+      "sha256": "d9637d35ae33980a5d9b3ee2689d169790fe4c4c4c844e330f84557d4497de6f"
+    },
+    "runner": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/run.py",
+      "sha256": "5118b26557676a2e3a07698fd40b64ef1a7a400af717ede1e01200d1be3f373b"
+    },
+    "plan": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/fuse-chmod-ready/plan.json",
+      "sha256": "ccd9e6380d04986dde7e7abe3df5aa69babea5983f65e301162ff3f8c1dcb505"
+    },
+    "candidate_freeze": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/candidate-freeze.json",
+      "sha256": "e74e8040f76d7d041897e8fad6436018b52cc98d5fa51a6943c7f2e82bd80b35"
+    },
+    "required_checks": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/checks/required-checks.json",
+      "sha256": "54bfc03a6509b18a852745783b44cb1450bb3bf777349215c99b580f9724ee07"
+    },
+    "full_validation_with_optional_failure": {
+      "path": "/data1/compactfs-native-owned-93q4jxkb/checks/validation.json",
+      "sha256": "c4e91ae8539d11168592b6edee2bbd0ac1ab26d7ba1042b0ca582f8e18e82b01"
+    },
+    "native_micro_report": {
+      "path": "/data1/compactfs-native-transient-xgaf4wr1/PREFIX4-REPORT.md",
+      "sha256": "42b7d734ce58448bdcd747a131a866c0fccc7053c4aa5da3c57ccc53efbb7282"
+    },
+    "native_micro_summary": {
+      "path": "/data1/compactfs-native-transient-xgaf4wr1/prefix4-summary.json",
+      "sha256": "64d647b7d1e43740dc7dbca90fd08cb509bc188821b93312068a0c59c47445e0"
+    },
+    "independent_source_and_red": {
+      "path": "/data1/compactfs-native-prefix4-red-cc8y78qk/independent-review.json",
+      "sha256": "53fdda021d80fadc2bed7ac4c945d05f423896e2fad5456c7a308ae6edeea49a"
+    },
+    "independent_fuse_receipt": {
+      "path": "/data1/compactfs-native-fuse-independent-s5d_zl2l/independent-receipt.json",
+      "sha256": "20faf3e29f45af8f4fd7694367d2a0bf883c47c35aff00a52133a14a6749110c"
+    },
+    "compiler_review": {
+      "path": "/data1/compactfs-native-transient-xgaf4wr1/compiler-review.json",
+      "sha256": "ee40b4f5a40c28cc8311bb9d76fa3f051d85bb6fb05a02a872cbc88392459767"
+    },
+    "independent_fuse_scope_supplement": {
+      "path": "/data1/compactfs-native-fuse-independent-s5d_zl2l/scope-supplement.json",
+      "sha256": "762c8902013044fd08c9afc686123be0db4d240d835736f81fc4ba15fdd25755"
+    }
+  },
+  "limits": [
+    "API ops/s is not per-file fsync or durable transaction throughput; XFS directory fsync does not establish child chmod durability.",
+    "Native WAL observer validates stored bounded intervals, not every prefix history; product has no independent SETATTR counter.",
+    "Daemon CPU observations surround the whole helper including preflight/idle/postvalidation and diagnostics; helper CPU is not measured here. No API CPU attribution is made.",
+    "Small transaction micro costs remain about1-3% higher in most shapes and about8% for random singlePut; four-round actual FUSE P1 is unchanged.",
+    "All24 timed FUSE samples have zero read metadata counters; this is root chmod on a fully warmed100k namespace, not arbitrary-user/first-fill/all-metadata performance.",
+    "Production guard covers binary/config SHA and mount-line identity, not full data or process equivalence.",
+    "amd64 node remains64B. 32bit node layout can grow and existing dependency blocks386 compilation.",
+    "Prepared plan/recipe retains initial preparation fields; owner/results are the actual execution binding.",
+    "Multiple-FD FUSE transport exists only as an external prototype and is not part of this product change."
+  ]
+}

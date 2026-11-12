@@ -43,8 +43,8 @@ func nativeCheckAVL(t *testing.T, n *nativeNode, lower, upper *string) int {
 		want = right
 	}
 	want++
-	if n.height != want {
-		t.Fatal("wrong AVL height", n.height, want)
+	if nativeHeight(n) != want {
+		t.Fatal("wrong AVL height", nativeHeight(n), want)
 	}
 	return want
 }

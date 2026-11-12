@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-native-ownership-validation-20261113.md/.json` 记录 native 私有节点复用的32个四轮真实 chmod 样本、713项独立审计与负面筛选。保留小事务微回退、真实批次远小于256、P1持平、P16约4%及与XFS仍差6.17/11.19倍；普通接受/目录Sync/CPU观察边界分开，额外386两版共同失败不称通过。
+
 `metadata-fuse-poll-validation-20261113.md/.json` 记录外部稳定Go-FUSE轮询原型的24正式与10smoke；P1波动且CPU成本大增、P16回退，未进入产品。保留stock/poll0/poll20区别、RUSAGE_SELF计量边界与空闲唤醒代价，不将默认禁用smoke说成正式第五条件。
 
 `metadata-gofuse-validation-20261113.md/.json` 保存官方依赖候选的 Err-only/显式 Done 两组各12样本；Done组P16回退，主线保留v2.12.1。不得将跨54提交的RAM变化归因单点fdCall，也不把未迁移/构建失败的产品说成完成新版回归。
@@ -162,7 +164,7 @@
 
 - metadata-xfs-comparison-20261112.md/.json 记录clean4ee0ee3、e8b0c9e工具与同/data1原生XFS的171个三轮API样本；绑定TTL/热缓存/8CPU、目录及xattr计数、非等价chmod持久边界与完整重开验证。保留19EEXIST、O_PATH EINTR和raw chmod EINTR三份失败，区分已证取消窗口与未逐次追踪根因，不改历史基线。
 
-- metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
+- metadata-native.md 维护可选 native 引擎的 AVL/WAL/检查点与 Sync 边界、进程锁、坏记录拒绝及 RAM/日志增长限制；私有节点复用需保留跨回调换代冻结、失败整次重做和代数耗尽回退，amd64节点大小不推及32位。在线元数据不调用数据库，冷备份仍用 bbolt 交换镜像；引擎微基准、真实 FUSE 与原生 XFS 分层，不把 RAM stat 命中或不同 fsync 策略写成引擎提速。
 
 - metadata-native-validation-20261112.md/.json 保留首版与批量提交版各 304 个正式样本、45 个微基准样本及干净版本 SHA。四轮位置平衡不是完整顺序效应控制，API 返回不是持久吞吐；明确多数操作尚未超过 bbolt、默认及生产挂载未变。早期工作树集成和最终源码重验分别绑定，18 个内核叶子测试不称全套 xfstests，历史结果不重写。
 

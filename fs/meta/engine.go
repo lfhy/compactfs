@@ -7,13 +7,17 @@ import (
 
 var ErrNotFound = errors.New("metadata record not found")
 
-// ReadTx is a read-only transaction over named binary buckets.
+// ReadTx is a read-only transaction over named binary buckets. A transaction is
+// valid only during its Engine callback and must not be retained or used from
+// concurrent goroutines. Get returns owned bytes; ForEach arguments are borrowed
+// for that invocation of its callback.
 type ReadTx interface {
 	Get(bucket, key []byte) ([]byte, error)
 	ForEach(bucket, prefix []byte, fn func(key, value []byte) error) error
 }
 
-// Tx is an atomic read/write metadata transaction.
+// Tx is an atomic read/write metadata transaction with the same lifetime as
+// ReadTx. Keep Put inputs unchanged until the Engine callback returns.
 type Tx interface {
 	ReadTx
 	Put(bucket, key, value []byte) error

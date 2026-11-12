@@ -128,7 +128,6 @@ func (e *NativeEngine) updateLoop() {
 }
 
 type nativePreparedBatch struct {
-	root  *nativeNode
 	ops   []nativeMutation
 	bytes int
 }
@@ -137,37 +136,39 @@ type nativePreparedBatch struct {
 // per-transaction limits even when a whole group needs several bounded frames.
 // A failed synchronous callback is removed and the remaining idempotent
 // callbacks are retried against the same live root. Async failure is fatal.
-func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate) ([]nativePreparedBatch, *nativeUpdate, error) {
+func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate) ([]nativePreparedBatch, *nativeNode, *nativeUpdate, error) {
 	var batches []nativePreparedBatch
-	batch := nativePreparedBatch{root: root, bytes: 4}
+	batch := nativePreparedBatch{bytes: 4}
+	var owner nativeTreeOwner
 	for _, update := range updates {
 		ctx := update.ctx
 		if update.async {
 			ctx = context.WithoutCancel(ctx)
 		} else if err := ctx.Err(); err != nil {
-			return nil, update, err
+			return nil, nil, update, err
 		}
-		tx := &nativeWriteTx{nativeReadTx: nativeReadTx{root: batch.root, ctx: ctx}, bytes: 4}
+		tx := &nativeWriteTx{nativeReadTx: nativeReadTx{root: root, ctx: ctx}, owner: owner, bytes: 4}
 		if err := update.fn(tx); err != nil {
-			return nil, update, err
+			return nil, nil, update, err
 		}
 		if !update.async {
 			if err := ctx.Err(); err != nil {
-				return nil, update, err
+				return nil, nil, update, err
 			}
 		}
 		if len(batch.ops) > 0 && (batch.bytes+tx.bytes-4 > e.frameBudget || len(batch.ops)+len(tx.ops) > nativeMaxOperations) {
 			batches = append(batches, batch)
-			batch = nativePreparedBatch{root: batch.root, bytes: 4}
+			batch = nativePreparedBatch{bytes: 4}
 		}
-		batch.root = tx.root
+		root = tx.root
+		owner = tx.owner
 		batch.ops = append(batch.ops, tx.ops...)
 		batch.bytes += tx.bytes - 4
 	}
 	if len(batch.ops) > 0 {
 		batches = append(batches, batch)
 	}
-	return batches, nil, nil
+	return batches, root, nil, nil
 }
 func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {
 	e.writer.Lock()
@@ -181,7 +182,7 @@ func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {
 	}
 	pending := updates
 	for len(pending) > 0 {
-		batches, failed, err := e.prepareUpdates(root, pending)
+		batches, finalRoot, failed, err := e.prepareUpdates(root, pending)
 		if failed == nil && err == nil {
 			if uint64(len(batches)) > ^uint64(0)-e.seq {
 				err = e.poison(errors.New("native metadata transaction sequence exhausted"))
@@ -242,7 +243,7 @@ func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {
 					if err == nil && len(batches) > 0 {
 						e.seq += uint64(len(batches))
 						e.mu.Lock()
-						e.root = batches[len(batches)-1].root
+						e.root = finalRoot
 						e.mu.Unlock()
 					}
 					for _, update := range pending {

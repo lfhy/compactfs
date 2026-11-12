@@ -302,3 +302,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [官方Go-FUSE候选验证](metadata-gofuse-validation-20261113.md)另以24个RAM样本评估精确cddb592：Err-only约提高2%，显式访问Done后P16三轮均回退，中位−2.18%。因此保留现有v2.12.1，未迁移产品API；两组参照不提供新版产品吞吐或精确分配因果结论。
 
 [短窗口轮询验证](metadata-fuse-poll-validation-20261113.md)另测24个同100k文件的RAM样本及CPU：20µs轮询P1中位提高10.05%但逐轮不稳定，CPU-s/百万次增加153.9%，P16吞吐下降4.10%。该外部原型不进入产品，官方阻塞读取保持；空闲唤醒、诊断计量边界和默认禁用smoke另列。
+
+[Native私有节点复用验证](metadata-native-ownership-validation-20261113.md)以同十万文件四轮32样本测得：P1基本持平，P16从215,862到225,124次/s（组中位+4.29%，配对中位+3.96%）。同轮bbolt为208,911，XFS为2,520,193次/s；目标仍未达成。保留小事务微回退、批次大小、API/Sync确认和CPU观察边界，默认引擎及生产未变。

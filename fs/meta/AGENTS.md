@@ -98,4 +98,6 @@
 
 - `native*.go` 实现独立版本的纯 Go 元数据引擎：AVL bucket 索引、checksummed 原子事务 WAL、目录内稳定进程锁、默认 50ms 后台同步和显式检查点。native_queue.go 的 AsyncUpdater 用 512 有界队列、100µs/256 回调合并，Update 等待提交；Barrier 追平不 fsync，Sync 追平再 fsync。async 准入后不取消，sync 入队后等 done，追加前可拒绝取消、追加开始后不返回可重试取消；Close/Compact 封闭准入并排空，读锁不跨存储 I/O。追加/同步错误 poison；只有物理不完整末尾可截断，完整损坏拒绝。Compact 阻塞 writer 但不跨 I/O 持 RAM 锁；无自动检查点，原始 KV 与 Namespace 双份 RAM 不受 Pebble cache 限额约束。Snapshot 冷路径仍经通用 bbolt 镜像，Scope/复制/扩展 bucket 沿原契约。设计及边界见 docs/metadata-native.md；engine_compare_bench_test.go 的默认 SyncInterval、终端 Sync 与逐操作 API 耗时分开，不当成 FUSE/XFS 速度。
 
-- native Range 的 key/value 是仅限当前 callback 的借用缓冲，每个 Range/nested 调用各自持有，仍复制出 COW root 防 callback 写入污染；Get 保留独立返回。nativeKey Builder 一次分配，验证编码键不复制，格式字节与确认边界不变。native_queue_test.go 覆盖真实满队列、同步/异步取消、错误与关闭排空；native_range_test.go 覆盖变长/空值/原始字节、嵌套与所有权。
+- native Range 的 key/value 是仅限当前 callback 的借用缓冲，每个 Range/nested 调用各自持有；迭代捕获冻结 root，callback 写入只改新代数的私有路径，Get 保留独立返回。nativeKey Builder 一次分配，验证编码键不复制，格式字节与确认边界不变。native_queue_test.go 覆盖真实满队列、同步/异步取消、错误与关闭排空；native_range_test.go 覆盖变长/空值/原始字节、嵌套与所有权。
+
+- native 私有 AVL 节点复用只限本次未发布的 prepare attempt；height 的 uint64 低8位为高度、高56位为进程唯一 owner 代数，不编码入 WAL。全局 CAS 配号饱和后走 functional COW，不能重用旧代数或把 tag0 当私有节点。owner 以值在顺序回调之间传递，成功回调的最终状态（包括遍历 freeze）必须回传；失败整次重做。prepare attempt 的前4次修改用 functional COW，第5次启用私有代数；writeTx 显式覆盖 Range/ForEach/Buckets 并先丢弃代数/重置计数来冻结，旋转 pivot/删除路径全部先取得私有所有权。prepared frame 仅持独立 ops/value，最后完整提交才发布唯一 finalRoot（允许 nil）。native_ownership*_test.go 覆盖旧快照、跨回调冻结、随机旋转/删除、回滚/取消/分帧和耗尽；微基准精确区分256个单Put回调与单事务多键，不当作 FUSE/磁盘速度。64B节点仅指amd64，32位布局可能增大。
