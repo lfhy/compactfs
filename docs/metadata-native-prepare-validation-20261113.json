@@ -1,0 +1,1653 @@
+{
+  "kind": "metadata-native-prepare-validation-v1",
+  "date": "2026-11-13",
+  "conclusion": "Preparation-only allocation/time savings for multi-callback batches; real FUSE unlink paired signs mixed with near-zero medians. No demonstrated consistent FUSE throughput gain or XFS parity.",
+  "source": {
+    "baseline": {
+      "commit": "25beaa94c04aa8ec448bf92e4862c67cbf9f0ce6",
+      "binary": "/data1/compactfs-native-prepare-formal-z4l6mjgy/compactfs-baseline",
+      "sha256": "1104c7d1510449393162a635b2972c443275ecfc0bdb44029c550e00198e768d",
+      "clean_release": "/data1/compactfs-native-prepare-formal-z4l6mjgy/baseline-clean-release.json",
+      "clean_release_sha256": "0cc24620189eb481cc2906b7a93677044725028302e33cf83d59bde1813cc5a2",
+      "original_release": "/data1/compactfs-native-replay-wmown1m3/clean-release.json",
+      "original_release_sha256": "0cc24620189eb481cc2906b7a93677044725028302e33cf83d59bde1813cc5a2",
+      "source_manifest": "/data1/compactfs-native-replay-wmown1m3/root-checks/source-after.json",
+      "source_manifest_sha256": "43e1fde24dfab0cea89bc01230817f8ff138ab71f9e96083f331024dc345371e",
+      "validated_source_inputs": 754,
+      "state": "clean root release copied once; release head/clean stamp retained independently of future main docs"
+    },
+    "candidate": {
+      "binary": "/data1/compactfs-native-prepare-formal-z4l6mjgy/compactfs-candidate",
+      "sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+      "base_commit": "25beaa94c04aa8ec448bf92e4862c67cbf9f0ce6",
+      "vcs_modified": true,
+      "state": "isolated candidate25be+patch, not a clean committed release",
+      "patch": "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate.patch",
+      "patch_sha256": "47526b8d808d599eae4ff59a68ef7be907259976193d38c0832871f8f941b6a5",
+      "source_seal": "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-source-seal.json",
+      "source_seal_sha256": "1c86696d101f26b7953142049a0d3cd1adca93e94c4175867627bf32c372ef18",
+      "source_manifest": "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-source-manifest.json",
+      "source_manifest_sha256": "f170f047588e81344fbd390acd12d1d71c14c7df4939e97e10594c40f9b11531",
+      "source_tree": "/data1/compactfs-native-prepare-j0ztsj65/tree",
+      "validated_source_inputs": 756,
+      "root_six_checks": "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-root-validation.json",
+      "root_six_checks_sha256": "f440f963b9efc2e97e1dd031936eba9e87aeb716addde6cb26760f75ebf40bc3",
+      "independent_review": "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-independent-review.json",
+      "independent_review_sha256": "00f5c8b6b9d7d72b5a17b3c14703aa0a3c89bb219af6b80c97c5bed7fa5e5372"
+    },
+    "helper": {
+      "binary": "/data1/compactfs-native-prepare-formal-z4l6mjgy/unlink-helper",
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "source_sha256": "cd561a819e26d935a7c57ce8d3b008bf56922c4a679c34fed7904c3bd8fbc292",
+      "reused_from": "/data1/compactfs-typed-unlink-formal-gtgkdx2p/unlink-helper",
+      "build": "existing qualified ELF reused byte-exact; no helper build needed"
+    },
+    "native_replay_optimization_in_both_versions": true
+  },
+  "implementation": {
+    "scope": "One callback-scoped nativeWriteTx per prepare attempt, independent immutable batch operation descriptors, nil-first scratch with capacity<=64 reuse after reference clearing, larger capacity discarded before the next callback. No cross-attempt pool.",
+    "unchanged": [
+      "schema/WAL/frame format",
+      "queue512/batch256/100us collection",
+      "callback context and owner-freeze rules",
+      "append/Sync/Close confirmation boundaries"
+    ],
+    "no_new_option": true
+  },
+  "micro": {
+    "scope": "In-memory prepareUpdates only; group-level ns/op/B/op/allocs, not queued WAL/I/O/fsync/FUSE or standalone commit gain",
+    "fresh_processes": 6,
+    "order": [
+      "AB",
+      "BA",
+      "AB"
+    ],
+    "groups_per_process": 10,
+    "benchtime": "1s",
+    "count_each": 1,
+    "environment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": 8,
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "GOGC": "unset",
+      "GOMEMLIMIT": "unset"
+    },
+    "fixture": {
+      "empty_files": 100000,
+      "inode_dentry_parent_keys": 200001,
+      "same_immutable_root_each_iteration": true,
+      "fixture_preencoding_and_full_old_final_integrity_outside_timer": true
+    },
+    "units": "ns/op, B/op and allocs/op describe one whole callback group; ns/callback is a separate benchmark metric.",
+    "excludes": [
+      "admission and queue wakeups",
+      "collection timer",
+      "WAL encoding and append",
+      "fsync",
+      "Namespace publication",
+      "FUSE"
+    ],
+    "groups": [
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/single-put",
+        "callbacks": 1,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 1352.0,
+            "bytes_per_op": 1440.0,
+            "allocs_per_op": 26.0
+          },
+          "candidate": {
+            "ns_per_op": 1366.0,
+            "bytes_per_op": 1440.0,
+            "allocs_per_op": 26.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0081360946745561,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0178041543026706,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9862815884476535,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 1.0081360946745561,
+          "bytes_per_op": 1.0,
+          "allocs_per_op": 1.0
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/unlink-three-ops",
+        "callbacks": 1,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 3604.0,
+            "bytes_per_op": 4120.0,
+            "allocs_per_op": 67.0
+          },
+          "candidate": {
+            "ns_per_op": 3612.0,
+            "bytes_per_op": 4120.0,
+            "allocs_per_op": 67.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.992797783933518,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0027746947835738,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.002219755826859,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 1.002219755826859,
+          "bytes_per_op": 1.0,
+          "allocs_per_op": 1.0
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-4/single-put",
+        "callbacks": 4,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 5024.0,
+            "bytes_per_op": 5616.0,
+            "allocs_per_op": 97.0
+          },
+          "candidate": {
+            "ns_per_op": 4873.0,
+            "bytes_per_op": 5280.0,
+            "allocs_per_op": 91.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9683519108280255,
+              "bytes_per_op": 0.9401709401709402,
+              "allocs_per_op": 0.9381443298969072
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9724660814046289,
+              "bytes_per_op": 0.9401709401709402,
+              "allocs_per_op": 0.9381443298969072
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9670569557451876,
+              "bytes_per_op": 0.9401709401709402,
+              "allocs_per_op": 0.9381443298969072
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.9683519108280255,
+          "bytes_per_op": 0.9401709401709402,
+          "allocs_per_op": 0.9381443298969072
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-4/unlink-three-ops",
+        "callbacks": 4,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 11242.0,
+            "bytes_per_op": 10864.0,
+            "allocs_per_op": 170.0
+          },
+          "candidate": {
+            "ns_per_op": 10694.0,
+            "bytes_per_op": 9664.0,
+            "allocs_per_op": 158.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9529652351738241,
+              "bytes_per_op": 0.8895434462444771,
+              "allocs_per_op": 0.9294117647058824
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9532043854175951,
+              "bytes_per_op": 0.8895434462444771,
+              "allocs_per_op": 0.9294117647058824
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.947785091620708,
+              "bytes_per_op": 0.8895434462444771,
+              "allocs_per_op": 0.9294117647058824
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.9529652351738241,
+          "bytes_per_op": 0.8895434462444771,
+          "allocs_per_op": 0.9294117647058824
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-16/single-put",
+        "callbacks": 16,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 13357.0,
+            "bytes_per_op": 11056.0,
+            "allocs_per_op": 197.0
+          },
+          "candidate": {
+            "ns_per_op": 12283.0,
+            "bytes_per_op": 9376.0,
+            "allocs_per_op": 167.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9187893317350914,
+              "bytes_per_op": 0.8480463096960926,
+              "allocs_per_op": 0.8477157360406091
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9279778393351801,
+              "bytes_per_op": 0.8480463096960926,
+              "allocs_per_op": 0.8477157360406091
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9178061720092655,
+              "bytes_per_op": 0.8480463096960926,
+              "allocs_per_op": 0.8477157360406091
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.9187893317350914,
+          "bytes_per_op": 0.8480463096960926,
+          "allocs_per_op": 0.8477157360406091
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-16/unlink-three-ops",
+        "callbacks": 16,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 32391.0,
+            "bytes_per_op": 22480.0,
+            "allocs_per_op": 332.0
+          },
+          "candidate": {
+            "ns_per_op": 29482.0,
+            "bytes_per_op": 16480.0,
+            "allocs_per_op": 272.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9045722577259115,
+              "bytes_per_op": 0.7330960854092526,
+              "allocs_per_op": 0.8192771084337349
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9123035029087758,
+              "bytes_per_op": 0.7330960854092526,
+              "allocs_per_op": 0.8192771084337349
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.913221865745311,
+              "bytes_per_op": 0.7330960854092526,
+              "allocs_per_op": 0.8192771084337349
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.9123035029087758,
+          "bytes_per_op": 0.7330960854092526,
+          "allocs_per_op": 0.8192771084337349
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-256/single-put",
+        "callbacks": 256,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 172349.0,
+            "bytes_per_op": 106928.0,
+            "allocs_per_op": 1883.0
+          },
+          "candidate": {
+            "ns_per_op": 152662.0,
+            "bytes_per_op": 78368.0,
+            "allocs_per_op": 1373.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.8832717335174559,
+              "bytes_per_op": 0.7329043842585665,
+              "allocs_per_op": 0.7291556027615507
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.8863124404913959,
+              "bytes_per_op": 0.7329043842585665,
+              "allocs_per_op": 0.7291556027615507
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.886728993603288,
+              "bytes_per_op": 0.7329043842585665,
+              "allocs_per_op": 0.7291556027615507
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.8863124404913959,
+          "bytes_per_op": 0.7329043842585665,
+          "allocs_per_op": 0.7291556027615507
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-256/unlink-three-ops",
+        "callbacks": 256,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 434248.0,
+            "bytes_per_op": 249744.0,
+            "allocs_per_op": 3463.0
+          },
+          "candidate": {
+            "ns_per_op": 382773.0,
+            "bytes_per_op": 147744.0,
+            "allocs_per_op": 2443.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.8820792544660141,
+              "bytes_per_op": 0.5915817797424563,
+              "allocs_per_op": 0.7054576956396188
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.8797300160277076,
+              "bytes_per_op": 0.5915817797424563,
+              "allocs_per_op": 0.7054576956396188
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.8889691587387408,
+              "bytes_per_op": 0.5915817797424563,
+              "allocs_per_op": 0.7054576956396188
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 0.8820792544660141,
+          "bytes_per_op": 0.5915817797424563,
+          "allocs_per_op": 0.7054576956396188
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/sync-single-put",
+        "callbacks": 1,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 1324.0,
+            "bytes_per_op": 1424.0,
+            "allocs_per_op": 25.0
+          },
+          "candidate": {
+            "ns_per_op": 1344.0,
+            "bytes_per_op": 1424.0,
+            "allocs_per_op": 25.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.01131221719457,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0204545454545455,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0151057401812689,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 1.0151057401812689,
+          "bytes_per_op": 1.0,
+          "allocs_per_op": 1.0
+        }
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/sync-unlink-three-ops",
+        "callbacks": 1,
+        "medians": {
+          "baseline": {
+            "ns_per_op": 3570.0,
+            "bytes_per_op": 4104.0,
+            "allocs_per_op": 66.0
+          },
+          "candidate": {
+            "ns_per_op": 3578.0,
+            "bytes_per_op": 4104.0,
+            "allocs_per_op": 66.0
+          }
+        },
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.002521714766041,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline": {
+              "ns_per_op": 1.0058823529411764,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline": {
+              "ns_per_op": 0.9952593418851088,
+              "bytes_per_op": 1.0,
+              "allocs_per_op": 1.0
+            }
+          }
+        ],
+        "paired_candidate_over_baseline_median": {
+          "ns_per_op": 1.002521714766041,
+          "bytes_per_op": 1.0,
+          "allocs_per_op": 1.0
+        }
+      }
+    ],
+    "six_process_logs": [
+      {
+        "condition": "baseline",
+        "round": 1,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-00-baseline.log",
+        "sha256": "aae4b57aa9c4c0485427ef9268fd3f592ccf908ee72ec217f5e8e237e7c94ff0"
+      },
+      {
+        "condition": "candidate",
+        "round": 1,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-01-candidate.log",
+        "sha256": "7580932ec6c6602c28330846a31332b3a9b7b539086e3b03d89ec0928e32c2cd"
+      },
+      {
+        "condition": "candidate",
+        "round": 2,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-02-candidate.log",
+        "sha256": "74d6cfb2e5e99d5b63676a96de6a56d15a29688698c242d0a59332e46040b176"
+      },
+      {
+        "condition": "baseline",
+        "round": 2,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-03-baseline.log",
+        "sha256": "9b60efc2fde81e47b3c8b455cb024b821632e616c0dcb812240e21b654cc975c"
+      },
+      {
+        "condition": "baseline",
+        "round": 3,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-04-baseline.log",
+        "sha256": "c7ca5232fd1f81d1f1644d8309047753ea7eaae70b765fcd43c8801a7eba40bd"
+      },
+      {
+        "condition": "candidate",
+        "round": 3,
+        "path": "/data1/compactfs-native-prepare-micro-5bkuwvmp/sample-05-candidate.log",
+        "sha256": "d48123b226918c1dbc3028ff7e5afae271fefbc3104e9863e61d8a427db6e751"
+      }
+    ],
+    "limits": [
+      "AB/BA/AB three pairs is not perfectly order-balanced; no statistical significance claim.",
+      "Owner fixture100k file inode+dentry+parent200001keys, preencoding/seed and full old/final result integrity checks outside ResetTimer; only prepareUpdates loop timed.",
+      "Default GC environment inherited with GOGC/GOMEMLIMIT required unset, no override deletion. CPU0-7/GOMAXPROCS8. TMPDIR owned; no global/tmp fixture.",
+      "Single-callback bytes/allocs identical; sync-single-put time regressed in all three pairs. Do not claim all small operations avoid regression.",
+      "No automatic rerun/failure replacement, no extra sample/CPU profile; no FUSE performance evidence."
+    ]
+  },
+  "formal": {
+    "scope": "raw4MiB/native same new volume for baseline/candidate, same data1 XFS directory and equal path length,100k stablebase+300k fresh empty file single-call unlink,3rounds/P1P16,real directoryfsync outside API",
+    "completed": true,
+    "plan": {
+      "engine": "native",
+      "codec": "raw",
+      "chunk_size_bytes": 4194304,
+      "history": false,
+      "writeback": false,
+      "staging": false,
+      "sync_mode": "backend",
+      "kernel_metadata_cache": true,
+      "direct_io": false,
+      "readdirplus_auto": false,
+      "worker_mode": "local",
+      "GOMAXPROCS": 8,
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "dataset": {
+        "persistent_warm_base": "base/d000000/fNNNNNNNNN,100k immutable empty regular files",
+        "fresh_delete_set": "work/jNNNNNN/fNNNNNNNNN; one new empty regular file per index, never reused across attempts",
+        "file_mode_octal": "0644",
+        "concurrent_geometry": "All workers unlink distinct names in one job directory; same hot-parent geometry for both product versions and XFS",
+        "cpfs_mountpoint": "mntc",
+        "xfs_owned_directory": "mntx",
+        "same_absolute_path_byte_length": true,
+        "same_cpfs_volume_for_all_versions_and_cases": true,
+        "xfs_same_data1_filesystem": true
+      }
+    },
+    "schedule": [
+      {
+        "index": 0,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 3,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 4,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "baseline"
+      },
+      {
+        "index": 5,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 6,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "baseline"
+      },
+      {
+        "index": 7,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 8,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 9,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 10,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 11,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 12,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 13,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 14,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 15,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 16,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 17,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "baseline"
+      }
+    ],
+    "version_order": "P1 AB/BA/AB; P16 BA/AB/BA across rounds; all conditions rotate positions within eachP",
+    "fresh_files_each": 300000,
+    "immutable_base_files": 100000,
+    "samples": 18,
+    "successful_one_shot_unlinks": 5400000,
+    "errors": 0,
+    "minimum_api_seconds": 3.260467401,
+    "timing": "prepare/preflight/API/actual directory fsync/postcheck/ordinary unmount/fresh reopen are separately recorded. One syscall.Unlink per prepared name without mutation retry; helper GODEBUG=asyncpreemptoff=1 uniformly for baseline/candidate/XFS; daemons inherit original environment. Six supported FUSE request counters exclude internal core lookups and UNLINK.",
+    "confirmation": "cpfs directory fsync -> Fsyncdir -> SyncMetadata -> Engine.Sync; XFS own directory fsync; fresh normal CPFS daemon reopens validate full300k absence and stable100kbase. XFS validates by reopening directories, not remounting host XFS.",
+    "rows": [
+      {
+        "index": 0,
+        "round": 1,
+        "condition": "baseline",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 8.788252522,
+        "ops_per_second": 34136.47926581507,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 21.175484701,
+        "prepare_sync_seconds": 0.000116393,
+        "terminal_sync_seconds": 0.000245727,
+        "postverify_process_seconds": 5.031520826043561,
+        "helper_cpu_seconds": 1.806759,
+        "helper_voluntary_context_switches": 650764,
+        "helper_involuntary_context_switches": 27,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/005-unlink-baseline.json",
+        "api_log_sha256": "9b1723444e72ec3b33f44c30fe43c6ea4afe258202f3856372bd1b5c50b8f5a9",
+        "daemon_cpu_seconds": 10.129999999999995,
+        "combined_observer_cpu_us_per_unlink": 39.78919666666665
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "condition": "candidate",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 9.127576396,
+        "ops_per_second": 32867.4323812255,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 22.014537174,
+        "prepare_sync_seconds": 0.000119959,
+        "terminal_sync_seconds": 0.000246559,
+        "postverify_process_seconds": 5.026459301938303,
+        "helper_cpu_seconds": 1.8310400000000002,
+        "helper_voluntary_context_switches": 651299,
+        "helper_involuntary_context_switches": 17,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/012-unlink-candidate.json",
+        "api_log_sha256": "917011a4b02c396442de01faae07e4695e616da6e2ba821be6b02d6a7ac26fb3",
+        "daemon_cpu_seconds": 9.849999999999998,
+        "combined_observer_cpu_us_per_unlink": 38.93679999999999
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "condition": "xfs",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 3.28255073,
+        "ops_per_second": 91392.34232032721,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.401366374,
+        "prepare_sync_seconds": 0.101982853,
+        "terminal_sync_seconds": 0.165909171,
+        "postverify_process_seconds": 0.7725594360381365,
+        "helper_cpu_seconds": 2.0540809999999996,
+        "helper_voluntary_context_switches": 19575,
+        "helper_involuntary_context_switches": 7870,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/017-unlink-xfs.json",
+        "api_log_sha256": "0799fd94a0fe24583093ce891bee8da33f21dbeeee7c9bf9af927b0170ddaeaf"
+      },
+      {
+        "index": 3,
+        "round": 1,
+        "condition": "candidate",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.804301987,
+        "ops_per_second": 27766.717402102175,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 21.605608383,
+        "prepare_sync_seconds": 0.000134036,
+        "terminal_sync_seconds": 0.000270861,
+        "postverify_process_seconds": 5.042053718003444,
+        "helper_cpu_seconds": 3.758248,
+        "helper_voluntary_context_switches": 1308852,
+        "helper_involuntary_context_switches": 101,
+        "metadata_request_deltas": {
+          "getattr_requests": 599807,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/024-unlink-candidate.json",
+        "api_log_sha256": "1264d53fe963f8abea9b752211009aa634b3299bf529721d2246963368e2ee60",
+        "daemon_cpu_seconds": 13.100000000000001,
+        "combined_observer_cpu_us_per_unlink": 56.19416000000001
+      },
+      {
+        "index": 4,
+        "round": 1,
+        "condition": "baseline",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.838783402,
+        "ops_per_second": 27678.383161032925,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 22.368746204,
+        "prepare_sync_seconds": 0.000131264,
+        "terminal_sync_seconds": 0.000234221,
+        "postverify_process_seconds": 5.0822736150585115,
+        "helper_cpu_seconds": 3.747719000000001,
+        "helper_voluntary_context_switches": 1307788,
+        "helper_involuntary_context_switches": 84,
+        "metadata_request_deltas": {
+          "getattr_requests": 599684,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/031-unlink-baseline.json",
+        "api_log_sha256": "3606811579708d516f21f0eb945213221aae439da0692a4e0d5c92b9ee8b3555",
+        "daemon_cpu_seconds": 13.149999999999999,
+        "combined_observer_cpu_us_per_unlink": 56.32573
+      },
+      {
+        "index": 5,
+        "round": 1,
+        "condition": "xfs",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 4.663278496,
+        "ops_per_second": 64332.42197679801,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.409363312,
+        "prepare_sync_seconds": 0.103776412,
+        "terminal_sync_seconds": 0.184342382,
+        "postverify_process_seconds": 0.7709760530851781,
+        "helper_cpu_seconds": 4.292453999999999,
+        "helper_voluntary_context_switches": 473303,
+        "helper_involuntary_context_switches": 3382,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/036-unlink-xfs.json",
+        "api_log_sha256": "02e97df7ee765e70b4912f1aeff93c9ba208f09bab68ef66fe000f7e961f8cd7"
+      },
+      {
+        "index": 6,
+        "round": 2,
+        "condition": "baseline",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.846273809,
+        "ops_per_second": 27659.26854539359,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 22.296862642,
+        "prepare_sync_seconds": 0.000117186,
+        "terminal_sync_seconds": 0.000235267,
+        "postverify_process_seconds": 5.06889051804319,
+        "helper_cpu_seconds": 3.7921440000000004,
+        "helper_voluntary_context_switches": 1306499,
+        "helper_involuntary_context_switches": 96,
+        "metadata_request_deltas": {
+          "getattr_requests": 599682,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/043-unlink-baseline.json",
+        "api_log_sha256": "a26ae6508be0efd86b3af9f143c679f096939fd0ae53c2e28337836fc1207a70",
+        "daemon_cpu_seconds": 13.119999999999997,
+        "combined_observer_cpu_us_per_unlink": 56.373813333333324
+      },
+      {
+        "index": 7,
+        "round": 2,
+        "condition": "xfs",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 4.618966564,
+        "ops_per_second": 64949.59334371142,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.440911669,
+        "prepare_sync_seconds": 0.110175346,
+        "terminal_sync_seconds": 0.005097538,
+        "postverify_process_seconds": 0.7739820460556075,
+        "helper_cpu_seconds": 4.161312000000001,
+        "helper_voluntary_context_switches": 481204,
+        "helper_involuntary_context_switches": 3227,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/048-unlink-xfs.json",
+        "api_log_sha256": "dd6bec58198db5fe78d849928ccd28b0d8d8ab03947bd66f6ba6ca853535b0d3"
+      },
+      {
+        "index": 8,
+        "round": 2,
+        "condition": "candidate",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.332788766,
+        "ops_per_second": 29033.788147024625,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 21.17937386,
+        "prepare_sync_seconds": 0.000133467,
+        "terminal_sync_seconds": 0.000135052,
+        "postverify_process_seconds": 4.998721087002195,
+        "helper_cpu_seconds": 3.75445,
+        "helper_voluntary_context_switches": 1302693,
+        "helper_involuntary_context_switches": 189,
+        "metadata_request_deltas": {
+          "getattr_requests": 599679,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/055-unlink-candidate.json",
+        "api_log_sha256": "3d48422d0b1d3773b5b1c747d64cb9bb9043a7e935ed9d9a06bc51bd8e27015c",
+        "daemon_cpu_seconds": 14.07,
+        "combined_observer_cpu_us_per_unlink": 59.414833333333334
+      },
+      {
+        "index": 9,
+        "round": 2,
+        "condition": "candidate",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 8.797855339,
+        "ops_per_second": 34099.219462058034,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 20.645517641,
+        "prepare_sync_seconds": 0.000105399,
+        "terminal_sync_seconds": 0.000243855,
+        "postverify_process_seconds": 4.958123323973268,
+        "helper_cpu_seconds": 1.805103,
+        "helper_voluntary_context_switches": 649584,
+        "helper_involuntary_context_switches": 24,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/062-unlink-candidate.json",
+        "api_log_sha256": "dda89d19cc6a0fca0e1f4173b2efa8092bd6a71bc0f455488446a4e55fae11b2",
+        "daemon_cpu_seconds": 9.580000000000005,
+        "combined_observer_cpu_us_per_unlink": 37.95034333333335
+      },
+      {
+        "index": 10,
+        "round": 2,
+        "condition": "xfs",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 3.260467401,
+        "ops_per_second": 92011.34779264734,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.437846792,
+        "prepare_sync_seconds": 0.105179056,
+        "terminal_sync_seconds": 0.061672234,
+        "postverify_process_seconds": 0.7729066029423848,
+        "helper_cpu_seconds": 2.052447,
+        "helper_voluntary_context_switches": 17641,
+        "helper_involuntary_context_switches": 7760,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/067-unlink-xfs.json",
+        "api_log_sha256": "cb623b3cd187eb251f40816f7da75411702e4f70e93e6d8241877e538f49a639"
+      },
+      {
+        "index": 11,
+        "round": 2,
+        "condition": "baseline",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 8.856662942,
+        "ops_per_second": 33872.80310480625,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 20.937552781,
+        "prepare_sync_seconds": 0.000115991,
+        "terminal_sync_seconds": 0.000209392,
+        "postverify_process_seconds": 5.014159108046442,
+        "helper_cpu_seconds": 1.8075920000000005,
+        "helper_voluntary_context_switches": 651718,
+        "helper_involuntary_context_switches": 15,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/074-unlink-baseline.json",
+        "api_log_sha256": "34e2b6b1858dc0fafcfa52edf2930756df542701e672225e77b24e4466383132",
+        "daemon_cpu_seconds": 9.909999999999997,
+        "combined_observer_cpu_us_per_unlink": 39.05863999999999
+      },
+      {
+        "index": 12,
+        "round": 3,
+        "condition": "xfs",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 3.383982783,
+        "ops_per_second": 88652.93331487969,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.411810304,
+        "prepare_sync_seconds": 1.2967e-05,
+        "terminal_sync_seconds": 0.14651007,
+        "postverify_process_seconds": 0.7769274030579254,
+        "helper_cpu_seconds": 2.166932,
+        "helper_voluntary_context_switches": 19136,
+        "helper_involuntary_context_switches": 7842,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/079-unlink-xfs.json",
+        "api_log_sha256": "95ca3ddf93967192984ce3672427ae6a9f5de3cf55d9eed1888fec91cc3b1b6e"
+      },
+      {
+        "index": 13,
+        "round": 3,
+        "condition": "baseline",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 9.162965289,
+        "ops_per_second": 32740.49290136954,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 21.916527954,
+        "prepare_sync_seconds": 0.000139103,
+        "terminal_sync_seconds": 0.000249087,
+        "postverify_process_seconds": 5.003107663011178,
+        "helper_cpu_seconds": 1.8325339999999999,
+        "helper_voluntary_context_switches": 654453,
+        "helper_involuntary_context_switches": 14,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/086-unlink-baseline.json",
+        "api_log_sha256": "9fec69607428c9c45d69cee67e7531230dde32f972d6012ba2b21bbaed72ef3c",
+        "daemon_cpu_seconds": 10.059999999999995,
+        "combined_observer_cpu_us_per_unlink": 39.64177999999998
+      },
+      {
+        "index": 14,
+        "round": 3,
+        "condition": "candidate",
+        "concurrency": 1,
+        "fresh_files": 300000,
+        "api_seconds": 8.841029222,
+        "ops_per_second": 33932.70087304775,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 20.947443348,
+        "prepare_sync_seconds": 0.000122805,
+        "terminal_sync_seconds": 0.000287152,
+        "postverify_process_seconds": 5.013801609980874,
+        "helper_cpu_seconds": 1.8111230000000005,
+        "helper_voluntary_context_switches": 650604,
+        "helper_involuntary_context_switches": 25,
+        "metadata_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/093-unlink-candidate.json",
+        "api_log_sha256": "f16a8d2e020d4d325388c9887eafd7e58ec26bab710344fd61c717bafd6da56e",
+        "daemon_cpu_seconds": 10.230000000000004,
+        "combined_observer_cpu_us_per_unlink": 40.13707666666668
+      },
+      {
+        "index": 15,
+        "round": 3,
+        "condition": "xfs",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 4.647239587,
+        "ops_per_second": 64554.45095604881,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 5.445763468,
+        "prepare_sync_seconds": 0.102187655,
+        "terminal_sync_seconds": 0.18956903,
+        "postverify_process_seconds": 0.7730727139860392,
+        "helper_cpu_seconds": 4.145831,
+        "helper_voluntary_context_switches": 474626,
+        "helper_involuntary_context_switches": 3406,
+        "metadata_request_deltas": null,
+        "base_digest_after": "003f38232ef8de478f9b2b7a5b77f8895c41eda69b27701a57428ca54dda49dd",
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/098-unlink-xfs.json",
+        "api_log_sha256": "4f92c4c6d57bab2fd732ac50a33499dfb94c5d99b3b7dd0a94636da3606454ff"
+      },
+      {
+        "index": 16,
+        "round": 3,
+        "condition": "candidate",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.802466848,
+        "ops_per_second": 27771.434453005786,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 21.108334585,
+        "prepare_sync_seconds": 0.000129824,
+        "terminal_sync_seconds": 0.000219982,
+        "postverify_process_seconds": 5.049738793983124,
+        "helper_cpu_seconds": 3.7790750000000006,
+        "helper_voluntary_context_switches": 1308400,
+        "helper_involuntary_context_switches": 117,
+        "metadata_request_deltas": {
+          "getattr_requests": 599784,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/105-unlink-candidate.json",
+        "api_log_sha256": "4c320a2165b662580f3348b21e2e683f6da580c84a63e991e41f80c6557a1fb0",
+        "daemon_cpu_seconds": 13.019999999999996,
+        "combined_observer_cpu_us_per_unlink": 55.99691666666665
+      },
+      {
+        "index": 17,
+        "round": 3,
+        "condition": "baseline",
+        "concurrency": 16,
+        "fresh_files": 300000,
+        "api_seconds": 10.186441623,
+        "ops_per_second": 29450.912409160526,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_dataset_validation": 20.977749691,
+        "prepare_sync_seconds": 0.000121115,
+        "terminal_sync_seconds": 0.000296665,
+        "postverify_process_seconds": 5.023253472987562,
+        "helper_cpu_seconds": 3.7728220000000006,
+        "helper_voluntary_context_switches": 1304881,
+        "helper_involuntary_context_switches": 164,
+        "metadata_request_deltas": {
+          "getattr_requests": 599658,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest_after": "226f29e78416b1adb6df225c67c8a2961abb00a6cdca6f2fe348c6534b4b05a3",
+        "reopen_verified": true,
+        "api_log": "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/logs/112-unlink-baseline.json",
+        "api_log_sha256": "7925aa676b3548c2e68f20927a0a22ad24cde761969c90b2ffea204f9ce0316c",
+        "daemon_cpu_seconds": 13.840000000000003,
+        "combined_observer_cpu_us_per_unlink": 58.70940666666668
+      }
+    ],
+    "group_medians": {
+      "1": {
+        "baseline": {
+          "api_seconds": 8.856662942,
+          "ops_per_second": 33872.80310480625,
+          "prepare_seconds_includes_dataset_validation": 21.175484701,
+          "prepare_sync_seconds": 0.000116393,
+          "terminal_sync_seconds": 0.000245727,
+          "postverify_process_seconds": 5.014159108046442,
+          "helper_cpu_seconds": 1.8075920000000005,
+          "helper_voluntary_context_switches": 651718,
+          "helper_involuntary_context_switches": 15,
+          "daemon_cpu_seconds": 10.059999999999995,
+          "combined_observer_cpu_us_per_unlink": 39.64177999999998
+        },
+        "candidate": {
+          "api_seconds": 8.841029222,
+          "ops_per_second": 33932.70087304775,
+          "prepare_seconds_includes_dataset_validation": 20.947443348,
+          "prepare_sync_seconds": 0.000119959,
+          "terminal_sync_seconds": 0.000246559,
+          "postverify_process_seconds": 5.013801609980874,
+          "helper_cpu_seconds": 1.8111230000000005,
+          "helper_voluntary_context_switches": 650604,
+          "helper_involuntary_context_switches": 24,
+          "daemon_cpu_seconds": 9.849999999999998,
+          "combined_observer_cpu_us_per_unlink": 38.93679999999999
+        },
+        "xfs": {
+          "api_seconds": 3.28255073,
+          "ops_per_second": 91392.34232032721,
+          "prepare_seconds_includes_dataset_validation": 5.411810304,
+          "prepare_sync_seconds": 0.101982853,
+          "terminal_sync_seconds": 0.14651007,
+          "postverify_process_seconds": 0.7729066029423848,
+          "helper_cpu_seconds": 2.0540809999999996,
+          "helper_voluntary_context_switches": 19136,
+          "helper_involuntary_context_switches": 7842
+        }
+      },
+      "16": {
+        "baseline": {
+          "api_seconds": 10.838783402,
+          "ops_per_second": 27678.383161032925,
+          "prepare_seconds_includes_dataset_validation": 22.296862642,
+          "prepare_sync_seconds": 0.000121115,
+          "terminal_sync_seconds": 0.000235267,
+          "postverify_process_seconds": 5.06889051804319,
+          "helper_cpu_seconds": 3.7728220000000006,
+          "helper_voluntary_context_switches": 1306499,
+          "helper_involuntary_context_switches": 96,
+          "daemon_cpu_seconds": 13.149999999999999,
+          "combined_observer_cpu_us_per_unlink": 56.373813333333324
+        },
+        "candidate": {
+          "api_seconds": 10.802466848,
+          "ops_per_second": 27771.434453005786,
+          "prepare_seconds_includes_dataset_validation": 21.17937386,
+          "prepare_sync_seconds": 0.000133467,
+          "terminal_sync_seconds": 0.000219982,
+          "postverify_process_seconds": 5.042053718003444,
+          "helper_cpu_seconds": 3.758248,
+          "helper_voluntary_context_switches": 1308400,
+          "helper_involuntary_context_switches": 117,
+          "daemon_cpu_seconds": 13.100000000000001,
+          "combined_observer_cpu_us_per_unlink": 56.19416000000001
+        },
+        "xfs": {
+          "api_seconds": 4.647239587,
+          "ops_per_second": 64554.45095604881,
+          "prepare_seconds_includes_dataset_validation": 5.440911669,
+          "prepare_sync_seconds": 0.103776412,
+          "terminal_sync_seconds": 0.184342382,
+          "postverify_process_seconds": 0.7730727139860392,
+          "helper_cpu_seconds": 4.161312000000001,
+          "helper_voluntary_context_switches": 474626,
+          "helper_involuntary_context_switches": 3382
+        }
+      }
+    },
+    "paired": {
+      "1": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 0.962824318386565,
+          "candidate_throughput_change_percent": -3.7175681613434985,
+          "combined_observer_cpu_change_percent": -2.1422816695888525
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 1.0066843112024484,
+          "candidate_throughput_change_percent": 0.668431120244839,
+          "combined_observer_cpu_change_percent": -2.837519859028992
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 1.0364138675391883,
+          "candidate_throughput_change_percent": 3.6413867539188294,
+          "combined_observer_cpu_change_percent": 1.2494309454991637
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 1.003191452353099,
+          "candidate_throughput_change_percent": 0.31914523530989225,
+          "combined_observer_cpu_change_percent": -0.23358774045181274
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 1.049694719850426,
+          "candidate_throughput_change_percent": 4.969471985042606,
+          "combined_observer_cpu_change_percent": 5.394384059170765
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 0.9429736528083813,
+          "candidate_throughput_change_percent": -5.702634719161869,
+          "combined_observer_cpu_change_percent": -4.620196581785752
+        }
+      ]
+    },
+    "paired_median_candidate_throughput_change_percent": {
+      "1": 0.668431120244839,
+      "16": 0.31914523530989225
+    },
+    "xfs_over_candidate_paired": {
+      "1": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.7806352884605685
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.6983417580870945
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.6126105801762285
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.3168897153081374
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.2370347615272324
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.32449105447853
+        }
+      ]
+    },
+    "xfs_over_candidate_paired_median": {
+      "1": 2.6983417580870945,
+      "16": 2.3168897153081374
+    },
+    "normal_unmount_and_observed_wait_zero_generations": 13,
+    "bound_source_ELF_production_files": 780,
+    "all_dirfsync_postverify_reopen": true,
+    "source_ELF_production_and_owned_resource_end_guards": true,
+    "failed_replayed_or_short_samples": 0,
+    "continuation": false,
+    "limits": [
+      "Only3pairs eachP withP1 AB/BA/AB andP16 BA/AB/BA; no statistical significance or causal attribution.",
+      "API timer excludes preparation/preflight/fsync/postverify/open/close. prepare_seconds includes dataset validation, not pure create. CPFS sync is directoryfsync->SyncMetadata->Engine.Sync; XFS own directoryfsync.",
+      "CPFS fresh daemon reopen verifies persistedabsence+base. XFS directory reopening is not remounting the host filesystem. Verify generation is an rw mount used only for verification.",
+      "Six supported FUSE request counters exclude UNLINK and internal core lookups; CPU/context observers retain original bracket andjiffy precision, not per-function profiling.",
+      "Helper asyncpreemptoff1 applies uniformly to all3conditions, daemon environment unchanged. No mutation retry, short-window replacement, failed restart, continuation, smoke or extra profile.",
+      "Candidate is honestly dirty25be+patch47526b; baseline clean25be, nativeReplay improvement included in both; no product integration decision made by this harness."
+    ]
+  },
+  "correctness": {
+    "source_inputs": 756,
+    "source_unchanged_during_full_checks": true,
+    "checks": [
+      {
+        "label": "full-test",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "./...",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 32.66089896194171,
+        "log_sha256": "4a1db09bb6d0f67c679ee512a2588658766c66f07137304d44d22cfd9bd50f14",
+        "test_pass_events": 2374,
+        "test_fail_events": 0,
+        "test_skip_events": 26,
+        "failed_tests": []
+      },
+      {
+        "label": "vet",
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 3.972111711045727,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "test_pass_events": 0,
+        "test_fail_events": 0,
+        "test_skip_events": 0,
+        "failed_tests": []
+      },
+      {
+        "label": "build",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-native-prepare-j0ztsj65/root-checks/compactfs",
+          "."
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 4.84827475505881,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "test_pass_events": 0,
+        "test_fail_events": 0,
+        "test_skip_events": 0,
+        "failed_tests": []
+      },
+      {
+        "label": "related-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "./fs/meta",
+          "./fs/core",
+          "./fs/cluster/files",
+          "./fs/option",
+          "./export/fuse",
+          "./export/afero",
+          "./export/blk",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 23.802064470015466,
+        "log_sha256": "f04e0cc8669c5464a1c2770b2ed134743c943f61d57f737903b21814cf716a07",
+        "test_pass_events": 1451,
+        "test_fail_events": 0,
+        "test_skip_events": 24,
+        "failed_tests": []
+      },
+      {
+        "label": "mounted-normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "./export/fuse",
+          "-run",
+          "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1"
+        },
+        "exit_code": 0,
+        "wall_seconds": 1.2336426719557494,
+        "log_sha256": "17fc876a0ac11e3edbe6525496905cbb4044e6922458ddbce767fe91546e0af0",
+        "test_pass_events": 70,
+        "test_fail_events": 0,
+        "test_skip_events": 0,
+        "failed_tests": []
+      },
+      {
+        "label": "mounted-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "./export/fuse",
+          "-run",
+          "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1"
+        },
+        "exit_code": 0,
+        "wall_seconds": 15.224514052039012,
+        "log_sha256": "a78962f1871993f96bbc0746892021e351f3a55e4c715dfd0fc4078dfd8b4ccc",
+        "test_pass_events": 70,
+        "test_fail_events": 0,
+        "test_skip_events": 0,
+        "failed_tests": []
+      }
+    ],
+    "all_six_passed": true,
+    "independent_source_review_pass_checks": 38,
+    "independent_source_review_blockers": 0,
+    "test_events_include_parent_groups": true,
+    "full_xfstests_claim": false
+  },
+  "artifact_sha256": {
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/REPORT.md": "98e0254d5e243e9099cb35fda1e5b2aadfa79fe3b5b7e8966b175f80d9236b66",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/baseline-clean-release.json": "0cc24620189eb481cc2906b7a93677044725028302e33cf83d59bde1813cc5a2",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-independent-review.json": "00f5c8b6b9d7d72b5a17b3c14703aa0a3c89bb219af6b80c97c5bed7fa5e5372",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-root-validation.json": "f440f963b9efc2e97e1dd031936eba9e87aeb716addde6cb26760f75ebf40bc3",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-source-manifest.json": "f170f047588e81344fbd390acd12d1d71c14c7df4939e97e10594c40f9b11531",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate-source-seal.json": "1c86696d101f26b7953142049a0d3cd1adca93e94c4175867627bf32c372ef18",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/candidate.patch": "47526b8d808d599eae4ff59a68ef7be907259976193d38c0832871f8f941b6a5",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/derive.py": "a1974ca1919f352959bf9b77659616a2a9e4b834e42062f63fab27790e77a428",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/derived-summary.json": "07ff1c45ac39e1790a22950434438296b6103850fd24468b3ed6ab4542dfc59b",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/final-receipt.json": "359843b441ff59757b37ded179cbfa0e07671b3146a28e0e155722f121e16218",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-ready.json": "ab54fe13d47ea2a6b2d70e16cb2ce9fed158d9b10ddb67086de3bfabe14a4ca9",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/formal-run/results.json": "dbcd397a46617e942854dc3a167eba8157c9ce8726e93108e55ec550c0488bef",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/plan.json": "db27cd3f37642780db7d9daab89b49385220c871d2ea86adde118fd405cfc441",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/root-review.json": "7b7ff538047f9827879956ef6ac29564dfb258bb87e24136e068dfda08145681",
+    "/data1/compactfs-native-prepare-formal-z4l6mjgy/run-formal.py": "587ddab68cae21810130f21d192348fff8e336f0500453526629ffab1d9a0174",
+    "/data1/compactfs-native-prepare-j0ztsj65/source-seal.json": "1c86696d101f26b7953142049a0d3cd1adca93e94c4175867627bf32c372ef18",
+    "/data1/compactfs-native-prepare-j0ztsj65/target-validation.json": "2bff3b0da72df3027fdc7715203dca7d88e265fed4a8a5a664673951ce20be01",
+    "/data1/compactfs-native-prepare-micro-5bkuwvmp/REPORT.md": "6d09c6c55305b7bb6d1038ab23901286e6799d217efec0841c28e6dd8aa0461d",
+    "/data1/compactfs-native-prepare-micro-5bkuwvmp/build-binding.json": "95193c3afa84b15140297df5fceec4d8fba837713c9b15b934ef15e76f13e764",
+    "/data1/compactfs-native-prepare-micro-5bkuwvmp/derived-summary.json": "08e863f03407729bb4ed0c923a42cc3f706afa1b1b14a3b8feca8a4aea098567",
+    "/data1/compactfs-native-prepare-micro-5bkuwvmp/final-receipt.json": "1c86529a106a9d0e78982623d67adab3e9d16a1613988d35cfae5c18ed701613",
+    "/data1/compactfs-native-prepare-micro-5bkuwvmp/results.json": "52d9cae3a26e0fac5d9c6a76ff14200af52891819396eb12cb817ce0661302e4",
+    "/data1/compactfs-native-prepare-review-9zt92_r2/review.json": "00f5c8b6b9d7d72b5a17b3c14703aa0a3c89bb219af6b80c97c5bed7fa5e5372"
+  }
+}

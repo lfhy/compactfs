@@ -44,6 +44,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[native准备暂存复用对照](metadata-native-prepare-validation-20261113.md)区分十组RAM准备微基准与18例同盘FUSE删除：多回调分配下降，单同步Put微回退1.51%；真实P1/P16配对变化+0.67%/+0.32%且轮次符号混合，没有确认FUSE提速，XFS仍快约2.70/2.32倍。
+
 2026-11-13 的[native启动回放实测](metadata-native-replay-validation-20261113.md)保留同一1.58GB WAL、三轮AB/BA/AB暖态public OpenNative对照：中位32.71→13.81秒，累计分配34.26→4.97GB。六次完整KV、正常Close及WAL字节验证通过；Open含原fsync/init，不是FUSE/XFS吞吐或冷盘恢复速度。
 
 2026-11-13 的[原子删除门禁实测](metadata-typed-unlink-performance-20261113.md)绑定干净 `929cc610` / `8fdd3b8`，同盘18例共540万次成功删除。新版单并发配对中位回退3.47%、16并发提升6.47%；XFS仍快约2.76倍/2.21倍（配对中位）。原正式run末例启动超时后只续尚未执行的一例，原失败及全部短验证保留；额外parent GETATTR由独立协议日志确认，不能据此声称CPU占比或整体达到XFS。

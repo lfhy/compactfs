@@ -132,6 +132,11 @@ type nativePreparedBatch struct {
 	bytes int
 }
 
+// Retain only a small descriptor buffer between callbacks of one prepare
+// attempt. Larger callbacks keep the normal transaction limits, but must not
+// leave their large scratch allocation attached to subsequent small callbacks.
+const nativePreparedOpsRetainLimit = 64
+
 // prepareUpdates does no I/O. Callback-local overlays retain the original
 // per-transaction limits even when a whole group needs several bounded frames.
 // A failed synchronous callback is removed and the remaining idempotent
@@ -139,7 +144,12 @@ type nativePreparedBatch struct {
 func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate) ([]nativePreparedBatch, *nativeNode, *nativeUpdate, error) {
 	var batches []nativePreparedBatch
 	batch := nativePreparedBatch{bytes: 4}
-	var owner nativeTreeOwner
+	// Tx is callback-scoped, so a single attempt can reuse its object and small
+	// ops scratch. Each completed callback has already copied its descriptors
+	// into batch.ops before the next callback clears the scratch. Values stay
+	// immutable and owned by the prepared frames/tree; clear only releases the
+	// scratch references. No object or backing array is pooled across attempts.
+	var tx nativeWriteTx
 	for _, update := range updates {
 		ctx := update.ctx
 		if update.async {
@@ -147,8 +157,17 @@ func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate)
 		} else if err := ctx.Err(); err != nil {
 			return nil, nil, update, err
 		}
-		tx := &nativeWriteTx{nativeReadTx: nativeReadTx{root: root, ctx: ctx}, owner: owner, bytes: 4}
-		if err := update.fn(tx); err != nil {
+		if cap(tx.ops) > nativePreparedOpsRetainLimit {
+			tx.ops = nil
+		} else {
+			clear(tx.ops)
+			tx.ops = tx.ops[:0]
+		}
+		tx.nativeReadTx = nativeReadTx{root: root, ctx: ctx}
+		tx.bytes = 4
+		// owner deliberately survives, including a preceding read-only callback's
+		// iterator freeze. A retry calls prepareUpdates with a fresh entire Tx.
+		if err := update.fn(&tx); err != nil {
 			return nil, nil, update, err
 		}
 		if !update.async {
@@ -161,7 +180,6 @@ func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate)
 			batch = nativePreparedBatch{bytes: 4}
 		}
 		root = tx.root
-		owner = tx.owner
 		batch.ops = append(batch.ops, tx.ops...)
 		batch.bytes += tx.bytes - 4
 	}
