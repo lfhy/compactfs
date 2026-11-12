@@ -300,3 +300,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 随后[属性锁与 FUSE 成本验证](metadata-fuse-cost-validation-20261113.md)拒绝了共享属性锁候选：同卷三轮 P16 回退8.99%，候选未合入。独立最小 RAM FUSE 参照的 P1/P16 为93,149/434,861次/s，同轮 XFS 为429,949/2,635,460次/s；移除数据库后仍有请求路径差距。RAM不提供持久化，不能作为同语义性能或数学上限；产品API吞吐、独立参照与待测传输方案分开记录。
 
 [官方Go-FUSE候选验证](metadata-gofuse-validation-20261113.md)另以24个RAM样本评估精确cddb592：Err-only约提高2%，显式访问Done后P16三轮均回退，中位−2.18%。因此保留现有v2.12.1，未迁移产品API；两组参照不提供新版产品吞吐或精确分配因果结论。
+
+[短窗口轮询验证](metadata-fuse-poll-validation-20261113.md)另测24个同100k文件的RAM样本及CPU：20µs轮询P1中位提高10.05%但逐轮不稳定，CPU-s/百万次增加153.9%，P16吞吐下降4.10%。该外部原型不进入产品，官方阻塞读取保持；空闲唤醒、诊断计量边界和默认禁用smoke另列。

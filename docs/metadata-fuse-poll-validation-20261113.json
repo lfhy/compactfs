@@ -1,0 +1,556 @@
+{
+  "kind": "compactfs-fuse-read-poll-validation-v1",
+  "date": "2026-11-13",
+  "goal_achieved": false,
+  "decision": "Reject prototype for product integration; retain official go-fuse v2.12.1 and blocking reads.",
+  "formal_samples": 24,
+  "smoke_samples": 10,
+  "formal_closed_daemons": 9,
+  "smoke_closed_daemons": 4,
+  "product_changed": false,
+  "groups": {
+    "stock-p1": {
+      "median_ops_per_second": 92490.76291744794,
+      "median_combined_cpu_seconds_per_million_ops": 8.07279,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 92791.78493691061,
+          "combined_cpu_seconds_per_million_ops": 8.018675000000002,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 92490.76291744794,
+          "combined_cpu_seconds_per_million_ops": 8.222325,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 92271.93378191038,
+          "combined_cpu_seconds_per_million_ops": 8.07279,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        }
+      ]
+    },
+    "stock-p16": {
+      "median_ops_per_second": 445128.2977960541,
+      "median_combined_cpu_seconds_per_million_ops": 14.158423333333335,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 433440.79993892217,
+          "combined_cpu_seconds_per_million_ops": 14.158423333333335,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 445128.2977960541,
+          "combined_cpu_seconds_per_million_ops": 14.17567888888889,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 446463.65647382964,
+          "combined_cpu_seconds_per_million_ops": 14.025864444444444,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        }
+      ]
+    },
+    "poll0-p1": {
+      "median_ops_per_second": 86044.772808124,
+      "median_combined_cpu_seconds_per_million_ops": 19.710519999999995,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 86044.772808124,
+          "combined_cpu_seconds_per_million_ops": 19.57713,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 85555.93291473232,
+          "combined_cpu_seconds_per_million_ops": 20.282225,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 86243.57233716563,
+          "combined_cpu_seconds_per_million_ops": 19.710519999999995,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        }
+      ]
+    },
+    "poll0-p16": {
+      "median_ops_per_second": 402740.3311309523,
+      "median_combined_cpu_seconds_per_million_ops": 16.739514444444445,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 402598.8431692633,
+          "combined_cpu_seconds_per_million_ops": 16.739514444444445,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 402740.3311309523,
+          "combined_cpu_seconds_per_million_ops": 16.76761666666667,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 408663.9078762175,
+          "combined_cpu_seconds_per_million_ops": 16.58722444444444,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        }
+      ]
+    },
+    "poll20-p1": {
+      "median_ops_per_second": 101790.50257457445,
+      "median_combined_cpu_seconds_per_million_ops": 20.49854,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 87288.33399516511,
+          "combined_cpu_seconds_per_million_ops": 29.77206,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 200000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 102967.46795672218,
+          "combined_cpu_seconds_per_million_ops": 20.31822,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 300000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 101790.50257457445,
+          "combined_cpu_seconds_per_million_ops": 20.49854,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 300000
+          }
+        }
+      ]
+    },
+    "poll20-p16": {
+      "median_ops_per_second": 426894.7988424085,
+      "median_combined_cpu_seconds_per_million_ops": 16.287805555555554,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 426894.7988424085,
+          "combined_cpu_seconds_per_million_ops": 16.287805555555554,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 1,
+          "ops_per_second": 428479.8540610566,
+          "combined_cpu_seconds_per_million_ops": 16.291734444444444,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        },
+        {
+          "round": 2,
+          "ops_per_second": 423916.9360801671,
+          "combined_cpu_seconds_per_million_ops": 16.25506888888889,
+          "additional_setattr_requests": 0,
+          "timed_metadata_delta": {
+            "getattr": 0,
+            "lookup": 0,
+            "setattr": 900000
+          }
+        }
+      ]
+    },
+    "xfs-p1": {
+      "median_ops_per_second": 462436.34965388593,
+      "median_combined_cpu_seconds_per_million_ops": 2.179386,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 462436.34965388593,
+          "combined_cpu_seconds_per_million_ops": 2.179386,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        },
+        {
+          "round": 1,
+          "ops_per_second": 464223.3853328826,
+          "combined_cpu_seconds_per_million_ops": 2.171307,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        },
+        {
+          "round": 2,
+          "ops_per_second": 462338.73353928066,
+          "combined_cpu_seconds_per_million_ops": 2.18055,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        }
+      ]
+    },
+    "xfs-p16": {
+      "median_ops_per_second": 2548292.348524576,
+      "median_combined_cpu_seconds_per_million_ops": 2.6795072549019605,
+      "rounds": [
+        {
+          "round": 0,
+          "ops_per_second": 2511728.1216989444,
+          "combined_cpu_seconds_per_million_ops": 2.6795072549019605,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        },
+        {
+          "round": 1,
+          "ops_per_second": 2548292.348524576,
+          "combined_cpu_seconds_per_million_ops": 2.6778801960784313,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        },
+        {
+          "round": 2,
+          "ops_per_second": 2578422.3449741774,
+          "combined_cpu_seconds_per_million_ops": 2.6878763461538457,
+          "additional_setattr_requests": null,
+          "timed_metadata_delta": null
+        }
+      ]
+    }
+  },
+  "paired_comparisons": [
+    {
+      "condition": "poll0",
+      "concurrency": 1,
+      "pairs": [
+        {
+          "round": 0,
+          "ops_percent_vs_stock": -7.271130880146249,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 144.14420088106817
+        },
+        {
+          "round": 1,
+          "ops_percent_vs_stock": -7.497862255612775,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 146.6726260516338
+        },
+        {
+          "round": 2,
+          "ops_percent_vs_stock": -6.53325577742101,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 144.1599496580488
+        }
+      ]
+    },
+    {
+      "condition": "poll0",
+      "concurrency": 16,
+      "pairs": [
+        {
+          "round": 0,
+          "ops_percent_vs_stock": -7.115609968882708,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 18.230074425267517
+        },
+        {
+          "round": 1,
+          "ops_percent_vs_stock": -9.522640298308527,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 18.284399626245616
+        },
+        {
+          "round": 2,
+          "ops_percent_vs_stock": -8.466478301090529,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 18.261690822304622
+        }
+      ]
+    },
+    {
+      "condition": "poll20",
+      "concurrency": 1,
+      "pairs": [
+        {
+          "round": 0,
+          "ops_percent_vs_stock": -5.930967860449399,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 271.2840338335198
+        },
+        {
+          "round": 1,
+          "ops_percent_vs_stock": 11.327298758066418,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 147.11039760651641
+        },
+        {
+          "round": 2,
+          "ops_percent_vs_stock": 10.315779026764215,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 153.92138281808397
+        }
+      ]
+    },
+    {
+      "condition": "poll20",
+      "concurrency": 16,
+      "pairs": [
+        {
+          "round": 0,
+          "ops_percent_vs_stock": -1.510241098077536,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 15.039684660431018
+        },
+        {
+          "round": 1,
+          "ops_percent_vs_stock": -3.7401449913268214,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 14.927366598393753
+        },
+        {
+          "round": 2,
+          "ops_percent_vs_stock": -5.050068480766501,
+          "cpu_seconds_per_million_ops_percent_vs_stock": 15.893526229874677
+        }
+      ]
+    }
+  ],
+  "idle": {
+    "stock": {
+      "seconds_requested_per_generation": 5,
+      "rounds": [
+        {
+          "seconds_observed": 5.000391410896555,
+          "delta": {
+            "user_seconds": 7.49999999998252e-05,
+            "system_seconds": 9.599999999920783e-05,
+            "voluntary_switches": 13,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.00017099999999903304,
+            "one_cpu_fraction": 3.419732295883879e-05
+          }
+        },
+        {
+          "seconds_observed": 5.000410952954553,
+          "delta": {
+            "user_seconds": 0.00023899999999965615,
+            "system_seconds": 0.0,
+            "voluntary_switches": 70,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.00023899999999965615,
+            "one_cpu_fraction": 4.779607161256219e-05
+          }
+        },
+        {
+          "seconds_observed": 5.000476665911265,
+          "delta": {
+            "user_seconds": 8.300000000005525e-05,
+            "system_seconds": 0.0001020000000000465,
+            "voluntary_switches": 14,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.00018500000000010175,
+            "one_cpu_fraction": 3.699647300851631e-05
+          }
+        }
+      ],
+      "median_cpu_percent_of_one_cpu": 0.0036996473008516313,
+      "median_voluntary_switches_per_second": 2.79973309253483
+    },
+    "poll0": {
+      "seconds_requested_per_generation": 5,
+      "rounds": [
+        {
+          "seconds_observed": 5.000496917054988,
+          "delta": {
+            "user_seconds": 0.004687000000000552,
+            "system_seconds": 0.0,
+            "voluntary_switches": 1858,
+            "involuntary_switches": 2,
+            "cpu_seconds": 0.004687000000000552,
+            "one_cpu_fraction": 0.0009373068472484793
+          }
+        },
+        {
+          "seconds_observed": 5.00047764996998,
+          "delta": {
+            "user_seconds": 0.004222999999999644,
+            "system_seconds": 0.00015300000000095793,
+            "voluntary_switches": 1999,
+            "involuntary_switches": 1,
+            "cpu_seconds": 0.004376000000000602,
+            "one_cpu_fraction": 0.0008751164001356695
+          }
+        },
+        {
+          "seconds_observed": 5.000373595976271,
+          "delta": {
+            "user_seconds": 0.002060000000000173,
+            "system_seconds": 0.002088999999998009,
+            "voluntary_switches": 1444,
+            "involuntary_switches": 2,
+            "cpu_seconds": 0.004148999999998182,
+            "one_cpu_fraction": 0.000829738002643807
+          }
+        }
+      ],
+      "median_cpu_percent_of_one_cpu": 0.08751164001356695,
+      "median_voluntary_switches_per_second": 371.5630727944249
+    },
+    "poll20": {
+      "seconds_requested_per_generation": 5,
+      "rounds": [
+        {
+          "seconds_observed": 5.000528318108991,
+          "delta": {
+            "user_seconds": 0.0017270000000007002,
+            "system_seconds": 0.0025050000000064188,
+            "voluntary_switches": 1772,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.004232000000007119,
+            "one_cpu_fraction": 0.0008463105757608228
+          }
+        },
+        {
+          "seconds_observed": 5.0005466339644045,
+          "delta": {
+            "user_seconds": 0.0008119999999998129,
+            "system_seconds": 0.003289000000002318,
+            "voluntary_switches": 1518,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.004101000000002131,
+            "one_cpu_fraction": 0.000820110339967149
+          }
+        },
+        {
+          "seconds_observed": 5.000378206023015,
+          "delta": {
+            "user_seconds": 0.0032680000000002707,
+            "system_seconds": 0.000764000000000209,
+            "voluntary_switches": 1597,
+            "involuntary_switches": 0,
+            "cpu_seconds": 0.00403200000000048,
+            "one_cpu_fraction": 0.0008063390075462467
+          }
+        }
+      ],
+      "median_cpu_percent_of_one_cpu": 0.0820110339967149,
+      "median_voluntary_switches_per_second": 319.37584202658803
+    }
+  },
+  "evidence": {
+    "report": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/report.json",
+      "sha256": "e676d239ce86e9dfe6418437083ea9717e614061fc4bc7ac671d8fb20f40cff3"
+    },
+    "results": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/results.json",
+      "sha256": "e8628b6d8e47f2a12f0df405b318d3876ed5d81520370def87ae779f0cb80597"
+    },
+    "final_validation": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/final-validation.json",
+      "sha256": "a87d84e0da309d9ba36afbd06ecc4cc8054cda143dcd9601f39e3e5bebf9b394"
+    },
+    "source_freeze": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/source-freeze.json",
+      "sha256": "72f875c40c1bc8c301365066de842c7c39b0c374eae6767d641daaf37ec7e4cc"
+    },
+    "prototype_freeze": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/prototype-freeze.json",
+      "sha256": "4867aa06e060f7b3bc6e70f830ff1d0a7781554acd32ad16d2a5356531781642"
+    },
+    "helper_instrumentation": {
+      "path": "/data1/compactfs-gofuse-spin-ram-fbsdgklg/helper-instrumentation.patch",
+      "sha256": "fa48f950151d94d90c4c581e14b742c7568bca1b04b06d39e858da2993711fff"
+    },
+    "dependency_tests": {
+      "path": "/data1/compactfs-gofuse-spin-msvlhhi3/validation.json",
+      "sha256": "9d836d811da8402a60037ceb5dc469cf773c2c6c7c5eba80a61060ea090d0b98"
+    },
+    "prototype_patch": {
+      "path": "/data1/compactfs-gofuse-spin-msvlhhi3/poll-experiment.patch",
+      "sha256": "ec3fa5b30fd51adaccd416c876bd587fc404d48c7bbfe8d390f62dd60db18a6b"
+    },
+    "independent_audit": {
+      "path": "/data1/compactfs-gofuse-spin-independent-cccbxy4c/independent-audit.json",
+      "sha256": "eef6048b0675f220483db86b9d96eff45d2e8113ede3c771f8d7e309ddd6ff1d"
+    }
+  },
+  "limits": [
+    "Nonpersistent RAM reference; not core/Namespace/WAL or equivalent-durability XFS throughput.",
+    "Helper CPU observations surround the API clock; daemon observations use diagnostic HTTP brackets and include some observation work.",
+    "Combined CPU sums helper and daemon RUSAGE_SELF user+system; XFS only has the helper.",
+    "Three rotated rounds are not a fully balanced four-condition Latin square.",
+    "Patched default-disabled behavior was smoke-tested, not a fifth formal condition.",
+    "100ms is a poll waiting period, not a strict close wall-time guarantee.",
+    "Source and binary identities include an external modified dependency replacement, not an official released fork."
+  ]
+}

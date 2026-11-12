@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-poll-validation-20261113.md/.json` 记录外部稳定Go-FUSE轮询原型的24正式与10smoke；P1波动且CPU成本大增、P16回退，未进入产品。保留stock/poll0/poll20区别、RUSAGE_SELF计量边界与空闲唤醒代价，不将默认禁用smoke说成正式第五条件。
+
 `metadata-gofuse-validation-20261113.md/.json` 保存官方依赖候选的 Err-only/显式 Done 两组各12样本；Done组P16回退，主线保留v2.12.1。不得将跨54提交的RAM变化归因单点fdCall，也不把未迁移/构建失败的产品说成完成新版回归。
 
 `metadata-fuse-cost-validation-20261113.md/.json` 记录属性共享锁候选三轮回退并撤回，以及独立最小 RAM FUSE/XFS 的 12 个参照样本。RAM 无持久化，不能称同语义替代、数学上限或用于跨轮精确拆分引擎成本；候选检查、保留主线和待测传输方案必须分开。
