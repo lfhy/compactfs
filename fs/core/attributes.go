@@ -52,13 +52,23 @@ func (f *FileSystem) Attr(inode uint64) (meta.Entry, error) {
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	return f.currentAttr(entry)
+}
+
+// currentAttr combines a bounded namespace attribute snapshot with existing
+// mutable state. With no loaded state, the supplied snapshot is already the
+// complete result. A loaded writer must re-read namespace attributes together
+// with its timestamp ordering so later metadata changes are not overwritten.
+func (f *FileSystem) currentAttr(entry meta.Entry) (meta.Entry, error) {
+	var err error
+	inode := entry.Inode
 	if f.staging != nil && entry.Kind == meta.KindFile {
 		// Reads must not create mutable state for every inode visited. Writers
 		// publish their state before modifying it; the retained pointer remains
 		// valid if an unlink removes it from the map after unlock.
-		f.stagedMu.Lock()
+		f.stagedMu.RLock()
 		state := f.stagedFiles[inode]
-		f.stagedMu.Unlock()
+		f.stagedMu.RUnlock()
 		if state != nil {
 			state.mu.Lock()
 			if state.loaded {

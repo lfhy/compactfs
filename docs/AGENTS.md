@@ -13,6 +13,7 @@
 - xfstests-scope-audit-20261112.json 记录新增 11 例 TEST_DIR 用例的源码摘要、资源与前置条件；26 例白名单是已审查运行范围，不是通过报告。缺失能力、设备策略和高负载排除项保持显式。
 
 - fuse-lookup-performance-20261112.md/.json 记录共享 Lookup 返回 pending 属性、FUSE 去掉第二次 GetAttr，以及旧源码确定失败、真实签名 WS 请求计数和两引擎原已通过七例的重跑；减少RPC不等于已测吞吐提升，也不代表全部 xfstests 通过。
+- lookup-ram-performance-20261112.md/.json 记录同一有界属性快照的复用、原有pending时间合并与stagedFiles读锁；三轮交错A/B只测closed file/directory/65536-hole的RAM查询。保留并行样本波动和0分配，不将微基准ns/op当作FUSE请求延迟、存储吞吐或文件大小相关收益。
 
 - metadata-design.md 定义 Meta 专注命名空间与文件语义的目标及当前差距；客户端指FUSE挂载进程，Meta RAM索引与计划中的客户端副本区分，异步失效不参与写ACK。direct 默认路径、服务全局锁、完整版本 hash、去重/CDC 校验和转发职责以源码为准。计划拆锁不能删除 Gate/校验或提前确认，当前能力与待补边界分别核对，不把目标图当作已实现能力。
 

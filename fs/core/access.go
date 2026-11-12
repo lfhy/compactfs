@@ -80,7 +80,7 @@ func (f *FileSystem) Lookup(ctx context.Context, parent uint64, name string) (me
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	attr, err := f.Attr(entry.Inode)
+	attr, err := f.currentAttr(entry)
 	if err != nil {
 		return meta.Entry{}, err
 	}

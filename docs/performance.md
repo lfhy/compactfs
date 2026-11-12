@@ -14,6 +14,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 [2026-11-12 FUSE Lookup](fuse-lookup-performance-20261112.md)在共享 Lookup 内返回 pending 属性，成功查询从两次远端控制 RPC 减为一次；真实签名 WS 和旧源码反例验证请求数及属性完整性，没有测量端到端吞吐。
 
+[本地Lookup RAM查询复用](lookup-ram-performance-20261112.md)进一步消除无loaded写状态时的重复属性查询；三轮交错微基准单CPU的closed file/directory/65536-hole查询ns/op下降33%/40%/34%，仍为0分配。仅为内存路径CPU成本，FUSE及磁盘吞吐未在这组测量中比较。
+
 2026-11-09 新增[两物理机副本维护与页对齐 FUSE 对照](cluster-maintenance-validation-20261109.md)和[CDC 读取批量签票对照](read-grants-validation-20261109.md)。前者包含真实跨机数据和故障恢复，后者使用人工 1 ms 签票延迟测控制计划；两者不能合并为一项文件吞吐提升。
 
 2026-11-11 [最终五盘同 Array 对照](xfs-spdk-final-comparison-20261111.md)及[JSON](xfs-spdk-final-comparison-20261111.json)：64 GiB、32 并发、各三轮，XFS/SPDK 的 FUSE 持久写中位数为 **6,697.63 / 4,666.70 MiB/s**，校验读为 **7,460.49 / 7,374.20 MiB/s**；读区间重叠。XFS 对象写高约 41%，SPDK 对象读仍快约 6%。当前产品据此保留 Local/XFS，删除 SPDK 运行入口；固定顺序、CPU/hugepage、完整校验与最终部署条件见报告。

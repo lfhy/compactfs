@@ -1,0 +1,257 @@
+{
+  "date": "2026-11-12",
+  "scope": "Local core.Lookup RAM attribute reuse; no FUSE, persistent KV, raw staging or payload I/O benchmark",
+  "base_commit": "18a9fe3c014dc64a6257c2c583ff9a4fcff61a39",
+  "go_version": "go version go1.26.0 linux/amd64",
+  "cpu": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+  "platform": "Linux-6.12.0-211.73.1.el10_2.x86_64-x86_64-with-glibc2.39",
+  "production_patch_sha256": "1aca59482f1b3915c43b78d14a297330d20faf7f532674ee5db5b6fa738ce2cb",
+  "production_sources": {
+    "fs/core/access.go": {
+      "baseline_sha256": "83c8b3549bd45462afe235dc357c7ba0e2a9bd19070b8965dc08daef77a827d9",
+      "candidate_sha256": "6cbc9b21803e800cf7c60e48ca09831e8aef1b595b939bfda47f8e40a667674b"
+    },
+    "fs/core/attributes.go": {
+      "baseline_sha256": "b540c87ddfc9174d5f0e2f22b879cf785e4b9a919e2c212aa1c747fd53cff2fd",
+      "candidate_sha256": "7d2e3408e87bdd5de6f741cc8849c3aecec8bb2b0a983c17865779d10d5db3e2"
+    }
+  },
+  "benchmark_source_sha256": "aa660ab70b3ce8a57e0c2d344683a67e93a1ca722bf880fc41239c52255acbb1",
+  "benchmark_binary_sha256": {
+    "baseline": "a7e5c8b188a5a8e46fb0c24f5e09cf7d142b924fe58818515eb4a41d82e8d3eb",
+    "candidate": "b79fda9956524872f6c543a39090efbd2f7ed9f0d4a96eda40c1dc865a1b1f42"
+  },
+  "dataset": {
+    "metadata": "MemoryEngine",
+    "backend": "Memory",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 1,
+    "read_cache": false,
+    "raw_staging": false,
+    "file_state": "no open owners or mutable state",
+    "manifest": "0 or 65536 virtual holes; full verification outside timing",
+    "cache": "hot RAM",
+    "sync": "no measured KV/payload/fsync operations; background queues empty"
+  },
+  "method": {
+    "order": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "bench_args": [
+      "-test.run=^$",
+      "-test.bench=^BenchmarkLookupAttributes$",
+      "-test.benchmem",
+      "-test.benchtime=200ms",
+      "-test.cpu=1,8",
+      "-test.timeout=45s"
+    ],
+    "parallelism": [
+      1,
+      8
+    ],
+    "raw_root": "/data1/compactfs-lookup-ram-lRdo3l0j",
+    "all_six_binary_runs_exit_code": 0
+  },
+  "results": [
+    {
+      "benchmark": "BenchmarkLookupAttributes/closed-file",
+      "baseline_ns_per_op": [
+        176.8,
+        177.1,
+        176.9
+      ],
+      "candidate_ns_per_op": [
+        114.3,
+        119.4,
+        118.1
+      ],
+      "baseline_median_ns_per_op": 176.9,
+      "candidate_median_ns_per_op": 118.1,
+      "ns_per_op_reduction_percent": 33.239,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    {
+      "benchmark": "BenchmarkLookupAttributes/closed-file-8",
+      "baseline_ns_per_op": [
+        298.7,
+        330.0,
+        362.1
+      ],
+      "candidate_ns_per_op": [
+        238.3,
+        262.8,
+        280.4
+      ],
+      "baseline_median_ns_per_op": 330.0,
+      "candidate_median_ns_per_op": 262.8,
+      "ns_per_op_reduction_percent": 20.364,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    {
+      "benchmark": "BenchmarkLookupAttributes/directory",
+      "baseline_ns_per_op": [
+        159.8,
+        163.1,
+        160.6
+      ],
+      "candidate_ns_per_op": [
+        96.93,
+        97.1,
+        96.95
+      ],
+      "baseline_median_ns_per_op": 160.6,
+      "candidate_median_ns_per_op": 96.95,
+      "ns_per_op_reduction_percent": 39.633,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    {
+      "benchmark": "BenchmarkLookupAttributes/directory-8",
+      "baseline_ns_per_op": [
+        243.3,
+        313.1,
+        300.3
+      ],
+      "candidate_ns_per_op": [
+        187.6,
+        187.1,
+        182.3
+      ],
+      "baseline_median_ns_per_op": 300.3,
+      "candidate_median_ns_per_op": 187.1,
+      "ns_per_op_reduction_percent": 37.696,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    {
+      "benchmark": "BenchmarkLookupAttributes/sparse-65536",
+      "baseline_ns_per_op": [
+        177.1,
+        177.5,
+        177.1
+      ],
+      "candidate_ns_per_op": [
+        116.8,
+        116.8,
+        117.1
+      ],
+      "baseline_median_ns_per_op": 177.1,
+      "candidate_median_ns_per_op": 116.8,
+      "ns_per_op_reduction_percent": 34.049,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    },
+    {
+      "benchmark": "BenchmarkLookupAttributes/sparse-65536-8",
+      "baseline_ns_per_op": [
+        270.9,
+        241.5,
+        361.9
+      ],
+      "candidate_ns_per_op": [
+        285.3,
+        256.8,
+        244.5
+      ],
+      "baseline_median_ns_per_op": 270.9,
+      "candidate_median_ns_per_op": 256.8,
+      "ns_per_op_reduction_percent": 5.205,
+      "bytes_per_op": 0,
+      "allocs_per_op": 0
+    }
+  ],
+  "validation": {
+    "affected_tests": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/affected-test.log",
+      "log_sha256": "79e632efc275506eee6afc6c3a4122e954183842f3d8312464ed749171a8fc6b"
+    },
+    "affected_race": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/affected-race.log",
+      "log_sha256": "1e82e31c66b80952df0391b38eb600e262d2eed76550f156334eebceec30bc7d"
+    },
+    "all_tests": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/all-test.log",
+      "log_sha256": "6a30e53ab128555a99a89890d5b2b0bea3ba327fc270fe689082819e27d31169"
+    },
+    "all_vet": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/all-vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/build.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "validation_env": {
+    "tests": "CGO_ENABLED=0 GOWORK=off COMPACTFS_TEST_FUSE=0",
+    "race": "CGO_ENABLED=1 GOWORK=off COMPACTFS_TEST_FUSE=0"
+  },
+  "build_binary_sha256": "770e012e296bceb1ff38c134f95eda44978f7a27524449fac85cd4ea21bdbfe3",
+  "limitations": [
+    "RunParallel ns/op is aggregate wall time divided by operations, not per-request latency.",
+    "Eight-way samples overlap for sparse files; no stable high-concurrency benefit claim.",
+    "No FUSE, disk, remote RPC, production mount or throughput comparison.",
+    "The staging index RLock benefit was not separately measured.",
+    "Final integrated xfstests rerun is separate and must bind its own clean source version."
+  ],
+  "main_integration": {
+    "base_commit": "ca1c435",
+    "all_tests": {
+      "command": "CGO_ENABLED=0 GOWORK=off go test -timeout=90s ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/main-all.log",
+      "log_sha256": "29381c843fe225bc77e1dc9a3e0ffae3c477ce9eed5d9a96af19e8e31f28a24f"
+    },
+    "all_vet": {
+      "command": "CGO_ENABLED=0 GOWORK=off go vet ./...",
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/main-vet.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "command": "CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .",
+      "exit_code": 0,
+      "binary_sha256": "11ea630045c2846e4c021fb2e81c5326259c1883daba3cf7bd8505a7a04862cd"
+    },
+    "initial_mounted_race": {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=60s ./fs/core ./fs/cluster/files ./export/fuse ./export/afero",
+      "exit_code": 1,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/main-race.log",
+      "log_sha256": "052a5d7efcaeb41bc213d9755e4293af6895b1fb3f9d06f518ae654fcaedec99"
+    },
+    "initial_result": "core/files/afero passed; FUSE timed out while df enumerated a separate isolated old-fixture mmap mount. Its owner and exact mount were verified before cleanup.",
+    "second_mounted_race": {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=60s ./export/fuse -count=1 -v",
+      "exit_code": 1,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/main-fuse-race-final.log",
+      "log_sha256": "81a05e30b93591c85b27222658e1c2690bdc8805e02bc7b1dd2ce60d789f92b6"
+    },
+    "second_result": "Only StatfsVisibleInDF failed: df enumerated the disconnected Statfs mount left by the initial timeout. Retry began before detaching that verified owned mount.",
+    "final_mounted_race": {
+      "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test -race -timeout=60s ./export/fuse -count=1",
+      "exit_code": 0,
+      "log": "/data1/compactfs-lookup-ram-lRdo3l0j/main-fuse-race-clean.log",
+      "log_sha256": "a1fb8cb4ca7ecc03870b5cf245724b05e61263a52af403e1688b478c769d1756"
+    },
+    "cleanup": "Only the verified isolated old-fixture mmap mount and initial timed-out Statfs mount were detached. No /tmp/TestMounted mounts remained before the successful retry. Existing /cpfs and other user mounts were untouched."
+  }
+}

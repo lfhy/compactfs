@@ -72,6 +72,7 @@
 
 - `access.go` 的 Access/DataFile 是 FUSE、Afero、blk 的公共文件语义边界，不包含启动诊断或 FUSE 计数义务；本地 FileSystem 直接实现，远程实现不得暴露通用 metadata KV。Lookup/ReadDirectory 仅传属性；OpenData 的同 inode 共享与生命周期由接入方管理。DataFile.Read 的 FD/切片有效至 Done，Release 仅封口排队，不增加 fsync；Close/CloseLocal 保留各自确认边界。`block_geometry.go` 统一块几何持久化与历史原 inode 校验，导出不能直接读写 Engine。
 - Access.Lookup 返回含已有可变写状态的当前 inode 属性，同时保留所请求 dentry 的 Parent/Name；不能只返回 Namespace 的旧 size/mtime，再要求协议层补第二次查询。返回 Chunks=nil、不为只读查询创建写状态；硬链接属性共享但名字按实际查询返回。远端沿同一 Lookup RPC 返回这些属性。
+- Lookup复用LookupAttr已经取得的有界属性，和Attr共用currentAttr合并已有写状态；无loaded写状态不追加GetChunk查询。有loaded状态仍在state/Handle锁内调用AttrWithWrite，以最新namespace属性及独立mtime/ctime顺序合并，不能用旧快照直接覆盖。stagedFiles只读查询用RLock，指针在移出map后仍由局部引用保活；不新增cache、writer或metadata Gate。
 - OpenFile 只通过 LookupAttr 取得 kind/inode，再借用共享 Handle，不为打开动作复制完整 manifest；OpenData 的既有 inode 路径不变。BenchmarkOpenFileManifest 用虚拟 refs 和纯 RAM 引擎测 Open/Release，校验别名/引用/零 payload I/O，不能当作 FUSE 或磁盘速度。
 
 - ExternalSnapshot/CommitExternal 由网络层持 inode gate；先排空可变状态，以包含 CDC manifest 的完整版本比较发布已验证不可变引用。开启 history 时先走 preimage 路径，失败保留旧引用；调用方拥有上传租约和 receipt 验证。

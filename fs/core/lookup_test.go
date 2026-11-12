@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -39,7 +41,7 @@ func TestLookupIncludesPendingWritesAndRequestedAlias(t *testing.T) {
 				name   string
 			}{{1, "original"}, {dir.Inode, "alias"}} {
 				got, err := f.Lookup(ctx, dentry.parent, dentry.name)
-				if err != nil || got.Inode != file.Inode() || got.Parent != dentry.parent || got.Name != dentry.name || got.Size != want.Size || !got.ModTime.Equal(want.ModTime) || got.Nlink != 2 || got.Chunks != nil {
+				if err != nil || got.Inode != file.Inode() || got.Parent != dentry.parent || got.Name != dentry.name || got.Size != want.Size || !got.ModTime.Equal(want.ModTime) || !got.ChangeTime.Equal(want.ChangeTime) || !got.AccessTime.Equal(want.AccessTime) || got.Nlink != 2 || got.Chunks != nil {
 					t.Fatalf("lookup %d/%s: %+v want size=%d mtime=%s err=%v", dentry.parent, dentry.name, got, want.Size, want.ModTime, err)
 				}
 			}
@@ -50,6 +52,65 @@ func TestLookupIncludesPendingWritesAndRequestedAlias(t *testing.T) {
 			}
 			if _, err := f.Lookup(ctx, 1, "missing"); !errors.Is(err, meta.ErrNotFound) {
 				t.Fatalf("missing lookup: %v", err)
+			}
+		})
+	}
+}
+
+func TestLookupWhileFirstWritePublishesAliasState(t *testing.T) {
+	for _, staged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("staged=%t", staged), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			f := fileFixture(t, staged)
+			file, err := f.CreateFile(ctx, 1, "file", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close(context.Background())
+			dir, err := f.Create(ctx, 1, "directory", meta.KindDirectory, 0755, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.Link(ctx, file.Inode(), dir.Inode, "alias"); err != nil {
+				t.Fatal(err)
+			}
+			const writes = 128
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for reader := 0; reader < 4; reader++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					<-start
+					var previous int64
+					for count := 0; count < 500; count++ {
+						entry, err := f.Lookup(ctx, dir.Inode, "alias")
+						if err != nil || entry.Inode != file.Inode() || entry.Parent != dir.Inode || entry.Name != "alias" || entry.Size < previous || entry.Size > writes || entry.Nlink != 2 || entry.Chunks != nil || entry.ModTime.IsZero() || entry.ChangeTime.IsZero() {
+							t.Errorf("concurrent alias lookup: %+v, previous=%d error=%v", entry, previous, err)
+							return
+						}
+						previous = entry.Size
+					}
+				}()
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				for count := 0; count < writes; count++ {
+					if _, err := file.WriteAt(ctx, []byte{'x'}, int64(count)); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			}()
+			close(start)
+			wg.Wait()
+			got, err := f.Lookup(ctx, dir.Inode, "alias")
+			want, statErr := file.Stat(ctx)
+			if err != nil || statErr != nil || got.Size != writes || got.Size != want.Size || !got.ModTime.Equal(want.ModTime) || !got.ChangeTime.Equal(want.ChangeTime) {
+				t.Fatalf("completed writes: lookup=%+v stat=%+v errors=%v/%v", got, want, err, statErr)
 			}
 		})
 	}

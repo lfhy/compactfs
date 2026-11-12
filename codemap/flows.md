@@ -215,6 +215,8 @@ FastCDC 元数据引用内联叶子列表，backend 只保存叶子对象。顶�
 
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。
 
+本地Lookup将LookupAttr结果交给与Attr共用的currentAttr，无loaded写状态直接返回已有属性；有state/Handle时保持原锁和AttrWithWrite重新读取，分别比较mtime/ctime写顺序，最后还原实际dentry的parent/name。stagedFiles只读查找使用RLock，不创建写状态或第二份缓存。纯RAM基准见[Lookup重复查询优化](../docs/lookup-ram-performance-20261112.md)，不代表FUSE往返或磁盘吞吐。
+
 本地 FUSE 在 INIT 请求 DIRECT_IO_ALLOW_MMAP，支持该能力的内核允许 DIRECT_IO 文件共享映射；未开启 writeback-cache。mmap 修改仍经 FUSE WRITE 进入共享 core，msync/fsync 与卸载重开读回保持现有同步边界。远端仍等待跨客户端数据失效协议，不自动开启共享映射。两引擎真实内核验证见 [mmap 记录](../docs/fuse-mmap-validation-20261112.md)。
 
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
