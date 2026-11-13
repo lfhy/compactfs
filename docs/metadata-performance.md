@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[Go1.26 collector/runtime编译配置对照](metadata-collector-runtime-diagnostic-20261113.md)完成12例360万次删除；P1/P16配对中位+3.21%/+1.68%，P16首轮−5.38%，未达预设逐轮收益/回退门槛，停止此轴并保留默认构建。CPU略降不抵消吞吐失败；完整回归、同步重开及编译合变边界见报告，无同轮XFS。
+
 [当前干净版本 unlink profile](metadata-current-unlink-profile-20261113.md)以 P1/P16 各 30 万次删除重新采集 CPU/cycles，保留完整同步、校验和重开。FUSE 收发、GC 与 native 准备均有 CPU 开销；没有 offCPU、队列满或单锁等待占比证据，不将诊断时长写成吞吐或与旧 profile/XFS 混算。
 
 [目录 GETATTR 有界重读资格](metadata-fuse-getattr-reread-diagnostic-20261113.md)通过普通/race 内核时序回归，但四例自然 P16 对照的 GETATTR 均未减少，两配对变化为 −0.00153%/−0.02443%；未达预定门槛，停止候选、不进入正式吞吐或产品。71 次内部重读的长 TTL 不等于内核实际采纳租约，短窗及启动前脚本失败单列。

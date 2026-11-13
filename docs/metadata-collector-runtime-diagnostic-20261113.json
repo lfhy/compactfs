@@ -1,0 +1,942 @@
+{
+  "kind": "compactfs-collector-runtime-diagnostic-v1",
+  "date": "2026-11-13",
+  "source_commit": "b7a631d3327121acc07fccf5e88298ceeb64e98d",
+  "source_manifest_file_count": 757,
+  "product_source_unchanged": true,
+  "decision": "reject compiler-axis adoption; keep default build; overall XFS goal active",
+  "environment": {
+    "host": "pve30.ihep.ac.cn",
+    "CPU": "Intel Xeon Gold 6336Y",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "OS": "AlmaLinux10.2",
+    "filesystem": "/data1 XFS /dev/nvme3n1",
+    "go": "go1.26.0",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "product_CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "GOAMD64": "default v1",
+    "compiler_axis": [
+      "default",
+      "GOEXPERIMENT=nogreenteagc"
+    ],
+    "other_original_environment": {
+      "GOEXPERIMENT": null,
+      "GOAMD64": null,
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "GODEBUG": null,
+      "GOFLAGS": null,
+      "GOCACHE": null,
+      "GOTOOLCHAIN": null
+    },
+    "only_helper_GODEBUG": "asyncpreemptoff=1"
+  },
+  "ELFs": {
+    "compactfs-default": {
+      "sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/compactfs-default.buildinfo.txt",
+      "buildinfo_sha256": "cea08f314c8a2c841dde96299ba381cd71b1626b012803bbacb75856ac27f7f3"
+    },
+    "compactfs-nogreen": {
+      "sha256": "46bd54dea35490b31f70300dd0df59af05c6916fcc70bb9677b56318ceb52056",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/compactfs-nogreen.buildinfo.txt",
+      "buildinfo_sha256": "a254fdffac1ab32c9b05e704c48d2819dd5bb17fdc133e6fb60aeab088644710"
+    },
+    "fuse-default.test": {
+      "sha256": "6c9fb50a9ee495d95dc28403d160248fb8de0d4fe171e7ee35bfcfe0bd1c5362",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/fuse-default.test.buildinfo.txt",
+      "buildinfo_sha256": "32a5f9cd588defcc34b0173f9eea753c7230922a14af64026c28e7233e4aa142"
+    },
+    "fuse-nogreen.test": {
+      "sha256": "637f7cf09f5e57da35b3ad16ecc83a03787ef71b6f3fadcc5f3c9b98d8fc51fd",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen.test.buildinfo.txt",
+      "buildinfo_sha256": "0388629cef9eadbc59697d906800fbc086c9b3a238660de6b2f0c151d7596d85"
+    },
+    "fuse-nogreen-race.test": {
+      "sha256": "ae48d8df5a8a8a42adba6bbe2943f81ac19ce57431691f349278120631985dc1",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen-race.test.buildinfo.txt",
+      "buildinfo_sha256": "6aec4658601ca9eb1822893cbe34b086f7a1b833730a2e5ac566dabf3ce0ed9a"
+    },
+    "unlink-helper": {
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "buildinfo": "/data1/cpfs-collector-axis-tyncawra/unlink-helper.buildinfo.txt",
+      "buildinfo_sha256": "d784134e1f1b57b9f012f487deceb501381365d820a925ffb7bc782183f76ff3"
+    }
+  },
+  "dataset": {
+    "formal_rows": 12,
+    "warm_base_files": 100000,
+    "fresh_empty_files_each": 300000,
+    "formal_success": 3600000,
+    "formal_errors": 0,
+    "fresh_volume_per_row": true,
+    "single_attempt_each_unlink": true,
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "write_queue": 32,
+    "kernel_metadata_cache": "local exclusive 1h",
+    "sync_mode": "backend",
+    "writeback": false,
+    "history": false,
+    "staging": false,
+    "metadata_backup": false
+  },
+  "schedule": [
+    {
+      "index": 0,
+      "round": 1,
+      "collector": "default",
+      "P": 1
+    },
+    {
+      "index": 1,
+      "round": 1,
+      "collector": "nogreen",
+      "P": 1
+    },
+    {
+      "index": 2,
+      "round": 1,
+      "collector": "nogreen",
+      "P": 16
+    },
+    {
+      "index": 3,
+      "round": 1,
+      "collector": "default",
+      "P": 16
+    },
+    {
+      "index": 4,
+      "round": 2,
+      "collector": "nogreen",
+      "P": 1
+    },
+    {
+      "index": 5,
+      "round": 2,
+      "collector": "default",
+      "P": 1
+    },
+    {
+      "index": 6,
+      "round": 2,
+      "collector": "default",
+      "P": 16
+    },
+    {
+      "index": 7,
+      "round": 2,
+      "collector": "nogreen",
+      "P": 16
+    },
+    {
+      "index": 8,
+      "round": 3,
+      "collector": "default",
+      "P": 1
+    },
+    {
+      "index": 9,
+      "round": 3,
+      "collector": "nogreen",
+      "P": 1
+    },
+    {
+      "index": 10,
+      "round": 3,
+      "collector": "nogreen",
+      "P": 16
+    },
+    {
+      "index": 11,
+      "round": 3,
+      "collector": "default",
+      "P": 16
+    }
+  ],
+  "gate": {
+    "throughput": "at least one P: every one of 3 paired candidate/default throughput ratios >=1.05; other P every ratio >=0.97",
+    "cpu": "for each P: median of 3 paired candidate/default mixed CPU per successful op ratios <=1.10",
+    "correctness": "all rows attempted=succeeded=300000/errors=0; all full base/absence digests, directory sync and new-process verification, 24 ordinary-close processwait0 generations, immutable binding/production/resource guards pass",
+    "failure": "stop this compiler axis, no extra rounds, tuning or profile sample chasing; report all rows",
+    "decision": "passing identifies whole runtime-compiler configuration sensitivity; no automatic product adoption and no XFS completion claim"
+  },
+  "CPU_formula": "per row: ((daemon_after.user_ticks+system_ticks - daemon_before.user_ticks-system_ticks)/clock_ticks + helper_after.user_seconds+system_seconds - helper_before.user_seconds-system_seconds)/succeeded; daemon observer includes small API-adjacent aggregation and asynchronous work, helper rusage near API; excludes later terminal sync/drain",
+  "formal_rows": [
+    {
+      "index": 0,
+      "round": 1,
+      "P": 1,
+      "collector": "default",
+      "api_seconds": 8.745115936,
+      "ops_per_second": 34304.86253075559,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 9.89,
+      "helper_cpu_seconds": 1.8132910000000002,
+      "mixed_cpu_seconds": 11.703291,
+      "mixed_cpu_per_op_seconds": 3.901097e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1436984,
+        "VmRSS": 742816
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 1,
+      "round": 1,
+      "P": 1,
+      "collector": "nogreen",
+      "api_seconds": 8.739941045,
+      "ops_per_second": 34325.17432959412,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 9.92,
+      "helper_cpu_seconds": 1.8204300000000002,
+      "mixed_cpu_seconds": 11.74043,
+      "mixed_cpu_per_op_seconds": 3.913476666666666e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1371476,
+        "VmRSS": 690288
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 2,
+      "round": 1,
+      "P": 16,
+      "collector": "nogreen",
+      "api_seconds": 10.867110607,
+      "ops_per_second": 27606.234154528283,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 13.74,
+      "helper_cpu_seconds": 3.806303,
+      "mixed_cpu_seconds": 17.546303,
+      "mixed_cpu_per_op_seconds": 5.848767666666667e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1377472,
+        "VmRSS": 747868
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599732,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 3,
+      "round": 1,
+      "P": 16,
+      "collector": "default",
+      "api_seconds": 10.282667612000001,
+      "ops_per_second": 29175.308521097802,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 14.12,
+      "helper_cpu_seconds": 3.785642,
+      "mixed_cpu_seconds": 17.905642,
+      "mixed_cpu_per_op_seconds": 5.968547333333333e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1391180,
+        "VmRSS": 883820
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599589,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 4,
+      "round": 2,
+      "P": 1,
+      "collector": "nogreen",
+      "api_seconds": 8.712055102,
+      "ops_per_second": 34435.04391186987,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 9.51,
+      "helper_cpu_seconds": 1.8096519999999998,
+      "mixed_cpu_seconds": 11.319652,
+      "mixed_cpu_per_op_seconds": 3.7732173333333334e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1419428,
+        "VmRSS": 830592
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 5,
+      "round": 2,
+      "P": 1,
+      "collector": "default",
+      "api_seconds": 9.136809315,
+      "ops_per_second": 32834.219217805796,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 10.38,
+      "helper_cpu_seconds": 1.8333500000000003,
+      "mixed_cpu_seconds": 12.213350000000002,
+      "mixed_cpu_per_op_seconds": 4.071116666666667e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1389860,
+        "VmRSS": 707128
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 6,
+      "round": 2,
+      "P": 16,
+      "collector": "default",
+      "api_seconds": 10.906329867,
+      "ops_per_second": 27506.961888960443,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 13.93,
+      "helper_cpu_seconds": 3.796889,
+      "mixed_cpu_seconds": 17.726889,
+      "mixed_cpu_per_op_seconds": 5.908963e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1402356,
+        "VmRSS": 768336
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599724,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 7,
+      "round": 2,
+      "P": 16,
+      "collector": "nogreen",
+      "api_seconds": 10.72644337,
+      "ops_per_second": 27968.264004362147,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 12.93,
+      "helper_cpu_seconds": 3.8040570000000002,
+      "mixed_cpu_seconds": 16.734057,
+      "mixed_cpu_per_op_seconds": 5.578019e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1436008,
+        "VmRSS": 1024932
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599762,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 8,
+      "round": 3,
+      "P": 1,
+      "collector": "default",
+      "api_seconds": 9.012937769,
+      "ops_per_second": 33285.484454563746,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 9.84,
+      "helper_cpu_seconds": 1.820702,
+      "mixed_cpu_seconds": 11.660702,
+      "mixed_cpu_per_op_seconds": 3.8869006666666666e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1437040,
+        "VmRSS": 1001376
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 9,
+      "round": 3,
+      "P": 1,
+      "collector": "nogreen",
+      "api_seconds": 8.732723279,
+      "ops_per_second": 34353.54475521106,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 9.55,
+      "helper_cpu_seconds": 1.823671,
+      "mixed_cpu_seconds": 11.373671000000002,
+      "mixed_cpu_per_op_seconds": 3.791223666666667e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1419012,
+        "VmRSS": 826488
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 10,
+      "round": 3,
+      "P": 16,
+      "collector": "nogreen",
+      "api_seconds": 10.397788062,
+      "ops_per_second": 28852.29033436323,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 13.76,
+      "helper_cpu_seconds": 3.7720160000000003,
+      "mixed_cpu_seconds": 17.532016,
+      "mixed_cpu_per_op_seconds": 5.844005333333333e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1390952,
+        "VmRSS": 801600
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599674,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    },
+    {
+      "index": 11,
+      "round": 3,
+      "P": 16,
+      "collector": "default",
+      "api_seconds": 10.76795296,
+      "ops_per_second": 27860.44860285125,
+      "succeeded": 300000,
+      "daemon_cpu_seconds": 13.06,
+      "helper_cpu_seconds": 3.8100300000000002,
+      "mixed_cpu_seconds": 16.87003,
+      "mixed_cpu_per_op_seconds": 5.6233433333333336e-05,
+      "main_generation_memory_kib": {
+        "VmHWM": 1434180,
+        "VmRSS": 969840
+      },
+      "opcode_deltas": {
+        "lookup_requests": 0,
+        "getattr_requests": 599669,
+        "readdir_requests": 0,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "round": 1,
+      "P": 1,
+      "throughput_ratio": 1.0005920967857054,
+      "throughput_change_pct": 0.059209678570537605,
+      "mixed_cpu_per_op_ratio": 1.0031733808891874
+    },
+    {
+      "round": 2,
+      "P": 1,
+      "throughput_ratio": 1.0487547665880221,
+      "throughput_change_pct": 4.875476658802214,
+      "mixed_cpu_per_op_ratio": 0.9268261369730663
+    },
+    {
+      "round": 3,
+      "P": 1,
+      "throughput_ratio": 1.032087870077579,
+      "throughput_change_pct": 3.2087870077579073,
+      "mixed_cpu_per_op_ratio": 0.9753847581389183
+    },
+    {
+      "round": 1,
+      "P": 16,
+      "throughput_ratio": 0.9462190994335207,
+      "throughput_change_pct": -5.378090056647933,
+      "mixed_cpu_per_op_ratio": 0.9799315210256075
+    },
+    {
+      "round": 2,
+      "P": 16,
+      "throughput_ratio": 1.0167703767963863,
+      "throughput_change_pct": 1.6770376796386266,
+      "mixed_cpu_per_op_ratio": 0.9439928799689556
+    },
+    {
+      "round": 3,
+      "P": 16,
+      "throughput_ratio": 1.0356003503622866,
+      "throughput_change_pct": 3.5600350362286592,
+      "mixed_cpu_per_op_ratio": 1.0392403570118132
+    }
+  ],
+  "summary": {
+    "1": {
+      "paired_throughput_median_change_pct": 3.2087870077579073,
+      "paired_mixed_cpu_per_op_median_change_pct": -2.461524186108166,
+      "all_three_throughput_gain_ge_5pct": false,
+      "all_three_throughput_loss_le_3pct": true,
+      "default": {
+        "median_ops_per_second": 33285.484454563746,
+        "median_mixed_cpu_per_op_us": 39.01097,
+        "main_generation_vmhwm_mib_range": [
+          1357.28515625,
+          1403.359375
+        ]
+      },
+      "nogreen": {
+        "median_ops_per_second": 34353.54475521106,
+        "median_mixed_cpu_per_op_us": 37.91223666666667,
+        "main_generation_vmhwm_mib_range": [
+          1339.33203125,
+          1386.16015625
+        ]
+      }
+    },
+    "16": {
+      "paired_throughput_median_change_pct": 1.6770376796386266,
+      "paired_mixed_cpu_per_op_median_change_pct": -2.0068478974392456,
+      "all_three_throughput_gain_ge_5pct": false,
+      "all_three_throughput_loss_le_3pct": false,
+      "default": {
+        "median_ops_per_second": 27860.44860285125,
+        "median_mixed_cpu_per_op_us": 59.08963,
+        "main_generation_vmhwm_mib_range": [
+          1358.57421875,
+          1400.56640625
+        ]
+      },
+      "nogreen": {
+        "median_ops_per_second": 27968.264004362147,
+        "median_mixed_cpu_per_op_us": 58.44005333333333,
+        "main_generation_vmhwm_mib_range": [
+          1345.1875,
+          1402.3515625
+        ]
+      }
+    }
+  },
+  "gate_results": {
+    "collection_correctness_pass": true,
+    "throughput_gate_pass": false,
+    "cpu_gate_pass": true,
+    "performance_gate_pass": false
+  },
+  "validation": {
+    "groups": [
+      {
+        "name": "default",
+        "completed": true,
+        "commands": [
+          {
+            "command": [
+              "go",
+              "build",
+              "-trimpath",
+              "-o",
+              "/data1/cpfs-collector-axis-tyncawra/compactfs-default",
+              "."
+            ],
+            "exit_code": 0
+          },
+          {
+            "command": [
+              "go",
+              "test",
+              "-count=1",
+              "-json",
+              "./fs/meta",
+              "./fs/core",
+              "./export/fuse",
+              "./cmd/mount"
+            ],
+            "exit_code": 0,
+            "test_pass_events": 1209,
+            "package_pass_events": 4,
+            "test_skips": 25,
+            "fail_events": 0
+          },
+          {
+            "command": [
+              "go",
+              "test",
+              "-c",
+              "-trimpath",
+              "-o",
+              "/data1/cpfs-collector-axis-tyncawra/fuse-default.test",
+              "./export/fuse"
+            ],
+            "exit_code": 0
+          }
+        ],
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOEXPERIMENT": null,
+          "TMPDIR": "/data1/cpfs-collector-axis-tyncawra/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOMAXPROCS": "8"
+        }
+      },
+      {
+        "name": "nogreen",
+        "completed": true,
+        "commands": [
+          {
+            "command": [
+              "go",
+              "build",
+              "-trimpath",
+              "-o",
+              "/data1/cpfs-collector-axis-tyncawra/compactfs-nogreen",
+              "."
+            ],
+            "exit_code": 0
+          },
+          {
+            "command": [
+              "go",
+              "test",
+              "-count=1",
+              "-json",
+              "./..."
+            ],
+            "exit_code": 0,
+            "test_pass_events": 2374,
+            "package_pass_events": 50,
+            "test_skips": 27,
+            "fail_events": 0
+          },
+          {
+            "command": [
+              "go",
+              "vet",
+              "./..."
+            ],
+            "exit_code": 0
+          },
+          {
+            "command": [
+              "go",
+              "test",
+              "-c",
+              "-trimpath",
+              "-o",
+              "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen.test",
+              "./export/fuse"
+            ],
+            "exit_code": 0
+          }
+        ],
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOEXPERIMENT": "nogreenteagc",
+          "TMPDIR": "/data1/cpfs-collector-axis-tyncawra/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOMAXPROCS": "8"
+        }
+      },
+      {
+        "name": "race",
+        "completed": true,
+        "commands": [
+          {
+            "command": [
+              "go",
+              "test",
+              "-race",
+              "-count=1",
+              "-json",
+              "./fs/meta",
+              "./fs/core",
+              "./export/fuse",
+              "./cmd/mount"
+            ],
+            "exit_code": 0,
+            "test_pass_events": 1209,
+            "package_pass_events": 4,
+            "test_skips": 25,
+            "fail_events": 0
+          }
+        ],
+        "environment_overrides": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOEXPERIMENT": "nogreenteagc",
+          "TMPDIR": "/data1/cpfs-collector-axis-tyncawra/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOMAXPROCS": "8"
+        }
+      }
+    ],
+    "race_ELF_build": [
+      "go",
+      "test",
+      "-c",
+      "-race",
+      "-trimpath",
+      "-o",
+      "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen-race.test",
+      "./export/fuse"
+    ],
+    "kernel_groups": [
+      {
+        "command": [
+          "/data1/cpfs-collector-axis-tyncawra/fuse-default.test",
+          "-test.v",
+          "-test.count=1",
+          "-test.run=^TestMounted(ExclusiveMetadataLateReply|ExclusiveMetadataParentLateWireReply|ExclusiveMetadataDirectoryAndMmap|ExclusiveCoreSetAttrLateReply|ExclusiveCoreSetAttrFailedFlush|OpenUnlinkAndDirectoryReplacement|SharedMmap|MmapFaultCancellation|WriteThroughFailures)$",
+          "-test.timeout=300s"
+        ],
+        "exit_code": 0,
+        "leaf_pass": 102,
+        "skip_events": 0,
+        "fail_events": 0,
+        "negative_inconclusive": 0,
+        "mounts_restored": true
+      },
+      {
+        "command": [
+          "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen.test",
+          "-test.v",
+          "-test.count=1",
+          "-test.run=^TestMounted(ExclusiveMetadataLateReply|ExclusiveMetadataParentLateWireReply|ExclusiveMetadataDirectoryAndMmap|ExclusiveCoreSetAttrLateReply|ExclusiveCoreSetAttrFailedFlush|OpenUnlinkAndDirectoryReplacement|SharedMmap|MmapFaultCancellation|WriteThroughFailures)$",
+          "-test.timeout=300s"
+        ],
+        "exit_code": 0,
+        "leaf_pass": 102,
+        "skip_events": 0,
+        "fail_events": 0,
+        "negative_inconclusive": 0,
+        "mounts_restored": true
+      },
+      {
+        "command": [
+          "/data1/cpfs-collector-axis-tyncawra/fuse-nogreen-race.test",
+          "-test.v",
+          "-test.count=1",
+          "-test.run=^TestMounted(ExclusiveMetadataLateReply|ExclusiveMetadataParentLateWireReply|ExclusiveMetadataDirectoryAndMmap|ExclusiveCoreSetAttrLateReply|ExclusiveCoreSetAttrFailedFlush|OpenUnlinkAndDirectoryReplacement|SharedMmap|MmapFaultCancellation|WriteThroughFailures)$",
+          "-test.timeout=600s"
+        ],
+        "exit_code": 0,
+        "leaf_pass": 102,
+        "skip_events": 0,
+        "fail_events": 0,
+        "negative_inconclusive": 0,
+        "mounts_restored": true
+      }
+    ],
+    "kernel_actual_leaf_total": 306,
+    "kernel_force_unmount_scope": "each MmapFaultCancellation intentionally force-unmounts its own fixture; CLI qualification/formal ordinary unmount",
+    "qualification": {
+      "rows": [
+        {
+          "index": 0,
+          "collector": "default",
+          "P": 1,
+          "attempted": 32768,
+          "succeeded": 32768,
+          "errors": 0,
+          "api_seconds_qualification_only": 0.941668911,
+          "fresh_reopen_verified": true
+        },
+        {
+          "index": 1,
+          "collector": "nogreen",
+          "P": 1,
+          "attempted": 32768,
+          "succeeded": 32768,
+          "errors": 0,
+          "api_seconds_qualification_only": 0.958425603,
+          "fresh_reopen_verified": true
+        },
+        {
+          "index": 2,
+          "collector": "nogreen",
+          "P": 16,
+          "attempted": 32768,
+          "succeeded": 32768,
+          "errors": 0,
+          "api_seconds_qualification_only": 1.157427133,
+          "fresh_reopen_verified": true
+        },
+        {
+          "index": 3,
+          "collector": "default",
+          "P": 16,
+          "attempted": 32768,
+          "succeeded": 32768,
+          "errors": 0,
+          "api_seconds_qualification_only": 1.056529606,
+          "fresh_reopen_verified": true
+        }
+      ],
+      "success_total": 131072,
+      "normal_generations": 8,
+      "utility_log_pairs": 36,
+      "not_formal_performance_evidence": true
+    },
+    "formal_normal_generations": 24,
+    "formal_fresh_no_reseed_verifications": 12,
+    "formal_utility_log_pairs": 108,
+    "formal_bound_files": 784,
+    "production_files_separately_bound": 2,
+    "explicit_ServeDone_observations": 0,
+    "source_prod_owned_resource_guards_passed": true,
+    "independent_audit_sha256": "c533c46685d2f9ebe2454e70a056b20830ee2e35983dbe44007a4107e2d8022b"
+  },
+  "limits": [
+    "whole collector/runtime compilation configuration: includes span layout, work queue, pacing and scheduling; no single-function GC causal conclusion",
+    "no precise API GC count/allocation window, off-CPU profile or profile-based speedup extrapolation",
+    "mixed CPU excludes later directory sync/drain and uses process ticks plus API-adjacent rusage",
+    "VmHWM through before-unmount observation includes whole generation; not API heap or exit peak",
+    "three paired rounds do not establish statistical significance",
+    "qualification samples not combined with formal denominator",
+    "no same-round XFS or full stat/directory/create/rename/chmod matrix or complete xfstests",
+    "no product default/source/deployment/kernel/sysctl/device changes"
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/owner.json",
+      "sha256": "92e0ac3102a4c0d79a78ce54888b64b18ef2551f150c3f10f61f67b2faa6bb1b"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/source-before.json",
+      "sha256": "d1bc825670b10f1cd1e93931745af961bd2db0365663d95ec412bcb72e4b3fe1"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/validation.json",
+      "sha256": "390aa93f9130846cdf06de3beb10aea2516ac51965638dfd6d9f3d64b0062ba7"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/root-precheck.json",
+      "sha256": "c93237ee36b8fa3dd69ea63e1955e2e1b01f495e94a0a230bc11db023b50f201"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/kernel-ready.json",
+      "sha256": "02b7989f9b78fbeaed1516e9ee0c4ac3e33c4d333d39880208fc32a303a032d4"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/run-kernel.py",
+      "sha256": "9140b7b72e50525f1fb63d67aa912749b1fbec3fdac1ee50b2901596d066195c"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/kernel-results.json",
+      "sha256": "a6fbb0fffc818bb176fe2252d26583570c374c97471fce632873dc194e60c2e1"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/plan.json",
+      "sha256": "924d93e95c718e55eda9e4369e2c759a0eb8863f8c665a6017533ffd160f50cc"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/ready.json",
+      "sha256": "5069723ab26851ab44a286d31a90c2f788279d2cdb0e755682df14c05240bc6d"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/run-qualification.py",
+      "sha256": "0f9fbc395909bb50b8bfad8d1ed20b7575546150bf389ad2ec2dfa54e6d11a6f"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/qualification-run/results.json",
+      "sha256": "4d513e69bc96dae503556b2ea6609404599aa8bf6438467fe2785e226c42c8cf"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/root-qualification-check.json",
+      "sha256": "5cabeb531cf24235c1609c9cd5badc2ad365c44fea3e2f6dd1472207909f2df1"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/qualification-summary.json",
+      "sha256": "5bb62dbbdb75126b689559ca0f043e382db0dc6579f092d7cefb2b54063e630b"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/formal-plan.json",
+      "sha256": "99d5144da1b43ff66fbf2283b0b459d12fc0d6b4b37ee9403a322cb886f16dc8"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/formal-ready.json",
+      "sha256": "8feb4ed9dc2ce94b6f9576656d74ebe403afb0e2a47096c48f73ef837029608d"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/run-formal.py",
+      "sha256": "d164f1d0b13828c613e518e2395218d554ba908960afe1c87ea3780f13cb3f66"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/formal-run/results.json",
+      "sha256": "541f7d751f5254f09f8c0602f3ea27b534a404e7fa8b8a0072f615455adb385b"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/root-formal-check.json",
+      "sha256": "b37121a27e3a19bfebcd0e216b952fa2799d4d6617f656da41842b6e6c792f1f"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/independent-formal-audit.json",
+      "sha256": "c533c46685d2f9ebe2454e70a056b20830ee2e35983dbe44007a4107e2d8022b"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/formal-summary.json",
+      "sha256": "8c6a1fa8fa9074452705e5e8c0527e06999b4b5cb1a58bf3d4266b2075cf2048"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/unlink-helper.go.txt",
+      "sha256": "cd561a819e26d935a7c57ce8d3b008bf56922c4a679c34fed7904c3bd8fbc292"
+    },
+    {
+      "path": "/data1/cpfs-collector-axis-tyncawra/helper-validation.json",
+      "sha256": "e1a79d5fced5d42bb5233f1e8a03f97641778f59e28358d2b43154657bb15bb1"
+    }
+  ]
+}

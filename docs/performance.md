@@ -46,6 +46,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[Go1.26 collector/runtime对照](metadata-collector-runtime-diagnostic-20261113.md)完成同源12例360万次删除，nogreen相对默认的配对中位变化P1+3.21%、P16+1.68%，但逐轮门槛失败，未改默认。306个实际内核叶与32代CLI普通关闭全部通过；CPU/内存读数范围及四短资格单列，无同轮XFS或整体达标结论。
+
 [当前版本 unlink profile](metadata-current-unlink-profile-20261113.md)记录 60 万次成功删除的两份 CPU/cycles 诊断，区分前台与 native 异步 worker、Go CPU 与两进程内核 cycles 分母；保留无启动握手、非纯 API 窗及清理边界，不作为性能对照或精确等待归因。
 
 [目录 GETATTR 有界重读资格](metadata-fuse-getattr-reread-diagnostic-20261113.md)完成 131,072 次成功删除及同步/重开；两配对 GETATTR 减少率 −0.00153%/−0.02443%，未达门槛，不进入正式性能或产品。受控内核租约命中与自然负载的用户态 TTL 分开，不据此宣称 XFS 达标。
