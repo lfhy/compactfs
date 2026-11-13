@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-memory-engine-diagnostic-20261113.md/.json` 保存同外部ELF的native/现有MemoryEngine十二例：360万成功删除、六配对全负，P1/P16中位−5.55%/−4.10%；12主代Wait+ServeDone+同engine核对与6native stockWait+进程wait0重开分开。不将同步map/异步queue+AVL+WAL合变算纯磁盘、Memory当持久替代或aggregate GETATTR当NodeID归因；保留首失未知exitcode/后继四资格，全部不混正式分母。
+
 `metadata-fuse-trygetattr-diagnostic-20261113.md/.json` 保存外部显式Try契约资格及自然热窗探针：2600次forced目录stat全成功但Try增量为0，窗口前命中不混入热窗；停止候选、不跑正式性能、不改产品或reader预算。普通/race早于最终只读统计整理、真实busy-INTR仅编译未执行与socketpair覆盖分列，不当吞吐、XFS或完整依赖回归。
 
 `metadata-kernel-cache.md` 区分存储读取中的 epoch 门控与 raw TTL 校验完成后的传输延迟；`metadata_parent_wire_linux_test.go` 的三引擎 mkdir/rmdir 负控只屏蔽 parent 通知，保留 epoch，本机 6.12 实际观察旧 Nlink 租约，未来内核独立修复可记探针无区分力；不将正确性回归当吞吐或持久化结果。

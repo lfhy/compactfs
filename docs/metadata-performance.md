@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[同一ELF的内存引擎对照](metadata-fuse-memory-engine-diagnostic-20261113.md)完成12例360万次删除，Memory/native配对中位P1 −5.55%、P16 −4.10%，全部配对负向；请求数量基本不变。保留内存无持久保证、完整引擎路径合变、12显式ServeDone/6native重开及首个pre-API路径失败，不作为纯磁盘成本或XFS达标证据。
+
 [TryGetattr自然触发诊断](metadata-fuse-trygetattr-diagnostic-20261113.md)中，P1/P16共2600次forced目录stat全部成功，但热窗Try attempts/hits/misses均为0；每代窗口前的一次hit单列。停止候选、不做正式性能或XFS推断，不改产品、reader预算或追参数；资格与真实busy-INTR未执行边界分列。
 
 [真实卷GMAX4/8负结果](metadata-fuse-gmax-real-validation-20261113.md)使用同一干净ELF完成18例540万次删除：P1/P16六个配对全负，中位−5.09686%/−8.66547%，不改默认或追参；159次自有daemon runtime核验与源码maxReaders联动分别记录，不混用旧污染RAM数据。

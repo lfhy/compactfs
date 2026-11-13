@@ -63,6 +63,8 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 
 自研可选元数据引擎的事务、恢复和性能验证边界见[原生引擎](../docs/metadata-native.md)；默认引擎与已有历史基准保持原义。
 
+[同一ELF的内存引擎诊断](../docs/metadata-fuse-memory-engine-diagnostic-20261113.md)记录12例360万成功删除：现有MemoryEngine相对native的六配对吞吐均负，不据此改产品引擎、推导纯WAL成本或宣称XFS目标达到。
+
 native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式样本与分层微基准见[两轮实测](../docs/metadata-native-validation-20261112.md)。目前多数端到端操作仍未超过 bbolt，不据此改变默认引擎或生产挂载。
 
 挂载进程的远端元数据缓存、无ACK失效、RAM目录及PLUS/AUTO实测见[当前契约](../docs/metadata-client-cache.md)和[集成验证](../docs/metadata-cache-validation-20261112.md)，不将显式有界陈旧模式写成默认强一致缓存。

@@ -1,0 +1,924 @@
+{
+  "kind": "compactfs-fuse-memory-engine-diagnostic-v1",
+  "date": "2026-11-13",
+  "outcome": "Existing MemoryEngine substitution lowered throughput in all six pairs; no throughput case for adoption. Full XFS performance goal remains unmet.",
+  "identities": {
+    "external_tree_base": "d541b0c96f4a7f7dece1255916df94f6da635f86",
+    "external_modified_build": true,
+    "same_ELF_both_conditions": true,
+    "ELF_sha256": "7c1ff8f12f3f16a3aceca3406f5d1843719ea24ad437c71e8e02ae487bd0ef0d",
+    "patch_sha256": "2fbd9b714ab4c0c50fd23f49645491b6601777d023cd815133742746e24d0889",
+    "helper_sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+    "go_fuse": "official v2.12.1, unchanged",
+    "runtime_source_changed_in_main": false,
+    "product_deployed": false
+  },
+  "host": {
+    "scope": "Post-run read-only host identity; CPU0-7 used by both runner conditions, affinity does not reserve CPUs. No new machine/kernel/system changes.",
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "arch": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "host_logical_CPUs": 96,
+    "runner_CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "toolchain": "go version go1.26.0 linux/amd64",
+    "filesystem": {
+      "filesystems": [
+        {
+          "target": "/data1",
+          "source": "/dev/nvme3n1",
+          "fstype": "xfs",
+          "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+        }
+      ]
+    }
+  },
+  "configuration": {
+    "codec": "raw",
+    "chunk_size": "4MiB",
+    "sync_mode": "backend",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": "32MiB",
+    "write_queue": 32,
+    "writeback": false,
+    "history": false,
+    "staging": false,
+    "backup": false,
+    "kernel_metadata_cache": true,
+    "exclusive_attr_ttl": "1h",
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "warm_base_files": 100000,
+    "fresh_files_per_formal_row": 300000,
+    "fresh_volume_per_row": true,
+    "hot_parent_geometry": true,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "daemon_GOMAXPROCS_configured": 8,
+    "helper_GOMAXPROCS": 8,
+    "helper_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": "inherited unchanged",
+    "cache_state": "Fresh owned volume for every row; complete ordinary+FORCE_SYNC statx preflight before timing; no global cache drop. Affinity is not CPU reservation.",
+    "GOMAXPROCS_observation": "Same ELF and configured8 in both modes; no separate runtime-memory GMAX probe in this experiment."
+  },
+  "engine_axis": "Existing synchronous O(k) MemoryEngine sparse map transaction (including copies) versus unchanged native asynchronous admission/queue/AVL/WAL. Namespace RAM, core, actual CLI/FUSE, notifications, cache and permissions retained. Not pure disk/WAL/fsync isolation.",
+  "boundaries": [
+    "base preparation and directory fsync outside API",
+    "fresh-file preparation and real directory fsync outside API",
+    "original helper preflight and post-observers; API is only one distinct-name unlink pass",
+    "real directory Fsyncdir -> core.SyncMetadata; memory provides no durable fsync promise",
+    "full base/job postcheck outside API",
+    "normal unmount + device Wait + explicit ServeDone join",
+    "same borrowed engine OpenNamespace: Snapshot.Validate and full namespace/VolumeID comparison; original runtime alone closes engine",
+    "native only: new daemon reopens existing metadata and full base/job verify, no seeding and no tail hook"
+  ],
+  "formal": {
+    "kind": "fixed12-whole-engine-path-diagnostic-derived-v1",
+    "raw_ref": "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-run/results.json",
+    "raw_sha256": "81c8e1678659774bd51a9c7ef25edbfe76cf9fc4cdc9c85b61a450e50e5330af",
+    "rows": [
+      {
+        "index": 0,
+        "round": 1,
+        "engine": "native",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 9.04583926,
+        "ops_per_second": 33164.41862134084,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.8412519999999992,
+        "daemon_API_adjacent_CPU_seconds": 10.599999999999998,
+        "mixed_CPU_us_per_op": 41.470839999999995,
+        "helper_voluntary_switches_delta": 649381,
+        "helper_involuntary_switches_delta": 44,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000249644,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "a9d1a35d931fc0e0bf5d651e04bc0676d699943fff90ac486645a3ac9d3705b9"
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "engine": "diagnostic-memory",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 9.565441289,
+        "ops_per_second": 31362.902236929927,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.81021,
+        "daemon_API_adjacent_CPU_seconds": 8.370000000000001,
+        "mixed_CPU_us_per_op": 33.93403333333334,
+        "helper_voluntary_switches_delta": 659404,
+        "helper_involuntary_switches_delta": 10,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000120807,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "78bb0754fab71edd14aab7ddccbe47580a22cb288ffa46020ee411dda64342f5"
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "engine": "diagnostic-memory",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 10.592748639,
+        "ops_per_second": 28321.26110266327,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.6564339999999995,
+        "daemon_API_adjacent_CPU_seconds": 10.95,
+        "mixed_CPU_us_per_op": 48.688113333333334,
+        "helper_voluntary_switches_delta": 1310164,
+        "helper_involuntary_switches_delta": 97,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599699,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000124711,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "6cc05043ccea741f0f929d2f0621ce56268ce9b967b0fb37d8c6c6f1feba44c9"
+      },
+      {
+        "index": 3,
+        "round": 1,
+        "engine": "native",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 10.158527966,
+        "ops_per_second": 29531.837782411243,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.7982360000000006,
+        "daemon_API_adjacent_CPU_seconds": 13.21,
+        "mixed_CPU_us_per_op": 56.69412,
+        "helper_voluntary_switches_delta": 1300783,
+        "helper_involuntary_switches_delta": 189,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599542,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000267292,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "40e87eb9bd03285c955ffd020ed525534cbc306482c5083feaf36da03b760f58"
+      },
+      {
+        "index": 4,
+        "round": 2,
+        "engine": "native",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 10.273375913,
+        "ops_per_second": 29201.695970297158,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.796348,
+        "daemon_API_adjacent_CPU_seconds": 14.080000000000002,
+        "mixed_CPU_us_per_op": 59.58782666666667,
+        "helper_voluntary_switches_delta": 1300862,
+        "helper_involuntary_switches_delta": 233,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599581,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.00027901,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "ad381fb883391c92c7c3dfee20d6ee4c31807ff4892b90c36adef1090e0fa977"
+      },
+      {
+        "index": 5,
+        "round": 2,
+        "engine": "diagnostic-memory",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 10.661913486,
+        "ops_per_second": 28137.538387825556,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.670711,
+        "daemon_API_adjacent_CPU_seconds": 11.250000000000004,
+        "mixed_CPU_us_per_op": 49.73570333333335,
+        "helper_voluntary_switches_delta": 1307569,
+        "helper_involuntary_switches_delta": 182,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599711,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000130771,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "ccf4beab5856d2b701b581bc8b332d79cb5522a50d0de8bbbb197e76d13354b2"
+      },
+      {
+        "index": 6,
+        "round": 2,
+        "engine": "diagnostic-memory",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 9.761429292999999,
+        "ops_per_second": 30733.20422605862,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.824918,
+        "daemon_API_adjacent_CPU_seconds": 8.93,
+        "mixed_CPU_us_per_op": 35.84972666666667,
+        "helper_voluntary_switches_delta": 657028,
+        "helper_involuntary_switches_delta": 37,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000126446,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "16c2910b741509f759a89df46a92a351dffb94a7ae3efa5086fa49d20ded4394"
+      },
+      {
+        "index": 7,
+        "round": 2,
+        "engine": "native",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 8.772842395,
+        "ops_per_second": 34196.442440477695,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.822364,
+        "daemon_API_adjacent_CPU_seconds": 9.850000000000001,
+        "mixed_CPU_us_per_op": 38.907880000000006,
+        "helper_voluntary_switches_delta": 651760,
+        "helper_involuntary_switches_delta": 17,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000279398,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "4c9006fd5bd61f46f9e80f76090b23d60fcab047a962886f36113789ba9c9273"
+      },
+      {
+        "index": 8,
+        "round": 3,
+        "engine": "native",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 8.90733827,
+        "ops_per_second": 33680.095097589685,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.8331500000000003,
+        "daemon_API_adjacent_CPU_seconds": 9.759999999999998,
+        "mixed_CPU_us_per_op": 38.643833333333326,
+        "helper_voluntary_switches_delta": 652326,
+        "helper_involuntary_switches_delta": 11,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000246218,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "6ad34c7a5e194adce16e1023ef5a48fc7a442a1590551fd26162dd1b4e01c444"
+      },
+      {
+        "index": 9,
+        "round": 3,
+        "engine": "diagnostic-memory",
+        "P": 1,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 9.430306758,
+        "ops_per_second": 31812.326756550243,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 1.817206,
+        "daemon_API_adjacent_CPU_seconds": 7.859999999999999,
+        "mixed_CPU_us_per_op": 32.257353333333334,
+        "helper_voluntary_switches_delta": 656133,
+        "helper_involuntary_switches_delta": 18,
+        "fuse_counter_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000117828,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "5032da2669f4ef8c70d45eadd663aa0273d1819a746faac42789dce865c9b8db"
+      },
+      {
+        "index": 10,
+        "round": 3,
+        "engine": "diagnostic-memory",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 11.146707257,
+        "ops_per_second": 26913.777592176702,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.758317,
+        "daemon_API_adjacent_CPU_seconds": 12.319999999999997,
+        "mixed_CPU_us_per_op": 53.59439,
+        "helper_voluntary_switches_delta": 1317220,
+        "helper_involuntary_switches_delta": 208,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599707,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000128917,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": false,
+        "tail_sha256": "e4ae1b88f17ca871cae548def6101d9a0e1df91e4788b624887e1df2a42e0da4"
+      },
+      {
+        "index": 11,
+        "round": 3,
+        "engine": "native",
+        "P": 16,
+        "files": 300000,
+        "errors": 0,
+        "api_seconds": 10.005322846,
+        "ops_per_second": 29984.039957284953,
+        "duration_sufficient": true,
+        "helper_API_adjacent_CPU_seconds": 3.741256,
+        "daemon_API_adjacent_CPU_seconds": 12.920000000000002,
+        "mixed_CPU_us_per_op": 55.53752,
+        "helper_voluntary_switches_delta": 1298703,
+        "helper_involuntary_switches_delta": 152,
+        "fuse_counter_deltas": {
+          "getattr_requests": 599701,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "terminal_directory_fsync_seconds": 0.000280288,
+        "same_engine_tail_verified": true,
+        "native_fresh_reopen": true,
+        "tail_sha256": "3eba7b5027f0f8d0cf5d63988a46312aeca429f874e2e415dcc61df9df0ea70f"
+      }
+    ],
+    "groups": [
+      {
+        "P": 1,
+        "engine": "native",
+        "rows": 3,
+        "files": 900000,
+        "median_ops_per_second": 33680.095097589685,
+        "median_mixed_CPU_us_per_op": 38.907880000000006,
+        "median_terminal_directory_fsync_seconds": 0.000249644,
+        "terminal_directory_fsync_all_seconds": [
+          0.000249644,
+          0.000279398,
+          0.000246218
+        ],
+        "aggregate_GETATTR_delta": 899997,
+        "aggregate_LOOKUP_delta": 0
+      },
+      {
+        "P": 1,
+        "engine": "diagnostic-memory",
+        "rows": 3,
+        "files": 900000,
+        "median_ops_per_second": 31362.902236929927,
+        "median_mixed_CPU_us_per_op": 33.93403333333334,
+        "median_terminal_directory_fsync_seconds": 0.000120807,
+        "terminal_directory_fsync_all_seconds": [
+          0.000120807,
+          0.000126446,
+          0.000117828
+        ],
+        "aggregate_GETATTR_delta": 899997,
+        "aggregate_LOOKUP_delta": 0
+      },
+      {
+        "P": 16,
+        "engine": "native",
+        "rows": 3,
+        "files": 900000,
+        "median_ops_per_second": 29531.837782411243,
+        "median_mixed_CPU_us_per_op": 56.69412,
+        "median_terminal_directory_fsync_seconds": 0.00027901,
+        "terminal_directory_fsync_all_seconds": [
+          0.000267292,
+          0.00027901,
+          0.000280288
+        ],
+        "aggregate_GETATTR_delta": 1798824,
+        "aggregate_LOOKUP_delta": 0
+      },
+      {
+        "P": 16,
+        "engine": "diagnostic-memory",
+        "rows": 3,
+        "files": 900000,
+        "median_ops_per_second": 28137.538387825556,
+        "median_mixed_CPU_us_per_op": 49.73570333333335,
+        "median_terminal_directory_fsync_seconds": 0.000128917,
+        "terminal_directory_fsync_all_seconds": [
+          0.000124711,
+          0.000130771,
+          0.000128917
+        ],
+        "aggregate_GETATTR_delta": 1799117,
+        "aggregate_LOOKUP_delta": 0
+      }
+    ],
+    "pairs": [
+      {
+        "P": 1,
+        "three_pairs": [
+          {
+            "round": 1,
+            "native_index": 0,
+            "memory_index": 1,
+            "memory_vs_native_throughput_percent": -5.432075879212494,
+            "memory_vs_native_mixed_CPU_per_op_percent": -18.173749715864584
+          },
+          {
+            "round": 2,
+            "native_index": 7,
+            "memory_index": 6,
+            "memory_vs_native_throughput_percent": -10.127481010479922,
+            "memory_vs_native_mixed_CPU_per_op_percent": -7.8599844898599835
+          },
+          {
+            "round": 3,
+            "native_index": 8,
+            "memory_index": 9,
+            "memory_vs_native_throughput_percent": -5.545614807878341,
+            "memory_vs_native_mixed_CPU_per_op_percent": -16.526517814399
+          }
+        ],
+        "paired_median_memory_vs_native_throughput_percent": -5.545614807878341,
+        "paired_median_memory_vs_native_mixed_CPU_per_op_percent": -16.526517814399
+      },
+      {
+        "P": 16,
+        "three_pairs": [
+          {
+            "round": 1,
+            "native_index": 3,
+            "memory_index": 2,
+            "memory_vs_native_throughput_percent": -4.099225685402407,
+            "memory_vs_native_mixed_CPU_per_op_percent": -14.121405653120044
+          },
+          {
+            "round": 2,
+            "native_index": 4,
+            "memory_index": 5,
+            "memory_vs_native_throughput_percent": -3.6441636251333565,
+            "memory_vs_native_mixed_CPU_per_op_percent": -16.53378531230203
+          },
+          {
+            "round": 3,
+            "native_index": 11,
+            "memory_index": 10,
+            "memory_vs_native_throughput_percent": -10.239655394943858,
+            "memory_vs_native_mixed_CPU_per_op_percent": -3.4987698406410694
+          }
+        ],
+        "paired_median_memory_vs_native_throughput_percent": -4.099225685402407,
+        "paired_median_memory_vs_native_mixed_CPU_per_op_percent": -14.121405653120044
+      }
+    ],
+    "correctness": {
+      "formal_rows": 12,
+      "attempted": 3600000,
+      "succeeded": 3600000,
+      "errors": 0,
+      "minimum_API_seconds": 8.772842395,
+      "all_durations_at_least2": true,
+      "same_engine_tail_compares": 12,
+      "native_fresh_daemon_reopen_checks": 6,
+      "ordinary_closed_zero_exit_generations": 18,
+      "explicit_Wait_plus_ServeDone_tail_generations": 12,
+      "native_fresh_stock_Wait_and_process_wait0_only": 6,
+      "raw_command_log_pairs_verified": 96,
+      "source_ELF_helper_production_resource_guards_pass": true
+    },
+    "limits": [
+      "Only fixed12 rows enter these summaries; all four functional qualifications and original failed attempt excluded.",
+      "Existing MemoryEngine synchronous map overlay vs native asynchronous queue/AVL/WAL is a whole-engine-path change, not isolated disk/WAL/fsync cost.",
+      "Memory has no durable fsync or process-restart state guarantee. Same-engine Namespace reload is not restart/power-loss validation for either mode; native separately verified fresh-daemon reopen.",
+      "Mixed CPU combines helper rusage immediately bracketing API and daemon /proc stat adjacent observations including tick quantization and tiny observer/tail differences; it is not identical to wall/API CPU.",
+      "Native async work may drain after CPU observation; these CPU fields do not measure the whole durable-operation cost.",
+      "GETATTR/LOOKUP are aggregate FUSE callback deltas, not internal core lookup counts or proof of NodeID identity.",
+      "Three paired rounds are descriptive, no statistical significance claim. No XFS, profiles or product adoption claim."
+    ],
+    "bindings": {
+      "binary": "7c1ff8f12f3f16a3aceca3406f5d1843719ea24ad437c71e8e02ae487bd0ef0d",
+      "helper": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "runner": "953295243a32869b8a9700c0c47a3f6cc38cc5d03f1bbdd833687042075c3813",
+      "plan": "2c34d10b73d6e8dc0442ad12f546f98c1ce39a3b40cf8e1807125b2742450858",
+      "ready": "464321a0626666a9c89f915b1ac3a002255d3454e18ba070552a0198c304525e",
+      "parent_review": "aef46671a1ebc4e5a95b40083a3b0be378e5600b1f9ec9a36d3fe7dff4047f08",
+      "invocation": "8152aa14aa1b3818f65b6893798d274f67040ff99ec9f3e6868e3c705ae11514"
+    }
+  },
+  "qualification_separate_not_performance": {
+    "kind": "functional-qualification-summary-not-performance",
+    "completed": true,
+    "raw_results": "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run-02/results.json",
+    "raw_results_sha256": "39b66f0399bf9555adc2a815ae062dbe2225f7514d7273e1079d58b63ffae610",
+    "rows": [
+      {
+        "engine": "native",
+        "concurrency": 1,
+        "fresh_files": 32768,
+        "base_files": 100000,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "API_seconds_qualification_only": 0.961135462,
+        "postcheck_completed": true,
+        "same_engine_tail_verified": true,
+        "native_fresh_daemon_reopen_verified": true,
+        "tail_entries": 100006,
+        "tail_dentries": 100005,
+        "tail_next_inode": 132775,
+        "tail_orphans": 0,
+        "tail_engine_has_syncer": true,
+        "tail_not_restart_or_power_loss_validation": true
+      },
+      {
+        "engine": "diagnostic-memory",
+        "concurrency": 1,
+        "fresh_files": 32768,
+        "base_files": 100000,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "API_seconds_qualification_only": 1.017341916,
+        "postcheck_completed": true,
+        "same_engine_tail_verified": true,
+        "native_fresh_daemon_reopen_verified": "not applicable: memory process exit discards metadata; same-engine tail only",
+        "tail_entries": 100006,
+        "tail_dentries": 100005,
+        "tail_next_inode": 132775,
+        "tail_orphans": 0,
+        "tail_engine_has_syncer": false,
+        "tail_not_restart_or_power_loss_validation": true
+      },
+      {
+        "engine": "diagnostic-memory",
+        "concurrency": 16,
+        "fresh_files": 32768,
+        "base_files": 100000,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "API_seconds_qualification_only": 1.220192558,
+        "postcheck_completed": true,
+        "same_engine_tail_verified": true,
+        "native_fresh_daemon_reopen_verified": "not applicable: memory process exit discards metadata; same-engine tail only",
+        "tail_entries": 100006,
+        "tail_dentries": 100005,
+        "tail_next_inode": 132775,
+        "tail_orphans": 0,
+        "tail_engine_has_syncer": false,
+        "tail_not_restart_or_power_loss_validation": true
+      },
+      {
+        "engine": "native",
+        "concurrency": 16,
+        "fresh_files": 32768,
+        "base_files": 100000,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "API_seconds_qualification_only": 1.057671131,
+        "postcheck_completed": true,
+        "same_engine_tail_verified": true,
+        "native_fresh_daemon_reopen_verified": true,
+        "tail_entries": 100006,
+        "tail_dentries": 100005,
+        "tail_next_inode": 132775,
+        "tail_orphans": 0,
+        "tail_engine_has_syncer": true,
+        "tail_not_restart_or_power_loss_validation": true
+      }
+    ],
+    "normal_closed_generations": 6,
+    "same_engine_full_snapshot_compares": 4,
+    "native_fresh_daemon_reopens": 2,
+    "memory_restart_persistence_claim": false,
+    "performance_evidence": false,
+    "all_guards_pass": true,
+    "first_failed_attempt_retained": {
+      "receipt": "/data1/compactfs-native-memory-diagnostic-ytchk9bt/first-failed-attempt-receipt.json",
+      "sha256": "dd8ebd593cb2a995f59744b51b0b29822049f2c573176e48b30eeeb5b27b0091",
+      "pre_seed_pre_API": true,
+      "observed_daemon_exitcode": false
+    },
+    "ELF_sha256": "7c1ff8f12f3f16a3aceca3406f5d1843719ea24ad437c71e8e02ae487bd0ef0d",
+    "source_manifest_sha256": "d516bc182f93a1bd5a0caf1219983fd23563413a5d45dcd4819b1ea2aa836af7",
+    "patch_sha256": "2fbd9b714ab4c0c50fd23f49645491b6601777d023cd815133742746e24d0889",
+    "validation_sha256": "a0a7148012ea7148f68359b86986053b472d8401d3915400d636d273aa49962d"
+  },
+  "first_failed_attempt_separate": {
+    "kind": "first-failed-qualification-retained-no-API-v1",
+    "completed": false,
+    "recorded_UTC": "2026-11-13T03:02:37.583258+00:00",
+    "failure": "Unix diagnostics socket fallback under long qualification-run/tmp exceeds sun_path. Daemon failed before FUSE mount; harness diag assertion while constructing generation then masked finally with gen=None.",
+    "rows_entered": 1,
+    "recorded_generations": [],
+    "commands": [],
+    "seed_or_unlink_API_started": false,
+    "daemon_exitcode": "not observed: harness died before PID/generation persistence",
+    "observed_owned_mounts": [],
+    "observed_matching_processes": [],
+    "production_mount_raw_unchanged": true,
+    "production_hashes_unchanged": true,
+    "all_frozen_bound_hashes_unchanged": true,
+    "raw_sha256": {
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification.stderr": "e7476ee677b328f9b7bd0952d9635a0da443dcd198cdb1565b877ed4d229d487",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run/results.json": "2373e9b3a6135ebcf3e70518f3d594023f1c93629da82d3332c1c5234f8bbce2",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run/logs/mount-00.log": "a0a7eaf354f229a89a9648159a90911de137297136f27cf5c17527ec90bc1371",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-started.json": "b5ae2ad921002184a111d181679bba051007845071c538b60d434ed618b76c51",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/source-ready.json": "3888bdb2521de391929d5382fa2660892c3ca43bd6d9478be323f2cf5b33ea1d",
+      "/data1/compactfs-native-memory-diagnostic-ytchk9bt/run-qualification.py": "20530284788b2b815fc8a9725263f47310e6b7d5eb727767124fc268cb1ed7a4"
+    }
+  },
+  "lifecycle": {
+    "main_explicit_Wait_and_ServeDone_plus_same_borrowed_engine_reload": 12,
+    "fresh_native_stock_Wait_and_process_wait0_without_separate_ServeDone_observation": 6,
+    "normal_umount_and_process_wait0": 18,
+    "tail_expected": {
+      "entries": 100006,
+      "dentries": 100005,
+      "next_inode": 400007,
+      "orphans": 0
+    },
+    "engine_close_owner": "Original Runtime; same-engine diagnostic Namespace never closes the borrowed Engine."
+  },
+  "root_independent_checks": {
+    "raw_recomputation_ref": "/data1/compactfs-native-memory-diagnostic-ytchk9bt/root-recomputation.json",
+    "sha256": "e25fd9f83e73ceff514e8b0909e8ee94de32788c4494d108b909779921fc29a3",
+    "source_and_evidence_bindings": 794,
+    "command_log_pairs": 96,
+    "qualification_log_pairs": 32,
+    "medians": {
+      "1": {
+        "native_ops_per_second": 33680.095097589685,
+        "memory_ops_per_second": 31362.902236929927,
+        "paired_throughput_change_percent": -5.545614807878341,
+        "paired_mixed_cpu_per_op_change_percent": -16.526517814399
+      },
+      "16": {
+        "native_ops_per_second": 29531.837782411243,
+        "memory_ops_per_second": 28137.538387825556,
+        "paired_throughput_change_percent": -4.099225685402407,
+        "paired_mixed_cpu_per_op_change_percent": -14.121405653120044
+      }
+    },
+    "artifact_refs_checked": 41,
+    "all_artifact_hashes_match": true
+  },
+  "limits": [
+    "Only fixed12 rows enter these summaries; all four functional qualifications and original failed attempt excluded.",
+    "Existing MemoryEngine synchronous map overlay vs native asynchronous queue/AVL/WAL is a whole-engine-path change, not isolated disk/WAL/fsync cost.",
+    "Memory has no durable fsync or process-restart state guarantee. Same-engine Namespace reload is not restart/power-loss validation for either mode; native separately verified fresh-daemon reopen.",
+    "Mixed CPU combines helper rusage immediately bracketing API and daemon /proc stat adjacent observations including tick quantization and tiny observer/tail differences; it is not identical to wall/API CPU.",
+    "Native async work may drain after CPU observation; these CPU fields do not measure the whole durable-operation cost.",
+    "GETATTR/LOOKUP are aggregate FUSE callback deltas, not internal core lookup counts or proof of NodeID identity.",
+    "Three paired rounds are descriptive, no statistical significance claim. No XFS, profiles or product adoption claim.",
+    "Memory has no durable fsync; smaller terminal-sync timings are not an equivalent persistence improvement.",
+    "This does not rule out a different purpose-built engine optimization or establish a FUSE ceiling. Existing P1 parent NodeID evidence belongs to the earlier typed-unlink diagnostic; this run has aggregate callback counts only.",
+    "No new complete xfstests, remote distributed, large-file or compression throughput coverage in this diagnostic."
+  ],
+  "protocol_audit": {
+    "scope": "Read-only upstream Linux v6.12, not a complete host vendor line audit; not a quantitative attribution.",
+    "finding": "UNLINK/RMDIR replies contain no parent attributes; successful mutation invalidates parent basic attributes and permission checks may request GETATTR. Existing notifications cannot push new parent attributes or renew that lease.",
+    "sources": [
+      "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/dir.c#L983",
+      "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/dir.c#L1541",
+      "https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/fuse.h#L650"
+    ]
+  },
+  "artifacts": {
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-run/results.json": "81c8e1678659774bd51a9c7ef25edbfe76cf9fc4cdc9c85b61a450e50e5330af",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal.stdout": "95183b6e20f06cd87a29e3e3bc0db554eda626b90806affaa42f6824ed6d6aa1",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-started.json": "2260abc7d532da523d25be69b728ff92ef06bccadac7c3d7960460bb8bdff59a",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-invocation.json": "8152aa14aa1b3818f65b6893798d274f67040ff99ec9f3e6868e3c705ae11514",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/parent-formal-execution-review.json": "aef46671a1ebc4e5a95b40083a3b0be378e5600b1f9ec9a36d3fe7dff4047f08",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/root-recomputation.json": "e25fd9f83e73ceff514e8b0909e8ee94de32788c4494d108b909779921fc29a3",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/derived-summary.json": "eecef02890337702c65d0536feebcd9c8506e23b02622e114c5a7b1d323d9f62",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/derive-formal.py": "c5ff87c90b6ee55524b36316d9f6572d2fbaedcd2b1ddfdd9367f89f46ee1f27",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/derived.stdout": "f3d9a22c3b38be9de67c1dfed1b7f15ee38216df52746d9c726a8214a0093342",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/derived.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/REPORT.md": "591287af95143adfaf2a6566ce71ffba23dcb36601510fffcc96cee7c8ddbfa0",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-ready.json": "464321a0626666a9c89f915b1ac3a002255d3454e18ba070552a0198c304525e",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/formal-plan.json": "2c34d10b73d6e8dc0442ad12f546f98c1ce39a3b40cf8e1807125b2742450858",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/run-formal.py": "953295243a32869b8a9700c0c47a3f6cc38cc5d03f1bbdd833687042075c3813",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-receipt.json": "ff5a2c4b5adc0fe22f13f6e2b89bbe1c42072234640fce157184f1603e821ed0",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/first-failed-attempt-receipt.json": "dd8ebd593cb2a995f59744b51b0b29822049f2c573176e48b30eeeb5b27b0091",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/compactfs-diagnostic": "7c1ff8f12f3f16a3aceca3406f5d1843719ea24ad437c71e8e02ae487bd0ef0d",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/unlink-helper": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/source-manifest.json": "d516bc182f93a1bd5a0caf1219983fd23563413a5d45dcd4819b1ea2aa836af7",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/candidate.patch": "2fbd9b714ab4c0c50fd23f49645491b6601777d023cd815133742746e24d0889",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/validation.json": "a0a7148012ea7148f68359b86986053b472d8401d3915400d636d273aa49962d",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run-02/results.json": "39b66f0399bf9555adc2a815ae062dbe2225f7514d7273e1079d58b63ffae610",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-02.stdout": "1ffe65b3649b343605199e4df50a9a08dabbf22c20b8f1b8c19c23bad661bfec",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-02.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-summary.json": "1148e72227c106ad9e1e0dda94ac071cbe57742af735450bbaf8d7535a7df3c8",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/QUALIFICATION.md": "02352a2543da63b59a78c02fbda24b9c4c405bbac3d733acff3f8795cb2818b9",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/source-ready-02.json": "a73d886bc235b1d2c10f6f558b056684aa3b6a40511fecbef6da65cf911b5205",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/run-qualification-02.py": "08538859bb917dac0ad63f50e0f3433d6ee3b02bc6744eb5d925d7c5b362d5ee",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification.stderr": "e7476ee677b328f9b7bd0952d9635a0da443dcd198cdb1565b877ed4d229d487",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run/results.json": "2373e9b3a6135ebcf3e70518f3d594023f1c93629da82d3332c1c5234f8bbce2",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-run/logs/mount-00.log": "a0a7eaf354f229a89a9648159a90911de137297136f27cf5c17527ec90bc1371",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/qualification-started.json": "b5ae2ad921002184a111d181679bba051007845071c538b60d434ed618b76c51",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/source-ready.json": "3888bdb2521de391929d5382fa2660892c3ca43bd6d9478be323f2cf5b33ea1d",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/run-qualification.py": "20530284788b2b815fc8a9725263f47310e6b7d5eb727767124fc268cb1ed7a4",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/final-receipt.json": "93dc2e2971bc4808ed94543ee84ca8bf9a026ccec90b601c1d27690fcfa53eda",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/root-host-state.json": "ef1c5ce37312b0d27b7c1250bdf3d066dc09070708c783ca274c2346627aa981",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/root-recompute.py": "2a82010aab287dc59ac19ae7c82c31d8b7036eb4a888f187815452fbedbc797a",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/plan.json": "b4dbd3bfaad0fbdcf72790a5187dffef30ec221b73bbfd681ec4fb5e6b4e4a8c",
+    "/data1/compactfs-native-memory-diagnostic-ytchk9bt/buildinfo.txt": "678544f6c550d0929fd9f24730c57e2c5415ea17a8bad2198cd611b691dd614f"
+  },
+  "functional_validation_pre_mount_snapshot": {
+    "kind": "external-functional-validation-only",
+    "checks": {
+      "related-normal": {
+        "packages": [
+          {
+            "Time": "2026-11-13T10:56:06.036369083+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 0.01
+          },
+          {
+            "Time": "2026-11-13T10:56:06.047213996+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/cmd/mount",
+            "Elapsed": 0.02
+          }
+        ],
+        "pass_events": 21,
+        "skip_events": 0,
+        "stdout_sha256": "a49a49da69b3642cd1730a1b08d32385f36dafd5aba13057e0b09417e85bc2df",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "related-race": {
+        "packages": [
+          {
+            "Time": "2026-11-13T10:56:33.510012517+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 1.031
+          },
+          {
+            "Time": "2026-11-13T10:56:33.516652833+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/cmd/mount",
+            "Elapsed": 1.038
+          }
+        ],
+        "pass_events": 21,
+        "skip_events": 0,
+        "stdout_sha256": "b9007b34272c65895fa13075392780c0d3da615442a8f9fa6c57445d57c893a4",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "affected-normal": {
+        "packages": [
+          {
+            "Time": "2026-11-13T10:56:49.21425369+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/cmd/mount",
+            "Elapsed": 0.147
+          },
+          {
+            "Time": "2026-11-13T10:56:50.063736791+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/export/fuse",
+            "Elapsed": 0.242
+          },
+          {
+            "Time": "2026-11-13T10:56:52.849019578+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 4.004
+          }
+        ],
+        "pass_events": 892,
+        "skip_events": 25,
+        "stdout_sha256": "6063bcc61a4327d97b4704e22edd467377ec1dcef0581109f67d7b3cd12228c4",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "affected-race": {
+        "packages": [
+          {
+            "Time": "2026-11-13T10:57:39.349119822+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/cmd/mount",
+            "Elapsed": 1.227
+          },
+          {
+            "Time": "2026-11-13T10:57:41.702538783+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/export/fuse",
+            "Elapsed": 1.5510000000000002
+          },
+          {
+            "Time": "2026-11-13T10:57:53.530464441+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 15.631
+          }
+        ],
+        "pass_events": 892,
+        "skip_events": 25,
+        "stdout_sha256": "9b0b4171b9a4df5afa7b095dd53fde95a63a79b6a8fb475a984e34f732b72c81",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "build": {
+        "command": "CGO_ENABLED=0 GOWORK=off TMPDIR=<owned>/tmp go build -trimpath -o <owned>/compactfs-diagnostic .",
+        "exit_code": 0,
+        "binary_sha256": "7c1ff8f12f3f16a3aceca3406f5d1843719ea24ad437c71e8e02ae487bd0ef0d",
+        "buildinfo_sha256": "678544f6c550d0929fd9f24730c57e2c5415ea17a8bad2198cd611b691dd614f"
+      }
+    },
+    "source_manifest_sha256": "d516bc182f93a1bd5a0caf1219983fd23563413a5d45dcd4819b1ea2aa836af7",
+    "patch_sha256": "2fbd9b714ab4c0c50fd23f49645491b6601777d023cd815133742746e24d0889",
+    "no_mount_qualification_yet": true
+  },
+  "validation_snapshot_scope": "Frozen ordinary/race/build validation from before mount qualification; the original no_mount_qualification_yet field describes that earlier snapshot, not current overall status."
+}
