@@ -1,0 +1,1039 @@
+{
+  "schema": "compactfs-create-client-wait-diagnostic-v1",
+  "date": "2026-11-14",
+  "status": "diagnostic-complete",
+  "goal_met": false,
+  "runtime_adopted": false,
+  "deployed": false,
+  "same_round_xfs_comparison": false,
+  "external_root": "/data1/compactfs-client-wait-0lv1uo3u",
+  "runtime_commit": "adfdc713520a6fe37cb08b7a8bc5876a3ef044ed",
+  "host": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "os": "AlmaLinux 10.2",
+    "cpu": "Intel Xeon Gold 6336Y, 96 logical CPUs",
+    "storage": "/data1 native XFS on single NVMe /dev/nvme3n1",
+    "go": "go1.26.0",
+    "module_minimum_go": "1.25.0",
+    "python": "3.14.8"
+  },
+  "configuration": {
+    "engine": "native",
+    "codec": "raw",
+    "chunk_size": "4MiB",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "write_queue": 32,
+    "sync_mode": "backend",
+    "history": false,
+    "staging": false,
+    "writeback": false,
+    "metadata_backup": false,
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "gomaxprocs": 8,
+    "helper_godebug": "asyncpreemptoff=1",
+    "daemon_godebug": null,
+    "gc_forced": false
+  },
+  "geometry": {
+    "base_files": 100000,
+    "new_files_per_case": 131072,
+    "parent_directories": 1,
+    "prewarmed_target_names": false,
+    "operation": "One O_CREAT|O_EXCL open and close per new name; no mutation replay",
+    "schedule": [
+      {
+        "index": 0,
+        "concurrency": 1,
+        "profile": false
+      },
+      {
+        "index": 1,
+        "concurrency": 1,
+        "profile": true
+      },
+      {
+        "index": 2,
+        "concurrency": 16,
+        "profile": true
+      },
+      {
+        "index": 3,
+        "concurrency": 16,
+        "profile": false
+      }
+    ],
+    "calibration_or_resampling": false
+  },
+  "cases": [
+    {
+      "index": 0,
+      "concurrency": 1,
+      "profile": false,
+      "api_seconds": 7.771121456,
+      "attempted": 131072,
+      "succeeded": 131072,
+      "errors": 0,
+      "metadata_counter_delta": {
+        "lookup_requests": 131072,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "getattr_requests": 131071
+      },
+      "base_digest": "9e52ddb13adcc37d6783dbc2e6a0529bdfc7be38e06b7a7ca936d385e70edfeb",
+      "job_digest": "2e45608def21c9dbc036301697286a3d8aa427edda97ef5a1f65b1fe4c8c786a",
+      "helper_cpu_delta_seconds": 1.689222,
+      "daemon_cpu_delta_seconds": 8.010000000000002,
+      "observation_scope": "CPU adjacent observer deltas; daemon process-wide /proc ticks; not exact API task CPU"
+    },
+    {
+      "index": 1,
+      "concurrency": 1,
+      "profile": true,
+      "api_seconds": 8.45774668,
+      "attempted": 131072,
+      "succeeded": 131072,
+      "errors": 0,
+      "metadata_counter_delta": {
+        "lookup_requests": 131072,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "getattr_requests": 131071
+      },
+      "base_digest": "1cbb435afc7b034aa9870d4e335c2568a56551e0cb129b453640942cc35b2f63",
+      "job_digest": "7c65b666d68d8e9f235c690998a89c5ceba31eac6ff7ad1d74203c37c4e37004",
+      "helper_cpu_delta_seconds": 2.725418,
+      "daemon_cpu_delta_seconds": 7.9799999999999995,
+      "observation_scope": "CPU adjacent observer deltas; daemon process-wide /proc ticks; not exact API task CPU"
+    },
+    {
+      "index": 2,
+      "concurrency": 16,
+      "profile": true,
+      "api_seconds": 7.73070561,
+      "attempted": 131072,
+      "succeeded": 131072,
+      "errors": 0,
+      "metadata_counter_delta": {
+        "lookup_requests": 131072,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "getattr_requests": 218596
+      },
+      "base_digest": "85e27662261bf29ff892ff01c4d15decab682dbbd3539919c45413dc3c97cbe4",
+      "job_digest": "c320361621743b72ea26eeda857fc3e30646e0cea9370a63b480ea3dc97ea281",
+      "helper_cpu_delta_seconds": 4.916488,
+      "daemon_cpu_delta_seconds": 9.14,
+      "observation_scope": "CPU adjacent observer deltas; daemon process-wide /proc ticks; not exact API task CPU"
+    },
+    {
+      "index": 3,
+      "concurrency": 16,
+      "profile": false,
+      "api_seconds": 6.302299642,
+      "attempted": 131072,
+      "succeeded": 131072,
+      "errors": 0,
+      "metadata_counter_delta": {
+        "lookup_requests": 131072,
+        "getxattr_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "getattr_requests": 168213
+      },
+      "base_digest": "7747c167bb81e6905448c7f8479c59be8fd7600447160195fe0cc2520a61bbfb",
+      "job_digest": "79da43837b179cc048ce1d41b38cf15c13a8ec84049055fb2a8f7831ebfa3f55",
+      "helper_cpu_delta_seconds": 2.483193,
+      "daemon_cpu_delta_seconds": 8.420000000000002,
+      "observation_scope": "CPU adjacent observer deltas; daemon process-wide /proc ticks; not exact API task CPU"
+    }
+  ],
+  "observer_scope": "Helper RUSAGE_SELF and whole-daemon /proc CPU ticks are adjacent observer differences, not exact API-only CPU. Do not subtract this sampling run from previous traces.",
+  "sampling_elapsed_change_percent": {
+    "1": 8.83560021404457,
+    "16": 22.664837426655637
+  },
+  "sampler": {
+    "event": "software context-switches, period 1",
+    "switch_metadata": true,
+    "user_callgraph": "fp",
+    "kernel_unwinder": "running kernel ORC configuration",
+    "clock": "CLOCK_MONOTONIC",
+    "start": "enable ACK received",
+    "end": "done frame received after counts and after-observers",
+    "window_scope": "API-adjacent broad bounds; not exact API-only",
+    "task_scope": "Actual Go helper PID and inherited threads, collector started before helper exec",
+    "control_ack_hex": "61636b0a00",
+    "collector": "perf 6.12.0-211.73.1",
+    "kernel_settings_changed": false
+  },
+  "analysis": [
+    {
+      "index": 1,
+      "P": 1,
+      "helper_pid": 1224994,
+      "selection": {
+        "pid": 1224994,
+        "tids": null,
+        "start_ns": 825405715534010,
+        "end_ns": 825414174198293
+      },
+      "input": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case01/client.perf.data",
+        "sha256": "8e8991174e78424edb08be55a2a2139419f6550a0b351a8e81edb13d92c71b4b",
+        "bytes": 183381706
+      },
+      "control_receipt": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case01/client.perf.data.receipt.json",
+        "sha256": "d0dfca31655522f0bb1c2ee9ad5ee0e42b1d0c3aa78d7729ad5e8ef45c50b397",
+        "bytes": 4532
+      },
+      "decode_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/symbols.command.json",
+        "sha256": "60c95c09192ba1f47501cc03c82f42bbd39e61955e44e7d59d16ce9db2f1d344",
+        "bytes": 1004
+      },
+      "parse_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parse.command.json",
+        "sha256": "8c7419d400de35a66cadf4a160a1cdabbbc1325a54d92db9589fc5577008cc53",
+        "bytes": 1109
+      },
+      "parsed": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parsed.json",
+        "sha256": "57c23a8f17715fef004a2cb770a51c14a46e8eded116789c49935452f2c42d28",
+        "bytes": 28942
+      },
+      "loss_records": {
+        "lost": 0,
+        "throttle": 0,
+        "unthrottle": 0,
+        "lost_samples": 0
+      },
+      "no_lost_or_throttle": true,
+      "quality": {
+        "switches_selected": 1355637,
+        "switches_before_start": 210065,
+        "switches_after_end": 8,
+        "samples_selected": 572786,
+        "samples_in_window": 572782,
+        "unknown_symbol_samples": 0,
+        "unknown_symbol_frames": 0,
+        "ambiguous_symbol_frames": 0,
+        "empty_callchain_samples": 0,
+        "chain_nr_ge_configured_limit": 0,
+        "maximum_chain_nr": 25,
+        "samples_outside_window": 4,
+        "out_without_sample": 105033,
+        "pairs_crossing_or_outside_window": 105033,
+        "first_or_unmatched_in": 8,
+        "sample_associated_pairs_in_window": 572777,
+        "samples_without_out": 0,
+        "last_or_unmatched_out": 9
+      },
+      "gap_cpu_quality": {
+        "sample_out_pairs_in_window": 572782,
+        "sample_out_cpu_mismatches": 0,
+        "complete_triples": 572777,
+        "out_in_cpu_migrations": 5583,
+        "sample_to_out_gap_ns": {
+          "min": 2330,
+          "median_low": 3162,
+          "p99_nearest_rank": 3497,
+          "max": 12299
+        }
+      },
+      "primary_intervals": {
+        "fuse_request_wait/nonrunnable_out": {
+          "count": 524286,
+          "sum_thread_off_cpu_ns": 4859630856,
+          "min_ns": 2930,
+          "max_ns": 11686226
+        },
+        "unknown/nonrunnable_out": {
+          "count": 39419,
+          "sum_thread_off_cpu_ns": 8214451744,
+          "min_ns": 18715,
+          "max_ns": 10998142
+        },
+        "futex_runtime/nonrunnable_out": {
+          "count": 9058,
+          "sum_thread_off_cpu_ns": 11948085432,
+          "min_ns": 2939,
+          "max_ns": 2470314093
+        },
+        "fuse_request_wait/runnable_out": {
+          "count": 4,
+          "sum_thread_off_cpu_ns": 46948,
+          "min_ns": 3822,
+          "max_ns": 18096
+        },
+        "unknown/runnable_out": {
+          "count": 5,
+          "sum_thread_off_cpu_ns": 242456,
+          "min_ns": 8098,
+          "max_ns": 201962
+        },
+        "futex_runtime/runnable_out": {
+          "count": 5,
+          "sum_thread_off_cpu_ns": 76155,
+          "min_ns": 7586,
+          "max_ns": 33101
+        }
+      },
+      "inclusive_intervals_do_not_add": {
+        "fuse_request_wait/nonrunnable_out": {
+          "count": 524286,
+          "sum_thread_off_cpu_ns": 4859630856,
+          "min_ns": 2930,
+          "max_ns": 11686226
+        },
+        "futex_runtime/nonrunnable_out": {
+          "count": 9058,
+          "sum_thread_off_cpu_ns": 11948085432,
+          "min_ns": 2939,
+          "max_ns": 2470314093
+        },
+        "fuse_request_wait/runnable_out": {
+          "count": 4,
+          "sum_thread_off_cpu_ns": 46948,
+          "min_ns": 3822,
+          "max_ns": 18096
+        },
+        "futex_runtime/runnable_out": {
+          "count": 5,
+          "sum_thread_off_cpu_ns": 76155,
+          "min_ns": 7586,
+          "max_ns": 33101
+        }
+      },
+      "symbol_decode_stderr_bytes": 0,
+      "parse_stderr_bytes": 0,
+      "initial_parsed": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/parsed.json",
+        "sha256": "3da688f2abdb3911530f408080dba5d2ac7eb7a76da7972e6ea90e5f36f6c031",
+        "bytes": 27953
+      },
+      "initial_parse_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/parse.command.json",
+        "sha256": "d4d8c459969f4300f58e810ad78c5ce94f79d9b804830db6e3de5ee5ecd55e4d",
+        "bytes": 1190
+      }
+    },
+    {
+      "index": 2,
+      "P": 16,
+      "helper_pid": 1225136,
+      "selection": {
+        "pid": 1225136,
+        "tids": null,
+        "start_ns": 825437414698672,
+        "end_ns": 825445146351073
+      },
+      "input": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case02/client.perf.data",
+        "sha256": "93ee58dfdb43f9f0e6e3b1f82a5d6013fa6216a12882ab1506da65d37fd467ff",
+        "bytes": 255389098
+      },
+      "control_receipt": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case02/client.perf.data.receipt.json",
+        "sha256": "eb5bc2c354802e1d620f843d96858373e961fa8a93cd1cf229162b0e6c8fcda9",
+        "bytes": 4534
+      },
+      "decode_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/symbols.command.json",
+        "sha256": "3249d805b5c6021f9117f4541f8db4a3eda1d41d97f7dabda42b184f4b2f8c8e",
+        "bytes": 1005
+      },
+      "parse_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parse.command.json",
+        "sha256": "63c289b4cf76b090fdaaba247641ff88a14258610bcd7513d31f5e516bdbe60a",
+        "bytes": 1109
+      },
+      "parsed": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parsed.json",
+        "sha256": "08bc7db9adf38a5120761cf4392d5882952facfe97b0263b1c864a5ae9fad5a3",
+        "bytes": 40320
+      },
+      "loss_records": {
+        "lost": 0,
+        "throttle": 0,
+        "unthrottle": 0,
+        "lost_samples": 0
+      },
+      "no_lost_or_throttle": true,
+      "quality": {
+        "switches_selected": 1819087,
+        "switches_before_start": 210345,
+        "switches_after_end": 0,
+        "samples_selected": 804371,
+        "samples_in_window": 804371,
+        "unknown_symbol_samples": 0,
+        "unknown_symbol_frames": 0,
+        "ambiguous_symbol_frames": 0,
+        "empty_callchain_samples": 0,
+        "chain_nr_ge_configured_limit": 0,
+        "maximum_chain_nr": 28,
+        "out_without_sample": 105173,
+        "pairs_crossing_or_outside_window": 105173,
+        "first_or_unmatched_in": 21,
+        "sample_associated_pairs_in_window": 804349,
+        "samples_without_out": 0,
+        "last_or_unmatched_out": 22
+      },
+      "gap_cpu_quality": {
+        "sample_out_pairs_in_window": 804371,
+        "sample_out_cpu_mismatches": 0,
+        "complete_triples": 804349,
+        "out_in_cpu_migrations": 61116,
+        "sample_to_out_gap_ns": {
+          "min": 1872,
+          "median_low": 3144,
+          "p99_nearest_rank": 4171,
+          "max": 14500
+        }
+      },
+      "primary_intervals": {
+        "unknown/nonrunnable_out": {
+          "count": 56424,
+          "sum_thread_off_cpu_ns": 7392202830,
+          "min_ns": 20070,
+          "max_ns": 10063652
+        },
+        "fuse_request_wait/nonrunnable_out": {
+          "count": 611728,
+          "sum_thread_off_cpu_ns": 5472265205,
+          "min_ns": 2837,
+          "max_ns": 10072322
+        },
+        "rwsem_slowpath/nonrunnable_out": {
+          "count": 131001,
+          "sum_thread_off_cpu_ns": 112222801982,
+          "min_ns": 12962,
+          "max_ns": 11391120
+        },
+        "futex_runtime/nonrunnable_out": {
+          "count": 5001,
+          "sum_thread_off_cpu_ns": 10383690397,
+          "min_ns": 2977,
+          "max_ns": 1755884101
+        },
+        "unknown/runnable_out": {
+          "count": 62,
+          "sum_thread_off_cpu_ns": 7156033,
+          "min_ns": 3000,
+          "max_ns": 3011913
+        },
+        "rwsem_slowpath/runnable_out": {
+          "count": 4,
+          "sum_thread_off_cpu_ns": 50516,
+          "min_ns": 3838,
+          "max_ns": 30783
+        },
+        "fuse_request_wait/runnable_out": {
+          "count": 115,
+          "sum_thread_off_cpu_ns": 1770667,
+          "min_ns": 2848,
+          "max_ns": 246822
+        },
+        "futex_runtime/runnable_out": {
+          "count": 14,
+          "sum_thread_off_cpu_ns": 175180,
+          "min_ns": 6500,
+          "max_ns": 30481
+        }
+      },
+      "inclusive_intervals_do_not_add": {
+        "fuse_request_wait/nonrunnable_out": {
+          "count": 611728,
+          "sum_thread_off_cpu_ns": 5472265205,
+          "min_ns": 2837,
+          "max_ns": 10072322
+        },
+        "rwsem_slowpath/nonrunnable_out": {
+          "count": 131001,
+          "sum_thread_off_cpu_ns": 112222801982,
+          "min_ns": 12962,
+          "max_ns": 11391120
+        },
+        "futex_runtime/nonrunnable_out": {
+          "count": 5001,
+          "sum_thread_off_cpu_ns": 10383690397,
+          "min_ns": 2977,
+          "max_ns": 1755884101
+        },
+        "rwsem_slowpath/runnable_out": {
+          "count": 4,
+          "sum_thread_off_cpu_ns": 50516,
+          "min_ns": 3838,
+          "max_ns": 30783
+        },
+        "fuse_request_wait/runnable_out": {
+          "count": 115,
+          "sum_thread_off_cpu_ns": 1770667,
+          "min_ns": 2848,
+          "max_ns": 246822
+        },
+        "futex_runtime/runnable_out": {
+          "count": 14,
+          "sum_thread_off_cpu_ns": 175180,
+          "min_ns": 6500,
+          "max_ns": 30481
+        }
+      },
+      "symbol_decode_stderr_bytes": 0,
+      "parse_stderr_bytes": 0,
+      "initial_parsed": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/parsed.json",
+        "sha256": "a8ccf119e74534ca4704aac2745e9d4936211d154e74b41928a89214c22122e7",
+        "bytes": 40317
+      },
+      "initial_parse_command": {
+        "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/parse.command.json",
+        "sha256": "33c982ef056264e8bd446c2e0c2de122332370d4f25be490997ad6ee6f532de7",
+        "bytes": 1190
+      }
+    }
+  ],
+  "qualification": {
+    "helper_normal_pass": 24,
+    "helper_race_pass": 24,
+    "helper_normal_skip": 0,
+    "helper_race_skip": 0,
+    "perf_exec_python_tests": 6,
+    "parent_v2_python_tests": 16,
+    "runner_python_tests": 17,
+    "parser_python_tests": 11,
+    "fixture_v1_independent_checks": 47,
+    "fixture_v2_independent_checks": 48,
+    "small_fuse_creates": 512,
+    "small_fuse_generations": 4,
+    "full_repository_tests_repeated": false,
+    "product_runtime_unchanged": true,
+    "pure_go_product_build_exit": 0,
+    "previous_full_repository_test_failure_preserved": "codec/cluster/TestComputeGuardCancellationReleasesQueuedAndActiveWork/epoch=false, preceding trace diagnostic; not claimed cleared by this step",
+    "initial_parser_python_tests": 10
+  },
+  "validation": {
+    "total_creates": 524288,
+    "errors": 0,
+    "ordinary_generations": 8,
+    "commands": 28,
+    "log_files": 56,
+    "source_qa_bound_inputs": 803,
+    "root_checks_passed": 101,
+    "root_checks_failed": 0,
+    "capture_independent_checks": 41,
+    "directory_fsync": true,
+    "full_normal_and_force_sync_fields_and_info": true,
+    "fresh_daemon_same_volume_no_reseed": true,
+    "ordinary_unmount_stock_wait_and_process_exit0": true,
+    "explicit_serve_done_observed": false,
+    "source_and_production_guards": true
+  },
+  "failed_or_superseded_preparation": [
+    {
+      "event": "Collector V1 used detached perf session; no observed normal-exit leak. V2 retains collector private process group inside the owned outer helper session.",
+      "preserved": "perf-parent.py, source-freeze.json and fixture-01",
+      "adopted_for_business_capture": "perf-parent-v2.py and separately qualified fixture-02"
+    },
+    {
+      "event": "Initial 9-test parser version superseded by 10-test version rejecting incompatible CPU-wide switches/frequency samples.",
+      "preserved": "tools/parse-client-wait-01.py, tools/test_parse_client_wait_01.py, qa/parser-qualification-01.json"
+    },
+    {
+      "event": "Two independent offline smallq checks incorrectly expected owned-session cleanup keys on ordinary initial-stat commands. Initial KeyErrors preserved; schema-corrected checks passed without workload replay.",
+      "preserved": "qualification-run/parser-check-01.error.json and independent-symbols-check.receipt.json"
+    },
+    {
+      "event": "Independent text check found the initial parser did not recognize __fuse_simple_request in six preempted stack intervals. V3 accepts the alias after 11 unit tests; no recording or perf script repeated.",
+      "correction": [
+        {
+          "case": "01",
+          "new_output": {
+            "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parsed.json",
+            "sha256": "57c23a8f17715fef004a2cb770a51c14a46e8eded116789c49935452f2c42d28"
+          },
+          "original_output": {
+            "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/parsed.json",
+            "sha256": "3da688f2abdb3911530f408080dba5d2ac7eb7a76da7972e6ea90e5f36f6c031"
+          },
+          "nonpreempt_primary_and_inclusive_unchanged": true,
+          "quality_and_inputs_unchanged": true,
+          "preempt_correction": {
+            "fuse_request_wait/runnable_out": {
+              "count": 1,
+              "sum_thread_off_cpu_ns": 15354
+            },
+            "unknown/runnable_out": {
+              "count": -1,
+              "sum_thread_off_cpu_ns": -15354
+            }
+          }
+        },
+        {
+          "case": "02",
+          "new_output": {
+            "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parsed.json",
+            "sha256": "08bc7db9adf38a5120761cf4392d5882952facfe97b0263b1c864a5ae9fad5a3"
+          },
+          "original_output": {
+            "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/parsed.json",
+            "sha256": "a8ccf119e74534ca4704aac2745e9d4936211d154e74b41928a89214c22122e7"
+          },
+          "nonpreempt_primary_and_inclusive_unchanged": true,
+          "quality_and_inputs_unchanged": true,
+          "preempt_correction": {
+            "fuse_request_wait/runnable_out": {
+              "count": 5,
+              "sum_thread_off_cpu_ns": 52682
+            },
+            "unknown/runnable_out": {
+              "count": -5,
+              "sum_thread_off_cpu_ns": -52682
+            }
+          }
+        }
+      ],
+      "original_outputs_preserved": true
+    },
+    {
+      "event": "Final independent offline guard initially assumed owned_session_id on the decoder receipt, whose actual field is sid. Initial KeyError receipt and corrected -02 checks are preserved; no data collection or decoding repeated.",
+      "preserved": "capture-analysis-independent-01/cross-check.stderr and cross-check.receipt.json",
+      "final_cross_check": "capture-analysis-independent-01/v3-cross-check.json"
+    }
+  ],
+  "limits": [
+    "Only four fixed diagnostic windows; on/off elapsed changes include sampling and timing-dependent interleaving, not a stable throughput or pure sampler cost estimate.",
+    "OUT to IN includes sleeping and runnable delay; it is not pure lock-blocked duration.",
+    "All durations are per-thread sums. They can overlap and exceed application wall time; inclusive categories overlap primary categories.",
+    "Counter-disabled SWITCH metadata remains in the data; only in-window sample+OUT+IN triples contribute. Leading/trailing incomplete records are retained.",
+    "Runnable (PREEMPT) OUT is kept separate from nonrunnable OUT.",
+    "Unknown classification is different from unknown or ambiguous symbols. Runtime sysmon nanosleep is a representative unknown-category stack.",
+    "Zero loss/depth-limit-hit counters do not prove perfect unwinding or every wait episode complete.",
+    "No candidate runtime or dependency change, no production update, no same-round XFS, no full xfstests execution."
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/plan.json",
+      "sha256": "a3c08c87be7a3768ca84d552879c71a9ee11f136ef73a957b6bc5c2431f14c29",
+      "bytes": 1749
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/source-freeze.json",
+      "sha256": "feb44b1c91ac1e10449079f805b6999f1034923d1949082d9270d02a1cfeb14b",
+      "bytes": 112817
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/source-freeze-v2.json",
+      "sha256": "2098f8422ca3188e608be893322b278775d4ba740c4943b2f65ef1b9953d0dc0",
+      "bytes": 113732
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/source-freeze-v3.json",
+      "sha256": "df7ef2d107b537045caa67d3d44138caa2a44594647cb18129b0a6b6b4ec2f63",
+      "bytes": 115196
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/ready-qualification.json",
+      "sha256": "b789c0172e1727c2ea85cfc6647bbad5f687bd2d62fc9bdb72ccea292383e100",
+      "bytes": 116409
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/ready-capture.json",
+      "sha256": "a96fd8e19bd3cbe299d8da01a44d306a82f66b1cbeb61bc7afccfe4a91d5741c",
+      "bytes": 117237
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/qualification.json",
+      "sha256": "297685534c5e3ff72a4666a405151544212eb9f98f2fe017685915703671a254",
+      "bytes": 6136
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/perf-exec-01/receipt.json",
+      "sha256": "cf710f49f330bac1386e559bb9c93b8787b36ef40b60cc1dc3a21c6fe10f6001",
+      "bytes": 1187
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/perf-parent-01/receipt.json",
+      "sha256": "b4322c7544ca30c3df01d127bb9a2080072cdcb227228c38be81fb3c8d1cf5c3",
+      "bytes": 1784
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/runner-and-parent-v2-01/receipt.json",
+      "sha256": "4dbe436702ef8a83772eefaa3ee51ca6b94eeaf256f226e6ae39b1e75e5468ae",
+      "bytes": 2906
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/parser-qualification-01.json",
+      "sha256": "43e679108f389d3eb6aabad3d6733863dd54472f167eaa82805fced70d039b6b",
+      "bytes": 2778
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/parser-qualification-02.json",
+      "sha256": "bf7b45104016430ce20a780084d9bddc0c267f527807be317d1b01cf8404bf04",
+      "bytes": 5246
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/parser-independent-01/review.json",
+      "sha256": "4170576e6a6a603feb97a03ff85d34bd85cf0be214321ff5c9e2925d6ef9b705",
+      "bytes": 5287
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/small-fuse-root-01.json",
+      "sha256": "9359031303bb869efb3912327c683fd12d09c651da2d0a7215008cb515dd039c",
+      "bytes": 1026
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qa/capture-independent-01.json",
+      "sha256": "475031f6d5809b4105240c5d616ede2c966b3f0c751a334fff367a20ffe02924",
+      "bytes": 7038
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/fixture-01/receipt.json",
+      "sha256": "364399c1bd157141b1074f406ef9f40b1c0be59e46a29f7e917d86c5e72bdb82",
+      "bytes": 881
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/fixture-01/independent-check.json",
+      "sha256": "39f4b7d2224bf1ae2f1b76bffb2fb5ae36cd27f496024c3d50acdead3952658e",
+      "bytes": 14558
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/fixture-01/independent-lock-check.json",
+      "sha256": "7f632aac309d661220b4b8ef65922b0e0ee08791faae8247b126a9272807af63",
+      "bytes": 12827
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/fixture-02/receipt.json",
+      "sha256": "53dc639cac0b93abbec389b56b41b033e918e7e8f513e35c3ce1f2576f98e11b",
+      "bytes": 893
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/fixture-02/independent-check.json",
+      "sha256": "f11840bacfff77293244eb0d227ce27b65921827eb3f89cf94621c119ca915a0",
+      "bytes": 14800
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/results.json",
+      "sha256": "dd6b514b9b0b145084bb34f7b9384f84fff3d99f69520af2bb77f7c2275cecb1",
+      "bytes": 68030
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/parser-check-01.error.json",
+      "sha256": "1516ee31da152ba099f054a2d5046a9ac518cfaf69ff8c5334d340f24f33e2d4",
+      "bytes": 523
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/parser-check-01.json",
+      "sha256": "6b12ebc0a480f6039eed5a1f9746948f05ba92c30417bf881b21f45fc1cb44e1",
+      "bytes": 12515
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/independent-symbols-check.receipt.json",
+      "sha256": "6521caebf75bf77ec36a6fe4a82b37e5b61d59fc05864d7df1686fdaa91709b7",
+      "bytes": 902
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/independent-symbols-check-02.receipt.json",
+      "sha256": "8122eb8569da78e9fb4a34e7fa2601f5b3b65ca77ef054e010143c6a351672b0",
+      "bytes": 1035
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/qualification-run/independent-symbols-cross-check.json",
+      "sha256": "cb86eeb248bf55948425c9316f13bd5123819f574ac2b88ba14764dc2665eef8",
+      "bytes": 3593
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-outer.json",
+      "sha256": "77727ac817b9c38c994e7d9ed0d3b0a102347bdea51a9bec6820e8f9fc8c53b9",
+      "bytes": 926
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/results.json",
+      "sha256": "a1a4be220283f54029c5f5b5d65cf4d262ca46983dac998819703fcfacf36eae",
+      "bytes": 130897
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-decode-01.json",
+      "sha256": "42c3ffdaec2e758de1f5b586f71e7d0095d8e5dd2f27205e0be39ba164f436de",
+      "bytes": 754
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/summary.json",
+      "sha256": "324237b465989fce1ebaae6431fa45dc31ad50bab77f0cdbcf28eb150a26d700",
+      "bytes": 11165
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/root-capture-check.py",
+      "sha256": "0ebe8e9969e4b8b3ee0551331170d4c85682c96e38c0318ef3f101fe0e9604aa",
+      "bytes": 4245
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/root-capture-check.json",
+      "sha256": "a945bda6f955a7174031f7f1b4e26dc4763c872361375d3aefbfc2fda20a10a6",
+      "bytes": 16538
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/tools/decode-capture.py",
+      "sha256": "065171a1c678501c322db594ec448a079fa4baddbb5d0120a3aafb27363a1c29",
+      "bytes": 10295
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case01/client.perf.data",
+      "sha256": "8e8991174e78424edb08be55a2a2139419f6550a0b351a8e81edb13d92c71b4b",
+      "bytes": 183381706
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case01/client.perf.data.receipt.json",
+      "sha256": "d0dfca31655522f0bb1c2ee9ad5ee0e42b1d0c3aa78d7729ad5e8ef45c50b397",
+      "bytes": 4532
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/symbols.command.json",
+      "sha256": "60c95c09192ba1f47501cc03c82f42bbd39e61955e44e7d59d16ce9db2f1d344",
+      "bytes": 1004
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/parse.command.json",
+      "sha256": "d4d8c459969f4300f58e810ad78c5ce94f79d9b804830db6e3de5ee5ecd55e4d",
+      "bytes": 1190
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case01/parsed.json",
+      "sha256": "3da688f2abdb3911530f408080dba5d2ac7eb7a76da7972e6ea90e5f36f6c031",
+      "bytes": 27953
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case02/client.perf.data",
+      "sha256": "93ee58dfdb43f9f0e6e3b1f82a5d6013fa6216a12882ab1506da65d37fd467ff",
+      "bytes": 255389098
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-run/case02/client.perf.data.receipt.json",
+      "sha256": "eb5bc2c354802e1d620f843d96858373e961fa8a93cd1cf229162b0e6c8fcda9",
+      "bytes": 4534
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/symbols.command.json",
+      "sha256": "3249d805b5c6021f9117f4541f8db4a3eda1d41d97f7dabda42b184f4b2f8c8e",
+      "bytes": 1005
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/parse.command.json",
+      "sha256": "33c982ef056264e8bd446c2e0c2de122332370d4f25be490997ad6ee6f532de7",
+      "bytes": 1190
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-01/case02/parsed.json",
+      "sha256": "a8ccf119e74534ca4704aac2745e9d4936211d154e74b41928a89214c22122e7",
+      "bytes": 40317
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/tools/parse-client-wait-v3.py",
+      "sha256": "59ad6c42fb1c495fe7f3ebb6c0ea4af9130d09530b188ac6997790bd89f1ad07",
+      "bytes": 15654
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/tools/test_parse_client_wait_v3.py",
+      "sha256": "a71e649c6f52378381030ce052ee651e9ed0a3ed921e525e909383d3536c8927",
+      "bytes": 6899
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/tools/reparse-client-wait-v3.py",
+      "sha256": "b6889bc6a0ceac939281d764bda2189d7f73931c49fd6edc8eaa20f62a1768a0",
+      "bytes": 6165
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/receipt.json",
+      "sha256": "4eb7a6ac6038c461c8fb6a3e3310514b4d9b242d6f4440834cf72b63e5b04dfe",
+      "bytes": 10038
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/parser-v3-run-01.json",
+      "sha256": "b3698039933b63d825c7d07424cfbd2597e27083aa8847fdfd9a4b76807c87c5",
+      "bytes": 743
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parsed.json",
+      "sha256": "57c23a8f17715fef004a2cb770a51c14a46e8eded116789c49935452f2c42d28",
+      "bytes": 28942
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parse.command.json",
+      "sha256": "8c7419d400de35a66cadf4a160a1cdabbbc1325a54d92db9589fc5577008cc53",
+      "bytes": 1109
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parsed.json",
+      "sha256": "08bc7db9adf38a5120761cf4392d5882952facfe97b0263b1c864a5ae9fad5a3",
+      "bytes": 40320
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parse.command.json",
+      "sha256": "63c289b4cf76b090fdaaba247641ff88a14258610bcd7513d31f5e516bdbe60a",
+      "bytes": 1109
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/initial.json",
+      "sha256": "4f0fc613d391d48a80e2d33e747a34cadee29a94bc4ac3290b2e6d03a88abdce",
+      "bytes": 985
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/analyze.py",
+      "sha256": "dacbfc1ce1741388ce618f97d854b6d041c9ad1ad8aad8c1bde002dcbc95385d",
+      "bytes": 10179
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/cross-check.json",
+      "sha256": "b37d2a95974fe5624f3009820bcf1cc07ebe92ebc26590dd75bea5dd400a67e2",
+      "bytes": 10933
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/v3-cross-check.json",
+      "sha256": "6ed66355ad06f5213db07fd232e454db0d3e388b7a1744df9a2c27a21081d76c",
+      "bytes": 3977
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case01.json",
+      "sha256": "7e1374146b3c8fcad88fb61fa0fa88fdd43b8b02eeabcb44056f9b4a29776eb9",
+      "bytes": 65292
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case02.json",
+      "sha256": "2d41841d5680bbc462805b0bbe7e143e7fdaf589be0dc1e22665971db87365f4",
+      "bytes": 119875
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case01.receipt.json",
+      "sha256": "50365e85e7a1a65725610a41d9be0d959541e35e55bc72ac0ee7d43e4a1c27f4",
+      "bytes": 897
+    },
+    {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case02.receipt.json",
+      "sha256": "adad88c298f972ddc70c49320757b1f293c228ce173e42be20a57620592d88d1",
+      "bytes": 897
+    }
+  ],
+  "production_files": {
+    "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+    "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+  },
+  "final_parser": {
+    "path": "/data1/compactfs-client-wait-0lv1uo3u/tools/parse-client-wait-v3.py",
+    "sha256": "59ad6c42fb1c495fe7f3ebb6c0ea4af9130d09530b188ac6997790bd89f1ad07",
+    "scope": "Alias-corrected offline reanalysis of unchanged perf files and previously decoded symbols; original frozen parser/output preserved."
+  },
+  "independent_final_cross_check": {
+    "completed": true,
+    "status": "PASS_V3_FULL_PRIMARY_AND_INCLUSIVE_EXACT",
+    "observed_utc": "2026-11-13T19:49:15.372888+00:00",
+    "scope": "Only completed small JSON/source/log cross-check. No re-scan of symbols, no perf decode/record or Go/workload. Original independent stream outputs remain unchanged.",
+    "original_difference_receipt": {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/cross-check.json",
+      "sha256": "b37d2a95974fe5624f3009820bcf1cc07ebe92ebc26590dd75bea5dd400a67e2",
+      "bytes": 10933
+    },
+    "original_guard_first_failure": {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/cross-check.receipt.json",
+      "sha256": "27323e8f92b93f3fe5091f37c9f37280400e5289586023cfc20b46275a7c96c5",
+      "bytes": 954
+    },
+    "original_guard_corrected_success": {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/cross-check-02.receipt.json",
+      "sha256": "17054dba9993da7215d26069327a638f871acb1d5559b81aab438af807be5543",
+      "bytes": 939
+    },
+    "v3_receipt": {
+      "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/receipt.json",
+      "sha256": "4eb7a6ac6038c461c8fb6a3e3310514b4d9b242d6f4440834cf72b63e5b04dfe",
+      "bytes": 10038
+    },
+    "v3_python_tests_passed": 11,
+    "rows": [
+      {
+        "case_index": 1,
+        "P": 1,
+        "independent": {
+          "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case01.json",
+          "sha256": "7e1374146b3c8fcad88fb61fa0fa88fdd43b8b02eeabcb44056f9b4a29776eb9",
+          "bytes": 65292
+        },
+        "generic_v3": {
+          "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case01/parsed.json",
+          "sha256": "57c23a8f17715fef004a2cb770a51c14a46e8eded116789c49935452f2c42d28",
+          "bytes": 28942
+        },
+        "full_primary_count_sum_min_max_equal": true,
+        "full_inclusive_count_sum_min_max_equal": true,
+        "all_common_quality_equal": true,
+        "old_to_v3_inputs_record_counts_and_quality_unchanged": true,
+        "sample_out_cpu_mismatch": 0,
+        "original_alias_delta": {
+          "fuse_request_wait/runnable_out": {
+            "count": 1,
+            "sum_thread_off_cpu_ns": 15354
+          },
+          "unknown/runnable_out": {
+            "count": -1,
+            "sum_thread_off_cpu_ns": -15354
+          }
+        }
+      },
+      {
+        "case_index": 2,
+        "P": 16,
+        "independent": {
+          "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-independent-01/case02.json",
+          "sha256": "2d41841d5680bbc462805b0bbe7e143e7fdaf589be0dc1e22665971db87365f4",
+          "bytes": 119875
+        },
+        "generic_v3": {
+          "path": "/data1/compactfs-client-wait-0lv1uo3u/capture-analysis-v3-01/case02/parsed.json",
+          "sha256": "08bc7db9adf38a5120761cf4392d5882952facfe97b0263b1c864a5ae9fad5a3",
+          "bytes": 40320
+        },
+        "full_primary_count_sum_min_max_equal": true,
+        "full_inclusive_count_sum_min_max_equal": true,
+        "all_common_quality_equal": true,
+        "old_to_v3_inputs_record_counts_and_quality_unchanged": true,
+        "sample_out_cpu_mismatch": 0,
+        "original_alias_delta": {
+          "fuse_request_wait/runnable_out": {
+            "count": 5,
+            "sum_thread_off_cpu_ns": 52682
+          },
+          "unknown/runnable_out": {
+            "count": -5,
+            "sum_thread_off_cpu_ns": -52682
+          }
+        }
+      }
+    ],
+    "originals_preserved": true,
+    "limits": [
+      "Nonpreempt totals were already equal before V3; V3 only corrects the concrete __fuse_simple_request alias classification for 1/5 preempt intervals.",
+      "Per-thread OUT-to-IN elapsed sums include blocked and runnable time, use neighboring enable ACK to done frame receive bounds, and are not percentages of API wall time.",
+      "Unknown category is not unresolved symbols; zero lost/unresolved quality is from the separately verified generic binary parser, not a second independent binary decoder."
+    ]
+  }
+}

@@ -1,5 +1,7 @@
 # 原生元数据引擎
 
+[CREATE客户端内核等待诊断](metadata-create-client-wait-diagnostic-20261114.md)补充实际helper栈：同父目录P16在进入daemon前等待VFS父写锁，另有FUSE回复等待。这只改变当前负载的排查优先级，不推导引擎不存在瓶颈、纯锁时长或XFS差距比例；单父/多父对照仍待测，native运行时和持久边界未变。
+
 `BenchmarkNativeCommitEncodeCallbacks` 在相同实际Create3Put/4Put回调上测完整RAM提交路径，包含准备、编码/CRC、假Write和根发布，排除队列、磁盘/fsync与FUSE；时钟外核验原回调、旧/新根及实际frame。[原帧内WAL合并筛选](metadata-native-wal-coalescing-validation-20261113.md)的六个多回调CREATE编码字节虽减14%–39%，提交耗时均未过门槛，因此候选未合入。当前编码器仍保留原操作流，基准结果不表示持久吞吐。
 
 `--metadata-engine native` 选择项目自己的本地事务引擎。在线查询、更新、恢复和日志压缩不调用 bbolt/Pebble；默认新卷仍使用 bbolt。它复用当前 Namespace、schema v7、history 和复制批次，不另建一套文件语义。

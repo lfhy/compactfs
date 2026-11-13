@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CREATE客户端内核等待诊断](metadata-create-client-wait-diagnostic-20261114.md)及[JSON](metadata-create-client-wait-diagnostic-20261114.json)记录原运行时四窗524288次创建、8普通代及实际helper内核栈；P16父rwsem与FUSE等待、runtime空闲栈分开。保留采样扰动、ACK邻接宽窗、线程累计/抢占/窗外及未闭合边界、独立文本复算和解析更正；不当作纯锁睡眠、API比例、XFS对照或运行时采用，整体目标未达。
+
 [CREATE前台等待诊断](metadata-create-wall-trace-diagnostic-20261114.md)及[JSON](metadata-create-wall-trace-diagnostic-20261114.json)记录现有机器四个固定短窗、131072次创建、8普通代和两份完整trace；同父目录CREATE最大在途1，daemon父锁/准入Waiting为0，不能归因尚未采样的kernel等待。保留49%–63% trace扰动、原始全量codec取消测试失败、相关普通/race资格、工具修正历史及独立全量复算。reply区间含Logf注释、Running不是CPU、nested不相加；没有新XFS、运行时采用或部署，整体目标未达。
 
 [CREATE 可见 WAL 帧诊断](metadata-create-visible-wal-diagnostic-20261114.md)及[JSON](metadata-create-visible-wal-diagnostic-20261114.json)只读检查六份既有 baseline 日志，逐例896000次CREATE/DELETE及四Put完整覆盖；按目标帧加权的中位均为4次CREATE。保留零bin、两种singleton分母、全部直方图和每例2条format/put未知子集；v1/v2各20叶普通/race资格与排序夹具修正历史分开。只降低“主要缺少合批”假设优先级，不把原帧当完整prepare批次、等待或新吞吐证据；无产品、默认或部署变化，整体XFS目标未达。
