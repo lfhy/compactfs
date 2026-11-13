@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Handle 延迟清单验证](metadata-handle-lazy-validation-20261114.md)及[JSON](metadata-handle-lazy-validation-20261114.json)区分七项 RAM 生命周期筛选与18组36窗真实 FUSE/XFS：CREATE P1/P16 配对中位−4.63295%/−1.16241%，未通过采用门槛，运行时未合入，只保留共同基准。完整配对、写控制多一次分配、锁/指针失效所有权、普通关闭与同步重开分别记录；主线 QA 绑定原运行时，不称生产部署、完整 xfstests 或整体 XFS 目标达成。
+
 [原帧内WAL合并](metadata-native-wal-coalescing-validation-20261113.md)及[JSON](metadata-native-wal-coalescing-validation-20261113.json)记录实际commitUpdates的12项RAM筛选：六个多回调CREATE编码字节减14%–39%，耗时均未达门槛，停止候选不运行FUSE/XFS矩阵。区分假Write/SyncNever与持久提交、B/op与WAL字节，保留72行/36配对和独立复算；主线仅新增共同基准，100叶普通/race、vet/build及运行时/生产守卫另证，不称整体XFS或完整xfstests达标。
 
 [多回调提前复用](metadata-native-early-owner-validation-20261113.md)及[JSON](metadata-native-early-owner-validation-20261113.json)保留12项真实CREATE回调RAM筛选与共同N911360的18组36窗：准备时间下降不等于FUSE提速，CREATE P16配对中位+0.80%及UNLINK P16单对−6.91%未过门槛，运行时候选未采用。完整配对、CPU、36普通native代、全量字段/同步重开与源/生产守卫分别绑定；主线只增加基准和冻结/失败重试契约测试，原跨回调prefix策略测试保留，不声称XFS或完整xfstests达标。

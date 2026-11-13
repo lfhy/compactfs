@@ -1,0 +1,5474 @@
+{
+  "kind": "lazy-Handle-entry-allocation-and-real-FUSE-validation",
+  "completed": true,
+  "generated_at_utc": "2026-11-13T16:44:11.527442+00:00",
+  "report_date_CST": "2026-11-14",
+  "runtime_adopted": false,
+  "adoption_gate_passed": false,
+  "deployed": false,
+  "overall_XFS_goal_achieved": false,
+  "external_base_commit": "7e43a465feb0819060cec62159ce1675a2f00ff1",
+  "selected_main_runtime_side": "base",
+  "selected_main_product_sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+  "change": {
+    "runtime_files": [
+      "fs/core/file.go",
+      "fs/core/handle.go",
+      "fs/core/writeback.go"
+    ],
+    "behavior": "Handle.entry becomes a lazy *meta.Entry; first successful nonempty unstaged write allocates one owned object, reload overwrites it. Original entryLoaded, locks, reference and job lifetime remain; invalidation keeps the pointer. Whole-chunk untouched Discard is nil-safe.",
+    "ownership": "h.mu protects pointer and manifest. GetDataEntry returns owned chunk references. No pointer is borrowed from a Namespace snapshot. refs0 jobs retain the original Handle; sticky error and metadata/flush ordering remain in their original locations.",
+    "no_changes": "No pooling, queue/Sync/WAL/schema/cancellation/permission/cache/host or production deployment change."
+  },
+  "micro": {
+    "scope": "RAM MemoryEngine/memory backend actual handle lifecycle only; not disk/FUSE throughput.",
+    "counts": {
+      "processes": 6,
+      "rows": 42,
+      "groups": 7,
+      "paired_rows": 21,
+      "target_groups": 2,
+      "read_write_controls": 2,
+      "manifest_controls": 3,
+      "qualification_commands": 5,
+      "micro_commands": 6,
+      "command_log_pairs": 11,
+      "source_bindings": 1536,
+      "production_files": 2
+    },
+    "raw_rows": [
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 382743,
+        "metrics": {
+          "ns/op": 1055.0,
+          "B/op": 544.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  382743\t      1055 ns/op\t     544 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 804252,
+        "metrics": {
+          "ns/op": 511.9,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  804252\t       511.9 ns/op\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 255068,
+        "metrics": {
+          "ns/op": 1620.0,
+          "B/op": 840.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  255068\t      1620 ns/op\t     840 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 46612,
+        "metrics": {
+          "ns/op": 8981.0,
+          "B/op": 8015.0,
+          "allocs/op": 48.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46612\t      8981 ns/op\t    8015 B/op\t      48 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 626919,
+        "metrics": {
+          "ns/op": 628.1,
+          "manifest_refs": 0.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  626919\t       628.1 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 637608,
+        "metrics": {
+          "ns/op": 622.6,
+          "manifest_refs": 1024.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  637608\t       622.6 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 0,
+        "variant": "base",
+        "iterations": 738339,
+        "metrics": {
+          "ns/op": 584.6,
+          "manifest_refs": 65536.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  738339\t       584.6 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 403707,
+        "metrics": {
+          "ns/op": 1012.0,
+          "B/op": 352.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  403707\t      1012 ns/op\t     352 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 876160,
+        "metrics": {
+          "ns/op": 462.7,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  876160\t       462.7 ns/op\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 258954,
+        "metrics": {
+          "ns/op": 1570.0,
+          "B/op": 648.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  258954\t      1570 ns/op\t     648 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 45596,
+        "metrics": {
+          "ns/op": 9061.0,
+          "B/op": 8024.0,
+          "allocs/op": 49.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   45596\t      9061 ns/op\t    8024 B/op\t      49 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 670310,
+        "metrics": {
+          "ns/op": 574.4,
+          "manifest_refs": 0.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  670310\t       574.4 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 690847,
+        "metrics": {
+          "ns/op": 572.3,
+          "manifest_refs": 1024.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  690847\t       572.3 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 1,
+        "variant": "candidate",
+        "iterations": 742389,
+        "metrics": {
+          "ns/op": 550.4,
+          "manifest_refs": 65536.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  742389\t       550.4 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 400147,
+        "metrics": {
+          "ns/op": 1005.0,
+          "B/op": 352.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  400147\t      1005 ns/op\t     352 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 913489,
+        "metrics": {
+          "ns/op": 459.3,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  913489\t       459.3 ns/op\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 262172,
+        "metrics": {
+          "ns/op": 1550.0,
+          "B/op": 648.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  262172\t      1550 ns/op\t     648 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 46490,
+        "metrics": {
+          "ns/op": 8962.0,
+          "B/op": 8024.0,
+          "allocs/op": 49.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46490\t      8962 ns/op\t    8024 B/op\t      49 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 698769,
+        "metrics": {
+          "ns/op": 573.1,
+          "manifest_refs": 0.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  698769\t       573.1 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 714781,
+        "metrics": {
+          "ns/op": 573.6,
+          "manifest_refs": 1024.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  714781\t       573.6 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 2,
+        "variant": "candidate",
+        "iterations": 658472,
+        "metrics": {
+          "ns/op": 545.3,
+          "manifest_refs": 65536.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  658472\t       545.3 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 378561,
+        "metrics": {
+          "ns/op": 1053.0,
+          "B/op": 544.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  378561\t      1053 ns/op\t     544 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 804733,
+        "metrics": {
+          "ns/op": 504.7,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  804733\t       504.7 ns/op\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 249579,
+        "metrics": {
+          "ns/op": 1602.0,
+          "B/op": 840.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  249579\t      1602 ns/op\t     840 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 46990,
+        "metrics": {
+          "ns/op": 8996.0,
+          "B/op": 8022.0,
+          "allocs/op": 48.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46990\t      8996 ns/op\t    8022 B/op\t      48 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 627174,
+        "metrics": {
+          "ns/op": 620.1,
+          "manifest_refs": 0.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  627174\t       620.1 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 645243,
+        "metrics": {
+          "ns/op": 618.1,
+          "manifest_refs": 1024.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  645243\t       618.1 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 3,
+        "variant": "base",
+        "iterations": 713169,
+        "metrics": {
+          "ns/op": 582.2,
+          "manifest_refs": 65536.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  713169\t       582.2 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 380757,
+        "metrics": {
+          "ns/op": 1055.0,
+          "B/op": 544.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  380757\t      1055 ns/op\t     544 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 764635,
+        "metrics": {
+          "ns/op": 510.3,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  764635\t       510.3 ns/op\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 233731,
+        "metrics": {
+          "ns/op": 1704.0,
+          "B/op": 840.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  233731\t      1704 ns/op\t     840 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 45900,
+        "metrics": {
+          "ns/op": 9049.0,
+          "B/op": 8024.0,
+          "allocs/op": 48.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   45900\t      9049 ns/op\t    8024 B/op\t      48 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 619870,
+        "metrics": {
+          "ns/op": 613.4,
+          "manifest_refs": 0.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  619870\t       613.4 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 655426,
+        "metrics": {
+          "ns/op": 620.6,
+          "manifest_refs": 1024.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  655426\t       620.6 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 4,
+        "variant": "base",
+        "iterations": 738934,
+        "metrics": {
+          "ns/op": 583.5,
+          "manifest_refs": 65536.0,
+          "B/op": 496.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  738934\t       583.5 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/alias-overlap",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 396249,
+        "metrics": {
+          "ns/op": 1009.0,
+          "B/op": 352.0,
+          "allocs/op": 3.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  396249\t      1009 ns/op\t     352 B/op\t       3 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/fresh-open-release",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 877828,
+        "metrics": {
+          "ns/op": 459.1,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  877828\t       459.1 ns/op\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/read-one-byte",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 259544,
+        "metrics": {
+          "ns/op": 1547.0,
+          "B/op": 648.0,
+          "allocs/op": 11.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  259544\t      1547 ns/op\t     648 B/op\t      11 allocs/op"
+      },
+      {
+        "cell": "BenchmarkHandleLifecycle/write-one-byte-fsync",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 46365,
+        "metrics": {
+          "ns/op": 8890.0,
+          "B/op": 8004.0,
+          "allocs/op": 49.0
+        },
+        "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46365\t      8890 ns/op\t    8004 B/op\t      49 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=0",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 696560,
+        "metrics": {
+          "ns/op": 568.1,
+          "manifest_refs": 0.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  696560\t       568.1 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=1024",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 687452,
+        "metrics": {
+          "ns/op": 573.2,
+          "manifest_refs": 1024.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  687452\t       573.2 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+      },
+      {
+        "cell": "BenchmarkOpenFileManifest/refs=65536",
+        "process_index": 5,
+        "variant": "candidate",
+        "iterations": 754353,
+        "metrics": {
+          "ns/op": 547.1,
+          "manifest_refs": 65536.0,
+          "B/op": 304.0,
+          "allocs/op": 2.0
+        },
+        "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  754353\t       547.1 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+      }
+    ],
+    "cells": {
+      "BenchmarkHandleLifecycle/fresh-open-release": {
+        "role": "target",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.9038874780230514,
+          "paired_median_ns_change_percent": -9.611252197694863,
+          "paired_median_B_ratio": 0.6129032258064516,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 510.3,
+            "B/op": 496.0,
+            "allocs/op": 2.0
+          },
+          "candidate": {
+            "ns/op": 459.3,
+            "B/op": 304.0,
+            "allocs/op": 2.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.9000587889476779,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.9038874780230514,
+            "maximum_ratio": 0.97,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_ratio": 0.6129032258064516,
+            "maximum_ratio": 0.8,
+            "zero_exact": true,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkHandleLifecycle/alias-overlap": {
+        "role": "target",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.9563981042654028,
+          "paired_median_ns_change_percent": -4.360189573459716,
+          "paired_median_B_ratio": 0.6470588235294118,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 1055.0,
+            "B/op": 544.0,
+            "allocs/op": 3.0
+          },
+          "candidate": {
+            "ns/op": 1009.0,
+            "B/op": 352.0,
+            "allocs/op": 3.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.9563981042654028,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.9563981042654028,
+            "maximum_ratio": 0.97,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_ratio": 0.6470588235294118,
+            "maximum_ratio": 0.8,
+            "zero_exact": true,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkHandleLifecycle/read-one-byte": {
+        "role": "read-write",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.9675405742821473,
+          "paired_median_ns_change_percent": -3.2459425717852652,
+          "paired_median_B_ratio": 0.7714285714285715,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 1620.0,
+            "B/op": 840.0,
+            "allocs/op": 11.0
+          },
+          "candidate": {
+            "ns/op": 1550.0,
+            "B/op": 648.0,
+            "allocs/op": 11.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.9567901234567902,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.9675405742821473,
+            "maximum_ratio": 1.05,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_ratio": 0.7714285714285715,
+            "maximum_ratio": 1.05,
+            "zero_exact": true,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkHandleLifecycle/write-one-byte-fsync": {
+        "role": "read-write",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.996220542463317,
+          "paired_median_ns_change_percent": -0.3779457536682962,
+          "paired_median_B_ratio": 1.00024931438544,
+          "paired_median_B_delta": 2.0,
+          "paired_median_allocs_delta": 1.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 8996.0,
+            "B/op": 8022.0,
+            "allocs/op": 48.0
+          },
+          "candidate": {
+            "ns/op": 8962.0,
+            "B/op": 8024.0,
+            "allocs/op": 49.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.996220542463317,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.996220542463317,
+            "maximum_ratio": 1.05,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_ratio": 1.00024931438544,
+            "maximum_ratio": 1.05,
+            "zero_exact": true,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkOpenFileManifest/refs=0": {
+        "role": "manifest",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.9242057732623771,
+          "paired_median_ns_change_percent": -7.579422673762293,
+          "paired_median_B_ratio": 0.6129032258064516,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 620.1,
+            "manifest_refs": 0.0,
+            "B/op": 496.0,
+            "allocs/op": 2.0
+          },
+          "candidate": {
+            "ns/op": 573.1,
+            "manifest_refs": 0.0,
+            "B/op": 304.0,
+            "allocs/op": 2.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.9242057732623771,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.9242057732623771,
+            "maximum_ratio": 1.05,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_delta": -192.0,
+            "maximum_delta": 0,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkOpenFileManifest/refs=1024": {
+        "role": "manifest",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.9236223009990332,
+          "paired_median_ns_change_percent": -7.63776990009668,
+          "paired_median_B_ratio": 0.6129032258064516,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 620.6,
+            "manifest_refs": 1024.0,
+            "B/op": 496.0,
+            "allocs/op": 2.0
+          },
+          "candidate": {
+            "ns/op": 573.2,
+            "manifest_refs": 1024.0,
+            "B/op": 304.0,
+            "allocs/op": 2.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.9236223009990332,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.9236223009990332,
+            "maximum_ratio": 1.05,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_delta": -192.0,
+            "maximum_delta": 0,
+            "passed": true
+          },
+          "passed": true
+        }
+      },
+      "BenchmarkOpenFileManifest/refs=65536": {
+        "role": "manifest",
+        "paired_statistics": {
+          "paired_median_ns_ratio": 0.937617823479006,
+          "paired_median_ns_change_percent": -6.238217652099398,
+          "paired_median_B_ratio": 0.6129032258064516,
+          "paired_median_B_delta": -192.0,
+          "paired_median_allocs_delta": 0.0,
+          "zero_base_B_remains_zero": true
+        },
+        "group_medians": {
+          "base": {
+            "ns/op": 583.5,
+            "manifest_refs": 65536.0,
+            "B/op": 496.0,
+            "allocs/op": 2.0
+          },
+          "candidate": {
+            "ns/op": 547.1,
+            "manifest_refs": 65536.0,
+            "B/op": 304.0,
+            "allocs/op": 2.0
+          }
+        },
+        "ratio_of_group_median_ns": 0.937617823479006,
+        "gate": {
+          "time": {
+            "observed_ratio": 0.937617823479006,
+            "maximum_ratio": 1.05,
+            "passed": true
+          },
+          "bytes_allocated": {
+            "paired_median_B_delta": -192.0,
+            "maximum_delta": 0,
+            "passed": true
+          },
+          "passed": true
+        }
+      }
+    },
+    "all_pairs": {
+      "BenchmarkHandleLifecycle/fresh-open-release": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 804252,
+            "metrics": {
+              "ns/op": 511.9,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  804252\t       511.9 ns/op\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 876160,
+            "metrics": {
+              "ns/op": 462.7,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  876160\t       462.7 ns/op\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9038874780230514,
+          "ns_change_percent": -9.611252197694863,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 804733,
+            "metrics": {
+              "ns/op": 504.7,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  804733\t       504.7 ns/op\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 913489,
+            "metrics": {
+              "ns/op": 459.3,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  913489\t       459.3 ns/op\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.910045571626709,
+          "ns_change_percent": -8.995442837329104,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 764635,
+            "metrics": {
+              "ns/op": 510.3,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  764635\t       510.3 ns/op\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 877828,
+            "metrics": {
+              "ns/op": 459.1,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/fresh-open-release-8         \t  877828\t       459.1 ns/op\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.8996668626298256,
+          "ns_change_percent": -10.033313737017435,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        }
+      ],
+      "BenchmarkHandleLifecycle/alias-overlap": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 382743,
+            "metrics": {
+              "ns/op": 1055.0,
+              "B/op": 544.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  382743\t      1055 ns/op\t     544 B/op\t       3 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 403707,
+            "metrics": {
+              "ns/op": 1012.0,
+              "B/op": 352.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  403707\t      1012 ns/op\t     352 B/op\t       3 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9592417061611375,
+          "ns_change_percent": -4.075829383886253,
+          "B_ratio_candidate_over_base": 0.6470588235294118,
+          "B_delta": -192.0,
+          "B_change_percent": -35.29411764705882,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 378561,
+            "metrics": {
+              "ns/op": 1053.0,
+              "B/op": 544.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  378561\t      1053 ns/op\t     544 B/op\t       3 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 400147,
+            "metrics": {
+              "ns/op": 1005.0,
+              "B/op": 352.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  400147\t      1005 ns/op\t     352 B/op\t       3 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9544159544159544,
+          "ns_change_percent": -4.558404558404561,
+          "B_ratio_candidate_over_base": 0.6470588235294118,
+          "B_delta": -192.0,
+          "B_change_percent": -35.29411764705882,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 380757,
+            "metrics": {
+              "ns/op": 1055.0,
+              "B/op": 544.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  380757\t      1055 ns/op\t     544 B/op\t       3 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 396249,
+            "metrics": {
+              "ns/op": 1009.0,
+              "B/op": 352.0,
+              "allocs/op": 3.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/alias-overlap-8              \t  396249\t      1009 ns/op\t     352 B/op\t       3 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9563981042654028,
+          "ns_change_percent": -4.360189573459716,
+          "B_ratio_candidate_over_base": 0.6470588235294118,
+          "B_delta": -192.0,
+          "B_change_percent": -35.29411764705882,
+          "allocs_delta": 0.0
+        }
+      ],
+      "BenchmarkHandleLifecycle/read-one-byte": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 255068,
+            "metrics": {
+              "ns/op": 1620.0,
+              "B/op": 840.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  255068\t      1620 ns/op\t     840 B/op\t      11 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 258954,
+            "metrics": {
+              "ns/op": 1570.0,
+              "B/op": 648.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  258954\t      1570 ns/op\t     648 B/op\t      11 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9691358024691358,
+          "ns_change_percent": -3.0864197530864224,
+          "B_ratio_candidate_over_base": 0.7714285714285715,
+          "B_delta": -192.0,
+          "B_change_percent": -22.857142857142854,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 249579,
+            "metrics": {
+              "ns/op": 1602.0,
+              "B/op": 840.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  249579\t      1602 ns/op\t     840 B/op\t      11 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 262172,
+            "metrics": {
+              "ns/op": 1550.0,
+              "B/op": 648.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  262172\t      1550 ns/op\t     648 B/op\t      11 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9675405742821473,
+          "ns_change_percent": -3.2459425717852652,
+          "B_ratio_candidate_over_base": 0.7714285714285715,
+          "B_delta": -192.0,
+          "B_change_percent": -22.857142857142854,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 233731,
+            "metrics": {
+              "ns/op": 1704.0,
+              "B/op": 840.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  233731\t      1704 ns/op\t     840 B/op\t      11 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 259544,
+            "metrics": {
+              "ns/op": 1547.0,
+              "B/op": 648.0,
+              "allocs/op": 11.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/read-one-byte-8              \t  259544\t      1547 ns/op\t     648 B/op\t      11 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9078638497652582,
+          "ns_change_percent": -9.213615023474176,
+          "B_ratio_candidate_over_base": 0.7714285714285715,
+          "B_delta": -192.0,
+          "B_change_percent": -22.857142857142854,
+          "allocs_delta": 0.0
+        }
+      ],
+      "BenchmarkHandleLifecycle/write-one-byte-fsync": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 46612,
+            "metrics": {
+              "ns/op": 8981.0,
+              "B/op": 8015.0,
+              "allocs/op": 48.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46612\t      8981 ns/op\t    8015 B/op\t      48 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 45596,
+            "metrics": {
+              "ns/op": 9061.0,
+              "B/op": 8024.0,
+              "allocs/op": 49.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   45596\t      9061 ns/op\t    8024 B/op\t      49 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 1.0089076940207105,
+          "ns_change_percent": 0.8907694020710455,
+          "B_ratio_candidate_over_base": 1.0011228945726762,
+          "B_delta": 9.0,
+          "B_change_percent": 0.11228945726762252,
+          "allocs_delta": 1.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 46990,
+            "metrics": {
+              "ns/op": 8996.0,
+              "B/op": 8022.0,
+              "allocs/op": 48.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46990\t      8996 ns/op\t    8022 B/op\t      48 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 46490,
+            "metrics": {
+              "ns/op": 8962.0,
+              "B/op": 8024.0,
+              "allocs/op": 49.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46490\t      8962 ns/op\t    8024 B/op\t      49 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.996220542463317,
+          "ns_change_percent": -0.3779457536682962,
+          "B_ratio_candidate_over_base": 1.00024931438544,
+          "B_delta": 2.0,
+          "B_change_percent": 0.024931438544006923,
+          "allocs_delta": 1.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 45900,
+            "metrics": {
+              "ns/op": 9049.0,
+              "B/op": 8024.0,
+              "allocs/op": 48.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   45900\t      9049 ns/op\t    8024 B/op\t      48 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 46365,
+            "metrics": {
+              "ns/op": 8890.0,
+              "B/op": 8004.0,
+              "allocs/op": 49.0
+            },
+            "raw_line": "BenchmarkHandleLifecycle/write-one-byte-fsync-8       \t   46365\t      8890 ns/op\t    8004 B/op\t      49 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9824289976793016,
+          "ns_change_percent": -1.7571002320698415,
+          "B_ratio_candidate_over_base": 0.9975074775672981,
+          "B_delta": -20.0,
+          "B_change_percent": -0.24925224327019269,
+          "allocs_delta": 1.0
+        }
+      ],
+      "BenchmarkOpenFileManifest/refs=0": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 626919,
+            "metrics": {
+              "ns/op": 628.1,
+              "manifest_refs": 0.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  626919\t       628.1 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 670310,
+            "metrics": {
+              "ns/op": 574.4,
+              "manifest_refs": 0.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  670310\t       574.4 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.914504059863079,
+          "ns_change_percent": -8.549594013692097,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 627174,
+            "metrics": {
+              "ns/op": 620.1,
+              "manifest_refs": 0.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  627174\t       620.1 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 698769,
+            "metrics": {
+              "ns/op": 573.1,
+              "manifest_refs": 0.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  698769\t       573.1 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9242057732623771,
+          "ns_change_percent": -7.579422673762293,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 619870,
+            "metrics": {
+              "ns/op": 613.4,
+              "manifest_refs": 0.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  619870\t       613.4 ns/op\t         0 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 696560,
+            "metrics": {
+              "ns/op": 568.1,
+              "manifest_refs": 0.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=0-8                    \t  696560\t       568.1 ns/op\t         0 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.926149331594392,
+          "ns_change_percent": -7.385066840560805,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        }
+      ],
+      "BenchmarkOpenFileManifest/refs=1024": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 637608,
+            "metrics": {
+              "ns/op": 622.6,
+              "manifest_refs": 1024.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  637608\t       622.6 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 690847,
+            "metrics": {
+              "ns/op": 572.3,
+              "manifest_refs": 1024.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  690847\t       572.3 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.919209765499518,
+          "ns_change_percent": -8.079023450048195,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 645243,
+            "metrics": {
+              "ns/op": 618.1,
+              "manifest_refs": 1024.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  645243\t       618.1 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 714781,
+            "metrics": {
+              "ns/op": 573.6,
+              "manifest_refs": 1024.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  714781\t       573.6 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9280051771558,
+          "ns_change_percent": -7.19948228442,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 655426,
+            "metrics": {
+              "ns/op": 620.6,
+              "manifest_refs": 1024.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  655426\t       620.6 ns/op\t      1024 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 687452,
+            "metrics": {
+              "ns/op": 573.2,
+              "manifest_refs": 1024.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=1024-8                 \t  687452\t       573.2 ns/op\t      1024 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9236223009990332,
+          "ns_change_percent": -7.63776990009668,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        }
+      ],
+      "BenchmarkOpenFileManifest/refs=65536": [
+        {
+          "pair": 1,
+          "base_process_index": 0,
+          "candidate_process_index": 1,
+          "base": {
+            "process_index": 0,
+            "variant": "base",
+            "iterations": 738339,
+            "metrics": {
+              "ns/op": 584.6,
+              "manifest_refs": 65536.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  738339\t       584.6 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 1,
+            "variant": "candidate",
+            "iterations": 742389,
+            "metrics": {
+              "ns/op": 550.4,
+              "manifest_refs": 65536.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  742389\t       550.4 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.9414984604858022,
+          "ns_change_percent": -5.850153951419779,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 2,
+          "base_process_index": 3,
+          "candidate_process_index": 2,
+          "base": {
+            "process_index": 3,
+            "variant": "base",
+            "iterations": 713169,
+            "metrics": {
+              "ns/op": 582.2,
+              "manifest_refs": 65536.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  713169\t       582.2 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 2,
+            "variant": "candidate",
+            "iterations": 658472,
+            "metrics": {
+              "ns/op": 545.3,
+              "manifest_refs": 65536.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  658472\t       545.3 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.936619718309859,
+          "ns_change_percent": -6.338028169014098,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        },
+        {
+          "pair": 3,
+          "base_process_index": 4,
+          "candidate_process_index": 5,
+          "base": {
+            "process_index": 4,
+            "variant": "base",
+            "iterations": 738934,
+            "metrics": {
+              "ns/op": 583.5,
+              "manifest_refs": 65536.0,
+              "B/op": 496.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  738934\t       583.5 ns/op\t     65536 manifest_refs\t     496 B/op\t       2 allocs/op"
+          },
+          "candidate": {
+            "process_index": 5,
+            "variant": "candidate",
+            "iterations": 754353,
+            "metrics": {
+              "ns/op": 547.1,
+              "manifest_refs": 65536.0,
+              "B/op": 304.0,
+              "allocs/op": 2.0
+            },
+            "raw_line": "BenchmarkOpenFileManifest/refs=65536-8                \t  754353\t       547.1 ns/op\t     65536 manifest_refs\t     304 B/op\t       2 allocs/op"
+          },
+          "ns_ratio_candidate_over_base": 0.937617823479006,
+          "ns_change_percent": -6.238217652099398,
+          "B_ratio_candidate_over_base": 0.6129032258064516,
+          "B_delta": -192.0,
+          "B_change_percent": -38.70967741935484,
+          "allocs_delta": 0.0
+        }
+      ]
+    },
+    "write_control": "Each iteration opens a fresh Handle and overwrites the same already-seeded one-byte raw object, runs real RMW/Fsync/Release with backend deduplication. It is not a new empty file first-write measurement; a real empty-file first write is verified outside timing. Candidate writer allocates one extra Entry object.",
+    "qualification": [
+      {
+        "label": "base-normal-01",
+        "leaf_counts": {
+          "pass": 346,
+          "skip": 0,
+          "fail": 0
+        },
+        "terminal_test_events": {
+          "pass": 421,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-normal-01",
+        "leaf_counts": {
+          "pass": 352,
+          "skip": 0,
+          "fail": 0
+        },
+        "terminal_test_events": {
+          "pass": 428,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-race-01",
+        "leaf_counts": {
+          "pass": 352,
+          "skip": 0,
+          "fail": 0
+        },
+        "terminal_test_events": {
+          "pass": 428,
+          "skip": 0,
+          "fail": 0
+        }
+      }
+    ]
+  },
+  "correctness_QA": {
+    "initial_core": [
+      {
+        "label": "base-normal-01",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./fs/core"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/base",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "HOME": "/root",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-lazy-handle-nyc1frrg/qa/base-normal-01.stdout",
+        "stderr": "/data1/compactfs-lazy-handle-nyc1frrg/qa/base-normal-01.stderr",
+        "started_at_utc": "2026-11-13T15:35:23.335955+00:00",
+        "seconds": 6.6825978950364515,
+        "leaf_counts": {
+          "pass": 346,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-normal-01",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./fs/core"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "HOME": "/root",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-normal-01.stdout",
+        "stderr": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-normal-01.stderr",
+        "started_at_utc": "2026-11-13T15:35:30.106481+00:00",
+        "seconds": 6.780590618960559,
+        "leaf_counts": {
+          "pass": 352,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-race-01",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-race",
+          "-count=1",
+          "./fs/core"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "HOME": "/root",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-race-01.stdout",
+        "stderr": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-race-01.stderr",
+        "started_at_utc": "2026-11-13T15:35:36.973740+00:00",
+        "seconds": 14.492634052061476,
+        "leaf_counts": {
+          "pass": 352,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "base-build-01",
+        "command": [
+          "go",
+          "test",
+          "-c",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-lazy-handle-nyc1frrg/core-base.test",
+          "./fs/core"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/base",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "HOME": "/root",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-lazy-handle-nyc1frrg/qa/base-build-01.stdout",
+        "stderr": "/data1/compactfs-lazy-handle-nyc1frrg/qa/base-build-01.stderr",
+        "started_at_utc": "2026-11-13T15:35:51.553172+00:00",
+        "seconds": 1.819608827936463
+      },
+      {
+        "label": "candidate-build-01",
+        "command": [
+          "go",
+          "test",
+          "-c",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-lazy-handle-nyc1frrg/core-candidate.test",
+          "./fs/core"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "HOME": "/root",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-build-01.stdout",
+        "stderr": "/data1/compactfs-lazy-handle-nyc1frrg/qa/candidate-build-01.stderr",
+        "started_at_utc": "2026-11-13T15:35:53.458853+00:00",
+        "seconds": 1.8232963669579476
+      }
+    ],
+    "external_full": [
+      {
+        "label": "fullqa-01-normal",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "-json",
+          "./..."
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-01-normal.stdout",
+          "sha256": "9a69bc277d9392163cb9ba95a21bee4a5b2d32eb0445ba0dcd56fc1e8b504390",
+          "bytes": 3239127
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-01-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:41:38.943036+00:00",
+        "finished_at_utc": "2026-11-13T15:42:15.566892+00:00",
+        "seconds": 36.62372409296222,
+        "leaf_counts": {
+          "pass": 2199,
+          "skip": 27,
+          "fail": 0
+        }
+      },
+      {
+        "label": "fullqa-02-race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "-json",
+          "./fs/meta",
+          "./fs/core",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-02-race.stdout",
+          "sha256": "a8ab985032c5d83eeed096ce5133da13acb6562f1df86e21221478adf7e727ca",
+          "bytes": 1396779
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-02-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:16.185013+00:00",
+        "finished_at_utc": "2026-11-13T15:42:36.257584+00:00",
+        "seconds": 20.072350322967395,
+        "leaf_counts": {
+          "pass": 1130,
+          "skip": 25,
+          "fail": 0
+        }
+      },
+      {
+        "label": "fullqa-03-vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-03-vet.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-03-vet.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:36.483042+00:00",
+        "finished_at_utc": "2026-11-13T15:42:38.318308+00:00",
+        "seconds": 1.8348792110336944
+      },
+      {
+        "label": "fullqa-04-build-baseline",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-lazy-handle-nyc1frrg/compactfs-baseline",
+          "."
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/base",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-04-build-baseline.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-04-build-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:38.319019+00:00",
+        "finished_at_utc": "2026-11-13T15:42:39.636999+00:00",
+        "seconds": 1.317709791008383
+      },
+      {
+        "label": "fullqa-05-build-candidate",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-lazy-handle-nyc1frrg/compactfs-candidate",
+          "."
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-05-build-candidate.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-05-build-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:39.637552+00:00",
+        "finished_at_utc": "2026-11-13T15:42:42.269765+00:00",
+        "seconds": 2.63195154001005
+      }
+    ],
+    "external_mounted": [
+      {
+        "label": "mounted-normal",
+        "argv": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "-timeout=15m",
+          "-run",
+          "^TestMounted(CreateReadAfterWrite|DirectoryNoGaps|ExclusiveMetadataLateReply|ExclusiveMetadataParentLateWireReply|ExclusiveMetadataDirectoryAndMmap|SharedMmap|WriteThroughFailures)$",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/mounted-normal.stdout",
+          "sha256": "8d09d46a87672cf523cad60c6d844627f6531f07c1311e44bb2b578f55e58384",
+          "bytes": 121956
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/mounted-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:48.543852+00:00",
+        "finished_at_utc": "2026-11-13T15:42:51.064052+00:00",
+        "seconds": 2.520077685941942,
+        "leaf_counts": {
+          "pass": 93,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "mounted-race",
+        "argv": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "-timeout=15m",
+          "-race",
+          "-run",
+          "^TestMounted(CreateReadAfterWrite|DirectoryNoGaps|ExclusiveMetadataLateReply|ExclusiveMetadataParentLateWireReply|ExclusiveMetadataDirectoryAndMmap|SharedMmap|WriteThroughFailures)$",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-lazy-handle-nyc1frrg/candidate",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/mounted-race.stdout",
+          "sha256": "165cf996badcf312b25b8055246c58ac1882a271154d2f01d4bb6b3f65f8a263",
+          "bytes": 121988
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/mounted-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T15:42:51.067837+00:00",
+        "finished_at_utc": "2026-11-13T15:43:50.400550+00:00",
+        "seconds": 59.33259480597917,
+        "leaf_counts": {
+          "pass": 93,
+          "skip": 0,
+          "fail": 0
+        }
+      }
+    ],
+    "Python_mock_tests": 15,
+    "main_integration": [
+      {
+        "label": "main-01-normal",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "-json",
+          "./fs/core"
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null,
+          "GOPROXY": null,
+          "GOPATH": null,
+          "GOMODCACHE": null,
+          "GOCACHE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-01-normal.stdout",
+          "sha256": "bc6e15fbcc4211c756f5fabef9cf8a4be993c4f0e48079bd7e1a6827ac404756",
+          "bytes": 424208
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-01-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T16:39:57.332067+00:00",
+        "finished_at_utc": "2026-11-13T16:40:03.411727+00:00",
+        "seconds": 6.079497414990328,
+        "leaf_counts": {
+          "pass": 346,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "main-02-race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "-json",
+          "./fs/core"
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null,
+          "GOPROXY": null,
+          "GOPATH": null,
+          "GOMODCACHE": null,
+          "GOCACHE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-02-race.stdout",
+          "sha256": "83a7efd328d06ed14ef0a466b293f409d9c1aad01300e361e6f96de2cc882cb1",
+          "bytes": 424294
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-02-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T16:40:03.443659+00:00",
+        "finished_at_utc": "2026-11-13T16:40:15.130180+00:00",
+        "seconds": 11.686387959984131,
+        "leaf_counts": {
+          "pass": 346,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "main-03-vet",
+        "argv": [
+          "go",
+          "vet",
+          "./fs/core"
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null,
+          "GOPROXY": null,
+          "GOPATH": null,
+          "GOMODCACHE": null,
+          "GOCACHE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-03-vet.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-03-vet.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T16:40:15.162328+00:00",
+        "finished_at_utc": "2026-11-13T16:40:15.530930+00:00",
+        "seconds": 0.36846576596144587
+      },
+      {
+        "label": "main-04-build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/root/compactfs/bin/compactfs",
+          "."
+        ],
+        "cwd": "/root/compactfs",
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-lazy-handle-nyc1frrg/tmp",
+          "COMPACTFS_TEST_FUSE": "0",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null,
+          "GOFLAGS": null,
+          "GOEXPERIMENT": null,
+          "GOAMD64": null,
+          "GORACE": null,
+          "GOPROXY": null,
+          "GOPATH": null,
+          "GOMODCACHE": null,
+          "GOCACHE": null
+        },
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-04-build.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/main-04-build.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "started_at_utc": "2026-11-13T16:40:15.531413+00:00",
+        "finished_at_utc": "2026-11-13T16:40:15.700032+00:00",
+        "seconds": 0.16842273098882288
+      }
+    ],
+    "leaf_overlap": "Initial core/target tests are included again by broader normal/race suites; these counts are observations, not a sum of distinct tests. Full normal/race skips remain in the receipts; mounted selected suites have zero skips."
+  },
+  "formal": {
+    "N": 896000,
+    "cases": 18,
+    "API_windows": 36,
+    "successful_API_operations": 32256000,
+    "API_errors": 0,
+    "shortest_API_seconds": 8.757259574,
+    "windows": [
+      {
+        "case_index": 0,
+        "round": 1,
+        "action": "create",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 49.559236328,
+        "rate": 18079.374630996434,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.946122,
+          "system_seconds": 10.476282,
+          "voluntary_switches": 3921791,
+          "involuntary_switches": 294,
+          "cpu_seconds": 11.422404
+        },
+        "helper_cpu_seconds_per_op": 1.274821875e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3747,
+          "system_ticks": 1601,
+          "clock_ticks": 100,
+          "cpu_seconds": 53.48
+        },
+        "mixed_cpu_seconds_per_op": 7.243571875e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.896205,
+            "system_seconds": 0.50141,
+            "voluntary_switches": 104495,
+            "involuntary_switches": 13
+          },
+          "after": {
+            "user_seconds": 1.842327,
+            "system_seconds": 10.977692,
+            "voluntary_switches": 4026286,
+            "involuntary_switches": 307
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.08,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 237,
+            "user_ticks": 471
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 60.56,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1838,
+            "user_ticks": 4218
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 72.43571874999999,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/002-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.000135706
+      },
+      {
+        "case_index": 0,
+        "round": 1,
+        "action": "unlink",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 26.398942919,
+        "rate": 33940.752959283294,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.5621670000000001,
+          "system_seconds": 4.9035400000000005,
+          "voluntary_switches": 1961177,
+          "involuntary_switches": 52,
+          "cpu_seconds": 5.465707
+        },
+        "helper_cpu_seconds_per_op": 6.100119419642857e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2014,
+          "system_ticks": 893,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.07
+        },
+        "mixed_cpu_seconds_per_op": 3.854431584821429e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.680692,
+            "system_seconds": 3.616948,
+            "voluntary_switches": 1031359,
+            "involuntary_switches": 7
+          },
+          "after": {
+            "user_seconds": 3.242859,
+            "system_seconds": 8.520488,
+            "voluntary_switches": 2992536,
+            "involuntary_switches": 59
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.37,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 610,
+            "user_ticks": 2027
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 55.44,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1503,
+            "user_ticks": 4041
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 38.54431584821429,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/007-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.000138933
+      },
+      {
+        "case_index": 1,
+        "round": 1,
+        "action": "create",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 51.966831414,
+        "rate": 17241.767019849805,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.960143,
+          "system_seconds": 10.692407999999999,
+          "voluntary_switches": 3939537,
+          "involuntary_switches": 248,
+          "cpu_seconds": 11.652550999999999
+        },
+        "helper_cpu_seconds_per_op": 1.3005079241071428e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4154,
+          "system_ticks": 1585,
+          "clock_ticks": 100,
+          "cpu_seconds": 57.39
+        },
+        "mixed_cpu_seconds_per_op": 7.705641852678571e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.901999,
+            "system_seconds": 0.50092,
+            "voluntary_switches": 104524,
+            "involuntary_switches": 8
+          },
+          "after": {
+            "user_seconds": 1.862142,
+            "system_seconds": 11.193328,
+            "voluntary_switches": 4044061,
+            "involuntary_switches": 256
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.26,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 227,
+            "user_ticks": 499
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 64.65,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1812,
+            "user_ticks": 4653
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 77.05641852678572,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/014-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.000140378
+      },
+      {
+        "case_index": 1,
+        "round": 1,
+        "action": "unlink",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 26.403895011,
+        "rate": 33934.38731773179,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.5538890000000003,
+          "system_seconds": 4.914505,
+          "voluntary_switches": 1952763,
+          "involuntary_switches": 61,
+          "cpu_seconds": 5.468394
+        },
+        "helper_cpu_seconds_per_op": 6.103118303571429e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2054,
+          "system_ticks": 857,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.11
+        },
+        "mixed_cpu_seconds_per_op": 3.8591957589285715e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.815038,
+            "system_seconds": 3.552142,
+            "voluntary_switches": 1030520,
+            "involuntary_switches": 11
+          },
+          "after": {
+            "user_seconds": 3.3689270000000002,
+            "system_seconds": 8.466647,
+            "voluntary_switches": 2983283,
+            "involuntary_switches": 72
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.18,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 593,
+            "user_ticks": 2025
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 55.29,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1450,
+            "user_ticks": 4079
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 38.59195758928571,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/019-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.000117245
+      },
+      {
+        "case_index": 2,
+        "round": 1,
+        "action": "create",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 11.202989318,
+        "rate": 79978.65342604445,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.38911799999999996,
+          "system_seconds": 10.800403,
+          "voluntary_switches": 52479,
+          "involuntary_switches": 107,
+          "cpu_seconds": 11.189521
+        },
+        "helper_cpu_seconds_per_op": 1.2488304687499999e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.90353,
+            "system_seconds": 0.301583,
+            "voluntary_switches": 1958,
+            "involuntary_switches": 21
+          },
+          "after": {
+            "user_seconds": 1.292648,
+            "system_seconds": 11.101986,
+            "voluntary_switches": 54437,
+            "involuntary_switches": 128
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/025-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.115613533
+      },
+      {
+        "case_index": 2,
+        "round": 1,
+        "action": "unlink",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 8.757259574,
+        "rate": 102315.11267065702,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.29689500000000013,
+          "system_seconds": 5.463738,
+          "voluntary_switches": 51468,
+          "involuntary_switches": 23583,
+          "cpu_seconds": 5.760633
+        },
+        "helper_cpu_seconds_per_op": 6.429277901785714e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.398662,
+            "system_seconds": 1.70479,
+            "voluntary_switches": 7584,
+            "involuntary_switches": 35
+          },
+          "after": {
+            "user_seconds": 2.695557,
+            "system_seconds": 7.168528,
+            "voluntary_switches": 59052,
+            "involuntary_switches": 23618
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/029-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.098867811
+      },
+      {
+        "case_index": 3,
+        "round": 1,
+        "action": "create",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 13.020806146,
+        "rate": 68812.9436805456,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.8723690000000001,
+          "system_seconds": 92.299821,
+          "voluntary_switches": 302354,
+          "involuntary_switches": 2788,
+          "cpu_seconds": 93.17219
+        },
+        "helper_cpu_seconds_per_op": 0.00010398681919642858,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.900411,
+            "system_seconds": 0.308367,
+            "voluntary_switches": 1708,
+            "involuntary_switches": 15
+          },
+          "after": {
+            "user_seconds": 1.77278,
+            "system_seconds": 92.608188,
+            "voluntary_switches": 304062,
+            "involuntary_switches": 2803
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/034-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.053524374
+      },
+      {
+        "case_index": 3,
+        "round": 1,
+        "action": "unlink",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 14.56589745,
+        "rate": 61513.54580626956,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.2485069999999996,
+          "system_seconds": 13.077715000000001,
+          "voluntary_switches": 1430420,
+          "involuntary_switches": 9589,
+          "cpu_seconds": 13.326222000000001
+        },
+        "helper_cpu_seconds_per_op": 1.4873015625000002e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.591778,
+            "system_seconds": 1.803809,
+            "voluntary_switches": 8231,
+            "involuntary_switches": 35
+          },
+          "after": {
+            "user_seconds": 2.8402849999999997,
+            "system_seconds": 14.881524,
+            "voluntary_switches": 1438651,
+            "involuntary_switches": 9624
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/038-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.0010112
+      },
+      {
+        "case_index": 4,
+        "round": 1,
+        "action": "create",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 46.493211189,
+        "rate": 19271.630784065695,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.795517,
+          "system_seconds": 15.694310000000002,
+          "voluntary_switches": 5185105,
+          "involuntary_switches": 1328,
+          "cpu_seconds": 17.489827000000002
+        },
+        "helper_cpu_seconds_per_op": 1.9519896205357146e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4518,
+          "system_ticks": 1846,
+          "clock_ticks": 100,
+          "cpu_seconds": 63.64
+        },
+        "mixed_cpu_seconds_per_op": 9.054668191964286e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1108423,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2370792410714286,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.883621,
+            "system_seconds": 0.544849,
+            "voluntary_switches": 104574,
+            "involuntary_switches": 7
+          },
+          "after": {
+            "user_seconds": 2.679138,
+            "system_seconds": 16.239159,
+            "voluntary_switches": 5289679,
+            "involuntary_switches": 1335
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.23,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 238,
+            "user_ticks": 485
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 70.87,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 2084,
+            "user_ticks": 5003
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 90.54668191964285,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/044-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000154067
+      },
+      {
+        "case_index": 4,
+        "round": 1,
+        "action": "unlink",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 32.699183292,
+        "rate": 27401.295989530427,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.2816079999999994,
+          "system_seconds": 10.303608,
+          "voluntary_switches": 3956683,
+          "involuntary_switches": 320,
+          "cpu_seconds": 11.585215999999999
+        },
+        "helper_cpu_seconds_per_op": 1.292992857142857e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2757,
+          "system_ticks": 1293,
+          "clock_ticks": 100,
+          "cpu_seconds": 40.5
+        },
+        "mixed_cpu_seconds_per_op": 5.813082142857143e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1791054,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.9989441964285715,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.7583830000000003,
+            "system_seconds": 3.608268,
+            "voluntary_switches": 1031165,
+            "involuntary_switches": 12
+          },
+          "after": {
+            "user_seconds": 4.039991,
+            "system_seconds": 13.911876,
+            "voluntary_switches": 4987848,
+            "involuntary_switches": 332
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.11,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 614,
+            "user_ticks": 2097
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 67.61,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1907,
+            "user_ticks": 4854
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 58.13082142857143,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/049-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000224336
+      },
+      {
+        "case_index": 5,
+        "round": 1,
+        "action": "create",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 48.724663765,
+        "rate": 18389.044290206402,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.829816,
+          "system_seconds": 16.042679,
+          "voluntary_switches": 5238266,
+          "involuntary_switches": 1128,
+          "cpu_seconds": 17.872495
+        },
+        "helper_cpu_seconds_per_op": 1.9946981026785715e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4714,
+          "system_ticks": 1759,
+          "clock_ticks": 100,
+          "cpu_seconds": 64.73
+        },
+        "mixed_cpu_seconds_per_op": 9.21902845982143e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1114076,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2433883928571428,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.896103,
+            "system_seconds": 0.535127,
+            "voluntary_switches": 104639,
+            "involuntary_switches": 13
+          },
+          "after": {
+            "user_seconds": 2.725919,
+            "system_seconds": 16.577806,
+            "voluntary_switches": 5342905,
+            "involuntary_switches": 1141
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.35,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 222,
+            "user_ticks": 513
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 72.08,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1981,
+            "user_ticks": 5227
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 92.19028459821429,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/056-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000171278
+      },
+      {
+        "case_index": 5,
+        "round": 1,
+        "action": "unlink",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 30.450942638,
+        "rate": 29424.376468460247,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.1829749999999999,
+          "system_seconds": 10.123968000000001,
+          "voluntary_switches": 3944408,
+          "involuntary_switches": 345,
+          "cpu_seconds": 11.306943
+        },
+        "helper_cpu_seconds_per_op": 1.2619356026785716e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2714,
+          "system_ticks": 1284,
+          "clock_ticks": 100,
+          "cpu_seconds": 39.98
+        },
+        "mixed_cpu_seconds_per_op": 5.723989174107142e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1790894,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.998765625,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.777532,
+            "system_seconds": 3.590229,
+            "voluntary_switches": 1031740,
+            "involuntary_switches": 12
+          },
+          "after": {
+            "user_seconds": 3.9605069999999998,
+            "system_seconds": 13.714197,
+            "voluntary_switches": 4976148,
+            "involuntary_switches": 357
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.25,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 614,
+            "user_ticks": 2111
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 67.23,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1898,
+            "user_ticks": 4825
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 57.23989174107142,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/061-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000153414
+      },
+      {
+        "case_index": 6,
+        "round": 2,
+        "action": "create",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 48.841995401,
+        "rate": 18344.868849925308,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.8462649999999998,
+          "system_seconds": 16.008827,
+          "voluntary_switches": 5250829,
+          "involuntary_switches": 1315,
+          "cpu_seconds": 17.855092
+        },
+        "helper_cpu_seconds_per_op": 1.9927558035714284e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4760,
+          "system_ticks": 1808,
+          "clock_ticks": 100,
+          "cpu_seconds": 65.68
+        },
+        "mixed_cpu_seconds_per_op": 9.323112946428572e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1120241,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2502689732142858,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.904128,
+            "system_seconds": 0.529383,
+            "voluntary_switches": 104909,
+            "involuntary_switches": 11
+          },
+          "after": {
+            "user_seconds": 2.750393,
+            "system_seconds": 16.53821,
+            "voluntary_switches": 5355738,
+            "involuntary_switches": 1326
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.22,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 228,
+            "user_ticks": 494
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 72.9,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 2036,
+            "user_ticks": 5254
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 93.23112946428571,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/068-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000154605
+      },
+      {
+        "case_index": 6,
+        "round": 2,
+        "action": "unlink",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 32.871658801,
+        "rate": 27257.523127270426,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.3067549999999999,
+          "system_seconds": 10.258719,
+          "voluntary_switches": 3964793,
+          "involuntary_switches": 266,
+          "cpu_seconds": 11.565473999999998
+        },
+        "helper_cpu_seconds_per_op": 1.2907895089285713e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2798,
+          "system_ticks": 1270,
+          "clock_ticks": 100,
+          "cpu_seconds": 40.68
+        },
+        "mixed_cpu_seconds_per_op": 5.830968080357143e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1791047,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.9989363839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.754219,
+            "system_seconds": 3.609897,
+            "voluntary_switches": 1031828,
+            "involuntary_switches": 19
+          },
+          "after": {
+            "user_seconds": 4.060974,
+            "system_seconds": 13.868616,
+            "voluntary_switches": 4996621,
+            "involuntary_switches": 285
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.36,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 613,
+            "user_ticks": 2123
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 68.04,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1883,
+            "user_ticks": 4921
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 58.30968080357143,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/073-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000152125
+      },
+      {
+        "case_index": 7,
+        "round": 2,
+        "action": "create",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 12.961038679,
+        "rate": 69130.26202535261,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.8308029999999998,
+          "system_seconds": 91.98933799999999,
+          "voluntary_switches": 293923,
+          "involuntary_switches": 3064,
+          "cpu_seconds": 92.82014099999999
+        },
+        "helper_cpu_seconds_per_op": 0.00010359390736607142,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.904934,
+            "system_seconds": 0.303577,
+            "voluntary_switches": 1937,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 1.7357369999999999,
+            "system_seconds": 92.292915,
+            "voluntary_switches": 295860,
+            "involuntary_switches": 3074
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/079-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.086743053
+      },
+      {
+        "case_index": 7,
+        "round": 2,
+        "action": "unlink",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 14.693763597,
+        "rate": 60978.250676561496,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.24267899999999987,
+          "system_seconds": 13.176472,
+          "voluntary_switches": 1423479,
+          "involuntary_switches": 9365,
+          "cpu_seconds": 13.419151
+        },
+        "helper_cpu_seconds_per_op": 1.4976731026785714e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.573106,
+            "system_seconds": 1.837294,
+            "voluntary_switches": 8017,
+            "involuntary_switches": 38
+          },
+          "after": {
+            "user_seconds": 2.815785,
+            "system_seconds": 15.013766,
+            "voluntary_switches": 1431496,
+            "involuntary_switches": 9403
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/083-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.030697925
+      },
+      {
+        "case_index": 8,
+        "round": 2,
+        "action": "create",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 49.416417709,
+        "rate": 18131.625915830304,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.9052850000000001,
+          "system_seconds": 16.079482000000002,
+          "voluntary_switches": 5274895,
+          "involuntary_switches": 1006,
+          "cpu_seconds": 17.984767
+        },
+        "helper_cpu_seconds_per_op": 2.007228459821429e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4567,
+          "system_ticks": 1847,
+          "clock_ticks": 100,
+          "cpu_seconds": 64.14
+        },
+        "mixed_cpu_seconds_per_op": 9.165710602678572e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1151205,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2848270089285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.906994,
+            "system_seconds": 0.538645,
+            "voluntary_switches": 104470,
+            "involuntary_switches": 14
+          },
+          "after": {
+            "user_seconds": 2.812279,
+            "system_seconds": 16.618127,
+            "voluntary_switches": 5379365,
+            "involuntary_switches": 1020
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 6.96,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 236,
+            "user_ticks": 460
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 71.1,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 2083,
+            "user_ticks": 5027
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 91.65710602678571,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/089-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000151797
+      },
+      {
+        "case_index": 8,
+        "round": 2,
+        "action": "unlink",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 30.505888713,
+        "rate": 29371.378373191666,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.2967180000000003,
+          "system_seconds": 10.136839,
+          "voluntary_switches": 3923425,
+          "involuntary_switches": 302,
+          "cpu_seconds": 11.433557
+        },
+        "helper_cpu_seconds_per_op": 1.2760666294642857e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2753,
+          "system_ticks": 1348,
+          "clock_ticks": 100,
+          "cpu_seconds": 41.01
+        },
+        "mixed_cpu_seconds_per_op": 5.853075558035714e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1790889,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.998760044642857,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.7291819999999998,
+            "system_seconds": 3.678585,
+            "voluntary_switches": 1031245,
+            "involuntary_switches": 23
+          },
+          "after": {
+            "user_seconds": 4.0259,
+            "system_seconds": 13.815424,
+            "voluntary_switches": 4954670,
+            "involuntary_switches": 325
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.14,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 613,
+            "user_ticks": 2101
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 68.15,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1961,
+            "user_ticks": 4854
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 58.530755580357145,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/094-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000135184
+      },
+      {
+        "case_index": 9,
+        "round": 2,
+        "action": "create",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 54.330705549,
+        "rate": 16491.595147644675,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.1071819999999999,
+          "system_seconds": 10.749597000000001,
+          "voluntary_switches": 3960562,
+          "involuntary_switches": 167,
+          "cpu_seconds": 11.856779000000001
+        },
+        "helper_cpu_seconds_per_op": 1.3233012276785716e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4304,
+          "system_ticks": 1534,
+          "clock_ticks": 100,
+          "cpu_seconds": 58.38
+        },
+        "mixed_cpu_seconds_per_op": 7.838926227678571e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.890117,
+            "system_seconds": 0.550828,
+            "voluntary_switches": 104671,
+            "involuntary_switches": 15
+          },
+          "after": {
+            "user_seconds": 1.997299,
+            "system_seconds": 11.300425,
+            "voluntary_switches": 4065233,
+            "involuntary_switches": 182
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.2,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 224,
+            "user_ticks": 496
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 65.58,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1758,
+            "user_ticks": 4800
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 78.38926227678571,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/101-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.0001428
+      },
+      {
+        "case_index": 9,
+        "round": 2,
+        "action": "unlink",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 27.464154157,
+        "rate": 32624.343530770257,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.5719099999999999,
+          "system_seconds": 4.96423,
+          "voluntary_switches": 1965895,
+          "involuntary_switches": 65,
+          "cpu_seconds": 5.53614
+        },
+        "helper_cpu_seconds_per_op": 6.178727678571428e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2120,
+          "system_ticks": 851,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.71
+        },
+        "mixed_cpu_seconds_per_op": 3.933720982142857e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.735107,
+            "system_seconds": 3.646178,
+            "voluntary_switches": 1031979,
+            "involuntary_switches": 16
+          },
+          "after": {
+            "user_seconds": 3.307017,
+            "system_seconds": 8.610408,
+            "voluntary_switches": 2997874,
+            "involuntary_switches": 81
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.95,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 625,
+            "user_ticks": 2070
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 56.66,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1476,
+            "user_ticks": 4190
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 39.33720982142857,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/106-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.000140316
+      },
+      {
+        "case_index": 10,
+        "round": 2,
+        "action": "create",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 11.343905338,
+        "rate": 78985.14429581535,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.406736,
+          "system_seconds": 10.942196,
+          "voluntary_switches": 55262,
+          "involuntary_switches": 115,
+          "cpu_seconds": 11.348932
+        },
+        "helper_cpu_seconds_per_op": 1.2666218749999999e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.88337,
+            "system_seconds": 0.322601,
+            "voluntary_switches": 1897,
+            "involuntary_switches": 15
+          },
+          "after": {
+            "user_seconds": 1.290106,
+            "system_seconds": 11.264797,
+            "voluntary_switches": 57159,
+            "involuntary_switches": 130
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/112-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.059465211
+      },
+      {
+        "case_index": 10,
+        "round": 2,
+        "action": "unlink",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 8.80726071,
+        "rate": 101734.24285971887,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.30130999999999997,
+          "system_seconds": 5.4814929999999995,
+          "voluntary_switches": 46416,
+          "involuntary_switches": 23659,
+          "cpu_seconds": 5.7828029999999995
+        },
+        "helper_cpu_seconds_per_op": 6.454021205357142e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.4271599999999998,
+            "system_seconds": 1.778043,
+            "voluntary_switches": 7866,
+            "involuntary_switches": 40
+          },
+          "after": {
+            "user_seconds": 2.7284699999999997,
+            "system_seconds": 7.259536,
+            "voluntary_switches": 54282,
+            "involuntary_switches": 23699
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/116-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.088498735
+      },
+      {
+        "case_index": 11,
+        "round": 2,
+        "action": "create",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 49.861983128,
+        "rate": 17969.60216563972,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.980816,
+          "system_seconds": 10.541988,
+          "voluntary_switches": 3919981,
+          "involuntary_switches": 284,
+          "cpu_seconds": 11.522804
+        },
+        "helper_cpu_seconds_per_op": 1.2860272321428573e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3894,
+          "system_ticks": 1582,
+          "clock_ticks": 100,
+          "cpu_seconds": 54.76
+        },
+        "mixed_cpu_seconds_per_op": 7.397634374999999e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.900322,
+            "system_seconds": 0.538489,
+            "voluntary_switches": 104647,
+            "involuntary_switches": 13
+          },
+          "after": {
+            "user_seconds": 1.881138,
+            "system_seconds": 11.080477,
+            "voluntary_switches": 4024628,
+            "involuntary_switches": 297
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.15,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 229,
+            "user_ticks": 486
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 61.91,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1811,
+            "user_ticks": 4380
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 73.97634375,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/122-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.000138192
+      },
+      {
+        "case_index": 11,
+        "round": 2,
+        "action": "unlink",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 27.380980844,
+        "rate": 32723.444244194805,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.58501,
+          "system_seconds": 4.938611000000001,
+          "voluntary_switches": 1961230,
+          "involuntary_switches": 46,
+          "cpu_seconds": 5.523621
+        },
+        "helper_cpu_seconds_per_op": 6.164755580357143e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2107,
+          "system_ticks": 877,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.84
+        },
+        "mixed_cpu_seconds_per_op": 3.946832700892857e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.753571,
+            "system_seconds": 3.650398,
+            "voluntary_switches": 1031284,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 3.338581,
+            "system_seconds": 8.589009,
+            "voluntary_switches": 2992514,
+            "involuntary_switches": 56
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.46,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 631,
+            "user_ticks": 2015
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 56.3,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1508,
+            "user_ticks": 4122
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 39.46832700892857,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/127-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.000156991
+      },
+      {
+        "case_index": 12,
+        "round": 3,
+        "action": "create",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 11.30391819,
+        "rate": 79264.55101140466,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.38578100000000004,
+          "system_seconds": 10.924444000000001,
+          "voluntary_switches": 52237,
+          "involuntary_switches": 99,
+          "cpu_seconds": 11.310225
+        },
+        "helper_cpu_seconds_per_op": 1.2623018973214287e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.880292,
+            "system_seconds": 0.321926,
+            "voluntary_switches": 1702,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 1.266073,
+            "system_seconds": 11.24637,
+            "voluntary_switches": 53939,
+            "involuntary_switches": 109
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/133-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.10530562
+      },
+      {
+        "case_index": 12,
+        "round": 3,
+        "action": "unlink",
+        "P": 1,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 8.759657323,
+        "rate": 102287.10632862274,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.3234880000000002,
+          "system_seconds": 5.338871999999999,
+          "voluntary_switches": 49013,
+          "involuntary_switches": 23055,
+          "cpu_seconds": 5.66236
+        },
+        "helper_cpu_seconds_per_op": 6.319598214285714e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.400499,
+            "system_seconds": 1.795186,
+            "voluntary_switches": 7696,
+            "involuntary_switches": 35
+          },
+          "after": {
+            "user_seconds": 2.723987,
+            "system_seconds": 7.134058,
+            "voluntary_switches": 56709,
+            "involuntary_switches": 23090
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/137-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 1.0671e-05
+      },
+      {
+        "case_index": 13,
+        "round": 3,
+        "action": "create",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 52.992046991,
+        "rate": 16908.19756693252,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.030296,
+          "system_seconds": 10.725861,
+          "voluntary_switches": 3925195,
+          "involuntary_switches": 198,
+          "cpu_seconds": 11.756157
+        },
+        "helper_cpu_seconds_per_op": 1.31207109375e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4274,
+          "system_ticks": 1559,
+          "clock_ticks": 100,
+          "cpu_seconds": 58.33
+        },
+        "mixed_cpu_seconds_per_op": 7.822115736607142e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.91977,
+            "system_seconds": 0.52196,
+            "voluntary_switches": 104719,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 1.950066,
+            "system_seconds": 11.247821,
+            "voluntary_switches": 4029914,
+            "involuntary_switches": 208
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.35,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 232,
+            "user_ticks": 503
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 65.68,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1791,
+            "user_ticks": 4777
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 78.22115736607142,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/143-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.000165209
+      },
+      {
+        "case_index": 13,
+        "round": 3,
+        "action": "unlink",
+        "P": 1,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 26.523887087,
+        "rate": 33780.870694444755,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.4778690000000001,
+          "system_seconds": 4.974692,
+          "voluntary_switches": 1962641,
+          "involuntary_switches": 75,
+          "cpu_seconds": 5.452561
+        },
+        "helper_cpu_seconds_per_op": 6.085447544642857e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2045,
+          "system_ticks": 878,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.23
+        },
+        "mixed_cpu_seconds_per_op": 3.870821540178571e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.742162,
+            "system_seconds": 3.610126,
+            "voluntary_switches": 1031395,
+            "involuntary_switches": 16
+          },
+          "after": {
+            "user_seconds": 3.220031,
+            "system_seconds": 8.584818,
+            "voluntary_switches": 2994036,
+            "involuntary_switches": 91
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.57,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 613,
+            "user_ticks": 2044
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 55.8,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1491,
+            "user_ticks": 4089
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 38.708215401785715,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/148-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.00012215
+      },
+      {
+        "case_index": 14,
+        "round": 3,
+        "action": "create",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 52.726080641,
+        "rate": 16993.48764609799,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.9074620000000001,
+          "system_seconds": 10.825562999999999,
+          "voluntary_switches": 3931713,
+          "involuntary_switches": 184,
+          "cpu_seconds": 11.733025
+        },
+        "helper_cpu_seconds_per_op": 1.3094893973214285e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4159,
+          "system_ticks": 1551,
+          "clock_ticks": 100,
+          "cpu_seconds": 57.1
+        },
+        "mixed_cpu_seconds_per_op": 7.682257254464286e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.90725,
+            "system_seconds": 0.531432,
+            "voluntary_switches": 104508,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 1.814712,
+            "system_seconds": 11.356995,
+            "voluntary_switches": 4036221,
+            "involuntary_switches": 194
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.11,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 227,
+            "user_ticks": 484
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 64.21,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1778,
+            "user_ticks": 4643
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 76.82257254464285,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/155-create-P1.json",
+        "terminal_directory_fsync_seconds": 0.00022276
+      },
+      {
+        "case_index": 14,
+        "round": 3,
+        "action": "unlink",
+        "P": 1,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 27.609109545,
+        "rate": 32453.056790535473,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.5438070000000002,
+          "system_seconds": 4.9952510000000006,
+          "voluntary_switches": 1957786,
+          "involuntary_switches": 53,
+          "cpu_seconds": 5.539058000000001
+        },
+        "helper_cpu_seconds_per_op": 6.181984375000001e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 2100,
+          "system_ticks": 873,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.73
+        },
+        "mixed_cpu_seconds_per_op": 3.936278794642857e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 895999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 0.9999988839285714,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.776487,
+            "system_seconds": 3.6483879999999997,
+            "voluntary_switches": 1031642,
+            "involuntary_switches": 13
+          },
+          "after": {
+            "user_seconds": 3.320294,
+            "system_seconds": 8.643639,
+            "voluntary_switches": 2989428,
+            "involuntary_switches": 66
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.67,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 612,
+            "user_ticks": 2155
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 57.4,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1485,
+            "user_ticks": 4255
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 39.36278794642857,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/160-unlink-P1.json",
+        "terminal_directory_fsync_seconds": 0.000147496
+      },
+      {
+        "case_index": 15,
+        "round": 3,
+        "action": "create",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 50.467045849,
+        "rate": 17754.159866636102,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.950981,
+          "system_seconds": 16.237980999999998,
+          "voluntary_switches": 5307399,
+          "involuntary_switches": 1024,
+          "cpu_seconds": 18.188961999999997
+        },
+        "helper_cpu_seconds_per_op": 2.0300180803571424e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4835,
+          "system_ticks": 1842,
+          "clock_ticks": 100,
+          "cpu_seconds": 66.77
+        },
+        "mixed_cpu_seconds_per_op": 9.48202700892857e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1151369,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2850100446428572,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.914596,
+            "system_seconds": 0.526658,
+            "voluntary_switches": 104604,
+            "involuntary_switches": 6
+          },
+          "after": {
+            "user_seconds": 2.865577,
+            "system_seconds": 16.764639,
+            "voluntary_switches": 5412003,
+            "involuntary_switches": 1030
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.49,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 227,
+            "user_ticks": 522
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 74.26,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 2069,
+            "user_ticks": 5357
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 94.8202700892857,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/167-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000132826
+      },
+      {
+        "case_index": 15,
+        "round": 3,
+        "action": "unlink",
+        "P": 16,
+        "actor": "candidate",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 30.647952862,
+        "rate": 29235.231600442025,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.223207,
+          "system_seconds": 10.220797,
+          "voluntary_switches": 3936063,
+          "involuntary_switches": 258,
+          "cpu_seconds": 11.444004
+        },
+        "helper_cpu_seconds_per_op": 1.2772325892857143e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2689,
+          "system_ticks": 1307,
+          "clock_ticks": 100,
+          "cpu_seconds": 39.96
+        },
+        "mixed_cpu_seconds_per_op": 5.737054017857143e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1790805,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.998666294642857,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.797704,
+            "system_seconds": 3.61045,
+            "voluntary_switches": 1031562,
+            "involuntary_switches": 61
+          },
+          "after": {
+            "user_seconds": 4.020911,
+            "system_seconds": 13.831247,
+            "voluntary_switches": 4967625,
+            "involuntary_switches": 319
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 27.63,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 630,
+            "user_ticks": 2133
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 67.59,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1937,
+            "user_ticks": 4822
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 57.37054017857143,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/172-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000159827
+      },
+      {
+        "case_index": 16,
+        "round": 3,
+        "action": "create",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 46.967825766,
+        "rate": 19076.889027480047,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.7872080000000001,
+          "system_seconds": 15.728261,
+          "voluntary_switches": 5172785,
+          "involuntary_switches": 1216,
+          "cpu_seconds": 17.515469
+        },
+        "helper_cpu_seconds_per_op": 1.954851450892857e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 4524,
+          "system_ticks": 1852,
+          "clock_ticks": 100,
+          "cpu_seconds": 63.76
+        },
+        "mixed_cpu_seconds_per_op": 9.070922879464286e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1096857,
+          "getxattr_requests": 0,
+          "lookup_requests": 896000,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.2241707589285715,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 1.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.890031,
+            "system_seconds": 0.540381,
+            "voluntary_switches": 104753,
+            "involuntary_switches": 10
+          },
+          "after": {
+            "user_seconds": 2.677239,
+            "system_seconds": 16.268642,
+            "voluntary_switches": 5277538,
+            "involuntary_switches": 1226
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.3,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 231,
+            "user_ticks": 499
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 71.06,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 2083,
+            "user_ticks": 5023
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 90.70922879464285,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/179-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.000138017
+      },
+      {
+        "case_index": 16,
+        "round": 3,
+        "action": "unlink",
+        "P": 16,
+        "actor": "baseline",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 32.158775266,
+        "rate": 27861.757563488427,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.2073,
+          "system_seconds": 10.324281000000001,
+          "voluntary_switches": 3952949,
+          "involuntary_switches": 341,
+          "cpu_seconds": 11.531581000000001
+        },
+        "helper_cpu_seconds_per_op": 1.2870068080357145e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2825,
+          "system_ticks": 1307,
+          "clock_ticks": 100,
+          "cpu_seconds": 41.32
+        },
+        "mixed_cpu_seconds_per_op": 5.898613950892857e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1790800,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "metadata_requests_per_success": {
+          "getattr_requests": 1.9986607142857142,
+          "getxattr_requests": 0.0,
+          "lookup_requests": 0.0,
+          "opendir_requests": 0.0,
+          "readdir_requests": 0.0,
+          "readdirplus_requests": 0.0
+        },
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.760892,
+            "system_seconds": 3.601849,
+            "voluntary_switches": 1032212,
+            "involuntary_switches": 11
+          },
+          "after": {
+            "user_seconds": 3.968192,
+            "system_seconds": 13.92613,
+            "voluntary_switches": 4985161,
+            "involuntary_switches": 352
+          }
+        },
+        "daemon_observers": {
+          "before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 26.31,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 608,
+            "user_ticks": 2023
+          },
+          "after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 67.63,
+            "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+            "system_ticks": 1915,
+            "user_ticks": 4848
+          }
+        },
+        "mixed_cpu_microseconds_per_op": 58.986139508928574,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/184-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.000135411
+      },
+      {
+        "case_index": 17,
+        "round": 3,
+        "action": "create",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 13.021111842,
+        "rate": 68811.32816246338,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.8857880000000001,
+          "system_seconds": 92.544406,
+          "voluntary_switches": 289137,
+          "involuntary_switches": 3095,
+          "cpu_seconds": 93.430194
+        },
+        "helper_cpu_seconds_per_op": 0.00010427477008928571,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 0.876721,
+            "system_seconds": 0.321893,
+            "voluntary_switches": 1882,
+            "involuntary_switches": 14
+          },
+          "after": {
+            "user_seconds": 1.762509,
+            "system_seconds": 92.866299,
+            "voluntary_switches": 291019,
+            "involuntary_switches": 3109
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/190-create-P16.json",
+        "terminal_directory_fsync_seconds": 0.089151847
+      },
+      {
+        "case_index": 17,
+        "round": 3,
+        "action": "unlink",
+        "P": 16,
+        "actor": "xfs",
+        "attempted": 896000,
+        "succeeded": 896000,
+        "errors": 0,
+        "api_seconds": 14.793125019,
+        "rate": 60568.676249892786,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.20655800000000024,
+          "system_seconds": 13.492361,
+          "voluntary_switches": 1441893,
+          "involuntary_switches": 9638,
+          "cpu_seconds": 13.698919
+        },
+        "helper_cpu_seconds_per_op": 1.5288972098214286e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "metadata_requests_per_success": null,
+        "helper_observers": {
+          "before": {
+            "user_seconds": 2.6263769999999997,
+            "system_seconds": 1.823025,
+            "voluntary_switches": 7856,
+            "involuntary_switches": 40
+          },
+          "after": {
+            "user_seconds": 2.832935,
+            "system_seconds": 15.315386,
+            "voluntary_switches": 1449749,
+            "involuntary_switches": 9678
+          }
+        },
+        "daemon_observers": {
+          "before": null,
+          "after": null
+        },
+        "mixed_cpu_microseconds_per_op": null,
+        "readonly_statx_EINTR_retries": 0,
+        "raw_helper_report": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/logs/194-unlink-P16.json",
+        "terminal_directory_fsync_seconds": 0.028408279
+      }
+    ],
+    "cells": {
+      "create-P1": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 0.9536705429118892,
+            "candidate_rate_gain_percent": -4.632945708811076,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0637903489676592,
+            "mixed_cpu_op_change_percent": 6.379034896765923,
+            "candidate_over_xfs_rate_ratio": 0.2155796113245782,
+            "xfs_over_candidate_rate_multiple": 4.638657588515608
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 0.9177495971045373,
+            "candidate_rate_gain_percent": -8.225040289546271,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.059653103993609,
+            "mixed_cpu_op_change_percent": 5.965310399360901,
+            "candidate_over_xfs_rate_ratio": 0.20879363195033632,
+            "xfs_over_candidate_rate_multiple": 4.789418099867434
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 1.0050443034408514,
+            "candidate_rate_gain_percent": 0.5044303440851383,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9821201210960961,
+            "mixed_cpu_op_change_percent": -1.7879878903903856,
+            "candidate_over_xfs_rate_ratio": 0.21438950235967338,
+            "xfs_over_candidate_rate_multiple": 4.6644074872767645
+          }
+        ],
+        "paired_median_candidate_over_baseline_rate_ratio": 0.9536705429118892,
+        "paired_median_candidate_rate_gain_percent": -4.632945708811076,
+        "paired_median_candidate_over_baseline_mixed_cpu_op_ratio": 1.059653103993609,
+        "paired_median_candidate_mixed_cpu_op_change_percent": 5.965310399360901,
+        "paired_median_xfs_over_candidate_rate_multiple": 4.6644074872767645,
+        "ratio_of_group_median_rates_candidate_over_baseline": 0.9456796811334982,
+        "ratio_of_group_median_rates_xfs_over_candidate": 4.6644074872767645,
+        "actors": {
+          "baseline": {
+            "group_median_rate": 17969.60216563972,
+            "group_median_api_seconds": 49.861983128,
+            "group_median_helper_cpu_seconds_per_op": 1.2860272321428573e-05,
+            "group_median_mixed_cpu_seconds_per_op": 7.397634374999999e-05
+          },
+          "candidate": {
+            "group_median_rate": 16993.48764609799,
+            "group_median_api_seconds": 52.726080641,
+            "group_median_helper_cpu_seconds_per_op": 1.3094893973214285e-05,
+            "group_median_mixed_cpu_seconds_per_op": 7.705641852678571e-05
+          },
+          "xfs": {
+            "group_median_rate": 79264.55101140466,
+            "group_median_api_seconds": 11.30391819,
+            "group_median_helper_cpu_seconds_per_op": 1.2623018973214287e-05,
+            "group_median_mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "create-P16": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 1.0479952345500272,
+            "candidate_rate_gain_percent": 4.799523455002719,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9821716281088119,
+            "mixed_cpu_op_change_percent": -1.7828371891188133,
+            "candidate_over_xfs_rate_ratio": 0.28005822383549706,
+            "xfs_over_candidate_rate_multiple": 3.57068607486202
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 0.9883758812428974,
+            "candidate_rate_gain_percent": -1.1624118757102564,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9831169755580086,
+            "mixed_cpu_op_change_percent": -1.6883024441991412,
+            "candidate_over_xfs_rate_ratio": 0.2622820366163341,
+            "xfs_over_candidate_rate_multiple": 3.81268962564447
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 0.9306632670065561,
+            "candidate_rate_gain_percent": -6.93367329934439,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0453210919028961,
+            "mixed_cpu_op_change_percent": 4.532109190289613,
+            "candidate_over_xfs_rate_ratio": 0.2580121666118487,
+            "xfs_over_candidate_rate_multiple": 3.8757862202071705
+          }
+        ],
+        "paired_median_candidate_over_baseline_rate_ratio": 0.9883758812428974,
+        "paired_median_candidate_rate_gain_percent": -1.1624118757102564,
+        "paired_median_candidate_over_baseline_mixed_cpu_op_ratio": 0.9831169755580086,
+        "paired_median_candidate_mixed_cpu_op_change_percent": -1.6883024441991412,
+        "paired_median_xfs_over_candidate_rate_multiple": 3.81268962564447,
+        "ratio_of_group_median_rates_candidate_over_baseline": 0.9860015360062407,
+        "ratio_of_group_median_rates_xfs_over_candidate": 3.7951888043568456,
+        "actors": {
+          "baseline": {
+            "group_median_rate": 18389.044290206402,
+            "group_median_api_seconds": 48.724663765,
+            "group_median_helper_cpu_seconds_per_op": 1.9927558035714284e-05,
+            "group_median_mixed_cpu_seconds_per_op": 9.21902845982143e-05
+          },
+          "candidate": {
+            "group_median_rate": 18131.625915830304,
+            "group_median_api_seconds": 49.416417709,
+            "group_median_helper_cpu_seconds_per_op": 2.007228459821429e-05,
+            "group_median_mixed_cpu_seconds_per_op": 9.165710602678572e-05
+          },
+          "xfs": {
+            "group_median_rate": 68812.9436805456,
+            "group_median_api_seconds": 13.020806146,
+            "group_median_helper_cpu_seconds_per_op": 0.00010398681919642858,
+            "group_median_mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "unlink-P1": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 0.9998124484286149,
+            "candidate_rate_gain_percent": -0.01875515713850584,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0012360250797818,
+            "mixed_cpu_op_change_percent": 0.12360250797818217,
+            "candidate_over_xfs_rate_ratio": 0.3316654444486952,
+            "xfs_over_candidate_rate_multiple": 3.0150864877172587
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 0.9969715683751068,
+            "candidate_rate_gain_percent": -0.3028431624893191,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9966779137238236,
+            "mixed_cpu_op_change_percent": -0.33220862761763614,
+            "candidate_over_xfs_rate_ratio": 0.3206820300983209,
+            "xfs_over_candidate_rate_multiple": 3.1183537153403966
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 0.9606933191296446,
+            "candidate_rate_gain_percent": -3.930668087035538,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0169104294230176,
+            "mixed_cpu_op_change_percent": 1.691042942301757,
+            "candidate_over_xfs_rate_ratio": 0.3172741702778448,
+            "xfs_over_candidate_rate_multiple": 3.151848129093759
+          }
+        ],
+        "paired_median_candidate_over_baseline_rate_ratio": 0.9969715683751068,
+        "paired_median_candidate_rate_gain_percent": -0.3028431624893191,
+        "paired_median_candidate_over_baseline_mixed_cpu_op_ratio": 1.0012360250797818,
+        "paired_median_candidate_mixed_cpu_op_change_percent": 0.12360250797818217,
+        "paired_median_xfs_over_candidate_rate_multiple": 3.1183537153403966,
+        "ratio_of_group_median_rates_candidate_over_baseline": 0.9657638438589835,
+        "ratio_of_group_median_rates_xfs_over_candidate": 3.135300063038778,
+        "actors": {
+          "baseline": {
+            "group_median_rate": 33780.870694444755,
+            "group_median_api_seconds": 26.523887087,
+            "group_median_helper_cpu_seconds_per_op": 6.100119419642857e-06,
+            "group_median_mixed_cpu_seconds_per_op": 3.870821540178571e-05
+          },
+          "candidate": {
+            "group_median_rate": 32624.343530770257,
+            "group_median_api_seconds": 27.464154157,
+            "group_median_helper_cpu_seconds_per_op": 6.178727678571428e-06,
+            "group_median_mixed_cpu_seconds_per_op": 3.933720982142857e-05
+          },
+          "xfs": {
+            "group_median_rate": 102287.10632862274,
+            "group_median_api_seconds": 8.759657323,
+            "group_median_helper_cpu_seconds_per_op": 6.429277901785714e-06,
+            "group_median_mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "unlink-P16": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 0.931244745964342,
+            "candidate_rate_gain_percent": -6.8755254035657964,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.015564838793375,
+            "mixed_cpu_op_change_percent": 1.556483879337489,
+            "candidate_over_xfs_rate_ratio": 0.4454514144872728,
+            "xfs_over_candidate_rate_multiple": 2.2449137380134445
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 1.0775512593734675,
+            "candidate_rate_gain_percent": 7.755125937346752,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0037913906188314,
+            "mixed_cpu_op_change_percent": 0.37913906188313806,
+            "candidate_over_xfs_rate_ratio": 0.4816697436760232,
+            "xfs_over_candidate_rate_multiple": 2.0761113047462074
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 1.049296030009014,
+            "candidate_rate_gain_percent": 4.929603000901395,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9726105260692202,
+            "mixed_cpu_op_change_percent": -2.738947393077984,
+            "candidate_over_xfs_rate_ratio": 0.4826790580633463,
+            "xfs_over_candidate_rate_multiple": 2.07177001631747
+          }
+        ],
+        "paired_median_candidate_over_baseline_rate_ratio": 1.049296030009014,
+        "paired_median_candidate_rate_gain_percent": 4.929603000901395,
+        "paired_median_candidate_over_baseline_mixed_cpu_op_ratio": 1.0037913906188314,
+        "paired_median_candidate_mixed_cpu_op_change_percent": 0.37913906188313806,
+        "paired_median_xfs_over_candidate_rate_multiple": 2.0761113047462074,
+        "ratio_of_group_median_rates_candidate_over_baseline": 1.049296030009014,
+        "ratio_of_group_median_rates_xfs_over_candidate": 2.0857796343107995,
+        "actors": {
+          "baseline": {
+            "group_median_rate": 27861.757563488427,
+            "group_median_api_seconds": 32.158775266,
+            "group_median_helper_cpu_seconds_per_op": 1.2870068080357145e-05,
+            "group_median_mixed_cpu_seconds_per_op": 5.830968080357143e-05
+          },
+          "candidate": {
+            "group_median_rate": 29235.231600442025,
+            "group_median_api_seconds": 30.647952862,
+            "group_median_helper_cpu_seconds_per_op": 1.2772325892857143e-05,
+            "group_median_mixed_cpu_seconds_per_op": 5.813082142857143e-05
+          },
+          "xfs": {
+            "group_median_rate": 60978.250676561496,
+            "group_median_api_seconds": 14.693763597,
+            "group_median_helper_cpu_seconds_per_op": 1.4976731026785714e-05,
+            "group_median_mixed_cpu_seconds_per_op": null
+          }
+        }
+      }
+    },
+    "gate_checks": {
+      "create-P1_paired_median_throughput": {
+        "observed_ratio": 0.9536705429118892,
+        "minimum_ratio": 0.98,
+        "passed": false
+      },
+      "create-P1_every_pair_throughput": {
+        "observed_ratios": [
+          0.9536705429118892,
+          0.9177495971045373,
+          1.0050443034408514
+        ],
+        "minimum_ratio": 0.95,
+        "passed": false
+      },
+      "create-P1_paired_median_mixed_CPU": {
+        "observed_ratio": 1.059653103993609,
+        "maximum_ratio": 1.05,
+        "passed": false
+      },
+      "create-P16_paired_median_throughput": {
+        "observed_ratio": 0.9883758812428974,
+        "minimum_ratio": 1.03,
+        "passed": false
+      },
+      "create-P16_every_pair_throughput": {
+        "observed_ratios": [
+          1.0479952345500272,
+          0.9883758812428974,
+          0.9306632670065561
+        ],
+        "minimum_ratio": 0.95,
+        "passed": false
+      },
+      "create-P16_paired_median_mixed_CPU": {
+        "observed_ratio": 0.9831169755580086,
+        "maximum_ratio": 1.05,
+        "passed": true
+      },
+      "unlink-P1_paired_median_throughput": {
+        "observed_ratio": 0.9969715683751068,
+        "minimum_ratio": 0.98,
+        "passed": true
+      },
+      "unlink-P1_every_pair_throughput": {
+        "observed_ratios": [
+          0.9998124484286149,
+          0.9969715683751068,
+          0.9606933191296446
+        ],
+        "minimum_ratio": 0.95,
+        "passed": true
+      },
+      "unlink-P1_paired_median_mixed_CPU": {
+        "observed_ratio": 1.0012360250797818,
+        "maximum_ratio": 1.05,
+        "passed": true
+      },
+      "unlink-P16_paired_median_throughput": {
+        "observed_ratio": 1.049296030009014,
+        "minimum_ratio": 0.98,
+        "passed": true
+      },
+      "unlink-P16_every_pair_throughput": {
+        "observed_ratios": [
+          0.931244745964342,
+          1.0775512593734675,
+          1.049296030009014
+        ],
+        "minimum_ratio": 0.95,
+        "passed": false
+      },
+      "unlink-P16_paired_median_mixed_CPU": {
+        "observed_ratio": 1.0037913906188314,
+        "maximum_ratio": 1.05,
+        "passed": true
+      },
+      "all_API_durations": {
+        "minimum_seconds": 5,
+        "observed_shortest_seconds": 8.757259574,
+        "passed": true
+      },
+      "counts_full_verification_fsync": {
+        "passed": true
+      },
+      "ordinary_cleanup_and_fresh_native_generations": {
+        "passed": true
+      },
+      "all_command_logs_and_status": {
+        "passed": true
+      },
+      "source_bindings_and_production_hashes": {
+        "passed": true
+      },
+      "current_production_environment_and_resource_guards": {
+        "values": {
+          "cpfs_mount_matches_raw_final": true,
+          "model_mount_matches_raw_final": true,
+          "original_environment_matches": true,
+          "ready_mount_/cpfs": true,
+          "ready_mount_/mnt/model": true
+        },
+        "passed": true
+      },
+      "recorded_production_resource_guards": {
+        "values": {
+          "production_hashes_unchanged": true,
+          "bindings_unchanged": true,
+          "all_owned_sessions_empty": true,
+          "all_owned_pids_absent": true,
+          "all_owned_sockets_absent": true,
+          "all_owned_mounts_absent": true,
+          "cpfs_mount_unchanged": true,
+          "model_mount_unchanged": true
+        },
+        "passed": true
+      }
+    },
+    "native_cases": 12,
+    "ordinary_native_generations": 36,
+    "XFS_cases": 6,
+    "commands": 198,
+    "command_log_files": 396,
+    "calibration": {
+      "cases": 6,
+      "windows": 12,
+      "N": 32768,
+      "target_seconds": 8,
+      "once_fixed_N": 896000,
+      "not_pooled_with_formal": true
+    },
+    "CPU_scope": "Native mixed CPU/op = helper API-neighbor RUSAGE user+system delta plus daemon observer user+system ticks/CLK_TCK, divided by succeeded. Observer brackets, not exact API-only CPU or offCPU. XFS is helper-only, daemon/mixedCPU null; do not compare it to native mixed CPU as a common denominator.",
+    "group_vs_pair": "Same-round C/B ratios drive gates; group medians and ratios of group medians remain separate. All twelve C/B pairs and any negative values are retained.",
+    "environment_configuration_scope": {
+      "source_evidence": {
+        "frozen_plan": {
+          "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/plan.json",
+          "sha256": "b6a26589139f6e0d427d482bf4226dd118d68b18ff8dbc95c8f02ed3ab0a0fa2",
+          "bytes": 10106
+        },
+        "frozen_formal_ready": {
+          "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/ready-formal.json",
+          "sha256": "802c040a50e7903c563ca69fa0f273bb3b51a7ccd6e81bec855f275b0997cb6d",
+          "bytes": 260498
+        },
+        "main_QA_and_runtime_identity": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/main-validation.json",
+          "sha256": "9bcc40c07b9f4abea3dfdcc6d7f147aa635d4d3d76dc2047b73daaffecb8ea5b",
+          "bytes": 12013
+        },
+        "frozen_mount_policy_source": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/base/export/fuse/mount.go",
+          "sha256": "08dfda234ee08cfa347d0ce1467b8fe261a531ad6edd764be0c6df927701b5f8",
+          "bytes": 5588
+        },
+        "host_documentation_observation": {
+          "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/documentation-host-observation-01.json",
+          "sha256": "c970b620e4bdf0a3f139e84fee859436a10e81b3927d9fd5a178ca6838780cbc",
+          "bytes": 1920
+        }
+      },
+      "host": {
+        "hostname": "pve30.ihep.ac.cn",
+        "sysname": "Linux",
+        "release": "6.12.0-211.73.1.el10_2.x86_64",
+        "version": "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+        "machine": "x86_64",
+        "os_release": "NAME=\"AlmaLinux\"\nVERSION=\"10.2 (Lavender Lion)\"\nRELEASE_TYPE=stable\nID=\"almalinux\"\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"10.2\"\nPLATFORM_ID=\"platform:el10\"\nPRETTY_NAME=\"AlmaLinux 10.2 (Lavender Lion)\"\nANSI_COLOR=\"0;34\"\nLOGO=\"fedora-logo-icon\"\nCPE_NAME=\"cpe:/o:almalinux:almalinux:10.2\"\nHOME_URL=\"https://almalinux.org/\"\nDOCUMENTATION_URL=\"https://wiki.almalinux.org/\"\nVENDOR_NAME=\"AlmaLinux\"\nVENDOR_URL=\"https://almalinux.org/\"\nBUG_REPORT_URL=\"https://bugs.almalinux.org/\"\n\nALMALINUX_MANTISBT_PROJECT=\"AlmaLinux-10\"\nALMALINUX_MANTISBT_PROJECT_VERSION=\"10.2\"\nREDHAT_SUPPORT_PRODUCT=\"AlmaLinux\"\nREDHAT_SUPPORT_PRODUCT_VERSION=\"10.2\"\nSUPPORT_END=2035-06-01\n",
+        "cpu_models": [
+          "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz"
+        ],
+        "logical_CPUs_visible_in_proc_cpuinfo": 96
+      },
+      "host_observation_scope": "Read-only current observation while completing report; not a pre-measurement host snapshot or new benchmark. Formal run configuration is separately frozen in plan/ready and recorded generation commands/mountinfo.",
+      "host_observed_at_utc": "2026-11-13T16:47:01.386252+00:00",
+      "toolchain": {
+        "version": "go1.26.0",
+        "VERSION_file_observation": {
+          "path": "/usr/local/go/VERSION",
+          "contents": "go1.26.0\ntime 2026-02-10T01:22:00Z\n"
+        },
+        "product_build": "CGO_ENABLED=0 GOWORK=off go build -trimpath -buildvcs=false; existing HOME/config and default collector; GOGC/GOMEMLIMIT/GOEXPERIMENT unset as recorded in full QA"
+      },
+      "CPU_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "daemon_GOMAXPROCS": 8,
+      "helper_GOMAXPROCS": 8,
+      "backing_filesystem": {
+        "raw_mountinfo": "374 74 259:5 / /data1 rw,relatime shared:658 - xfs /dev/nvme3n1 rw,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+        "mountpoint": "/data1",
+        "filesystem": "xfs",
+        "source": "/dev/nvme3n1",
+        "scope": "Current /data1 backing mount, one NVMe XFS filesystem; native metadata/backend and XFS directories use this same mount."
+      },
+      "frozen_product_settings": {
+        "engine": "native",
+        "codec": "raw",
+        "chunk": "4MiB",
+        "worker_mode": "local",
+        "workers": 4,
+        "read_workers": 4,
+        "read_cache_bytes": "32MiB",
+        "write_queue": 32,
+        "sync_mode": "backend",
+        "writeback": false,
+        "history": false,
+        "staging": false,
+        "metadata_backup": false,
+        "kernel_metadata_cache": true,
+        "direct_io": false,
+        "readdirplus_auto": false,
+        "affinity": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "daemon_GOMAXPROCS": 8,
+        "helper_GOMAXPROCS": 8,
+        "helper_GODEBUG": "asyncpreemptoff=1",
+        "daemon_GODEBUG": "originalunset",
+        "compiler": "Go1.26 CGO0 GOWORKoff trimpath sameGOAMD64/GOEXPERIMENT/defaultGC"
+      },
+      "FUSE_policy": {
+        "kernel_metadata_cache": true,
+        "actual_all_36_native_mounts_contain": [
+          "default_permissions",
+          "noatime"
+        ],
+        "directory_policy": "Default READDIRPLUS configuration, --readdirplus-auto=false. This is configured policy, not a new negotiated-capability or per-request trace measurement.",
+        "data_policy": "Local kernel cached/write-through, --direct-io=false; frozen mount policy disables CAP_WRITEBACK_CACHE.",
+        "staging_history_writeback_metadata_backup": false
+      },
+      "environment_difference": {
+        "helper_GODEBUG": "asyncpreemptoff=1",
+        "daemon_GODEBUG": null,
+        "scope": "Helper-only async preemption setting; daemon original unset. Both variants otherwise use the same frozen environment and affinity."
+      },
+      "API_and_durability_scope": {
+        "CREATE_wall": "Parked workers and original metadata/daemon observers precede timer. Timed operations are exclusive open-create plus close; done.Wait completes before elapsed wall is recorded. Full field checks and directory fsync are outside API wall.",
+        "UNLINK_wall": "Original helper times one unlink syscall per path with no retry. Observers and full validation are outside API wall.",
+        "synchronization": "Real Fsyncdir -> core.SyncMetadata -> reapOrphans/Engine.Sync; after CREATE, ordinary daemon close, stock Wait and process wait0 are followed by fresh-generation verification before UNLINK. Directory fsync alone does not prove that every asynchronous RELEASE has joined; no separate ServeDone observation was collected.",
+        "fsync_after_API": "Real directory fsync then full fields/base/job digest and ordinary close; fresh native reopen without reseed validates accepted state. backend sync mode does not make each API latency a per-file durable-throughput measurement."
+      }
+    }
+  },
+  "lifecycle": {
+    "ordinary_close": "Per native case: create+fsync/full present -> ordinary unmount+stock Wait/process wait0 -> fresh no-reseed present+unlink/fsync/absence -> ordinary close -> fresh no-reseed absence/base check -> ordinary close. No explicit ServeDone observation.",
+    "XFS": "Six new same/data1 directories; fresh helper processes for verification, no host remount.",
+    "fields": "Full names/type/mode/size/nlink/uid/gid via helper checks and Info. Normal/FORCE inode/time snapshots and per-case base/job digests compare across reopen; not cross-filesystem inode/time equality.",
+    "async_release": "Directory fsync drains metadata/reaping at its stated boundary; it alone is not claimed to join all asynchronous RELEASE. Ordinary close and fresh reopen checks remain required.",
+    "memory": "Whole-generation pre-unmount VmHWM/VmRSS observations are not API heap allocations, per-operation memory or an exit peak."
+  },
+  "timing": {
+    "calibration": {
+      "first_utility_UTC": "2026-11-13T15:47:04+00:00",
+      "first_utility_CST": "2026-11-13T23:47:04+08:00",
+      "terminal_result_mtime_UTC": "2026-11-13T15:48:57.522702+00:00",
+      "terminal_result_mtime_CST": "2026-11-13T23:48:57.522702+08:00",
+      "crosses_CST_midnight": false,
+      "scope": "First recorded utility started_utc to terminal results file mtime observation; not exact API start/end or daemon Serve lifetime."
+    },
+    "formal": {
+      "first_utility_UTC": "2026-11-13T15:51:24+00:00",
+      "first_utility_CST": "2026-11-13T23:51:24+08:00",
+      "terminal_result_mtime_UTC": "2026-11-13T16:32:56.781067+00:00",
+      "terminal_result_mtime_CST": "2026-11-14T00:32:56.781067+08:00",
+      "crosses_CST_midnight": true,
+      "scope": "First recorded utility started_utc to terminal results file mtime observation; not exact API start/end or daemon Serve lifetime."
+    }
+  },
+  "binding_scopes": {
+    "external_source_files": 1536,
+    "formal_bound_files": 1750,
+    "production_files": 2,
+    "main_QA": "Separate main-validation receipt and actual selected runtime/product identity verified; not inferred from external QA or the performance gate."
+  },
+  "artifact_refs": [
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/tools/prepare-public-report.py",
+      "sha256": "b498b6c4d5bfed523aad05303ac525972a87f76c0852c9b3d3492c32266d8888",
+      "bytes": 31725
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/plan.json",
+      "sha256": "d7466056e0c5f22a512e78245f33aaf2ca7d7d65bc9206d6711bd1c6b0df7109",
+      "bytes": 3290
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/initial.json",
+      "sha256": "ae817368dffe91760d8ec6ef9803b0081b2c637f8808c2e6a47a7ff78562a3b2",
+      "bytes": 811
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/source-freeze.json",
+      "sha256": "8760d04741048376eb613a2fb1630aeb116ffc194c33f95a60345026f6bab586",
+      "bytes": 386206
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/tools/candidate.patch",
+      "sha256": "8b25b89fd0fc30f986e548bd714c16eeccc1035985f2401f69338811dfb4c7d0",
+      "bytes": 2252
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/tools/handle_lifecycle_bench_test.go",
+      "sha256": "7695d6e314f120fbf1076cd72ebaeee00505e5029aa80def54c56f57b3a38550",
+      "bytes": 12137
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/tools/analyze-micro-independent.py",
+      "sha256": "a4c972d128dabdb4fb76e6d0d049c7a55449b3a408c62dec9383f2fa66feca1f",
+      "bytes": 11564
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/run-micro.py",
+      "sha256": "3cd4d5a7cedcf8c8e3c30c27a44717de0c0baeba6d1f2dd70af4e0309c674cfd",
+      "bytes": 5430
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/micro-ready.json",
+      "sha256": "8bea4d4bbe554882b9f7b7bc8fccb02755950f65e6e03b054165512f28fbcfb7",
+      "bytes": 1028
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/qualification.json",
+      "sha256": "8a761a09b198a403f4112f31c5a21100d8ec4afdbe696d93b20967be2a914fbb",
+      "bytes": 7734
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/micro.json",
+      "sha256": "d9cbefb16b7bcca7460259580fed3ba3cea9457961ccfc211bf5654f5a1fb0ff",
+      "bytes": 9820
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/micro-summary-root.json",
+      "sha256": "c0a62f8b883438200a9a67df29efda767d818d9eb4431f552ed917da2456ac85",
+      "bytes": 22693
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/independent-micro-check.json",
+      "sha256": "2bb48f25e8aa94cd61ef75eb6ffa4f016d40cbee12fe21223cb8ebf601aa50e4",
+      "bytes": 53863
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/run-product-qa.py",
+      "sha256": "c431a665f14e3c76a0e7203b46392b91bfc3da53b080e717d12dffa473b17b3d",
+      "bytes": 10070
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/fullqa-receipt.json",
+      "sha256": "6d4cb2d3be42176c14c4aff367180d424c1bfb9dfaae810599199214f8e1ef45",
+      "bytes": 26902
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/mounted.json",
+      "sha256": "eb95e027038af4e8914e4faecbaa8cf11e2a85c80293218d7a042210093677aa",
+      "bytes": 7810
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/main-validation.json",
+      "sha256": "9bcc40c07b9f4abea3dfdcc6d7f147aa635d4d3d76dc2047b73daaffecb8ea5b",
+      "bytes": 12013
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/compactfs-baseline",
+      "sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+      "bytes": 55079930
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/compactfs-candidate",
+      "sha256": "1ec98edbfc430dcc488482035cf7ceaad8bcb14316607beb84f413476728e443",
+      "bytes": 55080050
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/run.py",
+      "sha256": "8648f8335f91f148fd166ac832ec8a521be1668cc4960125a27ca11baeae608b",
+      "bytes": 19458
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/plan.json",
+      "sha256": "b6a26589139f6e0d427d482bf4226dd118d68b18ff8dbc95c8f02ed3ab0a0fa2",
+      "bytes": 10106
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/ready-calibration.json",
+      "sha256": "ece13e382fda12edd151c0c19f06bd10a1c1047fd80633513e2be90cc3455199",
+      "bytes": 239059
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/ready-formal.json",
+      "sha256": "802c040a50e7903c563ca69fa0f273bb3b51a7ccd6e81bec855f275b0997cb6d",
+      "bytes": 260498
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/calibration-check.json",
+      "sha256": "c51a29011b68401b78f2dd18e820e42984d170e1ec8e588af08825148e001422",
+      "bytes": 715
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/calibration-run/results.json",
+      "sha256": "c93d2e47adcf2d365990ef94ac7e2843bdfe9a0107717552390ac5863a5bf476",
+      "bytes": 266126
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/formal-run/results.json",
+      "sha256": "a092bad0bb97a55d8ec6c5b05a694de4d01bafe1b7e4f8f5c0f41d3c9248d0ea",
+      "bytes": 790496
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/root-final-summary.json",
+      "sha256": "62d833da076711484d63cf12152ff5e77bcdad2daa0bfbb110705ef70db5375e",
+      "bytes": 4416
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/independent-final-summary.json",
+      "sha256": "3da830f2c9e524d72d10df4648f93928b3bbbfc16aa6f13b3c979b48017d103a",
+      "bytes": 330306
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/qa/preflight-independent-01.json",
+      "sha256": "20b64b4d0159a0840efb44218ac9243c9513e0c7dc751479689df82a51af8857",
+      "bytes": 3488
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/qa/python-mock-01.json",
+      "sha256": "cbd91a6e577a683e23c9f02df2f07bb8c71bb2b98dfb764f089566753288f626",
+      "bytes": 1174
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/create-helper",
+      "sha256": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175",
+      "bytes": 9076347
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/unlink-helper",
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "bytes": 9059520
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/tools/analyze-independent.py",
+      "sha256": "5ff78ff33a4b163fa2d97efb6bf78c7c26a126b49e80f39f91e2ccea39f0957c",
+      "bytes": 26985
+    },
+    {
+      "path": "/data1/cpfs-lazy-handle-fuse-yxyz69ln/tools/summarize-root.py",
+      "sha256": "4198a7420c4aa57fc1dff445bae4210d60c4f6b3fa0f264fcaf7b4feb6bb92d0",
+      "bytes": 4377
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/documentation-host-observation-01.json",
+      "sha256": "c970b620e4bdf0a3f139e84fee859436a10e81b3927d9fd5a178ca6838780cbc",
+      "bytes": 1920
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/base/export/fuse/mount.go",
+      "sha256": "08dfda234ee08cfa347d0ce1467b8fe261a531ad6edd764be0c6df927701b5f8",
+      "bytes": 5588
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/public-report-generated-01.md",
+      "sha256": "229cb8453fc7e5ac69da9ab73bbcaaa2664881aa78a338132913e3b0df371f0f",
+      "bytes": 7843
+    },
+    {
+      "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/public-report-generated-01.json",
+      "sha256": "d7f7e665ac76fb4452b4bb1428cf30e797ace3094318b67600faae341bbf4413",
+      "bytes": 186186
+    }
+  ],
+  "limits": [
+    "Three paired rounds are not a statistical significance claim.",
+    "Only warm100k-base empty-file CREATE-close and subsequent UNLINK are compared; calibration, RAM controls and historical experiments are never pooled.",
+    "Current parser agreement, correctness and resource guards do not establish the complete XFS goal; no production deployment occurred."
+  ],
+  "documentation_revision": {
+    "kind": "documentation-review-context-completion",
+    "at_utc": "2026-11-13T16:48:16.279851+00:00",
+    "reason": "Add standalone environment/configuration and API/fsync scope after document review; no generator rerun, workload rerun, result or gate change.",
+    "original_generated_reports": [
+      {
+        "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/public-report-generated-01.md",
+        "sha256": "229cb8453fc7e5ac69da9ab73bbcaaa2664881aa78a338132913e3b0df371f0f",
+        "bytes": 7843
+      },
+      {
+        "path": "/data1/compactfs-lazy-handle-nyc1frrg/qa/public-report-generated-01.json",
+        "sha256": "d7f7e665ac76fb4452b4bb1428cf30e797ace3094318b67600faae341bbf4413",
+        "bytes": 186186
+      }
+    ],
+    "generator_unchanged_sha256": "b498b6c4d5bfed523aad05303ac525972a87f76c0852c9b3d3492c32266d8888",
+    "new_host_observation_is_not_premeasurement_snapshot": true
+  }
+}
