@@ -1,0 +1,422 @@
+{
+  "kind": "compactfs-fuse-inline-reader-validation-v1",
+  "date": "2026-11-13",
+  "decision": "Do not adopt the external serial reader control: throughput screen failed, and its cancellation/NotifyReply limitations independently preclude product use.",
+  "scope": [
+    "Identical bounded RAM NodeFS business/attributes and helper; only backup-reader spawning removed from owned officialgo-fuse source.",
+    "Changes backup-reader and parallel-handler concurrency plus actual reservation behavior; not a pure per-op goroutine creation cost measurement.",
+    "Helper CPU is API-adjacent RUSAGE_SELF, daemon CPU is wider HTTP-observation RUSAGE_SELF; their sum is mixed observation scope, not exact API/syscall CPU.",
+    "No blocking/cancel/NotifyReply/abort/data/splice/nonLinux/product or same-round XFS test. No statistical significance or ceiling claim.",
+    "FD/epoll snapshots confirm both variants use blocking /dev/fuse; they do not by themselves measure loop goroutine count."
+  ],
+  "configuration": {
+    "GOMAXPROCS": 8,
+    "helper_gomaxprocs": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "files": 100000,
+    "concurrency": [
+      1,
+      16
+    ],
+    "actual_round_orders": [
+      [
+        "stock",
+        "inline"
+      ],
+      [
+        "inline",
+        "stock"
+      ],
+      [
+        "stock",
+        "inline"
+      ]
+    ],
+    "p_order_by_round": [
+      [
+        1,
+        16
+      ],
+      [
+        16,
+        1
+      ],
+      [
+        1,
+        16
+      ]
+    ],
+    "minimum_api_seconds": 2,
+    "minimum_whole_passes": 2,
+    "maximum_whole_passes": 256,
+    "idle_before_each_api_seconds": 1.25
+  },
+  "cache": {
+    "entry_and_attr_ttl_seconds": 3600,
+    "setattr_wire_ttl_seconds": 0
+  },
+  "implementation": {
+    "official_dependency": "github.com/hanwen/go-fuse/v2 v2.12.1",
+    "change": "Remove backup-reader spawning in owned fuse/fusefd.go; leave NodeFS/ramNode methods, Context, per-inode lock, helper and blocking FD path unchanged. Reader/handler concurrency and buffer reservations change together.",
+    "actual_goroutine_count_measured": false,
+    "product_source_changed": false,
+    "production_files_changed": false
+  },
+  "identities": {
+    "common_source_root": "/data1/compactfs-ram-gmax-common-9cil8hje",
+    "common_source_freeze_sha256": "4ccadba921f1beb397d9375f9ed647c760f34bc3acca86d47bd7cd5669d13cb0",
+    "prototype_source_ready_sha256": "c96c8e6d224e7442d3ce2c93817e50c98809915b06bdd34bfbdf56fe45b85f69",
+    "stock_binary_sha256": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+    "candidate_binary_sha256": "b578478273054289e58e6277d959875311deea66ca6753a15e20f33e49caea7b",
+    "helper_binary_sha256": "ab008d5d8d15cebf209d5847ee532dc1f2b115b87302f41260cacde3b141ac7c",
+    "candidate_build_env": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    }
+  },
+  "formal": {
+    "formal_rows": 12,
+    "formal_operations": 6000000,
+    "formal_generations": 6,
+    "errors": 0,
+    "minimum_api_seconds": 2.012574765,
+    "additional_setattr_total": 0
+  },
+  "rows": [
+    {
+      "variant": "stock",
+      "round": 0,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.15926108,
+      "ops_per_second": 92624.2786722206,
+      "additional_setattr_requests": 0,
+      "log_sha256": "89d3d77add8358a3d10552ab88f6672dd33095bc60ec6f0e4eb38865a39b3a06",
+      "helper_api_adjacent_cpu_us_per_op": 3.15793,
+      "daemon_http_observation_cpu_us_per_op": 4.868200000000001,
+      "mixed_observation_cpu_us_per_op": 8.02613,
+      "combined_voluntary_switches_per_million_ops": 2079820.0,
+      "combined_involuntary_switches_per_million_ops": 0.0
+    },
+    {
+      "variant": "stock",
+      "round": 0,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.063452035,
+      "ops_per_second": 436162.3070148078,
+      "additional_setattr_requests": 0,
+      "log_sha256": "a2a76ed3eddbacdce62546aaed2902fc76becaf7b74d83a7ff9fb810743033b2",
+      "helper_api_adjacent_cpu_us_per_op": 5.605833333333333,
+      "daemon_http_observation_cpu_us_per_op": 8.784754444444445,
+      "mixed_observation_cpu_us_per_op": 14.390587777777778,
+      "combined_voluntary_switches_per_million_ops": 1545022.2222222222,
+      "combined_involuntary_switches_per_million_ops": 327426.6666666667
+    },
+    {
+      "variant": "inline",
+      "round": 0,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.030417242,
+      "ops_per_second": 98501.9216065148,
+      "additional_setattr_requests": 0,
+      "log_sha256": "a2605b62a12d51a314d9c48d653d6a97dd21e768e764138df9ab5a90e989c6b7",
+      "helper_api_adjacent_cpu_us_per_op": 3.18134,
+      "daemon_http_observation_cpu_us_per_op": 4.0274849999999995,
+      "mixed_observation_cpu_us_per_op": 7.208824999999999,
+      "combined_voluntary_switches_per_million_ops": 2058920.0,
+      "combined_involuntary_switches_per_million_ops": 50.0
+    },
+    {
+      "variant": "inline",
+      "round": 0,
+      "concurrency": 16,
+      "passes": 7,
+      "operations": 700000,
+      "seconds": 2.281126564,
+      "ops_per_second": 306865.9192554999,
+      "additional_setattr_requests": 0,
+      "log_sha256": "d6feafd89e24011bb54f57b6693659e73eba18fc6f5886e247809819a43b8a1c",
+      "helper_api_adjacent_cpu_us_per_op": 3.496741428571428,
+      "daemon_http_observation_cpu_us_per_op": 3.427561428571428,
+      "mixed_observation_cpu_us_per_op": 6.924302857142856,
+      "combined_voluntary_switches_per_million_ops": 1057135.7142857143,
+      "combined_involuntary_switches_per_million_ops": 214.28571428571428
+    },
+    {
+      "variant": "inline",
+      "round": 1,
+      "concurrency": 16,
+      "passes": 7,
+      "operations": 700000,
+      "seconds": 2.304336906,
+      "ops_per_second": 303775.0244668433,
+      "additional_setattr_requests": 0,
+      "log_sha256": "6d79811ca93a11a0c818fb0a725e8935403a7adaa178eec60e411808c076a144",
+      "helper_api_adjacent_cpu_us_per_op": 3.511224285714285,
+      "daemon_http_observation_cpu_us_per_op": 3.494877142857143,
+      "mixed_observation_cpu_us_per_op": 7.006101428571428,
+      "combined_voluntary_switches_per_million_ops": 1056724.2857142857,
+      "combined_involuntary_switches_per_million_ops": 184.28571428571428
+    },
+    {
+      "variant": "inline",
+      "round": 1,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.012574765,
+      "ops_per_second": 99375.19016840102,
+      "additional_setattr_requests": 0,
+      "log_sha256": "8f245b1d06974ea58b76f5803be30cbdff389d58bc0aa8d1f1b66916e194bd14",
+      "helper_api_adjacent_cpu_us_per_op": 3.1329850000000006,
+      "daemon_http_observation_cpu_us_per_op": 4.13749,
+      "mixed_observation_cpu_us_per_op": 7.270475,
+      "combined_voluntary_switches_per_million_ops": 2057960.0,
+      "combined_involuntary_switches_per_million_ops": 575.0
+    },
+    {
+      "variant": "stock",
+      "round": 1,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.096433456,
+      "ops_per_second": 429300.53297146,
+      "additional_setattr_requests": 0,
+      "log_sha256": "39ff6ebbd74de07a15a2985579c13bd3789fcf88416dfe720b6047e82d6314fd",
+      "helper_api_adjacent_cpu_us_per_op": 5.641693333333333,
+      "daemon_http_observation_cpu_us_per_op": 8.720988888888888,
+      "mixed_observation_cpu_us_per_op": 14.36268222222222,
+      "combined_voluntary_switches_per_million_ops": 1567080.0,
+      "combined_involuntary_switches_per_million_ops": 320024.44444444444
+    },
+    {
+      "variant": "stock",
+      "round": 1,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.197105379,
+      "ops_per_second": 91028.86093293753,
+      "additional_setattr_requests": 0,
+      "log_sha256": "8d4bcf3869eec932ab08c90bd513916ee8ade4047f11a09306a94449142c3405",
+      "helper_api_adjacent_cpu_us_per_op": 3.19386,
+      "daemon_http_observation_cpu_us_per_op": 5.069019999999993,
+      "mixed_observation_cpu_us_per_op": 8.262879999999994,
+      "combined_voluntary_switches_per_million_ops": 2092770.0,
+      "combined_involuntary_switches_per_million_ops": 240.0
+    },
+    {
+      "variant": "stock",
+      "round": 2,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.171388619,
+      "ops_per_second": 92106.95784714344,
+      "additional_setattr_requests": 0,
+      "log_sha256": "02b08e85eebd1a9e591a00659767a47b92794d31efcd630e67c43eb4dbcd7cbe",
+      "helper_api_adjacent_cpu_us_per_op": 3.19692,
+      "daemon_http_observation_cpu_us_per_op": 4.8896,
+      "mixed_observation_cpu_us_per_op": 8.086519999999998,
+      "combined_voluntary_switches_per_million_ops": 2081220.0,
+      "combined_involuntary_switches_per_million_ops": 10.0
+    },
+    {
+      "variant": "stock",
+      "round": 2,
+      "concurrency": 16,
+      "passes": 9,
+      "operations": 900000,
+      "seconds": 2.083772961,
+      "ops_per_second": 431908.858039933,
+      "additional_setattr_requests": 0,
+      "log_sha256": "eccb72dec1d709ae3a487304a316375db3b09f29b0617d80bb622f4c8ecaea6b",
+      "helper_api_adjacent_cpu_us_per_op": 5.6094888888888885,
+      "daemon_http_observation_cpu_us_per_op": 8.595325555555556,
+      "mixed_observation_cpu_us_per_op": 14.204814444444445,
+      "combined_voluntary_switches_per_million_ops": 1542214.4444444445,
+      "combined_involuntary_switches_per_million_ops": 326004.44444444444
+    },
+    {
+      "variant": "inline",
+      "round": 2,
+      "concurrency": 1,
+      "passes": 2,
+      "operations": 200000,
+      "seconds": 2.027427267,
+      "ops_per_second": 98647.18860960253,
+      "additional_setattr_requests": 0,
+      "log_sha256": "6d7d5b14783b74c90fb57d9be30f8c99e2857837221eb64005c00ba69b9df040",
+      "helper_api_adjacent_cpu_us_per_op": 3.1701749999999995,
+      "daemon_http_observation_cpu_us_per_op": 4.17103,
+      "mixed_observation_cpu_us_per_op": 7.341205,
+      "combined_voluntary_switches_per_million_ops": 2058920.0,
+      "combined_involuntary_switches_per_million_ops": 360.0
+    },
+    {
+      "variant": "inline",
+      "round": 2,
+      "concurrency": 16,
+      "passes": 7,
+      "operations": 700000,
+      "seconds": 2.287758286,
+      "ops_per_second": 305976.38058341626,
+      "additional_setattr_requests": 0,
+      "log_sha256": "96484824cf4fd0bb11d9c85a7280d827a02e906d541e0fd93801d2a60b6ae620",
+      "helper_api_adjacent_cpu_us_per_op": 3.5133442857142856,
+      "daemon_http_observation_cpu_us_per_op": 3.481601428571428,
+      "mixed_observation_cpu_us_per_op": 6.9949457142857145,
+      "combined_voluntary_switches_per_million_ops": 1057254.2857142857,
+      "combined_involuntary_switches_per_million_ops": 325.7142857142857
+    }
+  ],
+  "comparison": {
+    "1": {
+      "pairs": [
+        {
+          "round": 0,
+          "inline_over_stock_throughput_ratio": 1.0634568281507926,
+          "throughput_change_percent": 6.345682815079257,
+          "mixed_cpu_op_change_percent": -10.183052106058598
+        },
+        {
+          "round": 1,
+          "inline_over_stock_throughput_ratio": 1.091688824290709,
+          "throughput_change_percent": 9.168882429070901,
+          "mixed_cpu_op_change_percent": -12.010400731948112
+        },
+        {
+          "round": 2,
+          "inline_over_stock_throughput_ratio": 1.0710069132161868,
+          "throughput_change_percent": 7.1006913216186796,
+          "mixed_cpu_op_change_percent": -9.216758259424306
+        }
+      ],
+      "median_paired_throughput_change_percent": 7.1006913216186796,
+      "median_paired_mixed_cpu_op_change_percent": -10.183052106058598,
+      "group_medians": {
+        "stock": {
+          "ops_per_second": 92106.95784714344,
+          "helper_api_adjacent_cpu_us_per_op": 3.19386,
+          "daemon_http_observation_cpu_us_per_op": 4.8896,
+          "mixed_observation_cpu_us_per_op": 8.086519999999998,
+          "combined_voluntary_switches_per_million_ops": 2081220.0,
+          "combined_involuntary_switches_per_million_ops": 10.0
+        },
+        "inline": {
+          "ops_per_second": 98647.18860960253,
+          "helper_api_adjacent_cpu_us_per_op": 3.1701749999999995,
+          "daemon_http_observation_cpu_us_per_op": 4.13749,
+          "mixed_observation_cpu_us_per_op": 7.270475,
+          "combined_voluntary_switches_per_million_ops": 2058920.0,
+          "combined_involuntary_switches_per_million_ops": 360.0
+        }
+      }
+    },
+    "16": {
+      "pairs": [
+        {
+          "round": 0,
+          "inline_over_stock_throughput_ratio": 0.7035590061776744,
+          "throughput_change_percent": -29.644099382232557,
+          "mixed_cpu_op_change_percent": -51.88311301755515
+        },
+        {
+          "round": 1,
+          "inline_over_stock_throughput_ratio": 0.7076045826550099,
+          "throughput_change_percent": -29.239541734499007,
+          "mixed_cpu_op_change_percent": -51.220104154839184
+        },
+        {
+          "round": 2,
+          "inline_over_stock_throughput_ratio": 0.7084281206270758,
+          "throughput_change_percent": -29.157187937292417,
+          "mixed_cpu_op_change_percent": -50.7565146898384
+        }
+      ],
+      "median_paired_throughput_change_percent": -29.239541734499007,
+      "median_paired_mixed_cpu_op_change_percent": -51.220104154839184,
+      "group_medians": {
+        "stock": {
+          "ops_per_second": 431908.858039933,
+          "helper_api_adjacent_cpu_us_per_op": 5.6094888888888885,
+          "daemon_http_observation_cpu_us_per_op": 8.720988888888888,
+          "mixed_observation_cpu_us_per_op": 14.36268222222222,
+          "combined_voluntary_switches_per_million_ops": 1545022.2222222222,
+          "combined_involuntary_switches_per_million_ops": 326004.44444444444
+        },
+        "inline": {
+          "ops_per_second": 305976.38058341626,
+          "helper_api_adjacent_cpu_us_per_op": 3.511224285714285,
+          "daemon_http_observation_cpu_us_per_op": 3.481601428571428,
+          "mixed_observation_cpu_us_per_op": 6.9949457142857145,
+          "combined_voluntary_switches_per_million_ops": 1057135.7142857143,
+          "combined_involuntary_switches_per_million_ops": 214.28571428571428
+        }
+      }
+    }
+  },
+  "screen": {
+    "scope": "RAM-only diagnostic screen; this serial loop is never a production candidate",
+    "reference": "Same-round inline/stock paired separately for P1/P16; ratio inline ops/s / stock ops/s",
+    "promising_throughput": "At least one concurrency has >=10% gain in every one of its three paired rounds; other concurrency has no paired round worse than -3%",
+    "cpu_limit": "Mixed observation combined CPU/op must not increase by more than10% in any paired round; helper API-adjacent and daemon wider HTTP windows remain reported separately",
+    "passing_next_step": "Only diagnostic evidence for combined backup-reader, parallel-handler and reservation costs. Never adopt this serial-loop prototype; any independent production design must preserve cancellation and concurrency.",
+    "failing_next_step": "Retain evidence and stop this bounded control; no expanded payload/interrupt/splice regression.",
+    "statistics_limit": "Three-pair screen, not confidence bounds or mathematical ceiling",
+    "throughput_gate_passed": false,
+    "cpu_gate_passed": true,
+    "all_gates_passed": false,
+    "decision": "No further investment or product adoption of this serial control. P1 gains below gate trade for P16 loss.",
+    "non_adoption_independent_of_gate": "This intentional serial model loses timely INTR/ENODEV reading and can deadlock blocking handlers or NotifyReply; never a product threading model."
+  },
+  "smoke": {
+    "rows": 4,
+    "files": 32,
+    "generations": 2,
+    "purpose": "Functional qualification only; excluded from formal performance totals."
+  },
+  "lifecycle": {
+    "formal_normal_exit0_generations": 6,
+    "smoke_normal_exit0_generations": 2,
+    "source_elf_production_resource_guards_passed": true,
+    "all_owned_pids_sockets_mounts_absent": true,
+    "raw_unchanged": true,
+    "window_released": true
+  },
+  "limitations": [
+    "Only short RAM attribute handlers were exercised; blocking-handler cancellation, NotifyReply, abort, payload/splice/retrieve/IOCTL, non-Linux and product full regression were not run.",
+    "While a handler blocks the serial model cannot promptly read INTERRUPT/ENODEV or a required NotifyReply. This is a design risk, not a reproduced blocking-workload test.",
+    "Helper CPU is API-adjacent RUSAGE_SELF; daemon CPU uses a wider HTTP observation. Their sum is mixed scope, not exact API/syscall CPU.",
+    "No same-round XFS, causal allocation/profile proof, significance or mathematical ceiling claim. Official loops may be reused: this is not a pure per-operation goroutine creation cost measurement.",
+    "Execution authorization records parent authorization, not an independent review. Previous GMAX/netpoll/directRaw conditions are not pooled into this comparison."
+  ],
+  "artifact_sha256": {
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/formal-run/results.json": "efa0a7a27a59d3489e573180d03a42c0d7cf0aa38ec85a952e8815510e757e2a",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/smoke-run/results.json": "0327c6e30518bcb892e99d64c6eaa9c4f255bffa7c4b8bc0aade547de7049bb8",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/plan.json": "4d824b1aaa706d277199a547fc351410340ad933ffdb98f6c810050b999bf648",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/source-freeze.json": "c82f4fb26ad8c8fcccc4d5738246b4778f9cfc88a4f5b3b88679c4c2434ea4e5",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/binary-binding.json": "9bd5fb2e2e2812c72ff8b75a8a3608e20f135ea62998c67bff832438b6fb1609",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/build-validation.json": "36c68331a198d8e6121c2052af8ea159c9032862ee1c4a45e834d5afd8ad4633",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/execution-authorization.json": "b508da5386775c2a102c1da715ee96bffade3cc7fd2b90f58057bd9bb841c9e0",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/derived-summary.json": "08d3d1de91dbb44d3edc3b9981ffc82941e76f7040b487c985a78b649194e781",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/REPORT.md": "7679788029aa74db8e7f2ead9c08cdc840e4960be22ec9a10d1094bd61b0f700",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/ram-control/final-receipt.json": "efa6d094c1615ee1d8e6db5d796cff1dad2b273bf77cd6a1a5d768de681ceaab",
+    "/data1/compactfs-fuse-inline-reader-mwuuu7r9/candidate.patch": "b3fa34fc8f6fbfc43ab16004985dbb941cc482a588ce52426587189477f0b930"
+  }
+}

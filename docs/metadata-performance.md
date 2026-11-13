@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[Inline reader RAM诊断](metadata-fuse-inline-reader-validation-20261113.md)保留12例600万次成功属性修改：P1配对中位+7.10%、P16−29.24%，未达门槛不引入产品。备用reader移除同时改变处理并行和缓冲预留，不是单纯goroutine创建成本；阻塞handler取消/NotifyReply风险独立阻止采用，无同轮XFS。
+
 [固定树directRaw控制](metadata-fuse-direct-raw-validation-20261113.md)保留12例670万次RAM修改、CPU及全部配对：P1/P16中位+0.09%/+2.28%，未达门槛，不改写产品bridge。布局/派发合变不作单锁归因，无同轮XFS或动态回收证明。
 
 [runtime-netpoll负向验证](metadata-fuse-netpoll-validation-20261113.md)记录同GMAX8的12例RAM FUSE对照：P1/P16六个配对均回退，中位−13.31%/−11.31%，不采用外部fork。保留CPU窗口区别及实际NB/epoll证据，不把读串行源码事实归因为已证瓶颈，不与受污染GMAX或历史XFS混算。

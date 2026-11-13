@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-inline-reader-validation-20261113.md/.json` 保存相同NodeFS/ramNode下删除备用reader的12行、600万成功修改及全部配对/CPU；P1+7.10%、P16−29.24%未达门槛，不引入产品。读者/handler并行/缓冲预留合变不作纯goroutine成本归因，阻塞handler不能及时读取取消或NotifyReply是独立采用障碍；正常Serve/join不冒充完整中断/payload或产品回归，无同轮XFS或上限结论。
+
 `metadata-fuse-direct-raw-validation-20261113.md/.json` 保存固定RAM树NodeFS/directRaw的12行、670万成功修改、全部CPU/配对及25项绑定；P1/P16仅+0.09%/+2.28%配对中位，未达门槛不改产品bridge。布局/派发合变不作单锁归因；KernelSettings仅offered、AllowOther门禁非DAC、unit plain/PLUS非内核opcode逐次观测，早期编译适配错误不是运行样本。正常Serve/join不扩大到动态回收/产品/XFS/上限结论。
 
 `metadata-fuse-netpoll-validation-20261113.md/.json` 保存官方stock与外部runtime-netpoll的12行、全部吞吐/CPU配对和NB+epoll实证；P1/P16全轮回退，拒绝fork且不引入产品。6正式+2smoke正常Serve/join不冒充payload/splice/interrupt或产品全回归；两类CPU窗口分开，不把read锁归因为实测原因，不混入前GMAX污染或XFS上限结论。
