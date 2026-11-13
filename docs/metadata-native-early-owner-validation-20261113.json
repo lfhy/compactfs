@@ -1,0 +1,1352 @@
+{
+  "kind": "native-known-multiple-callback-early-owner-validation",
+  "date": "2026-11-13",
+  "base_commit": "164c379d6d843c4865e3f19f365cc113409c2485",
+  "candidate_adopted": false,
+  "deployed": false,
+  "overall_XFS_goal_achieved": false,
+  "decision": "reject runtime adoption; retain the negative result",
+  "candidate": {
+    "runtime_difference": "fs/meta/native_queue.go only;len(updates)>1 starts with fresh private owner",
+    "common_inputs_each": 762,
+    "single_callback": "unchanged functional prefix of4",
+    "freeze": "Range/ForEach/Buckets still discard private generation and reset prefix before callback",
+    "failure": "fresh Tx/owner on whole-attempt retry from published root",
+    "exhaustion": "no generation wrap/reuse;functional COW fallback",
+    "unchanged": [
+      "KV/WAL/schema/CRC",
+      "queue512/window100us/max256",
+      "Sync/Barrier/API acceptance",
+      "DAC/TTL/epoch/parentprefence",
+      "FUSE/Afero/blk common core"
+    ],
+    "resource_ownership": "owner is scalar local to unpublished prepare attempt;values/frame descriptors independent, published roots immutable;no new FD/goroutine/pool"
+  },
+  "preparation_history": {
+    "cancelled_no_tests": "First HOME-isolated Go child was cancelled during dependency download with0 test events/0micro rows;inherits original HOME/cache afterward. No global Go setting changed. Original receipt/logs preserved.",
+    "pre_data_test_adjustment": "Common internal prefix test retargeted from retaining unfrozen cross-callback roots to six edits in one callback;originalpolicy retained in plan-01. Actual iterator snapshots and whole-attempt retry covered independently;no public semantics relaxed.",
+    "no_measurement_replays": true
+  },
+  "QA": {
+    "full_normal": {
+      "leaf_pass": 2193,
+      "leaf_skip": 27,
+      "leaf_fail": 0
+    },
+    "related_race": {
+      "leaf_pass": 1124,
+      "leaf_skip": 25,
+      "leaf_fail": 0
+    },
+    "vet": "PASS",
+    "product_builds": "CGO0/GOWORKoff/Go1.26/trimpath/buildvcsfalse",
+    "selected_real_mounted": [
+      {
+        "mode": "normal",
+        "leaf_counts": {
+          "pass": 93,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "mode": "race",
+        "leaf_counts": {
+          "pass": 93,
+          "skip": 0,
+          "fail": 0
+        }
+      }
+    ],
+    "scope": "selected mounted regression, not completexfstests;normal/race counts overlap other tests",
+    "Python_runner_tests": 15
+  },
+  "micro": {
+    "scope": "RAM prepare only; no FUSE throughput inference",
+    "BCCBBC_processes": 6,
+    "cells": [
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+        "target_multi_create": false,
+        "median_ns_change_percent": 1.17647058823529,
+        "median_B_delta": -1.0,
+        "median_alloc_delta": 0.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": 1.3933023710584136,
+            "byte_delta": -1.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 4091.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4091.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 4148.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4148.0,
+              "B/op": 4567.0,
+              "allocs/op": 78.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": 0.9022189709826822,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 4101.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4101.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 4138.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4138.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": 1.17647058823529,
+            "byte_delta": -1.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 4080.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4080.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 4128.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4128.0,
+              "B/op": 4567.0,
+              "allocs/op": 78.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+        "target_multi_create": false,
+        "median_ns_change_percent": 0.09567546880979716,
+        "median_B_delta": 0.0,
+        "median_alloc_delta": 0.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": 0.39984767707539337,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 5252.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5252.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5273.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5273.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -0.4747436384352488,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 5266.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5266.0,
+              "B/op": 5887.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5241.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5241.0,
+              "B/op": 5887.0,
+              "allocs/op": 102.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": 0.09567546880979716,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 5226.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5226.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5231.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5231.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+        "target_multi_create": true,
+        "median_ns_change_percent": -33.935467796187865,
+        "median_B_delta": -4672.0,
+        "median_alloc_delta": -73.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -33.141138129857104,
+            "byte_delta": -4672.0,
+            "alloc_delta": -73.0,
+            "base": {
+              "ns/op": 7978.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3989.0,
+              "B/op": 8528.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 5334.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 2667.0,
+              "B/op": 3856.0,
+              "allocs/op": 73.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -34.13113936674146,
+            "byte_delta": -4672.0,
+            "alloc_delta": -73.0,
+            "base": {
+              "ns/op": 8022.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4011.0,
+              "B/op": 8528.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 5284.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 2642.0,
+              "B/op": 3856.0,
+              "allocs/op": 73.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -33.935467796187865,
+            "byte_delta": -4672.0,
+            "alloc_delta": -73.0,
+            "base": {
+              "ns/op": 8027.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4014.0,
+              "B/op": 8528.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 5303.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 2652.0,
+              "B/op": 3856.0,
+              "allocs/op": 73.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+        "target_multi_create": true,
+        "median_ns_change_percent": -30.17020803203916,
+        "median_B_delta": -4800.0,
+        "median_alloc_delta": -75.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -30.17020803203916,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 8989.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4495.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 6277.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3138.0,
+              "B/op": 4176.0,
+              "allocs/op": 84.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -30.434300908486588,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 9026.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4513.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 6279.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3140.0,
+              "B/op": 4176.0,
+              "allocs/op": 84.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -30.105614230127852,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 8995.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4498.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 6287.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3143.0,
+              "B/op": 4176.0,
+              "allocs/op": 84.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+        "target_multi_create": true,
+        "median_ns_change_percent": -23.251852482752746,
+        "median_B_delta": -4736.0,
+        "median_alloc_delta": -74.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -23.251852482752746,
+            "byte_delta": -4736.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 11741.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2935.0,
+              "B/op": 10048.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 9011.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2253.0,
+              "B/op": 5312.0,
+              "allocs/op": 106.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -21.574145135158183,
+            "byte_delta": -4736.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 11727.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2932.0,
+              "B/op": 10048.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 9197.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2299.0,
+              "B/op": 5312.0,
+              "allocs/op": 106.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -23.379392698737632,
+            "byte_delta": -4736.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 11724.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2931.0,
+              "B/op": 10048.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 8983.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2246.0,
+              "B/op": 5312.0,
+              "allocs/op": 106.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+        "target_multi_create": true,
+        "median_ns_change_percent": -20.205302414888116,
+        "median_B_delta": -4800.0,
+        "median_alloc_delta": -75.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -20.205302414888116,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 13541.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3385.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 10805.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2701.0,
+              "B/op": 6000.0,
+              "allocs/op": 127.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -20.155038759689926,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 13545.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3386.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 10815.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2704.0,
+              "B/op": 6000.0,
+              "allocs/op": 127.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -20.46394799054374,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 13536.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3384.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 10766.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2692.0,
+              "B/op": 6000.0,
+              "allocs/op": 127.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+        "target_multi_create": true,
+        "median_ns_change_percent": -8.154531771094653,
+        "median_B_delta": -4736.0,
+        "median_alloc_delta": -74.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -8.154531771094653,
+            "byte_delta": -4736.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 33883.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2118.0,
+              "B/op": 18912.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 31120.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1945.0,
+              "B/op": 14176.0,
+              "allocs/op": 300.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -8.040586378786541,
+            "byte_delta": -4737.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 33903.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2119.0,
+              "B/op": 18912.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 31177.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1949.0,
+              "B/op": 14175.0,
+              "allocs/op": 300.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -8.192998495885806,
+            "byte_delta": -4736.0,
+            "alloc_delta": -74.0,
+            "base": {
+              "ns/op": 33907.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2119.0,
+              "B/op": 18912.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 31129.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1946.0,
+              "B/op": 14176.0,
+              "allocs/op": 300.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+        "target_multi_create": true,
+        "median_ns_change_percent": -6.71971706454465,
+        "median_B_delta": -4800.0,
+        "median_alloc_delta": -75.0,
+        "ns_change_limit_percent": -3,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -7.902315949825056,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 42013.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2626.0,
+              "B/op": 22256.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 38693.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2418.0,
+              "B/op": 17456.0,
+              "allocs/op": 381.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -6.71971706454465,
+            "byte_delta": -4799.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 41847.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2615.0,
+              "B/op": 22255.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 39035.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2440.0,
+              "B/op": 17456.0,
+              "allocs/op": 381.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -6.4206111443978475,
+            "byte_delta": -4800.0,
+            "alloc_delta": -75.0,
+            "base": {
+              "ns/op": 41725.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2608.0,
+              "B/op": 22256.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 39046.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2440.0,
+              "B/op": 17456.0,
+              "allocs/op": 381.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+        "target_multi_create": false,
+        "median_ns_change_percent": -0.302571860816947,
+        "median_B_delta": 0.0,
+        "median_alloc_delta": 0.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -0.302571860816947,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 1322.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1322.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1318.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1318.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -3.9522744220730766,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 1341.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1341.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1288.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1288.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": 0.37993920972645423,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 1316.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1316.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1321.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1321.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+        "target_multi_create": false,
+        "median_ns_change_percent": -2.9943241051778036,
+        "median_B_delta": -1600.0,
+        "median_alloc_delta": -25.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": -1.6587677725118488,
+            "byte_delta": -1600.0,
+            "alloc_delta": -25.0,
+            "base": {
+              "ns/op": 17302.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1081.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 17015.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1063.0,
+              "B/op": 15456.0,
+              "allocs/op": 248.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -3.5390042213612416,
+            "byte_delta": -1600.0,
+            "alloc_delta": -25.0,
+            "base": {
+              "ns/op": 17293.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1081.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 16681.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1043.0,
+              "B/op": 15456.0,
+              "allocs/op": 248.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": -2.9943241051778036,
+            "byte_delta": -1600.0,
+            "alloc_delta": -25.0,
+            "base": {
+              "ns/op": 17266.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1079.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 16749.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1047.0,
+              "B/op": 15456.0,
+              "allocs/op": 248.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+        "target_multi_create": false,
+        "median_ns_change_percent": 0.8845508616745379,
+        "median_B_delta": 0.0,
+        "median_alloc_delta": 0.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": 0.8845508616745379,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 655.7,
+              "callbacks/op": 16.0,
+              "ns/callback": 40.98,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 661.5,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.35,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -1.8383988139362484,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 674.5,
+              "callbacks/op": 16.0,
+              "ns/callback": 42.15,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 662.1,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.38,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": 0.9458428680396702,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 655.5,
+              "callbacks/op": 16.0,
+              "ns/callback": 40.97,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 661.7,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.36,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            }
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+        "target_multi_create": false,
+        "median_ns_change_percent": 0.0,
+        "median_B_delta": 0.0,
+        "median_alloc_delta": 0.0,
+        "ns_change_limit_percent": 5,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "ns_percent": 1.7724587183760132,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 6601.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1650.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6718.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1680.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            }
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "ns_percent": -1.1716989634970698,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 6657.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1664.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6579.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1645.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            }
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "ns_percent": 0.0,
+            "byte_delta": 0.0,
+            "alloc_delta": 0.0,
+            "base": {
+              "ns/op": 6613.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1653.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6613.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1653.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            }
+          }
+        ]
+      }
+    ],
+    "rows": 72,
+    "paired_comparisons": 36,
+    "gate_passed": true
+  },
+  "calibration": {
+    "completed": true,
+    "terminal_driver_exit": 0,
+    "calibration_results_sha256": "5c35175629f017f7bf4410e55f5d21058e2bc32a8cfa6c8bb84db23cdd5b5418",
+    "files": 911360,
+    "initial_files": 32768,
+    "shortest_calibration_seconds": 0.287928931,
+    "minimum_formal_seconds": 5,
+    "all_66_commands_exit0": true,
+    "all12_native_generations_ordinary_close": true,
+    "guards": {
+      "production_hashes_unchanged": true,
+      "bindings_unchanged": true,
+      "all_owned_sessions_empty": true,
+      "all_owned_pids_absent": true,
+      "all_owned_sockets_absent": true,
+      "all_owned_mounts_absent": true
+    },
+    "production_mounts_unchanged": true,
+    "scope": "calibration qualification only, not formalperformance/adoption"
+  },
+  "formal": {
+    "completed": true,
+    "formal_results_sha256": "28de39eb495c663fbfed5566c36138de88d853c5e21bd7ca22284866d0bc39bf",
+    "source_root_analysis_sha256": "dc1775f8b830718dd866e44de4307d2c2b92b113f407dc559e2ea45d609cce4d",
+    "N": 911360,
+    "cases": 18,
+    "windows": 36,
+    "successful_API_operations": 32808960,
+    "API_errors": 0,
+    "shortest_API_seconds": 8.706200792,
+    "cells": {
+      "create-P1": {
+        "pairs": [
+          {
+            "round": 1,
+            "rate_ratio": 1.1019426533133831,
+            "cpu_ratio": 0.8676602008998785,
+            "xfs_over_candidate": 4.373528671179103
+          },
+          {
+            "round": 2,
+            "rate_ratio": 1.0071400232557115,
+            "cpu_ratio": 0.9619039168625491,
+            "xfs_over_candidate": 4.418949938603858
+          },
+          {
+            "round": 3,
+            "rate_ratio": 1.0044022345167216,
+            "cpu_ratio": 0.9597795919868705,
+            "xfs_over_candidate": 4.434739651076965
+          }
+        ],
+        "paired_median_gain_percent": 0.7140023255711503,
+        "paired_median_CPU_change_percent": -4.022040801312954,
+        "paired_median_xfs_over_candidate": 4.418949938603858,
+        "actor_median_ops": {
+          "baseline": 18100.480802615155,
+          "candidate": 18250.490145818752,
+          "xfs": 80624.29133327088
+        },
+        "gate_passed": true
+      },
+      "create-P16": {
+        "pairs": [
+          {
+            "round": 1,
+            "rate_ratio": 1.0368815255046804,
+            "cpu_ratio": 0.9796296900928153,
+            "xfs_over_candidate": 3.5712061750114557
+          },
+          {
+            "round": 2,
+            "rate_ratio": 1.0079621969022932,
+            "cpu_ratio": 0.9509906126104953,
+            "xfs_over_candidate": 3.5300534343497905
+          },
+          {
+            "round": 3,
+            "rate_ratio": 0.9959441301654332,
+            "cpu_ratio": 0.9918415091252168,
+            "xfs_over_candidate": 3.813336050796707
+          }
+        ],
+        "paired_median_gain_percent": 0.7962196902293162,
+        "paired_median_CPU_change_percent": -2.037030990718469,
+        "paired_median_xfs_over_candidate": 3.5712061750114557,
+        "actor_median_ops": {
+          "baseline": 18848.86000603916,
+          "candidate": 19544.034717086044,
+          "xfs": 69795.77746629594
+        },
+        "gate_passed": false
+      },
+      "unlink-P1": {
+        "pairs": [
+          {
+            "round": 1,
+            "rate_ratio": 0.9820644917648991,
+            "cpu_ratio": 1.0211609474763779,
+            "xfs_over_candidate": 3.0441380731830354
+          },
+          {
+            "round": 2,
+            "rate_ratio": 1.0206239414941225,
+            "cpu_ratio": 0.9817443292783653,
+            "xfs_over_candidate": 3.073240835558735
+          },
+          {
+            "round": 3,
+            "rate_ratio": 0.9682300093757292,
+            "cpu_ratio": 0.970742988306553,
+            "xfs_over_candidate": 3.2028220188331256
+          }
+        ],
+        "paired_median_gain_percent": -1.7935508235100928,
+        "paired_median_CPU_change_percent": -1.8255670721634698,
+        "paired_median_xfs_over_candidate": 3.073240835558735,
+        "actor_median_ops": {
+          "baseline": 33755.91927013848,
+          "candidate": 33381.26705783694,
+          "xfs": 102588.67306483608
+        },
+        "gate_passed": true
+      },
+      "unlink-P16": {
+        "pairs": [
+          {
+            "round": 1,
+            "rate_ratio": 0.9979456716451819,
+            "cpu_ratio": 0.9990216394153354,
+            "xfs_over_candidate": 2.0521847445968624
+          },
+          {
+            "round": 2,
+            "rate_ratio": 0.9308644459569521,
+            "cpu_ratio": 0.9966192257533487,
+            "xfs_over_candidate": 2.2301169663177483
+          },
+          {
+            "round": 3,
+            "rate_ratio": 0.9872052960616602,
+            "cpu_ratio": 1.0125959226700882,
+            "xfs_over_candidate": 2.1198675122668864
+          }
+        ],
+        "paired_median_gain_percent": -1.2794703938339813,
+        "paired_median_CPU_change_percent": -0.0978360584664606,
+        "paired_median_xfs_over_candidate": 2.1198675122668864,
+        "actor_median_ops": {
+          "baseline": 29592.643130150376,
+          "candidate": 29214.014022547155,
+          "xfs": 61392.12511987031
+        },
+        "gate_passed": false
+      }
+    },
+    "gate_passed": false,
+    "bindings": 1754,
+    "commands": 198,
+    "native_generations": 36,
+    "resource_guards_passed": true,
+    "limits": "same-round ratios;3pairs each;empty files/native/defaultGC;not completexfstests or overallXFSgoal"
+  },
+  "preregistered_gate": {
+    "target": "CREATE P16 pairedmedian candidate/baseline throughput >= 1.03",
+    "nonregression": "CREATE P1 and UNLINK P1/P16 each pairedmedian throughput >=0.98",
+    "every_pair": "all four cells every candidate/baseline throughput pair >=0.95; no negative pair dropped",
+    "mixed_CPU_op": "all four cells pairedmedian candidate/baseline mixed CPU/op <=1.05",
+    "mandatory": "all 36 formal API windows >=5 seconds, exact successful counts and no API errors, full normal/FORCE fields/base/job digests, directory fsync, ordinary close + fresh native reopens, frozen bindings, production and owned cleanup checks",
+    "on_failure": "reject runtime adoption, retain all raw results; no replay for a nicer result",
+    "limits": "3 pairs per cell is not a significance claim; this is empty-file creation/unlink after a warm100k base, not complete filesystem or remote/distributed benchmark"
+  },
+  "limits": [
+    "Empty files,100k immutable base,one new work directory percase;warmmetadata/hostpagecache,no globaldrop",
+    "Same /data1 XFS,raw4MiB/native/backend/localworkers4read4/cache32MiB/queue32;nohistory/staging/writeback/backup",
+    "CPU0-7/GMAX8/daemondefaultGC/helperasyncpreemptoff;affinity is not exclusiveCPU",
+    "API return separately from directoryfsync/ordinaryclose/fresh native validation;not peroperation durablethroughput",
+    "MixedCPU includes helperAPI-neighborRUSAGE+daemonprocessΔticks;XFShelperonlynullmixed,not comparableCPUtotal",
+    "36 ordinary native generations via stockWait/processwait0,notexplicitServeDone;XFSfreshhelperprocess nothostremount",
+    "Everypair retained;3pairs do not establish statisticalsignificance;no overallXFS/completexfstests claim"
+  ],
+  "artifacts": {
+    "/data1/compactfs-prepare-early-ie15otol/source-freeze.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/source-freeze.json",
+      "sha256": "8c2a40f1b9580f807775322b5246cf80c2a0d286b012132cb40b6944593df1d2",
+      "bytes": 230477
+    },
+    "/data1/compactfs-prepare-early-ie15otol/tools/candidate.patch": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/tools/candidate.patch",
+      "sha256": "38bd322e0e2fd4eea97b868d49827ff3271f05485d5d03be6ea9e7dcc3bb77d8",
+      "bytes": 896
+    },
+    "/data1/compactfs-prepare-early-ie15otol/plan.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/plan.json",
+      "sha256": "db39a074d1f2237cae84c3e14324625bd625d8986187624eb10dafb698655a09",
+      "bytes": 3979
+    },
+    "/data1/compactfs-prepare-early-ie15otol/plan-01.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/plan-01.json",
+      "sha256": "dcc05aa23a48c195c2f5f314174302620fcccac56244c3da3bb3d3f6f87f6fed",
+      "bytes": 2761
+    },
+    "/data1/compactfs-prepare-early-ie15otol/micro-summary.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/micro-summary.json",
+      "sha256": "0d45ab85abac76921aa8f955ec8b13169a65dab8ef3b7652545f7b848b8ae216",
+      "bytes": 47832
+    },
+    "/data1/compactfs-prepare-early-ie15otol/micro-independent.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/micro-independent.json",
+      "sha256": "f6ca4826aa270ef8b62e552e655111ea201d950c91f98227a2611dfd929daa80",
+      "bytes": 45191
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/micro.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/micro.json",
+      "sha256": "95843754e9e062f11b086f4e18495e86e473802f52b04f0358c7dd90593ccec9",
+      "bytes": 9751
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/qualification-01.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/qualification-01.json",
+      "sha256": "1c814c5fff54dd295f0e25e0a6914c90b72d62823ce834f838df0c0fefcfafa1",
+      "bytes": 1780
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/qualification.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/qualification.json",
+      "sha256": "5c4173c50818924979da2d1e7b1654c6f5989e99d6b9e828f811a13672efca95",
+      "bytes": 7924
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/environment-correction.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/environment-correction.json",
+      "sha256": "4eb1f4ff1a8831ffadc6e779ff23cb6cda9e0af7aea73e27d611f0cfed25ca57",
+      "bytes": 1531
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/fullqa-receipt.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/fullqa-receipt.json",
+      "sha256": "8c479e10f2ece42e91afdfaa370ce25c2733eed6d8c6a0d2270458796aa9b48c",
+      "bytes": 17853
+    },
+    "/data1/compactfs-prepare-early-ie15otol/qa/mounted.json": {
+      "path": "/data1/compactfs-prepare-early-ie15otol/qa/mounted.json",
+      "sha256": "eae6d5e69951831b2b19a80391ed5f824debbea6dc2ac35683cda9b39eeeb714",
+      "bytes": 3263
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/run.py": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/run.py",
+      "sha256": "8648f8335f91f148fd166ac832ec8a521be1668cc4960125a27ca11baeae608b",
+      "bytes": 19458
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/test_runner.py": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/test_runner.py",
+      "sha256": "73cd1079bfddc75697756f39bf5b3f4d297529f17fd637441b8d798805565473",
+      "bytes": 13240
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/runner.diff": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/runner.diff",
+      "sha256": "bf86bd8fa2d54b6b272f18c82046300ff81529aa14ae5f562d9f7b2df5b7226e",
+      "bytes": 4812
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/tests.diff": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/tests.diff",
+      "sha256": "cc64291d60867f979eb8c7266e9ef87529f9f1541afa38bef47a4fb8cbffe82d",
+      "bytes": 5159
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/validation-01.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/validation-01.json",
+      "sha256": "cfd84cbeccb7af79d689453c45856599f291b3fdfa25223cd4a82bc07757b3e4",
+      "bytes": 1122
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/preflight-independent-01.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/preflight-independent-01.json",
+      "sha256": "ff85c5e855ec1e55575e6e083ee566dcf0bb035188f5b0cd8ebc70d970713852",
+      "bytes": 7239
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/buildinfo.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/buildinfo.json",
+      "sha256": "c33b97896fff8333849095d48a1c20dd04a991bbc2b8fa4efdfde19849abf0cf",
+      "bytes": 17093
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/plan.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/plan.json",
+      "sha256": "15417e7eae3dd5118835165bdadbe29ab780286fa33d8d96ae0793a56fa4c4e2",
+      "bytes": 9807
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/ready-calibration.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/ready-calibration.json",
+      "sha256": "909618128da5f10a44dff9e71090b35dbb1fdee2960de3f71af3a332c7d9c4a7",
+      "bytes": 242088
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/calibration-run/results.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/calibration-run/results.json",
+      "sha256": "5c35175629f017f7bf4410e55f5d21058e2bc32a8cfa6c8bb84db23cdd5b5418",
+      "bytes": 266121
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/calibration-check.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/calibration-check.json",
+      "sha256": "cfb67f920d883f2a796259a3a36941f44d8b45c54a66ba2ef57f27f008c69335",
+      "bytes": 715
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/ready-formal.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/ready-formal.json",
+      "sha256": "8b083f772c1d5d2f2e16df81f5484170c0e69f4cc7bc53af63e9056cd12a9282",
+      "bytes": 263803
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/formal-run/results.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/formal-run/results.json",
+      "sha256": "28de39eb495c663fbfed5566c36138de88d853c5e21bd7ca22284866d0bc39bf",
+      "bytes": 790566
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/root-final-summary.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/root-final-summary.json",
+      "sha256": "57fc0cddc2e2f9fa37089fd390171c9f33b4f5b03ab7f407b16b7328591ce6cc",
+      "bytes": 4423
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/independent-final-summary.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/independent-final-summary.json",
+      "sha256": "5db18323494787f25e3661d9930fe5d632d1c0803908cfdbd3179a3a0b29bd20",
+      "bytes": 280747
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/analyze-independent.py": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/analyze-independent.py",
+      "sha256": "2c15dcabde8aaa87cd5f83cbd2493d61d54eb9c3e17869ded97506ac27209a91",
+      "bytes": 19267
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/summarize-root.py": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/summarize-root.py",
+      "sha256": "dc1775f8b830718dd866e44de4307d2c2b92b113f407dc559e2ea45d609cce4d",
+      "bytes": 4377
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/compactfs-baseline": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/compactfs-baseline",
+      "sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+      "bytes": 55079930
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/compactfs-candidate": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/compactfs-candidate",
+      "sha256": "50ab856a410dcc4937a8e30bf481893caf9efb628015e59f9950eb3809846960",
+      "bytes": 55080602
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/create-helper": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/create-helper",
+      "sha256": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175",
+      "bytes": 9076347
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/unlink-helper": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/unlink-helper",
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "bytes": 9059520
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/main-validation.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/main-validation.json",
+      "sha256": "04d3a264772720728365e603f53ee68016d1e8d162055ae184e07380a44823fb",
+      "bytes": 9508
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/rejection.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/rejection.json",
+      "sha256": "429dfbb3710bc8b52422e80b57d6c023c23d981d192f41db38efb57f4bc07ce4",
+      "bytes": 722
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/root-offline-tools-01.json": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/qa/root-offline-tools-01.json",
+      "sha256": "8182800af36e83b74b31d79aa8f9e6c6a72c542dfbcbc4f4da2088074d71ee2b",
+      "bytes": 296
+    },
+    "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/write-report.py": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/tools/write-report.py",
+      "sha256": "a753658e9d87fa5834a92391a8b9da7520dd7f145a8f2c891f164a9fcb5a60ea",
+      "bytes": 11724
+    }
+  },
+  "commit_identity": "Measurement used frozen detached source plus exact ELFs; candidate was rejected. Locate the benchmark/test/report commit through git history; no runtime adoption or deployment.",
+  "main_integration": {
+    "runtime_changed": false,
+    "runtime_Go_module_inputs_matching_baseline": 385,
+    "Go_module_inputs_each": 762,
+    "original_prefix_across_callback_policy_test_retained": {
+      "path": "fs/meta/native_ownership_boundary_test.go",
+      "main_sha256": "506d2a585a16da51087ced125c6e93e0fdd82cdf297c080e9f615840ac3cf9b8",
+      "main_matches_original_commit": "164c379d6d843c4865e3f19f365cc113409c2485",
+      "external_base_sha256": "dce6f06616c65d197b3eda8a7b2b543e39ac9664722f7154ba5edb826d8cd2e9",
+      "expected_difference": "Main keeps original functional-prefix-across-callbacks policy; external screening baseline retargeted this implementation-policy test to a single callback."
+    },
+    "normal_and_race_leaf_pass_each": 100,
+    "skip_and_fail_each": 0,
+    "vet_and_build": "PASS",
+    "ELF_sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+    "matches_measured_baseline": true,
+    "receipt": {
+      "path": "/data1/cpfs-early-owner-fuse-rqi0s_96/main-validation.json",
+      "sha256": "04d3a264772720728365e603f53ee68016d1e8d162055ae184e07380a44823fb"
+    }
+  }
+}

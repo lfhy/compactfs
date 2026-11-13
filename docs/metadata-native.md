@@ -77,6 +77,8 @@ cpfs metadata migrate --config /etc/compactfs/volume.toml \
 
 `BenchmarkNativePrepareCallbacks` 单独测内存准备阶段：同一十万空文件的 inode/dentry 索引，每组固定 1/4/16/256 个已接受异步回调，分别为单 inode Put 和空文件最后 unlink 的三操作形状；另列单回调同步控制。每次从同一旧根开始，fixture、预编码输入和全键结果/旧根核对不计时。ns/op、allocs/op 是整组回调，另列 ns/callback；不含排队、定时器、WAL 编码/写入、fsync 或 FUSE，不据此声称端到端收益。
 
+`BenchmarkNativePrepareCreateCallbacks` 另外捕获实际创建的3Put/4Put回调，保留 allocator Get 与高水位写入分支，分别测1/2/4/16回调，另有同步、随机、空回调和Range冻结控制。结果与旧根全键、frame操作顺序/值核对在时钟外，仍只测准备阶段。[多回调提前复用对照](metadata-native-early-owner-validation-20261113.md)完成12项微筛及18组36个真实FUSE/XFS窗口：多回调CREATE准备时间下降约7%–34%，但真实CREATE P1/P16仅+0.71%/+0.80%，UNLINK P16一对回退6.91%，未达到预设采用门槛。该运行时候选未合入，前四次functional COW策略保持；保留基准及小批次冻结/重试契约测试。
+
 [准备暂存复用实测](metadata-native-prepare-validation-20261113.md)保存十组微基准的六进程对照及18例同盘真实删除。多回调准备分配减少，但同步单Put时间配对中位回退1.51%；FUSE P1/P16变化仅+0.67%/+0.32%且各轮符号混合，不能确认端到端提速。同轮XFS仍快约2.70/2.32倍，当前目标尚未达到。
 
 [同一ELF的MemoryEngine对照](metadata-fuse-memory-engine-diagnostic-20261113.md)以实际CLI/core/FUSE完成12个独立新卷、360万次删除。现有同步map引擎相对native的P1/P16配对中位为−5.55%/−4.10%，六个配对均负，不能通过该替换提高此负载吞吐。该诊断保留完整Namespace RAM和FUSE路径，Memory不提供持久性，不能作为纯磁盘/WAL成本分解或FUSE性能上限；默认引擎与主线实现未变。

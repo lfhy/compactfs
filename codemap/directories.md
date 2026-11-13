@@ -286,3 +286,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 [core/history_journal.go](../fs/core/history_journal.go) 协调有界增量日志、fsync、打包和恢复；[writer/journal.go](../fs/cache/writer/journal.go) 负责 CRC 帧和原子 epoch，metadata active/committed 标记防止错缓存与重复消费；[history_delta.go](../fs/core/history_delta.go) 在离线恢复时只物化受修改窗口。
 
 原生元数据引擎的 `fs/meta/native*.go` 自行维护 AVL 索引、版本化事务 WAL 和检查点；`engine_compare_bench_test.go` 分层测量同 schema 的 Engine/Namespace，不替代内核 FUSE 对照。设计、内存/日志限制和备份桥接见[原生元数据](../docs/metadata-native.md)。
+
+`fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
