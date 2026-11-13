@@ -1,0 +1,426 @@
+{
+  "kind": "metadata-fuse-netpoll-validation-v1",
+  "date": "2026-11-13",
+  "decision": "REJECT external runtime-netpoll fork; no product integration",
+  "scope": "RAM-only fixed NodeFS chmod transport screen; no core/WAL/durability/XFS/data path",
+  "prototype": {
+    "dependency_base": "official github.com/hanwen/go-fuse/v2 v2.12.1",
+    "only_library_file_modified": "fuse/fusefd.go",
+    "changes": [
+      "SetNonblock before os.NewFile",
+      "zero read-deadline probe verifies runtime pollability",
+      "RawConn.Read retries EINTR, returns false only on EAGAIN; writers remain Control"
+    ],
+    "candidate_patch_sha256": "41a15e8b3ac03528ddfbf439ede7cefb6e795e5424e5cf467ddf366b6bc4929f",
+    "common_Node_and_helper_sources_unchanged": true,
+    "fd_count_each_variant": 1,
+    "actual_proc_evidence": "Candidate FUSE FD O_NONBLOCK and own process eventpoll tfd present; stock FUSE FD neither in snapshots. HTTP eventpoll alone is not this proof.",
+    "read_serialization": "RawConn.Read serializes same-FD reads but handler executes after callback/read-lock release; source fact, not measured cause."
+  },
+  "configuration": {
+    "GOMAXPROCS": 8,
+    "helper_gomaxprocs": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "files": 100000,
+    "concurrency": [
+      1,
+      16
+    ],
+    "actual_round_orders": [
+      [
+        "stock",
+        "netpoll"
+      ],
+      [
+        "netpoll",
+        "stock"
+      ],
+      [
+        "stock",
+        "netpoll"
+      ]
+    ],
+    "p_order_by_round": [
+      [
+        1,
+        16
+      ],
+      [
+        16,
+        1
+      ],
+      [
+        1,
+        16
+      ]
+    ],
+    "minimum_api_seconds": 2,
+    "minimum_whole_passes": 2,
+    "maximum_whole_passes": 256,
+    "idle_before_each_api_seconds": 1.25,
+    "stock_binary_sha256": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+    "candidate_binary_sha256": "c67bf0a81fc2c71f09f5df7fd7460ccda05bded1f2a5d16d569d2ca2e79969af",
+    "helper_binary_sha256": "ab008d5d8d15cebf209d5847ee532dc1f2b115b87302f41260cacde3b141ac7c"
+  },
+  "cache": {
+    "Entry_Attr_TTL_seconds": 3600,
+    "Setattr_reply_TTL_seconds": 0,
+    "permissions_and_business_Node_unchanged": true
+  },
+  "formal": {
+    "completed": true,
+    "formal_measure_rows": 12,
+    "formal_operations": 6300000,
+    "formal_generations": 6,
+    "errors": 0,
+    "minimum_seconds": 2.054707265,
+    "additional_setattr_total": 2,
+    "additional_setattr_cause": "unknown; retained exactly, no added mutation retry or rerun",
+    "cpu_scope": "helper API-adjacent RUSAGE_SELF and daemon broader HTTP observation; combined CPU is mixed observation scope, not exact API/syscall CPU",
+    "rows": [
+      {
+        "variant": "stock",
+        "round": 0,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.169678226,
+        "ops_per_second": 92179.56727561317,
+        "additional_setattr_requests": 0,
+        "log_sha256": "be2302485dc07a23a25d3b313443abcb7d11e96a2d278b7c7f149f6255271b06",
+        "helper_api_adjacent_cpu_us_per_op": 3.177145,
+        "daemon_http_observation_cpu_us_per_op": 4.87613,
+        "mixed_observation_combined_cpu_us_per_op": 8.053275,
+        "combined_voluntary_switches_per_million_ops": 2077800.0,
+        "combined_involuntary_switches_per_million_ops": 245.0
+      },
+      {
+        "variant": "stock",
+        "round": 0,
+        "concurrency": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.065257561,
+        "ops_per_second": 435780.99748692795,
+        "additional_setattr_requests": 1,
+        "log_sha256": "5c32aa7a1685c21a74b6a9264259087bfc7ec0ad26f9e399d48d325e2a8ad950",
+        "helper_api_adjacent_cpu_us_per_op": 5.6219222222222225,
+        "daemon_http_observation_cpu_us_per_op": 8.652972222222223,
+        "mixed_observation_combined_cpu_us_per_op": 14.274894444444444,
+        "combined_voluntary_switches_per_million_ops": 1543957.7777777778,
+        "combined_involuntary_switches_per_million_ops": 326551.1111111111
+      },
+      {
+        "variant": "netpoll",
+        "round": 0,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.502844436,
+        "ops_per_second": 79909.08149275003,
+        "additional_setattr_requests": 0,
+        "log_sha256": "172ebd9971c527e6384eac93df58260487a991ce046dc0e56fdefed6e9e44c16",
+        "helper_api_adjacent_cpu_us_per_op": 3.1912649999999996,
+        "daemon_http_observation_cpu_us_per_op": 9.858989999999999,
+        "mixed_observation_combined_cpu_us_per_op": 13.050254999999998,
+        "combined_voluntary_switches_per_million_ops": 3228225.0,
+        "combined_involuntary_switches_per_million_ops": 240.0
+      },
+      {
+        "variant": "netpoll",
+        "round": 0,
+        "concurrency": 16,
+        "operations": 800000,
+        "passes": 8,
+        "seconds": 2.054707265,
+        "ops_per_second": 389349.86682884,
+        "additional_setattr_requests": 0,
+        "log_sha256": "f7cec57b2679b099b3c37b52841657b30116a70f5bfd3e16d2f35eebe5f58bc3",
+        "helper_api_adjacent_cpu_us_per_op": 4.07523875,
+        "daemon_http_observation_cpu_us_per_op": 6.253765,
+        "mixed_observation_combined_cpu_us_per_op": 10.329003749999998,
+        "combined_voluntary_switches_per_million_ops": 1269791.25,
+        "combined_involuntary_switches_per_million_ops": 7187.5
+      },
+      {
+        "variant": "netpoll",
+        "round": 1,
+        "concurrency": 16,
+        "operations": 800000,
+        "passes": 8,
+        "seconds": 2.151764191,
+        "ops_per_second": 371787.95118261175,
+        "additional_setattr_requests": 1,
+        "log_sha256": "2ef8b58f9dad4b631ea2d3172ebab45a3a9f5fce152f00c67237a62cc1ede0a0",
+        "helper_api_adjacent_cpu_us_per_op": 4.024755,
+        "daemon_http_observation_cpu_us_per_op": 6.0655575000000015,
+        "mixed_observation_combined_cpu_us_per_op": 10.0903125,
+        "combined_voluntary_switches_per_million_ops": 1297471.25,
+        "combined_involuntary_switches_per_million_ops": 5137.5
+      },
+      {
+        "variant": "netpoll",
+        "round": 1,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.440741977,
+        "ops_per_second": 81942.29536947075,
+        "additional_setattr_requests": 0,
+        "log_sha256": "e32b2d6cd947aa54496d9b3d9a8df4c0f55fbf4418af98fba2b1173ba4d7bc55",
+        "helper_api_adjacent_cpu_us_per_op": 3.095335,
+        "daemon_http_observation_cpu_us_per_op": 10.306869999999998,
+        "mixed_observation_combined_cpu_us_per_op": 13.402205,
+        "combined_voluntary_switches_per_million_ops": 3216325.0,
+        "combined_involuntary_switches_per_million_ops": 15.0
+      },
+      {
+        "variant": "stock",
+        "round": 1,
+        "concurrency": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.055155285,
+        "ops_per_second": 437923.1129486159,
+        "additional_setattr_requests": 0,
+        "log_sha256": "683f1032625ff672cb4554ed99c4ece13224758dad7b7f5deef1df62ba1d2464",
+        "helper_api_adjacent_cpu_us_per_op": 5.555676666666667,
+        "daemon_http_observation_cpu_us_per_op": 8.634876666666667,
+        "mixed_observation_combined_cpu_us_per_op": 14.190553333333336,
+        "combined_voluntary_switches_per_million_ops": 1538244.4444444445,
+        "combined_involuntary_switches_per_million_ops": 329527.77777777775
+      },
+      {
+        "variant": "stock",
+        "round": 1,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.189556223,
+        "ops_per_second": 91342.71040821774,
+        "additional_setattr_requests": 0,
+        "log_sha256": "e455d7607ba905c65a3a5bddc7c5a815daaca810fcacc715d6cd7dabda32da3a",
+        "helper_api_adjacent_cpu_us_per_op": 3.1576000000000004,
+        "daemon_http_observation_cpu_us_per_op": 5.103879999999994,
+        "mixed_observation_combined_cpu_us_per_op": 8.261479999999993,
+        "combined_voluntary_switches_per_million_ops": 2091470.0,
+        "combined_involuntary_switches_per_million_ops": 5.0
+      },
+      {
+        "variant": "stock",
+        "round": 2,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.152201042,
+        "ops_per_second": 92928.12153559025,
+        "additional_setattr_requests": 0,
+        "log_sha256": "dd4cf3239f14e1b0d3833d80fc3977921eda41cc7c85847af1f3095a187400aa",
+        "helper_api_adjacent_cpu_us_per_op": 3.1491650000000004,
+        "daemon_http_observation_cpu_us_per_op": 4.811175,
+        "mixed_observation_combined_cpu_us_per_op": 7.96034,
+        "combined_voluntary_switches_per_million_ops": 2081140.0,
+        "combined_involuntary_switches_per_million_ops": 20.0
+      },
+      {
+        "variant": "stock",
+        "round": 2,
+        "concurrency": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.064502808,
+        "ops_per_second": 435940.3128503762,
+        "additional_setattr_requests": 0,
+        "log_sha256": "f5aebcc6560a7758ec18549deb20d9bdeb39c382a12309b0c5379377593aebc5",
+        "helper_api_adjacent_cpu_us_per_op": 5.55692,
+        "daemon_http_observation_cpu_us_per_op": 8.485748888888889,
+        "mixed_observation_combined_cpu_us_per_op": 14.042668888888889,
+        "combined_voluntary_switches_per_million_ops": 1551305.5555555555,
+        "combined_involuntary_switches_per_million_ops": 324232.22222222225
+      },
+      {
+        "variant": "netpoll",
+        "round": 2,
+        "concurrency": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.498439733,
+        "ops_per_second": 80049.9597242036,
+        "additional_setattr_requests": 0,
+        "log_sha256": "17cc7ad20aaddb6eea7a376a14f75e30fc9ee87379b9d130a82f2c0146c85a9b",
+        "helper_api_adjacent_cpu_us_per_op": 3.228775,
+        "daemon_http_observation_cpu_us_per_op": 9.764180000000001,
+        "mixed_observation_combined_cpu_us_per_op": 12.992955000000002,
+        "combined_voluntary_switches_per_million_ops": 3221575.0,
+        "combined_involuntary_switches_per_million_ops": 130.0
+      },
+      {
+        "variant": "netpoll",
+        "round": 2,
+        "concurrency": 16,
+        "operations": 800000,
+        "passes": 8,
+        "seconds": 2.069213516,
+        "ops_per_second": 386620.3240091343,
+        "additional_setattr_requests": 0,
+        "log_sha256": "674af8ea8ee1e72ef212fba94a47996eb6c3cd13950dba3dd645786249a7aeb0",
+        "helper_api_adjacent_cpu_us_per_op": 4.10690125,
+        "daemon_http_observation_cpu_us_per_op": 6.3093425,
+        "mixed_observation_combined_cpu_us_per_op": 10.41624375,
+        "combined_voluntary_switches_per_million_ops": 1274842.5,
+        "combined_involuntary_switches_per_million_ops": 8240.0
+      }
+    ],
+    "comparisons": {
+      "1": {
+        "paired": [
+          {
+            "round": 0,
+            "throughput_ratio_netpoll_over_stock": 0.8668849708723965,
+            "throughput_change_percent": -13.311502912760353,
+            "mixed_cpu_per_op_change_percent": 62.049042159866616
+          },
+          {
+            "round": 1,
+            "throughput_ratio_netpoll_over_stock": 0.8970863137656437,
+            "throughput_change_percent": -10.291368623435627,
+            "mixed_cpu_per_op_change_percent": 62.22523083031142
+          },
+          {
+            "round": 2,
+            "throughput_ratio_netpoll_over_stock": 0.8614180336524452,
+            "throughput_change_percent": -13.858196634755481,
+            "mixed_cpu_per_op_change_percent": 63.221106133657635
+          }
+        ],
+        "median_paired_throughput_change_percent": -13.311502912760353,
+        "median_paired_mixed_cpu_per_op_change_percent": 62.22523083031142,
+        "group_medians": {
+          "stock": {
+            "ops_per_second": 92179.56727561317,
+            "helper_api_adjacent_cpu_us_per_op": 3.1576000000000004,
+            "daemon_http_observation_cpu_us_per_op": 4.87613,
+            "mixed_observation_combined_cpu_us_per_op": 8.053275,
+            "combined_voluntary_switches_per_million_ops": 2081140.0,
+            "combined_involuntary_switches_per_million_ops": 20.0
+          },
+          "netpoll": {
+            "ops_per_second": 80049.9597242036,
+            "helper_api_adjacent_cpu_us_per_op": 3.1912649999999996,
+            "daemon_http_observation_cpu_us_per_op": 9.858989999999999,
+            "mixed_observation_combined_cpu_us_per_op": 13.050254999999998,
+            "combined_voluntary_switches_per_million_ops": 3221575.0,
+            "combined_involuntary_switches_per_million_ops": 130.0
+          }
+        }
+      },
+      "16": {
+        "paired": [
+          {
+            "round": 0,
+            "throughput_ratio_netpoll_over_stock": 0.8934530626028944,
+            "throughput_change_percent": -10.654693739710563,
+            "mixed_cpu_per_op_change_percent": -27.642170734089888
+          },
+          {
+            "round": 1,
+            "throughput_ratio_netpoll_over_stock": 0.8489799697469629,
+            "throughput_change_percent": -15.102003025303713,
+            "mixed_cpu_per_op_change_percent": -28.89415752169402
+          },
+          {
+            "round": 2,
+            "throughput_ratio_netpoll_over_stock": 0.8868652717185861,
+            "throughput_change_percent": -11.313472828141391,
+            "mixed_cpu_per_op_change_percent": -25.8243298875918
+          }
+        ],
+        "median_paired_throughput_change_percent": -11.313472828141391,
+        "median_paired_mixed_cpu_per_op_change_percent": -27.642170734089888,
+        "group_medians": {
+          "stock": {
+            "ops_per_second": 435940.3128503762,
+            "helper_api_adjacent_cpu_us_per_op": 5.55692,
+            "daemon_http_observation_cpu_us_per_op": 8.634876666666667,
+            "mixed_observation_combined_cpu_us_per_op": 14.190553333333336,
+            "combined_voluntary_switches_per_million_ops": 1543957.7777777778,
+            "combined_involuntary_switches_per_million_ops": 326551.1111111111
+          },
+          "netpoll": {
+            "ops_per_second": 386620.3240091343,
+            "helper_api_adjacent_cpu_us_per_op": 4.07523875,
+            "daemon_http_observation_cpu_us_per_op": 6.253765,
+            "mixed_observation_combined_cpu_us_per_op": 10.329003749999998,
+            "combined_voluntary_switches_per_million_ops": 1274842.5,
+            "combined_involuntary_switches_per_million_ops": 7187.5
+          }
+        }
+      }
+    }
+  },
+  "smoke": {
+    "measure_rows": 4,
+    "files": 32,
+    "generations": 2,
+    "functionality_only": true
+  },
+  "lifecycle": {
+    "formal_normal_exit0_generations": 6,
+    "smoke_normal_exit0_generations": 2,
+    "owned_pids_sockets_mounts_absent": true,
+    "source_elf_and_production_guards_passed": true,
+    "raw_unchanged": true
+  },
+  "screen_gate": {
+    "scope": "RAM transport screen only; passing never directly adopts the fork",
+    "reference": "Same-round netpoll/stock paired separately for P1 and P16; throughput ratio is candidate ops/s divided by stock ops/s",
+    "promising_throughput": "At least one concurrency has >=10% gain in every one of its three paired rounds; other concurrency has no paired round worse than -3%",
+    "cpu_limit": "Mixed observation combined CPU/op must not increase by more than10% in any paired round; helper API-adjacent and daemon wider HTTP windows remain reported separately",
+    "passing_next_step": "Only then consider independently authorized full payload/data/interrupt/splice/lifecycle correctness and real-product regression",
+    "failing_next_step": "Retain all evidence, reject further fork investment in this axis; do not expand/replay matrix",
+    "statistics_limit": "Three-pair screen, not confidence bounds or mathematical ceiling"
+  },
+  "screen_decision": {
+    "promising_throughput_gate_passed": false,
+    "cpu_gate_passed": false,
+    "passes_all_gates": false,
+    "decision": "REJECT runtime-netpoll fork investment for this RAM metadata axis; no product integration or expanded interrupt/splice matrix",
+    "limits": [
+      "Three paired rounds, not statistical significance or a mathematical ceiling.",
+      "Actual O_NONBLOCK+eventpoll registration and ordinary Serve completion demonstrated for this metadata-only fixture.",
+      "RawConn.Read serializes descriptor reads by source; this run does not establish causal attribution for throughput loss.",
+      "No payload/splice/retrieve/IOCTL/early-interrupt/abort lifecycle, non-Linux, real-product or same-round XFS validation.",
+      "Previous GMAX path-enumeration contamination was separately retained; no historical GMAX ratio is used here."
+    ]
+  },
+  "limits": [
+    "No same-round XFS, core/WAL/durability or product full regression.",
+    "No payload/withSlice/splice/retrieve/IOCTL/early-interrupt/abort/non-Linux proof.",
+    "Three paired rounds, AB/BA/AB is not fully balanced or a confidence interval.",
+    "Mixed observation CPU combines helper API-adjacent and daemon wider HTTP scopes; not exact syscall CPU.",
+    "Read serialization is not established as the cause of measured throughput loss.",
+    "Prior contaminated GMAX exploration is separate; no ratios or conclusions imported.",
+    "No mutation replay, short-window replacement or added profile; extra SETATTR causes unknown."
+  ],
+  "artifact_sha256": {
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/derived-summary.json": "f0892333827bfb9e7494de17f2228cb3b0abd45428933d966d7c446de167e678",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/REPORT.md": "6c061526cd70e3b4703bd766d49660f39cf1bc53af7926ec7b5672cdd8e84ffd",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/formal-run/results.json": "221742d2b8730fd7f38d7d8116381729aea999f6704b7f03845437013e9221d9",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/smoke-run/results.json": "338f4665ba06836e8ba2829665d0837e18dbef486595e52c03013da9c48f482d",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/source-freeze.json": "6453169c7b07cf1f6dcba6f996b727cf49ee68fc3420357bec92b4b527313353",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/binary-binding.json": "69835df78de04de8060458f333d6ee127f2af6ce5037c5cc885a9dbd13a65bb3",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/plan.json": "ac7957b6b35ef3ad5deaa34a5c3a492b80f8891e51afc78e0d1dac651c871b13",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/root-review.json": "80ba7754a4852f9fa873464d5fd0880e3a83ecb8cfa418f301dd081c1c19ffeb",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/final-receipt.json": "be805f8ff7873858cc83099c0ea93fcbd6d825498f24499a925ecf6c0f0dd093",
+    "/data1/compactfs-fuse-netpoll-ram-0t4058h2/build-validation.json": "5ef719dab735aed3f5ed39d58ffa1f815cbcafaa0773f827bbf4498527093a08"
+  }
+}

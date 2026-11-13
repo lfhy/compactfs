@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-netpoll-validation-20261113.md/.json` 保存官方stock与外部runtime-netpoll的12行、全部吞吐/CPU配对和NB+epoll实证；P1/P16全轮回退，拒绝fork且不引入产品。6正式+2smoke正常Serve/join不冒充payload/splice/interrupt或产品全回归；两类CPU窗口分开，不把read锁归因为实测原因，不混入前GMAX污染或XFS上限结论。
+
 `metadata-fuse-gmax-exploration-20261113.md/.json` 保存24个RAM GMAX观察样本、全部配对/CPU和污染actor宽时间界；整组受污染探索，不从第三轮单独挑干净结果，不据此宣称稳定收益或无收益、调整产品默认或改变XFS边界。maxReaders配置2/2/4/8与实测goroutine数分开，8个smoke只证明功能，netpoll另轴不混合。
 
 `metadata-native-prepare-validation-20261113.md/.json` 分开保存十组准备微基准的六进程结果与同盘18例真实删除；候选是冻结25be加补丁，不冒称测量时已为干净release。保留全部逐轮配对、同步单Put回退1.51%、真实FUSE近零且混合符号、XFS仍快2.70/2.32倍。目录fsync/重开与API计时、13代正常退出/780绑定分别核对，不把准备分配下降写成端到端提速或目标达成。
