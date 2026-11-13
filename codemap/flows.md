@@ -383,6 +383,8 @@ Meta灾备：隔离全部旧voters → 协调备份验证三镜像与RF3对象 �
 
 FUSE Create 成功发布名字后，首个 DataFile 的打开使用保留 Caller 的独立 completion context；本地脱离原取消，远端另限30秒。此阶段不因原请求随后中断返回可重试EINTR，真实完成错误按completion context转换。Create准入及普通Open保留原取消语义；不回滚已发布名字或重试整个Create。
 
+FUSE 的 Create/Mkdir/Mknod/Symlink 返回 child，go-fuse bridge 仅在回调成功后安装 child、分配协议 NodeID/lookup 引用并登记 FH；Node 不提前 AddChild。Unlink/Rmdir 返回权威删除状态，bridge 成功后统一 RmChild。Create 已发布名字而首个 OpenData 失败时不回滚 Namespace，也不预装没有成功内核回复的 child；后续 Lookup 正常登记，最后 FORGET 可回收。精确引用计数由真实 raw bridge 测试覆盖，内核挂载回归检查实际操作与关闭，不以自然 FORGET 时机代替计数证明；见[所有权与验证](../docs/fuse-child-ownership.md)。
+
 ## 可选原生元数据引擎
 
 `meta.Open` 按 `EngineNative` 或既有 native 格式目录选择自研引擎；取得目录内稳定 owner 锁，校验并重放完整事务，截断物理不完整末尾。回放从空根以局部私有 owner 连续构建检查点与 WAL 帧，完整校验/解码后才应用；尚无读者，跨帧复用节点，文件/目录同步完成后才构造并发布 Engine，后续 writer 不继承回放代数。Namespace 普通修改先进入 512 有界队列并发布其 RAM；writer 在 100µs/最多256回调内准备私有修改集（本 attempt 复用一个 callback-scoped Tx，逐回调重置上下文/计数；ops先复制到独立frame后才清暂存引用，仅保留容量<=64，超限舍弃；首次触及复制路径、后续复用本轮节点，遍历换代冻结）→ 按回调边界合并追加完整 WAL → 短 RAM 锁原子发布最终 AVL 树根，显式 Engine.Update 等待提交；RAM 读者不跨日志 I/O 等待。Barrier 等待此前队列可见不 fsync；默认周期 fsync，显式 Sync 与集群 Apply 后 Sync 追平队列并保留原确认边界。Compact 先封闭准入并排空已接受更新，再写私有临时检查点 → fsync → 原子 rename → 同步目录，写者串行等待；Close 停止并等待周期任务、封闭准入并排空队列，最终同步并释放文件与 owner 锁，失败须报告。

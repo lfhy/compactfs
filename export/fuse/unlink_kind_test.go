@@ -24,7 +24,7 @@ import (
 func TestRemoteTypedUnlinkUsesOneRPC(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	root, _ := metadataFixture(t)
+	root, raw := metadataFixture(t)
 	storage := fixtureStorage(root)
 	const clusterID = "typed-unlink"
 	const secret = "0123456789abcdef0123456789abcdef"
@@ -104,19 +104,19 @@ func TestRemoteTypedUnlinkUsesOneRPC(t *testing.T) {
 			}
 			entry, lookupErr := storage.Lookup(ctx, 1, row.name)
 			if lookupErr == nil {
-				child, status := root.Lookup(ctx, row.name, &gofuse.EntryOut{})
-				if status != 0 {
+				var out gofuse.EntryOut
+				if status := raw.Lookup(nil, &gofuse.InHeader{NodeId: 1}, row.name, &out); !status.Ok() {
 					t.Fatal(status)
 				}
-				root.AddChild(row.name, child, true)
+				defer raw.Forget(out.NodeId, 1)
 			}
 			cached := root.GetChild(row.name)
 			before := calls.Load()
 			var status syscall.Errno
 			if row.rmdir {
-				status = root.Rmdir(ctx, row.name)
+				status = syscall.Errno(raw.Rmdir(nil, &gofuse.InHeader{NodeId: 1}, row.name))
 			} else {
-				status = root.Unlink(ctx, row.name)
+				status = syscall.Errno(raw.Unlink(nil, &gofuse.InHeader{NodeId: 1}, row.name))
 			}
 			if status != row.want {
 				t.Fatalf("status=%v want=%v", status, row.want)
@@ -163,7 +163,7 @@ func TestRemoteTypedUnlinkUsesOneRPC(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := calls.Load()
-			if status := root.Rmdir(ctx, name); status != syscall.ENOTDIR {
+			if status := raw.Rmdir(nil, &gofuse.InHeader{NodeId: 1}, name); status != gofuse.Status(syscall.ENOTDIR) {
 				t.Fatalf("rmdir(%v)=%v", kind, status)
 			}
 			if got := calls.Load() - before; got != 1 {
@@ -173,7 +173,7 @@ func TestRemoteTypedUnlinkUsesOneRPC(t *testing.T) {
 				t.Fatal("wrong-type delete lost special inode", got, err)
 			}
 			before = calls.Load()
-			if status := root.Unlink(ctx, name); status != 0 {
+			if status := raw.Unlink(nil, &gofuse.InHeader{NodeId: 1}, name); !status.Ok() {
 				t.Fatal(status)
 			}
 			if got := calls.Load() - before; got != 1 {

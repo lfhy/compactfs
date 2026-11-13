@@ -94,7 +94,6 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 		return nil, nil, 0, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
-	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	// Create has already published the name. Finish obtaining its first handle
 	// even if the original request is interrupted: EINTR here would replay an
@@ -123,7 +122,6 @@ func (n *Node) Mkdir(ctx context.Context, name string, mode uint32, out *gofuse.
 		return nil, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
-	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return child, 0
 }
@@ -161,7 +159,6 @@ func (n *Node) Mknod(ctx context.Context, name string, mode uint32, rdev uint32,
 		return nil, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
-	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return child, 0
 }
@@ -170,7 +167,6 @@ func (n *Node) Unlink(ctx context.Context, name string) syscall.Errno {
 	if err := n.FS.Unlink(ctx, n.Entry.Inode, name, meta.UnlinkNonDirectory); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
-	n.RmChild(name)
 	return 0
 }
 
@@ -178,7 +174,6 @@ func (n *Node) Rmdir(ctx context.Context, name string) syscall.Errno {
 	if err := n.FS.Unlink(ctx, n.Entry.Inode, name, meta.UnlinkDirectory); err != nil {
 		return core.RequestErrno(ctx, err)
 	}
-	n.RmChild(name)
 	return 0
 }
 
@@ -264,6 +259,8 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 	return 0
 }
 
+// The bridge installs or removes mutation results only after a successful
+// callback, and owns the corresponding lookup references and child links.
 func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
 	if child := n.GetChild(entry.Name); child != nil {
 		stable := child.StableAttr()
@@ -359,7 +356,6 @@ func (n *Node) Symlink(ctx context.Context, target, name string, out *gofuse.Ent
 		return nil, core.RequestErrno(ctx, err)
 	}
 	child := n.newChild(ctx, entry)
-	n.AddChild(name, child, false)
 	fillEntry(out, n.permissions.attr(entry), n.attrTTL)
 	return child, 0
 }

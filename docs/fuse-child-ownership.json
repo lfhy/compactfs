@@ -1,0 +1,400 @@
+{
+  "status": "correctness_and_lifetime_fix_validated_no_performance_claim",
+  "source": {
+    "candidate_base": "78abb4fb0b6c32f0014ee2db6f81edceb3031209",
+    "main_before_adoption": "b387067f79f44f8c3e5f4ee19439942587902861",
+    "patch": {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/candidate.patch",
+      "sha256": "c78908b9cedd34177b352006b169ecaeafe46c5c3f6d3b6071d1303a3a015070"
+    },
+    "changed_files": {
+      "export/fuse/node.go": {
+        "sha256": "0f3efef4dfcde5ba9553a342f1f53437440f60c22bfc7985393d7cf7ec0f4f04",
+        "size": 12147
+      },
+      "export/fuse/unlink_kind_test.go": {
+        "sha256": "9ee932e202289abe38a9d950500e05ccb6d9f8509e494528f1794cb329bca11b",
+        "size": 6376
+      },
+      "export/fuse/child_ownership_test.go": {
+        "sha256": "17c18fd4b49dc7d9f5bd1e272f99b99eb73bd62473a6112df55463d83edaa4de",
+        "size": 7487
+      }
+    },
+    "manifest_files": 1134,
+    "vcs_stamp_present": false,
+    "identity": "Full explicit source manifest, patch and ELF hashes; not a clean VCS-stamped build."
+  },
+  "behavior": {
+    "removed_AddChild_callbacks": [
+      "Create",
+      "Mkdir",
+      "Mknod",
+      "Symlink"
+    ],
+    "removed_RmChild_callbacks": [
+      "Unlink",
+      "Rmdir"
+    ],
+    "owner": "go-fuse v2.12.1 bridge successful callback path",
+    "accepted_create_open_failure": "Retain authoritative namespace name; do not preinstall a child or file handle before a successful bridge reply. Later Lookup registers normally and FORGET can reclaim it.",
+    "unchanged": [
+      "Namespace mutations and sync boundaries",
+      "Parent cache invalidation fences",
+      "Link/Rename bridge ownership",
+      "Shared core and Afero/NBD behavior",
+      "Format, configuration, options and deployment"
+    ]
+  },
+  "verification": {
+    "baseline_expected_RED": {
+      "expected_red": true,
+      "exit_code": 1,
+      "baseline": "b387067f79f44f8c3e5f4ee19439942587902861",
+      "baseline_tree": "/data1/compactfs-fuse-child-owner-red-mjdcpgo2/tree",
+      "copied_test_sha256": "17c18fd4b49dc7d9f5bd1e272f99b99eb73bd62473a6112df55463d83edaa4de",
+      "failed_leaves": [
+        "TestRawCreateFailureDoesNotRegisterChild/bbolt",
+        "TestRawCreateFailureDoesNotRegisterChild/pebble",
+        "TestRawCreateFailureDoesNotRegisterChild/native"
+      ],
+      "cause": "All three got expected EIO and Fh=0, leaving only the preinstalled child assertion; baseline production unchanged.",
+      "stdout_sha256": "053cb798c7dca2f5a1f9a1b606e58723abef8a5fb1d339b5e4cb387aa04aac3c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "new_raw_bridge_leaves": 18,
+    "ordinary": {
+      "argv": [
+        "go",
+        "test",
+        "-count=1",
+        "-json",
+        "./..."
+      ],
+      "env": {
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "COMPACTFS_TEST_FUSE": "0",
+        "TMPDIR": "/data1/fcq-fajdnovu",
+        "CGO_ENABLED": "0"
+      },
+      "exit_code": 0,
+      "test_events": {
+        "pass": 2395,
+        "skip": 27,
+        "fail": 0
+      },
+      "leaf_tests": {
+        "pass": 2111,
+        "skip": 27,
+        "fail": 0
+      },
+      "package_events": {
+        "pass": 50,
+        "skip": 11,
+        "fail": 0
+      }
+    },
+    "race": {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "-count=1",
+        "-json",
+        "./export/fuse",
+        "./fs/core",
+        "./fs/option",
+        "./fs/cluster/files",
+        "./export/afero",
+        "./export/blk"
+      ],
+      "env": {
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "COMPACTFS_TEST_FUSE": "0",
+        "TMPDIR": "/data1/fcq-fajdnovu",
+        "CGO_ENABLED": "1"
+      },
+      "exit_code": 0,
+      "test_events": {
+        "pass": 736,
+        "skip": 25,
+        "fail": 0
+      },
+      "leaf_tests": {
+        "pass": 621,
+        "skip": 25,
+        "fail": 0
+      },
+      "package_events": {
+        "pass": 6,
+        "skip": 0,
+        "fail": 0
+      }
+    },
+    "remaining_commands": [
+      {
+        "name": "vet",
+        "exit_code": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "build",
+        "exit_code": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "fuse-test-build",
+        "exit_code": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "fuse-race-test-build",
+        "exit_code": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "compactfs-candidate-buildinfo",
+        "exit_code": 0,
+        "stdout_sha256": "9aab11ad5fef41b0230b5ed3149ccf79cf55ca9d2bfb1bec451db31432bc0c25",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "fuse.test-buildinfo",
+        "exit_code": 0,
+        "stdout_sha256": "3bbadfeee988d7a123ac62454a78d5acfff7a7aeaa6de999e78cf96b5ae8b534",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "fuse-race.test-buildinfo",
+        "exit_code": 0,
+        "stdout_sha256": "cdb9f070dcecdad5383b1f05cd63b5cf6572a4edcd2c4c8991d24619f110b81c",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "source_unchanged_during_QA": true,
+    "mounted": {
+      "completed": true,
+      "runs": [
+        {
+          "name": "ordinary",
+          "CGO_ENABLED": 0,
+          "driver_session": 76489,
+          "driver_exit_code": 0,
+          "top_tests": [
+            "TestMountedWriteThroughFailures",
+            "TestMountedCreateReadAfterWrite",
+            "TestMountedDirectoryNoGaps",
+            "TestMountedHardlinks",
+            "TestMountedExclusiveMetadataLateReply",
+            "TestMountedExclusiveMetadataDirectoryAndMmap",
+            "TestMountedExclusiveMetadataParentLateWireReply",
+            "TestMountedMmapFaultCancellation",
+            "TestMountedOpenUnlinkAndDirectoryReplacement"
+          ],
+          "pass_leaves": 88,
+          "pass_events": 101,
+          "fail": 0,
+          "skip": 0,
+          "package_elapsed_seconds": 2.039,
+          "source_ELF_sha256": "cb5acd1f8fc5de33585020c4829db46999e05df0145750e577b543084fa4a254",
+          "json_log": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/ordinary.jsonl",
+          "json_log_sha256": "8f227201525a4f783e3a280ff9e8c3588693578138867a6a4ffe38ec82a917de",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "parent_wire_removed_owned_dirs": [
+            "/data1/compactfs-parent-wire-1100909748",
+            "/data1/compactfs-parent-wire-1528875548",
+            "/data1/compactfs-parent-wire-4211641784",
+            "/data1/compactfs-parent-wire-751579118",
+            "/data1/compactfs-parent-wire-1900209043",
+            "/data1/compactfs-parent-wire-3694940782"
+          ],
+          "parent_wire_negative_INCONCLUSIVE": 0
+        },
+        {
+          "name": "race",
+          "CGO_ENABLED": 1,
+          "driver_session": 50935,
+          "driver_exit_code": 0,
+          "top_tests": [
+            "TestMountedWriteThroughFailures",
+            "TestMountedCreateReadAfterWrite",
+            "TestMountedDirectoryNoGaps",
+            "TestMountedHardlinks",
+            "TestMountedExclusiveMetadataLateReply",
+            "TestMountedExclusiveMetadataDirectoryAndMmap",
+            "TestMountedExclusiveMetadataParentLateWireReply",
+            "TestMountedMmapFaultCancellation",
+            "TestMountedOpenUnlinkAndDirectoryReplacement"
+          ],
+          "pass_leaves": 88,
+          "pass_events": 101,
+          "fail": 0,
+          "skip": 0,
+          "package_elapsed_seconds": 46.055,
+          "source_ELF_sha256": "06dac6b696efeea7b52dc67d89774873389b2197b3ee657103d8794c6d5dda51",
+          "json_log": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/race.jsonl",
+          "json_log_sha256": "97f6541d090130c7059a8d43c1dc4e9ee395f783675e55b2a4ffbb382fb7d93d",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "parent_wire_removed_owned_dirs": [
+            "/data1/compactfs-parent-wire-1108458770",
+            "/data1/compactfs-parent-wire-3065137309",
+            "/data1/compactfs-parent-wire-687564118",
+            "/data1/compactfs-parent-wire-2854798369",
+            "/data1/compactfs-parent-wire-4066921308",
+            "/data1/compactfs-parent-wire-3651228779"
+          ],
+          "parent_wire_negative_INCONCLUSIVE": 0
+        }
+      ],
+      "scope": "actual kernel regression only; no throughput/XFS/full-xfstests result; MmapFaultCancellation intentionally detaches only its fixture",
+      "production_hashes_unchanged": true,
+      "production_mount_unchanged": true,
+      "owned_mounts_remaining": [],
+      "owned_active_unix_remaining": [],
+      "tmpdir_remaining_entries": []
+    },
+    "independent_check": {
+      "status": "PASS",
+      "checks_passed": 41,
+      "checks_failed": 0
+    },
+    "main_build": {
+      "completed": true,
+      "runtime_files": 758,
+      "runtime_equivalent": true,
+      "missing": [],
+      "extra_nonignored_runtime_files": [],
+      "different": [],
+      "build": {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "started_unix": 1794554064.545618,
+        "ended_unix": 1794554065.900182,
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "source_changed_during_build": [],
+      "main_ELF_sha256": "9f1d769f33f57e33f951b395eed6b2aaa52f1ec3ef8e46187407f353f741e730",
+      "ELF_matches_candidate": false,
+      "interpretation": "Source equality passed; binary equality failed. Observed build metadata differs: candidate module=(devel) with no vcs fields; main module=b387 pseudo-version+dirty and vcs revision/time/modified=true. Other reported build info is equal. No flag changes or replacement build were attempted."
+    }
+  },
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/candidate.patch",
+      "sha256": "c78908b9cedd34177b352006b169ecaeafe46c5c3f6d3b6071d1303a3a015070",
+      "bytes": 12525
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/validation.json",
+      "sha256": "ddb0d8d447e0a6f8a30a9781a825a42e62019e574ced1f404c22829030fb4e7b",
+      "bytes": 4915
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/receipt.json",
+      "sha256": "88ba2df1621553b4444b666da13f7ee974be401c167ab230ef5d15849b787cf3",
+      "bytes": 14534
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/results.json",
+      "sha256": "c68a761bdee5ca2ba38ded9b29864278d045ac007b836ee6e4136997a4da9541",
+      "bytes": 7738
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/source-before.json",
+      "sha256": "e723cf98bacff2d971f7a7c108fb0b4772e4c5171f1662571ed08ea7e4bacefc",
+      "bytes": 160668
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/source-after.json",
+      "sha256": "e723cf98bacff2d971f7a7c108fb0b4772e4c5171f1662571ed08ea7e4bacefc",
+      "bytes": 160668
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/root-QA-check.json",
+      "sha256": "fd99ca8d3817a7c19711b211b3714a4d746b462733609b23e4bf29647486ba5b",
+      "bytes": 1176
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/independent-adoption-check.json",
+      "sha256": "fd77cd90c536aadf7c0a81455960e351410ee46465f133073c2dfd6bd3b9f804",
+      "bytes": 11136
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-red-mjdcpgo2/baseline-red.json",
+      "sha256": "8aaa251a0dd3f29bc78bd6d176c1d2605bccfcba1b5754ec1b39a3fdc67e2655",
+      "bytes": 761
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-red-mjdcpgo2/baseline-red.stdout.jsonl",
+      "sha256": "053cb798c7dca2f5a1f9a1b606e58723abef8a5fb1d339b5e4cb387aa04aac3c",
+      "bytes": 5992
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/owner.json",
+      "sha256": "4bbabd7d35a88f8b1774fba8820daafa65bd770ba550257965c33be023fa4f94",
+      "bytes": 1190
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/results.json",
+      "sha256": "666072b7468e593f28b643a8a86f9d67d38b0ed643a4f77b29fb13bf75d53906",
+      "bytes": 3286
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/ordinary.jsonl",
+      "sha256": "8f227201525a4f783e3a280ff9e8c3588693578138867a6a4ffe38ec82a917de",
+      "bytes": 114266
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/mounted/race.jsonl",
+      "sha256": "97f6541d090130c7059a8d43c1dc4e9ee395f783675e55b2a4ffbb382fb7d93d",
+      "bytes": 114263
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/compactfs-candidate",
+      "sha256": "a7ff4ddd973851c95f3d18ce13e281b234374b15ffcf739d66556084fa2ec26b",
+      "bytes": 55079546
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/fuse.test",
+      "sha256": "cb5acd1f8fc5de33585020c4829db46999e05df0145750e577b543084fa4a254",
+      "bytes": 51908271
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/qa/fuse-race.test",
+      "sha256": "06dac6b696efeea7b52dc67d89774873389b2197b3ee657103d8794c6d5dda51",
+      "bytes": 70451856
+    },
+    {
+      "path": "/data1/compactfs-fuse-child-owner-khft5zk4/main-adoption-build.json",
+      "sha256": "0f33ef9b53768d7c886133c6faf35cf6d35863c408a1bd8294c9da18e6957c75",
+      "bytes": 10319
+    }
+  ],
+  "limits": [
+    "No measured throughput benefit or XFS comparison in this change.",
+    "Full normal/race suites retained 27/25 opt-in skips; the two actual mounted selections each had zero skips.",
+    "Exact lookup/FORGET reference counts are proved through the real raw bridge, not forced kernel timing.",
+    "Mounted tests cover selected real-kernel semantics, not the full xfstests suite or all POSIX behavior.",
+    "MmapFaultCancellation intentionally detaches its owned fixture; no suite-wide ordinary-only unmount or explicit ServeDone claim.",
+    "The earlier QA receipt describes only that QA phase; mounted phase and main adoption are separate receipts.",
+    "No production binary/configuration/mount changed."
+  ]
+}
