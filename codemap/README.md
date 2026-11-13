@@ -92,3 +92,5 @@ native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式�
 具体 core 的 SetAttr 冗余通知精简、同卷长窗口与失败工具证据见[后续验证](../docs/metadata-setattr-validation-20261113.md)，不将局部提升写成修改已达到 XFS。
 
 FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/metadata-interval-validation-20261113.md)仅是 RAM 包装层结果，包含禁用路径的小幅回退，不代替端到端对照。
+
+[稀疏反向索引RAM负结果](../docs/metadata-sparse-links-validation-20261113.md)保存仅硬链接inode分配集合的六进程资格：单名构建省分配、Namespace setup改善，但四别名耗时回退9.31%未过门槛，未采用、未运行挂载矩阵；不将构造期B/op写成RSS或XFS吞吐。

@@ -1,0 +1,300 @@
+{
+  "status": "rejected_before_real_FUSE",
+  "adopted": false,
+  "base": "0225917925e57c2a869031af46ba1a35cbeb1bf7",
+  "candidate": "Sparse reverse links: canonical-only inodes omit outer map entries; promoted hardlink maps survive transient 0/1-name rename states and are removed when the final active name is retired. No schema/KV/queue/fsync changes.",
+  "evidence_root": "/data1/compactfs-sparse-links-He0QK2Cf",
+  "prepared_formal_root": "/data1/cpfs-sparse-fuse-9lr8z05i",
+  "method": {
+    "Go": "go1.26.0 linux/amd64",
+    "CGO": 0,
+    "GOWORK": "off",
+    "CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "GOGC": 100,
+    "GOMEMLIMIT": "off",
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline",
+      "baseline",
+      "candidate"
+    ],
+    "fresh_processes": 6,
+    "groups_per_process": 7,
+    "benchtime": "500ms",
+    "common_benchmark_sha256": "049109c02593ec30fde1e14abaa4bbcb20b588110bbedd4bc2552cd84842de98",
+    "same_timed_loops_as_previous_sealed_bench": true,
+    "fixture_change_outside_clock": "derive legitimate Nlink from complete dentries; validate complete logical Snapshot, not physical reverse-map length",
+    "old_timing_samples_pooled": false,
+    "scope": "RAM index build and MemoryEngine Namespace setup/churn only; no FUSE, disk, WAL or fsync timing; bytes/op is construction allocation, not retained heap or RSS; CPU affinity is not exclusive CPU reservation"
+  },
+  "groups": {
+    "BenchmarkInodeLinksBuild/inodes128-aliases1": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 36685.0,
+          "bytes_per_op": 60744,
+          "allocs_per_op": 269
+        },
+        "candidate": {
+          "ns_per_op": 2283.0,
+          "bytes_per_op": 48,
+          "allocs_per_op": 1
+        }
+      },
+      "paired_ns_change_percent": [
+        -93.7467629821453,
+        -93.76893474166872,
+        -93.78406365816437
+      ],
+      "paired_ns_change_median_percent": -93.76893474166872,
+      "bytes_change_percent": -99.92097984986171
+    },
+    "BenchmarkInodeLinksBuild/inodes1024-aliases1": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 304847.0,
+          "bytes_per_op": 484056,
+          "allocs_per_op": 2070
+        },
+        "candidate": {
+          "ns_per_op": 21318.0,
+          "bytes_per_op": 48,
+          "allocs_per_op": 1
+        }
+      },
+      "paired_ns_change_percent": [
+        -92.99028512755707,
+        -93.0244148736909,
+        -93.00698383123337
+      ],
+      "paired_ns_change_median_percent": -93.00698383123337,
+      "bytes_change_percent": -99.99008379195796
+    },
+    "BenchmarkInodeLinksBuild/inodes128-aliases4": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 54948.0,
+          "bytes_per_op": 60744,
+          "allocs_per_op": 269
+        },
+        "candidate": {
+          "ns_per_op": 60183.0,
+          "bytes_per_op": 60744,
+          "allocs_per_op": 269
+        }
+      },
+      "paired_ns_change_percent": [
+        9.313260917110156,
+        9.29843996876305,
+        9.754677149304802
+      ],
+      "paired_ns_change_median_percent": 9.313260917110156,
+      "bytes_change_percent": 0.0
+    },
+    "BenchmarkInodeLinksNamespaceSetup": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 269873.0,
+          "bytes_per_op": 195794,
+          "allocs_per_op": 1791
+        },
+        "candidate": {
+          "ns_per_op": 233145.0,
+          "bytes_per_op": 135097,
+          "allocs_per_op": 1523
+        }
+      },
+      "paired_ns_change_percent": [
+        -13.483054338185907,
+        -13.962857459953382,
+        -13.43743168082765
+      ],
+      "paired_ns_change_median_percent": -13.483054338185907,
+      "bytes_change_percent": -31.00043923715742
+    },
+    "BenchmarkInodeLinksAliasChurn/1": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 6115.0,
+          "bytes_per_op": 4327,
+          "allocs_per_op": 64
+        },
+        "candidate": {
+          "ns_per_op": 6057.0,
+          "bytes_per_op": 4327,
+          "allocs_per_op": 64
+        }
+      },
+      "paired_ns_change_percent": [
+        -0.9484873262469384,
+        -1.3727733289753186,
+        -0.6051684658161638
+      ],
+      "paired_ns_change_median_percent": -0.9484873262469384,
+      "bytes_change_percent": 0.0
+    },
+    "BenchmarkInodeLinksAliasChurn/4": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 6151.0,
+          "bytes_per_op": 4327,
+          "allocs_per_op": 64
+        },
+        "candidate": {
+          "ns_per_op": 6077.0,
+          "bytes_per_op": 4264,
+          "allocs_per_op": 64
+        }
+      },
+      "paired_ns_change_percent": [
+        -1.6737081572960721,
+        -0.8453909933344161,
+        -0.92924682099772
+      ],
+      "paired_ns_change_median_percent": -0.92924682099772,
+      "bytes_change_percent": -1.4559741160157125
+    },
+    "BenchmarkInodeLinksSingleNameChurn": {
+      "medians": {
+        "baseline": {
+          "ns_per_op": 8300.0,
+          "bytes_per_op": 6558,
+          "allocs_per_op": 86
+        },
+        "candidate": {
+          "ns_per_op": 8059.0,
+          "bytes_per_op": 6591,
+          "allocs_per_op": 86
+        }
+      },
+      "paired_ns_change_percent": [
+        -2.903614457831327,
+        -3.011685339115766,
+        -1.874017652037241
+      ],
+      "paired_ns_change_median_percent": -2.903614457831327,
+      "bytes_change_percent": 0.5032021957914079
+    }
+  },
+  "preset_gate": {
+    "single_build_bytes_reduce_ge20_percent": true,
+    "single_and_promoted_churn_alloc_no_increase": true,
+    "multilink_ns_median_regress_le5_percent": false
+  },
+  "gate_pass": false,
+  "correctness": {
+    "exact_source_freeze_before_tests": true,
+    "new_normal_leaf_pass": 12,
+    "meta_normal_leaf_pass": 662,
+    "related_race_leaf_pass": 90,
+    "test_fail_events": 0,
+    "test_skip_events": 0,
+    "overlapping_scopes_not_additive": true,
+    "full_repo_QA_run": false,
+    "mounted_kernel_run": false,
+    "complete_xfstests_run": false,
+    "source_changed": [],
+    "independent_static_review": "no blocker in four stable preflight counts, directory nlink, rename/exchange middle states, snapshot/orphan/load; no Go or timings in static review"
+  },
+  "real_FUSE": {
+    "run": false,
+    "product_binary_built": false,
+    "reason": "RAM four-alias paired median ns/op regression exceeds preset 5% maximum",
+    "prepared_tools_only": true,
+    "old_ready_or_started_copied": false
+  },
+  "production_unchanged": true,
+  "remaining_goal": "XFS-level pointwise FUSE performance still unmet; this RAM result does not change existing real-FUSE/XFS gap.",
+  "references": [
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/candidate.patch",
+      "sha256": "a5de319270c55471f5532b292b83d38050d8272ee2987364300bc8e27736aba4"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/source-freeze.json",
+      "sha256": "c1a66603f55bbf9d0463d2deda17c1ff25c671f4be49ca69a049de12484763e3"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/validation.json",
+      "sha256": "571562efb80f8857e3bd07971304a60d722cba6531745dd4f90c154bd3aeb6e8"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/ram-plan.json",
+      "sha256": "bf7ed2d942de4bbb7db429ee99aeff0e041f21607179dd2f8ce23347397132ea"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/ram-source-freeze.json",
+      "sha256": "157b918eb8df852bc8eefd4701b36deb22ace0ba24075d2facff96557400eb9c"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/ram-build.json",
+      "sha256": "3a86df154c04f6cee6d82c9612904ccb5e3900a9516117c54ba9b0a2eb030d69"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/baseline.test",
+      "sha256": "f5769ffca698f97238701fa8c87ab3583a48382bebb8364c825d78027914c944"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/candidate.test",
+      "sha256": "c672f183c619da19c94c3f747a553af3fc7e7b7edb08be20e095f4b98b30ed7b"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/run-ram.py",
+      "sha256": "1c56e7d18acdd517f031d34a27369ae4b9d24f47e836ff6736f5cbd29615197f"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/summarize-ram.py",
+      "sha256": "f8a265b237f68af669c1c0e1b3eb1ab342fc4fa777c7229066b1486cc7224c91"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/ram-results.json",
+      "sha256": "f6c3a38c77bd7c8a901f0c592611c38ab8f521773b0ac540f486c69aba31b56d"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/ram-summary.json",
+      "sha256": "9cfd4c8340721905edd2ac3c22115996beb576030cf313beb30d759cb4d3fccb"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/production-before.json",
+      "sha256": "f1fdd88bd496e7f547e76a3a4762f0ed8984b31b10e606ebdb4e9176ac56efa4"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/final-state.json",
+      "sha256": "10f3c15f3026ae8eecf9783d2db28fde1745164f936a7eddf78aa9f0183fda9d"
+    },
+    {
+      "path": "/data1/cpfs-sparse-fuse-9lr8z05i/plan.json",
+      "sha256": "ec206065a08e461915cc69317a228bb006847813e98d6476fe88afa78a1745f1"
+    },
+    {
+      "path": "/data1/cpfs-sparse-fuse-9lr8z05i/prepared-readiness.json",
+      "sha256": "e8c94b071da54c0429e8d90771338beb4d84bf43d2e51ea57c52ce503169ad56"
+    },
+    {
+      "path": "/data1/cpfs-sparse-fuse-9lr8z05i/preparation.json",
+      "sha256": "0b7c6dc64febb8059a99b90b1070e222ebc746afc769b59f51fc8c36b247d449"
+    },
+    {
+      "path": "/data1/compactfs-sparse-links-He0QK2Cf/independent-gate-check.json",
+      "sha256": "42aa03b21449c6db43b0dcbd4f28d7f8507c2c53c8142fcc2f089ca9b5b3f146"
+    }
+  ],
+  "independent_RAM_check": {
+    "passed_consistency_checks": 69,
+    "total_consistency_checks": 69,
+    "gate": "FAIL",
+    "not_filesystem_test_count": true
+  }
+}

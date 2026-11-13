@@ -255,3 +255,5 @@ GetXAttr 能力回归在不同 inode 连续调用 50 次，daemon 最多收到�
 Lookup 不重复计数。全量 pure Go、相关 race、vet、构建及实际百万 FUSE 读取通过。
 
 2026-11-12 的挂载进程元数据缓存、RAM目录、默认PLUS与显式AUTO对照及验证范围见[集成实测](metadata-cache-validation-20261112.md)和[摘要JSON](metadata-cache-validation-20261112.json)。旧报告保留原版本与结果。
+
+[稀疏反向索引RAM负结果](metadata-sparse-links-validation-20261113.md)保存仅硬链接inode分配集合的六进程资格：单名构建省分配、Namespace setup改善，但四别名耗时回退9.31%未过门槛，未采用、未运行挂载矩阵；不将构造期B/op写成RSS或XFS吞吐。
