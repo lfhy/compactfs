@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[父目录请求追踪](metadata-parent-request-trace-20261113.md)及[配对 JSON](metadata-parent-request-trace-20261113.json)记录 14841fb 产品不变的 SDK Debug 小样本：按协议 NodeID、Unique 和 API 单调时钟边界归属 GETATTR，区分协议 NodeID 与持久 inode；当前四窗全部指向修改父目录，不支持以收窄全局 stamp 解释此负载的主要请求。保留首版 CREATE 日志解析缺陷与离线修正，不把发出长 TTL 当作内核采纳，也不当吞吐、XFS 或完整 xfstests 证据。
+
 [错误转换快路径验证](metadata-errno-fast-validation-20261113.md)及[配对 JSON](metadata-errno-fast-validation-20261113.json)维护已采用的 `RequestErrno` 契约：nil 返回成功，精确 `syscall.Errno` 直接返回，健康请求的 EINTR 仍转 EIO；wrapped/join/custom error 保留原 `errors.Is`/`errors.As` 优先级。RAM 转换的 CPU/分配收益与真实 FUSE 配对结果分开，完整回归、同步重开及生产守卫分别绑定；不把微基准收益当作吞吐增幅或整体 XFS 目标达成。
 
 `metadata-current-create-profile-20261113.md/.json` 绑定干净628运行时P1/P16的1130496次CREATE诊断：perf三控制ACK为实测5字节，首个4字节假设失败保留；45s GoHTTP仍无启动ACK，API邻接/CPU分母与吞吐分开。记录成功typed Errno0走反射的下一步候选但未实现，801+2绑定、4普通代、完整重开和离线parser更正不作XFS/完整xfstests达标。

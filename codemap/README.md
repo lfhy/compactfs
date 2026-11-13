@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[父目录请求追踪](../docs/metadata-parent-request-trace-20261113.md)及[配对 JSON](../docs/metadata-parent-request-trace-20261113.json)以实际协议 NodeID 归属当前 CREATE/UNLINK 的 GETATTR，四个 Debug 小窗口全部落在被修改父目录；保留父目录 fence、解析修正与性能证据边界，不据此改变全局 stamp 或宣称 XFS 达标。
+
 [错误转换快路径](../docs/metadata-errno-fast-validation-20261113.md)及[配对 JSON](../docs/metadata-errno-fast-validation-20261113.json)记录共享 core 已采用的 nil/exact Errno 转换与取消映射契约。收益证据侧重 CPU/分配，真实 CREATE 吞吐变化较小且逐对有负值；同轮 CREATE/UNLINK 仍慢于 XFS，完整优化目标继续进行。
 
 [当前 CREATE 诊断](../docs/metadata-current-create-profile-20261113.md)记录628干净运行时两例CPU/cycles、1130496次成功及4普通代完整重开；成功Errno0转换为待验证候选，工具ACK修正、profile分母和完整目标缺口保留，不作吞吐或XFS达标声明。

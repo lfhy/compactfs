@@ -1,0 +1,845 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-13",
+  "title": "父目录请求归属诊断",
+  "status": "DIAGNOSTIC_COMPLETED_NO_PRODUCT_CHANGE",
+  "conclusion": {
+    "text": "四个小型 API 窗口的 2368 个 GETATTR 全部属于实际修改的 job 父目录；2346 个输出长 TTL、22 个输出零 TTL。此证据不支持以收窄全局 stamp 为主要手段解决这组请求，保留 parent prefence。",
+    "product_runtime_changed": false,
+    "performance_adoption_claim": false,
+    "throughput_evidence": false,
+    "XFS_comparison": false,
+    "kernel_lease_acceptance_proven": false,
+    "inner_stamp_reason_observed": false,
+    "overall_XFS_goal_achieved": false,
+    "full_xfstests_claim": false
+  },
+  "source_and_build": {
+    "base_commit": "14841fb5740c7098a27785a472f71412f7f80289",
+    "product_tree": "/data1/compactfs-meta-wire-z8m8ef9u/tree",
+    "clean_product_source": true,
+    "product_Go_mod_inputs": 760,
+    "QA_inputs": 765,
+    "QA_source_changed": [],
+    "driver_uses_public_SDK_Mount": true,
+    "go_fuse_or_product_patch": false,
+    "debug_logger_enabled": true,
+    "go_version": "go version go1.26.0 linux/amd64",
+    "GOWORK": "off",
+    "normal_build_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "build_flags": [
+      "-trimpath",
+      "-buildvcs=false"
+    ],
+    "driver_ELF_sha256": "16aee3f2b67bd22dd2c24922703a16ed073cab100d6f4a23943b155479462e09",
+    "helper_ELF_sha256": "a33c3ed1324dc16bb0be1843ffc35abddcdb00782d203fa125b642866360126d"
+  },
+  "settings": {
+    "metadata_engine": "native",
+    "backend": "local",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "workers": 4,
+    "write_queue": 32,
+    "read_workers": 4,
+    "read_ahead": 4,
+    "read_cache_bytes": 33554432,
+    "SyncBackend": true,
+    "history": false,
+    "staging": false,
+    "writeback": false,
+    "backup": false,
+    "exclusive_metadata_cache": true,
+    "cached_IO": true,
+    "default_permissions": true,
+    "noatime": true,
+    "READDIRPLUS": "default",
+    "allow_other": true,
+    "CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "helper_only_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG_unchanged": true,
+    "affinity_is_not_exclusive_CPU": true
+  },
+  "tool_changes": {
+    "helper_existing_actions_enabled": [
+      "seed-base",
+      "create",
+      "verify-present",
+      "unlink",
+      "sync-dirs",
+      "verify-base",
+      "verify"
+    ],
+    "modification_syscalls_changed": false,
+    "mutation_retry": false,
+    "original_source_and_tests_retained": true,
+    "retained_tests_byte_identical": true,
+    "additional_behavior": "API 前后 CLOCK_MONOTONIC 事件；UNLINK 准入失败前后的诊断计数保留。原逐名字一次 Open/Close 或 unlink 及错误后不重放保持。",
+    "writer": "seq、CLOCK_MONOTONIC 和完整 JSON 行写入共用一把锁；短写/失败记 sticky error，终态拒绝成功。"
+  },
+  "QA": {
+    "tool_commands": [
+      {
+        "label": "helper-normal",
+        "exit_code": 0,
+        "CGO_ENABLED": "0",
+        "test_counts": {
+          "pass_events": 18,
+          "leaf_pass": 15,
+          "skip_events": 0,
+          "fail_events": 0
+        }
+      },
+      {
+        "label": "helper-race",
+        "exit_code": 0,
+        "CGO_ENABLED": "1",
+        "test_counts": {
+          "pass_events": 18,
+          "leaf_pass": 15,
+          "skip_events": 0,
+          "fail_events": 0
+        }
+      },
+      {
+        "label": "driver-normal",
+        "exit_code": 0,
+        "CGO_ENABLED": "0",
+        "test_counts": {
+          "pass_events": 10,
+          "leaf_pass": 8,
+          "skip_events": 0,
+          "fail_events": 0
+        }
+      },
+      {
+        "label": "driver-race",
+        "exit_code": 0,
+        "CGO_ENABLED": "1",
+        "test_counts": {
+          "pass_events": 10,
+          "leaf_pass": 8,
+          "skip_events": 0,
+          "fail_events": 0
+        }
+      },
+      {
+        "label": "helper-build",
+        "exit_code": 0,
+        "CGO_ENABLED": "0"
+      },
+      {
+        "label": "driver-build",
+        "exit_code": 0,
+        "CGO_ENABLED": "0"
+      }
+    ],
+    "exact_argv_and_log_hashes_receipt": "/data1/compactfs-meta-wire-z8m8ef9u/qa/results.json",
+    "scope": "工具普通/race/构建资格；不冒充本步新增产品全仓或完整 xfstests 回归。",
+    "parser_v1_synthetic_tests": {
+      "tests": 7,
+      "exit_code": 0,
+      "actual_CreateOut_layout_covered": false
+    },
+    "parser_v2_first_QA": {
+      "tests_run": 9,
+      "errors": 6,
+      "exit_code": 1,
+      "cause": "CREATE 解析代码块误置 rx 分支；只属纯 Python QA，原日志保留。"
+    },
+    "parser_v2_final_QA": {
+      "tests": 9,
+      "errors": 0,
+      "exit_code": 0
+    },
+    "parser_v2_real_log_execute": {
+      "runs": 1,
+      "exit_code": 0,
+      "workload_replayed": false
+    }
+  },
+  "measurement_boundaries": {
+    "cases": [
+      {
+        "P": 1,
+        "base_files": 32,
+        "job_files": 256
+      },
+      {
+        "P": 16,
+        "base_files": 32,
+        "job_files": 512
+      }
+    ],
+    "API_windows": 4,
+    "successful_mutations": 1536,
+    "errors": 0,
+    "short_windows": 4,
+    "API_clock": "完整预检、路径和 worker ready 后，在计时/release 前写 begin，完成 timer/self-RUSAGE 后写 end；FORCE observer 在外。",
+    "protocol_window_membership": "按 rx 的 CLOCK_MONOTONIC 纳秒划窗，再用同代 Unique 匹配 tx；不按 caller PID 丢掉 helper 线程。",
+    "logger_timestamps": "rx 是 handler 日志时刻，tx 在设备 write 前；均不是内核 lease ACK。",
+    "Debug_perturbs_scheduling": true,
+    "rates_in_raw_not_performance_evidence": true
+  },
+  "windows": [
+    {
+      "P": 1,
+      "action": "create",
+      "N": 256,
+      "generation": 0,
+      "api_phase_ns": [
+        800657190565788,
+        800657217923589
+      ],
+      "parent_path": "/work/j000000",
+      "graph_proof": [
+        {
+          "parent": 1,
+          "name": "work",
+          "child": 3,
+          "ino": 3,
+          "kind": "directory",
+          "request_unique": 34,
+          "rx_seq": 36,
+          "tx_seq": 39,
+          "established_ns": 800657119137929,
+          "active": true
+        },
+        {
+          "parent": 3,
+          "name": "j000000",
+          "child": 38,
+          "ino": 38,
+          "kind": "directory",
+          "request_unique": 610,
+          "rx_seq": 682,
+          "tx_seq": 685,
+          "established_ns": 800657190293008,
+          "active": true
+        }
+      ],
+      "parent_node_id": 38,
+      "parent_attr_ino": 38,
+      "parent_kind": "directory",
+      "command_index": 1,
+      "attempted": 256,
+      "succeeded": 256,
+      "errors": 0,
+      "API_dispatched": true,
+      "API_seconds_diagnostic_only": 0.027203551,
+      "protocol_opcounts": {
+        "CREATE": 256,
+        "FLUSH": 256,
+        "GETATTR": 255,
+        "LOOKUP": 256,
+        "RELEASE": 255
+      },
+      "getattr_count": 255,
+      "getattr_categories": {
+        "parent": 255
+      },
+      "getattr_nodes": {
+        "38": 255
+      },
+      "getattr_status_histogram": {
+        "OK": 255
+      },
+      "getattr_reply_TTL_seconds": {
+        "3600.0": 255
+      },
+      "getattr_tx_outside_API_phase": 0,
+      "lookup_negative_ENOENT": 256,
+      "lookup_negative_zero_node": 0,
+      "lookup_other_errors": 0,
+      "notification_targets": {
+        "38": 256
+      },
+      "create_entry_reply_TTL_seconds": null
+    },
+    {
+      "P": 1,
+      "action": "unlink",
+      "N": 256,
+      "generation": 1,
+      "api_phase_ns": [
+        800657506092848,
+        800657517954356
+      ],
+      "parent_path": "/work/j000000",
+      "graph_proof": [
+        {
+          "parent": 1,
+          "name": "work",
+          "child": 3,
+          "ino": 3,
+          "kind": "directory",
+          "request_unique": 28,
+          "rx_seq": 28,
+          "tx_seq": 29,
+          "established_ns": 800657434857371,
+          "active": true
+        },
+        {
+          "parent": 3,
+          "name": "j000000",
+          "child": 4,
+          "ino": 38,
+          "kind": "directory",
+          "request_unique": 30,
+          "rx_seq": 30,
+          "tx_seq": 31,
+          "established_ns": 800657434896017,
+          "active": true
+        }
+      ],
+      "parent_node_id": 4,
+      "parent_attr_ino": 38,
+      "parent_kind": "directory",
+      "command_index": 5,
+      "attempted": 256,
+      "succeeded": 256,
+      "errors": 0,
+      "API_dispatched": true,
+      "API_seconds_diagnostic_only": 0.011779646,
+      "protocol_opcounts": {
+        "FORGET": 256,
+        "GETATTR": 255,
+        "UNLINK": 256
+      },
+      "getattr_count": 255,
+      "getattr_categories": {
+        "parent": 255
+      },
+      "getattr_nodes": {
+        "4": 255
+      },
+      "getattr_status_histogram": {
+        "OK": 255
+      },
+      "getattr_reply_TTL_seconds": {
+        "3600.0": 255
+      },
+      "getattr_tx_outside_API_phase": 0,
+      "lookup_negative_ENOENT": 0,
+      "lookup_negative_zero_node": 0,
+      "lookup_other_errors": 0,
+      "notification_targets": {
+        "4": 256
+      },
+      "create_entry_reply_TTL_seconds": null
+    },
+    {
+      "P": 16,
+      "action": "create",
+      "N": 512,
+      "generation": 3,
+      "api_phase_ns": [
+        800657923422160,
+        800657970910120
+      ],
+      "parent_path": "/work/j000000",
+      "graph_proof": [
+        {
+          "parent": 1,
+          "name": "work",
+          "child": 3,
+          "ino": 3,
+          "kind": "directory",
+          "request_unique": 34,
+          "rx_seq": 36,
+          "tx_seq": 39,
+          "established_ns": 800657853723868,
+          "active": true
+        },
+        {
+          "parent": 3,
+          "name": "j000000",
+          "child": 38,
+          "ino": 38,
+          "kind": "directory",
+          "request_unique": 592,
+          "rx_seq": 664,
+          "tx_seq": 667,
+          "established_ns": 800657922925707,
+          "active": true
+        }
+      ],
+      "parent_node_id": 38,
+      "parent_attr_ino": 38,
+      "parent_kind": "directory",
+      "command_index": 10,
+      "attempted": 512,
+      "succeeded": 512,
+      "errors": 0,
+      "API_dispatched": true,
+      "API_seconds_diagnostic_only": 0.047379134,
+      "protocol_opcounts": {
+        "CREATE": 512,
+        "FLUSH": 512,
+        "GETATTR": 842,
+        "LOOKUP": 512,
+        "RELEASE": 512
+      },
+      "getattr_count": 842,
+      "getattr_categories": {
+        "parent": 842
+      },
+      "getattr_nodes": {
+        "38": 842
+      },
+      "getattr_status_histogram": {
+        "OK": 842
+      },
+      "getattr_reply_TTL_seconds": {
+        "3600.0": 833,
+        "0.0": 9
+      },
+      "getattr_tx_outside_API_phase": 0,
+      "lookup_negative_ENOENT": 512,
+      "lookup_negative_zero_node": 0,
+      "lookup_other_errors": 0,
+      "notification_targets": {
+        "38": 512
+      },
+      "create_entry_reply_TTL_seconds": null
+    },
+    {
+      "P": 16,
+      "action": "unlink",
+      "N": 512,
+      "generation": 4,
+      "api_phase_ns": [
+        800658309812849,
+        800658357475499
+      ],
+      "parent_path": "/work/j000000",
+      "graph_proof": [
+        {
+          "parent": 1,
+          "name": "work",
+          "child": 3,
+          "ino": 3,
+          "kind": "directory",
+          "request_unique": 28,
+          "rx_seq": 28,
+          "tx_seq": 29,
+          "established_ns": 800658216247993,
+          "active": true
+        },
+        {
+          "parent": 3,
+          "name": "j000000",
+          "child": 4,
+          "ino": 38,
+          "kind": "directory",
+          "request_unique": 30,
+          "rx_seq": 30,
+          "tx_seq": 31,
+          "established_ns": 800658216288570,
+          "active": true
+        }
+      ],
+      "parent_node_id": 4,
+      "parent_attr_ino": 38,
+      "parent_kind": "directory",
+      "command_index": 14,
+      "attempted": 512,
+      "succeeded": 512,
+      "errors": 0,
+      "API_dispatched": true,
+      "API_seconds_diagnostic_only": 0.047571194,
+      "protocol_opcounts": {
+        "FORGET": 511,
+        "GETATTR": 1016,
+        "UNLINK": 512
+      },
+      "getattr_count": 1016,
+      "getattr_categories": {
+        "parent": 1016
+      },
+      "getattr_nodes": {
+        "4": 1016
+      },
+      "getattr_status_histogram": {
+        "OK": 1016
+      },
+      "getattr_reply_TTL_seconds": {
+        "0.0": 13,
+        "3600.0": 1003
+      },
+      "getattr_tx_outside_API_phase": 0,
+      "lookup_negative_ENOENT": 0,
+      "lookup_negative_zero_node": 0,
+      "lookup_other_errors": 0,
+      "notification_targets": {
+        "4": 512
+      },
+      "create_entry_reply_TTL_seconds": null
+    }
+  ],
+  "totals": {
+    "GETATTR": 2368,
+    "GETATTR_parent": 2368,
+    "GETATTR_nonparent": 0,
+    "GETATTR_TTL_3600": 2346,
+    "GETATTR_TTL_0": 22,
+    "CREATE_API": 768,
+    "UNLINK_API": 768,
+    "CREATE_API_LOOKUP_ENOENT": 768,
+    "parent_notifications": 1536
+  },
+  "parser_history": {
+    "v1_defect": "Entry 正则要求 tE/tA；实际 CREATE Debug 回复省略 TTL，导致 child Attr 被写入请求 parent，部分 node_before/kind 错误。",
+    "v1_synthetic_seven_passed_despite_defect": true,
+    "old_parser_and_output_unchanged": true,
+    "v1_header_GETATTR_TTL_and_parent_counts_unchanged": true,
+    "v2_fix": "识别真实 CREATE child header 与 FH；不能识别的成功 entry 不再写 parent，保留并标明。",
+    "v2_actual_CREATE_headers_parsed": 834,
+    "v2_actual_CREATE_by_generation": {
+      "0": 289,
+      "3": 545
+    },
+    "v2_successful_entry_unparsed": 0,
+    "v2_parent_GETATTR_snapshot_not_directory": 0,
+    "CREATE_entry_reply_TTL_seconds": null,
+    "CREATE_TTL_reason": "官方 Debug 简写不输出 tE/tA；不从源码或 GETATTR 推断实际 CREATE wire TTL。",
+    "extra_v2_QA_failure_retained": true,
+    "no_runtime_or_workload_retry": true
+  },
+  "lifecycle_and_integrity": {
+    "native_generations": 6,
+    "ordinary_umount_process_exit0": 6,
+    "stock_Wait_only": true,
+    "explicit_ServeDone_observed": false,
+    "per_case_pipeline": [
+      "seed/full preflight",
+      "CREATE once",
+      "directory fsync/present validation",
+      "ordinary close",
+      "fresh daemon full present/base verification without reseed",
+      "UNLINK once",
+      "directory fsync/base/absence postcheck",
+      "ordinary close",
+      "fresh final daemon full verification without reseed",
+      "ordinary close"
+    ],
+    "helper_commands": 18,
+    "helper_stdout_stderr_logs": 36,
+    "wire_logs": 6,
+    "ready_bound_files": 794,
+    "production_files": 2,
+    "bindings_unchanged": true,
+    "production_hashes_unchanged": true,
+    "production_mount_unchanged": true,
+    "all_owned_sessions_empty": true,
+    "all_owned_mounts_absent": true,
+    "generations": [
+      {
+        "generation": 0,
+        "reason": "new diagnostic volume",
+        "pid": 1131502,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 4432,
+        "unparsed_lines_retained": 10,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      },
+      {
+        "generation": 1,
+        "reason": "fresh created-file validation, no reseed",
+        "pid": 1131557,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 3678,
+        "unparsed_lines_retained": 4,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      },
+      {
+        "generation": 2,
+        "reason": "fresh final validation, no reseed",
+        "pid": 1131593,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 634,
+        "unparsed_lines_retained": 4,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      },
+      {
+        "generation": 3,
+        "reason": "new diagnostic volume",
+        "pid": 1131614,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 8679,
+        "unparsed_lines_retained": 7,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      },
+      {
+        "generation": 4,
+        "reason": "fresh created-file validation, no reseed",
+        "pid": 1131678,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 8044,
+        "unparsed_lines_retained": 10,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      },
+      {
+        "generation": 5,
+        "reason": "fresh final validation, no reseed",
+        "pid": 1131731,
+        "ordinary_closed": true,
+        "process_exit_code": 0,
+        "session_after": [],
+        "driver_completed": true,
+        "driver_close_error": "",
+        "driver_log_errors": 0,
+        "wire_records": 1146,
+        "unparsed_lines_retained": 4,
+        "unmatched_tx": 0,
+        "unmatched_expected_reply": 0,
+        "duplicate_rx": 0,
+        "envelope_order_errors": 0
+      }
+    ]
+  },
+  "independent_check": {
+    "path": "/data1/compactfs-meta-wire-z8m8ef9u/independent-check.json",
+    "sha256": "99dda0cafdf26ed55a231d1235779f82edb777cd7e675c128c8e9db288e1e06c",
+    "checks_passed": 259,
+    "checks_failed": 0,
+    "blocking_failures": []
+  },
+  "final_guards": {
+    "path": "/data1/compactfs-meta-wire-z8m8ef9u/final-guards.json",
+    "sha256": "315b03ac3cf23d075a5389169ee4f05c4779baa53b07ab8355e812ae5d5a0ae8",
+    "ok": true,
+    "checks": {
+      "main_product_760_same_as_frozen": true,
+      "all_794_bound_inputs_unchanged": true,
+      "production_files_unchanged": true,
+      "production_mount_unchanged": true,
+      "all_6_ordinary_closed": true,
+      "owned_mounts_absent": true,
+      "driver_pids_absent": true,
+      "helper_pids_absent": true,
+      "all_18_helpers_zero": true,
+      "independent_259_pass": true
+    }
+  },
+  "limits": [
+    "两份 tiny 数据集、四 API 窗口只证明这组请求归属，不把 Debug 速率外推为当前全规模性能或全部差距比例。",
+    "NodeID 在每代独立登记；CREATE 父 n38/ino38，fresh UNLINK 父 n4/ino38，由该代 work→job 名字边证明。",
+    "GETATTR 长/零 TTL 是用户态 Debug 输出；不证明内核已采纳、不观察内核请求 reason 或内部 active/epoch 原因。",
+    "notify 请求带目标；完成日志不带目标或 Unique，并发下不按邻接发明一一配对，prefence 不当唯一原因。",
+    "39 条未解析的启动/卸载日志保留原文；RELEASE/FORGET 可跨 API 边界，窗口内 255/511 不能当丢请求，FORGET 无回复。",
+    "6 代普通卸载 + stock Server.Wait + process wait0；没有显式 ServeDone、断电验证或完整 xfstests。",
+    "保留 parent-wire 正负控的正确性约束；既有自然 GETATTR 重读资格失败不因本诊断而改写。",
+    "下一步 CREATE 分配热点归因只是候选，不承诺优化收益、同轮 XFS、数学上限或整体目标达成。"
+  ],
+  "related_repository_evidence": [
+    "docs/metadata-kernel-cache.md",
+    "docs/metadata-fuse-getattr-reread-diagnostic-20261113.md",
+    "docs/metadata-current-create-profile-20261113.md"
+  ],
+  "artifact_refs": [
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/plan.json",
+      "sha256": "2ddec2ba1eaf8fe54c2d6bcc6a62022fb1d914c4cf262426292c0bc2d1c04b33"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/ready.json",
+      "sha256": "9396dc971baebc262c1bc7e4f9b5d33412af6b4ab94e57371944f16d7c94310b"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run.py",
+      "sha256": "f3a450896ab0e5c382a4af104e56c78bc64c63ec4974048b5a3bcac2659ff282"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/results.json",
+      "sha256": "2a17ff9a1c3264cf7442f9f548a2ba3a04aa0e32151ae074f6604363f6a4f671"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/root-check.json",
+      "sha256": "f53fa04354c7dc7dc629b9400d6b481a90c68c6cd761468e7c8076e9c41925cf"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/independent-check.json",
+      "sha256": "99dda0cafdf26ed55a231d1235779f82edb777cd7e675c128c8e9db288e1e06c"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/final-guards.json",
+      "sha256": "315b03ac3cf23d075a5389169ee4f05c4779baa53b07ab8355e812ae5d5a0ae8"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/results.json",
+      "sha256": "d41c71b47b94059c044d94a0ed904497ac997bc5e56674f1168538758e66fddf"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/source-before.json",
+      "sha256": "9313e0dc3bf2e7e914b6e4ff91b46a142aed53202efb541ec61c2ca85105cbf2"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/trace-driver.go",
+      "sha256": "42300acd4237ae1d2374a03343847b16bdaf6f37843b30ef60a4588805f839c8"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/trace-driver_test.go",
+      "sha256": "ff2695ffc7f875f9f340c292f742896ea2245de66b3d847bbc35843668767b1e"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/trace-driver",
+      "sha256": "16aee3f2b67bd22dd2c24922703a16ed073cab100d6f4a23943b155479462e09"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/create-helper.go.original",
+      "sha256": "853889a2cbc4f381c74808d25dbe83cbec50e45044f906561959c0d24c05b0c3"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/create-helper_test.go.original",
+      "sha256": "bb05e0b2bbffa3bf0c979b737d52a89d6fb8cfb9b0bec1ecdcd57f138b7a3354"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/diagnostic-helper.diff",
+      "sha256": "8859f584ceec6d17eef87eda2431cf693cc3e3743f78beaa7ecdfa828a350d4b"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/diagnostic-helper.go",
+      "sha256": "ad127a1aa472e6b2de686a0bfff0aa2a2cd53f37104610d86e3a8f57ea7164c6"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/diagnostic-helper_test.go",
+      "sha256": "bb05e0b2bbffa3bf0c979b737d52a89d6fb8cfb9b0bec1ecdcd57f138b7a3354"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/tools/trace_phase_test.go",
+      "sha256": "f02057126f10c9b9c03576760fe71d8ed91d5d9e989ae22cc1f974b91437f45a"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/diagnostic-helper",
+      "sha256": "a33c3ed1324dc16bb0be1843ffc35abddcdb00782d203fa125b642866360126d"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/analyze.py",
+      "sha256": "80dc5050f132bd27306ce30a14ab6fdd1d215c560c9b825bcc9a052ad3bc7fa4"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/test_analyze.py",
+      "sha256": "bfe4df431481f9c0967c6d3defcca67fffa01df1f7ecff22d69b54dca946a753"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/analysis.json",
+      "sha256": "6600d48cf89ec7ee02ecc39cb17c0f871d8b68190cdafea184fe81bc5bd234ee"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/python-parser.json",
+      "sha256": "01a1d9313390ae9539f605e7eb0868d99b8b7beed54ca30bc12f1e8acbfe2f1c"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/python-parser.stderr",
+      "sha256": "797c4a306071f0cd8db244eb61681b0ad45a4c276abb50b8c07c7f1c416c7cdd"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/analyze_v2.py",
+      "sha256": "ac48a854cee318e4ced2c7cfd7c34d922fbe521fdacf1f94337300c63e02be91"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/test_analyze_v2.py",
+      "sha256": "dab134fe56cd622b52c535e6a5e8c92739cf698fae37d9834f832a489bbb7bb1"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/analysis-v2.json",
+      "sha256": "aaac490316cb7f74c9b55b77b3a88cc5f7eb7c6ba12244787d39008c3fafccbf"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/parser-v2-tests.json",
+      "sha256": "37d745f18440eaaf11795cbdeac3206fb7f8502b01232b04eca30954c4fc4f0e"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/parser-v2-tests.stderr",
+      "sha256": "db3d36176206215ad25298704547fde6a3753df538a16e85749db4281a54d53e"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/parser-v2-tests-02.json",
+      "sha256": "9e3a13d6376ff3016d15b299bb1567fc7e91de7e2a79178fe45fc9d23b6e2d1e"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/parser-v2-tests-02.stderr",
+      "sha256": "51800754f8ed46b92b1274c02c354939d6d399ed6263e332fc00dae17a091b65"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/qa/parser-v2-receipt.json",
+      "sha256": "b55a7befb8207e6b47516cb3cd10411b9f9c013d2535c41c33fc1bdf83ce5715"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-00.jsonl",
+      "sha256": "f464f7ee2b29b843be1e4d3b4d80cbf87e3bd89bd0bb00e6e1553c55dd3cd1f1"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-01.jsonl",
+      "sha256": "a5bf69bc3a80f316bda0f5cfd205c2fcbdb481027e801aa4e69689b8eca85f35"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-02.jsonl",
+      "sha256": "8a85c7b0f5c09044089a88218847b3d28a9582b808c0311bf76e9a9e32df37ad"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-03.jsonl",
+      "sha256": "22dc5f4d2ad0acbd0975e7b36fea6f42bf1b5ade7690f21c6b5a1a75fa813e28"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-04.jsonl",
+      "sha256": "e9e4497316629b11f7e45db8cb93cc4049819dd96b8a1658ed184c3b869d0479"
+    },
+    {
+      "path": "/data1/compactfs-meta-wire-z8m8ef9u/run/logs/wire-05.jsonl",
+      "sha256": "35c479f6ce051d1e703b72b8ad2ebb9ceb17518e0b7cddbcff2f4ed0530e3783"
+    }
+  ]
+}

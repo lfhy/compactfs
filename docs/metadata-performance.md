@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[父目录协议请求追踪](metadata-parent-request-trace-20261113.md)及[配对 JSON](metadata-parent-request-trace-20261113.json)完成当前 14841fb 的四个 Debug 小窗口。2368 次 GETATTR 全部指向被修改的 job 父目录；P1 回复均为 1h，P16 仅 22 次为零 TTL。本轮不支持通过收窄全局 stamp 消除这组负载的主要请求，保留父目录 prefence；这只是请求归属证据，不测吞吐或内核租约采纳，既有 XFS 差距仍未解决。
+
 [错误转换快路径验证](metadata-errno-fast-validation-20261113.md)及[配对 JSON](metadata-errno-fast-validation-20261113.json)记录已采用的 nil/exact Errno 快路径，减少错误链遍历与转换分配。RAM 收益与真实吞吐分开：正式 CREATE P1/P16 配对中位为 +1.584071%/+0.021322%，mixed CPU/op 为 −3.713253%/−2.225480%；各负向配对仍保留。相对同轮 XFS 仍慢 4.613728/3.421085 倍，UNLINK 也仍有差距，整体目标尚未达到。
 
 [当前 CREATE CPU/cycles 诊断](metadata-current-create-profile-20261113.md)完成两例1130496次创建和完整重开校验。成功关闭仍走Errno反射给出下一步候选；本轮仅诊断，5字节perf控制ACK与无ACK的GoHTTP边界分列，不把累计CPU或旧样本换算成吞吐。
