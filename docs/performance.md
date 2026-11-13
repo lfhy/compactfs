@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[父目录布局对照](metadata-parent-geometry-diagnostic-20261114.md)固定八窗、同helper/16worker，native split/shared吞吐比1.521/1.669倍；shared仍比XFS慢3.644/3.989倍。四XFS窗均不足5秒、split两次相差6.665倍，全部保留，不取稳定中位或单因果。2097152次创建、8普通native代及全量同步重开通过；未改运行时，整体目标未达。
+
 [CREATE客户端内核等待诊断](metadata-create-client-wait-diagnostic-20261114.md)在未改运行时的四窗中完成524288次创建，实际采到P16父目录rwsem慢路径及P1/P16的FUSE回复等待。8普通代同步重开通过；线程累计不当API占比，on/off耗时变化8.84%/22.66%含采样与交错。保留全部质量、独立复算与解析更正，没有新XFS或运行时采用，整体目标未达。
 
 [原帧内WAL合并筛选](metadata-native-wal-coalescing-validation-20261113.md)以实际commitUpdates加RAM假Write比较12项：多回调CREATE的编码字节下降14%–39%，整组耗时中位却增加0.25%–8.24%，未通过预设提速门槛，运行时候选未采用。当前只保留共同基准与完整负结果，没有新FUSE/XFS数据，整体XFS目标仍未达到。
