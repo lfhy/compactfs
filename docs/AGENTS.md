@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-gmax-real-validation-20261113.md/.json` 保存同928干净ELF的daemon4/8真实卷18行、540万成功删除和全部配对/CPU/XFS；P1/P16中位−5.09686%/−8.66547%，不改默认或追参。159次四字节自有child只读runtime观察在整个helper之外，maxReaders4/8仅源码配置非实测goroutine数；旧污染RAM仅加后继链接，不改JSON/数字，不混入本轮分母或泛化数据压缩性能。
+
 `metadata-native-lastput-validation-20261113.md/.json` 分开保存V1含内部立即模式的十组准备微筛与V2总延迟Put的18例真实删除；保留单callback+48B、不同key组回退及离线格式化错误。V2六项资格通过但真实P1/P16仅−0.08520%/+0.86552%且轮次混合，未达采用门槛，不改主线；13代正常退出/777绑定、目录fsync/重开和混合CPU范围分别记录，XFS仍快约2.65798/2.17303倍，不称性能达标。
 
 `metadata-fuse-inline-reader-validation-20261113.md/.json` 保存相同NodeFS/ramNode下删除备用reader的12行、600万成功修改及全部配对/CPU；P1+7.10%、P16−29.24%未达门槛，不引入产品。读者/handler并行/缓冲预留合变不作纯goroutine成本归因，阻塞handler不能及时读取取消或NotifyReply是独立采用障碍；正常Serve/join不冒充完整中断/payload或产品回归，无同轮XFS或上限结论。

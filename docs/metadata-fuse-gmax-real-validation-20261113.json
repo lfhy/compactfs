@@ -1,0 +1,1014 @@
+{
+  "kind": "compactfs-fuse-gmax-real-validation-v1",
+  "date": "2026-11-13",
+  "decision": "Do not adopt daemon GMAX4 for this workload; throughput gate failed. Keep defaults unchanged; no parameter chasing, extra matrix, profile or replay.",
+  "identities": {
+    "baseline": {
+      "actual_clean_build_head": "9284622d92d1c6ef7e766da1095c9bf4f69e84c3",
+      "runtime_equivalent_to": "3556084f8202e0a0d099d91de6a6712661ce8d3c",
+      "binary": "/data1/compactfs-real-gmax-formal-s76pga4t/compactfs-baseline",
+      "sha256": "faf520fb5956c64f51c538cb17d5f9882fc4785746955c2b62357fa4a8c130eb",
+      "daemon_GOMAXPROCS": 8,
+      "clean_release": "/data1/compactfs-real-gmax-formal-s76pga4t/baseline-clean-release.json",
+      "clean_release_sha256": "1bf0b54cecf1839b2ef955beb67466196959265bcfc075c639bb3e91115d7be3"
+    },
+    "candidate": {
+      "actual_clean_build_head": "9284622d92d1c6ef7e766da1095c9bf4f69e84c3",
+      "binary": "/data1/compactfs-real-gmax-formal-s76pga4t/compactfs-candidate",
+      "sha256": "faf520fb5956c64f51c538cb17d5f9882fc4785746955c2b62357fa4a8c130eb",
+      "daemon_GOMAXPROCS": 4,
+      "state": "Byte-identical copy of same928cleanELF; no candidate code,fork,build or V1/V2lastPut code"
+    },
+    "helper": {
+      "binary": "/data1/compactfs-real-gmax-formal-s76pga4t/unlink-helper",
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+      "source_sha256": "cd561a819e26d935a7c57ce8d3b008bf56922c4a679c34fed7904c3bd8fbc292",
+      "reused_from": "/data1/compactfs-native-prepare-formal-z4l6mjgy/unlink-helper",
+      "build": "existing qualified ELF reused byte-exact; no helper build needed"
+    },
+    "product_source_changed": false,
+    "production_changed": false
+  },
+  "configuration": {
+    "engine": "native",
+    "codec": "raw",
+    "chunk_size_bytes": 4194304,
+    "history": false,
+    "writeback": false,
+    "staging": false,
+    "sync_mode": "backend",
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "worker_mode": "local",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "warm_base_files": 100000,
+    "dataset": {
+      "persistent_warm_base": "base/d000000/fNNNNNNNNN,100k immutable empty regular files",
+      "fresh_delete_set": "work/jNNNNNN/fNNNNNNNNN; one new empty regular file per index, never reused across attempts",
+      "file_mode_octal": "0644",
+      "concurrent_geometry": "All workers unlink distinct names in one job directory; same hot-parent geometry for both product versions and XFS",
+      "cpfs_mountpoint": "mntc",
+      "xfs_owned_directory": "mntx",
+      "same_absolute_path_byte_length": true,
+      "same_cpfs_volume_for_all_versions_and_cases": true,
+      "xfs_same_data1_filesystem": true
+    },
+    "helper_gomaxprocs": 8,
+    "daemon_gomaxprocs": {
+      "baseline": 8,
+      "candidate": 4
+    },
+    "kernel_exclusive_metadata_ttl_seconds": 3600
+  },
+  "formal_plan": {
+    "selected_fresh_files_each": 300000,
+    "minimum_single_unlink_api_seconds": 2.0,
+    "conditions": [
+      "baseline",
+      "candidate",
+      "xfs"
+    ],
+    "concurrency": [
+      1,
+      16
+    ],
+    "round_concurrency_orders": [
+      [
+        1,
+        16
+      ],
+      [
+        16,
+        1
+      ],
+      [
+        1,
+        16
+      ]
+    ],
+    "samples": 18,
+    "cpfs_samples": 12,
+    "xfs_samples": 6,
+    "cpfs_version_order": "P1 AB/BA/AB; P16 BA/AB/BA across rounds; all conditions rotate positions within eachP",
+    "formal_duration_rule": "Each sample is exactly one unlink pass over all prepared fresh names, one continuous API interval. If <2s mark duration-insufficient, keep raw; never recreate and silently rerun or pad with preparation.",
+    "round_orders_P1": [
+      [
+        "baseline",
+        "candidate",
+        "xfs"
+      ],
+      [
+        "candidate",
+        "xfs",
+        "baseline"
+      ],
+      [
+        "xfs",
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "round_orders_P16": [
+      [
+        "candidate",
+        "baseline",
+        "xfs"
+      ],
+      [
+        "baseline",
+        "xfs",
+        "candidate"
+      ],
+      [
+        "xfs",
+        "candidate",
+        "baseline"
+      ]
+    ],
+    "schedule": [
+      {
+        "index": 0,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 3,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 4,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "baseline"
+      },
+      {
+        "index": 5,
+        "round": 1,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 6,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "baseline"
+      },
+      {
+        "index": 7,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 8,
+        "round": 2,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 9,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 10,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 11,
+        "round": 2,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 12,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "xfs"
+      },
+      {
+        "index": 13,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "baseline"
+      },
+      {
+        "index": 14,
+        "round": 3,
+        "concurrency": 1,
+        "condition": "candidate"
+      },
+      {
+        "index": 15,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "xfs"
+      },
+      {
+        "index": 16,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "candidate"
+      },
+      {
+        "index": 17,
+        "round": 3,
+        "concurrency": 16,
+        "condition": "baseline"
+      }
+    ]
+  },
+  "formal_adoption_screen": {
+    "throughput": "OneP must have candidate4/baseline8 throughputgain>=5% in everypairedround; otherP everyround>=-3%",
+    "cpu": "EachP pairedmedian mixeddaemon+helperCPU/op increase<=10%",
+    "correctness": "All normalcorrectness/sync/reopen/cleanup/source/ELF/production andeveryruntimeprobePASS",
+    "fail": "Record negative result andstop; no parameterchasing/profile/expandedmatrix/rerun",
+    "passing_scope": "Only suggest envconfiguration for thismetadataworkload; never globaldefault4 or compression/datathroughputclaim",
+    "limits": "3pairs not significance/ceiling. GMAXalso changesstockconfiguredmaxReaders8->4; this is inferredconfiguration,notobservedgoroutines or pure-scheduler isolation."
+  },
+  "results": {
+    "successful_one_shot_unlinks": 5400000,
+    "errors": 0,
+    "minimum_api_seconds": 3.261453019,
+    "short_rows": [],
+    "rows": [
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 0,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.926475606,
+        "ops_per_second": 33607.88885126764,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.01641447,
+        "prepare_sync_seconds": 0.000139944,
+        "terminal_sync_seconds": 0.000161315,
+        "postverify_process_seconds": 5.04845008009579,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "a196324b72f18a2bc4f16378514d876cf357e2dc7d8d52f4ed433b79f1e60432",
+        "helper_cpu_seconds": 1.8115459999999999,
+        "helper_voluntary_switches": 649292,
+        "helper_involuntary_switches": 18,
+        "daemon_observer_cpu_seconds": 10.04,
+        "mixed_observer_cpu_us_per_unlink": 39.50515333333333,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 1,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.389922907,
+        "ops_per_second": 31949.144095353113,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.424367896,
+        "prepare_sync_seconds": 0.000128772,
+        "terminal_sync_seconds": 0.000148953,
+        "postverify_process_seconds": 5.009618074982427,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "b17c3e3ffd2b48d19eb0932d1627aa1ce78f64624db01d9d1b1fb36e355f8933",
+        "helper_cpu_seconds": 1.7921820000000004,
+        "helper_voluntary_switches": 655665,
+        "helper_involuntary_switches": 14,
+        "daemon_observer_cpu_seconds": 8.110000000000003,
+        "mixed_observer_cpu_us_per_unlink": 33.007273333333345,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 2,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.261453019,
+        "ops_per_second": 91983.54176874929,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.419365191,
+        "prepare_sync_seconds": 0.107939015,
+        "terminal_sync_seconds": 0.161631184,
+        "postverify_process_seconds": 0.7649211270036176,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "35697331eec32db8af949393654365089cc1d16a1fe792c7139cb0e70c5b644f",
+        "helper_cpu_seconds": 2.041721,
+        "helper_voluntary_switches": 19609,
+        "helper_involuntary_switches": 7773
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 3,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.923975377,
+        "ops_per_second": 27462.5298617606,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.532477457,
+        "prepare_sync_seconds": 0.000163865,
+        "terminal_sync_seconds": 0.000161154,
+        "postverify_process_seconds": 4.978416780941188,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "7bb357792684d8aa7fe9886230bb432a76fe6a1b0090d7570ef60d6ebe3dea29",
+        "helper_cpu_seconds": 3.631707,
+        "helper_voluntary_switches": 1314112,
+        "helper_involuntary_switches": 9,
+        "daemon_observer_cpu_seconds": 10.940000000000001,
+        "mixed_observer_cpu_us_per_unlink": 48.57235666666668,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599766,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 4,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.991594482,
+        "ops_per_second": 30025.237767651026,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.980070804,
+        "prepare_sync_seconds": 0.000156778,
+        "terminal_sync_seconds": 0.000206956,
+        "postverify_process_seconds": 5.046965294983238,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "50a06209341c2a96063802bb4d27bc4923715311d2cbe585d816ed1d5db81af5",
+        "helper_cpu_seconds": 3.681378,
+        "helper_voluntary_switches": 1296529,
+        "helper_involuntary_switches": 134,
+        "daemon_observer_cpu_seconds": 12.759999999999998,
+        "mixed_observer_cpu_us_per_unlink": 54.80459333333332,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599657,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 5,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.900680847,
+        "ops_per_second": 61215.98393489508,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.407569851,
+        "prepare_sync_seconds": 0.106118538,
+        "terminal_sync_seconds": 0.083914642,
+        "postverify_process_seconds": 0.7664976839441806,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "ae4b279dce1d325eff68cc65f03961173f382dc2254b3fb05a0576151320c035",
+        "helper_cpu_seconds": 4.3068919999999995,
+        "helper_voluntary_switches": 470140,
+        "helper_involuntary_switches": 3406
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 6,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.986973859999999,
+        "ops_per_second": 30039.129390491868,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.75302757,
+        "prepare_sync_seconds": 0.000137224,
+        "terminal_sync_seconds": 0.000138435,
+        "postverify_process_seconds": 5.018975792918354,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "c33965eae5525cf63b14c06903e7bdb03a8190df2cb7b45e8e3a247b9f7a1a14",
+        "helper_cpu_seconds": 3.6906230000000004,
+        "helper_voluntary_switches": 1297108,
+        "helper_involuntary_switches": 79,
+        "daemon_observer_cpu_seconds": 12.990000000000002,
+        "mixed_observer_cpu_us_per_unlink": 55.60207666666668,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599667,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 7,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.700363663,
+        "ops_per_second": 63824.84877957835,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.403472455,
+        "prepare_sync_seconds": 0.109722628,
+        "terminal_sync_seconds": 0.001348459,
+        "postverify_process_seconds": 0.764305648044683,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "38571c3f271e9925ab8375e46b43ec3ba46e1e717330724c733992431e80f7e2",
+        "helper_cpu_seconds": 4.209981,
+        "helper_voluntary_switches": 478648,
+        "helper_involuntary_switches": 3433
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 8,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.934499795,
+        "ops_per_second": 27436.097272339834,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.435608181,
+        "prepare_sync_seconds": 0.000168652,
+        "terminal_sync_seconds": 0.000168284,
+        "postverify_process_seconds": 5.0125808590091765,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "8461527d32221266d7eaa330099f4bd43ea08e565be68036a5360f1b58888eac",
+        "helper_cpu_seconds": 3.6194379999999997,
+        "helper_voluntary_switches": 1310346,
+        "helper_involuntary_switches": 18,
+        "daemon_observer_cpu_seconds": 10.29,
+        "mixed_observer_cpu_us_per_unlink": 46.364793333333324,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599777,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 9,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.54299306,
+        "ops_per_second": 31436.678001733766,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.556072277,
+        "prepare_sync_seconds": 0.000131179,
+        "terminal_sync_seconds": 0.000154143,
+        "postverify_process_seconds": 4.984267538995482,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "0310ab020bbe88f76e4e00c388ed589b6aae0f71776fe8902070689c8785ecfd",
+        "helper_cpu_seconds": 1.7927330000000004,
+        "helper_voluntary_switches": 656309,
+        "helper_involuntary_switches": 8,
+        "daemon_observer_cpu_seconds": 8.649999999999999,
+        "mixed_observer_cpu_us_per_unlink": 34.80910999999999,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 10,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.542669356,
+        "ops_per_second": 84681.90786473159,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.41350366,
+        "prepare_sync_seconds": 0.109723694,
+        "terminal_sync_seconds": 0.154013954,
+        "postverify_process_seconds": 0.7636827940586954,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "e9421ac5ba72564cff04ba0b03d08e98508671835a1d4f266610a3fa7bae5e13",
+        "helper_cpu_seconds": 2.158884,
+        "helper_voluntary_switches": 18002,
+        "helper_involuntary_switches": 8012
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 11,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.056599989,
+        "ops_per_second": 33125.01384232219,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.618005688,
+        "prepare_sync_seconds": 0.000146117,
+        "terminal_sync_seconds": 0.000174739,
+        "postverify_process_seconds": 5.028936590999365,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "7a7433984e093ef83a8cf97e309945dec8d5a8e96adcd1d4bd76396e8c232e75",
+        "helper_cpu_seconds": 1.8312579999999996,
+        "helper_voluntary_switches": 653009,
+        "helper_involuntary_switches": 13,
+        "daemon_observer_cpu_seconds": 9.600000000000001,
+        "mixed_observer_cpu_us_per_unlink": 38.104193333333335,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 12,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.441161442,
+        "ops_per_second": 87179.86791855958,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.402286575,
+        "prepare_sync_seconds": 0.109453692,
+        "terminal_sync_seconds": 0.148210433,
+        "postverify_process_seconds": 0.7708637788891792,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "287d6efc6d29917a803bae1e1963fe5dae3ca9e767aceac8d8ef9a3d8b1fbd4c",
+        "helper_cpu_seconds": 2.050755,
+        "helper_voluntary_switches": 18382,
+        "helper_involuntary_switches": 7749
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 13,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.81313305,
+        "ops_per_second": 34040.10790464579,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.653244766,
+        "prepare_sync_seconds": 0.000126552,
+        "terminal_sync_seconds": 0.000150308,
+        "postverify_process_seconds": 5.013037823955528,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "a9c59d83d4017716632dc895d8b852a109b3b0e51411538e59a88b97678a0273",
+        "helper_cpu_seconds": 1.8283899999999993,
+        "helper_voluntary_switches": 653683,
+        "helper_involuntary_switches": 41,
+        "daemon_observer_cpu_seconds": 9.969999999999999,
+        "mixed_observer_cpu_us_per_unlink": 39.32796666666666,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 14,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.369086548,
+        "ops_per_second": 32020.197322655793,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.566258858,
+        "prepare_sync_seconds": 0.000159497,
+        "terminal_sync_seconds": 0.000134083,
+        "postverify_process_seconds": 4.998830939992331,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "01ea4365628f81467d99d9d54305999fc2458a7d6b2841eaacb9ac9c9566c4e2",
+        "helper_cpu_seconds": 1.7955549999999998,
+        "helper_voluntary_switches": 656926,
+        "helper_involuntary_switches": 11,
+        "daemon_observer_cpu_seconds": 8.200000000000003,
+        "mixed_observer_cpu_us_per_unlink": 33.31851666666668,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 15,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.70964284,
+        "ops_per_second": 63699.09782797882,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.417037361,
+        "prepare_sync_seconds": 0.10560009,
+        "terminal_sync_seconds": 0.102355604,
+        "postverify_process_seconds": 0.7660955489845946,
+        "base_digest_after": "aca4e7a792b956eee5b606e41dda5dfd0347684d05e64b8039ae180554d6d2cd",
+        "api_log_sha256": "f74ed95d865c82da57d3edf4ad900db5051561f952b201670df8a568827eed47",
+        "helper_cpu_seconds": 4.214409999999999,
+        "helper_voluntary_switches": 471986,
+        "helper_involuntary_switches": 3421
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 16,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 11.335360113,
+        "ops_per_second": 26465.855253768594,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.590402221,
+        "prepare_sync_seconds": 0.000126636,
+        "terminal_sync_seconds": 0.000192586,
+        "postverify_process_seconds": 5.00916497502476,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "3341fbe0e3864fc327135a33b7bfba00455da4596ebe0d85dd3b0c5a34cfe226",
+        "helper_cpu_seconds": 3.667058000000001,
+        "helper_voluntary_switches": 1314735,
+        "helper_involuntary_switches": 19,
+        "daemon_observer_cpu_seconds": 11.259999999999998,
+        "mixed_observer_cpu_us_per_unlink": 49.756859999999996,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599711,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 17,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.169655548,
+        "ops_per_second": 29499.52420551737,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.967497352,
+        "prepare_sync_seconds": 0.000151648,
+        "terminal_sync_seconds": 0.000177073,
+        "postverify_process_seconds": 5.030362635035999,
+        "base_digest_after": "a6009404e3f491fcdb888037cd892ea514c9a804dca90944d639b38cd82753f0",
+        "api_log_sha256": "a024d4e2ce5b65a0029afa04cadedbfb15106545731fd1c597ab71db065a6245",
+        "helper_cpu_seconds": 3.72494,
+        "helper_voluntary_switches": 1302138,
+        "helper_involuntary_switches": 242,
+        "daemon_observer_cpu_seconds": 13.79,
+        "mixed_observer_cpu_us_per_unlink": 58.38313333333333,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599686,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      }
+    ],
+    "group_medians": {
+      "1": {
+        "baseline": {
+          "api_seconds": 8.926475606,
+          "ops_per_second": 33607.88885126764,
+          "prepare_seconds_includes_validation": 21.01641447,
+          "prepare_sync_seconds": 0.000139944,
+          "terminal_sync_seconds": 0.000161315,
+          "postverify_process_seconds": 5.028936590999365,
+          "helper_cpu_seconds": 1.8283899999999993,
+          "helper_voluntary_switches": 653009,
+          "helper_involuntary_switches": 18,
+          "daemon_observer_cpu_seconds": 9.969999999999999,
+          "mixed_observer_cpu_us_per_unlink": 39.32796666666666
+        },
+        "candidate": {
+          "api_seconds": 9.389922907,
+          "ops_per_second": 31949.144095353113,
+          "prepare_seconds_includes_validation": 21.556072277,
+          "prepare_sync_seconds": 0.000131179,
+          "terminal_sync_seconds": 0.000148953,
+          "postverify_process_seconds": 4.998830939992331,
+          "helper_cpu_seconds": 1.7927330000000004,
+          "helper_voluntary_switches": 656309,
+          "helper_involuntary_switches": 11,
+          "daemon_observer_cpu_seconds": 8.200000000000003,
+          "mixed_observer_cpu_us_per_unlink": 33.31851666666668
+        },
+        "xfs": {
+          "api_seconds": 3.441161442,
+          "ops_per_second": 87179.86791855958,
+          "prepare_seconds_includes_validation": 5.41350366,
+          "prepare_sync_seconds": 0.109453692,
+          "terminal_sync_seconds": 0.154013954,
+          "postverify_process_seconds": 0.7649211270036176,
+          "helper_cpu_seconds": 2.050755,
+          "helper_voluntary_switches": 18382,
+          "helper_involuntary_switches": 7773
+        }
+      },
+      "16": {
+        "baseline": {
+          "api_seconds": 9.991594482,
+          "ops_per_second": 30025.237767651026,
+          "prepare_seconds_includes_validation": 21.967497352,
+          "prepare_sync_seconds": 0.000151648,
+          "terminal_sync_seconds": 0.000177073,
+          "postverify_process_seconds": 5.030362635035999,
+          "helper_cpu_seconds": 3.6906230000000004,
+          "helper_voluntary_switches": 1297108,
+          "helper_involuntary_switches": 134,
+          "daemon_observer_cpu_seconds": 12.990000000000002,
+          "mixed_observer_cpu_us_per_unlink": 55.60207666666668
+        },
+        "candidate": {
+          "api_seconds": 10.934499795,
+          "ops_per_second": 27436.097272339834,
+          "prepare_seconds_includes_validation": 21.532477457,
+          "prepare_sync_seconds": 0.000163865,
+          "terminal_sync_seconds": 0.000168284,
+          "postverify_process_seconds": 5.00916497502476,
+          "helper_cpu_seconds": 3.631707,
+          "helper_voluntary_switches": 1314112,
+          "helper_involuntary_switches": 18,
+          "daemon_observer_cpu_seconds": 10.940000000000001,
+          "mixed_observer_cpu_us_per_unlink": 48.57235666666668
+        },
+        "xfs": {
+          "api_seconds": 4.70964284,
+          "ops_per_second": 63699.09782797882,
+          "prepare_seconds_includes_validation": 5.407569851,
+          "prepare_sync_seconds": 0.106118538,
+          "terminal_sync_seconds": 0.083914642,
+          "postverify_process_seconds": 0.7660955489845946,
+          "helper_cpu_seconds": 4.214409999999999,
+          "helper_voluntary_switches": 471986,
+          "helper_involuntary_switches": 3421
+        }
+      }
+    },
+    "paired": {
+      "1": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 0.9506441846658285,
+          "throughput_change_percent": -4.935581533417155,
+          "mixed_observer_cpu_per_op_change_percent": -16.44818321592808
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 0.9490313921489953,
+          "throughput_change_percent": -5.096860785100466,
+          "mixed_observer_cpu_per_op_change_percent": -8.647560924615671
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 0.9406608643060641,
+          "throughput_change_percent": -5.93391356939359,
+          "mixed_observer_cpu_per_op_change_percent": -15.280347572846754
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 0.9146482060950915,
+          "throughput_change_percent": -8.535179390490855,
+          "mixed_observer_cpu_per_op_change_percent": -11.371741468385398
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 0.913345287597584,
+          "throughput_change_percent": -8.665471240241596,
+          "mixed_observer_cpu_per_op_change_percent": -16.613198439890443
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 0.8971621057135091,
+          "throughput_change_percent": -10.283789428649094,
+          "mixed_observer_cpu_per_op_change_percent": -14.775283272451977
+        }
+      ]
+    },
+    "paired_median_throughput_change_percent": {
+      "1": -5.096860785100466,
+      "16": -8.665471240241596
+    },
+    "paired_median_mixed_observer_cpu_change_percent": {
+      "1": -15.280347572846754,
+      "16": -14.775283272451977
+    },
+    "xfs_over_candidate_paired": {
+      "1": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.879061219737901
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.69372953020231
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.7226524259073113
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.2290730039454045
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.3263093196540185
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.406840709177853
+        }
+      ]
+    },
+    "xfs_over_candidate_paired_median": {
+      "1": 2.7226524259073113,
+      "16": 2.3263093196540185
+    },
+    "screen_gate": {
+      "throughput_passed": false,
+      "mixed_cpu_medians_passed": true,
+      "all_durations_sufficient": true,
+      "all_correctness_sync_reopen_cleanup_runtime_guards_passed": true,
+      "passed": false,
+      "decision": "Gate failed: do not suggest GMAX4 for this workload; no parameter chasing, profile, expanded matrix or replay"
+    },
+    "normal_umount_and_observed_wait0_generations": 13,
+    "bound_files": 16,
+    "source_elf_production_resource_guards_passed": true
+  },
+  "runtime_probe": {
+    "count": 159,
+    "all_passed": true,
+    "observed_counts": {
+      "4": 78,
+      "8": 81
+    },
+    "scope": "Daemon ready and adjacent to every whole CPFS helper process, not API-clock samples; owned PID/starttime/exe inode+SHA/maps bound, four-byte readonly pread, no ptrace/pause/injection",
+    "binding": {
+      "kind": "read-only-runtime-gmax-symbol-binding-v1",
+      "binary_sha256": "faf520fb5956c64f51c538cb17d5f9882fc4785746955c2b62357fa4a8c130eb",
+      "ELF_class": "ELF64",
+      "ELF_endian": "little",
+      "ELF_type": "ET_EXEC",
+      "nm_command": [
+        "nm",
+        "-S",
+        "-an",
+        "/data1/compactfs-real-gmax-formal-s76pga4t/compactfs-baseline"
+      ],
+      "nm_exit_code": 0,
+      "nm_symbol_line": "00000000029a524c 0000000000000004 B runtime.gomaxprocs",
+      "symbol": "runtime.gomaxprocs",
+      "address": 43668044,
+      "address_hex": "0x29a524c",
+      "width_bytes": 4,
+      "Go_type": "int32",
+      "PT_LOAD": {
+        "flags": 6,
+        "vaddr": 42745856,
+        "memsz": 34630336,
+        "file_offset": 38551552,
+        "filesz": 749536
+      },
+      "ptrace_scope_at_preparation": "0",
+      "runtime_source": {
+        "/usr/local/go/src/runtime/runtime2.go": "1aae37f643d6092ab3911ae5bf95b14941e88efc2c17609bb1db29f6c70841dd",
+        "/usr/local/go/src/runtime/debug.go": "01d5f04213a154af89bee99c8acfafa16ff116b83765126ad970c55f4df1d222",
+        "/usr/local/go/src/runtime/proc.go": "b0ea864c1dd251cd9146644863ae9126ca57761dff05862dc80ab0799925fec6"
+      },
+      "state": "Static binding only; no daemon spawned, no process memory read yet",
+      "method": "Only owned directchild /proc/PID/mem O_RDONLY pread4 at boundabsoluteET_EXECsymbol; verifyPIDstarttime,PPid,exeinode+SHA andreadablemapsbefore/after. No ptrace/pause/injection/File.Fd."
+    },
+    "observations_retained_in": "/data1/compactfs-real-gmax-formal-s76pga4t/formal-run/results.json",
+    "observation_scope": "Owned direct-child daemon at ready and before/after entire CPFS helper processes; outside helper execution and API clocks. Verify PID/PPid/starttime/exe inode+SHA/readable mapping before four-byte read and recheck identity afterward; no ptrace, pause, injection or memory write."
+  },
+  "limits": [
+    "Only three paired rounds per P; no statistical significance, causal attribution or mathematical ceiling.",
+    "Same actual928 clean ELF for both daemon settings; tracked Go/modules equal3556084, not a355clean build.",
+    "GMAX env also changes stock configured maxReaders8 to4; source-derived setting, not observed readers/goroutines or pure scheduler isolation.",
+    "API excludes prepare/preflight/fsync/postverify/open/close. Prepare includes dataset validation, not pure creation.",
+    "CPFS directory fsync reaches Fsyncdir->SyncMetadata->Engine.Sync; fresh rw daemon verifies persisted absence+base. XFS directory reopen is not host remount.",
+    "Helper API-adjacent CPU plus daemon wider observer CPU is mixed observation with tick limits, not exact API/profile. Six FUSE counters exclude UNLINK and internal Lookup.",
+    "Helper GMAX8 and asyncpreemptoff1 uniform; only daemon GMAX8/4 changed. No Go/build/smoke/profile/retry/continuation or reuse of contaminated old RAM data.",
+    "GMAX4/8 also changes official configured maxReaders4/8; not an observed reader/goroutine count or pure scheduler measurement.",
+    "This independent fresh real-volume matrix is not a clean subset or replacement of the preserved contaminated RAM GMAX exploration; never pool denominators.",
+    "Both throughput and CPU are reported: about15% lower mixed observer CPU/op does not satisfy the throughput gate. No conclusion about data compression or every GMAX configuration.",
+    "Parent execution authorization is not an independent audit; raw and prior evidence are unmodified."
+  ],
+  "artifact_sha256": {
+    "/data1/compactfs-real-gmax-formal-s76pga4t/formal-run/results.json": "816de42a656267ef98ac04b7c305979ca39638adfb0dc78b67fc57dddf30c193",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/plan.json": "3768629b0f8fb9f1e3327cbdb82879f43e75bfb39b37124c0e7a21f6a680e3ae",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/formal-ready.json": "8734e98143f17dec6d5d406fefd7aecb2a78211a4f2b36cc6e712161548bf343",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/run-formal.py": "2cf646d5c4666d23b1ffaf27735d5a6b5f977ef69b24df03e136d9ae4e995151",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/parent-execution-authorization.json": "649c658d761b767f110b35d92016cdff6bead44658761a54a131ec0002fac14f",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/baseline-clean-release.json": "1bf0b54cecf1839b2ef955beb67466196959265bcfc075c639bb3e91115d7be3",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/baseline-runtime-equivalence.json": "7eb8932c5ec68da28ad34ba7feada40cfa1cd5abd634157794448ecf5c96c221",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/runtime-probe-binding.json": "63a2e85f1731f4fe93633e598c97a49d3ab7c3724768d8fffe3957553599c6ac",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/runner-vs-qualified.diff": "82596b02c3d64f982d954583333555559454416e0d1c8dad173fe824c9dbc629",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/owner.json": "16ea5d04b664b15f12dbe7efc685d1afd45bb29d158ebdb4dc41aecb73b5d2a1",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/PREPARE.md": "a39e4ddd7c90d374775341be730aec48acc5beddd5f02fa05379b7a7938a963b",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/derive.py": "ba7256888ac3615739bc8048b2cc58c32707bd993811288dec9d632365b43686",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/derived-summary.json": "93d006be8cc028bf763f18df1ea7c2429f33502111f6d41e3809d254c8f7fab4",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/REPORT.md": "ab89cec036cbdc69a94a97836b05d407cdad7ba93196da63536056c87e0fc5c1",
+    "/data1/compactfs-real-gmax-formal-s76pga4t/final-receipt.json": "91037e8b38ab190e324a4a8c49a98406b764878a62ea8da7b3f9d4f4c2aa9f6c"
+  }
+}

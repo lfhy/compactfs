@@ -1,5 +1,7 @@
 # GOMAXPROCS：受污染的 RAM FUSE 探索（2026-11-13）
 
+独立后继：[真实卷同ELF GMAX4/8对照](metadata-fuse-gmax-real-validation-20261113.md)使用新的完整矩阵；下文污染结论、原数字及JSON保持原样，不从本组挑选干净子集。
+
 24 个样本完成、0 错误，但外部递归枚举源目录并进入活跃挂载，整组降级为 **contaminated exploration**。以下数字只保留观察，不证明稳定有收益或无收益，不能据此调整产品默认值或 XFS 性能边界。全部样本、逐轮配对、CPU 和污染记录见[机器报告](metadata-fuse-gmax-exploration-20261113.json)。
 
 ## 范围与污染

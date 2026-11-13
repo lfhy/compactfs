@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[真实卷GMAX4/8负结果](metadata-fuse-gmax-real-validation-20261113.md)使用同一干净ELF完成18例540万次删除：P1/P16六个配对全负，中位−5.09686%/−8.66547%，不改默认或追参；159次自有daemon runtime核验与源码maxReaders联动分别记录，不混用旧污染RAM数据。
+
 [Native lastPut负结果](metadata-native-lastput-validation-20261113.md)分开保留V1准备微筛与V2同盘18例真实删除：V2配对中位P1−0.08520%、P16+0.86552%，未通过每轮≥3%的采用门槛，不合入候选；同轮XFS仍快约2.65798/2.17303倍。
 
 [Inline reader RAM诊断](metadata-fuse-inline-reader-validation-20261113.md)保留12例600万次成功属性修改：P1配对中位+7.10%、P16−29.24%，未达门槛不引入产品。备用reader移除同时改变处理并行和缓冲预留，不是单纯goroutine创建成本；阻塞handler取消/NotifyReply风险独立阻止采用，无同轮XFS。
