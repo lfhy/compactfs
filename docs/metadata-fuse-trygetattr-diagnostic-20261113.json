@@ -1,0 +1,250 @@
+{
+  "kind": "metadata-fuse-trygetattr-diagnostic-v1",
+  "date": "2026-11-13",
+  "decision": "STOP: zero natural warm-window Try eligibility; no formal screen or product integration",
+  "scope": "External official go-fuse v2.12.1 prototype and common RAM directory; path-eligibility qualification, not throughput/CPU or XFS measurement",
+  "prototype": {
+    "trigger": "Only when stock readRequest would replenish a spare reader; Try hit avoids that creation, miss keeps original replenish and ordinary request path",
+    "contracts": [
+      "optional RawFileSystemTryGetAttrer",
+      "optional NodeTryGetattrer; directory callback uses TryLock"
+    ],
+    "common_Getattr_Setattr_function_text_byte_exact": true,
+    "stock_instrumentation_is_not_unmodified_official": true,
+    "reader_retirement_or_budget_changes": false,
+    "product_source_or_go_mod_changed": false
+  },
+  "kernel_probe": {
+    "GOMAXPROCS": 8,
+    "directory_fd_preopened": true,
+    "statx_flags": [
+      "AT_EMPTY_PATH",
+      "AT_STATX_FORCE_SYNC"
+    ],
+    "EINTR_replay": false,
+    "cases": [
+      {
+        "concurrency": 1,
+        "forced_statx_calls": 1000,
+        "succeeded": 1000,
+        "eintr": 0,
+        "errors": 0,
+        "before_node": {
+          "stock_getattr": 0,
+          "try_attempts": 1,
+          "try_hits": 1,
+          "try_misses": 0
+        },
+        "after_node": {
+          "stock_getattr": 1000,
+          "try_attempts": 1,
+          "try_hits": 1,
+          "try_misses": 0
+        },
+        "warm_node_deltas": {
+          "stock_getattr": 1000,
+          "try_attempts": 0,
+          "try_hits": 0,
+          "try_misses": 0
+        },
+        "before_reader": {
+          "inflight_request_bytes": 5267920,
+          "readers": 5,
+          "registered_requests": 0,
+          "spare_creations": 4
+        },
+        "after_reader": {
+          "inflight_request_bytes": 5267920,
+          "readers": 5,
+          "registered_requests": 0,
+          "spare_creations": 4
+        },
+        "warm_reader_deltas": {
+          "inflight_request_bytes": 0,
+          "readers": 0,
+          "registered_requests": 0,
+          "spare_creations": 0
+        },
+        "final_reader_stats": {
+          "inflight_request_bytes": 0,
+          "readers": 0,
+          "registered_requests": 0,
+          "spare_creations": 4
+        },
+        "normal_umount_serve_join_zero_passed": true
+      },
+      {
+        "concurrency": 16,
+        "forced_statx_calls": 1600,
+        "succeeded": 1600,
+        "eintr": 0,
+        "errors": 0,
+        "before_node": {
+          "stock_getattr": 0,
+          "try_attempts": 1,
+          "try_hits": 1,
+          "try_misses": 0
+        },
+        "after_node": {
+          "stock_getattr": 1600,
+          "try_attempts": 1,
+          "try_hits": 1,
+          "try_misses": 0
+        },
+        "warm_node_deltas": {
+          "stock_getattr": 1600,
+          "try_attempts": 0,
+          "try_hits": 0,
+          "try_misses": 0
+        },
+        "before_reader": {
+          "inflight_request_bytes": 2107168,
+          "readers": 2,
+          "registered_requests": 0,
+          "spare_creations": 1
+        },
+        "after_reader": {
+          "inflight_request_bytes": 2107168,
+          "readers": 2,
+          "registered_requests": 0,
+          "spare_creations": 1
+        },
+        "warm_reader_deltas": {
+          "inflight_request_bytes": 0,
+          "readers": 0,
+          "registered_requests": 0,
+          "spare_creations": 0
+        },
+        "final_reader_stats": {
+          "inflight_request_bytes": 0,
+          "readers": 0,
+          "registered_requests": 0,
+          "spare_creations": 1
+        },
+        "normal_umount_serve_join_zero_passed": true
+      }
+    ],
+    "total_attempted": 2600,
+    "total_succeeded": 2600,
+    "warm_try_attempts": 0,
+    "warm_try_hits": 0,
+    "warm_try_misses": 0,
+    "warm_spare_creations": 0,
+    "prewindow_try_hits_per_generation": 1,
+    "reader_counter_scope": "Reader reservations, not a count of all goroutines or proof of every reader blocked in a syscall"
+  },
+  "qualification": {
+    "unit_v2": {
+      "leaf_tests": 29,
+      "exit_code": 0,
+      "CGO_ENABLED": "0"
+    },
+    "race_v2": {
+      "leaf_tests": 29,
+      "exit_code": 0,
+      "CGO_ENABLED": "1"
+    },
+    "covered_boundaries": [
+      "FH pin/Done, explicit and implicit handles, identity contention and busy fallback",
+      "hit, handled error, miss, panic, malformed input and output clearing",
+      "request/pool accounting and reader restoration before blocking error logging",
+      "socketpair busy fallback with concurrently read INTERRUPT"
+    ],
+    "final_source_kernel_cases_passed": 2,
+    "unit_race_source_limit": "Ordinary/race-v2 preceded the final read-only Server statistics method and godoc reordering. Core Try/handoff/write-error logic was unchanged; final kernel qualification compiled and executed final instrumentation. Not a final full-tree race claim.",
+    "real_kernel_busy_interrupt_compiled_but_not_executed": true
+  },
+  "cleanup": {
+    "normal_umount_and_Serve_join_generations": 2,
+    "final_reader_request_bytes_and_registered_requests_zero": true,
+    "no_emergency_cleanup": true,
+    "owned_mounts_current_absent": true,
+    "source_and_production_guards_passed": true
+  },
+  "limitations": [
+    "Zero eligibility in these two warm windows does not prove Try never triggers in other workloads; each generation had one prewindow hit.",
+    "No formal performance screen, stock binary A/B, CPU benchmark, XFS comparison, parameter search, retired reader or modified request budget.",
+    "Try does not guarantee hard real time; transport bookkeeping, allocation and reply syscalls remain.",
+    "No product full regression, data/splice qualification or real kernel busy-INTR execution.",
+    "Inline-reader/netpoll/directRaw earlier results use distinct conditions and are not pooled with this probe."
+  ],
+  "artifact_root": "/data1/compactfs-fuse-trygetattr-doe5dhd9",
+  "evidence": {
+    "qualification-summary.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/qualification-summary.json",
+      "sha256": "b4790258ccbc37b6023a6589f322d5098b7a0b6fd5f66d2402c9c5c13d6c4aed"
+    },
+    "REPORT.md": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/REPORT.md",
+      "sha256": "19b2b0c370e1637063f84408759f7b7ae48e552861430b27b28ecbee0c996e1e"
+    },
+    "final-receipt.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/final-receipt.json",
+      "sha256": "61a482deaa1ad0c45f3e884195c36ec1538225418bb61759cd517ed6028baea4"
+    },
+    "candidate.patch": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/candidate.patch",
+      "sha256": "1231888f81950680aee3997b2b99fc8e44bc631a3b20b2188b0e8833da9a5bfa"
+    },
+    "stock-instrumented.patch": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/stock-instrumented.patch",
+      "sha256": "ed4ec8d5282091ac86c48391ebdd98bb80ce5e27a53bd193e1a9bfd59e0cf92a"
+    },
+    "common.patch": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/common.patch",
+      "sha256": "99cbeb685de121d272c3801c463948974c05137062984e2af3829274dc25bddf"
+    },
+    "official-final-source.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/official-final-source.json",
+      "sha256": "5a24ee450d8553a55be4b81f3558330bdecc749003a1831db97fff8941227dcd"
+    },
+    "stock-instrumented-final-source.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/stock-instrumented-final-source.json",
+      "sha256": "b7c6eaf7fdee287b8eb013cd8c5addd2c68a677f612548866e443db1ef25fd14"
+    },
+    "candidate-final-source.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/candidate-final-source.json",
+      "sha256": "12e44184c4330cbf118b2517b6f3deffa841504a045cce21f0b2ec11738f57d2"
+    },
+    "common-final-source.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/common-final-source.json",
+      "sha256": "91f7012e47c772c1224f203ec6910ce39f4f388362759f4e7e59aff6e6229b4f"
+    },
+    "common-original-final-source.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/common-original-final-source.json",
+      "sha256": "5a9e7ff033a902411cc99f51cd956ac08c3434f2834bd66d8141fd177a802392"
+    },
+    "common-business-preservation.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/common-business-preservation.json",
+      "sha256": "c4907f6a6e2e2c2b005a6fe23d9b2ab76b313f90403c8454c0d90de8079c2a8b"
+    },
+    "unit-v2.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/unit-v2.json",
+      "sha256": "111f93397a1390459158b5df75667c0df2a5c6126e34682019d4c01ef652ad06"
+    },
+    "unit-v2.stdout": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/unit-v2.stdout",
+      "sha256": "f5c87ee1a96474cec8d6dcd143ea0c581e6a1f99053df2df534931424cea58c3"
+    },
+    "race-v2.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/race-v2.json",
+      "sha256": "90f703501c200e03042316c3803f0405c2fe2e4ee139a126b87ff474805beee0"
+    },
+    "race-v2.stdout": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/race-v2.stdout",
+      "sha256": "fe8a73f4c100990cc0180cb8b9aac14fb88eecc82dcf139439b2d3212a41d853"
+    },
+    "kernel-steady.json": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/kernel-steady.json",
+      "sha256": "1b07f661d3c36d8521ba75ac125ffd5ae9044da2750ae2b20807b1a99a3f9d66"
+    },
+    "kernel-steady.stdout": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/kernel-steady.stdout",
+      "sha256": "da7550740dfa279618714b6dd7d132b6251250951c69e659e3ac1506d84b363c"
+    },
+    "source-edit-first-error.log": {
+      "path": "/data1/compactfs-fuse-trygetattr-doe5dhd9/source-edit-first-error.log",
+      "sha256": "8246883e92bade1d98f4b91574c9665bd3a911701406b24f4d3ec68cb6af1d51"
+    }
+  }
+}

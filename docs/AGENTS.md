@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-trygetattr-diagnostic-20261113.md/.json` 保存外部显式Try契约资格及自然热窗探针：2600次forced目录stat全成功但Try增量为0，窗口前命中不混入热窗；停止候选、不跑正式性能、不改产品或reader预算。普通/race早于最终只读统计整理、真实busy-INTR仅编译未执行与socketpair覆盖分列，不当吞吐、XFS或完整依赖回归。
+
 `metadata-kernel-cache.md` 区分存储读取中的 epoch 门控与 raw TTL 校验完成后的传输延迟；`metadata_parent_wire_linux_test.go` 的三引擎 mkdir/rmdir 负控只屏蔽 parent 通知，保留 epoch，本机 6.12 实际观察旧 Nlink 租约，未来内核独立修复可记探针无区分力；不将正确性回归当吞吐或持久化结果。
 
 `metadata-fuse-gmax-real-validation-20261113.md/.json` 保存同928干净ELF的daemon4/8真实卷18行、540万成功删除和全部配对/CPU/XFS；P1/P16中位−5.09686%/−8.66547%，不改默认或追参。159次四字节自有child只读runtime观察在整个helper之外，maxReaders4/8仅源码配置非实测goroutine数；旧污染RAM仅加后继链接，不改JSON/数字，不混入本轮分母或泛化数据压缩性能。

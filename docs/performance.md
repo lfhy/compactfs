@@ -44,6 +44,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[TryGetattr自然触发诊断](metadata-fuse-trygetattr-diagnostic-20261113.md)中，P1/P16共2600次forced目录stat全部成功，但热窗Try attempts/hits/misses均为0；每代窗口前的一次hit单列。停止候选、不做正式性能或XFS推断，不改产品、reader预算或追参数；资格与真实busy-INTR未执行边界分列。
+
 [真实卷GMAX4/8负结果](metadata-fuse-gmax-real-validation-20261113.md)使用同一干净ELF完成18例540万次删除：P1/P16六个配对全负，中位−5.09686%/−8.66547%，不改默认或追参；159次自有daemon runtime核验与源码maxReaders联动分别记录，不混用旧污染RAM数据。
 
 [Native lastPut负结果](metadata-native-lastput-validation-20261113.md)分开保留V1准备微筛与V2同盘18例真实删除：V2配对中位P1−0.08520%、P16+0.86552%，未通过每轮≥3%的采用门槛，不合入候选；同轮XFS仍快约2.65798/2.17303倍。
