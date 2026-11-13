@@ -242,6 +242,8 @@ FUSE Mount 固定数据缓存策略并复制到全部子 Node：本地默认 Ope
 
 独占元数据缓存：CLI打开真实本地core并持writer锁 → 校验无history/staging/direct且kernel_metadata_cache未关闭 → Options.ExclusiveMetadataCache → 属性/正目录项1h、负项0。拓扑/xattr/mmap写回/应用O_DIRECT：标记active/epoch → 相关真实node ID属性专用prefence（失败不修改）→ 原core操作 → 结束epoch。直接具体*core.FileSystem的SetAttr省通知（成功由Linux推进版本、失败不发布新stat字段），unknown/custom/wrapper仍prefence；普通cached write成功/失败由Linux推进版本。全部保留active/epoch，GetAttr/Lookup/PLUS重叠快照及已有inode的Link/Setattr回复属性TTL0，旧long回复由内核版本拒绝。目录OPENDIR在协议7.28起设置CACHE_DIR/KEEP_CACHE，Linux以mtime/i_version检查页；这些flag只用于目录，不改变数据Open/Create。无外部修改入口，不消费异步Namespace ring，也不声称完整core pending事件流，见[契约](../docs/metadata-kernel-cache.md)。
 
+目录属性的传输延迟另由 [parent late-wire 回归](../export/fuse/metadata_parent_wire_linux_test.go) 覆盖：raw 层已通过 epoch 并授长 TTL → 暂停回复 → mkdir/rmdir 完成 → 发送旧回复 → 普通 fstat 检查租约。本机 6.12 仅屏蔽 parent 通知而保留 epoch 的负控会缓存旧 Nlink；目录页的 i_version 不能替代属性回复版本 fence。探针不要求未来内核保留此行为，正例始终要求属性正确。
+
 cached 模式要求 FUSE 拥有数据修改路径。同 core 的外部 SDK/Afero/NBD 或另一挂载修改时须使用 direct，当前未实现这些外部修改的内核页失效协议；元数据仍按各自 TTL 管理。远端保持强制 direct、零属性/目录项 TTL 和权威 Gate，不因配置 false 改变。Afero/NBD 的公共存储选项和同步语义保持原状。策略、错误拒绝、同页混写及重开回归见[数据缓存策略](../docs/cache-policy.md)；[创建句柄历史](../docs/fuse-create-coherence-20261112.md)与[direct-mmap 历史](../docs/fuse-mmap-validation-20261112.md)保留旧源码结果。
 
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。

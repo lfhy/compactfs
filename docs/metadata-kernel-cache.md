@@ -37,6 +37,10 @@ core 的后台 chunk 提交必须保留前台已观察到的大小和时间。�
 
 `metadata_coherence_test.go` 验证通知失败不修改、修改期间回复无长租约及 epoch 并发。真实内核测试在三个元数据引擎上门控旧 GETATTR，覆盖父目录、硬链接、重命名、xattr 和数据属性，另验证目录缓存命中、修改后 rewind/重开、exchange、跨父目录移动及共享/私有 mmap。
 
+`TestMountedExclusiveMetadataParentLateWireReply` 另把门控放在整个 raw 缓存包装层之外：旧目录属性已经通过 epoch 校验、取得一小时 TTL，随后 mkdir/rmdir 完成，最后才写回旧回复。三个引擎均检查普通 fstat 的链接数、mtime/ctime 和实际 GETATTR 次数。本机 Linux 6.12 上，仅屏蔽父目录通知的负控保留 epoch，却会重新缓存旧链接数；因此不能用目录 `i_version` 或操作完成时的属性失效替代 parent prefence。负控是内核行为探针，未来内核若独立修复旧回复，记录为无区分力；正例始终要求属性正确。这是缓存竞态回归，不是吞吐或持久化基准。
+
+2026-11-13 在 `6.12.0-211.73.1.el10_2.x86_64` 上，普通/race 各六个叶子、十二个窗口通过，均正常卸载并 join；十二个负控窗口实际观察旧租约。最终测试源、ELF、日志及清理凭据在 `/data1/compactfs-parent-wire-k4bww8h_/validation.json`，SHA256 为 `09a481b084cfe0ae585ebba61ffdcf3d115af79c9ce5a846277215f56705f4ef`。复验入口为 `COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run '^TestMountedExclusiveMetadataParentLateWireReply$' -count=1`；race 使用 `CGO_ENABLED=1` 并增加 `-race`。
+
 `setattr_cache_test.go` 检查具体 core 省去通知、epoch 仍变化及自定义 Access 保留通知；嵌入 core 但提交后返回 EIO 的实现不能误选优化。`setattr_cache_linux_test.go` 在真实内核中将门控放在 raw 回复、元数据引擎和 backend 层，使 Access 保持具体 core，覆盖三引擎的 chmod/chown/utimens/truncate 晚回复、提交前失败和 pending flush EIO。SDK 包装类型的旧路径测试不能代替这条优化路径的实际覆盖。
 
 完整预热后的命中吞吐、第一次填充的代价和修改吞吐必须分别测量；一小时 TTL 与旧的一秒 TTL 是不同缓存机制，不能称参数完全相同。真实对照结果另行记录，不以单元测试或“没有 RPC”推断已经超过 XFS。当前实现也没有跨导出或分布式内核缓存失效协议。

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-kernel-cache.md` 区分存储读取中的 epoch 门控与 raw TTL 校验完成后的传输延迟；`metadata_parent_wire_linux_test.go` 的三引擎 mkdir/rmdir 负控只屏蔽 parent 通知，保留 epoch，本机 6.12 实际观察旧 Nlink 租约，未来内核独立修复可记探针无区分力；不将正确性回归当吞吐或持久化结果。
+
 `metadata-fuse-gmax-real-validation-20261113.md/.json` 保存同928干净ELF的daemon4/8真实卷18行、540万成功删除和全部配对/CPU/XFS；P1/P16中位−5.09686%/−8.66547%，不改默认或追参。159次四字节自有child只读runtime观察在整个helper之外，maxReaders4/8仅源码配置非实测goroutine数；旧污染RAM仅加后继链接，不改JSON/数字，不混入本轮分母或泛化数据压缩性能。
 
 `metadata-native-lastput-validation-20261113.md/.json` 分开保存V1含内部立即模式的十组准备微筛与V2总延迟Put的18例真实删除；保留单callback+48B、不同key组回退及离线格式化错误。V2六项资格通过但真实P1/P16仅−0.08520%/+0.86552%且轮次混合，未达采用门槛，不改主线；13代正常退出/777绑定、目录fsync/重开和混合CPU范围分别记录，XFS仍快约2.65798/2.17303倍，不称性能达标。
