@@ -1,0 +1,1332 @@
+{
+  "report": "current warm metadata FUSE/XFS comparison",
+  "date": "2026-11-13",
+  "objective_complete": false,
+  "scope": "Six fully warm API tasks, native FUSE/XFS, same100k empty-file base; 3 paired rounds, no product runtime changes",
+  "runtime_source_commit": "194c79147f2994446171f59e930952f01e636ad8",
+  "runtime_product_sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+  "tool_source_commit": "78abb4fb0b6c32f0014ee2db6f81edceb3031209",
+  "helper_sha256": "9dc51dc792da9adbbe90c09ac6f7e2b5c8dffdcd1082f9bb51f4790e79120357",
+  "environment": {
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "CPU_logical": 96,
+    "CPU_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "data1_mount": "/dev/nvme3n1 xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+    "scope": "host environment recorded after formal windows; affinity is not reservation"
+  },
+  "configuration": {
+    "native_storage": "raw4MiB/native/localworker/workers4/readworkers4/readcache32MiB/writequeue32/backendSync/noWB/history/staging/backup/exclusivekernelmetadata1h/noDirectIO/defaultPLUS",
+    "CPU": {
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "daemon_GOMAXPROCS": 8,
+      "helper_GOMAXPROCS": 8,
+      "daemon_GODEBUG": "original unset",
+      "helper_GODEBUG": "asyncpreemptoff=1 explicitly inherited from prior qualified CLI runner, same for XFS/native",
+      "helper_latency": false
+    },
+    "warm_pause_seconds": 0,
+    "dataset": {
+      "empty_regular_files": 100000,
+      "directories": 1,
+      "names": "d000000/f000000000 through f000099999",
+      "file_mode": "0644",
+      "size": 0,
+      "nlink": 1,
+      "uid_gid": "same effective uid/gid for both conditions",
+      "hot_subset": "first1024 names of same100k tree, not a smaller volume"
+    },
+    "sync_boundary": "seed/final real directory fsync and normal close outside API; reads only inside API; no durability boundary changes",
+    "warm_boundary": [
+      "Each dataset is seeded100k files, real directoryfsync and full member/field validation outside timing",
+      "Native then normal unmount/stockWait+processwait0 and fresh measurement daemon; no reseed",
+      "Before every measured window: Python complete100k membership+emptyregular/mode/size/nlink/uid/gid validation, followed by helper complete100k Names+Info warm pass",
+      "Direct Unix diagnostic HTTP /stats snapshots just before and after measured helper, outside its API clock; no filesystem namespace operation for these observers",
+      "Stat uses pre-generated1024/100k path sets and worker-local accounting, latency=false; RNG/loop/os.Stat allocations remain included",
+      "Names/Info include open/close, parsed names+bitmap/fullpass validation, and Info calls where selected; P1 only",
+      "After every measured window: complete100k member/field validation compared with saved same-dataset digest outside timing",
+      "Native after measured group: true directoryfsync, normal close, another fresh daemon no-reseed complete member/field validation, normal close",
+      "XFS uses only owned directory on existing /data1; directoryfsync and full verification in new helper, never host mount/unmount/remount"
+    ],
+    "system_order_by_round": [
+      [
+        "native",
+        "xfs"
+      ],
+      [
+        "xfs",
+        "native"
+      ],
+      [
+        "native",
+        "xfs"
+      ]
+    ],
+    "workload_order_by_round": [
+      [
+        "hot-P1",
+        "hot-P16",
+        "wide-P1",
+        "wide-P16",
+        "Names",
+        "Info"
+      ],
+      [
+        "wide-P1",
+        "wide-P16",
+        "Names",
+        "Info",
+        "hot-P1",
+        "hot-P16"
+      ],
+      [
+        "Names",
+        "Info",
+        "hot-P1",
+        "hot-P16",
+        "wide-P1",
+        "wide-P16"
+      ]
+    ]
+  },
+  "calibration": {
+    "formal_evidence": false,
+    "rows": 12,
+    "short_rows_retained": 4,
+    "source_raw_sha256": "50f1b117cb02c022d522452135fec917e8ddc92e3c2af46a12c4250b75e5cbae",
+    "fixed_counts": {
+      "hot-P1": 4000000,
+      "hot-P16": 35466240,
+      "wide-P1": 4000000,
+      "wide-P16": 29265920,
+      "Names": 256,
+      "Info": 32
+    },
+    "rule": "For each workload independently, take the fastest of its two calibration windows. Only if that window is below3s, increase the common count once to ceil(initial_count*5/fastest_seconds), rounded up to1024 operations for stat or a whole directory pass; otherwise retain the initial count. Never reduce counts or replay calibration.",
+    "rows_summary": [
+      {
+        "system": "xfs",
+        "task": "hot-P1",
+        "count": 4000000,
+        "API_seconds": 3.376688255,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "xfs",
+        "task": "hot-P16",
+        "count": 16000000,
+        "API_seconds": 2.255669711,
+        "short": true,
+        "errors": 0
+      },
+      {
+        "system": "xfs",
+        "task": "wide-P1",
+        "count": 4000000,
+        "API_seconds": 4.5483738,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "xfs",
+        "task": "wide-P16",
+        "count": 16000000,
+        "API_seconds": 2.733560244,
+        "short": true,
+        "errors": 0
+      },
+      {
+        "system": "xfs",
+        "task": "Names",
+        "count": 256,
+        "API_seconds": 4.220184719,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "xfs",
+        "task": "Info",
+        "count": 32,
+        "API_seconds": 4.236117522,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "hot-P1",
+        "count": 4000000,
+        "API_seconds": 3.61675638,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "hot-P16",
+        "count": 16000000,
+        "API_seconds": 2.382400513,
+        "short": true,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "wide-P1",
+        "count": 4000000,
+        "API_seconds": 5.031844089,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "wide-P16",
+        "count": 16000000,
+        "API_seconds": 2.960171326,
+        "short": true,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "Names",
+        "count": 256,
+        "API_seconds": 3.615246172,
+        "short": false,
+        "errors": 0
+      },
+      {
+        "system": "native",
+        "task": "Info",
+        "count": 32,
+        "API_seconds": 4.42613123,
+        "short": false,
+        "errors": 0
+      }
+    ],
+    "ordinary_native_generations": 3,
+    "utility_log_pairs": 58,
+    "bindings": 780,
+    "separate_production_bindings": 2
+  },
+  "formal": {
+    "raw_sha256": "d40503b61e0b228744d655306f19620726e75ff3b3ab5514e54cf8ca89d6cd78",
+    "rows": 36,
+    "utility_pairs": 174,
+    "bindings": 786,
+    "production_files": 2,
+    "native_ordinary_generations": 9,
+    "native_fresh_final_verify": 3,
+    "XFS_new_helper_verify": 3,
+    "short_rows": 0,
+    "minimum_API_seconds": 3.349688047,
+    "total_successful_stat": 436392960,
+    "total_successful_Names_entries": 153600000,
+    "total_successful_Info_entries": 19200000,
+    "all_checks": "PASS",
+    "limits": "warm VFS/API only; no full goal completion, cold/first access, explicitServeDone or XFS remount proof"
+  },
+  "summary": [
+    {
+      "task": "hot-P1",
+      "native_ops_per_second_median": 1104018.0402332828,
+      "XFS_ops_per_second_median": 1190509.2168317293,
+      "paired_native_over_XFS_percent_median": 92.5956065529644,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 92.45290082604483
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 93.65750593243199
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 92.5956065529644
+        }
+      ]
+    },
+    {
+      "task": "hot-P16",
+      "native_ops_per_second_median": 6727358.598761833,
+      "XFS_ops_per_second_median": 7205960.139374192,
+      "paired_native_over_XFS_percent_median": 93.35825439836636,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 91.66289969496727
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 94.35315342203994
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 93.35825439836636
+        }
+      ]
+    },
+    {
+      "task": "wide-P1",
+      "native_ops_per_second_median": 803704.1773950391,
+      "XFS_ops_per_second_median": 891572.378899669,
+      "paired_native_over_XFS_percent_median": 89.62422972328582,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 89.15404035906263
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 90.7955049746991
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 89.62422972328582
+        }
+      ]
+    },
+    {
+      "task": "wide-P16",
+      "native_ops_per_second_median": 5440859.05807908,
+      "XFS_ops_per_second_median": 5928924.323228957,
+      "paired_native_over_XFS_percent_median": 91.76806384190662,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 89.92873635163032
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 91.76806384190662
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 92.24162746591298
+        }
+      ]
+    },
+    {
+      "task": "Names",
+      "native_ops_per_second_median": 7083631.461521905,
+      "XFS_ops_per_second_median": 6073749.765818689,
+      "paired_native_over_XFS_percent_median": 116.59628140781885,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 116.94433831778345
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 116.59628140781885
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 116.48725411589253
+        }
+      ]
+    },
+    {
+      "task": "Info",
+      "native_ops_per_second_median": 721007.4775737321,
+      "XFS_ops_per_second_median": 755275.6654889488,
+      "paired_native_over_XFS_percent_median": 95.68657769219803,
+      "all_pairs": [
+        {
+          "round": 1,
+          "native_over_XFS_percent": 95.46244958274147
+        },
+        {
+          "round": 2,
+          "native_over_XFS_percent": 95.71473536255213
+        },
+        {
+          "round": 3,
+          "native_over_XFS_percent": 95.68657769219803
+        }
+      ]
+    }
+  ],
+  "samples": [
+    {
+      "round": 1,
+      "system": "native",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.6231292010000002,
+      "ops_per_second": 1104018.0402332828,
+      "helper_whole_invocation_CPU_seconds": 3.7216829999999996,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 930.4207499999999,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "native",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 5.345025113,
+      "ops_per_second": 6635373.875744781,
+      "helper_whole_invocation_CPU_seconds": 37.273131,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1050.9467877057168,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "native",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 5.045984635,
+      "ops_per_second": 792709.5085179545,
+      "helper_whole_invocation_CPU_seconds": 5.360246000000004,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1340.061500000001,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "native",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 5.419237,
+      "ops_per_second": 5400376.473662252,
+      "helper_whole_invocation_CPU_seconds": 40.75569599999999,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1392.9408677396777,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "native",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 3.613588253,
+      "ops_per_second": 7084371.04829165,
+      "helper_whole_invocation_CPU_seconds": 3.8357790000000023,
+      "daemon_adjacent_CPU_seconds": 0.02,
+      "mixed_or_helper_CPU_ns_per_op": 150.6163671875001,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 256,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "native",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.438251534,
+      "ops_per_second": 721004.6513781028,
+      "helper_whole_invocation_CPU_seconds": 4.563404000000013,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1429.188750000004,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 32,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.349688047,
+      "ops_per_second": 1194141.0495172597,
+      "helper_whole_invocation_CPU_seconds": 3.4402979999999914,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 860.0744999999979,
+      "metadata_delta": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 4.8994050080000004,
+      "ops_per_second": 7238887.159173185,
+      "helper_whole_invocation_CPU_seconds": 34.62154300000001,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 976.1830687436843,
+      "metadata_delta": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 4.498699178,
+      "ops_per_second": 889145.915681851,
+      "helper_whole_invocation_CPU_seconds": 4.809049999999999,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1202.2624999999998,
+      "metadata_delta": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 4.873451354,
+      "ops_per_second": 6005173.310282312,
+      "helper_whole_invocation_CPU_seconds": 37.01258699999999,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1264.6992474523265,
+      "metadata_delta": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 4.225886872,
+      "ops_per_second": 6057899.9806221025,
+      "helper_whole_invocation_CPU_seconds": 4.468114,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 174.535703125,
+      "metadata_delta": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.236863633,
+      "ops_per_second": 755275.6654889488,
+      "helper_whole_invocation_CPU_seconds": 4.36107100000001,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1362.834687500003,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 4.4864557210000005,
+      "ops_per_second": 891572.378899669,
+      "helper_whole_invocation_CPU_seconds": 4.796150999999995,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1199.0377499999986,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 4.936126421,
+      "ops_per_second": 5928924.323228957,
+      "helper_whole_invocation_CPU_seconds": 37.13485699999997,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1268.8771444738443,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 4.213749431,
+      "ops_per_second": 6075349.381637211,
+      "helper_whole_invocation_CPU_seconds": 4.4426249999999925,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 173.54003906249972,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.248044059,
+      "ops_per_second": 753287.8556709904,
+      "helper_whole_invocation_CPU_seconds": 4.374212999999983,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1366.9415624999947,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.381630827,
+      "ops_per_second": 1182861.2301682215,
+      "helper_whole_invocation_CPU_seconds": 3.475937000000002,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 868.9842500000004,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 4.930697877,
+      "ops_per_second": 7192945.275645004,
+      "helper_whole_invocation_CPU_seconds": 34.70698299999998,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 978.5921202811456,
+      "metadata_delta": null
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 4.941275146,
+      "ops_per_second": 809507.6436368922,
+      "helper_whole_invocation_CPU_seconds": 5.253763000000006,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1313.4407500000016,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 5.3789152940000005,
+      "ops_per_second": 5440859.05807908,
+      "helper_whole_invocation_CPU_seconds": 40.23813400000002,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1375.256065758398,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 3.61396554,
+      "ops_per_second": 7083631.461521905,
+      "helper_whole_invocation_CPU_seconds": 3.84276600000004,
+      "daemon_adjacent_CPU_seconds": 0.02,
+      "mixed_or_helper_CPU_ns_per_op": 150.88929687500158,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 256,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.438234137,
+      "ops_per_second": 721007.4775737321,
+      "helper_whole_invocation_CPU_seconds": 4.566449000000006,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1430.1403125000018,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 32,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.610635147,
+      "ops_per_second": 1107838.32681724,
+      "helper_whole_invocation_CPU_seconds": 3.7053239999999903,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 928.8309999999975,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 5.225790234,
+      "ops_per_second": 6786770.691492705,
+      "helper_whole_invocation_CPU_seconds": 36.89458499999998,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1040.5553281092098,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 3.6183007480000002,
+      "ops_per_second": 7075144.324072643,
+      "helper_whole_invocation_CPU_seconds": 3.8555279999999925,
+      "daemon_adjacent_CPU_seconds": 0.02,
+      "mixed_or_helper_CPU_ns_per_op": 151.3878124999997,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 256,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.42374619,
+      "ops_per_second": 723368.8061113651,
+      "helper_whole_invocation_CPU_seconds": 4.5465299999999615,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1420.790624999988,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 32,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.628581219,
+      "ops_per_second": 1102359.2303942859,
+      "helper_whole_invocation_CPU_seconds": 3.7241679999999917,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 931.041999999998,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 5.271941354,
+      "ops_per_second": 6727358.598761833,
+      "helper_whole_invocation_CPU_seconds": 36.899264999999986,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1040.405326304677,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 4.976955592,
+      "ops_per_second": 803704.1773950391,
+      "helper_whole_invocation_CPU_seconds": 5.286695000000066,
+      "daemon_adjacent_CPU_seconds": 0.01,
+      "mixed_or_helper_CPU_ns_per_op": 1324.1737500000165,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 5.371626951,
+      "ops_per_second": 5448241.33674282,
+      "helper_whole_invocation_CPU_seconds": 40.25222599999998,
+      "daemon_adjacent_CPU_seconds": 0.0,
+      "mixed_or_helper_CPU_ns_per_op": 1375.3958870932463,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      }
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "Names",
+      "operations": 25600000,
+      "API_seconds": 4.214859187,
+      "ops_per_second": 6073749.765818689,
+      "helper_whole_invocation_CPU_seconds": 4.445593000000002,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 173.6559765625001,
+      "metadata_delta": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "Info",
+      "operations": 3200000,
+      "API_seconds": 4.232931335,
+      "ops_per_second": 755977.2995939704,
+      "helper_whole_invocation_CPU_seconds": 4.359318000000002,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1362.2868750000007,
+      "metadata_delta": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "hot-P1",
+      "operations": 4000000,
+      "API_seconds": 3.359906789,
+      "ops_per_second": 1190509.2168317293,
+      "helper_whole_invocation_CPU_seconds": 3.4497089999999844,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 862.4272499999961,
+      "metadata_delta": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "hot-P16",
+      "operations": 35466240,
+      "API_seconds": 4.921792421,
+      "ops_per_second": 7205960.139374192,
+      "helper_whole_invocation_CPU_seconds": 34.70407899999998,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 978.5102395968667,
+      "metadata_delta": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "wide-P1",
+      "operations": 4000000,
+      "API_seconds": 4.460558113,
+      "ops_per_second": 896748.7696981833,
+      "helper_whole_invocation_CPU_seconds": 4.762776000000002,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1190.6940000000004,
+      "metadata_delta": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "task": "wide-P16",
+      "operations": 29265920,
+      "API_seconds": 4.954876121,
+      "ops_per_second": 5906488.736613159,
+      "helper_whole_invocation_CPU_seconds": 36.90613399999995,
+      "daemon_adjacent_CPU_seconds": null,
+      "mixed_or_helper_CPU_ns_per_op": 1261.0618084106002,
+      "metadata_delta": null
+    }
+  ],
+  "datasets": [
+    {
+      "round": 1,
+      "system": "native",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00",
+      "files": 100000,
+      "field_digest": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+      "completed": true,
+      "fresh_reopen_verified": true,
+      "new_XFS_helper_verified": null
+    },
+    {
+      "round": 1,
+      "system": "xfs",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case01",
+      "files": 100000,
+      "field_digest": "ce6ab900b4988197ea778cfb61877dd1741c5a814cc247876e5e62ebb6ac10ce",
+      "completed": true,
+      "fresh_reopen_verified": null,
+      "new_XFS_helper_verified": true
+    },
+    {
+      "round": 2,
+      "system": "xfs",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case02",
+      "files": 100000,
+      "field_digest": "62af8aa32b4b059b68a07e47927c1572e82a45412787a23dbc6e0ce9bd7de1d0",
+      "completed": true,
+      "fresh_reopen_verified": null,
+      "new_XFS_helper_verified": true
+    },
+    {
+      "round": 2,
+      "system": "native",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03",
+      "files": 100000,
+      "field_digest": "bb431a9acdcc98dc8c56bea2b22d2222641bbce4922ece47251bb1e25c940396",
+      "completed": true,
+      "fresh_reopen_verified": true,
+      "new_XFS_helper_verified": null
+    },
+    {
+      "round": 3,
+      "system": "native",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04",
+      "files": 100000,
+      "field_digest": "d217a5d304f15c1886bcb38cfa9d1ca0b625049e33a449f66afe225148cc71b2",
+      "completed": true,
+      "fresh_reopen_verified": true,
+      "new_XFS_helper_verified": null
+    },
+    {
+      "round": 3,
+      "system": "xfs",
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/case05",
+      "files": 100000,
+      "field_digest": "1e56d669397a3d5328b8f0dc02d06b5ac95f9c4d0d0eb26461406099f1c5cbbe",
+      "completed": true,
+      "fresh_reopen_verified": null,
+      "new_XFS_helper_verified": true
+    }
+  ],
+  "native_generations": [
+    {
+      "pid": 752259,
+      "reason": "seed owned100k",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-00.log",
+      "log_sha256": "50d7a2bb0b2b6095a918e10eddfd41fc33621c886c4676b21125c6648a17ee17",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 752310,
+      "reason": "fresh measurement daemon, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-01.log",
+      "log_sha256": "50d7a2bb0b2b6095a918e10eddfd41fc33621c886c4676b21125c6648a17ee17",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 753994,
+      "reason": "fresh final verify, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-02.log",
+      "log_sha256": "50d7a2bb0b2b6095a918e10eddfd41fc33621c886c4676b21125c6648a17ee17",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case00/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 756655,
+      "reason": "seed owned100k",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-03.log",
+      "log_sha256": "1578c007ed1942ca4d8489ab04a9b2059d4a492b426da7478392fd8782df7d90",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 756707,
+      "reason": "fresh measurement daemon, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-04.log",
+      "log_sha256": "1578c007ed1942ca4d8489ab04a9b2059d4a492b426da7478392fd8782df7d90",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 756871,
+      "reason": "fresh final verify, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-05.log",
+      "log_sha256": "1578c007ed1942ca4d8489ab04a9b2059d4a492b426da7478392fd8782df7d90",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case03/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 756905,
+      "reason": "seed owned100k",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-06.log",
+      "log_sha256": "8ecfc7011e49926d2259565dbbca190c22b0e6507bd4314ae7a6cfefc370836a",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 756956,
+      "reason": "fresh measurement daemon, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-07.log",
+      "log_sha256": "8ecfc7011e49926d2259565dbbca190c22b0e6507bd4314ae7a6cfefc370836a",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    },
+    {
+      "pid": 757113,
+      "reason": "fresh final verify, no reseed",
+      "mountpoint": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+      "log": "/data1/compactfs-warm-read-f08xn27l/formal-run/logs/daemon-08.log",
+      "log_sha256": "8ecfc7011e49926d2259565dbbca190c22b0e6507bd4314ae7a6cfefc370836a",
+      "actual_mount": {
+        "raw": "555 374 0:48 / /data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/data1/compactfs-warm-read-f08xn27l/formal-run/case04/mntc",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      },
+      "unmount_exit_code": 0,
+      "process_exit_code": 0,
+      "closed": true,
+      "lifecycle": "ordinary umount + stockWait/processwait0; no explicitServeDone"
+    }
+  ],
+  "validation": {
+    "helper_ordinary_pass_leaves": 13,
+    "helper_race_pass_leaves": 13,
+    "helper_pass_events_each": 15,
+    "helper_fail": 0,
+    "helper_skip": 0,
+    "helper_vet_exit_code": 0,
+    "field_verifier_small_fixture_cases": 11,
+    "root_receipt_sha256": "cd763a6d9a2de4b4a7952f97d026c89b9fc10dd00e938b8101362bd2dc77b846",
+    "independent_receipt_sha256": "35b747e438c23d9fbb5077734072f3edb8c1578fb3874d33686a2ef42cfc5850",
+    "production_before": [
+      {
+        "raw": "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/cpfs",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      }
+    ],
+    "production_after": [
+      {
+        "raw": "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+        "target": "/cpfs",
+        "type": "fuse.compactfs",
+        "source": "compactfs"
+      }
+    ],
+    "terminal_flags": {
+      "all_helper_sessions_empty": true,
+      "production_hashes_unchanged": true,
+      "bindings_unchanged": true,
+      "all_owned_pids_absent": true,
+      "all_owned_sockets_absent": true,
+      "all_owned_mounts_absent": true
+    },
+    "full_xfstests_executed_this_step": false
+  },
+  "interpretation": {
+    "native_stat_12_windows": "all six protocol counter deltas zero; VFS/API throughput, not Meta query QPS",
+    "native_Names_Info_6_windows": "only OPENDIR256/32 per window; no independent LOOKUP/GETATTR or READDIR/PLUS; internal OPENDIR queries are separate",
+    "CPU_scope": "helper whole invocation RUSAGE includes startup/path generation/validation/report; native adds daemon ticks adjacent to whole helper; XFS has daemon=null and helper-only CPU. Neither is pure API CPU.",
+    "VmHWM_scope": "whole daemon generation peak through after-helper observation, including startup/preparation/earlier windows; not API heap or exit peak",
+    "tool_change": "path generation moved before API, local worker counts, per-query latency disabled; no direct historical absolute-speed comparison",
+    "remaining_scope": "warm stat/Info below XFS; matched first-wide/first-PLUS and current create/rename/chmod matrix still missing; existing unlink gap remains",
+    "lifecycle_limits": "ordinary stockWait/processwait0, no explicitServeDone; no XFS remount/crash/powerfail; local exclusive cache only",
+    "external_child_owner_candidate": "excluded from runtime, formal samples and product adoption"
+  },
+  "artifacts": {
+    "owner.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/owner.json",
+      "sha256": "8dec92920c49f98a0ab3bf3e6da040cc0b9ea4c5f5c240bfa27d603a75db467c",
+      "bytes": 575
+    },
+    "source-before.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/source-before.json",
+      "sha256": "6962d775cf400f9685a4c30b718d4f0ede7de6d80a41be07a75976d795d0498c",
+      "bytes": 108242
+    },
+    "build.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/build.json",
+      "sha256": "11add1d67edd27b524697ac7a0b47e7650eb869406148b092b061d628d3228bc",
+      "bytes": 871
+    },
+    "compactfs": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/compactfs",
+      "sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+      "bytes": 55079650
+    },
+    "compactfs.buildinfo.txt": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/compactfs.buildinfo.txt",
+      "sha256": "e6b8a8475f9b73fd61b9cfd088f4c209929f9336ffe9c8f32c6c141002d0141b",
+      "bytes": 7447
+    },
+    "tool-source.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/tool-source.json",
+      "sha256": "b47aa473977a65eedd5c13a1606aa136f154a4c172b6f78360f93d4e99a601ef",
+      "bytes": 542
+    },
+    "helper-build.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/helper-build.json",
+      "sha256": "a4b8540219d7db78831fdb8dcb0d8ed43f8d8fadf68c6ffbccc7fe42dc8d0fcd",
+      "bytes": 843
+    },
+    "metadata-helper": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/metadata-helper",
+      "sha256": "9dc51dc792da9adbbe90c09ac6f7e2b5c8dffdcd1082f9bb51f4790e79120357",
+      "bytes": 3191279
+    },
+    "metadata-helper.buildinfo.txt": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/metadata-helper.buildinfo.txt",
+      "sha256": "6c84b6df1fc0136d9ec96cf1c282f1d3ca124fdf3ba5e469ddd08f5a6a72a3b9",
+      "bytes": 384
+    },
+    "helper-qa/validation.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/helper-qa/validation.json",
+      "sha256": "4417a0ee0f66457d6027cbd17fe4687e4d162edba8c0352b0865681440e4b273",
+      "bytes": 2204
+    },
+    "helper-qa/final-ordinary.jsonl": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/helper-qa/final-ordinary.jsonl",
+      "sha256": "7253b94cc7f208bd19b4bd8ae3bfc17e3d4e89f898ee5b2a717b78eeaf8abbf2",
+      "bytes": 12490
+    },
+    "helper-qa/final-race.jsonl": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/helper-qa/final-race.jsonl",
+      "sha256": "4a0688dc4af1abb8155ae5f7f2cac5066a96ceda241c113e052ef85b44476364",
+      "bytes": 12494
+    },
+    "verify-fields.py": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/verify-fields.py",
+      "sha256": "6773696a6056bbec8c9bd4f593c45c1ece605c81365ed78d8f8c7e2458e481d7",
+      "bytes": 1897
+    },
+    "test-fields.py": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/test-fields.py",
+      "sha256": "3a879c39bcedb1a2e97dd4552273bfff4f335e4f5433e936e4acd7ddba54cddd",
+      "bytes": 2357
+    },
+    "verify-fields-unit.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/verify-fields-unit.json",
+      "sha256": "1508c8e6f5d4799c95a7f1e1e79cd7c0594b8ed2c43fcc646538a0c925dbe9a9",
+      "bytes": 731
+    },
+    "plan-pre-runner-review.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/plan-pre-runner-review.json",
+      "sha256": "8856cd66921546987d0b767ebcafba1ad3403c1fbb0a025c397d2a20538d5bda",
+      "bytes": 6799
+    },
+    "plan.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/plan.json",
+      "sha256": "0ea8aaa9ff2227a4efe1e57137d5706f94b5b4933f447da9069ecc01a4442335",
+      "bytes": 7791
+    },
+    "run-warm.py": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/run-warm.py",
+      "sha256": "5cc5b058d7c9cbe4df72d06cd512f90dc0cb61319657fccf1b059b62648fc660",
+      "bytes": 14951
+    },
+    "calibration-ready.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/calibration-ready.json",
+      "sha256": "c1a9b00b137a76e8a888e80d080b81adc0710b8753fe681f23df5fc925455bc8",
+      "bytes": 114112
+    },
+    "calibration-run/results.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/calibration-run/results.json",
+      "sha256": "50f1b117cb02c022d522452135fec917e8ddc92e3c2af46a12c4250b75e5cbae",
+      "bytes": 133126
+    },
+    "calibration-run/calibrated-counts.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/calibration-run/calibrated-counts.json",
+      "sha256": "999f474165edcc9fa2f076e527c0668a0f88fe2a1e35b3cfeb3891aa70fc5da1",
+      "bytes": 348
+    },
+    "root-preflight-check.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/root-preflight-check.json",
+      "sha256": "4a04c8a295fb3175b6b9b253c8fb75e340782d6d85dcb992f256c4231dc38d6e",
+      "bytes": 904
+    },
+    "root-calibration-check.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/root-calibration-check.json",
+      "sha256": "8e20ac20805a3209b906cfee466cb63090b9cbab37c61b2c8be6f9ae5b0ded5a",
+      "bytes": 592
+    },
+    "formal-ready-before-authorization.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-ready-before-authorization.json",
+      "sha256": "610febc8a01662b1b5326296bb31c6ec4f81315723a29d7f1fe4366b61cef9bf",
+      "bytes": 114193
+    },
+    "formal-ready.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-ready.json",
+      "sha256": "3638a6dc9c141b4d27c3bbe392fca2ab81f31011492632da8cdbb5cf23943c0a",
+      "bytes": 115205
+    },
+    "formal-run/results.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/formal-run/results.json",
+      "sha256": "d40503b61e0b228744d655306f19620726e75ff3b3ab5514e54cf8ca89d6cd78",
+      "bytes": 393584
+    },
+    "derived-summary.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/derived-summary.json",
+      "sha256": "32ece4de315d6a1ba079727824ffd8a372c29ca3ffa8422e91c5d6c7bbf295ed",
+      "bytes": 30884
+    },
+    "root-formal-check.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/root-formal-check.json",
+      "sha256": "cd763a6d9a2de4b4a7952f97d026c89b9fc10dd00e938b8101362bd2dc77b846",
+      "bytes": 21110
+    },
+    "independent-formal-check.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/independent-formal-check.json",
+      "sha256": "35b747e438c23d9fbb5077734072f3edb8c1578fb3874d33686a2ef42cfc5850",
+      "bytes": 106084
+    },
+    "environment.json": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/environment.json",
+      "sha256": "f67759a1015847e27c8f4a4212b5959bf6119e72185b08523026fd3f02018a29",
+      "bytes": 347
+    }
+  }
+}

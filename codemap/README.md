@@ -61,6 +61,8 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 
 当前单机元数据与同盘XFS的差距、FUSE请求计数及三轮工作负载见[2026-11-12性能对照](../docs/metadata-xfs-comparison-20261112.md)；API返回与持久确认分开，不用热VFS命中率代替Meta吞吐。
 
+[当前热读对照](../docs/metadata-warm-read-validation-20261113.md)记录runtime194/tool78的六项36窗，Names超过同轮XFS、stat/Info仍有差距；零stat协议请求与完整预热/字段重开边界分开，不把工具口径变化或部分读命中当整体目标达成。
+
 [Unlink准备预编码验证](../docs/metadata-unlink-preparation-validation-20261113.md)保留微筛与18例同轮XFS，逐轮吞吐门槛失败不改产品；旧/候选/XFS的全部配对、源码/确认及首轮夹具失败各自绑定，不将准备分配下降当整体提速。
 
 [collector/runtime编译对照](../docs/metadata-collector-runtime-diagnostic-20261113.md)保留同源12例真实删除及回归/同步重开，因逐轮门槛失败停止、不改默认；不将GC/span布局/调度合变或CPU下降当作已解决XFS差距。

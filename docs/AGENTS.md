@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-warm-read-validation-20261113.md/.json` 保存 runtime194/tool78 的36例同盘热读对照，hot1024复用100k基集、每窗全量字段校验与Info预热。保留一次12窗校准/四短窗及共同固定N、全部18配对、9native普通代/3fresh终验和3XFS新helper；stat协议增量零仅证明VFS命中，Names超过XFS不代表完整目标达成。新helper将路径拼接移出API、按worker汇总计数，本轮关闭逐项时钟；不与历史速率直接相减，mixed wholehelper CPU/HWM范围、首次访问缺口与生产未变分别记录。
+
 `metadata-unlink-preparation-validation-20261113.md/.json` 保存预编码unlink微筛与18例同盘XFS：准备336→240B/5→3alloc不当完整事务或FUSE提速；P1/P16配对中位+0.0081%/+3.6673%但逐轮门槛失败不合入，XFS仍快2.68176/2.12050倍。保留首轮临时socket路径失败/短TMPDIR重跑、204内核叶、四短资格、24native代/六XFS新helper、150日志及1195+2绑定，mixed/helper-only CPU与VmHWM分列，不缩小完整读写目标。
 
 `metadata-collector-runtime-diagnostic-20261113.md/.json` 保存同源Go1.26默认/nogreen编译配置的12例360万次真实删除：P1/P16配对中位+3.21%/+1.68%，逐轮门槛失败停止、不改默认。保留306个内核叶、四短资格、24代普通关闭/重开及全部配对；collector/span布局/队列/pacer合变不作GC单函数因果，mixed CPU与代际VmHWM分列，无同轮XFS或全矩阵达标。

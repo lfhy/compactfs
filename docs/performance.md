@@ -46,6 +46,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[当前热读36窗对照](metadata-warm-read-validation-20261113.md)使用同盘同100k基集和新helper，hot stat为XFS的92.6%/93.4%，宽集89.6%/91.8%，Names116.6%，Info95.7%。零stat协议请求表示内核缓存命中，不是Meta QPS；校准短窗、全部配对及重开/字段验证单列，完整性能目标仍未达成。
+
 [Unlink准备与真实挂载](metadata-unlink-preparation-validation-20261113.md)记录18例540万次删除及全部配对，准备分配下降未转成满足门槛的稳定吞吐，未合入候选。同轮XFS/候选配对比中位P1为2.68176倍、P16为2.12050倍；204内核叶、短资格和CPU/内存读数范围分开。
 
 [Go1.26 collector/runtime对照](metadata-collector-runtime-diagnostic-20261113.md)完成同源12例360万次删除，nogreen相对默认的配对中位变化P1+3.21%、P16+1.68%，但逐轮门槛失败，未改默认。306个实际内核叶与32代CLI普通关闭全部通过；CPU/内存读数范围及四短资格单列，无同轮XFS或整体达标结论。
