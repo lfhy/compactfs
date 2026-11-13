@@ -1,0 +1,3825 @@
+{
+  "kind": "compactfs-RequestErrno-exact-status-and-nil-fastpath-validation",
+  "date": "2026-11-13",
+  "decision": "ADOPT_V2_IN_MAIN_WORKTREE_AFTER_PREDECLARED_GATES",
+  "deployed": false,
+  "overall_XFS_goal_achieved": false,
+  "base_commit": "d7ce59cb0149a26a071d9f975bf8499ff12f8ad4",
+  "candidate": {
+    "runtime_file": "fs/core/errors.go",
+    "change": "RequestErrno returns 0 for nil, then handles exact syscall.Errno directly; healthy-request raw EINTR remains EIO; otherwise exact raw errno is retained. Wrapped/custom errors retain the original request-cancellation and Errno Is/As precedence.",
+    "exact_type_boundary": "*syscall.Errno and defined errno types do not take the exact syscall.Errno assertion; wrapped zero is not nil.",
+    "ownership": "No new retained state, FD, handle, goroutine, buffer or lock. No mutation retry, pin/owner, prefence/TTL/DAC, WAL/admission/Sync or persistence boundary change.",
+    "source_inputs_each": 760,
+    "shared_test_sha256": "4c62fc1308f5ee440f770405cc4007090b4599b7b23e81f89a936ed5bd262609",
+    "shared_benchmark_sha256": "608170075826141b7f5b95a0be94b78fad64271467c9215da1219f29820aaf0a",
+    "baseline_product_sha256": "a7ff4ddd973851c95f3d18ce13e281b234374b15ffcf739d66556084fa2ec26b",
+    "candidate_product_sha256": "08f1e4292aea113620fbc850b42e55b9dac4bcd50a439cb8b217e231ac0ea00a",
+    "buildvcs": false,
+    "release_identity": "Actual frozen source hashes plus exact ELF hashes; measured candidate was not yet a committed release."
+  },
+  "V1": {
+    "decision": "NOT_ADOPTED; RawZero original gate passed but observed Nil regression motivated a distinct V2 before formal workload.",
+    "micro": {
+      "completed": true,
+      "gate_checks": {
+        "RawZero_paired_median_reduction_at_least_50_percent": true,
+        "RawZero_candidate_bytes_zero_each": true,
+        "RawZero_candidate_allocs_zero_each": true
+      },
+      "gate_pass": true,
+      "source_unchanged": true,
+      "ELF_unchanged": true,
+      "groups": {
+        "Nil": {
+          "paired_median_ns_change_percent": 12.403510627048743,
+          "paired_median_ns_reduction_percent": -12.403510627048743
+        },
+        "RawZero": {
+          "paired_median_ns_change_percent": -99.39354379302159,
+          "paired_median_ns_reduction_percent": 99.39354379302159
+        },
+        "RawEIO": {
+          "paired_median_ns_change_percent": -99.39679169615475,
+          "paired_median_ns_reduction_percent": 99.39679169615475
+        },
+        "RawEINTRHealthy": {
+          "paired_median_ns_change_percent": -87.31123388581952,
+          "paired_median_ns_reduction_percent": 87.31123388581952
+        },
+        "RawEINTRCanceled": {
+          "paired_median_ns_change_percent": -93.15399330463893,
+          "paired_median_ns_reduction_percent": 93.15399330463893
+        },
+        "RawEINTRDeadline": {
+          "paired_median_ns_change_percent": -93.19123600857347,
+          "paired_median_ns_reduction_percent": 93.19123600857347
+        },
+        "WrappedZero": {
+          "paired_median_ns_change_percent": -1.4478575621209244,
+          "paired_median_ns_reduction_percent": 1.4478575621209244
+        },
+        "WrappedEIO": {
+          "paired_median_ns_change_percent": -0.33610122578093815,
+          "paired_median_ns_reduction_percent": 0.33610122578093815
+        },
+        "WrappedEINTRHealthy": {
+          "paired_median_ns_change_percent": 3.204047217537953,
+          "paired_median_ns_reduction_percent": -3.204047217537953
+        },
+        "JoinedQuotaErrno": {
+          "paired_median_ns_change_percent": 0.5645657975774876,
+          "paired_median_ns_reduction_percent": -0.5645657975774876
+        }
+      },
+      "pairs": [
+        {
+          "case": "Nil",
+          "pair": 1,
+          "B": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 37733942,
+            "ns_per_op": 9.477,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 35001603,
+            "ns_per_op": 10.65,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 12.377334599556832,
+          "ns_reduction_percent": -12.377334599556832
+        },
+        {
+          "case": "Nil",
+          "pair": 2,
+          "B": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 38481658,
+            "ns_per_op": 9.464,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 33598051,
+            "ns_per_op": 10.65,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 12.531699070160606,
+          "ns_reduction_percent": -12.531699070160606
+        },
+        {
+          "case": "Nil",
+          "pair": 3,
+          "B": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 38387547,
+            "ns_per_op": 9.457,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "Nil",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 34399566,
+            "ns_per_op": 10.63,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 12.403510627048743,
+          "ns_reduction_percent": -12.403510627048743
+        },
+        {
+          "case": "RawZero",
+          "pair": 1,
+          "B": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 845127,
+            "ns_per_op": 423.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 141267231,
+            "ns_per_op": 2.555,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39612384779012,
+          "ns_reduction_percent": 99.39612384779012
+        },
+        {
+          "case": "RawZero",
+          "pair": 2,
+          "B": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 840256,
+            "ns_per_op": 421.3,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 141588376,
+            "ns_per_op": 2.555,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39354379302159,
+          "ns_reduction_percent": 99.39354379302159
+        },
+        {
+          "case": "RawZero",
+          "pair": 3,
+          "B": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 846691,
+            "ns_per_op": 420.2,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 140710278,
+            "ns_per_op": 2.551,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39290813898144,
+          "ns_reduction_percent": 99.39290813898144
+        },
+        {
+          "case": "RawEIO",
+          "pair": 1,
+          "B": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 851376,
+            "ns_per_op": 424.5,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 141135534,
+            "ns_per_op": 2.553,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39858657243816,
+          "ns_reduction_percent": 99.39858657243816
+        },
+        {
+          "case": "RawEIO",
+          "pair": 2,
+          "B": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 839697,
+            "ns_per_op": 421.8,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 140957992,
+            "ns_per_op": 2.555,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39426268373637,
+          "ns_reduction_percent": 99.39426268373637
+        },
+        {
+          "case": "RawEIO",
+          "pair": 3,
+          "B": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 844228,
+            "ns_per_op": 423.9,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 140788327,
+            "ns_per_op": 2.557,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -99.39679169615475,
+          "ns_reduction_percent": 99.39679169615475
+        },
+        {
+          "case": "RawEINTRHealthy",
+          "pair": 1,
+          "B": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 13281813,
+            "ns_per_op": 27.15,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 100000000,
+            "ns_per_op": 3.445,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -87.31123388581952,
+          "ns_reduction_percent": 87.31123388581952
+        },
+        {
+          "case": "RawEINTRHealthy",
+          "pair": 2,
+          "B": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 13268976,
+            "ns_per_op": 27.11,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 100000000,
+            "ns_per_op": 3.446,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -87.28882331243084,
+          "ns_reduction_percent": 87.28882331243084
+        },
+        {
+          "case": "RawEINTRHealthy",
+          "pair": 3,
+          "B": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 13167080,
+            "ns_per_op": 27.6,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "RawEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 100000000,
+            "ns_per_op": 3.451,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -87.4963768115942,
+          "ns_reduction_percent": 87.4963768115942
+        },
+        {
+          "case": "RawEINTRCanceled",
+          "pair": 1,
+          "B": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 855948,
+            "ns_per_op": 417.3,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 12582265,
+            "ns_per_op": 28.66,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -93.1320393002636,
+          "ns_reduction_percent": 93.1320393002636
+        },
+        {
+          "case": "RawEINTRCanceled",
+          "pair": 2,
+          "B": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 849632,
+            "ns_per_op": 418.2,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 12571258,
+            "ns_per_op": 28.63,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -93.15399330463893,
+          "ns_reduction_percent": 93.15399330463893
+        },
+        {
+          "case": "RawEINTRCanceled",
+          "pair": 3,
+          "B": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 849022,
+            "ns_per_op": 420.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRCanceled",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 12575541,
+            "ns_per_op": 28.65,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -93.18019519162104,
+          "ns_reduction_percent": 93.18019519162104
+        },
+        {
+          "case": "RawEINTRDeadline",
+          "pair": 1,
+          "B": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 846084,
+            "ns_per_op": 420.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 11274738,
+            "ns_per_op": 31.92,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -92.40180909307307,
+          "ns_reduction_percent": 92.40180909307307
+        },
+        {
+          "case": "RawEINTRDeadline",
+          "pair": 2,
+          "B": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 849016,
+            "ns_per_op": 420.0,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 12559983,
+            "ns_per_op": 28.59,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -93.19285714285715,
+          "ns_reduction_percent": 93.19285714285715
+        },
+        {
+          "case": "RawEINTRDeadline",
+          "pair": 3,
+          "B": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 853236,
+            "ns_per_op": 419.9,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "RawEINTRDeadline",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 12609397,
+            "ns_per_op": 28.59,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": -93.19123600857347,
+          "ns_reduction_percent": 93.19123600857347
+        },
+        {
+          "case": "WrappedZero",
+          "pair": 1,
+          "B": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 685210,
+            "ns_per_op": 506.2,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 702919,
+            "ns_per_op": 502.8,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -0.6716712761754229,
+          "ns_reduction_percent": 0.6716712761754229
+        },
+        {
+          "case": "WrappedZero",
+          "pair": 2,
+          "B": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 698227,
+            "ns_per_op": 512.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 708422,
+            "ns_per_op": 502.7,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -1.8355789884788143,
+          "ns_reduction_percent": 1.8355789884788143
+        },
+        {
+          "case": "WrappedZero",
+          "pair": 3,
+          "B": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 695844,
+            "ns_per_op": 511.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedZero",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 710325,
+            "ns_per_op": 503.7,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -1.4478575621209244,
+          "ns_reduction_percent": 1.4478575621209244
+        },
+        {
+          "case": "WrappedEIO",
+          "pair": 1,
+          "B": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 702206,
+            "ns_per_op": 505.8,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 700215,
+            "ns_per_op": 504.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -0.33610122578093815,
+          "ns_reduction_percent": 0.33610122578093815
+        },
+        {
+          "case": "WrappedEIO",
+          "pair": 2,
+          "B": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 698934,
+            "ns_per_op": 510.4,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 710838,
+            "ns_per_op": 509.7,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -0.13714733542319335,
+          "ns_reduction_percent": 0.13714733542319335
+        },
+        {
+          "case": "WrappedEIO",
+          "pair": 3,
+          "B": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 704307,
+            "ns_per_op": 508.5,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "C": {
+            "case": "WrappedEIO",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 710102,
+            "ns_per_op": 504.1,
+            "bytes_per_op": 8,
+            "allocs_per_op": 1
+          },
+          "ns_change_percent": -0.8652900688298826,
+          "ns_reduction_percent": 0.8652900688298826
+        },
+        {
+          "case": "WrappedEINTRHealthy",
+          "pair": 1,
+          "B": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 10096032,
+            "ns_per_op": 35.58,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 9844867,
+            "ns_per_op": 36.74,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 3.2602585722316,
+          "ns_reduction_percent": -3.2602585722316
+        },
+        {
+          "case": "WrappedEINTRHealthy",
+          "pair": 2,
+          "B": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 10086980,
+            "ns_per_op": 35.68,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 9785648,
+            "ns_per_op": 36.79,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 3.1109865470851927,
+          "ns_reduction_percent": -3.1109865470851927
+        },
+        {
+          "case": "WrappedEINTRHealthy",
+          "pair": 3,
+          "B": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 10113675,
+            "ns_per_op": 35.58,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "WrappedEINTRHealthy",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 9850377,
+            "ns_per_op": 36.72,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 3.204047217537953,
+          "ns_reduction_percent": -3.204047217537953
+        },
+        {
+          "case": "JoinedQuotaErrno",
+          "pair": 1,
+          "B": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3696481,
+            "ns_per_op": 97.42,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3560474,
+            "ns_per_op": 97.97,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 0.5645657975774876,
+          "ns_reduction_percent": -0.5645657975774876
+        },
+        {
+          "case": "JoinedQuotaErrno",
+          "pair": 2,
+          "B": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3686115,
+            "ns_per_op": 98.07,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3681798,
+            "ns_per_op": 98.7,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 0.6423982869379063,
+          "ns_reduction_percent": -0.6423982869379063
+        },
+        {
+          "case": "JoinedQuotaErrno",
+          "pair": 3,
+          "B": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3670987,
+            "ns_per_op": 97.35,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "C": {
+            "case": "JoinedQuotaErrno",
+            "GOMAXPROCS_suffix": 8,
+            "iterations": 3679806,
+            "ns_per_op": 97.83,
+            "bytes_per_op": 0,
+            "allocs_per_op": 0
+          },
+          "ns_change_percent": 0.49306625577811847,
+          "ns_reduction_percent": -0.49306625577811847
+        }
+      ]
+    },
+    "first_mounted_attempt": {
+      "completed": false,
+      "test_leaves": 0,
+      "elapsed_seconds": 180.37089487793855,
+      "go_child_exit_code": -15,
+      "reason": "Initial owned HOME did not reuse the intended Go caches; stderr records dependency downloads. Run was forcibly terminated before any test event; it is not a product test failure or successful mounted coverage. Original logs and results are retained.",
+      "source_and_production_unchanged": true,
+      "owned_resources_cleared": true
+    },
+    "second_mounted_attempt": "After explicit cache binding, ordinary/race each 21 leaves passed; kept separate from the failed attempt and V2."
+  },
+  "validation": {
+    "full_qa_completed": true,
+    "full_qa_commands": [
+      {
+        "label": "test-all",
+        "cwd": "/data1/compactfs-errno-v2-k8r8ryae/tree",
+        "argv": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "-timeout=300s",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "started_at": "2026-11-13T11:19:27.585359+00:00",
+        "stdout": "/data1/compactfs-errno-v2-k8r8ryae/test-all.stdout",
+        "stderr": "/data1/compactfs-errno-v2-k8r8ryae/test-all.stderr",
+        "exit_code": 0,
+        "elapsed_seconds": 34.01879674196243,
+        "stdout_sha256": "049828d06d96be2b4d100d0698dc361ffae9cb5fbc1668443afef2df705d63d3",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "vet-all",
+        "cwd": "/data1/compactfs-errno-v2-k8r8ryae/tree",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "started_at": "2026-11-13T11:20:01.609441+00:00",
+        "stdout": "/data1/compactfs-errno-v2-k8r8ryae/vet-all.stdout",
+        "stderr": "/data1/compactfs-errno-v2-k8r8ryae/vet-all.stderr",
+        "exit_code": 0,
+        "elapsed_seconds": 1.312419082969427,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "race-core-fuse",
+        "cwd": "/data1/compactfs-errno-v2-k8r8ryae/tree",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "-timeout=600s",
+          "./fs/core",
+          "./export/fuse"
+        ],
+        "CGO_ENABLED": "1",
+        "started_at": "2026-11-13T11:20:02.922372+00:00",
+        "stdout": "/data1/compactfs-errno-v2-k8r8ryae/race-core-fuse.stdout",
+        "stderr": "/data1/compactfs-errno-v2-k8r8ryae/race-core-fuse.stderr",
+        "exit_code": 0,
+        "elapsed_seconds": 15.062726085074246,
+        "stdout_sha256": "595e18e9a57ee4fd4ed4d4a336b3efa4239a3c62d82112f474abde79622967b3",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build-baseline",
+        "cwd": "/data1/compactfs-errno-v2-k8r8ryae/baseline",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-errno-v2-k8r8ryae/compactfs-baseline",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "started_at": "2026-11-13T11:20:17.986441+00:00",
+        "stdout": "/data1/compactfs-errno-v2-k8r8ryae/build-baseline.stdout",
+        "stderr": "/data1/compactfs-errno-v2-k8r8ryae/build-baseline.stderr",
+        "exit_code": 0,
+        "elapsed_seconds": 1.2475360380485654,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build-candidate",
+        "cwd": "/data1/compactfs-errno-v2-k8r8ryae/tree",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-errno-v2-k8r8ryae/compactfs-candidate",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "started_at": "2026-11-13T11:20:19.234459+00:00",
+        "stdout": "/data1/compactfs-errno-v2-k8r8ryae/build-candidate.stdout",
+        "stderr": "/data1/compactfs-errno-v2-k8r8ryae/build-candidate.stderr",
+        "exit_code": 0,
+        "elapsed_seconds": 2.024977143970318,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "source_changed": [],
+    "new_source_files": [],
+    "full_normal": {
+      "leaf_counts": {
+        "pass": 2186,
+        "skip": 27,
+        "fail": 0
+      },
+      "test_events": {
+        "pass": 2478,
+        "skip": 27,
+        "fail": 0
+      },
+      "package_skips": [
+        "github.com/lfhy/compactfs",
+        "github.com/lfhy/compactfs/cmd/backup",
+        "github.com/lfhy/compactfs/cmd/compact",
+        "github.com/lfhy/compactfs/cmd/control",
+        "github.com/lfhy/compactfs/cmd/log",
+        "github.com/lfhy/compactfs/cmd/rebuild",
+        "github.com/lfhy/compactfs/cmd/stat",
+        "github.com/lfhy/compactfs/cmd/sync",
+        "github.com/lfhy/compactfs/examples/afero",
+        "github.com/lfhy/compactfs/fs/namespace",
+        "github.com/lfhy/compactfs/fs/replica"
+      ]
+    },
+    "core_fuse_race": {
+      "leaf_counts": {
+        "pass": 469,
+        "skip": 25,
+        "fail": 0
+      },
+      "test_events": {
+        "pass": 563,
+        "skip": 25,
+        "fail": 0
+      },
+      "package_skips": []
+    },
+    "new_contract_tests": {
+      "leaf_cases": 75,
+      "scope": "24 exact raw status/context cases and 51 nil/wrapped/joined/custom/non-comparable/pointer/defined-type cases. These are included in full/race totals, not additional disjoint tests. Same source was also run against the original base."
+    },
+    "mounted": {
+      "completed": true,
+      "tops": [
+        "TestMountedCreateReadAfterWrite",
+        "TestMountedExclusiveCoreSetAttrFailedFlush",
+        "TestMountedOpenUnlinkAndDirectoryReplacement",
+        "TestMountedMmapFaultCancellation"
+      ],
+      "runs": [
+        {
+          "label": "normal",
+          "argv": [
+            "go",
+            "test",
+            "-json",
+            "-count=1",
+            "-timeout=300s",
+            "-run",
+            "^TestMounted(CreateReadAfterWrite|ExclusiveCoreSetAttrFailedFlush|OpenUnlinkAndDirectoryReplacement|MmapFaultCancellation)$",
+            "./export/fuse"
+          ],
+          "exit_code": 0,
+          "leaf_pass": 21,
+          "pass_events": 27,
+          "skip_events": [],
+          "fail_events": []
+        },
+        {
+          "label": "race",
+          "argv": [
+            "go",
+            "test",
+            "-race",
+            "-json",
+            "-count=1",
+            "-timeout=600s",
+            "-run",
+            "^TestMounted(CreateReadAfterWrite|ExclusiveCoreSetAttrFailedFlush|OpenUnlinkAndDirectoryReplacement|MmapFaultCancellation)$",
+            "./export/fuse"
+          ],
+          "exit_code": 0,
+          "leaf_pass": 21,
+          "pass_events": 27,
+          "skip_events": [],
+          "fail_events": []
+        }
+      ],
+      "cleanup_scope": "TestMountedMmapFaultCancellation uses existing MNT_FORCE|MNT_DETACH only on its fixture mount; other fixtures have bounded emergency fallback",
+      "source_changed": [],
+      "owned_mounts_final": [],
+      "tmp_entries_final": [],
+      "no_retry": true
+    },
+    "main_worktree_adoption": {
+      "source_check": {
+        "source_freeze": "/data1/compactfs-errno-v2-k8r8ryae/source-freeze.json",
+        "expected_count": 760,
+        "actual_count": 760,
+        "changed": [],
+        "added": [],
+        "missing": []
+      },
+      "verification_ok": true,
+      "jobs": [
+        {
+          "name": "normal",
+          "command": [
+            "go",
+            "test",
+            "-json",
+            "-count=1",
+            "-timeout=120s",
+            "-run",
+            "^TestRequestErrno",
+            "./fs/core"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "GOMAXPROCS": "8"
+          },
+          "pid": 1127404,
+          "start_utc": "2026-11-13T12:12:03.527753+00:00",
+          "end_utc": "2026-11-13T12:12:05.059890+00:00",
+          "wall_seconds": 1.5321420759428293,
+          "exit_code": 0,
+          "logs": {
+            "stdout": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/normal.stdout",
+              "sha256": "e956f32b3e3a3e68b8d8a9622d1c1b45d14fa5fa7c02b6052545043c7ba35f72"
+            },
+            "stderr": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/normal.stderr",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "test_counts": {
+            "leaf_pass": 75,
+            "pass_events": 83,
+            "fail_events": 0,
+            "skip_events": 0
+          }
+        },
+        {
+          "name": "race",
+          "command": [
+            "go",
+            "test",
+            "-race",
+            "-json",
+            "-count=1",
+            "-timeout=120s",
+            "-run",
+            "^TestRequestErrno",
+            "./fs/core"
+          ],
+          "env": {
+            "CGO_ENABLED": "1",
+            "GOWORK": "off",
+            "GOMAXPROCS": "8"
+          },
+          "pid": 1127405,
+          "start_utc": "2026-11-13T12:12:03.528034+00:00",
+          "end_utc": "2026-11-13T12:12:07.696226+00:00",
+          "wall_seconds": 4.168199925916269,
+          "exit_code": 0,
+          "logs": {
+            "stdout": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/race.stdout",
+              "sha256": "3299cc478911403441e812e61623837b2354bfce17ed3247c2eef426155b5fea"
+            },
+            "stderr": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/race.stderr",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          "test_counts": {
+            "leaf_pass": 75,
+            "pass_events": 83,
+            "fail_events": 0,
+            "skip_events": 0
+          }
+        },
+        {
+          "name": "build",
+          "command": [
+            "go",
+            "build",
+            "-trimpath",
+            "-buildvcs=false",
+            "-o",
+            "/data1/compactfs-errno-v2-k8r8ryae/adoption/compactfs",
+            "."
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "GOMAXPROCS": "8"
+          },
+          "pid": 1127406,
+          "start_utc": "2026-11-13T12:12:03.528797+00:00",
+          "end_utc": "2026-11-13T12:12:04.887625+00:00",
+          "wall_seconds": 1.3588381990557536,
+          "exit_code": 0,
+          "logs": {
+            "stdout": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/build.stdout",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "stderr": {
+              "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/build.stderr",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        }
+      ],
+      "binary": {
+        "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/compactfs",
+        "sha256": "08f1e4292aea113620fbc850b42e55b9dac4bcd50a439cb8b217e231ac0ea00a",
+        "matches_formal_candidate": true
+      },
+      "scope": "Adoption verification of the exact previously fully tested 760 Go/module inputs; no workload performance measurement or deployment.",
+      "final_guards": {
+        "created_at_utc": "2026-11-13T12:14:16.600685+00:00",
+        "source_input_count": 760,
+        "all_760_source_inputs_exact": true,
+        "production_files": {
+          "/usr/bin/compactfs": {
+            "actual": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+            "expected": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2"
+          },
+          "/etc/compactfs/cpfs.toml": {
+            "actual": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490",
+            "expected": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+          }
+        },
+        "production_files_unchanged": true,
+        "production_mount": [
+          "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+        ],
+        "production_mount_unchanged": true,
+        "references": {
+          "/data1/compactfs-errno-v2-k8r8ryae/adoption/main-source-check.json": "5df29b068fc72532ffd7ff8cea1d64c393286fca95a64f83cb3eb3a1cf3cf780",
+          "/data1/compactfs-errno-v2-k8r8ryae/adoption/results.json": "85aa88757ec5ec57a460503229f3a33e18e5883f9c96d755bc5d3676fd190e1f",
+          "/data1/cpfs-errno-v2-fuse-90n2utop/root-final-check.json": "834a4c981657d5ba3f24d6512f26aa9c93e3dec8a3f709718cc2638862c334e1",
+          "/data1/cpfs-errno-v2-fuse-90n2utop/independent-final-check.json": "dab430f11298feaa378fd8c8d2d39685f93f590d8c8d1af81e068954f8c12746"
+        },
+        "scope": "After copying the frozen candidate into main and completing focused normal/race/build verification; no deployment or new workload.",
+        "ok": true
+      }
+    }
+  },
+  "micro_V2": {
+    "configuration": {
+      "process_order": [
+        "B",
+        "C",
+        "C",
+        "B",
+        "B",
+        "C"
+      ],
+      "paired_rounds": 3,
+      "cases_each": 10,
+      "benchtime": "300ms",
+      "count": 1,
+      "benchmem": true,
+      "affinity_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "GOMAXPROCS": 8,
+      "CGO_ENABLED": 0,
+      "GOWORK": "off",
+      "GC": "default",
+      "argv": [
+        "-test.run=^$",
+        "-test.bench=^BenchmarkRequestErrnoStatus$",
+        "-test.benchtime=300ms",
+        "-test.count=1",
+        "-test.benchmem"
+      ]
+    },
+    "gate_scope": "RawZero reduction paired median >=50%, each candidate RawZero 0B/0alloc; Nil paired median ns change <=0%; WrappedZero/WrappedEIO/WrappedEINTRHealthy each <=5%. JoinedQuotaErrno is reported, not a silently added eighth gate.",
+    "completed": true,
+    "gate_checks": {
+      "RawZero_paired_median_reduction_at_least_50_percent": true,
+      "RawZero_candidate_bytes_zero_each": true,
+      "RawZero_candidate_allocs_zero_each": true,
+      "Nil_paired_median_ns_change_at_most_0_percent": true,
+      "WrappedZero_paired_median_ns_change_at_most_5_percent": true,
+      "WrappedEIO_paired_median_ns_change_at_most_5_percent": true,
+      "WrappedEINTRHealthy_paired_median_ns_change_at_most_5_percent": true
+    },
+    "gate_pass": true,
+    "source_unchanged": true,
+    "ELF_unchanged": true,
+    "groups": {
+      "Nil": {
+        "paired_median_ns_change_percent": -76.50365970085925,
+        "paired_median_ns_reduction_percent": 76.50365970085925
+      },
+      "RawZero": {
+        "paired_median_ns_change_percent": -99.34782608695653,
+        "paired_median_ns_reduction_percent": 99.34782608695653
+      },
+      "RawEIO": {
+        "paired_median_ns_change_percent": -99.35204927742241,
+        "paired_median_ns_reduction_percent": 99.35204927742241
+      },
+      "RawEINTRHealthy": {
+        "paired_median_ns_change_percent": -86.65559246954597,
+        "paired_median_ns_reduction_percent": 86.65559246954597
+      },
+      "RawEINTRCanceled": {
+        "paired_median_ns_change_percent": -93.18940839694656,
+        "paired_median_ns_reduction_percent": 93.18940839694656
+      },
+      "RawEINTRDeadline": {
+        "paired_median_ns_change_percent": -93.18074003795066,
+        "paired_median_ns_reduction_percent": 93.18074003795066
+      },
+      "WrappedZero": {
+        "paired_median_ns_change_percent": -1.0813999213527326,
+        "paired_median_ns_reduction_percent": 1.0813999213527326
+      },
+      "WrappedEIO": {
+        "paired_median_ns_change_percent": -0.6307904592943059,
+        "paired_median_ns_reduction_percent": 0.6307904592943059
+      },
+      "WrappedEINTRHealthy": {
+        "paired_median_ns_change_percent": 2.49579360628156,
+        "paired_median_ns_reduction_percent": -2.49579360628156
+      },
+      "JoinedQuotaErrno": {
+        "paired_median_ns_change_percent": 0.5856364944005099,
+        "paired_median_ns_reduction_percent": -0.5856364944005099
+      }
+    },
+    "pairs": [
+      {
+        "case": "Nil",
+        "pair": 1,
+        "B": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 38382116,
+          "ns_per_op": 9.453,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 161894439,
+          "ns_per_op": 2.241,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -76.29324024119327,
+        "ns_reduction_percent": 76.29324024119327
+      },
+      {
+        "case": "Nil",
+        "pair": 2,
+        "B": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 38891425,
+          "ns_per_op": 9.427,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 161432902,
+          "ns_per_op": 2.215,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -76.50365970085925,
+        "ns_reduction_percent": 76.50365970085925
+      },
+      {
+        "case": "Nil",
+        "pair": 3,
+        "B": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 38202739,
+          "ns_per_op": 9.481,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "Nil",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 162154642,
+          "ns_per_op": 2.219,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -76.59529585486763,
+        "ns_reduction_percent": 76.59529585486763
+      },
+      {
+        "case": "RawZero",
+        "pair": 1,
+        "B": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 836835,
+          "ns_per_op": 419.4,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 131699469,
+          "ns_per_op": 2.723,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.35073915116833,
+        "ns_reduction_percent": 99.35073915116833
+      },
+      {
+        "case": "RawZero",
+        "pair": 2,
+        "B": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 838536,
+          "ns_per_op": 420.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 131502375,
+          "ns_per_op": 2.745,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.34782608695653,
+        "ns_reduction_percent": 99.34782608695653
+      },
+      {
+        "case": "RawZero",
+        "pair": 3,
+        "B": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 846507,
+          "ns_per_op": 419.0,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 131341330,
+          "ns_per_op": 2.743,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.34534606205251,
+        "ns_reduction_percent": 99.34534606205251
+      },
+      {
+        "case": "RawEIO",
+        "pair": 1,
+        "B": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 854656,
+          "ns_per_op": 422.1,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 132081042,
+          "ns_per_op": 2.735,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.35204927742241,
+        "ns_reduction_percent": 99.35204927742241
+      },
+      {
+        "case": "RawEIO",
+        "pair": 2,
+        "B": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 848094,
+          "ns_per_op": 421.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 131347488,
+          "ns_per_op": 2.755,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.34700165916094,
+        "ns_reduction_percent": 99.34700165916094
+      },
+      {
+        "case": "RawEIO",
+        "pair": 3,
+        "B": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 837897,
+          "ns_per_op": 422.8,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 132333820,
+          "ns_per_op": 2.738,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -99.35241248817408,
+        "ns_reduction_percent": 99.35241248817408
+      },
+      {
+        "case": "RawEINTRHealthy",
+        "pair": 1,
+        "B": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 13284800,
+          "ns_per_op": 27.09,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 96179997,
+          "ns_per_op": 3.633,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -86.5891472868217,
+        "ns_reduction_percent": 86.5891472868217
+      },
+      {
+        "case": "RawEINTRHealthy",
+        "pair": 2,
+        "B": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 13256376,
+          "ns_per_op": 27.09,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 100000000,
+          "ns_per_op": 3.615,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -86.65559246954597,
+        "ns_reduction_percent": 86.65559246954597
+      },
+      {
+        "case": "RawEINTRHealthy",
+        "pair": 3,
+        "B": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 13286878,
+          "ns_per_op": 27.14,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "RawEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 96954288,
+          "ns_per_op": 3.619,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -86.66543846720707,
+        "ns_reduction_percent": 86.66543846720707
+      },
+      {
+        "case": "RawEINTRCanceled",
+        "pair": 1,
+        "B": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 858781,
+          "ns_per_op": 419.2,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 12540369,
+          "ns_per_op": 28.55,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -93.18940839694656,
+        "ns_reduction_percent": 93.18940839694656
+      },
+      {
+        "case": "RawEINTRCanceled",
+        "pair": 2,
+        "B": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 842598,
+          "ns_per_op": 419.2,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 12620354,
+          "ns_per_op": 28.55,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -93.18940839694656,
+        "ns_reduction_percent": 93.18940839694656
+      },
+      {
+        "case": "RawEINTRCanceled",
+        "pair": 3,
+        "B": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 851702,
+          "ns_per_op": 417.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRCanceled",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 12628560,
+          "ns_per_op": 28.53,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -93.17300789662599,
+        "ns_reduction_percent": 93.17300789662599
+      },
+      {
+        "case": "RawEINTRDeadline",
+        "pair": 1,
+        "B": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 845809,
+          "ns_per_op": 421.6,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 12598962,
+          "ns_per_op": 28.75,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -93.18074003795066,
+        "ns_reduction_percent": 93.18074003795066
+      },
+      {
+        "case": "RawEINTRDeadline",
+        "pair": 2,
+        "B": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 835879,
+          "ns_per_op": 423.0,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 12579430,
+          "ns_per_op": 28.7,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -93.21513002364065,
+        "ns_reduction_percent": 93.21513002364065
+      },
+      {
+        "case": "RawEINTRDeadline",
+        "pair": 3,
+        "B": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 840920,
+          "ns_per_op": 421.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "RawEINTRDeadline",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 11088624,
+          "ns_per_op": 32.18,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": -92.37260014221378,
+        "ns_reduction_percent": 92.37260014221378
+      },
+      {
+        "case": "WrappedZero",
+        "pair": 1,
+        "B": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 694099,
+          "ns_per_op": 505.3,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 693416,
+          "ns_per_op": 504.4,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": -0.17811201266575427,
+        "ns_reduction_percent": 0.17811201266575427
+      },
+      {
+        "case": "WrappedZero",
+        "pair": 2,
+        "B": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 691772,
+          "ns_per_op": 508.6,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 687805,
+          "ns_per_op": 503.1,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": -1.0813999213527326,
+        "ns_reduction_percent": 1.0813999213527326
+      },
+      {
+        "case": "WrappedZero",
+        "pair": 3,
+        "B": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 697478,
+          "ns_per_op": 508.5,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedZero",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 708751,
+          "ns_per_op": 502.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": -1.1012782694198697,
+        "ns_reduction_percent": 1.1012782694198697
+      },
+      {
+        "case": "WrappedEIO",
+        "pair": 1,
+        "B": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 713028,
+          "ns_per_op": 506.3,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 710988,
+          "ns_per_op": 508.1,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": 0.3555204424254388,
+        "ns_reduction_percent": -0.3555204424254388
+      },
+      {
+        "case": "WrappedEIO",
+        "pair": 2,
+        "B": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 708406,
+          "ns_per_op": 508.9,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 713587,
+          "ns_per_op": 504.0,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": -0.9628610729023324,
+        "ns_reduction_percent": 0.9628610729023324
+      },
+      {
+        "case": "WrappedEIO",
+        "pair": 3,
+        "B": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 711291,
+          "ns_per_op": 507.3,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "C": {
+          "case": "WrappedEIO",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 709224,
+          "ns_per_op": 504.1,
+          "bytes_per_op": 8,
+          "allocs_per_op": 1
+        },
+        "ns_change_percent": -0.6307904592943059,
+        "ns_reduction_percent": 0.6307904592943059
+      },
+      {
+        "case": "WrappedEINTRHealthy",
+        "pair": 1,
+        "B": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 10093908,
+          "ns_per_op": 35.61,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 9878943,
+          "ns_per_op": 36.61,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 2.8081999438360095,
+        "ns_reduction_percent": -2.8081999438360095
+      },
+      {
+        "case": "WrappedEINTRHealthy",
+        "pair": 2,
+        "B": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 10101267,
+          "ns_per_op": 35.69,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 9891842,
+          "ns_per_op": 36.5,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 2.269543289436826,
+        "ns_reduction_percent": -2.269543289436826
+      },
+      {
+        "case": "WrappedEINTRHealthy",
+        "pair": 3,
+        "B": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 10123516,
+          "ns_per_op": 35.66,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "WrappedEINTRHealthy",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 9804693,
+          "ns_per_op": 36.55,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 2.49579360628156,
+        "ns_reduction_percent": -2.49579360628156
+      },
+      {
+        "case": "JoinedQuotaErrno",
+        "pair": 1,
+        "B": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3669648,
+          "ns_per_op": 97.33,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3677811,
+          "ns_per_op": 97.9,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 0.5856364944005099,
+        "ns_reduction_percent": -0.5856364944005099
+      },
+      {
+        "case": "JoinedQuotaErrno",
+        "pair": 2,
+        "B": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3692948,
+          "ns_per_op": 97.29,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3678580,
+          "ns_per_op": 98.03,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 0.7606126015006653,
+        "ns_reduction_percent": -0.7606126015006653
+      },
+      {
+        "case": "JoinedQuotaErrno",
+        "pair": 3,
+        "B": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3656469,
+          "ns_per_op": 97.55,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "C": {
+          "case": "JoinedQuotaErrno",
+          "GOMAXPROCS_suffix": 8,
+          "iterations": 3678465,
+          "ns_per_op": 97.8,
+          "bytes_per_op": 0,
+          "allocs_per_op": 0
+        },
+        "ns_change_percent": 0.25627883136853935,
+        "ns_reduction_percent": -0.25627883136853935
+      }
+    ],
+    "independent_checks_passed": 86,
+    "limits": "RAM error conversion only; errors and contexts created outside benchmark clock. No FUSE throughput or whole-daemon allocation claim."
+  },
+  "calibration": {
+    "one_run": true,
+    "cases": 6,
+    "API_windows": 12,
+    "initial_N": 32768,
+    "target_seconds": 6,
+    "minimum_N": 300000,
+    "cap_N": 1000000,
+    "fixed_N": 674816,
+    "formula": "max(300000,ceil(32768*6/min(all12 API seconds)/1024)*1024)",
+    "fixed_files": 674816,
+    "proposed_files": 674816,
+    "cap_exceeded": false,
+    "shortest_calibration_seconds": 0.291691305,
+    "formal_no_replay": true
+  },
+  "formal": {
+    "completed": true,
+    "cases": 18,
+    "API_windows": 36,
+    "paired_rounds": 3,
+    "candidate_baseline_pairs": 12,
+    "files_per_window": 674816,
+    "immutable_base_files": 100000,
+    "successful_API_operations": 24293376,
+    "errors": 0,
+    "minimum_API_seconds": 6.363595477,
+    "short_windows": [],
+    "schedule": [
+      {
+        "index": 0,
+        "round": 1,
+        "P": 1,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "P": 1,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "P": 1,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 3,
+        "round": 1,
+        "P": 16,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 4,
+        "round": 1,
+        "P": 16,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 5,
+        "round": 1,
+        "P": 16,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 6,
+        "round": 2,
+        "P": 16,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 7,
+        "round": 2,
+        "P": 16,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 8,
+        "round": 2,
+        "P": 16,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 9,
+        "round": 2,
+        "P": 1,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 10,
+        "round": 2,
+        "P": 1,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 11,
+        "round": 2,
+        "P": 1,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 12,
+        "round": 3,
+        "P": 1,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 13,
+        "round": 3,
+        "P": 1,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 14,
+        "round": 3,
+        "P": 1,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 15,
+        "round": 3,
+        "P": 16,
+        "variant": "candidate",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 16,
+        "round": 3,
+        "P": 16,
+        "variant": "baseline",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      },
+      {
+        "index": 17,
+        "round": 3,
+        "P": 16,
+        "variant": "xfs",
+        "API_windows": [
+          "create",
+          "unlink"
+        ]
+      }
+    ],
+    "settings": {
+      "engine": "native",
+      "codec": "raw",
+      "chunk": "4MiB",
+      "worker_mode": "local",
+      "workers": 4,
+      "read_workers": 4,
+      "read_cache_bytes": "32MiB",
+      "write_queue": 32,
+      "sync_mode": "backend",
+      "writeback": false,
+      "history": false,
+      "staging": false,
+      "metadata_backup": false,
+      "kernel_metadata_cache": true,
+      "direct_io": false,
+      "readdirplus_auto": false,
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "daemon_GOMAXPROCS": 8,
+      "helper_GOMAXPROCS": 8,
+      "helper_GODEBUG": "asyncpreemptoff=1",
+      "daemon_GODEBUG": "originalunset",
+      "compiler": "Go1.26 CGO0 GOWORKoff trimpath sameGOAMD64/GOEXPERIMENT/defaultGC"
+    },
+    "dataset": {
+      "base_files": 100000,
+      "fresh_empty_regular_files": "one common N, all variants/P/actions",
+      "base_names": "base/d000000/f%09d",
+      "fresh_names": "work/j000000/f%09d",
+      "case_paths": "one new case%02d/mntc per variant/P/round, equal path bytes/depth",
+      "shape": "100k immutable base in base/d000000; create then unlink the same freshN names in separate work/j000000; both parents matched across actors",
+      "mode": "0644",
+      "size": 0,
+      "nlink": 1,
+      "uid_gid": "same effective user/group",
+      "same_parent_requirement": false,
+      "explicit_geometry": "100k base/d000000 separate from targetwork/j000000; sameacrossallactors, nooldabsoluteratecomparison"
+    },
+    "adoption_gate": {
+      "each_of_four_cells_paired_median_rate_gain_percent_min": -2,
+      "each_cell_paired_median_mixed_CPU_op_change_percent_max": 5,
+      "minimum_API_seconds": 5,
+      "all_correctness_lifecycle_and_identity_guards": true,
+      "not_old_gate": "Does not require every pair >=+3%; this is the predeclared small CPU-conversion optimization gate."
+    },
+    "adoption_gate_checks": {
+      "four_cell_paired_median_gain_ge_minus2_percent": true,
+      "four_cell_paired_median_mixed_cpu_op_increase_le5_percent": true,
+      "all_API_seconds_ge5": true,
+      "correctness_lifecycle_frozen_inputs_production_guards_passed": true
+    },
+    "adoption_gate_passed": true,
+    "cells": {
+      "create-P1": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 0.9838367543604157,
+            "candidate_gain_percent": -1.6163245639584267,
+            "candidate_over_xfs_rate_ratio": 0.2109393002281674,
+            "xfs_over_candidate_rate_multiple": 4.740700281637071,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9951067581539442
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 1.0812359264782734,
+            "candidate_gain_percent": 8.123592647827337,
+            "candidate_over_xfs_rate_ratio": 0.2167444849396315,
+            "xfs_over_candidate_rate_multiple": 4.6137275431876565,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9396202325716394
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 1.0158407145013009,
+            "candidate_gain_percent": 1.5840714501300868,
+            "candidate_over_xfs_rate_ratio": 0.21958183007796003,
+            "xfs_over_candidate_rate_multiple": 4.554110873586223,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.962867472710909
+          }
+        ],
+        "paired_median_candidate_rate_gain_percent": 1.5840714501300868,
+        "paired_median_candidate_mixed_cpu_op_change_percent": -3.7132527289091,
+        "paired_median_xfs_over_candidate_rate_multiple": 4.6137275431876565,
+        "ratio_of_group_median_rates_candidate_over_baseline": 1.0158407145013009,
+        "actor_group_medians": {
+          "baseline": {
+            "rate": 17410.601623691284,
+            "api_seconds": 38.758913367,
+            "helper_cpu_seconds_per_op": 1.2822862824829286e-05,
+            "mixed_cpu_seconds_per_op": 7.593038250426783e-05
+          },
+          "candidate": {
+            "rate": 17686.397993308063,
+            "api_seconds": 38.154518532,
+            "helper_cpu_seconds_per_op": 1.2820059097591049e-05,
+            "mixed_cpu_seconds_per_op": 7.277420808042488e-05
+          },
+          "xfs": {
+            "rate": 81238.89083154144,
+            "api_seconds": 8.306563434,
+            "helper_cpu_seconds_per_op": 1.2291156404116085e-05,
+            "mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "create-P16": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 1.0545815619365415,
+            "candidate_gain_percent": 5.458156193654151,
+            "candidate_over_xfs_rate_ratio": 0.2958336281392988,
+            "xfs_over_candidate_rate_multiple": 3.3802783216015295,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9445529026834455
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 1.0002132208985692,
+            "candidate_gain_percent": 0.0213220898569233,
+            "candidate_over_xfs_rate_ratio": 0.29230496548029433,
+            "xfs_over_candidate_rate_multiple": 3.421084545576817,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9777451966155636
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 0.9876419843265469,
+            "candidate_gain_percent": -1.235801567345307,
+            "candidate_over_xfs_rate_ratio": 0.2830894765929265,
+            "xfs_over_candidate_rate_multiple": 3.5324520432031727,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.995957620795982
+          }
+        ],
+        "paired_median_candidate_rate_gain_percent": 0.0213220898569233,
+        "paired_median_candidate_mixed_cpu_op_change_percent": -2.2254803384436417,
+        "paired_median_xfs_over_candidate_rate_multiple": 3.421084545576817,
+        "ratio_of_group_median_rates_candidate_over_baseline": 1.0002132208985692,
+        "actor_group_medians": {
+          "baseline": {
+            "rate": 19990.51172088337,
+            "api_seconds": 33.756814704,
+            "helper_cpu_seconds_per_op": 1.8738893268683613e-05,
+            "mixed_cpu_seconds_per_op": 8.643141982407057e-05
+          },
+          "candidate": {
+            "rate": 19994.774115755354,
+            "api_seconds": 33.74961858,
+            "helper_cpu_seconds_per_op": 1.9013704476479514e-05,
+            "mixed_cpu_seconds_per_op": 8.443894632018208e-05
+          },
+          "xfs": {
+            "rate": 70299.2227678861,
+            "api_seconds": 9.599195744,
+            "helper_cpu_seconds_per_op": 0.00010180854336589529,
+            "mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "unlink-P1": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 1.0090531984640816,
+            "candidate_gain_percent": 0.9053198464081591,
+            "candidate_over_xfs_rate_ratio": 0.3293937249366116,
+            "xfs_over_candidate_rate_multiple": 3.035880541417234,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.0114627319236638
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 1.0059026336890409,
+            "candidate_gain_percent": 0.590263368904087,
+            "candidate_over_xfs_rate_ratio": 0.33231257598358843,
+            "xfs_over_candidate_rate_multiple": 3.009215035092099,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9908295458725661
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 0.9986881201745736,
+            "candidate_gain_percent": -0.13118798254263542,
+            "candidate_over_xfs_rate_ratio": 0.3258577364154359,
+            "xfs_over_candidate_rate_multiple": 3.0688238708106055,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.001007224510428
+          }
+        ],
+        "paired_median_candidate_rate_gain_percent": 0.590263368904087,
+        "paired_median_candidate_mixed_cpu_op_change_percent": 0.10072245104280064,
+        "paired_median_xfs_over_candidate_rate_multiple": 3.035880541417234,
+        "ratio_of_group_median_rates_candidate_over_baseline": 1.0036929022324517,
+        "actor_group_medians": {
+          "baseline": {
+            "rate": 34459.66154353907,
+            "api_seconds": 19.582780845,
+            "helper_cpu_seconds_per_op": 6.012163315629743e-06,
+            "mixed_cpu_seconds_per_op": 3.689687559275417e-05
+          },
+          "candidate": {
+            "rate": 34586.91770458273,
+            "api_seconds": 19.510729628,
+            "helper_cpu_seconds_per_op": 6.0223942526555375e-06,
+            "mixed_cpu_seconds_per_op": 3.704085261760243e-05
+          },
+          "xfs": {
+            "rate": 105562.52006679619,
+            "api_seconds": 6.392571905,
+            "helper_cpu_seconds_per_op": 6.110578290971169e-06,
+            "mixed_cpu_seconds_per_op": null
+          }
+        }
+      },
+      "unlink-P16": {
+        "paired": [
+          {
+            "round": 1,
+            "candidate_over_baseline_rate_ratio": 1.0173802504710554,
+            "candidate_gain_percent": 1.7380250471055403,
+            "candidate_over_xfs_rate_ratio": 0.47090646667993924,
+            "xfs_over_candidate_rate_multiple": 2.1235639575102065,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 1.001103165916259
+          },
+          {
+            "round": 2,
+            "candidate_over_baseline_rate_ratio": 1.0009390050165672,
+            "candidate_gain_percent": 0.09390050165671848,
+            "candidate_over_xfs_rate_ratio": 0.47643705897580274,
+            "xfs_over_candidate_rate_multiple": 2.0989131327225072,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9920913342918433
+          },
+          {
+            "round": 3,
+            "candidate_over_baseline_rate_ratio": 0.9895345715016685,
+            "candidate_gain_percent": -1.0465428498331542,
+            "candidate_over_xfs_rate_ratio": 0.49298791828946287,
+            "xfs_over_candidate_rate_multiple": 2.0284472760909322,
+            "candidate_over_baseline_mixed_cpu_op_ratio": 0.9952222562781604
+          }
+        ],
+        "paired_median_candidate_rate_gain_percent": 0.09390050165671848,
+        "paired_median_candidate_mixed_cpu_op_change_percent": -0.4777743721839589,
+        "paired_median_xfs_over_candidate_rate_multiple": 2.0989131327225072,
+        "ratio_of_group_median_rates_candidate_over_baseline": 0.9987561988517548,
+        "actor_group_medians": {
+          "baseline": {
+            "rate": 30266.430330190047,
+            "api_seconds": 22.295856916,
+            "helper_cpu_seconds_per_op": 1.2653718939681336e-05,
+            "mixed_cpu_seconds_per_op": 5.564060128983308e-05
+          },
+          "candidate": {
+            "rate": 30228.784909392074,
+            "api_seconds": 22.323623064,
+            "helper_cpu_seconds_per_op": 1.2567584348918817e-05,
+            "mixed_cpu_seconds_per_op": 5.5200558374430955e-05
+          },
+          "xfs": {
+            "rate": 63586.259904358725,
+            "api_seconds": 10.612607205,
+            "helper_cpu_seconds_per_op": 1.413904382824355e-05,
+            "mixed_cpu_seconds_per_op": null
+          }
+        }
+      }
+    },
+    "windows": [
+      {
+        "case_index": 0,
+        "round": 1,
+        "P": 1,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 38.742436331,
+        "rate": 17418.00629765872,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.710472,
+          "system_seconds": 7.938565,
+          "voluntary_switches": 2963873,
+          "involuntary_switches": 205,
+          "cpu_seconds": 8.649037
+        },
+        "helper_cpu_seconds_per_op": 1.2816881935223824e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3140,
+          "system_ticks": 1119,
+          "clock_ticks": 100,
+          "cpu_seconds": 42.59
+        },
+        "mixed_cpu_seconds_per_op": 7.593038250426783e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/002-create-P1.json"
+      },
+      {
+        "case_index": 0,
+        "round": 1,
+        "P": 1,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.582780845,
+        "rate": 34459.66154353907,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.366355,
+          "system_seconds": 3.692247,
+          "voluntary_switches": 1476784,
+          "involuntary_switches": 46,
+          "cpu_seconds": 4.0586020000000005
+        },
+        "helper_cpu_seconds_per_op": 6.014383180007588e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1467,
+          "system_ticks": 617,
+          "clock_ticks": 100,
+          "cpu_seconds": 20.84
+        },
+        "mixed_cpu_seconds_per_op": 3.689687559275417e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/007-unlink-P1.json"
+      },
+      {
+        "case_index": 1,
+        "round": 1,
+        "P": 1,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 39.378927611,
+        "rate": 17136.474783317837,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.748976,
+          "system_seconds": 7.889336,
+          "voluntary_switches": 2964888,
+          "involuntary_switches": 135,
+          "cpu_seconds": 8.638312
+        },
+        "helper_cpu_seconds_per_op": 1.2800988713960548e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3167,
+          "system_ticks": 1068,
+          "clock_ticks": 100,
+          "cpu_seconds": 42.35
+        },
+        "mixed_cpu_seconds_per_op": 7.555883677921093e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/014-create-P1.json"
+      },
+      {
+        "case_index": 1,
+        "round": 1,
+        "P": 1,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.407084656,
+        "rate": 34771.63169849781,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.38959900000000003,
+          "system_seconds": 3.674409,
+          "voluntary_switches": 1469899,
+          "involuntary_switches": 33,
+          "cpu_seconds": 4.064007999999999
+        },
+        "helper_cpu_seconds_per_op": 6.0223942526555375e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1485,
+          "system_ticks": 627,
+          "clock_ticks": 100,
+          "cpu_seconds": 21.12
+        },
+        "mixed_cpu_seconds_per_op": 3.7319814586494686e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/019-unlink-P1.json"
+      },
+      {
+        "case_index": 2,
+        "round": 1,
+        "P": 1,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 8.306563434,
+        "rate": 81238.89083154144,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.26439900000000005,
+          "system_seconds": 8.02987,
+          "voluntary_switches": 40216,
+          "involuntary_switches": 79,
+          "cpu_seconds": 8.294269
+        },
+        "helper_cpu_seconds_per_op": 1.2291156404116085e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/025-create-P1.json"
+      },
+      {
+        "case_index": 2,
+        "round": 1,
+        "P": 1,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 6.392571905,
+        "rate": 105562.52006679619,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.22104800000000013,
+          "system_seconds": 3.856066,
+          "voluntary_switches": 34166,
+          "involuntary_switches": 17886,
+          "cpu_seconds": 4.077114
+        },
+        "helper_cpu_seconds_per_op": 6.041815843133536e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/029-unlink-P1.json"
+      },
+      {
+        "case_index": 3,
+        "round": 1,
+        "P": 16,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 9.548561324,
+        "rate": 70672.00776140713,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.6677000000000001,
+          "system_seconds": 67.83860899999999,
+          "voluntary_switches": 224632,
+          "involuntary_switches": 2027,
+          "cpu_seconds": 68.50630899999999
+        },
+        "helper_cpu_seconds_per_op": 0.00010151850133962441,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/034-create-P16.json"
+      },
+      {
+        "case_index": 3,
+        "round": 1,
+        "P": 16,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 10.523621242,
+        "rate": 64123.93457366127,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.17349199999999998,
+          "system_seconds": 9.358367,
+          "voluntary_switches": 1077652,
+          "involuntary_switches": 7041,
+          "cpu_seconds": 9.531858999999999
+        },
+        "helper_cpu_seconds_per_op": 1.4125122996490894e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/038-unlink-P16.json"
+      },
+      {
+        "case_index": 4,
+        "round": 1,
+        "P": 16,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 32.276794846,
+        "rate": 20907.156463945757,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.3056490000000003,
+          "system_seconds": 11.392056,
+          "voluntary_switches": 3875278,
+          "involuntary_switches": 805,
+          "cpu_seconds": 12.697705000000001
+        },
+        "helper_cpu_seconds_per_op": 1.8816544065345223e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2982,
+          "system_ticks": 1272,
+          "clock_ticks": 100,
+          "cpu_seconds": 42.54
+        },
+        "mixed_cpu_seconds_per_op": 8.185595036276556e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 840653,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/044-create-P16.json"
+      },
+      {
+        "case_index": 4,
+        "round": 1,
+        "P": 16,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.347582772,
+        "rate": 30196.37545969842,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.9289350000000001,
+          "system_seconds": 7.551872,
+          "voluntary_switches": 2943550,
+          "involuntary_switches": 193,
+          "cpu_seconds": 8.480807
+        },
+        "helper_cpu_seconds_per_op": 1.2567584348918817e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 1991,
+          "system_ticks": 961,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.52
+        },
+        "mixed_cpu_seconds_per_op": 5.6312842315534906e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1348800,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/049-unlink-P16.json"
+      },
+      {
+        "case_index": 5,
+        "round": 1,
+        "P": 16,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 34.038512723,
+        "rate": 19825.07301337004,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.288473,
+          "system_seconds": 11.251793000000001,
+          "voluntary_switches": 3818250,
+          "involuntary_switches": 746,
+          "cpu_seconds": 12.540266
+        },
+        "helper_cpu_seconds_per_op": 1.8583237504742034e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3366,
+          "system_ticks": 1228,
+          "clock_ticks": 100,
+          "cpu_seconds": 45.94
+        },
+        "mixed_cpu_seconds_per_op": 8.666105427257208e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 758792,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/056-create-P16.json"
+      },
+      {
+        "case_index": 5,
+        "round": 1,
+        "P": 16,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.735989358,
+        "rate": 29680.52057794247,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.9159679999999999,
+          "system_seconds": 7.6229640000000005,
+          "voluntary_switches": 2944148,
+          "involuntary_switches": 215,
+          "cpu_seconds": 8.538932
+        },
+        "helper_cpu_seconds_per_op": 1.2653718939681336e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2027,
+          "system_ticks": 915,
+          "clock_ticks": 100,
+          "cpu_seconds": 29.42
+        },
+        "mixed_cpu_seconds_per_op": 5.6250788363050086e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1349032,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/061-unlink-P16.json"
+      },
+      {
+        "case_index": 6,
+        "round": 2,
+        "P": 16,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 33.756814704,
+        "rate": 19990.51172088337,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.275232,
+          "system_seconds": 11.382479,
+          "voluntary_switches": 3843794,
+          "involuntary_switches": 782,
+          "cpu_seconds": 12.657710999999999
+        },
+        "helper_cpu_seconds_per_op": 1.8757277539358876e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3292,
+          "system_ticks": 1270,
+          "clock_ticks": 100,
+          "cpu_seconds": 45.62
+        },
+        "mixed_cpu_seconds_per_op": 8.636089096879742e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 781609,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/068-create-P16.json"
+      },
+      {
+        "case_index": 6,
+        "round": 2,
+        "P": 16,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.295856916,
+        "rate": 30266.430330190047,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.897672,
+          "system_seconds": 7.679496,
+          "voluntary_switches": 2949581,
+          "involuntary_switches": 269,
+          "cpu_seconds": 8.577168
+        },
+        "helper_cpu_seconds_per_op": 1.271038031107739e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 1913,
+          "system_ticks": 984,
+          "clock_ticks": 100,
+          "cpu_seconds": 28.97
+        },
+        "mixed_cpu_seconds_per_op": 5.564060128983308e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1348709,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/073-unlink-P16.json"
+      },
+      {
+        "case_index": 7,
+        "round": 2,
+        "P": 16,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 9.865181094,
+        "rate": 68403.81271971001,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.6432780000000001,
+          "system_seconds": 70.131824,
+          "voluntary_switches": 220577,
+          "involuntary_switches": 2028,
+          "cpu_seconds": 70.77510199999999
+        },
+        "helper_cpu_seconds_per_op": 0.00010488059263562213,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/079-create-P16.json"
+      },
+      {
+        "case_index": 7,
+        "round": 2,
+        "P": 16,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 10.612607205,
+        "rate": 63586.259904358725,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.2109270000000001,
+          "system_seconds": 9.330326,
+          "voluntary_switches": 1075902,
+          "involuntary_switches": 7085,
+          "cpu_seconds": 9.541253
+        },
+        "helper_cpu_seconds_per_op": 1.413904382824355e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/083-unlink-P16.json"
+      },
+      {
+        "case_index": 8,
+        "round": 2,
+        "P": 16,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 33.74961858,
+        "rate": 19994.774115755354,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.298934,
+          "system_seconds": 11.531818000000001,
+          "voluntary_switches": 3876959,
+          "involuntary_switches": 706,
+          "cpu_seconds": 12.830752
+        },
+        "helper_cpu_seconds_per_op": 1.9013704476479514e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3162,
+          "system_ticks": 1253,
+          "clock_ticks": 100,
+          "cpu_seconds": 44.15
+        },
+        "mixed_cpu_seconds_per_op": 8.443894632018208e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 820773,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/089-create-P16.json"
+      },
+      {
+        "case_index": 8,
+        "round": 2,
+        "P": 16,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.274940635,
+        "rate": 30294.85066010368,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.938679,
+          "system_seconds": 7.591540999999999,
+          "voluntary_switches": 2948012,
+          "involuntary_switches": 144,
+          "cpu_seconds": 8.53022
+        },
+        "helper_cpu_seconds_per_op": 1.2640808753793627e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 1917,
+          "system_ticks": 955,
+          "clock_ticks": 100,
+          "cpu_seconds": 28.72
+        },
+        "mixed_cpu_seconds_per_op": 5.5200558374430955e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1348969,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/094-unlink-P16.json"
+      },
+      {
+        "case_index": 9,
+        "round": 2,
+        "P": 1,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 38.100482535,
+        "rate": 17711.481721526707,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.6916800000000001,
+          "system_seconds": 7.959501,
+          "voluntary_switches": 2958920,
+          "involuntary_switches": 91,
+          "cpu_seconds": 8.651181000000001
+        },
+        "helper_cpu_seconds_per_op": 1.2820059097591049e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2928,
+          "system_ticks": 1092,
+          "clock_ticks": 100,
+          "cpu_seconds": 40.2
+        },
+        "mixed_cpu_seconds_per_op": 7.239185348302353e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/101-create-P1.json"
+      },
+      {
+        "case_index": 9,
+        "round": 2,
+        "P": 1,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.510729628,
+        "rate": 34586.91770458273,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.3975200000000001,
+          "system_seconds": 3.68824,
+          "voluntary_switches": 1471831,
+          "involuntary_switches": 39,
+          "cpu_seconds": 4.0857600000000005
+        },
+        "helper_cpu_seconds_per_op": 6.054628224582701e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1458,
+          "system_ticks": 633,
+          "clock_ticks": 100,
+          "cpu_seconds": 20.91
+        },
+        "mixed_cpu_seconds_per_op": 3.704085261760243e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/106-unlink-P1.json"
+      },
+      {
+        "case_index": 10,
+        "round": 2,
+        "P": 1,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 8.258069463,
+        "rate": 81715.9510492725,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.2786700000000001,
+          "system_seconds": 7.963994,
+          "voluntary_switches": 39625,
+          "involuntary_switches": 76,
+          "cpu_seconds": 8.242664
+        },
+        "helper_cpu_seconds_per_op": 1.2214683706373293e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/112-create-P1.json"
+      },
+      {
+        "case_index": 10,
+        "round": 2,
+        "P": 1,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 6.483660822,
+        "rate": 104079.47277412347,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.2049620000000001,
+          "system_seconds": 4.042321,
+          "voluntary_switches": 34881,
+          "involuntary_switches": 18176,
+          "cpu_seconds": 4.247283
+        },
+        "helper_cpu_seconds_per_op": 6.29398680529211e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/116-unlink-P1.json"
+      },
+      {
+        "case_index": 11,
+        "round": 2,
+        "P": 1,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 41.195610533,
+        "rate": 16380.774341466173,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.8109160000000001,
+          "system_seconds": 7.969430000000001,
+          "voluntary_switches": 2984147,
+          "involuntary_switches": 130,
+          "cpu_seconds": 8.780346000000002
+        },
+        "helper_cpu_seconds_per_op": 1.3011466829476481e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3288,
+          "system_ticks": 1033,
+          "clock_ticks": 100,
+          "cpu_seconds": 43.21
+        },
+        "mixed_cpu_seconds_per_op": 7.704373636665403e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/122-create-P1.json"
+      },
+      {
+        "case_index": 11,
+        "round": 2,
+        "P": 1,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.625894318,
+        "rate": 34383.96177345604,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.3988670000000001,
+          "system_seconds": 3.6582370000000006,
+          "voluntary_switches": 1471923,
+          "involuntary_switches": 46,
+          "cpu_seconds": 4.057104000000001
+        },
+        "helper_cpu_seconds_per_op": 6.012163315629743e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1505,
+          "system_ticks": 612,
+          "clock_ticks": 100,
+          "cpu_seconds": 21.17
+        },
+        "mixed_cpu_seconds_per_op": 3.738367792109257e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/127-unlink-P1.json"
+      },
+      {
+        "case_index": 12,
+        "round": 3,
+        "P": 1,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 8.378039005,
+        "rate": 80545.81741589779,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.2643240000000001,
+          "system_seconds": 8.098801,
+          "voluntary_switches": 39839,
+          "involuntary_switches": 84,
+          "cpu_seconds": 8.363125
+        },
+        "helper_cpu_seconds_per_op": 1.2393193107454477e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/133-create-P1.json"
+      },
+      {
+        "case_index": 12,
+        "round": 3,
+        "P": 1,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 6.363595477,
+        "rate": 106043.19561779084,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.237676,
+          "system_seconds": 3.88584,
+          "voluntary_switches": 35356,
+          "involuntary_switches": 17917,
+          "cpu_seconds": 4.123516
+        },
+        "helper_cpu_seconds_per_op": 6.110578290971169e-06,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/137-unlink-P1.json"
+      },
+      {
+        "case_index": 13,
+        "round": 3,
+        "P": 1,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 38.758913367,
+        "rate": 17410.601623691284,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.7494180000000001,
+          "system_seconds": 7.903655,
+          "voluntary_switches": 2965590,
+          "involuntary_switches": 211,
+          "cpu_seconds": 8.653073
+        },
+        "helper_cpu_seconds_per_op": 1.2822862824829286e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3145,
+          "system_ticks": 1090,
+          "clock_ticks": 100,
+          "cpu_seconds": 42.35
+        },
+        "mixed_cpu_seconds_per_op": 7.558071089007966e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/143-create-P1.json"
+      },
+      {
+        "case_index": 13,
+        "round": 3,
+        "P": 1,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.503134326,
+        "rate": 34600.38723623976,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.35257799999999984,
+          "system_seconds": 3.6892410000000004,
+          "voluntary_switches": 1476444,
+          "involuntary_switches": 41,
+          "cpu_seconds": 4.041819
+        },
+        "helper_cpu_seconds_per_op": 5.989512696794386e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1460,
+          "system_ticks": 616,
+          "clock_ticks": 100,
+          "cpu_seconds": 20.76
+        },
+        "mixed_cpu_seconds_per_op": 3.67534542749431e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/148-unlink-P1.json"
+      },
+      {
+        "case_index": 14,
+        "round": 3,
+        "P": 1,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 38.154518532,
+        "rate": 17686.397993308063,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.724356,
+          "system_seconds": 7.934843999999999,
+          "voluntary_switches": 2970565,
+          "involuntary_switches": 129,
+          "cpu_seconds": 8.659199999999998
+        },
+        "helper_cpu_seconds_per_op": 1.283194233687405e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 2933,
+          "system_ticks": 1112,
+          "clock_ticks": 100,
+          "cpu_seconds": 40.45
+        },
+        "mixed_cpu_seconds_per_op": 7.277420808042488e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/155-create-P1.json"
+      },
+      {
+        "case_index": 14,
+        "round": 3,
+        "P": 1,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 19.528753704,
+        "rate": 34554.995686272596,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.3692000000000002,
+          "system_seconds": 3.6676,
+          "voluntary_switches": 1473304,
+          "involuntary_switches": 48,
+          "cpu_seconds": 4.0368
+        },
+        "helper_cpu_seconds_per_op": 5.982075113808802e-06,
+        "daemon_cpu_delta": {
+          "user_ticks": 1457,
+          "system_ticks": 622,
+          "clock_ticks": 100,
+          "cpu_seconds": 20.79
+        },
+        "mixed_cpu_seconds_per_op": 3.6790473254931715e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 674815,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/160-unlink-P1.json"
+      },
+      {
+        "case_index": 15,
+        "round": 3,
+        "P": 16,
+        "actor": "candidate",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 33.908698619,
+        "rate": 19900.970178250416,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.3471770000000003,
+          "system_seconds": 11.582355,
+          "voluntary_switches": 3878916,
+          "involuntary_switches": 713,
+          "cpu_seconds": 12.929532
+        },
+        "helper_cpu_seconds_per_op": 1.916008511949924e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3267,
+          "system_ticks": 1249,
+          "clock_ticks": 100,
+          "cpu_seconds": 45.16
+        },
+        "mixed_cpu_seconds_per_op": 8.608203125e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 825035,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/167-create-P16.json"
+      },
+      {
+        "case_index": 15,
+        "round": 3,
+        "P": 16,
+        "actor": "candidate",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.323623064,
+        "rate": 30228.784909392074,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.8895089999999999,
+          "system_seconds": 7.576897000000001,
+          "voluntary_switches": 2952617,
+          "involuntary_switches": 178,
+          "cpu_seconds": 8.466406000000001
+        },
+        "helper_cpu_seconds_per_op": 1.2546243716805768e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 1957,
+          "system_ticks": 909,
+          "clock_ticks": 100,
+          "cpu_seconds": 28.66
+        },
+        "mixed_cpu_seconds_per_op": 5.501708021149469e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1348938,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/172-unlink-P16.json"
+      },
+      {
+        "case_index": 16,
+        "round": 3,
+        "P": 16,
+        "actor": "baseline",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 33.48965439,
+        "rate": 20149.983996296476,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 1.342451,
+          "system_seconds": 11.302854,
+          "voluntary_switches": 3836999,
+          "involuntary_switches": 676,
+          "cpu_seconds": 12.645305
+        },
+        "helper_cpu_seconds_per_op": 1.8738893268683613e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 3300,
+          "system_ticks": 1268,
+          "clock_ticks": 100,
+          "cpu_seconds": 45.68
+        },
+        "mixed_cpu_seconds_per_op": 8.643141982407057e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 784612,
+          "getxattr_requests": 0,
+          "lookup_requests": 674816,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/179-create-P16.json"
+      },
+      {
+        "case_index": 16,
+        "round": 3,
+        "P": 16,
+        "actor": "baseline",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 22.089996783,
+        "rate": 30548.48792550863,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.943803,
+          "system_seconds": 7.550835000000001,
+          "voluntary_switches": 2945112,
+          "involuntary_switches": 170,
+          "cpu_seconds": 8.494638000000002
+        },
+        "helper_cpu_seconds_per_op": 1.258808030633536e-05,
+        "daemon_cpu_delta": {
+          "user_ticks": 1905,
+          "system_ticks": 976,
+          "clock_ticks": 100,
+          "cpu_seconds": 28.81
+        },
+        "mixed_cpu_seconds_per_op": 5.5281199615895294e-05,
+        "metadata_counter_delta": {
+          "getattr_requests": 1348963,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/184-unlink-P16.json"
+      },
+      {
+        "case_index": 17,
+        "round": 3,
+        "P": 16,
+        "actor": "xfs",
+        "action": "create",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 9.599195744,
+        "rate": 70299.2227678861,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.647347,
+          "system_seconds": 68.054687,
+          "voluntary_switches": 224455,
+          "involuntary_switches": 2328,
+          "cpu_seconds": 68.702034
+        },
+        "helper_cpu_seconds_per_op": 0.00010180854336589529,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/190-create-P16.json"
+      },
+      {
+        "case_index": 17,
+        "round": 3,
+        "P": 16,
+        "actor": "xfs",
+        "action": "unlink",
+        "attempted": 674816,
+        "succeeded": 674816,
+        "errors": 0,
+        "api_seconds": 11.005276463,
+        "rate": 61317.49640899503,
+        "short_window": false,
+        "helper_rusage_delta": {
+          "user_seconds": 0.1773039999999999,
+          "system_seconds": 9.76931,
+          "voluntary_switches": 1078762,
+          "involuntary_switches": 7312,
+          "cpu_seconds": 9.946614
+        },
+        "helper_cpu_seconds_per_op": 1.4739742389036419e-05,
+        "daemon_cpu_delta": null,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_counter_delta": null,
+        "record": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/logs/194-unlink-P16.json"
+      }
+    ],
+    "stage_digests": [
+      {
+        "case_index": 0,
+        "actor": "baseline",
+        "base_digest": "7e10627671b200057cf06e9d7991f39a2239b1137154e6a2e1b476989df664f6",
+        "job_digest": "56fe72732f3aa3924ef6d5b62b558e58ae8f755c4c767aae589158cd7497b6db",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 1,
+        "actor": "candidate",
+        "base_digest": "da4fc71efef8e6ab11c7b44e8f48a85201bc7ac6159b815aaeb4ad44b67087d1",
+        "job_digest": "5def1663c0c7aed801535f279fda8a2f66332d44f59a26de9d64cc856ca73830",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 2,
+        "actor": "xfs",
+        "base_digest": "3e7ec334e7342875351914ab3ecc6f927d586f83e75702cbca6a87e7ba941d10",
+        "job_digest": "5d970ed5cacd5c576688dc9f1214a18a9e29ae07cad3857a65ee20f51f6ca0c2",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 3,
+        "actor": "xfs",
+        "base_digest": "4acaf547ecc5cf291feb0a1a4aae28edb71331864d55c3b16c54e217a07907b3",
+        "job_digest": "efa90c23614700bfe78cdbc8c3003d4537c7905c8d89d5fcf18601885ea55b3e",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 4,
+        "actor": "candidate",
+        "base_digest": "2d669f7605b09f35f50d1c96c3f87b3c45cd9e379e049f5e00ad276780f68b89",
+        "job_digest": "fca2f9f6e406e46571031b4a8def368644be446c55c4aa16ef1c24aaccb0d8ee",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 5,
+        "actor": "baseline",
+        "base_digest": "69af9ef53fc21e37f36f62be96f66d5c6632057248aabd35c5f7dfca0f85a568",
+        "job_digest": "6c0792c29a688a8f50b2bd00e85535fe743f8583126243d335552590a177966b",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 6,
+        "actor": "baseline",
+        "base_digest": "81e6f9d4cdb0f26885c13f1e6eda01f75b62733ee8799fc9486249ab6e6b3953",
+        "job_digest": "01767377665a736ed286b0addf5aa6c5eb1984fc5526a4e987603a14bc704a83",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 7,
+        "actor": "xfs",
+        "base_digest": "88db12323607cbd62ee3f2aa714fd34b07214aacc1a31b17160eec198724a6e9",
+        "job_digest": "feea7cb21ef8867409338cbee85fe29ed2a2ca184b88566bb5917cbf652f2bad",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 8,
+        "actor": "candidate",
+        "base_digest": "2396ff61671378e5c7a6c36150e794d905b8dd05bfcac1d363c0821deb960428",
+        "job_digest": "3552a4bde6ef6218f13d387b763d39a4a247197cba84dbc66b49801db6b69fc8",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 9,
+        "actor": "candidate",
+        "base_digest": "3876eab47a08f435b4f924eb1b7daf21b9b9aa17e791a80a1b4ebecd88d5aa17",
+        "job_digest": "f0c25fca61d4ca242f20768db5fe3b0b87dfb269e19c31d1030dcdcfd639a63e",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 10,
+        "actor": "xfs",
+        "base_digest": "a2143563944bf0e90dd7b884b9c9dcf8171bfae74e7837dc2cb3249ba213e73d",
+        "job_digest": "145bd795f73fc6c9526bd145ec14d09c352beef6625c6c24047b7af956f6a914",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 11,
+        "actor": "baseline",
+        "base_digest": "ec14dd69d8e3efe794fc99f64b0d46eab6d7733535b76746fde734d506739495",
+        "job_digest": "81db9e3e70341285b314eed9ae36c7cc121dd8810142a686956e080d0b20b0d3",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 12,
+        "actor": "xfs",
+        "base_digest": "10c7df940f5337fb09f5cc5a47ac53d280f430e3cc05d92f90a92de4be8149ff",
+        "job_digest": "2157cae7211432c273eb2687ae2cc922c80bcc56b838f3310635fe72f2c05032",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 13,
+        "actor": "baseline",
+        "base_digest": "3b4ce1268ff51fd9685bad761b779c86d2cc30844c0e658d04b890c14673bbe7",
+        "job_digest": "783c936aac23802b37d7a2d4e933bf580ea607c14c79189d3199c679a12250eb",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 14,
+        "actor": "candidate",
+        "base_digest": "95a5ba8f9018d55a6f93065c74ec98de588f36f85897a2e48affe7c84f66a767",
+        "job_digest": "b4bb96053d23d1b9fbfa55934c104eba074ad85c74d8cabaaaa2f5155c089e2b",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 15,
+        "actor": "candidate",
+        "base_digest": "468c21673265d59023ea569294df0547fa86c5594ad054cb0f6c25c76c7832d8",
+        "job_digest": "3ac6caa8cdc42d9f01fff585a54f0da6f6a597fee3113cedbb0ab8acb98fe827",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 16,
+        "actor": "baseline",
+        "base_digest": "3777f25640aaf1188f9b85eee1d2471122528d215c8a91fe7dde8684f70544c8",
+        "job_digest": "902bc98167c51b2b882d9e1e3b5e62be81d9d1431a461027d25f7470ed72673e",
+        "created_and_final_fresh_validation": true
+      },
+      {
+        "case_index": 17,
+        "actor": "xfs",
+        "base_digest": "eb77e6738212e7e8b7b90d16e2edc669c93153ad7e409607e9284cfa16100a04",
+        "job_digest": "af7b8217abdd555f710b63fe0d247b5bb95f8bfe146a0654e6ea24f503da5c23",
+        "created_and_final_fresh_validation": true
+      }
+    ],
+    "CPU_formula": "Native mixed CPU/op = (helper API-neighbor RUSAGE user+system delta + daemon process tick delta/CLK_TCK)/succeeded; components remain in windows. XFS helper-only CPU, daemon/mixed CPU null. Observer, asynchronous work and tick quantization prevent exact API-only or equal-scope cross-system CPU attribution.",
+    "sync_and_reopen": "CREATE uses one Open/Close per distinct name without mutation retries; UNLINK uses one syscall per name. API clocks exclude preflight/path/worker setup, directory fsync, postchecks and fresh reopen. Directory Fsyncdir -> core.SyncMetadata -> Engine.Sync is retained; after CREATE ordinary unmount/stockWait/processwait0 closes outstanding owners before fresh UNLINK generation, then final fresh full validation. XFS verifies through a new helper, not host remount.",
+    "native_ordinary_generations": 36,
+    "XFS_new_directories": 6,
+    "explicit_ServeDone_observed": false,
+    "commands_checked": 198,
+    "command_log_files": 396,
+    "generation_log_files": 36,
+    "frozen_bindings_checked": 3277,
+    "production_bindings_checked": 2,
+    "final_guards": {
+      "production_hashes_unchanged": true,
+      "bindings_unchanged": true,
+      "all_owned_sessions_empty": true,
+      "all_owned_pids_absent": true,
+      "all_owned_sockets_absent": true,
+      "all_owned_mounts_absent": true
+    },
+    "independent_checks_passed": 587,
+    "root_checks_passed": 17
+  },
+  "limits": [
+    "Only these 18 formal cases/36 windows; no historical diagnostic, RAM or calibration rate/CPU pooling.",
+    "Group median rates, ratio of group medians and median of three paired ratios are distinct fields.",
+    "Native mixed CPU/op = helper API-neighbor RUSAGE user+system plus process-wide daemon tick delta, divided by successful API calls; HTTP/observer/async boundary and tick quantization remain.",
+    "XFS CPU/op is helper-only, with daemon and mixed native CPU/op null; it is not an equal-scope total CPU comparison.",
+    "Three paired rounds do not establish statistical significance or whole-goal achievement.",
+    "36 native closes use ordinary umount + stockWait/process wait0, without explicit ServeDone observation; XFS uses fresh verification helper processes, not host remount.",
+    "V1 failed mounted attempt and 12 calibration windows are not pooled into the 36 formal windows. No additional performance samples, profile, nicer-sample retry or full xfstests run in this step.",
+    "Main worktree adoption verified against the candidate ELF and final 760-source/production-file/raw-mount guards; measurement identity uses frozen inputs and exact ELF, and the adoption commit is resolved through repository history. No deployment."
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/source-freeze.json",
+      "sha256": "fd447f99d3c7d86f80dc5cf7e13456dbdfdb77d9b86abbb76db12a889629c128"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/candidate.patch",
+      "sha256": "e7eac889dc619a5199614c633082304bc3f7dcbc386a67ae63644f4afe4eae48"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/validation.json",
+      "sha256": "6301cab24a13ff0ea35d73635a1e68425c73f32bf817d751ec6a86e7fbd4b0b1"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/micro-plan.json",
+      "sha256": "b75db44093b7656c1d2060aa29ec7420a4dd0e433d543525e128a6a74f875126"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/micro-run/results.json",
+      "sha256": "501fe1db85c594c7452b958eb4f92509f7246692f4a4551b6a1a02704fe6687f"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/independent-micro-audit.json",
+      "sha256": "5cc5b4becc2ccce295627db5eb98fd2c90acd6fd85b81f4d2a165bf215541c29"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/mounted-selected/results.json",
+      "sha256": "b380851c82197262359b40355dcfb59e35231c59c48f9ccace5f30d4c85ff230"
+    },
+    {
+      "path": "/data1/compactfs-errno-fast-ofm2jvh2/mounted-selected-02/results.json",
+      "sha256": "b59f539288367b9ff4584a93e20336d7836246c4f7a5cabc454931eb73aaca82"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/source-freeze.json",
+      "sha256": "5a784770ff30240fef926592bd45a489bab93ca6bbae4400c1b5a9df44cf8cdb"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/candidate.patch",
+      "sha256": "768fada1ad365682306cde1307f8dd082fbbe5c684278cd5df982515c70a8d68"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/build-validation.json",
+      "sha256": "8934b2eab595a97933f5c2200e8a6d3389dd39b711503db57680a642f969df87"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/full-qa.json",
+      "sha256": "6f1dd7d0445a2160f76aa80f14b5b1d51c2acc4df2d23217dbc47300f5d2fa59"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/root-full-qa-counts.json",
+      "sha256": "df9ff7919b42a10921af7e94fb4849f459acae3c8522c796429c2d5ea9578fe3"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/mounted-selected/results.json",
+      "sha256": "4ebde8ef3a02f745ebeec5f5ea01c4c74937f01896e36ee62debc413e4cce546"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/micro-plan.json",
+      "sha256": "cf8b82e19bc6ba0b628a54ba59cb7d146fda1db327e50aa669652fa417fcd327"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/run-micro.py",
+      "sha256": "125835fbd3142612fc751c329e89ba1d79cfbe27e43951502cd2d38341ea3170"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/micro-run/results.json",
+      "sha256": "8f6f80c71c24c846e0f1d9edf81c2d637b23c16f8b55180e090948788ab89401"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/independent-micro-audit.json",
+      "sha256": "ffd8950a584115b60b93b979966dbc1fb0574ca2dd580ae1ca588a37f83975ad"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/main-source-check.json",
+      "sha256": "5df29b068fc72532ffd7ff8cea1d64c393286fca95a64f83cb3eb3a1cf3cf780"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/results.json",
+      "sha256": "85aa88757ec5ec57a460503229f3a33e18e5883f9c96d755bc5d3676fd190e1f"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/run-validation.py",
+      "sha256": "8f9b63f2beefcd607f82753849835d6bea2f8dc6c7486759bc8fffa4f77d4ed2"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/plan.json",
+      "sha256": "6c21a0ad8bc4ba748069bf8aef1ba1230eeb0997243273ba31739737a6690af5"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/run.py",
+      "sha256": "2ac060970826398fbf8e5d31d1278499f6b9d4b35dfcff4e22f51b2d43bf23da"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/ready-formal.json",
+      "sha256": "af50b8aa199223433e22de66de5331bf719b4678c03c73b783db3311dba79c19"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/calibration-run/results.json",
+      "sha256": "5aa050ce014ce004380b7991777da6f81bf365a1b3c9c803d686e88a3a4861f2"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/calibration-check.json",
+      "sha256": "5fa9bcc654f4f4d25c2e3033dc0e98021d2d86d3d1a20e7d6f4a8ae63eb3a66d"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/formal-run/results.json",
+      "sha256": "0bcc664481f1067fc72fcd28a20a4ceae767c486b3534145b6d936c767f51471"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/final-summary.json",
+      "sha256": "f77f458e7072469afa8e238105ab6b770feb83729e87317df76900a886b46499"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/independent-final-check.json",
+      "sha256": "dab430f11298feaa378fd8c8d2d39685f93f590d8c8d1af81e068954f8c12746"
+    },
+    {
+      "path": "/data1/cpfs-errno-v2-fuse-90n2utop/root-final-check.json",
+      "sha256": "834a4c981657d5ba3f24d6512f26aa9c93e3dec8a3f709718cc2638862c334e1"
+    },
+    {
+      "path": "/data1/compactfs-errno-v2-k8r8ryae/adoption/final-guards.json",
+      "sha256": "56dcf08f2652d95f5ed46c07605137303263e98084dc2140444023c1491c8486"
+    }
+  ],
+  "commit_identity": "Measurements and main-worktree verification precede the adoption commit; frozen source and exact ELF identify the measured version. Resolve the adoption commit from this report in repository history; no deployment."
+}

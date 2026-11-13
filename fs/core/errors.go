@@ -57,6 +57,18 @@ func Errno(err error) syscall.Errno {
 // healthy FUSE request makes the kernel replay an operation that cannot recover.
 // Errno-only remote failures have already lost their cancellation cause.
 func RequestErrno(ctx context.Context, err error) syscall.Errno {
+	if err == nil {
+		return 0
+	}
+	// Protocol file operations return an exact Errno even for success. Avoid
+	// walking an error chain for that status; wrapped/custom errors still use
+	// the existing precedence below.
+	if status, ok := err.(syscall.Errno); ok {
+		if status == syscall.EINTR && ctx.Err() == nil {
+			return syscall.EIO
+		}
+		return status
+	}
 	if ctx.Err() == nil && (errors.Is(err, context.Canceled) || errors.Is(err, syscall.EINTR)) {
 		return syscall.EIO
 	}

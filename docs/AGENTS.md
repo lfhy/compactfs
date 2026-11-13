@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[错误转换快路径验证](metadata-errno-fast-validation-20261113.md)及[配对 JSON](metadata-errno-fast-validation-20261113.json)维护已采用的 `RequestErrno` 契约：nil 返回成功，精确 `syscall.Errno` 直接返回，健康请求的 EINTR 仍转 EIO；wrapped/join/custom error 保留原 `errors.Is`/`errors.As` 优先级。RAM 转换的 CPU/分配收益与真实 FUSE 配对结果分开，完整回归、同步重开及生产守卫分别绑定；不把微基准收益当作吞吐增幅或整体 XFS 目标达成。
+
 `metadata-current-create-profile-20261113.md/.json` 绑定干净628运行时P1/P16的1130496次CREATE诊断：perf三控制ACK为实测5字节，首个4字节假设失败保留；45s GoHTTP仍无启动ACK，API邻接/CPU分母与吞吐分开。记录成功typed Errno0走反射的下一步候选但未实现，801+2绑定、4普通代、完整重开和离线parser更正不作XFS/完整xfstests达标。
 
 `metadata-sparse-links-v2-validation-20261113.md/.json` 记录promoted map优先构建的独立V2：RAM四别名中位−0.05097%过门槛，alias churn约+2%完整保留；全QA及普通/race88内核叶后执行共同N565248的18例36窗。P16创建+9.20554%不能覆盖P1配对中位−1.50557%及两负对，采用失败不改产品。区分12个C/B配对与18cases、组中位之比与配对中位、mixed/native与helper-only XFS CPU，保留源/日志/生产/普通关闭与旧未执行文件名补证，不声称XFS或完整xfstests达标。

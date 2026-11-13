@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[错误转换快路径](../docs/metadata-errno-fast-validation-20261113.md)及[配对 JSON](../docs/metadata-errno-fast-validation-20261113.json)记录共享 core 已采用的 nil/exact Errno 转换与取消映射契约。收益证据侧重 CPU/分配，真实 CREATE 吞吐变化较小且逐对有负值；同轮 CREATE/UNLINK 仍慢于 XFS，完整优化目标继续进行。
+
 [当前 CREATE 诊断](../docs/metadata-current-create-profile-20261113.md)记录628干净运行时两例CPU/cycles、1130496次成功及4普通代完整重开；成功Errno0转换为待验证候选，工具ACK修正、profile分母和完整目标缺口保留，不作吞吐或XFS达标声明。
 
 本目录描述当前源码，帮助维护者从功能找到包、入口和数据确认边界。

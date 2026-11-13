@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[错误转换快路径验证](metadata-errno-fast-validation-20261113.md)及[配对 JSON](metadata-errno-fast-validation-20261113.json)记录已采用的 nil/exact Errno 快路径，减少错误链遍历与转换分配。RAM 收益与真实吞吐分开：正式 CREATE P1/P16 配对中位为 +1.584071%/+0.021322%，mixed CPU/op 为 −3.713253%/−2.225480%；各负向配对仍保留。相对同轮 XFS 仍慢 4.613728/3.421085 倍，UNLINK 也仍有差距，整体目标尚未达到。
+
 [当前 CREATE CPU/cycles 诊断](metadata-current-create-profile-20261113.md)完成两例1130496次创建和完整重开校验。成功关闭仍走Errno反射给出下一步候选；本轮仅诊断，5字节perf控制ACK与无ACK的GoHTTP边界分列，不把累计CPU或旧样本换算成吞吐。
 
 [单链接索引V2真实对照](metadata-inode-links-v2-validation-20261113.md)通过RAM资格及正确性检查，完成同盘18例36窗、20201472次创建/删除与36代正常关闭；创建P1/P16配对中位−1.23848%/+4.55667%，逐对门槛失败未合入，候选创建仍慢于XFS约4.81304/3.55817倍。保留P16组中位之比+9.16611%与配对中位的区别、删除近零、CPU/完整校验边界，不把构造分配节省算成产品提速。
