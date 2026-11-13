@@ -73,6 +73,8 @@ cpfs metadata migrate --config /etc/compactfs/volume.toml \
 
 [私有索引节点复用验证](metadata-native-ownership-validation-20261113.md)另外记录同十万文件32个四轮真实 chmod 样本：P1持平、P16组中位提高4.29%，仍比同轮XFS慢6.17/11.19倍。新增路径只减少未发布批次的索引复制，不改变WAL或同步确认；小事务微回退和额外386既有依赖失败保留。
 
+[CREATE 可见 WAL 帧诊断](metadata-create-visible-wal-diagnostic-20261114.md)只读六份既有完整日志，目标创建全部为四Put，六例每目标帧CREATE数的中位均为4。singleton目标帧不足0.3%，其中CREATE不足总数0.063%；保留含零bin的完整直方图与按帧/按CREATE两个分母。这里只观察已提交原始帧，不能恢复空回调、失败尝试或完整prepare分组，不据此推导队列等待、CPU因果或新吞吐；引擎策略未改。
+
 `BenchmarkNativeReplay` 单独测已有日志的 ReadAt、校验、解码及构树：三个形状分别为十万键有序/打乱检查点，以及4096活跃键上的十万次混合修改。数据准备与最终键值核对不计时，不含 Open/Close 的 fsync、Namespace 装载或 FUSE；已写入的样本具有暖页缓存，不声称冷盘恢复速度。可用 `COMPACTFS_META_BENCH_ROOT` 指向自有目录。
 
 [启动回放对照](metadata-native-replay-validation-20261113.md)用同一份1.58GB既有WAL做三轮暖态 public OpenNative：中位32.71秒降至13.81秒，六次完整KV/WAL验证通过。该计时包含原有fsync和引擎初始化，不是上述微基准，也不能换算成日常API或FUSE吞吐。

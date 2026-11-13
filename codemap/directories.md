@@ -287,6 +287,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 原生元数据引擎的 `fs/meta/native*.go` 自行维护 AVL 索引、版本化事务 WAL 和检查点；`engine_compare_bench_test.go` 分层测量同 schema 的 Engine/Namespace，不替代内核 FUSE 对照。设计、内存/日志限制和备份桥接见[原生元数据](../docs/metadata-native.md)。
 
+[CREATE 可见帧诊断](../docs/metadata-create-visible-wal-diagnostic-20261114.md)及[JSON](../docs/metadata-create-visible-wal-diagnostic-20261114.json)由外部工具复用 native header/decode/CRC/key 与 schema 校验，只读六份既有 WAL。工具与夹具不进入产品目录，原帧占用不等于完整prepare批次，不改变索引、日志或确认边界。
+
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 
 `fs/meta/native_commit_encode_bench_test.go` 进一步测实际commitUpdates的RAM准备/编码/CRC/假Write/发布，核对原逻辑及实际frame；[原帧内WAL合并筛选](../docs/metadata-native-wal-coalescing-validation-20261113.md)保留编码字节减少但耗时失败的12格/36配对。未采用候选编码器，无新的真实FUSE/XFS测量。
