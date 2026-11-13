@@ -1,0 +1,749 @@
+{
+  "kind": "metadata-fuse-direct-raw-validation-v1",
+  "date": "2026-11-13",
+  "decision": "Does not pass the predeclared bounded RAM screening gate. Do not proceed to a product Raw adapter rewrite on this evidence; no product changes or automatic replay.",
+  "gate_passed": false,
+  "configuration": {
+    "kind": "compactfs-fixed-tree-nodefs-direct-raw-control-v1",
+    "root": "/data1/compactfs-direct-raw-3rcn_ozn",
+    "origin": "/data1/compactfs-ram-gmax-common-9cil8hje",
+    "files": 100000,
+    "concurrency": [
+      1,
+      16
+    ],
+    "round_orders": [
+      [
+        "stock-nodefs",
+        "direct-raw"
+      ],
+      [
+        "direct-raw",
+        "stock-nodefs"
+      ],
+      [
+        "stock-nodefs",
+        "direct-raw"
+      ]
+    ],
+    "formal_samples": 12,
+    "formal_generations": 6,
+    "smoke_samples": 4,
+    "smoke_generations": 2,
+    "minimum_seconds": 2,
+    "minimum_passes": 2,
+    "maximum_passes": 256,
+    "gomaxprocs": 8,
+    "helper_gomaxprocs": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "binaries": {
+      "stock-nodefs": "stock-nodefs",
+      "direct-raw": "direct-raw"
+    },
+    "helper_sha256": {
+      "stock-nodefs": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+      "chmod-loop": "ab008d5d8d15cebf209d5847ee532dc1f2b115b87302f41260cacde3b141ac7c"
+    },
+    "production_files_sha256": {
+      "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+      "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+    },
+    "entry_attr_ttl_seconds": 3600,
+    "setattr_reply_ttl_seconds": 0,
+    "decision_gate": {
+      "candidate": "At least one concurrency has >=10% paired throughput gain in each of three rounds; the other concurrency is no worse than-3% in every round; mixed-scope observed CPU per API op does not increase>10% in any round at either concurrency.",
+      "passing_means": "Worth planning a real-product adapter experiment, never direct product adoption.",
+      "retention": "Preserve all12rows; no automatic replay or replacement.",
+      "paired_reference": "Same-round stock-nodefs, separately P1/P16."
+    },
+    "scope": [
+      "Official v2.12.1 server/dependency unchanged. Same ramNode struct/newNode/Getattr/Setattr and fuse.Context; direct array identity resolution plus different static layout/compiler dispatch may jointly affect results.",
+      "Same common helper source and ELF with full pre/post normal+forced statx checks; all extra SETATTR retained. No added mutation retry.",
+      "Same MountOptions/default_permissions/NOSUID/NODEV/NOATIME/caps and GMAX8/helper8/shared CPU0-7. No AllowOther: a nobody access failure at mount admission is not DAC validation. Fine-grained non-root DAC not claimed.",
+      "KernelSettings is offered InitIn, NOT observed negotiated InitOut. Compare relevant offered fields + same MountOptions/official server implementation; do not claim actual negotiated Flags observation.",
+      "Static retained nodes/no NodeID reuse; truthful Lookup/PLUS credits/Forget checks and directory handles/cookies. No data or general topology API implemented.",
+      "FATTR_FH plus0 retains stock no-file placeholder. SetAttr.GetFh ignores Fh when flag absent; GetAttr.Fh exposes raw Fh_ as stock bridge does. No general regular-file open/FH support claimed.",
+      "Helper API-adjacent CPU and daemon wider HTTP CPU brackets are separate; combined is mixed-scope observation, not strict syscall CPU/profile.",
+      "No use of contaminated GMAX matrix as clean baseline. Both fresh conditions measured anew."
+    ],
+    "concurrency_orders": [
+      [
+        1,
+        16
+      ],
+      [
+        16,
+        1
+      ],
+      [
+        1,
+        16
+      ]
+    ]
+  },
+  "scope": {
+    "static_retained_tree": true,
+    "dynamic_topology_and_node_reuse": false,
+    "same_ramNode_struct_newNode_Getattr_Setattr": true,
+    "same_fuse_Context_and_per_inode_lock": true,
+    "causal_limit": "Direct array identity lookup, static layout and compiler dispatch change jointly; not an isolated mutex/context cost experiment.",
+    "permissions": "Same default_permissions and AllowOther=false; not fine-grained non-root DAC proof.",
+    "kernel_settings": "Reported KernelSettings is offered InitIn, not observed negotiated InitOut.",
+    "directory_qualification": "Plain and PLUS serialized pages unit-tested; no per-opcode kernel path observation added.",
+    "FH": "Directory handles validated and final count0; FATTR_FH+0 stock placeholder retained. No general regular-file open/FH support.",
+    "cpu": "Helper API-adjacent RUSAGE_SELF and daemon wider HTTP observation kept separately; sum is mixed observation, not exact syscall CPU/profile.",
+    "not_covered": [
+      "payload/data persistence",
+      "dynamic node reclamation",
+      "product adapter regression",
+      "same-round XFS",
+      "full interrupt/abort lifecycle"
+    ],
+    "prior_GMAX_contamination": "Separate preserved evidence; no old GMAX ratios reused."
+  },
+  "qualification": {
+    "normal_and_race_unit_passed": true,
+    "early_compile_API_literal_errors": 2,
+    "early_compile_errors_are_not_runtime_or_performance_samples": true,
+    "source_bindings": 25,
+    "source_freeze_unchanged": true,
+    "raw_qualification_reference": "/data1/compactfs-direct-raw-3rcn_ozn/validation.json"
+  },
+  "formal": {
+    "formal_samples": 12,
+    "normal_generations": 6,
+    "successful_api_operations": 6700000,
+    "api_seconds_sum": 24.986142588,
+    "minimum_api_seconds": 2.0055468,
+    "extra_setattr_requests": 2,
+    "statx_eintr_retries": 0,
+    "timed_lookup_getattr": 0,
+    "direct_final_protocol": [
+      {
+        "open_directory_handles": 0,
+        "protocol_errors": 0
+      },
+      {
+        "open_directory_handles": 0,
+        "protocol_errors": 0
+      },
+      {
+        "open_directory_handles": 0,
+        "protocol_errors": 0
+      }
+    ],
+    "groups": [
+      {
+        "variant": "stock-nodefs",
+        "p": 1,
+        "rates": [
+          94548.68441102923,
+          93805.70921733286,
+          95112.32228114564
+        ],
+        "seconds": [
+          2.115312352,
+          2.132066392,
+          2.102776961
+        ],
+        "operations": [
+          200000,
+          200000,
+          200000
+        ],
+        "median_ops_per_second": 94548.68441102923,
+        "median_helper_cpu_seconds_per_Mop": 3.0714600000000005,
+        "median_daemon_http_cpu_seconds_per_Mop": 4.760165,
+        "median_mixed_scope_cpu_seconds_per_Mop": 7.81771
+      },
+      {
+        "variant": "direct-raw",
+        "p": 1,
+        "rates": [
+          96726.18494178302,
+          93887.11967374661,
+          94710.18266432811
+        ],
+        "seconds": [
+          2.067692426,
+          2.130217656,
+          2.111705356
+        ],
+        "operations": [
+          200000,
+          200000,
+          200000
+        ],
+        "median_ops_per_second": 94710.18266432811,
+        "median_helper_cpu_seconds_per_Mop": 3.0522000000000005,
+        "median_daemon_http_cpu_seconds_per_Mop": 4.650169999999999,
+        "median_mixed_scope_cpu_seconds_per_Mop": 7.711699999999999
+      },
+      {
+        "variant": "stock-nodefs",
+        "p": 16,
+        "rates": [
+          445984.1869002304,
+          435845.5112499857,
+          442557.28968285746
+        ],
+        "seconds": [
+          2.018008769,
+          2.064951862,
+          2.033635014
+        ],
+        "operations": [
+          900000,
+          900000,
+          900000
+        ],
+        "median_ops_per_second": 442557.28968285746,
+        "median_helper_cpu_seconds_per_Mop": 5.465297777777777,
+        "median_daemon_http_cpu_seconds_per_Mop": 8.532564444444445,
+        "median_mixed_scope_cpu_seconds_per_Mop": 13.981778888888886
+      },
+      {
+        "variant": "direct-raw",
+        "p": 16,
+        "rates": [
+          456130.9651583482,
+          448755.42171342,
+          447343.62946489
+        ],
+        "seconds": [
+          2.192352803,
+          2.0055468,
+          2.011876197
+        ],
+        "operations": [
+          1000000,
+          900000,
+          900000
+        ],
+        "median_ops_per_second": 448755.42171342,
+        "median_helper_cpu_seconds_per_Mop": 5.577886666666667,
+        "median_daemon_http_cpu_seconds_per_Mop": 8.460514444444446,
+        "median_mixed_scope_cpu_seconds_per_Mop": 14.040166666666666
+      }
+    ],
+    "paired_to_same_round_stock_nodefs": {
+      "1": [
+        {
+          "round": 0,
+          "throughput_change_percent": 2.303046884595039,
+          "mixed_scope_cpu_per_op_change_percent": -4.212998435603243
+        },
+        {
+          "round": 1,
+          "throughput_change_percent": 0.0867862490385729,
+          "mixed_scope_cpu_per_op_change_percent": -1.125926856855497
+        },
+        {
+          "round": 2,
+          "throughput_change_percent": -0.4228049606746276,
+          "mixed_scope_cpu_per_op_change_percent": -0.9687767267572034
+        }
+      ],
+      "16": [
+        {
+          "round": 0,
+          "throughput_change_percent": 2.275143055775586,
+          "mixed_scope_cpu_per_op_change_percent": -0.7720280734013318
+        },
+        {
+          "round": 1,
+          "throughput_change_percent": 2.962038183302429,
+          "mixed_scope_cpu_per_op_change_percent": 1.634532118429366
+        },
+        {
+          "round": 2,
+          "throughput_change_percent": 1.0815186855158254,
+          "mixed_scope_cpu_per_op_change_percent": 0.0014245048065131272
+        }
+      ]
+    },
+    "rows": [
+      {
+        "round": 0,
+        "variant": "stock-nodefs",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.115312352,
+        "ops_per_second": 94548.68441102923,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.07991699999999996,
+          "system_seconds": 0.5315920000000001,
+          "voluntary_switches": 207589,
+          "involuntary_switches": 0
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.446132,
+          "system_seconds": 0.5059009999999999,
+          "voluntary_switches": 209189,
+          "involuntary_switches": 5
+        },
+        "helper_cpu_seconds_per_Mop": 3.0575450000000006,
+        "daemon_http_cpu_seconds_per_Mop": 4.760165,
+        "mixed_scope_cpu_seconds_per_Mop": 7.81771,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/01-ram-measure-p1.json",
+        "raw_log_sha256": "33a63de1690988e1c729121573995a653cb999f6046f0eebab9411ae6e185599"
+      },
+      {
+        "round": 0,
+        "variant": "stock-nodefs",
+        "p": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.018008769,
+        "ops_per_second": 445984.1869002304,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.7940240000000001,
+          "system_seconds": 4.107602,
+          "voluntary_switches": 904780,
+          "involuntary_switches": 65554
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.5490109999999997,
+          "system_seconds": 5.131807,
+          "voluntary_switches": 456076,
+          "involuntary_switches": 229129
+        },
+        "helper_cpu_seconds_per_Mop": 5.446251111111111,
+        "daemon_http_cpu_seconds_per_Mop": 8.534242222222222,
+        "mixed_scope_cpu_seconds_per_Mop": 13.980493333333333,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 900000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/03-ram-measure-p16.json",
+        "raw_log_sha256": "305c01337bf86d6eec6fa011dc380fc254ba0af236ec45c86f8fbd665a60f6d0"
+      },
+      {
+        "round": 0,
+        "variant": "direct-raw",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.067692426,
+        "ops_per_second": 96726.18494178302,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.07755800000000002,
+          "system_seconds": 0.529865,
+          "voluntary_switches": 207696,
+          "involuntary_switches": 2
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.3844350000000001,
+          "system_seconds": 0.5058120000000002,
+          "voluntary_switches": 207595,
+          "involuntary_switches": 0
+        },
+        "helper_cpu_seconds_per_Mop": 3.037115,
+        "daemon_http_cpu_seconds_per_Mop": 4.451235000000001,
+        "mixed_scope_cpu_seconds_per_Mop": 7.488350000000001,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/05-ram-measure-p1.json",
+        "raw_log_sha256": "240ba39e4bf5942e0ddaac75a56516732c7dedc24bd8b11acffe943e83085908"
+      },
+      {
+        "round": 0,
+        "variant": "direct-raw",
+        "p": 16,
+        "operations": 1000000,
+        "passes": 10,
+        "seconds": 2.192352803,
+        "ops_per_second": 456130.9651583482,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.773205,
+          "system_seconds": 4.757309,
+          "voluntary_switches": 996763,
+          "involuntary_switches": 81874
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.3882169999999996,
+          "system_seconds": 5.953828999999999,
+          "voluntary_switches": 534901,
+          "involuntary_switches": 246361
+        },
+        "helper_cpu_seconds_per_Mop": 5.530514,
+        "daemon_http_cpu_seconds_per_Mop": 8.342045999999998,
+        "mixed_scope_cpu_seconds_per_Mop": 13.872559999999998,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 1000000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/07-ram-measure-p16.json",
+        "raw_log_sha256": "df45c513f8d2a22ea439222b81f9334de5d1eb21b5b9ef28dec49b7dffae5390"
+      },
+      {
+        "round": 1,
+        "variant": "direct-raw",
+        "p": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.0055468,
+        "ops_per_second": 448755.42171342,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.729157,
+          "system_seconds": 4.290941,
+          "voluntary_switches": 898032,
+          "involuntary_switches": 71302
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.146082,
+          "system_seconds": 5.623104,
+          "voluntary_switches": 475175,
+          "involuntary_switches": 226469
+        },
+        "helper_cpu_seconds_per_Mop": 5.577886666666667,
+        "daemon_http_cpu_seconds_per_Mop": 8.632428888888889,
+        "mixed_scope_cpu_seconds_per_Mop": 14.210315555555553,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 900000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/09-ram-measure-p16.json",
+        "raw_log_sha256": "5ab94d8b48f1452df74e0fa7e10299e1f0b9465a63857af3d77728b106fc79c3"
+      },
+      {
+        "round": 1,
+        "variant": "direct-raw",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.130217656,
+        "ops_per_second": 93887.11967374661,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.06539600000000001,
+          "system_seconds": 0.5450440000000001,
+          "voluntary_switches": 208238,
+          "involuntary_switches": 1
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.4593949999999998,
+          "system_seconds": 0.5036470000000008,
+          "voluntary_switches": 211923,
+          "involuntary_switches": 0
+        },
+        "helper_cpu_seconds_per_Mop": 3.0522000000000005,
+        "daemon_http_cpu_seconds_per_Mop": 4.815210000000003,
+        "mixed_scope_cpu_seconds_per_Mop": 7.867410000000003,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/11-ram-measure-p1.json",
+        "raw_log_sha256": "d44d6b66068c5b7dec530ddb3b69c2fade141fb81bcbe6e7d142c41a9868ede6"
+      },
+      {
+        "round": 1,
+        "variant": "stock-nodefs",
+        "p": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.064951862,
+        "ops_per_second": 435845.5112499857,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.692995,
+          "system_seconds": 4.225772999999999,
+          "voluntary_switches": 903067,
+          "involuntary_switches": 65989
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.350123,
+          "system_seconds": 5.31471,
+          "voluntary_switches": 488782,
+          "involuntary_switches": 220442
+        },
+        "helper_cpu_seconds_per_Mop": 5.465297777777777,
+        "daemon_http_cpu_seconds_per_Mop": 8.51648111111111,
+        "mixed_scope_cpu_seconds_per_Mop": 13.981778888888886,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 900002
+        },
+        "additional_setattr_requests": 2,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/13-ram-measure-p16.json",
+        "raw_log_sha256": "17e236895e4c19fa88565d67691667b8d5124eb7211894eba36d0ffc2a15b5e2"
+      },
+      {
+        "round": 1,
+        "variant": "stock-nodefs",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.132066392,
+        "ops_per_second": 93805.70921733286,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.07645599999999997,
+          "system_seconds": 0.542314,
+          "voluntary_switches": 207530,
+          "involuntary_switches": 0
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.4582379999999997,
+          "system_seconds": 0.5143919999999991,
+          "voluntary_switches": 211745,
+          "involuntary_switches": 11
+        },
+        "helper_cpu_seconds_per_Mop": 3.0938499999999993,
+        "daemon_http_cpu_seconds_per_Mop": 4.863149999999994,
+        "mixed_scope_cpu_seconds_per_Mop": 7.9569999999999945,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/15-ram-measure-p1.json",
+        "raw_log_sha256": "f90268bdbc62a3da32ff7a264d4e2ea600b43ba24c4119a60576c3356edf0fdb"
+      },
+      {
+        "round": 2,
+        "variant": "stock-nodefs",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.102776961,
+        "ops_per_second": 95112.32228114564,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.069606,
+          "system_seconds": 0.544686,
+          "voluntary_switches": 208252,
+          "involuntary_switches": 0
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.4443949999999999,
+          "system_seconds": 0.4987410000000001,
+          "voluntary_switches": 209736,
+          "involuntary_switches": 1
+        },
+        "helper_cpu_seconds_per_Mop": 3.0714600000000005,
+        "daemon_http_cpu_seconds_per_Mop": 4.71568,
+        "mixed_scope_cpu_seconds_per_Mop": 7.78714,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/17-ram-measure-p1.json",
+        "raw_log_sha256": "cc60262ed52da3c1078dd6eb98c5259ba96e596cf4fe308a361959135363aab1"
+      },
+      {
+        "round": 2,
+        "variant": "stock-nodefs",
+        "p": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.033635014,
+        "ops_per_second": 442557.28968285746,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.79409,
+          "system_seconds": 4.162572,
+          "voluntary_switches": 902674,
+          "involuntary_switches": 68579
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.427575,
+          "system_seconds": 5.251733000000001,
+          "voluntary_switches": 474267,
+          "involuntary_switches": 224437
+        },
+        "helper_cpu_seconds_per_Mop": 5.507402222222222,
+        "daemon_http_cpu_seconds_per_Mop": 8.532564444444445,
+        "mixed_scope_cpu_seconds_per_Mop": 14.039966666666666,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 900000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/19-ram-measure-p16.json",
+        "raw_log_sha256": "0371a9c0f147d2ba5d8bb92f97e2ce4acdf8ab21d9b2ee21918933f1f3f882d4"
+      },
+      {
+        "round": 2,
+        "variant": "direct-raw",
+        "p": 1,
+        "operations": 200000,
+        "passes": 2,
+        "seconds": 2.111705356,
+        "ops_per_second": 94710.18266432811,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.09851000000000001,
+          "system_seconds": 0.5137959999999999,
+          "voluntary_switches": 207718,
+          "involuntary_switches": 1
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 0.3926529999999999,
+          "system_seconds": 0.5373809999999999,
+          "voluntary_switches": 207287,
+          "involuntary_switches": 1
+        },
+        "helper_cpu_seconds_per_Mop": 3.0615299999999994,
+        "daemon_http_cpu_seconds_per_Mop": 4.650169999999999,
+        "mixed_scope_cpu_seconds_per_Mop": 7.711699999999999,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 200000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/21-ram-measure-p1.json",
+        "raw_log_sha256": "9d02d023855c84d794f4722a0316c63cba62ab76e9335eeed2d10ae61898c3cb"
+      },
+      {
+        "round": 2,
+        "variant": "direct-raw",
+        "p": 16,
+        "operations": 900000,
+        "passes": 9,
+        "seconds": 2.011876197,
+        "ops_per_second": 447343.62946489,
+        "helper_api_usage_delta": {
+          "user_seconds": 0.693459,
+          "system_seconds": 4.328228,
+          "voluntary_switches": 897664,
+          "involuntary_switches": 72710
+        },
+        "daemon_http_usage_delta": {
+          "user_seconds": 2.0489759999999997,
+          "system_seconds": 5.565487000000001,
+          "voluntary_switches": 482168,
+          "involuntary_switches": 224772
+        },
+        "helper_cpu_seconds_per_Mop": 5.579652222222222,
+        "daemon_http_cpu_seconds_per_Mop": 8.460514444444446,
+        "mixed_scope_cpu_seconds_per_Mop": 14.040166666666666,
+        "timed_metadata_delta": {
+          "getattr": 0,
+          "lookup": 0,
+          "setattr": 900000
+        },
+        "additional_setattr_requests": 0,
+        "statx_eintr_retries": 0,
+        "raw_log": "/data1/compactfs-direct-raw-3rcn_ozn/logs/23-ram-measure-p16.json",
+        "raw_log_sha256": "c9cfa016bb0c598ceead211727515bf87ab044db1f3b4e37cf1550417193f8bc"
+      }
+    ]
+  },
+  "paired_medians": {
+    "1": {
+      "throughput_percent": 0.0867862490385729,
+      "mixed_cpu_percent": -1.125926856855497
+    },
+    "16": {
+      "throughput_percent": 2.275143055775586,
+      "mixed_cpu_percent": 0.0014245048065131272
+    }
+  },
+  "round_numbering": "zero-based in raw/JSON; markdown rounds1..3",
+  "smoke": {
+    "samples": 4,
+    "normal_generations": 2,
+    "functionality_only": true
+  },
+  "lifecycle_and_guards": {
+    "kind": "compactfs-direct-raw-completion-receipt-v1",
+    "completed": true,
+    "recorded_at_epoch": 1794529432.4074547,
+    "qualification_and_lifecycle": "PASS",
+    "gate_passed": false,
+    "no_replay_or_additional_sampling": true,
+    "sources25_unchanged": true,
+    "production_files_and_mount_unchanged": true,
+    "owned_pid_socket_mount_gone": true,
+    "files": {
+      "results.json": "4ba2a94220587c9bd57a45ff31dae27a9fe1ed66f9eb6e41e138acb5c91dfe75",
+      "derived-summary.json": "01acd4cd0c40466cea8fef91e89f5224db5ad77d2be737c29016228b4d3766b4",
+      "REPORT.md": "1753a9ce00a29187761f9e037295ba93ecef57033fe879305a6bb94821e2794a",
+      "derive-results.py": "bd21920358b786d07b01f64d500a07409975a0b0ed98dce51154f957de091397",
+      "source-freeze.json": "6306e2342959891873cad241e2117547ac98b437a40047fa16482091c220b48b",
+      "plan.json": "4f920e2101c8ab850e2b8f08439c17c2b528eca7418ddeb4e0e4eee0b4b9ef48",
+      "smoke.stdout": "651eb2c9765fc4875f0cb1af0a5f70218e8ed06618d7d424828fd05ee8a8c07a",
+      "smoke.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "formal.stdout": "76edb744a0d28907a14b0dd2722eb6869c1e1edf85eb46b2dc55e94c6443cf9a",
+      "formal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "limits": [
+    "Official v2.12.1 server/dependency unchanged. Same ramNode struct/newNode/Getattr/Setattr and fuse.Context; direct array identity resolution plus different static layout/compiler dispatch may jointly affect results.",
+    "Same common helper source and ELF with full pre/post normal+forced statx checks; all extra SETATTR retained. No added mutation retry.",
+    "Same MountOptions/default_permissions/NOSUID/NODEV/NOATIME/caps and GMAX8/helper8/shared CPU0-7. No AllowOther: a nobody access failure at mount admission is not DAC validation. Fine-grained non-root DAC not claimed.",
+    "KernelSettings is offered InitIn, NOT observed negotiated InitOut. Compare relevant offered fields + same MountOptions/official server implementation; do not claim actual negotiated Flags observation.",
+    "Static retained nodes/no NodeID reuse; truthful Lookup/PLUS credits/Forget checks and directory handles/cookies. No data or general topology API implemented.",
+    "FATTR_FH plus0 retains stock no-file placeholder. SetAttr.GetFh ignores Fh when flag absent; GetAttr.Fh exposes raw Fh_ as stock bridge does. No general regular-file open/FH support claimed.",
+    "Helper API-adjacent CPU and daemon wider HTTP CPU brackets are separate; combined is mixed-scope observation, not strict syscall CPU/profile.",
+    "No use of contaminated GMAX matrix as clean baseline. Both fresh conditions measured anew.",
+    "Direct API unit tests cover plain and PLUS serialized pages; no separate kernel plain/PLUS opcode observation was added. No claim of a pure mutex/context cost, elimination of Server.loop, product benefit or XFS bound.",
+    "No external interference was reported for this separate run; earlier contaminated GMAX raw was not used as a comparison condition."
+  ],
+  "identities": {
+    "stock-nodefs": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+    "direct-raw": "95350609fe822d634a06fbfe3e1d31840c026d3eb68ececc9022c96789238bf7",
+    "chmod-loop": "ab008d5d8d15cebf209d5847ee532dc1f2b115b87302f41260cacde3b141ac7c",
+    "ram-fuse.go": "9dc4a2600935d2b10850235e21affc1249fdc185fccdef49e493eaf447d8a838",
+    "raw-fixed.go": "b7e0a2222cbd9fb257974e625c3ab0888bae9bdf80c0966670d73527b7b1c420",
+    "candidate.patch": "c6652515c3445f3ba3a93e11bd6fa9060d1a222d7aff69f15b87ad33ea3ee518"
+  },
+  "artifact_sha256": {
+    "/data1/compactfs-direct-raw-3rcn_ozn/results.json": "4ba2a94220587c9bd57a45ff31dae27a9fe1ed66f9eb6e41e138acb5c91dfe75",
+    "/data1/compactfs-direct-raw-3rcn_ozn/derived-summary.json": "01acd4cd0c40466cea8fef91e89f5224db5ad77d2be737c29016228b4d3766b4",
+    "/data1/compactfs-direct-raw-3rcn_ozn/REPORT.md": "1753a9ce00a29187761f9e037295ba93ecef57033fe879305a6bb94821e2794a",
+    "/data1/compactfs-direct-raw-3rcn_ozn/derive-results.py": "bd21920358b786d07b01f64d500a07409975a0b0ed98dce51154f957de091397",
+    "/data1/compactfs-direct-raw-3rcn_ozn/source-freeze.json": "6306e2342959891873cad241e2117547ac98b437a40047fa16482091c220b48b",
+    "/data1/compactfs-direct-raw-3rcn_ozn/plan.json": "4f920e2101c8ab850e2b8f08439c17c2b528eca7418ddeb4e0e4eee0b4b9ef48",
+    "/data1/compactfs-direct-raw-3rcn_ozn/smoke.stdout": "651eb2c9765fc4875f0cb1af0a5f70218e8ed06618d7d424828fd05ee8a8c07a",
+    "/data1/compactfs-direct-raw-3rcn_ozn/smoke.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-direct-raw-3rcn_ozn/formal.stdout": "76edb744a0d28907a14b0dd2722eb6869c1e1edf85eb46b2dc55e94c6443cf9a",
+    "/data1/compactfs-direct-raw-3rcn_ozn/formal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/compactfs-direct-raw-3rcn_ozn/smoke-4f85f297/results.json": "1c9097fed3a95efad9a45078b13991187c5e95b72978377ea4ecd59c65222496",
+    "/data1/compactfs-direct-raw-3rcn_ozn/receipt.json": "e9d239aecc67c8bc8410be8f0be97d0d49d6e912d97b13eade58c1a76ee49325",
+    "/data1/compactfs-direct-raw-3rcn_ozn/validation.json": "fe3223791ed6d397c22ea9dc85380f6054f144e1ed0ef47f904874b2e49915a0",
+    "/data1/compactfs-direct-raw-3rcn_ozn/source-parity.json": "cf00bd872fd409567f3675c3e1695a75b1da1397db214bb47c2092d05ed4ad46",
+    "/data1/compactfs-direct-raw-3rcn_ozn/candidate.patch": "c6652515c3445f3ba3a93e11bd6fa9060d1a222d7aff69f15b87ad33ea3ee518"
+  }
+}

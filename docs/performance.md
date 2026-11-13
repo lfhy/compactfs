@@ -44,6 +44,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[固定树directRaw控制](metadata-fuse-direct-raw-validation-20261113.md)保留12例670万次RAM修改、CPU及全部配对：P1/P16中位+0.09%/+2.28%，未达门槛，不改写产品bridge。布局/派发合变不作单锁归因，无同轮XFS或动态回收证明。
+
 [runtime-netpoll负向验证](metadata-fuse-netpoll-validation-20261113.md)记录同GMAX8的12例RAM FUSE对照：P1/P16六个配对均回退，中位−13.31%/−11.31%，不采用外部fork。保留CPU窗口区别及实际NB/epoll证据，不把读串行源码事实归因为已证瓶颈，不与受污染GMAX或历史XFS混算。
 
 [GOMAXPROCS探索](metadata-fuse-gmax-exploration-20261113.md)保留24个RAM FUSE样本和CPU/配对数字；因外部枚举进入活跃挂载整组降级为受污染探索，不用于判断稳定收益、调整默认值或改变XFS差距结论。
