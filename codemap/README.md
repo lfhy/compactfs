@@ -94,3 +94,5 @@ native 首版及批量提交版的恢复回归、608 个真实 FUSE/XFS 正式�
 FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/metadata-interval-validation-20261113.md)仅是 RAM 包装层结果，包含禁用路径的小幅回退，不代替端到端对照。
 
 [稀疏反向索引RAM负结果](../docs/metadata-sparse-links-validation-20261113.md)保存仅硬链接inode分配集合的六进程资格：单名构建省分配、Namespace setup改善，但四别名耗时回退9.31%未过门槛，未采用、未运行挂载矩阵；不将构造期B/op写成RSS或XFS吞吐。
+
+[稀疏索引V2真实对照](../docs/metadata-sparse-links-v2-validation-20261113.md)保留RAM通过后的18例36窗：P16创建配对中位+9.21%，P1为−1.51%且逐对门槛失败，未合入；完整记录12个C/B配对、CPU、XFS仍快2.06–4.68倍及全部同步/重开边界，不以局部内存或多并发收益代替整体目标。

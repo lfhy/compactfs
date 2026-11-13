@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-sparse-links-v2-validation-20261113.md/.json` 记录promoted map优先构建的独立V2：RAM四别名中位−0.05097%过门槛，alias churn约+2%完整保留；全QA及普通/race88内核叶后执行共同N565248的18例36窗。P16创建+9.20554%不能覆盖P1配对中位−1.50557%及两负对，采用失败不改产品。区分12个C/B配对与18cases、组中位之比与配对中位、mixed/native与helper-only XFS CPU，保留源/日志/生产/普通关闭与旧未执行文件名补证，不声称XFS或完整xfstests达标。
+
 `metadata-sparse-links-validation-20261113.md/.json` 保留仅promoted inode建reverse map的独立稀疏索引RAM负结果：两实际ELF、6进程42行；单名构建B/op约降99.9%、Namespace setup B/op降31%，但四别名配对中位耗时+9.31326%超过5%门槛，停止不构建产品、不执行准备的FUSE矩阵。记录计时外合法Nlink/完整Snapshot基准调整、12/662/90重叠测试范围、逐输入/日志及生产守卫；不与旧内联V1/V2样本混合，不当作RSS、真实吞吐或XFS达标。
 
 `metadata-inode-links-v2-validation-20261113.md/.json` 保留独立V2的RAM资格、全量/实际内核回归与18例36窗真实创建/删除。RAM四别名中位+4.69544%通过5%门槛但单对+5.75577%及B/op+28.10%不省略；真实创建P1/P16配对中位−1.23848%/+4.55667%，逐对门槛失败未采用。区分组中位之比、配对中位、mixed CPU与XFS helper-only；保留561152共同N、独立校准、36普通native代、Info字段范围及两次离线检查形状误读，不将测试/日志/哈希核对混作完整xfstests或目标达成。
