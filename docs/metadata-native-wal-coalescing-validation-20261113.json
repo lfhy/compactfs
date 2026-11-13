@@ -1,0 +1,2721 @@
+{
+  "date": "2026-11-13",
+  "kind": "native-original-frame-WAL-coalescing-RAM-screen",
+  "decision": {
+    "candidate_adopted": false,
+    "micro_gate_passed": false,
+    "overall_XFS_goal_achieved": false,
+    "runtime_changes_in_main": false,
+    "reason": "All six multi-CREATE paired elapsed-time medians fail the preregistered >=3% reduction gate despite 14-39% fewer encoded WAL bytes. Stop candidate before product/mounted/XFS measurements."
+  },
+  "base_commit": "e22bedaec6429b3f879b43c2bf78031244bffa04",
+  "experiment_root": "/data1/compactfs-wal-coalesce-kmwggloz",
+  "plan": {
+    "root": "/data1/compactfs-wal-coalesce-kmwggloz",
+    "base_commit": "e22bedaec6429b3f879b43c2bf78031244bffa04",
+    "preregistered_at_utc": "2026-11-13T15:04:09.212835+00:00",
+    "objective": "reduce redundant original-frame WAL encoding while preserving fullXFSgoal",
+    "candidate": "commit-only per-original-frame duplicate full-key mutations retain last occurrence order;original full op validation/budget,frame boundaries andseq,callback state/finalRoot unchanged;nativeEncodeFrame ordinary exact behavior retained",
+    "scope": "real commitUpdates in RAM sink;no queueadmission/timer/disk/fsync/FUSE measurements;not productadoption frommicro",
+    "micro": {
+      "dataset": "existing100kemptyfile inode/dentry fixture;actual production Create3/4 callbacks;reset publishedroot/seq/pending/sink periteration;fullold/newroot+header/CRC/decodedframe/finalkey/order checks afterStopTimer",
+      "shapes": [
+        "CREATE3Put callbacks1/2/4/16",
+        "CREATE4Put callbacks1/2/4/16",
+        "sync-single-Put1",
+        "random-single-Put16",
+        "empty-callback16",
+        "Range-freeze-then-Put4"
+      ],
+      "cells": 12,
+      "schedule": [
+        "base",
+        "candidate",
+        "candidate",
+        "base",
+        "base",
+        "candidate"
+      ],
+      "pairs": [
+        [
+          0,
+          1
+        ],
+        [
+          3,
+          2
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "benchtime": "350ms",
+      "count": 1,
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "GOMAXPROCS": 8,
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "GODEBUG": null,
+      "gate": {
+        "target_six_multi_create": "each pairedmedian ns/op <=0.97base;B/op delta median<=0;each candidate wal-B/op <=0.90 matchedbase (actual decoded correctness prerequisite)",
+        "controls_six_other": "each pairedmedian ns/op <=1.05base;median B/op <=1.05base (zeroB remainszero);allocation counts retained, no separate alloc-count gate",
+        "required": "alltargetedtests andcandidate-race pass;allbenchmarkframes/oldroots/finalroot checks pass;all12cells all3pairs retained;frozen source/ELFs/production guards pass",
+        "no_retune": "fixedsources/dataset/order/gates beforefirstmeasurement;fail seals candidate, no parameter chase"
+      }
+    },
+    "followup": "onlyafterallmicrogates pass:allQA/vet/build + actualkernelregressions + fresh oncecalibrated 18case36window same/data1 baseline/candidate/XFS creation+unlink with full fsync/ordinaryclose/fresh checks;new real gate before realdata",
+    "constraints": [
+      "mainunchanged untilrealadoptiongates",
+      "no production file/mount/schema6metadata/device/sysctl/kernel changes",
+      "no newmachine requirement",
+      "preserve actual failedpreparations/logs;ownedprocess cleanup only",
+      "one commit afterindependently understandablecomplete step"
+    ]
+  },
+  "source": {
+    "bound_inputs": 1534,
+    "base_Go_module_inputs": 763,
+    "candidate_Go_module_inputs": 764,
+    "common_benchmark_sha256": "7fdea408fcb1f5ce138bd363a24e2048473f35bce0aa9750b6a6cd255952fc23",
+    "runtime_differences": [
+      "fs/meta/native_format.go",
+      "fs/meta/native_queue.go"
+    ],
+    "source_differences": [
+      "fs/meta/native_commit_coalesce_test.go",
+      "fs/meta/native_format.go",
+      "fs/meta/native_queue.go"
+    ]
+  },
+  "candidate": {
+    "algorithm": "Validate every original mutation/count/payload budget first. Within each original prepared frame retain each full key last occurrence, preserving last-occurrence order. <=64 uses fixed stack storage plus bounded forward scan; >64 uses attempt-local map/slice. No cross-frame coalescing. Ordinary nativeEncodeFrame remains exact.",
+    "unchanged": "Original callbacks/reads, validation, preparation, frame membership/budget/sequence, finalRoot, pre-append cancellation, partial-write poison and sync boundaries.",
+    "ownership": "No original ops/key/value mutation; output frame copies bytes. Local stack or local map/slice only, no pool or extra resource owner.",
+    "functional_tests": "Mixed Put/Delete/nonUTF8 last order and ordinary exact stream; superseded invalid records and original oversized payload/count rejection; callback Get/ForEach and net-empty Delete frame; original frame budget/partial tails/reopen; actual scoped replication markers. 5 top-level tests / 10 leaves. >64 branch functionally tested but not performance measured."
+  },
+  "measurement": {
+    "scope": "realcommitUpdates RAMsink only;notFUSE/queue/disk/fsync",
+    "host": "AlmaLinux10.2 Linux6.12; Xeon6336Y; CPU0-7/GOMAXPROCS8; existing machine; Go1.26 CGO0 GOWORKoff default GC; /data1 isolated worktrees, RAM fake Write sink",
+    "dataset": "100000 empty-file inode/dentry seed; actual Create3/Create4 callbacks; eight create cells and four controls.",
+    "timed": "Root/pending/seq/sink reset, actual commitUpdates preparation, original locks, frame validation/encoding/CRC, fake Write and root publication.",
+    "excluded": "Fixture/capture/input encoding, full old/new-root and callback/frame/CRC/final-state/order/accounting checks; admission queue/timer, real disk/fsync, Namespace publication and FUSE.",
+    "synchronization": "Explicit SyncNever in RAM engine. sync-single-put identifies callback shape only; no durable sync is measured. Fake Sync/Close panic. This benchmark cannot establish persistence throughput.",
+    "metrics": "ns/op is whole-group elapsed time; ns/callback is derived. wal-B/op and physical-ops/op are actual encoded last-frame sizes/counts, not disk writes. B/op is allocator accounting and differs from WAL byte reduction. No MB/s or isolated CPU attribution.",
+    "schedule": [
+      "base",
+      "candidate",
+      "candidate",
+      "base",
+      "base",
+      "candidate"
+    ],
+    "pair_indices": [
+      [
+        0,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        4,
+        5
+      ]
+    ],
+    "runs": [
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 92596,
+          "metrics": {
+            "ns/op": 4363.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4363.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 72597,
+          "metrics": {
+            "ns/op": 5555.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5555.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6175.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 47413,
+          "metrics": {
+            "ns/op": 8387.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4194.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 418.0,
+            "B/op": 8976.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 41988,
+          "metrics": {
+            "ns/op": 9533.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4766.0,
+            "physical-ops/op": 8.0,
+            "wal-B/op": 494.0,
+            "B/op": 9488.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 32798,
+          "metrics": {
+            "ns/op": 12278.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3070.0,
+            "physical-ops/op": 12.0,
+            "wal-B/op": 800.0,
+            "B/op": 10944.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 28184,
+          "metrics": {
+            "ns/op": 14140.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3535.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 952.0,
+            "B/op": 11824.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 37018.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2314.0,
+            "physical-ops/op": 48.0,
+            "wal-B/op": 3092.0,
+            "B/op": 22112.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 9630,
+          "metrics": {
+            "ns/op": 44092.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2756.0,
+            "physical-ops/op": 64.0,
+            "wal-B/op": 3700.0,
+            "B/op": 26351.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 257240,
+          "metrics": {
+            "ns/op": 1513.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1513.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 22372,
+          "metrics": {
+            "ns/op": 18090.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1131.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 536341,
+          "metrics": {
+            "ns/op": 813.3,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 50.83,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 55004,
+          "metrics": {
+            "ns/op": 6979.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1745.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      },
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 92665,
+          "metrics": {
+            "ns/op": 4370.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4370.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 74024,
+          "metrics": {
+            "ns/op": 5565.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5565.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 48022,
+          "metrics": {
+            "ns/op": 8413.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4207.0,
+            "physical-ops/op": 5.0,
+            "wal-B/op": 360.0,
+            "B/op": 8912.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 41318,
+          "metrics": {
+            "ns/op": 9557.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4778.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 398.0,
+            "B/op": 9392.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 32472,
+          "metrics": {
+            "ns/op": 12453.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3113.0,
+            "physical-ops/op": 9.0,
+            "wal-B/op": 626.0,
+            "B/op": 10688.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 27751,
+          "metrics": {
+            "ns/op": 14462.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3615.0,
+            "physical-ops/op": 10.0,
+            "wal-B/op": 664.0,
+            "B/op": 11504.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 39074.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2442.0,
+            "physical-ops/op": 33.0,
+            "wal-B/op": 2222.0,
+            "B/op": 21216.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 8929,
+          "metrics": {
+            "ns/op": 47797.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2987.0,
+            "physical-ops/op": 34.0,
+            "wal-B/op": 2260.0,
+            "B/op": 24560.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 254808,
+          "metrics": {
+            "ns/op": 1489.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1489.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 21571,
+          "metrics": {
+            "ns/op": 18870.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1179.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 542166,
+          "metrics": {
+            "ns/op": 805.2,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 50.33,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 54396,
+          "metrics": {
+            "ns/op": 6976.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1744.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      },
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 93326,
+          "metrics": {
+            "ns/op": 4377.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4377.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 72848,
+          "metrics": {
+            "ns/op": 5609.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5609.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 47458,
+          "metrics": {
+            "ns/op": 8421.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4210.0,
+            "physical-ops/op": 5.0,
+            "wal-B/op": 360.0,
+            "B/op": 8912.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 42079,
+          "metrics": {
+            "ns/op": 9577.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4788.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 398.0,
+            "B/op": 9392.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 31951,
+          "metrics": {
+            "ns/op": 12519.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3130.0,
+            "physical-ops/op": 9.0,
+            "wal-B/op": 626.0,
+            "B/op": 10688.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 27722,
+          "metrics": {
+            "ns/op": 14441.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3610.0,
+            "physical-ops/op": 10.0,
+            "wal-B/op": 664.0,
+            "B/op": 11504.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 39095.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2443.0,
+            "physical-ops/op": 33.0,
+            "wal-B/op": 2222.0,
+            "B/op": 21216.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 8953,
+          "metrics": {
+            "ns/op": 47943.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2996.0,
+            "physical-ops/op": 34.0,
+            "wal-B/op": 2260.0,
+            "B/op": 24559.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 242089,
+          "metrics": {
+            "ns/op": 1492.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1492.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 21415,
+          "metrics": {
+            "ns/op": 18794.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1175.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 535750,
+          "metrics": {
+            "ns/op": 808.6,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 50.54,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 54048,
+          "metrics": {
+            "ns/op": 6985.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1746.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      },
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 93190,
+          "metrics": {
+            "ns/op": 4368.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4368.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 71965,
+          "metrics": {
+            "ns/op": 5535.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5535.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 47104,
+          "metrics": {
+            "ns/op": 8511.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4255.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 418.0,
+            "B/op": 8976.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 41877,
+          "metrics": {
+            "ns/op": 9438.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4719.0,
+            "physical-ops/op": 8.0,
+            "wal-B/op": 494.0,
+            "B/op": 9488.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 32598,
+          "metrics": {
+            "ns/op": 12260.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3065.0,
+            "physical-ops/op": 12.0,
+            "wal-B/op": 800.0,
+            "B/op": 10944.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 28185,
+          "metrics": {
+            "ns/op": 15403.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3851.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 952.0,
+            "B/op": 11824.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 36326.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2270.0,
+            "physical-ops/op": 48.0,
+            "wal-B/op": 3092.0,
+            "B/op": 22111.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 9768,
+          "metrics": {
+            "ns/op": 44299.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2769.0,
+            "physical-ops/op": 64.0,
+            "wal-B/op": 3700.0,
+            "B/op": 26352.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 255068,
+          "metrics": {
+            "ns/op": 1518.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1518.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 22384,
+          "metrics": {
+            "ns/op": 18021.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1126.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 529617,
+          "metrics": {
+            "ns/op": 820.2,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 51.26,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 54315,
+          "metrics": {
+            "ns/op": 6973.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1743.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      },
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 92589,
+          "metrics": {
+            "ns/op": 4376.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4376.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 73760,
+          "metrics": {
+            "ns/op": 5592.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5592.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 48247,
+          "metrics": {
+            "ns/op": 8381.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4191.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 418.0,
+            "B/op": 8976.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 41862,
+          "metrics": {
+            "ns/op": 9556.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4778.0,
+            "physical-ops/op": 8.0,
+            "wal-B/op": 494.0,
+            "B/op": 9488.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 32520,
+          "metrics": {
+            "ns/op": 12310.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3077.0,
+            "physical-ops/op": 12.0,
+            "wal-B/op": 800.0,
+            "B/op": 10943.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 28268,
+          "metrics": {
+            "ns/op": 14156.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3539.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 952.0,
+            "B/op": 11824.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 36518.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2282.0,
+            "physical-ops/op": 48.0,
+            "wal-B/op": 3092.0,
+            "B/op": 22112.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 9733,
+          "metrics": {
+            "ns/op": 44186.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2762.0,
+            "physical-ops/op": 64.0,
+            "wal-B/op": 3700.0,
+            "B/op": 26352.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 248421,
+          "metrics": {
+            "ns/op": 1522.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1522.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 22135,
+          "metrics": {
+            "ns/op": 18141.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1134.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 536955,
+          "metrics": {
+            "ns/op": 814.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 50.87,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 55086,
+          "metrics": {
+            "ns/op": 7031.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1758.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      },
+      {
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1": {
+          "iterations": 92426,
+          "metrics": {
+            "ns/op": 4384.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 3.0,
+            "ns/callback": 4384.0,
+            "physical-ops/op": 3.0,
+            "wal-B/op": 227.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1": {
+          "iterations": 72986,
+          "metrics": {
+            "ns/op": 5591.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 5591.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 265.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2": {
+          "iterations": 47702,
+          "metrics": {
+            "ns/op": 8470.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 6.0,
+            "ns/callback": 4235.0,
+            "physical-ops/op": 5.0,
+            "wal-B/op": 360.0,
+            "B/op": 8912.0,
+            "allocs/op": 147.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2": {
+          "iterations": 41583,
+          "metrics": {
+            "ns/op": 9558.0,
+            "callbacks/op": 2.0,
+            "logical-ops/op": 8.0,
+            "ns/callback": 4779.0,
+            "physical-ops/op": 6.0,
+            "wal-B/op": 398.0,
+            "B/op": 9392.0,
+            "allocs/op": 160.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4": {
+          "iterations": 32346,
+          "metrics": {
+            "ns/op": 12462.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 12.0,
+            "ns/callback": 3116.0,
+            "physical-ops/op": 9.0,
+            "wal-B/op": 626.0,
+            "B/op": 10688.0,
+            "allocs/op": 181.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4": {
+          "iterations": 27915,
+          "metrics": {
+            "ns/op": 14465.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 3616.0,
+            "physical-ops/op": 10.0,
+            "wal-B/op": 664.0,
+            "B/op": 11504.0,
+            "allocs/op": 203.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16": {
+          "iterations": 10000,
+          "metrics": {
+            "ns/op": 39074.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 48.0,
+            "ns/callback": 2442.0,
+            "physical-ops/op": 33.0,
+            "wal-B/op": 2222.0,
+            "B/op": 21216.0,
+            "allocs/op": 375.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16": {
+          "iterations": 8847,
+          "metrics": {
+            "ns/op": 47826.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 64.0,
+            "ns/callback": 2989.0,
+            "physical-ops/op": 34.0,
+            "wal-B/op": 2260.0,
+            "B/op": 24560.0,
+            "allocs/op": 457.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1": {
+          "iterations": 261448,
+          "metrics": {
+            "ns/op": 1492.0,
+            "callbacks/op": 1.0,
+            "logical-ops/op": 1.0,
+            "ns/callback": 1492.0,
+            "physical-ops/op": 1.0,
+            "wal-B/op": 101.0,
+            "B/op": 1528.0,
+            "allocs/op": 25.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16": {
+          "iterations": 21519,
+          "metrics": {
+            "ns/op": 18769.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 16.0,
+            "ns/callback": 1173.0,
+            "physical-ops/op": 16.0,
+            "wal-B/op": 1072.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16": {
+          "iterations": 526950,
+          "metrics": {
+            "ns/op": 810.0,
+            "callbacks/op": 16.0,
+            "logical-ops/op": 0.0,
+            "ns/callback": 50.63,
+            "physical-ops/op": 0.0,
+            "wal-B/op": 0.0,
+            "B/op": 320.0,
+            "allocs/op": 17.0
+          }
+        },
+        "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4": {
+          "iterations": 53872,
+          "metrics": {
+            "ns/op": 6952.0,
+            "callbacks/op": 4.0,
+            "logical-ops/op": 4.0,
+            "ns/callback": 1738.0,
+            "physical-ops/op": 4.0,
+            "wal-B/op": 296.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0
+          }
+        }
+      }
+    ],
+    "cells": [
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-1",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": 0.1828153564899404,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 4363.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4363.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "candidate": {
+              "ns/op": 4370.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4370.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "ns_ratio": 1.0016044006417602,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 4368.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4368.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "candidate": {
+              "ns/op": 4377.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4377.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "ns_ratio": 1.0020604395604396,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 4376.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4376.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "candidate": {
+              "ns/op": 4384.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 3.0,
+              "ns/callback": 4384.0,
+              "physical-ops/op": 3.0,
+              "wal-B/op": 227.0,
+              "B/op": 4808.0,
+              "allocs/op": 79.0
+            },
+            "ns_ratio": 1.0018281535648994,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-1",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": 0.18001800180018623,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 5555.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5555.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6175.0,
+              "allocs/op": 103.0
+            },
+            "candidate": {
+              "ns/op": 5565.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5565.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6176.0,
+              "allocs/op": 103.0
+            },
+            "ns_ratio": 1.0018001800180019,
+            "B_delta": 1.0,
+            "B_ratio": 1.000161943319838,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 5535.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5535.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6176.0,
+              "allocs/op": 103.0
+            },
+            "candidate": {
+              "ns/op": 5609.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5609.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6176.0,
+              "allocs/op": 103.0
+            },
+            "ns_ratio": 1.0133694670280036,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 5592.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5592.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6176.0,
+              "allocs/op": 103.0
+            },
+            "candidate": {
+              "ns/op": 5591.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 5591.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 265.0,
+              "B/op": 6176.0,
+              "allocs/op": 103.0
+            },
+            "ns_ratio": 0.9998211731044349,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-2",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 0.3100035769643572,
+        "paired_median_B_delta": -64.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 8387.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4194.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 418.0,
+              "B/op": 8976.0,
+              "allocs/op": 147.0
+            },
+            "candidate": {
+              "ns/op": 8413.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4207.0,
+              "physical-ops/op": 5.0,
+              "wal-B/op": 360.0,
+              "B/op": 8912.0,
+              "allocs/op": 147.0
+            },
+            "ns_ratio": 1.0031000357696436,
+            "B_delta": -64.0,
+            "B_ratio": 0.9928698752228164,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.861244019138756
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 8511.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4255.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 418.0,
+              "B/op": 8976.0,
+              "allocs/op": 147.0
+            },
+            "candidate": {
+              "ns/op": 8421.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4210.0,
+              "physical-ops/op": 5.0,
+              "wal-B/op": 360.0,
+              "B/op": 8912.0,
+              "allocs/op": 147.0
+            },
+            "ns_ratio": 0.9894254494183997,
+            "B_delta": -64.0,
+            "B_ratio": 0.9928698752228164,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.861244019138756
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 8381.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4191.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 418.0,
+              "B/op": 8976.0,
+              "allocs/op": 147.0
+            },
+            "candidate": {
+              "ns/op": 8470.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 6.0,
+              "ns/callback": 4235.0,
+              "physical-ops/op": 5.0,
+              "wal-B/op": 360.0,
+              "B/op": 8912.0,
+              "allocs/op": 147.0
+            },
+            "ns_ratio": 1.0106192578451259,
+            "B_delta": -64.0,
+            "B_ratio": 0.9928698752228164,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.861244019138756
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-2",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 0.25175705444246965,
+        "paired_median_B_delta": -96.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 9533.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4766.0,
+              "physical-ops/op": 8.0,
+              "wal-B/op": 494.0,
+              "B/op": 9488.0,
+              "allocs/op": 160.0
+            },
+            "candidate": {
+              "ns/op": 9557.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4778.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 398.0,
+              "B/op": 9392.0,
+              "allocs/op": 160.0
+            },
+            "ns_ratio": 1.0025175705444247,
+            "B_delta": -96.0,
+            "B_ratio": 0.9898819561551433,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.805668016194332
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 9438.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4719.0,
+              "physical-ops/op": 8.0,
+              "wal-B/op": 494.0,
+              "B/op": 9488.0,
+              "allocs/op": 160.0
+            },
+            "candidate": {
+              "ns/op": 9577.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4788.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 398.0,
+              "B/op": 9392.0,
+              "allocs/op": 160.0
+            },
+            "ns_ratio": 1.0147276965458785,
+            "B_delta": -96.0,
+            "B_ratio": 0.9898819561551433,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.805668016194332
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 9556.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4778.0,
+              "physical-ops/op": 8.0,
+              "wal-B/op": 494.0,
+              "B/op": 9488.0,
+              "allocs/op": 160.0
+            },
+            "candidate": {
+              "ns/op": 9558.0,
+              "callbacks/op": 2.0,
+              "logical-ops/op": 8.0,
+              "ns/callback": 4779.0,
+              "physical-ops/op": 6.0,
+              "wal-B/op": 398.0,
+              "B/op": 9392.0,
+              "allocs/op": 160.0
+            },
+            "ns_ratio": 1.0002092925910422,
+            "B_delta": -96.0,
+            "B_ratio": 0.9898819561551433,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.805668016194332
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-4",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 1.425313568985187,
+        "paired_median_B_delta": -256.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 12278.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3070.0,
+              "physical-ops/op": 12.0,
+              "wal-B/op": 800.0,
+              "B/op": 10944.0,
+              "allocs/op": 181.0
+            },
+            "candidate": {
+              "ns/op": 12453.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3113.0,
+              "physical-ops/op": 9.0,
+              "wal-B/op": 626.0,
+              "B/op": 10688.0,
+              "allocs/op": 181.0
+            },
+            "ns_ratio": 1.0142531356898519,
+            "B_delta": -256.0,
+            "B_ratio": 0.9766081871345029,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7825
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 12260.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3065.0,
+              "physical-ops/op": 12.0,
+              "wal-B/op": 800.0,
+              "B/op": 10944.0,
+              "allocs/op": 181.0
+            },
+            "candidate": {
+              "ns/op": 12519.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3130.0,
+              "physical-ops/op": 9.0,
+              "wal-B/op": 626.0,
+              "B/op": 10688.0,
+              "allocs/op": 181.0
+            },
+            "ns_ratio": 1.0211256117455139,
+            "B_delta": -256.0,
+            "B_ratio": 0.9766081871345029,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7825
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 12310.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3077.0,
+              "physical-ops/op": 12.0,
+              "wal-B/op": 800.0,
+              "B/op": 10943.0,
+              "allocs/op": 181.0
+            },
+            "candidate": {
+              "ns/op": 12462.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 12.0,
+              "ns/callback": 3116.0,
+              "physical-ops/op": 9.0,
+              "wal-B/op": 626.0,
+              "B/op": 10688.0,
+              "allocs/op": 181.0
+            },
+            "ns_ratio": 1.0123476848090982,
+            "B_delta": -255.0,
+            "B_ratio": 0.9766974321484053,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7825
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-4",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 2.182820005651309,
+        "paired_median_B_delta": -320.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 14140.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3535.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 952.0,
+              "B/op": 11824.0,
+              "allocs/op": 203.0
+            },
+            "candidate": {
+              "ns/op": 14462.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3615.0,
+              "physical-ops/op": 10.0,
+              "wal-B/op": 664.0,
+              "B/op": 11504.0,
+              "allocs/op": 203.0
+            },
+            "ns_ratio": 1.0227722772277228,
+            "B_delta": -320.0,
+            "B_ratio": 0.972936400541272,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6974789915966386
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 15403.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3851.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 952.0,
+              "B/op": 11824.0,
+              "allocs/op": 203.0
+            },
+            "candidate": {
+              "ns/op": 14441.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3610.0,
+              "physical-ops/op": 10.0,
+              "wal-B/op": 664.0,
+              "B/op": 11504.0,
+              "allocs/op": 203.0
+            },
+            "ns_ratio": 0.9375446341621761,
+            "B_delta": -320.0,
+            "B_ratio": 0.972936400541272,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6974789915966386
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 14156.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3539.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 952.0,
+              "B/op": 11824.0,
+              "allocs/op": 203.0
+            },
+            "candidate": {
+              "ns/op": 14465.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 3616.0,
+              "physical-ops/op": 10.0,
+              "wal-B/op": 664.0,
+              "B/op": 11504.0,
+              "allocs/op": 203.0
+            },
+            "ns_ratio": 1.021828200056513,
+            "B_delta": -320.0,
+            "B_ratio": 0.972936400541272,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6974789915966386
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-three-puts/callbacks-16",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 6.9992880223451515,
+        "paired_median_B_delta": -896.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 37018.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2314.0,
+              "physical-ops/op": 48.0,
+              "wal-B/op": 3092.0,
+              "B/op": 22112.0,
+              "allocs/op": 375.0
+            },
+            "candidate": {
+              "ns/op": 39074.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2442.0,
+              "physical-ops/op": 33.0,
+              "wal-B/op": 2222.0,
+              "B/op": 21216.0,
+              "allocs/op": 375.0
+            },
+            "ns_ratio": 1.0555405478415907,
+            "B_delta": -896.0,
+            "B_ratio": 0.959479015918958,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7186287192755498
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 36326.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2270.0,
+              "physical-ops/op": 48.0,
+              "wal-B/op": 3092.0,
+              "B/op": 22111.0,
+              "allocs/op": 375.0
+            },
+            "candidate": {
+              "ns/op": 39095.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2443.0,
+              "physical-ops/op": 33.0,
+              "wal-B/op": 2222.0,
+              "B/op": 21216.0,
+              "allocs/op": 375.0
+            },
+            "ns_ratio": 1.0762263943181192,
+            "B_delta": -895.0,
+            "B_ratio": 0.9595224096603501,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7186287192755498
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 36518.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2282.0,
+              "physical-ops/op": 48.0,
+              "wal-B/op": 3092.0,
+              "B/op": 22112.0,
+              "allocs/op": 375.0
+            },
+            "candidate": {
+              "ns/op": 39074.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 48.0,
+              "ns/callback": 2442.0,
+              "physical-ops/op": 33.0,
+              "wal-B/op": 2222.0,
+              "B/op": 21216.0,
+              "allocs/op": 375.0
+            },
+            "ns_ratio": 1.0699928802234515,
+            "B_delta": -896.0,
+            "B_ratio": 0.959479015918958,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.7186287192755498
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/create-four-puts/callbacks-16",
+        "target_multi_create": true,
+        "paired_median_ns_change_percent": 8.23790340831938,
+        "paired_median_B_delta": -1792.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": false,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 44092.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2756.0,
+              "physical-ops/op": 64.0,
+              "wal-B/op": 3700.0,
+              "B/op": 26351.0,
+              "allocs/op": 457.0
+            },
+            "candidate": {
+              "ns/op": 47797.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2987.0,
+              "physical-ops/op": 34.0,
+              "wal-B/op": 2260.0,
+              "B/op": 24560.0,
+              "allocs/op": 457.0
+            },
+            "ns_ratio": 1.0840288487707521,
+            "B_delta": -1791.0,
+            "B_ratio": 0.9320329399263785,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6108108108108108
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 44299.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2769.0,
+              "physical-ops/op": 64.0,
+              "wal-B/op": 3700.0,
+              "B/op": 26352.0,
+              "allocs/op": 457.0
+            },
+            "candidate": {
+              "ns/op": 47943.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2996.0,
+              "physical-ops/op": 34.0,
+              "wal-B/op": 2260.0,
+              "B/op": 24559.0,
+              "allocs/op": 457.0
+            },
+            "ns_ratio": 1.082259193209779,
+            "B_delta": -1793.0,
+            "B_ratio": 0.9319596235579842,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6108108108108108
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 44186.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2762.0,
+              "physical-ops/op": 64.0,
+              "wal-B/op": 3700.0,
+              "B/op": 26352.0,
+              "allocs/op": 457.0
+            },
+            "candidate": {
+              "ns/op": 47826.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 64.0,
+              "ns/callback": 2989.0,
+              "physical-ops/op": 34.0,
+              "wal-B/op": 2260.0,
+              "B/op": 24560.0,
+              "allocs/op": 457.0
+            },
+            "ns_ratio": 1.0823790340831938,
+            "B_delta": -1792.0,
+            "B_ratio": 0.9319975713418336,
+            "allocs_delta": 0.0,
+            "wal_ratio": 0.6108108108108108
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/sync-single-put/callbacks-1",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": -1.7127799736495364,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 1513.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1513.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "candidate": {
+              "ns/op": 1489.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1489.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "ns_ratio": 0.984137475214805,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 1518.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1518.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "candidate": {
+              "ns/op": 1492.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1492.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "ns_ratio": 0.9828722002635046,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 1522.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1522.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "candidate": {
+              "ns/op": 1492.0,
+              "callbacks/op": 1.0,
+              "logical-ops/op": 1.0,
+              "ns/callback": 1492.0,
+              "physical-ops/op": 1.0,
+              "wal-B/op": 101.0,
+              "B/op": 1528.0,
+              "allocs/op": 25.0
+            },
+            "ns_ratio": 0.9802890932982917,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/random-single-put/callbacks-16",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": 4.2894400976638325,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 18090.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1131.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "candidate": {
+              "ns/op": 18870.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1179.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "ns_ratio": 1.043117744610282,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 18021.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1126.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "candidate": {
+              "ns/op": 18794.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1175.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "ns_ratio": 1.0428944009766383,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 18141.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1134.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "candidate": {
+              "ns/op": 18769.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 16.0,
+              "ns/callback": 1173.0,
+              "physical-ops/op": 16.0,
+              "wal-B/op": 1072.0,
+              "B/op": 18208.0,
+              "allocs/op": 274.0
+            },
+            "ns_ratio": 1.034617716774158,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/empty-callback/callbacks-16",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": -0.9959424566580499,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 813.3,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 50.83,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 805.2,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 50.33,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ns_ratio": 0.9900405754334195,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": null
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 820.2,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 51.26,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 808.6,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 50.54,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ns_ratio": 0.9858571080224335,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": null
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 814.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 50.87,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 810.0,
+              "callbacks/op": 16.0,
+              "logical-ops/op": 0.0,
+              "ns/callback": 50.63,
+              "physical-ops/op": 0.0,
+              "wal-B/op": 0.0,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ns_ratio": 0.995085995085995,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": null
+          }
+        ]
+      },
+      {
+        "cell": "BenchmarkNativeCommitEncodeCallbacks/range-freeze-then-put/callbacks-4",
+        "target_multi_create": false,
+        "paired_median_ns_change_percent": -0.042986101160624735,
+        "paired_median_B_delta": 0.0,
+        "paired_median_allocs_delta": 0.0,
+        "passed": true,
+        "pairs": [
+          {
+            "base_index": 0,
+            "candidate_index": 1,
+            "base": {
+              "ns/op": 6979.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1745.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "candidate": {
+              "ns/op": 6976.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1744.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "ns_ratio": 0.9995701389883938,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 3,
+            "candidate_index": 2,
+            "base": {
+              "ns/op": 6973.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1743.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "candidate": {
+              "ns/op": 6985.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1746.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "ns_ratio": 1.0017209235623117,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          },
+          {
+            "base_index": 4,
+            "candidate_index": 5,
+            "base": {
+              "ns/op": 7031.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1758.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "candidate": {
+              "ns/op": 6952.0,
+              "callbacks/op": 4.0,
+              "logical-ops/op": 4.0,
+              "ns/callback": 1738.0,
+              "physical-ops/op": 4.0,
+              "wal-B/op": 296.0,
+              "B/op": 6912.0,
+              "allocs/op": 108.0
+            },
+            "ns_ratio": 0.9887640449438202,
+            "B_delta": 0.0,
+            "B_ratio": 1.0,
+            "allocs_delta": 0.0,
+            "wal_ratio": 1.0
+          }
+        ]
+      }
+    ],
+    "counts": {
+      "processes": 6,
+      "raw_rows": 72,
+      "cells": 12,
+      "pairs": 36
+    },
+    "gate_passed": false,
+    "independent_recalculation": "All 72 rows/36 pairs/12 cell gates and metrics agree; independent receipt retained."
+  },
+  "qualification": {
+    "base_normal_leaf_pass": 100,
+    "candidate_normal_leaf_pass": 110,
+    "candidate_race_leaf_pass": 110,
+    "skips": 0,
+    "failures": 0,
+    "first_attempt_only": true,
+    "receipt": {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/qualification.json",
+      "sha256": "3b8b1f9c2a3aea9a35f674c34a653b959620e9e0e4717688a8ff1dbd5af769f7",
+      "bytes": 7902
+    }
+  },
+  "main_integration": {
+    "kind": "main-test-only-native-commit-encoding-integration-QA",
+    "completed": true,
+    "started_at_utc": "2026-11-13T15:18:49.719602+00:00",
+    "driver": {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-driver.py",
+      "sha256": "6fa935192fedb033883d7e774a31264d1b5c1abdacef661422b30a24ac56ee33",
+      "bytes": 8822
+    },
+    "main_root": "/root/compactfs",
+    "base_root": "/data1/compactfs-wal-coalesce-kmwggloz/base",
+    "runtime_matches_external_baseline": true,
+    "all_main_Go_mod_files_match_external_baseline": true,
+    "runtime_inputs": 385,
+    "main_Go_mod_inputs": 763,
+    "baseline_Go_mod_inputs": 763,
+    "source_before": {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-source-before.json",
+      "sha256": "2c8f77852bf736158c2b15cc314a783df74687fe9ee292df546ef1d5b430de19",
+      "bytes": 155649
+    },
+    "policy_test": {
+      "path": "fs/meta/native_ownership_boundary_test.go",
+      "main_sha256": "506d2a585a16da51087ced125c6e93e0fdd82cdf297c080e9f615840ac3cf9b8",
+      "main_matches_original_commit": "e22bedaec6429b3f879b43c2bf78031244bffa04",
+      "external_base_sha256": "506d2a585a16da51087ced125c6e93e0fdd82cdf297c080e9f615840ac3cf9b8",
+      "expected_difference": null,
+      "scope": "Both main and this baseline retain the original policy test. Candidate-specific coalescing runtime and tests remain external only."
+    },
+    "common_test_files": {
+      "fs/meta/native_commit_encode_bench_test.go": "7fdea408fcb1f5ce138bd363a24e2048473f35bce0aa9750b6a6cd255952fc23",
+      "fs/meta/native_prepare_create_bench_test.go": "57fa0d4be8d0c062ae1f435e9497fd3786f27a795ab822f8dee6ae9719506bbd",
+      "fs/meta/native_prepare_early_test.go": "5a687c0fff2c3f13e9dc0615a676d67777ba1eff32e2c463d880e2e46a836a77"
+    },
+    "original_environment": {
+      "HOME": "/root",
+      "GOPROXY": null,
+      "GOPATH": null,
+      "GOMODCACHE": null,
+      "GOCACHE": null,
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "GODEBUG": null,
+      "GOFLAGS": null,
+      "GOEXPERIMENT": null,
+      "GOAMD64": null
+    },
+    "production_before": {
+      "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+      "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+    },
+    "mounts_before": {
+      "production": [
+        "159 74 0:53 / /mnt/model rw,nosuid,nodev,relatime shared:473 - fuse.jwanfs 20006-model rw,user_id=0,group_id=0,default_permissions,allow_other",
+        "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+      ],
+      "owned": []
+    },
+    "commands": [
+      {
+        "label": "main-01-normal",
+        "argv": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "-run",
+          "^(TestNative|TestNamespaceCreate)",
+          "./fs/meta"
+        ],
+        "cwd": "/root/compactfs",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-wal-coalesce-kmwggloz/tmp",
+          "COMPACTFS_TEST_FUSE": "0"
+        },
+        "HOME": "/root",
+        "started_at_utc": "2026-11-13T15:18:49.720611+00:00",
+        "timeout_seconds": 600,
+        "pid": 1176633,
+        "owned_session_id": 1176633,
+        "exit_code": 0,
+        "session_after_wait": [],
+        "finished_at_utc": "2026-11-13T15:18:54.016923+00:00",
+        "seconds": 4.2962137329159304,
+        "stdout": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-01-normal.stdout",
+          "sha256": "0d190b366ac7e939530ee4a0fe4d305d8e207c6e9cb689c793370383f568779e",
+          "bytes": 106753
+        },
+        "stderr": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-01-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "leaf_counts": {
+          "pass": 100,
+          "fail": 0,
+          "skip": 0
+        },
+        "test_terminal_events": {
+          "pass": 120,
+          "fail": 0,
+          "skip": 0
+        },
+        "package_terminal_events": [
+          {
+            "Time": "2026-11-13T23:18:53.928374543+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 2.084
+          }
+        ]
+      },
+      {
+        "label": "main-02-race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "-run",
+          "^(TestNative|TestNamespaceCreate)",
+          "./fs/meta"
+        ],
+        "cwd": "/root/compactfs",
+        "environment_overrides": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-wal-coalesce-kmwggloz/tmp",
+          "COMPACTFS_TEST_FUSE": "0"
+        },
+        "HOME": "/root",
+        "started_at_utc": "2026-11-13T15:18:54.021113+00:00",
+        "timeout_seconds": 600,
+        "pid": 1176747,
+        "owned_session_id": 1176747,
+        "exit_code": 0,
+        "session_after_wait": [],
+        "finished_at_utc": "2026-11-13T15:19:08.529410+00:00",
+        "seconds": 14.508183963946067,
+        "stdout": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-02-race.stdout",
+          "sha256": "b2a095b87ebc959e9a746d894a5479d7cd8b2a02a80f6f6b5f2c99af6d8701a3",
+          "bytes": 106790
+        },
+        "stderr": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-02-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "leaf_counts": {
+          "pass": 100,
+          "fail": 0,
+          "skip": 0
+        },
+        "test_terminal_events": {
+          "pass": 120,
+          "fail": 0,
+          "skip": 0
+        },
+        "package_terminal_events": [
+          {
+            "Time": "2026-11-13T23:19:08.485198381+08:00",
+            "Action": "pass",
+            "Package": "github.com/lfhy/compactfs/fs/meta",
+            "Elapsed": 9.179
+          }
+        ]
+      },
+      {
+        "label": "main-03-vet",
+        "argv": [
+          "go",
+          "vet",
+          "./fs/meta"
+        ],
+        "cwd": "/root/compactfs",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-wal-coalesce-kmwggloz/tmp",
+          "COMPACTFS_TEST_FUSE": "0"
+        },
+        "HOME": "/root",
+        "started_at_utc": "2026-11-13T15:19:08.533529+00:00",
+        "timeout_seconds": 600,
+        "pid": 1176900,
+        "owned_session_id": 1176900,
+        "exit_code": 0,
+        "session_after_wait": [],
+        "finished_at_utc": "2026-11-13T15:19:08.925047+00:00",
+        "seconds": 0.39139574591536075,
+        "stdout": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-03-vet.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-03-vet.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        }
+      },
+      {
+        "label": "main-04-build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/root/compactfs/bin/compactfs",
+          "."
+        ],
+        "cwd": "/root/compactfs",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "TMPDIR": "/data1/compactfs-wal-coalesce-kmwggloz/tmp",
+          "COMPACTFS_TEST_FUSE": "0"
+        },
+        "HOME": "/root",
+        "started_at_utc": "2026-11-13T15:19:08.925449+00:00",
+        "timeout_seconds": 600,
+        "pid": 1176944,
+        "owned_session_id": 1176944,
+        "exit_code": 0,
+        "session_after_wait": [],
+        "finished_at_utc": "2026-11-13T15:19:09.066782+00:00",
+        "seconds": 0.14121487899683416,
+        "stdout": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-04-build.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "stderr": {
+          "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-04-build.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        }
+      }
+    ],
+    "source_after": {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-source-after.json",
+      "sha256": "2c8f77852bf736158c2b15cc314a783df74687fe9ee292df546ef1d5b430de19",
+      "bytes": 155649
+    },
+    "main_source_unchanged": true,
+    "base_source_unchanged": true,
+    "runtime_still_matches_external_baseline": true,
+    "all_main_Go_mod_files_still_match_external_baseline": true,
+    "production_after": {
+      "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+      "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+    },
+    "production_unchanged": true,
+    "mounts_after": {
+      "production": [
+        "159 74 0:53 / /mnt/model rw,nosuid,nodev,relatime shared:473 - fuse.jwanfs 20006-model rw,user_id=0,group_id=0,default_permissions,allow_other",
+        "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+      ],
+      "owned": []
+    },
+    "mounts_unchanged": true,
+    "all_owned_sessions_empty": true,
+    "all_direct_children_absent": true,
+    "output_ELF": {
+      "path": "/root/compactfs/bin/compactfs",
+      "sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+      "bytes": 55079930
+    },
+    "expected_ELF_sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+    "output_ELF_matches_baseline": true,
+    "finished_at_utc": "2026-11-13T15:19:09.333377+00:00"
+  },
+  "not_run": [
+    "full repository candidate QA/vet/product build",
+    "actual kernel mounted regression",
+    "new FUSE/XFS performance matrix",
+    "remote multi-machine or cold-disk/power-loss tests",
+    "full xfstests"
+  ],
+  "guards": "Source hashes and production binary/config/mountinfo unchanged; owned sessions and direct children absent. No production mount changes or deployment.",
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/initial.json",
+      "sha256": "1d41d81f2b478cedb4761a72f08ca9a5de1945ecf317146199dad2ddc59c80f1",
+      "bytes": 1025
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/plan.json",
+      "sha256": "23a9e104d297d8c4323db9ab8510a2cad0c068a5223139909f393f8715109ced",
+      "bytes": 2829
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/source-freeze.json",
+      "sha256": "71af3895b08597be92f3a36be916a81e56b8011fd136b3a7f1fb55ddc81eea23",
+      "bytes": 228477
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/tools/candidate.patch",
+      "sha256": "1b42465b5c6bf15e313c33e4e06239685704ffd06eb4c6ceaf24951b1c80375f",
+      "bytes": 4202
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/tools/native_commit_encode_bench_test.go",
+      "sha256": "7fdea408fcb1f5ce138bd363a24e2048473f35bce0aa9750b6a6cd255952fc23",
+      "bytes": 6885
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/run-micro.py",
+      "sha256": "85924a718fa8a61ffc19a683566cb78bdfcca99372afa9f570cb7a4590752ad6",
+      "bytes": 5313
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/qualification.json",
+      "sha256": "3b8b1f9c2a3aea9a35f674c34a653b959620e9e0e4717688a8ff1dbd5af769f7",
+      "bytes": 7902
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro-ready.json",
+      "sha256": "a4ac83ee7b67e3974741a6949638126312b8d0f9c05b3fea571301706d17977e",
+      "bytes": 956
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/meta-base.test",
+      "sha256": "63da22a14651eb70eeb5799defb08f059e2b0ab073c37d9aebc85231f294ff83",
+      "bytes": 32330671
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/meta-candidate.test",
+      "sha256": "7cbf59d4f6676470bcdb771919cb055d4f1fb213b4b114e00a57afa68fb3a098",
+      "bytes": 32397235
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/micro.json",
+      "sha256": "6584ef4ed86fe33edd3399e53de01a685966f1262a5b9ddb361865193b494b8f",
+      "bytes": 9714
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro.stdout",
+      "sha256": "d9cfa3e259fee79b38d3af3d523ee32109d12204eefe7788e2cc308510b84d7c",
+      "bytes": 111
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/tools/analyze-micro-root.py",
+      "sha256": "5bc2ebdfafe3ac6c10417c0f2a2de1a650b6ec039d1ee365b80f3dc911619405",
+      "bytes": 3639
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro-analysis-root.stdout",
+      "sha256": "82dcce953a3cfd9d3ee167ce13c0cc1c95eaa99dfdf42fe3454aa652c780b9a8",
+      "bytes": 1224
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro-analysis-root.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/micro-summary-root.json",
+      "sha256": "e3336d3d9c4ab9db35d2d89048a3f3c2eeda934d525bb9240ce3b1faa69b1aae",
+      "bytes": 62782
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/tools/analyze-micro-independent.py",
+      "sha256": "ebb950773f59607e6751ac8c3d2f3b7b987f3ab4d5837b0c20c17e58aefaa6ec",
+      "bytes": 12825
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/independent-micro-check.json",
+      "sha256": "8eb4a2a5e6fa7668556528e0cb875064beb1953802ccd9b141a60df677997ae0",
+      "bytes": 110841
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/main-validation.json",
+      "sha256": "18910e45ab39645e92070deed548cb9a2447feb26d1e7d651309b6613cf15da0",
+      "bytes": 9764
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-driver.py",
+      "sha256": "6fa935192fedb033883d7e774a31264d1b5c1abdacef661422b30a24ac56ee33",
+      "bytes": 8822
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-source-before.json",
+      "sha256": "2c8f77852bf736158c2b15cc314a783df74687fe9ee292df546ef1d5b430de19",
+      "bytes": 155649
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-source-after.json",
+      "sha256": "2c8f77852bf736158c2b15cc314a783df74687fe9ee292df546ef1d5b430de19",
+      "bytes": 155649
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-01-normal.stdout",
+      "sha256": "0d190b366ac7e939530ee4a0fe4d305d8e207c6e9cb689c793370383f568779e",
+      "bytes": 106753
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-01-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-02-race.stdout",
+      "sha256": "b2a095b87ebc959e9a746d894a5479d7cd8b2a02a80f6f6b5f2c99af6d8701a3",
+      "bytes": 106790
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-02-race.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-03-vet.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-03-vet.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-04-build.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-wal-coalesce-kmwggloz/qa/main-04-build.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  ]
+}

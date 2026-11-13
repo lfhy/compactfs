@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[原帧内WAL合并](metadata-native-wal-coalescing-validation-20261113.md)及[JSON](metadata-native-wal-coalescing-validation-20261113.json)记录实际commitUpdates的12项RAM筛选：六个多回调CREATE编码字节减14%–39%，耗时均未达门槛，停止候选不运行FUSE/XFS矩阵。区分假Write/SyncNever与持久提交、B/op与WAL字节，保留72行/36配对和独立复算；主线仅新增共同基准，100叶普通/race、vet/build及运行时/生产守卫另证，不称整体XFS或完整xfstests达标。
+
 [多回调提前复用](metadata-native-early-owner-validation-20261113.md)及[JSON](metadata-native-early-owner-validation-20261113.json)保留12项真实CREATE回调RAM筛选与共同N911360的18组36窗：准备时间下降不等于FUSE提速，CREATE P16配对中位+0.80%及UNLINK P16单对−6.91%未过门槛，运行时候选未采用。完整配对、CPU、36普通native代、全量字段/同步重开与源/生产守卫分别绑定；主线只增加基准和冻结/失败重试契约测试，原跨回调prefix策略测试保留，不声称XFS或完整xfstests达标。
 
 [CREATE 分配归因](metadata-create-allocation-profile-20261113.md)及[配对 JSON](metadata-create-allocation-profile-20261113.json)记录干净7bf3、P16/262144次创建的同进程heap前后差分：默认采样、边界各一次forced GC，alloc与inuse分开。树节点self26.06%与描述符扩容6.85%不是可省比例或吞吐；两代普通关闭及完整重开、790绑定、工具准备与离线源查找修正保留，不称完整xfstests或XFS达标。

@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[原帧内WAL合并筛选](metadata-native-wal-coalescing-validation-20261113.md)以实际commitUpdates加RAM假Write比较12项：多回调CREATE的编码字节下降14%–39%，整组耗时中位却增加0.25%–8.24%，未通过预设提速门槛，运行时候选未采用。当前只保留共同基准与完整负结果，没有新FUSE/XFS数据，整体XFS目标仍未达到。
+
 [同一ELF的内存引擎对照](metadata-fuse-memory-engine-diagnostic-20261113.md)完成12例360万次删除，Memory/native配对中位P1 −5.55%、P16 −4.10%，全部配对负向；请求数量基本不变。保留内存无持久保证、完整引擎路径合变、12显式ServeDone/6native重开及首个pre-API路径失败，不作为纯磁盘成本或XFS达标证据。
 
 本页汇总仓库已有的实机测试，覆盖元数据、文件/块设备读写、CPU/FPGA 压缩与解码。整理日期为 **2026-11-13**；每组保留实际测试日期、版本与原始报告，**不是在当前 HEAD 上把所有场景重跑后的统一榜单**。
