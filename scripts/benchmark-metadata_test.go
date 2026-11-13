@@ -4,10 +4,181 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"flag"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+func TestQueryPathsHotSubset(t *testing.T) {
+	wide := queryPaths("/owned/fixture", 100000, 1)
+	hot := queryPaths("/owned/fixture", 1024, 1)
+	for i, path := range hot {
+		if path != wide[i] {
+			t.Fatalf("hot path %d differs: %q != %q", i, path, wide[i])
+		}
+	}
+	spread := queryPaths("/owned/fixture", 6, 2)
+	if spread[3] != "/owned/fixture/d000001/f000000000" {
+		t.Fatalf("second directory: %q", spread[3])
+	}
+}
+
+func TestRunQueriesCountsAndOptionalLatency(t *testing.T) {
+	root := t.TempDir()
+	paths := queryPaths(root, 7, 1)
+	if err := os.Mkdir(filepath.Dir(paths[0]), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []string{"stat", "lookup"} {
+		for _, sample := range []bool{false, true} {
+			t.Run(action+"/latency="+strconv.FormatBool(sample), func(t *testing.T) {
+				const operations = 103
+				var latencies []int64
+				if sample {
+					latencies = make([]int64, operations)
+				}
+				result := runQueries(action, paths, operations, 16, latencies)
+				if result.operations != operations || result.failures != 0 || result.firstError != "" {
+					t.Fatalf("successful queries: %+v", result)
+				}
+				for i, duration := range latencies {
+					if duration <= 0 {
+						t.Fatalf("latency slot %d not recorded: %d", i, duration)
+					}
+				}
+			})
+		}
+		result := runQueries(action, []string{filepath.Join(root, "missing")}, 11, 16, nil)
+		if result.operations != 11 || result.failures != 11 || result.firstError == "" {
+			t.Fatalf("failed queries not accounted for: %+v", result)
+		}
+	}
+}
+
+// Run the real CLI in a child so validation exits and JSON match normal use.
+func TestMetadataToolProcess(t *testing.T) {
+	if os.Getenv("COMPACTFS_METADATA_TOOL_TEST") != "1" {
+		return
+	}
+	for i, arg := range os.Args {
+		if arg == "--" {
+			os.Args = append([]string{os.Args[0]}, os.Args[i+1:]...)
+			flag.CommandLine = flag.NewFlagSet(os.Args[0], flag.ExitOnError)
+			main()
+			os.Exit(0)
+		}
+	}
+	os.Exit(3)
+}
+
+func runMetadataCLI(t *testing.T, args ...string) (report, string, int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=^TestMetadataToolProcess$", "--"}, args...)...)
+	cmd.Env = append(os.Environ(), "COMPACTFS_METADATA_TOOL_TEST=1")
+	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("CLI deadline: %v; output %s", ctx.Err(), output)
+	}
+	code := 0
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		} else {
+			t.Fatal(err)
+		}
+	}
+	var result report
+	if code < 2 {
+		if err := json.Unmarshal(output, &result); err != nil {
+			t.Fatalf("JSON: %v; output %s", err, output)
+		}
+	}
+	return result, string(output), code
+}
+
+func TestDirectoryRepeatedPassesAndValidation(t *testing.T) {
+	root := t.TempDir()
+	paths := queryPaths(root, 6, 2)
+	for _, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []string{"readdir", "readdir-stat"} {
+		args := []string{"-root", root, "-files", "6", "-directories", "2", "-batch", "2", "-repeats", "3", "-action", action}
+		result, output, code := runMetadataCLI(t, args...)
+		if code != 0 || result.Operations != 18 || result.Repeats != 3 || result.Errors != 0 || result.FirstBatchNS <= 0 {
+			t.Fatalf("complete repeated passes: code=%d %s", code, output)
+		}
+	}
+	if err := os.Remove(paths[0]); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"-root", root, "-files", "6", "-directories", "2", "-batch", "1", "-repeats", "3", "-action", "readdir"}
+	result, output, code := runMetadataCLI(t, args...)
+	if code != 1 || result.Operations != 15 || result.Errors != 3 || !strings.Contains(result.FirstError, "2 of 3 unique") {
+		t.Fatalf("each pass must detect missing membership: code=%d %s", code, output)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(paths[0]), "unexpected"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, output, code = runMetadataCLI(t, args...)
+	if code != 1 || result.Errors != 6 || !strings.Contains(result.FirstError, "unexpected directory item") {
+		t.Fatalf("invalid names cannot replace missing members: code=%d %s", code, output)
+	}
+}
+
+func TestMetadataCLIRejectsMisleadingParameters(t *testing.T) {
+	for _, extra := range [][]string{
+		{"-action", "readdir", "-concurrency", "2"},
+		{"-action", "readdir-stat", "-concurrency", "2"},
+		{"-action", "stat", "-repeats", "2"},
+		{"-action", "lookup", "-repeats", "2"},
+		{"-action", "seed", "-repeats", "2"},
+		{"-action", "readdir", "-repeats", "0"},
+	} {
+		_, output, code := runMetadataCLI(t, append([]string{"-root", t.TempDir()}, extra...)...)
+		if code != 2 {
+			t.Fatalf("expected usage error for %v: code=%d %s", extra, code, output)
+		}
+	}
+}
+
+func TestMetadataCLIStatReportsSampling(t *testing.T) {
+	root := t.TempDir()
+	path := queryPaths(root, 1, 1)[0]
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, sample := range []bool{false, true} {
+		result, output, code := runMetadataCLI(t, "-root", root, "-files", "1", "-action", "stat", "-operations", "103", "-concurrency", "16", "-latency="+strconv.FormatBool(sample))
+		if code != 0 || result.Operations != 103 || result.Errors != 0 || !result.PathsPrecomputed || result.LatencySampled != sample || (result.P50NS > 0) != sample {
+			t.Fatalf("sampling=%t report: code=%d %s", sample, code, output)
+		}
+	}
+}
 
 func TestLookupPathRetriesOnlyInterruptedOpen(t *testing.T) {
 	for _, tc := range []struct {

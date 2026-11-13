@@ -35,8 +35,78 @@ type report struct {
 	P99NS            int64   `json:"p99_ns,omitempty"`
 	FirstBatchNS     int64   `json:"first_batch_ns,omitempty"`
 	OpenEINTRRetries int64   `json:"open_eintr_retries"`
+	Repeats          int     `json:"repeats"`
+	LatencySampled   bool    `json:"latency_sampled"`
+	PathsPrecomputed bool    `json:"paths_precomputed"`
 	Errors           int64   `json:"errors"`
 	FirstError       string  `json:"first_error,omitempty"`
+}
+
+func queryPaths(root string, files, dirs int) []string {
+	paths := make([]string, files)
+	perDir := files / dirs
+	for i := range paths {
+		paths[i] = filepath.Join(root, fmt.Sprintf("d%06d", i/perDir), fmt.Sprintf("f%09d", i%perDir))
+	}
+	return paths
+}
+
+type queryResult struct {
+	operations, failures, retries int64
+	firstError                    string
+}
+
+// Each worker owns its counters and latency slots until Wait returns. Paths
+// are immutable. There is no per-query shared counter or lock on success.
+func runQueries(action string, paths []string, operations, parallel int, latencies []int64) queryResult {
+	results := make([]queryResult, parallel)
+	var wg sync.WaitGroup
+	for w := 0; w < parallel; w++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			var result queryResult
+			state := uint64(20261104 + worker)
+			for i := worker; i < operations; i += parallel {
+				state = state*6364136223846793005 + 1442695040888963407
+				p := paths[(state>>16)%uint64(len(paths))]
+				var started time.Time
+				if latencies != nil {
+					started = time.Now()
+				}
+				var err error
+				if action == "stat" {
+					_, err = os.Stat(p)
+				} else {
+					var retries int64
+					retries, err = lookupPath(p, unix.Openat, unix.Close)
+					result.retries += retries
+				}
+				if latencies != nil {
+					latencies[i] = time.Since(started).Nanoseconds()
+				}
+				if err != nil {
+					result.failures++
+					if result.firstError == "" {
+						result.firstError = err.Error()
+					}
+				}
+				result.operations++
+			}
+			results[worker] = result
+		}(w)
+	}
+	wg.Wait()
+	var total queryResult
+	for _, result := range results {
+		total.operations += result.operations
+		total.failures += result.failures
+		total.retries += result.retries
+		if total.firstError == "" {
+			total.firstError = result.firstError
+		}
+	}
+	return total
 }
 
 // lookupPath owns a descriptor only after a successful O_PATH open. An
@@ -65,12 +135,19 @@ func main() {
 	operations := flag.Int("operations", 100000, "number of random stat/lookup operations")
 	parallel := flag.Int("concurrency", 1, "worker count")
 	batch := flag.Int("batch", 256, "directory page size")
+	repeats := flag.Int("repeats", 1, "complete directory passes; readdir/readdir-stat only")
+	latency := flag.Bool("latency", true, "sample every stat/lookup latency; false omits per-query clocks and latency storage")
 	flag.Parse()
-	if *root == "" || *files < 1 || *dirs < 1 || *files%*dirs != 0 || *parallel < 1 || *operations < 1 || *batch < 1 {
+	if *root == "" || *files < 1 || *dirs < 1 || *files%*dirs != 0 || *parallel < 1 || *operations < 1 || *batch < 1 || *repeats < 1 {
 		fmt.Fprintln(os.Stderr, "root required; positive sizes; files must be divisible by directories")
 		os.Exit(2)
 	}
-	r := report{Action: *action, Root: *root, Files: *files, Directories: *dirs, Concurrency: *parallel}
+	directoryAction := *action == "readdir" || *action == "readdir-stat"
+	if (directoryAction && *parallel != 1) || (!directoryAction && *repeats != 1) {
+		fmt.Fprintln(os.Stderr, "directory actions are serial; repeats applies only to directory actions")
+		os.Exit(2)
+	}
+	r := report{Action: *action, Root: *root, Files: *files, Directories: *dirs, Concurrency: *parallel, Repeats: *repeats}
 	count, failures := atomic.Int64{}, atomic.Int64{}
 	var openEINTRRetries atomic.Int64
 	var firstErr string
@@ -90,8 +167,14 @@ func main() {
 		return filepath.Join(*root, fmt.Sprintf("d%06d", index/perDir), fmt.Sprintf("f%09d", index%perDir))
 	}
 	var latencies []int64
+	var paths []string
 	if *action == "stat" || *action == "lookup" {
-		latencies = make([]int64, *operations)
+		paths = queryPaths(*root, *files, *dirs)
+		r.PathsPrecomputed = true
+		if *latency {
+			latencies = make([]int64, *operations)
+			r.LatencySampled = true
+		}
 	}
 	started := time.Now()
 	switch *action {
@@ -122,83 +205,68 @@ func main() {
 		}
 		wg.Wait()
 	case "stat", "lookup":
-		var wg sync.WaitGroup
-		for w := 0; w < *parallel; w++ {
-			wg.Add(1)
-			go func(worker int) {
-				defer wg.Done()
-				state := uint64(20261104 + worker)
-				for i := worker; i < *operations; i += *parallel {
-					state = state*6364136223846793005 + 1442695040888963407
-					p := name(int((state >> 16) % uint64(*files)))
-					t := time.Now()
-					var err error
-					if *action == "stat" {
-						_, err = os.Stat(p)
-					} else {
-						var retries int64
-						retries, err = lookupPath(p, unix.Openat, unix.Close)
-						if retries != 0 {
-							openEINTRRetries.Add(retries)
-						}
-					}
-					latencies[i] = time.Since(t).Nanoseconds()
-					fail(err)
-					count.Add(1)
-				}
-			}(w)
-		}
-		wg.Wait()
+		result := runQueries(*action, paths, *operations, *parallel, latencies)
+		count.Store(result.operations)
+		failures.Store(result.failures)
+		openEINTRRetries.Store(result.retries)
+		firstErr = result.firstError
 	case "readdir", "readdir-stat":
-		for d := 0; d < *dirs; d++ {
-			dir := filepath.Join(*root, fmt.Sprintf("d%06d", d))
-			f, err := os.Open(dir)
-			if err != nil {
-				fail(err)
-				continue
-			}
-			// Verify membership and uniqueness without a per-name Go map.
-			seen := make([]uint64, (perDir+63)/64)
-			unique := 0
-			for {
-				t := time.Now()
-				entries, err := f.ReadDir(*batch)
-				if r.FirstBatchNS == 0 {
-					r.FirstBatchNS = time.Since(t).Nanoseconds()
-				}
-				for _, entry := range entries {
-					value := entry.Name()
-					var index uint64
-					var parseErr error
-					if len(value) == 10 {
-						index, parseErr = strconv.ParseUint(value[1:], 10, 64)
-					}
-					if len(value) != 10 || value[0] != 'f' || parseErr != nil || index >= uint64(perDir) {
-						fail(fmt.Errorf("unexpected directory item %q", value))
-					} else if seen[index/64]&(uint64(1)<<(index%64)) != 0 {
-						fail(fmt.Errorf("duplicate directory item %q", value))
-					} else {
-						seen[index/64] |= uint64(1) << (index % 64)
-						unique++
-					}
-					if *action == "readdir-stat" {
-						_, e := entry.Info()
-						fail(e)
-					}
-					count.Add(1)
-				}
+		var completed int64
+		for pass := 0; pass < *repeats; pass++ {
+			for d := 0; d < *dirs; d++ {
+				dir := filepath.Join(*root, fmt.Sprintf("d%06d", d))
+				f, err := os.Open(dir)
 				if err != nil {
-					if err != io.EOF {
-						fail(err)
-					}
-					break
+					fail(err)
+					continue
 				}
-			}
-			fail(f.Close())
-			if unique != perDir {
-				fail(fmt.Errorf("directory %s returned %d of %d unique files", dir, unique, perDir))
+				// Verify membership and uniqueness without a per-name Go map.
+				seen := make([]uint64, (perDir+63)/64)
+				unique := 0
+				for {
+					var t time.Time
+					if r.FirstBatchNS == 0 {
+						t = time.Now()
+					}
+					entries, err := f.ReadDir(*batch)
+					if r.FirstBatchNS == 0 {
+						r.FirstBatchNS = time.Since(t).Nanoseconds()
+					}
+					for _, entry := range entries {
+						value := entry.Name()
+						var index uint64
+						var parseErr error
+						if len(value) == 10 {
+							index, parseErr = strconv.ParseUint(value[1:], 10, 64)
+						}
+						if len(value) != 10 || value[0] != 'f' || parseErr != nil || index >= uint64(perDir) {
+							fail(fmt.Errorf("unexpected directory item %q", value))
+						} else if seen[index/64]&(uint64(1)<<(index%64)) != 0 {
+							fail(fmt.Errorf("duplicate directory item %q", value))
+						} else {
+							seen[index/64] |= uint64(1) << (index % 64)
+							unique++
+						}
+						if *action == "readdir-stat" {
+							_, e := entry.Info()
+							fail(e)
+						}
+						completed++
+					}
+					if err != nil {
+						if err != io.EOF {
+							fail(err)
+						}
+						break
+					}
+				}
+				fail(f.Close())
+				if unique != perDir {
+					fail(fmt.Errorf("directory %s returned %d of %d unique files", dir, unique, perDir))
+				}
 			}
 		}
+		count.Store(completed)
 	default:
 		fmt.Fprintln(os.Stderr, "unknown action")
 		os.Exit(2)
