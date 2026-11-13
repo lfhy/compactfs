@@ -61,6 +61,8 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 
 当前单机元数据与同盘XFS的差距、FUSE请求计数及三轮工作负载见[2026-11-12性能对照](../docs/metadata-xfs-comparison-20261112.md)；API返回与持久确认分开，不用热VFS命中率代替Meta吞吐。
 
+[当前干净版本 CPU/cycles 诊断](../docs/metadata-current-unlink-profile-20261113.md)绑定 runtime928 的两个真实删除样本；普通 unlink 的 RAM 发布、native 异步处理与显式 Sync 分开，不将 CPU 栈当阻塞时长或宣称完整目标达标。
+
 自研可选元数据引擎的事务、恢复和性能验证边界见[原生引擎](../docs/metadata-native.md)；默认引擎与已有历史基准保持原义。
 
 [同一ELF的内存引擎诊断](../docs/metadata-fuse-memory-engine-diagnostic-20261113.md)记录12例360万成功删除：现有MemoryEngine相对native的六配对吞吐均负，不据此改产品引擎、推导纯WAL成本或宣称XFS目标达到。

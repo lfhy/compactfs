@@ -46,6 +46,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[当前版本 unlink profile](metadata-current-unlink-profile-20261113.md)记录 60 万次成功删除的两份 CPU/cycles 诊断，区分前台与 native 异步 worker、Go CPU 与两进程内核 cycles 分母；保留无启动握手、非纯 API 窗及清理边界，不作为性能对照或精确等待归因。
+
 [目录 GETATTR 有界重读资格](metadata-fuse-getattr-reread-diagnostic-20261113.md)完成 131,072 次成功删除及同步/重开；两配对 GETATTR 减少率 −0.00153%/−0.02443%，未达门槛，不进入正式性能或产品。受控内核租约命中与自然负载的用户态 TTL 分开，不据此宣称 XFS 达标。
 
 [TryGetattr自然触发诊断](metadata-fuse-trygetattr-diagnostic-20261113.md)中，P1/P16共2600次forced目录stat全部成功，但热窗Try attempts/hits/misses均为0；每代窗口前的一次hit单列。停止候选、不做正式性能或XFS推断，不改产品、reader预算或追参数；资格与真实busy-INTR未执行边界分列。
