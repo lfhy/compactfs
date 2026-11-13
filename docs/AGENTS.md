@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-native-lastput-validation-20261113.md/.json` 分开保存V1含内部立即模式的十组准备微筛与V2总延迟Put的18例真实删除；保留单callback+48B、不同key组回退及离线格式化错误。V2六项资格通过但真实P1/P16仅−0.08520%/+0.86552%且轮次混合，未达采用门槛，不改主线；13代正常退出/777绑定、目录fsync/重开和混合CPU范围分别记录，XFS仍快约2.65798/2.17303倍，不称性能达标。
+
 `metadata-fuse-inline-reader-validation-20261113.md/.json` 保存相同NodeFS/ramNode下删除备用reader的12行、600万成功修改及全部配对/CPU；P1+7.10%、P16−29.24%未达门槛，不引入产品。读者/handler并行/缓冲预留合变不作纯goroutine成本归因，阻塞handler不能及时读取取消或NotifyReply是独立采用障碍；正常Serve/join不冒充完整中断/payload或产品回归，无同轮XFS或上限结论。
 
 `metadata-fuse-direct-raw-validation-20261113.md/.json` 保存固定RAM树NodeFS/directRaw的12行、670万成功修改、全部CPU/配对及25项绑定；P1/P16仅+0.09%/+2.28%配对中位，未达门槛不改产品bridge。布局/派发合变不作单锁归因；KernelSettings仅offered、AllowOther门禁非DAC、unit plain/PLUS非内核opcode逐次观测，早期编译适配错误不是运行样本。正常Serve/join不扩大到动态回收/产品/XFS/上限结论。

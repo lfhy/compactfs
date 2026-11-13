@@ -1,0 +1,1449 @@
+{
+  "kind": "compactfs-native-lastput-validation-v1",
+  "date": "2026-11-13",
+  "decision": "NO ADOPTION; keep main runtime unchanged. V1 preparation micro passed its preliminary screen, but V2 real-FUSE throughput failed the frozen gate.",
+  "candidate_scope": "Prepare-local one-slot delayed Put; preserve every immutable WAL operation/value and transaction budget; Get sees owned overlay bytes, enumeration materializes then freezes; failed attempts are discarded. No WAL/schema/queue/Sync boundary change.",
+  "versions": {
+    "v1": "Detached3556084 plus frozen V1 patch; deferPuts enables the prepare overlay but preserves an immediate path for internal direct-Tx tests. Micro results belong only to this version.",
+    "v2": "Detached3556084 plus distinct frozen V2 patch; remove the mode/immediate branch, materialize only for internal physical-root assertions, include final materialization in direct-node timed transactions, and test private-root rollback through actual hot-repeat/distinct-key API shapes.",
+    "baseline": {
+      "commit": "9284622d92d1c6ef7e766da1095c9bf4f69e84c3",
+      "actual_clean_build_head": "9284622d92d1c6ef7e766da1095c9bf4f69e84c3",
+      "runtime_equivalent_to": "3556084f8202e0a0d099d91de6a6712661ce8d3c",
+      "binary": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/compactfs-baseline",
+      "sha256": "faf520fb5956c64f51c538cb17d5f9882fc4785746955c2b62357fa4a8c130eb",
+      "clean_release": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/baseline-clean-release.json",
+      "clean_release_sha256": "1bf0b54cecf1839b2ef955beb67466196959265bcfc075c639bb3e91115d7be3",
+      "original_release": "/data1/compactfs-native-prepare-j0ztsj65/clean-release.json",
+      "original_release_sha256": "1bf0b54cecf1839b2ef955beb67466196959265bcfc075c639bb3e91115d7be3",
+      "runtime_equivalence": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/baseline-runtime-equivalence.json",
+      "runtime_equivalence_sha256": "7eb8932c5ec68da28ad34ba7feada40cfa1cd5abd634157794448ecf5c96c221",
+      "state": "Actual928cleanELF copied byte-exact; trackedruntimeGo/module equal355, not a355cleanbuild"
+    },
+    "formal_candidate": {
+      "binary": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/compactfs-candidate",
+      "sha256": "feb2b9c7f0067c6b3f40761d4e9da51df6238fa9a93145208d3cff1f8af672d7",
+      "base_commit": "3556084f8202e0a0d099d91de6a6712661ce8d3c",
+      "vcs_modified": true,
+      "state": "FrozenV2dirty355pluspatch,all6rootchecksPASS,ownedELFbound;notcleanrelease",
+      "source_tree": "/data1/compactfs-native-lastput-v2-xs7j51p0/tree",
+      "patch": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate.patch",
+      "patch_sha256": "230e35907fab913ab6e72fbb35ad7a592ee7bf44d826fe2773a9f59d91007b02",
+      "source_manifest": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate-source-manifest.json",
+      "source_manifest_sha256": "232cdee41dc614eb3629f4ba02a32b568af49fbf229c10d66921faaa0fcc2f7e",
+      "root_six_checks": "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate-root-validation.json",
+      "root_six_checks_sha256": "3c6c400d8c273c757b922baab06a93555ad661fc7fd9f39097efad70a8bc0421",
+      "validated_source_inputs": 757
+    }
+  },
+  "v1_micro": {
+    "scope": "prepareUpdates CPU/allocations only; no WAL I/O/FUSE/commit speed claim",
+    "processes": [
+      {
+        "index": 0,
+        "round": 1,
+        "condition": "baseline",
+        "exit_code": 0,
+        "wall_seconds": 18.256655517965555,
+        "stdout_sha256": "2b226bbc4e9555c5b4f480349a7161bbce46e4ba307e14dc297b7bec73235969",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "condition": "candidate",
+        "exit_code": 0,
+        "wall_seconds": 18.00658685597591,
+        "stdout_sha256": "25db9827fc6308e323329dd6a6f6d5330ca834d9f1c5ba731fe84f9df6645d30",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "index": 2,
+        "round": 2,
+        "condition": "candidate",
+        "exit_code": 0,
+        "wall_seconds": 18.062012122012675,
+        "stdout_sha256": "3322a67e3b007f43baef8bcd23760bc5e5641d1153693f32436ed177dc742109",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "index": 3,
+        "round": 2,
+        "condition": "baseline",
+        "exit_code": 0,
+        "wall_seconds": 18.30266801395919,
+        "stdout_sha256": "feb6fd5529d0bb3974a19ab80efab7b9f84d7d915517519131137301d89ea355",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "index": 4,
+        "round": 3,
+        "condition": "baseline",
+        "exit_code": 0,
+        "wall_seconds": 17.981870071962476,
+        "stdout_sha256": "d9c7319a7cdc3c1b909e98beb8baf7504a4b1e2cc5f0d683988d974c82ca0b3b",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "index": 5,
+        "round": 3,
+        "condition": "candidate",
+        "exit_code": 0,
+        "wall_seconds": 18.132028909982182,
+        "stdout_sha256": "97b0e8174343154a9ae254817fb17dc16ebaec7df27a08cdc5d15e8f7130d48a",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "groups": [
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/single-put",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 1366.0,
+            "bytes_per_op": 1440.0,
+            "allocs_per_op": 26.0
+          },
+          "candidate": {
+            "ns_per_op": 1326.0,
+            "bytes_per_op": 1488.0,
+            "allocs_per_op": 26.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 1366.0,
+            "candidate_ns_per_group": 1326.0,
+            "time_change_percent": -2.9282576866764276,
+            "baseline_bytes_per_group": 1440.0,
+            "candidate_bytes_per_group": 1488.0,
+            "baseline_allocations_per_group": 26.0,
+            "candidate_allocations_per_group": 26.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 1363.0,
+            "candidate_ns_per_group": 1325.0,
+            "time_change_percent": -2.7879677182685247,
+            "baseline_bytes_per_group": 1440.0,
+            "candidate_bytes_per_group": 1488.0,
+            "baseline_allocations_per_group": 26.0,
+            "candidate_allocations_per_group": 26.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 1367.0,
+            "candidate_ns_per_group": 1330.0,
+            "time_change_percent": -2.7066569129480578,
+            "baseline_bytes_per_group": 1440.0,
+            "candidate_bytes_per_group": 1488.0,
+            "baseline_allocations_per_group": 26.0,
+            "candidate_allocations_per_group": 26.0
+          }
+        ],
+        "paired_median_time_change_percent": -2.7879677182685247
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/unlink-three-ops",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 3600.0,
+            "bytes_per_op": 4120.0,
+            "allocs_per_op": 67.0
+          },
+          "candidate": {
+            "ns_per_op": 3583.0,
+            "bytes_per_op": 4168.0,
+            "allocs_per_op": 67.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 3600.0,
+            "candidate_ns_per_group": 3580.0,
+            "time_change_percent": -0.5555555555555536,
+            "baseline_bytes_per_group": 4120.0,
+            "candidate_bytes_per_group": 4168.0,
+            "baseline_allocations_per_group": 67.0,
+            "candidate_allocations_per_group": 67.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 3590.0,
+            "candidate_ns_per_group": 3583.0,
+            "time_change_percent": -0.1949860724233976,
+            "baseline_bytes_per_group": 4120.0,
+            "candidate_bytes_per_group": 4168.0,
+            "baseline_allocations_per_group": 67.0,
+            "candidate_allocations_per_group": 67.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 3609.0,
+            "candidate_ns_per_group": 3599.0,
+            "time_change_percent": -0.2770850651149903,
+            "baseline_bytes_per_group": 4120.0,
+            "candidate_bytes_per_group": 4168.0,
+            "baseline_allocations_per_group": 67.0,
+            "candidate_allocations_per_group": 67.0
+          }
+        ],
+        "paired_median_time_change_percent": -0.2770850651149903
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-4/single-put",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 4852.0,
+            "bytes_per_op": 5280.0,
+            "allocs_per_op": 91.0
+          },
+          "candidate": {
+            "ns_per_op": 4865.0,
+            "bytes_per_op": 5328.0,
+            "allocs_per_op": 91.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 4852.0,
+            "candidate_ns_per_group": 4865.0,
+            "time_change_percent": 0.26793075020610235,
+            "baseline_bytes_per_group": 5280.0,
+            "candidate_bytes_per_group": 5328.0,
+            "baseline_allocations_per_group": 91.0,
+            "candidate_allocations_per_group": 91.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 4837.0,
+            "candidate_ns_per_group": 4877.0,
+            "time_change_percent": 0.826958858796778,
+            "baseline_bytes_per_group": 5280.0,
+            "candidate_bytes_per_group": 5328.0,
+            "baseline_allocations_per_group": 91.0,
+            "candidate_allocations_per_group": 91.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 4863.0,
+            "candidate_ns_per_group": 4853.0,
+            "time_change_percent": -0.20563438206868678,
+            "baseline_bytes_per_group": 5280.0,
+            "candidate_bytes_per_group": 5328.0,
+            "baseline_allocations_per_group": 91.0,
+            "candidate_allocations_per_group": 91.0
+          }
+        ],
+        "paired_median_time_change_percent": 0.26793075020610235
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-4/unlink-three-ops",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 10691.0,
+            "bytes_per_op": 9664.0,
+            "allocs_per_op": 158.0
+          },
+          "candidate": {
+            "ns_per_op": 9483.0,
+            "bytes_per_op": 9520.0,
+            "allocs_per_op": 155.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 10691.0,
+            "candidate_ns_per_group": 9476.0,
+            "time_change_percent": -11.36469927976803,
+            "baseline_bytes_per_group": 9664.0,
+            "candidate_bytes_per_group": 9520.0,
+            "baseline_allocations_per_group": 158.0,
+            "candidate_allocations_per_group": 155.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 10595.0,
+            "candidate_ns_per_group": 9483.0,
+            "time_change_percent": -10.495516753185463,
+            "baseline_bytes_per_group": 9664.0,
+            "candidate_bytes_per_group": 9520.0,
+            "baseline_allocations_per_group": 158.0,
+            "candidate_allocations_per_group": 155.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 10744.0,
+            "candidate_ns_per_group": 9522.0,
+            "time_change_percent": -11.37379002233805,
+            "baseline_bytes_per_group": 9664.0,
+            "candidate_bytes_per_group": 9520.0,
+            "baseline_allocations_per_group": 158.0,
+            "candidate_allocations_per_group": 155.0
+          }
+        ],
+        "paired_median_time_change_percent": -11.36469927976803
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-16/single-put",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 12325.0,
+            "bytes_per_op": 9376.0,
+            "allocs_per_op": 167.0
+          },
+          "candidate": {
+            "ns_per_op": 12440.0,
+            "bytes_per_op": 9424.0,
+            "allocs_per_op": 167.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 12325.0,
+            "candidate_ns_per_group": 12431.0,
+            "time_change_percent": 0.8600405679513257,
+            "baseline_bytes_per_group": 9376.0,
+            "candidate_bytes_per_group": 9424.0,
+            "baseline_allocations_per_group": 167.0,
+            "candidate_allocations_per_group": 167.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 12217.0,
+            "candidate_ns_per_group": 12440.0,
+            "time_change_percent": 1.8253253662928737,
+            "baseline_bytes_per_group": 9376.0,
+            "candidate_bytes_per_group": 9424.0,
+            "baseline_allocations_per_group": 167.0,
+            "candidate_allocations_per_group": 167.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 12353.0,
+            "candidate_ns_per_group": 12448.0,
+            "time_change_percent": 0.769043956933535,
+            "baseline_bytes_per_group": 9376.0,
+            "candidate_bytes_per_group": 9424.0,
+            "baseline_allocations_per_group": 167.0,
+            "candidate_allocations_per_group": 167.0
+          }
+        ],
+        "paired_median_time_change_percent": 0.8600405679513257
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-16/unlink-three-ops",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 29475.0,
+            "bytes_per_op": 16480.0,
+            "allocs_per_op": 272.0
+          },
+          "candidate": {
+            "ns_per_op": 24306.0,
+            "bytes_per_op": 16336.0,
+            "allocs_per_op": 269.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 29475.0,
+            "candidate_ns_per_group": 24245.0,
+            "time_change_percent": -17.74385072094996,
+            "baseline_bytes_per_group": 16480.0,
+            "candidate_bytes_per_group": 16336.0,
+            "baseline_allocations_per_group": 272.0,
+            "candidate_allocations_per_group": 269.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 29417.0,
+            "candidate_ns_per_group": 24306.0,
+            "time_change_percent": -17.374307373287557,
+            "baseline_bytes_per_group": 16480.0,
+            "candidate_bytes_per_group": 16336.0,
+            "baseline_allocations_per_group": 272.0,
+            "candidate_allocations_per_group": 269.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 29565.0,
+            "candidate_ns_per_group": 24326.0,
+            "time_change_percent": -17.720277354980553,
+            "baseline_bytes_per_group": 16480.0,
+            "candidate_bytes_per_group": 16336.0,
+            "baseline_allocations_per_group": 272.0,
+            "candidate_allocations_per_group": 269.0
+          }
+        ],
+        "paired_median_time_change_percent": -17.720277354980553
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-256/single-put",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 152785.0,
+            "bytes_per_op": 78368.0,
+            "allocs_per_op": 1373.0
+          },
+          "candidate": {
+            "ns_per_op": 155500.0,
+            "bytes_per_op": 78416.0,
+            "allocs_per_op": 1373.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 152242.0,
+            "candidate_ns_per_group": 155634.0,
+            "time_change_percent": 2.2280316863940275,
+            "baseline_bytes_per_group": 78368.0,
+            "candidate_bytes_per_group": 78416.0,
+            "baseline_allocations_per_group": 1373.0,
+            "candidate_allocations_per_group": 1373.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 152858.0,
+            "candidate_ns_per_group": 155500.0,
+            "time_change_percent": 1.7284015229821037,
+            "baseline_bytes_per_group": 78368.0,
+            "candidate_bytes_per_group": 78416.0,
+            "baseline_allocations_per_group": 1373.0,
+            "candidate_allocations_per_group": 1373.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 152785.0,
+            "candidate_ns_per_group": 155486.0,
+            "time_change_percent": 1.7678437019340798,
+            "baseline_bytes_per_group": 78368.0,
+            "candidate_bytes_per_group": 78416.0,
+            "baseline_allocations_per_group": 1373.0,
+            "candidate_allocations_per_group": 1373.0
+          }
+        ],
+        "paired_median_time_change_percent": 1.7678437019340798
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-256/unlink-three-ops",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 382344.0,
+            "bytes_per_op": 147744.0,
+            "allocs_per_op": 2443.0
+          },
+          "candidate": {
+            "ns_per_op": 301870.0,
+            "bytes_per_op": 147600.0,
+            "allocs_per_op": 2440.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 382344.0,
+            "candidate_ns_per_group": 302994.0,
+            "time_change_percent": -20.753562237147705,
+            "baseline_bytes_per_group": 147744.0,
+            "candidate_bytes_per_group": 147600.0,
+            "baseline_allocations_per_group": 2443.0,
+            "candidate_allocations_per_group": 2440.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 381978.0,
+            "candidate_ns_per_group": 301476.0,
+            "time_change_percent": -21.075035735042334,
+            "baseline_bytes_per_group": 147744.0,
+            "candidate_bytes_per_group": 147600.0,
+            "baseline_allocations_per_group": 2443.0,
+            "candidate_allocations_per_group": 2440.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 382515.0,
+            "candidate_ns_per_group": 301870.0,
+            "time_change_percent": -21.082833352940412,
+            "baseline_bytes_per_group": 147744.0,
+            "candidate_bytes_per_group": 147600.0,
+            "baseline_allocations_per_group": 2443.0,
+            "candidate_allocations_per_group": 2440.0
+          }
+        ],
+        "paired_median_time_change_percent": -21.075035735042334
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/sync-single-put",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 1340.0,
+            "bytes_per_op": 1424.0,
+            "allocs_per_op": 25.0
+          },
+          "candidate": {
+            "ns_per_op": 1300.0,
+            "bytes_per_op": 1472.0,
+            "allocs_per_op": 25.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 1340.0,
+            "candidate_ns_per_group": 1302.0,
+            "time_change_percent": -2.8358208955223896,
+            "baseline_bytes_per_group": 1424.0,
+            "candidate_bytes_per_group": 1472.0,
+            "baseline_allocations_per_group": 25.0,
+            "candidate_allocations_per_group": 25.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 1334.0,
+            "candidate_ns_per_group": 1298.0,
+            "time_change_percent": -2.6986506746626726,
+            "baseline_bytes_per_group": 1424.0,
+            "candidate_bytes_per_group": 1472.0,
+            "baseline_allocations_per_group": 25.0,
+            "candidate_allocations_per_group": 25.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 1356.0,
+            "candidate_ns_per_group": 1300.0,
+            "time_change_percent": -4.129793510324486,
+            "baseline_bytes_per_group": 1424.0,
+            "candidate_bytes_per_group": 1472.0,
+            "baseline_allocations_per_group": 25.0,
+            "candidate_allocations_per_group": 25.0
+          }
+        ],
+        "paired_median_time_change_percent": -2.8358208955223896
+      },
+      {
+        "benchmark": "BenchmarkNativePrepareCallbacks/callbacks-1/sync-unlink-three-ops",
+        "medians": {
+          "baseline": {
+            "ns_per_op": 3570.0,
+            "bytes_per_op": 4104.0,
+            "allocs_per_op": 66.0
+          },
+          "candidate": {
+            "ns_per_op": 3557.0,
+            "bytes_per_op": 4152.0,
+            "allocs_per_op": 66.0
+          }
+        },
+        "pairs": [
+          {
+            "round": 1,
+            "baseline_ns_per_group": 3563.0,
+            "candidate_ns_per_group": 3557.0,
+            "time_change_percent": -0.16839741790626306,
+            "baseline_bytes_per_group": 4104.0,
+            "candidate_bytes_per_group": 4152.0,
+            "baseline_allocations_per_group": 66.0,
+            "candidate_allocations_per_group": 66.0
+          },
+          {
+            "round": 2,
+            "baseline_ns_per_group": 3570.0,
+            "candidate_ns_per_group": 3558.0,
+            "time_change_percent": -0.3361344537815114,
+            "baseline_bytes_per_group": 4104.0,
+            "candidate_bytes_per_group": 4152.0,
+            "baseline_allocations_per_group": 66.0,
+            "candidate_allocations_per_group": 66.0
+          },
+          {
+            "round": 3,
+            "baseline_ns_per_group": 3574.0,
+            "candidate_ns_per_group": 3555.0,
+            "time_change_percent": -0.5316172355903759,
+            "baseline_bytes_per_group": 4104.0,
+            "candidate_bytes_per_group": 4152.0,
+            "baseline_allocations_per_group": 66.0,
+            "candidate_allocations_per_group": 66.0
+          }
+        ],
+        "paired_median_time_change_percent": -0.3361344537815114
+      }
+    ],
+    "screen_gate": {
+      "one_target_all_pairs_gain_at_least5_percent": true,
+      "all10paired_medians_no_regression_over3_percent": true,
+      "passed": true,
+      "decision": "Eligible only for separately authorized real-FUSE test"
+    },
+    "limits": [
+      "Only3pairs of10frozen in-memory shapes, not statistical significance or stable real-FUSE benefit.",
+      "Original fixturepreencoding/fullold-final verification outsideResetTimer; queue admission/WALencoding/I/O/fsync/FUSE excluded.",
+      "Single-callback Tx grows64->112B by source; actual per-group bytes/allocations below include this cost.",
+      "Same frozen benchmark on detached3556084baseline and dirty candidate; HEAD alone is not a clean-source identity claim."
+    ],
+    "source_and_binary_final_guards_passed": true,
+    "no_retries_or_profiles_or_expanded_matrix": true
+  },
+  "v1_allocation_limit": "Single-callback controls each add48 bytes/group with unchanged allocation count; the V1 Tx object grows64 to112 bytes. Do not present these V1 measurements as V2 allocation/performance data.",
+  "v2_checks": {
+    "source_count": 757,
+    "all_six_passed": true,
+    "source_unchanged": true,
+    "production_guards_unchanged": true,
+    "results": [
+      {
+        "label": "full-test",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "./...",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 31.679416339029558,
+        "log_sha256": "e9ed66af5909b3e6e1e5aad4f5f9d33f130a2a9612eb76bb07bedac7f3e2519b"
+      },
+      {
+        "label": "vet",
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 3.924065480940044,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-native-lastput-v2-xs7j51p0/root-checks/compactfs",
+          "."
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 1.8649755439255387,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "related-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "./fs/meta",
+          "./fs/core",
+          "./fs/cluster/files",
+          "./fs/option",
+          "./export/fuse",
+          "./export/afero",
+          "./export/blk",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off"
+        },
+        "exit_code": 0,
+        "wall_seconds": 26.188286170945503,
+        "log_sha256": "4c542307ca24f7481cb0dbd74c7c6c86c39cbae192431531fc0768d7a8d37a54"
+      },
+      {
+        "label": "mounted-normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "./export/fuse",
+          "-run",
+          "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1"
+        },
+        "exit_code": 0,
+        "wall_seconds": 1.2203793360386044,
+        "log_sha256": "9d0f12e09c45f8db35ec6c5b19e1ec19d5a00ec3bd54a5e3aa12c4ab0fd104e5"
+      },
+      {
+        "label": "mounted-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "./export/fuse",
+          "-run",
+          "^TestMounted(Hardlinks|OpenUnlinkAndDirectoryReplacement|SeekEOFAndOpenUnlink|ExclusiveMetadataLateReply|ExclusiveMetadataDirectoryAndMmap|Permissions|Timestamps|Renameat2NoReplaceAndExchange)$",
+          "-count=1",
+          "-timeout=300s"
+        ],
+        "environment": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1"
+        },
+        "exit_code": 0,
+        "wall_seconds": 15.433108813944273,
+        "log_sha256": "9d85079fdb22773d3bb78a13610321db977d9a51e6bf3548c2bb20e4312258cc"
+      }
+    ]
+  },
+  "v2_formal": {
+    "successful_one_shot_unlinks": 5400000,
+    "errors": 0,
+    "minimum_api_seconds": 3.305490111,
+    "short_rows": [],
+    "rows": [
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 0,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.838099375,
+        "ops_per_second": 33943.94962887595,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.125506716,
+        "prepare_sync_seconds": 0.00011183,
+        "terminal_sync_seconds": 0.000184389,
+        "postverify_process_seconds": 5.015298606012948,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "3309cb24ab8b3a752cca741bf6481ebb59c43cff9911285303494a2e898f0e74",
+        "helper_cpu_seconds": 1.8208110000000002,
+        "helper_voluntary_switches": 652262,
+        "helper_involuntary_switches": 38,
+        "daemon_observer_cpu_seconds": 10.239999999999998,
+        "mixed_observer_cpu_us_per_unlink": 40.20270333333333,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 1,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.799803397,
+        "ops_per_second": 34091.67074144804,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.647149621,
+        "prepare_sync_seconds": 0.000108838,
+        "terminal_sync_seconds": 0.000238788,
+        "postverify_process_seconds": 4.9917510990053415,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "1ad064ec010503d4cd01fc888b8d868c8dc15967ba29bd7a140364a433ebf755",
+        "helper_cpu_seconds": 1.813612,
+        "helper_voluntary_switches": 650110,
+        "helper_involuntary_switches": 24,
+        "daemon_observer_cpu_seconds": 9.720000000000002,
+        "mixed_observer_cpu_us_per_unlink": 38.445373333333336,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 1,
+        "schedule_index": 2,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.509411879,
+        "ops_per_second": 85484.40888206157,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.4573107610000005,
+        "prepare_sync_seconds": 0.103093853,
+        "terminal_sync_seconds": 0.14256136,
+        "postverify_process_seconds": 0.7804777210112661,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "7e246d2def98f65ecff7a03228b7868e6ea13fced2d8b4328acb86df4d0aadad",
+        "helper_cpu_seconds": 2.1628229999999995,
+        "helper_voluntary_switches": 19320,
+        "helper_involuntary_switches": 7871
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 3,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.168311681,
+        "ops_per_second": 29503.422929154014,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.621065943,
+        "prepare_sync_seconds": 0.00011003,
+        "terminal_sync_seconds": 0.000265462,
+        "postverify_process_seconds": 5.028743635979481,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "bef71e9961e3233459409828c94ff58022f5b10c6f98b8b6cf67902481658dbb",
+        "helper_cpu_seconds": 3.7248959999999998,
+        "helper_voluntary_switches": 1301232,
+        "helper_involuntary_switches": 273,
+        "daemon_observer_cpu_seconds": 13.590000000000003,
+        "mixed_observer_cpu_us_per_unlink": 57.71632000000002,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599416,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 4,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.979974273,
+        "ops_per_second": 30060.19773133337,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.017833943,
+        "prepare_sync_seconds": 0.000134305,
+        "terminal_sync_seconds": 0.000249127,
+        "postverify_process_seconds": 5.029675252037123,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "8f7c4e4e35c56afbc2dc9049f70bd919adba7c6694303620da261e08180af820",
+        "helper_cpu_seconds": 3.739369,
+        "helper_voluntary_switches": 1299016,
+        "helper_involuntary_switches": 96,
+        "daemon_observer_cpu_seconds": 13.049999999999997,
+        "mixed_observer_cpu_us_per_unlink": 55.964563333333324,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599725,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 1,
+        "schedule_index": 5,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.783665034,
+        "ops_per_second": 62713.421167189525,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.417581037,
+        "prepare_sync_seconds": 0.100790356,
+        "terminal_sync_seconds": 0.081239109,
+        "postverify_process_seconds": 0.7738438509404659,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "c9f3d44b573439f400aee88d3deb4be873b77ac30a41ddd9f1643f1a837eaae7",
+        "helper_cpu_seconds": 4.337423,
+        "helper_voluntary_switches": 468351,
+        "helper_involuntary_switches": 3512
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 6,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.707486455,
+        "ops_per_second": 28017.780014086416,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.722149067,
+        "prepare_sync_seconds": 0.000123928,
+        "terminal_sync_seconds": 0.000142964,
+        "postverify_process_seconds": 5.026756715029478,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "e974f77b408a5dd17185b2604d6d92ce464087f3709cd7090d877cd87d9707be",
+        "helper_cpu_seconds": 3.784868999999999,
+        "helper_voluntary_switches": 1305107,
+        "helper_involuntary_switches": 176,
+        "daemon_observer_cpu_seconds": 13.520000000000003,
+        "mixed_observer_cpu_us_per_unlink": 57.68289666666668,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599539,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 7,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.580023962,
+        "ops_per_second": 65501.8407084919,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.439289363,
+        "prepare_sync_seconds": 0.104902416,
+        "terminal_sync_seconds": 0.001899883,
+        "postverify_process_seconds": 0.7790167790371925,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "e94db0949b18eb7b5179bf3ad6ba022f2cf05fa08a87039cbad79d16e501c253",
+        "helper_cpu_seconds": 4.154451999999999,
+        "helper_voluntary_switches": 472494,
+        "helper_involuntary_switches": 3385
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 2,
+        "schedule_index": 8,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.039217364,
+        "ops_per_second": 29882.807506069254,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.177697173,
+        "prepare_sync_seconds": 0.000131813,
+        "terminal_sync_seconds": 0.000232551,
+        "postverify_process_seconds": 5.0589885510271415,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "4dd5e78515a29e6c6afaff2ebe1453234991d2fcf4412f7afdf665475cfa0f7b",
+        "helper_cpu_seconds": 3.7477190000000005,
+        "helper_voluntary_switches": 1297152,
+        "helper_involuntary_switches": 122,
+        "daemon_observer_cpu_seconds": 13.060000000000002,
+        "mixed_observer_cpu_us_per_unlink": 56.02573000000001,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599679,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 9,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.82456439,
+        "ops_per_second": 33996.012351607984,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.840651633,
+        "prepare_sync_seconds": 0.000110479,
+        "terminal_sync_seconds": 0.000263464,
+        "postverify_process_seconds": 5.021994473063387,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "d67950b7de04d9318e42381a683984981a70ee14ac41375caa4854c9472b758e",
+        "helper_cpu_seconds": 1.8179099999999995,
+        "helper_voluntary_switches": 654086,
+        "helper_involuntary_switches": 71,
+        "daemon_observer_cpu_seconds": 10.21,
+        "mixed_observer_cpu_us_per_unlink": 40.09303333333334,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 10,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.320027438,
+        "ops_per_second": 90360.69900094603,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.449391607,
+        "prepare_sync_seconds": 0.105075619,
+        "terminal_sync_seconds": 0.00149491,
+        "postverify_process_seconds": 0.7730786179890856,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "d0a398c49aa7df7453ea046ec683573df9e4ab4e0224cb70e506f618f2392ecd",
+        "helper_cpu_seconds": 2.0777419999999998,
+        "helper_voluntary_switches": 20348,
+        "helper_involuntary_switches": 7591
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 2,
+        "schedule_index": 11,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 8.771679498,
+        "ops_per_second": 34200.97600104997,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.098805528,
+        "prepare_sync_seconds": 0.000116981,
+        "terminal_sync_seconds": 0.000211339,
+        "postverify_process_seconds": 4.997482178034261,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "a7de57275de4cbb496c580b84b923601fa95047021d9fb9ed9341ca5b19d83a3",
+        "helper_cpu_seconds": 1.7957769999999997,
+        "helper_voluntary_switches": 650242,
+        "helper_involuntary_switches": 36,
+        "daemon_observer_cpu_seconds": 9.79,
+        "mixed_observer_cpu_us_per_unlink": 38.619256666666665,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 12,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 3.305490111,
+        "ops_per_second": 90758.09938189223,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.450188811,
+        "prepare_sync_seconds": 1.2999e-05,
+        "terminal_sync_seconds": 0.141917173,
+        "postverify_process_seconds": 0.7740250559290871,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "ab116b5a6126b3fa795ae00d8877f6ee5e4970a187022f3c498217876c29ed86",
+        "helper_cpu_seconds": 2.1229459999999998,
+        "helper_voluntary_switches": 18039,
+        "helper_involuntary_switches": 7837
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 13,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.180813502,
+        "ops_per_second": 32676.842845641764,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.970226375,
+        "prepare_sync_seconds": 0.000138302,
+        "terminal_sync_seconds": 0.00027226,
+        "postverify_process_seconds": 5.05047158699017,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "8b1cdf4560dc4eeb632fbb65e4c08ff57e0c3f43e4de513e1e3a6390254636b8",
+        "helper_cpu_seconds": 1.8549589999999996,
+        "helper_voluntary_switches": 656376,
+        "helper_involuntary_switches": 28,
+        "daemon_observer_cpu_seconds": 10.18,
+        "mixed_observer_cpu_us_per_unlink": 40.11653,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 1,
+        "round": 3,
+        "schedule_index": 14,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 9.188642671,
+        "ops_per_second": 32649.00059143893,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 21.522659266,
+        "prepare_sync_seconds": 0.000140263,
+        "terminal_sync_seconds": 0.000273668,
+        "postverify_process_seconds": 5.09750161098782,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "51359f56ada5c5f54520dca6bf0042fc9533007dc4431a03c06cc96fb7290818",
+        "helper_cpu_seconds": 1.8301690000000002,
+        "helper_voluntary_switches": 653532,
+        "helper_involuntary_switches": 70,
+        "daemon_observer_cpu_seconds": 10.299999999999997,
+        "mixed_observer_cpu_us_per_unlink": 40.433896666666655,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 299999,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "xfs",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 15,
+        "duration_sufficient": true,
+        "reopen_verified": "owned XFS directory re-open after directory fsync; host filesystem remains mounted",
+        "api_seconds": 4.64711498,
+        "ops_per_second": 64556.18190880227,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 5.431211045,
+        "prepare_sync_seconds": 0.106450402,
+        "terminal_sync_seconds": 0.183319254,
+        "postverify_process_seconds": 0.776416136068292,
+        "base_digest_after": "aaa6081264a851991dc8e77157d2bb7b327619643bf3feb0b456cb04ae7cfb93",
+        "api_log_sha256": "a7b5bfc37346a937b0b68adb2d428d90c8a28ccd70eb6c4eedeedc378b7f02c3",
+        "helper_cpu_seconds": 4.297708,
+        "helper_voluntary_switches": 474020,
+        "helper_involuntary_switches": 3413
+      },
+      {
+        "condition": "candidate",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 16,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.098340226,
+        "ops_per_second": 29707.852308995873,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 22.146705358,
+        "prepare_sync_seconds": 0.000132099,
+        "terminal_sync_seconds": 0.000294067,
+        "postverify_process_seconds": 5.098304070997983,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "bee14659cc2134ba587b55fc263f9730cd09b395b487b001f64ffa9f1cbc66e6",
+        "helper_cpu_seconds": 3.728172999999999,
+        "helper_voluntary_switches": 1305964,
+        "helper_involuntary_switches": 139,
+        "daemon_observer_cpu_seconds": 12.879999999999995,
+        "mixed_observer_cpu_us_per_unlink": 55.360576666666645,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599738,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      },
+      {
+        "condition": "baseline",
+        "concurrency": 16,
+        "round": 3,
+        "schedule_index": 17,
+        "duration_sufficient": true,
+        "reopen_verified": true,
+        "api_seconds": 10.185743571,
+        "ops_per_second": 29452.930746669786,
+        "succeeded": 300000,
+        "errors": 0,
+        "prepare_seconds_includes_validation": 20.839836077,
+        "prepare_sync_seconds": 0.000109655,
+        "terminal_sync_seconds": 0.000215346,
+        "postverify_process_seconds": 5.021596802980639,
+        "base_digest_after": "0ae6628cade77428284d0680d057be4bacc0841ff52fe0b63e49a6a956965f49",
+        "api_log_sha256": "48d701d7cb01ab2f994651504731e5e72bef5f68989135cbe1412f0590e703d3",
+        "helper_cpu_seconds": 3.723585,
+        "helper_voluntary_switches": 1296999,
+        "helper_involuntary_switches": 123,
+        "daemon_observer_cpu_seconds": 13.939999999999998,
+        "mixed_observer_cpu_us_per_unlink": 58.87861666666666,
+        "fuse_protocol_request_deltas": {
+          "getattr_requests": 599697,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        }
+      }
+    ],
+    "group_medians": {
+      "1": {
+        "baseline": {
+          "api_seconds": 8.838099375,
+          "ops_per_second": 33943.94962887595,
+          "prepare_seconds_includes_validation": 21.125506716,
+          "prepare_sync_seconds": 0.000116981,
+          "terminal_sync_seconds": 0.000211339,
+          "postverify_process_seconds": 5.015298606012948,
+          "helper_cpu_seconds": 1.8208110000000002,
+          "helper_voluntary_switches": 652262,
+          "helper_involuntary_switches": 36,
+          "daemon_observer_cpu_seconds": 10.18,
+          "mixed_observer_cpu_us_per_unlink": 40.11653
+        },
+        "candidate": {
+          "api_seconds": 8.82456439,
+          "ops_per_second": 33996.012351607984,
+          "prepare_seconds_includes_validation": 20.840651633,
+          "prepare_sync_seconds": 0.000110479,
+          "terminal_sync_seconds": 0.000263464,
+          "postverify_process_seconds": 5.021994473063387,
+          "helper_cpu_seconds": 1.8179099999999995,
+          "helper_voluntary_switches": 653532,
+          "helper_involuntary_switches": 70,
+          "daemon_observer_cpu_seconds": 10.21,
+          "mixed_observer_cpu_us_per_unlink": 40.09303333333334
+        },
+        "xfs": {
+          "api_seconds": 3.320027438,
+          "ops_per_second": 90360.69900094603,
+          "prepare_seconds_includes_validation": 5.450188811,
+          "prepare_sync_seconds": 0.103093853,
+          "terminal_sync_seconds": 0.141917173,
+          "postverify_process_seconds": 0.7740250559290871,
+          "helper_cpu_seconds": 2.1229459999999998,
+          "helper_voluntary_switches": 19320,
+          "helper_involuntary_switches": 7837
+        }
+      },
+      "16": {
+        "baseline": {
+          "api_seconds": 10.185743571,
+          "ops_per_second": 29452.930746669786,
+          "prepare_seconds_includes_validation": 20.839836077,
+          "prepare_sync_seconds": 0.000123928,
+          "terminal_sync_seconds": 0.000215346,
+          "postverify_process_seconds": 5.026756715029478,
+          "helper_cpu_seconds": 3.739369,
+          "helper_voluntary_switches": 1299016,
+          "helper_involuntary_switches": 123,
+          "daemon_observer_cpu_seconds": 13.520000000000003,
+          "mixed_observer_cpu_us_per_unlink": 57.68289666666668
+        },
+        "candidate": {
+          "api_seconds": 10.098340226,
+          "ops_per_second": 29707.852308995873,
+          "prepare_seconds_includes_validation": 21.177697173,
+          "prepare_sync_seconds": 0.000131813,
+          "terminal_sync_seconds": 0.000265462,
+          "postverify_process_seconds": 5.0589885510271415,
+          "helper_cpu_seconds": 3.728172999999999,
+          "helper_voluntary_switches": 1301232,
+          "helper_involuntary_switches": 139,
+          "daemon_observer_cpu_seconds": 13.060000000000002,
+          "mixed_observer_cpu_us_per_unlink": 56.02573000000001
+        },
+        "xfs": {
+          "api_seconds": 4.64711498,
+          "ops_per_second": 64556.18190880227,
+          "prepare_seconds_includes_validation": 5.431211045,
+          "prepare_sync_seconds": 0.104902416,
+          "terminal_sync_seconds": 0.081239109,
+          "postverify_process_seconds": 0.776416136068292,
+          "helper_cpu_seconds": 4.297708,
+          "helper_voluntary_switches": 472494,
+          "helper_involuntary_switches": 3413
+        }
+      }
+    },
+    "paired": {
+      "1": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 1.0043519129089924,
+          "throughput_change_percent": 0.43519129089923947,
+          "mixed_observer_cpu_per_op_change_percent": -4.371173712945165
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 0.9940070818611817,
+          "throughput_change_percent": -0.5992918138818304,
+          "mixed_observer_cpu_per_op_change_percent": 3.8161704648725925
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 0.999147951522295,
+          "throughput_change_percent": -0.08520484777050363,
+          "mixed_observer_cpu_per_op_change_percent": 0.7911119597499017
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "candidate_over_baseline_ops_ratio": 0.9814780059946512,
+          "throughput_change_percent": -1.8521994005348819,
+          "mixed_observer_cpu_per_op_change_percent": 3.1301176357491967
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_ops_ratio": 1.0665658553620294,
+          "throughput_change_percent": 6.656585536202941,
+          "mixed_observer_cpu_per_op_change_percent": -2.872890860947863
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_ops_ratio": 1.0086552188819073,
+          "throughput_change_percent": 0.8655218881907345,
+          "mixed_observer_cpu_per_op_change_percent": -5.975072444240537
+        }
+      ]
+    },
+    "paired_median_throughput_change_percent": {
+      "1": -0.08520484777050363,
+      "16": 0.8655218881907345
+    },
+    "paired_median_mixed_observer_cpu_change_percent": {
+      "1": 0.7911119597499017,
+      "16": -2.872890860947863
+    },
+    "xfs_over_candidate_paired": {
+      "1": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.5074866389030084
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.6579793555308564
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.779812482397712
+        }
+      ],
+      "16": [
+        {
+          "round": 1,
+          "xfs_over_candidate_ops_ratio": 2.1256320433660196
+        },
+        {
+          "round": 2,
+          "xfs_over_candidate_ops_ratio": 2.1919573887155135
+        },
+        {
+          "round": 3,
+          "xfs_over_candidate_ops_ratio": 2.173034295355438
+        }
+      ]
+    },
+    "xfs_over_candidate_paired_median": {
+      "1": 2.6579793555308564,
+      "16": 2.173034295355438
+    },
+    "screen_gate": {
+      "throughput_passed": false,
+      "mixed_cpu_medians_passed": true,
+      "all_durations_sufficient": true,
+      "all_correctness_sync_reopen_cleanup_guards_passed": true,
+      "passed": false,
+      "decision": "Gate failed: preserve negative result; do not merge added complexity based on this screen; no profile, extra sample or replay"
+    },
+    "normal_umount_and_observed_wait0_generations": 13,
+    "bound_files": 777,
+    "source_elf_production_resource_guards_passed": true,
+    "limits": [
+      "Only3pairedrounds perP; no statistical significance,causal attribution or mathematical ceiling.",
+      "Baseline actual928cleanELF,trackedGo/modules equal3556084; not355cleanbuild. V2isdirty355+frozenpatch,notV1.",
+      "API excludesprepare/preflight/fsync/postverify/open/close. Prepare includesdatasetvalidation,notpurecreate.",
+      "CPFSdirectoryfsync→Fsyncdir→SyncMetadata→Engine.Sync; fresh rwdaemon verifiespersistedabsence+base. XFSdirectoryreopen is nothostremount.",
+      "HelperAPI-adjacent CPU plus daemonwiderobserver CPU is mixedobservation withticklimits,notexactAPI/profile. SixFUSEcounters excludeUNLINK and internalLookup.",
+      "NoV1micro data used asV2metrics. Helperonlyasyncpreemptoff1 uniform,daemonunchanged; no smoke/profile/retry/continuation."
+    ]
+  },
+  "formal_gate": "At least one P gains>=3% in every paired round; other P each round>=-3%; each P paired-median mixed CPU/op<=+10%; all duration/correctness/sync/reopen/cleanup guards pass.",
+  "scope_limits": [
+    "V1 micro measures prepareUpdates only with seed/preencoding/full validation outside timing; no queue/WAL encoding/I/O/fsync/FUSE. V2 API timing is one-shot unlink only, separate from preparation, actual directory fsync, full postcheck, close and fresh-daemon verification.",
+    "CPFS directory fsync reaches Fsyncdir/SyncMetadata/Engine.Sync. XFS directory reopen is not a host remount. Verification CPFS mounts are rw and used only for verification.",
+    "Helper-only GODEBUG asyncpreemptoff=1 is common to all conditions; daemon unchanged. Helper API-adjacent CPU plus wider daemon observer CPU/ticks has mixed scope, not exact API CPU or causal profile. Six existing FUSE counters exclude UNLINK and internal Lookup.",
+    "Three paired rounds are neither significance nor a mathematical ceiling. No added profile, extra sample, replay or continuation.",
+    "One formatting-only offline V1 report-generation error is preserved; all six benchmark processes exited0 and benchmark evidence was unaffected. Parent execution authorization is not an independent audit.",
+    "Both candidate source versions, raw results and source/binary/production guards remain external and unmodified; main runtime is not changed or adopted."
+  ],
+  "artifact_sha256": {
+    "/data1/compactfs-native-lastput-micro-limlnqiy/results.json": "9864077fc260dcb5c70aebf3d20b54731ba2513c6b114ed7efea6b37f1277e4e",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/plan.json": "f81ff23cfafac40d94ca0081d2ecdd0fadfaba3c7624f4851624c8dadfc4d125",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/run-micro.py": "a7fc8ea40a0a52851be79348cabfafd536f09bac79cd854546d59b8874a297ea",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/build-binding.json": "42dee91ccd8239b0af1461cfab34a76ff7b5cc9118bc03a70a795cb30186cd9c",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/native_prepare_bench_test.go": "c4ba63115d8951fd6fb8db0c8861a755f78dbc955632fff5de27a47071be87e1",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/formal-run/results.json": "e195890dc91c5b63419d80acdd57ae561be8366f548009a0f46b2ec25babbe3e",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/plan.json": "784bc8bf6c52379f12dfc77d31373a8d91a6a71a0ec15c385697fcac2fe7bfc7",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/formal-ready.json": "43bbe613a87783b144fbc8dd21ae3311f2727b504e818d488ec0fa8e575f9c9f",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/run-formal.py": "0cfe8a868265059c6c2c34daeb9a3689ae6488b9d88a8563c7fdc46db583bfd1",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/parent-execution-authorization.json": "032ef6238f8666eeabec33af02b8558e1e32912d9c19f0a300394f3d1590c064",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/baseline-clean-release.json": "1bf0b54cecf1839b2ef955beb67466196959265bcfc075c639bb3e91115d7be3",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/baseline-runtime-equivalence.json": "7eb8932c5ec68da28ad34ba7feada40cfa1cd5abd634157794448ecf5c96c221",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/baseline-binding.json": "c6c845e37997de9632584ef837b5c6629d9a7d61349bf0def6eee523ac81e115",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate-root-validation.json": "3c6c400d8c273c757b922baab06a93555ad661fc7fd9f39097efad70a8bc0421",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate-source-manifest.json": "232cdee41dc614eb3629f4ba02a32b568af49fbf229c10d66921faaa0fcc2f7e",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate-binding.json": "1953723563b8a5a9e453d92af785fa71077943280589140af2f3261031d0904d",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/candidate.patch": "230e35907fab913ab6e72fbb35ad7a592ee7bf44d826fe2773a9f59d91007b02",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/derive.py": "c74edbb0657569d74315438494d2546b65a797946746421eeb199f453dd97c61",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/derived-summary.json": "6b4b364c7d39771d31857e08fe2fed6b5a5e087436f021d9bd1dca01751d9c10",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/REPORT.md": "5efcb1c7bf857008353a441fec6d2d27e1d16e8c8b104e9dd9022577f22219ed",
+    "/data1/compactfs-native-lastput-a6khi17x/lastput.patch": "d46144a8a06ceb1a061fcdd9fa92df8413da2ffb213bfd28215253e46363324c",
+    "/data1/compactfs-native-lastput-a6khi17x/validation.json": "c699635088d859aac5fe6f314818e025de30abd9aa45bbb1a50eb55a9c519d30",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/REPORT.md": "f6444bc196e4dace0a7e8fde731dd8beb89f795dc11e4bf679dce53088a41cc4",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/derived-summary.json": "69f71631c9f488a1030d019488d005bf5767657cf39efb57590ad5033a13ceaa",
+    "/data1/compactfs-native-lastput-micro-limlnqiy/derive-first-error.txt": "19766097f4be7edac547e0a85b3b903bc4024a785b7a37448a9a8923902a8d90",
+    "/data1/compactfs-native-lastput-v2-formal-5njs7yr2/final-receipt.json": "0d2dab2266a3d3056f71d74980c284dcf6abe8895c41d32288bdeb164b17fa44",
+    "/data1/compactfs-native-lastput-v2-xs7j51p0/root-checks/validation.json": "3c6c400d8c273c757b922baab06a93555ad661fc7fd9f39097efad70a8bc0421"
+  }
+}
