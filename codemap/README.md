@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[当前 CREATE 分配归因](../docs/metadata-create-allocation-profile-20261113.md)及[配对 JSON](../docs/metadata-create-allocation-profile-20261113.json)以7bf3真实挂载、262144次创建的同进程累计分配差分定位树节点与批次描述符；保留默认采样、边界forced GC、完整重开及离线修正，不将分配比例当作已实现加速。
+
 [父目录请求追踪](../docs/metadata-parent-request-trace-20261113.md)及[配对 JSON](../docs/metadata-parent-request-trace-20261113.json)以实际协议 NodeID 归属当前 CREATE/UNLINK 的 GETATTR，四个 Debug 小窗口全部落在被修改父目录；保留父目录 fence、解析修正与性能证据边界，不据此改变全局 stamp 或宣称 XFS 达标。
 
 [错误转换快路径](../docs/metadata-errno-fast-validation-20261113.md)及[配对 JSON](../docs/metadata-errno-fast-validation-20261113.json)记录共享 core 已采用的 nil/exact Errno 转换与取消映射契约。收益证据侧重 CPU/分配，真实 CREATE 吞吐变化较小且逐对有负值；同轮 CREATE/UNLINK 仍慢于 XFS，完整优化目标继续进行。

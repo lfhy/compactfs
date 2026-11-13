@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CREATE 分配归因](metadata-create-allocation-profile-20261113.md)及[配对 JSON](metadata-create-allocation-profile-20261113.json)记录干净7bf3、P16/262144次创建的同进程heap前后差分：默认采样、边界各一次forced GC，alloc与inuse分开。树节点self26.06%与描述符扩容6.85%不是可省比例或吞吐；两代普通关闭及完整重开、790绑定、工具准备与离线源查找修正保留，不称完整xfstests或XFS达标。
+
 [父目录请求追踪](metadata-parent-request-trace-20261113.md)及[配对 JSON](metadata-parent-request-trace-20261113.json)记录 14841fb 产品不变的 SDK Debug 小样本：按协议 NodeID、Unique 和 API 单调时钟边界归属 GETATTR，区分协议 NodeID 与持久 inode；当前四窗全部指向修改父目录，不支持以收窄全局 stamp 解释此负载的主要请求。保留首版 CREATE 日志解析缺陷与离线修正，不把发出长 TTL 当作内核采纳，也不当吞吐、XFS 或完整 xfstests 证据。
 
 [错误转换快路径验证](metadata-errno-fast-validation-20261113.md)及[配对 JSON](metadata-errno-fast-validation-20261113.json)维护已采用的 `RequestErrno` 契约：nil 返回成功，精确 `syscall.Errno` 直接返回，健康请求的 EINTR 仍转 EIO；wrapped/join/custom error 保留原 `errors.Is`/`errors.As` 优先级。RAM 转换的 CPU/分配收益与真实 FUSE 配对结果分开，完整回归、同步重开及生产守卫分别绑定；不把微基准收益当作吞吐增幅或整体 XFS 目标达成。

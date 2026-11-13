@@ -1,0 +1,1769 @@
+{
+  "schema": 1,
+  "kind": "current-native-fuse-create-sampled-allocation-diagnostic",
+  "date": "2026-11-13",
+  "root": "/data1/compactfs-create-alloc-9g37r2fu",
+  "completed": true,
+  "performance_evidence": false,
+  "goal_achieved": false,
+  "runtime": {
+    "commit": "7bf3f5d20d94ff14e0599360786b5082295b2968",
+    "binary_sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+    "source_inputs": 760,
+    "ready_bound_inputs": 790,
+    "change": "7bf3 adds only two explicit standard heap/allocs private-UDS routes; no create/storage algorithm change"
+  },
+  "plan": {
+    "root": "/data1/compactfs-create-alloc-9g37r2fu",
+    "purpose": "Sampled allocation site attribution only; no throughput comparison or deployment",
+    "files": 262144,
+    "base_files": 100000,
+    "schedule": [
+      {
+        "index": 0,
+        "P": 16
+      }
+    ],
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "chunk_size": "4MiB",
+    "codec": "raw",
+    "worker_mode": "local",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "write_queue": 32,
+    "metadata_engine": "native",
+    "sync_mode": "backend",
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "storage": "new owned volume on /data1 native XFS",
+    "mutation": "one exclusive open and one close per file, no replay; terminal directory fsync and fresh-daemon full normal/FORCE_SYNC checks after post profile",
+    "profile": "same process before/after heap?gc=1&debug=0; each forces one GC; default sampling/GOGC/GOMEMLIMIT unchanged; cumulative alloc_objects and alloc_space difference includes diagnostic/background boundary noise; forced GC affects pools and this is not natural GC or throughput evidence",
+    "tool_base": "/data1/cpfs-create-profile-TCuoDSqh",
+    "production_mounts_untouched": [
+      "/cpfs",
+      "/mnt/model"
+    ],
+    "runtime_commit": "7bf3f5d20d94ff14e0599360786b5082295b2968",
+    "runtime_binary_sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+    "dataset_payload": "all files empty; no data object payload or codec work is inferred",
+    "reuse": "Previously qualified seed/sync/fullpresent helpers copied byte-for-byte; current allocator helper only adds synchronous outside-clock profile snapshots and failure-preserving afterAPI hook."
+  },
+  "profile_protocol": {
+    "scope": "Read-only local Go1.26 source audit, not a measured GC performance result",
+    "version": "go1.26.0\ntime 2026-02-10T01:22:00Z\n",
+    "files": {
+      "/usr/local/go/VERSION": "abe46ae8f122de59f40ec8cf3eb77ee6e89d00e8fee634e39b247574249a7779",
+      "/usr/local/go/src/net/http/pprof/pprof.go": "ac1b7b79f760d1e6f4014356f889124b1da718b939ee58d5347e553cbdbddf1a",
+      "/usr/local/go/src/runtime/mgc.go": "8ac2523177e5915edfaf4e122a903eceef08b5abd765f8d7ed96a8cc1ed3a504",
+      "/usr/local/go/src/runtime/mprof.go": "cd26b885d64fa60668250491c3ea127d3364874059ed390d8cb9de570ecbb234",
+      "/usr/local/go/src/runtime/pprof/pprof.go": "d8c92bf67507fa0385b50d848dcf4d278922e9acb1755ae7d6968baf82466cfa"
+    },
+    "protocol": "heap?gc=1&debug=0 before/after; gc>0 forces one runtime.GC only for heap; no seconds. runtime.GC waits sweep completion and mProf_PostSweep publishes stable snapshot. Both heap and allocs contain all four sample types. Select cumulative alloc_objects/alloc_space for after-before. Default rate512KiB estimated, not exact allocation counts. Boundary GC changes sync.Pool/GC state; no throughput claim.",
+    "local_sources": {
+      "handler": "net/http/pprof/pprof.go:251-280",
+      "gc": "runtime/mgc.go:522-592",
+      "publication": "runtime/mprof.go:416-432",
+      "profile": "runtime/pprof/pprof.go:625"
+    }
+  },
+  "actual": {
+    "cases": 1,
+    "P": 16,
+    "base_files": 100000,
+    "files": 262144,
+    "attempted": 262144,
+    "created": 262144,
+    "closed": 262144,
+    "succeeded": 262144,
+    "errors": 0,
+    "open_errors": 0,
+    "close_errors": 0,
+    "uncertain": 0,
+    "api_observers_and_counts": {
+      "API_dispatched": true,
+      "action": "create",
+      "allocation_profiles": {
+        "API_dispatched": true,
+        "after": {
+          "bytes": 16323,
+          "completed": true,
+          "content_type": "application/octet-stream",
+          "endpoint": "/debug/pprof/heap?gc=1&debug=0",
+          "finished_at_utc": "2026-11-13T13:12:21.663274864Z",
+          "path": "/data1/compactfs-create-alloc-9g37r2fu/run/profiles/current-P16.after.heap.pb.gz",
+          "requested_at_utc": "2026-11-13T13:12:21.525851825Z",
+          "sample_period": 524288,
+          "sample_types": [
+            "alloc_objects/count",
+            "alloc_space/bytes",
+            "inuse_objects/count",
+            "inuse_space/bytes"
+          ],
+          "seconds": 0.137425083,
+          "status_code": 200
+        },
+        "before": {
+          "bytes": 12018,
+          "completed": true,
+          "content_type": "application/octet-stream",
+          "endpoint": "/debug/pprof/heap?gc=1&debug=0",
+          "finished_at_utc": "2026-11-13T13:12:08.42684533Z",
+          "path": "/data1/compactfs-create-alloc-9g37r2fu/run/profiles/current-P16.before.heap.pb.gz",
+          "requested_at_utc": "2026-11-13T13:12:08.39013442Z",
+          "sample_period": 524288,
+          "sample_types": [
+            "alloc_objects/count",
+            "alloc_space/bytes",
+            "inuse_objects/count",
+            "inuse_space/bytes"
+          ],
+          "seconds": 0.036713405,
+          "status_code": 200
+        },
+        "completed": true,
+        "finished": true,
+        "forced_gc": true,
+        "request_timeout_seconds": 60,
+        "sampling": "daemon default sampling unchanged; observed profile period recorded separately",
+        "scope": "synchronous forced-GC daemon heap snapshots adjacent to CREATE; not throughput, API-only allocations, or a durability acknowledgement"
+      },
+      "api_finished_at_utc": "2026-11-13T13:12:21.525830016Z",
+      "api_seconds": 13.098977333,
+      "api_started_at_utc": "2026-11-13T13:12:08.426852688Z",
+      "attempted": 262144,
+      "close_errors": 0,
+      "closed": 262144,
+      "completed": true,
+      "concurrency": 16,
+      "created": 262144,
+      "daemon_after": {
+        "clock_ticks": 100,
+        "cpu_seconds": 25.55,
+        "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+        "system_ticks": 724,
+        "user_ticks": 1831
+      },
+      "daemon_before": {
+        "clock_ticks": 100,
+        "cpu_seconds": 7.23,
+        "scope": "process-wide /proc stat CPU; tick quantization, not leader-only CPU",
+        "system_ticks": 232,
+        "user_ticks": 491
+      },
+      "errors": 0,
+      "files": 262144,
+      "helper_after": {
+        "user_seconds": 0.897711,
+        "system_seconds": 4.933741,
+        "voluntary_switches": 1557738,
+        "involuntary_switches": 284
+      },
+      "helper_before": {
+        "user_seconds": 0.443094,
+        "system_seconds": 0.515341,
+        "voluntary_switches": 104709,
+        "involuntary_switches": 4
+      },
+      "job": "j000000",
+      "kind": "external-create-helper-v1",
+      "metadata_after": {
+        "getattr_requests": 619346,
+        "getxattr_requests": 1,
+        "lookup_requests": 362150,
+        "opendir_requests": 8,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4170
+      },
+      "metadata_before": {
+        "getattr_requests": 301447,
+        "getxattr_requests": 1,
+        "lookup_requests": 100006,
+        "opendir_requests": 8,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4170
+      },
+      "open_eintr_may_have_committed": 0,
+      "open_errors": 0,
+      "ops_per_second": 20012.554670171518,
+      "preflight_validated": true,
+      "root": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+      "statx_eintr_interruptions": 0,
+      "succeeded": 262144,
+      "whole_helper_seconds": 14.990437083,
+      "workers": [
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        },
+        {
+          "attempted": 16384,
+          "created": 16384,
+          "closed": 16384,
+          "succeeded": 16384,
+          "errors": 0,
+          "open_errors": 0,
+          "close_errors": 0,
+          "open_eintr_may_have_committed": 0
+        }
+      ]
+    },
+    "job_digest": "4cbdac51d02f61fbf0072f621f8f8eb2817b74d0365008d1541e3e79ec2c986d",
+    "base_digest": "21ab5ee83cea76ef8fc9795e35011ab4618088e71e2de43d5cf6e420746e268f",
+    "postcheck": {
+      "command": [
+        "/data1/compactfs-create-alloc-9g37r2fu/create-helper",
+        "-action",
+        "verify-present",
+        "-root",
+        "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+        "-owner",
+        "714eb62c486699de5896a48726b0fbd2",
+        "-files",
+        "262144",
+        "-base-files",
+        "100000",
+        "-concurrency",
+        "1",
+        "-base-digest",
+        "21ab5ee83cea76ef8fc9795e35011ab4618088e71e2de43d5cf6e420746e268f",
+        "-job",
+        "j000000"
+      ],
+      "stdout": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/004-verify-present-P1.json",
+      "stderr": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/004-verify-present-P1.stderr",
+      "started_utc": "2026-11-13T13:12:21Z",
+      "pid": 1147432,
+      "owned_session_id": 1147432,
+      "owned_initial_pgid": 1147432,
+      "exit_code": 0,
+      "owned_session_members_before_cleanup": [],
+      "owned_session_members_after": [],
+      "whole_process_seconds": 6.674323826096952,
+      "stdout_sha256": "3d71d49b724ce7d06b5ef01f2537b5995cdfae51076926682baceca0bfa97ef0",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fresh_reopen": {
+      "command": [
+        "/data1/compactfs-create-alloc-9g37r2fu/create-helper",
+        "-action",
+        "verify-present",
+        "-root",
+        "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+        "-owner",
+        "714eb62c486699de5896a48726b0fbd2",
+        "-files",
+        "262144",
+        "-base-files",
+        "100000",
+        "-concurrency",
+        "1",
+        "-base-digest",
+        "21ab5ee83cea76ef8fc9795e35011ab4618088e71e2de43d5cf6e420746e268f",
+        "-job",
+        "j000000",
+        "-job-digest",
+        "4cbdac51d02f61fbf0072f621f8f8eb2817b74d0365008d1541e3e79ec2c986d"
+      ],
+      "stdout": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/006-verify-present-P1.json",
+      "stderr": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/006-verify-present-P1.stderr",
+      "started_utc": "2026-11-13T13:12:31Z",
+      "pid": 1147482,
+      "owned_session_id": 1147482,
+      "owned_initial_pgid": 1147482,
+      "exit_code": 0,
+      "owned_session_members_before_cleanup": [],
+      "owned_session_members_after": [],
+      "whole_process_seconds": 7.224476143019274,
+      "stdout_sha256": "2c7ad43724944a4154a419cc94a45306c3203909a7644b3a159abad97e5d77b5",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "fresh_reopen_verified": true,
+    "generations": [
+      {
+        "pid": 1147332,
+        "reason": "new owned volume seed/capture",
+        "command": [
+          "/data1/compactfs-create-alloc-9g37r2fu/compactfs-current",
+          "mount",
+          "--foreground",
+          "--config",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/config.toml",
+          "--backend",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/backend",
+          "--metadata",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/metadata.db",
+          "--metadata-engine",
+          "native",
+          "--cache",
+          "",
+          "--writeback=false",
+          "--sync-mode",
+          "backend",
+          "--codec",
+          "raw",
+          "--chunk-size",
+          "4MiB",
+          "--worker-mode",
+          "local",
+          "--metadata-backup=false",
+          "--auto-mount=false",
+          "--workers",
+          "4",
+          "--read-workers",
+          "4",
+          "--read-cache-bytes",
+          "32MiB",
+          "--write-queue",
+          "32",
+          "--kernel-metadata-cache=true",
+          "--direct-io=false",
+          "--readdirplus-auto=false",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc"
+        ],
+        "log": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/daemon-00.log",
+        "mountpoint": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+        "socket": "/data1/compactfs-create-alloc-9g37r2fu/home/.compactfs/run/c-61f794fe2bbb0e357e26979f.sock",
+        "closed": true,
+        "lifecycle": "stockWait+observedprocesswait0; no explicitServeDone hook",
+        "actual_mount": {
+          "raw": "555 374 0:48 / /data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+          "target": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+          "type": "fuse.compactfs",
+          "source": "compactfs"
+        },
+        "stats": {
+          "mount_point": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+          "pid": 1147332,
+          "started_at": "2026-11-13T13:12:00.026910623Z",
+          "updated_at": "2026-11-13T13:12:00.042268186Z",
+          "uptime_nanos": 15433211,
+          "codec_name": "raw",
+          "metadata_engine": "native",
+          "hash_algorithm": "xxh3-128",
+          "sync_mode": "backend",
+          "write_buffer_bytes": 0,
+          "write_buffer_pool_bytes": 0,
+          "write_buffer_allocations": 0,
+          "write_buffer_reuses": 0,
+          "write_buffer_zero_bytes": 0,
+          "raw_pending_jobs": 0,
+          "raw_pending_bytes": 0,
+          "raw_errors": 0,
+          "read_cache": {
+            "capacity_bytes": 33554432,
+            "used_bytes": 0,
+            "reserved_bytes": 0,
+            "in_flight": 0,
+            "workers": 4,
+            "ahead": 4,
+            "hits": 0,
+            "misses": 0,
+            "coalesced": 0,
+            "prefetches": 0,
+            "prefetch_hits": 0,
+            "evictions": 0,
+            "errors": 0
+          },
+          "memory": {
+            "heap_alloc": 6199120,
+            "heap_objects": 6258,
+            "total_alloc": 6914688,
+            "num_gc": 1,
+            "pause_total_ns": 28945,
+            "staged_inodes": 0
+          },
+          "fuse_metadata": {
+            "lookup_requests": 0,
+            "getattr_requests": 1,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0,
+            "getxattr_requests": 0
+          },
+          "fuse_operations": 0,
+          "read_operations": 0,
+          "read_bytes": 0,
+          "read_nanos": 0,
+          "read_borrowed_operations": 0,
+          "read_borrowed_bytes": 0,
+          "read_borrowed_inflight_bytes": 0,
+          "read_borrowed_peak_bytes": 0,
+          "read_borrowed_limit_bytes": 33554432,
+          "write_operations": 0,
+          "write_bytes": 0,
+          "write_nanos": 0,
+          "flush_operations": 0,
+          "flush_nanos": 0,
+          "fsync_operations": 0,
+          "fsync_nanos": 0,
+          "release_operations": 0,
+          "release_nanos": 0,
+          "queue_submitted_jobs": 0,
+          "queue_completed_jobs": 0,
+          "queue_pending_jobs": 0,
+          "queue_pending_bytes": 0,
+          "queue_errors": 0,
+          "chunk_put_operations": 0,
+          "chunk_put_bytes": 0,
+          "chunk_put_nanos": 0,
+          "chunk_put_errors": 0,
+          "put_operations": 0,
+          "put_bytes": 0,
+          "put_nanos": 0,
+          "put_errors": 0,
+          "encode_operations": 0,
+          "encode_bytes": 0,
+          "encode_nanos": 0,
+          "encode_errors": 0,
+          "encode_buffer_allocations": 0,
+          "encode_buffer_reuses": 0,
+          "encode_buffer_pool_bytes": 0,
+          "backend_stat_operations": 0,
+          "backend_stat_nanos": 0,
+          "backend_stat_errors": 0,
+          "backend_put_operations": 0,
+          "backend_put_bytes": 0,
+          "backend_put_nanos": 0,
+          "backend_put_errors": 0,
+          "backend_import_operations": 0,
+          "backend_import_bytes": 0,
+          "backend_import_nanos": 0,
+          "backend_import_fallbacks": 0,
+          "backend_range_operations": 0,
+          "backend_range_bytes": 0,
+          "backend_get_operations": 0,
+          "backend_get_bytes": 0,
+          "backend_get_nanos": 0,
+          "backend_get_errors": 0,
+          "cache_get_operations": 0,
+          "cache_get_bytes": 0,
+          "cache_get_nanos": 0,
+          "cache_get_errors": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_put_operations": 0,
+          "cache_put_bytes": 0,
+          "cache_put_nanos": 0,
+          "cache_put_errors": 0,
+          "decode_operations": 0,
+          "decode_bytes": 0,
+          "decode_nanos": 0,
+          "decode_errors": 0,
+          "last_error_at": "0001-01-01T00:00:00Z"
+        },
+        "ready_seconds": 0.02911901008337736,
+        "close_attempted": true,
+        "unmount": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        "exit_code": 0
+      },
+      {
+        "pid": 1147462,
+        "reason": "fresh native daemon fullpresent, no reseed",
+        "command": [
+          "/data1/compactfs-create-alloc-9g37r2fu/compactfs-current",
+          "mount",
+          "--foreground",
+          "--config",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/config.toml",
+          "--backend",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/backend",
+          "--metadata",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/volume/metadata.db",
+          "--metadata-engine",
+          "native",
+          "--cache",
+          "",
+          "--writeback=false",
+          "--sync-mode",
+          "backend",
+          "--codec",
+          "raw",
+          "--chunk-size",
+          "4MiB",
+          "--worker-mode",
+          "local",
+          "--metadata-backup=false",
+          "--auto-mount=false",
+          "--workers",
+          "4",
+          "--read-workers",
+          "4",
+          "--read-cache-bytes",
+          "32MiB",
+          "--write-queue",
+          "32",
+          "--kernel-metadata-cache=true",
+          "--direct-io=false",
+          "--readdirplus-auto=false",
+          "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc"
+        ],
+        "log": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/daemon-01.log",
+        "mountpoint": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+        "socket": "/data1/compactfs-create-alloc-9g37r2fu/home/.compactfs/run/c-61f794fe2bbb0e357e26979f.sock",
+        "closed": true,
+        "lifecycle": "stockWait+observedprocesswait0; no explicitServeDone hook",
+        "actual_mount": {
+          "raw": "555 374 0:48 / /data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+          "target": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+          "type": "fuse.compactfs",
+          "source": "compactfs"
+        },
+        "stats": {
+          "mount_point": "/data1/compactfs-create-alloc-9g37r2fu/run/case00/mntc",
+          "pid": 1147462,
+          "started_at": "2026-11-13T13:12:31.592285479Z",
+          "updated_at": "2026-11-13T13:12:31.600480906Z",
+          "uptime_nanos": 8295922,
+          "codec_name": "raw",
+          "metadata_engine": "native",
+          "hash_algorithm": "xxh3-128",
+          "sync_mode": "backend",
+          "write_buffer_bytes": 0,
+          "write_buffer_pool_bytes": 0,
+          "write_buffer_allocations": 0,
+          "write_buffer_reuses": 0,
+          "write_buffer_zero_bytes": 0,
+          "raw_pending_jobs": 0,
+          "raw_pending_bytes": 0,
+          "raw_errors": 0,
+          "read_cache": {
+            "capacity_bytes": 33554432,
+            "used_bytes": 0,
+            "reserved_bytes": 0,
+            "in_flight": 0,
+            "workers": 4,
+            "ahead": 4,
+            "hits": 0,
+            "misses": 0,
+            "coalesced": 0,
+            "prefetches": 0,
+            "prefetch_hits": 0,
+            "evictions": 0,
+            "errors": 0
+          },
+          "memory": {
+            "heap_alloc": 566938144,
+            "heap_objects": 4720017,
+            "total_alloc": 1159273632,
+            "num_gc": 21,
+            "pause_total_ns": 764471,
+            "staged_inodes": 0
+          },
+          "fuse_metadata": {
+            "lookup_requests": 0,
+            "getattr_requests": 1,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0,
+            "getxattr_requests": 0
+          },
+          "fuse_operations": 0,
+          "read_operations": 0,
+          "read_bytes": 0,
+          "read_nanos": 0,
+          "read_borrowed_operations": 0,
+          "read_borrowed_bytes": 0,
+          "read_borrowed_inflight_bytes": 0,
+          "read_borrowed_peak_bytes": 0,
+          "read_borrowed_limit_bytes": 33554432,
+          "write_operations": 0,
+          "write_bytes": 0,
+          "write_nanos": 0,
+          "flush_operations": 0,
+          "flush_nanos": 0,
+          "fsync_operations": 0,
+          "fsync_nanos": 0,
+          "release_operations": 0,
+          "release_nanos": 0,
+          "queue_submitted_jobs": 0,
+          "queue_completed_jobs": 0,
+          "queue_pending_jobs": 0,
+          "queue_pending_bytes": 0,
+          "queue_errors": 0,
+          "chunk_put_operations": 0,
+          "chunk_put_bytes": 0,
+          "chunk_put_nanos": 0,
+          "chunk_put_errors": 0,
+          "put_operations": 0,
+          "put_bytes": 0,
+          "put_nanos": 0,
+          "put_errors": 0,
+          "encode_operations": 0,
+          "encode_bytes": 0,
+          "encode_nanos": 0,
+          "encode_errors": 0,
+          "encode_buffer_allocations": 0,
+          "encode_buffer_reuses": 0,
+          "encode_buffer_pool_bytes": 0,
+          "backend_stat_operations": 0,
+          "backend_stat_nanos": 0,
+          "backend_stat_errors": 0,
+          "backend_put_operations": 0,
+          "backend_put_bytes": 0,
+          "backend_put_nanos": 0,
+          "backend_put_errors": 0,
+          "backend_import_operations": 0,
+          "backend_import_bytes": 0,
+          "backend_import_nanos": 0,
+          "backend_import_fallbacks": 0,
+          "backend_range_operations": 0,
+          "backend_range_bytes": 0,
+          "backend_get_operations": 0,
+          "backend_get_bytes": 0,
+          "backend_get_nanos": 0,
+          "backend_get_errors": 0,
+          "cache_get_operations": 0,
+          "cache_get_bytes": 0,
+          "cache_get_nanos": 0,
+          "cache_get_errors": 0,
+          "cache_hits": 0,
+          "cache_misses": 0,
+          "cache_put_operations": 0,
+          "cache_put_bytes": 0,
+          "cache_put_nanos": 0,
+          "cache_put_errors": 0,
+          "decode_operations": 0,
+          "decode_bytes": 0,
+          "decode_nanos": 0,
+          "decode_errors": 0,
+          "last_error_at": "0001-01-01T00:00:00Z"
+        },
+        "ready_seconds": 2.53612179600168,
+        "close_attempted": true,
+        "unmount": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": ""
+        },
+        "exit_code": 0
+      }
+    ],
+    "command_count": 7,
+    "log_count": 16
+  },
+  "allocations": {
+    "completed": true,
+    "scope": "offline parsed Go pprof raw four-column sampled totals; alloc columns after-before, not exact per-operation accounting",
+    "before": {
+      "period": 524288,
+      "sample_types": [
+        "alloc_objects/count",
+        "alloc_space/bytes",
+        "inuse_objects/count",
+        "inuse_space/bytes"
+      ],
+      "records": 370,
+      "totals": [
+        16699527,
+        952090487,
+        2240219,
+        212420351
+      ]
+    },
+    "after": {
+      "period": 524288,
+      "sample_types": [
+        "alloc_objects/count",
+        "alloc_space/bytes",
+        "inuse_objects/count",
+        "inuse_space/bytes"
+      ],
+      "records": 681,
+      "totals": [
+        53447570,
+        3274009802,
+        6272730,
+        677761981
+      ]
+    },
+    "delta": {
+      "period": 524288,
+      "sample_types": [
+        "alloc_objects/count",
+        "alloc_space/bytes",
+        "inuse_objects/count",
+        "inuse_space/bytes"
+      ],
+      "records": 514,
+      "totals": [
+        36748043,
+        2321919315,
+        4032511,
+        465341630
+      ]
+    },
+    "delta_alloc_space": 2321919315,
+    "delta_alloc_objects": 36748043,
+    "node_allocation_sites": {
+      "flat_bytes": 605065280,
+      "flat_objects": 9454050,
+      "percent_bytes": 26.058841756092633,
+      "percent_objects": 25.72667611170478
+    },
+    "corrected_source_list": "alloc-space-sites-02.stdout",
+    "first_source_list": "alloc-space-sites.stdout: command exit0 but source lookup failed; preserved, fixed offline only",
+    "space_flat_top12": [
+      {
+        "flat": 305154240,
+        "flat_percent_printed": "13.14%",
+        "cum": 305154240,
+        "cum_percent_printed": "13.14%",
+        "function": "github.com/lfhy/compactfs/fs/meta.nativeMake (inline)"
+      },
+      {
+        "flat": 299911040,
+        "flat_percent_printed": "12.92%",
+        "cum": 299911040,
+        "cum_percent_printed": "12.92%",
+        "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).own (inline)"
+      },
+      {
+        "flat": 167418479,
+        "flat_percent_printed": "7.21%",
+        "cum": 893600971,
+        "cum_percent_printed": "38.49%",
+        "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+      },
+      {
+        "flat": 148772750,
+        "flat_percent_printed": "6.41%",
+        "cum": 162929174,
+        "cum_percent_printed": "7.02%",
+        "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).addDentryLocked"
+      },
+      {
+        "flat": 113294599,
+        "flat_percent_printed": "4.88%",
+        "cum": 113294599,
+        "cum_percent_printed": "4.88%",
+        "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open"
+      },
+      {
+        "flat": 102273605,
+        "flat_percent_printed": "4.40%",
+        "cum": 102273605,
+        "cum_percent_printed": "4.40%",
+        "function": "github.com/lfhy/compactfs/export/fuse.(*Node).newChild"
+      },
+      {
+        "flat": 98570112,
+        "flat_percent_printed": "4.25%",
+        "cum": 116396176,
+        "cum_percent_printed": "5.01%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).writevFD"
+      },
+      {
+        "flat": 98569792,
+        "flat_percent_printed": "4.25%",
+        "cum": 119017336,
+        "cum_percent_printed": "5.13%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest.func1 (inline)"
+      },
+      {
+        "flat": 90296887,
+        "flat_percent_printed": "3.89%",
+        "cum": 90296887,
+        "cum_percent_printed": "3.89%",
+        "function": "github.com/lfhy/compactfs/fs/meta.nativeEncodeFrame"
+      },
+      {
+        "flat": 72884928,
+        "flat_percent_printed": "3.14%",
+        "cum": 72884928,
+        "cum_percent_printed": "3.14%",
+        "function": "github.com/lfhy/compactfs/fs/meta.encodeEntry"
+      },
+      {
+        "flat": 67378023,
+        "flat_percent_printed": "2.90%",
+        "cum": 387124297,
+        "cum_percent_printed": "16.67%",
+        "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).create"
+      },
+      {
+        "flat": 64490376,
+        "flat_percent_printed": "2.78%",
+        "cum": 162011480,
+        "cum_percent_printed": "6.98%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).write.func1 (inline)"
+      }
+    ],
+    "objects_flat_top12": [
+      {
+        "flat": 4767989,
+        "flat_percent_printed": "12.97%",
+        "cum": 4767989,
+        "cum_percent_printed": "12.97%",
+        "function": "github.com/lfhy/compactfs/fs/meta.nativeMake (inline)"
+      },
+      {
+        "flat": 4686061,
+        "flat_percent_printed": "12.75%",
+        "cum": 4686061,
+        "cum_percent_printed": "12.75%",
+        "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).own (inline)"
+      },
+      {
+        "flat": 3233203,
+        "flat_percent_printed": "8.80%",
+        "cum": 4511174,
+        "cum_percent_printed": "12.28%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest.func1 (inline)"
+      },
+      {
+        "flat": 2796294,
+        "flat_percent_printed": "7.61%",
+        "cum": 3910422,
+        "cum_percent_printed": "10.64%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).writevFD"
+      },
+      {
+        "flat": 2392099,
+        "flat_percent_printed": "6.51%",
+        "cum": 2392099,
+        "cum_percent_printed": "6.51%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).withFD (inline)"
+      },
+      {
+        "flat": 1343549,
+        "flat_percent_printed": "3.66%",
+        "cum": 4642285,
+        "cum_percent_printed": "12.63%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).write.func1 (inline)"
+      },
+      {
+        "flat": 1310750,
+        "flat_percent_printed": "3.57%",
+        "cum": 1310750,
+        "cum_percent_printed": "3.57%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).putReadBuf (inline)"
+      },
+      {
+        "flat": 1245203,
+        "flat_percent_printed": "3.39%",
+        "cum": 7067129,
+        "cum_percent_printed": "19.23%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest"
+      },
+      {
+        "flat": 1152370,
+        "flat_percent_printed": "3.14%",
+        "cum": 1152370,
+        "cum_percent_printed": "3.14%",
+        "function": "internal/bytealg.MakeNoZero"
+      },
+      {
+        "flat": 1146923,
+        "flat_percent_printed": "3.12%",
+        "cum": 1146923,
+        "cum_percent_printed": "3.12%",
+        "function": "bytes.Clone (inline)"
+      },
+      {
+        "flat": 906607,
+        "flat_percent_printed": "2.47%",
+        "cum": 906607,
+        "cum_percent_printed": "2.47%",
+        "function": "github.com/hanwen/go-fuse/v2/fuse.newNotifyRequest (inline)"
+      },
+      {
+        "flat": 786444,
+        "flat_percent_printed": "2.14%",
+        "cum": 786444,
+        "cum_percent_printed": "2.14%",
+        "function": "context.WithoutCancel (inline)"
+      }
+    ],
+    "full_top60_artifact": "/data1/compactfs-create-alloc-9g37r2fu/allocation-summary.json"
+  },
+  "additional_sites": {
+    "batch_ops_append": {
+      "file": "fs/meta/native_queue.go",
+      "line": 183,
+      "flat_bytes": 159029455,
+      "percent_bytes": 6.849051729431003
+    },
+    "prepare_function": {
+      "flat_bytes": 167418479,
+      "cumulative_bytes": 893600971,
+      "percent_cumulative": 38.48544457282315
+    },
+    "functional_nativePut": {
+      "cumulative_bytes": 281559840,
+      "percent_cumulative": 12.126168130868061,
+      "interpretation": "candidate-related inclusive set includes necessary allocations; not removable budget or throughput ceiling"
+    }
+  },
+  "correctness": {
+    "terminal_sync_before_full_validation": true,
+    "ordinary_and_force_sync_attributes_and_info": true,
+    "fresh_no_reseed_same_full_digest": true,
+    "two_ordinary_daemons": true,
+    "lifecycle": "existing stock Wait plus process wait0, not explicit ServeDone hook",
+    "guards": {
+      "completed": true,
+      "checked_at_utc": "2026-11-13T13:16:35.272325+00:00",
+      "checks": {
+        "run_completed": true,
+        "all_790_bindings": true,
+        "production_hashes": true,
+        "cpfs_mount_same_initial": true,
+        "model_mount_same": true,
+        "main_runtime_inputs_same_as_clean_tree": true,
+        "main_git_clean": true,
+        "owned_mounts_absent": true,
+        "owned_pids_absent": true,
+        "owned_sockets_absent": true,
+        "owned_sessions_empty": true,
+        "no_other_go_or_fixture_load": true,
+        "two_ordinary_generations": true
+      },
+      "ready_sha256": "a5ec68fcb9f78b48300bfcfc9cd9a47697b30c3cf6732491fe7a01bf8f4cc110",
+      "results_sha256": "9b37ecbd36e5b1fe87dc7e42c7849b089e5252e1e9210382bbb4d621368fb376",
+      "source_inputs": 760,
+      "bound_inputs": 790,
+      "production_files": {
+        "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+        "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+      },
+      "production_mounts": {
+        "cpfs": [
+          {
+            "raw": "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+            "target": "/cpfs",
+            "type": "fuse.compactfs",
+            "source": "compactfs"
+          }
+        ],
+        "model": [
+          {
+            "raw": "159 74 0:53 / /mnt/model rw,nosuid,nodev,relatime shared:473 - fuse.jwanfs 20006-model rw,user_id=0,group_id=0,default_permissions,allow_other",
+            "target": "/mnt/model",
+            "type": "fuse.jwanfs",
+            "source": "20006-model"
+          }
+        ]
+      }
+    }
+  },
+  "qualification": {
+    "diagnostics": {
+      "receipt": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/results.json",
+      "normal_leaf_pass": 9,
+      "race_leaf_pass": 9,
+      "fail": 0,
+      "skip": 0
+    },
+    "related_test_vet_build": {
+      "receipt": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-receipt.json",
+      "all_pass": true,
+      "scope": "CGO0 core/export/cmd normal tests; whole-repo vet; trimpath product build",
+      "terminal_test_events": {
+        "pass": 874,
+        "skip": 27
+      },
+      "leaf_test_events": {
+        "pass": 746,
+        "skip": 27
+      }
+    },
+    "external_helper": {
+      "receipt": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/validation.json",
+      "normal_leaf_pass": 29,
+      "race_leaf_pass": 29,
+      "fail": 0,
+      "skip": 0,
+      "source_changed": false,
+      "pure_go_build": true
+    },
+    "runner": {
+      "tests": 9,
+      "three_runs_all_pass": true,
+      "scope": "control/ownership/failure-only Python tests; not mounted kernel regressions"
+    }
+  },
+  "history": [
+    {
+      "stage": "external tool setup",
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/allocation-setup-01.json",
+      "status": "parent had already created owned tool-qa dir, FileExistsError before any Go; reused exact directory; no replay of Go or actual workload"
+    },
+    {
+      "stage": "offline source lookup",
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/sites-command.json",
+      "exit_code": 0,
+      "source_lookup_succeeded": false,
+      "status": "pprof stdout reports trimpath source file not found; preserved unchanged"
+    },
+    {
+      "stage": "offline source lookup correction",
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/sites-command-02.json",
+      "exit_code": 0,
+      "source_lookup_succeeded": true,
+      "status": "added trim_path/source_path and mapped original profiles; no mutation/profile replay"
+    },
+    {
+      "stage": "independent checker format correction",
+      "first_result": "three format false mismatches: alloc_objects top table scientific-notation percentage; two mountinfo list encodings",
+      "original_bytes_preserved": false,
+      "first_version_overwritten": true,
+      "reconstructed_script_is_not_original": true,
+      "final_checks": {
+        "passed": 1980,
+        "failed": 0
+      },
+      "no_workload_or_profile_replay": true,
+      "history_artifact": "/data1/compactfs-create-alloc-9g37r2fu/independent-history.json"
+    }
+  ],
+  "limitations": [
+    "default rate512KiB sampled estimates; before/after eachforceoneGC and affect pools",
+    "post profile before terminalSync includes observer/backgroundnoise and may omit nativeasync tail; not exact pureAPI or durabletotal",
+    "ordinary stockWait+observedprocess0, no explicitServeDone hook",
+    "no XFS throughput measurement; all raw timing retained for provenance only",
+    "sampled estimates, not exact API allocation counts or natural-GC performance",
+    "native async tail may continue across snapshot; final fsync/full reopen are later separate validation",
+    "daemon CPU includes both forcedGC/profile requests, helper API CPU excludes them; do not compare as same-scope CPU",
+    "self sites are disjoint; do not add inclusive parent and child values",
+    "aggregate FUSE metadata counters omit several opcodes and do not count all protocol requests",
+    "no full xfstests or same-round XFS throughput matrix"
+  ],
+  "decision": {
+    "product_create_algorithm_changed": false,
+    "diagnostic_endpoints_adopted": true,
+    "next": "qualify selective early private generation only for prepare attempts already known to contain multiple callbacks; keep single callback prefix4, snapshot freeze, rollback/retry and exhaustion fallback",
+    "scope": "new hypothesis only, previously unconditional owner regressed small transactions15-19%; no tested speedup for this candidate",
+    "goal_status": "active, unmet"
+  },
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/allocation-summary.json",
+      "bytes": 26030,
+      "sha256": "36eb681150020aebfdc343cd97c1e5e9c6edcd8924296159356fd7163e78aa8a"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/analyze-profile.py",
+      "bytes": 2280,
+      "sha256": "61444f0495cd133b69e70cc9fc57f758e52093bfc1e748e56ffd90559506122d"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/analyze.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/analyze.stdout",
+      "bytes": 35,
+      "sha256": "6a6652a0f16cf3762cf6a0d46c27dfbe228c15f589946a7e7c609fa605c47f61"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/candidate.patch",
+      "bytes": 10003,
+      "sha256": "dea73b2d3b44cce39fdfd5f91802a0d51ef904570f5ebd11bfd0208f4f96e1c0"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/compactfs",
+      "bytes": 55079978,
+      "sha256": "cc56b1fdac6e82674a75931716c9390a53d7c2f938c22cdfd85e3bcaf48685d5"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/environment.json",
+      "bytes": 543,
+      "sha256": "91d6f3c6f836b6880949c1b7f76b59dbe5be35083afbf1adbb74621fbbd06f79"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/final-check.json",
+      "bytes": 1202,
+      "sha256": "3702d81e6a3fb7438aea53d950013b653156730aebf18f2781db67b00b43b6da"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/normal.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/normal.stdout.jsonl",
+      "bytes": 8680,
+      "sha256": "77fc3be50ed18c6840e62ec932dedcfb37cca4cf56cab3738054a2409459e784"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/race.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/race.stdout.jsonl",
+      "bytes": 8687,
+      "sha256": "ae3a997af80fc34cd47e5b1773f29b4abe671a4f961e9d909099ff35ad974f39"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/results.json",
+      "bytes": 3022,
+      "sha256": "b2698843b89cb3c20ce7cd5c1fe6b676df15dcc23bfe4da996a95c5ee4fe8635"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-00.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-00.stdout",
+      "bytes": 1575009,
+      "sha256": "4aa502ea80ccfc156e599b66d63ae07315cb9277ae9d806287a162c2f70cd68b"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-01.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-01.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-02.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-02.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-receipt.json",
+      "bytes": 1734,
+      "sha256": "485ee4a0a3d88bb82aadd4a62ea722d149b192c519c6d6b53335e9e9fddb5227"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/root-review.json",
+      "bytes": 2743,
+      "sha256": "45d833bc4f97403d57ead8f9fb1089695b275d4f3a88d38f4f7afd6edac3ad14"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/capability-qa/source-before.json",
+      "bytes": 372,
+      "sha256": "845ccfa9f65ff5a7201adc2ab4d94a76cc136ab83ae98fb28e232e2bb2733a4c"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/compactfs-current",
+      "bytes": 55079930,
+      "sha256": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/create-alloc-helper",
+      "bytes": 9128191,
+      "sha256": "ecc7f70b01ed1094e9ba0c2f3b841e7421f7c5e5ff64e279df9e819579fca852"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/create-helper",
+      "bytes": 9076347,
+      "sha256": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/execute.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/execute.stdout",
+      "bytes": 188,
+      "sha256": "7c269172c6c1b61bf14186349b6ce34351db5feeb8a6b9369686e9b70f1d9a11"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/initial.json",
+      "bytes": 853,
+      "sha256": "5393c374168519a81335907f044c322aed64c41ce19b7c1d6adc81a85e0759e2"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/after-raw.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/after-raw.stdout",
+      "bytes": 121997,
+      "sha256": "ce2903685355f2bb48c226fef9f8b154cb8ddc289697e52d701e3cb98ce429a6"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc-space-sites-02.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc-space-sites-02.stdout",
+      "bytes": 5118,
+      "sha256": "cbe9da12774c7c1ec7bde66ae7750d5c2995c218762522d629314ebc2b0e572c"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc-space-sites.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc-space-sites.stdout",
+      "bytes": 980,
+      "sha256": "6f92dcf6b00a8bd581bab2a654b05a635ccb81006eb36545a8f891756300fc47"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_objects-cum.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_objects-cum.stdout",
+      "bytes": 6080,
+      "sha256": "7f9911be3af7d9153c520150cd01cdaa98936067df16fe20d1f5ba6f91f8fb97"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_objects-flat.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_objects-flat.stdout",
+      "bytes": 5961,
+      "sha256": "73a088084208d78e59ee1f4c84bcb85d89f8035563988a0d35513fcaefdf12b9"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_space-cum.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_space-cum.stdout",
+      "bytes": 6210,
+      "sha256": "27315bc88545c32c396bf520c824d2b7356c1f935e1a9232bbbf785fda17b4d9"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_space-flat.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/alloc_space-flat.stdout",
+      "bytes": 5968,
+      "sha256": "07215bd05617d23f366d97dd9987d7b7632271a1b292724cb2575aab4d2e5e65"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/before-raw.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/before-raw.stdout",
+      "bytes": 77353,
+      "sha256": "af3c24eab5ce01510dbf94989f4682731241d39a3dbfc264bfb5972a47acdfa0"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/commands.json",
+      "bytes": 7026,
+      "sha256": "e5b2c2af3e9d9026e1fbc240366a6dafd6e40b4f136ce72ccb7a498852fe8fbe"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/delta-raw.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/delta-raw.stdout",
+      "bytes": 91481,
+      "sha256": "59ac3d8521291a6240762546b5fd81a38d7d5e3a774d937d88db489bd93db02f"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/sites-command-02.json",
+      "bytes": 991,
+      "sha256": "337afec3ad46ec7993821289e1d7a39d0490d7c81ba8f4779d0485ecb58b9d90"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/offline/sites-command.json",
+      "bytes": 712,
+      "sha256": "25d9c8513b681a640c21c652fd65b34b675bcae3355c73b4d8d6ab8f46ef3fd8"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/plan.json",
+      "bytes": 1745,
+      "sha256": "ccbdfa59fd8b048beb0f8ec07961f8373b41ebf96d503408178c8a55836a4f08"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/ready.json",
+      "bytes": 116697,
+      "sha256": "a5ec68fcb9f78b48300bfcfc9cd9a47697b30c3cf6732491fe7a01bf8f4cc110"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/root-final-guards.json",
+      "bytes": 1611,
+      "sha256": "0be675872eeda73d448f3ff0ad3a9004561b0241d897b92e2f1a031f341dcd80"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/000-initial-stats.json",
+      "bytes": 2518,
+      "sha256": "a19ca80a29413258e91a0d7f494d7562f924bdad3292ead779e200fb41910d5b"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/000-initial-stats.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/001-seed-base-P16.json",
+      "bytes": 325,
+      "sha256": "787d9f0366ddea9eabea685521aebd63bf6b566fb6e3b62aa3678ca0cadef790"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/001-seed-base-P16.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/002-create-P16.json",
+      "bytes": 5231,
+      "sha256": "d9f74d2c3c9b0fd1d200a826d62ce344ce8b3470bccd883e57b12657a1a78dc0"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/002-create-P16.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/003-sync-dirs-P1.json",
+      "bytes": 277,
+      "sha256": "1fda0a3e4f3d51fcb3f011707099239582bbee4baf6e6e2038f6182ec8acf3d2"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/003-sync-dirs-P1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/004-verify-present-P1.json",
+      "bytes": 507,
+      "sha256": "3d71d49b724ce7d06b5ef01f2537b5995cdfae51076926682baceca0bfa97ef0"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/004-verify-present-P1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/005-initial-stats.json",
+      "bytes": 2527,
+      "sha256": "d17c53aff281d7113f6360033f20059a2f46f5cf00f17bbd082ea953aa144fa8"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/005-initial-stats.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/006-verify-present-P1.json",
+      "bytes": 507,
+      "sha256": "2c7ad43724944a4154a419cc94a45306c3203909a7644b3a159abad97e5d77b5"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/006-verify-present-P1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/daemon-00.log",
+      "bytes": 159,
+      "sha256": "352aefe9c920311ebac2d84e88db18146f505cef94810e5655c0c6663870098e"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/logs/daemon-01.log",
+      "bytes": 159,
+      "sha256": "352aefe9c920311ebac2d84e88db18146f505cef94810e5655c0c6663870098e"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/profiles/current-P16.after.heap.pb.gz",
+      "bytes": 16323,
+      "sha256": "3772954353673cf191add6c8f96b9975fc48b088d2b0d8855e63c22dcb16a38d"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/profiles/current-P16.before.heap.pb.gz",
+      "bytes": 12018,
+      "sha256": "18bf72609e585d4d2f22d9a3b32146094677f196e93d6bd6b07767637be7c6a4"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run/results.json",
+      "bytes": 36223,
+      "sha256": "9b37ecbd36e5b1fe87dc7e42c7849b089e5252e1e9210382bbb4d621368fb376"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/run.py",
+      "bytes": 14988,
+      "sha256": "5e3ad3e52c886e527d2d924b0e513a9dffeb28a0d48ea33a4aee9bf582fd55d7"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/runtime-profile-protocol.json",
+      "bytes": 1331,
+      "sha256": "440f8c66e36ec70e6ca7c2a6c68f8a2c5eb3b0062901b4327868e30b1fa962aa"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/source-manifest.json",
+      "bytes": 111478,
+      "sha256": "76c546f7d96fb4aeb7ecef409bd23e7c465dbcf1a90e67ddd3d386519306ab3c"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/started.json",
+      "bytes": 169,
+      "sha256": "fea6277ad913b7fcc80d9213eac1374422e639fea1cb84b0d797c5fd240f69f4"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/test_runner.py",
+      "bytes": 6228,
+      "sha256": "1a70e1bfa346f20a0e9b53cef34155b3348fa1c2f9935df05d7bf7c2fd6478c1"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/allocation-setup-01.json",
+      "bytes": 187,
+      "sha256": "6c47e69c3d621fdd4f1d008c2d11b67d6f3896bf1c7ecdd19e247eace43de83f"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/build-info.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/build-info.stdout",
+      "bytes": 391,
+      "sha256": "94dd092d932ab27daeae40086d8880571ca9d7522c94baee4f74760611a7d4f3"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/build.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/normal.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/normal.stdout",
+      "bytes": 26182,
+      "sha256": "703a2d55f1a524ec906a5f3847e7eeac82f6dd66362f4da75d4eea3d1288b041"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/product-build.json",
+      "bytes": 803,
+      "sha256": "d78c27bb00730ef2242aaf066f8df1e1197c8076273d0197e5f5d30330e2f3d3"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/product-build.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/product-build.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/race.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/race.stdout",
+      "bytes": 26211,
+      "sha256": "a584e6bc3fcd184994d6348021ab090c26f005e59caa1f8dc1e4f3ac4cb4d45b"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-01.stderr",
+      "bytes": 1368,
+      "sha256": "b4c1f2c857ca1468c61eb8a55b74a7003f3beac0d57fc7a14b940b10bf9fd183"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-01.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-02.stderr",
+      "bytes": 1368,
+      "sha256": "b4c1f2c857ca1468c61eb8a55b74a7003f3beac0d57fc7a14b940b10bf9fd183"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-02.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-03.stderr",
+      "bytes": 1368,
+      "sha256": "b4c1f2c857ca1468c61eb8a55b74a7003f3beac0d57fc7a14b940b10bf9fd183"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/runner-03.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/source-before.json",
+      "bytes": 1154,
+      "sha256": "e1ca66398c4715075cfdfbbac827b73e499351f2e852fa85e1b634121bea589e"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tool-qa/validation.json",
+      "bytes": 7558,
+      "sha256": "30c3808efee95f4ef0233d2974e152843f9a395e2fb286cb41a6f64d8d667b0e"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/allocation-helper.diff",
+      "bytes": 24529,
+      "sha256": "603aa6ce2068db91f22698228372699e23d85551434c1f3088b990025b8c970a"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-alloc.go",
+      "bytes": 11015,
+      "sha256": "1e18a6e653e0fc2549c14af23fca2e5931c00c63fad7d912925071215f8d2090"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-alloc_test.go",
+      "bytes": 12108,
+      "sha256": "54af080592f9424ea2d6eade207c30ed1777ca4485a9d4cda4ad34211549f0d0"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-helper.go",
+      "bytes": 19675,
+      "sha256": "8bb52060d557fafdf7ae8c62d046dc1510ad2b77a59df7f59d155a96aeb519bd"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-helper.go.original",
+      "bytes": 19612,
+      "sha256": "f473298222d53619df3ac3ade1885ee752f80f73926597e1be19a131ff87b31e"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-helper_test.go",
+      "bytes": 7202,
+      "sha256": "bb05e0b2bbffa3bf0c979b737d52a89d6fb8cfb9b0bec1ecdcd57f138b7a3354"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/create-helper_test.go.original",
+      "bytes": 7202,
+      "sha256": "bb05e0b2bbffa3bf0c979b737d52a89d6fb8cfb9b0bec1ecdcd57f138b7a3354"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/run-profile.py.original",
+      "bytes": 15239,
+      "sha256": "891efadcc1552cde52914eb4f303469a180ba0f745c66a7fabca9deeedfea4d2"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/runner.diff",
+      "bytes": 9188,
+      "sha256": "3756ed590e4cccdd705df784e2a0d44eb456ca60a3d9c4613cdf4b0730e8c4ce"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/tools/test_runner.py.original",
+      "bytes": 6334,
+      "sha256": "2096f05f7494abe38ca06c8a79481c865630690a8d74972c3c61104544464eda"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/unlink-helper",
+      "bytes": 9059520,
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/independent.py",
+      "bytes": 21067,
+      "sha256": "59831dca4fd14d60db2b2cba73627e256041616356a815ae17994e1f7d21e0ec"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/independent.json",
+      "bytes": 18059,
+      "sha256": "536e8a4f0e08766e592e8b4dff1c940fdd34e3639b437a019c79c4847fe55fef"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/independent-history.json",
+      "bytes": 2058,
+      "sha256": "f078fe45f04dcb01e8f1d7fe512d4f6de343ba5baac3de7a76a6337560ccaf9b"
+    },
+    {
+      "path": "/data1/compactfs-create-alloc-9g37r2fu/independent-reconstructed.py",
+      "bytes": 21005,
+      "sha256": "307c7de74a62a68ae19686a6f898e78983282413adb488aef993c7ab591f4ba9"
+    }
+  ],
+  "independent_audit": {
+    "completed": true,
+    "checks": {
+      "passed": 1980,
+      "failed": 0
+    },
+    "verdict": "PASS",
+    "receipt": "/data1/compactfs-create-alloc-9g37r2fu/independent.json",
+    "script": "/data1/compactfs-create-alloc-9g37r2fu/independent.py",
+    "history": "/data1/compactfs-create-alloc-9g37r2fu/independent-history.json",
+    "method": "Python standard library only: direct gzip/protobuf decoding, independent leaf/cumulative frame attribution, text/table comparison, SHA256 and read-only /proc guards. No Go, pprof, mount, workload or source edits."
+  }
+}
