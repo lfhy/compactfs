@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[热缓存内核路径采样](metadata-warm-kernel-profile-20261113.md)用冻结runtime194/tool78完成8窗145464320次stat，零metadata RPC仍实际执行FUSE权限/dentry/属性缓存hook；wide窗口FUSE内核self约8.5–9.1%，不是全部吞吐差距的归因。wholehelper周期、self/inclusive与样本限制分别记录，未改产品或权限配置，不替代未加采样器的吞吐对照。
+
 [当前热读对照](metadata-warm-read-validation-20261113.md)完成六项三轮36窗：hot stat为XFS的92.6%/93.4%，宽集89.6%/91.8%，Names116.6%，Info95.7%。stat实际协议请求增量为零，剩余差距未进入Meta；首次访问尚缺匹配对照，命名修改仍有差距。新helper口径、全量预热/字段校验、固定次数及普通关闭重开分别绑定，不与历史绝对速率直接混比。
 
 [Unlink准备预编码对照](metadata-unlink-preparation-validation-20261113.md)的微筛从336→240B/5→3alloc，但18例同盘真实吞吐P1/P16配对中位+0.0081%/+3.6673%，因逐轮门槛失败停止不合入；XFS仍快2.68176/2.12050倍。阶段移动、首次fixture失败及完整回归/关闭边界见报告。

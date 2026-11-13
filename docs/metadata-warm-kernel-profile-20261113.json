@@ -1,0 +1,663 @@
+{
+  "status": "diagnostic_completed_no_product_tuning_no_goal_completion",
+  "sampled_runtime": {
+    "product_commit": "194c79147f2994446171f59e930952f01e636ad8",
+    "product_sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+    "helper_commit": "78abb4fb0b6c32f0014ee2db6f81edceb3031209",
+    "helper_sha256": "9dc51dc792da9adbbe90c09ac6f7e2b5c8dffdcd1082f9bb51f4790e79120357",
+    "current_main_before_documentation": "33bea258379e9df10a67c35e9307a28c45351228",
+    "current_main_not_sampled": true
+  },
+  "method": {
+    "windows": 8,
+    "stat_operations": 145464320,
+    "datasets": "two new owned100k empty regular0644 sets, same /data1 XFS NVMe, native and directXFS; hot first1024 subset",
+    "warm": "each window full100k attributes then complete Info pass; pause0",
+    "full_field_checks": 22,
+    "CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "event": "cycles",
+    "frequency": 299,
+    "callgraph": "fp",
+    "scope": "perf-launched helper and inherited threads only, whole helper including startup/pathprep/runtime/API/report; envstartup excluded from helper denominator; no daemon attach or offCPU",
+    "denominator": "successful recorded helper event-period sum; user/kernel sampled-period shares, not sample-count ratios, walltime or wholehost",
+    "inclusive_rule": "per symbol/family each sample counted once; inclusive overlaps self/other symbols and must not be added",
+    "fixed_operations": {
+      "hot-P1": 4000000,
+      "hot-P16": 35466240,
+      "wide-P1": 4000000,
+      "wide-P16": 29265920
+    }
+  },
+  "rows": [
+    {
+      "index": 0,
+      "system": "native",
+      "task": "hot-P1",
+      "P": 1,
+      "API_operations": 4000000,
+      "API_seconds_context_only": 3.621187655,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "input_perf_data_sha256": "cf18eacbc80768708e6c179e16785ba6e6e7039069ec8c5240cbd64e12439cc7",
+      "helper": {
+        "samples": 1183,
+        "period": 11013674121,
+        "first_sample": 781848.177493856,
+        "last_sample": 781851.800168287,
+        "period_by_mode": {
+          "U": 2585347335,
+          "K": 8428326786
+        },
+        "sample_count_by_mode": {
+          "U": 283,
+          "K": 900
+        },
+        "percent_by_period": {
+          "U": 23.47397704523021,
+          "K": 76.52602295476979
+        },
+        "approx_sampled_period_per_API_operation": 2753.41853025,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 0,
+        "unresolved_self_period": 0,
+        "samples_with_any_unresolved_frame": 1,
+        "period_with_any_unresolved_frame": 9971546,
+        "max_observed_depth": 28,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 265631967,
+          "self_percent": 2.411837903334311,
+          "inclusive_union_samples": 55,
+          "inclusive_union_period": 502292619,
+          "inclusive_union_percent": 4.560627211969785
+        },
+        "xfs_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": 0.0
+    },
+    {
+      "index": 1,
+      "system": "xfs",
+      "task": "hot-P1",
+      "P": 1,
+      "API_operations": 4000000,
+      "API_seconds_context_only": 3.3725522310000002,
+      "metadata_delta": null,
+      "input_perf_data_sha256": "8aaa9b8cba7eb7192f3870fbf1897f9b617d15606f0c972eab7ea388caafd7fd",
+      "helper": {
+        "samples": 1101,
+        "period": 10291092279,
+        "first_sample": 781853.80555681,
+        "last_sample": 781857.178776195,
+        "period_by_mode": {
+          "K": 7619569183,
+          "U": 2671523096
+        },
+        "sample_count_by_mode": {
+          "K": 817,
+          "U": 284
+        },
+        "percent_by_period": {
+          "K": 74.04043202050079,
+          "U": 25.959567979499216
+        },
+        "approx_sampled_period_per_API_operation": 2572.77306975,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 0,
+        "unresolved_self_period": 0,
+        "samples_with_any_unresolved_frame": 0,
+        "period_with_any_unresolved_frame": 0,
+        "max_observed_depth": 30,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        },
+        "xfs_kernel": {
+          "self_period": 170653334,
+          "self_percent": 1.6582625961700406,
+          "inclusive_union_samples": 21,
+          "inclusive_union_period": 189979728,
+          "inclusive_union_percent": 1.8460599016070682
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": null
+    },
+    {
+      "index": 2,
+      "system": "xfs",
+      "task": "hot-P16",
+      "P": 16,
+      "API_operations": 35466240,
+      "API_seconds_context_only": 4.945568011,
+      "metadata_delta": null,
+      "input_perf_data_sha256": "65610a73aa111f7530c0e6938d5a11347c85cde7868c530527ed79459ac3822d",
+      "helper": {
+        "samples": 10804,
+        "period": 102955505388,
+        "first_sample": 781859.569771844,
+        "last_sample": 781864.516385563,
+        "period_by_mode": {
+          "K": 74335425213,
+          "U": 28620080175
+        },
+        "sample_count_by_mode": {
+          "K": 7806,
+          "U": 2998
+        },
+        "percent_by_period": {
+          "K": 72.20150581832235,
+          "U": 27.79849418167765
+        },
+        "approx_sampled_period_per_API_operation": 2902.915713309333,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 4,
+        "unresolved_self_period": 39190907,
+        "samples_with_any_unresolved_frame": 25,
+        "period_with_any_unresolved_frame": 245431745,
+        "max_observed_depth": 36,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        },
+        "xfs_kernel": {
+          "self_period": 1322118840,
+          "self_percent": 1.284165266361851,
+          "inclusive_union_samples": 158,
+          "inclusive_union_period": 1515758918,
+          "inclusive_union_percent": 1.4722465906875821
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": null
+    },
+    {
+      "index": 3,
+      "system": "native",
+      "task": "hot-P16",
+      "P": 16,
+      "API_operations": 35466240,
+      "API_seconds_context_only": 5.273138982,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "input_perf_data_sha256": "5c5105e7d277219a5fafc976af0a789d5c5c5fc792ce7d73afe0e6f0b7d845c1",
+      "helper": {
+        "samples": 11512,
+        "period": 110264676176,
+        "first_sample": 781867.264667895,
+        "last_sample": 781872.536884681,
+        "period_by_mode": {
+          "K": 79579659010,
+          "U": 30685017166
+        },
+        "sample_count_by_mode": {
+          "K": 8305,
+          "U": 3207
+        },
+        "percent_by_period": {
+          "K": 72.17148933805254,
+          "U": 27.82851066194746
+        },
+        "approx_sampled_period_per_API_operation": 3109.0038350837303,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 4,
+        "unresolved_self_period": 38107846,
+        "samples_with_any_unresolved_frame": 19,
+        "period_with_any_unresolved_frame": 170809879,
+        "max_observed_depth": 37,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 3701582635,
+          "self_percent": 3.356997692617066,
+          "inclusive_union_samples": 576,
+          "inclusive_union_period": 5498721515,
+          "inclusive_union_percent": 4.986838673722819
+        },
+        "xfs_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": 0.01
+    },
+    {
+      "index": 4,
+      "system": "native",
+      "task": "wide-P1",
+      "P": 1,
+      "API_operations": 4000000,
+      "API_seconds_context_only": 5.027433251,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "input_perf_data_sha256": "3b836c2af4f20fc4fc7c4dcb98bf9756ed17d8cd333886c2daf6ce6f2643863e",
+      "helper": {
+        "samples": 1665,
+        "period": 15979232800,
+        "first_sample": 781874.911536016,
+        "last_sample": 781879.989512369,
+        "period_by_mode": {
+          "K": 11852689107,
+          "U": 4126543693
+        },
+        "sample_count_by_mode": {
+          "K": 1204,
+          "U": 461
+        },
+        "percent_by_period": {
+          "K": 74.17558311685653,
+          "U": 25.824416883143478
+        },
+        "approx_sampled_period_per_API_operation": 3994.8082,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 1,
+        "unresolved_self_period": 6929653,
+        "samples_with_any_unresolved_frame": 2,
+        "period_with_any_unresolved_frame": 8601893,
+        "max_observed_depth": 28,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 1458630948,
+          "self_percent": 9.128291490940667,
+          "inclusive_union_samples": 180,
+          "inclusive_union_period": 1787365587,
+          "inclusive_union_percent": 11.18555320753572
+        },
+        "xfs_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": 0.0
+    },
+    {
+      "index": 5,
+      "system": "xfs",
+      "task": "wide-P1",
+      "P": 1,
+      "API_operations": 4000000,
+      "API_seconds_context_only": 4.493419558,
+      "metadata_delta": null,
+      "input_perf_data_sha256": "6ff3e9ba5e05463187d5da2cc847794899b784616fd23eb260eaea4af9ba0ac0",
+      "helper": {
+        "samples": 1495,
+        "period": 14360142575,
+        "first_sample": 781882.598402498,
+        "last_sample": 781887.143448602,
+        "period_by_mode": {
+          "U": 3718538490,
+          "K": 10641604085
+        },
+        "sample_count_by_mode": {
+          "U": 408,
+          "K": 1087
+        },
+        "percent_by_period": {
+          "U": 25.894857732636403,
+          "K": 74.10514226736359
+        },
+        "approx_sampled_period_per_API_operation": 3590.03564375,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 1,
+        "unresolved_self_period": 1672240,
+        "samples_with_any_unresolved_frame": 1,
+        "period_with_any_unresolved_frame": 1672240,
+        "max_observed_depth": 28,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        },
+        "xfs_kernel": {
+          "self_period": 455768844,
+          "self_percent": 3.1738462318157032,
+          "inclusive_union_samples": 48,
+          "inclusive_union_period": 475656228,
+          "inclusive_union_percent": 3.3123363888328248
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": null
+    },
+    {
+      "index": 6,
+      "system": "xfs",
+      "task": "wide-P16",
+      "P": 16,
+      "API_operations": 29265920,
+      "API_seconds_context_only": 4.843890631,
+      "metadata_delta": null,
+      "input_perf_data_sha256": "1dc85a7bf618df2a1e4c3872e7f17436eb206e575c9d034fae234edd9260844c",
+      "helper": {
+        "samples": 11351,
+        "period": 110418834768,
+        "first_sample": 781889.373353372,
+        "last_sample": 781894.26608023,
+        "period_by_mode": {
+          "K": 79033649178,
+          "U": 31385185590
+        },
+        "sample_count_by_mode": {
+          "K": 8132,
+          "U": 3219
+        },
+        "percent_by_period": {
+          "K": 71.57623909368078,
+          "U": 28.42376090631922
+        },
+        "approx_sampled_period_per_API_operation": 3772.949381669874,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 2,
+        "unresolved_self_period": 20285542,
+        "samples_with_any_unresolved_frame": 12,
+        "period_with_any_unresolved_frame": 119583673,
+        "max_observed_depth": 34,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        },
+        "xfs_kernel": {
+          "self_period": 2873343625,
+          "self_percent": 2.6022223754100975,
+          "inclusive_union_samples": 311,
+          "inclusive_union_period": 3063133519,
+          "inclusive_union_percent": 2.77410418742049
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": null
+    },
+    {
+      "index": 7,
+      "system": "native",
+      "task": "wide-P16",
+      "P": 16,
+      "API_operations": 29265920,
+      "API_seconds_context_only": 5.35511924,
+      "metadata_delta": {
+        "lookup_requests": 0,
+        "getattr_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "input_perf_data_sha256": "0393a93371c945ba52688e89e48f7e76b18ec9efde5352fb207b3de6f1c9a3d8",
+      "helper": {
+        "samples": 12459,
+        "period": 121347734722,
+        "first_sample": 781897.070542396,
+        "last_sample": 781902.476180841,
+        "period_by_mode": {
+          "K": 89618182222,
+          "U": 31729552500
+        },
+        "sample_count_by_mode": {
+          "K": 9193,
+          "U": 3266
+        },
+        "percent_by_period": {
+          "K": 73.85237345164259,
+          "U": 26.147626548357415
+        },
+        "approx_sampled_period_per_API_operation": 4146.383736509906,
+        "per_op_limit": "whole helper including preparation/runtime/report divided by APIoperations, single diagnostic only"
+      },
+      "quality": {
+        "lost_report": 0,
+        "lost_script_records": [],
+        "unresolved_self_samples": 3,
+        "unresolved_self_period": 29497680,
+        "samples_with_any_unresolved_frame": 18,
+        "period_with_any_unresolved_frame": 167444593,
+        "max_observed_depth": 35,
+        "callchain_limit": "fp; depth histogram/unresolved recorded, completeness not proven and short/truncated chains are not hidden"
+      },
+      "kernel_families": {
+        "fuse_kernel": {
+          "self_period": 10285120296,
+          "self_percent": 8.475741487521429,
+          "inclusive_union_samples": 1294,
+          "inclusive_union_period": 12578959726,
+          "inclusive_union_percent": 10.366044125024338
+        },
+        "xfs_kernel": {
+          "self_period": 0,
+          "self_percent": 0.0,
+          "inclusive_union_samples": 0,
+          "inclusive_union_period": 0,
+          "inclusive_union_percent": 0.0
+        }
+      },
+      "daemon_CPU_seconds_adjacent_whole_invocation": 0.01
+    }
+  ],
+  "observations": {
+    "helper_samples": 51570,
+    "excluded_env_startup_samples": 8,
+    "lost_samples": 0,
+    "native_all_six_protocol_deltas_zero": true,
+    "native_daemon_CPU_seconds": [
+      0,
+      0.01,
+      0,
+      0.01
+    ],
+    "native_fresh_no_reseed_verified": true,
+    "native_ordinary_closes": 3,
+    "production_unchanged": true,
+    "owned_active_resources_remaining": false
+  },
+  "kernel_source_review": {
+    "reference": "official Linux v6.12, host has matching vendor build headers only; not a claim of vendor source byte equivalence",
+    "observed_functions": [
+      "fuse_permission",
+      "fuse_dentry_revalidate",
+      "fuse_getattr",
+      "fuse_update_get_attr",
+      "fuse_allow_current_process"
+    ],
+    "conclusion": "Zero RPC still executes FUSE kernel cache/permission hooks; no existing mount/init flag was found that preserves current semantics and replaces those hooks. No per-function causal attribution or hard performance ceiling."
+  },
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/capabilities.json",
+      "sha256": "ad83c0267ef75fda4c5f428640ebad926e215beab6a9429c84f11bd976c4876d",
+      "bytes": 3680
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/PLAN.md",
+      "sha256": "24206369b8469b8b803c9f206cdf3b117cac54637c1cd458c8b4ff7eb71103a6",
+      "bytes": 3519
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/plan.json",
+      "sha256": "09a2fd77912ec4c7af97855567f473d7417243a2fc199b7862ce428d181a8f93",
+      "bytes": 4057
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/ready.json",
+      "sha256": "d1c691312b94f0017334e4208a787bbe4c4705ccd64cb7d4e097df1476d91915",
+      "bytes": 115947
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/root-runner-review.json",
+      "sha256": "dc5db8c358839693cd475a13b2e4891bb4fb14e823539395975f50f285d965af",
+      "bytes": 685
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/run-profile.py",
+      "sha256": "175fd240a6d5ec8b4b16388286a97b2bcdf24ddb754f13a78e3cad6aa9ce1dab",
+      "bytes": 15015
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/started.json",
+      "sha256": "85ae6481b4cf5efdcd9e4e2b7e6d7df8d7834e21b6dbd59f82e169c17e3b3a7a",
+      "bytes": 204
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/preflight.json",
+      "sha256": "b8571780baa1c74e5a17a01a37f9a44ff23ccd457ae3d726a9e041b2821fe668",
+      "bytes": 976
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/sample-run/results.json",
+      "sha256": "f42fe899dcb090f36d2543bd070e3bf553561f568c44826c34238b46ab43f02c",
+      "bytes": 110572
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/independent-run-check.json",
+      "sha256": "7d7eaf454ee5f6f2a5393bc17b248fdeba9c78a45319d75989c34ec338b209de",
+      "bytes": 50726
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/root-script-check.json",
+      "sha256": "0494f75a038e4080a18e8161bd609b551c292af97384f9c0c84cc5e30528ccdf",
+      "bytes": 11278
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/kernel-path-review-before-samples.json",
+      "sha256": "5d776efed3663554ede846b57fba2a3d3fe3a72e92c2c411d021528b34f02f67",
+      "bytes": 11896
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/kernel-path-review.json",
+      "sha256": "5c1fefebbe5cf84535e72467e9602836abbafc725a032a8bf3d5c29f094847ad",
+      "bytes": 22174
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/offline-analysis/commands.json",
+      "sha256": "36b492fdef6f32cb633b25990a9846007d6e85a2d2c4733e00b70e52de1614db",
+      "bytes": 25451
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/offline-analysis/summary.json",
+      "sha256": "ea6e2b1359da83e154442f87c20f4943e1c5941bbfe716242a198edffb422fa0",
+      "bytes": 134827
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/offline-analysis/receipt.json",
+      "sha256": "d2d823757299cbc74daf75747035b32484abbc47eeadf91b691ac8a0ece0ae9e",
+      "bytes": 1871
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/offline-analysis/REPORT.md",
+      "sha256": "77481c228a9c95ca17e06502ba580271caba680afa52fce639be6df0508cf093",
+      "bytes": 3678
+    },
+    {
+      "path": "/data1/compactfs-warm-perf-plan-vryqk9xx/independent-offline-check.json",
+      "sha256": "0211650d6c303f0d8efc169367104dc4f699a67e4dc8df83bcb876b48128fc63",
+      "bytes": 21697
+    }
+  ],
+  "limits": [
+    "eight single diagnostic windows, no repeated throughput experiment or causal subtraction",
+    "zeroRPC controls refer to protocolwindow; kernel FUSE cache checks still execute",
+    "per-op is sampled-cycle-period estimate for wholehelper/APIoperation count, not exact APIcycle",
+    "lost0 does not prove complete callchain unwind; unresolved/depth limitations retained",
+    "first script CPUfield extraction failure retained; cpu attribute was never recorded, later extraction only omits unavailable field; no workload rerun",
+    "No change to product options, filesystem format, permission checks, TTL/invalidation fences, kernel/sysctl or devices.",
+    "No cold/first-wide/first-PLUS, mutation throughput, full xfstests or current-HEAD XFS matrix was executed in this diagnostic.",
+    "Cycle estimates include helper preparation/runtime/report; collector RUSAGE includes perf+descendants; daemon ticks bracket the whole invocation.",
+    "Previous throughput result remains the unprofiled36-window comparison; sampled times do not replace it."
+  ],
+  "verification": {
+    "independent_run_checks_passed": 368,
+    "independent_offline_checks_passed": 225,
+    "failed_checks": 0,
+    "root_text_script_modes_and_periods_match": true
+  }
+}
