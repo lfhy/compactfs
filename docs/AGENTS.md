@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CREATE属性租约范围筛选](metadata-getattr-scope-validation-20261114.md)及[JSON](metadata-getattr-scope-validation-20261114.json)保留八窗4194304次创建、16普通代及scoped具体core的真实late-wire回归。split两对吞吐+14.57%/+15.45%、GETATTR约减半，但shared首对−4.83%越过预定3%回退门槛，候选未采用、未补采或部署。全仓资格与历史codec失败分开，本轮无XFS，不称完整xfstests或整体目标达成。
+
 [父目录布局对照](metadata-parent-geometry-diagnostic-20261114.md)及[JSON](metadata-parent-geometry-diagnostic-20261114.json)用同一helper固定16parents/shared与split，八窗2097152次创建、8普通native代及完整19目录同步重开。保留XFS四短窗及split6.665倍波动、mount atime差异、全部CPU/请求计数，布局同时改变cardinality/失效/锁与局部性；不作单锁因果、稳定差距或运行时采用，整体目标未达。
 
 [CREATE客户端内核等待诊断](metadata-create-client-wait-diagnostic-20261114.md)及[JSON](metadata-create-client-wait-diagnostic-20261114.json)记录原运行时四窗524288次创建、8普通代及实际helper内核栈；P16父rwsem与FUSE等待、runtime空闲栈分开。保留采样扰动、ACK邻接宽窗、线程累计/抢占/窗外及未闭合边界、独立文本复算和解析更正；不当作纯锁睡眠、API比例、XFS对照或运行时采用，整体目标未达。

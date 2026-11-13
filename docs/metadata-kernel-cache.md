@@ -2,6 +2,8 @@
 
 CLI 的本地独占挂载可以让 Linux 保留属性、目录项及已读取的目录页，避免每秒过期后重新穿过 FUSE。它与[远端客户端 RAM 缓存](metadata-client-cache.md)是独立机制：这里要求所有修改都经过同一个挂载，由修改操作使内核缓存失效，不以允许一小时陈旧换取命中率。
 
+[按CREATE父目录限制GETATTR失效的外部筛选](metadata-getattr-scope-validation-20261114.md)显示分散目录请求约减半，但共享目录首对回退超过预定门槛，候选没有采用；下述主线仍使用全局epoch，不把实验stripe描述为当前能力。
+
 ## 入口与适用范围
 
 `cpfs mount` 默认启用 `--kernel-metadata-cache`，实际打开 core 后再检查资格：必须由该命令持有本地 writer 锁、使用 cached/write-through、没有 raw staging，也没有 history。其他组合保留原有策略：本地默认一秒属性和目录项 TTL，远端为零。默认选项不表示每个配置都启用了长缓存。
