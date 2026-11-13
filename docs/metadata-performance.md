@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[目录 GETATTR 有界重读资格](metadata-fuse-getattr-reread-diagnostic-20261113.md)通过普通/race 内核时序回归，但四例自然 P16 对照的 GETATTR 均未减少，两配对变化为 −0.00153%/−0.02443%；未达预定门槛，停止候选、不进入正式吞吐或产品。71 次内部重读的长 TTL 不等于内核实际采纳租约，短窗及启动前脚本失败单列。
+
 [同一ELF的内存引擎对照](metadata-fuse-memory-engine-diagnostic-20261113.md)完成12例360万次删除，Memory/native配对中位P1 −5.55%、P16 −4.10%，全部配对负向；请求数量基本不变。保留内存无持久保证、完整引擎路径合变、12显式ServeDone/6native重开及首个pre-API路径失败，不作为纯磁盘成本或XFS达标证据。
 
 [TryGetattr自然触发诊断](metadata-fuse-trygetattr-diagnostic-20261113.md)中，P1/P16共2600次forced目录stat全部成功，但热窗Try attempts/hits/misses均为0；每代窗口前的一次hit单列。停止候选、不做正式性能或XFS推断，不改产品、reader预算或追参数；资格与真实busy-INTR未执行边界分列。

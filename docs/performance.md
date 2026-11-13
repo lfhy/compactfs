@@ -46,6 +46,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[目录 GETATTR 有界重读资格](metadata-fuse-getattr-reread-diagnostic-20261113.md)完成 131,072 次成功删除及同步/重开；两配对 GETATTR 减少率 −0.00153%/−0.02443%，未达门槛，不进入正式性能或产品。受控内核租约命中与自然负载的用户态 TTL 分开，不据此宣称 XFS 达标。
+
 [TryGetattr自然触发诊断](metadata-fuse-trygetattr-diagnostic-20261113.md)中，P1/P16共2600次forced目录stat全部成功，但热窗Try attempts/hits/misses均为0；每代窗口前的一次hit单列。停止候选、不做正式性能或XFS推断，不改产品、reader预算或追参数；资格与真实busy-INTR未执行边界分列。
 
 [真实卷GMAX4/8负结果](metadata-fuse-gmax-real-validation-20261113.md)使用同一干净ELF完成18例540万次删除：P1/P16六个配对全负，中位−5.09686%/−8.66547%，不改默认或追参；159次自有daemon runtime核验与源码maxReaders联动分别记录，不混用旧污染RAM数据。

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-fuse-getattr-reread-diagnostic-20261113.md/.json` 分开记录一次目录bridge重读的受控内核续租资格与自然P16请求数资格：四窗区分用户态TTL和kernel原attr_version，晚wire的M2额外GETATTR不能省略。自然AB/BA四卷131072次删除全部成功但两对GETATTR均未减少，停止且不改产品；71次稳定用户态TTL不当作71次内核续租。保留首轮Popen前fixture失败、accounting断言修复、目录fsync/重开及显式Servejoin，不当吞吐、XFS或完整xfstests。
+
 `metadata-fuse-memory-engine-diagnostic-20261113.md/.json` 保存同外部ELF的native/现有MemoryEngine十二例：360万成功删除、六配对全负，P1/P16中位−5.55%/−4.10%；12主代Wait+ServeDone+同engine核对与6native stockWait+进程wait0重开分开。不将同步map/异步queue+AVL+WAL合变算纯磁盘、Memory当持久替代或aggregate GETATTR当NodeID归因；保留首失未知exitcode/后继四资格，全部不混正式分母。
 
 `metadata-fuse-trygetattr-diagnostic-20261113.md/.json` 保存外部显式Try契约资格及自然热窗探针：2600次forced目录stat全成功但Try增量为0，窗口前命中不混入热窗；停止候选、不跑正式性能、不改产品或reader预算。普通/race早于最终只读统计整理、真实busy-INTR仅编译未执行与socketpair覆盖分列，不当吞吐、XFS或完整依赖回归。

@@ -41,6 +41,8 @@ core 的后台 chunk 提交必须保留前台已观察到的大小和时间。�
 
 2026-11-13 在 `6.12.0-211.73.1.el10_2.x86_64` 上，普通/race 各六个叶子、十二个窗口通过，均正常卸载并 join；十二个负控窗口实际观察旧租约。最终测试源、ELF、日志及清理凭据在 `/data1/compactfs-parent-wire-k4bww8h_/validation.json`，SHA256 为 `09a481b084cfe0ae585ebba61ffdcf3d115af79c9ce5a846277215f56705f4ef`。复验入口为 `COMPACTFS_TEST_FUSE=1 CGO_ENABLED=0 GOWORK=off go test ./export/fuse -run '^TestMountedExclusiveMetadataParentLateWireReply$' -count=1`；race 使用 `CGO_ENABLED=1` 并增加 `-race`。
 
+[目录GETATTR有界重读诊断](metadata-fuse-getattr-reread-diagnostic-20261113.md)另在外部尝试：首快照跨epoch而TTL0，新stamp无active时仅再读一次bridge。受控窗口证明请求在prefence后发出时可以续租；原请求早于prefence时，即使用户态二读新鲜且输出一小时TTL，内核仍可按原attr_version拒绝。自然P16四卷的两个配对GETATTR均未减少，未达5%资格门槛，候选停止、未合入主线。当前实现仍只将重叠回复降为TTL0；不能把用户态长TTL计数当作内核租约被接受，也不据此省去parent通知。
+
 `setattr_cache_test.go` 检查具体 core 省去通知、epoch 仍变化及自定义 Access 保留通知；嵌入 core 但提交后返回 EIO 的实现不能误选优化。`setattr_cache_linux_test.go` 在真实内核中将门控放在 raw 回复、元数据引擎和 backend 层，使 Access 保持具体 core，覆盖三引擎的 chmod/chown/utimens/truncate 晚回复、提交前失败和 pending flush EIO。SDK 包装类型的旧路径测试不能代替这条优化路径的实际覆盖。
 
 完整预热后的命中吞吐、第一次填充的代价和修改吞吐必须分别测量；一小时 TTL 与旧的一秒 TTL 是不同缓存机制，不能称参数完全相同。真实对照结果另行记录，不以单元测试或“没有 RPC”推断已经超过 XFS。当前实现也没有跨导出或分布式内核缓存失效协议。

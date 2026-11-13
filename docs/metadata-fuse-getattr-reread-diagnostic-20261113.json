@@ -1,0 +1,934 @@
+{
+  "kind": "compactfs-bounded-directory-getattr-reread-diagnostic",
+  "date": "2026-11-13",
+  "base_commit": "7fb0161024728d43a3422885f27bca39601b2b03",
+  "external_root": "/data1/compactfs-getattr-reread-z66oyshk",
+  "decision": "STOP_AXIS_NO_FORMAL_NO_PRODUCT_ADOPTION",
+  "goal_achieved": false,
+  "formal_performance_evidence": false,
+  "production_unchanged": true,
+  "binary_sha256": "525bcd3e9fe0c4317bf023da5d299e7317e631834c231633fdaf8336af77e118",
+  "helper_sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+  "candidate": {
+    "selection": "same external ELF, COMPACTFS_DIAGNOSTIC_GETATTR_REREAD=0|1 selected at raw construction",
+    "eligibility": "concrete local *core.FileSystem; exclusive metadata cache; first bridge OK directory; no FUSE_GETATTR_FH and Fh()==0",
+    "action": "invalid first epoch -> fresh inactive stamp -> at most one full bridge.GetAttr with independent AttrOut; stable second OK replaces output",
+    "fallback": "first OK/first attributes with TTL0 on active stamp, second error or changed second stamp",
+    "unchanged": [
+      "first error/cancel behavior",
+      "Caller and cancel channel",
+      "original bridge pin/Done",
+      "DAC and prefence notification",
+      "native WAL/admission/queue/Sync boundaries"
+    ],
+    "kernel_limit": "second bridge read does not replace original kernel GETATTR attr_version; stable user TTL does not prove kernel lease acceptance"
+  },
+  "configuration": {
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_size_bytes": 4194304,
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "write_queue": 32,
+    "history": false,
+    "staging": false,
+    "writeback": false,
+    "backup": false,
+    "sync_mode": "backend",
+    "kernel_metadata_cache": "exclusive1h",
+    "direct_io": false,
+    "permissions": "default_permissions",
+    "mount_noatime": true,
+    "readdirplus": "default PLUS",
+    "daemon_GOMAXPROCS": 8,
+    "helper_GOMAXPROCS": 8,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "affinity_is_not_reservation": true,
+    "daemon_GODEBUG": null,
+    "helper_GODEBUG": "asyncpreemptoff=1",
+    "filesystem": "owned /data1 XFS volume directories",
+    "cache_state": "fresh volume then full warm preflight; no global drop_caches",
+    "CPU_FPGA": "CPU raw, no FPGA/compression worker"
+  },
+  "validation": {
+    "affected_packages": [
+      "./export/fuse",
+      "./fs/core",
+      "./cmd/mount"
+    ],
+    "ordinary_and_race": [
+      {
+        "kind": "normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "./export/fuse",
+          "./fs/core",
+          "./cmd/mount"
+        ],
+        "cwd": "/data1/compactfs-getattr-reread-z66oyshk/tree",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "0",
+          "TMPDIR": "/data1/compactfs-getattr-reread-z66oyshk/tmp"
+        },
+        "test_pass_events": 496,
+        "optional_test_skip_events": 26,
+        "package_pass": [
+          "github.com/lfhy/compactfs/cmd/mount",
+          "github.com/lfhy/compactfs/fs/core",
+          "github.com/lfhy/compactfs/export/fuse"
+        ],
+        "fail_events": 0,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-getattr-reread-z66oyshk/final-owned-normal.stdout",
+        "stdout_sha256": "8f57a42523380f6ecdc97e4aa5512a08f06b55cfa835b4e7a7d1a043d0c5ae3f",
+        "stderr": "/data1/compactfs-getattr-reread-z66oyshk/final-owned-normal.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "not_forced_uncached": true
+      },
+      {
+        "kind": "race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "./export/fuse",
+          "./fs/core",
+          "./cmd/mount"
+        ],
+        "cwd": "/data1/compactfs-getattr-reread-z66oyshk/tree",
+        "environment_overrides": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "0",
+          "TMPDIR": "/data1/compactfs-getattr-reread-z66oyshk/tmp"
+        },
+        "test_pass_events": 496,
+        "optional_test_skip_events": 26,
+        "package_pass": [
+          "github.com/lfhy/compactfs/cmd/mount",
+          "github.com/lfhy/compactfs/export/fuse",
+          "github.com/lfhy/compactfs/fs/core"
+        ],
+        "fail_events": 0,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-getattr-reread-z66oyshk/final-owned-race.stdout",
+        "stdout_sha256": "479198bc0223e8a98f6a13178089ca9228168747d41ee062f4b5da1e2ce141a4",
+        "stderr": "/data1/compactfs-getattr-reread-z66oyshk/final-owned-race.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "not_forced_uncached": true
+      }
+    ],
+    "pure_Go_product_and_test_builds": [
+      {
+        "label": "product",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-getattr-reread-z66oyshk/compactfs-diagnostic-final",
+          "."
+        ],
+        "cwd": "/data1/compactfs-getattr-reread-z66oyshk/tree",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/data1/compactfs-getattr-reread-z66oyshk/tmp"
+        },
+        "exit_code": 0,
+        "binary": "/data1/compactfs-getattr-reread-z66oyshk/compactfs-diagnostic-final",
+        "binary_sha256": "525bcd3e9fe0c4317bf023da5d299e7317e631834c231633fdaf8336af77e118",
+        "stdout": "/data1/compactfs-getattr-reread-z66oyshk/build-final.stdout",
+        "stderr": "/data1/compactfs-getattr-reread-z66oyshk/build-final.stderr"
+      },
+      {
+        "label": "normal-test",
+        "command": [
+          "go",
+          "test",
+          "-c",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-getattr-reread-z66oyshk/fuse-normal.test",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-getattr-reread-z66oyshk/tree",
+        "environment_overrides": {
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "TMPDIR": "/data1/compactfs-getattr-reread-z66oyshk/tmp"
+        },
+        "exit_code": 0,
+        "binary": "/data1/compactfs-getattr-reread-z66oyshk/fuse-normal.test",
+        "binary_sha256": "b18ecab7855f243ef6c80fc05ae49bdc904a8a22b35565b4cabf4f61f434d563",
+        "stdout": "/data1/compactfs-getattr-reread-z66oyshk/build-normal-test.stdout",
+        "stderr": "/data1/compactfs-getattr-reread-z66oyshk/build-normal-test.stderr"
+      },
+      {
+        "label": "race-test",
+        "command": [
+          "go",
+          "test",
+          "-c",
+          "-race",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-getattr-reread-z66oyshk/fuse-race.test",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-getattr-reread-z66oyshk/tree",
+        "environment_overrides": {
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "TMPDIR": "/data1/compactfs-getattr-reread-z66oyshk/tmp"
+        },
+        "exit_code": 0,
+        "binary": "/data1/compactfs-getattr-reread-z66oyshk/fuse-race.test",
+        "binary_sha256": "6861566b7c626882b30759c0f3e41722535719961bb4c7e4b315ef93371c5bef",
+        "stdout": "/data1/compactfs-getattr-reread-z66oyshk/build-race-test.stdout",
+        "stderr": "/data1/compactfs-getattr-reread-z66oyshk/build-race-test.stderr"
+      }
+    ],
+    "full_repository_test_vet": false,
+    "full_xfstests": false,
+    "real_kernel_normal_and_race_leaf_total": 28,
+    "kernel_test_process_exit0": 4,
+    "kernel_negative_stale_probes": 12,
+    "kernel_fixture_cleanup_records": 28,
+    "controlled_window_rows": [
+      {
+        "label": "C-normal",
+        "candidate": false,
+        "window": "after-prefence",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": false,
+        "window": "old-kernel-stamp",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": false,
+        "window": "still-active",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": false,
+        "window": "late-wire",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 1
+      },
+      {
+        "label": "C-normal",
+        "candidate": true,
+        "window": "after-prefence",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 0,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": true,
+        "window": "old-kernel-stamp",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": true,
+        "window": "still-active",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-normal",
+        "candidate": true,
+        "window": "late-wire",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 1
+      },
+      {
+        "label": "C-race",
+        "candidate": false,
+        "window": "after-prefence",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": false,
+        "window": "old-kernel-stamp",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": false,
+        "window": "still-active",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": false,
+        "window": "late-wire",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 1
+      },
+      {
+        "label": "C-race",
+        "candidate": true,
+        "window": "after-prefence",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 0,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": true,
+        "window": "old-kernel-stamp",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": true,
+        "window": "still-active",
+        "bridge_reads": 1,
+        "wire_TTL": "0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 0
+      },
+      {
+        "label": "C-race",
+        "candidate": true,
+        "window": "late-wire",
+        "bridge_reads": 2,
+        "wire_TTL": "1h0m0s",
+        "ordinary_GETATTRs": 1,
+        "M2_intervening_GETATTRs": 1
+      }
+    ],
+    "controlled_late_wire_limit": "M2 itself issued one intervening parent GETATTR per tested window, possibly for DAC; this case proves late reply safety, not prefence as the sole version-advancing cause. Existing independent B negative control remains separate."
+  },
+  "natural_qualification": {
+    "scope": "request-count eligibility gate only, not formal throughput",
+    "schedule": "P16 AB/BA: baseline,candidate,candidate,baseline; four fresh native volumes",
+    "stable_base_files_each": 100000,
+    "fresh_single_attempt_unlinks_each": 32768,
+    "successful_unlinks": 131072,
+    "errors": 0,
+    "rows": [
+      {
+        "index": 0,
+        "round": 1,
+        "mode": "baseline",
+        "P": 16,
+        "engine": "native",
+        "files": 32768,
+        "base_digest": "9d96801c06dd6d2905515846f3151b0c62f4725dcaa1e365d428b2553d5a99f8",
+        "job_digest": "64c574c915b24509174045343ea1b0b15a90720f3a750c4a4742af0d8c2ebd73",
+        "api_seconds_qualification_only": 1.139124187,
+        "ops_per_second_qualification_only": 28765.959299220816,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "all_counters_before": {
+          "diagnostic_getattr_active_skip": 950,
+          "diagnostic_getattr_bridge_calls": 509329,
+          "diagnostic_getattr_eligible_calls": 143789,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1489,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 509329,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counters_after": {
+          "diagnostic_getattr_active_skip": 1653,
+          "diagnostic_getattr_bridge_calls": 574824,
+          "diagnostic_getattr_eligible_calls": 209284,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 2254,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 574824,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counter_deltas": {
+          "diagnostic_getattr_active_skip": 703,
+          "diagnostic_getattr_bridge_calls": 65495,
+          "diagnostic_getattr_eligible_calls": 65495,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 765,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 65495,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "counter_invariants": {
+          "bridge_equals_requests_plus_retry": true,
+          "retry_equals_success_plus_error": true,
+          "success_equals_stable_plus_invalid": true,
+          "invalid_covers_active_and_retry": true
+        },
+        "terminal_directory_fsync_seconds": 0.000247073,
+        "base_unchanged_and_all_deleted_absent": true,
+        "native_fresh_reopen_no_reseed": true
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "mode": "candidate",
+        "P": 16,
+        "engine": "native",
+        "files": 32768,
+        "base_digest": "dc0474de515885e26d6480aff43e49ebc62e727d1e43e4b1a5efa4d9179459fd",
+        "job_digest": "0804253cd1d796bc4bb83f5d0a8e71442b498ab4bd5b34631395773b9ea342ec",
+        "api_seconds_qualification_only": 1.059587519,
+        "ops_per_second_qualification_only": 30925.241579784975,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "all_counters_before": {
+          "diagnostic_getattr_active_skip": 1128,
+          "diagnostic_getattr_bridge_calls": 509802,
+          "diagnostic_getattr_eligible_calls": 143596,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1794,
+          "diagnostic_getattr_retry_attempted": 666,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 5,
+          "diagnostic_getattr_second_stable_ttl": 661,
+          "diagnostic_getattr_second_success": 666,
+          "getattr_requests": 509136,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counters_after": {
+          "diagnostic_getattr_active_skip": 1232,
+          "diagnostic_getattr_bridge_calls": 575310,
+          "diagnostic_getattr_eligible_calls": 209092,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1910,
+          "diagnostic_getattr_retry_attempted": 678,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 5,
+          "diagnostic_getattr_second_stable_ttl": 673,
+          "diagnostic_getattr_second_success": 678,
+          "getattr_requests": 574632,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counter_deltas": {
+          "diagnostic_getattr_active_skip": 104,
+          "diagnostic_getattr_bridge_calls": 65508,
+          "diagnostic_getattr_eligible_calls": 65496,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 116,
+          "diagnostic_getattr_retry_attempted": 12,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 12,
+          "diagnostic_getattr_second_success": 12,
+          "getattr_requests": 65496,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "counter_invariants": {
+          "bridge_equals_requests_plus_retry": true,
+          "retry_equals_success_plus_error": true,
+          "success_equals_stable_plus_invalid": true,
+          "invalid_covers_active_and_retry": true
+        },
+        "terminal_directory_fsync_seconds": 0.00024598,
+        "base_unchanged_and_all_deleted_absent": true,
+        "native_fresh_reopen_no_reseed": true
+      },
+      {
+        "index": 2,
+        "round": 2,
+        "mode": "candidate",
+        "P": 16,
+        "engine": "native",
+        "files": 32768,
+        "base_digest": "9d547127adc70572e0c7149105bccd7ebcfcef21b43c0fc657c2eb065e7042e3",
+        "job_digest": "c2a997ed52114355077f9d2898cdcf8f83b030c2fa736bf16d2c5ff5d883f15e",
+        "api_seconds_qualification_only": 1.131392523,
+        "ops_per_second_qualification_only": 28962.538936630397,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "all_counters_before": {
+          "diagnostic_getattr_active_skip": 1049,
+          "diagnostic_getattr_bridge_calls": 509838,
+          "diagnostic_getattr_eligible_calls": 143697,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1650,
+          "diagnostic_getattr_retry_attempted": 601,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 4,
+          "diagnostic_getattr_second_stable_ttl": 597,
+          "diagnostic_getattr_second_success": 601,
+          "getattr_requests": 509237,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counters_after": {
+          "diagnostic_getattr_active_skip": 1765,
+          "diagnostic_getattr_bridge_calls": 575402,
+          "diagnostic_getattr_eligible_calls": 209202,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 2425,
+          "diagnostic_getattr_retry_attempted": 660,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 4,
+          "diagnostic_getattr_second_stable_ttl": 656,
+          "diagnostic_getattr_second_success": 660,
+          "getattr_requests": 574742,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counter_deltas": {
+          "diagnostic_getattr_active_skip": 716,
+          "diagnostic_getattr_bridge_calls": 65564,
+          "diagnostic_getattr_eligible_calls": 65505,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 775,
+          "diagnostic_getattr_retry_attempted": 59,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 59,
+          "diagnostic_getattr_second_success": 59,
+          "getattr_requests": 65505,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "counter_invariants": {
+          "bridge_equals_requests_plus_retry": true,
+          "retry_equals_success_plus_error": true,
+          "success_equals_stable_plus_invalid": true,
+          "invalid_covers_active_and_retry": true
+        },
+        "terminal_directory_fsync_seconds": 0.000242758,
+        "base_unchanged_and_all_deleted_absent": true,
+        "native_fresh_reopen_no_reseed": true
+      },
+      {
+        "index": 3,
+        "round": 2,
+        "mode": "baseline",
+        "P": 16,
+        "engine": "native",
+        "files": 32768,
+        "base_digest": "613cb72a04582bf9a765d4ac9d7386aafbe9098189d6e4cc53436c6b69c2276d",
+        "job_digest": "5c26c4fc4ba7c7ef3635d4de0b41fa1af0d10fd3f7b1885ab1965c065b982c91",
+        "api_seconds_qualification_only": 1.061053388,
+        "ops_per_second_qualification_only": 30882.51766649088,
+        "attempted": 32768,
+        "succeeded": 32768,
+        "errors": 0,
+        "all_counters_before": {
+          "diagnostic_getattr_active_skip": 1025,
+          "diagnostic_getattr_bridge_calls": 509469,
+          "diagnostic_getattr_eligible_calls": 143929,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1717,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 509469,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counters_after": {
+          "diagnostic_getattr_active_skip": 1112,
+          "diagnostic_getattr_bridge_calls": 574958,
+          "diagnostic_getattr_eligible_calls": 209418,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 1810,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 574958,
+          "getxattr_requests": 1,
+          "lookup_requests": 132773,
+          "opendir_requests": 12,
+          "readdir_requests": 0,
+          "readdirplus_requests": 5535
+        },
+        "all_counter_deltas": {
+          "diagnostic_getattr_active_skip": 87,
+          "diagnostic_getattr_bridge_calls": 65489,
+          "diagnostic_getattr_eligible_calls": 65489,
+          "diagnostic_getattr_first_error": 0,
+          "diagnostic_getattr_first_invalid": 93,
+          "diagnostic_getattr_retry_attempted": 0,
+          "diagnostic_getattr_second_error": 0,
+          "diagnostic_getattr_second_invalid": 0,
+          "diagnostic_getattr_second_stable_ttl": 0,
+          "diagnostic_getattr_second_success": 0,
+          "getattr_requests": 65489,
+          "getxattr_requests": 0,
+          "lookup_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "counter_invariants": {
+          "bridge_equals_requests_plus_retry": true,
+          "retry_equals_success_plus_error": true,
+          "success_equals_stable_plus_invalid": true,
+          "invalid_covers_active_and_retry": true
+        },
+        "terminal_directory_fsync_seconds": 0.000237746,
+        "base_unchanged_and_all_deleted_absent": true,
+        "native_fresh_reopen_no_reseed": true
+      }
+    ],
+    "pairs": [
+      {
+        "round": 1,
+        "baseline_GETATTR_delta": 65495,
+        "candidate_GETATTR_delta": 65496,
+        "reduction_percent": -0.0015268341094740057,
+        "passes_5percent_gate": false,
+        "candidate_attempted_rereads": 12,
+        "candidate_second_stable_userTTL": 12
+      },
+      {
+        "round": 2,
+        "baseline_GETATTR_delta": 65489,
+        "candidate_GETATTR_delta": 65505,
+        "reduction_percent": -0.02443158393012567,
+        "passes_5percent_gate": false,
+        "candidate_attempted_rereads": 59,
+        "candidate_second_stable_userTTL": 59
+      }
+    ],
+    "candidate_extra_bridge_reads_and_stable_userTTL_total": 71,
+    "all_lookup_deltas": 0,
+    "predeclared_gate": "each of both paired aggregate GETATTR reductions >=5%, plus all correctness/lease/sync/reopen/guards",
+    "gate_passed": false,
+    "minimum_api_seconds": 1.059587519,
+    "maximum_api_seconds": 1.139124187,
+    "no_replays_or_additional_samples": true,
+    "formal_timing_profiles_parameter_chase": false
+  },
+  "persistence_and_lifecycle": {
+    "prepare_and_terminal_actual_directory_fsync": "outside API, original Access.SyncMetadata boundary",
+    "postcheck": "full stable base digest and deleted name absence",
+    "ordinary_unmount_exit0": 8,
+    "device_Wait_and_explicit_ServeDone": 8,
+    "tail_original_native_SyncMetadata": 8,
+    "original_Runtime_owns_close": true,
+    "native_fresh_daemon_no_reseed_full_verify": 4,
+    "power_loss_validation": false,
+    "same_engine_snapshot_reload": false,
+    "utility_stdout_stderr_pairs_hashed": 36,
+    "frozen_binding_count": 808,
+    "runtime_resources_absent": "owned PID/socket/mount; evidence files and native volumes retained"
+  },
+  "retained_failures": [
+    {
+      "phase": "initial ordinary accounting expectation",
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/affected-normal.stdout",
+      "sha256": "8b8209ca62801bd729c1f0c8bcf85db6d6140d8a47eaf9eb124ff74034cfd753",
+      "detail": "old full stats struct omitted new diagnostic bridge_calls=1; original six request counters unchanged; corrected expected field before final checks"
+    },
+    {
+      "phase": "controlled test review before actual mounts",
+      "detail": "root found late-wire baseline must expect original old Nlink, not candidate reread Nlink; corrected before final freeze and any kernel execution"
+    },
+    {
+      "phase": "first natural attempt before any child",
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-run/results.json",
+      "sha256": "92b325c53a23b3082b4b442811edc273ddf976f5a48ac0b5b3f1609f7131257c",
+      "generations": 0,
+      "helper_commands": 0,
+      "API_samples": 0,
+      "detail": "pre-Popen path parent existence guard failed because primary104B socket path was selected but owned HOME/.compactfs/run absent; originals retained; successor only creates owned parent and uses distinct run/ready/started paths, primary107B/fallback84B; source/ELF/helper/settings unchanged"
+    }
+  ],
+  "root_independent_verification": {
+    "checks_passed": 44,
+    "recomputed_from_raw": true,
+    "artifact": "/data1/compactfs-getattr-reread-z66oyshk/root-recomputation.json",
+    "sha256": "94ada85254c1cf0b2e69da2643d9548118c38294d3bf5d9da63629dd515c9e08",
+    "independent_readonly_audit": "same raw counter pairs, kernel lease distinction, 808 bindings, 36 log pairs, 8 tails, 4 reopens and original failure confirmed",
+    "documentation_go_list": {
+      "command": "CGO_ENABLED=0 GOWORK=off go list ./...",
+      "exit_code": 0,
+      "packages": 61
+    }
+  },
+  "limits": [
+    "No per-NodeID trace in natural workload; aggregate callback counts only.",
+    "Controlled gates prove possible safe kernel lease acceptance, not natural traffic frequency.",
+    "71 natural stable user TTLs do not demonstrate 71 kernel accepted leases.",
+    "All natural API windows are about one second; preserve raw times without throughput inference.",
+    "Extra counters and tail plumbing are external diagnostics; no product option, runtime integration or deployment.",
+    "No same-round XFS comparison or new profile; no mathematical FUSE ceiling conclusion.",
+    "Existing machine kernels retained; user confirmed no additional io_uring-capable host.",
+    "Upstream v6.12 source references complement actual host window tests; vendor kernel patches were not audited in full."
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/source-manifest.json",
+      "sha256": "0549d0800d141d2ac6c283ef8201d3d9ad309590c5e0a1060bcae17640db9c8c"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/candidate.patch",
+      "sha256": "c64aa7f83071701cd5b98d84dcb1a438bbd8ee4fcdf1f71f29e4e84548c0edbb"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/validation.json",
+      "sha256": "ef4235cb2f65720d964bd95233ae402a46153e930b1657cbada211a70e4daf05"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/kernel-summary.json",
+      "sha256": "dfb762694e495bc35f25e64cc3c55ebf876bae16d55115d80018625a676e8cf6"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/kernel-results.json",
+      "sha256": "ed703f15c725fad09453f22d07072bed821f503c0ed5e0049d3955f86c2c6866"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/kernel-ready.json",
+      "sha256": "d03dbfa4833b2b1bfa4d0619b30d9ef165bbf81d0d551d89fcd235e4bb7e7ec3"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-kernel-review.json",
+      "sha256": "ffd090de2383730e448edf004075497d25af16f0b252036ef38fc49251cecd23"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/parent-kernel-authorization.json",
+      "sha256": "7f478401020f8f07d8522052869a7df0cbcd4839850f7085e0bbff0969d73ed8"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/parent-natural-authorization.json",
+      "sha256": "0f8eade96ac9fadfa90a9e8035088e76cba557e2796016a2782f40a335121db9"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/parent-natural-02-authorization.json",
+      "sha256": "a43162ada8844bbe040e41b2df3ee2720e3176bf9a05ab525f62dcab8d00204f"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-plan.json",
+      "sha256": "b1f536ad96aaacff74a67855e186062f33361bcf6a7c311fee568dcae94f880d"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/run-natural.py",
+      "sha256": "227808a5e3db267ba684ca3c4e79ac28011d0c987d89286af731b59009c58cd3"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-ready.json",
+      "sha256": "bb8f993693a10be93ba34e26946ca0c8657a5bdb1ce8256d8c5c8c4da3fc62e7"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-first-failure.json",
+      "sha256": "3c6c9bf0a28f7396b56139b03cdf70d569def2d026e72b27b2362b76202bfa71"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-run/results.json",
+      "sha256": "92b325c53a23b3082b4b442811edc273ddf976f5a48ac0b5b3f1609f7131257c"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/run-natural-02.py",
+      "sha256": "648feca954ec65e4532caaae0971445c75a72cf8ab6e9835761ff18f7b04562f"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-ready-02.json",
+      "sha256": "1d97cd170064cf975641bff1d3b1c4f20ebd5aa4ef9c7fd4327c97faddc29445"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-02-vs-first.diff",
+      "sha256": "9b79a2769573715c74365fdce79b4976e473a3d0342423f96dc69ea81df15977"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-02-rootcause.json",
+      "sha256": "1c0318319e60b882eb6b018b90c753ce5299f13054085e43e4c383ccc647b87a"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/natural-run-02/results.json",
+      "sha256": "f938f00a5a3384c004a558e848e87afc7a55ce2b43b185f630f8f8485eac11e2"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/derived-summary.json",
+      "sha256": "8e272b1adee9b96e241ae6005cc0f2e4e13bb36a9181ec985706005cff67f256"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/REPORT.md",
+      "sha256": "460d464bc11357cda3fcfca3ce6882705be1e87a8afc2e027b17744103355653"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/final-receipt.json",
+      "sha256": "6e4635eeb040f1fd36c06653f8afc6a1b850a73a0b147de4e048da39bfbd80d8"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-recomputation.json",
+      "sha256": "94ada85254c1cf0b2e69da2643d9548118c38294d3bf5d9da63629dd515c9e08"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/plan.json",
+      "sha256": "1982f7de41571d69aac8eed2effeab08ebfa5aff07b2fdd61d8b74ce6c24c3d0"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/DESIGN.md",
+      "sha256": "9a588a8f2db36d21639482da8080f8638f5e87ec5e8ea965acbd78f31229e0da"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/compactfs-diagnostic",
+      "sha256": "525bcd3e9fe0c4317bf023da5d299e7317e631834c231633fdaf8336af77e118"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/fuse-normal.test",
+      "sha256": "b18ecab7855f243ef6c80fc05ae49bdc904a8a22b35565b4cabf4f61f434d563"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/fuse-race.test",
+      "sha256": "6861566b7c626882b30759c0f3e41722535719961bb4c7e4b315ef93371c5bef"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/unlink-helper",
+      "sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-host-state.json",
+      "sha256": "60d5afffbb53eebfb5ab06614e7c2e8d5fcbf05bf97afeb547bd925c76fbfef8"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-build-info.txt",
+      "sha256": "a4be5ceffefa7ae859e908b56cc02ef85db1add2ca12e88f931cff482091ed8a"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-go-list.stdout",
+      "sha256": "9cd39fc9035c571480178054a29f341a50c95970b6231f016a42aed22bb05d02"
+    },
+    {
+      "path": "/data1/compactfs-getattr-reread-z66oyshk/root-go-list.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "host": {
+    "hostname": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "CPU": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "logical_CPUs": 96,
+    "data1": "xfs /dev/nvme3n1 rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+    "observed_after_qualification": true
+  },
+  "build_identity": {
+    "go_version": "go1.26.0",
+    "product_CGO_ENABLED": "0",
+    "product_trimpath": true,
+    "official_go_fuse": "v2.12.1",
+    "test_CGO_ENABLED": {
+      "ordinary": "0",
+      "race": "1"
+    }
+  },
+  "kernel_source_references": [
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/dir.c#L1254",
+      "supports": "request captures attr_version before original GETATTR"
+    },
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/inode.c#L327",
+      "supports": "old request attr_version rejected when inode version advanced"
+    }
+  ]
+}
