@@ -213,7 +213,9 @@ raw路径的Flush/Close不为无state的inode创建stagedFile；flushStaged仍�
 
 bbolt 只发布完整且校验通过的事务；恢复 raw pin 后重建上传任务。
 core 的 `diagnostics.go` 只收集统计快照和有界日志 ring；`fs/stat` 显式提供
-Unix HTTP 的 `/stats`、`/logs`、`/sync`、goroutines 和 CPU profile，借用 Source 而不关闭引擎。
+Unix HTTP 的 `/stats`、`/logs`、`/sync`、goroutines 和 CPU/heap/allocs profile，借用 Source 而不关闭引擎。
+内存剖面使用显式注册的标准 handler，不修改运行时采样率；heap 的 `gc=1` 只额外执行一次 GC，
+累计分配须在同进程前后取样并选择 alloc 指标做差，profile 不调用存储 Sync。
 stat/log/sync 命令通过相同 SocketPath 定位服务。Server.Close 先停准入和listener、取消请求，
 HTTP宽限结束后关闭连接，并join全部handler，再允许调用方关闭引擎。SDK自行Listen/Close，
 FUSE Mount和Afero/NBD适配器不隐式监听。性能诊断同时观察前台、本地任务、后台积压与设备 IO。

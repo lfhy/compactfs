@@ -38,6 +38,23 @@ return errors.Join(diagnosticsErr, storageErr)
 | `/sync` | 按既有语义封口并等待后台提交，传播失败或取消 |
 | `/goroutines` | goroutine 诊断 |
 | `/debug/pprof/profile` | 进程 CPU profile |
+| `/debug/pprof/heap` | 进程内存 profile，默认查看仍在使用的空间 |
+| `/debug/pprof/allocs` | 同一内存 profile，默认查看累计分配空间 |
+
+例如，通过 `stat.SocketPath(mountpoint)` 得到当前挂载的 socket 路径后：
+
+```bash
+diagnostic_socket=/path/to/compactfs.sock
+curl --fail --unix-socket "$diagnostic_socket" 'http://localhost/debug/pprof/heap?gc=1' -o before.heap.pb.gz
+# 在同一 daemon 中执行待诊断操作，再取得 after 快照。
+curl --fail --unix-socket "$diagnostic_socket" 'http://localhost/debug/pprof/heap?gc=1' -o after.heap.pb.gz
+go tool pprof -sample_index=alloc_space -base before.heap.pb.gz ./compactfs after.heap.pb.gz
+curl --fail --unix-socket "$diagnostic_socket" 'http://localhost/debug/pprof/allocs' -o cumulative.allocs.pb.gz
+```
+
+默认输出为 gzip protobuf；`debug=1` 返回含运行时内存统计的文本。两种内存 profile 都含 `alloc_space`/`alloc_objects`（进程启动以来累计分配的空间/对象）及 `inuse_space`/`inuse_objects`（profile 中尚未释放的空间/对象）。诊断一段操作的累计分配时，在同一进程前后取快照，用对应实际 ELF 做差；单份累计 profile 包含启动、准备和此前工作的分配，不能直接当作该段操作的成本。
+
+本服务不修改 `runtime.MemProfileRate` 或 GC 配置；结果按运行时采样率估计，不是每次分配的精确记录。内存 profile 的发布可能滞后 GC；仅 **heap** 的 `gc=1` 会在读取前额外执行一次 GC，allocs 的同名参数不触发 GC。这会扰动进程及缓存，应放在 API 计时外并保留取样边界；差分还可能包含后台工作和 profile 服务自身的分配。读取 profile 不调用存储 Sync，不是 fsync 确认或吞吐测量。服务只显式注册表中端点，不开放整个默认 pprof mux。
 
 core 保留统计、原子计数和日志 ring；HTTP、socket 与 pprof 归本包，依赖单向为 `stat → core`。文件语义接口 `core.Access` 不再要求 `StartDiagnostics` 或 FUSE 请求计数；FUSE 在构造时发现可选计数观察器，远程实现不必增加空方法。
 

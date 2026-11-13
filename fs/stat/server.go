@@ -122,6 +122,8 @@ func Listen(mountpoint string, source Source) (*Server, error) {
 	mux.HandleFunc("/logs", s.serveLogs)
 	mux.HandleFunc("/goroutines", s.serveGoroutines)
 	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.Handle("/debug/pprof/heap", pprof.Handler("heap"))
+	mux.Handle("/debug/pprof/allocs", pprof.Handler("allocs"))
 	mux.HandleFunc("/sync", s.serveSync)
 	s.http = &http.Server{Handler: s.admit(mux), ReadHeaderTimeout: 2 * time.Second, BaseContext: func(net.Listener) context.Context { return life }}
 	go func() {

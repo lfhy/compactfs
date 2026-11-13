@@ -1,6 +1,8 @@
 package stat
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +12,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -155,6 +159,90 @@ func TestSocketPathAndRealUnixHTTPProtocol(t *testing.T) {
 	}
 	if source.stats.MountPoint != "unrelated" || source.stats.UptimeNanos != 123 || !source.stats.StartedAt.IsZero() {
 		t.Fatal("endpoint changed the Source's own statistics")
+	}
+}
+
+func TestMemoryProfilesOverRealUnixHTTP(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	mount := filepath.Join(t.TempDir(), "mount")
+	source := &testSource{}
+	s, err := Listen(mount, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	path, err := SocketPath(mount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := unixClient(path)
+	defer client.Transport.(*http.Transport).CloseIdleConnections()
+	for _, name := range []string{"heap", "allocs"} {
+		t.Run(name, func(t *testing.T) {
+			resp := request(t, client, http.MethodGet, "/debug/pprof/"+name)
+			body, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/octet-stream" {
+				t.Fatalf("binary profile: status %d type %q error %v", resp.StatusCode, resp.Header.Get("Content-Type"), err)
+			}
+			reader, err := gzip.NewReader(bytes.NewReader(body))
+			if err != nil {
+				t.Fatalf("profile is not gzip: %v", err)
+			}
+			profile, err := io.ReadAll(reader)
+			if err := errors.Join(err, reader.Close()); err != nil {
+				t.Fatal(err)
+			}
+			for _, sampleType := range []string{"alloc_objects", "alloc_space", "inuse_objects", "inuse_space"} {
+				if !bytes.Contains(profile, []byte(sampleType)) {
+					t.Fatalf("binary profile has no %s sample type", sampleType)
+				}
+			}
+
+			var before runtime.MemStats
+			runtime.ReadMemStats(&before)
+			resp = request(t, client, http.MethodGet, "/debug/pprof/"+name+"?gc=1&debug=1")
+			body, err = io.ReadAll(resp.Body)
+			text := string(body)
+			if err != nil || resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/plain; charset=utf-8" ||
+				!strings.HasPrefix(text, "heap profile: ") || !strings.Contains(text, "\n# runtime.MemStats\n") || !strings.Contains(text, "\n# TotalAlloc = ") {
+				t.Fatalf("text profile: status %d type %q error %v body %.200s", resp.StatusCode, resp.Header.Get("Content-Type"), err, text)
+			}
+			if name == "heap" {
+				_, value, ok := strings.Cut(text, "\n# NumForcedGC = ")
+				if !ok {
+					t.Fatal("heap profile has no forced GC count")
+				}
+				line, _, _ := strings.Cut(value, "\n")
+				forced, err := strconv.ParseUint(line, 10, 32)
+				if err != nil || forced <= uint64(before.NumForcedGC) {
+					t.Fatalf("heap gc=1 did not publish a completed forced GC: before %d after %q error %v", before.NumForcedGC, line, err)
+				}
+			}
+		})
+	}
+	if resp := request(t, client, http.MethodGet, "/debug/pprof/"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unregistered pprof index exposed: %d", resp.StatusCode)
+	}
+	if source.syncCalls.Load() != 0 || source.closed.Load() {
+		t.Fatal("memory profiling synchronized or closed the borrowed Source")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("owned socket remains after close: %v", err)
+	}
+	client.Transport.(*http.Transport).CloseIdleConnections()
+	if resp, err := client.Get("http://compactfs.local/debug/pprof/heap"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("closed diagnostics service still accepts profiles")
+	}
+	if source.closed.Load() {
+		t.Fatal("profile service closed its borrowed Source")
 	}
 }
 
