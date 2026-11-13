@@ -1,0 +1,1037 @@
+{
+  "kind": "compactfs-unlink-preparation-validation-v1",
+  "date": "2026-11-13",
+  "decision": "reject source candidate, stop axis, unchanged product/default/deployment; overall XFS goal active",
+  "baseline_source": "b7a631d3327121acc07fccf5e88298ceeb64e98d",
+  "main_at_measurement": "2220a6f (docs-only relative to baseline)",
+  "candidate": "external baseline plus frozen patch, modified worktree not a clean candidate release",
+  "candidate_patch_sha256": "461b873cfc51c7b1319f44cb6d7c115e6fb605cf20a850fc56ae269a7211048a",
+  "candidate_scope": "finalLink&&!retain&&zeroChunks&&zeroXattrs: owned24+len(name) key buffer and one prepared callback; Delete inode/Put parent/Delete dentry unchanged; generic fallback/common RAM tail preserved",
+  "baseline_product_sha256": "1f09b31fbd719eea590575c3217c9314656d6480f7d3ab2d9d2b6a1d5fa7504b",
+  "candidate_product": {
+    "buildinfo_stderr": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/compactfs-candidate.buildinfo.stderr",
+    "buildinfo_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "buildinfo_stdout": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/compactfs-candidate.buildinfo.stdout",
+    "buildinfo_stdout_sha256": "08ffdec1e9a0dd45f11836974a4e08c6e02d76b81e81387614c9df5deda5fc05",
+    "sha256": "7b30ffbd59b289167240bc741975783479b0802dd1ebfee8138dd58075bf2753",
+    "size": 55084308
+  },
+  "environment": {
+    "host": "pve30.ihep.ac.cn",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "cpu": "Intel Xeon Gold6336Y",
+    "filesystem": "/data1 XFS /dev/nvme3n1",
+    "go": "go1.26.0 default collector for both",
+    "CGO_ENABLED": "0 (race1)",
+    "GOWORK": "off",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "helper_sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+    "only_helper_GODEBUG": "asyncpreemptoff=1",
+    "storage": "native fresh volumes/raw4MiB/backendSync/localworker/workers4/readworkers4/readcache32MiB/writequeue32/noWB/history/staging/backup/kernelmetacacheexclusiveTTL1h/noDirectIO/noReaddirplusAuto; XFS owned fresh directories on existing /data1 XFS"
+  },
+  "micro": {
+    "rows": [
+      {
+        "allocs_per_op": 5,
+        "bytes_per_op": 336,
+        "command_label": "01-A",
+        "index": 1,
+        "iterations": 32768,
+        "ns_per_op": 1765.0,
+        "variant": "A"
+      },
+      {
+        "allocs_per_op": 3,
+        "bytes_per_op": 240,
+        "command_label": "02-B",
+        "index": 2,
+        "iterations": 32768,
+        "ns_per_op": 1574.0,
+        "variant": "B"
+      },
+      {
+        "allocs_per_op": 3,
+        "bytes_per_op": 240,
+        "command_label": "03-B",
+        "index": 3,
+        "iterations": 32768,
+        "ns_per_op": 1554.0,
+        "variant": "B"
+      },
+      {
+        "allocs_per_op": 5,
+        "bytes_per_op": 336,
+        "command_label": "04-A",
+        "index": 4,
+        "iterations": 32768,
+        "ns_per_op": 1761.0,
+        "variant": "A"
+      },
+      {
+        "allocs_per_op": 5,
+        "bytes_per_op": 336,
+        "command_label": "05-A",
+        "index": 5,
+        "iterations": 32768,
+        "ns_per_op": 1731.0,
+        "variant": "A"
+      },
+      {
+        "allocs_per_op": 3,
+        "bytes_per_op": 240,
+        "command_label": "06-B",
+        "index": 6,
+        "iterations": 32768,
+        "ns_per_op": 1516.0,
+        "variant": "B"
+      }
+    ],
+    "pairs": [
+      {
+        "A_index": 1,
+        "B_index": 2,
+        "allocs_decreased": true,
+        "bytes_reduction_fraction": 0.2857142857142857,
+        "ns_ratio_B_over_A": 0.8917847025495751
+      },
+      {
+        "A_index": 4,
+        "B_index": 3,
+        "allocs_decreased": true,
+        "bytes_reduction_fraction": 0.2857142857142857,
+        "ns_ratio_B_over_A": 0.8824531516183987
+      },
+      {
+        "A_index": 5,
+        "B_index": 6,
+        "allocs_decreased": true,
+        "bytes_reduction_fraction": 0.2857142857142857,
+        "ns_ratio_B_over_A": 0.8757943385326401
+      }
+    ],
+    "median_paired_ns_ratio": 0.8824531516183987,
+    "qualifies_fuse_only": true,
+    "iterations_each": 32768,
+    "scope": "Namespace preparation + simulated async admission only. Baseline keys encoded later in callback outside timer, candidate preencodes inside timer. N callbacks retained; does not measure total Tx allocations/online GC/queue/WAL/FUSE throughput."
+  },
+  "validation": {
+    "unit_fs_meta_leaf_pass": 677,
+    "new_leaf_pass": 27,
+    "unit_fs_meta_fail": 0,
+    "full_QA_testgroups": {
+      "ordinary": {
+        "test_pass_events": 2405,
+        "actual_leaf_pass": 2118,
+        "test_skip": 27,
+        "fail_events": [
+          [
+            "github.com/lfhy/compactfs/cmd/blk",
+            "TestBlockServeRestartAndExclusiveOwner"
+          ],
+          [
+            "github.com/lfhy/compactfs/cmd/blk",
+            null
+          ],
+          [
+            "github.com/lfhy/compactfs/codec/cluster",
+            "TestExistingWorkerCanServeCompute"
+          ],
+          [
+            "github.com/lfhy/compactfs/codec/cluster",
+            null
+          ]
+        ],
+        "exit_code": 1
+      },
+      "ordinary-02": {
+        "test_pass_events": 2407,
+        "actual_leaf_pass": 2120,
+        "test_skip": 27,
+        "fail_events": [],
+        "exit_code": 0
+      },
+      "race": {
+        "test_pass_events": 1484,
+        "actual_leaf_pass": 1280,
+        "test_skip": 25,
+        "fail_events": [],
+        "exit_code": 0
+      }
+    },
+    "QA_commands": [
+      {
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "exit_code": 0,
+        "cgo_enabled": "0"
+      },
+      {
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/compactfs-candidate",
+          "."
+        ],
+        "exit_code": 0,
+        "cgo_enabled": "0"
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "-c",
+          "-o",
+          "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/fuse-candidate.test",
+          "./export/fuse"
+        ],
+        "exit_code": 0,
+        "cgo_enabled": "0"
+      },
+      {
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-c",
+          "-o",
+          "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/fuse-candidate-race.test",
+          "./export/fuse"
+        ],
+        "exit_code": 0,
+        "cgo_enabled": "1"
+      }
+    ],
+    "kernel_groups": [
+      {
+        "ELF": "fuse-candidate.test",
+        "actual_leaf_pass": 102,
+        "negative_inconclusive": 0,
+        "pid_gone": true,
+        "owned_tmp_gone": true
+      },
+      {
+        "ELF": "fuse-candidate-race.test",
+        "actual_leaf_pass": 102,
+        "negative_inconclusive": 0,
+        "pid_gone": true,
+        "owned_tmp_gone": true
+      }
+    ],
+    "kernel_total_actual_leaves": 204,
+    "kernel_skips": 0,
+    "kernel_failures": 0,
+    "kernel_mmap_fault_cancel_intentionally_force_unmounts_own_fixture": true,
+    "first_ordinary_failure": "unexpected fixture paths exceeded Unix sun_path for exactly cmd/blk TestBlockServeRestartAndExclusiveOwner + codec/cluster TestExistingWorkerCanServeCompute; retained original exit1 log; source unchanged",
+    "ordinary_attempt02": "same full command with short new owned /data1/upq-1ejuvucb TMPDIR; paths81/79bytes; exit0; successful race/micro not repeated",
+    "short_TMPDIR": "retained owned test residue after empty-rmdir attempt; no recursive deletion; separate from zero owned live PID/socket/mount guards",
+    "source_snapshot_files": 1132,
+    "qualification": {
+      "rows": 4,
+      "success": 131072,
+      "errors": 0,
+      "normal_native_generations": 8,
+      "fresh_no_reseed_verify": 4,
+      "utility_log_pairs": 36,
+      "not_performance_evidence": true
+    },
+    "formal": {
+      "normal_native_generations": 24,
+      "native_fresh_no_reseed": 12,
+      "XFS_new_helper_verify": 6,
+      "utility_log_pairs": 150,
+      "bindings": 1195,
+      "production_files_separate": 2,
+      "correctness_resource_pass": true
+    },
+    "explicit_ServeDone_observations": 0
+  },
+  "dataset": {
+    "formal_rows": 18,
+    "files_each": 300000,
+    "stable_base_each": 100000,
+    "success": 5400000,
+    "errors": 0,
+    "fresh_native_volume_or_XFS_owned_directory_each": true,
+    "minimum_api_seconds": 3.244059468,
+    "short_windows": 0,
+    "XFS_existing_mount_not_remounted": true
+  },
+  "schedule": [
+    {
+      "index": 0,
+      "round": 1,
+      "P": 1,
+      "variant": "baseline"
+    },
+    {
+      "index": 1,
+      "round": 1,
+      "P": 1,
+      "variant": "candidate"
+    },
+    {
+      "index": 2,
+      "round": 1,
+      "P": 1,
+      "variant": "xfs"
+    },
+    {
+      "index": 3,
+      "round": 1,
+      "P": 16,
+      "variant": "xfs"
+    },
+    {
+      "index": 4,
+      "round": 1,
+      "P": 16,
+      "variant": "candidate"
+    },
+    {
+      "index": 5,
+      "round": 1,
+      "P": 16,
+      "variant": "baseline"
+    },
+    {
+      "index": 6,
+      "round": 2,
+      "P": 16,
+      "variant": "baseline"
+    },
+    {
+      "index": 7,
+      "round": 2,
+      "P": 16,
+      "variant": "xfs"
+    },
+    {
+      "index": 8,
+      "round": 2,
+      "P": 16,
+      "variant": "candidate"
+    },
+    {
+      "index": 9,
+      "round": 2,
+      "P": 1,
+      "variant": "candidate"
+    },
+    {
+      "index": 10,
+      "round": 2,
+      "P": 1,
+      "variant": "xfs"
+    },
+    {
+      "index": 11,
+      "round": 2,
+      "P": 1,
+      "variant": "baseline"
+    },
+    {
+      "index": 12,
+      "round": 3,
+      "P": 1,
+      "variant": "xfs"
+    },
+    {
+      "index": 13,
+      "round": 3,
+      "P": 1,
+      "variant": "baseline"
+    },
+    {
+      "index": 14,
+      "round": 3,
+      "P": 1,
+      "variant": "candidate"
+    },
+    {
+      "index": 15,
+      "round": 3,
+      "P": 16,
+      "variant": "candidate"
+    },
+    {
+      "index": 16,
+      "round": 3,
+      "P": 16,
+      "variant": "baseline"
+    },
+    {
+      "index": 17,
+      "round": 3,
+      "P": 16,
+      "variant": "xfs"
+    }
+  ],
+  "gate": {
+    "throughput": "at least oneP every3 paired candidate/baseline throughput ratio>=1.03; otherP everypair>=.97",
+    "CPU": "eachP median of3 paired candidate/baseline mixedCPU/op ratios<=1.05",
+    "correctness": "all18 rows attempted=succeeded300000/errors0/fullbase+absence/realfsync/postverify;12native fresh no-reseed verifies/24 normal native unmount+processwait0;6XFS new-helper fullverify;source/ELF/prod/session/PID/socket/mountguards PASS",
+    "decision": "XFS comparisons do not relax gate or establish whole goal; failure no extra sampling/tuning/profile/replay; threepairs not statistical significance"
+  },
+  "CPU_scope": "unchanged8f mixed scope: daemon process delta user/systemticks/CLK_TCK plus helper user/system rusage divided succeeded; API-adjacent observers, async CPU included, later sync/drain excluded. XFS daemonPID0 and no diagnosticSocket; helper CPU only. Gate compares candidate/baseline sameP+round, XFS only assesses gap.",
+  "rows": [
+    {
+      "index": 0,
+      "round": 1,
+      "P": 1,
+      "variant": "baseline",
+      "api_seconds": 8.739746707,
+      "ops_per_second": 34325.93758806745,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 9.9,
+      "helper_cpu_seconds": 1.8337639999999997,
+      "cpu_per_op_seconds": 3.911254666666667e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1467224,
+        "VmRSS": 783552
+      }
+    },
+    {
+      "index": 1,
+      "round": 1,
+      "P": 1,
+      "variant": "candidate",
+      "api_seconds": 8.739037748,
+      "ops_per_second": 34328.72229767602,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 10.04,
+      "helper_cpu_seconds": 1.8413030000000001,
+      "cpu_per_op_seconds": 3.960434333333333e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1441048,
+        "VmRSS": 764272
+      }
+    },
+    {
+      "index": 2,
+      "round": 1,
+      "P": 1,
+      "variant": "xfs",
+      "api_seconds": 3.3223607,
+      "ops_per_second": 90297.23955017889,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 2.105848,
+      "cpu_per_op_seconds": 7.0194933333333335e-06,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    },
+    {
+      "index": 3,
+      "round": 1,
+      "P": 16,
+      "variant": "xfs",
+      "api_seconds": 4.866959709,
+      "ops_per_second": 61640.12400703439,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 4.1003680000000005,
+      "cpu_per_op_seconds": 1.3667893333333334e-05,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    },
+    {
+      "index": 4,
+      "round": 1,
+      "P": 16,
+      "variant": "candidate",
+      "api_seconds": 9.844789231,
+      "ops_per_second": 30472.97336293781,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 12.72,
+      "helper_cpu_seconds": 3.739192,
+      "cpu_per_op_seconds": 5.486397333333334e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599609,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1444836,
+        "VmRSS": 776268
+      }
+    },
+    {
+      "index": 5,
+      "round": 1,
+      "P": 16,
+      "variant": "baseline",
+      "api_seconds": 10.205829754,
+      "ops_per_second": 29394.96417549197,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 13.85,
+      "helper_cpu_seconds": 3.8039709999999998,
+      "cpu_per_op_seconds": 5.884657e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599710,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1418680,
+        "VmRSS": 776892
+      }
+    },
+    {
+      "index": 6,
+      "round": 2,
+      "P": 16,
+      "variant": "baseline",
+      "api_seconds": 10.020228117,
+      "ops_per_second": 29939.438154210235,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 12.95,
+      "helper_cpu_seconds": 3.7347030000000006,
+      "cpu_per_op_seconds": 5.5615676666666664e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599687,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1416700,
+        "VmRSS": 775976
+      }
+    },
+    {
+      "index": 7,
+      "round": 2,
+      "P": 16,
+      "variant": "xfs",
+      "api_seconds": 4.724651798,
+      "ops_per_second": 63496.742792134115,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 4.201683000000001,
+      "cpu_per_op_seconds": 1.4005610000000003e-05,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    },
+    {
+      "index": 8,
+      "round": 2,
+      "P": 16,
+      "variant": "candidate",
+      "api_seconds": 10.018641545,
+      "ops_per_second": 29944.179423179474,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 12.91,
+      "helper_cpu_seconds": 3.7900720000000003,
+      "cpu_per_op_seconds": 5.566690666666666e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599698,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1440288,
+        "VmRSS": 775612
+      }
+    },
+    {
+      "index": 9,
+      "round": 2,
+      "P": 1,
+      "variant": "candidate",
+      "api_seconds": 8.931852791,
+      "ops_per_second": 33587.65611344254,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 9.59,
+      "helper_cpu_seconds": 1.8481820000000002,
+      "cpu_per_op_seconds": 3.812727333333333e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1448432,
+        "VmRSS": 1092556
+      }
+    },
+    {
+      "index": 10,
+      "round": 2,
+      "P": 1,
+      "variant": "xfs",
+      "api_seconds": 3.277419378,
+      "ops_per_second": 91535.43242399173,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 2.096773,
+      "cpu_per_op_seconds": 6.989243333333334e-06,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    },
+    {
+      "index": 11,
+      "round": 2,
+      "P": 1,
+      "variant": "baseline",
+      "api_seconds": 8.808634724000001,
+      "ops_per_second": 34057.49124579092,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 10.3,
+      "helper_cpu_seconds": 1.829129,
+      "cpu_per_op_seconds": 4.043043e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1396884,
+        "VmRSS": 699328
+      }
+    },
+    {
+      "index": 12,
+      "round": 3,
+      "P": 1,
+      "variant": "xfs",
+      "api_seconds": 3.244059468,
+      "ops_per_second": 92476.72644698879,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 2.0616190000000003,
+      "cpu_per_op_seconds": 6.872063333333334e-06,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    },
+    {
+      "index": 13,
+      "round": 3,
+      "P": 1,
+      "variant": "baseline",
+      "api_seconds": 8.909053752,
+      "ops_per_second": 33673.60983007345,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 9.91,
+      "helper_cpu_seconds": 1.8539539999999999,
+      "cpu_per_op_seconds": 3.921318e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1436584,
+        "VmRSS": 1145216
+      }
+    },
+    {
+      "index": 14,
+      "round": 3,
+      "P": 1,
+      "variant": "candidate",
+      "api_seconds": 8.699779243,
+      "ops_per_second": 34483.63362109279,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 10.0,
+      "helper_cpu_seconds": 1.830194,
+      "cpu_per_op_seconds": 3.943398e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 299999,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1413420,
+        "VmRSS": 701472
+      }
+    },
+    {
+      "index": 15,
+      "round": 3,
+      "P": 16,
+      "variant": "candidate",
+      "api_seconds": 10.107359017,
+      "ops_per_second": 29681.344008401913,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 13.87,
+      "helper_cpu_seconds": 3.805634,
+      "cpu_per_op_seconds": 5.8918779999999994e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599544,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1448384,
+        "VmRSS": 923836
+      }
+    },
+    {
+      "index": 16,
+      "round": 3,
+      "P": 16,
+      "variant": "baseline",
+      "api_seconds": 10.781013376,
+      "ops_per_second": 27826.697689462173,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 13.31,
+      "helper_cpu_seconds": 3.818313,
+      "cpu_per_op_seconds": 5.709437666666666e-05,
+      "cpu_scope": "mixed-daemon-helper",
+      "opcode_deltas": {
+        "getxattr_requests": 0,
+        "getattr_requests": 599774,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "opendir_requests": 0,
+        "lookup_requests": 0
+      },
+      "main_generation_memory_kib": {
+        "VmHWM": 1474476,
+        "VmRSS": 779528
+      }
+    },
+    {
+      "index": 17,
+      "round": 3,
+      "P": 16,
+      "variant": "xfs",
+      "api_seconds": 4.667631707,
+      "ops_per_second": 64272.42311129497,
+      "succeeded": 300000,
+      "errors": 0,
+      "daemon_cpu_seconds": 0,
+      "helper_cpu_seconds": 4.107031999999999,
+      "cpu_per_op_seconds": 1.3690106666666664e-05,
+      "cpu_scope": "helper-only",
+      "opcode_deltas": null,
+      "main_generation_memory_kib": null
+    }
+  ],
+  "pairs": [
+    {
+      "round": 1,
+      "P": 1,
+      "throughput_ratio": 1.0000811255221047,
+      "throughput_change_pct": 0.008112552210470803,
+      "cpu_per_op_ratio": 1.0125738850721728,
+      "XFS_over_candidate_ratio": 2.6303699498973727,
+      "XFS_over_baseline_ratio": 2.630583340032887
+    },
+    {
+      "round": 2,
+      "P": 1,
+      "throughput_ratio": 0.9862046464621365,
+      "throughput_change_pct": -1.3795353537863542,
+      "cpu_per_op_ratio": 0.9430340793638191,
+      "XFS_over_candidate_ratio": 2.725270025238742,
+      "XFS_over_baseline_ratio": 2.6876739617544305
+    },
+    {
+      "round": 3,
+      "P": 1,
+      "throughput_ratio": 1.0240551516486336,
+      "throughput_change_pct": 2.405515164863359,
+      "cpu_per_op_ratio": 1.0056307598618628,
+      "XFS_over_candidate_ratio": 2.6817570173470076,
+      "XFS_over_baseline_ratio": 2.7462670890840775
+    },
+    {
+      "round": 1,
+      "P": 16,
+      "throughput_ratio": 1.0366732608010671,
+      "throughput_change_pct": 3.6673260801067142,
+      "cpu_per_op_ratio": 0.9323223653193948,
+      "XFS_over_candidate_ratio": 2.0227800967398557,
+      "XFS_over_baseline_ratio": 2.0969620387708043
+    },
+    {
+      "round": 2,
+      "P": 16,
+      "throughput_ratio": 1.0001583619887862,
+      "throughput_change_pct": 0.01583619887861598,
+      "cpu_per_op_ratio": 1.000921143157298,
+      "XFS_over_candidate_ratio": 2.1205036843648473,
+      "XFS_over_baseline_ratio": 2.1208394915455315
+    },
+    {
+      "round": 3,
+      "P": 16,
+      "throughput_ratio": 1.066649889240795,
+      "throughput_change_pct": 6.664988924079496,
+      "cpu_per_op_ratio": 1.0319541685161873,
+      "XFS_over_candidate_ratio": 2.165414850927955,
+      "XFS_over_baseline_ratio": 2.3097395109026757
+    }
+  ],
+  "summary": {
+    "1": {
+      "paired_median_throughput_change_pct": 0.008112552210470803,
+      "paired_median_cpu_change_pct": 0.5630759861862789,
+      "paired_median_XFS_over_candidate_ratio": 2.6817570173470076,
+      "paired_median_XFS_over_baseline_ratio": 2.6876739617544305,
+      "all_gain_ge_3pct": false,
+      "all_no_loss_gt_3pct": true,
+      "baseline": {
+        "median_ops_per_second": 34057.49124579092,
+        "median_cpu_per_op_us": 39.21318,
+        "main_generation_VmHWM_MiB_range": [
+          1364.14453125,
+          1432.8359375
+        ]
+      },
+      "candidate": {
+        "median_ops_per_second": 34328.72229767602,
+        "median_cpu_per_op_us": 39.43398,
+        "main_generation_VmHWM_MiB_range": [
+          1380.29296875,
+          1414.484375
+        ]
+      },
+      "xfs": {
+        "median_ops_per_second": 91535.43242399173,
+        "median_cpu_per_op_us": 6.989243333333334
+      }
+    },
+    "16": {
+      "paired_median_throughput_change_pct": 3.6673260801067142,
+      "paired_median_cpu_change_pct": 0.09211431572979656,
+      "paired_median_XFS_over_candidate_ratio": 2.1205036843648473,
+      "paired_median_XFS_over_baseline_ratio": 2.1208394915455315,
+      "all_gain_ge_3pct": false,
+      "all_no_loss_gt_3pct": true,
+      "baseline": {
+        "median_ops_per_second": 29394.96417549197,
+        "median_cpu_per_op_us": 57.09437666666666,
+        "main_generation_VmHWM_MiB_range": [
+          1383.49609375,
+          1439.91796875
+        ]
+      },
+      "candidate": {
+        "median_ops_per_second": 29944.179423179474,
+        "median_cpu_per_op_us": 55.66690666666666,
+        "main_generation_VmHWM_MiB_range": [
+          1406.53125,
+          1414.4375
+        ]
+      },
+      "xfs": {
+        "median_ops_per_second": 63496.742792134115,
+        "median_cpu_per_op_us": 13.690106666666663
+      }
+    }
+  },
+  "throughput_gate_pass": false,
+  "CPU_gate_pass": true,
+  "adoption_gate_pass": false,
+  "limits": [
+    "APIacceptance not per-unlink fsync; terminaldirfsync/fullverify outside API",
+    "native mixed daemon/helper CPU and XFS helper-only CPU distinct; no pure-syscall or complete-durable-CPU claim",
+    "before-umount generation VmHWM not APIheap/exitpeak",
+    "XFS new-helper verify not remount/crash/powerfailure test",
+    "three pairs not statistical significance or FUSE upper bound",
+    "no profile/extra samples/parameter search, no code adoption",
+    "no current full hot/wide/firstpass/Names/Info/create/rename/chmod XFS matrix completion or fullxfstests claim"
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/candidate.patch",
+      "sha256": "461b873cfc51c7b1319f44cb6d7c115e6fb605cf20a850fc56ae269a7211048a"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/root-micro-check.json",
+      "sha256": "7ced533503b8fdeb536232d73a99c44bbaefb7c8efe7bc43e30f3c13af1d1ca0"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/meta-test.stdout.jsonl",
+      "sha256": "7e766675426efd7bd617e6f5dd2e2dc761d792c4cf3c8c9aa99d1c014718f90c"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/micro/plan.json",
+      "sha256": "f4680f2e726614e48028135eb8aeb0985a2cc0f4d386a480a6a9d9d744eab415"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/micro/freeze.json",
+      "sha256": "08d6d9be3f7498d17672faf38cf5e28a9cadea265a605d68dc91a7307292e3bf"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/micro/commands.json",
+      "sha256": "a14b786af10519bec293942e6654c35d9e2b834d7172b52402d2c673afb785db"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/micro/results.json",
+      "sha256": "dc6a14bca5439c46f26879a2e01f1a1a904f0d553bb9ee1383dda46e075cbfdd"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/micro/REPORT.md",
+      "sha256": "59f201c34b1684596435de52b45e0c946702e3ddfdead4bf738c6fb14bd94366"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/plan.json",
+      "sha256": "945611c12fdd3be88c8536daee5f29cf67b1abc2ec71a5ea5c7f155cfb492d45"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/validation.json",
+      "sha256": "123d39d3f216c4b2a462c2acd6761a58029de9fc29382ac11e03595c587f03e6"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/source-before.json",
+      "sha256": "9998311b1d4b3d6d9b5f13bfc972accee8b443361ebdb75bf398d85ad84b9b8d"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/short-tmp-owner.json",
+      "sha256": "da5d64c1ea17c78ba7786aefbaaf72c14610ecfbc645df2e57dcf820ad827579"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/final-qualification-receipt.json",
+      "sha256": "3d688456931329bb997a6e570706f8ee1453ebc9aea7c0ef038013e551619f70"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/kernel-ready.json",
+      "sha256": "61f363a18788b712f353710d62485f43b455b76b3383e76290ec8097398c1ff4"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/qa/kernel-results.json",
+      "sha256": "f26fc7eab1708705b77208d89a0c3c7af6ba42a1e8ea8041396aeb069a0b8b25"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/root-QA-kernel-check.json",
+      "sha256": "d0041c41052237b480cf353b8d28c07b5a3b769fc79f7de3a4303321619d4337"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/plan.json",
+      "sha256": "1eddbc54630c06e538a2b018f6d92c6fb441a665fe4012c76b84e0e25ed97aee"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/run-qualification.py",
+      "sha256": "4e3d50f4730571c6f9c96ee626467ffd9faca120e440c715cc14b8b07bdfa807"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/ready.json",
+      "sha256": "3bf5d56fa151aba28dd9c009aff9a5e16ebe712ff90d93abd3e14581317aa949"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/qualification-run/results.json",
+      "sha256": "0dac92f6387bf7e276eb5228f73c04dc52b0ec3cddbf9c47e6ae2b07e5498496"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/root-CLI-qualification-check.json",
+      "sha256": "313d014e9fb8b4e299210c6eb10719ea663d179e011c79162f614d6a36fb2eef"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/formal-plan.json",
+      "sha256": "eda44c40112ca52283e93b1359eee2885f3dd3d09df9c9cd24c40865d6639dad"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/run-formal.py",
+      "sha256": "3b4fd4f1a1e5f2c69d2713d2b97df3274083a46b75b4d9f6813ddb5f973f76fb"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/formal-ready.json",
+      "sha256": "d6b1ce1781bb4fe45a494a08d75f4c52f58534e2d2e3ea09d96f80357568c319"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/cli/formal-run/results.json",
+      "sha256": "35b5f1b673aa8fe63d6fb2d2e6e6abf36a5c921d4e126952610de79e0cc8c24a"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/root-formal-check.json",
+      "sha256": "7dc2736c6542f28510b5249e99a182bc2b6204f8beb12f567b6d2c634487e1a9"
+    },
+    {
+      "path": "/data1/compactfs-unlink-prepared-Q9XPW4zi/independent-formal-check.json",
+      "sha256": "521bf7e3e8a4a1a6928f09dc2e0ab3809fe2dd812dca3ac549fc68af98a7e206"
+    }
+  ]
+}

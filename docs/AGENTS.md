@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-unlink-preparation-validation-20261113.md/.json` 保存预编码unlink微筛与18例同盘XFS：准备336→240B/5→3alloc不当完整事务或FUSE提速；P1/P16配对中位+0.0081%/+3.6673%但逐轮门槛失败不合入，XFS仍快2.68176/2.12050倍。保留首轮临时socket路径失败/短TMPDIR重跑、204内核叶、四短资格、24native代/六XFS新helper、150日志及1195+2绑定，mixed/helper-only CPU与VmHWM分列，不缩小完整读写目标。
+
 `metadata-collector-runtime-diagnostic-20261113.md/.json` 保存同源Go1.26默认/nogreen编译配置的12例360万次真实删除：P1/P16配对中位+3.21%/+1.68%，逐轮门槛失败停止、不改默认。保留306个内核叶、四短资格、24代普通关闭/重开及全部配对；collector/span布局/队列/pacer合变不作GC单函数因果，mixed CPU与代际VmHWM分列，无同轮XFS或全矩阵达标。
 
 `metadata-current-unlink-profile-20261113.md/.json` 保存当前928干净运行时P1/P16两份CPU/cycles诊断：60万单次删除、4代普通关闭及2次无reseed完整重开校验；原准备helper与增加采样旁路的不同ELF分开绑定。100ms非采样ACK，含observer/idle/异步及pprof尾部，不当完整API窗口或吞吐对照；累计栈、两attach进程cycles与off-CPU分母分开，futex不当Namespace阻塞、enqueue不当队列满。保留helper自有session清理边界与全部终值守卫，不称ServeDone、XFS达标或完整xfstests。
