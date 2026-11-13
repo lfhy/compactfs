@@ -1,0 +1,396 @@
+{
+  "status": "REJECTED_REAL_FUSE_CREATE_GATE_NO_ADOPTION",
+  "base": "eb47164c126e8a7cdb329ac7c642913570d69a56",
+  "candidate_patch_sha256": "b1300f8b80799aed991ba08b9a1ae99d7e5ca83fea95ff3097c96c6d5e442d5f",
+  "candidate_runtime_change": "V1 inline40B reverse-link set plus V2 conditional outer-map publication for already-promoted maps and local count reuse; no schema/KV/queue/WAL/fsync changes",
+  "source_files": {
+    "fs/meta/inode_links.go": "8a51b68f1627c1e7a0fcc585971c6a7aeef760088a43368a6b5e0020e894a3de",
+    "fs/meta/links.go": "9e09200f86a16689df62886576433050e4ecb14a87e39c3e0e7959b65419f4bc",
+    "fs/meta/store.go": "3d39d6a7fae8d6fffff8c8c565b79fef642357005ecd8d6d303d103c2a20687c",
+    "fs/meta/history.go": "aa4f2e1ca65315ff04a8da44484aaed18207af73ad7950dc55479c097ad5755a",
+    "fs/meta/inode_links_test.go": "00ff129eac2a83e852595687a89cb00f8050966917686645ac71d3258d11d0ec",
+    "fs/meta/inode_links_bench_test.go": "23ca18e932c03247f7357d98e8592a088f1be7a30cdbb08c9152ceff0efc56ab"
+  },
+  "scope": "Only this V2 RAM/fullQA/mounted/calibration/formal run; V1 and earlier matrices not pooled. No main product adoption or production update.",
+  "RAM": {
+    "groups": 7,
+    "processes": 6,
+    "rows": 42,
+    "gate_passed": true,
+    "single_build_bytes_reduction_percent": [
+      56.18332674832083,
+      53.299618225990386
+    ],
+    "multi4_ns_pairs_percent": [
+      5.755773902324068,
+      4.08340416297448,
+      4.695438355421366
+    ],
+    "multi4_ns_paired_median_percent": 4.695438355421366,
+    "multi4_bytes_change_percent": 28.10483339918346,
+    "limits": "construction cumulative B/op, not live heap/RSS/FUSE; one multi pair >5% retained; preset gate used paired median"
+  },
+  "validation": {
+    "new_unit_leaf": 7,
+    "meta_normal_leaf": 657,
+    "related_race_leaf": 85,
+    "full_normal_leaf": 2118,
+    "full_normal_skipped_tests": 27,
+    "full_normal_packages_without_tests": 11,
+    "full_related_race_leaf": 1051,
+    "full_related_race_skipped_tests": 25,
+    "vet": true,
+    "product_build_both": true,
+    "mounted_normal_leaf": 88,
+    "mounted_race_leaf": 88,
+    "mounted_each_pass_events": 101,
+    "mounted_each_skip_fail": 0,
+    "limits": "leaf sets overlap, do not add them; selected9top kernel tests, not full xfstests or standalone lowered-credential DAC proof"
+  },
+  "dataset": {
+    "base_files": 100000,
+    "base_path": "base/d000000/f%09d",
+    "fresh_files": 561152,
+    "fresh_path": "work/j000000/f%09d",
+    "mode": "0644",
+    "size": 0,
+    "nlink": 1,
+    "same_parent_between_base_and_fresh": false,
+    "same_layout_across_actors": true,
+    "owner": "same effective UID/GID",
+    "codec": "raw",
+    "chunk": "4MiB",
+    "engine": "native for both CPFS actors; same/data1 XFS for baseline/candidate/standalone"
+  },
+  "settings": {
+    "engine": "native",
+    "codec": "raw",
+    "chunk": "4MiB",
+    "worker_mode": "local",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": "32MiB",
+    "write_queue": 32,
+    "sync_mode": "backend",
+    "writeback": false,
+    "history": false,
+    "staging": false,
+    "metadata_backup": false,
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "daemon_GOMAXPROCS": 8,
+    "helper_GOMAXPROCS": 8,
+    "helper_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": "originalunset",
+    "compiler": "Go1.26 CGO0 GOWORKoff trimpath sameGOAMD64/GOEXPERIMENT/defaultGC"
+  },
+  "calibration": {
+    "cases": 6,
+    "windows": 12,
+    "initial_files": 32768,
+    "fixed_files": 561152,
+    "normal_native_closes": 12,
+    "not_performance_evidence": true
+  },
+  "formal": {
+    "cases": 18,
+    "API_windows": 36,
+    "native_cases": 12,
+    "native_normal_closed_generations": 36,
+    "xfs_new_directories": 6,
+    "shortest_API_seconds": 5.29928445,
+    "succeeded_total": 20201472,
+    "succeeded_by_action": {
+      "create": 10100736,
+      "unlink": 10100736
+    },
+    "short_windows": [],
+    "frozen_bindings_checked": 1554,
+    "production_bindings_checked": 2,
+    "commands_checked": 198
+  },
+  "cells": {
+    "create-P1": {
+      "actors": {
+        "baseline": {
+          "rate": 17281.456831403244,
+          "api_seconds": 32.471336501,
+          "helper_cpu_seconds_per_op": 1.2812947294137774e-05,
+          "mixed_cpu_seconds_per_op": 7.470058914518705e-05
+        },
+        "candidate": {
+          "rate": 16916.56396696677,
+          "api_seconds": 33.171748181,
+          "helper_cpu_seconds_per_op": 1.2854214187956206e-05,
+          "mixed_cpu_seconds_per_op": 7.424578010948906e-05
+        },
+        "xfs": {
+          "rate": 81979.672644683,
+          "api_seconds": 6.845013915,
+          "helper_cpu_seconds_per_op": 1.2193562528512776e-05,
+          "mixed_cpu_seconds_per_op": null
+        }
+      },
+      "paired": [
+        {
+          "round": 1,
+          "candidate_over_baseline_rate_ratio": 1.0057300392142114,
+          "candidate_gain_percent": 0.5730039214211446,
+          "candidate_over_xfs_rate_ratio": 0.22340868708849448,
+          "xfs_over_candidate_rate_multiple": 4.4761016817752015,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.9925542121056082
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_rate_ratio": 0.9876151667449559,
+          "candidate_gain_percent": -1.2384833255044136,
+          "candidate_over_xfs_rate_ratio": 0.2077688821943852,
+          "xfs_over_candidate_rate_multiple": 4.813040285139602,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.9677853043986447
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_rate_ratio": 0.9518882643963353,
+          "candidate_gain_percent": -4.811173560366466,
+          "candidate_over_xfs_rate_ratio": 0.20065969305320877,
+          "xfs_over_candidate_rate_multiple": 4.9835618941908315,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 1.0255402492247732
+        }
+      ],
+      "paired_median_candidate_rate_gain_percent": -1.2384833255044136,
+      "paired_median_candidate_mixed_cpu_op_change_percent": -0.7445787894391764,
+      "paired_median_xfs_over_candidate_rate_multiple": 4.813040285139602,
+      "ratio_of_group_median_rates_candidate_over_baseline": 0.9788852949148705
+    },
+    "create-P16": {
+      "actors": {
+        "baseline": {
+          "rate": 18530.26830353352,
+          "api_seconds": 30.282993792,
+          "helper_cpu_seconds_per_op": 1.9148125641537407e-05,
+          "mixed_cpu_seconds_per_op": 8.802429466526004e-05
+        },
+        "candidate": {
+          "rate": 20228.772761104537,
+          "api_seconds": 27.740288876,
+          "helper_cpu_seconds_per_op": 1.8533739521555653e-05,
+          "mixed_cpu_seconds_per_op": 8.314813633382755e-05
+        },
+        "xfs": {
+          "rate": 72760.33267723922,
+          "api_seconds": 7.712334171,
+          "helper_cpu_seconds_per_op": 9.850572750342152e-05,
+          "mixed_cpu_seconds_per_op": null
+        }
+      },
+      "paired": [
+        {
+          "round": 1,
+          "candidate_over_baseline_rate_ratio": 1.0455667336486383,
+          "candidate_gain_percent": 4.556673364863828,
+          "candidate_over_xfs_rate_ratio": 0.26514706838733626,
+          "xfs_over_candidate_rate_multiple": 3.7714918218109976,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.928052667671556
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_rate_ratio": 1.1096957130611005,
+          "candidate_gain_percent": 10.969571306110048,
+          "candidate_over_xfs_rate_ratio": 0.2824726633654182,
+          "xfs_over_candidate_rate_multiple": 3.5401655795143583,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.9446044032505388
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_rate_ratio": 0.9998560548515608,
+          "candidate_gain_percent": -0.014394514843918405,
+          "candidate_over_xfs_rate_ratio": 0.28104368591291234,
+          "xfs_over_candidate_rate_multiple": 3.558165687842111,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.9878278039963367
+        }
+      ],
+      "paired_median_candidate_rate_gain_percent": 4.556673364863828,
+      "paired_median_candidate_mixed_cpu_op_change_percent": -5.539559674946116,
+      "paired_median_xfs_over_candidate_rate_multiple": 3.558165687842111,
+      "ratio_of_group_median_rates_candidate_over_baseline": 1.091661082815899
+    },
+    "unlink-P1": {
+      "actors": {
+        "baseline": {
+          "rate": 34410.38938512087,
+          "api_seconds": 16.307632957,
+          "helper_cpu_seconds_per_op": 6.024898779653284e-06,
+          "mixed_cpu_seconds_per_op": 3.7478052292427e-05
+        },
+        "candidate": {
+          "rate": 34798.81531068734,
+          "api_seconds": 16.125606432,
+          "helper_cpu_seconds_per_op": 6.040097870095803e-06,
+          "mixed_cpu_seconds_per_op": 3.7211570127166966e-05
+        },
+        "xfs": {
+          "rate": 103989.5614369744,
+          "api_seconds": 5.396233932,
+          "helper_cpu_seconds_per_op": 6.132468564666971e-06,
+          "mixed_cpu_seconds_per_op": null
+        }
+      },
+      "paired": [
+        {
+          "round": 1,
+          "candidate_over_baseline_rate_ratio": 1.0138617507893926,
+          "candidate_gain_percent": 1.3861750789392557,
+          "candidate_over_xfs_rate_ratio": 0.3397734979043177,
+          "xfs_over_candidate_rate_multiple": 2.9431371374397366,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.98156158678016
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_rate_ratio": 1.0059284884729969,
+          "candidate_gain_percent": 0.5928488472996873,
+          "candidate_over_xfs_rate_ratio": 0.3328640923533546,
+          "xfs_over_candidate_rate_multiple": 3.0042291222522186,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 1.001192243312762
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_rate_ratio": 1.004705454478253,
+          "candidate_gain_percent": 0.47054544782529906,
+          "candidate_over_xfs_rate_ratio": 0.3286254363422876,
+          "xfs_over_candidate_rate_multiple": 3.042978082069175,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 1.0132438084866051
+        }
+      ],
+      "paired_median_candidate_rate_gain_percent": 0.5928488472996873,
+      "paired_median_candidate_mixed_cpu_op_change_percent": 0.11922433127620202,
+      "paired_median_xfs_over_candidate_rate_multiple": 3.0042291222522186,
+      "ratio_of_group_median_rates_candidate_over_baseline": 1.0112880421438772
+    },
+    "unlink-P16": {
+      "actors": {
+        "baseline": {
+          "rate": 30249.303517336008,
+          "api_seconds": 18.550906459,
+          "helper_cpu_seconds_per_op": 1.2606106723312045e-05,
+          "mixed_cpu_seconds_per_op": 5.586915131729014e-05
+        },
+        "candidate": {
+          "rate": 30003.528754758347,
+          "api_seconds": 18.702866739,
+          "helper_cpu_seconds_per_op": 1.2667606994183392e-05,
+          "mixed_cpu_seconds_per_op": 5.5688235985971716e-05
+        },
+        "xfs": {
+          "rate": 61872.86684658981,
+          "api_seconds": 9.069435903,
+          "helper_cpu_seconds_per_op": 1.4647038592039231e-05,
+          "mixed_cpu_seconds_per_op": null
+        }
+      },
+      "paired": [
+        {
+          "round": 1,
+          "candidate_over_baseline_rate_ratio": 0.987657036259654,
+          "candidate_gain_percent": -1.2342963740346047,
+          "candidate_over_xfs_rate_ratio": 0.4986372119923812,
+          "xfs_over_candidate_rate_multiple": 2.0054660501657047,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 1.0301847679408103
+        },
+        {
+          "round": 2,
+          "candidate_over_baseline_rate_ratio": 0.9992420426213338,
+          "candidate_gain_percent": -0.07579573786662408,
+          "candidate_over_xfs_rate_ratio": 0.4731428406421103,
+          "xfs_over_candidate_rate_multiple": 2.113526643757058,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 1.0106325428893104
+        },
+        {
+          "round": 3,
+          "candidate_over_baseline_rate_ratio": 1.030245439364803,
+          "candidate_gain_percent": 3.024543936480306,
+          "candidate_over_xfs_rate_ratio": 0.4677729677851115,
+          "xfs_over_candidate_rate_multiple": 2.137789203029334,
+          "candidate_over_baseline_mixed_cpu_op_ratio": 0.9743985583146945
+        }
+      ],
+      "paired_median_candidate_rate_gain_percent": -0.07579573786662408,
+      "paired_median_candidate_mixed_cpu_op_change_percent": 1.063254288931037,
+      "paired_median_xfs_over_candidate_rate_multiple": 2.113526643757058,
+      "ratio_of_group_median_rates_candidate_over_baseline": 0.9918750273890833
+    }
+  },
+  "adoption_gate": {
+    "create_each_pair_gain_ge3_percent": false,
+    "unlink_each_pair_gain_ge_minus2_percent": true,
+    "four_cell_paired_median_mixed_cpu_op_increase_le5_percent": true,
+    "all_API_seconds_ge3": true,
+    "correctness_lifecycle_frozen_inputs_production_guards_passed": true
+  },
+  "adoption_gate_passed": false,
+  "candidate_binary_sha256": "1560f8f4652fefcca6dfbe0efafbcbd083bf4b464471925898e9eb0d28eab519",
+  "baseline_binary_sha256": "a7ff4ddd973851c95f3d18ce13e281b234374b15ffcf739d66556084fa2ec26b",
+  "create_helper_sha256": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175",
+  "original_unlink_helper_sha256": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+  "final_guards": {
+    "production_hashes_unchanged": true,
+    "bindings_unchanged": true,
+    "all_owned_sessions_empty": true,
+    "all_owned_pids_absent": true,
+    "all_owned_sockets_absent": true,
+    "all_owned_mounts_absent": true
+  },
+  "references": {
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/candidate.patch": "b1300f8b80799aed991ba08b9a1ae99d7e5ca83fea95ff3097c96c6d5e442d5f",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/source-freeze.json": "deb1fa695245e2f21878794cdd504e863d5947fae42712a8093046861bafff81",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/validation.json": "5061c70d82c70b2eaef2ee27b55cd210455173770bd9b6d86063a79a1e43e6fd",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/ram-source-freeze.json": "4a44faf63083178091deba4c82ca25448fa004cd402351a5a5ab42dca38fc696",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/ram-plan.json": "ef6dd585b6b12fb0815168ec2284bafe3738d0ad192e2b0cba337dc116928035",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/ram-results.json": "086fd217daf74ccaf020af77f247e92ce2ba6eeb5131ba26ab5ad5b213493d7e",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/ram-summary.json": "06a8c73f5b66f93327c45741239befa5877b28cc66fec426cf6c78adbb24d0ef",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/independent-gate-check.json": "69597b55356c4453507dd723db4f29a44c3f15e13061a04b5cc3fd536f4a9aca",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/product-qa.json": "6c8b7eefc1ec817f97c3f3eeb44b896f06ec30dcf07d53db38da6e5478c233ec",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/mounted/results.json": "e60d7e3407bd9dd61c3c1f8d35586e5d7ac585b6dc2ff5dcd5991fdb5ab4570f",
+    "/data1/compactfs-inode-links-v2-D5tL8QJO/mounted/receipt.json": "2c0ff955ea6ad0f3b64258b6e4b8cb7b72232d97725445c260f959bf25464fb8",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/plan.json": "badde81236f0270a5cc95908a79503de4a696677a93737766d8b411f3c05f17d",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/run.py": "652e3938369a8ec7754b15795c0ab51832c97364bddd4cd06db3da22aa7ab85e",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/tools-qa.json": "24d3dae1dd4cfac48b069099929670fe0a73aea3ef7d436e9be4af7b26f77f75",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/python-qa.json": "1eaa045da4431eec9227ca5c1ca2c062becdce6fb557ac0b59dae56e0f319632",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/prepared-readiness.json": "6a0ff9843d08b7ce3f2da3426831a95e3e5d6e7738818077d436464e8c621362",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/ready-calibration.json": "b5d53aa941764cb14c5c4b42e40f587c3bcb25bacf493176853a9e32b400dd2d",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/calibration-run/results.json": "0aa8b1f2d1f22f7652e12b1eda01463688fc4184d7ee5831808b6c0f3454521e",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/calibration-check.json": "16fedc8a61f598ac3f33a3d6c3c76db6b3c18ca6790e39aeaecc713c68578027",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/ready-formal.json": "b75008adb26627e794ccb5a8b261f7df292ffbb982f43d3bd3305401c0bf975a",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/formal-run/results.json": "9d66d05cbfb1affa9f72686cbf7bb03e9511b56d601ccaad9d27e7ff741b2c4c",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/summarize.py": "3e0a7a532827d38c68c630ab6d1c03b15868655fdbebbed5eb88c943c713abdb",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/final-summary.json": "f16d3239e3ea0ae5a67815db611daf0ad541c444304b79a5011f9e54aaa327f3",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/root-final-state.json": "54452d6955ec7ff69b3a9f58bb2aef1d5e3a5d283480f96a712a1b4e2f9e4ae8",
+    "/data1/compactfs-inode-links-v2-formal-wrdhx6mz/root-arithmetic.json": "511ae7c8d1a602f55a51bbc09765d2d25973a686d560812101dcf6a0ffeee69a"
+  },
+  "retained_offline_preflight_errors": [
+    "Before any build/timing root assumed QA inputs[tree] but manifest was flat; original freeze unchanged, corrected shape.",
+    "After formal root initially compared mountinfo raw strings to runner objects, corrected to object.raw; actual state unchanged, no workload replay."
+  ],
+  "limits": [
+    "Only these 18 formal cases/36 windows; no V1, RAM or calibration rate/CPU pooling.",
+    "Group median rates, ratio of group medians and median of three paired ratios are distinct fields.",
+    "Native mixed CPU/op = helper API-neighbor RUSAGE user+system plus process-wide daemon tick delta, divided by successful API calls; HTTP/observer/async boundary and tick quantization remain.",
+    "XFS CPU/op is helper-only, with daemon and mixed native CPU/op null; it is not an equal-scope total CPU comparison.",
+    "Three paired rounds do not establish statistical significance or whole-goal achievement.",
+    "36 native closes use ordinary umount + stockWait/process wait0, without explicit ServeDone observation; XFS uses fresh verification helper processes, not host remount.",
+    "No V1 timing pooled or V1 evidence rewritten; actual current Go inputs frozen before tests and unchanged.",
+    "Lstat/FORCE_SYNC snapshot hashes file inode/mode/size/nlink/UID/GID/atime/mtime/ctime excluding st_dev; full Info traversal separately checks type/mode/size/nlink/UID/GID, not a second inode/time digest.",
+    "No matched current hot/wide stat or Names/Info throughput matrix, crash injection, data throughput, distributed or full xfstests run in this step.",
+    "No claim that aggregate LOOKUP/GETATTR counts or allocation savings identify complete wall-time bottlenecks."
+  ]
+}

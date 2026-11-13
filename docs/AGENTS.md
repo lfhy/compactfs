@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-inode-links-v2-validation-20261113.md/.json` 保留独立V2的RAM资格、全量/实际内核回归与18例36窗真实创建/删除。RAM四别名中位+4.69544%通过5%门槛但单对+5.75577%及B/op+28.10%不省略；真实创建P1/P16配对中位−1.23848%/+4.55667%，逐对门槛失败未采用。区分组中位之比、配对中位、mixed CPU与XFS helper-only；保留561152共同N、独立校准、36普通native代、Info字段范围及两次离线检查形状误读，不将测试/日志/哈希核对混作完整xfstests或目标达成。
+
 `metadata-inode-links-validation-20261113.md/.json` 保留单链接内联的失败RAM资格：同bench/两ELF/6进程42行，单链接B/op下降53–56%，但四别名构造三pair耗时均回退且中位+9.99909%超过5%，不采用、不执行准备的36窗FUSE矩阵。分清构造期分配/MemoryEngine setup与真实吞吐、组中位与配对中位、普通测试叶数不可重建及最终注释换行的源绑定；创建工具仅未构建准备稿，空目录预检修正不算已测试能力。
 
 `metadata-warm-kernel-profile-20261113.md/.json` 记录冻结194/tool78的8窗cycles诊断：两新owned十万文件集、逐窗全量字段/Info预热、145464320次stat和51570个helper样本。保留env排除、event-period分母、FUSE self与inclusive union重叠、FP未解析/深度限制及一次离线CPU字段格式失败；零协议请求仍执行内核缓存hooks，不据此宣称函数主因、性能上限或当前HEAD吞吐达标。801+2绑定、22字段校验、3普通关闭代际与生产未变分别核对，不通过改权限/失效语义提速。
