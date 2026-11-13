@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[当前 CREATE 诊断](../docs/metadata-current-create-profile-20261113.md)记录628干净运行时两例CPU/cycles、1130496次成功及4普通代完整重开；成功Errno0转换为待验证候选，工具ACK修正、profile分母和完整目标缺口保留，不作吞吐或XFS达标声明。
+
 本目录描述当前源码，帮助维护者从功能找到包、入口和数据确认边界。
 开发规则先读[根 AGENTS](../AGENTS.md)，用户操作从[项目 README](../README.md)开始。
 

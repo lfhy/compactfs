@@ -1,0 +1,1331 @@
+{
+  "kind": "current-clean-runtime-native-CREATE-CPU-cycles-diagnostic",
+  "date": "2026-11-13",
+  "source_commit": "628a7458e5f3e54fbd488e6977d96ac96b756caf",
+  "external_root": "/data1/cpfs-create-profile-TCuoDSqh",
+  "decision": "DIAGNOSTIC_SEALED_SUCCESS_ERRNO_FAST_PATH_IS_NEXT_UNIMPLEMENTED_CANDIDATE",
+  "goal_achieved": false,
+  "throughput_comparison": false,
+  "runtime_source_changes": false,
+  "production_unchanged": true,
+  "artifacts": {
+    "/data1/cpfs-create-profile-TCuoDSqh/plan.json": "fa7eee11844a58dd51653e399d0c52e56f8b39f1c7b6171e370c5302072d1c1b",
+    "/data1/cpfs-create-profile-TCuoDSqh/ready.json": "cdc7ea08b529816fb7cecc889d81a912e8386c04031afe01dd572934e6f04e03",
+    "/data1/cpfs-create-profile-TCuoDSqh/started.json": "64cb8ca93f8b300389ff448accc52fa2c7797526066766c4becea3a21a055a13",
+    "/data1/cpfs-create-profile-TCuoDSqh/runtime-source-freeze.json": "54ca134a5473411e7cba660bcf6d04229992a6905571536beb2d629b35be097d",
+    "/data1/cpfs-create-profile-TCuoDSqh/product-build.json": "93e842e4d1d1a0246a7add7f15f5e6ef3e29f99703f4feb15f1febfc65e0a5e6",
+    "/data1/cpfs-create-profile-TCuoDSqh/product-buildinfo.txt": "a4e991abb1f012ef501b7b28e2973072b0e47f757e20ff22d81ad98a26c1d4f3",
+    "/data1/cpfs-create-profile-TCuoDSqh/compactfs-current": "a7ff4ddd973851c95f3d18ce13e281b234374b15ffcf739d66556084fa2ec26b",
+    "/data1/cpfs-create-profile-TCuoDSqh/production-before.json": "f1fdd88bd496e7f547e76a3a4762f0ed8984b31b10e606ebdb4e9176ac56efa4",
+    "/data1/cpfs-create-profile-TCuoDSqh/tools-source-freeze-01.json": "707db7a5601025b0aebe153f625de38b2cd0b35ff21db163683caa7d3cef197d",
+    "/data1/cpfs-create-profile-TCuoDSqh/tools-qa-01.json": "fc59a10abf44d19f571ad00501f8288ab60dbb2c385bbb68d5e6938ca28a4c3f",
+    "/data1/cpfs-create-profile-TCuoDSqh/run-tools-qa.py": "3350c32e10a6f3c2d725fe01c244787413d63612f09be359abb7f444c7960efb",
+    "/data1/cpfs-create-profile-TCuoDSqh/create-profile-helper": "075f07b2f6de41876da172aac4cac5f78daa4f55ff953c2c6cd8f3d7f8855719",
+    "/data1/cpfs-create-profile-TCuoDSqh/create-helper": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175",
+    "/data1/cpfs-create-profile-TCuoDSqh/unlink-helper": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5",
+    "/data1/cpfs-create-profile-TCuoDSqh/diagnostic-vs-qualified-helper.diff": "839dfc98e7cec884b83b67ccc66def7c21d7b9a3faa33d4c6ba7fa2643dc9ce3",
+    "/data1/cpfs-create-profile-TCuoDSqh/run-profile.py": "891efadcc1552cde52914eb4f303469a180ba0f745c66a7fabca9deeedfea4d2",
+    "/data1/cpfs-create-profile-TCuoDSqh/test_runner.py": "2096f05f7494abe38ca06c8a79481c865630690a8d74972c3c61104544464eda",
+    "/data1/cpfs-create-profile-TCuoDSqh/python-qa.json": "f840f6a2417a9856639093255a32f1eea627b2892ee66ffdf87a0fa3181d1d78",
+    "/data1/cpfs-create-profile-TCuoDSqh/python-qa.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/data1/cpfs-create-profile-TCuoDSqh/python-qa.stderr": "abf1a2ef709e7a12c53a319daab04483b651a6594c61c4fc7708c6361a6c4718",
+    "/data1/cpfs-create-profile-TCuoDSqh/sampling-boundary-audit.json": "35a6cacbd54222f508507db93bcc24c6fbdda4cbb5aea0f5a49c718b68aec5f7",
+    "/data1/cpfs-create-profile-TCuoDSqh/sampling-boundary-offline/commands.json": "15b3ca70423f957d8b75018cd72a05595984790c925168dce4e233b14ccf3e38",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-qualification/result.json": "c776cdaae7459289fe2af028693f51b5ba0bae157d8575e869a5057565775596",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-qualification-5byte/result.json": "a18023121c3d3fbeeab6fa8cc1c3406edfab4fbba34f198ebb423199265e38e0",
+    "/data1/cpfs-create-profile-TCuoDSqh/run/results.json": "91df75a36ed260698be0ca787f651981e65981663bdfe112847a963ed16e6921",
+    "/data1/cpfs-create-profile-TCuoDSqh/root-final-audit.json": "8573bb85370efe15748838bbc626fa90879cef1957f4fbba251834be6527587f",
+    "/data1/cpfs-create-profile-TCuoDSqh/independent-final-audit.json": "14b4dbc95067ff54b3cf0c0bb21df8d68f4f79cdd380ac0637da73ce6c98e9d4",
+    "/data1/cpfs-create-profile-TCuoDSqh/go-analysis/summary.json": "5e4325d8f708003f7da77d0a92100a7d35036cc55ae7209bb3a3c3570aee2d0f",
+    "/data1/cpfs-create-profile-TCuoDSqh/go-analysis/commands.json": "8a1d4d62b6fc5d706e78297b1f23db17b9c1947e5fdbbe7fbca0a7f8cf9a6ce7",
+    "/data1/cpfs-create-profile-TCuoDSqh/go-analysis/analyze.py": "8cd82f3436781c8c229d3bbbb420f5e7fd099d05264c01061155dbc95c3c0bf6",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/summary.json": "800aa563ca000fbb139b740ca3d3b1b06c9f2745cadcc12720a96d286edcb2af",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/commands.json": "760192bb41f07a44a65b096581623a4bb17299c1a7b0b2a648598e5cf47532e7",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/extract.py": "47389fe38e0c06c665d1ea43d88734f0f0999ca405a211257157de0f572d5318",
+    "/data1/cpfs-create-profile-TCuoDSqh/independent-final-audit-parser-initial.json": "151f22936f8d3f544c0767539382f1fd3a888953f7068497ee41a3d4c9efeb1d",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/REPORT.md": "365e12af887e7677d784a5ee855bd2b214a080b37871b187007042c45435cbab",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/analyze.py": "bacc78097cd8e328bc750bb0785ff4fab0af9854fd5a7120c18e24cfd61f74be",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/analyze-first-parser-source.py": "c6e69976e01b9f546deb9eb6eb3afbdc80e4a89a60f9bcffc86e68eb028291f9",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/parser-first-failure.json": "07e62c9f460a1b626cac27632eaef36c8e361baec519f077b1fc953192d4ae43",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/P1-selected-stacks.json": "4f21eca88c4edcf8ceb625b5ce9621ba3667349c5ef58e392d6c6578dbfbe619",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/P16-selected-stacks.json": "bfe4187d81f90cb79698f9f176841ed1fb1a0c36dfbafe3d113d7a7b1b5355a5",
+    "/data1/cpfs-create-profile-TCuoDSqh/perf-analysis/final-receipt.json": "b233397ecea10c978df97ece8a0404c53c286cc46b791f14c57dd453f59aec51"
+  },
+  "configuration": {
+    "root": "/data1/cpfs-create-profile-TCuoDSqh",
+    "base": "628a7458e5f3e54fbd488e6977d96ac96b756caf",
+    "scope": "CREATE CPU/cycles diagnostic only, no beforeafter/XFS throughput inference",
+    "schedule": [
+      {
+        "index": 0,
+        "P": 1
+      },
+      {
+        "index": 1,
+        "P": 16
+      }
+    ],
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "base_files": 100000,
+    "files": 565248,
+    "go_profile_seconds": 45,
+    "perf_tool": "/data1/compactfs-perf-owned-x_oyx8n5/run-perf",
+    "perf": {
+      "event": "cycles",
+      "frequency": 99,
+      "callgraph": "fp",
+      "control": "delay=-1 inheritedFD3/4 enable ACK before observers/API, disable ACK after counts+postobservers, stop ACK and Wait; exact5byte ack newlineNUL",
+      "scope": "daemon+helper API-neighbor period samples; selectedPIDs/user/kernel separate, notoffCPU"
+    },
+    "GoHTTP": {
+      "scope": "auxiliary daemon-only45s builder span; no start ACK; do not infer exact/fullAPIcoverage from builder metadata or100ms delay"
+    },
+    "settings": "native/raw/4MiB, backendSync; nohistory/staging/writeback/backup; kernelmetadata=true,directio=false,workers4/readworkers4/cache32MiB/writequeue32; GMAX8 defaultGC, helperonlyasyncpreemptoff1",
+    "verification": "syncdirs/fullpresent+Info/ordinaryclose/freshnoReseed/fullpresent same base+jobdigest/ordinaryclose; four native generations",
+    "entry_gate": {
+      "helper_normal_race_QA": true,
+      "controlled_real_perf_qualification": true,
+      "independent_review": true
+    },
+    "diagnostic_acceptance": "uniqueownedsourceELFs; createattempted=created=closed=succeeded=N,error0; profileHTTP200/decode; perfACKenabled/disabled/stopped+wait0; fullsync/present/fresh digest; source/prod/resourceguards; loss/unresolved/scope explicitly retained, no extra captures for improvement",
+    "created_at": "2026-11-13T10:32:25.846016+00:00",
+    "state": "FROZEN_AUTHORIZED_TWO_CREATE_DIAGNOSTICS"
+  },
+  "ELFs": {
+    "compactfs-current": "a7ff4ddd973851c95f3d18ce13e281b234374b15ffcf739d66556084fa2ec26b",
+    "create-profile-helper": "075f07b2f6de41876da172aac4cac5f78daa4f55ff953c2c6cd8f3d7f8855719",
+    "create-helper": "d09af66812fee7ed3a0f3e9d59009edba12cd6dfbe0bfef3f2832a95b9ed9175",
+    "unlink-helper": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5"
+  },
+  "tool_QA": {
+    "Go_normal_effective_leaf_pass": 24,
+    "Go_race_effective_leaf_pass": 24,
+    "child_entrypoint_skips_each": 1,
+    "Python_unittest_methods_pass": 9,
+    "Go_toolchain": "go1.26.0",
+    "normal_build_CGO_ENABLED": "0",
+    "race_CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "scope": "external diagnostic helper/runner; no product full suite or full xfstests rerun"
+  },
+  "root_capture_audit": {
+    "completed": true,
+    "checks": {
+      "terminal_complete": true,
+      "all14commands_zero": true,
+      "all28_command_logs_bound": true,
+      "source_bindings_801": true,
+      "production_two_files": true,
+      "production_mount_unchanged": true,
+      "four_ordinary_close": true,
+      "all_recorded_resource_guards": true,
+      "no_live_owned_pids": true,
+      "no_live_owned_socket": true,
+      "no_live_owned_mount": true,
+      "main_clean": true,
+      "P1_counts": true,
+      "P1_collectors": true,
+      "P1_perf_API_order": true,
+      "P1_full_reopen": true,
+      "P1_syncaftercollectors": true,
+      "P16_counts": true,
+      "P16_collectors": true,
+      "P16_perf_API_order": true,
+      "P16_full_reopen": true,
+      "P16_syncaftercollectors": true
+    },
+    "pass": 22,
+    "total": 22,
+    "results_sha256": "91df75a36ed260698be0ca787f651981e65981663bdfe112847a963ed16e6921",
+    "ready_sha256": "cdc7ea08b529816fb7cecc889d81a912e8386c04031afe01dd572934e6f04e03",
+    "rows": [
+      {
+        "P": 1,
+        "API_seconds_diagnostic_only": 38.407713868,
+        "create_counts": {
+          "attempted": 565248,
+          "created": 565248,
+          "closed": 565248,
+          "succeeded": 565248,
+          "errors": 0
+        },
+        "GETATTR_delta": 565247,
+        "LOOKUP_delta": 565248,
+        "base_digest": "af043d3e0e5a5690ac9bade3ac9378beed3d02922c1246acb1f5a4c07a8bf2f8",
+        "job_digest": "eec2d0e3acf50c4e638a0fbd2eb403fce3678e0384768c7a42335609fb5ca8a4",
+        "profiles": {
+          "GoCPU": {
+            "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P1.cpu.pb.gz",
+            "bytes": 57517,
+            "sha256": "c9af4a1d5034d28e1021de62164b38bd4990a9a0b13515b0e5b8c0e6dea6f5c1"
+          },
+          "perf": {
+            "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P1.perf.data",
+            "bytes": 1405918,
+            "sha256": "50763c292ed40f0bb20d44af9c9ec9ae69ab53cebc9c33f715fe4a5e9de0e5a1"
+          }
+        }
+      },
+      {
+        "P": 16,
+        "API_seconds_diagnostic_only": 35.367865966,
+        "create_counts": {
+          "attempted": 565248,
+          "created": 565248,
+          "closed": 565248,
+          "succeeded": 565248,
+          "errors": 0
+        },
+        "GETATTR_delta": 751925,
+        "LOOKUP_delta": 565248,
+        "base_digest": "ec19637216761afb4cfe608dd44c64c8278509565ae655dea6300c4778c0443b",
+        "job_digest": "3bbe91238fed106da9f89b28fc21100e36f3dbcfa1a5a9c5b7f57bd3f7ca932a",
+        "profiles": {
+          "GoCPU": {
+            "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P16.cpu.pb.gz",
+            "bytes": 58704,
+            "sha256": "e6fc1974e321cd114ed1651df789d8a9b0443442d500c180364705494093ccec"
+          },
+          "perf": {
+            "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P16.perf.data",
+            "bytes": 1705770,
+            "sha256": "deddf9eca5fde866bfd50787dd4811f99213394c2e4828d7018df7907ccabc64"
+          }
+        }
+      }
+    ],
+    "limits": [
+      "diagnostic sidechannels; no uninstrumented throughput comparison",
+      "perf ACK interval includes observers; Go HTTP has no start ACK",
+      "whole-second utility start is only coarse chronological corroboration; runner provides sequential join-before-sync",
+      "four ordinary umount/processwait0 not an explicit ServeDone hook",
+      "full present normal/FORCE statx and Info fields are helper-defined scope, not full xfstests"
+    ],
+    "created_at": "2026-11-13T10:50:47.166595+00:00"
+  },
+  "independent_audit": {
+    "checks_passed": 85,
+    "checks_total": 85,
+    "parser_correction": {
+      "initial_report": "/data1/cpfs-create-profile-TCuoDSqh/independent-final-audit-parser-initial.json",
+      "initial_sha256": "151f22936f8d3f544c0767539382f1fd3a888953f7068497ee41a3d4c9efeb1d",
+      "issue": "Initial independent parser compared current mountinfo strings to structured mount objects. Compare their raw fields; actual mount signature is identical. This was an audit parser false mismatch, not a run or production failure. Frozen inputs were not changed."
+    }
+  },
+  "Go_CPU": {
+    "sample_denominator": "Each profile sum(cpu nanoseconds), daemon process only across its HTTP profile; not helper CPU, elapsed API time, or perf periods. CPU samples have 10ms nominal period; flat/cumulative overlap and cannot be added.",
+    "limits": [
+      "Two diagnostic captures, P1/P16; not an A/B throughput test, no XFS control and no adoption claim.",
+      "Go HTTP profile has no start ACK. TimeNanos/Duration are builder boundaries; the stored header brackets contain recorded API timestamps but do not prove exact enable/disable or every API sample.",
+      "Profile windows include observers, idle/asynchronous GC/WAL tail and collector join; external directory sync/postverification start only after helper/collector completion.",
+      "Inclusive callers/callees, GC helpers and async native workers overlap; do not add them to API wall or to each other.",
+      "Syscall6/readRequest CPU attribution is not proof that blocking syscall scheduling may be bypassed; futex CPU is not a Namespace lock waiting-time measurement.",
+      "This CPU profile does not measure allocation counts/bytes or prove which retained objects caused GC.",
+      "Initial pprof source-list commands returned unresolved trimpath source messages; hotspot symbolization/top/peek use the exact ELF. Manual source inspection is bound below to the frozen tree files."
+    ],
+    "rows": [
+      {
+        "P": 1,
+        "profile": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P1.cpu.pb.gz",
+        "profile_sha256": "c9af4a1d5034d28e1021de62164b38bd4990a9a0b13515b0e5b8c0e6dea6f5c1",
+        "proto": {
+          "time_nanos": 1794566778965443139,
+          "time_utc": "2026-11-13T10:46:18.965443139Z",
+          "duration_nanos": 45000975544,
+          "duration_seconds": 45.000975544,
+          "builder_end_utc": "2026-11-13T10:47:03.966418683Z",
+          "period": 10000000,
+          "period_type": {
+            "type": "cpu",
+            "unit": "nanoseconds"
+          },
+          "sample_types": [
+            {
+              "type": "samples",
+              "unit": "count"
+            },
+            {
+              "type": "cpu",
+              "unit": "nanoseconds"
+            }
+          ],
+          "value_sums": [
+            4172,
+            41720000000
+          ],
+          "aggregated_sample_records": 1747,
+          "cpu_seconds": 41.72,
+          "sample_count": 4172
+        },
+        "api_seconds": 38.407713868,
+        "api_started_at_utc": "2026-11-13T10:46:19.066054366Z",
+        "api_finished_at_utc": "2026-11-13T10:46:57.47376823Z",
+        "attempted": 565248,
+        "created": 565248,
+        "closed": 565248,
+        "succeeded": 565248,
+        "errors": 0,
+        "builder_start_before_API_seconds": 0.100611227,
+        "builder_end_after_API_seconds": 6.492650453,
+        "header_interval_contains_API": true,
+        "header_containment_is_not_sampling_ACK_or_exact_coverage": true,
+        "metadata_delta": {
+          "getattr_requests": 565247,
+          "getxattr_requests": 0,
+          "lookup_requests": 565248,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "selected_hotspots": [
+          {
+            "function": "internal/runtime/syscall/linux.Syscall6",
+            "flat_seconds": 11.22,
+            "cumulative_seconds": 11.22,
+            "flat_percent": 26.89,
+            "cumulative_percent": 26.89
+          },
+          {
+            "function": "runtime.futex",
+            "flat_seconds": 1.68,
+            "cumulative_seconds": 1.68,
+            "flat_percent": 4.03,
+            "cumulative_percent": 4.03
+          },
+          {
+            "function": "runtime.gcBgMarkWorker",
+            "flat_seconds": 0.0,
+            "cumulative_seconds": 8.06,
+            "flat_percent": 0.0,
+            "cumulative_percent": 19.32
+          },
+          {
+            "function": "runtime.mallocgc",
+            "flat_seconds": 0.4,
+            "cumulative_seconds": 3.67,
+            "flat_percent": 0.96,
+            "cumulative_percent": 8.8
+          },
+          {
+            "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest",
+            "flat_seconds": 0.05,
+            "cumulative_seconds": 10.01,
+            "flat_percent": 0.12,
+            "cumulative_percent": 23.99
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Create",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 4.25,
+            "flat_percent": 0.072,
+            "cumulative_percent": 10.19
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).OpenData",
+            "flat_seconds": 0.01,
+            "cumulative_seconds": 0.28,
+            "flat_percent": 0.024,
+            "cumulative_percent": 0.67
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 0.26,
+            "flat_percent": 0.048,
+            "cumulative_percent": 0.62
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).GetChunk",
+            "flat_seconds": 0.07,
+            "cumulative_seconds": 0.23,
+            "flat_percent": 0.17,
+            "cumulative_percent": 0.55
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*Node).createAttributes",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 0.31,
+            "flat_percent": 0.048,
+            "cumulative_percent": 0.74
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.RequestErrno",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 1.11,
+            "flat_percent": 0.048,
+            "cumulative_percent": 2.66
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.Errno",
+            "flat_seconds": 0.07,
+            "cumulative_seconds": 0.88,
+            "flat_percent": 0.17,
+            "cumulative_percent": 2.11
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).create",
+            "flat_seconds": 0.05,
+            "cumulative_seconds": 3.13,
+            "flat_percent": 0.12,
+            "cumulative_percent": 7.5
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).addDentryLocked",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 1.28,
+            "flat_percent": 0.048,
+            "cumulative_percent": 3.07
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*EngineStore).applyCreate",
+            "flat_seconds": 0.04,
+            "cumulative_seconds": 0.95,
+            "flat_percent": 0.096,
+            "cumulative_percent": 2.28
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop",
+            "flat_seconds": 0.04,
+            "cumulative_seconds": 4.4,
+            "flat_percent": 0.096,
+            "cumulative_percent": 10.55
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates",
+            "flat_seconds": 0.07,
+            "cumulative_seconds": 3.32,
+            "flat_percent": 0.17,
+            "cumulative_percent": 7.96
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeWriteTx).Put",
+            "flat_seconds": 0.11,
+            "cumulative_seconds": 2.7,
+            "flat_percent": 0.26,
+            "cumulative_percent": 6.47
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).begin",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 1.04,
+            "flat_percent": 0.072,
+            "cumulative_percent": 2.49
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).fence",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 0.99,
+            "flat_percent": 0.048,
+            "cumulative_percent": 2.37
+          }
+        ],
+        "RequestErrno_sampled_caller_edges_seconds": {
+          "Flush": 0.54,
+          "Release": 0.54,
+          "Lookup": 0.03
+        }
+      },
+      {
+        "P": 16,
+        "profile": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P16.cpu.pb.gz",
+        "profile_sha256": "e6fc1974e321cd114ed1651df789d8a9b0443442d500c180364705494093ccec",
+        "proto": {
+          "time_nanos": 1794566865285993757,
+          "time_utc": "2026-11-13T10:47:45.285993757Z",
+          "duration_nanos": 45000389022,
+          "duration_seconds": 45.000389022,
+          "builder_end_utc": "2026-11-13T10:48:30.286382779Z",
+          "period": 10000000,
+          "period_type": {
+            "type": "cpu",
+            "unit": "nanoseconds"
+          },
+          "sample_types": [
+            {
+              "type": "samples",
+              "unit": "count"
+            },
+            {
+              "type": "cpu",
+              "unit": "nanoseconds"
+            }
+          ],
+          "value_sums": [
+            4455,
+            44550000000
+          ],
+          "aggregated_sample_records": 1893,
+          "cpu_seconds": 44.55,
+          "sample_count": 4455
+        },
+        "api_seconds": 35.367865966,
+        "api_started_at_utc": "2026-11-13T10:47:45.386642268Z",
+        "api_finished_at_utc": "2026-11-13T10:48:20.754508228Z",
+        "attempted": 565248,
+        "created": 565248,
+        "closed": 565248,
+        "succeeded": 565248,
+        "errors": 0,
+        "builder_start_before_API_seconds": 0.100648511,
+        "builder_end_after_API_seconds": 9.531874551,
+        "header_interval_contains_API": true,
+        "header_containment_is_not_sampling_ACK_or_exact_coverage": true,
+        "metadata_delta": {
+          "getattr_requests": 751925,
+          "getxattr_requests": 0,
+          "lookup_requests": 565248,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "selected_hotspots": [
+          {
+            "function": "internal/runtime/syscall/linux.Syscall6",
+            "flat_seconds": 13.0,
+            "cumulative_seconds": 13.0,
+            "flat_percent": 29.18,
+            "cumulative_percent": 29.18
+          },
+          {
+            "function": "runtime.futex",
+            "flat_seconds": 1.86,
+            "cumulative_seconds": 1.86,
+            "flat_percent": 4.18,
+            "cumulative_percent": 4.18
+          },
+          {
+            "function": "runtime.gcBgMarkWorker",
+            "flat_seconds": 0.0,
+            "cumulative_seconds": 7.05,
+            "flat_percent": 0.0,
+            "cumulative_percent": 15.82
+          },
+          {
+            "function": "runtime.mallocgc",
+            "flat_seconds": 0.34,
+            "cumulative_seconds": 4.18,
+            "flat_percent": 0.76,
+            "cumulative_percent": 9.38
+          },
+          {
+            "function": "github.com/hanwen/go-fuse/v2/fuse.(*fuseFD).readRequest",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 11.87,
+            "flat_percent": 0.067,
+            "cumulative_percent": 26.64
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Create",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 4.37,
+            "flat_percent": 0.045,
+            "cumulative_percent": 9.81
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).OpenData",
+            "flat_seconds": 0.02,
+            "cumulative_seconds": 0.32,
+            "flat_percent": 0.045,
+            "cumulative_percent": 0.72
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open",
+            "flat_seconds": 0.01,
+            "cumulative_seconds": 0.27,
+            "flat_percent": 0.022,
+            "cumulative_percent": 0.61
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).GetChunk",
+            "flat_seconds": 0.11,
+            "cumulative_seconds": 0.35,
+            "flat_percent": 0.25,
+            "cumulative_percent": 0.79
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*Node).createAttributes",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 0.39,
+            "flat_percent": 0.067,
+            "cumulative_percent": 0.88
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.RequestErrno",
+            "flat_seconds": 0.01,
+            "cumulative_seconds": 0.83,
+            "flat_percent": 0.022,
+            "cumulative_percent": 1.86
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/core.Errno",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 0.71,
+            "flat_percent": 0.067,
+            "cumulative_percent": 1.59
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).create",
+            "flat_seconds": 0.08,
+            "cumulative_seconds": 3.19,
+            "flat_percent": 0.18,
+            "cumulative_percent": 7.16
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).addDentryLocked",
+            "flat_seconds": 0.05,
+            "cumulative_seconds": 1.34,
+            "flat_percent": 0.11,
+            "cumulative_percent": 3.01
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*EngineStore).applyCreate",
+            "flat_seconds": 0.03,
+            "cumulative_seconds": 1.06,
+            "flat_percent": 0.067,
+            "cumulative_percent": 2.38
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop",
+            "flat_seconds": 0.04,
+            "cumulative_seconds": 4.81,
+            "flat_percent": 0.09,
+            "cumulative_percent": 10.8
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates",
+            "flat_seconds": 0.04,
+            "cumulative_seconds": 3.84,
+            "flat_percent": 0.09,
+            "cumulative_percent": 8.62
+          },
+          {
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeWriteTx).Put",
+            "flat_seconds": 0.16,
+            "cumulative_seconds": 3.3,
+            "flat_percent": 0.36,
+            "cumulative_percent": 7.41
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).begin",
+            "flat_seconds": 0.01,
+            "cumulative_seconds": 1.09,
+            "flat_percent": 0.022,
+            "cumulative_percent": 2.45
+          },
+          {
+            "function": "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).fence",
+            "flat_seconds": 0.0,
+            "cumulative_seconds": 1.05,
+            "flat_percent": 0.0,
+            "cumulative_percent": 2.36
+          }
+        ],
+        "RequestErrno_sampled_caller_edges_seconds": {
+          "Flush": 0.49,
+          "Release": 0.29,
+          "Lookup": 0.05
+        }
+      }
+    ],
+    "next_candidate_unimplemented": {
+      "direction": "Exact typed syscall.Errno(0) success fast path at core.RequestErrno entry, preserving every nonzero/cancellation mapping path.",
+      "source_evidence": "DataFile.Flush/Release return syscall.Errno; export/fuse Handle always passes even successful 0 into error interface, so Errno sees nonnil typed zero and reaches errors.As.",
+      "sample_evidence": "RequestErrno caller edges in the captures are dominated by successful Flush/Release, not negative LOOKUP.",
+      "unproven": "Allocation reduction/compiler shape and latency/throughput benefit require a later independent test/micro step; not established by these profiles.",
+      "must_preserve": "OpenData/GetChunk and openGate/topology/owner ordering remain necessary and unchanged."
+    }
+  },
+  "perf": {
+    "scope": "Two single CREATE diagnostic captures; period-weighted CPU cycles attached to daemon and helper, ACK-gated observer/API neighborhood; not throughput, CPU-only API time, offCPU, or an optimization ceiling",
+    "rows": [
+      {
+        "P": 1,
+        "data": {
+          "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P1.perf.data",
+          "sha256": "50763c292ed40f0bb20d44af9c9ec9ae69ab53cebc9c33f715fe4a5e9de0e5a1"
+        },
+        "attached_PIDs": {
+          "daemon": 1098564,
+          "helper": 1098616
+        },
+        "samples": 5535,
+        "total_sample_period": 138052016703,
+        "role_mode": {
+          "daemon/kernel": {
+            "sample_count": 1372,
+            "period": 34542333131,
+            "percent_of_all_period": 25.021244858242888
+          },
+          "daemon/user": {
+            "sample_count": 3119,
+            "period": 79907404168,
+            "percent_of_all_period": 57.882098412158534
+          },
+          "helper/kernel": {
+            "sample_count": 978,
+            "period": 22215759549,
+            "percent_of_all_period": 16.092310767755144
+          },
+          "helper/user": {
+            "sample_count": 66,
+            "period": 1386519855,
+            "percent_of_all_period": 1.0043459618434316
+          }
+        },
+        "lost_samples_report": 0,
+        "raw_lost_records": [],
+        "unresolved": {
+          "any_frame_samples": 59,
+          "any_frame_period": 1423303356,
+          "self_samples": 21,
+          "self_period": 536508401,
+          "empty_decoded_callchain_samples": 2,
+          "empty_decoded_callchain_period": 45737702,
+          "single_frame_samples": 3,
+          "single_frame_period": 74635061
+        },
+        "callchain_frame_depth": {
+          "min": 0,
+          "median": 14,
+          "max": 41
+        },
+        "sample_span_seconds": 38.393957035,
+        "chronology": {
+          "api_started_utc": "2026-11-13T10:46:19.066054366Z",
+          "api_finished_utc": "2026-11-13T10:46:57.47376823Z",
+          "api_seconds_diagnostic": 38.407713868,
+          "enable_sent_utc": "2026-11-13T10:46:18.425732388Z",
+          "enable_ack_utc": "2026-11-13T10:46:18.964998146Z",
+          "disable_sent_utc": "2026-11-13T10:46:57.474384149Z",
+          "disable_ack_utc": "2026-11-13T10:46:57.495701555Z",
+          "stop_ack_utc": "2026-11-13T10:46:57.497562816Z",
+          "perf_joined_utc": "2026-11-13T10:46:57.865199008Z",
+          "API_start_after_enable_ACK_seconds": 0.101056,
+          "disable_sent_after_API_finish_seconds": 0.000616,
+          "ack_complete_to_disable_send_seconds": 38.509386,
+          "perf_scope": "enable precedes HTTP100ms and original pre observers; disable follows counts/post observers; includes those tasks and async daemon work; not exact API-only",
+          "Go_CPU_profile": "separate45s daemon-only auxiliary writer span, no activation ACK; cannot combine with perf denominator"
+        },
+        "selected_inclusive_unions": {
+          "fuse_dev_do_read": {
+            "daemon": {
+              "union_period_once_per_sample": 12782317920,
+              "samples": 509,
+              "percent_of_all_period": 9.259059175860795,
+              "matching_symbols": [
+                "fuse_dev_do_read"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "fuse_dev_do_write": {
+            "daemon": {
+              "union_period_once_per_sample": 6632822494,
+              "samples": 265,
+              "percent_of_all_period": 4.804582107822162,
+              "matching_symbols": [
+                "fuse_dev_do_write"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "fuse_create_open": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 5281747685,
+              "samples": 225,
+              "percent_of_all_period": 3.8259112841234018,
+              "matching_symbols": [
+                "fuse_create_open"
+              ]
+            }
+          },
+          "fuse_lookup": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 3321263417,
+              "samples": 144,
+              "percent_of_all_period": 2.405805794308129,
+              "matching_symbols": [
+                "fuse_lookup"
+              ]
+            }
+          },
+          "fuse_file_flush": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 3616698772,
+              "samples": 161,
+              "percent_of_all_period": 2.619808720202061,
+              "matching_symbols": [
+                "fuse_flush"
+              ]
+            }
+          },
+          "native_prepare": {
+            "daemon": {
+              "union_period_once_per_sample": 9123666701,
+              "samples": 367,
+              "percent_of_all_period": 6.608861586302154,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "native_updateLoop": {
+            "daemon": {
+              "union_period_once_per_sample": 11765836748,
+              "samples": 472,
+              "percent_of_all_period": 8.522756153075681,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 13641205883,
+              "samples": 520,
+              "percent_of_all_period": 9.881207249834812,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Create"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "core_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 10246360565,
+              "samples": 390,
+              "percent_of_all_period": 7.422101327968022,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Create"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "core_Open": {
+            "daemon": {
+              "union_period_once_per_sample": 1033726546,
+              "samples": 38,
+              "percent_of_all_period": 0.748794961991697,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open",
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open.deferwrap3",
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).OpenData"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Namespace_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 10223923559,
+              "samples": 389,
+              "percent_of_all_period": 7.405848754093445,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*Namespace).create",
+                "github.com/lfhy/compactfs/fs/meta.(*Namespace).create.deferwrap1"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Lookup": {
+            "daemon": {
+              "union_period_once_per_sample": 870750269,
+              "samples": 32,
+              "percent_of_all_period": 0.6307407090425198,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Lookup"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Getattr": {
+            "daemon": {
+              "union_period_once_per_sample": 651710672,
+              "samples": 24,
+              "percent_of_all_period": 0.4720761692326931,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Getattr"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Handle_Flush": {
+            "daemon": {
+              "union_period_once_per_sample": 453383612,
+              "samples": 18,
+              "percent_of_all_period": 0.32841505892332795,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*Handle).Flush",
+                "github.com/lfhy/compactfs/fs/core.(*Handle).Flush.func1"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "exclusive_cache_begin": {
+            "daemon": {
+              "union_period_once_per_sample": 2983501535,
+              "samples": 121,
+              "percent_of_all_period": 2.1611430287314057,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).begin"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "exclusive_cache_fence": {
+            "daemon": {
+              "union_period_once_per_sample": 2900781608,
+              "samples": 118,
+              "percent_of_all_period": 2.1012236382179292,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).fence"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          }
+        },
+        "limits": [
+          "FP callchains may be truncated or mis-unwound, zero LOST does not validate every stack; no DWARF or cross-validation collected.",
+          "Sample event periods are frequency-adaptive; percentages use periods, not unweighted sample counts.",
+          "Each cumulative symbol/category counts a sample once, but different categories overlap and must not be added.",
+          "Cycles reflect attached tasks while scheduled; this is not blocked wall, offCPU, queue-full proof, lock-wait duration, or potential removable cost.",
+          "Only P1/P16 single diagnostics; do not claim throughput improvement or compare the instrumented API seconds to earlier formal samples."
+        ]
+      },
+      {
+        "P": 16,
+        "data": {
+          "path": "/data1/cpfs-create-profile-TCuoDSqh/run/profiles/current-P16.perf.data",
+          "sha256": "deddf9eca5fde866bfd50787dd4811f99213394c2e4828d7018df7907ccabc64"
+        },
+        "attached_PIDs": {
+          "daemon": 1098711,
+          "helper": 1098760
+        },
+        "samples": 7125,
+        "total_sample_period": 162740775715,
+        "role_mode": {
+          "daemon/kernel": {
+            "sample_count": 1867,
+            "period": 42080385822,
+            "percent_of_all_period": 25.85730935416784
+          },
+          "daemon/user": {
+            "sample_count": 3529,
+            "period": 84998485386,
+            "percent_of_all_period": 52.229372148780776
+          },
+          "helper/kernel": {
+            "sample_count": 1600,
+            "period": 33013604117,
+            "percent_of_all_period": 20.28600636315948
+          },
+          "helper/user": {
+            "sample_count": 129,
+            "period": 2648300390,
+            "percent_of_all_period": 1.6273121338919017
+          }
+        },
+        "lost_samples_report": 0,
+        "raw_lost_records": [],
+        "unresolved": {
+          "any_frame_samples": 85,
+          "any_frame_period": 2047815810,
+          "self_samples": 26,
+          "self_period": 551756502,
+          "empty_decoded_callchain_samples": 4,
+          "empty_decoded_callchain_period": 69336098,
+          "single_frame_samples": 4,
+          "single_frame_period": 69336098
+        },
+        "callchain_frame_depth": {
+          "min": 0,
+          "median": 15,
+          "max": 45
+        },
+        "sample_span_seconds": 35.333904337,
+        "chronology": {
+          "api_started_utc": "2026-11-13T10:47:45.386642268Z",
+          "api_finished_utc": "2026-11-13T10:48:20.754508228Z",
+          "api_seconds_diagnostic": 35.367865966,
+          "enable_sent_utc": "2026-11-13T10:47:44.75626787Z",
+          "enable_ack_utc": "2026-11-13T10:47:45.28557759Z",
+          "disable_sent_utc": "2026-11-13T10:48:20.755138236Z",
+          "disable_ack_utc": "2026-11-13T10:48:20.785553751Z",
+          "stop_ack_utc": "2026-11-13T10:48:20.787360854Z",
+          "perf_joined_utc": "2026-11-13T10:48:21.176485714Z",
+          "API_start_after_enable_ACK_seconds": 0.101065,
+          "disable_sent_after_API_finish_seconds": 0.00063,
+          "ack_complete_to_disable_send_seconds": 35.469561,
+          "perf_scope": "enable precedes HTTP100ms and original pre observers; disable follows counts/post observers; includes those tasks and async daemon work; not exact API-only",
+          "Go_CPU_profile": "separate45s daemon-only auxiliary writer span, no activation ACK; cannot combine with perf denominator"
+        },
+        "selected_inclusive_unions": {
+          "fuse_dev_do_read": {
+            "daemon": {
+              "union_period_once_per_sample": 16273757479,
+              "samples": 667,
+              "percent_of_all_period": 9.999803311432801,
+              "matching_symbols": [
+                "fuse_dev_do_read"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "fuse_dev_do_write": {
+            "daemon": {
+              "union_period_once_per_sample": 8017166157,
+              "samples": 322,
+              "percent_of_all_period": 4.926341368213749,
+              "matching_symbols": [
+                "fuse_dev_do_write"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "fuse_create_open": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 6661059995,
+              "samples": 327,
+              "percent_of_all_period": 4.093049185574235,
+              "matching_symbols": [
+                "fuse_create_open"
+              ]
+            }
+          },
+          "fuse_lookup": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 3721049752,
+              "samples": 177,
+              "percent_of_all_period": 2.2864888874048956,
+              "matching_symbols": [
+                "fuse_lookup"
+              ]
+            }
+          },
+          "fuse_file_flush": {
+            "daemon": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            },
+            "helper": {
+              "union_period_once_per_sample": 3478107894,
+              "samples": 178,
+              "percent_of_all_period": 2.137207395453885,
+              "matching_symbols": [
+                "fuse_flush"
+              ]
+            }
+          },
+          "native_prepare": {
+            "daemon": {
+              "union_period_once_per_sample": 9971362661,
+              "samples": 406,
+              "percent_of_all_period": 6.12714460600972,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "native_updateLoop": {
+            "daemon": {
+              "union_period_once_per_sample": 13573585767,
+              "samples": 553,
+              "percent_of_all_period": 8.340617590990693,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 13157862872,
+              "samples": 529,
+              "percent_of_all_period": 8.08516661801018,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Create"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "core_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 9730024165,
+              "samples": 388,
+              "percent_of_all_period": 5.978848338562499,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Create"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "core_Open": {
+            "daemon": {
+              "union_period_once_per_sample": 739209397,
+              "samples": 30,
+              "percent_of_all_period": 0.45422506667569373,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open",
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open.deferwrap1",
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).Open.deferwrap3",
+                "github.com/lfhy/compactfs/fs/core.(*FileSystem).OpenData"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Namespace_Create": {
+            "daemon": {
+              "union_period_once_per_sample": 9639662442,
+              "samples": 384,
+              "percent_of_all_period": 5.9233233955339335,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/meta.(*Namespace).create"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Lookup": {
+            "daemon": {
+              "union_period_once_per_sample": 798159139,
+              "samples": 33,
+              "percent_of_all_period": 0.4904481593462337,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Lookup"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Node_Getattr": {
+            "daemon": {
+              "union_period_once_per_sample": 994386240,
+              "samples": 42,
+              "percent_of_all_period": 0.611024640647787,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*Node).Getattr"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "Handle_Flush": {
+            "daemon": {
+              "union_period_once_per_sample": 560648460,
+              "samples": 23,
+              "percent_of_all_period": 0.3445039865004923,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/fs/core.(*Handle).Flush",
+                "github.com/lfhy/compactfs/fs/core.(*Handle).Flush.func1"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "exclusive_cache_begin": {
+            "daemon": {
+              "union_period_once_per_sample": 3688661618,
+              "samples": 148,
+              "percent_of_all_period": 2.2665872162608918,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).begin"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          },
+          "exclusive_cache_fence": {
+            "daemon": {
+              "union_period_once_per_sample": 3553461819,
+              "samples": 142,
+              "percent_of_all_period": 2.1835104345471503,
+              "matching_symbols": [
+                "github.com/lfhy/compactfs/export/fuse.(*exclusiveMetadataCache).fence"
+              ]
+            },
+            "helper": {
+              "union_period_once_per_sample": 0,
+              "samples": 0,
+              "percent_of_all_period": 0.0,
+              "matching_symbols": []
+            }
+          }
+        },
+        "limits": [
+          "FP callchains may be truncated or mis-unwound, zero LOST does not validate every stack; no DWARF or cross-validation collected.",
+          "Sample event periods are frequency-adaptive; percentages use periods, not unweighted sample counts.",
+          "Each cumulative symbol/category counts a sample once, but different categories overlap and must not be added.",
+          "Cycles reflect attached tasks while scheduled; this is not blocked wall, offCPU, queue-full proof, lock-wait duration, or potential removable cost.",
+          "Only P1/P16 single diagnostics; do not claim throughput improvement or compare the instrumented API seconds to earlier formal samples."
+        ]
+      }
+    ],
+    "offline_parser_correction": "First parser required a nonempty chain. Original P1/P16 include 2/4 empty decoded callchains; original parser/failure retained and only offline parsing corrected."
+  },
+  "qualification_correction": "first tiny owned CPU target preserved strict4byte ACK failure; second independent target and actual captures use vendor ELF actual5byte61636b0a00; qualification target intentionalTERM exit-15, not normal0; no product/FUSE retry",
+  "overall_scope": "1130496 success, no throughput A/B or XFS control; previous negative sparse-index adoption result retained; full goal remains active"
+}
