@@ -65,6 +65,8 @@ FUSE 本地默认 cached/write-through、显式 direct 与远端强制 direct �
 
 [热缓存内核采样](../docs/metadata-warm-kernel-profile-20261113.md)在8个完全预热窗口记录实际FUSE缓存/权限hooks与event-period分布；零RPC不等于没有内核校验，self/inclusive不相加，不把单样本profile当吞吐、offCPU或产品调参依据。
 
+[单链接内联负结果](../docs/metadata-inode-links-validation-20261113.md)保留同源RAM构造/setup/churn42行：单链接省分配，多链接构造回退约10%，资格失败不改产品、不执行FUSE草案；不将局部内存改善当XFS目标达成。
+
 [Unlink准备预编码验证](../docs/metadata-unlink-preparation-validation-20261113.md)保留微筛与18例同轮XFS，逐轮吞吐门槛失败不改产品；旧/候选/XFS的全部配对、源码/确认及首轮夹具失败各自绑定，不将准备分配下降当整体提速。
 
 [collector/runtime编译对照](../docs/metadata-collector-runtime-diagnostic-20261113.md)保留同源12例真实删除及回归/同步重开，因逐轮门槛失败停止、不改默认；不将GC/span布局/调度合变或CPU下降当作已解决XFS差距。

@@ -1,0 +1,317 @@
+{
+  "status": "rejected_RAM_gate_no_adoption",
+  "base": "8812b4446f636a32e1cc33249e45038ff68f667b",
+  "source_files": {
+    "fs/meta/history.go": "aa4f2e1ca65315ff04a8da44484aaed18207af73ad7950dc55479c097ad5755a",
+    "fs/meta/links.go": "55aa9b67ff77d61b0217c3da608a904195ab4b1344927613e02087eb99d48421",
+    "fs/meta/store.go": "3d39d6a7fae8d6fffff8c8c565b79fef642357005ecd8d6d303d103c2a20687c",
+    "fs/meta/inode_links.go": "8a51b68f1627c1e7a0fcc585971c6a7aeef760088a43368a6b5e0020e894a3de",
+    "fs/meta/inode_links_test.go": "00ff129eac2a83e852595687a89cb00f8050966917686645ac71d3258d11d0ec",
+    "fs/meta/inode_links_bench_test.go": "23ca18e932c03247f7357d98e8592a088f1be7a30cdbb08c9152ceff0efc56ab"
+  },
+  "patch": {
+    "path": "/data1/compactfs-inode-links-sks9i44t/candidate.patch",
+    "sha256": "597f84738b445000f635ac4441a2bbc7aa0ac82c0dea1051fb720900ebbbadc8",
+    "apply_check": "PASS against exact8812 baseline excluding already-byte-identical benchmark copy"
+  },
+  "method": {
+    "scope": "Small RAM comparison, three AB/BA/AB paired rounds; no FUSE or persistence throughput claims; ns/op includes named fixture build or Link+Unlink/Rename+Rename pair.",
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "env": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": "8",
+      "GOGC": "100",
+      "GOMEMLIMIT": "off",
+      "GODEBUG": null,
+      "GOEXPERIMENT": null
+    },
+    "go_version": "go version go1.26.0 linux/amd64",
+    "benchtime": "500ms",
+    "round_order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline",
+      "baseline",
+      "candidate"
+    ],
+    "processes": 6,
+    "benchmark_rows": 42,
+    "shared_bench_sha256": "23ca18e932c03247f7357d98e8592a088f1be7a30cdbb08c9152ceff0efc56ab",
+    "baseline_Go_module_files": 759,
+    "candidate_Go_module_files": 761
+  },
+  "summary": {
+    "BenchmarkInodeLinksBuild/inodes128-aliases1": {
+      "baseline_median": {
+        "ns_per_op": 36706.0,
+        "bytes_per_op": 60744,
+        "allocs_per_op": 269
+      },
+      "candidate_median": {
+        "ns_per_op": 13498.0,
+        "bytes_per_op": 26616,
+        "allocs_per_op": 13
+      },
+      "paired_ns_change_percent": [
+        -63.25928354783179,
+        -62.78502291028387,
+        -63.226720427178115
+      ],
+      "paired_ns_change_median_percent": -63.226720427178115,
+      "bytes_change_percent": -56.18332674832083
+    },
+    "BenchmarkInodeLinksBuild/inodes1024-aliases1": {
+      "baseline_median": {
+        "ns_per_op": 306285.0,
+        "bytes_per_op": 484056,
+        "allocs_per_op": 2070
+      },
+      "candidate_median": {
+        "ns_per_op": 117989.0,
+        "bytes_per_op": 226056,
+        "allocs_per_op": 22
+      },
+      "paired_ns_change_percent": [
+        -60.643164917067324,
+        -61.69944577640034,
+        -61.47738217673082
+      ],
+      "paired_ns_change_median_percent": -61.47738217673082,
+      "bytes_change_percent": -53.299618225990386
+    },
+    "BenchmarkInodeLinksBuild/inodes128-aliases4": {
+      "baseline_median": {
+        "ns_per_op": 54983.0,
+        "bytes_per_op": 60744,
+        "allocs_per_op": 269
+      },
+      "candidate_median": {
+        "ns_per_op": 60351.0,
+        "bytes_per_op": 77816,
+        "allocs_per_op": 269
+      },
+      "paired_ns_change_percent": [
+        9.999088672195388,
+        11.489005692668641,
+        9.34201458159527
+      ],
+      "paired_ns_change_median_percent": 9.999088672195388,
+      "bytes_change_percent": 28.10483339918346
+    },
+    "BenchmarkInodeLinksNamespaceSetup": {
+      "baseline_median": {
+        "ns_per_op": 269490.0,
+        "bytes_per_op": 195794,
+        "allocs_per_op": 1791
+      },
+      "candidate_median": {
+        "ns_per_op": 246822.0,
+        "bytes_per_op": 161665,
+        "allocs_per_op": 1535
+      },
+      "paired_ns_change_percent": [
+        -8.758240130360717,
+        -7.328837114244835,
+        -8.411443838361354
+      ],
+      "paired_ns_change_median_percent": -8.411443838361354,
+      "bytes_change_percent": -17.43107551814662
+    },
+    "BenchmarkInodeLinksAliasChurn/1": {
+      "baseline_median": {
+        "ns_per_op": 6080.0,
+        "bytes_per_op": 4264,
+        "allocs_per_op": 64
+      },
+      "candidate_median": {
+        "ns_per_op": 6109.0,
+        "bytes_per_op": 4327,
+        "allocs_per_op": 64
+      },
+      "paired_ns_change_percent": [
+        1.173553719008269,
+        0.18092105263158853,
+        -0.24493794905290356
+      ],
+      "paired_ns_change_median_percent": 0.18092105263158853,
+      "bytes_change_percent": 1.4774859287054465
+    },
+    "BenchmarkInodeLinksAliasChurn/4": {
+      "baseline_median": {
+        "ns_per_op": 6192.0,
+        "bytes_per_op": 4327,
+        "allocs_per_op": 64
+      },
+      "candidate_median": {
+        "ns_per_op": 6182.0,
+        "bytes_per_op": 4327,
+        "allocs_per_op": 64
+      },
+      "paired_ns_change_percent": [
+        -0.1776198934280604,
+        -0.11304909560723164,
+        -1.1492392359987003
+      ],
+      "paired_ns_change_median_percent": -0.1776198934280604,
+      "bytes_change_percent": 0.0
+    },
+    "BenchmarkInodeLinksSingleNameChurn": {
+      "baseline_median": {
+        "ns_per_op": 8321.0,
+        "bytes_per_op": 6591,
+        "allocs_per_op": 86
+      },
+      "candidate_median": {
+        "ns_per_op": 8194.0,
+        "bytes_per_op": 6591,
+        "allocs_per_op": 86
+      },
+      "paired_ns_change_percent": [
+        -2.2312373225152116,
+        -0.9033967718621971,
+        -1.9709169570965024
+      ],
+      "paired_ns_change_median_percent": -1.9709169570965024,
+      "bytes_change_percent": 0.0
+    }
+  },
+  "preset_gate": {
+    "single_build_bytes_reduce_ge20_percent": true,
+    "single_and_promoted_churn_alloc_no_increase": true,
+    "multilink_ns_median_regress_le5_percent": false
+  },
+  "gate_pass": false,
+  "validation": [
+    {
+      "name": "new_target_normal_initial",
+      "cwd": "/data1/compactfs-inode-links-sks9i44t/tree",
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=8 TMPDIR=R/tmp go test ./fs/meta -run '^TestInodeLinks' -count=1 -v",
+      "exit_code": 0,
+      "stdout": "new-tests.stdout",
+      "stderr": "new-tests.stderr",
+      "reported_package_seconds": 0.056,
+      "leaf_pass": 7,
+      "stdout_sha256": "23c0f8a083901675009f3447fcb5723f6e93ab080b6f35c1c97ea845b72aea0e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "meta_normal",
+      "cwd": "/data1/compactfs-inode-links-sks9i44t/tree",
+      "command": "CGO_ENABLED=0 GOWORK=off GOMAXPROCS=8 TMPDIR=R/tmp go test ./fs/meta -count=1",
+      "exit_code": 0,
+      "stdout": "meta-normal.stdout",
+      "stderr": "meta-normal.stderr",
+      "reported_package_seconds": 3.816,
+      "stdout_sha256": "78acc561e338e09cfef4c6ce618e45288431b2a062be16663d5996b310f7b482",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "related_race",
+      "cwd": "/data1/compactfs-inode-links-sks9i44t/tree",
+      "command": "CGO_ENABLED=1 GOWORK=off GOMAXPROCS=8 TMPDIR=R/tmp go test -race ./fs/meta -run '^Test(InodeLinks|Hardlink|Orphan|TopologyTimestamps|Rename|RestoreEntry|XattrPersistenceAliases|SymlinkRetained|DeviceRetained|Directory|Concurrent)' -count=1 -v",
+      "exit_code": 0,
+      "stdout": "meta-race.stdout",
+      "stderr": "meta-race.stderr",
+      "reported_package_seconds": 2.599,
+      "leaf_pass": 85,
+      "stdout_sha256": "ef1f7001e2d8ced7171837159cea58d784444ef425dc2fbe6efdc81abdf89648",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "source_note": "Normal and race completed before a final comment-only wrap in inode_links.go; no behavior changed after tests. Both benchmark test ELFs compile and bind the exact final frozen source; no code changes during or after timing.",
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/validation.json",
+      "sha256": "cc703a3d4791c3e8381b95261bfdff9bef42a20135366993b8b7264b93e66541",
+      "bytes": 5093
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/candidate.patch",
+      "sha256": "597f84738b445000f635ac4441a2bbc7aa0ac82c0dea1051fb720900ebbbadc8",
+      "bytes": 23517
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/source-freeze.json",
+      "sha256": "61075a99b276e08e928533bf58c076388b23d9b2e392dd8a5e5302e04b7d99d4",
+      "bytes": 159593
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/ram-results.json",
+      "sha256": "f8133107c0c96075d325fb05d5cf97f51512fcebb192c7da2510bddaff663bd4",
+      "bytes": 14582
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/ram-summary.json",
+      "sha256": "e87d1aa133282325a630d1a3e30248cc499c6f9c2ffed14028f572e4c98b3f8c",
+      "bytes": 13560
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/run-ram.py",
+      "sha256": "9f02ef7d002c4e7a17f9c4333a8cfe89d3982b1b85c4401d8b9c152bf0a340e2",
+      "bytes": 2859
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/root-summary-check.json",
+      "sha256": "ea4642fc7a20e659664b44b9cfd4e0a03853b97ed40c1df856090b618bdfe9fe",
+      "bytes": 179
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/independent-gate-check.json",
+      "sha256": "b010afb3e41aa695532e549651f94f600eddc6b6a1dc852668f2f3f54307c3b3",
+      "bytes": 20980
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/baseline.test",
+      "sha256": "8c53e369dae69e50cf7f5b68755d3b8432bd0d9ef697adae05d292a53c57de32",
+      "bytes": 32298952
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/candidate.test",
+      "sha256": "ecb32a9fe5dacdaf3d8a35b7a41a843ad9e2a06bcf2e39762cfcb212086e8a57",
+      "bytes": 32354175
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/new-tests.stdout",
+      "sha256": "23c0f8a083901675009f3447fcb5723f6e93ab080b6f35c1c97ea845b72aea0e",
+      "bytes": 1797
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/meta-normal.stdout",
+      "sha256": "78acc561e338e09cfef4c6ce618e45288431b2a062be16663d5996b310f7b482",
+      "bytes": 46
+    },
+    {
+      "path": "/data1/compactfs-inode-links-sks9i44t/meta-race.stdout",
+      "sha256": "ef1f7001e2d8ced7171837159cea58d784444ef425dc2fbe6efdc81abdf89648",
+      "bytes": 21692
+    },
+    {
+      "path": "/data1/compactfs-inode-links-fuse-plan-j_fz_jn9/prepared-only-receipt.json",
+      "sha256": "0acfb3e8f9834ef5282da9e45fb50728718c00651c915c1b1f74a41103d473e1",
+      "bytes": 3417
+    }
+  ],
+  "decision": "Stop at failed RAM qualification; no representation change, added sampling, formal FUSE execution or product merge in this candidate.",
+  "limits": [
+    "RAM build/setup/churn only, not FUSE, disk, WAL, fsync or XFS throughput.",
+    "Unit/meta ordinary and related race are not full-repo QA; nonverbose ordinary log does not support a leaf count.",
+    "Final source comment wrap occurred after functional tests; frozen final test ELFs and all timed source hashes are explicit.",
+    "Each paired percent is candidate/baseline-1; medians of times and median of paired percentages are separate.",
+    "B/op is total allocation in each named fixture operation, not live heap or daemon RSS.",
+    "Steady churn allocation-count equality does not mean all B/op bytes match exactly.",
+    "Create helper and36window plan remained prepared-only and unvalidated; their draft/source is not a tested tool or completed runner.",
+    "Empty new job-directory enumeration was chosen in the draft instead of per-name lstat to avoid prewarming XFS negative dentries before creation.",
+    "Product/runtime/configuration, production/cpfs and shared confirmation/format/permission contracts unchanged; full objective still active."
+  ]
+}

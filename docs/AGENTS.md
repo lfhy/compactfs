@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+`metadata-inode-links-validation-20261113.md/.json` 保留单链接内联的失败RAM资格：同bench/两ELF/6进程42行，单链接B/op下降53–56%，但四别名构造三pair耗时均回退且中位+9.99909%超过5%，不采用、不执行准备的36窗FUSE矩阵。分清构造期分配/MemoryEngine setup与真实吞吐、组中位与配对中位、普通测试叶数不可重建及最终注释换行的源绑定；创建工具仅未构建准备稿，空目录预检修正不算已测试能力。
+
 `metadata-warm-kernel-profile-20261113.md/.json` 记录冻结194/tool78的8窗cycles诊断：两新owned十万文件集、逐窗全量字段/Info预热、145464320次stat和51570个helper样本。保留env排除、event-period分母、FUSE self与inclusive union重叠、FP未解析/深度限制及一次离线CPU字段格式失败；零协议请求仍执行内核缓存hooks，不据此宣称函数主因、性能上限或当前HEAD吞吐达标。801+2绑定、22字段校验、3普通关闭代际与生产未变分别核对，不通过改权限/失效语义提速。
 
 `fuse-child-ownership.md/.json` 维护 Node 返回权威结果、成功后的 child/lookup/FH 统一交官方bridge登记的职责；移除四次AddChild/两次RmChild，失败Create已发布的名字保留且不预装child。旧b387三引擎实际RED、候选普通/race与真实内核回归分别绑定；区分动态FORGET引用证明、普通清理及取消用例有意强卸，构建以源码/ELF哈希绑定、不冒称clean VCS stamp。无格式/同步边界变化，少簿记不预设真实吞吐收益。
