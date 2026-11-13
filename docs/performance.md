@@ -48,6 +48,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[CREATE前台等待诊断](metadata-create-wall-trace-diagnostic-20261114.md)在现有Linux6.12上固定四个32768次创建短窗；两份trace中同父目录CREATE最大在途1，daemon父锁和队列准入Waiting均0。trace使单窗耗时增加49%–63%，不能据此换算未插桩成本；保留131072成功操作、8普通代、独立逐region/请求复算及首次全量测试失败。下一步测内核等待/请求往返，没有新XFS或运行时采用，整体目标未达。
+
 [CREATE 可见 WAL 帧诊断](metadata-create-visible-wal-diagnostic-20261114.md)只读六份既有日志，共观察到CREATE和DELETE各5376000次，无新增API测量。六例目标帧的CREATE中位均为4，singleton占目标帧不足0.3%、所含CREATE占比不足0.063%；这只降低“主要缺少合批”的排查优先级，原帧不等于完整prepare批次，也没有新吞吐或墙钟归因。无产品改动，整体XFS目标未达。
 
 [Handle 延迟清单负结果](metadata-handle-lazy-validation-20261114.md)及[JSON](metadata-handle-lazy-validation-20261114.json)保留 RAM 分配下降与18组36窗真实对照：CREATE P1/P16 配对中位−4.63295%/−1.16241%，UNLINK −0.30284%/+4.92960%，未过采用门槛，运行时未合入。同轮 XFS/候选配对比中位依次为4.66441/3.81269/3.11835/2.07611倍；全部配对、CPU 范围及同步重开见报告，整体 XFS 目标仍未达到。

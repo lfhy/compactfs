@@ -1,0 +1,3403 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-14",
+  "status": "DIAGNOSTIC_COMPLETE_NO_RUNTIME_ADOPTION_GOAL_UNMET",
+  "base_commit": "fc03c192cf38892c2d5173a16ff020f003d27424",
+  "external_root": "/data1/compactfs-create-wall-oc1vp5wz",
+  "external_go_fuse_replace": "../gofuse (copied v2.12.1); original module cache unchanged",
+  "binaries": {
+    "/data1/compactfs-create-wall-oc1vp5wz/compactfs-diagnostic": "fcaad583d350e6771fe94e5cfc4a14f1d567d78693938613297b2dfd61287286",
+    "/data1/compactfs-create-wall-oc1vp5wz/create-helper": "944c892a94920ccf2f06add27c8f2e8bda0068a6d053186e5316108201118b63",
+    "/data1/compactfs-create-wall-oc1vp5wz/unlink-helper": "8f2394d95a47cb47423e94effe2b97a20b7ae2deb7b6b2e985929e0de14460d5"
+  },
+  "goal_met": false,
+  "runtime_adopted": false,
+  "production_deployed": false,
+  "full_xfstests_run": false,
+  "full_repository_test_passed": false,
+  "diagnostic_eligibility": {
+    "controlled_fixture_passed": true,
+    "parser_tests": 8,
+    "runner_tests": 12,
+    "qualified_small_mount_creates": 512,
+    "qualified_normal_generations": 4,
+    "actual_create_chains_complete": 65536,
+    "regions_matched": 1401800,
+    "regions_censored": 0,
+    "state_unknown_ns": 0,
+    "state_timeline_errors": 0,
+    "cap_reached": false,
+    "all_requests_complete": true,
+    "independent_recomputation_passed": true
+  },
+  "measurement": {
+    "completed": true,
+    "inputs": {
+      "raw": {
+        "path": "/data1/compactfs-create-wall-oc1vp5wz/capture-run/results.json",
+        "sha256": "bf8f23b36e4ce1dba2c70588c7521b83a20326b041756eac7d5d29173b7fe174",
+        "bytes": 130015
+      },
+      "analyzer": {
+        "path": "/data1/compactfs-create-wall-oc1vp5wz/analyze.py",
+        "sha256": "b0aa80e4a71c5af8239f1d73ac6a6583259bbd2a3fda2cb14c9c756bd9a6591a",
+        "bytes": 4861
+      }
+    },
+    "rows": [
+      {
+        "index": 0,
+        "P": 1,
+        "trace": false,
+        "files": 32768,
+        "api_seconds": 1.784140219,
+        "ops_per_second": 18366.26945070846,
+        "errors": 0
+      },
+      {
+        "index": 1,
+        "P": 1,
+        "trace": true,
+        "files": 32768,
+        "api_seconds": 2.90788533,
+        "ops_per_second": 11268.669937545303,
+        "errors": 0,
+        "parsed": {
+          "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case01.parsed.json",
+          "sha256": "cb457d4775c8e1083146b5a7915ce1d4382e61e2baed81e01117e8be41f43e1e",
+          "bytes": 898352109
+        },
+        "region_counts": {
+          "total": 688234,
+          "matched": 688234,
+          "censored": 0
+        },
+        "timeline_errors": [],
+        "capped": false,
+        "correlation_complete": true,
+        "region_summary": {
+          "cpfs.meta.callback": {
+            "total": 32822,
+            "censored": 0,
+            "duration": {
+              "n": 32822,
+              "sum_ns": 206507651,
+              "mean_ns": 6291.744896715618,
+              "p50_ns": 6208,
+              "p95_ns": 10176,
+              "p99_ns": 13888,
+              "max_ns": 41920
+            },
+            "state_ns": {
+              "Running": 206507331,
+              "Runnable": 320,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.create": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 320318303,
+              "mean_ns": 9775.338836669922,
+              "p50_ns": 9216,
+              "p95_ns": 11712,
+              "p99_ns": 42112,
+              "max_ns": 120384
+            },
+            "state_ns": {
+              "Running": 320088157,
+              "Runnable": 230146,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.encode_enqueue": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 105866623,
+              "mean_ns": 3230.792938232422,
+              "p50_ns": 3392,
+              "p95_ns": 4352,
+              "p99_ns": 6464,
+              "max_ns": 20608
+            },
+            "state_ns": {
+              "Running": 105804607,
+              "Runnable": 62016,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.enqueue_wait": {
+            "total": 32822,
+            "censored": 0,
+            "duration": {
+              "n": 32822,
+              "sum_ns": 48560224,
+              "mean_ns": 1479.5022850527087,
+              "p50_ns": 1856,
+              "p95_ns": 2112,
+              "p99_ns": 2624,
+              "max_ns": 11392
+            },
+            "state_ns": {
+              "Running": 48539872,
+              "Runnable": 20352,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 17200800,
+              "mean_ns": 524.9267578125,
+              "p50_ns": 512,
+              "p95_ns": 640,
+              "p99_ns": 832,
+              "max_ns": 30272
+            },
+            "state_ns": {
+              "Running": 17184032,
+              "Runnable": 16768,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 6257660,
+              "mean_ns": 190.9686279296875,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 384,
+              "max_ns": 9536
+            },
+            "state_ns": {
+              "Running": 6257660,
+              "Runnable": 0,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 108811998,
+              "mean_ns": 3320.6786499023438,
+              "p50_ns": 2688,
+              "p95_ns": 3841,
+              "p99_ns": 35584,
+              "max_ns": 112320
+            },
+            "state_ns": {
+              "Running": 108755549,
+              "Runnable": 56449,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7132489,
+              "mean_ns": 217.66629028320312,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 576,
+              "max_ns": 5632
+            },
+            "state_ns": {
+              "Running": 7132489,
+              "Runnable": 0,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mutation_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7479358,
+              "mean_ns": 228.25189208984375,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 29696
+            },
+            "state_ns": {
+              "Running": 7473918,
+              "Runnable": 5440,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 279694787,
+              "mean_ns": 8535.607513427734,
+              "p50_ns": 8000,
+              "p95_ns": 10304,
+              "p99_ns": 40896,
+              "max_ns": 119104
+            },
+            "state_ns": {
+              "Running": 279508354,
+              "Runnable": 186433,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7220230,
+              "mean_ns": 220.34393310546875,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 576,
+              "max_ns": 11648
+            },
+            "state_ns": {
+              "Running": 7205830,
+              "Runnable": 14400,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.reply": {
+            "total": 163839,
+            "censored": 0,
+            "duration": {
+              "n": 163839,
+              "sum_ns": 488266207,
+              "mean_ns": 2980.158613028644,
+              "p50_ns": 2880,
+              "p95_ns": 3584,
+              "p99_ns": 4672,
+              "max_ns": 82560
+            },
+            "state_ns": {
+              "Running": 289588420,
+              "Runnable": 420864,
+              "Waiting": 24832,
+              "Syscall": 198232091,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "preempted": 24832
+            }
+          },
+          "fuse.request": {
+            "total": 163839,
+            "censored": 0,
+            "duration": {
+              "n": 163839,
+              "sum_ns": 1868535779,
+              "mean_ns": 11404.706931805003,
+              "p50_ns": 8192,
+              "p95_ns": 24192,
+              "p99_ns": 29184,
+              "max_ns": 3036032
+            },
+            "state_ns": {
+              "Running": 1632747560,
+              "Runnable": 2475202,
+              "Waiting": 76353,
+              "Syscall": 233236664,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 51521,
+              "preempted": 24832
+            }
+          }
+        },
+        "request_summary": {
+          "CREATE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45789624,
+                "mean_ns": 1397.388427734375,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2496,
+                "max_ns": 53696
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28628685,
+                "mean_ns": 873.6781311035156,
+                "p50_ns": 832,
+                "p95_ns": 1088,
+                "p99_ns": 1792,
+                "max_ns": 216768
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 597964168,
+                "mean_ns": 18248.418212890625,
+                "p50_ns": 16832,
+                "p95_ns": 22400,
+                "p99_ns": 57344,
+                "max_ns": 3027072
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 27131576,
+                "mean_ns": 827.989990234375,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1728,
+                "max_ns": 38912
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 100365576,
+                "mean_ns": 3062.914306640625,
+                "p50_ns": 2944,
+                "p95_ns": 3584,
+                "p99_ns": 4672,
+                "max_ns": 45056
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 799879629,
+                "mean_ns": 24410.389068603516,
+                "p50_ns": 22912,
+                "p95_ns": 29120,
+                "p99_ns": 63808,
+                "max_ns": 3035776
+              }
+            }
+          },
+          "FLUSH": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45327609,
+                "mean_ns": 1383.2888488769531,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2432,
+                "max_ns": 13824
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 27610613,
+                "mean_ns": 842.6090393066406,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1792,
+                "max_ns": 14592
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 61610201,
+                "mean_ns": 1880.1941223144531,
+                "p50_ns": 1856,
+                "p95_ns": 2176,
+                "p99_ns": 3072,
+                "max_ns": 23296
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 25982571,
+                "mean_ns": 792.9251403808594,
+                "p50_ns": 768,
+                "p95_ns": 1024,
+                "p99_ns": 1664,
+                "max_ns": 47366
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 92425095,
+                "mean_ns": 2820.590057373047,
+                "p50_ns": 2688,
+                "p95_ns": 3392,
+                "p99_ns": 4544,
+                "max_ns": 82368
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 252956089,
+                "mean_ns": 7719.607208251953,
+                "p50_ns": 7552,
+                "p95_ns": 8960,
+                "p99_ns": 11776,
+                "max_ns": 89792
+              }
+            }
+          },
+          "GETATTR": {
+            "total": 32767,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32767
+            },
+            "write_status": {
+              "0": 32767
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32767,
+                "sum_ns": 49919778,
+                "mean_ns": 1523.4772179326762,
+                "p50_ns": 1408,
+                "p95_ns": 2112,
+                "p99_ns": 2688,
+                "max_ns": 25792
+              },
+              "parsed_to_handler": {
+                "n": 32767,
+                "sum_ns": 30863820,
+                "mean_ns": 941.9177831354716,
+                "p50_ns": 896,
+                "p95_ns": 1472,
+                "p99_ns": 1920,
+                "max_ns": 42240
+              },
+              "handler": {
+                "n": 32767,
+                "sum_ns": 62042355,
+                "mean_ns": 1893.4401989806818,
+                "p50_ns": 1792,
+                "p95_ns": 2432,
+                "p99_ns": 3136,
+                "max_ns": 79999
+              },
+              "handler_to_reply": {
+                "n": 32767,
+                "sum_ns": 28655471,
+                "mean_ns": 874.5222632526627,
+                "p50_ns": 832,
+                "p95_ns": 1280,
+                "p99_ns": 1856,
+                "max_ns": 10304
+              },
+              "reply_write": {
+                "n": 32767,
+                "sum_ns": 103908207,
+                "mean_ns": 3171.1235999633777,
+                "p50_ns": 3072,
+                "p95_ns": 3839,
+                "p99_ns": 4928,
+                "max_ns": 41216
+              },
+              "receive_to_reply": {
+                "n": 32767,
+                "sum_ns": 275389631,
+                "mean_ns": 8404.48106326487,
+                "p50_ns": 8192,
+                "p95_ns": 9792,
+                "p99_ns": 12480,
+                "max_ns": 86912
+              }
+            }
+          },
+          "LOOKUP": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "2": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45305128,
+                "mean_ns": 1382.602783203125,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2688,
+                "max_ns": 15040
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28064567,
+                "mean_ns": 856.4626159667969,
+                "p50_ns": 832,
+                "p95_ns": 1088,
+                "p99_ns": 1984,
+                "max_ns": 22208
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 63349171,
+                "mean_ns": 1933.2632751464844,
+                "p50_ns": 1856,
+                "p95_ns": 2432,
+                "p99_ns": 3456,
+                "max_ns": 14464
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 26228155,
+                "mean_ns": 800.4197692871094,
+                "p50_ns": 768,
+                "p95_ns": 1024,
+                "p99_ns": 1728,
+                "max_ns": 14528
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 92430517,
+                "mean_ns": 2820.7555236816406,
+                "p50_ns": 2752,
+                "p95_ns": 3392,
+                "p99_ns": 4352,
+                "max_ns": 14336
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 255377538,
+                "mean_ns": 7793.503967285156,
+                "p50_ns": 7616,
+                "p95_ns": 9216,
+                "p99_ns": 11648,
+                "max_ns": 28544
+              }
+            }
+          },
+          "RELEASE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 47484864,
+                "mean_ns": 1449.123046875,
+                "p50_ns": 1344,
+                "p95_ns": 2112,
+                "p99_ns": 2816,
+                "max_ns": 11200
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 31672706,
+                "mean_ns": 966.5742797851562,
+                "p50_ns": 896,
+                "p95_ns": 1536,
+                "p99_ns": 1984,
+                "max_ns": 12352
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 76512113,
+                "mean_ns": 2334.964385986328,
+                "p50_ns": 2240,
+                "p95_ns": 2944,
+                "p99_ns": 3776,
+                "max_ns": 31168
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 29227408,
+                "mean_ns": 891.94970703125,
+                "p50_ns": 832,
+                "p95_ns": 1408,
+                "p99_ns": 1856,
+                "max_ns": 16448
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 99349033,
+                "mean_ns": 3031.891876220703,
+                "p50_ns": 2944,
+                "p95_ns": 3712,
+                "p99_ns": 4800,
+                "max_ns": 35392
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 284246124,
+                "mean_ns": 8674.503295898438,
+                "p50_ns": 8448,
+                "p95_ns": 10432,
+                "p99_ns": 13056,
+                "max_ns": 43584
+              }
+            }
+          }
+        },
+        "create_correlation": {
+          "1_meta_create_in_handler": 32768
+        },
+        "same_elf_trace_on_vs_off_seconds_pct": 62.98524628461393
+      },
+      {
+        "index": 2,
+        "P": 16,
+        "trace": true,
+        "files": 32768,
+        "api_seconds": 2.379426628,
+        "ops_per_second": 13771.384927108582,
+        "errors": 0,
+        "parsed": {
+          "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case02.parsed.json",
+          "sha256": "0cd9a70d4dc4301399acde9481bb57c8e45c565fbdd073bbbd1feb7f4dc23874",
+          "bytes": 949182516
+        },
+        "region_counts": {
+          "total": 713566,
+          "matched": 713566,
+          "censored": 0
+        },
+        "timeline_errors": [],
+        "capped": false,
+        "correlation_complete": true,
+        "region_summary": {
+          "cpfs.meta.callback": {
+            "total": 32812,
+            "censored": 0,
+            "duration": {
+              "n": 32812,
+              "sum_ns": 219998118,
+              "mean_ns": 6704.8067170547365,
+              "p50_ns": 6400,
+              "p95_ns": 10560,
+              "p99_ns": 15744,
+              "max_ns": 365504
+            },
+            "state_ns": {
+              "Running": 219773990,
+              "Runnable": 186560,
+              "Waiting": 37568,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 37568
+            }
+          },
+          "cpfs.meta.create": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 321246650,
+              "mean_ns": 9803.669738769531,
+              "p50_ns": 9088,
+              "p95_ns": 12352,
+              "p99_ns": 42112,
+              "max_ns": 453888
+            },
+            "state_ns": {
+              "Running": 320811001,
+              "Runnable": 433728,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.encode_enqueue": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 102981805,
+              "mean_ns": 3142.7552795410156,
+              "p50_ns": 3392,
+              "p95_ns": 4416,
+              "p99_ns": 7296,
+              "max_ns": 24064
+            },
+            "state_ns": {
+              "Running": 102877804,
+              "Runnable": 104001,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.enqueue_wait": {
+            "total": 32812,
+            "censored": 0,
+            "duration": {
+              "n": 32812,
+              "sum_ns": 43378882,
+              "mean_ns": 1322.0432158966232,
+              "p50_ns": 1792,
+              "p95_ns": 2176,
+              "p99_ns": 2496,
+              "max_ns": 10688
+            },
+            "state_ns": {
+              "Running": 43338881,
+              "Runnable": 40001,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 17412502,
+              "mean_ns": 531.3873901367188,
+              "p50_ns": 512,
+              "p95_ns": 704,
+              "p99_ns": 832,
+              "max_ns": 12544
+            },
+            "state_ns": {
+              "Running": 17393302,
+              "Runnable": 19200,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 6116030,
+              "mean_ns": 186.64642333984375,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 320,
+              "max_ns": 7680
+            },
+            "state_ns": {
+              "Running": 6110654,
+              "Runnable": 5376,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 111104341,
+              "mean_ns": 3390.6354064941406,
+              "p50_ns": 2752,
+              "p95_ns": 4160,
+              "p99_ns": 35456,
+              "max_ns": 448512
+            },
+            "state_ns": {
+              "Running": 111006869,
+              "Runnable": 97472,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7210431,
+              "mean_ns": 220.04489135742188,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 121792
+            },
+            "state_ns": {
+              "Running": 7086527,
+              "Runnable": 121983,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.mutation_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7413106,
+              "mean_ns": 226.23004150390625,
+              "p50_ns": 192,
+              "p95_ns": 320,
+              "p99_ns": 576,
+              "max_ns": 6080
+            },
+            "state_ns": {
+              "Running": 7408306,
+              "Runnable": 4800,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 279842020,
+              "mean_ns": 8540.100708007812,
+              "p50_ns": 7808,
+              "p95_ns": 10944,
+              "p99_ns": 40832,
+              "max_ns": 452480
+            },
+            "state_ns": {
+              "Running": 279459939,
+              "Runnable": 380160,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.parent_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7260649,
+              "mean_ns": 221.57742309570312,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 8576
+            },
+            "state_ns": {
+              "Running": 7251305,
+              "Runnable": 9344,
+              "Waiting": 0,
+              "Syscall": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.reply": {
+            "total": 176515,
+            "censored": 0,
+            "duration": {
+              "n": 176515,
+              "sum_ns": 551682905,
+              "mean_ns": 3125.4165651644335,
+              "p50_ns": 3008,
+              "p95_ns": 3904,
+              "p99_ns": 5952,
+              "max_ns": 86976
+            },
+            "state_ns": {
+              "Running": 323924497,
+              "Runnable": 414337,
+              "Waiting": 0,
+              "Syscall": 227344071,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.request": {
+            "total": 176515,
+            "censored": 0,
+            "duration": {
+              "n": 176515,
+              "sum_ns": 2061768709,
+              "mean_ns": 11680.416446194375,
+              "p50_ns": 8576,
+              "p95_ns": 24768,
+              "p99_ns": 30848,
+              "max_ns": 3176192
+            },
+            "state_ns": {
+              "Running": 1786309028,
+              "Runnable": 11686461,
+              "Waiting": 1110912,
+              "Syscall": 262662308,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1110912
+            }
+          }
+        },
+        "request_summary": {
+          "CREATE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 46416092,
+                "mean_ns": 1416.5067138671875,
+                "p50_ns": 1344,
+                "p95_ns": 1920,
+                "p99_ns": 3072,
+                "max_ns": 194560
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28328110,
+                "mean_ns": 864.5053100585938,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 2176,
+                "max_ns": 130304
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 606148673,
+                "mean_ns": 18498.189483642578,
+                "p50_ns": 16960,
+                "p95_ns": 23616,
+                "p99_ns": 58240,
+                "max_ns": 3167552
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 27213219,
+                "mean_ns": 830.4815368652344,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1984,
+                "max_ns": 23616
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 101836286,
+                "mean_ns": 3107.7968139648438,
+                "p50_ns": 3008,
+                "p95_ns": 3712,
+                "p99_ns": 5632,
+                "max_ns": 36672
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 809942380,
+                "mean_ns": 24717.479858398438,
+                "p50_ns": 23104,
+                "p95_ns": 30720,
+                "p99_ns": 64640,
+                "max_ns": 3176064
+              }
+            }
+          },
+          "FLUSH": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 47708292,
+                "mean_ns": 1455.9415283203125,
+                "p50_ns": 1344,
+                "p95_ns": 2112,
+                "p99_ns": 3392,
+                "max_ns": 11648
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 30754968,
+                "mean_ns": 938.567138671875,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2240,
+                "max_ns": 8768
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 66037462,
+                "mean_ns": 2015.3034057617188,
+                "p50_ns": 1984,
+                "p95_ns": 2624,
+                "p99_ns": 3712,
+                "max_ns": 18688
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 29442069,
+                "mean_ns": 898.5006408691406,
+                "p50_ns": 832,
+                "p95_ns": 1408,
+                "p99_ns": 2112,
+                "max_ns": 9408
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 102554235,
+                "mean_ns": 3129.7068786621094,
+                "p50_ns": 2944,
+                "p95_ns": 3904,
+                "p99_ns": 5952,
+                "max_ns": 80384
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 276497026,
+                "mean_ns": 8438.019592285156,
+                "p50_ns": 8128,
+                "p95_ns": 10688,
+                "p99_ns": 13760,
+                "max_ns": 94592
+              }
+            }
+          },
+          "GETATTR": {
+            "total": 45443,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 45443
+            },
+            "write_status": {
+              "0": 45443
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 45443,
+                "sum_ns": 72792199,
+                "mean_ns": 1601.8352441520146,
+                "p50_ns": 1472,
+                "p95_ns": 2177,
+                "p99_ns": 3904,
+                "max_ns": 30400
+              },
+              "parsed_to_handler": {
+                "n": 45443,
+                "sum_ns": 44065516,
+                "mean_ns": 969.6876526637766,
+                "p50_ns": 896,
+                "p95_ns": 1536,
+                "p99_ns": 2624,
+                "max_ns": 19073
+              },
+              "handler": {
+                "n": 45443,
+                "sum_ns": 89119765,
+                "mean_ns": 1961.1329577712738,
+                "p50_ns": 1856,
+                "p95_ns": 2560,
+                "p99_ns": 4224,
+                "max_ns": 80448
+              },
+              "handler_to_reply": {
+                "n": 45443,
+                "sum_ns": 41394510,
+                "mean_ns": 910.9105912901877,
+                "p50_ns": 832,
+                "p95_ns": 1472,
+                "p99_ns": 2368,
+                "max_ns": 12160
+              },
+              "reply_write": {
+                "n": 45443,
+                "sum_ns": 149178023,
+                "mean_ns": 3282.750324582444,
+                "p50_ns": 3136,
+                "p95_ns": 4160,
+                "p99_ns": 6400,
+                "max_ns": 33408
+              },
+              "receive_to_reply": {
+                "n": 45443,
+                "sum_ns": 396550013,
+                "mean_ns": 8726.316770459696,
+                "p50_ns": 8448,
+                "p95_ns": 11008,
+                "p99_ns": 14592,
+                "max_ns": 94464
+              }
+            }
+          },
+          "LOOKUP": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "2": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 52749007,
+                "mean_ns": 1609.7719421386719,
+                "p50_ns": 1536,
+                "p95_ns": 2240,
+                "p99_ns": 3584,
+                "max_ns": 24065
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 31178612,
+                "mean_ns": 951.4957275390625,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2432,
+                "max_ns": 11008
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 70314341,
+                "mean_ns": 2145.8233947753906,
+                "p50_ns": 2048,
+                "p95_ns": 2752,
+                "p99_ns": 4096,
+                "max_ns": 94848
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 28694254,
+                "mean_ns": 875.6791381835938,
+                "p50_ns": 831,
+                "p95_ns": 1344,
+                "p99_ns": 2048,
+                "max_ns": 39497
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 99688148,
+                "mean_ns": 3042.2408447265625,
+                "p50_ns": 2881,
+                "p95_ns": 3713,
+                "p99_ns": 6016,
+                "max_ns": 86784
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 282624362,
+                "mean_ns": 8625.011047363281,
+                "p50_ns": 8384,
+                "p95_ns": 10752,
+                "p99_ns": 13824,
+                "max_ns": 101632
+              }
+            }
+          },
+          "RELEASE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45515601,
+                "mean_ns": 1389.0259094238281,
+                "p50_ns": 1280,
+                "p95_ns": 2048,
+                "p99_ns": 3136,
+                "max_ns": 13889
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 29800152,
+                "mean_ns": 909.428466796875,
+                "p50_ns": 768,
+                "p95_ns": 1536,
+                "p99_ns": 2432,
+                "max_ns": 28224
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 75335512,
+                "mean_ns": 2299.057373046875,
+                "p50_ns": 2176,
+                "p95_ns": 3008,
+                "p99_ns": 4160,
+                "max_ns": 83520
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 31087367,
+                "mean_ns": 948.7111511230469,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2368,
+                "max_ns": 13120
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 98249724,
+                "mean_ns": 2998.3436279296875,
+                "p50_ns": 2880,
+                "p95_ns": 3712,
+                "p99_ns": 5696,
+                "max_ns": 82880
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 279988356,
+                "mean_ns": 8544.566528320312,
+                "p50_ns": 8192,
+                "p95_ns": 10880,
+                "p99_ns": 13632,
+                "max_ns": 91520
+              }
+            }
+          }
+        },
+        "create_correlation": {
+          "1_meta_create_in_handler": 32768
+        },
+        "same_elf_trace_on_vs_off_seconds_pct": 49.05611929656257
+      },
+      {
+        "index": 3,
+        "P": 16,
+        "trace": false,
+        "files": 32768,
+        "api_seconds": 1.596329382,
+        "ops_per_second": 20527.091945739805,
+        "errors": 0
+      }
+    ],
+    "scope": [
+      "Short single windows, no XFS run or runtime adoption",
+      "Nested inclusive spans must not be added; Running is not CPU",
+      "Received is daemon receipt after read/header validation, not kernel enqueue",
+      "No cross-process subtraction; asynchronous callbacks cannot be assigned to CREATE by adjacency"
+    ]
+  },
+  "independent_recomputation": {
+    "completed": true,
+    "status": "PASS",
+    "first_offline_failure": {
+      "receipt": {
+        "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/independent-01-receipt.json",
+        "sha256": "0dd8188b6c07baddd1d7792ec6154cfccae2485e356f76f394b7b9a2ee5cda26",
+        "bytes": 907
+      },
+      "reason": "independent streaming checker omitted empty timeline-error array key; actual P1 dump and region/request digest checks completed before KeyError; no workload replay"
+    },
+    "scope": [
+      "Independent Python streaming dump recomputation, not another Go decoder or workload",
+      "All region state intersections independently reconstructed from actual GoID transitions",
+      "Inclusive nested regions and overlapping GIDs cannot be summed into API wall-time attribution",
+      "Running is runtime execution state, not precise CPU",
+      "Received follows daemon read/header validation, not kernel enqueue",
+      "fuse.reply region includes reply-end trace.Logf; reply-begin to reply-end markers surround write plus annotation overhead",
+      "Asynchronous callback regions have no proven per-request linkage; concurrency is observed daemon behavior, not a kernel root-cause proof",
+      "stockWait+process exit observed; no explicit ServeDone or RELEASE completion assertion"
+    ],
+    "capture": {
+      "raw": {
+        "path": "/data1/compactfs-create-wall-oc1vp5wz/capture-run/results.json",
+        "sha256": "bf8f23b36e4ce1dba2c70588c7521b83a20326b041756eac7d5d29173b7fe174",
+        "bytes": 130015
+      },
+      "rows": 4,
+      "creates": 131072,
+      "errors": 0,
+      "ordinary_generations": 8,
+      "commands": 28,
+      "command_logs": 56,
+      "bound_files": 1066,
+      "production_files": 2,
+      "all_raw_lifecycle_guards": true,
+      "all_log_hashes_match": true,
+      "all_bound_hashes_match": true,
+      "all_fullpresent_fresh_digests_match": true,
+      "rows_scope": [
+        {
+          "index": 0,
+          "P": 1,
+          "trace": false,
+          "api_seconds": 1.784140219,
+          "short_window": true
+        },
+        {
+          "index": 1,
+          "P": 1,
+          "trace": true,
+          "api_seconds": 2.90788533,
+          "short_window": true
+        },
+        {
+          "index": 2,
+          "P": 16,
+          "trace": true,
+          "api_seconds": 2.379426628,
+          "short_window": true
+        },
+        {
+          "index": 3,
+          "P": 16,
+          "trace": false,
+          "api_seconds": 1.596329382,
+          "short_window": true
+        }
+      ]
+    },
+    "decode_receipt": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/decode-receipt.json",
+      "sha256": "4af6629361c51b0154063290c77bccc45e66820611a204382b553b2f3b45c493",
+      "bytes": 3195
+    },
+    "author_summary": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/summary-root.json",
+      "sha256": "4f930cb87ac5a4d8d35f4bb27aa387adf595992f30f27568321d75950ba7cfc9",
+      "bytes": 36677
+    },
+    "author_summary_all_metrics_match": true,
+    "parser": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/tools/analyze-independent.py",
+      "sha256": "d546680aa0b63e01d021b91c72741684fc70f070497b227f41efff300837f7b8",
+      "bytes": 16468
+    },
+    "rows": [
+      {
+        "dump": {
+          "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case02.dump",
+          "sha256": "085f67ac43f1c5a08db0506d0e50dae0bb2c760e33cc420af96d1d4d761ea06a",
+          "bytes": 3480169404
+        },
+        "first_ns": 820175676072960,
+        "last_ns": 820178056324673,
+        "event_counts": {
+          "Sync": 4,
+          "StateTransition": 996612,
+          "Metric": 77601,
+          "RangeBegin": 288,
+          "RangeEnd": 288,
+          "Log": 1059090,
+          "RegionBegin": 713566,
+          "RegionEnd": 713566,
+          "Label": 167
+        },
+        "region_counts": {
+          "total": 713566,
+          "matched": 713566,
+          "censored": 0
+        },
+        "region_digest": "b3dac1a0fbbf2e3fe547e227c566ddd8290226409325b169c999929c5e4c5b89",
+        "request_digest": "5731d8eee01009cca8bc3f9eb9ee41905c1e0eb442185c4993e01659c5a33283",
+        "timeline_errors": [],
+        "capped": false,
+        "region_summary": {
+          "cpfs.meta.callback": {
+            "total": 32812,
+            "censored": 0,
+            "duration": {
+              "n": 32812,
+              "sum_ns": 219998118,
+              "mean_ns": 6704.8067170547365,
+              "p50_ns": 6400,
+              "p95_ns": 10560,
+              "p99_ns": 15744,
+              "max_ns": 365504
+            },
+            "state_ns": {
+              "Running": 219773990,
+              "Runnable": 186560,
+              "Waiting": 37568,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 37568
+            }
+          },
+          "cpfs.meta.create": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 321246650,
+              "mean_ns": 9803.669738769531,
+              "p50_ns": 9088,
+              "p95_ns": 12352,
+              "p99_ns": 42112,
+              "max_ns": 453888
+            },
+            "state_ns": {
+              "Running": 320811001,
+              "Runnable": 433728,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.encode_enqueue": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 102981805,
+              "mean_ns": 3142.7552795410156,
+              "p50_ns": 3392,
+              "p95_ns": 4416,
+              "p99_ns": 7296,
+              "max_ns": 24064
+            },
+            "state_ns": {
+              "Running": 102877804,
+              "Runnable": 104001,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.enqueue_wait": {
+            "total": 32812,
+            "censored": 0,
+            "duration": {
+              "n": 32812,
+              "sum_ns": 43378882,
+              "mean_ns": 1322.0432158966232,
+              "p50_ns": 1792,
+              "p95_ns": 2176,
+              "p99_ns": 2496,
+              "max_ns": 10688
+            },
+            "state_ns": {
+              "Running": 43338881,
+              "Runnable": 40001,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 17412502,
+              "mean_ns": 531.3873901367188,
+              "p50_ns": 512,
+              "p95_ns": 704,
+              "p99_ns": 832,
+              "max_ns": 12544
+            },
+            "state_ns": {
+              "Running": 17393302,
+              "Runnable": 19200,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 6116030,
+              "mean_ns": 186.64642333984375,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 320,
+              "max_ns": 7680
+            },
+            "state_ns": {
+              "Running": 6110654,
+              "Runnable": 5376,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 111104341,
+              "mean_ns": 3390.6354064941406,
+              "p50_ns": 2752,
+              "p95_ns": 4160,
+              "p99_ns": 35456,
+              "max_ns": 448512
+            },
+            "state_ns": {
+              "Running": 111006869,
+              "Runnable": 97472,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7210431,
+              "mean_ns": 220.04489135742188,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 121792
+            },
+            "state_ns": {
+              "Running": 7086527,
+              "Runnable": 121983,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.mutation_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7413106,
+              "mean_ns": 226.23004150390625,
+              "p50_ns": 192,
+              "p95_ns": 320,
+              "p99_ns": 576,
+              "max_ns": 6080
+            },
+            "state_ns": {
+              "Running": 7408306,
+              "Runnable": 4800,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 279842020,
+              "mean_ns": 8540.100708007812,
+              "p50_ns": 7808,
+              "p95_ns": 10944,
+              "p99_ns": 40832,
+              "max_ns": 452480
+            },
+            "state_ns": {
+              "Running": 279459939,
+              "Runnable": 380160,
+              "Waiting": 1921,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1921
+            }
+          },
+          "cpfs.meta.parent_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7260649,
+              "mean_ns": 221.57742309570312,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 8576
+            },
+            "state_ns": {
+              "Running": 7251305,
+              "Runnable": 9344,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.reply": {
+            "total": 176515,
+            "censored": 0,
+            "duration": {
+              "n": 176515,
+              "sum_ns": 551682905,
+              "mean_ns": 3125.4165651644335,
+              "p50_ns": 3008,
+              "p95_ns": 3904,
+              "p99_ns": 5952,
+              "max_ns": 86976
+            },
+            "state_ns": {
+              "Running": 323924497,
+              "Runnable": 414337,
+              "Waiting": 0,
+              "Syscall": 227344071,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.request": {
+            "total": 176515,
+            "censored": 0,
+            "duration": {
+              "n": 176515,
+              "sum_ns": 2061768709,
+              "mean_ns": 11680.416446194375,
+              "p50_ns": 8576,
+              "p95_ns": 24768,
+              "p99_ns": 30848,
+              "max_ns": 3176192
+            },
+            "state_ns": {
+              "Running": 1786309028,
+              "Runnable": 11686461,
+              "Waiting": 1110912,
+              "Syscall": 262662308,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 1110912
+            }
+          }
+        },
+        "request_summary": {
+          "LOOKUP": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "2": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 52749007,
+                "mean_ns": 1609.7719421386719,
+                "p50_ns": 1536,
+                "p95_ns": 2240,
+                "p99_ns": 3584,
+                "max_ns": 24065
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 31178612,
+                "mean_ns": 951.4957275390625,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2432,
+                "max_ns": 11008
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 70314341,
+                "mean_ns": 2145.8233947753906,
+                "p50_ns": 2048,
+                "p95_ns": 2752,
+                "p99_ns": 4096,
+                "max_ns": 94848
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 28694254,
+                "mean_ns": 875.6791381835938,
+                "p50_ns": 831,
+                "p95_ns": 1344,
+                "p99_ns": 2048,
+                "max_ns": 39497
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 99688148,
+                "mean_ns": 3042.2408447265625,
+                "p50_ns": 2881,
+                "p95_ns": 3713,
+                "p99_ns": 6016,
+                "max_ns": 86784
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 282624362,
+                "mean_ns": 8625.011047363281,
+                "p50_ns": 8384,
+                "p95_ns": 10752,
+                "p99_ns": 13824,
+                "max_ns": 101632
+              }
+            }
+          },
+          "CREATE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 46416092,
+                "mean_ns": 1416.5067138671875,
+                "p50_ns": 1344,
+                "p95_ns": 1920,
+                "p99_ns": 3072,
+                "max_ns": 194560
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28328110,
+                "mean_ns": 864.5053100585938,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 2176,
+                "max_ns": 130304
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 606148673,
+                "mean_ns": 18498.189483642578,
+                "p50_ns": 16960,
+                "p95_ns": 23616,
+                "p99_ns": 58240,
+                "max_ns": 3167552
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 27213219,
+                "mean_ns": 830.4815368652344,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1984,
+                "max_ns": 23616
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 101836286,
+                "mean_ns": 3107.7968139648438,
+                "p50_ns": 3008,
+                "p95_ns": 3712,
+                "p99_ns": 5632,
+                "max_ns": 36672
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 809942380,
+                "mean_ns": 24717.479858398438,
+                "p50_ns": 23104,
+                "p95_ns": 30720,
+                "p99_ns": 64640,
+                "max_ns": 3176064
+              }
+            }
+          },
+          "FLUSH": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 47708292,
+                "mean_ns": 1455.9415283203125,
+                "p50_ns": 1344,
+                "p95_ns": 2112,
+                "p99_ns": 3392,
+                "max_ns": 11648
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 30754968,
+                "mean_ns": 938.567138671875,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2240,
+                "max_ns": 8768
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 66037462,
+                "mean_ns": 2015.3034057617188,
+                "p50_ns": 1984,
+                "p95_ns": 2624,
+                "p99_ns": 3712,
+                "max_ns": 18688
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 29442069,
+                "mean_ns": 898.5006408691406,
+                "p50_ns": 832,
+                "p95_ns": 1408,
+                "p99_ns": 2112,
+                "max_ns": 9408
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 102554235,
+                "mean_ns": 3129.7068786621094,
+                "p50_ns": 2944,
+                "p95_ns": 3904,
+                "p99_ns": 5952,
+                "max_ns": 80384
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 276497026,
+                "mean_ns": 8438.019592285156,
+                "p50_ns": 8128,
+                "p95_ns": 10688,
+                "p99_ns": 13760,
+                "max_ns": 94592
+              }
+            }
+          },
+          "GETATTR": {
+            "total": 45443,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 45443
+            },
+            "write_status": {
+              "0": 45443
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 45443,
+                "sum_ns": 72792199,
+                "mean_ns": 1601.8352441520146,
+                "p50_ns": 1472,
+                "p95_ns": 2177,
+                "p99_ns": 3904,
+                "max_ns": 30400
+              },
+              "parsed_to_handler": {
+                "n": 45443,
+                "sum_ns": 44065516,
+                "mean_ns": 969.6876526637766,
+                "p50_ns": 896,
+                "p95_ns": 1536,
+                "p99_ns": 2624,
+                "max_ns": 19073
+              },
+              "handler": {
+                "n": 45443,
+                "sum_ns": 89119765,
+                "mean_ns": 1961.1329577712738,
+                "p50_ns": 1856,
+                "p95_ns": 2560,
+                "p99_ns": 4224,
+                "max_ns": 80448
+              },
+              "handler_to_reply": {
+                "n": 45443,
+                "sum_ns": 41394510,
+                "mean_ns": 910.9105912901877,
+                "p50_ns": 832,
+                "p95_ns": 1472,
+                "p99_ns": 2368,
+                "max_ns": 12160
+              },
+              "reply_write": {
+                "n": 45443,
+                "sum_ns": 149178023,
+                "mean_ns": 3282.750324582444,
+                "p50_ns": 3136,
+                "p95_ns": 4160,
+                "p99_ns": 6400,
+                "max_ns": 33408
+              },
+              "receive_to_reply": {
+                "n": 45443,
+                "sum_ns": 396550013,
+                "mean_ns": 8726.316770459696,
+                "p50_ns": 8448,
+                "p95_ns": 11008,
+                "p99_ns": 14592,
+                "max_ns": 94464
+              }
+            }
+          },
+          "RELEASE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45515601,
+                "mean_ns": 1389.0259094238281,
+                "p50_ns": 1280,
+                "p95_ns": 2048,
+                "p99_ns": 3136,
+                "max_ns": 13889
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 29800152,
+                "mean_ns": 909.428466796875,
+                "p50_ns": 768,
+                "p95_ns": 1536,
+                "p99_ns": 2432,
+                "max_ns": 28224
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 75335512,
+                "mean_ns": 2299.057373046875,
+                "p50_ns": 2176,
+                "p95_ns": 3008,
+                "p99_ns": 4160,
+                "max_ns": 83520
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 31087367,
+                "mean_ns": 948.7111511230469,
+                "p50_ns": 832,
+                "p95_ns": 1536,
+                "p99_ns": 2368,
+                "max_ns": 13120
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 98249724,
+                "mean_ns": 2998.3436279296875,
+                "p50_ns": 2880,
+                "p95_ns": 3712,
+                "p99_ns": 5696,
+                "max_ns": 82880
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 279988356,
+                "mean_ns": 8544.566528320312,
+                "p50_ns": 8192,
+                "p95_ns": 10880,
+                "p99_ns": 13632,
+                "max_ns": 91520
+              }
+            }
+          }
+        },
+        "create_handler_concurrency": {
+          "n": 32768,
+          "max_inflight": 1,
+          "half_open_end_before_begin": true,
+          "interval_sum_ns": 606148673,
+          "interval_union_ns": 606148673,
+          "time_at_concurrency_ns": {
+            "1": 606148673,
+            "0": 1773147775
+          },
+          "gid_counts": {
+            "50": 5504,
+            "51": 5426,
+            "56": 5515,
+            "49": 5315,
+            "33": 5507,
+            "55": 5501
+          }
+        },
+        "meta_create_concurrency": {
+          "n": 32768,
+          "max_inflight": 1,
+          "half_open_end_before_begin": true,
+          "interval_sum_ns": 321246650,
+          "interval_union_ns": 321246650,
+          "time_at_concurrency_ns": {
+            "1": 321246650,
+            "0": 2054880646
+          },
+          "gid_counts": {
+            "50": 5504,
+            "51": 5426,
+            "56": 5515,
+            "49": 5315,
+            "33": 5507,
+            "55": 5501
+          }
+        },
+        "create_meta_one_to_one": 32768,
+        "parsed_crosscheck": {
+          "parsed": {
+            "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case02.parsed.json",
+            "sha256": "0cd9a70d4dc4301399acde9481bb57c8e45c565fbdd073bbbd1feb7f4dc23874",
+            "bytes": 949182516
+          },
+          "all_regions_digest_match": true,
+          "all_requests_digest_match": true,
+          "regions": 713566,
+          "requests": 176515
+        },
+        "index": 2
+      },
+      {
+        "dump": {
+          "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case01.dump",
+          "sha256": "a4a647616aa6b65a1dba1c2b34310a57caa54a275068267e65c58c3ef87bbc7d",
+          "bytes": 3298858851
+        },
+        "first_ns": 820157845699776,
+        "last_ns": 820160754480449,
+        "event_counts": {
+          "Sync": 4,
+          "StateTransition": 1179318,
+          "Metric": 79452,
+          "RangeBegin": 259,
+          "RangeEnd": 259,
+          "Log": 983034,
+          "RegionBegin": 688234,
+          "RegionEnd": 688234,
+          "Label": 124
+        },
+        "region_counts": {
+          "total": 688234,
+          "matched": 688234,
+          "censored": 0
+        },
+        "region_digest": "50b7d0786c49f4b7850315d91166b1b4dbb04dbb44596b99d944c4c886180161",
+        "request_digest": "68964db5630d2231d1eb91082989db40f7a0e49057368008d1124e02b1fbe9af",
+        "timeline_errors": [],
+        "capped": false,
+        "region_summary": {
+          "cpfs.meta.callback": {
+            "total": 32822,
+            "censored": 0,
+            "duration": {
+              "n": 32822,
+              "sum_ns": 206507651,
+              "mean_ns": 6291.744896715618,
+              "p50_ns": 6208,
+              "p95_ns": 10176,
+              "p99_ns": 13888,
+              "max_ns": 41920
+            },
+            "state_ns": {
+              "Running": 206507331,
+              "Runnable": 320,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.create": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 320318303,
+              "mean_ns": 9775.338836669922,
+              "p50_ns": 9216,
+              "p95_ns": 11712,
+              "p99_ns": 42112,
+              "max_ns": 120384
+            },
+            "state_ns": {
+              "Running": 320088157,
+              "Runnable": 230146,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.encode_enqueue": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 105866623,
+              "mean_ns": 3230.792938232422,
+              "p50_ns": 3392,
+              "p95_ns": 4352,
+              "p99_ns": 6464,
+              "max_ns": 20608
+            },
+            "state_ns": {
+              "Running": 105804607,
+              "Runnable": 62016,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.enqueue_wait": {
+            "total": 32822,
+            "censored": 0,
+            "duration": {
+              "n": 32822,
+              "sum_ns": 48560224,
+              "mean_ns": 1479.5022850527087,
+              "p50_ns": 1856,
+              "p95_ns": 2112,
+              "p99_ns": 2624,
+              "max_ns": 11392
+            },
+            "state_ns": {
+              "Running": 48539872,
+              "Runnable": 20352,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 17200800,
+              "mean_ns": 524.9267578125,
+              "p50_ns": 512,
+              "p95_ns": 640,
+              "p99_ns": 832,
+              "max_ns": 30272
+            },
+            "state_ns": {
+              "Running": 17184032,
+              "Runnable": 16768,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_prepare_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 6257660,
+              "mean_ns": 190.9686279296875,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 384,
+              "max_ns": 9536
+            },
+            "state_ns": {
+              "Running": 6257660,
+              "Runnable": 0,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 108811998,
+              "mean_ns": 3320.6786499023438,
+              "p50_ns": 2688,
+              "p95_ns": 3841,
+              "p99_ns": 35584,
+              "max_ns": 112320
+            },
+            "state_ns": {
+              "Running": 108755549,
+              "Runnable": 56449,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mu_publish_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7132489,
+              "mean_ns": 217.66629028320312,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 576,
+              "max_ns": 5632
+            },
+            "state_ns": {
+              "Running": 7132489,
+              "Runnable": 0,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.mutation_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7479358,
+              "mean_ns": 228.25189208984375,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 512,
+              "max_ns": 29696
+            },
+            "state_ns": {
+              "Running": 7473918,
+              "Runnable": 5440,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_hold": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 279694787,
+              "mean_ns": 8535.607513427734,
+              "p50_ns": 8000,
+              "p95_ns": 10304,
+              "p99_ns": 40896,
+              "max_ns": 119104
+            },
+            "state_ns": {
+              "Running": 279508354,
+              "Runnable": 186433,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "cpfs.meta.parent_wait": {
+            "total": 32768,
+            "censored": 0,
+            "duration": {
+              "n": 32768,
+              "sum_ns": 7220230,
+              "mean_ns": 220.34393310546875,
+              "p50_ns": 192,
+              "p95_ns": 256,
+              "p99_ns": 576,
+              "max_ns": 11648
+            },
+            "state_ns": {
+              "Running": 7205830,
+              "Runnable": 14400,
+              "Waiting": 0,
+              "Syscall": 0,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {}
+          },
+          "fuse.reply": {
+            "total": 163839,
+            "censored": 0,
+            "duration": {
+              "n": 163839,
+              "sum_ns": 488266207,
+              "mean_ns": 2980.158613028644,
+              "p50_ns": 2880,
+              "p95_ns": 3584,
+              "p99_ns": 4672,
+              "max_ns": 82560
+            },
+            "state_ns": {
+              "Running": 289588420,
+              "Runnable": 420864,
+              "Waiting": 24832,
+              "Syscall": 198232091,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "preempted": 24832
+            }
+          },
+          "fuse.request": {
+            "total": 163839,
+            "censored": 0,
+            "duration": {
+              "n": 163839,
+              "sum_ns": 1868535779,
+              "mean_ns": 11404.706931805003,
+              "p50_ns": 8192,
+              "p95_ns": 24192,
+              "p99_ns": 29184,
+              "max_ns": 3036032
+            },
+            "state_ns": {
+              "Running": 1632747560,
+              "Runnable": 2475202,
+              "Waiting": 76353,
+              "Syscall": 233236664,
+              "NotExist": 0,
+              "Undetermined": 0,
+              "Unknown": 0
+            },
+            "waiting_reason_ns": {
+              "sync": 51521,
+              "preempted": 24832
+            }
+          }
+        },
+        "request_summary": {
+          "LOOKUP": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "2": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45305128,
+                "mean_ns": 1382.602783203125,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2688,
+                "max_ns": 15040
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28064567,
+                "mean_ns": 856.4626159667969,
+                "p50_ns": 832,
+                "p95_ns": 1088,
+                "p99_ns": 1984,
+                "max_ns": 22208
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 63349171,
+                "mean_ns": 1933.2632751464844,
+                "p50_ns": 1856,
+                "p95_ns": 2432,
+                "p99_ns": 3456,
+                "max_ns": 14464
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 26228155,
+                "mean_ns": 800.4197692871094,
+                "p50_ns": 768,
+                "p95_ns": 1024,
+                "p99_ns": 1728,
+                "max_ns": 14528
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 92430517,
+                "mean_ns": 2820.7555236816406,
+                "p50_ns": 2752,
+                "p95_ns": 3392,
+                "p99_ns": 4352,
+                "max_ns": 14336
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 255377538,
+                "mean_ns": 7793.503967285156,
+                "p50_ns": 7616,
+                "p95_ns": 9216,
+                "p99_ns": 11648,
+                "max_ns": 28544
+              }
+            }
+          },
+          "CREATE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45789624,
+                "mean_ns": 1397.388427734375,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2496,
+                "max_ns": 53696
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 28628685,
+                "mean_ns": 873.6781311035156,
+                "p50_ns": 832,
+                "p95_ns": 1088,
+                "p99_ns": 1792,
+                "max_ns": 216768
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 597964168,
+                "mean_ns": 18248.418212890625,
+                "p50_ns": 16832,
+                "p95_ns": 22400,
+                "p99_ns": 57344,
+                "max_ns": 3027072
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 27131576,
+                "mean_ns": 827.989990234375,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1728,
+                "max_ns": 38912
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 100365576,
+                "mean_ns": 3062.914306640625,
+                "p50_ns": 2944,
+                "p95_ns": 3584,
+                "p99_ns": 4672,
+                "max_ns": 45056
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 799879629,
+                "mean_ns": 24410.389068603516,
+                "p50_ns": 22912,
+                "p95_ns": 29120,
+                "p99_ns": 63808,
+                "max_ns": 3035776
+              }
+            }
+          },
+          "FLUSH": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 45327609,
+                "mean_ns": 1383.2888488769531,
+                "p50_ns": 1344,
+                "p95_ns": 1792,
+                "p99_ns": 2432,
+                "max_ns": 13824
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 27610613,
+                "mean_ns": 842.6090393066406,
+                "p50_ns": 768,
+                "p95_ns": 1088,
+                "p99_ns": 1792,
+                "max_ns": 14592
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 61610201,
+                "mean_ns": 1880.1941223144531,
+                "p50_ns": 1856,
+                "p95_ns": 2176,
+                "p99_ns": 3072,
+                "max_ns": 23296
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 25982571,
+                "mean_ns": 792.9251403808594,
+                "p50_ns": 768,
+                "p95_ns": 1024,
+                "p99_ns": 1664,
+                "max_ns": 47366
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 92425095,
+                "mean_ns": 2820.590057373047,
+                "p50_ns": 2688,
+                "p95_ns": 3392,
+                "p99_ns": 4544,
+                "max_ns": 82368
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 252956089,
+                "mean_ns": 7719.607208251953,
+                "p50_ns": 7552,
+                "p95_ns": 8960,
+                "p99_ns": 11776,
+                "max_ns": 89792
+              }
+            }
+          },
+          "RELEASE": {
+            "total": 32768,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32768
+            },
+            "write_status": {
+              "0": 32768
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32768,
+                "sum_ns": 47484864,
+                "mean_ns": 1449.123046875,
+                "p50_ns": 1344,
+                "p95_ns": 2112,
+                "p99_ns": 2816,
+                "max_ns": 11200
+              },
+              "parsed_to_handler": {
+                "n": 32768,
+                "sum_ns": 31672706,
+                "mean_ns": 966.5742797851562,
+                "p50_ns": 896,
+                "p95_ns": 1536,
+                "p99_ns": 1984,
+                "max_ns": 12352
+              },
+              "handler": {
+                "n": 32768,
+                "sum_ns": 76512113,
+                "mean_ns": 2334.964385986328,
+                "p50_ns": 2240,
+                "p95_ns": 2944,
+                "p99_ns": 3776,
+                "max_ns": 31168
+              },
+              "handler_to_reply": {
+                "n": 32768,
+                "sum_ns": 29227408,
+                "mean_ns": 891.94970703125,
+                "p50_ns": 832,
+                "p95_ns": 1408,
+                "p99_ns": 1856,
+                "max_ns": 16448
+              },
+              "reply_write": {
+                "n": 32768,
+                "sum_ns": 99349033,
+                "mean_ns": 3031.891876220703,
+                "p50_ns": 2944,
+                "p95_ns": 3712,
+                "p99_ns": 4800,
+                "max_ns": 35392
+              },
+              "receive_to_reply": {
+                "n": 32768,
+                "sum_ns": 284246124,
+                "mean_ns": 8674.503295898438,
+                "p50_ns": 8448,
+                "p95_ns": 10432,
+                "p99_ns": 13056,
+                "max_ns": 43584
+              }
+            }
+          },
+          "GETATTR": {
+            "total": 32767,
+            "censored": 0,
+            "bad_order": 0,
+            "handler_status": {
+              "0": 32767
+            },
+            "write_status": {
+              "0": 32767
+            },
+            "durations": {
+              "receive_to_parsed": {
+                "n": 32767,
+                "sum_ns": 49919778,
+                "mean_ns": 1523.4772179326762,
+                "p50_ns": 1408,
+                "p95_ns": 2112,
+                "p99_ns": 2688,
+                "max_ns": 25792
+              },
+              "parsed_to_handler": {
+                "n": 32767,
+                "sum_ns": 30863820,
+                "mean_ns": 941.9177831354716,
+                "p50_ns": 896,
+                "p95_ns": 1472,
+                "p99_ns": 1920,
+                "max_ns": 42240
+              },
+              "handler": {
+                "n": 32767,
+                "sum_ns": 62042355,
+                "mean_ns": 1893.4401989806818,
+                "p50_ns": 1792,
+                "p95_ns": 2432,
+                "p99_ns": 3136,
+                "max_ns": 79999
+              },
+              "handler_to_reply": {
+                "n": 32767,
+                "sum_ns": 28655471,
+                "mean_ns": 874.5222632526627,
+                "p50_ns": 832,
+                "p95_ns": 1280,
+                "p99_ns": 1856,
+                "max_ns": 10304
+              },
+              "reply_write": {
+                "n": 32767,
+                "sum_ns": 103908207,
+                "mean_ns": 3171.1235999633777,
+                "p50_ns": 3072,
+                "p95_ns": 3839,
+                "p99_ns": 4928,
+                "max_ns": 41216
+              },
+              "receive_to_reply": {
+                "n": 32767,
+                "sum_ns": 275389631,
+                "mean_ns": 8404.48106326487,
+                "p50_ns": 8192,
+                "p95_ns": 9792,
+                "p99_ns": 12480,
+                "max_ns": 86912
+              }
+            }
+          }
+        },
+        "create_handler_concurrency": {
+          "n": 32768,
+          "max_inflight": 1,
+          "half_open_end_before_begin": true,
+          "interval_sum_ns": 597964168,
+          "interval_union_ns": 597964168,
+          "time_at_concurrency_ns": {
+            "1": 597964168,
+            "0": 2309793656
+          },
+          "gid_counts": {
+            "65": 3632,
+            "49": 3662,
+            "66": 3633,
+            "68": 3639,
+            "67": 3616,
+            "69": 3646,
+            "50": 3656,
+            "54": 3649,
+            "70": 3635
+          }
+        },
+        "meta_create_concurrency": {
+          "n": 32768,
+          "max_inflight": 1,
+          "half_open_end_before_begin": true,
+          "interval_sum_ns": 320318303,
+          "interval_union_ns": 320318303,
+          "time_at_concurrency_ns": {
+            "1": 320318303,
+            "0": 2584410721
+          },
+          "gid_counts": {
+            "65": 3632,
+            "49": 3662,
+            "66": 3633,
+            "68": 3639,
+            "67": 3616,
+            "69": 3646,
+            "50": 3656,
+            "54": 3649,
+            "70": 3635
+          }
+        },
+        "create_meta_one_to_one": 32768,
+        "parsed_crosscheck": {
+          "parsed": {
+            "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case01.parsed.json",
+            "sha256": "cb457d4775c8e1083146b5a7915ce1d4382e61e2baed81e01117e8be41f43e1e",
+            "bytes": 898352109
+          },
+          "all_regions_digest_match": true,
+          "all_requests_digest_match": true,
+          "regions": 688234,
+          "requests": 163839
+        },
+        "index": 1
+      }
+    ]
+  },
+  "qualification": {
+    "first_full_suite": [
+      {
+        "label": "normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./..."
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa/normal.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa/normal.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:49:33Z",
+        "pid": 1210709,
+        "exit_code": 1,
+        "ended_utc": "2026-11-13T17:50:06Z",
+        "stdout_sha256": "54aee0ad922c4297890616cd36f0147fcaa78b7e300142383d0f0dc29eac5829",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 2196,
+          "skip": 27,
+          "fail": 1
+        }
+      }
+    ],
+    "followup": [
+      {
+        "label": "affected-normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./fs/meta",
+          "./fs/stat",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/affected-normal.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/affected-normal.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:50:47Z",
+        "pid": 1214732,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:50:52Z",
+        "stdout_sha256": "9d26ab1942864313eefdc03df0903f8d3cce1d316f1d02ce6c2a14f301476397",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 791,
+          "skip": 25,
+          "fail": 0
+        }
+      },
+      {
+        "label": "race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "./fs/meta",
+          "./fs/stat",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/race.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/race.stderr",
+        "CGO_ENABLED": "1",
+        "started_utc": "2026-11-13T17:50:52Z",
+        "pid": 1214856,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:15Z",
+        "stdout_sha256": "26ddb6073bd6e5ec51f2d86e87287ddce5f64b86c23041d31c4c4196a8d11a89",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 791,
+          "skip": 25,
+          "fail": 0
+        }
+      },
+      {
+        "label": "gofuse-normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "-run",
+          "TestDiagnosticRequestTrace",
+          "./fuse"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/gofuse",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/gofuse-normal.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/gofuse-normal.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:15Z",
+        "pid": 1216013,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:15Z",
+        "stdout_sha256": "69acd6e4f4cf873f6df1163d56e13054dcd4c83f24a0da8d3afa4b093f112b97",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 3,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "gofuse-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "-run",
+          "TestDiagnosticRequestTrace",
+          "./fuse"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/gofuse",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/gofuse-race.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/gofuse-race.stderr",
+        "CGO_ENABLED": "1",
+        "started_utc": "2026-11-13T17:51:15Z",
+        "pid": 1216123,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:17Z",
+        "stdout_sha256": "8091e9f7bda4e6f00004619f970d7a6de6e3c005ffbc2c790e5e19f3d613ed02",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 3,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "helper-normal",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "/data1/compactfs-create-wall-oc1vp5wz/tools/create-helper.go",
+          "/data1/compactfs-create-wall-oc1vp5wz/tools/create-helper_test.go"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-normal.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-normal.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:17Z",
+        "pid": 1216247,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:18Z",
+        "stdout_sha256": "5b80b1c258f34a9ac765cba21e36f75cde708afdf29e7ae5cfb0f10633f65a3b",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 16,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "helper-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "/data1/compactfs-create-wall-oc1vp5wz/tools/create-helper.go",
+          "/data1/compactfs-create-wall-oc1vp5wz/tools/create-helper_test.go"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-race.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-race.stderr",
+        "CGO_ENABLED": "1",
+        "started_utc": "2026-11-13T17:51:18Z",
+        "pid": 1216325,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:19Z",
+        "stdout_sha256": "04773882cb5ba36f37e77605f09d7ce00aa44fc9459afb2ea15e975a40ab8d8d",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "leaf_outcomes": {
+          "pass": 16,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "vet",
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/vet.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/vet.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:19Z",
+        "pid": 1216414,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:21Z",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "build",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-create-wall-oc1vp5wz/compactfs-diagnostic",
+          "."
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/build.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/build.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:21Z",
+        "pid": 1217612,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:25Z",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "helper-build",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/data1/compactfs-create-wall-oc1vp5wz/create-helper",
+          "/data1/compactfs-create-wall-oc1vp5wz/tools/create-helper.go"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-build.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/helper-build.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:25Z",
+        "pid": 1217929,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:25Z",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "label": "version",
+        "command": [
+          "go",
+          "version",
+          "-m",
+          "/data1/compactfs-create-wall-oc1vp5wz/compactfs-diagnostic"
+        ],
+        "cwd": "/data1/compactfs-create-wall-oc1vp5wz/tree",
+        "stdout": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/version.stdout",
+        "stderr": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/version.stderr",
+        "CGO_ENABLED": "0",
+        "started_utc": "2026-11-13T17:51:25Z",
+        "pid": 1217973,
+        "exit_code": 0,
+        "ended_utc": "2026-11-13T17:51:25Z",
+        "stdout_sha256": "51bb5a09f755fb08ed8206109cdb563eab8d6e642624dc95c055eb025c393124",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "baseline_guard_addendum": {
+      "completed": true,
+      "original_receipt": {
+        "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/baseline-guard-01/receipt.json",
+        "sha256": "23778c1df40a2b9430bf542aea2868c115e7ec35332f29771f7ae204741bcd1c"
+      },
+      "original_completed_false_reason": "The initial checker required identical go.mod as well as codec sources. The external trace tree intentionally replaces go-fuse with ../gofuse; main does not. This is a checker scope mismatch, not a test failure. Original receipt retained unchanged.",
+      "normal_target_exit_code": 0,
+      "leaf_counts": {
+        "pass": 2,
+        "skip": 0,
+        "fail": 0
+      },
+      "codec_source_same": true,
+      "sources_unchanged": true,
+      "only_module_difference": "replace github.com/hanwen/go-fuse/v2 => ../gofuse",
+      "own_session_empty": true,
+      "no_test_retry": true,
+      "source_audit": {
+        "client_cancel": "server_guard_test.go:324 cancel() cancels two client requests; their HTTP server context cancellation ordering is not synchronized.",
+        "first_active": "sequencedGuardCodec.Encode waits for ctx.Done only on call0; second codec call bypasses the single-element release slice.",
+        "queue": "limit.go:36-43 chooses active slot or ctx.Done; server cancellation propagation may lag slot release.",
+        "completed": "server.go:193-206 checks server ctx before Write/Flush and increments Completed after successful flush; client cancellation alone does not prove server publication did not occur.",
+        "assertion": "server_guard_test.go:333 Completed==0 assumes neither independent HTTP server handler can publish after client cancel. Active0 Queue0 and revocation ACK still establish resource release.",
+        "scope": "Plausible existing scheduling race consistent with the retained full-suite failure; this one baseline invocation passed and does not prove root cause or erase first full-suite failure."
+      }
+    },
+    "full_suite_failure_remains": true
+  },
+  "evidence": {
+    "initial.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/initial.json",
+      "sha256": "c73dee9b9ec3263b2c7b8fcc2abf068d8bc3a783fc5304a8829a9d2369070a53",
+      "bytes": 1033
+    },
+    "plan.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/plan.json",
+      "sha256": "a81b3cc9fb92eb90b2d0c7674e6c00a72e0bd498b143afe7bcf5ccdee773959c",
+      "bytes": 1696
+    },
+    "source-freeze.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/source-freeze.json",
+      "sha256": "c229ad23a2b4b12507bea78c78b13f02464330106f9bcc6be4bd5b4df70b6597",
+      "bytes": 152577
+    },
+    "ready-qualification.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/ready-qualification.json",
+      "sha256": "240164ce94da7bf41da91509a37912ecfd20b621fa4f6a877078af43de50192d",
+      "bytes": 154427
+    },
+    "ready-capture.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/ready-capture.json",
+      "sha256": "82978ab8eac20a070d3541285a928f6eea0ab474fe77409392001e0585afe9ad",
+      "bytes": 154907
+    },
+    "host.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/host.json",
+      "sha256": "9a08d0b003b016a9519f1bb33294629f03fc887f7cb7e5d1a05aecbbe168dd7f",
+      "bytes": 316
+    },
+    "qa/qualification.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/qualification.json",
+      "sha256": "3b930ed799b481fb02ae8a6ec3f3e9b4562f8b042d104bf4d6a3824258f2d74b",
+      "bytes": 928
+    },
+    "qa-followup/qualification.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa-followup/qualification.json",
+      "sha256": "f164da2887695d2a2a88701fbcc4a9b9fa335f75d6e3719c77e3b2399abd632c",
+      "bytes": 9184
+    },
+    "qa/baseline-guard-01/receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/baseline-guard-01/receipt.json",
+      "sha256": "23778c1df40a2b9430bf542aea2868c115e7ec35332f29771f7ae204741bcd1c",
+      "bytes": 3657
+    },
+    "qa/baseline-guard-01/audit-addendum.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/baseline-guard-01/audit-addendum.json",
+      "sha256": "42485f1abbf2a7c1d5fa9353a2e30c348999ae9a79fdb60eb5b91d4122dfa2b8",
+      "bytes": 1853
+    },
+    "qa/runner-independent-01/receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/runner-independent-01/receipt.json",
+      "sha256": "042d6907fcc741b847a1d0aa59aad2e5e13a70cdce146a379d1bdee91ebb919a",
+      "bytes": 2288
+    },
+    "qa/trace-boundary-addendum.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qa/trace-boundary-addendum.json",
+      "sha256": "164f607cb67e59dceddb36c11cbfd49fa99e95409af01bdf00cfbd2fbbae9b15",
+      "bytes": 3320
+    },
+    "tools/trace-tools-ready-01.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/tools/trace-tools-ready-01.json",
+      "sha256": "50314674680296779a25ced17ed5efde25db4c20a2e020441ebaf5578d9d6016",
+      "bytes": 2779
+    },
+    "qualification-run/results.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qualification-run/results.json",
+      "sha256": "bd739e9f9042b58671311833e4e919372a175056913299e394e10fff0c9eeaab",
+      "bytes": 67526
+    },
+    "qualification-decode/receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qualification-decode/receipt.json",
+      "sha256": "57d77f4063476d47c3f0e19baa55419a51da0d8464aeda48b65778cbfbebd235",
+      "bytes": 2168
+    },
+    "capture-run/results.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/capture-run/results.json",
+      "sha256": "bf8f23b36e4ce1dba2c70588c7521b83a20326b041756eac7d5d29173b7fe174",
+      "bytes": 130015
+    },
+    "analysis/decode-receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/decode-receipt.json",
+      "sha256": "4af6629361c51b0154063290c77bccc45e66820611a204382b553b2f3b45c493",
+      "bytes": 3195
+    },
+    "analysis/summary-root.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/summary-root.json",
+      "sha256": "4f930cb87ac5a4d8d35f4bb27aa387adf595992f30f27568321d75950ba7cfc9",
+      "bytes": 36677
+    },
+    "analysis/independent-check.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/independent-check.json",
+      "sha256": "2e2f9e3166ebf4fcbfbe0f2db911ec8760db1f7b2ba16b5eabb58f333daa9451",
+      "bytes": 43445
+    },
+    "analysis/independent-01-receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/independent-01-receipt.json",
+      "sha256": "0dd8188b6c07baddd1d7792ec6154cfccae2485e356f76f394b7b9a2ee5cda26",
+      "bytes": 907
+    },
+    "analysis/independent-02-receipt.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/independent-02-receipt.json",
+      "sha256": "a139004b033529ceead670b46a3bfe60d6613fba338a8fc076750033dc5c6e85",
+      "bytes": 906
+    },
+    "run.py": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/run.py",
+      "sha256": "2f8f3cfcc66c7c4d1e5a2308046f7d99619eb0064a84ff5c526d62777845dcc4",
+      "bytes": 18305
+    },
+    "analyze.py": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analyze.py",
+      "sha256": "b0aa80e4a71c5af8239f1d73ac6a6583259bbd2a3fda2cb14c9c756bd9a6591a",
+      "bytes": 4861
+    },
+    "decode-capture.py": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/decode-capture.py",
+      "sha256": "66662f290fca97f400818df0843998a992af9a72e7de07a5a19cb14071a78a4a",
+      "bytes": 2092
+    },
+    "qualify.py": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qualify.py",
+      "sha256": "05d20a902ec9e30045f647211ed63dd9240751d896293713314412b526be0087",
+      "bytes": 3342
+    },
+    "qualify-followup.py": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/qualify-followup.py",
+      "sha256": "47c5f4cd884fb5311872743d863c7781101bc6d719f32fb504a01248b8df5872",
+      "bytes": 3533
+    },
+    "capture-run/case01/execution.trace": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/capture-run/case01/execution.trace",
+      "sha256": "4fb00ac7b82c057ec72fff632c8f5d93d4e7b6ced87f38dfa1a0f333ad0101d3",
+      "bytes": 104694997
+    },
+    "capture-run/case02/execution.trace": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/capture-run/case02/execution.trace",
+      "sha256": "c4933eda2cb5c7516efbaa5a2822a909282e95a4ba2d3ce055ef87b9afc4d314",
+      "bytes": 110750053
+    },
+    "analysis/case01.dump": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case01.dump",
+      "sha256": "a4a647616aa6b65a1dba1c2b34310a57caa54a275068267e65c58c3ef87bbc7d",
+      "bytes": 3298858851
+    },
+    "analysis/case02.dump": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case02.dump",
+      "sha256": "085f67ac43f1c5a08db0506d0e50dae0bb2c760e33cc420af96d1d4d761ea06a",
+      "bytes": 3480169404
+    },
+    "analysis/case01.parsed.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case01.parsed.json",
+      "sha256": "cb457d4775c8e1083146b5a7915ce1d4382e61e2baed81e01117e8be41f43e1e",
+      "bytes": 898352109
+    },
+    "analysis/case02.parsed.json": {
+      "path": "/data1/compactfs-create-wall-oc1vp5wz/analysis/case02.parsed.json",
+      "sha256": "0cd9a70d4dc4301399acde9481bb57c8e45c565fbdd073bbbd1feb7f4dc23874",
+      "bytes": 949182516
+    }
+  },
+  "limitations": [
+    "All four API windows are shorter than 5s; one off/on window per concurrency, no resampling or XFS comparison",
+    "Trace adds observed +62.98524628461393%/+49.05611929656257% single-window time; no extrapolation to uninstrumented costs or throughput gain",
+    "Fixed 100000 base +32768 new names, not late/large-directory or long steady-state evidence",
+    "Parent lock and queue spans cover daemon metadata only; no upstream kernel wait subtraction",
+    "Region state/duration inclusive, nested or cross-GID sums not CPU or API wall attribution; Running is not precise CPU",
+    "fuse.reply includes reply-end Logf annotation; reply span surrounds original write and annotation, not pure syscall/kernel time; header serialization outside",
+    "Received marker follows daemon read/header validation; daemon write return is not kernel consumption ACK",
+    "Native callback covers update.fn only; not WAL append/fsync, and no proven per-request linkage for extra callbacks",
+    "Normal lifecycle is ordinary umount + stockWait + processwait0; no explicit ServeDone or RELEASE hot-path join",
+    "Full suite failed existing codec cancellation assertion; isolated baseline pass does not overturn failure",
+    "First decoder flag mismatch, independent empty-array checker failure, and baseline receipt scope correction retained; offline fixes did not replay workloads"
+  ],
+  "upstream_sources": [
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.12/fs/namei.c#L3690",
+      "supports": "O_CREAT parent inode lock spans lookup_open/atomic_open in upstream v6.12"
+    },
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/dir.c#L732",
+      "supports": "Cold in-lookup dentry performs FUSE lookup before create"
+    },
+    {
+      "url": "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/inode.c#L549",
+      "supports": "PARALLEL_DIROPS compatibility lock scope"
+    }
+  ],
+  "upstream_scope": "Source structure can explain observed serialization; vendor kernel 6.12.0-211.73.1.el10_2 lacks full local matching source, actual kernel wait attribution not yet measured",
+  "next_step": "Measure owned helper kernel/off-CPU wait and request round trips; compare multiple parents without changing freshness/Flush/durability semantics"
+}

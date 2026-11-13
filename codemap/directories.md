@@ -289,6 +289,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 [CREATE 可见帧诊断](../docs/metadata-create-visible-wal-diagnostic-20261114.md)及[JSON](../docs/metadata-create-visible-wal-diagnostic-20261114.json)由外部工具复用 native header/decode/CRC/key 与 schema 校验，只读六份既有 WAL。工具与夹具不进入产品目录，原帧占用不等于完整prepare批次，不改变索引、日志或确认边界。
 
+[CREATE前台等待诊断](../docs/metadata-create-wall-trace-diagnostic-20261114.md)及[JSON](../docs/metadata-create-wall-trace-diagnostic-20261114.json)只在外部树给meta、fs/stat及复制的官方go-fuse加region/请求标记和采集启停；仓库包依赖、协议及运行时未改。真实同父目录短窗的daemon锁/准入与请求阶段分开，诊断开销、正常重开和原始失败完整保留，不把daemon观察写成kernel因果或XFS达标。
+
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 
 `fs/meta/native_commit_encode_bench_test.go` 进一步测实际commitUpdates的RAM准备/编码/CRC/假Write/发布，核对原逻辑及实际frame；[原帧内WAL合并筛选](../docs/metadata-native-wal-coalescing-validation-20261113.md)保留编码字节减少但耗时失败的12格/36配对。未采用候选编码器，无新的真实FUSE/XFS测量。

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CREATE前台等待诊断](metadata-create-wall-trace-diagnostic-20261114.md)及[JSON](metadata-create-wall-trace-diagnostic-20261114.json)记录现有机器四个固定短窗、131072次创建、8普通代和两份完整trace；同父目录CREATE最大在途1，daemon父锁/准入Waiting为0，不能归因尚未采样的kernel等待。保留49%–63% trace扰动、原始全量codec取消测试失败、相关普通/race资格、工具修正历史及独立全量复算。reply区间含Logf注释、Running不是CPU、nested不相加；没有新XFS、运行时采用或部署，整体目标未达。
+
 [CREATE 可见 WAL 帧诊断](metadata-create-visible-wal-diagnostic-20261114.md)及[JSON](metadata-create-visible-wal-diagnostic-20261114.json)只读检查六份既有 baseline 日志，逐例896000次CREATE/DELETE及四Put完整覆盖；按目标帧加权的中位均为4次CREATE。保留零bin、两种singleton分母、全部直方图和每例2条format/put未知子集；v1/v2各20叶普通/race资格与排序夹具修正历史分开。只降低“主要缺少合批”假设优先级，不把原帧当完整prepare批次、等待或新吞吐证据；无产品、默认或部署变化，整体XFS目标未达。
 
 [Handle 延迟清单验证](metadata-handle-lazy-validation-20261114.md)及[JSON](metadata-handle-lazy-validation-20261114.json)区分七项 RAM 生命周期筛选与18组36窗真实 FUSE/XFS：CREATE P1/P16 配对中位−4.63295%/−1.16241%，未通过采用门槛，运行时未合入，只保留共同基准。完整配对、写控制多一次分配、锁/指针失效所有权、普通关闭与同步重开分别记录；主线 QA 绑定原运行时，不称生产部署、完整 xfstests 或整体 XFS 目标达成。
