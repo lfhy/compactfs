@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE目录 max_write 粒度诊断](metadata-readdir-maxwrite-diagnostic-20261115.md)及[JSON](metadata-readdir-maxwrite-diagnostic-20261115.json)排除将 `max_write` 提高到4MiB扩大首次 READDIRPLUS 请求：挂载仍为 `max_read=1048576`，100k目录仍4168个4096B请求；资格样本0.514789298s→0.539186446s，未采用运行时改动。
+
 [首次目录请求阶段诊断](metadata-readdir-stages-diagnostic-20261115.md)及[JSON](metadata-readdir-stages-diagnostic-20261115.json)记录客户端getdents与daemon回调/write覆盖：正式两例总耗时531.363/533.098ms，回调241–248ms，write包装约9.9ms，未覆盖区间仍混合内核/调度/拷贝，不能称纯CPU或内核等待。完整100k/fresh/资源守卫和173675项复核通过；无匹配XFS、新候选或部署，历史QA失败与前置拒绝保留。
 
 [目录请求粒度诊断](metadata-readdir-granularity-diagnostic-20261115.md)及[JSON](metadata-readdir-granularity-diagnostic-20261115.json)保留四种直接getdents缓冲：4KiB至1MiB均4168次4096B PLUS，扩大用户缓冲不能减少本机首次填充往返。与旧4169的差异是一次空EOF，十万文件和回复体完整；新工具、暖存储/fresh VFS及采后checker边界明确。普通/race、完整字段/8普通代及58569项复核通过，无新XFS、运行时采用或部署。

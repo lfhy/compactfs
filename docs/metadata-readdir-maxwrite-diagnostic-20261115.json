@@ -1,0 +1,66 @@
+{
+  "kind": "compactfs-readdir-maxwrite-diagnostic-v1",
+  "date": "2026-11-15",
+  "decision": "REJECTED_NO_REQUEST_GRANULARITY_CHANGE",
+  "goal_achieved": false,
+  "product_runtime_changed": false,
+  "production_mount_changed": false,
+  "question": "Whether increasing the FUSE max-write negotiation can enlarge the first-fill READDIRPLUS request and reduce round trips.",
+  "configuration": {
+    "files": 100000,
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_size": "4MiB",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": "32MiB",
+    "write_queue": 32,
+    "sync_mode": "backend",
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "readdirplus_auto": false,
+    "daemon_gomaxprocs": 8,
+    "cpu_affinity": [0, 1, 2, 3, 4, 5, 6, 7],
+    "filesystem": "/data1 XFS isolated test directories",
+    "dataset": "independent copied 100000-entry native volume",
+    "max_write_argument": 4194304,
+    "mounted_max_read": 1048576,
+    "source_binary_sha256": "89f0bc8cc35f61d21b6a8d15828eb0bbab5cdf0a61a9e79160ec4fccc12c59a6",
+    "helper_sha256": "033f22867c28cbbcfd0e93fd8103e9f5b3a7e40d170f8295c2804203c9fa38b3"
+  },
+  "comparison": {
+    "baseline": {
+      "phase": "qualification-v5",
+      "helper_seconds": 0.514789298,
+      "callback_sum_ns": 231770834,
+      "write_wrapper_sum_ns": 9654703,
+      "readdirplus_requests": 4168,
+      "requested_bytes": [4096],
+      "results_sha256": "07068cab7eb7b17b3b6f3da573d50b5969789bda42db2d11af201351fa0be553",
+      "stage_sha256": "aea806027c100996e892cb4d169c0c475d877d56c5e28ce0efe94b4bd8a13888"
+    },
+    "max_write": {
+      "phase": "qualification-maxwrite",
+      "helper_seconds": 0.539186446,
+      "callback_sum_ns": 244412304,
+      "write_wrapper_sum_ns": 9971813,
+      "readdirplus_requests": 4168,
+      "requested_bytes": [4096],
+      "results_sha256": "7731eb0d924127eec736ea1872dcabd38f9a02262a0dc033fd7be6b1bcc0043b",
+      "stage_sha256": "f364cebdd2240550cecabe4fcbb5b6ecfd665437cc40fccd084af213e4c26d9f"
+    }
+  },
+  "interpretation": {
+    "request_granularity": "The 4MiB command did not change the mounted max_read or the 4096-byte READDIRPLUS requests; both runs produced exactly 4168 requests.",
+    "timing": "The one qualification sample was slower with the larger argument. It is a diagnostic qualification comparison, not a formal AB throughput claim; it supplies no adoption signal.",
+    "scope": "The measurement includes kernel scheduling, FUSE transport, daemon locks, Go runtime and reply serialization. It does not isolate CPU time or prove an XFS bound.",
+    "next": "Keep the existing explicit READDIRPLUS_AUTO option for name-only workloads. Any material PLUS improvement must reduce per-entry bridge registration or change the upstream bridge contract; max_write is not that lever."
+  },
+  "artifacts": {
+    "runner_sha256": "09c3392d417a7ccafe1d3676b6089b3c2369e780681c770d978edd157459767f",
+    "maxwrite_results": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-maxwrite/results.json",
+    "maxwrite_stages": "/data1/cpfs-readdir-stage-euh5jaf7/cases/qualification-00-maxwrite/stages.json",
+    "baseline_results": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-v5/results.json",
+    "baseline_stages": "/data1/cpfs-readdir-stage-euh5jaf7/cases/qualification-00/stages.json"
+  }
+}
