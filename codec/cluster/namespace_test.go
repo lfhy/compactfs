@@ -22,6 +22,9 @@ func TestRemoteCompressionPreservesNamespaceAndVersion(t *testing.T) {
 	})
 	raw := bytes.Repeat([]byte("scoped compression payload"), 8192)
 	_, encoded := encode(t, client, raw)
+	// The client can consume the flushed response before completion stats are
+	// published. No later HTTP requests are needed; join the handler first.
+	h.Close()
 	if observed.NamespaceID != "opaque-a" || observed.Version != 2 || client.Stats().RemoteSuccess != 1 || server.Stats().Completed != 1 {
 		t.Fatalf("scope lost or hidden CPU fallback: job=%+v stats=%+v", observed, client.Stats())
 	}
