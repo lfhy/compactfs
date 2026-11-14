@@ -36,6 +36,17 @@ type attributesQueueAudit struct {
 	GOMAXPROCS           int                          `json:"gomaxprocs"`
 	Operations           int                          `json:"operations"`
 	ProbeSized           bool                         `json:"probe_sized_invocation"`
+	HeldView             bool                         `json:"held_view,omitempty"`
+	HeldViewBefore       bool                         `json:"held_view_verified_before,omitempty"`
+	HeldViewAfter        bool                         `json:"held_view_verified_after,omitempty"`
+	HeldViewReleased     bool                         `json:"held_view_released,omitempty"`
+	Unit                 string                       `json:"unit,omitempty"`
+	CreateAttempted      int                          `json:"create_attempted,omitempty"`
+	CreateSucceeded      int                          `json:"create_succeeded,omitempty"`
+	UnlinkAttempted      int                          `json:"unlink_attempted,omitempty"`
+	UnlinkSucceeded      int                          `json:"unlink_succeeded,omitempty"`
+	ActualAPIOperations  int                          `json:"actual_api_operations,omitempty"`
+	RootTimeOracle       string                       `json:"root_time_oracle,omitempty"`
 	OwnedRoot            string                       `json:"owned_root"`
 	MetadataPath         string                       `json:"metadata_path"`
 	SeedTemplateRoot     string                       `json:"seed_template_root"`
@@ -197,7 +208,55 @@ func attributesQueueWriteAudit(path string, audit *attributesQueueAudit) error {
 // subsequent drain/fsync call. Full field/data/xattr/topology checks happen only
 // after that Sync, followed by close and a fresh same-volume namespace reopen.
 func BenchmarkAttributesQueueSync(b *testing.B) {
-	for _, kind := range []string{EngineNative, EngineBolt} {
+	benchmarkAttributesQueueSync(b, []string{EngineNative, EngineBolt}, false)
+}
+
+// BenchmarkAttributesQueueHeldViewSync is the native held-View COW control.
+// One public View starts before timing, remains live through terminal Sync, and
+// verifies the complete unchanged seed through that same transaction before
+// and after the measured updates. The lease is released before ordinary close.
+// The original eight cells above use exactly the same worker/timing/validation
+// path without the additional lease. No held-View result measures a zero-reader
+// publication fast path.
+func BenchmarkAttributesQueueHeldViewSync(b *testing.B) {
+	benchmarkAttributesQueueSync(b, []string{EngineNative}, true)
+}
+
+// This adapter lets the production Store decoder inspect a borrowed ReadTx
+// without opening a second View at the new root. It neither owns the Engine nor
+// permits writes. All decoding and full-seed verification remain outside timing.
+type attributesQueueReadLease struct{ tx ReadTx }
+
+func (l attributesQueueReadLease) View(ctx context.Context, fn func(ReadTx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return fn(l.tx)
+}
+func (attributesQueueReadLease) Update(context.Context, func(Tx) error) error {
+	return fmt.Errorf("held benchmark View is read-only")
+}
+func (attributesQueueReadLease) Close() error {
+	return fmt.Errorf("held benchmark View does not own an Engine")
+}
+
+func attributesQueueVerifyHeld(ctx context.Context, view ReadTx, root Entry, volumeID string) error {
+	value, err := view.Get([]byte(stateBucket), []byte(stateVolumeID))
+	if err != nil {
+		return err
+	}
+	if string(value) != volumeID {
+		return fmt.Errorf("held View changed volume ID")
+	}
+	snapshot, err := (&EngineStore{Engine: attributesQueueReadLease{tx: view}}).Load(ctx)
+	if err != nil {
+		return err
+	}
+	return attributesQueueVerify(cloneSnapshot(snapshot), root, nil, nil, time.Time{}, time.Time{})
+}
+
+func benchmarkAttributesQueueSync(b *testing.B, kinds []string, heldView bool) {
+	for _, kind := range kinds {
 		for _, shape := range []struct {
 			name    string
 			targets int
@@ -206,7 +265,7 @@ func BenchmarkAttributesQueueSync(b *testing.B) {
 				b.Run(fmt.Sprintf("%s/%s/P%d", kind, shape.name, workers), func(b *testing.B) {
 					ctx := context.Background()
 					audit := &attributesQueueAudit{Benchmark: b.Name(), PID: os.Getpid(), Engine: kind, Shape: shape.name,
-						Workers: workers, GOMAXPROCS: runtime.GOMAXPROCS(0), Operations: b.N, ProbeSized: b.N == 1}
+						Workers: workers, GOMAXPROCS: runtime.GOMAXPROCS(0), Operations: b.N, ProbeSized: b.N == 1, HeldView: heldView}
 					fail := func(format string, args ...any) { audit.Error = fmt.Sprintf(format, args...); b.Fatal(audit.Error) }
 					templateRoot := os.Getenv("COMPACTFS_ATTR_SEED_TEMPLATE_ROOT")
 					manifest, seed, manifestSHA, err := attributesQueueReadSeed(templateRoot, kind)
@@ -248,7 +307,7 @@ func BenchmarkAttributesQueueSync(b *testing.B) {
 							_, err := os.Lstat(owned)
 							audit.OwnedRootRemoved = os.IsNotExist(err)
 						}
-						audit.Completed = audit.SeedVerifiedBefore && audit.SeedVerifiedAfter && audit.PreflightVerified && audit.RAMVerified && audit.ReopenVerified && audit.AllGenerationsClosed && audit.OwnedRootRemoved && len(audit.Generations) == 2 && audit.Attempted == b.N && audit.Succeeded == b.N && audit.Error == "" && !b.Failed()
+						audit.Completed = audit.SeedVerifiedBefore && audit.SeedVerifiedAfter && audit.PreflightVerified && audit.RAMVerified && audit.ReopenVerified && audit.AllGenerationsClosed && audit.OwnedRootRemoved && len(audit.Generations) == 2 && audit.Attempted == b.N && audit.Succeeded == b.N && audit.Error == "" && !b.Failed() && (!heldView || (audit.HeldViewBefore && audit.HeldViewAfter && audit.HeldViewReleased))
 						if err := attributesQueueWriteAudit(auditPath, audit); err != nil {
 							b.Errorf("audit JSONL: %v", err)
 						}
@@ -300,47 +359,70 @@ func BenchmarkAttributesQueueSync(b *testing.B) {
 					var ready, done sync.WaitGroup
 					ready.Add(workers)
 					done.Add(workers)
-					for worker := 0; worker < workers; worker++ {
-						first, last := worker*shape.targets/workers, (worker+1)*shape.targets/workers
-						operations := (worker+1)*b.N/workers - worker*b.N/workers
-						width := last - first
-						for target := first; target < last; target++ {
-							if offset := target - first; operations > offset {
-								visits[target] = 1 + (operations-1-offset)/width
+					var began, apiEnd, syncEnd time.Time
+					var syncErr error
+					measure := func() {
+						for worker := 0; worker < workers; worker++ {
+							first, last := worker*shape.targets/workers, (worker+1)*shape.targets/workers
+							operations := (worker+1)*b.N/workers - worker*b.N/workers
+							width := last - first
+							for target := first; target < last; target++ {
+								if offset := target - first; operations > offset {
+									visits[target] = 1 + (operations-1-offset)/width
+								}
 							}
+							go func(worker, first, width, operations int) {
+								defer done.Done()
+								ready.Done()
+								<-start
+								for operation := 0; operation < operations; operation++ {
+									target := first + operation%width
+									mode := uint32(0600)
+									if (operation/width)%2 != 0 {
+										mode = 0644
+									}
+									results[worker].attempted++
+									entry, err := namespace.UpdateAttributes(ctx, uint64(target+2), AttributeUpdate{Mode: &mode})
+									if err != nil {
+										results[worker].err = fmt.Errorf("worker%d operation%d: %w", worker, operation, err)
+										return
+									}
+									results[worker].succeeded++
+									changes[target] = entry.ChangeTime
+								}
+							}(worker, first, width, operations)
 						}
-						go func(worker, first, width, operations int) {
-							defer done.Done()
-							ready.Done()
-							<-start
-							for operation := 0; operation < operations; operation++ {
-								target := first + operation%width
-								mode := uint32(0600)
-								if (operation/width)%2 != 0 {
-									mode = 0644
-								}
-								results[worker].attempted++
-								entry, err := namespace.UpdateAttributes(ctx, uint64(target+2), AttributeUpdate{Mode: &mode})
-								if err != nil {
-									results[worker].err = fmt.Errorf("worker%d operation%d: %w", worker, operation, err)
-									return
-								}
-								results[worker].succeeded++
-								changes[target] = entry.ChangeTime
-							}
-						}(worker, first, width, operations)
+						ready.Wait()
+						b.ReportAllocs()
+						b.ResetTimer()
+						began = time.Now()
+						close(start)
+						done.Wait()
+						apiEnd = time.Now()
+						// No validation, stats call or full traversal between join and Sync.
+						syncErr = generation.engine.(Syncer).Sync(ctx)
+						syncEnd = time.Now()
+						b.StopTimer()
 					}
-					ready.Wait()
-					b.ReportAllocs()
-					b.ResetTimer()
-					began := time.Now()
-					close(start)
-					done.Wait()
-					apiEnd := time.Now()
-					// No validation, stats call or full traversal between join and Sync.
-					syncErr := generation.engine.(Syncer).Sync(ctx)
-					syncEnd := time.Now()
-					b.StopTimer()
+					if heldView {
+						if err := generation.engine.View(ctx, func(view ReadTx) error {
+							if err := attributesQueueVerifyHeld(ctx, view, seedRoot, volumeID); err != nil {
+								return fmt.Errorf("held View before updates: %w", err)
+							}
+							audit.HeldViewBefore = true
+							measure()
+							if err := attributesQueueVerifyHeld(ctx, view, seedRoot, volumeID); err != nil {
+								return fmt.Errorf("held View after Sync: %w", err)
+							}
+							audit.HeldViewAfter = true
+							return nil
+						}); err != nil {
+							fail("held View: %v", err)
+						}
+						audit.HeldViewReleased = true
+					} else {
+						measure()
+					}
 					audit.APIStartedUTC, audit.APIFinishedUTC = began.UTC(), apiEnd.UTC()
 					audit.WriteReturnNS, audit.TerminalSyncNS = apiEnd.Sub(began).Nanoseconds(), syncEnd.Sub(apiEnd).Nanoseconds()
 					audit.TimedTotalNS = b.Elapsed().Nanoseconds()

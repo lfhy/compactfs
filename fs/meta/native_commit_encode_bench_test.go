@@ -2,6 +2,7 @@ package meta
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
@@ -109,7 +110,9 @@ func nativeCommitEncodeBenchVerifyFrame(b *testing.B, file *nativeCommitEncodeBe
 // Timing includes common root/pending/sequence/sink resets, callback preparation,
 // real bounded frame encoding and CRC, discard Write, locks, and root publication.
 // No admission queue, batch timer, disk, fsync, Namespace publication, or FUSE is
-// measured. The sink retains only the final result, not N live encoded frames.
+// measured. A public View lease spans the entire timed loop: this is a held-View
+// COW control, not a zero-reader publication measurement. The sink retains only
+// the final result, not N live encoded frames.
 // Setup plus full old/new root, original callback-op, actual-frame CRC/decode,
 // final-state/order, byte-count, pending, and sequence verification is untimed.
 // wal-B/op and physical-ops/op describe the actual last commit, not logical ops
@@ -130,23 +133,30 @@ func BenchmarkNativeCommitEncodeCallbacks(b *testing.B) {
 		b.Run(fmt.Sprintf("%s/callbacks-%d", cell.shape, cell.count), func(b *testing.B) {
 			c := nativePrepareCreateBenchSetup(b, fixture, cell.shape, cell.count)
 			file := &nativeCommitEncodeBenchFile{}
-			engine := &NativeEngine{file: file, frameBudget: nativeMaxPayload, policy: SyncNever}
+			engine := &NativeEngine{file: file, root: c.root, frameBudget: nativeMaxPayload, policy: SyncNever}
 			// This independent untimed preparation preserves the original logical
 			// stream for the old/new root and physical-WAL verification below.
 			prepared, _, failed, err := engine.prepareUpdates(c.root, c.updates)
 			if err != nil || failed != nil || len(prepared) > 1 {
 				b.Fatal("invalid one-frame benchmark fixture", failed, err)
 			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for iteration := 0; iteration < b.N; iteration++ {
-				engine.root = c.root
-				engine.pending.Store(int64(cell.count))
-				engine.seq = 0
-				file.frame, file.bytes, file.writes = nil, 0, 0
-				engine.commitUpdates(c.updates)
+			// The fixture root is reused across iterations. Keep it publicly pinned
+			// even when an implementation can otherwise publish overwrites in place.
+			if err := engine.View(context.Background(), func(ReadTx) error {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for iteration := 0; iteration < b.N; iteration++ {
+					engine.root = c.root
+					engine.pending.Store(int64(cell.count))
+					engine.seq = 0
+					file.frame, file.bytes, file.writes = nil, 0, 0
+					engine.commitUpdates(c.updates)
+				}
+				b.StopTimer()
+				return nil
+			}); err != nil {
+				b.Fatal("held View", err)
 			}
-			b.StopTimer()
 			if engine.failure != nil || engine.pending.Load() != 0 || engine.seq != uint64(file.writes) || file.writes != len(prepared) {
 				b.Fatal("commit failed or changed pending/frame/sequence accounting", engine.failure, engine.pending.Load(), engine.seq, file.writes)
 			}

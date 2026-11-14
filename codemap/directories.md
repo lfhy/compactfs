@@ -311,6 +311,9 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `fs/meta/native_commit_encode_bench_test.go` 进一步测实际commitUpdates的RAM准备/编码/CRC/假Write/发布，核对原逻辑及实际frame；[原帧内WAL合并筛选](../docs/metadata-native-wal-coalescing-validation-20261113.md)保留编码字节减少但耗时失败的12格/36配对。未采用候选编码器，无新的真实FUSE/XFS测量。
 
+`fs/meta/native_overwrite_test.go` 维护公共旧View/点查询/遍历冻结、失败与重放契约；`attributes_queue_bench_test.go` 原八格外增加四格held-View控制，同一公共租约跨立即Sync、计时外完整旧seed验证；`native_overwrite_bench_test.go` 新增真实Create→Unlink P1/P16循环，按cycle计量并另记2N API，最终完整100k seed/allocator/dentries/orphans及fresh字段校验。commit假Write重复fixture也由公共View固定，只代表COW控制。[有界覆盖发布筛选](../docs/metadata-native-overwrite-validation-20261114.md)及[JSON](../docs/metadata-native-overwrite-validation-20261114.json)记录14格112行/56配对，四primary时间/分配门全失败而十控制通过；主线不增加候选native_overwrite运行时或租约计数，无新FUSE/XFS、option或确认边界变化。
+
+
 `fs/core/handle_lifecycle_bench_test.go` 测共享 Handle 的打开/释放、别名重叠及读写控制；[延迟清单验证](../docs/metadata-handle-lazy-validation-20261114.md)及[JSON](../docs/metadata-handle-lazy-validation-20261114.json)保留 RAM 分配下降但真实 CREATE/UNLINK 采用门槛失败的结果。主线只增加共同基准，Handle 仍内嵌 Entry，未引入候选指针或改变锁与后台任务生命周期。
 
 `fs/meta/native_compare_keys_test.go` 以真实事务覆盖原始字节排序、替换、旧View和遍历冻结；[插入单次比较筛选](../docs/metadata-native-put-compare-validation-20261114.md)保留12格96行及48配对。四项耗时门失败，主线只加共同回归，native树、WAL、队列及三种导出路径未变。
