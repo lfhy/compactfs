@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-15",
+  "dataset": "/data1/cpfs-known-parent-bench-20261115/baseline-volume/flat-100k",
+  "conditions": {"chunk": "4MiB", "codec": "raw", "worker": "local", "metadata_backup": false, "global_cache_drop": false, "passes": 2, "samples": 8},
+  "baseline_sha256": "9691a039f5f2d260cf7810763118cf7a3c5e57fed632cf1d319197e6b8595185",
+  "candidate_sha256": "6bd3e1332a8c109af3c2aafa40ca8a67522b62cec969705e655fc5f760cf7f2c",
+  "results": {
+    "readdir": {"baseline_ops_per_second": [337084.0, 280462.37, 302735.36, 307702.99, 334813.13, 342930.99, 344645.39, 311426.69], "candidate_ops_per_second": [344070.91, 339068.93, 335494.78, 331544.01, 342354.04, 344143.33, 337555.61, 324653.62], "baseline_median": 323119.91, "candidate_median": 338312.27, "median_change": 0.0470177155},
+    "readdir-stat": {"baseline_ops_per_second": [288980.13, 230530.08, 281547.37, 250812.67, 290865.93, 300002.62, 301878.12, 281599.65], "candidate_ops_per_second": [304227.93, 308149.57, 306991.17, 301409.95, 294404.85, 309679.87, 308129.89, 287954.8], "baseline_median": 285289.89, "candidate_median": 305609.55, "median_change": 0.071224606}
+  },
+  "correctness": {"errors": 0, "expected_entries_per_pass": 100000, "unique_entries": true, "lookup_and_forget_semantics": "unit and FUSE regression passed"},
+  "status": "accepted_incremental; xfs_parity_incomplete"
+}

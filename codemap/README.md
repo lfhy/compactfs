@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[已有 child 引用登记快路径](../docs/metadata-existing-child-registration-validation-20261115.md)记录 go-fuse bridge 对仍挂在同一父 inode 下的 stable child 直接增加 lookup 引用；identity 被替换、首次登记和独占创建仍走完整路径。
+
 [READDIRPLUS 已解析父节点快路径](../docs/metadata-known-parent-lookup-validation-20261115.md)记录 raw 目录句柄复用 bridge 已解析父 inode、再由 go-fuse 完成 child/lookup/FORGET 登记；非 compactfs bridge 和失败路径仍回退原 Lookup。
 
 [独占挂载负 dentry 缓存](../docs/metadata-negative-cache-validation-20261115.md)记录独占本地 FUSE 挂载为稳定缺失项设置有界 NegativeTimeout；普通/远端挂载不启用，真实创建后失效回归见报告。

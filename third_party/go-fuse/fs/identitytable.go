@@ -199,6 +199,23 @@ func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive bo
 	return child, e, evicted
 }
 
+// registerExisting credits another kernel lookup for a node that is already
+// linked under its parent. The caller holds the node's Inode.mu, just like
+// registerNew. A nil result means the node was forgotten or replaced while
+// the caller was resolving it, so the normal registration path must be used.
+func (t *mapIdentityTable) registerExisting(child *Inode) *nodeEntry {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	e := t.nodes[child.nodeId]
+	if e == nil || e.inode.Load() != child {
+		return nil
+	}
+	child.hasKernelRef = true
+	child.changeCounter++
+	e.lookupCount++
+	return e
+}
+
 // decLookup applies a FORGET to nodeID, and reports whether that node ID
 // lookup count reached zero.
 //

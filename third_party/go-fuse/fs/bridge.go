@@ -194,6 +194,22 @@ func (b *rawBridge) addNewChild(parent *Inode, name string, child *Inode, file F
 	if name == "" {
 		log.Panicf("BUG: tried to add an entry with no name to the actual tree")
 	}
+	if parent != nil && file == nil && fileFlags&syscall.O_EXCL == 0 {
+		// A repeated LOOKUP/READDIRPLUS reply commonly names a dentry already
+		// linked under this parent. Keep the current authoritative attributes,
+		// but credit the kernel lookup directly instead of rerunning identity
+		// deduplication and parent-link bookkeeping.
+		if existing := parent.GetChild(name); existing != nil && existing.stableAttr == child.stableAttr {
+			lockNodes(parent, existing)
+			if parent.children.get(name) == existing && existing.stableAttr == child.stableAttr && b.ids.registerExisting(existing) != nil {
+				existing.setEntryOut(out)
+				b.setEntryOutTimeout(out)
+				unlockNodes(parent, existing)
+				return existing, nil, nil
+			}
+			unlockNodes(parent, existing)
+		}
+	}
 	return b.addNewNode(parent, name, child, file, fileFlags, out)
 }
 

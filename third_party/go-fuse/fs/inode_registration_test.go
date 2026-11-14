@@ -1,6 +1,10 @@
 package fs
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/hanwen/go-fuse/v2/fuse"
+)
 
 func TestInodeChildrenSetSameRegistrationIsIdempotent(t *testing.T) {
 	parent := &Inode{}
@@ -43,5 +47,36 @@ func TestIdentityRegistrationKeepsLookupAccountingForSameChild(t *testing.T) {
 	}
 	if len(table.stableAttrs) != 1 || table.stableAttrs[table.dedupKey(child.stableAttr)] != child {
 		t.Fatal("repeat registration changed stable identity mapping")
+	}
+}
+
+func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
+	var bridge rawBridge
+	bridge.ids.initIdentityTable(1<<63, false)
+	parent := &Inode{stableAttr: StableAttr{Ino: 1, Mode: 0o040000}, nodeId: 1}
+	parent.children.init()
+	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	bridge.ids.registerRoot(parent)
+	if _, entry, evicted := bridge.ids.registerNew(child.stableAttr, child, false); entry == nil || evicted != nil {
+		t.Fatalf("initial child registration = entry %p evicted %p", entry, evicted)
+	}
+	parent.children.set(parent, "entry", child)
+	parentChanges := parent.changeCounter
+	childChanges := child.changeCounter
+	var out fuse.EntryOut
+	if got := bridge.RegisterLookup(parent, "entry", child, &out); got != fuse.OK {
+		t.Fatalf("RegisterLookup status = %v", got)
+	}
+	if out.NodeId != child.nodeId || out.Ino != child.stableAttr.Ino {
+		t.Fatalf("entry out = node %d ino %d, want node %d ino %d", out.NodeId, out.Ino, child.nodeId, child.stableAttr.Ino)
+	}
+	if parent.changeCounter != parentChanges {
+		t.Fatalf("existing registration changed parent counter: %d→%d", parentChanges, parent.changeCounter)
+	}
+	if child.changeCounter != childChanges+1 {
+		t.Fatalf("existing registration child counter = %d, want %d", child.changeCounter, childChanges+1)
+	}
+	if got := bridge.ids.nodes[child.nodeId].lookupCount; got != 2 {
+		t.Fatalf("lookup count = %d, want 2", got)
 	}
 }
