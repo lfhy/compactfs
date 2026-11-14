@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -275,7 +276,18 @@ func (c failingHardLinkCodec) Encode(context.Context, []byte, io.Writer) (codec.
 
 func TestReleasedHandleBackendFailureReachesCloseAndKeepsInode(t *testing.T) {
 	failure := errors.New("test backend encode failure")
-	f := hardLinkCodecFS(t, failingHardLinkCodec{failure: failure})
+	gate := make(chan struct{})
+	entered := make(chan struct{}, 1)
+	algorithm := &gatedCodec{Codec: failingHardLinkCodec{failure: failure}, gate: gate, entered: entered}
+	f := hardLinkCodecFS(t, algorithm)
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(gate) }) }
+	defer func() {
+		unblock()
+		if err := f.Close(); err != nil && !errors.Is(err, failure) {
+			t.Error(err)
+		}
+	}()
 	ctx := context.Background()
 	file, err := f.CreateFile(ctx, 1, "failed", 0)
 	if err != nil {
@@ -287,6 +299,14 @@ func TestReleasedHandleBackendFailureReachesCloseAndKeepsInode(t *testing.T) {
 	if status := file.Release(ctx); status != 0 {
 		t.Fatal(status)
 	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("encoder did not start")
+	}
+	// The failure belongs to a job whose handle has already been released.
+	// Without this gate it may finish before Release checks the sticky error.
+	unblock()
 	if err := f.Unlink(ctx, 1, "failed", meta.UnlinkAny); !errors.Is(err, failure) {
 		t.Fatalf("failed release job did not prevent inode deletion: %v", err)
 	}
@@ -295,6 +315,41 @@ func TestReleasedHandleBackendFailureReachesCloseAndKeepsInode(t *testing.T) {
 	}
 	if err := f.Close(); !errors.Is(err, failure) {
 		t.Fatalf("Close hid released-handle failure: %v", err)
+	}
+}
+
+func TestReleaseReportsCompletedBackendFailureAndKeepsHandle(t *testing.T) {
+	failure := errors.New("test backend encode failure")
+	f := hardLinkCodecFS(t, failingHardLinkCodec{failure: failure})
+	defer func() {
+		if err := f.Close(); err != nil && !errors.Is(err, failure) {
+			t.Error(err)
+		}
+	}()
+	ctx := context.Background()
+	file, err := f.CreateFile(ctx, 1, "failed", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt(ctx, []byte("pending"), 0); err != nil {
+		t.Fatal(err)
+	}
+	// Fsync observes completion before Release, fixing the opposite ordering.
+	if status := file.Fsync(ctx); status != syscall.EIO {
+		t.Fatalf("Fsync: %v, want EIO", status)
+	}
+	if status := file.Release(ctx); status != syscall.EIO {
+		t.Fatalf("Release: %v, want EIO", status)
+	}
+	// A failed Release retains the descriptor; a closed File would return EBADF.
+	if status := file.Flush(ctx); status != syscall.EIO {
+		t.Fatalf("Flush after failed Release: %v, want EIO", status)
+	}
+	if _, err := f.Lookup(ctx, 1, "failed"); err != nil {
+		t.Fatalf("failed inode was removed: %v", err)
+	}
+	if err := f.Close(); !errors.Is(err, failure) {
+		t.Fatalf("Close hid handle failure: %v", err)
 	}
 }
 
