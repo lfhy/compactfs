@@ -1,0 +1,16 @@
+{
+  "kind": "compactfs-known-parent-lookup-validation-v1",
+  "date": "2026-11-15",
+  "candidate_binary_sha256": "f45e479e9f43dec373cde094767ff98c5c4d08c43a46981ccce76978d0d13ff5",
+  "baseline_binary_sha256": "5fa9687aeef46aa5c2b47722cc3adffd44be7c624427f6e9f5afba3f1b694161a",
+  "dataset": "same local 100000-file volume, raw, 4MiB, local worker, metadata backup disabled, no global cache drop",
+  "fresh_remount_samples": 8,
+  "median_ops_per_second": {
+    "readdir": {"candidate": 304207.7, "baseline": 296814.0, "change_percent": 2.49},
+    "readdir_stat": {"candidate": 293160.7, "baseline": 284474.4, "change_percent": 3.05}
+  },
+  "semantic_errors": 0,
+  "checks": ["complete unique directory membership", "export/fuse tests", "export/fuse race", "vendored go-fuse fs tests"],
+  "fallbacks": ["non-compactfs Node bridge", "registration failure", "negative lookup"],
+  "interpretation": "small stable direction, below prior 5 percent adoption gate; XFS parity not achieved"
+}

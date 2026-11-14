@@ -4,6 +4,7 @@ import (
 	"sync"
 	"syscall"
 
+	fusefs "github.com/hanwen/go-fuse/v2/fs"
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -24,9 +25,19 @@ type rawFileSystem struct {
 	metadataCache  *exclusiveMetadataCache
 }
 
+type parentInodeResolver interface {
+	ParentInode(uint64) *fusefs.Inode
+}
+
+type lookupRegistrar interface {
+	RegisterLookup(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
+	RegisterLookupFailure(errno syscall.Errno, out *gofuse.EntryOut) gofuse.Status
+}
+
 type rawDirectory struct {
 	mu       sync.Mutex
 	nodeID   uint64
+	parent   *fusefs.Inode
 	closed   bool
 	handle   directoryHandle
 	response []gofuse.DirEntry // at most one wire reply, never a whole directory
@@ -60,7 +71,19 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 	// only needs that identity and kind; querying Access.GetAttr again here
 	// duplicates the metadata lookup on every open without adding validation.
 	entry := meta.Entry{Inode: attr.Ino, Kind: meta.KindDirectory}
-	dir := &rawDirectory{nodeID: input.NodeId, handle: directoryHandle{node: &Node{FS: b.storage, Entry: entry}}}
+	node := &Node{FS: b.storage, Entry: entry}
+	var parent *fusefs.Inode
+	if resolver, ok := b.RawFileSystem.(parentInodeResolver); ok {
+		parent = resolver.ParentInode(input.NodeId)
+		if parent != nil {
+			if actual, ok := parent.Operations().(*Node); ok {
+				node = actual
+			} else {
+				parent = nil
+			}
+		}
+	}
+	dir := &rawDirectory{nodeID: input.NodeId, parent: parent, handle: directoryHandle{node: node}}
 	b.mu.Lock()
 	b.dirs[out.Fh] = dir
 	b.mu.Unlock()
@@ -161,6 +184,23 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// must not acquire lookup references in the upstream inode tree.
 			// Upstream owns lookup counts, node IDs, child registration and
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
+			if registrar, ok := b.RawFileSystem.(lookupRegistrar); ok && dir.parent != nil {
+				stamp := b.metadataCache.replyStamp()
+				child, errno := h.node.Lookup(ctx, e.Name, attr)
+				if errno == 0 && registrar.RegisterLookup(dir.parent, e.Name, child, attr) == gofuse.OK {
+					if !b.metadataCache.validReply(stamp) {
+						attr.SetAttrTimeout(0)
+					}
+					continue
+				}
+				if errno != 0 {
+					registrar.RegisterLookupFailure(errno, attr)
+					if !b.metadataCache.validReply(stamp) {
+						attr.SetAttrTimeout(0)
+					}
+					continue
+				}
+			}
 			b.lookupWithCache(cancel, &input.InHeader, e.Name, attr)
 		}
 	}

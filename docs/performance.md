@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[READDIRPLUS 已解析父节点快路径](metadata-known-parent-lookup-validation-20261115.md)让 raw 目录句柄复用 bridge 已解析的父 inode，再由 bridge 完成 child/lookup 引用登记；同盘 100k fresh 交错中位 `readdir` +2.49%、`readdir-stat` +3.05%，语义和 FORGET 边界不变。它仍低于 XFS，页级属性批量化因实测回退未采用。
+
 [关闭文件属性句柄计数快路径](metadata-open-handle-count-validation-20261115.md)在 core 属性查询微基准中减少约 11%–12% 的锁/map 查询成本，并覆盖共享与并发句柄生命周期。相同 100k 卷的 fresh FUSE ABBA 中 `readdir` 与 `readdir-stat` 仍在噪声范围内，不能把这项 core 优化写成 FUSE/XFS 达标；逐项 go-fuse child 注册和协议往返仍是目录热点。
 
 [READDIRPLUS identity registration 优化](metadata-gofuse-registration-validation-20261115.md)在 go-fuse v2.12.1 快照中跳过同一 inode 与同一父子关系的重复 map/parent 链写入；真实 FUSE 100k 目录、同卷交错回归中，`readdir` 中位吞吐从 376,336 到 470,306 项/s（+24.96%），`readdir-stat` 从 267,826 到 306,724 项/s（+14.53%）。同机 XFS 资格运行仍为 4,774,397 / 681,588 项/s（`readdir` / `readdir-stat`），所以整体 XFS 目标尚未达到；完整条件、哈希和回退门槛见报告。

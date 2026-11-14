@@ -364,6 +364,15 @@ func (b *rawBridge) inode(id uint64, fh uint64) (*Inode, *fileEntry) {
 	return e.inode.Load(), f
 }
 
+// ParentInode exposes the already-resolved inode for adapters which receive
+// directory entries from this bridge and complete child lookups themselves.
+// The returned inode is owned by the bridge and is used only while its
+// directory handle remains active.
+func (b *rawBridge) ParentInode(nodeID uint64) *Inode {
+	n, _ := b.inode(nodeID, 0)
+	return n
+}
+
 func (b *rawBridge) Lookup(cancel <-chan struct{}, header *fuse.InHeader, name string, out *fuse.EntryOut) fuse.Status {
 	ctx := &fuse.Context{Caller: header.Caller, Cancel: cancel}
 	if name == "." {
@@ -387,6 +396,29 @@ func (b *rawBridge) Lookup(cancel <-chan struct{}, header *fuse.InHeader, name s
 	child.setEntryOut(out)
 	b.setEntryOutTimeout(out)
 	return fuse.OK
+}
+
+// RegisterLookup completes a lookup whose Node.Lookup call was made by an
+// adapter that already holds the parent inode. Identity registration, lookup
+// references and timeout handling remain owned by the bridge.
+func (b *rawBridge) RegisterLookup(parent *Inode, name string, child *Inode, out *fuse.EntryOut) fuse.Status {
+	if parent == nil || child == nil || name == "" || name == "." || name == ".." {
+		return fuse.EINVAL
+	}
+	child, _, _ = b.addNewChild(parent, name, child, nil, 0, out)
+	child.setEntryOut(out)
+	b.setEntryOutTimeout(out)
+	return fuse.OK
+}
+
+// RegisterLookupFailure applies the same negative-entry policy as Lookup
+// after an adapter has already performed the authoritative Node.Lookup.
+func (b *rawBridge) RegisterLookupFailure(errno syscall.Errno, out *fuse.EntryOut) fuse.Status {
+	if errno == syscall.ENOENT && b.options.NegativeTimeout != nil && out.EntryTimeout() == 0 {
+		out.SetEntryTimeout(*b.options.NegativeTimeout)
+		errno = 0
+	}
+	return errnoToStatus(errno)
 }
 
 // lookupDot handles a LOOKUP with name=="." against nodeID, sent by the

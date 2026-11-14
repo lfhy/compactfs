@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[READDIRPLUS 已解析父节点快路径](../docs/metadata-known-parent-lookup-validation-20261115.md)记录 raw 目录句柄复用 bridge 已解析父 inode、再由 go-fuse 完成 child/lookup/FORGET 登记；非 compactfs bridge 和失败路径仍回退原 Lookup。
+
 [独占挂载负 dentry 缓存](../docs/metadata-negative-cache-validation-20261115.md)记录独占本地 FUSE 挂载为稳定缺失项设置有界 NegativeTimeout；普通/远端挂载不启用，真实创建后失效回归见报告。
 
 [FUSE 传输与 inode 分组优化](../docs/fuse-transport-validation-20261115.md)记录 `third_party/go-fuse` 对公开 `RawConn.Read/Write` 回调及 `fs.sortNodes` 的 v2.12.1 兼容补丁；它保留 API 并降低 FUSE fd 传输和小型 inode 分组排序开销，真实对照和替换边界见报告。

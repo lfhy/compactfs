@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[READDIRPLUS 已解析父节点快路径](metadata-known-parent-lookup-validation-20261115.md)及[JSON](metadata-known-parent-lookup-validation-20261115.json)记录 raw 目录句柄复用已解析父 inode、bridge 保留 child/lookup/FORGET 登记的 8 次 fresh 交错回归：中位 `readdir` +2.49%、`readdir-stat` +3.05%，低于强采用门槛但语义通过。
+
 [关闭文件属性句柄计数快路径](metadata-open-handle-count-validation-20261115.md)及[JSON](metadata-open-handle-count-validation-20261115.json)记录 core `currentAttr` 绕过空 `openHandles` map 的原子计数优化：核心微基准约提升 11%–12%，fresh FUSE ABBA 仍为噪声范围，不宣称 FUSE/XFS 达标。
 
 [独占挂载负 dentry 缓存](metadata-negative-cache-validation-20261115.md)记录 `ExclusiveMetadataCache` 的一小时 NegativeTimeout 真实回归：同一缺失路径 32 次 stat 从 32 次 Lookup 降为 1 次，创建后可见；普通/远端挂载仍保持严格零负缓存。
