@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`attributes_owned_value_test.go` 用真实 Namespace 回调验证延迟所有权、重试/拒绝及 unknown/Scope 的公共 Put 复制；`native_prepare_attributes_bench_test.go` 分开测实际捕获回调的准备与完整编码/发布/准备路径，保留公共 Put、隐藏可选方法的 unknown-Tx 控制及真实公共 Put 的容量参照。100k 根与小目标 Namespace、零 seed 时间和 RAM 计时范围须明确，slice capacity 不是 RSS。紧凑编码/私有值交付候选未过时间门槛，运行时未采用；[筛选报告](../../docs/metadata-native-owned-value-validation-20261114.md)保留全部72行及拒绝决定，不将分配下降当作 FUSE 吞吐。
+
 `BenchmarkNativeCommitEncodeCallbacks` 使用实际commitUpdates和RAM假Write，包含准备、编码/CRC与根发布，不含入队/真实磁盘/fsync/Namespace发布/FUSE。计时外核对原回调、旧/新根和实际frame长度/CRC/解码/最后键值及顺序。原帧内合并候选未过耗时门槛，主线编码仍保留全部操作；见[负结果](../../docs/metadata-native-wal-coalescing-validation-20261113.md)。勿把编码字节或分配减少当持久吞吐。
 
 `ReadDirNames` 返回 inode/name/不可变Kind 的紧凑 RAM 页，和完整属性页共享有序AVL与名字游标；Kind必须随创建/重建/交换索引保持正确，现有Update/Modify禁止改变live inode类型。不要把可变属性写进有序节点。测试/基准区分 Names/Full，不把 RAM API 数字写成 FUSE 吞吐，见[目录索引](../../docs/metadata-ram.md)。

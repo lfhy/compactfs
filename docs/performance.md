@@ -358,3 +358,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [Native私有节点复用验证](metadata-native-ownership-validation-20261113.md)以同十万文件四轮32样本测得：P1基本持平，P16从215,862到225,124次/s（组中位+4.29%，配对中位+3.96%）。同轮bbolt为208,911，XFS为2,520,193次/s；目标仍未达成。保留小事务微回退、批次大小、API/Sync确认和CPU观察边界，默认引擎及生产未变。
 
 [Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)完成共同分配基准、1280万次原生 screen 与3840万次同轮 XFS 正式对照。mode-only 从60B/5次降到4B/1次分配，但正式P1两对吞吐均回退、配对中位−1.27445%，P16为+0.93432%，候选未采用。XFS四窗仍快约6.23–12.15倍；API、全量验证后的fsync调用和普通重开分列，不能把API+sync之和称持久吞吐。主线仅新增共同测试/基准，整体XFS目标未达。
+
+[Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)用12格/72行区分捕获回调准备、完整属性编码/发布/准备与普通事务控制。紧凑候选降低分配且保留容量不增，但普通Put的256回调耗时中位增加6.43529%，完整native流水线同批仅下降0.16254%，未过预设门槛；候选未采用，也未构建R7产品或进行新FUSE/XFS测量。主线仅新增共同测试/基准，既有XFS差距仍有效。

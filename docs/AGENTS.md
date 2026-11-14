@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)及[JSON](metadata-native-owned-value-validation-20261114.json)保留采前 cap128 长期保留风险与紧凑编码修订，以及实际12格/72行和三个耗时门槛失败。候选未构建产品或进入挂载，主线仅共同测试/基准；候选普通资格、最终主线全仓/race、既有运行时构建复用分别记录。容量参照不是 RSS，小 Namespace 流水线不是完整100k发布或纯chmod；无新XFS或整体达标结论。
+
 [Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)及[JSON](metadata-setattr-fields-validation-20261114.json)分别记录分配微基准、原生 screen 与同轮 XFS 正式对照。screen 正结果不能覆盖正式 P1 回退；候选拒绝，主线仅新增共同测试/基准，候选 QA 与最终主线 QA 分开。保留原环境失败、临时路径的独立清理与全部配对；fsync 在 helper 全量验证之后，不能把 API+sync 当完整持久耗时，整体目标未达。
 
 [当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)保留默认 helper 的一次 EINTR/未完成 cohort，以及独立 helper 运行时控制后的六窗3840万成功、12普通代和完整字段重开。Go资格按源码/ELF逐字相同复用，新Python20与q875/d910分开；CPU部分builder窗、sample权重、alloc/inuse及diff_base分母分别解释。行级可选time字段分配只作为未实施候选，不把采样份额当吞吐，也不称新XFS验收。

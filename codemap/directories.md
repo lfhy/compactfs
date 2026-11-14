@@ -305,6 +305,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 
+`fs/meta/attributes_owned_value_test.go` 与 `native_prepare_attributes_bench_test.go` 提供实际属性回调的延迟/重试/复制契约测试，以及准备和完整编码/发布/准备的12格公共控制。独立期望、公共 Put 压紧种子和 retained-cap 参照都在计时外；[所有权筛选](../docs/metadata-native-owned-value-validation-20261114.md)记录紧凑候选的三个耗时门槛失败，主线未新增私有交付、编码器或 option，三种导出仍沿原 core/meta 路径。
+
 `fs/meta/native_commit_encode_bench_test.go` 进一步测实际commitUpdates的RAM准备/编码/CRC/假Write/发布，核对原逻辑及实际frame；[原帧内WAL合并筛选](../docs/metadata-native-wal-coalescing-validation-20261113.md)保留编码字节减少但耗时失败的12格/36配对。未采用候选编码器，无新的真实FUSE/XFS测量。
 
 `fs/core/handle_lifecycle_bench_test.go` 测共享 Handle 的打开/释放、别名重叠及读写控制；[延迟清单验证](../docs/metadata-handle-lazy-validation-20261114.md)及[JSON](../docs/metadata-handle-lazy-validation-20261114.json)保留 RAM 分配下降但真实 CREATE/UNLINK 采用门槛失败的结果。主线只增加共同基准，Handle 仍内嵌 Entry，未引入候选指针或改变锁与后台任务生命周期。
