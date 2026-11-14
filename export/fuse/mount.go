@@ -96,12 +96,10 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}
 	var cache *exclusiveMetadataCache
-	var prefetch *metadataPrefetch
 	if options.ExclusiveMetadataCache {
 		cache = newExclusiveMetadataCache(storage)
-		// prefetch disabled for baseline measurement
 	}
-	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO, metadataCache: cache, prefetch: prefetch}
+	root := &Node{FS: storage, Entry: entry, attrTTL: options.AttrTTL, permissions: permissions, directIO: directIO, metadataCache: cache}
 	nodeOptions := &fusefs.Options{
 		MountOptions:    mountOptions,
 		RootStableAttr:  &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR},
@@ -117,7 +115,6 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	raw := fusefs.NewNodeFS(root, nodeOptions)
 	bridge := newRawFileSystem(raw, storage)
 	bridge.metadataCache = cache
-	bridge.prefetch = prefetch
 	server, err := gofuse.NewServer(bridge, mountpoint, &mountOptions)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,12 @@
+{
+  "candidate": "exclusive FUSE negative dentry timeout",
+  "date": "2026-11-15",
+  "status": "adopted",
+  "scope": "Options.ExclusiveMetadataCache only",
+  "ttl": "one hour, equal to positive attribute lease",
+  "strict_mount": {"lookup_requests_for_32_missing_stats": 32, "elapsed_us": 453.32},
+  "exclusive_mount": {"lookup_requests_for_32_missing_stats": 1, "elapsed_us": 50.499},
+  "create_after_negative": "passed",
+  "race_test": "passed",
+  "remote_or_multi_writer_default": "negative timeout remains zero"
+}

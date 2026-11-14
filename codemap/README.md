@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[独占挂载负 dentry 缓存](../docs/metadata-negative-cache-validation-20261115.md)记录独占本地 FUSE 挂载为稳定缺失项设置有界 NegativeTimeout；普通/远端挂载不启用，真实创建后失效回归见报告。
+
 [FUSE 传输与 inode 分组优化](../docs/fuse-transport-validation-20261115.md)记录 `third_party/go-fuse` 对公开 `RawConn.Read/Write` 回调及 `fs.sortNodes` 的 v2.12.1 兼容补丁；它保留 API 并降低 FUSE fd 传输和小型 inode 分组排序开销，真实对照和替换边界见报告。
 
 [OpenDir 属性查询优化](../docs/metadata-opendir-attr-validation-20261115.md)记录 FUSE wrapper 复用 bridge GETATTR 的 inode/type，移除每次目录打开的第三次 Access.GetAttr；调用边界和真实子目录对照见该报告。

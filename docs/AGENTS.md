@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[独占挂载负 dentry 缓存](metadata-negative-cache-validation-20261115.md)记录 `ExclusiveMetadataCache` 的一小时 NegativeTimeout 真实回归：同一缺失路径 32 次 stat 从 32 次 Lookup 降为 1 次，创建后可见；普通/远端挂载仍保持严格零负缓存。
+
 [FUSE 传输与 inode 分组优化](fuse-transport-validation-20261115.md)记录受控 go-fuse v2.12.1 快照对 `fuseFD` 两个读写回调和 `sortNodes` 的真实回归：保留 poller/EAGAIN/关闭及锁顺序语义，冷随机 stat 中位数约改善 11.6%，仍未达到 XFS；依赖替换和回退条件见报告。
 
 [OpenDir 属性查询优化](metadata-opendir-attr-validation-20261115.md)记录 wrapper 复用 bridge 属性、移除第三次 Access.GetAttr 的语义回归和真实子目录打开对照；收益约1%且不改变确认/缓存边界，冷随机 stat 的 FUSE往返瓶颈仍未解决。
