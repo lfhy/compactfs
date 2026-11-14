@@ -1,5 +1,9 @@
 # meta：命名空间与事务引擎
 
+`attributes_deferred_test.go` 验证 UpdateAttributes 的完整校验先于准入、延迟回调输入所有权、失败重试及只写 inode metadata 的契约。`attributes_queue_bench_test.go` 的 `BenchmarkAttributesQueueSync` 使用真实 100k 条目 Namespace、native/bbolt 默认 SyncInterval 队列、hot1024/wide100k 和 P1/P16；计时从 worker 放行到全部 join 后立即 Sync 返回，分别报告写入返回与终端 Sync，完整属性/名字/数据引用/xattr 和 fresh 重开校验在计时外。未额外强制 GC，但 Go 基准框架自身仍会 GC。
+
+`attributes_queue_seed_test.go` 的 `TestAttributesQueuePrepareSeeds` 默认 skip；须先用 baseline test ELF、`COMPACTFS_ATTR_PREPARE_SEEDS=1` 和指向既有空目录的 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT` 制备模板。工具经公共 Save/Sync、native Compact、关闭及 fresh 全验后记录各引擎文件 SHA、卷 ID 和实际代数。普通基准必须指定同一 template root，各 invocation 仅用 `io.Copy` 把对应引擎的已关闭模板复制到独占新卷，禁止硬链接或在模板上打开引擎；核对复制 SHA/卷 ID 和模板不变，测量与 fresh 校验共两代。native/bbolt 模板不互换。编码移入回调的候选八格耗时门全部失败，运行时未采用；[队列与 Sync 筛选](../../docs/metadata-attributes-queue-validation-20261114.md)保留全部64行及配对。没有新增三种导出选项、默认值或确认边界。
+
 `native_compare_keys_test.go` 通过公共Update/View/ForEach验证二进制键顺序、等键覆盖、functional/private路径、旧View和回调内写入的冻结隔离；期望来自独立map与bytes.Compare。单次strings.Compare插入候选虽有RAM小收益，四项耗时门失败，未采用；[筛选证据](../../docs/metadata-native-put-compare-validation-20261114.md)保留全部96行与48配对，不把静态调用点减半当吞吐或动态比较次数。
 
 `attributes_owned_value_test.go` 用真实 Namespace 回调验证延迟所有权、重试/拒绝及 unknown/Scope 的公共 Put 复制；`native_prepare_attributes_bench_test.go` 分开测实际捕获回调的准备与完整编码/发布/准备路径，保留公共 Put、隐藏可选方法的 unknown-Tx 控制及真实公共 Put 的容量参照。100k 根与小目标 Namespace、零 seed 时间和 RAM 计时范围须明确，slice capacity 不是 RSS。紧凑编码/私有值交付候选未过时间门槛，运行时未采用；[筛选报告](../../docs/metadata-native-owned-value-validation-20261114.md)保留全部72行及拒绝决定，不将分配下降当作 FUSE 吞吐。

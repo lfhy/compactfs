@@ -314,3 +314,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 `fs/core/handle_lifecycle_bench_test.go` 测共享 Handle 的打开/释放、别名重叠及读写控制；[延迟清单验证](../docs/metadata-handle-lazy-validation-20261114.md)及[JSON](../docs/metadata-handle-lazy-validation-20261114.json)保留 RAM 分配下降但真实 CREATE/UNLINK 采用门槛失败的结果。主线只增加共同基准，Handle 仍内嵌 Entry，未引入候选指针或改变锁与后台任务生命周期。
 
 `fs/meta/native_compare_keys_test.go` 以真实事务覆盖原始字节排序、替换、旧View和遍历冻结；[插入单次比较筛选](../docs/metadata-native-put-compare-validation-20261114.md)保留12格96行及48配对。四项耗时门失败，主线只加共同回归，native树、WAL、队列及三种导出路径未变。
+
+`fs/meta/attributes_deferred_test.go` 保留校验、延迟所有权、失败重试与 metadata-only 回调的共同契约；`attributes_queue_bench_test.go` 测真实100k Namespace 的 native/bbolt 队列及紧接 worker join 的 Sync，`attributes_queue_seed_test.go` 提供默认 skip 的显式 baseline 模板工具。基准要求 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`，每次普通复制已关闭的同引擎模板到独占卷，禁止硬链接，计时外核对全100k字段、模板不变与 fresh 重开。Go 框架自身仍会 GC，API/Sync 分量和实际代数分别记录；[筛选报告](../docs/metadata-attributes-queue-validation-20261114.md)保留64行及全部配对，八格耗时门失败，回调内编码未采用，三种导出无新 option/default/runtime 变化。
