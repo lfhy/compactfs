@@ -145,5 +145,7 @@ native 继续使用 pointer queue。按值传递加 writer 固定暂存的候选
 
 其writer独占lazy覆盖暂存的后续候选也未采用；[报告](../docs/metadata-native-overwrite-scratch-validation-20261114.md)及[JSON](../docs/metadata-native-overwrite-scratch-validation-20261114.json)保留四primary时间门失败和十控制通过。后验API+Sync CPU采样显示writer调用路径权重减少、前台仍显著，但不能据此推断锁等待或FUSE收益；主线Go未改，仍使用原COW，没有新增缓存容量、reader协议、配置或持久确认边界。
 
+[当前 native/XFS chmod 对照](../docs/metadata-chmod-through-sync-validation-20261114.md)记录同盘32窗及全部16配对，分列API与连续API→Sync，四轴仍落后。native三目录触发全元数据Sync，XFS逐modified target再三目录同步；调用成本与fresh方式不同，不能换算逐操作持久性或精确等待比例。本轮无新引擎、选项、部署或整体目标达成。
+
 
 属性编码继续在 UpdateAttributes 准入前完成；移入 queue callback 的候选在[真实队列与 Sync 筛选](../docs/metadata-attributes-queue-validation-20261114.md)中八格耗时门全部失败，未采用。共同测试保留完整校验、不可变输入、失败及重试契约；共同基准使用 native/bbolt 默认 SyncInterval 和完整100k Namespace，API 至 worker join 后立即 Sync 的总耗时与两个分量分列，验证在其后。baseline 通过公共 Save/Sync、native Compact、关闭和 fresh 全验一次制备各引擎离线模板；工具默认 skip，需显式 `COMPACTFS_ATTR_PREPARE_SEEDS=1`，基准必须指定 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`。每次 `io.Copy` 到新文件，不用硬链接、不打开模板、不跨引擎复用；计时外核对 SHA、卷 ID、模板不变、全100k字段及 fresh 重开。未加入额外强制 GC，Go 基准框架自身仍会 GC。报告保留64行与全部配对；这不是新的 FUSE/XFS 或产品 CLI 测量，三种导出的选项、默认值、运行时和确认边界均未改变。
