@@ -123,6 +123,8 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 - nativeReplay 在尚未发布的构树期为整次回放持有一个局部 nativeTreeOwner，覆盖同一循环内验证完整的检查点与 WAL 帧，不按帧冻结；没有外部读者/回调，Open 直到回放与 file/dir Sync 成功后才构造引擎。CRC/完整解码/连续序号/检查点边界和 torn-tail 截断规则不变，key/value 仍独立拥有；后续准备取新的进程唯一代数，耗尽回退原 functional COW。native_replay_owner_test.go 覆盖多帧、迟发坏记录/不完整尾、重开后 View+Update 旧根和局部耗尽 owner；BenchmarkNativeReplay 只测暖日志读取/校验/解码/构树，不含 Namespace、fsync 或 FUSE，不据此宣称 API 吞吐收益。
 
+- `native_context_test.go` 在单次 prepare 内覆盖 sync→async→async空→sync→async 的独立 Value、Deadline/Done/Err 与标准 Cause 屏蔽；真实 commit 同步拒绝后整次重试及取消父下嵌套 Range 仍保持原冻结和独立 frame。仅在 callback 生命周期内观察 context，不以指针身份或候选复用布局作为契约。
+
 - native prepare 每 attempt 复用一个 callback-scoped Tx 和延迟增长的 ops 暂存；每回调重置 ctx/root/bytes/opslen，owner 含 freeze 状态连续保留。先 append 描述符到独立 batch backing，下一回调前再 clear 暂存引用；仅保留 cap<=64，超限置 nil，不清 immutable value、不跨 attempt/engine 建池。失败重试丢弃整个准备状态；native_prepare_test.go 覆盖上下文/空回调、变长和大组后的小组、晚编码帧前缀完整性。BenchmarkNativePrepareCallbacks 的1/4/16/256单Put/三op空文件unlink和单回调sync控制只测内存准备与分配，fixture与全键验证不计时，不含队列/WAL/fsync/FUSE。
 
 - `BenchmarkNativePrepareCreateCallbacks` 捕获实际 Create 的3Put/4Put回调，保留allocator读取/高水位分支，分别测1/2/4/16回调及同步、随机、空回调、Range冻结控制；编码/fixture与完整旧根、结果和frame操作检查在计时外。`native_prepare_early_test.go` 覆盖小批次嵌套迭代/跨回调显式冻结及失败整次重做。提前启用多回调owner的候选虽通过RAM筛选，真实CREATE P16仅+0.80%、UNLINK P16一对−6.91%，未采用；当前仍保留前四次functional COW，见[实测](../../docs/metadata-native-early-owner-validation-20261113.md)。

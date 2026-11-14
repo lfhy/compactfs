@@ -303,6 +303,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `export/fuse/metadata_setattr_fields_test.go` 与 `metadata_setattr_fields_bench_test.go` 提供双方共同的属性所有权/字段语义回归与 callback 分配基准；[后续筛选](../docs/metadata-setattr-fields-validation-20261114.md)及[JSON](../docs/metadata-setattr-fields-validation-20261114.json)保留 screen 提升与正式单线程回退。运行时候选未采用，`node.go`、core/meta、缓存与确认边界保持原实现；没有新增包或选项。
 
+`fs/meta/native_context_test.go` 验证同 attempt 内连续 async 与同步间隔后的 context 切换、取消 Cause/Deadline 屏蔽、失败整次重试及 nested Range 冻结；回调内核对值与独立 prepared frame，不允许跨回调保留 Tx/context。
+
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 
 `fs/meta/attributes_owned_value_test.go` 与 `native_prepare_attributes_bench_test.go` 提供实际属性回调的延迟/重试/复制契约测试，以及准备和完整编码/发布/准备的12格公共控制。独立期望、公共 Put 压紧种子和 retained-cap 参照都在计时外；[所有权筛选](../docs/metadata-native-owned-value-validation-20261114.md)记录紧凑候选的三个耗时门槛失败，主线未新增私有交付、编码器或 option，三种导出仍沿原 core/meta 路径。
