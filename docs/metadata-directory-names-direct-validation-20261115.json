@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-15",
+  "change": "direct ReadDirNames collection on fixed-stack AVL traversal",
+  "scope": "Namespace RAM ReadDirNames paging",
+  "fixture": {
+    "entries": 100000,
+    "page": 256,
+    "engine": "MemoryEngine",
+    "starts": [0, 50000, 99744],
+    "allocations": "9472 B/op, 1 alloc/op in both variants",
+    "cancellation": "checked for every emitted item"
+  },
+  "benchmark": {
+    "fixed_stack_ns_op": {
+      "0": [4305, 4395, 4577],
+      "50000": [4854, 4876, 4911],
+      "99744": [4816, 4876, 4926]
+    },
+    "direct_collection_ns_op": {
+      "0": [3645, 3746, 3754],
+      "50000": [4065, 4112, 4116],
+      "99744": [4042, 4052, 4080]
+    },
+    "median_change_percent": {
+      "0": -14.77,
+      "50000": -15.67,
+      "99744": -16.90
+    }
+  },
+  "tests": [
+    "TestDirectoryNamesValidationOwnershipAndNoStorage",
+    "TestDirectoryPageReadsAcceptedUpdatesBeforePersistence",
+    "TestMountedDirectoryNoGaps"
+  ],
+  "boundaries": [
+    "ReadDirPageSnapshot remains on the callback path",
+    "No index write, cache TTL, or persistence boundary changed",
+    "RAM result is not an end-to-end XFS comparison"
+  ]
+}

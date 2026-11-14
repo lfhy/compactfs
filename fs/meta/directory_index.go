@@ -1,5 +1,7 @@
 package meta
 
+import "context"
+
 // directoryNode is a Namespace-owned AVL index of one directory's names. It is
 // independent of the persistent engine and only accessed while holding mu.
 // Names borrow immutable dentry strings. Kind cannot change for a live inode;
@@ -127,6 +129,44 @@ func directoryAfter(node *directoryNode, after string, visit func(string, uint64
 		node = node.right
 	}
 	return true
+}
+
+func directoryNamesAfter(ctx context.Context, node *directoryNode, after string, limit, capacity int) ([]DirectoryItem, error) {
+	var entries []DirectoryItem
+	var stack [128]*directoryNode
+	depth := 0
+	for node != nil || depth != 0 {
+		for node != nil {
+			if node.name > after {
+				stack[depth] = node
+				depth++
+				node = node.left
+				continue
+			}
+			node = node.right
+		}
+		if depth == 0 {
+			break
+		}
+		depth--
+		node = stack[depth]
+		stack[depth] = nil
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if entries == nil {
+			entries = make([]DirectoryItem, 0, capacity)
+		}
+		entries = append(entries, DirectoryItem{Inode: node.inode, Name: node.name, Kind: node.kind})
+		if len(entries) == limit {
+			return entries, nil
+		}
+		node = node.right
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 func buildDirectoryIndex(snapshot Snapshot) map[uint64]*directoryNode {

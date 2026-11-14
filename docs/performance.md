@@ -378,3 +378,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)用12格/72行区分捕获回调准备、完整属性编码/发布/准备与普通事务控制。紧凑候选降低分配且保留容量不增，但普通Put的256回调耗时中位增加6.43529%，完整native流水线同批仅下降0.16254%，未过预设门槛；候选未采用，也未构建R7产品或进行新FUSE/XFS测量。主线仅新增共同测试/基准，既有XFS差距仍有效。
 
 2026-11-15 的[目录索引迭代遍历验证](metadata-directory-index-iterative-validation-20261115.md)将有序 AVL 分页从递归调用改为固定栈中序遍历。100k 条目、256 项页的三组 RAM 名称页中位耗时从 4904/5219/5353ns 降至 4395/4876/4876ns，分配数均为1次、9472B；真实 FUSE 目录 cookie/完整性回归通过。该结果只覆盖 Namespace RAM 页，仍需与 FUSE 往返和同条件 XFS 分开评估，整体 XFS 目标未因此宣称达成。
+
+随后[名称页直接收集验证](metadata-directory-names-direct-validation-20261115.md)在同一固定栈遍历上移除 `ReadDirNames` 的每项闭包回调，仍逐项检查 context。三组中位耗时进一步为 3746/4112/4052ns，分配保持9472B/1次；取消、EOF零分配和真实FUSE目录回归通过。该 RAM 层结果不代表 FUSE 往返或 XFS 端到端已达标。

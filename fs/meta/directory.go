@@ -172,18 +172,7 @@ func (n *Namespace) ReadDirNames(ctx context.Context, parent uint64, cursor stri
 	if directory.Kind != KindDirectory {
 		return nil, ErrNotDirectory
 	}
-	var entries []DirectoryItem
-	var err error
-	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64, kind Kind) bool {
-		if err = ctx.Err(); err != nil {
-			return false
-		}
-		if entries == nil {
-			entries = make([]DirectoryItem, 0, min(limit, len(n.children[parent])))
-		}
-		entries = append(entries, DirectoryItem{Inode: inode, Name: name, Kind: kind})
-		return len(entries) < limit
-	})
+	entries, err := directoryNamesAfter(ctx, n.directoryIndex[parent], cursor, limit, min(limit, len(n.children[parent])))
 	if err != nil {
 		return nil, err
 	}
