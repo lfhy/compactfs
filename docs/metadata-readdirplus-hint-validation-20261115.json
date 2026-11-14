@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-15",
+  "scope": "FUSE default READDIRPLUS bounded attribute-page hint screening",
+  "status": "rejected",
+  "invalid_sample": {
+    "test_body_seconds": 1.17,
+    "readdirplus_requests": 4169,
+    "reason": "non-exclusive mount accidentally enabled FOPEN_CACHE_DIR; result was kernel directory-cache reuse"
+  },
+  "matched_screen": {
+    "files": 100000,
+    "directory_reads": 6,
+    "engines": ["bbolt", "pebble", "native"],
+    "baseline_total_seconds": 11.49,
+    "candidate_total_seconds": 11.46,
+    "baseline_defaultplus_seconds": 8.39,
+    "candidate_defaultplus_seconds": 8.48,
+    "baseline_auto_seconds": 3.10,
+    "candidate_auto_seconds": 2.99,
+    "candidate_log_sha256": "46c67cc58667af569c54500ab0601d669ef284423a935e2359d27b0aefa25623",
+    "candidate_log": "/data1/cpfs-hint-proper-100k.txt"
+  },
+  "validation": [
+    "full directory entries remained complete in both matched runs",
+    "default PLUS stayed near 25000 requests across six rounds",
+    "the cache condition was corrected before the matched screen was accepted",
+    "no product runtime change was retained"
+  ],
+  "next_candidate": {
+    "scope": "go-fuse bridge lockNodes allocation",
+    "private_microbenchmark": "about 417ns/168B/7 alloc to about 170ns/24B/1 alloc",
+    "private_real_screen": "about 8-10% default PLUS wall improvement",
+    "status": "requires maintainable upstream dependency fork; not adopted"
+  },
+  "limitations": [
+    "No new XFS comparison",
+    "No claim of full xfstests completion"
+  ]
+}

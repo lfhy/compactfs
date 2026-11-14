@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[READDIRPLUS 属性页提示筛选](metadata-readdirplus-hint-validation-20261115.md)及[JSON](metadata-readdirplus-hint-validation-20261115.json)记录一个未采用候选：修正普通挂载误启用 `FOPEN_CACHE_DIR` 后，100k目录三引擎默认PLUS约11.46s，基线约11.49s，差异在噪声内；提示和页stamp锁开销抵消逐项Lookup节省。私有 go-fuse 两节点锁 fork 约有8–10% default PLUS收益，但需维护外部依赖，未进入主线。
+
 [FUSE目录 max_write 粒度诊断](metadata-readdir-maxwrite-diagnostic-20261115.md)及[JSON](metadata-readdir-maxwrite-diagnostic-20261115.json)排除将 `max_write` 提高到4MiB扩大首次 READDIRPLUS 请求：挂载仍为 `max_read=1048576`，100k目录仍4168个4096B请求；资格样本0.514789298s→0.539186446s，未采用运行时改动。
 
 [FUSE目录页大小与 pprof 诊断](metadata-readdir-page-size-diagnostic-20261115.md)及[JSON](metadata-readdir-page-size-diagnostic-20261115.json)记录默认256与4096页的资格对照：4168个4096B PLUS请求不变，4096页样本约慢3.70%；5秒pprof显示主要栈在逐项bridge Lookup及addNewChild身份/引用登记，未采用页放大。
