@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Node身份快照筛选](metadata-node-identity-validation-20261115.md)及[JSON](metadata-node-identity-validation-20261115.json)保留24个fresh样本/12配对：Node逻辑体368→224B、每100k少约18MB累计分配，但Names/Info耗时中位仅改善2.067%/2.606%，均未过5%门，运行时及公开API变更未采用。普通/race、选定真实挂载、完整字段/48普通代和1627项复算通过；未测新XFS或部署，短窗与分配范围明确。
+
 [首次大目录填充诊断](metadata-first-directory-fill-diagnostic-20261114.md)及[JSON](metadata-first-directory-fill-diagnostic-20261114.json)分列六基线、两回复和两CPU样本：100k条目每次4169个PLUS、独立GETATTR为0；保留逐回复直方图、普通重开与采集前失败。分配/注册仅作下一候选线索，无运行时采用、新XFS对照或部署；首次VFS填充与native预加载/暖存储、profile采样边界明确。
 
 [Native批次context复用筛选](metadata-native-context-validation-20261114.md)及[JSON](metadata-native-context-validation-20261114.json)保留AB/BA全部32行、6400万正式API及128普通代；native四格约少16B/1alloc，但耗时改善1.2%–2.8%均未过3%组件门，bbolt hotP1控制也失败，候选未采用。共同context语义回归单独提交，普通/race、完整100k/fresh、3657项复算及资源守卫通过；不把小正值或分配下降当FUSE/XFS收益，无新产品或部署。
