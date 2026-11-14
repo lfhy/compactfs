@@ -1,0 +1,383 @@
+{
+  "schema": "cpfs-readdir-stages-summary-v1",
+  "date": "2026-11-15",
+  "base_commit": "8f58c0eeed6cf09a4a79f7ed4484f3fc7dbcee55",
+  "raw_root": "/data1/cpfs-readdir-stage-euh5jaf7",
+  "result": "请求阶段的有界墙钟覆盖已完成：正式两例均保留完整目录语义，daemon回调约占241–248ms，write包装约9.9ms；剩余客户端调用窗仍未归因，不能称纯内核等待或CPU。",
+  "runtime_adopted": false,
+  "deployed": false,
+  "overall_XFS_goal_complete": false,
+  "conditions": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "page_bytes": 4096,
+    "engine": "native",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "mode": "backend",
+    "GOMAXPROCS": 8,
+    "affinity": "0-7",
+    "files": 100000,
+    "formal_cases": 2,
+    "qualification_cases": 1,
+    "cache_state": "fresh daemon/FUSE VFS per copied ordinary volume; native preload and warm backing; not physical cold SSD",
+    "timing": "client and daemon explicit CLOCK_MONOTONIC, same /proc time namespace; client timer includes open→getdents/parse/validation→first EOF→close; daemon fixed scalar slots only; no names/payload pointers retained"
+  },
+  "qualification": {
+    "cases": 1,
+    "operations": 100000,
+    "generations": 2,
+    "summary": [
+      {
+        "clock": "CLOCK_MONOTONIC",
+        "time_namespace": "time:[4026531834]",
+        "selected_fh": 1,
+        "trace_counters": {
+          "record_cap": 16384,
+          "read_observations": 4168,
+          "release_observations": 1,
+          "ignored_other_fh": 0,
+          "ignored_after_seal": 0,
+          "tracked_requests": 4169,
+          "finished_requests": 4169,
+          "active_requests": 0,
+          "traced_requests": 4168,
+          "clock_errors": 0
+        },
+        "request_sizes": {
+          "4096": 4168
+        },
+        "prepared_reply_payload_bytes": 16800320,
+        "client_syscall_intervals": {
+          "count": 4168,
+          "sum_ns": 511389256,
+          "union_ns": 511389256,
+          "peak_overlap": 1,
+          "inside_client_syscalls_union_ns": 511389256
+        },
+        "daemon_phases": {
+          "callback": {
+            "count": 4168,
+            "sum_ns": 231770834,
+            "union_ns": 231770834,
+            "peak_overlap": 1,
+            "inside_client_syscalls_union_ns": 231770834
+          },
+          "reply_write_wrapper": {
+            "count": 4168,
+            "sum_ns": 9654703,
+            "union_ns": 9654703,
+            "peak_overlap": 1,
+            "inside_client_syscalls_union_ns": 9654703
+          },
+          "read_to_callback": {
+            "count": 4168,
+            "sum_ns": 3459963,
+            "union_ns": 3459963,
+            "peak_overlap": 1,
+            "inside_client_syscalls_union_ns": 3459963
+          },
+          "callback_to_write": {
+            "count": 4168,
+            "sum_ns": 1596571,
+            "union_ns": 1596571,
+            "peak_overlap": 1,
+            "inside_client_syscalls_union_ns": 1596571
+          },
+          "read_to_write_return": {
+            "count": 4168,
+            "sum_ns": 246482071,
+            "union_ns": 246482071,
+            "peak_overlap": 1,
+            "inside_client_syscalls_union_ns": 246482071
+          }
+        },
+        "remaining_client_syscall_union_ns": 264907185,
+        "read_timestamp_containment": {
+          "counts": {
+            "0": 0,
+            "1": 4168,
+            ">1": 0
+          },
+          "ambiguous_examples_max8": [],
+          "is_request_ownership_proof": false
+        },
+        "write_return_later_than_uniquely_containing_client_window": {
+          "count": 0,
+          "sum_overshoot_ns": 0,
+          "max_overshoot_ns": 0,
+          "tail_union_ns": 0,
+          "is_integrity_failure": false
+        },
+        "id": "qualification-00",
+        "buffer_bytes": 8192,
+        "operations": 100000,
+        "elapsed_ns": 514789298,
+        "userspace_returned_bytes": 3200048,
+        "protocol_delta": {
+          "lookup_requests": 1,
+          "getattr_requests": 0,
+          "opendir_requests": 1,
+          "readdir_requests": 0,
+          "readdirplus_requests": 4168,
+          "getxattr_requests": 0
+        },
+        "fields_digest": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "outer_timer_outside_syscall_union_ns": 3400042
+      }
+    ]
+  },
+  "formal": {
+    "cases": [
+      {
+        "id": "stage-00",
+        "buffer_bytes": 8192,
+        "elapsed_ns": 531362730,
+        "syscall_calls": 4168,
+        "client_syscall_union_ns": 527943379,
+        "daemon_callback_union_ns": 240865587,
+        "daemon_reply_write_union_ns": 9873708,
+        "read_to_callback_union_ns": 4185635,
+        "callback_to_write_union_ns": 1596692,
+        "read_to_write_return_union_ns": 256521622,
+        "remaining_client_union_ns": 271421757,
+        "timestamp_containment": {
+          "0": 0,
+          "1": 4168,
+          ">1": 0
+        },
+        "late_write": {
+          "count": 0,
+          "sum_overshoot_ns": 0,
+          "max_overshoot_ns": 0,
+          "tail_union_ns": 0,
+          "is_integrity_failure": false
+        },
+        "reply_payload_bytes": 16800320,
+        "userspace_returned_bytes": 3200048,
+        "protocol_delta": {
+          "lookup_requests": 1,
+          "getattr_requests": 0,
+          "opendir_requests": 1,
+          "readdir_requests": 0,
+          "readdirplus_requests": 4168,
+          "getxattr_requests": 0
+        }
+      },
+      {
+        "id": "stage-01",
+        "buffer_bytes": 8192,
+        "elapsed_ns": 533097603,
+        "syscall_calls": 4168,
+        "client_syscall_union_ns": 529729043,
+        "daemon_callback_union_ns": 247573022,
+        "daemon_reply_write_union_ns": 9963591,
+        "read_to_callback_union_ns": 4288805,
+        "callback_to_write_union_ns": 1587754,
+        "read_to_write_return_union_ns": 263413172,
+        "remaining_client_union_ns": 266315871,
+        "timestamp_containment": {
+          "0": 0,
+          "1": 4168,
+          ">1": 0
+        },
+        "late_write": {
+          "count": 0,
+          "sum_overshoot_ns": 0,
+          "max_overshoot_ns": 0,
+          "tail_union_ns": 0,
+          "is_integrity_failure": false
+        },
+        "reply_payload_bytes": 16800320,
+        "userspace_returned_bytes": 3200048,
+        "protocol_delta": {
+          "lookup_requests": 1,
+          "getattr_requests": 0,
+          "opendir_requests": 1,
+          "readdir_requests": 0,
+          "readdirplus_requests": 4168,
+          "getxattr_requests": 0
+        }
+      }
+    ],
+    "totals": {
+      "cases": 2,
+      "operations": 200000,
+      "ordinary_generations": 4,
+      "business_commands": 10,
+      "stdout_stderr_logs": 20
+    }
+  },
+  "integrity": {
+    "analysis_checks": 173675,
+    "analysis_integrity_pass": true,
+    "trace_schema": "cpfs-readdir-stages-v1",
+    "formal_cases_complete": true,
+    "each_case": {
+      "helper": {
+        "files": 100000,
+        "dots": 2,
+        "errors": 0,
+        "eof": true,
+        "closed": true,
+        "syscall_calls": 4168,
+        "requests": 4168,
+        "requested_bytes": 4096
+      },
+      "protocol": {
+        "lookup": 1,
+        "opendir": 1,
+        "getattr": 0,
+        "readdir": 0,
+        "readdirplus": 4168,
+        "getxattr": 0
+      },
+      "field_digest": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+      "fresh_reopen_and_copy_sha": true
+    }
+  },
+  "interpretation": {
+    "request_count": "Both formal cases have 4168 direct getdents syscalls and 4168 PLUS requests; one timestamp window contains exactly one daemon record for every selected request. This is diagnostic coverage, not an ordinal ownership proof.",
+    "phase_windows": "Callback and write intervals overlap none in these P1 cases, but sums and unions remain separate metrics; hooks include clock/lock/marker overhead.",
+    "remaining": "remaining_client_syscall_union_ns is client union minus observed read-to-write-return union. It still includes kernel parsing/copy, scheduling, userspace path work and measurement effects; it is not pure kernel/offCPU/CPU attribution.",
+    "late_write": "write returns after client syscall end are retained as valid; formal count is zero, but the analyzer does not require that ordering.",
+    "prediction": "4168/4096 was a prior mechanism prediction, not an integrity or acceptance gate; it was supported but no candidate was adopted.",
+    "xfs": "No matched direct-XFS cohort in this stage diagnostic. Existing XFS comparisons remain separate reports and are not pooled."
+  },
+  "validation": {
+    "qa": "qa-v3 actual exit0: full tests, vet, product build, helper build and help; prior nine exact successful qualification commands reused from original QA; two earlier full-suite failures retained with actual exit1.",
+    "qualification": "qualification-v5 actual exit0, one full-size 100k case, normal unmount and fresh verification.",
+    "formal": "run-v7 actual exit0, two cases, normal unmount/fresh verification.",
+    "guards": "final-complete guard passed: source, production and protected mounts unchanged; recorded processes absent; owned mounts/sockets/TMP empty.",
+    "preflight_failures": "Binding/output-path/analysis-input/plan-identity failures are retained as separate artifacts and did not open target volumes."
+  },
+  "artifacts": {
+    "analysis.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis.json",
+      "sha256": "97d078c0feb951c226dd00dd2e6e17b2db2aca51ce149d27bba006888b081869",
+      "bytes": 38975
+    },
+    "qualification-v5/results.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-v5/results.json",
+      "sha256": "07068cab7eb7b17b3b6f3da573d50b5969789bda42db2d11af201351fa0be553",
+      "bytes": 5362818
+    },
+    "qualification-v5-outer.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-v5-outer.json",
+      "sha256": "0589736479c141cd7fc3658ab22858d4b213b2bfe7c3f37bc1a820402c623e11",
+      "bytes": 501
+    },
+    "qualification-v6-guard.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-v6-guard.json",
+      "sha256": "00b995cda8078cf2479ad9c85e7a1bbe5f3f5a758c463b4eb9d431f26a9af485",
+      "bytes": 371504
+    },
+    "run-v7/results.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/run-v7/results.json",
+      "sha256": "fec9ad8606713f0150cdb0039f9d567dcf46927d22c550c09621a844ac3fa375",
+      "bytes": 10724443
+    },
+    "run-v7-outer.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/run-v7-outer.json",
+      "sha256": "e270a49a0fdde303697a3e0f18b1b3ce6b1c1ed131a70f89b6d842af46197ee3",
+      "bytes": 484
+    },
+    "formal-v7-guard.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/formal-v7-guard.json",
+      "sha256": "81b74fb84a7eae1bfb4c433794e9f3657646dee53453d707dbfdf5eecc991aae",
+      "bytes": 371365
+    },
+    "final-complete-guard.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/final-complete-guard.json",
+      "sha256": "ca2a8bfa20cb60bc41500d796ba2e6e2029fa3133e99716822a4c167cd1523fd",
+      "bytes": 372141
+    },
+    "ready-v5.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/ready-v5.json",
+      "sha256": "ea8427dd2c853105ed88ea56ab5f96f07b2b97822a761002409be0d3edea5d56",
+      "bytes": 1601
+    },
+    "bindings-v7.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/bindings-v7.json",
+      "sha256": "ec3e0c3fdbb41ea2b36203a39eadf8541846e671be9fac72128f195dceaa70d6",
+      "bytes": 371032
+    },
+    "run-inputs.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/run-inputs.json",
+      "sha256": "2ca1b1137a0bfdeec31f08bc34133a644f85418d9b5983f6a77403c9d98c852d",
+      "bytes": 370953
+    },
+    "qa-v3/results.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qa-v3/results.json",
+      "sha256": "f8f252eb11706c78b3865034051eddfab9bcdd488718720c2a838e90dc598a2b",
+      "bytes": 14892
+    },
+    "qa-v3-outer.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qa-v3-outer.json",
+      "sha256": "5ee93f708c8cbcc7ce09dc3c63248a6e6bfd8b77a226e805fee6c43b106426cb",
+      "bytes": 342
+    },
+    "qa-v3-guard.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qa-v3-guard.json",
+      "sha256": "1c794a6696a4dc4d940c1e67f9d1241ca3d9e634a90dbd74e23066171bea0d30",
+      "bytes": 371187
+    },
+    "qa-outer.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qa-outer.json",
+      "sha256": "deaca0e136f8d38fbef7bc959a938fd26b06be929c01ae0ed9b715cde9f90bc6",
+      "bytes": 371
+    },
+    "qa-v2-outer.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/qa-v2-outer.json",
+      "sha256": "4b3e249604ede973e99f0bc92b010e29363f80a927b0999577d6308e766a8794",
+      "bytes": 360
+    },
+    "analysis-preflight-missing-inputs.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis-preflight-missing-inputs.json",
+      "sha256": "b1dfd58224735416d50cf3a96702cc6d896bad01d32e93696d2d2d95552529a0",
+      "bytes": 1930
+    },
+    "analysis-preflight-ready-binding.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis-preflight-ready-binding.json",
+      "sha256": "488783314dbced342f4618879fbd601429395b82509ddef0d75e933493ae0143",
+      "bytes": 2015
+    },
+    "analysis-preflight-qa-plan.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis-preflight-qa-plan.json",
+      "sha256": "91b9d264ad8f7b5fcfb5f59527f11d50834d981bdfb618e4d4297e1f3642284e",
+      "bytes": 2888
+    },
+    "analysis-preflight-qa-plan-v2.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis-preflight-qa-plan-v2.json",
+      "sha256": "44357978fb8964972fa1eaa0951ed2665dd2a97e22cb0477220b8721d0bbdb5a",
+      "bytes": 2701
+    },
+    "analysis-preflight-binding-v3-v7.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/analysis-preflight-binding-v3-v7.json",
+      "sha256": "8193919fd498c850955d5bfeddd488aa0586694cce3b6b04226443b240dcbeb6",
+      "bytes": 2846
+    },
+    "stage-numeric-review.json": {
+      "path": "/data1/cpfs-readdir-stage-euh5jaf7/stage-numeric-review.json",
+      "sha256": "6fa855ca44472a773f6e1d54fb030ac13fec7da5d1bdae3d76602f38e470767a",
+      "bytes": 4178
+    }
+  },
+  "limitations": [
+    "Integer half-open intervals report observed wall-clock coverage, not CPU, pure kernel/offCPU time, or an uninstrumented performance result.",
+    "Callbacks include locks/GC/preemption. Callback/write entry timestamps precede recorder-lock/slot updates; end timestamps precede the terminal marker lock. Brackets include diagnostic clock/marker overhead; SDK write wrapper is not pure device-write syscall time.",
+    "Phase sum_ns adds request durations; union_ns merges overlapping/nested requests. Component union coverages overlap across requests and must not be added as a disjoint wall-clock partition.",
+    "Remaining client syscall union subtracts only observable read-to-write-return lifecycle coverage; it does not identify where or why unobserved time was spent.",
+    "Client has no FUSE Unique. Read timestamp containment is not request ownership, ordinal bijection, or causality. Write returns later than a containing syscall end are retained and are not integrity failures.",
+    "sequence is parse-lock slot order and read_sequence is read-admission order, neither a kernel timestamp order. Metrics sort actual CLOCK_MONOTONIC timestamps; cookie and FH numbers remain opaque protocol identities.",
+    "tracked/finished include pre-seal PLUS and RELEASEDIR, including other FH requests. Selected slots cover only the first PLUS FH; ignored-after-seal requests are outside that scope.",
+    "Prediction (4168 requests, 4096 bytes) is not an integrity gate. Qualification is full-size but separate from the two formal cases; no XFS cohort or adoption claim.",
+    "Full fields and source copies are checked through sealed reports/hash chains, without another dataset traversal. Source-order/finite counters are not a proof from a full client syscall trace.",
+    "Analyzer authored separately from the original source freeze; root source/entry/execution receipts define its actual binding provenance. Only pure-memory selftests precede explicit terminal execution. Analyzer author also authored the client helper.",
+    "Original QA failed its tenth/product-full command before valid measurement/product build. Its first nine successful commands are explicitly reused; selected ready.qa supplies five new successful commands. The failed command, outer exit1 and original source/plan remain immutable and are never relabeled successful."
+  ],
+  "independent_numeric_review": {
+    "path": "/data1/cpfs-readdir-stage-euh5jaf7/stage-numeric-review.json",
+    "sha256": "6fa855ca44472a773f6e1d54fb030ac13fec7da5d1bdae3d76602f38e470767a",
+    "scope": "61/61 arithmetic checks, read-only analysis/raw result review; no Go/loads/dataset traversal."
+  }
+}
