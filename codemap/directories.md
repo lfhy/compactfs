@@ -301,6 +301,8 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 [当前 native chmod profile](../docs/metadata-native-chmod-profile-20261114.md)及[JSON](../docs/metadata-native-chmod-profile-20261114.json)定位 `node.go` 可选字段取址变量的分配；本步只有诊断证据，没有移动该变量或改变core/meta。原EINTR cohort、独立helper控制后的3840万成功和采样/完整重开分别绑定，不将诊断脚本作为产品包或采样份额作为优化收益。
 
+`export/fuse/metadata_setattr_fields_test.go` 与 `metadata_setattr_fields_bench_test.go` 提供双方共同的属性所有权/字段语义回归与 callback 分配基准；[后续筛选](../docs/metadata-setattr-fields-validation-20261114.md)及[JSON](../docs/metadata-setattr-fields-validation-20261114.json)保留 screen 提升与正式单线程回退。运行时候选未采用，`node.go`、core/meta、缓存与确认边界保持原实现；没有新增包或选项。
+
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 
 `fs/meta/native_commit_encode_bench_test.go` 进一步测实际commitUpdates的RAM准备/编码/CRC/假Write/发布，核对原逻辑及实际frame；[原帧内WAL合并筛选](../docs/metadata-native-wal-coalescing-validation-20261113.md)保留编码字节减少但耗时失败的12格/36配对。未采用候选编码器，无新的真实FUSE/XFS测量。

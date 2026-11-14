@@ -356,3 +356,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [短窗口轮询验证](metadata-fuse-poll-validation-20261113.md)另测24个同100k文件的RAM样本及CPU：20µs轮询P1中位提高10.05%但逐轮不稳定，CPU-s/百万次增加153.9%，P16吞吐下降4.10%。该外部原型不进入产品，官方阻塞读取保持；空闲唤醒、诊断计量边界和默认禁用smoke另列。
 
 [Native私有节点复用验证](metadata-native-ownership-validation-20261113.md)以同十万文件四轮32样本测得：P1基本持平，P16从215,862到225,124次/s（组中位+4.29%，配对中位+3.96%）。同轮bbolt为208,911，XFS为2,520,193次/s；目标仍未达成。保留小事务微回退、批次大小、API/Sync确认和CPU观察边界，默认引擎及生产未变。
+
+[Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)完成共同分配基准、1280万次原生 screen 与3840万次同轮 XFS 正式对照。mode-only 从60B/5次降到4B/1次分配，但正式P1两对吞吐均回退、配对中位−1.27445%，P16为+0.93432%，候选未采用。XFS四窗仍快约6.23–12.15倍；API、全量验证后的fsync调用和普通重开分列，不能把API+sync之和称持久吞吐。主线仅新增共同测试/基准，整体XFS目标未达。

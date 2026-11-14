@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)及[JSON](metadata-setattr-fields-validation-20261114.json)分别记录分配微基准、原生 screen 与同轮 XFS 正式对照。screen 正结果不能覆盖正式 P1 回退；候选拒绝，主线仅新增共同测试/基准，候选 QA 与最终主线 QA 分开。保留原环境失败、临时路径的独立清理与全部配对；fsync 在 helper 全量验证之后，不能把 API+sync 当完整持久耗时，整体目标未达。
+
 [当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)保留默认 helper 的一次 EINTR/未完成 cohort，以及独立 helper 运行时控制后的六窗3840万成功、12普通代和完整字段重开。Go资格按源码/ELF逐字相同复用，新Python20与q875/d910分开；CPU部分builder窗、sample权重、alloc/inuse及diff_base分母分别解释。行级可选time字段分配只作为未实施候选，不把采样份额当吞吐，也不称新XFS验收。
 
 [GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)维护已采用的 R5 契约：具体 core CREATE 的 GETATTR parent stripe、8B 开始 clock、generic/active/最近修改时钟校验及永久耗尽回退；Lookup/PLUS、其他修改和必要 parent prefence 保留原规则。记录同轮 shared/split CREATE/XFS、完整同步重开及独立终态复核，逐对吞吐与不同 CPU 范围分开；R4 失败不改写，不称已部署、完整 xfstests 或整体 XFS 目标达成。
