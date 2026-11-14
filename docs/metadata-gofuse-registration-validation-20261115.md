@@ -18,4 +18,6 @@ bin/benchmark-metadata -root <mount>/flat-100k -files 100000 -directories 1 -act
 
 所有遍历均返回完整且唯一的 100,000 项。根项目测试和 vendored `go-fuse/fs` 测试通过；完整 vendored 模块测试仍受其已有 `internal/barrier` 无函数体及 virtiofs 构建标签问题阻断，这与本补丁无关。普通 FUSE 测试、`go vet` 和 `git diff --check` 通过；本步没有改变一致性确认边界或启用长时属性租约。
 
+另在同一主机的新工作区 `/data1/cpfs-registration-xfs-20261115` 做了同数据集的 XFS 资格运行。原生 XFS 的单轮 `readdir`/`readdir-stat` 分别为 4,774,397 / 681,588 项/s；候选 FUSE 同轮为 299,325 / 240,745 项/s。两者按脚本顺序分阶段运行，不能作为严格交错倍率，但说明本步主要消除了 go-fuse 重复登记的一部分成本，距离 XFS 仍有明显差距，整体目标没有完成。
+
 这项结果只覆盖重复 READDIRPLUS identity registration。随机 stat、命名修改、远端多客户端和 XFS 对照仍需按各自工作负载单独测量，整体 XFS 目标继续进行。若未来上游版本改变 `inodeParents` 或 identity table 的并发契约，应重新验证后再替换快照；若真实回归出现重复项、NodeID/lookup 计数差异或父链丢失，立即回退这两个补丁。

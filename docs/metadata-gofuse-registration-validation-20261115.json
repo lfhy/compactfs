@@ -43,6 +43,18 @@
     "errors": 0,
     "lookup_and_forget_contract_changed": false
   },
+  "xfs_qualification": {
+    "workspace": "/data1/cpfs-registration-xfs-20261115",
+    "ordering": "native phase then candidate FUSE phase; not interleaved acceptance data",
+    "native_xfs_ops_per_second": {
+      "readdir": 4774397.31,
+      "readdir-stat": 681588.4
+    },
+    "candidate_fuse_ops_per_second": {
+      "readdir": 299325.03,
+      "readdir-stat": 240745.37
+    }
+  },
   "verification": {
     "root_go_test": "passed",
     "root_export_fuse_go_test": "passed",
