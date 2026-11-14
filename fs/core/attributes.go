@@ -40,6 +40,7 @@ func (f *FileSystem) Open(inode uint64) (*Handle, error) {
 	h := f.openHandles[inode]
 	if h == nil {
 		h = &Handle{fs: f, inode: inode, name: entry.Name}
+		f.openHandleCount.Add(1)
 		f.openHandles[inode] = h
 	}
 	h.refs++
@@ -79,6 +80,13 @@ func (f *FileSystem) currentAttr(entry meta.Entry) (meta.Entry, error) {
 			state.mu.Unlock()
 		}
 	} else if entry.Kind == meta.KindFile {
+		// Opening a file only registers a shared handle; mutable attributes are
+		// loaded later by the first write. Avoid the global map lock for the
+		// closed-file case. The count is sampled after the namespace snapshot,
+		// so a later Open is concurrent with this lookup rather than hidden by it.
+		if f.openHandleCount.Load() == 0 {
+			return entry, nil
+		}
 		if h := f.sharedHandle(inode); h != nil {
 			h.mu.Lock()
 			if h.entryLoaded {

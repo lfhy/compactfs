@@ -72,3 +72,75 @@ func TestAttrWhileFirstWritePublishesState(t *testing.T) {
 		t.Fatalf("completed write: %d %v", got.Size, err)
 	}
 }
+
+func TestOpenHandleCountTracksOwners(t *testing.T) {
+	f, entry := newReadFixture(t, false, backend.NewMemory())
+	first, err := f.OpenData(context.Background(), entry.Inode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.openHandleCount.Load(); got != 1 {
+		t.Fatalf("open handle count after first owner: got %d want 1", got)
+	}
+	second, err := f.OpenData(context.Background(), entry.Inode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.openHandleCount.Load(); got != 1 {
+		t.Fatalf("shared open handle count: got %d want 1", got)
+	}
+	if status := first.Release(context.Background()); status != 0 {
+		t.Fatal(status)
+	}
+	if got := f.openHandleCount.Load(); got != 1 {
+		t.Fatalf("count after releasing one owner: got %d want 1", got)
+	}
+	if status := second.Release(context.Background()); status != 0 {
+		t.Fatal(status)
+	}
+	if got := f.openHandleCount.Load(); got != 0 {
+		t.Fatalf("count after releasing all owners: got %d want 0", got)
+	}
+}
+
+func TestOpenHandleCountConcurrentOwners(t *testing.T) {
+	f, entry := newReadFixture(t, false, backend.NewMemory())
+	const workers, iterations = 8, 200
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for worker := 0; worker < workers; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < iterations; i++ {
+				file, err := f.OpenData(context.Background(), entry.Inode)
+				if err != nil {
+					errs <- err
+					return
+				}
+				if _, err := f.Attr(entry.Inode); err != nil {
+					errs <- err
+					_ = file.Release(context.Background())
+					return
+				}
+				if status := file.Release(context.Background()); status != 0 {
+					errs <- status
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if got := f.openHandleCount.Load(); got != 0 {
+		t.Fatalf("count after concurrent owners: got %d want 0", got)
+	}
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	if len(f.openHandles) != 0 {
+		t.Fatalf("open handle map after concurrent owners: got %d want 0", len(f.openHandles))
+	}
+}

@@ -283,6 +283,7 @@ func (h *Handle) forgetIfIdleLocked() {
 	h.mu.Unlock()
 	if idle {
 		delete(h.fs.openHandles, h.inode)
+		h.fs.openHandleCount.Add(-1)
 	}
 }
 

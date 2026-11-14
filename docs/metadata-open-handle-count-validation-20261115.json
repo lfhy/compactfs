@@ -1,0 +1,26 @@
+{
+  "kind": "compactfs-open-handle-count-validation-v1",
+  "date": "2026-11-15",
+  "change": "atomic openHandleCount fast path for closed-file currentAttr",
+  "core_microbenchmark": {
+    "closed_file_ns_per_op": {"baseline_median": 155.6, "candidate_median": 137.6, "change_percent": -11.6},
+    "sparse_inode_ns_per_op": {"baseline_median": 158.3, "candidate_median": 139.9, "change_percent": -11.6},
+    "cpu8_closed_file_ns_per_op": {"baseline_median": 217.5, "candidate_median": 190.6, "change_percent": -12.4},
+    "cpu8_sparse_inode_ns_per_op": {"baseline_median": 212.3, "candidate_median": 188.2, "change_percent": -11.3}
+  },
+  "fuse_fresh_abba": {
+    "dataset": "same local 100000-file volume, raw, 4MiB, local worker, metadata backup disabled, no global cache drop",
+    "candidate_binary_sha256": "e81034b66ca388d5ca932425766770a501b9bf2c695e17f6c6712e45d49c7acf",
+    "baseline_binary_sha256": "5fa9687aeef46aa5c2b47722cc3adffd44be7c624427f6e9f5afba3f1b694161a",
+    "readdir_ops_per_second": {"candidate": [308439.3, 307039.3], "baseline": [295972.5, 308404.5]},
+    "readdir_stat_ops_per_second": {"candidate": [283880.5, 276355.2], "baseline": [295582.6, 296057.6]},
+    "semantic_errors": 0,
+    "interpretation": "neutral to noisy; no FUSE adoption gate claimed"
+  },
+  "consistency": {
+    "open_count_increment": "before publishing a new map entry",
+    "open_count_decrement": "after deleting an idle map entry",
+    "loaded_handle_path": "unchanged",
+    "persistence_boundary": "unchanged"
+  }
+}

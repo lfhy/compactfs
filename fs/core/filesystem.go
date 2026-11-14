@@ -57,6 +57,7 @@ type FileSystem struct {
 	stagedFiles       map[uint64]*stagedFile
 	openMu            sync.Mutex
 	openHandles       map[uint64]*Handle
+	openHandleCount   atomic.Int64   // mirrors openHandles for closed-file lookups
 	topologyMu        sync.RWMutex   // Open registration versus final inode removal
 	metadataRefs      map[uint64]int // guarded by topologyMu
 	orphansPending    atomic.Bool
