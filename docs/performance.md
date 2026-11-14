@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)记录已采用的 R5：GETATTR 开始只取统一 clock，具体 core CREATE 按 parent stripe 校验，必要通知及 Lookup/PLUS 全局规则不变。同轮 baseline/candidate/XFS 三轮 shared/split CREATE 通过既定门槛及完整同步重开；split 三个配对吞吐约+9.14%/+12.30%/+9.62%、GETATTR约减半，shared 各对约−2.09%至+2.47%，全部保留。它不改变默认参数或持久化边界，整体 XFS 目标仍未达；较早 R4 失败筛选另列。
+
 [CREATE属性租约范围筛选](metadata-getattr-scope-validation-20261114.md)固定八窗，split两对吞吐+14.57%/+15.45%、GETATTR约减少49.95%；shared−4.83%/−1.25%，首对越过预设3%回退门槛，未采用候选。4194304次创建、16普通代及完整同步重开通过；本轮无XFS，不补采同一筛选，整体目标未达。
 
 [父目录布局对照](metadata-parent-geometry-diagnostic-20261114.md)固定八窗、同helper/16worker，native split/shared吞吐比1.521/1.669倍；shared仍比XFS慢3.644/3.989倍。四XFS窗均不足5秒、split两次相差6.665倍，全部保留，不取稳定中位或单因果。2097152次创建、8普通native代及全量同步重开通过；未改运行时，整体目标未达。

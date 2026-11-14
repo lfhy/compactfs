@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)维护已采用的 R5 契约：具体 core CREATE 的 GETATTR parent stripe、8B 开始 clock、generic/active/最近修改时钟校验及永久耗尽回退；Lookup/PLUS、其他修改和必要 parent prefence 保留原规则。记录同轮 shared/split CREATE/XFS、完整同步重开及独立终态复核，逐对吞吐与不同 CPU 范围分开；R4 失败不改写，不称已部署、完整 xfstests 或整体 XFS 目标达成。
+
 [CREATE属性租约范围筛选](metadata-getattr-scope-validation-20261114.md)及[JSON](metadata-getattr-scope-validation-20261114.json)保留八窗4194304次创建、16普通代及scoped具体core的真实late-wire回归。split两对吞吐+14.57%/+15.45%、GETATTR约减半，但shared首对−4.83%越过预定3%回退门槛，候选未采用、未补采或部署。全仓资格与历史codec失败分开，本轮无XFS，不称完整xfstests或整体目标达成。
 
 [父目录布局对照](metadata-parent-geometry-diagnostic-20261114.md)及[JSON](metadata-parent-geometry-diagnostic-20261114.json)用同一helper固定16parents/shared与split，八窗2097152次创建、8普通native代及完整19目录同步重开。保留XFS四短窗及split6.665倍波动、mount atime差异、全部CPU/请求计数，布局同时改变cardinality/失效/锁与局部性；不作单锁因果、稳定差距或运行时采用，整体目标未达。

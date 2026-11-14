@@ -1,0 +1,1525 @@
+{
+  "schema": 1,
+  "date": "2026-11-14",
+  "scope": "Unified-clock CREATE parent GETATTR lease validation; baseline/candidate/native XFS, not whole metadata acceptance",
+  "base_commit": "cb8f13974eafaaf011660bc0c6cc5c614a27f9a0",
+  "runtime_adopted": true,
+  "deployed_to_production": false,
+  "overall_metadata_goal_met": false,
+  "prior_R4_scope_candidate": "Rejected; original report and JSON unchanged. This R5 changes clock representation and overflow handling before a fresh fixed screen and formal plan.",
+  "candidate_source_sha256": {
+    "export/fuse/metadata_coherence.go": "f4ffc0e224a91842f0d305eafdb1ae3f25ade06f8b2c761623d468d8a99806a1",
+    "export/fuse/raw.go": "243410dacb883dc5fd577d4bac02067a3647aeb8cb66697a33359a1f824b716f",
+    "export/fuse/metadata_getattr_scope_red_test.go": "e4a90628ce590b0e993348336dcceea9173fee59a431c7f9537d2531106deb80",
+    "export/fuse/metadata_getattr_scope_test.go": "c848f687c3c6edbb58c271cc35cb7afecdc3593add4d6e2dec8b4d5dd1f26360",
+    "export/fuse/metadata_getattr_scope_linux_test.go": "37e9b9625dae64ffc258483dfae2ff658540cd5c4669f5e0e96174accee0b5e2",
+    "export/fuse/metadata_getattr_clock_test.go": "e43ce3ec155b8388c120713c972d5ddb9fc7441783aa13f28687a6d75775d95a"
+  },
+  "binaries": {
+    "baseline": "c92251ef94040cbfc6164a782b808f9e82cf222b0b5d58ad8c1095387666e7f3",
+    "candidate": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2",
+    "helper": "e56cd03bfeb0ae4a403983f39d12af1dd540d7f655a25ddae2b8654414dcdb42"
+  },
+  "formal_plan": {
+    "root": "/data1/compactfs-getattr-clock-formal-7sy49el9",
+    "base_commit": "cb8f13974eafaaf011660bc0c6cc5c614a27f9a0",
+    "candidate_root": "/data1/compactfs-getattr-clock-jgl_8h1z",
+    "created_utc": "2026-11-13T21:21:46Z",
+    "purpose": "Complete fixed3-round baseline/candidate/XFS CREATE validation after unified-clock screen passed; original dual-clock candidate remains rejected. Not proof of whole metadata goal.",
+    "files": 4194304,
+    "base_files": 100000,
+    "parents": 16,
+    "concurrency": 16,
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "gomaxprocs": 8,
+    "helper_godebug": "asyncpreemptoff=1",
+    "selection_basis": {
+      "source": "docs/metadata-parent-geometry-diagnostic-20261114.json",
+      "fastest_xfs_split_files": 262144,
+      "fastest_xfs_split_seconds": 0.459089863,
+      "linear_time_for_new_N_seconds": 7.345437808,
+      "limitation": "Fixed N selection only, not a duration guarantee. Short windows preserved and fail gate without enlarging or resampling."
+    },
+    "schedule": [
+      {
+        "index": 0,
+        "round": 0,
+        "variant": "xfs",
+        "layout": "shared"
+      },
+      {
+        "index": 1,
+        "round": 0,
+        "variant": "baseline",
+        "layout": "shared"
+      },
+      {
+        "index": 2,
+        "round": 0,
+        "variant": "candidate",
+        "layout": "shared"
+      },
+      {
+        "index": 3,
+        "round": 0,
+        "variant": "candidate",
+        "layout": "split"
+      },
+      {
+        "index": 4,
+        "round": 0,
+        "variant": "baseline",
+        "layout": "split"
+      },
+      {
+        "index": 5,
+        "round": 0,
+        "variant": "xfs",
+        "layout": "split"
+      },
+      {
+        "index": 6,
+        "round": 1,
+        "variant": "baseline",
+        "layout": "split"
+      },
+      {
+        "index": 7,
+        "round": 1,
+        "variant": "xfs",
+        "layout": "split"
+      },
+      {
+        "index": 8,
+        "round": 1,
+        "variant": "candidate",
+        "layout": "split"
+      },
+      {
+        "index": 9,
+        "round": 1,
+        "variant": "candidate",
+        "layout": "shared"
+      },
+      {
+        "index": 10,
+        "round": 1,
+        "variant": "xfs",
+        "layout": "shared"
+      },
+      {
+        "index": 11,
+        "round": 1,
+        "variant": "baseline",
+        "layout": "shared"
+      },
+      {
+        "index": 12,
+        "round": 2,
+        "variant": "baseline",
+        "layout": "shared"
+      },
+      {
+        "index": 13,
+        "round": 2,
+        "variant": "candidate",
+        "layout": "shared"
+      },
+      {
+        "index": 14,
+        "round": 2,
+        "variant": "xfs",
+        "layout": "shared"
+      },
+      {
+        "index": 15,
+        "round": 2,
+        "variant": "xfs",
+        "layout": "split"
+      },
+      {
+        "index": 16,
+        "round": 2,
+        "variant": "candidate",
+        "layout": "split"
+      },
+      {
+        "index": 17,
+        "round": 2,
+        "variant": "baseline",
+        "layout": "split"
+      }
+    ],
+    "before_any_data_gate": {
+      "all_correctness_and_real_kernel_checks_pass": true,
+      "all_windows_at_least_seconds": 5,
+      "split_each_pair_throughput_improvement_min_percent": 3,
+      "shared_each_pair_throughput_regression_max_percent": 3,
+      "split_getattr_reduction_each_pair_min_percent": 25
+    },
+    "xfs_evaluation": "Report all six same-round/layout candidate/XFS ratios; a workload reaches XFS only when candidate rate is at least XFS in every paired round. Do not equate partial CREATE evidence with full metadata goal.",
+    "deadlines_seconds": {
+      "helper": 1200,
+      "readiness": 600,
+      "normal_wait": 300,
+      "case": 3600
+    },
+    "sync_and_verification": "All actions use one common ELF; seed-sync4, all16parents+job/work/root19 dirs; complete membership/ordinary+FORCE_SYNC/Info/digest then fresh ordinary same-volume reopen, no reseed. XFS new helper verification, no host remount/drop-caches.",
+    "position_balance": "Per layout each system appears once at each position across3rounds. Carryover and geometry order not completely balanced.",
+    "failure_policy": "Preserve all fixed rows and owned cleanup. Any gate/correctness failure forbids runtime adoption; no same-run resample or changed N."
+  },
+  "source_qa": {
+    "commands": [
+      {
+        "label": "candidate-related",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./export/fuse"
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 146,
+          "skip": 26,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "./export/fuse"
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 146,
+          "skip": 26,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-full",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./..."
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 2216,
+          "skip": 28,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-vet",
+        "command": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 0,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-kernel",
+        "command": [
+          "go",
+          "test",
+          "-json",
+          "-count=1",
+          "./export/fuse",
+          "-run",
+          "^(TestMountedExclusiveMetadataParentLateWireReply|TestMountedExclusiveMetadataLateReply|TestMountedExclusiveMetadataDirectoryAndMmap|TestMountedExclusiveCoreSetAttrLateReply|TestMountedExclusiveCoreSetAttrFailedFlush|TestMountedExclusiveScopedCreateLateWire)$"
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 78,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-kernel-race",
+        "command": [
+          "go",
+          "test",
+          "-race",
+          "-json",
+          "-count=1",
+          "./export/fuse",
+          "-run",
+          "^TestMountedExclusiveScopedCreateLateWire$"
+        ],
+        "exit_code": 0,
+        "leaf_outcomes": {
+          "pass": 3,
+          "skip": 0,
+          "fail": 0
+        }
+      }
+    ],
+    "full_repository_passed": true,
+    "historical_codec_cancellation_failure_not_reclassified": true
+  },
+  "helper_qualification": {
+    "qa01": {
+      "normal_pass": 34,
+      "normal_fail": 1,
+      "failed_test": "TestParentGeometryDirectoryDigestFollowsItsOwnReads",
+      "original_digest_difference_cause": "unknown; no per-field original evidence",
+      "not_erased": true
+    },
+    "qa02": {
+      "normal_pass": 49,
+      "race_pass": 49,
+      "skip": 0,
+      "fail": 0,
+      "vet_exit": 0,
+      "build_exit": 0
+    },
+    "atime_fix_scope": "Strict RELATIME stabilization outside API; retains all digest fields. Controlled boundary probe does not prove original QA01 cause.",
+    "runner_mock_methods_pass": 20
+  },
+  "formal": {
+    "rows": [
+      {
+        "index": 0,
+        "round": 0,
+        "variant": "xfs",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 65.710625263,
+        "rate_ops_per_second": 63829.92070479821,
+        "helper_cpu_seconds": 470.402781,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 0.00011215276265144348,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "8e32780695285e98268ae0f49dc42610e6de62f4da00ebba277717ecf4522339",
+        "job_digest": "f48342883f4d1253e7f3bd7b8db84ba424c032494eaf5b535d0b1d50d1b1bc68",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 1,
+        "round": 0,
+        "variant": "baseline",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 241.936678716,
+        "rate_ops_per_second": 17336.37091432312,
+        "helper_cpu_seconds": 86.47707499999999,
+        "daemon_cpu_seconds": 327.34,
+        "mixed_cpu_seconds": 413.81707499999993,
+        "helper_cpu_seconds_per_op": 2.061774134635925e-05,
+        "mixed_cpu_seconds_per_op": 9.86616790294647e-05,
+        "metadata_delta": {
+          "getattr_requests": 5395670,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "92a222d5bc708fe04b0d6a895773440f3afdc7eba3b05b443bc581d52823532a",
+        "job_digest": "91c15b85089d995e49e0bff26efba6a04e119c99166027fba85bfac56909aea5",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 2,
+        "round": 0,
+        "variant": "candidate",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 236.103657096,
+        "rate_ops_per_second": 17764.67188856203,
+        "helper_cpu_seconds": 85.37355099999999,
+        "daemon_cpu_seconds": 324.64,
+        "mixed_cpu_seconds": 410.013551,
+        "helper_cpu_seconds_per_op": 2.035464072227478e-05,
+        "mixed_cpu_seconds_per_op": 9.775484824180603e-05,
+        "metadata_delta": {
+          "getattr_requests": 5282476,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "7b1663c35e027e0a4ae4ffb2ccbbad1253c39b687574d07fd9a2ee3e0337cfea",
+        "job_digest": "f4a1e6423bf05c9941358afcbce256d3f45d7bb477ce04aed919a631c49014ab",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 3,
+        "round": 0,
+        "variant": "candidate",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 142.272394643,
+        "rate_ops_per_second": 29480.79991571552,
+        "helper_cpu_seconds": 78.97187899999999,
+        "daemon_cpu_seconds": 340.76,
+        "mixed_cpu_seconds": 419.731879,
+        "helper_cpu_seconds_per_op": 1.882836318016052e-05,
+        "mixed_cpu_seconds_per_op": 0.00010007187819480896,
+        "metadata_delta": {
+          "getattr_requests": 4194288,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "53d97c9ce09f8e3b952ca320cc587291c1a72952b17fcbc5ddf06e4e62f2b48d",
+        "job_digest": "2e377289d5ad84a2830a4a29e91bfa2b8d4d451039e9fcf789ca0430612967d1",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 4,
+        "round": 0,
+        "variant": "baseline",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 155.272544644,
+        "rate_ops_per_second": 27012.52825872378,
+        "helper_cpu_seconds": 91.160178,
+        "daemon_cpu_seconds": 379.33,
+        "mixed_cpu_seconds": 470.490178,
+        "helper_cpu_seconds_per_op": 2.1734280109405518e-05,
+        "mixed_cpu_seconds_per_op": 0.00011217359972000122,
+        "metadata_delta": {
+          "getattr_requests": 8387689,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "547daa284639580948d261ae97e332c77493d239e4a01a7139fc778332a707b4",
+        "job_digest": "9c59b428dd367a0f56c2a8d17251024566df42f8d2ab88d3a9530919d4a4d473",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 5,
+        "round": 0,
+        "variant": "xfs",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 7.85824116,
+        "rate_ops_per_second": 533745.8999540299,
+        "helper_cpu_seconds": 56.496468,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 1.3469807624816895e-05,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "137ed4cc347361f5ad9596e0000c5c5b03c4f972ac5cf066ce7e05c99b79cfcf",
+        "job_digest": "246eda8f6e32aef860144e8675b94f837c49f87c0879e0be597ea1ddfca2aa0b",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 6,
+        "round": 1,
+        "variant": "baseline",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 157.983279709,
+        "rate_ops_per_second": 26549.037390069192,
+        "helper_cpu_seconds": 90.719155,
+        "daemon_cpu_seconds": 377.38,
+        "mixed_cpu_seconds": 468.099155,
+        "helper_cpu_seconds_per_op": 2.162913203239441e-05,
+        "mixed_cpu_seconds_per_op": 0.00011160353541374206,
+        "metadata_delta": {
+          "getattr_requests": 8386064,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "6ac519e3a768e728cb8ec83a416eaf06885327b4f36076f84946b6abf834fb4d",
+        "job_digest": "97aa62453ed1ece0a59dfa2db5e6f1ce1aae94868a04901e10013f0a05395f8f",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 7,
+        "round": 1,
+        "variant": "xfs",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 36.228812498,
+        "rate_ops_per_second": 115772.60502898197,
+        "helper_cpu_seconds": 68.45948200000001,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 1.6322012424468996e-05,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "6c5436d0ef741179ea6941bcbcfb07f72862048b8ab5f915944b7f0f525c4d47",
+        "job_digest": "9f2e9fca8dd7d57b4f8c1bdd264656b8254edb301b361a6c11ec69da64ef5c26",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 8,
+        "round": 1,
+        "variant": "candidate",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 140.67534401,
+        "rate_ops_per_second": 29815.48777802772,
+        "helper_cpu_seconds": 79.21281699999999,
+        "daemon_cpu_seconds": 336.15,
+        "mixed_cpu_seconds": 415.36281699999995,
+        "helper_cpu_seconds_per_op": 1.888580727577209e-05,
+        "mixed_cpu_seconds_per_op": 9.903021264076232e-05,
+        "metadata_delta": {
+          "getattr_requests": 4194288,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "3327e36cbbb41ce2ab24b545e74487ca0acfcb84b0e35c3de3fd9ff2ceebbfce",
+        "job_digest": "27f2119aad19eafc8564988f21f5f2833ae77b3d669e22adcfca49061ea0de41",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 9,
+        "round": 1,
+        "variant": "candidate",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 225.377469791,
+        "rate_ops_per_second": 18610.129947281406,
+        "helper_cpu_seconds": 84.357167,
+        "daemon_cpu_seconds": 311.37,
+        "mixed_cpu_seconds": 395.727167,
+        "helper_cpu_seconds_per_op": 2.011231589317322e-05,
+        "mixed_cpu_seconds_per_op": 9.434870886802674e-05,
+        "metadata_delta": {
+          "getattr_requests": 5255374,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "06139b395f792e4e33e4c3416e808ccf561c922d561f346e5924b88a6758706e",
+        "job_digest": "bc21ba135d30652a761ad7ef6620b7fa964711641ee5777a764d205c9bed7e97",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 10,
+        "round": 1,
+        "variant": "xfs",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 66.012922947,
+        "rate_ops_per_second": 63537.61979858843,
+        "helper_cpu_seconds": 474.23361,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 0.00011306610345840454,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "dfa9be7dce81cb1ac27d41fd4c897e8d892afa517d9f267bbfd6a3a3e43cda79",
+        "job_digest": "63388070c6ec150d12800b529bd06e199d6e83111969bd2e8f288561aa9df718",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 11,
+        "round": 1,
+        "variant": "baseline",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 224.056327558,
+        "rate_ops_per_second": 18719.86408825811,
+        "helper_cpu_seconds": 84.99183300000001,
+        "daemon_cpu_seconds": 320.7,
+        "mixed_cpu_seconds": 405.691833,
+        "helper_cpu_seconds_per_op": 2.0263632059097293e-05,
+        "mixed_cpu_seconds_per_op": 9.672447037696838e-05,
+        "metadata_delta": {
+          "getattr_requests": 5495877,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "36c9068f506ab631449f48f32c8f4abb13b59db6af67772855ec89adf5d1ee40",
+        "job_digest": "c1e8c7a333b44602668cec673e877dd2e42aecde2aef66fd0be98a828655fe4c",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 12,
+        "round": 2,
+        "variant": "baseline",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 236.817750371,
+        "rate_ops_per_second": 17711.104819757726,
+        "helper_cpu_seconds": 86.525841,
+        "daemon_cpu_seconds": 331.01,
+        "mixed_cpu_seconds": 417.535841,
+        "helper_cpu_seconds_per_op": 2.062936806678772e-05,
+        "mixed_cpu_seconds_per_op": 9.954830193519592e-05,
+        "metadata_delta": {
+          "getattr_requests": 5404985,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "6ac5218f1a0cbb005b497942527a43afe3c8603e961667e47e2a110ddb1da8c7",
+        "job_digest": "9b911f472552f5e2361def07a6aedb43b4732aa6c9c1ffd9a4c1be3314cb3a20",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 13,
+        "round": 2,
+        "variant": "candidate",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 241.883136869,
+        "rate_ops_per_second": 17340.208392747805,
+        "helper_cpu_seconds": 87.200407,
+        "daemon_cpu_seconds": 336.39,
+        "mixed_cpu_seconds": 423.59040699999997,
+        "helper_cpu_seconds_per_op": 2.0790197134017944e-05,
+        "mixed_cpu_seconds_per_op": 0.00010099182295799255,
+        "metadata_delta": {
+          "getattr_requests": 5483724,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "d47f389f28a0695da1d5d2e87e26192041c6cf5a8c33e114ce931ebb09ea3ebe",
+        "job_digest": "4edf8afa1a4b6062fce8f50ff2c27a49fde70e787e394c4aab2d4b35d36423e5",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 14,
+        "round": 2,
+        "variant": "xfs",
+        "layout": "shared",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 88.23397859,
+        "rate_ops_per_second": 47536.154064748946,
+        "helper_cpu_seconds": 627.629028,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 0.00014963842105865477,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "a2d2bde22519348c499bc801b9fb1105bb47eeb2dafce74744d4f8d82c84f1db",
+        "job_digest": "2f78b50923bbdb57793816e66852d780826cd95634bdc535d4eb06b8791a3ffc",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 15,
+        "round": 2,
+        "variant": "xfs",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 8.061590009,
+        "rate_ops_per_second": 520282.47471248946,
+        "helper_cpu_seconds": 57.323135,
+        "daemon_cpu_seconds": null,
+        "mixed_cpu_seconds": null,
+        "helper_cpu_seconds_per_op": 1.3666900396347046e-05,
+        "mixed_cpu_seconds_per_op": null,
+        "metadata_delta": null,
+        "base_digest": "9a2a241362fcb9b0b44b12ba96ba7b4026f0d91b82d0a6e0ac48dee77771fc53",
+        "job_digest": "3ea775aa9951a250ef05b7fc1e2a6b4233ef99ac15b08f854ee1a8b15885eec3",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 0,
+            "relatime": 17,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 16,
+        "round": 2,
+        "variant": "candidate",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 140.758232378,
+        "rate_ops_per_second": 29797.93031739971,
+        "helper_cpu_seconds": 81.169178,
+        "daemon_cpu_seconds": 339.33,
+        "mixed_cpu_seconds": 420.499178,
+        "helper_cpu_seconds_per_op": 1.9352240085601807e-05,
+        "mixed_cpu_seconds_per_op": 0.000100254816532135,
+        "metadata_delta": {
+          "getattr_requests": 4194288,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "bd92b635c95b0be6742b44ada09946926c194ec8120802625cafcf0afab2a6a0",
+        "job_digest": "35784680d9bf72502300b2f3d4b449e3ea86040ef7beca37c3fbf0cb7b26eb15",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      },
+      {
+        "index": 17,
+        "round": 2,
+        "variant": "baseline",
+        "layout": "split",
+        "files": 4194304,
+        "succeeded": 4194304,
+        "errors": 0,
+        "api_seconds": 154.292808243,
+        "rate_ops_per_second": 27184.053798504174,
+        "helper_cpu_seconds": 92.425773,
+        "daemon_cpu_seconds": 380.61,
+        "mixed_cpu_seconds": 473.035773,
+        "helper_cpu_seconds_per_op": 2.203602147102356e-05,
+        "mixed_cpu_seconds_per_op": 0.00011278051686286926,
+        "metadata_delta": {
+          "getattr_requests": 8386739,
+          "getxattr_requests": 0,
+          "lookup_requests": 4194304,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0
+        },
+        "base_digest": "b35ec28c0233d86d9ac4616006a2535f72dff8bd9e5491496f268877a63011d3",
+        "job_digest": "780c5122e79a853bb89bd0691338ea35073a268b993f82c1e4de90024cc577fe",
+        "seed_sync_dirs": 4,
+        "terminal_sync_dirs": 19,
+        "present_fresh_fullfields": true,
+        "directory_atime": {
+          "present": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          },
+          "fresh": {
+            "records": 17,
+            "noatime_or_nodiratime": 17,
+            "relatime": 0,
+            "read_attempts": 0,
+            "conditional_timer_waits": 0,
+            "retry_budget_ns": 2000000000,
+            "scope": "outside API; shared retry deadline, filesystem calls are not preempted"
+          }
+        }
+      }
+    ],
+    "baseline_candidate_pairs": [
+      {
+        "layout": "shared",
+        "round": 0,
+        "baseline_index": 1,
+        "candidate_index": 2,
+        "rate_change_percent": 2.470534210161879,
+        "getattr_reduction_percent": 2.0978673640159595,
+        "mixed_cpu_per_op_change_percent": -0.9191317202171811,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      },
+      {
+        "layout": "shared",
+        "round": 1,
+        "baseline_index": 11,
+        "candidate_index": 9,
+        "rate_change_percent": -0.5861909064047821,
+        "getattr_reduction_percent": 4.376062273591641,
+        "mixed_cpu_per_op_change_percent": -2.4562155777979267,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      },
+      {
+        "layout": "shared",
+        "round": 2,
+        "baseline_index": 12,
+        "candidate_index": 13,
+        "rate_change_percent": -2.0941461912424852,
+        "getattr_reduction_percent": -1.456784801437938,
+        "mixed_cpu_per_op_change_percent": 1.4500709652851107,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      },
+      {
+        "layout": "split",
+        "round": 0,
+        "baseline_index": 4,
+        "candidate_index": 3,
+        "rate_change_percent": 9.137506986946331,
+        "getattr_reduction_percent": 49.99471248874392,
+        "mixed_cpu_per_op_change_percent": -10.788386532481454,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      },
+      {
+        "layout": "split",
+        "round": 1,
+        "baseline_index": 6,
+        "candidate_index": 8,
+        "rate_change_percent": 12.303460724268533,
+        "getattr_reduction_percent": 49.98502277111169,
+        "mixed_cpu_per_op_change_percent": -11.266061354030866,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      },
+      {
+        "layout": "split",
+        "round": 2,
+        "baseline_index": 17,
+        "candidate_index": 16,
+        "rate_change_percent": 9.615477287789087,
+        "getattr_reduction_percent": 49.98904818666708,
+        "mixed_cpu_per_op_change_percent": -11.106262570124914,
+        "rate_gate_pass": true,
+        "getattr_gate_pass": true
+      }
+    ],
+    "candidate_xfs_pairs": [
+      {
+        "layout": "shared",
+        "round": 0,
+        "candidate_index": 2,
+        "xfs_index": 0,
+        "candidate_rate_div_xfs_rate": 0.2783126109574914,
+        "xfs_rate_div_candidate_rate": 3.5930818821312305,
+        "candidate_rate_at_least_xfs": false
+      },
+      {
+        "layout": "shared",
+        "round": 1,
+        "candidate_index": 9,
+        "xfs_index": 10,
+        "candidate_rate_div_xfs_rate": 0.2928993878945219,
+        "xfs_rate_div_candidate_rate": 3.414141651808836,
+        "candidate_rate_at_least_xfs": false
+      },
+      {
+        "layout": "shared",
+        "round": 2,
+        "candidate_index": 13,
+        "xfs_index": 14,
+        "candidate_rate_div_xfs_rate": 0.3647793712787266,
+        "xfs_rate_div_candidate_rate": 2.741383089988122,
+        "candidate_rate_at_least_xfs": false
+      },
+      {
+        "layout": "split",
+        "round": 0,
+        "candidate_index": 3,
+        "xfs_index": 5,
+        "candidate_rate_div_xfs_rate": 0.05523377307114607,
+        "xfs_rate_div_candidate_rate": 18.10486491139959,
+        "candidate_rate_at_least_xfs": false
+      },
+      {
+        "layout": "split",
+        "round": 1,
+        "candidate_index": 8,
+        "xfs_index": 7,
+        "candidate_rate_div_xfs_rate": 0.25753491312183785,
+        "xfs_rate_div_candidate_rate": 3.8829686735596405,
+        "candidate_rate_at_least_xfs": false
+      },
+      {
+        "layout": "split",
+        "round": 2,
+        "candidate_index": 16,
+        "xfs_index": 15,
+        "candidate_rate_div_xfs_rate": 0.05727260049238865,
+        "xfs_rate_div_candidate_rate": 17.46035611099756,
+        "candidate_rate_at_least_xfs": false
+      }
+    ],
+    "totals": {
+      "creates": 75497472,
+      "errors": 0,
+      "native_cases": 12,
+      "native_ordinary_generations": 24,
+      "xfs_cases": 6,
+      "fresh_fullfields": 18,
+      "helper_processes": 108,
+      "commands": 132,
+      "stdout_stderr_logs": 264
+    },
+    "preregistered_gate": {
+      "all_correctness_and_real_kernel_checks_pass": true,
+      "all_windows_at_least_seconds": 5,
+      "split_each_pair_throughput_improvement_min_percent": 3,
+      "shared_each_pair_throughput_regression_max_percent": 3,
+      "split_getattr_reduction_each_pair_min_percent": 25
+    },
+    "all_duration_gates_pass": true,
+    "adoption_gate_pass": true,
+    "resource_guards": {
+      "owned_sessions_empty": true,
+      "known_pids_absent": true,
+      "production_raw_mounts_unchanged": true
+    },
+    "cpu_scope": "Native mixed observer is whole-daemon /proc ticks plus adjacent helper RUSAGE delta; XFS has helper-only CPU and daemon/mixed/metadata null. Not exact API CPU, not attributable off-CPU time. No native/XFS mixed-CPU ratio.",
+    "lifecycle_scope": "Native ordinary umount+stockWait+processwait0, not explicit ServeDone or crash recovery; XFS fresh helper on same owned directory without host remount."
+  },
+  "independent_checker": {
+    "checks": 1212,
+    "mismatches": 0,
+    "bound_files": 1605,
+    "production_files": 2,
+    "audit_independence": "Reviewer authored prior clock tests and runner mocks. Independent here means direct terminal result/log/hash verification, not independent source implementation audit.",
+    "scope": "Read terminal JSON/artifacts and process/mount identities only. No dataset traversal, Go, mount, helper workload or resampling. Member/field/digest coverage relies on the bound common helper; historical QA01 failure is not reclassified here."
+  },
+  "actual_outer_exit": {
+    "completed": true,
+    "phase": "formal",
+    "command": [
+      "python3",
+      "/data1/compactfs-getattr-clock-formal-7sy49el9/run-formal.py",
+      "--phase",
+      "formal",
+      "--execute"
+    ],
+    "runner_sha256": "182fa0dc6d10b4811e3488d3f692f60f9889ade3e7d78d6d08cbff0437d56bac",
+    "launcher_sha256": "e52384f902968e6e6dc376aa06d1d5252e17f078db875b3526f146d664ca3f36",
+    "ready_sha256": "a85110b43832c7353a53b4cbf6918d1a4150b823169409db0143e6db03383c3c",
+    "started_utc": "2026-11-13T21:42:13Z",
+    "pid": 1297834,
+    "sid": 1297834,
+    "exit_code": 0,
+    "pid_absent": true,
+    "finished_utc": "2026-11-13T23:49:06Z",
+    "stdout": {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/formal-outer.stdout",
+      "sha256": "12d7d75a91cb06fd514b2d37f1852fefb6f6c2c5a56bb978a6982144b8cbd276"
+    },
+    "stderr": {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/formal-outer.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "evidence": [
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/runtime-source-freeze.json",
+      "sha256": "c8f6df108d88af39fd106f0c615690b460c9a05d3228e1a6dc8a7f639881d5d5"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/source-freeze.json",
+      "sha256": "27e45185ea5485411ef1517019b1d1160d16bbfb84cd94abe104ab8a8256045e"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/source-01/receipt.json",
+      "sha256": "2d8c28854501312db84d308e54b3d90da3ce7486cf89bccb0b2c4ae9eb952802"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/product-build.json",
+      "sha256": "be5e5d23c4e5aa1c9c2e930d9e0ee2afee6876fd315ce8b432dd8a167a3cc29b"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/source-independent.json",
+      "sha256": "ad2efb733930840fd4de9206792b16c795dd164990cb6a27d8453a0840c487e3"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/mounted-qualification-independent.json",
+      "sha256": "411f0da3c87de8d7b9b933d98c466336a19ac582c28fcfb840a64f6964f98d21"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/screen-independent.json",
+      "sha256": "d47216c0fe9fe3398175e7606942dac3544bd983515c7e79a8c56c5b671a64ba"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/screen-metrics-independent.json",
+      "sha256": "b0633f6ff748b4216a7ef17f12ad3dc8490f21a8c8bfe01d0c3901fae6f1b854"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/screen-run/results.json",
+      "sha256": "10da03db7c2f509f470751fca3f8d2791c875224e1eef051b851c415b174d504"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/screen-outer.json",
+      "sha256": "3053e9634f330d919dccb0d12b4795b1eb6349cb600462110e6acde8112db3eb"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/plan.json",
+      "sha256": "5d0150f92818233bc03fdebc25c7b9f06516214e5247c85a642fbd252f2e8262"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/source-freeze.json",
+      "sha256": "2e0e9944a09387216ba8fd91c78dec062a9c190ad5578c4fa4cbac6a53cad768"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/ready-formal.json",
+      "sha256": "a85110b43832c7353a53b4cbf6918d1a4150b823169409db0143e6db03383c3c"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/helper-01/receipt.json",
+      "sha256": "b7a8a0b11c7b5e85f44b3fc79fba58eb58426deee34b5d7dfde9fdec4bc811fc"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/helper-01/normal.stdout",
+      "sha256": "c02a12a165d860b21f08ce4f1cc5d2432fedaec0f2155ffebd5359a2045d4cdf"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/atime-diagnostic-01/receipt.json",
+      "sha256": "93840997fd199fe9d9aee47fae69e22902703babfef100a788a447b1e3d3e267"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/atime-diagnostic-02/receipt.json",
+      "sha256": "4a3e1396f9483e3721a9156ffa429e4231275fd1689e7d8cf75dc5f6b7685524"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/helper-02/receipt.json",
+      "sha256": "22b0c322d6a36014242eb944a08bdfa6cd4d5a2829f5c4755b3a01bb82d50a64"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/helper-independent.json",
+      "sha256": "bbadff037676eca2f17edb638cf7eb26f04803cbb1fbaaf68b07914c743b26a0"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/runner-01/receipt.json",
+      "sha256": "b6e1eb7a26e4cf988ab39fb8455128a62718014eb8484a738073290e4a2968d4"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/mounted-qualification-independent.json",
+      "sha256": "89ebd4ba21f1f19d16fb65687de4c6b29fa784b5d057ab5e647e14fee2ff885a"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qualification-outer.json",
+      "sha256": "5eeea2a4295cf168df176fb48f399ed51fea32c9d44dd8e081cc0d10a31634f3"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/formal-independent.json",
+      "sha256": "37f3866e0edaf82ca9fd83e7611053e0b83a401caace0e881c602bc3a7fa5885"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/formal-metrics-independent.json",
+      "sha256": "2863a66a8655dbcba895d19d03d40e467ba02168c87faf50cb80e90aae3851dc"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/check-results-independent.py",
+      "sha256": "9e20cfa2b7e3aadc95982d23bd68e6ee8113cef6a59d6aa5f8854b9ac4b94316"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/formal-run/results.json",
+      "sha256": "a7f10fa838a17adc7b08d104dff0df3112ddbe6b90cad269bce9d66b463b49cb"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/formal-outer.json",
+      "sha256": "2d021bf1c14b4386d5a1286c0dbcbc26e41a52ee8a8df72afa602c8a916df25d"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/adopt-main-files.json",
+      "sha256": "431fc465f6f40463e3062b275414ea2717a6b00774e4a6931703647c6a25048b"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/formal-metrics-review-attempt-01.json",
+      "sha256": "4a4850908ce83f50f600a75822e401cc492f23bffb8211addd0f75c8f2cecdbe"
+    },
+    {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/formal-metrics-independent-check.py",
+      "sha256": "fe6d47c1c81f4f647c373d4215d3e86bb98bff4d862365be39b2ca91eef0683c"
+    }
+  ],
+  "limitations": [
+    "API throughput is not durable throughput. Seed sync4 and terminal sync19 are outside API. Ordinary clean reopen is not crash recovery.",
+    "CPU is adjacent helper RUSAGE_SELF and daemon proc ticks, not exact API CPU; XFS has no daemon. No cycle/lock attribution follows.",
+    "Same hardware/dataset/affinity and same bounded common verifier; FUSE noatime and host XFS relatime differ. No drop_caches or host remount.",
+    "Three position-balanced rounds do not control every carryover or geometry-order effect. XFS split durations 7.858241160/36.228812498/8.061590009 seconds are all retained.",
+    "This CREATE P16 validation is not current unified hot/wide stat, first directory traversal, chmod, rename or unlink validation and is not complete xfstests.",
+    "Test ELF has no embedded VCS metadata and is identified by source manifest and SHA; adopting equal files does not deploy it to the schema6 production volume."
+  ],
+  "independent_metrics": {
+    "checks": 1222,
+    "mismatches": 0,
+    "preregistered_formal_gate_pass": true,
+    "adoption_authorized_by_this_review": false,
+    "whole_metadata_xfs_goal_met": false,
+    "prior_readonly_attempt": {
+      "path": "/data1/compactfs-getattr-clock-formal-7sy49el9/qa/formal-metrics-review-attempt-01.json",
+      "sha256": "4a4850908ce83f50f600a75822e401cc492f23bffb8211addd0f75c8f2cecdbe"
+    },
+    "audit_independence": "Reviewer authored formal runner and participated in helper static review. Independence here is separate raw metric/hash calculation, not independent runner implementation."
+  },
+  "adoption_source_and_build": {
+    "completed": true,
+    "files": [
+      {
+        "path": "export/fuse/metadata_coherence.go",
+        "sha256": "f4ffc0e224a91842f0d305eafdb1ae3f25ade06f8b2c761623d468d8a99806a1"
+      },
+      {
+        "path": "export/fuse/raw.go",
+        "sha256": "243410dacb883dc5fd577d4bac02067a3647aeb8cb66697a33359a1f824b716f"
+      },
+      {
+        "path": "export/fuse/metadata_getattr_scope_red_test.go",
+        "sha256": "e4a90628ce590b0e993348336dcceea9173fee59a431c7f9537d2531106deb80"
+      },
+      {
+        "path": "export/fuse/metadata_getattr_scope_test.go",
+        "sha256": "c848f687c3c6edbb58c271cc35cb7afecdc3593add4d6e2dec8b4d5dd1f26360"
+      },
+      {
+        "path": "export/fuse/metadata_getattr_scope_linux_test.go",
+        "sha256": "37e9b9625dae64ffc258483dfae2ff658540cd5c4669f5e0e96174accee0b5e2"
+      },
+      {
+        "path": "export/fuse/metadata_getattr_clock_test.go",
+        "sha256": "e43ce3ec155b8388c120713c972d5ddb9fc7441783aa13f28687a6d75775d95a"
+      }
+    ],
+    "source_qa": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/source-01/receipt.json",
+    "formal_independent_sha256": "37f3866e0edaf82ca9fd83e7611053e0b83a401caace0e881c602bc3a7fa5885",
+    "deployed": false,
+    "all_frozen_product_source_equal": true,
+    "product_source_files": 385,
+    "pure_go_standard_build_exit": 0,
+    "pure_go_reproducible_build_exit": 0,
+    "reproducible_build_command": [
+      "go",
+      "build",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      "/data1/compactfs-getattr-clock-jgl_8h1z/qa/compactfs-adopted",
+      "."
+    ],
+    "reproducible_sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2"
+  },
+  "adoption_basis": "Parent adopts under existing user authorization because the preregistered local formal gate passed. Metrics review does not itself grant authorization; its adoption_authorized_by_this_review=false is not a failed or prohibitive gate. Overall XFS objective remains unmet."
+}

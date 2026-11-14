@@ -295,7 +295,9 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 [父目录布局对照](../docs/metadata-parent-geometry-diagnostic-20261114.md)及[JSON](../docs/metadata-parent-geometry-diagnostic-20261114.json)用外部共同helper覆盖seed/create/全父sync/fullverify，仓库包和依赖不变。保留八窗2097152创建、8普通native代、XFS短窗/波动和实际flags，不将布局敏感性当作native单点因果或性能采用。
 
-[CREATE属性租约范围筛选](../docs/metadata-getattr-scope-validation-20261114.md)及[JSON](../docs/metadata-getattr-scope-validation-20261114.json)仅在外部FUSE树验证固定stripe与generic区间，父notify及Lookup/PLUS保持原规则。split请求/吞吐有收益但shared首对违反回退门槛，主线未合入运行时或独立测试；保留全仓、真实scoped late-wire及八窗完整重开证据，不改变依赖、卷格式或生产挂载。
+[CREATE属性租约范围筛选](../docs/metadata-getattr-scope-validation-20261114.md)及[JSON](../docs/metadata-getattr-scope-validation-20261114.json)仅在外部FUSE树验证固定stripe与generic区间，父notify及Lookup/PLUS保持原规则。split请求/吞吐有收益但shared首对违反回退门槛，该 R4 步骤没有合入运行时或独立测试；保留全仓、真实scoped late-wire及八窗完整重开证据，不改变依赖、卷格式或生产挂载。
+
+`export/fuse/metadata_coherence.go` 用共享 clock 和固定 256 槽 parent 协议 NodeID stripe 检查 GETATTR；具体 core 的 raw CREATE 使用 parent 域，其余修改仍 generic，Lookup/PLUS 保留全局规则。`raw.go` 接入 stamp/校验，不新增包、option、inode 引用或跨导出设置；原 parent prefence 与失败平衡不变。[统一时钟验证](../docs/metadata-getattr-clock-validation-20261114.md)及[JSON](../docs/metadata-getattr-clock-validation-20261114.json)记录采用的 R5 与独立同轮 XFS 对照，R4 上段负结果保留，整体目标未达。
 
 `fs/meta/native_prepare_create_bench_test.go` 用实际Create的3Put/4Put回调测量准备阶段，`native_prepare_early_test.go` 验证小批次冻结与失败整次重做；[提前启用owner实测](../docs/metadata-native-early-owner-validation-20261113.md)保留RAM通过但真实FUSE门槛失败的结果，运行时策略未更改。
 

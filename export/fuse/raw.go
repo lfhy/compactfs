@@ -176,9 +176,9 @@ func (b *rawFileSystem) lookupWithCache(cancel <-chan struct{}, header *gofuse.I
 }
 func (b *rawFileSystem) GetAttr(cancel <-chan struct{}, input *gofuse.GetAttrIn, out *gofuse.AttrOut) gofuse.Status {
 	b.recordMetadata("getattr")
-	stamp := b.metadataCache.replyStamp()
+	stamp := b.metadataCache.getAttrStamp()
 	status := b.RawFileSystem.GetAttr(cancel, input, out)
-	if !b.metadataCache.validReply(stamp) {
+	if !b.metadataCache.validGetAttr(input.NodeId, stamp) {
 		out.SetTimeout(0)
 	}
 	return status
