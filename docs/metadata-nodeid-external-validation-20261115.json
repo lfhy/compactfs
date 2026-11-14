@@ -1,0 +1,21 @@
+{
+  "candidate": "gofuse ExternalNodeID",
+  "date": "2026-11-15",
+  "status": "rejected",
+  "source": "temporary export/fuse/mount.go option; restored after validation",
+  "semantic_tests": {
+    "unit": "passed",
+    "real_fuse": "passed",
+    "race": "passed",
+    "covered": ["directory cookies", "hardlinks", "open unlink", "directory replacement", "dots and rename"]
+  },
+  "runs": [
+    {"workload": "100k", "mode": "defaultplus", "baseline_seconds": 7.26, "candidate_seconds": 7.17, "engines": ["bbolt", "pebble", "native"], "rounds": 6},
+    {"workload": "100k", "mode": "explicitauto", "baseline_seconds": 2.77, "candidate_seconds": 2.75, "engines": ["bbolt", "pebble", "native"], "rounds": 6},
+    {"workload": "10k", "mode": "defaultplus", "baseline_seconds": [0.64, 0.64, 0.64], "candidate_seconds": [0.62, 0.64, 0.62], "engines": ["bbolt", "pebble", "native"], "rounds": 6},
+    {"workload": "10k", "mode": "explicitauto", "baseline_seconds": [0.27, 0.27, 0.28], "candidate_seconds": [0.27, 0.27, 0.27], "engines": ["bbolt", "pebble", "native"], "rounds": 6}
+  ],
+  "decision_rule": "No stable end-to-end improvement; do not adopt",
+  "bottleneck_evidence": {"fuse_syscall_fraction": 0.463, "raw_conn_control_cumulative_fraction": 0.243, "gofuse_lookup_cumulative_fraction": 0.25, "core_lookup_cumulative_fraction": 0.09},
+  "overall_xfs_goal": "not achieved"
+}

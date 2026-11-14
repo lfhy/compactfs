@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[ExternalNodeID 筛选](../docs/metadata-nodeid-external-validation-20261115.md)记录稳定 inode 直连 go-fuse NodeID 的真实回归；语义通过但端到端没有稳定收益，主线保持现有 bridge 身份分配。
+
 [FUSE目录 max_write 粒度诊断](../docs/metadata-readdir-maxwrite-diagnostic-20261115.md)及[JSON](../docs/metadata-readdir-maxwrite-diagnostic-20261115.json)排除将 `max_write` 提高到4MiB扩大首次 READDIRPLUS 请求：挂载仍为 `max_read=1048576`，100k目录仍4168个4096B请求；资格样本0.514789298s→0.539186446s，未采用运行时改动。
 
 [FUSE目录页大小与 pprof 诊断](../docs/metadata-readdir-page-size-diagnostic-20261115.md)及[JSON](../docs/metadata-readdir-page-size-diagnostic-20261115.json)记录默认256与4096页的资格对照：4168个4096B PLUS请求不变，4096页样本约慢3.70%；5秒pprof显示主要栈在逐项bridge Lookup及addNewChild身份/引用登记，未采用页放大。

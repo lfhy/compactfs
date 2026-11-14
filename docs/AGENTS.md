@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[ExternalNodeID 筛选](metadata-nodeid-external-validation-20261115.md)记录将 CPFS 稳定 inode 直接作为 go-fuse NodeID 的真实挂载对照：语义回归通过，但 10k 三轮与 100k fresh 目录的 default PLUS 差异均在噪声内，未进入运行时。
+
 [READDIRPLUS 属性页提示筛选](metadata-readdirplus-hint-validation-20261115.md)及[JSON](metadata-readdirplus-hint-validation-20261115.json)记录一个未采用候选：修正普通挂载误启用 `FOPEN_CACHE_DIR` 后，100k目录三引擎默认PLUS约11.46s，基线约11.49s，差异在噪声内；提示和页stamp锁开销抵消逐项Lookup节省。私有 go-fuse 两节点锁 fork 约有8–10% default PLUS收益，但需维护外部依赖，未进入主线。
 
 [FUSE目录 max_write 粒度诊断](metadata-readdir-maxwrite-diagnostic-20261115.md)及[JSON](metadata-readdir-maxwrite-diagnostic-20261115.json)排除将 `max_write` 提高到4MiB扩大首次 READDIRPLUS 请求：挂载仍为 `max_read=1048576`，100k目录仍4168个4096B请求；资格样本0.514789298s→0.539186446s，未采用运行时改动。
