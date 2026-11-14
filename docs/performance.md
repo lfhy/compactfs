@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Native批次context复用筛选](metadata-native-context-validation-20261114.md)及[JSON](metadata-native-context-validation-20261114.json)保留AB/BA全部32行、6400万正式API及128普通代；native四格约少16B/1alloc，但耗时改善1.2%–2.8%均未过3%组件门，bbolt hotP1控制也失败，候选未采用。共同context语义回归单独提交，普通/race、完整100k/fresh、3657项复算及资源守卫通过；不把小正值或分配下降当FUSE/XFS收益，无新产品或部署。
+
 [当前Native属性准入分片筛选](metadata-native-attribute-stripe-validation-20261114.md)及[JSON](metadata-native-attribute-stripe-validation-20261114.json)完成固定八窗、5120万次chmod与16普通代。连续同步耗时变化hotP1 +3.754%、hotP16 +7.702%、wideP1 −0.446%、wideP16 +10.388%；三轴失败，未采用。每轴单pair，保留旧bbolt负结果，不把此前mutex累计等待归属当提速或整体XFS达标；无新XFS、部署或确认边界变化。
 
 [当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)完成同一de692cf运行时的off/cpu/alloc×P1/P16六窗、3840万次确认成功。保留原raw EINTR失败及独立cohort、采样/同步/重开边界和全部CPU分量；行级profile支持下一步验证可选字段取址变量的分配位置，尚无该候选或新XFS性能结论。

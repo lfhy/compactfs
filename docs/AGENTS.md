@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native批次context复用筛选](metadata-native-context-validation-20261114.md)及[JSON](metadata-native-context-validation-20261114.json)保留AB/BA全部32行、6400万正式API及128普通代；native四格约少16B/1alloc，但耗时改善1.2%–2.8%均未过3%组件门，bbolt hotP1控制也失败，候选未采用。共同context语义回归单独提交，普通/race、完整100k/fresh、3657项复算及资源守卫通过；不把小正值或分配下降当FUSE/XFS收益，无新产品或部署。
+
 [当前Native属性准入分片筛选](metadata-native-attribute-stripe-validation-20261114.md)及[JSON](metadata-native-attribute-stripe-validation-20261114.json)保留固定S8全部5120万次chmod：三轴耗时门失败，仅wideP1小正，未进入确认或采用。累计mutex等待不当吞吐收益；单pair、旧bbolt负结果与无新XFS分开。原Release测试时序失败、独立测试修复及TMP守卫退出1/独立恢复均保留；主线无候选运行时或生产变化。
 
 [Native锁争用诊断](metadata-mutex-validation-20261114.md)及[JSON](metadata-mutex-validation-20261114.json)记录两例真实FUSE共1280万次chmod、资格/独立差分与race验证。全局写锁的97–98%仅为差分mutex累计delay栈归属，不能当墙钟或预计收益；只支持另立当前native分片锁筛选，保留旧bbolt负结果。临时overlay/采集工具不进入主线，生产和确认边界未变。

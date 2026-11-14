@@ -1,0 +1,1854 @@
+{
+  "schema": 1,
+  "kind": "native attempt-local detached context component screen",
+  "publication_completed": true,
+  "created_epoch": 1794666794.532778,
+  "decision": "REJECT exact candidate: four native median time gates and one bbolt control time gate fail; no product build/mount/adoption",
+  "base_commit": "d269fc91488f9a87dc14e5486bcbe22ad37483e5",
+  "common_test_commit": "181e249c5452ff423f2d5ca64e1471d6e879c989",
+  "candidate": {
+    "file": "fs/meta/native_queue.go",
+    "source": {
+      "path": "/data1/cpfs-native-context-l8lu921y/candidate/fs/meta/native_queue.go",
+      "sha256": "ade3c77447fcd971266d5dbbe32782b82314256fbcee6dcaec59694a79e5450e"
+    },
+    "runtime_patch": "diff --git a/fs/meta/native_queue.go b/fs/meta/native_queue.go\nindex cbf7246..9c074fd 100644\n--- a/fs/meta/native_queue.go\n+++ b/fs/meta/native_queue.go\n@@ -137,6 +137,21 @@ type nativePreparedBatch struct {\n // leave their large scratch allocation attached to subsequent small callbacks.\n const nativePreparedOpsRetainLimit = 64\n \n+// nativeAcceptedContext is reused only between callback lifetimes in one\n+// prepare attempt. Transactions cannot be retained or used concurrently.\n+type nativeAcceptedContext struct{ parent context.Context }\n+\n+func (*nativeAcceptedContext) Deadline() (time.Time, bool) { return time.Time{}, false }\n+func (*nativeAcceptedContext) Done() <-chan struct{}       { return nil }\n+func (*nativeAcceptedContext) Err() error                  { return nil }\n+func (c *nativeAcceptedContext) Value(key any) any {\n+\t// Delegate lazily so the standard context also hides cancellation causes.\n+\treturn context.WithoutCancel(c.parent).Value(key)\n+}\n+func (c *nativeAcceptedContext) String() string {\n+\treturn fmt.Sprint(context.WithoutCancel(c.parent))\n+}\n+\n // prepareUpdates does no I/O. Callback-local overlays retain the original\n // per-transaction limits even when a whole group needs several bounded frames.\n // A failed synchronous callback is removed and the remaining idempotent\n@@ -150,12 +165,25 @@ func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate)\n \t// immutable and owned by the prepared frames/tree; clear only releases the\n \t// scratch references. No object or backing array is pooled across attempts.\n \tvar tx nativeWriteTx\n+\tvar accepted *nativeAcceptedContext\n \tfor _, update := range updates {\n \t\tctx := update.ctx\n \t\tif update.async {\n-\t\t\tctx = context.WithoutCancel(ctx)\n-\t\t} else if err := ctx.Err(); err != nil {\n-\t\t\treturn nil, nil, update, err\n+\t\t\tif ctx == nil {\n+\t\t\t\tpanic(\"cannot create context from nil parent\")\n+\t\t\t}\n+\t\t\tif accepted == nil {\n+\t\t\t\taccepted = &nativeAcceptedContext{}\n+\t\t\t}\n+\t\t\taccepted.parent = ctx\n+\t\t\tctx = accepted\n+\t\t} else {\n+\t\t\tif accepted != nil {\n+\t\t\t\taccepted.parent = nil\n+\t\t\t}\n+\t\t\tif err := ctx.Err(); err != nil {\n+\t\t\t\treturn nil, nil, update, err\n+\t\t\t}\n \t\t}\n \t\tif cap(tx.ops) > nativePreparedOpsRetainLimit {\n \t\t\ttx.ops = nil\n",
+    "design": "native_queue.go only: lazy single private detached context per prepare attempt, parent changed only between callback lifetimes; Value delegates standard WithoutCancel; synchronous callbacks retain original context; no Tx layout change",
+    "ownership": "One lazy16B parent interface wrapper per prepare attempt; reused only after callback completion; no Tx layout or queue/owner/WAL/ACK/Sync change. Standard lazy WithoutCancel.Value preserves Cause masking. Value/String may themselves allocate; no zero-allocation claim."
+  },
+  "preregistered_plan": {
+    "schema": 1,
+    "kind": "attempt-local lazy detached context component screen",
+    "created_epoch": 1794665369.7552354,
+    "root": "/data1/cpfs-native-context-l8lu921y",
+    "base_commit": "d269fc91488f9a87dc14e5486bcbe22ad37483e5",
+    "candidate": "native_queue.go only: lazy single private detached context per prepare attempt, parent changed only between callback lifetimes; Value delegates standard WithoutCancel; synchronous callbacks retain original context; no Tx layout change",
+    "rationale": "sampled WithoutCancel is 1.23% alloc bytes; no claim of large wall time gain",
+    "pairs": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ]
+    ],
+    "iterations": 2000000,
+    "benchmarks": "^BenchmarkAttributesQueueSync$",
+    "cells": 8,
+    "expected_measured_rows": 32,
+    "minimum_each_API_seconds": 1,
+    "affinity": "0-7",
+    "GOMAXPROCS": 8,
+    "template_root": "/data1/cpfs-ows-x5e98y2l/templates",
+    "gates": {
+      "primary": "all four native cells both API and through-Sync ratio of two-process medians <=0.97; every individual paired time ratio <=1.10",
+      "controls": "all four bbolt cells both median ratios <=1.03; each pair <=1.10",
+      "allocation": "each native cell B/op <= baseline-8, allocs/op <= baseline; bbolt B/op <=baseline+8, allocs/op <=baseline; pure sync RAM controls bytes/allocs must not increase",
+      "correctness": "common context tests baseline/candidate, full meta normal and race, repeated context tests; frozen source/ELFs; full100k pre/RAM/fresh verification every invocation, all generations closed",
+      "decision": "any failure stops candidate without product build or mount; screen success only permits confirmation, never goal completion"
+    },
+    "QA": [
+      "baseline and candidate ./fs/meta normal and race",
+      "both common context regressions repeated20 normal and10 race",
+      "build both meta test ELFs; compile escape evidence",
+      "all existing native prepare callback controls fixed10000x only for allocation/control, not throughput",
+      "real eight-cell benchmark1x qualification before measured AB/BA"
+    ],
+    "environment": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": "8"
+    },
+    "production": {
+      "/usr/bin/compactfs": "e690d739e8607317cfa72908d26bdbb753dd1a1a6667d642af013d22eb5894f2",
+      "/etc/compactfs/cpfs.toml": "efb7fd88f1e5de9abb8067e20e5a1f8476b08b19f558fe9c8a4e747596630490"
+    },
+    "protected_mounts": [
+      "159 74 0:53 / /mnt/model rw,nosuid,nodev,relatime shared:473 - fuse.jwanfs 20006-model rw,user_id=0,group_id=0,default_permissions,allow_other",
+      "374 74 259:5 / /data1 rw,relatime shared:658 - xfs /dev/nvme3n1 rw,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+      "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+    ],
+    "forbidden": "no production remount/deploy/device changes; no sample replacement or postdata protocol revision; no performance summary from short RAM runs"
+  },
+  "environment": {
+    "observed_epoch": 1794666536.6809835,
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "machine": "x86_64",
+    "CPU": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "go_version": "go version go1.26.0 linux/amd64",
+    "measurement_affinity": "0-7 taskset per command",
+    "GOMAXPROCS": 8,
+    "dataset_disk_mount": "374 74 259:5 / /data1 rw,relatime shared:658 - xfs /dev/nvme3n1 rw,attr2,inode64,logbufs=8,logbsize=32k,noquota",
+    "cache_scope": "copied baseline templates; warm local storage not cache-dropped; new engine per invocation, ordinary close and fresh verification; Go framework may GC",
+    "chunk_codec_scope": "metadata-only update; preserved sentinel raw 1-byte chunk Ref and xattr; no backend data or compression worker benchmark",
+    "no_runtime_or_system_tuning": true
+  },
+  "QA": {
+    "completed": true,
+    "outer_exec_session": 50615,
+    "outer_actual_exit_code": 0,
+    "commands": [
+      {
+        "label": "baseline-normal",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=300s",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1898938,
+        "sid": 1898938,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-normal.stdout",
+          "sha256": "6ef83618f0ef41f47aba9770de121ccd419fa25981c3507b0804e533806d7d3e"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 785,
+          "skip": 1,
+          "fail": 0
+        }
+      },
+      {
+        "label": "baseline-race",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=300s",
+          "-race",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1899195,
+        "sid": 1899195,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-race.stdout",
+          "sha256": "f700256e8e16c47d4afdca5f333fff648d9421216380b63bb90bce63c20b7787"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 785,
+          "skip": 1,
+          "fail": 0
+        }
+      },
+      {
+        "label": "baseline-context-normal",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=20",
+          "-timeout=180s",
+          "-run=^TestNativeContext",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1899910,
+        "sid": 1899910,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-context-normal.stdout",
+          "sha256": "cafd3d6ef478f2934e15c2590ade40da54b352b224c7a27a3deae8a9e7c0e814"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-context-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 160,
+          "skip": 0,
+          "fail": 0
+        },
+        "leaf_passes": 140
+      },
+      {
+        "label": "baseline-context-race",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=10",
+          "-timeout=180s",
+          "-race",
+          "-run=^TestNativeContext",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1899963,
+        "sid": 1899963,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-context-race.stdout",
+          "sha256": "a02f44249b6a8c8821a06a898722ec2be4804214365d27d51689abf81b7772dc"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/baseline-context-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 80,
+          "skip": 0,
+          "fail": 0
+        },
+        "leaf_passes": 70
+      },
+      {
+        "label": "build-test-baseline",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-c",
+          "-o",
+          "/data1/cpfs-native-context-l8lu921y/bench-baseline.test",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900046,
+        "sid": 1900046,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/build-test-baseline.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/build-test-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "label": "escape-baseline",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "build",
+          "-mod=readonly",
+          "-gcflags=github.com/lfhy/compactfs/fs/meta=-m=2",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900097,
+        "sid": 1900097,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/escape-baseline.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/escape-baseline.stderr",
+          "sha256": "db63ddaec61c459952b859e5d38ed0e48dd5a30194adc9a336d0e71fd8d9b17e"
+        }
+      },
+      {
+        "label": "ram-controls-baseline",
+        "variant": "baseline",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-context-l8lu921y/bench-baseline.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkNativePrepareCallbacks$",
+          "-test.benchmem",
+          "-test.benchtime=10000x",
+          "-test.count=1"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900133,
+        "sid": 1900133,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/ram-controls-baseline.stdout",
+          "sha256": "79860687c117a4b44bcf33d6883ef69b966b6f08557c7a0325bdb8eaabc961ec"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/ram-controls-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "label": "candidate-normal",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=300s",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900149,
+        "sid": 1900149,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-normal.stdout",
+          "sha256": "27fb71204ce9ae516cd396c7badcab93045cdfaa571a4a708e6a4732a2fee8a6"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 785,
+          "skip": 1,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-race",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=300s",
+          "-race",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900405,
+        "sid": 1900405,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-race.stdout",
+          "sha256": "57a80202247173d65559bab2d4f2877999bbbd03a0257b96e711a6242e16e908"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 785,
+          "skip": 1,
+          "fail": 0
+        }
+      },
+      {
+        "label": "candidate-context-normal",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=20",
+          "-timeout=180s",
+          "-run=^TestNativeContext",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900881,
+        "sid": 1900881,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-context-normal.stdout",
+          "sha256": "722554358fbf18bd364a886e545e13f24f9878b88a6ab630a422eea8aeb85917"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-context-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 160,
+          "skip": 0,
+          "fail": 0
+        },
+        "leaf_passes": 140
+      },
+      {
+        "label": "candidate-context-race",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=10",
+          "-timeout=180s",
+          "-race",
+          "-run=^TestNativeContext",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1900933,
+        "sid": 1900933,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-context-race.stdout",
+          "sha256": "9da89a24033bc577221069eedb1409495c9d51e1c095092631bb67740f4ff2bf"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/candidate-context-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "events": {
+          "pass": 80,
+          "skip": 0,
+          "fail": 0
+        },
+        "leaf_passes": 70
+      },
+      {
+        "label": "build-test-candidate",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-c",
+          "-o",
+          "/data1/cpfs-native-context-l8lu921y/bench-candidate.test",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1901013,
+        "sid": 1901013,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/build-test-candidate.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/build-test-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "label": "escape-candidate",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "go",
+          "build",
+          "-mod=readonly",
+          "-gcflags=github.com/lfhy/compactfs/fs/meta=-m=2",
+          "./fs/meta"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1901064,
+        "sid": 1901064,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/escape-candidate.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/escape-candidate.stderr",
+          "sha256": "7bc14cf313552603611d6a40c8ffad23829791a65855113c9d1cafb3e2c83dd9"
+        }
+      },
+      {
+        "label": "ram-controls-candidate",
+        "variant": "candidate",
+        "command": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-context-l8lu921y/bench-candidate.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkNativePrepareCallbacks$",
+          "-test.benchmem",
+          "-test.benchtime=10000x",
+          "-test.count=1"
+        ],
+        "exit_code": 0,
+        "completed": true,
+        "pid": 1901098,
+        "sid": 1901098,
+        "pid_absent": true,
+        "session_after": [],
+        "stdout": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/ram-controls-candidate.stdout",
+          "sha256": "2f5b33b3fd60eb0c5d9d81bb28bf00bc362a68d3f9c6acd1a6d9d8568f613a2a"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-context-l8lu921y/qa/ram-controls-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ],
+    "common_tests": {
+      "file": "fs/meta/native_context_test.go",
+      "sha256": "2897c056e30fee0a8a710d6918f58629e77abbb5bb38e6c4af516b99d9d8f22a",
+      "lines": 225,
+      "tops": 3,
+      "leaves": 7,
+      "normal_repeats_per_side": 20,
+      "race_repeats_per_side": 10,
+      "scope": "context Value/Deadline/Done/Err/Cause; sameattempt S-A-Aempty-S-A; independent frame values; real commit retry; canceled parent nested Range; observe contexts only within callbacks"
+    },
+    "sync_allocation_pass": true,
+    "sync_controls": {
+      "baseline": {
+        "BenchmarkNativePrepareCallbacks/callbacks-1/sync-single-put": {
+          "ns/op": 1351.0,
+          "callbacks/op": 1.0,
+          "ns/callback": 1351.0,
+          "B/op": 1424.0,
+          "allocs/op": 25.0
+        },
+        "BenchmarkNativePrepareCallbacks/callbacks-1/sync-unlink-three-ops": {
+          "ns/op": 4536.0,
+          "callbacks/op": 1.0,
+          "ns/callback": 4536.0,
+          "B/op": 4104.0,
+          "allocs/op": 66.0
+        }
+      },
+      "candidate": {
+        "BenchmarkNativePrepareCallbacks/callbacks-1/sync-single-put": {
+          "ns/op": 1567.0,
+          "callbacks/op": 1.0,
+          "ns/callback": 1567.0,
+          "B/op": 1424.0,
+          "allocs/op": 25.0
+        },
+        "BenchmarkNativePrepareCallbacks/callbacks-1/sync-unlink-three-ops": {
+          "ns/op": 4749.0,
+          "callbacks/op": 1.0,
+          "ns/callback": 4749.0,
+          "B/op": 4104.0,
+          "allocs/op": 66.0
+        }
+      }
+    },
+    "binaries": {
+      "baseline": {
+        "path": "/data1/cpfs-native-context-l8lu921y/bench-baseline.test",
+        "sha256": "19aad3960bd6a67add79c3e22dcafc7b30fc20561e8bc3e83c4d159ca6e54419"
+      },
+      "candidate": {
+        "path": "/data1/cpfs-native-context-l8lu921y/bench-candidate.test",
+        "sha256": "a35826529976e4718ccb400c82566eb4bd82968e31057717fd306a08508c5414"
+      }
+    },
+    "scope": "Metadata package normal/race, repeated context tests, test ELFs and library escape analysis. No candidate product build/full-repository qualification; no runtime adoption."
+  },
+  "screen": {
+    "completed": true,
+    "outer_exec_session": 60994,
+    "outer_actual_exit_code": 0,
+    "started_epoch": 1794666419.1685545,
+    "finished_epoch": 1794666620.4924698,
+    "counts": {
+      "measured_rows": 32,
+      "formal_audits": 64,
+      "formal_generations": 128,
+      "qualification_invocations": 16,
+      "qualification_generations": 32,
+      "measured_API_operations": 64000000,
+      "probe_API_operations": 32,
+      "qualification_API_operations": 16
+    },
+    "order": [
+      [
+        0,
+        0,
+        "baseline"
+      ],
+      [
+        0,
+        1,
+        "candidate"
+      ],
+      [
+        1,
+        0,
+        "candidate"
+      ],
+      [
+        1,
+        1,
+        "baseline"
+      ]
+    ],
+    "gate_pass": false,
+    "cells": [
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 860.8016622499999,
+            "total_ns_op": 861.192965,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "API_ns_op": 888.3171195,
+            "total_ns_op": 888.733714,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 1.0319649211388358,
+          "total_ns_op": 1.0319797654176146
+        },
+        "pairs": [
+          {
+            "API_ns_op": 1.0124242487550246,
+            "total_ns_op": 1.0124086429273038
+          },
+          {
+            "API_ns_op": 1.0514751756970293,
+            "total_ns_op": 1.0515216563006249
+          }
+        ],
+        "time_pass": false,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": false
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 837.5516560000001,
+            "total_ns_op": 837.9266130000001,
+            "B/op": 591.5,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "API_ns_op": 851.23857175,
+            "total_ns_op": 851.6040525000001,
+            "B/op": 591.5,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 1.0163415780411278,
+          "total_ns_op": 1.0163229563159846
+        },
+        "pairs": [
+          {
+            "API_ns_op": 1.022025185448554,
+            "total_ns_op": 1.0219959875319884
+          },
+          {
+            "API_ns_op": 1.0107690152645683,
+            "total_ns_op": 1.0107607013292008
+          }
+        ],
+        "time_pass": true,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": true
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 897.11619275,
+            "total_ns_op": 897.56395375,
+            "B/op": 623.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "API_ns_op": 915.55524175,
+            "total_ns_op": 916.22991275,
+            "B/op": 623.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 1.0205536909811843,
+          "total_ns_op": 1.0207962440136038
+        },
+        "pairs": [
+          {
+            "API_ns_op": 1.0307112466874015,
+            "total_ns_op": 1.0307501685847933
+          },
+          {
+            "API_ns_op": 1.0104059919446977,
+            "total_ns_op": 1.0108539736754705
+          }
+        ],
+        "time_pass": true,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": true
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 1021.9022355,
+            "total_ns_op": 1022.54674775,
+            "B/op": 738.5,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "API_ns_op": 1022.826508,
+            "total_ns_op": 1023.857837,
+            "B/op": 737.5,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 1.0009044627439805,
+          "total_ns_op": 1.0012821802552156
+        },
+        "pairs": [
+          {
+            "API_ns_op": 1.0009486106219194,
+            "total_ns_op": 1.0015435498220555
+          },
+          {
+            "API_ns_op": 1.0008603893386614,
+            "total_ns_op": 1.0010213297647874
+          }
+        ],
+        "time_pass": true,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": true
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 899.657319,
+            "total_ns_op": 900.224515,
+            "B/op": 684.5,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "API_ns_op": 885.465547,
+            "total_ns_op": 885.9676425,
+            "B/op": 668.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 0.9842253581443936,
+          "total_ns_op": 0.9841629812758432
+        },
+        "pairs": [
+          {
+            "API_ns_op": 0.9824283257326832,
+            "total_ns_op": 0.9825943341239299
+          },
+          {
+            "API_ns_op": 0.9860278930340163,
+            "total_ns_op": 0.9857366713017656
+          }
+        ],
+        "time_pass": false,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": false
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 897.23778525,
+            "total_ns_op": 897.70819825,
+            "B/op": 655.5,
+            "allocs/op": 8.0
+          },
+          "candidate": {
+            "API_ns_op": 871.99619175,
+            "total_ns_op": 872.61314525,
+            "B/op": 639.5,
+            "allocs/op": 7.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 0.9718674425944211,
+          "total_ns_op": 0.9720454229459856
+        },
+        "pairs": [
+          {
+            "API_ns_op": 0.983283861875992,
+            "total_ns_op": 0.9836875827633829
+          },
+          {
+            "API_ns_op": 0.9605917183453561,
+            "total_ns_op": 0.9605486627389604
+          }
+        ],
+        "time_pass": false,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": false
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 958.61955425,
+            "total_ns_op": 959.31693075,
+            "B/op": 687.5,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "API_ns_op": 946.81784525,
+            "total_ns_op": 947.2663474999999,
+            "B/op": 672.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 0.987688850130714,
+          "total_ns_op": 0.9874383711329072
+        },
+        "pairs": [
+          {
+            "API_ns_op": 0.9868123318173331,
+            "total_ns_op": 0.9864046778193521
+          },
+          {
+            "API_ns_op": 0.9885615449025907,
+            "total_ns_op": 0.988467885305053
+          }
+        ],
+        "time_pass": false,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": false
+      },
+      {
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "medians": {
+          "baseline": {
+            "API_ns_op": 1059.69898075,
+            "total_ns_op": 1060.159826,
+            "B/op": 698.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "API_ns_op": 1046.5615745,
+            "total_ns_op": 1046.9640175,
+            "B/op": 682.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios": {
+          "API_ns_op": 0.9876026999283306,
+          "total_ns_op": 0.9875530008057483
+        },
+        "pairs": [
+          {
+            "API_ns_op": 1.0062316839216439,
+            "total_ns_op": 1.0063534445228381
+          },
+          {
+            "API_ns_op": 0.9696604758356081,
+            "total_ns_op": 0.9694515830604726
+          }
+        ],
+        "time_pass": false,
+        "allocation_pass": true,
+        "window_pass": true,
+        "pass_all": false
+      }
+    ],
+    "rows": [
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 2000000\t       901.7 ns/op\t         1.802 api-seconds\t         2.000 open-generations\t         0.6364 terminal-sync-ns/op\t       901.0 write-return-ns/op\t     684 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 901.7,
+          "api-seconds": 1.802,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.6364,
+          "write-return-ns/op": 901.0,
+          "B/op": 684.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 901.03258,
+        "total_ns_op": 901.66921,
+        "window_pass": true,
+        "API_ns": 1802065160,
+        "through_Sync_ns": 1803338420,
+        "terminal_Sync_ns": 1272851,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 2000000\t       892.1 ns/op\t         1.783 api-seconds\t         2.000 open-generations\t         0.3922 terminal-sync-ns/op\t       891.7 write-return-ns/op\t     656 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 892.1,
+          "api-seconds": 1.783,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3922,
+          "write-return-ns/op": 891.7,
+          "B/op": 656.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 891.674763,
+        "total_ns_op": 892.067208,
+        "window_pass": true,
+        "API_ns": 1783349526,
+        "through_Sync_ns": 1784134416,
+        "terminal_Sync_ns": 784480,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 2000000\t       957.4 ns/op\t         1.913 api-seconds\t         2.000 open-generations\t         0.8493 terminal-sync-ns/op\t       956.5 write-return-ns/op\t     688 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 957.4,
+          "api-seconds": 1.913,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.8493,
+          "write-return-ns/op": 956.5,
+          "B/op": 688.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 956.5241425,
+        "total_ns_op": 957.373781,
+        "window_pass": true,
+        "API_ns": 1913048285,
+        "through_Sync_ns": 1914747562,
+        "terminal_Sync_ns": 1698618,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 2000000\t      1040 ns/op\t         2.080 api-seconds\t         2.000 open-generations\t         0.2780 terminal-sync-ns/op\t      1040 write-return-ns/op\t     698 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 1040.0,
+          "api-seconds": 2.08,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.278,
+          "write-return-ns/op": 1040.0,
+          "B/op": 698.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 1039.799207,
+        "total_ns_op": 1040.0773905,
+        "window_pass": true,
+        "API_ns": 2079598414,
+        "through_Sync_ns": 2080154781,
+        "terminal_Sync_ns": 555965,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 2000000\t       860.5 ns/op\t         1.720 api-seconds\t         2.000 open-generations\t         0.4179 terminal-sync-ns/op\t       860.1 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 860.5,
+          "api-seconds": 1.72,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4179,
+          "write-return-ns/op": 860.1,
+          "B/op": 616.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 860.1311605,
+        "total_ns_op": 860.5493415,
+        "window_pass": true,
+        "API_ns": 1720262321,
+        "through_Sync_ns": 1721098683,
+        "terminal_Sync_ns": 835833,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 2000000\t       829.7 ns/op\t         1.659 api-seconds\t         2.000 open-generations\t         0.3757 terminal-sync-ns/op\t       829.3 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 829.7,
+          "api-seconds": 1.659,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3757,
+          "write-return-ns/op": 829.3,
+          "B/op": 592.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 829.289022,
+        "total_ns_op": 829.664932,
+        "window_pass": true,
+        "API_ns": 1658578044,
+        "through_Sync_ns": 1659329864,
+        "terminal_Sync_ns": 751427,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 2000000\t       897.0 ns/op\t         1.793 api-seconds\t         2.000 open-generations\t         0.3573 terminal-sync-ns/op\t       896.7 write-return-ns/op\t     623 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 897.0,
+          "api-seconds": 1.793,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3573,
+          "write-return-ns/op": 896.7,
+          "B/op": 623.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 896.6807105,
+        "total_ns_op": 897.038204,
+        "window_pass": true,
+        "API_ns": 1793361421,
+        "through_Sync_ns": 1794076408,
+        "terminal_Sync_ns": 714576,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1901458,
+        "sid": 1901458,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 2000000\t      1022 ns/op\t         2.042 api-seconds\t         2.000 open-generations\t         0.4906 terminal-sync-ns/op\t      1021 write-return-ns/op\t     739 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 1022.0,
+          "api-seconds": 2.042,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4906,
+          "write-return-ns/op": 1021.0,
+          "B/op": 739.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 1021.0395895,
+        "total_ns_op": 1021.5303565,
+        "window_pass": true,
+        "API_ns": 2042079179,
+        "through_Sync_ns": 2043060713,
+        "terminal_Sync_ns": 981140,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 2000000\t       886.0 ns/op\t         1.770 api-seconds\t         2.000 open-generations\t         0.7749 terminal-sync-ns/op\t       885.2 write-return-ns/op\t     668 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 886.0,
+          "api-seconds": 1.77,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.7749,
+          "write-return-ns/op": 885.2,
+          "B/op": 668.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 885.199929,
+        "total_ns_op": 885.975057,
+        "window_pass": true,
+        "API_ns": 1770399858,
+        "through_Sync_ns": 1771950114,
+        "terminal_Sync_ns": 1549807,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 2000000\t       877.5 ns/op\t         1.754 api-seconds\t         2.000 open-generations\t         0.7458 terminal-sync-ns/op\t       876.8 write-return-ns/op\t     640 B/op\t       7 allocs/op",
+        "metrics": {
+          "ns/op": 877.5,
+          "api-seconds": 1.754,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.7458,
+          "write-return-ns/op": 876.8,
+          "B/op": 640.0,
+          "allocs/op": 7.0
+        },
+        "API_ns_op": 876.7694045,
+        "total_ns_op": 877.5154355,
+        "window_pass": true,
+        "API_ns": 1753538809,
+        "through_Sync_ns": 1755030871,
+        "terminal_Sync_ns": 1491604,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 2000000\t       944.4 ns/op\t         1.888 api-seconds\t         2.000 open-generations\t         0.4479 terminal-sync-ns/op\t       943.9 write-return-ns/op\t     672 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 944.4,
+          "api-seconds": 1.888,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4479,
+          "write-return-ns/op": 943.9,
+          "B/op": 672.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 943.9098195,
+        "total_ns_op": 944.357976,
+        "window_pass": true,
+        "API_ns": 1887819639,
+        "through_Sync_ns": 1888715952,
+        "terminal_Sync_ns": 895818,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 2000000\t      1047 ns/op\t         2.093 api-seconds\t         2.000 open-generations\t         0.4063 terminal-sync-ns/op\t      1046 write-return-ns/op\t     682 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 1047.0,
+          "api-seconds": 2.093,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4063,
+          "write-return-ns/op": 1046.0,
+          "B/op": 682.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 1046.278907,
+        "total_ns_op": 1046.6854645,
+        "window_pass": true,
+        "API_ns": 2092557814,
+        "through_Sync_ns": 2093370929,
+        "terminal_Sync_ns": 812669,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 2000000\t       871.2 ns/op\t         1.742 api-seconds\t         2.000 open-generations\t         0.4097 terminal-sync-ns/op\t       870.8 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 871.2,
+          "api-seconds": 1.742,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4097,
+          "write-return-ns/op": 870.8,
+          "B/op": 616.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 870.817644,
+        "total_ns_op": 871.227591,
+        "window_pass": true,
+        "API_ns": 1741635288,
+        "through_Sync_ns": 1742455182,
+        "terminal_Sync_ns": 819431,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 2000000\t       847.9 ns/op\t         1.695 api-seconds\t         2.000 open-generations\t         0.3595 terminal-sync-ns/op\t       847.6 write-return-ns/op\t     591 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 847.9,
+          "api-seconds": 1.695,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3595,
+          "write-return-ns/op": 847.6,
+          "B/op": 591.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 847.5542665,
+        "total_ns_op": 847.9142315,
+        "window_pass": true,
+        "API_ns": 1695108533,
+        "through_Sync_ns": 1695828463,
+        "terminal_Sync_ns": 719019,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 2000000\t       924.6 ns/op\t         1.848 api-seconds\t         2.000 open-generations\t         0.4032 terminal-sync-ns/op\t       924.2 write-return-ns/op\t     623 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 924.6,
+          "api-seconds": 1.848,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4032,
+          "write-return-ns/op": 924.2,
+          "B/op": 623.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 924.218893,
+        "total_ns_op": 924.62228,
+        "window_pass": true,
+        "API_ns": 1848437786,
+        "through_Sync_ns": 1849244560,
+        "terminal_Sync_ns": 806367,
+        "operations": 2000000
+      },
+      {
+        "pair": 0,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1901474,
+        "sid": 1901474,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 2000000\t      1023 ns/op\t         2.044 api-seconds\t         2.000 open-generations\t         1.099 terminal-sync-ns/op\t      1022 write-return-ns/op\t     738 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 1023.0,
+          "api-seconds": 2.044,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 1.099,
+          "write-return-ns/op": 1022.0,
+          "B/op": 738.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 1022.0081585,
+        "total_ns_op": 1023.1071395,
+        "window_pass": true,
+        "API_ns": 2044016317,
+        "through_Sync_ns": 2046214279,
+        "terminal_Sync_ns": 2197472,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 2000000\t       886.0 ns/op\t         1.771 api-seconds\t         2.000 open-generations\t         0.2287 terminal-sync-ns/op\t       885.7 write-return-ns/op\t     668 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 886.0,
+          "api-seconds": 1.771,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.2287,
+          "write-return-ns/op": 885.7,
+          "B/op": 668.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 885.731165,
+        "total_ns_op": 885.960228,
+        "window_pass": true,
+        "API_ns": 1771462330,
+        "through_Sync_ns": 1771920456,
+        "terminal_Sync_ns": 457363,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 2000000\t       867.7 ns/op\t         1.734 api-seconds\t         2.000 open-generations\t         0.4877 terminal-sync-ns/op\t       867.2 write-return-ns/op\t     639 B/op\t       7 allocs/op",
+        "metrics": {
+          "ns/op": 867.7,
+          "api-seconds": 1.734,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4877,
+          "write-return-ns/op": 867.2,
+          "B/op": 639.0,
+          "allocs/op": 7.0
+        },
+        "API_ns_op": 867.222979,
+        "total_ns_op": 867.710855,
+        "window_pass": true,
+        "API_ns": 1734445958,
+        "through_Sync_ns": 1735421710,
+        "terminal_Sync_ns": 975339,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 2000000\t       950.2 ns/op\t         1.899 api-seconds\t         2.000 open-generations\t         0.4486 terminal-sync-ns/op\t       949.7 write-return-ns/op\t     672 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 950.2,
+          "api-seconds": 1.899,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4486,
+          "write-return-ns/op": 949.7,
+          "B/op": 672.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 949.725871,
+        "total_ns_op": 950.174719,
+        "window_pass": true,
+        "API_ns": 1899451742,
+        "through_Sync_ns": 1900349438,
+        "terminal_Sync_ns": 897199,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 2000000\t      1047 ns/op\t         2.094 api-seconds\t         2.000 open-generations\t         0.3981 terminal-sync-ns/op\t      1047 write-return-ns/op\t     682 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 1047.0,
+          "api-seconds": 2.094,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3981,
+          "write-return-ns/op": 1047.0,
+          "B/op": 682.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 1046.844242,
+        "total_ns_op": 1047.2425705,
+        "window_pass": true,
+        "API_ns": 2093688484,
+        "through_Sync_ns": 2094485141,
+        "terminal_Sync_ns": 796159,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 2000000\t       906.2 ns/op\t         1.812 api-seconds\t         2.000 open-generations\t         0.4230 terminal-sync-ns/op\t       905.8 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 906.2,
+          "api-seconds": 1.812,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.423,
+          "write-return-ns/op": 905.8,
+          "B/op": 616.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 905.816595,
+        "total_ns_op": 906.239837,
+        "window_pass": true,
+        "API_ns": 1811633190,
+        "through_Sync_ns": 1812479674,
+        "terminal_Sync_ns": 846038,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 2000000\t       855.3 ns/op\t         1.710 api-seconds\t         2.000 open-generations\t         0.3708 terminal-sync-ns/op\t       854.9 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 855.3,
+          "api-seconds": 1.71,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3708,
+          "write-return-ns/op": 854.9,
+          "B/op": 592.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 854.922877,
+        "total_ns_op": 855.2938735,
+        "window_pass": true,
+        "API_ns": 1709845754,
+        "through_Sync_ns": 1710587747,
+        "terminal_Sync_ns": 741590,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 2000000\t       907.8 ns/op\t         1.814 api-seconds\t         2.000 open-generations\t         0.9458 terminal-sync-ns/op\t       906.9 write-return-ns/op\t     623 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 907.8,
+          "api-seconds": 1.814,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.9458,
+          "write-return-ns/op": 906.9,
+          "B/op": 623.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 906.8915905,
+        "total_ns_op": 907.8375455,
+        "window_pass": true,
+        "API_ns": 1813783181,
+        "through_Sync_ns": 1815675091,
+        "terminal_Sync_ns": 1891512,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1901495,
+        "sid": 1901495,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 2000000\t      1025 ns/op\t         2.047 api-seconds\t         2.000 open-generations\t         0.9635 terminal-sync-ns/op\t      1024 write-return-ns/op\t     737 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 1025.0,
+          "api-seconds": 2.047,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.9635,
+          "write-return-ns/op": 1024.0,
+          "B/op": 737.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 1023.6448575,
+        "total_ns_op": 1024.6085345,
+        "window_pass": true,
+        "API_ns": 2047289715,
+        "through_Sync_ns": 2049217069,
+        "terminal_Sync_ns": 1926921,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 2000000\t       898.8 ns/op\t         1.797 api-seconds\t         2.000 open-generations\t         0.4976 terminal-sync-ns/op\t       898.3 write-return-ns/op\t     685 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 898.8,
+          "api-seconds": 1.797,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.4976,
+          "write-return-ns/op": 898.3,
+          "B/op": 685.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 898.282058,
+        "total_ns_op": 898.77982,
+        "window_pass": true,
+        "API_ns": 1796564116,
+        "through_Sync_ns": 1797559640,
+        "terminal_Sync_ns": 995113,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 2000000\t       903.3 ns/op\t         1.806 api-seconds\t         2.000 open-generations\t         0.5482 terminal-sync-ns/op\t       902.8 write-return-ns/op\t     655 B/op\t       8 allocs/op",
+        "metrics": {
+          "ns/op": 903.3,
+          "api-seconds": 1.806,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.5482,
+          "write-return-ns/op": 902.8,
+          "B/op": 655.0,
+          "allocs/op": 8.0
+        },
+        "API_ns_op": 902.8008075,
+        "total_ns_op": 903.3491885,
+        "window_pass": true,
+        "API_ns": 1805601615,
+        "through_Sync_ns": 1806698377,
+        "terminal_Sync_ns": 1096340,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 2000000\t       961.3 ns/op\t         1.921 api-seconds\t         2.000 open-generations\t         0.5449 terminal-sync-ns/op\t       960.7 write-return-ns/op\t     687 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 961.3,
+          "api-seconds": 1.921,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.5449,
+          "write-return-ns/op": 960.7,
+          "B/op": 687.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 960.714966,
+        "total_ns_op": 961.2600805,
+        "window_pass": true,
+        "API_ns": 1921429932,
+        "through_Sync_ns": 1922520161,
+        "terminal_Sync_ns": 1089792,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 2000000\t      1080 ns/op\t         2.159 api-seconds\t         2.000 open-generations\t         0.6425 terminal-sync-ns/op\t      1080 write-return-ns/op\t     698 B/op\t       9 allocs/op",
+        "metrics": {
+          "ns/op": 1080.0,
+          "api-seconds": 2.159,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.6425,
+          "write-return-ns/op": 1080.0,
+          "B/op": 698.0,
+          "allocs/op": 9.0
+        },
+        "API_ns_op": 1079.5987545,
+        "total_ns_op": 1080.2422615,
+        "window_pass": true,
+        "API_ns": 2159197509,
+        "through_Sync_ns": 2160484523,
+        "terminal_Sync_ns": 1285018,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 2000000\t       861.8 ns/op\t         1.723 api-seconds\t         2.000 open-generations\t         0.3642 terminal-sync-ns/op\t       861.5 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 861.8,
+          "api-seconds": 1.723,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3642,
+          "write-return-ns/op": 861.5,
+          "B/op": 616.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 861.472164,
+        "total_ns_op": 861.8365885,
+        "window_pass": true,
+        "API_ns": 1722944328,
+        "through_Sync_ns": 1723673177,
+        "terminal_Sync_ns": 728385,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 2000000\t       846.2 ns/op\t         1.692 api-seconds\t         2.000 open-generations\t         0.3738 terminal-sync-ns/op\t       845.8 write-return-ns/op\t     591 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 846.2,
+          "api-seconds": 1.692,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.3738,
+          "write-return-ns/op": 845.8,
+          "B/op": 591.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 845.81429,
+        "total_ns_op": 846.188294,
+        "window_pass": true,
+        "API_ns": 1691628580,
+        "through_Sync_ns": 1692376588,
+        "terminal_Sync_ns": 747582,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 2000000\t       898.1 ns/op\t         1.795 api-seconds\t         2.000 open-generations\t         0.5378 terminal-sync-ns/op\t       897.6 write-return-ns/op\t     623 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 898.1,
+          "api-seconds": 1.795,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.5378,
+          "write-return-ns/op": 897.6,
+          "B/op": 623.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 897.551675,
+        "total_ns_op": 898.0897035,
+        "window_pass": true,
+        "API_ns": 1795103350,
+        "through_Sync_ns": 1796179407,
+        "terminal_Sync_ns": 1075647,
+        "operations": 2000000
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1901526,
+        "sid": 1901526,
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 2000000\t      1024 ns/op\t         2.046 api-seconds\t         2.000 open-generations\t         0.7979 terminal-sync-ns/op\t      1023 write-return-ns/op\t     738 B/op\t      10 allocs/op",
+        "metrics": {
+          "ns/op": 1024.0,
+          "api-seconds": 2.046,
+          "open-generations": 2.0,
+          "terminal-sync-ns/op": 0.7979,
+          "write-return-ns/op": 1023.0,
+          "B/op": 738.0,
+          "allocs/op": 10.0
+        },
+        "API_ns_op": 1022.7648815,
+        "total_ns_op": 1023.563139,
+        "window_pass": true,
+        "API_ns": 2045529763,
+        "through_Sync_ns": 2047126278,
+        "terminal_Sync_ns": 1595895,
+        "operations": 2000000
+      }
+    ],
+    "minimum_measured_API_seconds": 1.658578044,
+    "worst_individual_pair_time_ratio": 1.0515216563006249,
+    "time_gates_failed": [
+      "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+      "BenchmarkAttributesQueueSync/native/hot1024/P1",
+      "BenchmarkAttributesQueueSync/native/hot1024/P16",
+      "BenchmarkAttributesQueueSync/native/wide100k/P1",
+      "BenchmarkAttributesQueueSync/native/wide100k/P16"
+    ],
+    "all_allocation_gates_pass": true,
+    "all_window_gates_pass": true,
+    "no_sample_replacement_or_retry": true
+  },
+  "independent_review": {
+    "completed": true,
+    "integrity_pass": true,
+    "checks_passed": 3657,
+    "arithmetic": "Fractions from original audit nanoseconds; two-process medians and every pairing, stdout rounding verified; preserves original allocation tokens",
+    "limitations": [
+      "Checker author also reviewed runner; independent raw arithmetic, not organizational independence.",
+      "Full-field validation follows the frozen Go benchmark audits; no dataset traversal or engine open here.",
+      "Go framework probes and qualification are separate from measured rows. RAM controls gate allocations only.",
+      "API and continuous through-Sync timers have different boundaries; medians are time medians, not rate medians.",
+      "No FUSE, XFS, deployment, current profile, or whole-goal performance claim."
+    ]
+  },
+  "resources": {
+    "phase": "screen",
+    "created_epoch": 1794666641.4305081,
+    "source_bindings": 2459,
+    "source_unchanged": true,
+    "production_unchanged": true,
+    "protected_mounts_unchanged": true,
+    "recorded_PIDs": 20,
+    "recorded_SIDs": 20,
+    "live_recorded_processes": [],
+    "owned_mounts": [],
+    "owned_unix_sockets": [],
+    "owned_entries": {
+      "tmp": [],
+      "volumes": []
+    },
+    "binary_bindings": {
+      "baseline": true,
+      "candidate": true
+    },
+    "passed": true
+  },
+  "scope": [
+    "Component screen only: real100k Namespace, real512queue/100us256batch, default50ms SyncInterval and immediate terminalSync.",
+    "Metadata-only attrs; sentinel raw1-byte Ref/xattr retained. No data/compression throughput, RSS or crash-power-loss measurement.",
+    "Go framework probes and1x qualification separate from measured32rows; ordinary close/fresh validation not crash proof.",
+    "Two pairs are a rejection screen, insufficient to prove a stable1-3% performance gain or a causal allocation-to-time relationship.",
+    "3% component gate does not redefine the full XFS goal. No new FUSE/XFS/xfstests/deployment or default/format/sync-boundary change.",
+    "Main runtime unchanged; main only225line common regression plus guide/map and this evidence."
+  ],
+  "artifact_refs": {
+    "plan": {
+      "path": "/data1/cpfs-native-context-l8lu921y/plan.json",
+      "sha256": "923d65508606b7f3d4f3afad8a880022643b2503945b1e4f84bb25351339e287"
+    },
+    "source_freeze": {
+      "path": "/data1/cpfs-native-context-l8lu921y/freeze.json",
+      "sha256": "5ad681abe2f7c61636e152da68994399ef9236a6d7388a64525af5d2e68ee7e6"
+    },
+    "screen_ready": {
+      "path": "/data1/cpfs-native-context-l8lu921y/screen-ready.json",
+      "sha256": "85bad48e4c77a0c7bdfc52196fc9ba73bebe6b611712a5bcf4f65738361141fb"
+    },
+    "QA": {
+      "path": "/data1/cpfs-native-context-l8lu921y/qa/result.json",
+      "sha256": "f9f80240c103732253fb2c981433dd5c53eb326062250d5c6f1a892fa9f73cc6"
+    },
+    "QA_terminal_guard": {
+      "path": "/data1/cpfs-native-context-l8lu921y/qa-terminal-guard.json",
+      "sha256": "f4d3a9bd8b3a72e2adbceb12ee4d139c496554bb988d685d6321400379767861"
+    },
+    "raw": {
+      "path": "/data1/cpfs-native-context-l8lu921y/screen/results.json",
+      "sha256": "4dc597be7d1a9b0090112c9320767ccdc85f9d0f7cee1587f22cd29ceb933d09"
+    },
+    "independent_review": {
+      "path": "/data1/cpfs-native-context-l8lu921y/screen-independent.json",
+      "sha256": "84fb2b48426a023070a280d5ba9d08d3576ce36080cc143ac7bdccaa3069d266"
+    },
+    "screen_terminal_guard": {
+      "path": "/data1/cpfs-native-context-l8lu921y/screen-terminal-guard.json",
+      "sha256": "2243392d11e203b5c2af9e9d38c88417352ab5aebc0fd0987f61acc4b30b786c"
+    },
+    "environment": {
+      "path": "/data1/cpfs-native-context-l8lu921y/environment.json",
+      "sha256": "cbb0ca379fc02580fb701c61ca19e8bb4b8d6856c8c347d9bbba8f9293a20b58"
+    },
+    "main_test_verification": {
+      "path": "/data1/cpfs-native-context-l8lu921y/main-common-test-verification.json",
+      "sha256": "2cce739f0a5914a4d493ed31a5ecbe105bb9042612e7cb6fa522f5499917df1b"
+    },
+    "runner": {
+      "path": "/data1/cpfs-native-context-l8lu921y/tools/run.py",
+      "sha256": "40b2d93de70b0a538486b198566cdc3034753e516aa5152d7b1d4310e297d47b"
+    },
+    "checker": {
+      "path": "/data1/cpfs-native-context-l8lu921y/tools/check-screen.py",
+      "sha256": "8269462561d6bb90265139366fbaec043005601ae85055cbe6e096e7a7d311e9"
+    },
+    "terminal_guard_tool": {
+      "path": "/data1/cpfs-native-context-l8lu921y/tools/terminal-guard.py",
+      "sha256": "735b1511165bc3a19395a6b0823270dd9fc67674a650f0804aaae5c19cce4fcd"
+    },
+    "publisher": {
+      "path": "/data1/cpfs-native-context-l8lu921y/tools/publish.py",
+      "sha256": "26bcc5f6c6891b7da02e6c570eeeae5f16cd040017744989588535ea27bf1f1b"
+    }
+  }
+}

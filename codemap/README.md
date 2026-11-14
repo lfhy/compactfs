@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[Native批次context复用筛选](../docs/metadata-native-context-validation-20261114.md)及[JSON](../docs/metadata-native-context-validation-20261114.json)保留AB/BA全部32行、6400万正式API及128普通代；native四格约少16B/1alloc，但耗时改善1.2%–2.8%均未过3%组件门，bbolt hotP1控制也失败，候选未采用。共同context语义回归单独提交，普通/race、完整100k/fresh、3657项复算及资源守卫通过；不把小正值或分配下降当FUSE/XFS收益，无新产品或部署。
+
 [当前Native属性准入分片筛选](../docs/metadata-native-attribute-stripe-validation-20261114.md)及[JSON](../docs/metadata-native-attribute-stripe-validation-20261114.json)记录全局写锁改共享锁/已有inode分片的固定八窗负结果：三轴未过门槛，运行时未采用。5120万次修改、完整同步重开与独立终审通过，单pair、原失败及测试修复分别保留；无新XFS或整体达标结论。
 
 [当前 CREATE 分配归因](../docs/metadata-create-allocation-profile-20261113.md)及[配对 JSON](../docs/metadata-create-allocation-profile-20261113.json)以7bf3真实挂载、262144次创建的同进程累计分配差分定位树节点与批次描述符；保留默认采样、边界forced GC、完整重开及离线修正，不将分配比例当作已实现加速。
