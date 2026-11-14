@@ -1,0 +1,1324 @@
+{
+  "kind": "r8-clone-netpoll-ram-validation-v1",
+  "draft": false,
+  "root": "/data1/cpfs-epoll-a2i5e6yn",
+  "base_commit": "7090779d5063013040d411764c24fc43449ee0a9",
+  "decision": {
+    "status": "REJECT",
+    "API_and_correctness_completed": true,
+    "performance_gate_pass": false,
+    "runtime_migration": false,
+    "whole_XFS_goal_met": false,
+    "all_samples_preserved": true,
+    "reason": "C/B P16 every-round10% target not achieved; all C/B P1 rate and CPU guards failed; C/S also fails five of six rate guards. P16 round3 small positive retained. No product migration."
+  },
+  "experiment": {
+    "S": "official go-fuse v2.12.1, one blocking /dev/fuse FD",
+    "B": "same clone fork as C; canonical+one IOC_CLONE FD, both blocking",
+    "C": "same clone fork as B; exactly two O_NONBLOCK runtime-pollable FDs",
+    "business_source_byte_identical_reuse": true,
+    "RAM_Node": "independent per-inode mode/ctime, TTL3600s/Getattr, successful Setattr reply TTL0; default_permissions/noatime; no storage engine or persistence",
+    "sdk_changes": [
+      "immutable process-local blocking2/netpoll2 selector",
+      "SetNonblock before NewFile and zero read-deadline poll-registration check",
+      "RawConn.Read EAGAIN parks in runtime netpoll; writes remain Control",
+      "reply receiving FD, notification canonical; old connection budget and cancellation handling retained"
+    ],
+    "binary_identities": {
+      "/data1/cpfs-epoll-a2i5e6yn/ram-fuse-stock": "41043cfda2d3ed51fb375c4d226695ba7236dd95ddbaf92050509bbaab1a36a3",
+      "/data1/cpfs-epoll-a2i5e6yn/ram-fuse-clone": "b3adcb570880796a058b617eb4caeb0976128e8148c569485f2485f14c0dd439",
+      "/data1/cpfs-epoll-a2i5e6yn/chmod-helper": "38f7eec1625e3b46ab6ef6452ebac0777a45eb095b1de5642fece4722d02796f"
+    },
+    "source_boundary": "S/B use RawConn.Control + syscall.Read; Control does not acquire the per-File readLock. C uses RawConn.Read and acquires its independent File read lock. NB+runtime-poll/read wrapper differences form a combined transport comparison; neither lock nor wakeup cost is isolated by this screen."
+  },
+  "protocol": {
+    "files": 100000,
+    "fixed_passes_per_API": 16,
+    "operations_per_API": 1600000,
+    "generations": 9,
+    "windows": 18,
+    "total_operations": 28800000,
+    "schedule": [
+      {
+        "round": 1,
+        "variant": "S",
+        "parallel_order": [
+          1,
+          16
+        ]
+      },
+      {
+        "round": 1,
+        "variant": "B",
+        "parallel_order": [
+          1,
+          16
+        ]
+      },
+      {
+        "round": 1,
+        "variant": "C",
+        "parallel_order": [
+          1,
+          16
+        ]
+      },
+      {
+        "round": 2,
+        "variant": "B",
+        "parallel_order": [
+          16,
+          1
+        ]
+      },
+      {
+        "round": 2,
+        "variant": "C",
+        "parallel_order": [
+          16,
+          1
+        ]
+      },
+      {
+        "round": 2,
+        "variant": "S",
+        "parallel_order": [
+          16,
+          1
+        ]
+      },
+      {
+        "round": 3,
+        "variant": "C",
+        "parallel_order": [
+          1,
+          16
+        ]
+      },
+      {
+        "round": 3,
+        "variant": "S",
+        "parallel_order": [
+          1,
+          16
+        ]
+      },
+      {
+        "round": 3,
+        "variant": "B",
+        "parallel_order": [
+          1,
+          16
+        ]
+      }
+    ],
+    "minimum_API_seconds": 2,
+    "per_API": "reset0644/fullvalidate → exact snapshot → measure16 complete passes → fullvalidate/exact snapshot; P switch has another reset/fullvalidate",
+    "environment": {
+      "cpu_affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "GOMAXPROCS": 8,
+      "HOME": "/root",
+      "GOWORK": "off",
+      "CGO_ENABLED": "0",
+      "daemon_GODEBUG": null,
+      "helper_GODEBUG": "asyncpreemptoff=1",
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "clock_ticks": 100
+    },
+    "profiles": false,
+    "cache_warmth": "full ordinary Lstat followed by FORCE_SYNC full-field comparison before each API; same paths/set across variants; not a cold-cache result",
+    "mixed_CPU": "helper self RUSAGE plus nearby explicit daemon PID /proc ticks divided by operations; mixed scopes and tick quantization, not exact API CPU/off-CPU time",
+    "gate": {
+      "all_api_seconds_at_least": 2,
+      "C_over_B": {
+        "P16_every_round_rate_ratio_at_least": 1.1,
+        "P1_every_round_rate_ratio_at_least": 0.97,
+        "every_pair_mixed_cpu_per_op_ratio_at_most": 1.1
+      },
+      "C_over_S": {
+        "every_P_every_round_rate_ratio_at_least": 0.97
+      },
+      "all_correctness_transport_lifecycle_source_production": true,
+      "failure_policy": "Any failed gate stops product migration; preserve every row, no extra sampling/retuning/retry."
+    }
+  },
+  "qualification": {
+    "completed": true,
+    "actual_parent_wait_exit_code": 0,
+    "review_checks": 351,
+    "review_mismatches": 0,
+    "windows": 6,
+    "generations": 3,
+    "operations": 3072,
+    "performance_evidence": false,
+    "all_six_API_SETATTR_equal_operations": true,
+    "FD_observations": "S one blocking FD/no FUSE epoll registration; B two blocking/no FUSE epoll registration; C two nonblocking/per-FD eventpoll tfd observed. Qualification review validates original snapshots."
+  },
+  "QA": [
+    {
+      "attempt": "qa-01",
+      "completed": true,
+      "commands": [
+        {
+          "name": "blocking2-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "blocking2-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "netpoll2-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "netpoll2-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "helper-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 26,
+            "skip": 0,
+            "fail": 0
+          }
+        },
+        {
+          "name": "helper-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 26,
+            "skip": 0,
+            "fail": 0
+          }
+        },
+        {
+          "name": "sdk-vet",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-ram-stock",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-ram-clone",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-helper",
+          "exit_code": 0,
+          "test_event_counts": null
+        }
+      ],
+      "source_freeze_at_that_attempt": "/data1/cpfs-epoll-a2i5e6yn/source-freeze-01.json"
+    },
+    {
+      "attempt": "qa-02",
+      "completed": true,
+      "commands": [
+        {
+          "name": "blocking2-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "blocking2-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "netpoll2-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "netpoll2-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 34,
+            "skip": 1,
+            "fail": 0
+          }
+        },
+        {
+          "name": "helper-normal",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 26,
+            "skip": 0,
+            "fail": 0
+          }
+        },
+        {
+          "name": "helper-race",
+          "exit_code": 0,
+          "test_event_counts": {
+            "pass": 26,
+            "skip": 0,
+            "fail": 0
+          }
+        },
+        {
+          "name": "sdk-vet",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-ram-stock",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-ram-clone",
+          "exit_code": 0,
+          "test_event_counts": null
+        },
+        {
+          "name": "build-helper",
+          "exit_code": 0,
+          "test_event_counts": null
+        }
+      ],
+      "source_freeze_at_that_attempt": "/data1/cpfs-epoll-a2i5e6yn/source-freeze-02.json"
+    }
+  ],
+  "QA_count_scope": "SDK34PASS1SKIP are Test event counts including parent+child, not a leaf count. Child-entry standalone skip expected; helper26PASS0SKIP. Every command0; QA02 SDK cleanup-test-only fix did not change the three ELFs.",
+  "cancellation_scope": {
+    "observed": "real mounted blocking2/netpoll2 target callback entered, kill owned client, observe ctx cancellation before Unmount, one callback and unchanged mode, normal Unmount/ServeDone/OnUnmount",
+    "not_proven": [
+      "kernel early INTERRUPT before registration or exact cross-FD receiving route",
+      "payload/splice/retrieve",
+      "product/default migration safety across full protocols or non-Linux"
+    ]
+  },
+  "history": [
+    {
+      "phase": "pre-Go QA-receipt source correction",
+      "detail": "qa-source-01.py retained; event count labeling/timeout logs/TMP cleanup inventory adjusted before first Go; plan and gates unchanged."
+    },
+    {
+      "phase": "QA01→QA02",
+      "detail": "both completed; fix only unexpected-success cleanup branch of registration-failure test to close File once, not raw-close same FD again; original test source/QA/freezes retained; final three binary SHA values identical."
+    },
+    {
+      "phase": "qualification01",
+      "actual_session": 49065,
+      "exit_code": 1,
+      "helper_invocations": 0,
+      "API_windows": 0,
+      "detail": "Official S ready then stats response!=200 assertion; actual HTTP status and response body were not saved. Socket-path default Host source plus explicit localhost succeeding support the Host explanation as inference. Original qualification-run retained; owned/prod cleanup passed."
+    },
+    {
+      "phase": "qualification02",
+      "actual_session": 19300,
+      "exit_code": 0,
+      "detail": "explicit localhost Host and distinct qualification-02-run/prior-Q path; source snapshots/correction receipt retained; unchanged runtime/helper ELFs, fixed N/schedule/gates. Final Python binding differs from earlier QA; current source-freeze rev3 is631 inputs."
+    }
+  ],
+  "formal": {
+    "status": "completed_rejected",
+    "actual_session": 59331,
+    "actual_wait_exit_code": 0,
+    "review_actual_session": 4459,
+    "review_actual_wait_exit_code": 0,
+    "review_checks": 1037,
+    "review_mismatches": 0,
+    "review_scope": "Independent receipt/raw-stdout recomputation by the common helper/runner author; not independent source authorship. Bound helper full-field checks are not re-executed on datasets.",
+    "source_bindings": {
+      "source": 631,
+      "ready": 6
+    },
+    "API_windows": 18,
+    "successful_operations": 28800000,
+    "mutation_errors": 0,
+    "total_helper_errors": 0,
+    "minimum_API_seconds": 3.491950438,
+    "ordinary_generations": 9,
+    "helper_commands": 72,
+    "umount_commands": 9,
+    "utility_commands": 81,
+    "utility_log_pairs": 81,
+    "daemon_log_pairs": 9,
+    "all_windows_SETATTR_equal_operations": true,
+    "all_windows_LOOKUP_GETATTR_zero": true,
+    "samples": [
+      {
+        "round": 1,
+        "variant": "S",
+        "parallel": 1,
+        "generation": 0,
+        "operations": 1600000,
+        "seconds": 17.279026153,
+        "ops_per_second": 92597.81111693072,
+        "cpu": {
+          "helper_cpu_seconds": 5.074846,
+          "daemon_cpu_seconds": 7.76,
+          "mixed_cpu_seconds": 12.834845999999999,
+          "mixed_cpu_seconds_per_op": 8.021778749999999e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "67a5a7b9653963fb45e0d9403e2026241e9b50584d816755bff889bb5370f1f9",
+        "after_digest": "7b61631f3de108953d95698ba7382f4dceee3747da6130d2c8b94d790572d20d"
+      },
+      {
+        "round": 1,
+        "variant": "S",
+        "parallel": 16,
+        "generation": 0,
+        "operations": 1600000,
+        "seconds": 3.709938005,
+        "ops_per_second": 431274.05305523425,
+        "cpu": {
+          "helper_cpu_seconds": 8.88918,
+          "daemon_cpu_seconds": 13.79,
+          "mixed_cpu_seconds": 22.67918,
+          "mixed_cpu_seconds_per_op": 1.4174487499999999e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "981d9e442feaadc278b739305beb005441232bbd0ee79c3dae14ff82fd72b7ca",
+        "after_digest": "8d963982b315376f6c35000f8df93022082105157cede9eaf9a940af9ea55ef9"
+      },
+      {
+        "round": 1,
+        "variant": "B",
+        "parallel": 1,
+        "generation": 1,
+        "operations": 1600000,
+        "seconds": 17.387400296,
+        "ops_per_second": 92020.65707132094,
+        "cpu": {
+          "helper_cpu_seconds": 5.049725,
+          "daemon_cpu_seconds": 7.96,
+          "mixed_cpu_seconds": 13.009725,
+          "mixed_cpu_seconds_per_op": 8.131078125e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "edf6be228d74e013adbc35a7d80be19874967f6a50a792cb6061a8fea4824961",
+        "after_digest": "a84f5a8082780edd7926fb91ea094d92ed5557e7173c981971ef6eba2fd41f88"
+      },
+      {
+        "round": 1,
+        "variant": "B",
+        "parallel": 16,
+        "generation": 1,
+        "operations": 1600000,
+        "seconds": 3.724906889,
+        "ops_per_second": 429540.9382513561,
+        "cpu": {
+          "helper_cpu_seconds": 8.855528,
+          "daemon_cpu_seconds": 13.24,
+          "mixed_cpu_seconds": 22.095528,
+          "mixed_cpu_seconds_per_op": 1.3809705000000001e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "1e97300c6828e30e7f484aee9abfe0ba2a6bf9fb0ec2142f705a57374558dee0",
+        "after_digest": "24389b79127eabbc0a9c2c25b90e21938a17b6b7e7ffc3b666e92c08ca68939d"
+      },
+      {
+        "round": 1,
+        "variant": "C",
+        "parallel": 1,
+        "generation": 2,
+        "operations": 1600000,
+        "seconds": 22.671065437,
+        "ops_per_second": 70574.53935926373,
+        "cpu": {
+          "helper_cpu_seconds": 5.412355,
+          "daemon_cpu_seconds": 24.33,
+          "mixed_cpu_seconds": 29.742354999999996,
+          "mixed_cpu_seconds_per_op": 1.8588971874999998e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "c7c7806cb5a89343cb51b6b74df9c71423a765b986b68c4f14276418b759a0a4",
+        "after_digest": "0c602614107c5c695a9d89944c6a0173453886684a8bf212ca8e2c625aef88cd"
+      },
+      {
+        "round": 1,
+        "variant": "C",
+        "parallel": 16,
+        "generation": 2,
+        "operations": 1600000,
+        "seconds": 4.082218486,
+        "ops_per_second": 391943.7446788339,
+        "cpu": {
+          "helper_cpu_seconds": 6.721749,
+          "daemon_cpu_seconds": 10.48,
+          "mixed_cpu_seconds": 17.201749,
+          "mixed_cpu_seconds_per_op": 1.0751093125e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "4d237caa73575e18f5e3e436e48834f213ee1f6e84ab3edb4e9ee2563191c873",
+        "after_digest": "47ef31bb1422926f481071db060c1c574d616d2b4c8a080110720a0b89b4b82c"
+      },
+      {
+        "round": 2,
+        "variant": "B",
+        "parallel": 16,
+        "generation": 3,
+        "operations": 1600000,
+        "seconds": 3.723897328,
+        "ops_per_second": 429657.3882339862,
+        "cpu": {
+          "helper_cpu_seconds": 8.874055,
+          "daemon_cpu_seconds": 13.58,
+          "mixed_cpu_seconds": 22.454055,
+          "mixed_cpu_seconds_per_op": 1.4033784375e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "65cfc17ab342368019ce48cf851921e656b5984dd5813724e87ec561ed3e73c3",
+        "after_digest": "8c812d5d8bd0945be1ba15933b1f50c52de7711360636b897b87541a116d3c7b"
+      },
+      {
+        "round": 2,
+        "variant": "B",
+        "parallel": 1,
+        "generation": 3,
+        "operations": 1600000,
+        "seconds": 17.468888834,
+        "ops_per_second": 91591.40087295606,
+        "cpu": {
+          "helper_cpu_seconds": 5.046134,
+          "daemon_cpu_seconds": 8.08,
+          "mixed_cpu_seconds": 13.126134,
+          "mixed_cpu_seconds_per_op": 8.20383375e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "5e641c4494481b2b9a5fb24dc6b49b155b2c8b42085164802800fe3230317fe9",
+        "after_digest": "018530988a77a3fc521411c1396d305ba25ae773f81bd1bd37f26505b46cd17d"
+      },
+      {
+        "round": 2,
+        "variant": "C",
+        "parallel": 16,
+        "generation": 4,
+        "operations": 1600000,
+        "seconds": 4.279254253,
+        "ops_per_second": 373896.9234834105,
+        "cpu": {
+          "helper_cpu_seconds": 6.739395999999999,
+          "daemon_cpu_seconds": 10.54,
+          "mixed_cpu_seconds": 17.279396,
+          "mixed_cpu_seconds_per_op": 1.0799622499999999e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "8b4a446042788fd82a3bbb40e1427fd580ab64e573bdc190a4c1a5cb23ad2f93",
+        "after_digest": "76ea0830462fcc399c418fdaea029e4a27b8d6a85ea57423af67a4b22c888705"
+      },
+      {
+        "round": 2,
+        "variant": "C",
+        "parallel": 1,
+        "generation": 4,
+        "operations": 1600000,
+        "seconds": 20.35765922,
+        "ops_per_second": 78594.49766346959,
+        "cpu": {
+          "helper_cpu_seconds": 5.37429,
+          "daemon_cpu_seconds": 15.93,
+          "mixed_cpu_seconds": 21.30429,
+          "mixed_cpu_seconds_per_op": 1.3315181250000001e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "053903ae2ad08ad64991428fa71fcab66a8fc9f695542c4f478c62b4b1f98f4f",
+        "after_digest": "bf89d2a88c48d6fd10ee8ca42fce6fff01e4043337631974f043d18d9893bd29"
+      },
+      {
+        "round": 2,
+        "variant": "S",
+        "parallel": 16,
+        "generation": 5,
+        "operations": 1600000,
+        "seconds": 3.71575697,
+        "ops_per_second": 430598.66749035526,
+        "cpu": {
+          "helper_cpu_seconds": 8.8885,
+          "daemon_cpu_seconds": 13.73,
+          "mixed_cpu_seconds": 22.6185,
+          "mixed_cpu_seconds_per_op": 1.41365625e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "5db564c4b86ae78d91b228c05213d15426b29835d562a266ef7946f563e3ab63",
+        "after_digest": "9774e8add0c7b1a0be756dc1f6b59738a7a8a6354f9e825ed97d1918bd243331"
+      },
+      {
+        "round": 2,
+        "variant": "S",
+        "parallel": 1,
+        "generation": 5,
+        "operations": 1600000,
+        "seconds": 17.474280439,
+        "ops_per_second": 91563.1407877052,
+        "cpu": {
+          "helper_cpu_seconds": 5.117653000000001,
+          "daemon_cpu_seconds": 7.97,
+          "mixed_cpu_seconds": 13.087653,
+          "mixed_cpu_seconds_per_op": 8.179783125e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "fb25ca552b15e9b05c294c70d98fb3197e8891d9d36e58fce76a2c1516028e4f",
+        "after_digest": "1d56cd809f252866ade35a7a8319d8c8c8fa51dd74b7e9e5e9acd1da81b8b512"
+      },
+      {
+        "round": 3,
+        "variant": "C",
+        "parallel": 1,
+        "generation": 6,
+        "operations": 1600000,
+        "seconds": 22.619567692,
+        "ops_per_second": 70735.21571174332,
+        "cpu": {
+          "helper_cpu_seconds": 5.411611000000001,
+          "daemon_cpu_seconds": 24.26,
+          "mixed_cpu_seconds": 29.671611000000002,
+          "mixed_cpu_seconds_per_op": 1.8544756875000002e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "6fec7918a2d1710026de68390ce2d23f1e78129dfd7b73e9436820280c27dcbd",
+        "after_digest": "25afc1f691bd9a50549a6143b074d66718470ee8cb8284db8781625a5371b31e"
+      },
+      {
+        "round": 3,
+        "variant": "C",
+        "parallel": 16,
+        "generation": 6,
+        "operations": 1600000,
+        "seconds": 3.491950438,
+        "ops_per_second": 458196.6521026551,
+        "cpu": {
+          "helper_cpu_seconds": 6.784588,
+          "daemon_cpu_seconds": 10.09,
+          "mixed_cpu_seconds": 16.874588,
+          "mixed_cpu_seconds_per_op": 1.05466175e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "55dc9437af4ff458eaf0375f02cbde9ac200ce5f249edc34916c634dac504a6d",
+        "after_digest": "3aaab94de3cf723a527e7b82e0d824e5461a0e1a09fc8d242d577f91fc78ad1f"
+      },
+      {
+        "round": 3,
+        "variant": "S",
+        "parallel": 1,
+        "generation": 7,
+        "operations": 1600000,
+        "seconds": 17.11871673,
+        "ops_per_second": 93464.94981110655,
+        "cpu": {
+          "helper_cpu_seconds": 5.056392000000001,
+          "daemon_cpu_seconds": 7.64,
+          "mixed_cpu_seconds": 12.696392,
+          "mixed_cpu_seconds_per_op": 7.935245e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "d9833cca93231900cd7953a76bf43580bd461993aabc9fd4c23466095adbba16",
+        "after_digest": "6d52047b19d2741a6fe56a61aba1af1419379f9e306b86778191084a41403205"
+      },
+      {
+        "round": 3,
+        "variant": "S",
+        "parallel": 16,
+        "generation": 7,
+        "operations": 1600000,
+        "seconds": 3.67235284,
+        "ops_per_second": 435687.98253056756,
+        "cpu": {
+          "helper_cpu_seconds": 8.874792,
+          "daemon_cpu_seconds": 13.9,
+          "mixed_cpu_seconds": 22.774791999999998,
+          "mixed_cpu_seconds_per_op": 1.4234244999999998e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "73b103bcd6903b37fd3a33c782aafe8d042fba70ea17ba813647b747c602622a",
+        "after_digest": "be2ce7f99c3d2f05b9ed9fbf829ff1b9eddf6063cf95f2bd28bd3ad0311b64f1"
+      },
+      {
+        "round": 3,
+        "variant": "B",
+        "parallel": 1,
+        "generation": 8,
+        "operations": 1600000,
+        "seconds": 17.336961836,
+        "ops_per_second": 92288.37296495737,
+        "cpu": {
+          "helper_cpu_seconds": 5.072024,
+          "daemon_cpu_seconds": 7.88,
+          "mixed_cpu_seconds": 12.952024,
+          "mixed_cpu_seconds_per_op": 8.095015e-06
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "47a6ff331721c50691ae8aa6ec682ff13bac191c58f911256b51fcd3ce8d3a47",
+        "after_digest": "e3b1e6f08f4206354b5b8267a014bdf08ba103852e9758fa40f157118d455b8c"
+      },
+      {
+        "round": 3,
+        "variant": "B",
+        "parallel": 16,
+        "generation": 8,
+        "operations": 1600000,
+        "seconds": 3.591779221,
+        "ops_per_second": 445461.67833626986,
+        "cpu": {
+          "helper_cpu_seconds": 8.75133,
+          "daemon_cpu_seconds": 13.44,
+          "mixed_cpu_seconds": 22.19133,
+          "mixed_cpu_seconds_per_op": 1.386958125e-05
+        },
+        "setattr_requests": 1600000,
+        "additional_setattr_requests": 0,
+        "before_digest": "93dbba6693b6ed19aec74869f57e21b60e57423315d8b5704343ee1ebe6d3f5b",
+        "after_digest": "e38ebda4017cabd897ffe4328312154b74c74b3653be33da4cd952dff2d665c8"
+      }
+    ],
+    "pairs": [
+      {
+        "round": 1,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 0.7669423540908286,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 2.2861632355795374,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": false,
+        "pass": false
+      },
+      {
+        "round": 1,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 0.7621620695779036,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 2.3173129619163335,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 1,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 0.9124712216591533,
+        "rate_floor": 1.1,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 0.7785172185068399,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 1,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 0.908804371378764,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 0.758481964515472,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 2,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 0.8580990891545144,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 1.623043769018357,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": false,
+        "pass": false
+      },
+      {
+        "round": 2,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 0.8583639332086237,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 1.6278159269656676,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 2,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 0.870221096442058,
+        "rate_floor": 1.1,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 0.7695445655584258,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 2,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 0.8683188121843995,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 0.7639496872029532,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 3,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 0.766458584534826,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 2.290886042212399,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": false,
+        "pass": false
+      },
+      {
+        "round": 3,
+        "parallel": 1,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 0.7568100753779871,
+        "rate_floor": 0.97,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 2.3370112548509847,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 3,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "B",
+        "rate_ratio": 1.0285882588463016,
+        "rate_floor": 1.1,
+        "rate_pass": false,
+        "mixed_cpu_per_op_ratio": 0.7604135488949963,
+        "cpu_ceiling": 1.1,
+        "cpu_pass": true,
+        "pass": false
+      },
+      {
+        "round": 3,
+        "parallel": 16,
+        "numerator": "C",
+        "denominator": "S",
+        "rate_ratio": 1.0516623603922983,
+        "rate_floor": 0.97,
+        "rate_pass": true,
+        "mixed_cpu_per_op_ratio": 0.7409326943578673,
+        "cpu_ceiling": null,
+        "cpu_pass": true,
+        "pass": true
+      }
+    ],
+    "gate_pass": false,
+    "guards": {
+      "source_unchanged_after": true,
+      "ready_inputs_unchanged_after": true,
+      "all_owned_pids_absent": true,
+      "all_owned_sessions_empty": true,
+      "all_owned_mounts_absent": true,
+      "all_owned_sockets_absent": true,
+      "production_unchanged": true,
+      "final_cleanup_and_production_guard_passed": true
+    },
+    "controller_pid": 1544651,
+    "controller_absent": true,
+    "owned_controller_and_child_sessions_empty": true,
+    "generations": [
+      {
+        "index": 0,
+        "round": 1,
+        "variant": "S",
+        "pid": 1544652,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 1,
+        "round": 1,
+        "variant": "B",
+        "pid": 1548058,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 2,
+        "round": 1,
+        "variant": "C",
+        "pid": 1549900,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 3,
+        "round": 2,
+        "variant": "B",
+        "pid": 1550017,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 4,
+        "round": 2,
+        "variant": "C",
+        "pid": 1550144,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 5,
+        "round": 2,
+        "variant": "S",
+        "pid": 1550427,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 6,
+        "round": 3,
+        "variant": "C",
+        "pid": 1550618,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 7,
+        "round": 3,
+        "variant": "S",
+        "pid": 1550744,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      },
+      {
+        "index": 8,
+        "round": 3,
+        "variant": "B",
+        "pid": 1550862,
+        "exit_code": 0,
+        "closed": true,
+        "unmount": "ordinary",
+        "ServeDone": "explicit daemon channel joined before final report",
+        "pid_absent": true,
+        "mount_absent": true,
+        "socket_absent": true,
+        "session_after_cleanup": []
+      }
+    ],
+    "paired_summary": [
+      {
+        "comparison": "C/B",
+        "parallel": 1,
+        "rate_ratio_by_round": [
+          0.7669423540908286,
+          0.8580990891545144,
+          0.766458584534826
+        ],
+        "mixed_cpu_per_op_ratio_by_round": [
+          2.2861632355795374,
+          1.623043769018357,
+          2.290886042212399
+        ],
+        "paired_median_rate_ratio": 0.7669423540908286,
+        "paired_median_rate_change_percent": -23.305764590917143,
+        "paired_median_mixed_CPU_per_op_ratio": 2.2861632355795374,
+        "paired_median_mixed_CPU_per_op_change_percent": 128.61632355795373,
+        "pair_passes": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "comparison": "C/B",
+        "parallel": 16,
+        "rate_ratio_by_round": [
+          0.9124712216591533,
+          0.870221096442058,
+          1.0285882588463016
+        ],
+        "mixed_cpu_per_op_ratio_by_round": [
+          0.7785172185068399,
+          0.7695445655584258,
+          0.7604135488949963
+        ],
+        "paired_median_rate_ratio": 0.9124712216591533,
+        "paired_median_rate_change_percent": -8.752877834084671,
+        "paired_median_mixed_CPU_per_op_ratio": 0.7695445655584258,
+        "paired_median_mixed_CPU_per_op_change_percent": -23.045543444157424,
+        "pair_passes": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "comparison": "C/S",
+        "parallel": 1,
+        "rate_ratio_by_round": [
+          0.7621620695779036,
+          0.8583639332086237,
+          0.7568100753779871
+        ],
+        "mixed_cpu_per_op_ratio_by_round": [
+          2.3173129619163335,
+          1.6278159269656676,
+          2.3370112548509847
+        ],
+        "paired_median_rate_ratio": 0.7621620695779036,
+        "paired_median_rate_change_percent": -23.783793042209645,
+        "paired_median_mixed_CPU_per_op_ratio": 2.3173129619163335,
+        "paired_median_mixed_CPU_per_op_change_percent": 131.73129619163336,
+        "pair_passes": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "comparison": "C/S",
+        "parallel": 16,
+        "rate_ratio_by_round": [
+          0.908804371378764,
+          0.8683188121843995,
+          1.0516623603922983
+        ],
+        "mixed_cpu_per_op_ratio_by_round": [
+          0.758481964515472,
+          0.7639496872029532,
+          0.7409326943578673
+        ],
+        "paired_median_rate_ratio": 0.908804371378764,
+        "paired_median_rate_change_percent": -9.119562862123598,
+        "paired_median_mixed_CPU_per_op_ratio": 0.758481964515472,
+        "paired_median_mixed_CPU_per_op_change_percent": -24.1518035484528,
+        "pair_passes": [
+          false,
+          false,
+          true
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "RAM transport screen only; no native/metadata/WAL/backend/fsync/reopen durability or XFS measurement.",
+    "Long TTL emitted is not a kernel lease ACK; full-field behavior checks are kept.",
+    "Per-FD NB/eventpoll and controlled registered-request cancellation are observed, not proof of early cross-FD kernel behavior or a measured root cause.",
+    "No product dependency/module/runtime/cache or deployed production change. Overall XFS target remains unachieved.",
+    "All18 samples and all12 C/B,C/S pairs retained; no formal rerun, retuning, selective subset or profiles. Three paired rounds are a screen, not a statistical significance result or theoretical limit.",
+    "Official v2.12.1 is the reference only. No product dependency/module/runtime/cache or deployment change; no XFS run or durability claim.",
+    "S/B Control never held a Go per-File read lock; C adds RawConn.Read per-File read serialization. Results cannot be attributed to removing an old blocking read lock or isolated scheduler/wakeup behavior.",
+    "Actual per-FD traffic shares are unmeasured; two NB/eventpoll registrations do not prove two FDs served any stated fraction of requests."
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/initial.json",
+      "sha256": "b3520b0df785aacebeff70b330792181c1399b2a06186e033d8cb96c80127ae0",
+      "bytes": 284
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/plan.json",
+      "sha256": "4ae480e33727e9b8fe78ed675e1dcba87524f1851111c162bd278e7c80c503e0",
+      "bytes": 6223
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/preregistered-plan.json",
+      "sha256": "5f1ebd6b38b7d1688ffde04a1254269084d788206bdd9f17084fc26aa353246c",
+      "bytes": 1010
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/transport-base-manifest.json",
+      "sha256": "e975a7fa9b12a1ee802287d2987a588e66c273a0578507b9691fc5227acc83bd",
+      "bytes": 30141
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/transport-source-ready.json",
+      "sha256": "426b1e516c47c0ea02ce2ec9aff82567e1b7cbf742b52c2584eddd0c862fd6d3",
+      "bytes": 32430
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/transport-tests-source-ready.json",
+      "sha256": "e55f4464c98b02767a229f132dce3cf91e0c9febd28af9c8fad33bfa12b9f8e0",
+      "bytes": 1790
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/tools/reuse.json",
+      "sha256": "3031df4aa395f58832800cb6a51c8c2bdba6a0f4b3104c547496fecc795d2dc8",
+      "bytes": 1804
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qa-source-review-correction.json",
+      "sha256": "c117d07b9a9e844ed3008bfeeff03f96a4f56eef3991ef9ffa21586c76acdd90",
+      "bytes": 634
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/test-cleanup-correction.json",
+      "sha256": "ea471d6047823173428596987124093dbf9eaa3bc118ef7f06f288814d9eb6b3",
+      "bytes": 1003
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/http-host-correction.json",
+      "sha256": "5f5f16f98b29f24c16e359cf9f7f023447bf8f200b73fb27a958220e8762c2bc",
+      "bytes": 1252
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qa-01/result.json",
+      "sha256": "1040c7aa9b6ca11d8aa2ce73aec35bb924d6a3af8c652b6280d739ce30811f48",
+      "bytes": 13285
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qa-02/result.json",
+      "sha256": "40a21922b6eb669350b452d14ca3af40c74b5300e846e330118b5da75749aa10",
+      "bytes": 13285
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qa-final-review.json",
+      "sha256": "f81ab31dd0f629934cc069b5de6ac5ba4a50d92c2b316d4dc2e9bd59b8712ecb",
+      "bytes": 1054
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/source-freeze-01.json",
+      "sha256": "40ef2e016900db04277f5d16172eb39f273805babc6184a6c913b19a9c994378",
+      "bytes": 88049
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/source-freeze-02.json",
+      "sha256": "9c2a7b246b66bbfef4615682edbc090e5e9f407ebcad3b84e63e1e4b97a8172e",
+      "bytes": 88606
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/source-freeze.json",
+      "sha256": "46096333076ec08f4d06507926edaa8123270d5514d0fc158f5767d66cdeced2",
+      "bytes": 89115
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qualification-run/results.json",
+      "sha256": "46cb510d9fcc0efff0588f4d3faf8967fae68b33da125105990b9e8aefd2f340",
+      "bytes": 8468
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/qualification-02-run/results.json",
+      "sha256": "f50e9c8a3b2e51885db79f5b96e6a0465ef2a98b3af03648951e77710a6a9b8a",
+      "bytes": 118829
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/review-qualification.json",
+      "sha256": "e36aaf0b6566b17e908f93a6598a44a46ebd26d66f7ef817c7805a5c49f444f8",
+      "bytes": 6146
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/ready-formal.json",
+      "sha256": "9dbab0502a11343718ca731a2faad429b63047c428f7a0df1357c27e70270f70",
+      "bytes": 1409
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/run.py",
+      "sha256": "80aaa3af91658627d48726d8232e97e07e7ee2fe11fc37b3fe88ed56d4c6b2e9",
+      "bytes": 26593
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/review.py",
+      "sha256": "24e30d099ea7d375e63f87d0bcbb3e4337e0d339bc34d9143901c3d5da5bccd0",
+      "bytes": 18637
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/environment.json",
+      "sha256": "526e8b7968359a2b507995f3c0aab1dfba2ab8328db9e7ce2f7188d0db9a35e8",
+      "bytes": 964
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/formal-run/results.json",
+      "sha256": "acee9a522c44b36eef8e3bb226a516fa0dbfa49a4cf6b2c5f7ded09bbb6252e4",
+      "bytes": 354511
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/review-formal.json",
+      "sha256": "89191638646bd3d9104f4fc0c73563860ad5ec84af91cfebe194561b96ed6e0b",
+      "bytes": 17810
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/formal-actual-receipt.json",
+      "sha256": "62d5778c81bef017a05f10778e5d22f08c913d6801f20988d84830216927555a",
+      "bytes": 945
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/REPORT-DRAFT.md",
+      "sha256": "0fdd4c9129c837ba9828f39047f76781c96b203373ddcd65bc6c89c6e071a55f",
+      "bytes": 4180
+    },
+    {
+      "path": "/data1/cpfs-epoll-a2i5e6yn/REPORT-DRAFT.json",
+      "sha256": "f05bbc44dfc1ae016deeeaaaf64cdc77b5474a0048099a0c6f56ae75085e9eef",
+      "bytes": 15396
+    }
+  ],
+  "date": "2026-11-14",
+  "environment": {
+    "kind": "r8-environment",
+    "observed_at": 1794625255.7516878,
+    "uname": [
+      "Linux",
+      "pve30.ihep.ac.cn",
+      "6.12.0-211.73.1.el10_2.x86_64",
+      "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+      "x86_64"
+    ],
+    "CPU_model": "Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+    "online_CPU_count": 96,
+    "experiment_CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "Go_buildinfo_first_line": "/data1/cpfs-epoll-a2i5e6yn/ram-fuse-clone: go1.26.0",
+    "GC": "default; GOGC/GOMEMLIMIT unset",
+    "daemon_GODEBUG": null,
+    "helper_GODEBUG": "asyncpreemptoff=1",
+    "codec_chunk_FPGA": "not used: static empty RAM inodes, no storage engine or payload",
+    "sync_boundary": "syscall API completion only, no persistence",
+    "device_initialization": "none",
+    "cache": "warm full preflight; TTL3600, Setattr reply TTL0, no host drop_caches",
+    "benchmark_concurrency": [
+      1,
+      16
+    ],
+    "profile": "none"
+  },
+  "evidence_boundaries": {
+    "first_qualification_HTTP": "Only response.status==200 assertion failure is recorded; exact HTTP code/body absent. Host explanation is source-backed inference and before/after qualification support, not a captured400 response. Historical correction receipt text remains unchanged.",
+    "actual_FUSE_per_FD_traffic": "/proc confirms FD count/flags/epoll registrations. No per-FD kernel request counts were traced; cannot claim either FD traffic share. Socketpair origin/independent wake is a primitive test, not actual FUSE traffic trace.",
+    "sample_scope": "all API counts/full field digests are original bound helper results. Profile-free transport screen cannot isolate read-lock, runtime poll, scheduler wakeups or kernel causal costs."
+  }
+}

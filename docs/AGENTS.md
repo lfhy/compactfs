@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[双 FD netpoll 筛选](metadata-fuse-clone-netpoll-validation-20261114.md)及[JSON](metadata-fuse-clone-netpoll-validation-20261114.json)保留官方/双阻塞/双非阻塞三组18窗、2880万成功和全部12配对；吞吐门失败，第三轮并发小正及混合CPU取舍仍保留，未采用外部fork。区分真实FD注册、已注册请求取消与未证的early跨FD时序；两次QA、测试清理修正、首资格非200失败和后续正常资格分别绑定。RAM无持久化或同轮XFS，不把Control/Read源码差异当已测因果，整体目标未达。
+
 [Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)及[JSON](metadata-native-owned-value-validation-20261114.json)保留采前 cap128 长期保留风险与紧凑编码修订，以及实际12格/72行和三个耗时门槛失败。候选未构建产品或进入挂载，主线仅共同测试/基准；候选普通资格、最终主线全仓/race、既有运行时构建复用分别记录。容量参照不是 RSS，小 Namespace 流水线不是完整100k发布或纯chmod；无新XFS或整体达标结论。
 
 [Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)及[JSON](metadata-setattr-fields-validation-20261114.json)分别记录分配微基准、原生 screen 与同轮 XFS 正式对照。screen 正结果不能覆盖正式 P1 回退；候选拒绝，主线仅新增共同测试/基准，候选 QA 与最终主线 QA 分开。保留原环境失败、临时路径的独立清理与全部配对；fsync 在 helper 全量验证之后，不能把 API+sync 当完整持久耗时，整体目标未达。
