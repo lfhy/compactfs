@@ -1,0 +1,61 @@
+{
+  "kind": "compactfs-readdir-page-size-diagnostic-v1",
+  "date": "2026-11-15",
+  "decision": "REJECTED_NO_QUALIFICATION_GAIN",
+  "goal_achieved": false,
+  "product_runtime_changed": false,
+  "question": "Whether enlarging compactfs's bounded metadata page from the default 256 entries to 4096 reduces first-fill READDIRPLUS cost.",
+  "configuration": {
+    "files": 100000,
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_size": "4MiB",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": "32MiB",
+    "write_queue": 32,
+    "sync_mode": "backend",
+    "readdirplus_auto": false,
+    "daemon_gomaxprocs": 8,
+    "cpu_affinity": [0, 1, 2, 3, 4, 5, 6, 7],
+    "filesystem": "/data1 XFS isolated test directories",
+    "source_binary_sha256": "89f0bc8cc35f61d21b6a8d15828eb0bbab5cdf0a61a9e79160ec4fccc12c59a6",
+    "helper_sha256": "033f22867c28cbbcfd0e93fd8103e9f5b3a7e40d170f8295c2804203c9fa38b3"
+  },
+  "comparison": {
+    "default_page_256": {
+      "phase": "qualification-v5",
+      "helper_seconds": 0.514789298,
+      "callback_sum_ns": 231770834,
+      "write_wrapper_sum_ns": 9654703,
+      "readdirplus_requests": 4168,
+      "requested_bytes": [4096],
+      "results_sha256": "07068cab7eb7b17b3b6f3da573d50b5969789bda42db2d11af201351fa0be553",
+      "stage_sha256": "aea806027c100996e892cb4d169c0c475d877d56c5e28ce0efe94b4bd8a13888"
+    },
+    "page_4096": {
+      "phase": "qualification-page4096",
+      "helper_seconds": 0.533830613,
+      "callback_sum_ns": 246981475,
+      "write_wrapper_sum_ns": 10056677,
+      "readdirplus_requests": 4168,
+      "requested_bytes": [4096],
+      "results_sha256": "2a8184e57b63615caf0ea88b841f67b1efd1129d2cd17ae1bfe579463d3d0fcd",
+      "stage_sha256": "f5ca02c3652809ea82d0da296a4d6598113a90df65a823a1c3aeaadde425e278"
+    }
+  },
+  "interpretation": {
+    "request_granularity": "Changing the daemon metadata page does not change the kernel's 4168 4096-byte READDIRPLUS requests.",
+    "timing": "The one qualification sample with page=4096 was about 3.70 percent slower than the page=256 qualification sample. The samples are not an interleaved formal AB gate, so this is a rejection signal rather than a stable regression estimate.",
+    "profile": "A separate five-second pprof while eight traversals ran sampled 310ms. The visible stack was rawFileSystem.readDirectory 70.97 percent cumulative, rawBridge.Lookup 64.52 percent, addNewChild/addNewNode 41.94 percent, core.Lookup 22.58 percent and Namespace.lookupLocked 19.35 percent; runtime allocation/GC and identity-table maps were also visible. Sampling is diagnostic and not an exact CPU partition.",
+    "next": "Keep the default bounded page. Material improvement requires reducing per-entry bridge identity/ref registration or changing the upstream bridge contract; retaining more metadata per handle does not address the measured dominant path."
+  },
+  "artifacts": {
+    "runner_sha256": "f64db9170f8bbe6c296beee84a3adca8e2aa69a06d5b4d7d3e0ad73cd58eb9f9",
+    "page_results": "/data1/cpfs-readdir-stage-euh5jaf7/qualification-page4096/results.json",
+    "page_stages": "/data1/cpfs-readdir-stage-euh5jaf7/cases/qualification-00-page4096/stages.json",
+    "pprof": "/data1/cpfs-readdir-stage-euh5jaf7/pprof-20261115/cpu.pprof",
+    "pprof_sha256": "19cd424ce30045710a6a4bff33980963c688551ab9256b4354bf64a5077b626e",
+    "profile_runner_sha256": "76ce216939c622a1dcacc9dacfd404ab228362c663c62b087dd28c23be971564"
+  }
+}
