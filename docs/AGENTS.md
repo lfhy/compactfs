@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CPU角色分配筛选](metadata-cpu-role-validation-20261114.md)及[JSON](metadata-cpu-role-validation-20261114.json)保留资格Q4和固定S8全部四对：4+4分配的四个连续Sync耗时门均失败，前三API小幅正向、wideP16回退均记录，未采用。角色掩码用taskset及实际TID快照核验；同CPU并集不代表预留或单一原因，observer开销不扣除。主线运行时与生产未变，不将单pair、旧XFS或资格样本池化成采用结论。
+
 [当前 native/XFS 连续同步对照](metadata-chmod-through-sync-validation-20261114.md)及[JSON](metadata-chmod-through-sync-validation-20261114.json)记录32个真实挂载样本、四轴16配对与2.048亿次成功chmod。API和立即终端Sync分列，native全元数据屏障与XFS逐target fsync调用成本不同；普通fresh不代替掉电验证，六个读计数不包含SETATTR。独立复算与资源守卫绑定原件，不将当前差距诊断称为候选提速或整体XFS达标；主线运行时和生产挂载未改。
 
 [Native覆盖暂存复用筛选](metadata-native-overwrite-scratch-validation-20261114.md)及[JSON](metadata-native-overwrite-scratch-validation-20261114.json)记录writer独占capacity256的后续候选：四primary时间门均失败，hotP16分配门也失败，十控制通过；运行时未采用。保留112行/56配对、400000128次正式API与独立64M后验CPU诊断、资格和普通fresh代数，CPU累积调用权重不当锁等待/墙钟或FUSE提速。主线仅报告与索引，无候选产品、挂载、格式/同步边界或部署变化；诊断后资源守卫与随后baseline/XFS工具准备分开。

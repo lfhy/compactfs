@@ -1,0 +1,1649 @@
+{
+  "schema": 1,
+  "kind": "fixed-role-CPU-affinity-policy-terminal-report",
+  "completed": true,
+  "draft": false,
+  "prepared_UTC": "2026-11-14T11:12:42.455059+00:00",
+  "intended_publication": "docs/metadata-cpu-role-validation-20261114.md/.json",
+  "decision": {
+    "status": "FIXED_4_PLUS_4_POLICY_SCREEN_REJECTED",
+    "runtime_changed": false,
+    "deployed": false,
+    "overall_XFS_goal_claimed": false,
+    "single_pair_is_stable_adoption_evidence": false,
+    "screen_gate_passed": false,
+    "adopted": false,
+    "stable_speedup_claimed": false,
+    "further_workload_scheduled": false
+  },
+  "runtime_identity": {
+    "baseline_source_commit": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+    "main_docs_commit": "38425d7fedd3f41c2c37ced8ee492d5d84e0b436",
+    "main_equal_baseline": true,
+    "Go_files": 777,
+    "module_files": 2,
+    "product": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bin/compactfs-mounted-baseline",
+      "sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2"
+    },
+    "helper": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bin/chmod-through-sync",
+      "sha256": "25c4478d0f26da61fe59081b320e86bb12c55381ef29fd7ec788518e55fc0f66"
+    },
+    "seed": {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/metadata-bench-controlled",
+      "sha256": "dc0de5565b9a8efe58c9ab15ac9eb444b964964198e7f553ebdd252ffbc8c05d",
+      "source_path": "/root/compactfs/scripts/benchmark-metadata.go",
+      "source_sha256_from_old_ready": "b7ae2cd6e5c03d68161f1217491f315e7f0b99f6df4b591ffb1bb366696fc0eb",
+      "provenance_scope": "Reused exact qualified seed ELF; old ready binds this ELF and source SHA. This is source association, not a newly reproduced seed build.",
+      "provenance_refs": [
+        {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/ready-qualification.json",
+          "sha256": "d446f1826348d6a11424cf2736cd6bad5a7c88cb22d673c0736bf70ddce99fb0"
+        },
+        {
+          "path": "/data1/compactfs-chmod-current-0n2UE2tM/ready-qualification.json",
+          "sha256": "b74d90d691ae81119dcaee59ec25fef4b20a5749d0d7ce9de07eb84eb430fcbb"
+        },
+        {
+          "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/prepare.py",
+          "sha256": "32510201cdd7d10cacd7fbf5c0c16d6d87ce4c43c51570154d8a12a351281df3"
+        }
+      ]
+    },
+    "same_qualified_ELFs": true,
+    "new_Go_build_or_test": false
+  },
+  "protocol": {
+    "fixture_files": 100000,
+    "GOMAXPROCS": 8,
+    "policies": {
+      "shared": {
+        "helper": "0-7",
+        "daemon": "0-7",
+        "seed_control": "0-7"
+      },
+      "split": {
+        "helper": "0-3",
+        "daemon": "4-7",
+        "seed_control": "0-7"
+      }
+    },
+    "driver_and_control_cpus": "0-7",
+    "seed_cpus": "0-7",
+    "helper_seed_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": null,
+    "source_freeze_inputs": 1581,
+    "qualification_ready_bindings": 1584,
+    "screen_ready_bindings": 1591,
+    "plan_semantics": "Same qualified ELF/helper; native raw4MiB, cached/write-through and exclusive metadata TTL, no staging/history/backup. Full100kseed durable before API, same immediate three-directory global metadataSync and complete field/fresh validation. Default daemonGC; onlyhelper/seed asyncpreemptoff=1. No Go builds or productcode changes.",
+    "API_and_sync_scope": "Same bound one-shot chmod helper, fixed full passes; seed fully durable before API; worker join immediately followed by three native directory fsync barriers. API-through-Sync is continuous; post observers/full normal+FORCE field validation/FD close and ordinary same-volume fresh are outside timing.",
+    "affinity_observation": "Same added sampled allTID /proc observer, early5ms/then250ms, bounded first/last+mismatches in memory; CPU/time reported without correction. Q needspreAPIhelper and daemonbefore/after; S alsorequires helperpostSync bracket. Threadinheritance from taskset is source/inheritance proof; samples do not cover every schedulinginstant.",
+    "no_sampler_correction": true
+  },
+  "qualification": {
+    "completed": true,
+    "actual_outer": {
+      "completed": true,
+      "phase": "qualification",
+      "session_id": 20364,
+      "actual_exit_code": 0,
+      "results_sha256": "d06889e83342a53c25c459a0a421bf3d1f4731308c7c9f45f87830601c01d12d",
+      "observed_epoch": 1794654510.6326742,
+      "evidence": "Root observed write_stdin session20364 terminal exit_code0 with all4case completion lines; not inferred from inner JSON."
+    },
+    "actual_checker_execution": {
+      "pid": 1870644,
+      "owned_session_id": 1870644,
+      "actual_exit_code": 0
+    },
+    "totals": {
+      "cases": 4,
+      "seed_files": 400000,
+      "chmod": 404096,
+      "native_ordinary_generations": 8,
+      "hashed_logs": 88
+    },
+    "checks": 2263,
+    "mismatches": [],
+    "qualification_gate_passed": true,
+    "recorded_PIDs": 49,
+    "all_unique_owned_SIDs": 49,
+    "scope": "Q4 correctness and actual role-mask qualification only, not steady-state performance or S8 evidence.",
+    "rows": [
+      {
+        "case": {
+          "id": "qh1a",
+          "axis": "hot-P1",
+          "policy": "shared",
+          "targets": 1024,
+          "parallel": 1,
+          "passes": 2
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/qh1a/results.json",
+          "sha256": "5d1a14e43f00f55864b642c409ad8e8ab889eac922fc526212678d974d660294"
+        },
+        "attempted": 2048,
+        "succeeded": 2048,
+        "errors": 0,
+        "api_elapsed_ns": 29965459,
+        "through_sync_ns": 30182827,
+        "api_rate": {
+          "numerator": 2048000000000,
+          "denominator": 29965459,
+          "float": 68345.35723280594
+        },
+        "through_sync_rate": {
+          "numerator": 2048000000000,
+          "denominator": 30182827,
+          "float": 67853.15371552174
+        },
+        "initial_digest": "f1359b6df19f893586fc136235923d10528b65cb829e9b3a733ec1104ad2e909",
+        "final_digest": "975f9cc05ff22d4918c1deb8003797de02b72ae79a87c901579c6c84c22a0de5"
+      },
+      {
+        "case": {
+          "id": "qh1b",
+          "axis": "hot-P1",
+          "policy": "split",
+          "targets": 1024,
+          "parallel": 1,
+          "passes": 2
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/qh1b/results.json",
+          "sha256": "ba9b251eaa0f7c9fda8a5d5fdae5b2f2bbe3635ae2d569a6bc12be3e7edf6a28"
+        },
+        "attempted": 2048,
+        "succeeded": 2048,
+        "errors": 0,
+        "api_elapsed_ns": 28196210,
+        "through_sync_ns": 28629323,
+        "api_rate": {
+          "numerator": 204800000000,
+          "denominator": 2819621,
+          "float": 72633.87526195896
+        },
+        "through_sync_rate": {
+          "numerator": 2048000000000,
+          "denominator": 28629323,
+          "float": 71535.04817420935
+        },
+        "initial_digest": "3d0d021291918e0f05c3d3a4c7d619ef48a311c293fe500d33324b964dc35835",
+        "final_digest": "5e3a8d3af93de6beb19d632b81d24491ed2030b4e6e02d252f025aca276e07a2"
+      },
+      {
+        "case": {
+          "id": "qw16b",
+          "axis": "wide-P16",
+          "policy": "split",
+          "targets": 100000,
+          "parallel": 16,
+          "passes": 2
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/qw16b/results.json",
+          "sha256": "f57b6b974df4ac781f01b3e7c30e0e1d0d8a37a528df155e3b62a103d1651881"
+        },
+        "attempted": 200000,
+        "succeeded": 200000,
+        "errors": 0,
+        "api_elapsed_ns": 1006335107,
+        "through_sync_ns": 1006612716,
+        "api_rate": {
+          "numerator": 200000000000000,
+          "denominator": 1006335107,
+          "float": 198740.9547861476
+        },
+        "through_sync_rate": {
+          "numerator": 50000000000000,
+          "denominator": 251653179,
+          "float": 198686.14495030878
+        },
+        "initial_digest": "4a3aebf7ea0a31b8d8a7fc40a6e49406f231e39cde9b0b6a1ed96949b6f918f3",
+        "final_digest": "b15d61cdb9e045798977935d109631e3283c14336f6b6342b6c0ff7d05780dc1"
+      },
+      {
+        "case": {
+          "id": "qw16a",
+          "axis": "wide-P16",
+          "policy": "shared",
+          "targets": 100000,
+          "parallel": 16,
+          "passes": 2
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/qw16a/results.json",
+          "sha256": "ffd94b91743a7839f27240cb8be988d13c81a867fa829db279a61da3e3b4a831"
+        },
+        "attempted": 200000,
+        "succeeded": 200000,
+        "errors": 0,
+        "api_elapsed_ns": 922885549,
+        "through_sync_ns": 923158740,
+        "api_rate": {
+          "numerator": 200000000000000,
+          "denominator": 922885549,
+          "float": 216711.5957300573
+        },
+        "through_sync_rate": {
+          "numerator": 10000000000000,
+          "denominator": 46157937,
+          "float": 216647.4641186845
+        },
+        "initial_digest": "93e6049c13e925eb48877deb71eb8c33312758c2faca3c67a3a067e27c64e9a1",
+        "final_digest": "901b31a481c36da93ed15c5ee5a5ef9fd54dd8492d09c688ea81f5775646e128"
+      }
+    ]
+  },
+  "screen": {
+    "status": "COMPLETED",
+    "completed": true,
+    "planned_cases": 8,
+    "planned_chmod": 51200000,
+    "planned_seed_files": 800000,
+    "planned_native_ordinary_generations": 16,
+    "planned_cases_fixed": [
+      {
+        "id": "sh1a",
+        "axis": "hot-P1",
+        "policy": "shared",
+        "targets": 1024,
+        "parallel": 1,
+        "passes": 6250
+      },
+      {
+        "id": "sh1b",
+        "axis": "hot-P1",
+        "policy": "split",
+        "targets": 1024,
+        "parallel": 1,
+        "passes": 6250
+      },
+      {
+        "id": "sh16b",
+        "axis": "hot-P16",
+        "policy": "split",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 6250
+      },
+      {
+        "id": "sh16a",
+        "axis": "hot-P16",
+        "policy": "shared",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 6250
+      },
+      {
+        "id": "sw1b",
+        "axis": "wide-P1",
+        "policy": "split",
+        "targets": 100000,
+        "parallel": 1,
+        "passes": 64
+      },
+      {
+        "id": "sw1a",
+        "axis": "wide-P1",
+        "policy": "shared",
+        "targets": 100000,
+        "parallel": 1,
+        "passes": 64
+      },
+      {
+        "id": "sw16a",
+        "axis": "wide-P16",
+        "policy": "shared",
+        "targets": 100000,
+        "parallel": 16,
+        "passes": 64
+      },
+      {
+        "id": "sw16b",
+        "axis": "wide-P16",
+        "policy": "split",
+        "targets": 100000,
+        "parallel": 16,
+        "passes": 64
+      }
+    ],
+    "actual_counts": {
+      "cases": 8,
+      "seed_files": 800000,
+      "chmod": 51200000,
+      "native_ordinary_generations": 16,
+      "hashed_logs": 176
+    },
+    "case_rows": [
+      {
+        "case": {
+          "id": "sh1a",
+          "axis": "hot-P1",
+          "policy": "shared",
+          "targets": 1024,
+          "parallel": 1,
+          "passes": 6250
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/results.json",
+          "sha256": "3e3e7eb8999fe6d83a3b8c2b304ddeaf46776befa811122cc423bb5a65e8aa53"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 88361002458,
+        "through_sync_ns": 88361199644,
+        "api_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 44180501229,
+          "float": 72430.14250593258
+        },
+        "through_sync_rate": {
+          "numerator": 1600000000000000,
+          "denominator": 22090299911,
+          "float": 72429.98087152588
+        },
+        "initial_digest": "64e2d0df4027f3f53f316051c08f5afcc0366a217c12043e07703427e334d9ca",
+        "final_digest": "4273dd17a8c99dcf302cc470b45785e64e32626d541a176a797ee2a69b2ad09f",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 1024,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 186495,
+          "started_unix_nano": 1794654693981279584,
+          "finished_unix_nano": 1794654693981466082,
+          "first_fsync_unix_nano": 1794654693981280596,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.208569,
+            "system_seconds": 0.3636,
+            "voluntary_switches": 103703,
+            "involuntary_switches": 0
+          },
+          "helper_after": {
+            "user_seconds": 3.201356,
+            "system_seconds": 16.553687,
+            "voluntary_switches": 6898441,
+            "involuntary_switches": 157
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.62,
+            "observed_unix_nano": 1794654605620263250,
+            "pid": 1870659,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88207393,
+            "system_ticks": 246,
+            "user_ticks": 516
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 108.35,
+            "observed_unix_nano": 1794654693981997588,
+            "pid": 1870659,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88207393,
+            "system_ticks": 3172,
+            "user_ticks": 7663
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.186108,
+          "affinity_observer_system_seconds": 0.062666,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sh1b",
+          "axis": "hot-P1",
+          "policy": "split",
+          "targets": 1024,
+          "parallel": 1,
+          "passes": 6250
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/results.json",
+          "sha256": "53bf2f1f283fe5edfe90b23d9beb1607a6886f8e985b12ff1bf3ff35c8091228"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 85914649562,
+        "through_sync_ns": 85914832496,
+        "api_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 42957324781,
+          "float": 74492.53454012476
+        },
+        "through_sync_rate": {
+          "numerator": 400000000000000,
+          "denominator": 5369677031,
+          "float": 74492.3759270318
+        },
+        "initial_digest": "c58960bacfd9d776bea0b4d2e76a70e1df4a8d77bbf232eaa21ca0e11abc451d",
+        "final_digest": "f701551f3b40de7998551b04d5bd0ee296f624599634334201bec301ffbbf632",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 1024,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1b/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 169095,
+          "started_unix_nano": 1794654798785331865,
+          "finished_unix_nano": 1794654798785500958,
+          "first_fsync_unix_nano": 1794654798785332251,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.222644,
+            "system_seconds": 0.354485,
+            "voluntary_switches": 103373,
+            "involuntary_switches": 7
+          },
+          "helper_after": {
+            "user_seconds": 3.104806,
+            "system_seconds": 16.246643,
+            "voluntary_switches": 6877782,
+            "involuntary_switches": 18
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.17,
+            "observed_unix_nano": 1794654712870665255,
+            "pid": 1870864,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88218157,
+            "system_ticks": 242,
+            "user_ticks": 475
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 110.58,
+            "observed_unix_nano": 1794654798786038406,
+            "pid": 1870864,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88218157,
+            "system_ticks": 3499,
+            "user_ticks": 7559
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.14085699999999998,
+          "affinity_observer_system_seconds": 0.043977999999999996,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sh16b",
+          "axis": "hot-P16",
+          "policy": "split",
+          "targets": 1024,
+          "parallel": 16,
+          "passes": 6250
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/results.json",
+          "sha256": "fa5719125f9a3f77b698f0edc9f2fe8d3adb59517c9a8166f647fa78870f1b07"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 27066718222,
+        "through_sync_ns": 27066936142,
+        "api_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 13533359111,
+          "float": 236452.75158619118
+        },
+        "through_sync_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 13533468071,
+          "float": 236450.8478692963
+        },
+        "initial_digest": "b3a3d2e4efc171e9504021239fb9e14198ee8ec626ba0c65119f32afa56f8629",
+        "final_digest": "ca0ac079aa0568baf0e6b655d30ccfbbd0cc9cc4862a08965ad4b20658196035",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 1024,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16b/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 197436,
+          "started_unix_nano": 1794654844935687270,
+          "finished_unix_nano": 1794654844935884709,
+          "first_fsync_unix_nano": 1794654844935687597,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.20738,
+            "system_seconds": 0.369918,
+            "voluntary_switches": 103358,
+            "involuntary_switches": 10
+          },
+          "helper_after": {
+            "user_seconds": 4.91719,
+            "system_seconds": 19.405938,
+            "voluntary_switches": 6739731,
+            "involuntary_switches": 3111
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.07,
+            "observed_unix_nano": 1794654817868944759,
+            "pid": 1871341,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88228644,
+            "system_ticks": 222,
+            "user_ticks": 485
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 79.85,
+            "observed_unix_nano": 1794654844936383417,
+            "pid": 1871341,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88228644,
+            "system_ticks": 2629,
+            "user_ticks": 5356
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.089517,
+          "affinity_observer_system_seconds": 0.044113,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sh16a",
+          "axis": "hot-P16",
+          "policy": "shared",
+          "targets": 1024,
+          "parallel": 16,
+          "passes": 6250
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/results.json",
+          "sha256": "45887e45a6b1abc4b18dc0b8cbca163dad1ea4c3bdd455a458c4f6a924f623c9"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 27986123908,
+        "through_sync_ns": 27986505164,
+        "api_rate": {
+          "numerator": 1600000000000000,
+          "denominator": 6996530977,
+          "float": 228684.75895550943
+        },
+        "through_sync_rate": {
+          "numerator": 1600000000000000,
+          "denominator": 6996626291,
+          "float": 228681.64361702936
+        },
+        "initial_digest": "be6436a82dcb1269449cdc7fb8d768cbc7bea4da51c9d90328f8f9f9159a144d",
+        "final_digest": "963f66b3b8f4aa795725b0461351cce7e6391a39a88f39704ae13a7ffd4619c1",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 1024,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 357383,
+          "started_unix_nano": 1794654891510272333,
+          "finished_unix_nano": 1794654891510629715,
+          "first_fsync_unix_nano": 1794654891510272634,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.203858,
+            "system_seconds": 0.367027,
+            "voluntary_switches": 103606,
+            "involuntary_switches": 0
+          },
+          "helper_after": {
+            "user_seconds": 6.999091,
+            "system_seconds": 24.438598,
+            "voluntary_switches": 6823423,
+            "involuntary_switches": 113202
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.35,
+            "observed_unix_nano": 1794654863524121484,
+            "pid": 1871479,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88233229,
+            "system_ticks": 241,
+            "user_ticks": 494
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 92.55,
+            "observed_unix_nano": 1794654891511161486,
+            "pid": 1871479,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88233229,
+            "system_ticks": 3340,
+            "user_ticks": 5915
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.109427,
+          "affinity_observer_system_seconds": 0.036767,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sw1b",
+          "axis": "wide-P1",
+          "policy": "split",
+          "targets": 100000,
+          "parallel": 1,
+          "passes": 64
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/results.json",
+          "sha256": "6a4d96578503b78387a0e42a3943d1401838c3d164ea52eec5b5e20ac88d3af9"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 90836867235,
+        "through_sync_ns": 90837041531,
+        "api_rate": {
+          "numerator": 1280000000000000,
+          "denominator": 18167373447,
+          "float": 70455.97448272677
+        },
+        "through_sync_rate": {
+          "numerator": 6400000000000000,
+          "denominator": 90837041531,
+          "float": 70455.83929344363
+        },
+        "initial_digest": "7a6481a14cea77e087d226bbc8c2ffa1e2bdc17affad069c99ad6e3e643d67cc",
+        "final_digest": "5e43645d14ec910ff5dc0641018d80ac1524cdf1a306d1119931afa02b715d7b",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 100000,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1b/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 159714,
+          "started_unix_nano": 1794655000772128129,
+          "finished_unix_nano": 1794655000772287840,
+          "first_fsync_unix_nano": 1794655000772128493,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.245416,
+            "system_seconds": 0.371829,
+            "voluntary_switches": 103639,
+            "involuntary_switches": 12
+          },
+          "helper_after": {
+            "user_seconds": 3.175713,
+            "system_seconds": 18.419512,
+            "voluntary_switches": 6899532,
+            "involuntary_switches": 29
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 6.81,
+            "observed_unix_nano": 1794654909935243218,
+            "pid": 1871684,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88237887,
+            "system_ticks": 239,
+            "user_ticks": 442
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 114.48,
+            "observed_unix_nano": 1794655000772944353,
+            "pid": 1871684,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88237887,
+            "system_ticks": 3464,
+            "user_ticks": 7984
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.143701,
+          "affinity_observer_system_seconds": 0.039016999999999996,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sw1a",
+          "axis": "wide-P1",
+          "policy": "shared",
+          "targets": 100000,
+          "parallel": 1,
+          "passes": 64
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/results.json",
+          "sha256": "906367a87751060579ef6d94f1b317b1a198138ebeaa73e0833ab8db81975fc5"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 91960158822,
+        "through_sync_ns": 91960407982,
+        "api_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 45980079411,
+          "float": 69595.35609750276
+        },
+        "through_sync_rate": {
+          "numerator": 3200000000000000,
+          "denominator": 45980203991,
+          "float": 69595.1675339752
+        },
+        "initial_digest": "ded86d2a5f8904954fbe122b586f9fc191e38114555b1a8d315f42e55051f44b",
+        "final_digest": "451c478fd77ed32358cfb304fe34a9c04780d1b03dbc39ee1fcf0a59d6eb0ad3",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 100000,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 236335,
+          "started_unix_nano": 1794655112728501338,
+          "finished_unix_nano": 1794655112728737673,
+          "first_fsync_unix_nano": 1794655112728501696,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.243793,
+            "system_seconds": 0.371801,
+            "voluntary_switches": 103767,
+            "involuntary_switches": 0
+          },
+          "helper_after": {
+            "user_seconds": 3.197778,
+            "system_seconds": 18.740871,
+            "voluntary_switches": 6916509,
+            "involuntary_switches": 173
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.3,
+            "observed_unix_nano": 1794655020768326374,
+            "pid": 1871829,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88248949,
+            "system_ticks": 241,
+            "user_ticks": 489
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 118.36,
+            "observed_unix_nano": 1794655112729277239,
+            "pid": 1871829,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88248949,
+            "system_ticks": 3574,
+            "user_ticks": 8262
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.204651,
+          "affinity_observer_system_seconds": 0.06404599999999999,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sw16a",
+          "axis": "wide-P16",
+          "policy": "shared",
+          "targets": 100000,
+          "parallel": 16,
+          "passes": 64
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/results.json",
+          "sha256": "cb6c5ae7cb4e54dd9b608dae4f62599438a008ded84d64f44f7320283969e418"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 30139991380,
+        "through_sync_ns": 30140272195,
+        "api_rate": {
+          "numerator": 320000000000000,
+          "denominator": 1506999569,
+          "float": 212342.4628530866
+        },
+        "through_sync_rate": {
+          "numerator": 1280000000000000,
+          "denominator": 6028054439,
+          "float": 212340.48447185897
+        },
+        "initial_digest": "7063d3f62f9093cad4031bff6b157ce9facf963a18de1e3edbee2e25c457f5e9",
+        "final_digest": "9d55781f44e2546ec0fcbed2b83c0cf2bed7145f61178d5d6b5e7fbea1a75fe2",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 100000,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 250900,
+          "started_unix_nano": 1794655162792614874,
+          "finished_unix_nano": 1794655162792865775,
+          "first_fsync_unix_nano": 1794655162792615292,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.239898,
+            "system_seconds": 0.377442,
+            "voluntary_switches": 103483,
+            "involuntary_switches": 1
+          },
+          "helper_after": {
+            "user_seconds": 7.940904,
+            "system_seconds": 26.307132,
+            "voluntary_switches": 6988474,
+            "involuntary_switches": 48429
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.31,
+            "observed_unix_nano": 1794655132652590430,
+            "pid": 1872118,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88260137,
+            "system_ticks": 241,
+            "user_ticks": 490
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 94.78,
+            "observed_unix_nano": 1794655162793420611,
+            "pid": 1872118,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88260137,
+            "system_ticks": 3098,
+            "user_ticks": 6380
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.12272,
+          "affinity_observer_system_seconds": 0.042872,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      },
+      {
+        "case": {
+          "id": "sw16b",
+          "axis": "wide-P16",
+          "policy": "split",
+          "targets": 100000,
+          "parallel": 16,
+          "passes": 64
+        },
+        "raw": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/results.json",
+          "sha256": "7eb0353d7a4f1f4fa4b5373c7f594d482e4ae708e2d965afd8296ff2ee76c79b"
+        },
+        "attempted": 6400000,
+        "succeeded": 6400000,
+        "errors": 0,
+        "api_elapsed_ns": 32234988815,
+        "through_sync_ns": 32235283240,
+        "api_rate": {
+          "numerator": 1280000000000000,
+          "denominator": 6446997763,
+          "float": 198542.0263903386
+        },
+        "through_sync_rate": {
+          "numerator": 160000000000000,
+          "denominator": 805882081,
+          "float": 198540.21298185436
+        },
+        "initial_digest": "7f1c8870cd42d6f8269fe7b138fac30e1fd3016788e2764878e762161893aa9a",
+        "final_digest": "dcf463e4ea6c2e313e47a57b2d7ddf4c07f53b072940688681fb90a37f7330ba",
+        "terminal_sync": {
+          "adapter": "native",
+          "scope": "native: three FUSE directory fsync barriers rely on this product SyncMetadata/engine Sync configuration; xfs: every predetermined attempted target then three directories; seed must already be fully durable; no power-loss test",
+          "target_files": 100000,
+          "filesystem_type": 1702057286,
+          "directory_paths": [
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc/wide/d000000",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc/wide",
+            "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc"
+          ],
+          "directories": [
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc/wide/d000000",
+              "dev": 48,
+              "ino": 3,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc/wide",
+              "dev": 48,
+              "ino": 2,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            },
+            {
+              "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16b/mntc",
+              "dev": 48,
+              "ino": 1,
+              "fsync_attempted": true,
+              "fsync_succeeded": true,
+              "close_attempted": true,
+              "closed": true
+            }
+          ],
+          "opened_directories": 3,
+          "file_fsync_expected": 0,
+          "file_open_attempts": 0,
+          "file_fsync_attempts": 0,
+          "file_fsync_succeeded": 0,
+          "file_close_attempts": 0,
+          "file_close_succeeded": 0,
+          "attempted": true,
+          "completed": true,
+          "elapsed_ns": 267314,
+          "started_unix_nano": 1794655214900527701,
+          "finished_unix_nano": 1794655214900795020,
+          "first_fsync_unix_nano": 1794655214900528030,
+          "descriptors_closed": true
+        },
+        "adjacent_observer": {
+          "helper_before": {
+            "user_seconds": 0.240206,
+            "system_seconds": 0.374565,
+            "voluntary_switches": 104027,
+            "involuntary_switches": 10
+          },
+          "helper_after": {
+            "user_seconds": 6.100393,
+            "system_seconds": 23.020242,
+            "voluntary_switches": 6962168,
+            "involuntary_switches": 2367
+          },
+          "daemon_before": {
+            "clock_ticks": 100,
+            "cpu_seconds": 7.18,
+            "observed_unix_nano": 1794655182665508672,
+            "pid": 1872262,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88265134,
+            "system_ticks": 238,
+            "user_ticks": 480
+          },
+          "daemon_after": {
+            "clock_ticks": 100,
+            "cpu_seconds": 87.71,
+            "observed_unix_nano": 1794655214901352610,
+            "pid": 1872262,
+            "scope": "process-wide /proc stat ticks; observer/profile/forced-GC work included, tick-quantized; not exact API CPU",
+            "start_time_ticks": 88265134,
+            "system_ticks": 2731,
+            "user_ticks": 6040
+          },
+          "read_counts": {
+            "getattr_requests": 0,
+            "getxattr_requests": 0,
+            "lookup_requests": 0,
+            "opendir_requests": 0,
+            "readdir_requests": 0,
+            "readdirplus_requests": 0
+          },
+          "affinity_observer_user_seconds": 0.117119,
+          "affinity_observer_system_seconds": 0.050872999999999995,
+          "scope": "Adjacent mixed API+Sync+observers, not exact API CPU or blocked time; no subtraction/correction."
+        }
+      }
+    ],
+    "pairs": [
+      {
+        "axis": "hot-P1",
+        "shared_case": "sh1a",
+        "split_case": "sh1b",
+        "split_over_shared_API": {
+          "numerator": 42957324781,
+          "denominator": 44180501229,
+          "float": 0.9723141111129561
+        },
+        "split_over_shared_throughSync": {
+          "numerator": 21478708124,
+          "denominator": 22090299911,
+          "float": 0.9723140116040048
+        },
+        "API_pass": true,
+        "throughSync_pass": false
+      },
+      {
+        "axis": "hot-P16",
+        "shared_case": "sh16a",
+        "split_case": "sh16b",
+        "split_over_shared_API": {
+          "numerator": 13533359111,
+          "denominator": 13993061954,
+          "float": 0.967147801924182
+        },
+        "split_over_shared_throughSync": {
+          "numerator": 13533468071,
+          "denominator": 13993252582,
+          "float": 0.9671424132233962
+        },
+        "API_pass": true,
+        "throughSync_pass": false
+      },
+      {
+        "axis": "wide-P1",
+        "shared_case": "sw1a",
+        "split_case": "sw1b",
+        "split_over_shared_API": {
+          "numerator": 30278955745,
+          "denominator": 30653386274,
+          "float": 0.9877850190627196
+        },
+        "split_over_shared_throughSync": {
+          "numerator": 90837041531,
+          "denominator": 91960407982,
+          "float": 0.987784238068845
+        },
+        "API_pass": true,
+        "throughSync_pass": false
+      },
+      {
+        "axis": "wide-P16",
+        "shared_case": "sw16a",
+        "split_case": "sw16b",
+        "split_over_shared_API": {
+          "numerator": 6446997763,
+          "denominator": 6027998276,
+          "float": 1.0695088929716874
+        },
+        "split_over_shared_throughSync": {
+          "numerator": 6447056648,
+          "denominator": 6028054439,
+          "float": 1.0695086969170617
+        },
+        "API_pass": false,
+        "throughSync_pass": false
+      }
+    ],
+    "screen_gate_passed": false,
+    "minimum_API_window": 27.066718222,
+    "actual_outer": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-outer-execution.json",
+      "sha256": "5cccb8a67e6a13e215bccf7089db2a53411183be41fbf73e0e68e7de1f59b0de",
+      "bytes": 364
+    },
+    "independent_review": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-independent-review.json",
+      "sha256": "a67032e360bb834842b0be33ca97c928b4842358ed7e1013ad4229a5704dbf51",
+      "bytes": 27955
+    },
+    "final_resource_review": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/post-resource-review.json",
+      "sha256": "49c3f3a18125034d8f244165a3a4c0b68ce5d5ab5b59249028aef964455473dd",
+      "bytes": 7401
+    },
+    "independent_checks": 2938,
+    "mismatches": [],
+    "resources": {
+      "checks": {
+        "protected_mounts_unchanged": true,
+        "production_unchanged": true,
+        "all_recorded_PIDs_absent": true,
+        "all_owned_SIDs_empty": true,
+        "owned_sockets_absent": true,
+        "owned_mounts_absent": true,
+        "owned_tmp_absent_or_empty": true,
+        "all1591_screen_bindings_unchanged": true,
+        "777Go_plus_2module_files_equal_baseline": true,
+        "main_clean_before_publication": true
+      },
+      "recorded_PIDs": 148,
+      "all_unique_owned_SIDs": 148,
+      "sockets": 12,
+      "native_mount_paths": 12,
+      "tmp_paths": 14,
+      "scope": "Both fixed phases plus their two actual independent checkers; includes SID fallback and only owned leader sessions. Twelve closed fixtures retained deliberately, no production data changed."
+    }
+  },
+  "gates": {
+    "screen_rule": {
+      "per_axis_split_over_shared_throughSync_elapsed_max": 0.95,
+      "per_axis_split_over_shared_API_elapsed_max": 1.0,
+      "all_four_axes_required_for_further_confirmation": true,
+      "screen_sample_pairs_per_axis": 1,
+      "minimum_API_seconds": 1,
+      "first_failure_stops": true,
+      "no_replacement_adjustment_or_retry": true,
+      "single_pair_is_not_stable_adoption_evidence": true,
+      "no_automatic_followup_or_32case_schedule": true
+    },
+    "first_failure_stops_scope": "Execution, correctness, source/resource guard or short-window failure stops immediately; performance ratios evaluated after the fixed eight-case screen, not a reason to alter sample count. No replacements or follow-up scheduled.",
+    "qualification_gate": {
+      "results": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-run/results.json",
+        "sha256": "d06889e83342a53c25c459a0a421bf3d1f4731308c7c9f45f87830601c01d12d"
+      },
+      "actual_terminal": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-outer-execution.json",
+        "sha256": "35d6f0125701d973fd1a4a32e5c3139dab6c91c0865594af3d54cc8ea2d3a108"
+      },
+      "independent_review": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-independent-review.json",
+        "sha256": "b531a341dea381892029bc9803ede94ff336951d3738f9bca9bea96483e5b069"
+      }
+    },
+    "further_confirmation_requires_new_plan_and_ready": true,
+    "comparison_scope": "One matched split/shared duration ratio per axis from same new native cohort. API<=1 and API-through-Sync<=0.95 separately. No old XFS or qualification denominator pooling."
+  },
+  "history": {
+    "checker_label_correction": "Checker literal Prepared mid-run is inaccurate generic metadata; final checker SHA was already bound in qualification-ready before first Q sample, as the unchanged ready proves. No source or workload was changed/repeated.",
+    "proof": "Unchanged checker SHA appears in qualification-ready.bindings created before first Q sample; qualification-checker-execution.json records this correction without source/workload repetition.",
+    "framework_preserved": {
+      "MD": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/report-draft/framework.md",
+        "sha256": "5c94103fd9e1d3b7b4ca19b52ac7702e8d1fe97404b3c8405cb1dbde9b16be08",
+        "bytes": 4178
+      },
+      "JSON": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/report-draft/framework.json",
+        "sha256": "2478cbd68b3be14660bb614b60fc6a00349633a92952581f30dd4c3154cfee11",
+        "bytes": 21732
+      }
+    }
+  },
+  "limitations": [
+    "CPUaffinity is not reservation. Perrole available CPUs/cache/wakeup/migration/competition all change; sameunion8doesnot isolate onecause. GMAX8on4CPUs retained by explicit env.",
+    "Existing formal XFSall8 cohort is context only, excluded from this A/B denominators. No XFS4CPU restriction or goalclaim.",
+    "No userapplication or productionprocess binding, globalsettings, CPUhotplug, kernelchanges, profiles, forcedGC, dropcache or concurrentworkload.",
+    "Ordinarynativefresh is umount/stockWait/processwait0 then samevolume newdaemon, not powerloss or explicitServeDone. API-successcounts do not provewireSETATTR count.",
+    "Role partition changes available CPUs, cache sharing, wakeup/migration and competition together; GOMAXPROCS=8 remains on each role's four CPUs under split. It does not isolate a kernel, lock, scheduler or cache cause.",
+    "Six read-operation counters do not count SETATTR; successful API operations are not wire request counts. Adjacent helper/process-wide daemon usage includes Sync/observers and tick quantization, not exact API CPU or blocked time.",
+    "Source-ready and Q4 are not a new product/full Go/xfstests qualification; product/helper bytes are reused from the sealed prior qualification."
+  ],
+  "artifact_refs": {
+    "initial.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/initial.json",
+      "sha256": "183199c6cb479f459a39276d0373a010a3eeadecded9d11f6196ecc3f9e3886b",
+      "bytes": 2699
+    },
+    "phase-plan.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/phase-plan.json",
+      "sha256": "a35891e22d1472443e29a957bd5179640daf293aa5c0170fcfbd7322604c2699",
+      "bytes": 6401
+    },
+    "source-ready.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/source-ready.json",
+      "sha256": "1489606919cf3e6454b801e1d68686481f6a8ec04c6afb81db30f8084aa9a97f",
+      "bytes": 3781
+    },
+    "qualification-source-freeze.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-source-freeze.json",
+      "sha256": "9dbb19fba8f2b263f731ff95d12b3f3c0b2287db656f72dc230d980243f6ec73",
+      "bytes": 201803
+    },
+    "qualification-source-review.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-source-review.json",
+      "sha256": "318fc4665187ead9a3985f8ec96b48afbd2cef7df8dcd12c14f8cd8ccea87573",
+      "bytes": 739
+    },
+    "qualification-ready.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-ready.json",
+      "sha256": "819f3d4cdc3f56bdfb1149baab092f2b09e7c2b803274c28f5a85b6dc42a7406",
+      "bytes": 202322
+    },
+    "qualification-run/results.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-run/results.json",
+      "sha256": "d06889e83342a53c25c459a0a421bf3d1f4731308c7c9f45f87830601c01d12d",
+      "bytes": 13010
+    },
+    "qualification-outer-execution.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-outer-execution.json",
+      "sha256": "35d6f0125701d973fd1a4a32e5c3139dab6c91c0865594af3d54cc8ea2d3a108",
+      "bytes": 366
+    },
+    "qualification-independent-review.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-independent-review.json",
+      "sha256": "b531a341dea381892029bc9803ede94ff336951d3738f9bca9bea96483e5b069",
+      "bytes": 13857
+    },
+    "qualification-checker-execution.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/qualification-checker-execution.json",
+      "sha256": "f475c12bb4bcb02c579bb87be2996e9c1f4ae65c1a1cf944ae0e56c5eb4d5539",
+      "bytes": 1358
+    },
+    "screen-ready.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-ready.json",
+      "sha256": "a3e8c8140fcc132c522102308cbed69c90261414f97877db84afc2193d1c8cdc",
+      "bytes": 203962
+    },
+    "tools/run-native.py": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/tools/run-native.py",
+      "sha256": "86d6dc10fcb85863585c4de1fa55a8cd88dd918f88d6822fa9bf8ec81ba8c4cd",
+      "bytes": 35936
+    },
+    "tools/run-native-original.py.txt": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/tools/run-native-original.py.txt",
+      "sha256": "503b10abf22fe1e30721128f482533a209daf2652aef05733805fa1b2a5a0fbd",
+      "bytes": 25560
+    },
+    "tools/run-native-source.diff": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/tools/run-native-source.diff",
+      "sha256": "577f1a43d40e4d040d8f002404ef17001a3010e0ef85d758eb24b9f4a9992568",
+      "bytes": 17913
+    },
+    "tools/phase.py": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/tools/phase.py",
+      "sha256": "97cd461c5af694ef70a6baf9745354ff978dc92aea04abc8a5a6cc670fc6ea90",
+      "bytes": 6769
+    },
+    "tools/check-phase.py": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/tools/check-phase.py",
+      "sha256": "47d91085c488d49765dd5be17b7d7395e47012df4008181e150405e23b24d746",
+      "bytes": 19665
+    },
+    "screen-run/results.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-run/results.json",
+      "sha256": "29f086ef2557789b21a99a59d3dbafb9f5f698fce8bf855eaba5a47058b94608",
+      "bytes": 24717
+    },
+    "screen-outer-execution.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-outer-execution.json",
+      "sha256": "5cccb8a67e6a13e215bccf7089db2a53411183be41fbf73e0e68e7de1f59b0de",
+      "bytes": 364
+    },
+    "screen-independent-review.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-independent-review.json",
+      "sha256": "a67032e360bb834842b0be33ca97c928b4842358ed7e1013ad4229a5704dbf51",
+      "bytes": 27955
+    },
+    "screen-checker-execution.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/screen-checker-execution.json",
+      "sha256": "177687162de5180ad0fbd01e31467259f6fc5ca50b8d5ab8251e68672c3cf636",
+      "bytes": 1170
+    },
+    "post-resource-review.json": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/post-resource-review.json",
+      "sha256": "49c3f3a18125034d8f244165a3a4c0b68ce5d5ab5b59249028aef964455473dd",
+      "bytes": 7401
+    },
+    "post-resource.py": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/post-resource.py",
+      "sha256": "1da3385f2ba042a3bf9612fc31a83cb9faf30cfe13048011f6d93dfb932d882b",
+      "bytes": 3346
+    },
+    "finalize-report.py": {
+      "path": "/data1/cpfs-cpu-role-0f7c1ynh/finalize-report.py",
+      "sha256": "0183748e58f0d5acf7904e418add468e5aef3de6f33109a983bae9cd6661b913",
+      "bytes": 8296
+    }
+  },
+  "pending_for_parent": [],
+  "publication_completed": true,
+  "finalized_UTC": "2026-11-14T11:22:21.163611+00:00",
+  "initial_framework_preparation_scope": "Only frozen plan/ready/source and terminal Q4 artifacts read. No S8 raw/partial result, no extra checker invocation or workload.",
+  "finalization_scope": "Final report consumes actual terminal S8 rows, exact independent ratios, both actual checker executions and final full resource review. Initial preparation scope above applies only to the preserved framework."
+}
