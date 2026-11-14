@@ -335,8 +335,10 @@ func TestComputeGuardServerCancellationReleasesQueuedAndActiveWork(t *testing.T)
 				t.Fatalf("wrong active codec call: %d", call)
 			}
 			cancelActiveServer := computeAwait(t, activeServerCancel)
+			defer cancelActiveServer()
 			second := f.execute(f.request(t, queuedCtx, "cancel-queued", raw), raw)
 			cancelQueuedServer := computeAwait(t, queuedServerCancel)
+			defer cancelQueuedServer()
 			queuePoll, queueDeadline := time.NewTicker(time.Millisecond), time.NewTimer(time.Second)
 			defer queuePoll.Stop()
 			defer queueDeadline.Stop()
@@ -357,34 +359,59 @@ func TestComputeGuardServerCancellationReleasesQueuedAndActiveWork(t *testing.T)
 			} else {
 				ack = f.revoke(context.Background())
 			}
+			ackDone := false
+			// Run before the fixture's HTTP and TempDir cleanups. A failure in
+			// the assertions must not leave a gate publisher writing gate.json
+			// while its owned directory is being removed.
+			t.Cleanup(func() {
+				if ackDone {
+					return
+				}
+				cancelQueued()
+				cancelActive()
+				cancelQueuedServer()
+				cancelActiveServer()
+				select {
+				case err := <-ack:
+					if err != nil {
+						t.Errorf("cleanup revocation/epoch ACK: %v", err)
+					}
+				case <-time.After(3 * time.Second):
+					t.Error("cleanup revocation/epoch ACK did not finish")
+				}
+			})
 			computeAssertWaiting(t, ack)
 			// Exercise resource release after the server context is canceled.
 			// An unread HTTP/1 body can delay disconnect detection, so client
 			// cancellation alone is not a server cancellation ACK. Explicitly
-			// cancel the wrapper's context and keep the active codec gated until
-			// the queued handler returns; this does not time network propagation.
+			// wait for the client's cancellation result before explicitly canceling
+			// the wrapper's context, so a server error response cannot win that
+			// client-side race. Keep the active codec gated until the queued
+			// handler returns; this does not time network propagation.
 			cancelQueued()
+			if reply := computeAwait(t, second); !errors.Is(reply.err, context.Canceled) {
+				t.Fatalf("queued client result: %+v", reply)
+			}
 			cancelQueuedServer()
 			if err := computeAwait(t, queuedExited); !errors.Is(err, context.Canceled) {
 				t.Fatalf("queued server handler did not observe cancellation: %v", err)
-			}
-			if reply := computeAwait(t, second); !errors.Is(reply.err, context.Canceled) {
-				t.Fatalf("queued client result: %+v", reply)
 			}
 			if stats := f.server.Stats(); stats.Active != 1 || stats.QueueDepth != 0 || stats.Completed != 0 || primary.calls.Load() != 1 {
 				t.Fatalf("queued cancellation released or entered active work: %+v codec calls=%d", stats, primary.calls.Load())
 			}
 			computeAssertWaiting(t, ack)
 			cancelActive()
+			if reply := computeAwait(t, first); !errors.Is(reply.err, context.Canceled) {
+				t.Fatalf("active client result: %+v", reply)
+			}
 			cancelActiveServer()
 			if err := computeAwait(t, activeExited); !errors.Is(err, context.Canceled) {
 				t.Fatalf("active server handler did not observe cancellation: %v", err)
 			}
-			if reply := computeAwait(t, first); !errors.Is(reply.err, context.Canceled) {
-				t.Fatalf("active client result: %+v", reply)
-			}
-			if err := computeAwait(t, ack); err != nil {
-				t.Fatal(err)
+			ackErr := computeAwait(t, ack)
+			ackDone = true
+			if ackErr != nil {
+				t.Fatal(ackErr)
 			}
 			if stats := f.server.Stats(); stats.Active != 0 || stats.QueueDepth != 0 || stats.Completed != 0 || primary.calls.Load() != 1 {
 				t.Fatalf("cancel leaked guard or queue: %+v codec calls=%d", stats, primary.calls.Load())
