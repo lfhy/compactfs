@@ -83,14 +83,26 @@ func gzip(t testing.TB) codec.Codec {
 	return v
 }
 func makeServer(t testing.TB, a *authHarness, c codec.Codec) (*compute.Server, *httptest.Server) {
+	s, h, _ := makeServerWithCompletion(t, a, c)
+	return s, h
+}
+
+// The first response can be consumed before ServeHTTP publishes completion
+// statistics. Observe handler return when a test needs to keep serving requests.
+func makeServerWithCompletion(t testing.TB, a *authHarness, c codec.Codec) (*compute.Server, *httptest.Server, <-chan struct{}) {
 	t.Helper()
 	s, err := compute.NewServer(compute.ServerConfig{NodeID: "compute-a", StorageIncarnation: "compute-inc", Codecs: map[string]codec.Codec{"gzip": c}, Authorize: a.verifyRequest, SignResponse: a.sign, MaxConcurrent: 2, QueueDepth: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := httptest.NewServer(s)
+	done := make(chan struct{})
+	var first sync.Once
+	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.ServeHTTP(w, r)
+		first.Do(func() { close(done) })
+	}))
 	t.Cleanup(h.Close)
-	return s, h
+	return s, h, done
 }
 func makeClient(t testing.TB, a *authHarness, url string, change func(*compute.Config)) *compute.Codec {
 	t.Helper()
@@ -126,10 +138,11 @@ func decode(t testing.TB, c codec.Codec, encoded, expected []byte) {
 
 func TestAuthenticatedRemoteCompressionAndChunkStore(t *testing.T) {
 	a := newAuth(t)
-	server, h := makeServer(t, a, gzip(t))
+	server, h, completed := makeServerWithCompletion(t, a, gzip(t))
 	client := makeClient(t, a, h.URL, nil)
 	raw := bytes.Repeat([]byte("remote computation must precede storage"), 8192)
 	stats, encoded := encode(t, client, raw)
+	computeAwait(t, completed)
 	if stats.Name != "gzip" || len(encoded) >= len(raw) || client.Stats().RemoteSuccess != 1 || server.Stats().Completed != 1 {
 		t.Fatalf("not remotely compressed: %+v %+v", stats, client.Stats())
 	}
@@ -178,7 +191,7 @@ func TestNoSavingIsRawAndNodeFailureUsesSameCPUAlgorithm(t *testing.T) {
 
 func TestCostSchedulerUsesCapabilityQueueAndNetwork(t *testing.T) {
 	a := newAuth(t)
-	server, h := makeServer(t, a, gzip(t))
+	server, h, completed := makeServerWithCompletion(t, a, gzip(t))
 	raw := bytes.Repeat([]byte("cost"), 1<<16)
 	var network atomic.Int64
 	network.Store(1 << 30)
@@ -194,6 +207,7 @@ func TestCostSchedulerUsesCapabilityQueueAndNetwork(t *testing.T) {
 		}
 	})
 	_, _ = encode(t, client, raw)
+	computeAwait(t, completed)
 	if server.Stats().Completed != 1 {
 		t.Fatal("fast compute service not selected")
 	}
@@ -332,7 +346,7 @@ func TestWholeJobProofAndResponseProofAreRequired(t *testing.T) {
 
 func TestApprovedComputeForwardPreservesAuthentication(t *testing.T) {
 	a := newAuth(t)
-	server, upstream := makeServer(t, a, gzip(t))
+	server, upstream, completed := makeServerWithCompletion(t, a, gzip(t))
 	forward, err := compute.NewForwarder(compute.ForwardConfig{Authorize: a.verifyRequest, Resolve: func(j compute.Job) (string, error) {
 		if j.NodeID != "compute-a" || j.StorageIncarnation != "compute-inc" {
 			return "", errors.New("unapproved compute service")
@@ -348,6 +362,7 @@ func TestApprovedComputeForwardPreservesAuthentication(t *testing.T) {
 	client := makeClient(t, a, gateway.URL+"/nodes/compute-a", nil)
 	raw := bytes.Repeat([]byte("gateway compute forward"), 4096)
 	stats, out := encode(t, client, raw)
+	computeAwait(t, completed)
 	if stats.Name != "gzip" || client.Stats().RemoteSuccess != 1 || server.Stats().Completed != 1 {
 		t.Fatalf("compute forward: %+v %+v", stats, client.Stats())
 	}
