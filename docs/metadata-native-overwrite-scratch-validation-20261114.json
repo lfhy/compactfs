@@ -1,0 +1,3298 @@
+{
+  "schema": 1,
+  "kind": "R14 writer-exclusive overwrite scratch component-screen report",
+  "publication_completed": true,
+  "draft_pending": [],
+  "created_utc": "2026-11-14T09:33:29.470777+00:00",
+  "decision": {
+    "micro_gate_pass": false,
+    "candidate_runtime_adopted": false,
+    "candidate_product_CLI_built_for_this_screen": false,
+    "candidate_FUSE_or_XFS_run": false,
+    "deployed": false,
+    "overall_XFS_goal_met": false,
+    "next_step": "Reject this exact runtime. Prepare separate baseline/XFS through-sync mounted qualification and investigate frontend/admission cost; post-hoc CPU samples do not change the frozen gate."
+  },
+  "base_commit": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+  "main_observation_at_draft": {
+    "HEAD": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+    "tracked_Go_mod_sum_diff": "",
+    "observation": "Read-only git checks during draft preparation; no main source was edited by this draft task; no new main QA or product build claimed."
+  },
+  "runtime_candidate": {
+    "design": "Complete R13 value-only overwrite candidate plus writer-exclusive nativeOverwrite state. Allocate capacity256 only on first existing-key hit, reuse across attempts, clear every original used node/value record and drop latest map before completion/retry; defer also clears before writer unlock on panic. Materialization disables but retains used length for cleanup. Global View pin and final publication recheck, original COW retry/fallback, all WAL operations and per-callback budgets remain. Baseline is unchanged main runtime, not the rejected R13 prototype.",
+    "fixed_space_cost": "Eligible engines retain at most256 32-byte point-record capacity (8192 logical bytes on amd64) plus reader count and engine-owned state; no payload/node/map retained after attempt cleanup, no global/cross-engine pool. C-only lifecycle tests directly inspect full capacity after writer barrier and active records during gated WAL; no RSS or per-request latency claim.",
+    "changed_runtime_files": [
+      "fs/meta/native.go",
+      "fs/meta/native_queue.go",
+      "fs/meta/native_tree.go",
+      "fs/meta/native_overwrite.go"
+    ],
+    "runtime_patch": {
+      "path": "/data1/cpfs-ows-x5e98y2l/candidate.patch",
+      "sha256": "ed0aad04a062eeb80a8c21bbf645750f4c803866fcda926e34a37dde0dbfeed0",
+      "bytes": 13382
+    },
+    "runtime_patch_contents": "diff --git a/fs/meta/native.go b/fs/meta/native.go\nindex 8791bd7..48000b9 100644\n--- a/fs/meta/native.go\n+++ b/fs/meta/native.go\n@@ -27,31 +27,33 @@ type nativeFile interface {\n }\n \n // NativeEngine stores binary bucket records in a checksummed WAL and an\n-// immutable ordered RAM tree. Namespace still has its own RAM inode indexes.\n+// snapshot-safe ordered RAM tree. Namespace still has its own RAM inode indexes.\n // A writer is serialized across append/fsync/compaction, but readers capture\n // one tree root under a short lock and never hold a RAM lock across file I/O.\n // Async admission is bounded; Sync and Barrier drain accepted work in order.\n type NativeEngine struct {\n-\tlifecycle   sync.RWMutex // admission versus Close and Compact\n-\tupdates     chan *nativeUpdate\n-\twriterDone  chan struct{}\n-\tbatchWindow time.Duration\n-\tframeBudget int // grouping only; individual transactions retain the format limit\n-\tpending     atomic.Int64\n-\twriter      sync.Mutex\n-\tmu          sync.RWMutex\n-\troot        *nativeNode\n-\tfailure     error\n-\tclosed      bool\n-\tfile        nativeFile\n-\tdirectory   string\n-\tseq         uint64\n-\tpolicy      SyncPolicy\n-\trelease     func()\n-\tcancel      context.CancelFunc\n-\tdone        chan struct{}\n-\tcloseOnce   sync.Once\n-\tcloseErr    error\n+\tlifecycle       sync.RWMutex // admission versus Close and Compact\n+\tupdates         chan *nativeUpdate\n+\twriterDone      chan struct{}\n+\tbatchWindow     time.Duration\n+\tframeBudget     int // grouping only; individual transactions retain the format limit\n+\tpending         atomic.Int64\n+\twriter          sync.Mutex\n+\twriterOverwrite nativeOverwrite // writer-owned scratch; empty between attempts\n+\tmu              sync.RWMutex\n+\tactiveViews     atomic.Int64 // root capture/pin is protected by mu\n+\troot            *nativeNode\n+\tfailure         error\n+\tclosed          bool\n+\tfile            nativeFile\n+\tdirectory       string\n+\tseq             uint64\n+\tpolicy          SyncPolicy\n+\trelease         func()\n+\tcancel          context.CancelFunc\n+\tdone            chan struct{}\n+\tcloseOnce       sync.Once\n+\tcloseErr        error\n \t// Filesystem operations are instance-owned so deterministic tests can\n \t// inject a failure at the publish boundary without global hook races.\n \tsyncDirectory func(string) error\n@@ -183,10 +185,20 @@ func (e *NativeEngine) View(ctx context.Context, fn func(ReadTx) error) error {\n \tif err := ctx.Err(); err != nil {\n \t\treturn err\n \t}\n-\troot, err := e.state()\n-\tif err != nil {\n+\te.mu.RLock()\n+\tif e.closed {\n+\t\te.mu.RUnlock()\n+\t\treturn errors.New(\"native metadata database is closed\")\n+\t}\n+\tif e.failure != nil {\n+\t\terr := e.failure\n+\t\te.mu.RUnlock()\n \t\treturn err\n \t}\n+\troot := e.root\n+\te.activeViews.Add(1)\n+\te.mu.RUnlock()\n+\tdefer e.activeViews.Add(-1)\n \treturn fn(nativeReadTx{root: root, ctx: ctx})\n }\n func (e *NativeEngine) syncLoop(ctx context.Context, interval time.Duration) {\ndiff --git a/fs/meta/native_queue.go b/fs/meta/native_queue.go\nindex cbf7246..9325bd3 100644\n--- a/fs/meta/native_queue.go\n+++ b/fs/meta/native_queue.go\n@@ -142,6 +142,10 @@ const nativePreparedOpsRetainLimit = 64\n // A failed synchronous callback is removed and the remaining idempotent\n // callbacks are retried against the same live root. Async failure is fatal.\n func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate) ([]nativePreparedBatch, *nativeNode, *nativeUpdate, error) {\n+\treturn e.prepareUpdatesWithOverwrite(root, updates, nil)\n+}\n+\n+func (e *NativeEngine) prepareUpdatesWithOverwrite(root *nativeNode, updates []*nativeUpdate, overwrite *nativeOverwrite) ([]nativePreparedBatch, *nativeNode, *nativeUpdate, error) {\n \tvar batches []nativePreparedBatch\n \tbatch := nativePreparedBatch{bytes: 4}\n \t// Tx is callback-scoped, so a single attempt can reuse its object and small\n@@ -150,6 +154,7 @@ func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate)\n \t// immutable and owned by the prepared frames/tree; clear only releases the\n \t// scratch references. No object or backing array is pooled across attempts.\n \tvar tx nativeWriteTx\n+\ttx.overwrite = overwrite\n \tfor _, update := range updates {\n \t\tctx := update.ctx\n \t\tif update.async {\n@@ -191,16 +196,26 @@ func (e *NativeEngine) prepareUpdates(root *nativeNode, updates []*nativeUpdate)\n func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {\n \te.writer.Lock()\n \tdefer e.writer.Unlock()\n+\t// Also release scratch if a callback panics; keep the existing panic policy.\n+\tdefer e.writerOverwrite.release()\n \troot, err := e.state()\n \tif err != nil {\n+\t\te.writerOverwrite.release()\n \t\tfor _, update := range updates {\n \t\t\te.finishUpdate(update, err)\n \t\t}\n \t\treturn\n \t}\n \tpending := updates\n+\tretryCOW := false\n \tfor len(pending) > 0 {\n-\t\tbatches, finalRoot, failed, err := e.prepareUpdates(root, pending)\n+\t\tvar overwrite *nativeOverwrite\n+\t\t// A known reader makes the original COW path sufficient. This is only\n+\t\t// a preparation hint; publication still checks for newly arrived Views.\n+\t\tif !retryCOW && e.activeViews.Load() == 0 {\n+\t\t\toverwrite = &e.writerOverwrite\n+\t\t}\n+\t\tbatches, finalRoot, failed, err := e.prepareUpdatesWithOverwrite(root, pending, overwrite)\n \t\tif failed == nil && err == nil {\n \t\t\tif uint64(len(batches)) > ^uint64(0)-e.seq {\n \t\t\t\terr = e.poison(errors.New(\"native metadata transaction sequence exhausted\"))\n@@ -260,10 +275,9 @@ func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {\n \t\t\t\t\t}\n \t\t\t\t\tif err == nil && len(batches) > 0 {\n \t\t\t\t\t\te.seq += uint64(len(batches))\n-\t\t\t\t\t\te.mu.Lock()\n-\t\t\t\t\t\te.root = finalRoot\n-\t\t\t\t\t\te.mu.Unlock()\n+\t\t\t\t\t\te.publishOverwrite(finalRoot, overwrite)\n \t\t\t\t\t}\n+\t\t\t\t\te.writerOverwrite.release()\n \t\t\t\t\tfor _, update := range pending {\n \t\t\t\t\t\te.finishUpdate(update, err)\n \t\t\t\t\t}\n@@ -271,6 +285,8 @@ func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {\n \t\t\t\t}\n \t\t\t}\n \t\t}\n+\t\t// Clear every attempted edit before exposing completion or retrying.\n+\t\te.writerOverwrite.release()\n \t\tif failed.async {\n \t\t\terr = e.poison(fmt.Errorf(\"accepted async callback: %w\", err))\n \t\t\tfor _, update := range pending {\n@@ -278,6 +294,9 @@ func (e *NativeEngine) commitUpdates(updates []*nativeUpdate) {\n \t\t\t}\n \t\t\treturn\n \t\t}\n+\t\t// A rejected synchronous callback retries the whole remaining group via\n+\t\t// the original COW path, without reusing speculative point changes.\n+\t\tretryCOW = true\n \t\te.finishUpdate(failed, err)\n \t\tfor index, update := range pending {\n \t\t\tif update == failed {\ndiff --git a/fs/meta/native_tree.go b/fs/meta/native_tree.go\nindex 09ae8f9..5b0baac 100644\n--- a/fs/meta/native_tree.go\n+++ b/fs/meta/native_tree.go\n@@ -9,9 +9,10 @@ import (\n \t\"sync/atomic\"\n )\n \n-// A published AVL node belongs to every View which has captured its root.\n-// A prepare attempt may mutate only nodes bearing its private generation.\n-// No reader holds a lock during I/O.\n+// A published AVL node belongs to every View which has pinned a tree root.\n+// Preparing callbacks may mutate only their private generation. After WAL\n+// success, bounded point overwrites may also replace values under publication\n+// mu when no View is active. No reader holds a lock during I/O.\n type nativeNode struct {\n \tkey         string\n \tvalue       []byte\n@@ -452,9 +453,10 @@ type nativeMutation struct {\n }\n type nativeWriteTx struct {\n \tnativeReadTx\n-\towner nativeTreeOwner\n-\tops   []nativeMutation\n-\tbytes int\n+\towner     nativeTreeOwner\n+\tops       []nativeMutation\n+\tbytes     int\n+\toverwrite *nativeOverwrite\n }\n \n func (tx *nativeWriteTx) treeOwner() *nativeTreeOwner {\n@@ -466,6 +468,7 @@ func (tx *nativeWriteTx) treeOwner() *nativeTreeOwner {\n // Override all three methods: the embedded read-only ForEach calls its own\n // Range directly, which would otherwise bypass this ownership boundary.\n func (tx *nativeWriteTx) Range(bucket, prefix, after []byte, fn func([]byte, []byte) (bool, error)) error {\n+\ttx.materializeOverwrite()\n \tread := tx.nativeReadTx\n \ttx.treeOwner().freeze()\n \treturn read.Range(bucket, prefix, after, fn)\n@@ -474,6 +477,7 @@ func (tx *nativeWriteTx) ForEach(bucket, prefix []byte, fn func([]byte, []byte)\n \treturn tx.Range(bucket, prefix, nil, func(k, v []byte) (bool, error) { return true, fn(k, v) })\n }\n func (tx *nativeWriteTx) Buckets(fn func([]byte) error) error {\n+\ttx.materializeOverwrite()\n \tread := tx.nativeReadTx\n \ttx.treeOwner().freeze()\n \treturn read.Buckets(fn)\n@@ -498,6 +502,9 @@ func (tx *nativeWriteTx) Put(bucket, key, value []byte) error {\n \towned := bytes.Clone(value)\n \ttx.ops = append(tx.ops, nativeMutation{key: encoded, value: owned})\n \ttx.bytes += 13 + len(encoded) + len(value)\n+\tif tx.overwrite != nil && tx.overwrite.record(tx, encoded, owned) {\n+\t\treturn nil\n+\t}\n \ttx.root = tx.treeOwner().put(tx.root, encoded, owned)\n \treturn nil\n }\n@@ -514,6 +521,7 @@ func (tx *nativeWriteTx) Delete(bucket, key []byte) error {\n \tif tx.bytes+13+len(encoded) > nativeMaxPayload || len(tx.ops) >= nativeMaxOperations {\n \t\treturn errors.New(\"native metadata transaction exceeds its size limit\")\n \t}\n+\ttx.materializeOverwrite()\n \ttx.ops = append(tx.ops, nativeMutation{key: encoded, remove: true})\n \ttx.bytes += 13 + len(encoded)\n \ttx.root = tx.treeOwner().delete(tx.root, encoded)\ndiff --git a/fs/meta/native_overwrite.go b/fs/meta/native_overwrite.go\nnew file mode 100644\nindex 0000000..1887d62\n--- /dev/null\n+++ b/fs/meta/native_overwrite.go\n@@ -0,0 +1,149 @@\n+package meta\n+\n+import \"bytes\"\n+\n+// Point changes are attempt-private and retain every original Put in order.\n+// The engine writer owns the reusable capacity; no completed attempt retains\n+// node, value or lookup-map references in it. WAL budgets remain independent.\n+const nativeOverwriteMaxPuts = 256\n+\n+type nativeOverwriteEdit struct {\n+\tnode  *nativeNode\n+\tvalue []byte\n+}\n+\n+type nativeOverwrite struct {\n+\tedits    []nativeOverwriteEdit\n+\tlatest   map[string]int // allocated only by a point Get over a larger group\n+\tdisabled bool\n+}\n+\n+// release requires the engine writer lock. Materialization keeps the used\n+// length so this also clears records which fell back to the original COW path.\n+func (o *nativeOverwrite) release() {\n+\tclear(o.edits)\n+\to.edits = o.edits[:0]\n+\to.latest = nil\n+\to.disabled = false\n+}\n+\n+func (o *nativeOverwrite) record(tx *nativeWriteTx, key string, value []byte) bool {\n+\tif o.disabled {\n+\t\treturn false\n+\t}\n+\tif len(o.edits) == nativeOverwriteMaxPuts {\n+\t\ttx.materializeOverwrite()\n+\t\treturn false\n+\t}\n+\tnode := tx.root\n+\tfor node != nil && node.key != key {\n+\t\tif key < node.key {\n+\t\t\tnode = node.left\n+\t\t} else {\n+\t\t\tnode = node.right\n+\t\t}\n+\t}\n+\tif node == nil {\n+\t\ttx.materializeOverwrite()\n+\t\treturn false\n+\t}\n+\tif cap(o.edits) == 0 {\n+\t\t// Allocate only after an existing-key hit. The Put limit prevents any\n+\t\t// later append from growing or copying this writer-owned buffer.\n+\t\to.edits = make([]nativeOverwriteEdit, 0, nativeOverwriteMaxPuts)\n+\t}\n+\to.edits = append(o.edits, nativeOverwriteEdit{node: node, value: value})\n+\tif o.latest != nil {\n+\t\to.latest[key] = len(o.edits) - 1\n+\t}\n+\treturn true\n+}\n+\n+func (o *nativeOverwrite) get(key string) ([]byte, bool) {\n+\tif o.latest == nil {\n+\t\tif len(o.edits) <= 8 {\n+\t\t\tfor i := len(o.edits) - 1; i >= 0; i-- {\n+\t\t\t\tif o.edits[i].node.key == key {\n+\t\t\t\t\treturn o.edits[i].value, true\n+\t\t\t\t}\n+\t\t\t}\n+\t\t\treturn nil, false\n+\t\t}\n+\t\to.latest = make(map[string]int, len(o.edits))\n+\t\tfor i, edit := range o.edits {\n+\t\t\to.latest[edit.node.key] = i\n+\t\t}\n+\t}\n+\ti, ok := o.latest[key]\n+\tif !ok {\n+\t\treturn nil, false\n+\t}\n+\treturn o.edits[i].value, true\n+}\n+\n+func (tx *nativeWriteTx) Get(bucket, key []byte) ([]byte, error) {\n+\tif tx.overwrite == nil || tx.overwrite.disabled {\n+\t\treturn tx.nativeReadTx.Get(bucket, key)\n+\t}\n+\tif tx.ctx != nil {\n+\t\tif err := tx.ctx.Err(); err != nil {\n+\t\t\treturn nil, err\n+\t\t}\n+\t}\n+\tencoded, err := nativeKey(bucket, key)\n+\tif err != nil {\n+\t\treturn nil, err\n+\t}\n+\tif value, ok := tx.overwrite.get(encoded); ok {\n+\t\treturn bytes.Clone(value), nil\n+\t}\n+\tvalue, ok := nativeGet(tx.root, encoded)\n+\tif !ok {\n+\t\treturn nil, ErrNotFound\n+\t}\n+\treturn bytes.Clone(value), nil\n+}\n+\n+// Materializing preserves the original mutation order and private-owner rules.\n+// Once iteration or a non-point edit is seen, the whole attempt stays on COW.\n+func (tx *nativeWriteTx) materializeOverwrite() {\n+\to := tx.overwrite\n+\tif o == nil || o.disabled {\n+\t\treturn\n+\t}\n+\tfor _, edit := range o.edits {\n+\t\ttx.root = tx.treeOwner().put(tx.root, edit.node.key, edit.value)\n+\t}\n+\to.disabled = true\n+\to.latest = nil\n+}\n+\n+// The writer holds e.writer and has appended every frame (and synced under\n+// SyncAlways). No user code, lookup, allocation or I/O runs under publication mu.\n+func (e *NativeEngine) publishOverwrite(root *nativeNode, overwrite *nativeOverwrite) {\n+\tif overwrite == nil || overwrite.disabled {\n+\t\te.mu.Lock()\n+\t\te.root = root\n+\t\te.mu.Unlock()\n+\t\treturn\n+\t}\n+\te.mu.Lock()\n+\tif e.activeViews.Load() == 0 {\n+\t\tfor _, edit := range overwrite.edits {\n+\t\t\tedit.node.value = edit.value\n+\t\t}\n+\t\te.root = root\n+\t\te.mu.Unlock()\n+\t\treturn\n+\t}\n+\te.mu.Unlock()\n+\t// Existing and newly arriving Views may still share nodes with this root.\n+\t// Build the original COW result outside mu; never wait for readers to exit.\n+\tvar owner nativeTreeOwner\n+\tfor _, edit := range overwrite.edits {\n+\t\troot = owner.put(root, edit.node.key, edit.value)\n+\t}\n+\te.mu.Lock()\n+\te.root = root\n+\te.mu.Unlock()\n+}\n",
+    "state_contract": {
+      "field": "NativeEngine.writerOverwrite nativeOverwrite",
+      "release": "(*nativeOverwrite).release",
+      "owner": "e.writer; no engine/global pool",
+      "allocation": "Only after existing-key node hit, first buffer capacity256; fixed capacity reused",
+      "cleanup": "clear original used edits, len0, nil latest map, reset disabled; retain empty capacity",
+      "completion": "Explicit release before every finishUpdate/done and before synchronous failure retry; deferred release before writer unlock covers panic unwind",
+      "fallback": "Materialization retains used length and disables edits until release; known View skips overlay; final publication rechecks pin count; failed callback retries permanently COW",
+      "unchanged": "256 Put bound, every WAL operation, format, queue512/group256/window100us, acknowledgment and Sync policies; standalone prepareUpdates is COW"
+    },
+    "ownership_limits": [
+      "Public Put continues to clone caller bytes; every original WAL mutation remains.",
+      "Materialization retains original used length until release so fallback cannot hide retained references.",
+      "Public View capture/pin and final publication recheck protect shared subtrees; readers are never awaited by the writer.",
+      "Scratch tests scan all retained capacity after taking writer following public completion/barrier. This does not itself dynamically prove clear precedes done; explicit cleanup ordering is separately source-reviewed.",
+      "Panic release is a source-level defer guarantee; the public tests do not intercept a fatal writer panic to prove continued service.",
+      "No RSS, long-lived-version memory, batch distribution or branch-hit counts were measured."
+    ]
+  },
+  "formal": {
+    "completed": true,
+    "outer_session_parent_observation": {
+      "exec_session": 58547,
+      "actual_exit_code": 0,
+      "scope": "Parent-observed direct wait; individual process exits and identities retained in raw results."
+    },
+    "started_utc": "2026-11-14T08:52:06.673661+00:00",
+    "finished_utc": "2026-11-14T09:07:22.892577+00:00",
+    "environment": {
+      "initial_recorded_uname": {
+        "system": "Linux",
+        "node": "pve30.ihep.ac.cn",
+        "release": "6.12.0-211.73.1.el10_2.x86_64",
+        "version": "#1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026",
+        "machine": "x86_64"
+      },
+      "cpu_model": "model name\t: Intel(R) Xeon(R) Gold 6336Y CPU @ 2.40GHz",
+      "logical_CPUs": 96,
+      "affinity": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "environment": {
+        "HOME": "/root",
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "COMPACTFS_TEST_FUSE": "0",
+        "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-ows-x5e98y2l/volumes",
+        "TMPDIR": "/data1/cpfs-ows-x5e98y2l/tmp",
+        "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-ows-x5e98y2l/templates"
+      },
+      "unset_environment": [
+        "GOGC",
+        "GOMEMLIMIT",
+        "GODEBUG",
+        "GOEXPERIMENT"
+      ],
+      "GC": "Default GC parameters. The experiment adds no explicit GC and no system cache drops. Go testing runN performs its standard framework GC before each fixture; this is not a GC inside the API window.",
+      "Go_toolchain_path": "/usr/local/go/bin/go",
+      "Go_VERSION_read_after_formal": "go1.26.0\ntime 2026-02-10T01:22:00Z",
+      "Go_VERSION_observation": "Read-only installed VERSION during draft preparation, not a separately bound pre-capture toolchain snapshot.",
+      "storage": "Owned copies and WALs under /data1; no same-round XFS comparator.",
+      "no_profile_in_gate_samples": true
+    },
+    "scope": {
+      "dataset": "Actual full 100k-file Namespace/keyspace, with one one-byte metadata sentinel; hot1024 or wide100k distinct targets with disjoint deterministic worker partitions",
+      "write_operation": "Nonempty Mode-only updates with alternating per-target permissions so every invocation changes mode; original mtime/atime preserved, ctime actual clock",
+      "seed": "One baseline test-ELF preparation via public Save/Sync/OpenNamespace/full fields/native Compact/ordinary Close/fresh public reopen before template manifest. All benchmark invocations copy that kind-specific closed regular-file template via pure-Go I/O into a fresh owned subdirectory, publicOpen/preflight fully warmsRAM, no hard links or private tree injection. Template hashes bound before and after.",
+      "synchronization": "Default SyncInterval (50ms). Time starts before start-barrier release after workers ready; joins all workers then immediately Sync, no verification gap. ns/op includes both phases, custom API and terminal-sync metrics split only these measured phases.",
+      "lifecycle": "Each formal invocation has freshly copied same baseline-kind closed seed, ordinary measured close and fresh verify open/close (two generations). Seed4 and1xqual56gens separate. No older samples/templates reused.",
+      "chunk_codec": "99,999 empty files plus one metadata-only one-byte chunk-ref/xattr sentinel; no backend or data/codec/FPGA payload throughput",
+      "limits": [
+        "No FUSE or network/remote coherence in this screen.",
+        "B/op measures allocated bytes, not peak RSS or total long-lived native/Namespace RAM.",
+        "Final ctime expectation uses last successfully accepted public return plus interval bounds and reopen consistency; Mode and preserved fields are computed independently.",
+        "Whole test-process CPU/rusage includes setup/reopen/checking and is observation only, not API CPU or a throughput gate.",
+        "Four position-varied process pairs do not establish a full confidence interval or hardware performance ceiling.",
+        "Bothvariants share the sameengine-specific offline seed bytes andvolumeID, preservingnormal independentfiles/locks percopy; this is warm component measurement, not fresh-random initialization or FUSE performance.",
+        "Seed copy fsyncs copied files but does not fsync destination directories; no crash-durable-copy claim. Measured terminal Sync and ordinary-close/fresh verification concern local metadata engine state.",
+        "Actual Namespace Create->Unlink per worker with precomputed disjoint reusable names, same100k seed parent. b.N and ns/B/allocs/op are cycles, audit explicitly unit and2N APIs/create/unlink counts. Immediate terminal Sync before full independent seed/dentries/orphans and exact allocator+N check; root mtime/ctime bounded by API UTC, RAM/fresh equal, no independent last-writer time oracle.",
+        "Common old private-fixture commit benchmark now explicitly holds a public View across repeated fixture reuse, measuring COW control only. It cannot prove zero-reader speed.",
+        "The View error/panic contract test proves public continuation, not independently that reader counter returned to zero. Defer/source/race and real isolated throughput separately inform ownership."
+      ],
+      "audit": "Two groups per side-position, attributes then cycles;16processes,112measured rows,224invocations inclN1probe,448ordinary generations. Attribute actual APIs384000096; cycle benchmark units8000016 (actual APIs16000032); total400000128 APIs. Ratios and B/op preserve group units; no mixed-unit average.",
+      "cycle_control": "Actual Namespace Create->Unlink per worker with precomputed disjoint reusable names, same100k seed parent. b.N and ns/B/allocs/op are cycles, audit explicitly unit and2N APIs/create/unlink counts. Immediate terminal Sync before full independent seed/dentries/orphans and exact allocator+N check; root mtime/ctime bounded by API UTC, RAM/fresh equal, no independent last-writer time oracle.",
+      "held_view_control": "Public View starts before measurement and spans immediate terminal Sync; same View full seed+VolumeID verified before/after outside timing, releases before ordinaryClose. Tests global old-reader preservation and original COW cost; does not measure zero-reader fastpub."
+    },
+    "groups": [
+      {
+        "id": "attributes",
+        "expected_rows_per_process": 12,
+        "iterations": 4000000,
+        "process_flags": [
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueue(Sync|HeldViewSync)$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ]
+      },
+      {
+        "id": "cycles",
+        "expected_rows_per_process": 2,
+        "iterations": 500000,
+        "process_flags": [
+          "-test.run=^$",
+          "-test.bench=^BenchmarkNamespaceCreateUnlinkQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=500000x",
+          "-test.count=1"
+        ]
+      }
+    ],
+    "pair_order": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "gates": {
+      "time": "All four zero-reader native attribute cells BOTH total and API C-four-median/B-four-median<=.95 (5% component improvement to justify structural change); unchanged bbolt4, held-View4 and real create/unlink2 controls both<=1.03. Every56paired cell/time ratio<=1.10. Every formal API window>=1s. Numerical improvement only permits mounted qualification, not adoption/goal completion.",
+      "allocation": "Native four primary cells B/op<=B-64 and integer allocs/op<=B-1. bbolt4/heldView4 control B/op<=B+8 and allocs<=B. Cycles B/op per cycle<=B+256 and allocs/cycle<=B+2, an explicit allowance for bounded speculative fallback scratch, measured and reported, not hidden as no-cost. All other memory/lifecycle/correctness checks required.",
+      "window": "Each formal row API >=1 second. Attributes fixed4M updates; cycle controls fixed500k cycles with two APIs each. Framework probe N1 audited separately. Any short row rejects without N change/replacement.",
+      "correctness": "Every measured/probe invocation verifies complete 100k Namespace and root/dentries/chunks/xattrs in RAM and after ordinary close/fresh reopen, no reseed. All commands, source/binary hashes, owned sessions/TMP/volumes and production files/mounts pass checks.",
+      "decision": "All numerical/correctness/resource gates needed to proceed to candidate product CLI and real same-disk FUSE/XFS. Failure rejects exact candidate/protocol and preserves all raw. Main common tests/tool verification may build unchanged runtime separately; no candidate product build or mount on component failure. Original full goal remains active and unmet.",
+      "latency_source": "Latency gates use exact audit timed_total_ns or write_return_ns divided by fixed Operations, then four-process medians. Original stdout metrics/tokens retained independently and checked within printed rounding quantum. Allocation gates use original benchmark B/op/allocs/op. API minimum uses exact audit nanoseconds."
+    },
+    "cells": [
+      {
+        "cell": "native-hot1024-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 889.5333425,
+            "api-seconds": 3.5571755705,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.24771125,
+            "write-return-ns/op": 889.293892625,
+            "B/op": 684.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 886.1155775,
+            "api-seconds": 3.543741696,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.179975875,
+            "write-return-ns/op": 885.935424,
+            "B/op": 602.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9961578000096157,
+          "write-return-ns/op": 0.9962234435063008
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9998905105890603,
+              "write-return-ns/op": 0.9999794784421921
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0037014237606532,
+              "write-return-ns/op": 1.0037695662237245
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.996968832762075,
+              "write-return-ns/op": 0.9968370167146102
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9799288879977547,
+              "write-return-ns/op": 0.9801349521051543
+            }
+          }
+        ],
+        "median_time_gate_pass": false,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-hot1024-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 887.783544625,
+            "api-seconds": 3.5500040635,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.29383375,
+            "write-return-ns/op": 887.501015875,
+            "B/op": 656.0,
+            "allocs/op": 8.0
+          },
+          "candidate": {
+            "ns/op": 920.75815525,
+            "api-seconds": 3.6821611185,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.15574525,
+            "write-return-ns/op": 920.540279625,
+            "B/op": 601.5,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0371426242631343,
+          "write-return-ns/op": 1.0372272968244731
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0453124332836552,
+              "write-return-ns/op": 1.045401557895834
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0389593419379286,
+              "write-return-ns/op": 1.039095298664291
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.038198984100861,
+              "write-return-ns/op": 1.0384248455385152
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0290275852781856,
+              "write-return-ns/op": 1.0291091925373028
+            }
+          }
+        ],
+        "median_time_gate_pass": false,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": false,
+        "allocation_gate_pass": false,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-wide100k-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 945.462733,
+            "api-seconds": 3.7807014175,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.28221625,
+            "write-return-ns/op": 945.175354375,
+            "B/op": 686.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 987.562664625,
+            "api-seconds": 3.9493573175,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.190034,
+            "write-return-ns/op": 987.339329375,
+            "B/op": 607.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0445283882225742,
+          "write-return-ns/op": 1.0446096851815196
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.041620282571714,
+              "write-return-ns/op": 1.0416643401700993
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0285807432666865,
+              "write-return-ns/op": 1.028608697120287
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.04776725939385,
+              "write-return-ns/op": 1.0479283718139643
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0475820343532454,
+              "write-return-ns/op": 1.0476880297268403
+            }
+          }
+        ],
+        "median_time_gate_pass": false,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-wide100k-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 1031.97098375,
+            "api-seconds": 4.1270288675,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.14079125,
+            "write-return-ns/op": 1031.757216875,
+            "B/op": 696.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 1054.679759125,
+            "api-seconds": 4.2178911665,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.204073625,
+            "write-return-ns/op": 1054.472791625,
+            "B/op": 607.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0220052460123252,
+          "write-return-ns/op": 1.022016395309355
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0146633328534187,
+              "write-return-ns/op": 1.014716495273518
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.017861421439069,
+              "write-return-ns/op": 1.0178325601143001
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0560069328543522,
+              "write-return-ns/op": 1.0559622568854732
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0228450426089253,
+              "write-return-ns/op": 1.0227516630939644
+            }
+          }
+        ],
+        "median_time_gate_pass": false,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "bbolt-hot1024-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 856.469292,
+            "api-seconds": 3.4250599265,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.20132725,
+            "write-return-ns/op": 856.264981625,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 857.82313325,
+            "api-seconds": 3.4304763135,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.2035045,
+            "write-return-ns/op": 857.619078375,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0015807236320622,
+          "write-return-ns/op": 1.001581399191907
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9972096364429104,
+              "write-return-ns/op": 0.9972267224927633
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.005903255889111,
+              "write-return-ns/op": 1.005894542987522
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9898345269947728,
+              "write-return-ns/op": 0.9898289671248782
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.002531031509711,
+              "write-return-ns/op": 1.0025280324103467
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-hot1024-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 831.173247,
+            "api-seconds": 3.323975269,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.179245,
+            "write-return-ns/op": 830.99381725,
+            "B/op": 591.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 833.7084815,
+            "api-seconds": 3.3341266795,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.176694125,
+            "write-return-ns/op": 833.531669875,
+            "B/op": 591.5,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0030501878027842,
+          "write-return-ns/op": 1.0030539970001202
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9995229357547023,
+              "write-return-ns/op": 0.9994351314736527
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0114336987752797,
+              "write-return-ns/op": 1.011534938378605
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9952949327986416,
+              "write-return-ns/op": 0.9952824536112528
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0063208184433174,
+              "write-return-ns/op": 1.006329891445751
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-wide100k-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 901.503712125,
+            "api-seconds": 3.604736846,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.445912375,
+            "write-return-ns/op": 901.1842115,
+            "B/op": 620.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 904.356183125,
+            "api-seconds": 3.616472376,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.26911925,
+            "write-return-ns/op": 904.118094,
+            "B/op": 620.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0031641256288077,
+          "write-return-ns/op": 1.0032555857754284
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0212480072277772,
+              "write-return-ns/op": 1.0214899049537425
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9871395914846149,
+              "write-return-ns/op": 0.9873661612228951
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.028610871354912,
+              "write-return-ns/op": 1.0285817503301833
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9956040858254841,
+              "write-return-ns/op": 0.995835635317544
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-wide100k-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 1020.104679,
+            "api-seconds": 4.078562242,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.42609325,
+            "write-return-ns/op": 1019.6405605,
+            "B/op": 737.5,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 1023.921825625,
+            "api-seconds": 4.094497769,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.394192125,
+            "write-return-ns/op": 1023.62444225,
+            "B/op": 737.5,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.003741916593052,
+          "write-return-ns/op": 1.003907143266296
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.007469118148636,
+              "write-return-ns/op": 1.0077134638107863
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0067459046853109,
+              "write-return-ns/op": 1.0068776145278218
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0054289684019684,
+              "write-return-ns/op": 1.0053647719786911
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9955578684188283,
+              "write-return-ns/op": 0.9954613536827768
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-held-hot1024-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 897.21930925,
+            "api-seconds": 3.587917589,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.246926,
+            "write-return-ns/op": 896.97939725,
+            "B/op": 684.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 891.50353725,
+            "api-seconds": 3.5655377095,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.161823125,
+            "write-return-ns/op": 891.384427375,
+            "B/op": 684.0,
+            "allocs/op": 9.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9936294594408831,
+          "write-return-ns/op": 0.9937624321225735
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9992708448189433,
+              "write-return-ns/op": 0.9995301325076316
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9865047397106654,
+              "write-return-ns/op": 0.986577583860674
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0020642881176212,
+              "write-return-ns/op": 1.002029330626833
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9805998671346259,
+              "write-return-ns/op": 0.9806566868110388
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-held-hot1024-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 891.02674725,
+            "api-seconds": 3.563070892,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.260743625,
+            "write-return-ns/op": 890.767723,
+            "B/op": 656.0,
+            "allocs/op": 8.0
+          },
+          "candidate": {
+            "ns/op": 881.328103125,
+            "api-seconds": 3.524596327,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.256921625,
+            "write-return-ns/op": 881.14908175,
+            "B/op": 655.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9891152042798567,
+          "write-return-ns/op": 0.9892018525125658
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9869719084733826,
+              "write-return-ns/op": 0.9869591802695415
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9851994080333386,
+              "write-return-ns/op": 0.9852635253417613
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0010031170121143,
+              "write-return-ns/op": 1.001013231805779
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9865812007141272,
+              "write-return-ns/op": 0.9865753926213575
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-held-wide100k-P1",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 947.4710305,
+            "api-seconds": 3.788995092,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.219458875,
+            "write-return-ns/op": 947.248773,
+            "B/op": 686.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 952.555583375,
+            "api-seconds": 3.809474822,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.180214375,
+            "write-return-ns/op": 952.3687055,
+            "B/op": 686.0,
+            "allocs/op": 9.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.005366446795019,
+          "write-return-ns/op": 1.005405055826871
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0113915460612966,
+              "write-return-ns/op": 1.0114177432913498
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.009145564369942,
+              "write-return-ns/op": 1.0092363765901544
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0018062141085091,
+              "write-return-ns/op": 1.0017868373737708
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9766416783348033,
+              "write-return-ns/op": 0.9765860429784279
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-held-wide100k-P16",
+        "group": "attributes",
+        "unit": "attribute-update",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 1042.623631125,
+            "api-seconds": 4.1698766575,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.20474225,
+            "write-return-ns/op": 1042.469164375,
+            "B/op": 696.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 1027.230669125,
+            "api-seconds": 4.1080959725,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.1425745,
+            "write-return-ns/op": 1027.023993125,
+            "B/op": 696.0,
+            "allocs/op": 9.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.985236319664661,
+          "write-return-ns/op": 0.9851840497754579
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0085180969235044,
+              "write-return-ns/op": 1.0085715814000904
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9767386000982207,
+              "write-return-ns/op": 0.9767289539645891
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9844059842073749,
+              "write-return-ns/op": 0.9844709089908021
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9792069327507334,
+              "write-return-ns/op": 0.9791386805662053
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-create-unlink-P1",
+        "group": "cycles",
+        "unit": "create-unlink-cycle",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 4455.851089,
+            "api-operations/op": 2.0,
+            "api-seconds": 2.226496558,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 2.856999,
+            "write-return-ns/op": 4452.993116,
+            "B/op": 3861.5,
+            "allocs/op": 48.0
+          },
+          "candidate": {
+            "ns/op": 4502.083621,
+            "api-operations/op": 2.0,
+            "api-seconds": 2.2492736845,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 3.535139,
+            "write-return-ns/op": 4498.547369,
+            "B/op": 3874.5,
+            "allocs/op": 48.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0103756905418435,
+          "write-return-ns/op": 1.0102300299626155
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.009110446298401,
+              "write-return-ns/op": 1.0089286511699385
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0133164392000535,
+              "write-return-ns/op": 1.0131145533351171
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0072607886881877,
+              "write-return-ns/op": 1.0072568482951667
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0040038102563305,
+              "write-return-ns/op": 1.004112566920698
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "native-create-unlink-P16",
+        "group": "cycles",
+        "unit": "create-unlink-cycle",
+        "metric_denominator": "one benchmark unit; no cross-group average",
+        "medians": {
+          "baseline": {
+            "ns/op": 4631.732629,
+            "api-operations/op": 2.0,
+            "api-seconds": 2.3146992285,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 2.262491,
+            "write-return-ns/op": 4629.398457,
+            "B/op": 3863.5,
+            "allocs/op": 48.0
+          },
+          "candidate": {
+            "ns/op": 4670.726298,
+            "api-operations/op": 2.0,
+            "api-seconds": 2.3337054905,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 3.314126,
+            "write-return-ns/op": 4667.410981,
+            "B/op": 3856.5,
+            "allocs/op": 48.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.008418808278322,
+          "write-return-ns/op": 1.0082111151919797
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0050524252452289,
+              "write-return-ns/op": 1.0049875762686444
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0147789606104092,
+              "write-return-ns/op": 1.014629614801645
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0082042265468787,
+              "write-return-ns/op": 1.0075663978802445
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.006295158326473,
+              "write-return-ns/op": 1.0060309447759483
+            }
+          }
+        ],
+        "median_time_gate_pass": true,
+        "each_pair_time_gate_pass": true,
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      }
+    ],
+    "processes": [
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "baseline",
+        "group": "attributes",
+        "pid": 1777541,
+        "sid": 1777541,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/00-pair1-baseline-attributes.stdout",
+          "sha256": "c2c8ab72e3db81738d5b20100257b55e9820142093f378385849ed4ec5dd5ea7"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/00-pair1-baseline-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/00-pair1-baseline-attributes.audit.jsonl",
+          "sha256": "4058d4c77ec80b9b1964eb052a6afd05973fc68284f2b4ddad3b1b6b03079cb9"
+        }
+      },
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "baseline",
+        "group": "cycles",
+        "pid": 1777629,
+        "sid": 1777629,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/01-pair1-baseline-cycles.stdout",
+          "sha256": "bc347cdba40a4c5eb65f3a53a945f8634b4374ff6ceeb64c3ed8d4444f84d120"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/01-pair1-baseline-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/01-pair1-baseline-cycles.audit.jsonl",
+          "sha256": "488be2a211d33696ba55a3dae12a560d8d0e3139ca888b4a93c776273078b451"
+        }
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "candidate",
+        "group": "attributes",
+        "pid": 1777646,
+        "sid": 1777646,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/02-pair1-candidate-attributes.stdout",
+          "sha256": "cabf7315762f1f6793ec5fc12b7971562ab64de3f77cc1a962466a093e8330b7"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/02-pair1-candidate-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/02-pair1-candidate-attributes.audit.jsonl",
+          "sha256": "77612c0d6af4f18848d04f6d0446de57a296858ade8911290796979d8636f049"
+        }
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "candidate",
+        "group": "cycles",
+        "pid": 1777722,
+        "sid": 1777722,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/03-pair1-candidate-cycles.stdout",
+          "sha256": "eb1014f8956084cf7499140b66137d61e5c1ae3035e3aa403b47ddeed9f0a24b"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/03-pair1-candidate-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/03-pair1-candidate-cycles.audit.jsonl",
+          "sha256": "19ae741e4532f3716468330ba8054ba0af23aefa8b5a59b0fc4c2da6abea531f"
+        }
+      },
+      {
+        "pair": 2,
+        "position": 0,
+        "variant": "candidate",
+        "group": "attributes",
+        "pid": 1777766,
+        "sid": 1777766,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/04-pair2-candidate-attributes.stdout",
+          "sha256": "abd1d889faefd1a5ea77773f1918a2abdace613d123e095de6d10673e1569073"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/04-pair2-candidate-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/04-pair2-candidate-attributes.audit.jsonl",
+          "sha256": "2ccd1621ebbb300a176de744b0518f37bff65206111f62ace9aebfea267f1ce9"
+        }
+      },
+      {
+        "pair": 2,
+        "position": 0,
+        "variant": "candidate",
+        "group": "cycles",
+        "pid": 1777791,
+        "sid": 1777791,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/05-pair2-candidate-cycles.stdout",
+          "sha256": "4be289b2e70a9d9f402168b05c25f3fcf99fc9ee1c9ef17acfb7cb7256bdfc15"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/05-pair2-candidate-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/05-pair2-candidate-cycles.audit.jsonl",
+          "sha256": "ff0b531a3d47da5df48ef446eb3dda1e286fc4bf1729d946533bce0c06b86f42"
+        }
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "variant": "baseline",
+        "group": "attributes",
+        "pid": 1777803,
+        "sid": 1777803,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/06-pair2-baseline-attributes.stdout",
+          "sha256": "721346ced96a77d87fa47b43c70d34000f255004061a9ce7e74348bb9a5b3c78"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/06-pair2-baseline-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/06-pair2-baseline-attributes.audit.jsonl",
+          "sha256": "47b398f382b17040cac638adbd0ad567af9beb38176f4524ca8e638e58d7b052"
+        }
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "variant": "baseline",
+        "group": "cycles",
+        "pid": 1777924,
+        "sid": 1777924,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/07-pair2-baseline-cycles.stdout",
+          "sha256": "45bc6a617283f92abbb22a7cafa4a6017d7c44199d8cab80fd2b7515e7614f0e"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/07-pair2-baseline-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/07-pair2-baseline-cycles.audit.jsonl",
+          "sha256": "19f362d6360e8651d93f77b20f9dbc74cee1e2a5c70d7a76d81dcd759376fdef"
+        }
+      },
+      {
+        "pair": 3,
+        "position": 0,
+        "variant": "candidate",
+        "group": "attributes",
+        "pid": 1777937,
+        "sid": 1777937,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/08-pair3-candidate-attributes.stdout",
+          "sha256": "87f4439e84e2140df645c584a0a611a24e67457c5d7a1bab19f8dc338dabe44d"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/08-pair3-candidate-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/08-pair3-candidate-attributes.audit.jsonl",
+          "sha256": "347375b1efcab8ea7f1e4ff8f81d3626718ca828a496527011ab4b50f03dcfa7"
+        }
+      },
+      {
+        "pair": 3,
+        "position": 0,
+        "variant": "candidate",
+        "group": "cycles",
+        "pid": 1778039,
+        "sid": 1778039,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/09-pair3-candidate-cycles.stdout",
+          "sha256": "34be3e9686f33de7c6515eade6b5409dad02f9281ab4c58afd90d4e647be83dd"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/09-pair3-candidate-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/09-pair3-candidate-cycles.audit.jsonl",
+          "sha256": "72b61ee6336921e5e42c587a657e03fecb76f2e1920b55c7718e5df32de1a19c"
+        }
+      },
+      {
+        "pair": 3,
+        "position": 1,
+        "variant": "baseline",
+        "group": "attributes",
+        "pid": 1778052,
+        "sid": 1778052,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/10-pair3-baseline-attributes.stdout",
+          "sha256": "6d38858124562410e7af57d832aee27d536e3942d83ff21b8c63519b87ff8f34"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/10-pair3-baseline-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/10-pair3-baseline-attributes.audit.jsonl",
+          "sha256": "dd0924be02624c45f07c0951e704c5cc5ba12727b4d5cc77dae597caa8c1410a"
+        }
+      },
+      {
+        "pair": 3,
+        "position": 1,
+        "variant": "baseline",
+        "group": "cycles",
+        "pid": 1778421,
+        "sid": 1778421,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/11-pair3-baseline-cycles.stdout",
+          "sha256": "a3fa6b0f070a29941f685eadf1d2cc0a3346379193de180f55b70ead2d7613c5"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/11-pair3-baseline-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/11-pair3-baseline-cycles.audit.jsonl",
+          "sha256": "8f8727453714b74e4828f643a8abbb1cfed2b29af285b0bc2ebf1a469d8ea633"
+        }
+      },
+      {
+        "pair": 4,
+        "position": 0,
+        "variant": "baseline",
+        "group": "attributes",
+        "pid": 1778433,
+        "sid": 1778433,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/12-pair4-baseline-attributes.stdout",
+          "sha256": "7a7161b8fd24f6328f3d1f422704fd516cf8710a0219851a2d175f1f81c0962e"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/12-pair4-baseline-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/12-pair4-baseline-attributes.audit.jsonl",
+          "sha256": "bfdbd5234c15e389e4474f2f635e22b4b086d5f10cca6c4c38bb77fbf124246b"
+        }
+      },
+      {
+        "pair": 4,
+        "position": 0,
+        "variant": "baseline",
+        "group": "cycles",
+        "pid": 1778506,
+        "sid": 1778506,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/13-pair4-baseline-cycles.stdout",
+          "sha256": "1e4d07c6548f36d80690d7b01c4b5d98db6660a724a4dd4390152a9f05caa819"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/13-pair4-baseline-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/13-pair4-baseline-cycles.audit.jsonl",
+          "sha256": "5ccf9e923add28ca96ebfa6b3a15ef135748cb662352a94714dba4cb698cb37e"
+        }
+      },
+      {
+        "pair": 4,
+        "position": 1,
+        "variant": "candidate",
+        "group": "attributes",
+        "pid": 1778517,
+        "sid": 1778517,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/14-pair4-candidate-attributes.stdout",
+          "sha256": "e1bcc51921dfeec8c74b1b162325f310588b0d3ab912a88d5ca28cee4e631eca"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/14-pair4-candidate-attributes.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/14-pair4-candidate-attributes.audit.jsonl",
+          "sha256": "be088656f2b9449e6901439ba8ad49bdb347d8fbfe8bc1e70e0899cd551f75d9"
+        }
+      },
+      {
+        "pair": 4,
+        "position": 1,
+        "variant": "candidate",
+        "group": "cycles",
+        "pid": 1778548,
+        "sid": 1778548,
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/15-pair4-candidate-cycles.stdout",
+          "sha256": "76d6d7492a4a7fcbc41bd5662502d438a4aa9e083968c06c04d1d2b036f53d50"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/15-pair4-candidate-cycles.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/micro-run/15-pair4-candidate-cycles.audit.jsonl",
+          "sha256": "d9a6b271d60c319588f533a35a2468346ca0bb7359e9984e58da45a9ca1c5ecc"
+        }
+      }
+    ],
+    "counts": {
+      "processes": 16,
+      "measured_rows": 112,
+      "invocations_including_framework_probes": 224,
+      "cell_pairs": 56,
+      "ordinary_generations": 448,
+      "attribute_APIs_including_probes": 384000096,
+      "create_unlink_cycles_including_probes": 8000016,
+      "cycle_APIs_including_probes": 16000032,
+      "actual_APIs_including_probes": 400000128
+    },
+    "primary_cells_time_fail": 4,
+    "primary_cells_allocation_fail": [
+      "native-hot1024-P16"
+    ],
+    "controls_all_pass": 10,
+    "all_56_pairs_both_time_ratios_at_most_1_10": true,
+    "all_API_windows_at_least_1s": true,
+    "shortest_measured_api": {
+      "cell": "native-create-unlink-P1",
+      "pair": 2,
+      "variant": "baseline",
+      "api_ns": 2222338745
+    },
+    "worst_pair": {
+      "cell": "native-wide100k-P16",
+      "pair": 3,
+      "metric": "ns/op",
+      "ratio": 1.0560069328543522
+    },
+    "sample_replacement_or_retry": false,
+    "gate_comparison": "C-four-sample median / B-four-sample median, distinct from median of paired ratios; every one of four paired ratios per cell retained. Total/API exact rational gates use audit nanoseconds.",
+    "rusage_scope": "Whole child setup/verification/reopen observations in raw are not API CPU and not a performance gate."
+  },
+  "qualification": {
+    "completed": true,
+    "outer_exec_session": 28233,
+    "outer_actual_exit_code": 0,
+    "commands": 17,
+    "test_counts": [
+      {
+        "command": "baseline-normal",
+        "pass_events": 777,
+        "leaf_pass_events": 684,
+        "skip_events": 1,
+        "fail_events": 0
+      },
+      {
+        "command": "baseline-race",
+        "pass_events": 777,
+        "leaf_pass_events": 684,
+        "skip_events": 1,
+        "fail_events": 0
+      },
+      {
+        "command": "candidate-normal",
+        "pass_events": 786,
+        "leaf_pass_events": 691,
+        "skip_events": 1,
+        "fail_events": 0
+      },
+      {
+        "command": "candidate-race",
+        "pass_events": 786,
+        "leaf_pass_events": 691,
+        "skip_events": 1,
+        "fail_events": 0
+      },
+      {
+        "command": "candidate-target-stress-normal",
+        "pass_events": 690,
+        "leaf_pass_events": 570,
+        "skip_events": 0,
+        "fail_events": 0
+      },
+      {
+        "command": "candidate-target-stress-race",
+        "pass_events": 690,
+        "leaf_pass_events": 570,
+        "skip_events": 0,
+        "fail_events": 0
+      },
+      {
+        "command": "candidate-all-normal",
+        "pass_events": 2576,
+        "leaf_pass_events": 2265,
+        "skip_events": 29,
+        "fail_events": 0
+      }
+    ],
+    "candidate_scratch_tests": [
+      {
+        "command": "candidate-normal",
+        "top_passes": {
+          "TestNativeOverwriteScratchReuseAndClose": 1,
+          "TestNativeOverwriteScratchRejectedRetryAndCancellation": 1,
+          "TestNativeOverwriteScratchIOFailure": 1,
+          "TestNativeOverwriteScratchHeldViewFallback": 1
+        },
+        "leaf_pass_events": 7,
+        "repeat": 1
+      },
+      {
+        "command": "candidate-race",
+        "top_passes": {
+          "TestNativeOverwriteScratchReuseAndClose": 1,
+          "TestNativeOverwriteScratchRejectedRetryAndCancellation": 1,
+          "TestNativeOverwriteScratchIOFailure": 1,
+          "TestNativeOverwriteScratchHeldViewFallback": 1
+        },
+        "leaf_pass_events": 7,
+        "repeat": 1
+      },
+      {
+        "command": "candidate-target-stress-normal",
+        "top_passes": {
+          "TestNativeOverwriteScratchReuseAndClose": 30,
+          "TestNativeOverwriteScratchRejectedRetryAndCancellation": 30,
+          "TestNativeOverwriteScratchIOFailure": 30,
+          "TestNativeOverwriteScratchHeldViewFallback": 30
+        },
+        "leaf_pass_events": 210,
+        "repeat": 30
+      },
+      {
+        "command": "candidate-target-stress-race",
+        "top_passes": {
+          "TestNativeOverwriteScratchReuseAndClose": 30,
+          "TestNativeOverwriteScratchRejectedRetryAndCancellation": 30,
+          "TestNativeOverwriteScratchIOFailure": 30,
+          "TestNativeOverwriteScratchHeldViewFallback": 30
+        },
+        "leaf_pass_events": 210,
+        "repeat": 30
+      },
+      {
+        "command": "candidate-all-normal",
+        "top_passes": {
+          "TestNativeOverwriteScratchReuseAndClose": 1,
+          "TestNativeOverwriteScratchRejectedRetryAndCancellation": 1,
+          "TestNativeOverwriteScratchIOFailure": 1,
+          "TestNativeOverwriteScratchHeldViewFallback": 1
+        },
+        "leaf_pass_events": 7,
+        "repeat": 1
+      }
+    ],
+    "candidate_scratch_top_level_tests": 4,
+    "candidate_scratch_terminal_leaves_per_repeat": 7,
+    "common_overwrite_public_terminal_leaves_per_repeat": 12,
+    "candidate_all_overwrite_target_terminal_leaves_per_repeat": 19,
+    "stress_repeats_normal_and_race_each": 30,
+    "test_count_scope": "Terminal leaf PASS excludes parent events, including slash-names. These runs overlap; do not sum into unique test coverage. Baseline lacks the candidate-private scratch test.",
+    "binaries": {
+      "baseline": {
+        "path": "/data1/cpfs-ows-x5e98y2l/bench-baseline.test",
+        "sha256": "b574fefc982f16bd18a631776211a8ac54fc8cb95fc5c780310fe7957635d832",
+        "bytes": 32789999
+      },
+      "candidate": {
+        "path": "/data1/cpfs-ows-x5e98y2l/bench-candidate.test",
+        "sha256": "b15b56974d76ae49601dd54b0f60a3e5f32f8ff0391faa87d1c8e2ef8045db3e",
+        "bytes": 32843508
+      }
+    },
+    "seed_closed_generations": 4,
+    "qualifications": [
+      {
+        "side": "baseline",
+        "rows": 14,
+        "benchmark_units": 14,
+        "actual_API_operations": 16,
+        "closed_generations": 28,
+        "held_view_rows": 4,
+        "cycle_rows": 2,
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/qa-01/baseline-qualification.audit.jsonl",
+          "sha256": "ff9812fe6c2f1d15ea74aea4b40ae0b944af7c7cb543aaf58dc952e917f05af9",
+          "bytes": 18743
+        }
+      },
+      {
+        "side": "candidate",
+        "rows": 14,
+        "benchmark_units": 14,
+        "actual_API_operations": 16,
+        "closed_generations": 28,
+        "held_view_rows": 4,
+        "cycle_rows": 2,
+        "audit": {
+          "path": "/data1/cpfs-ows-x5e98y2l/qa-01/candidate-qualification.audit.jsonl",
+          "sha256": "21938c67e17c23b2f988229dc338464dbbf2ce4641bc42e4251122ffa3e63d6b",
+          "bytes": 18749
+        }
+      }
+    ],
+    "qualification_rows": 28,
+    "qualification_benchmark_units": 28,
+    "qualification_actual_APIs": 32,
+    "qualification_closed_generations": 56,
+    "held_commit_controls_1x_rows_per_side": 12,
+    "source_inputs_verified": 1709,
+    "scope": "Fresh R14 B/C QA/seed/testELFs; previous R13b data/seed/ELFs not pooled. Independent means raw artifact/hash/event recomputation; the reviewer also authored the candidate resource test, so this is not independent test authorship."
+  },
+  "resources": {
+    "QA_guards": {
+      "all_17_commands_exit_zero": true,
+      "all_log_hashes_verified": true,
+      "all_17_direct_PIDs_absent": true,
+      "all_17_SIDs_currently_empty": true,
+      "source1709_unchanged": true,
+      "template_files_and_baseline_producer_verified": true,
+      "all_qualification_fixtures_removed": true,
+      "private_QA_TMP_absent": true,
+      "R_tmp_exists_empty_as_allowed": true,
+      "volumes_empty": true,
+      "historical_cleanup_scope_and_absence_verified": true,
+      "no_owned_mounts": true,
+      "production_two_files_unchanged": true,
+      "protected_mounts_unchanged": true
+    },
+    "formal_end_guard_snapshot": {
+      "completed": true,
+      "checker_current_resource_and_production_guards_pass": true,
+      "source_before": true,
+      "source_after": true,
+      "template_before": true,
+      "template_after": true,
+      "production_before": true,
+      "production_after": true,
+      "mount_after": [
+        "159 74 0:53 / /mnt/model rw,nosuid,nodev,relatime shared:473 - fuse.jwanfs 20006-model rw,user_id=0,group_id=0,default_permissions,allow_other",
+        "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576"
+      ],
+      "directory_after": {
+        "mounts": [],
+        "entries": {
+          "tmp": [],
+          "volumes": []
+        }
+      },
+      "scope": "Snapshot at formal/checker completion, before any later post-hoc diagnosis; R/tmp exists empty by protocol, not a leaked QA private TMP."
+    },
+    "postdiagnostic_final_resources": {
+      "status": "PASS",
+      "evidence": {
+        "path": "/data1/cpfs-ows-x5e98y2l/postcpu-final-resources.json",
+        "sha256": "8b9ce9f63253bf8eb6b888ff53cffa311688bf48834cbdf07c0281898d2e2f8e"
+      },
+      "scope": "After completed CPU diagnosis and offline pprof, before separately prepared baseline/XFS mounted tool qualification. 28 diagnostic build/qual/measurement/pprof direct children exited0 and are absent with empty owned SIDs; frozen source/templates/protected files/mounts unchanged; private tmp/volumes empty."
+    }
+  },
+  "CPU_diagnostic": {
+    "status": "completed",
+    "can_rescue_gate": false,
+    "scope": "Default100Hz all-goroutine CPU over API+Sync plus short adjacent Start/ResetTimer/StopTimer/drain work. Builder metadata is not exact sample enable/disable; aggregate profiles cannot quantify blocking walltime. Profiled ns/B/allocs are observations only, without performance/adoption gates. No FUSE/XFS/product CLI/mount/remote claim. No replacement/resizing of original samples.",
+    "formal_result_unchanged": true,
+    "qualification_actual": {
+      "commands": 2,
+      "APIs": 6,
+      "invocations": 4,
+      "generations": 8
+    },
+    "diagnostic_actual": {
+      "commands": 8,
+      "APIs": 64000008,
+      "invocations": 16,
+      "generations": 32
+    },
+    "profiles": [
+      {
+        "cell": "native-hot1024-P1",
+        "side": "baseline",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857506-BenchmarkAttributesQueueSync_native_hot1024_P1-N8000000.cpu.pb.gz",
+          "sha256": "d97bca0774d821148102bd3971ea5ea372e0c7e3f3d4604219bf99155fc27798"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-baseline.test",
+          "sha256": "8bb53db29bbd7cd053519c9635ec857298e7d70078bc0029ba930d2e7fb680b9"
+        },
+        "sampled_cpu_ms": 15510.0,
+        "header_display": "File: bench-baseline.test\nBuild ID: 4e8c2195d59cbfabd1a66363ae499e845cb15179\nType: cpu\nTime: 2026-11-14 17:36:17 CST\nDuration: 7.18s, Total samples = 15510ms (216.15%)\nShowing nodes accounting for 11980ms, 77.24% of 15510ms total\nDropped 161 nodes (cum <= 77.55ms)\nShowing top 40 nodes out of 120\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 40.0,
+            "flat_percent": 0.26,
+            "sum_percent": 0.26,
+            "cum_ms": 6980.0,
+            "cum_percent": 45.0,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 470.0,
+            "flat_percent": 3.03,
+            "sum_percent": 4.26,
+            "cum_ms": 5640.0,
+            "cum_percent": 36.36,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 70.0,
+            "flat_percent": 0.45,
+            "sum_percent": 8.32,
+            "cum_ms": 4120.0,
+            "cum_percent": 26.56,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 60.0,
+            "flat_percent": 0.39,
+            "sum_percent": 15.47,
+            "cum_ms": 2200.0,
+            "cum_percent": 14.18,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.1,
+            "sum_percent": 16.57,
+            "cum_ms": 2070.0,
+            "cum_percent": 13.35,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 460.0,
+            "flat_percent": 2.97,
+            "sum_percent": 19.54,
+            "cum_ms": 1800.0,
+            "cum_percent": 11.61,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.32,
+            "sum_percent": 20.18,
+            "cum_ms": 1680.0,
+            "cum_percent": 10.83,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 140.0,
+            "flat_percent": 0.9,
+            "sum_percent": 21.08,
+            "cum_ms": 1500.0,
+            "cum_percent": 9.67,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 130.0,
+            "flat_percent": 0.84,
+            "sum_percent": 41.52,
+            "cum_ms": 770.0,
+            "cum_percent": 4.96,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          },
+          {
+            "flat_ms": 60.0,
+            "flat_percent": 0.39,
+            "sum_percent": 52.35,
+            "cum_ms": 520.0,
+            "cum_percent": 3.35,
+            "function": "runtime.mallocgcSmallNoscan"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1120.0,
+            "flat_percent": 7.22,
+            "sum_percent": 7.22,
+            "cum_ms": 1120.0,
+            "cum_percent": 7.22,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 920.0,
+            "flat_percent": 5.93,
+            "sum_percent": 13.15,
+            "cum_ms": 1420.0,
+            "cum_percent": 9.16,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 770.0,
+            "flat_percent": 4.96,
+            "sum_percent": 18.12,
+            "cum_ms": 770.0,
+            "cum_percent": 4.96,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 670.0,
+            "flat_percent": 4.32,
+            "sum_percent": 22.44,
+            "cum_ms": 2670.0,
+            "cum_percent": 17.21,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).putPrivate"
+          },
+          {
+            "flat_ms": 660.0,
+            "flat_percent": 4.26,
+            "sum_percent": 26.69,
+            "cum_ms": 660.0,
+            "cum_percent": 4.26,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 540.0,
+            "flat_percent": 3.48,
+            "sum_percent": 30.17,
+            "cum_ms": 5030.0,
+            "cum_percent": 32.43,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+          },
+          {
+            "flat_ms": 470.0,
+            "flat_percent": 3.03,
+            "sum_percent": 33.2,
+            "cum_ms": 5640.0,
+            "cum_percent": 36.36,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 460.0,
+            "flat_percent": 2.97,
+            "sum_percent": 36.17,
+            "cum_ms": 460.0,
+            "cum_percent": 2.97,
+            "function": "internal/runtime/gc/scan.scanSpanPackedAVX512"
+          },
+          {
+            "flat_ms": 460.0,
+            "flat_percent": 2.97,
+            "sum_percent": 39.14,
+            "cum_ms": 1800.0,
+            "cum_percent": 11.61,
+            "function": "runtime.selectgo"
+          }
+        ]
+      },
+      {
+        "cell": "native-hot1024-P1",
+        "side": "candidate",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857522-BenchmarkAttributesQueueSync_native_hot1024_P1-N8000000.cpu.pb.gz",
+          "sha256": "b5161dd53d95c5afe9e869c1645a6a8adb4d6445d6d7a7fc52814eb5ecb233d6"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-candidate.test",
+          "sha256": "c9a854f0c25cb9d8caa28c146aaff6528fb73c3522cc2e49e1c900b5ca4fd5c7"
+        },
+        "sampled_cpu_ms": 14220.0,
+        "header_display": "File: bench-candidate.test\nBuild ID: c2e9b3f1e3c1d668f28136bedb1a7b1d28819c3b\nType: cpu\nTime: 2026-11-14 17:36:30 CST\nDuration: 7.10s, Total samples = 14220ms (200.39%)\nShowing nodes accounting for 10680ms, 75.11% of 14220ms total\nDropped 197 nodes (cum <= 71.10ms)\nShowing top 40 nodes out of 117\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 450.0,
+            "flat_percent": 3.16,
+            "sum_percent": 4.71,
+            "cum_ms": 6300.0,
+            "cum_percent": 44.3,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 110.0,
+            "flat_percent": 0.77,
+            "sum_percent": 5.49,
+            "cum_ms": 5160.0,
+            "cum_percent": 36.29,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 20.0,
+            "flat_percent": 0.14,
+            "sum_percent": 8.02,
+            "cum_ms": 2540.0,
+            "cum_percent": 17.86,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.35,
+            "sum_percent": 9.85,
+            "cum_ms": 1960.0,
+            "cum_percent": 13.78,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 380.0,
+            "flat_percent": 2.67,
+            "sum_percent": 12.94,
+            "cum_ms": 1820.0,
+            "cum_percent": 12.8,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.2,
+            "sum_percent": 14.14,
+            "cum_ms": 1780.0,
+            "cum_percent": 12.52,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 70.0,
+            "flat_percent": 0.49,
+            "sum_percent": 14.63,
+            "cum_ms": 1760.0,
+            "cum_percent": 12.38,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 140.0,
+            "flat_percent": 0.98,
+            "sum_percent": 15.61,
+            "cum_ms": 1600.0,
+            "cum_percent": 11.25,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 90.0,
+            "flat_percent": 0.63,
+            "sum_percent": 42.83,
+            "cum_ms": 600.0,
+            "cum_percent": 4.22,
+            "function": "runtime.mallocgcSmallNoscan"
+          },
+          {
+            "flat_ms": 120.0,
+            "flat_percent": 0.84,
+            "sum_percent": 43.81,
+            "cum_ms": 560.0,
+            "cum_percent": 3.94,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 940.0,
+            "flat_percent": 6.61,
+            "sum_percent": 6.61,
+            "cum_ms": 940.0,
+            "cum_percent": 6.61,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 730.0,
+            "flat_percent": 5.13,
+            "sum_percent": 11.74,
+            "cum_ms": 1190.0,
+            "cum_percent": 8.37,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 670.0,
+            "flat_percent": 4.71,
+            "sum_percent": 16.46,
+            "cum_ms": 1470.0,
+            "cum_percent": 10.34,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeOverwrite).record"
+          },
+          {
+            "flat_ms": 560.0,
+            "flat_percent": 3.94,
+            "sum_percent": 20.39,
+            "cum_ms": 560.0,
+            "cum_percent": 3.94,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 520.0,
+            "flat_percent": 3.66,
+            "sum_percent": 24.05,
+            "cum_ms": 520.0,
+            "cum_percent": 3.66,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 450.0,
+            "flat_percent": 3.16,
+            "sum_percent": 27.22,
+            "cum_ms": 6300.0,
+            "cum_percent": 44.3,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 430.0,
+            "flat_percent": 3.02,
+            "sum_percent": 30.24,
+            "cum_ms": 640.0,
+            "cum_percent": 4.5,
+            "function": "runtime.lock2"
+          },
+          {
+            "flat_ms": 380.0,
+            "flat_percent": 2.67,
+            "sum_percent": 32.91,
+            "cum_ms": 1820.0,
+            "cum_percent": 12.8,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 360.0,
+            "flat_percent": 2.53,
+            "sum_percent": 35.44,
+            "cum_ms": 370.0,
+            "cum_percent": 2.6,
+            "function": "internal/runtime/gc/scan.scanSpanPackedAVX512"
+          }
+        ]
+      },
+      {
+        "cell": "native-hot1024-P16",
+        "side": "candidate",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857560-BenchmarkAttributesQueueSync_native_hot1024_P16-N8000000.cpu.pb.gz",
+          "sha256": "63e9b78c5989b95c008e8d81b9902126f1ea0de05c3ccaed8579aacce10ab2b8"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-candidate.test",
+          "sha256": "c9a854f0c25cb9d8caa28c146aaff6528fb73c3522cc2e49e1c900b5ca4fd5c7"
+        },
+        "sampled_cpu_ms": 15740.0,
+        "header_display": "File: bench-candidate.test\nBuild ID: c2e9b3f1e3c1d668f28136bedb1a7b1d28819c3b\nType: cpu\nTime: 2026-11-14 17:36:44 CST\nDuration: 7.47s, Total samples = 15740ms (210.80%)\nShowing nodes accounting for 11580ms, 73.57% of 15740ms total\nDropped 208 nodes (cum <= 78.70ms)\nShowing top 40 nodes out of 135\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 440.0,
+            "flat_percent": 2.8,
+            "sum_percent": 3.94,
+            "cum_ms": 7210.0,
+            "cum_percent": 45.81,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 60.0,
+            "flat_percent": 0.38,
+            "sum_percent": 4.32,
+            "cum_ms": 5290.0,
+            "cum_percent": 33.61,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 30.0,
+            "flat_percent": 0.19,
+            "sum_percent": 6.35,
+            "cum_ms": 2650.0,
+            "cum_percent": 16.84,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 60.0,
+            "flat_percent": 0.38,
+            "sum_percent": 8.83,
+            "cum_ms": 1990.0,
+            "cum_percent": 12.64,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 200.0,
+            "flat_percent": 1.27,
+            "sum_percent": 10.1,
+            "cum_ms": 1930.0,
+            "cum_percent": 12.26,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 130.0,
+            "flat_percent": 0.83,
+            "sum_percent": 10.93,
+            "cum_ms": 1890.0,
+            "cum_percent": 12.01,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 30.0,
+            "flat_percent": 0.19,
+            "sum_percent": 12.52,
+            "cum_ms": 1740.0,
+            "cum_percent": 11.05,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 320.0,
+            "flat_percent": 2.03,
+            "sum_percent": 14.55,
+            "cum_ms": 1570.0,
+            "cum_percent": 9.97,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 110.0,
+            "flat_percent": 0.7,
+            "sum_percent": 38.06,
+            "cum_ms": 640.0,
+            "cum_percent": 4.07,
+            "function": "runtime.mallocgcSmallNoscan"
+          },
+          {
+            "flat_ms": 160.0,
+            "flat_percent": 1.02,
+            "sum_percent": 44.22,
+            "cum_ms": 550.0,
+            "cum_percent": 3.49,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1100.0,
+            "flat_percent": 6.99,
+            "sum_percent": 6.99,
+            "cum_ms": 1100.0,
+            "cum_percent": 6.99,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 760.0,
+            "flat_percent": 4.83,
+            "sum_percent": 11.82,
+            "cum_ms": 1440.0,
+            "cum_percent": 9.15,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeOverwrite).record"
+          },
+          {
+            "flat_ms": 630.0,
+            "flat_percent": 4.0,
+            "sum_percent": 15.82,
+            "cum_ms": 630.0,
+            "cum_percent": 4.0,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 630.0,
+            "flat_percent": 4.0,
+            "sum_percent": 19.82,
+            "cum_ms": 1060.0,
+            "cum_percent": 6.73,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 440.0,
+            "flat_percent": 2.8,
+            "sum_percent": 22.62,
+            "cum_ms": 7210.0,
+            "cum_percent": 45.81,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 430.0,
+            "flat_percent": 2.73,
+            "sum_percent": 25.35,
+            "cum_ms": 430.0,
+            "cum_percent": 2.73,
+            "function": "internal/runtime/gc/scan.scanSpanPackedAVX512"
+          },
+          {
+            "flat_ms": 410.0,
+            "flat_percent": 2.6,
+            "sum_percent": 27.95,
+            "cum_ms": 410.0,
+            "cum_percent": 2.6,
+            "function": "time.runtimeNow"
+          },
+          {
+            "flat_ms": 390.0,
+            "flat_percent": 2.48,
+            "sum_percent": 30.43,
+            "cum_ms": 390.0,
+            "cum_percent": 2.48,
+            "function": "runtime.procyieldAsm"
+          },
+          {
+            "flat_ms": 380.0,
+            "flat_percent": 2.41,
+            "sum_percent": 32.85,
+            "cum_ms": 380.0,
+            "cum_percent": 2.41,
+            "function": "cmpbody"
+          }
+        ]
+      },
+      {
+        "cell": "native-hot1024-P16",
+        "side": "baseline",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857655-BenchmarkAttributesQueueSync_native_hot1024_P16-N8000000.cpu.pb.gz",
+          "sha256": "fe87bae07bb55c26d87196965bc9c735e7176adad7d20c03ba5e5d4cee60f897"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-baseline.test",
+          "sha256": "8bb53db29bbd7cd053519c9635ec857298e7d70078bc0029ba930d2e7fb680b9"
+        },
+        "sampled_cpu_ms": 16980.0,
+        "header_display": "File: bench-baseline.test\nBuild ID: 4e8c2195d59cbfabd1a66363ae499e845cb15179\nType: cpu\nTime: 2026-11-14 17:36:57 CST\nDuration: 7.05s, Total samples = 16980ms (240.96%)\nShowing nodes accounting for 12000ms, 70.67% of 16980ms total\nDropped 203 nodes (cum <= 84.90ms)\nShowing top 40 nodes out of 144\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 100.0,
+            "flat_percent": 0.59,
+            "sum_percent": 0.59,
+            "cum_ms": 6780.0,
+            "cum_percent": 39.93,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 450.0,
+            "flat_percent": 2.65,
+            "sum_percent": 4.06,
+            "cum_ms": 6490.0,
+            "cum_percent": 38.22,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.29,
+            "sum_percent": 8.6,
+            "cum_ms": 3770.0,
+            "cum_percent": 22.2,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 10.0,
+            "flat_percent": 0.059,
+            "sum_percent": 13.43,
+            "cum_ms": 2090.0,
+            "cum_percent": 12.31,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.0,
+            "sum_percent": 14.43,
+            "cum_ms": 1960.0,
+            "cum_percent": 11.54,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 420.0,
+            "flat_percent": 2.47,
+            "sum_percent": 17.37,
+            "cum_ms": 1910.0,
+            "cum_percent": 11.25,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 20.0,
+            "flat_percent": 0.12,
+            "sum_percent": 17.49,
+            "cum_ms": 1830.0,
+            "cum_percent": 10.78,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 110.0,
+            "flat_percent": 0.65,
+            "sum_percent": 18.14,
+            "cum_ms": 1400.0,
+            "cum_percent": 8.24,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.0,
+            "sum_percent": 32.98,
+            "cum_ms": 880.0,
+            "cum_percent": 5.18,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1050.0,
+            "flat_percent": 6.18,
+            "sum_percent": 6.18,
+            "cum_ms": 1050.0,
+            "cum_percent": 6.18,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 800.0,
+            "flat_percent": 4.71,
+            "sum_percent": 10.9,
+            "cum_ms": 1220.0,
+            "cum_percent": 7.18,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 710.0,
+            "flat_percent": 4.18,
+            "sum_percent": 15.08,
+            "cum_ms": 4940.0,
+            "cum_percent": 29.09,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+          },
+          {
+            "flat_ms": 650.0,
+            "flat_percent": 3.83,
+            "sum_percent": 18.9,
+            "cum_ms": 650.0,
+            "cum_percent": 3.83,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 610.0,
+            "flat_percent": 3.59,
+            "sum_percent": 22.5,
+            "cum_ms": 610.0,
+            "cum_percent": 3.59,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 560.0,
+            "flat_percent": 3.3,
+            "sum_percent": 25.8,
+            "cum_ms": 560.0,
+            "cum_percent": 3.3,
+            "function": "runtime.procyieldAsm"
+          },
+          {
+            "flat_ms": 530.0,
+            "flat_percent": 3.12,
+            "sum_percent": 28.92,
+            "cum_ms": 2290.0,
+            "cum_percent": 13.49,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).putPrivate"
+          },
+          {
+            "flat_ms": 460.0,
+            "flat_percent": 2.71,
+            "sum_percent": 31.63,
+            "cum_ms": 730.0,
+            "cum_percent": 4.3,
+            "function": "runtime.lock2"
+          },
+          {
+            "flat_ms": 450.0,
+            "flat_percent": 2.65,
+            "sum_percent": 34.28,
+            "cum_ms": 6490.0,
+            "cum_percent": 38.22,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          }
+        ]
+      },
+      {
+        "cell": "native-wide100k-P1",
+        "side": "candidate",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857699-BenchmarkAttributesQueueSync_native_wide100k_P1-N8000000.cpu.pb.gz",
+          "sha256": "657fefa9cd5450b5d0bf3b88bd0ddec3ad00729a9520271c8bf70cef0778d3cb"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-candidate.test",
+          "sha256": "c9a854f0c25cb9d8caa28c146aaff6528fb73c3522cc2e49e1c900b5ca4fd5c7"
+        },
+        "sampled_cpu_ms": 15190.0,
+        "header_display": "File: bench-candidate.test\nBuild ID: c2e9b3f1e3c1d668f28136bedb1a7b1d28819c3b\nType: cpu\nTime: 2026-11-14 17:37:11 CST\nDuration: 7.89s, Total samples = 15190ms (192.48%)\nShowing nodes accounting for 11750ms, 77.35% of 15190ms total\nDropped 176 nodes (cum <= 75.95ms)\nShowing top 40 nodes out of 129\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 550.0,
+            "flat_percent": 3.62,
+            "sum_percent": 4.67,
+            "cum_ms": 7720.0,
+            "cum_percent": 50.82,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 110.0,
+            "flat_percent": 0.72,
+            "sum_percent": 5.4,
+            "cum_ms": 4890.0,
+            "cum_percent": 32.19,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.33,
+            "sum_percent": 7.37,
+            "cum_ms": 2560.0,
+            "cum_percent": 16.85,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 10.0,
+            "flat_percent": 0.066,
+            "sum_percent": 9.08,
+            "cum_ms": 2330.0,
+            "cum_percent": 15.34,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 70.0,
+            "flat_percent": 0.46,
+            "sum_percent": 9.55,
+            "cum_ms": 1760.0,
+            "cum_percent": 11.59,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 40.0,
+            "flat_percent": 0.26,
+            "sum_percent": 9.81,
+            "cum_ms": 1710.0,
+            "cum_percent": 11.26,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 200.0,
+            "flat_percent": 1.32,
+            "sum_percent": 11.13,
+            "cum_ms": 1700.0,
+            "cum_percent": 11.19,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 320.0,
+            "flat_percent": 2.11,
+            "sum_percent": 14.48,
+            "cum_ms": 1560.0,
+            "cum_percent": 10.27,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 130.0,
+            "flat_percent": 0.86,
+            "sum_percent": 44.24,
+            "cum_ms": 590.0,
+            "cum_percent": 3.88,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.33,
+            "sum_percent": 51.28,
+            "cum_ms": 500.0,
+            "cum_percent": 3.29,
+            "function": "runtime.mallocgcSmallNoscan"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1220.0,
+            "flat_percent": 8.03,
+            "sum_percent": 8.03,
+            "cum_ms": 1220.0,
+            "cum_percent": 8.03,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 990.0,
+            "flat_percent": 6.52,
+            "sum_percent": 14.55,
+            "cum_ms": 990.0,
+            "cum_percent": 6.52,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 720.0,
+            "flat_percent": 4.74,
+            "sum_percent": 19.29,
+            "cum_ms": 1460.0,
+            "cum_percent": 9.61,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeOverwrite).record"
+          },
+          {
+            "flat_ms": 630.0,
+            "flat_percent": 4.15,
+            "sum_percent": 23.44,
+            "cum_ms": 1100.0,
+            "cum_percent": 7.24,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 550.0,
+            "flat_percent": 3.62,
+            "sum_percent": 27.06,
+            "cum_ms": 7720.0,
+            "cum_percent": 50.82,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 500.0,
+            "flat_percent": 3.29,
+            "sum_percent": 30.35,
+            "cum_ms": 500.0,
+            "cum_percent": 3.29,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 500.0,
+            "flat_percent": 3.29,
+            "sum_percent": 33.64,
+            "cum_ms": 1210.0,
+            "cum_percent": 7.97,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).enqueue"
+          },
+          {
+            "flat_ms": 400.0,
+            "flat_percent": 2.63,
+            "sum_percent": 36.27,
+            "cum_ms": 400.0,
+            "cum_percent": 2.63,
+            "function": "internal/runtime/maps.ctrlGroup.matchH2 (inline)"
+          },
+          {
+            "flat_ms": 380.0,
+            "flat_percent": 2.5,
+            "sum_percent": 38.78,
+            "cum_ms": 380.0,
+            "cum_percent": 2.5,
+            "function": "time.runtimeNow"
+          }
+        ]
+      },
+      {
+        "cell": "native-wide100k-P1",
+        "side": "baseline",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857740-BenchmarkAttributesQueueSync_native_wide100k_P1-N8000000.cpu.pb.gz",
+          "sha256": "927207fb1674cb42f63990948cd8cd5050e5f866d82b56189c5dfc40406b57a6"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-baseline.test",
+          "sha256": "8bb53db29bbd7cd053519c9635ec857298e7d70078bc0029ba930d2e7fb680b9"
+        },
+        "sampled_cpu_ms": 17020.0,
+        "header_display": "File: bench-baseline.test\nBuild ID: 4e8c2195d59cbfabd1a66363ae499e845cb15179\nType: cpu\nTime: 2026-11-14 17:37:25 CST\nDuration: 7.63s, Total samples = 17020ms (223.13%)\nShowing nodes accounting for 13200ms, 77.56% of 17020ms total\nDropped 175 nodes (cum <= 85.10ms)\nShowing top 40 nodes out of 122\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 400.0,
+            "flat_percent": 2.35,
+            "sum_percent": 2.88,
+            "cum_ms": 7220.0,
+            "cum_percent": 42.42,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 180.0,
+            "flat_percent": 1.06,
+            "sum_percent": 3.94,
+            "cum_ms": 7060.0,
+            "cum_percent": 41.48,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 180.0,
+            "flat_percent": 1.06,
+            "sum_percent": 9.4,
+            "cum_ms": 3930.0,
+            "cum_percent": 23.09,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 300.0,
+            "flat_percent": 1.76,
+            "sum_percent": 17.1,
+            "cum_ms": 2260.0,
+            "cum_percent": 13.28,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 20.0,
+            "flat_percent": 0.12,
+            "sum_percent": 17.8,
+            "cum_ms": 2150.0,
+            "cum_percent": 12.63,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 40.0,
+            "flat_percent": 0.24,
+            "sum_percent": 18.04,
+            "cum_ms": 2090.0,
+            "cum_percent": 12.28,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 390.0,
+            "flat_percent": 2.29,
+            "sum_percent": 20.33,
+            "cum_ms": 2000.0,
+            "cum_percent": 11.75,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 140.0,
+            "flat_percent": 0.82,
+            "sum_percent": 21.15,
+            "cum_ms": 1880.0,
+            "cum_percent": 11.05,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 220.0,
+            "flat_percent": 1.29,
+            "sum_percent": 37.43,
+            "cum_ms": 860.0,
+            "cum_percent": 5.05,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          },
+          {
+            "flat_ms": 90.0,
+            "flat_percent": 0.53,
+            "sum_percent": 53.35,
+            "cum_ms": 560.0,
+            "cum_percent": 3.29,
+            "function": "runtime.mallocgcSmallNoscan"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1140.0,
+            "flat_percent": 6.7,
+            "sum_percent": 6.7,
+            "cum_ms": 1140.0,
+            "cum_percent": 6.7,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 880.0,
+            "flat_percent": 5.17,
+            "sum_percent": 11.87,
+            "cum_ms": 1260.0,
+            "cum_percent": 7.4,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 840.0,
+            "flat_percent": 4.94,
+            "sum_percent": 16.8,
+            "cum_ms": 840.0,
+            "cum_percent": 4.94,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 750.0,
+            "flat_percent": 4.41,
+            "sum_percent": 21.21,
+            "cum_ms": 5060.0,
+            "cum_percent": 29.73,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+          },
+          {
+            "flat_ms": 690.0,
+            "flat_percent": 4.05,
+            "sum_percent": 25.26,
+            "cum_ms": 2510.0,
+            "cum_percent": 14.75,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).putPrivate"
+          },
+          {
+            "flat_ms": 670.0,
+            "flat_percent": 3.94,
+            "sum_percent": 29.2,
+            "cum_ms": 670.0,
+            "cum_percent": 3.94,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 480.0,
+            "flat_percent": 2.82,
+            "sum_percent": 32.02,
+            "cum_ms": 550.0,
+            "cum_percent": 3.23,
+            "function": "runtime.unlock2"
+          },
+          {
+            "flat_ms": 450.0,
+            "flat_percent": 2.64,
+            "sum_percent": 34.67,
+            "cum_ms": 680.0,
+            "cum_percent": 4.0,
+            "function": "runtime.lock2"
+          },
+          {
+            "flat_ms": 400.0,
+            "flat_percent": 2.35,
+            "sum_percent": 37.02,
+            "cum_ms": 7220.0,
+            "cum_percent": 42.42,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          }
+        ]
+      },
+      {
+        "cell": "native-wide100k-P16",
+        "side": "baseline",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857759-BenchmarkAttributesQueueSync_native_wide100k_P16-N8000000.cpu.pb.gz",
+          "sha256": "bd0a72f6930d6a8134cadbafa2d4eaf18274dd20587e867333dca4f343f97209"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-baseline.test",
+          "sha256": "8bb53db29bbd7cd053519c9635ec857298e7d70078bc0029ba930d2e7fb680b9"
+        },
+        "sampled_cpu_ms": 19370.0,
+        "header_display": "File: bench-baseline.test\nBuild ID: 4e8c2195d59cbfabd1a66363ae499e845cb15179\nType: cpu\nTime: 2026-11-14 17:37:39 CST\nDuration: 8.22s, Total samples = 19370ms (235.52%)\nShowing nodes accounting for 14220ms, 73.41% of 19370ms total\nDropped 203 nodes (cum <= 96.85ms)\nShowing top 40 nodes out of 139\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 160.0,
+            "flat_percent": 0.83,
+            "sum_percent": 0.83,
+            "cum_ms": 8280.0,
+            "cum_percent": 42.75,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 410.0,
+            "flat_percent": 2.12,
+            "sum_percent": 3.51,
+            "cum_ms": 7420.0,
+            "cum_percent": 38.31,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 90.0,
+            "flat_percent": 0.46,
+            "sum_percent": 7.54,
+            "cum_ms": 4790.0,
+            "cum_percent": 24.73,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 110.0,
+            "flat_percent": 0.57,
+            "sum_percent": 13.63,
+            "cum_ms": 2280.0,
+            "cum_percent": 11.77,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 440.0,
+            "flat_percent": 2.27,
+            "sum_percent": 15.9,
+            "cum_ms": 2100.0,
+            "cum_percent": 10.84,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 190.0,
+            "flat_percent": 0.98,
+            "sum_percent": 16.88,
+            "cum_ms": 2020.0,
+            "cum_percent": 10.43,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.26,
+            "sum_percent": 17.24,
+            "cum_ms": 1890.0,
+            "cum_percent": 9.76,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 160.0,
+            "flat_percent": 0.83,
+            "sum_percent": 18.07,
+            "cum_ms": 1480.0,
+            "cum_percent": 7.64,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 190.0,
+            "flat_percent": 0.98,
+            "sum_percent": 39.34,
+            "cum_ms": 840.0,
+            "cum_percent": 4.34,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1100.0,
+            "flat_percent": 5.68,
+            "sum_percent": 5.68,
+            "cum_ms": 1100.0,
+            "cum_percent": 5.68,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 940.0,
+            "flat_percent": 4.85,
+            "sum_percent": 10.53,
+            "cum_ms": 940.0,
+            "cum_percent": 4.85,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 790.0,
+            "flat_percent": 4.08,
+            "sum_percent": 14.61,
+            "cum_ms": 790.0,
+            "cum_percent": 4.08,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 750.0,
+            "flat_percent": 3.87,
+            "sum_percent": 18.48,
+            "cum_ms": 1260.0,
+            "cum_percent": 6.5,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 680.0,
+            "flat_percent": 3.51,
+            "sum_percent": 21.99,
+            "cum_ms": 5890.0,
+            "cum_percent": 30.41,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).prepareUpdates"
+          },
+          {
+            "flat_ms": 640.0,
+            "flat_percent": 3.3,
+            "sum_percent": 25.3,
+            "cum_ms": 2960.0,
+            "cum_percent": 15.28,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).putPrivate"
+          },
+          {
+            "flat_ms": 570.0,
+            "flat_percent": 2.94,
+            "sum_percent": 28.24,
+            "cum_ms": 630.0,
+            "cum_percent": 3.25,
+            "function": "runtime.unlock2"
+          },
+          {
+            "flat_ms": 520.0,
+            "flat_percent": 2.68,
+            "sum_percent": 30.92,
+            "cum_ms": 700.0,
+            "cum_percent": 3.61,
+            "function": "runtime.lock2"
+          },
+          {
+            "flat_ms": 510.0,
+            "flat_percent": 2.63,
+            "sum_percent": 33.56,
+            "cum_ms": 510.0,
+            "cum_percent": 2.63,
+            "function": "internal/runtime/gc/scan.scanSpanPackedAVX512"
+          }
+        ]
+      },
+      {
+        "cell": "native-wide100k-P16",
+        "side": "candidate",
+        "profile": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/profiles/pid1857791-BenchmarkAttributesQueueSync_native_wide100k_P16-N8000000.cpu.pb.gz",
+          "sha256": "cd75c0fa1afa758e2ffd0cd57d0618ae1d49151cd4bedafb526ae36314cf766c"
+        },
+        "binary": {
+          "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/bench-candidate.test",
+          "sha256": "c9a854f0c25cb9d8caa28c146aaff6528fb73c3522cc2e49e1c900b5ca4fd5c7"
+        },
+        "sampled_cpu_ms": 16890.0,
+        "header_display": "File: bench-candidate.test\nBuild ID: c2e9b3f1e3c1d668f28136bedb1a7b1d28819c3b\nType: cpu\nTime: 2026-11-14 17:37:54 CST\nDuration: 8.39s, Total samples = 16890ms (201.42%)\nShowing nodes accounting for 12290ms, 72.76% of 16890ms total\nDropped 195 nodes (cum <= 84.45ms)\nShowing top 40 nodes out of 145\n",
+        "selected_cumulative_rows": [
+          {
+            "flat_ms": 520.0,
+            "flat_percent": 3.08,
+            "sum_percent": 3.85,
+            "cum_ms": 8170.0,
+            "cum_percent": 48.37,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.01,
+            "sum_percent": 4.85,
+            "cum_ms": 5310.0,
+            "cum_percent": 31.44,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).updateLoop"
+          },
+          {
+            "flat_ms": 10.0,
+            "flat_percent": 0.059,
+            "sum_percent": 6.39,
+            "cum_ms": 2680.0,
+            "cum_percent": 15.87,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes.func1"
+          },
+          {
+            "flat_ms": 170.0,
+            "flat_percent": 1.01,
+            "sum_percent": 8.76,
+            "cum_ms": 2110.0,
+            "cum_percent": 12.49,
+            "function": "runtime.mallocgc"
+          },
+          {
+            "flat_ms": 50.0,
+            "flat_percent": 0.3,
+            "sum_percent": 9.06,
+            "cum_ms": 1860.0,
+            "cum_percent": 11.01,
+            "function": "runtime.gcDrain"
+          },
+          {
+            "flat_ms": 100.0,
+            "flat_percent": 0.59,
+            "sum_percent": 9.65,
+            "cum_ms": 1830.0,
+            "cum_percent": 10.83,
+            "function": "github.com/lfhy/compactfs/fs/meta.encodeEntryMetadata"
+          },
+          {
+            "flat_ms": 20.0,
+            "flat_percent": 0.12,
+            "sum_percent": 11.13,
+            "cum_ms": 1670.0,
+            "cum_percent": 9.89,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*NativeEngine).UpdateAsync"
+          },
+          {
+            "flat_ms": 360.0,
+            "flat_percent": 2.13,
+            "sum_percent": 13.26,
+            "cum_ms": 1560.0,
+            "cum_percent": 9.24,
+            "function": "runtime.selectgo"
+          },
+          {
+            "flat_ms": 120.0,
+            "flat_percent": 0.71,
+            "sum_percent": 40.62,
+            "cum_ms": 790.0,
+            "cum_percent": 4.68,
+            "function": "runtime.mallocgcSmallScanNoHeader"
+          },
+          {
+            "flat_ms": 70.0,
+            "flat_percent": 0.41,
+            "sum_percent": 45.41,
+            "cum_ms": 610.0,
+            "cum_percent": 3.61,
+            "function": "runtime.mallocgcSmallNoscan"
+          }
+        ],
+        "top_flat_rows": [
+          {
+            "flat_ms": 1050.0,
+            "flat_percent": 6.22,
+            "sum_percent": 6.22,
+            "cum_ms": 1050.0,
+            "cum_percent": 6.22,
+            "function": "runtime.memmove"
+          },
+          {
+            "flat_ms": 1050.0,
+            "flat_percent": 6.22,
+            "sum_percent": 12.43,
+            "cum_ms": 1050.0,
+            "cum_percent": 6.22,
+            "function": "sync/atomic.(*Int32).Add (inline)"
+          },
+          {
+            "flat_ms": 680.0,
+            "flat_percent": 4.03,
+            "sum_percent": 16.46,
+            "cum_ms": 1370.0,
+            "cum_percent": 8.11,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*nativeOverwrite).record"
+          },
+          {
+            "flat_ms": 620.0,
+            "flat_percent": 3.67,
+            "sum_percent": 20.13,
+            "cum_ms": 1080.0,
+            "cum_percent": 6.39,
+            "function": "runtime.tryDeferToSpanScan"
+          },
+          {
+            "flat_ms": 550.0,
+            "flat_percent": 3.26,
+            "sum_percent": 23.39,
+            "cum_ms": 1110.0,
+            "cum_percent": 6.57,
+            "function": "internal/sync.(*Mutex).Lock (inline)"
+          },
+          {
+            "flat_ms": 520.0,
+            "flat_percent": 3.08,
+            "sum_percent": 26.47,
+            "cum_ms": 8170.0,
+            "cum_percent": 48.37,
+            "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes"
+          },
+          {
+            "flat_ms": 500.0,
+            "flat_percent": 2.96,
+            "sum_percent": 29.43,
+            "cum_ms": 640.0,
+            "cum_percent": 3.79,
+            "function": "runtime.lock2"
+          },
+          {
+            "flat_ms": 460.0,
+            "flat_percent": 2.72,
+            "sum_percent": 32.15,
+            "cum_ms": 460.0,
+            "cum_percent": 2.72,
+            "function": "cmpbody"
+          },
+          {
+            "flat_ms": 420.0,
+            "flat_percent": 2.49,
+            "sum_percent": 34.64,
+            "cum_ms": 420.0,
+            "cum_percent": 2.49,
+            "function": "runtime.procyieldAsm"
+          }
+        ]
+      }
+    ],
+    "independent_review": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/independent-review.json",
+      "sha256": "61c68bde23153973b245d7f3ed0d844ce5c2c26f278ae0c4d269ab4adeee4cd6"
+    },
+    "outer_execution": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/outer-execution.json",
+      "sha256": "6fa681c787f460917ea69adca26bf36579b083d3c2d1f0952fb05d73b79433ed"
+    },
+    "findings": [
+      "The candidate updateLoop call path occupies 31.44–36.29% of the sampled CPU weights; baseline 39.93–45.00%. These are per-profile cumulative proportions, not wall-time or off-CPU fractions, and nested rows must not be summed.",
+      "Frontend Namespace.UpdateAttributes occupies 44.30–50.82% for candidate and 36.36–42.42% for baseline. It includes encoding, locks, allocation, enqueue and any nested runtime work; this does not isolate a mutex cause.",
+      "Eight single diagnostic profiles cannot establish a stable CPU effect, remove collector perturbation, predict FUSE throughput, or override the original four-primary timing rejection.",
+      "The previous shared-mutationMu plus inode stripe candidate was already measured and rejected in the separate metadata-fuse-cost-validation-20261113 report; it is not a new optimization proposal."
+    ],
+    "existing_machine_scope": "User confirmed no additional FUSE-over-io_uring machine; these measurements use existing local Linux6.12 machine. No kernel change, reboot, deployment or extra machine assumption."
+  },
+  "history": {
+    "R13_prior_candidate_rejected": {
+      "path": "/root/compactfs/docs/metadata-native-overwrite-validation-20261114.json",
+      "sha256": "c60eaf90cc29086022e144c6f2035cabe752bed6043f5390a0fe858cdbe8c532",
+      "bytes": 298904
+    },
+    "R14_source_handoff_packaging": {
+      "artifact": {
+        "path": "/data1/cpfs-ows-x5e98y2l/runtime-handoff-01-failure.json",
+        "sha256": "9f6756dade3706ce46afa32068278a75436651b53dfdbcefd92aa4ca596579da",
+        "bytes": 711
+      },
+      "fact": "Initial source-packaging assertion mistook no-index --check exit1 with empty output for failure. This is a recorded packaging observation, not a saved raw execution log or a failed functional/performance run. Source/patch preserved; no Go or workload was run in that handoff."
+    },
+    "all_R14_QA_and_formal_commands_successful": true
+  },
+  "applicable_guidance": {
+    "docs": [
+      "State actual environment, data, units, synchronization/cancellation/ownership and validation boundaries.",
+      "Pair Markdown conditions/conclusions with JSON original numeric values, version/path and reproducible artifact references.",
+      "Keep raw history unchanged; do not claim component screening as current HEAD whole-suite, FUSE/XFS or production performance.",
+      "Do not commit profiles, binaries or large run data. Local-link/diff checks suffice for documentation."
+    ],
+    "codemap": [
+      "Describe current implementation; rejected candidate must remain evidence, not current engine behavior.",
+      "Only affected maps/indexes need concise same-step updates; use relative report links and refer to the original report rather than copying isolated performance numbers."
+    ]
+  },
+  "artifact_refs": {
+    "raw": {
+      "path": "/data1/cpfs-ows-x5e98y2l/micro-run/results.json",
+      "sha256": "b9ac99ae6cef1b1571edf47fe1a3b3448e6de41f33f3e91d537e00ce91227305",
+      "bytes": 912023
+    },
+    "independent_check": {
+      "path": "/data1/cpfs-ows-x5e98y2l/micro-independent.json",
+      "sha256": "a8d4db3ce5b7ca78ab3bee1e0a6a31f18610f18a9cf33d53a1431d41bed3aeb7",
+      "bytes": 241079
+    },
+    "checker_execution": {
+      "path": "/data1/cpfs-ows-x5e98y2l/checker-execution.json",
+      "sha256": "7747b18ddbb47a17a660d6e9b9930ba36d46d1d7cafdf685a5c9725bd237a1ec",
+      "bytes": 532
+    },
+    "checker_predata_binding": {
+      "path": "/data1/cpfs-ows-x5e98y2l/checker-execution-binding.json",
+      "sha256": "748628c72287ff87ccd86efb9133b2e3096af780fe3f2bf86bc2f5e7c6de6925",
+      "bytes": 658
+    },
+    "checker_source": {
+      "path": "/data1/cpfs-ows-x5e98y2l/micro-independent-check.py",
+      "sha256": "0898480edba5725a26195eb92ed9cb088eb64a65fa207d975d6f8ae156819a1f",
+      "bytes": 32585
+    },
+    "execution_tools_source_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/execution-tools-source-ready-final.json",
+      "sha256": "f98d83da115998305abbbff4d269058130a50c4f7928acaa936a7cdabd4adc78",
+      "bytes": 3180
+    },
+    "plan": {
+      "path": "/data1/cpfs-ows-x5e98y2l/plan.json",
+      "sha256": "20936065f14d6862533f1ff1a00e82726259ccc9704a3a39ab9311f2d0fa7213",
+      "bytes": 20081
+    },
+    "micro_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/micro-ready.json",
+      "sha256": "fc90d8efd644d2508784c2a5f40e343ec5c860ba71199c5dabb4650f4e09892a",
+      "bytes": 2118
+    },
+    "source_freeze": {
+      "path": "/data1/cpfs-ows-x5e98y2l/source-freeze.json",
+      "sha256": "4fe938b7f3f80d7617b77d193b67bb40ecfa67a15e21bf873be1db4484eb50cf",
+      "bytes": 233333
+    },
+    "initial": {
+      "path": "/data1/cpfs-ows-x5e98y2l/initial.json",
+      "sha256": "4388da9408c9e16d0831909da6fa3444c2fdaff84fc8203232c2e30a4d944805",
+      "bytes": 1593
+    },
+    "qualification": {
+      "path": "/data1/cpfs-ows-x5e98y2l/qa-01/result.json",
+      "sha256": "0250ac953af328200b178d8c91a822eb9065d5651f646545e61654fddefff900",
+      "bytes": 27286
+    },
+    "QA_parent": {
+      "path": "/data1/cpfs-ows-x5e98y2l/qa-parent-review.json",
+      "sha256": "ea2ec64cf04bc3366de2c3ac8a4e6340c8125c530ad29a9328d2811a11b9a161",
+      "bytes": 2077
+    },
+    "QA_parent_precheck": {
+      "path": "/data1/cpfs-ows-x5e98y2l/qa-parent-precheck.json",
+      "sha256": "a561a1d150b7e47b3a667c8f2e4e87eeccec6a080f09a675753e77270e74774c",
+      "bytes": 2145
+    },
+    "QA_independent": {
+      "path": "/data1/cpfs-ows-x5e98y2l/qa-independent-review.json",
+      "sha256": "ef5c3b70ab64899976dc2000f21abefa8ebc60662a23b7b794b5bd6acde39647",
+      "bytes": 16272
+    },
+    "seed_manifest": {
+      "path": "/data1/cpfs-ows-x5e98y2l/templates/manifest.json",
+      "sha256": "1ced43a8eb4a9d24187f8480bfd0b94da690ad09e0d5133ac8dcc396400e1c77",
+      "bytes": 1808
+    },
+    "baseline_test_ELF": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bench-baseline.test",
+      "sha256": "b574fefc982f16bd18a631776211a8ac54fc8cb95fc5c780310fe7957635d832",
+      "bytes": 32789999
+    },
+    "candidate_test_ELF": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bench-candidate.test",
+      "sha256": "b15b56974d76ae49601dd54b0f60a3e5f32f8ff0391faa87d1c8e2ef8045db3e",
+      "bytes": 32843508
+    },
+    "runtime_source_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/runtime-source-ready.json",
+      "sha256": "e39aea3ad65a4deb4289035e9794831cdd4ab947083b6704652264485123cf16",
+      "bytes": 2746
+    },
+    "runtime_patch": {
+      "path": "/data1/cpfs-ows-x5e98y2l/candidate.patch",
+      "sha256": "ed0aad04a062eeb80a8c21bbf645750f4c803866fcda926e34a37dde0dbfeed0",
+      "bytes": 13382
+    },
+    "packaging_failure_history": {
+      "path": "/data1/cpfs-ows-x5e98y2l/runtime-handoff-01-failure.json",
+      "sha256": "9f6756dade3706ce46afa32068278a75436651b53dfdbcefd92aa4ca596579da",
+      "bytes": 711
+    },
+    "candidate_resource_test": {
+      "path": "/data1/cpfs-ows-x5e98y2l/candidate/fs/meta/native_overwrite_scratch_test.go",
+      "sha256": "f092e75a81e65ea98d6d731ec35744ac0322f1bccaa598c088e7fa85d98a2a05",
+      "bytes": 11908
+    },
+    "common_attributes_benchmark": {
+      "path": "/data1/cpfs-ows-x5e98y2l/baseline/fs/meta/attributes_queue_bench_test.go",
+      "sha256": "77ce82ec413c172e8a6e6ca6f241a4e6c3d870e48ed4c2769a8d7f982bb042b5",
+      "bytes": 20857
+    },
+    "common_cycle_benchmark": {
+      "path": "/data1/cpfs-ows-x5e98y2l/baseline/fs/meta/native_overwrite_bench_test.go",
+      "sha256": "836bba84ab3c2c1ad592c16faa81f126133f2bfe4933c6fc3410aedecb198e9d",
+      "bytes": 11721
+    },
+    "common_public_regression": {
+      "path": "/data1/cpfs-ows-x5e98y2l/baseline/fs/meta/native_overwrite_test.go",
+      "sha256": "5acf61f195c64340178067dd52bd1186b28b485cf3fadb544b576a2a24f3bb06",
+      "bytes": 16997
+    },
+    "prior_report": {
+      "path": "/root/compactfs/docs/metadata-native-overwrite-validation-20261114.json",
+      "sha256": "c60eaf90cc29086022e144c6f2035cabe752bed6043f5390a0fe858cdbe8c532",
+      "bytes": 298904
+    },
+    "docs_guide": {
+      "path": "/data1/cpfs-ows-x5e98y2l/report-draft/guidance-read/docs-AGENTS.md",
+      "sha256": "36b3cb0fbd716df89818dfc1944c4b3baeaa6e1efdfe12e842e4484a67b1e13c",
+      "bytes": 59876,
+      "original_read_path": "/root/compactfs/docs/AGENTS.md",
+      "scope": "Preserved pre-publication guide read; main docs/AGENTS.md is updated by this report index, so it is not an immutable artifact path."
+    },
+    "codemap_guide": {
+      "path": "/root/compactfs/codemap/AGENTS.md",
+      "sha256": "e2f440e60ab27e078fba934eee993dfc8b7481e91b72a61a5c91870d2baa4569",
+      "bytes": 1263
+    },
+    "cpu_source_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/source-ready.json",
+      "sha256": "9f85087d6774601acac2532c789af02316a09ee91bdcae39024bbf402f48c6c8"
+    },
+    "cpu_plan": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/plan.json",
+      "sha256": "72560386b1d7c22ca8ecdccac0f79a855b4d0161c95e51c09d3a44235b6cefce"
+    },
+    "cpu_overlay_source_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/overlay-source-ready.json",
+      "sha256": "139dba45ea7579f9a79e0309ebfcf493694d37bf43f42e0d1d3a9d0e23bb7cc9"
+    },
+    "cpu_qualification": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/q/results.json",
+      "sha256": "f155aa374081eb79ad2a2b2909a47f735fb40a1c51ee5bb5303faf6235ece96a"
+    },
+    "cpu_ready": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/ready.json",
+      "sha256": "227b2c482a6eb97f52a77e324a465ae45f2c31ae66b9f81d6dd6d0d24f758c57"
+    },
+    "cpu_build": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/build/receipt.json",
+      "sha256": "90e0ce598d375d5bdf8671c997b258382da3d54c28f16853b377caa5abc5d220"
+    },
+    "cpu_raw": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/diagnostic/results.json",
+      "sha256": "b36cdce35bfcea6fb0fd059905f4a22ea13b7fdaa99c134bb33558fc0d5c86e4"
+    },
+    "cpu_analysis_runner": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/analyze.py",
+      "sha256": "1f80f997d0ea7ab200acb119a9ab4ca727c08fd1c41a1c03cd5fec96d4f142ce"
+    },
+    "cpu_analysis": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/analysis/results.json",
+      "sha256": "e582ab4ea9d325acc05da3b0a9738af1ce554fa016a1e904bd5d8b94d1599421"
+    },
+    "cpu_independent_review": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/independent-review.json",
+      "sha256": "61c68bde23153973b245d7f3ed0d844ce5c2c26f278ae0c4d269ab4adeee4cd6"
+    },
+    "cpu_outer_execution": {
+      "path": "/data1/cpfs-ows-x5e98y2l/cpu-diagnostic/outer-execution.json",
+      "sha256": "6fa681c787f460917ea69adca26bf36579b083d3c2d1f0952fb05d73b79433ed"
+    },
+    "postcpu_final_resources": {
+      "path": "/data1/cpfs-ows-x5e98y2l/postcpu-final-resources.json",
+      "sha256": "8b9ce9f63253bf8eb6b888ff53cffa311688bf48834cbdf07c0281898d2e2f8e"
+    }
+  },
+  "finalized_utc": "2026-11-14T09:48:08.484801+00:00"
+}

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native覆盖暂存复用筛选](metadata-native-overwrite-scratch-validation-20261114.md)及[JSON](metadata-native-overwrite-scratch-validation-20261114.json)记录writer独占capacity256的后续候选：四primary时间门均失败，hotP16分配门也失败，十控制通过；运行时未采用。保留112行/56配对、400000128次正式API与独立64M后验CPU诊断、资格和普通fresh代数，CPU累积调用权重不当锁等待/墙钟或FUSE提速。主线仅报告与索引，无候选产品、挂载、格式/同步边界或部署变化；诊断后资源守卫与随后baseline/XFS工具准备分开。
+
 [Native有界覆盖发布筛选](metadata-native-overwrite-validation-20261114.md)及[JSON](metadata-native-overwrite-validation-20261114.json)保留真实100k Namespace的14格/112行/56配对。四primary的5%时间和−64B分配门全失败，bbolt/heldView/cycle十控制及每对/窗口通过，运行时未采用；主线仅共同事务回归和基准。分开384000096属性API、8000016cycles/16000032API、448普通代及资格/种子；ctime/root弱oracle、ViewExit黑盒范围、旧QA1空slice表示失败与新cohort归一修正均明确，不当作FUSE/XFS、RSS或部署收益。
 
 [Native指针批次缓冲筛选](metadata-native-batch-buffer-validation-20261114.md)及[JSON](metadata-native-batch-buffer-validation-20261114.json)记录保留原channel/descriptor、仅复用collector的独立候选：native少17–18.5B/op但四格时间门全失败，运行时未采用。保留全部64行/128调用/32配对、首次成功QA、唯一独立重算和资源守卫；编译does-not-escape、逻辑2KiB与动态分配/RSS分开。主线Go与baseline一致，本步只查文档；无产品/FUSE/XFS/部署或整体目标达成。
