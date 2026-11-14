@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)保留默认 helper 的一次 EINTR/未完成 cohort，以及独立 helper 运行时控制后的六窗3840万成功、12普通代和完整字段重开。Go资格按源码/ELF逐字相同复用，新Python20与q875/d910分开；CPU部分builder窗、sample权重、alloc/inuse及diff_base分母分别解释。行级可选time字段分配只作为未实施候选，不把采样份额当吞吐，也不称新XFS验收。
+
 [GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)维护已采用的 R5 契约：具体 core CREATE 的 GETATTR parent stripe、8B 开始 clock、generic/active/最近修改时钟校验及永久耗尽回退；Lookup/PLUS、其他修改和必要 parent prefence 保留原规则。记录同轮 shared/split CREATE/XFS、完整同步重开及独立终态复核，逐对吞吐与不同 CPU 范围分开；R4 失败不改写，不称已部署、完整 xfstests 或整体 XFS 目标达成。
 
 [CREATE属性租约范围筛选](metadata-getattr-scope-validation-20261114.md)及[JSON](metadata-getattr-scope-validation-20261114.json)保留八窗4194304次创建、16普通代及scoped具体core的真实late-wire回归。split两对吞吐+14.57%/+15.45%、GETATTR约减半，但shared首对−4.83%越过预定3%回退门槛，候选未采用、未补采或部署。全仓资格与历史codec失败分开，本轮无XFS，不称完整xfstests或整体目标达成。

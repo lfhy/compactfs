@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)完成同一de692cf运行时的off/cpu/alloc×P1/P16六窗、3840万次确认成功。保留原raw EINTR失败及独立cohort、采样/同步/重开边界和全部CPU分量；行级profile支持下一步验证可选字段取址变量的分配位置，尚无该候选或新XFS性能结论。
+
 [GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)记录已采用的 R5：GETATTR 开始只取统一 clock，具体 core CREATE 按 parent stripe 校验，必要通知及 Lookup/PLUS 全局规则不变。同轮 baseline/candidate/XFS 三轮 shared/split CREATE 通过既定门槛及完整同步重开；split 三个配对吞吐约+9.14%/+12.30%/+9.62%、GETATTR约减半，shared 各对约−2.09%至+2.47%，全部保留。它不改变默认参数或持久化边界，整体 XFS 目标仍未达；较早 R4 失败筛选另列。
 
 [CREATE属性租约范围筛选](metadata-getattr-scope-validation-20261114.md)固定八窗，split两对吞吐+14.57%/+15.45%、GETATTR约减少49.95%；shared−4.83%/−1.25%，首对越过预设3%回退门槛，未采用候选。4194304次创建、16普通代及完整同步重开通过；本轮无XFS，不补采同一筛选，整体目标未达。

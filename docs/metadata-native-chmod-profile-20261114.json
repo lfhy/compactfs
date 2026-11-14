@@ -1,0 +1,1491 @@
+{
+  "schema": 1,
+  "date": "2026-11-14",
+  "scope": "Current native closed-file chmod CPU/allocation diagnostic, not runtime candidate or XFS adoption comparison",
+  "source_commit": "de692cf74cfc396b43556fabdd3af5d8150ccef0",
+  "product_binary_sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2",
+  "runtime_changed_in_this_step": false,
+  "deployed": false,
+  "overall_metadata_XFS_goal_met": false,
+  "plan": {
+    "kind": "current-native-chmod-diagnostic-v1",
+    "source_id": "de692cf74cfc396b43556fabdd3af5d8150ccef0",
+    "product_binary": "/data1/compactfs-getattr-clock-jgl_8h1z/qa/compactfs-adopted",
+    "product_sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2",
+    "helper": "/data1/compactfs-chmod-p2-rxvwkvy7/chmod-helper",
+    "helper_sha256": "38f7eec1625e3b46ab6ef6452ebac0777a45eb095b1de5642fece4722d02796f",
+    "seed_helper": "/data1/compactfs-chmod-p2-rxvwkvy7/metadata-bench-controlled",
+    "seed_helper_sha256": "dc0de5565b9a8efe58c9ab15ac9eb444b964964198e7f553ebdd252ffbc8c05d",
+    "qualification": {
+      "files": 256,
+      "passes": 2,
+      "profile_seconds": 1
+    },
+    "diagnostic": {
+      "files": 100000,
+      "passes": 64,
+      "profile_seconds": 8
+    },
+    "schedule": [
+      {
+        "mode": "off",
+        "parallel": 1
+      },
+      {
+        "mode": "cpu",
+        "parallel": 1
+      },
+      {
+        "mode": "alloc",
+        "parallel": 1
+      },
+      {
+        "mode": "off",
+        "parallel": 16
+      },
+      {
+        "mode": "cpu",
+        "parallel": 16
+      },
+      {
+        "mode": "alloc",
+        "parallel": 16
+      }
+    ],
+    "profile_delay": 0.2,
+    "purpose": "Diagnostic attribution only. No performance adoption or XFS comparison; fixed full passes and no mutation replay.",
+    "predeclared_before_qualification": true,
+    "all_diagnostic_modes_same_fixed_passes": true,
+    "qualification_failure_policy": "Stop and preserve failed case; no diagnostics before q6 pass and independent terminal review. No reuse/overwrite of q or d paths.",
+    "qualifying_receipts": [
+      "/data1/compactfs-chmod-current-0n2UE2tM/qa/go-01/receipt.json",
+      "/data1/compactfs-chmod-p2-rxvwkvy7/qa/python-01/receipt.json"
+    ],
+    "source_identity_scope": "Caller source-id supported by clean HEAD and 385 byte-equal product inputs plus reproducible f217 ELF; run.py alone does not prove build provenance.",
+    "helper_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": null,
+    "origin": "/data1/compactfs-chmod-p2-rxvwkvy7/origin.json",
+    "first_cohort_failure_preserved": "/data1/compactfs-chmod-current-0n2UE2tM/qa/diagnostic-failure-independent.json",
+    "failure_cause_unproven": true,
+    "new_phase": "Independent runtime-controlled cohort, same predetermined100k64passes; cannot replace original failure or claim it proves preemption cause."
+  },
+  "totals": {
+    "cases": 6,
+    "raw_chmod_success": 38400000,
+    "errors": 0,
+    "ordinary_generations": 12,
+    "commands": 42,
+    "command_stdout_stderr_hashes": 84,
+    "input_files_hashed": 426,
+    "reused_Go_ordinary_leaves": 22,
+    "reused_Go_race_leaves": 22,
+    "new_Python_mock_methods": 20,
+    "cpu_profiles": 2,
+    "allocation_profiles": 4
+  },
+  "rows": [
+    {
+      "mode": "off",
+      "parallel": 1,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 90.41401198,
+      "rate_ops_per_second": 70785.48844194316,
+      "per_pass_seconds": [
+        1.407955296,
+        1.414722217,
+        1.402804856,
+        1.4093811139999999,
+        1.4252916660000001,
+        1.413977037,
+        1.412019948,
+        1.416930449,
+        1.404282803,
+        1.406468055,
+        1.415686151,
+        1.418218732,
+        1.410332705,
+        1.40883246,
+        1.40902652,
+        1.417783548,
+        1.403608183,
+        1.412821257,
+        1.4114039250000001,
+        1.4104390740000001,
+        1.408811689,
+        1.422877116,
+        1.416766676,
+        1.418019658,
+        1.412105484,
+        1.412425096,
+        1.402929111,
+        1.411428188,
+        1.41466943,
+        1.411060076,
+        1.411132255,
+        1.409127634,
+        1.405160517,
+        1.415551639,
+        1.414379852,
+        1.411101839,
+        1.412796558,
+        1.41913553,
+        1.417751161,
+        1.423662802,
+        1.404388996,
+        1.4099271469999999,
+        1.41082161,
+        1.406566943,
+        1.411465217,
+        1.41191649,
+        1.407062022,
+        1.414079542,
+        1.415630141,
+        1.411646406,
+        1.417336865,
+        1.42783336,
+        1.411772037,
+        1.410307336,
+        1.410221473,
+        1.415925953,
+        1.4097033190000001,
+        1.4180333090000001,
+        1.4147996219999999,
+        1.406932485,
+        1.417185742,
+        1.421646072,
+        1.408264113,
+        1.417544396
+      ],
+      "final_digest": "b50ead5e976f65f425a3d4166bab4f57c51954826cc660c917c7eb79a7913a61",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 21.259629,
+      "daemon_cpu_seconds_wide_observer": 108.79,
+      "mixed_cpu_seconds_adjacent": 130.049629,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-off-P1/results.json",
+        "sha256": "e3fde8d2fa21271b4ca0e0bbc08d0113f6ce909dc41828106f0e12c788e485e3"
+      }
+    },
+    {
+      "mode": "cpu",
+      "parallel": 1,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 92.884838282,
+      "rate_ops_per_second": 68902.52616438312,
+      "per_pass_seconds": [
+        1.46032673,
+        1.456444408,
+        1.46045149,
+        1.4558864009999999,
+        1.456312298,
+        1.447785074,
+        1.45673284,
+        1.458373644,
+        1.45911703,
+        1.457826479,
+        1.447906763,
+        1.451086837,
+        1.440852502,
+        1.443975276,
+        1.4362401870000001,
+        1.443527012,
+        1.449829998,
+        1.457704045,
+        1.453068037,
+        1.44397916,
+        1.436237168,
+        1.439303024,
+        1.4447462039999999,
+        1.445503748,
+        1.443272143,
+        1.465820036,
+        1.462791256,
+        1.453074932,
+        1.4542765229999999,
+        1.449686629,
+        1.442810198,
+        1.4619681660000001,
+        1.459671648,
+        1.454399963,
+        1.4514459419999999,
+        1.455913681,
+        1.454965993,
+        1.458326319,
+        1.447122608,
+        1.445816148,
+        1.434953586,
+        1.446867882,
+        1.446259624,
+        1.4497937539999999,
+        1.44058158,
+        1.44494235,
+        1.449949176,
+        1.449510233,
+        1.457762098,
+        1.442986049,
+        1.444401952,
+        1.445048879,
+        1.452748718,
+        1.453354343,
+        1.447475653,
+        1.450309344,
+        1.451714264,
+        1.476581917,
+        1.452837046,
+        1.460949522,
+        1.445012521,
+        1.450743983,
+        1.449812386,
+        1.475545023
+      ],
+      "final_digest": "f53b1d47fe429ce6d5394c5779143a5a41ba9bd633585da21eb133349d1d91f1",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 21.608807,
+      "daemon_cpu_seconds_wide_observer": 104.08,
+      "mixed_cpu_seconds_adjacent": 125.688807,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-cpu-P1/results.json",
+        "sha256": "ff5752103783aec72ac803f5fb921e4939c9706da6165f24daa8877b0a5c09d0"
+      },
+      "cpu_profile": {
+        "request_started_unix_nano": 1794616180590700301,
+        "http_status": 200,
+        "headers": {
+          "Content-Disposition": "attachment; filename=\"profile\"",
+          "Content-Type": "application/octet-stream",
+          "X-Content-Type-Options": "nosniff",
+          "Date": "Sat, 14 Nov 2026 00:29:48 GMT",
+          "Transfer-Encoding": "chunked"
+        },
+        "profile": {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-cpu-P1/profiles/cpu.pb.gz",
+          "sha256": "16075621fe0afb81ae90bcb872047d70310c1ce7113a3752a660a323c6358607",
+          "bytes": 20332,
+          "time_nanos": 1794616180591028173,
+          "duration_nanos": 8000167331,
+          "sample_period": 10000000,
+          "period_type": {
+            "type": "cpu",
+            "unit": "nanoseconds"
+          },
+          "sample_types": [
+            {
+              "type": "samples",
+              "unit": "count"
+            },
+            {
+              "type": "cpu",
+              "unit": "nanoseconds"
+            }
+          ]
+        },
+        "completed": true,
+        "request_finished_unix_nano": 1794616188596109447,
+        "API_builder_intersection": {
+          "declared_builder_API_UTC_overlap_ns": 7800215037,
+          "declared_builder_before_API_UTC_ns": 199952294,
+          "declared_builder_after_API_UTC_ns": 0,
+          "API_UTC_interval_ns": 92884838603,
+          "API_monotonic_elapsed_ns": 92884838282,
+          "API_UTC_minus_monotonic_elapsed_ns": 321,
+          "limitation": "Declared builder timestamps start after sampling enable and end after drain. Overlap only describes windows and potential outside-API contamination; not proof of pure/complete API coverage, and cannot trim aggregate samples."
+        }
+      }
+    },
+    {
+      "mode": "alloc",
+      "parallel": 1,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 92.276640525,
+      "rate_ops_per_second": 69356.6645208121,
+      "per_pass_seconds": [
+        1.4466065719999999,
+        1.449436023,
+        1.443759855,
+        1.443782125,
+        1.43086197,
+        1.447548842,
+        1.435016966,
+        1.441718437,
+        1.440597852,
+        1.442642754,
+        1.432261033,
+        1.4448492,
+        1.441492138,
+        1.449847799,
+        1.441989581,
+        1.448350402,
+        1.439698073,
+        1.443858457,
+        1.440049119,
+        1.4341613899999999,
+        1.4339637729999999,
+        1.443293602,
+        1.430934117,
+        1.445546961,
+        1.443548952,
+        1.435857666,
+        1.443291501,
+        1.446966041,
+        1.434668818,
+        1.441631236,
+        1.438414022,
+        1.463389779,
+        1.438436071,
+        1.445641558,
+        1.4379470300000001,
+        1.43792722,
+        1.441750775,
+        1.442074506,
+        1.441077782,
+        1.4318270929999999,
+        1.432030974,
+        1.441072964,
+        1.437008606,
+        1.4313951569999999,
+        1.436184473,
+        1.443641985,
+        1.445139881,
+        1.445072001,
+        1.454353721,
+        1.4475258420000001,
+        1.442334236,
+        1.445268348,
+        1.448777067,
+        1.449234061,
+        1.4356823300000001,
+        1.431076022,
+        1.448934269,
+        1.437325132,
+        1.4339588220000001,
+        1.439169244,
+        1.431645159,
+        1.444755592,
+        1.44285042,
+        1.475364759
+      ],
+      "final_digest": "5b174bfd0447d991064bfa8a233f4b689b0570300ad0d63fe7cad2c408b342aa",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 21.485548,
+      "daemon_cpu_seconds_wide_observer": 101.52,
+      "mixed_cpu_seconds_adjacent": 123.005548,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P1/results.json",
+        "sha256": "0ea81e31c75d10624f5b4adb2039948719f02de3644b526c1884de5e73ce5e7e"
+      },
+      "allocation_profiles": [
+        {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P1/profiles/before.pb.gz",
+          "sha256": "2627ad54ddf524f0f883e438e59a522b6ad02b6286edfe667bba46747eed7590",
+          "bytes": 13499,
+          "time_nanos": 1794616293133284667,
+          "duration_nanos": 0,
+          "sample_period": 524288,
+          "period_type": {
+            "type": "space",
+            "unit": "bytes"
+          },
+          "sample_types": [
+            {
+              "type": "alloc_objects",
+              "unit": "count"
+            },
+            {
+              "type": "alloc_space",
+              "unit": "bytes"
+            },
+            {
+              "type": "inuse_objects",
+              "unit": "count"
+            },
+            {
+              "type": "inuse_space",
+              "unit": "bytes"
+            }
+          ]
+        },
+        {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P1/profiles/after.pb.gz",
+          "sha256": "8de1bba498706b53f85ef0270b65f99348bfb2488d569638dfa67b5fabf3e0dc",
+          "bytes": 56754,
+          "time_nanos": 1794616385444439597,
+          "duration_nanos": 0,
+          "sample_period": 524288,
+          "period_type": {
+            "type": "space",
+            "unit": "bytes"
+          },
+          "sample_types": [
+            {
+              "type": "alloc_objects",
+              "unit": "count"
+            },
+            {
+              "type": "alloc_space",
+              "unit": "bytes"
+            },
+            {
+              "type": "inuse_objects",
+              "unit": "count"
+            },
+            {
+              "type": "inuse_space",
+              "unit": "bytes"
+            }
+          ]
+        }
+      ],
+      "allocation_validation": {
+        "expected_sample_period_bytes": 524288,
+        "protobuf_sample_periods": [
+          524288,
+          524288
+        ],
+        "helper_sample_periods": [
+          524288,
+          524288
+        ],
+        "matched": true
+      }
+    },
+    {
+      "mode": "off",
+      "parallel": 16,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 28.714803946,
+      "rate_ops_per_second": 222881.54960192673,
+      "per_pass_seconds": [
+        0.480651688,
+        0.483197887,
+        0.445994284,
+        0.458558729,
+        0.4516874,
+        0.447651899,
+        0.441866126,
+        0.452453721,
+        0.446688494,
+        0.428194818,
+        0.450898271,
+        0.453380054,
+        0.438947844,
+        0.443180304,
+        0.466989751,
+        0.455906376,
+        0.437839956,
+        0.421189001,
+        0.461064103,
+        0.473252888,
+        0.41646946,
+        0.460307987,
+        0.46353004,
+        0.445285955,
+        0.434764933,
+        0.436376514,
+        0.468433584,
+        0.435735732,
+        0.433553647,
+        0.49451779,
+        0.452610211,
+        0.419384966,
+        0.461944468,
+        0.469850087,
+        0.427649447,
+        0.469093761,
+        0.452704392,
+        0.437616307,
+        0.431812834,
+        0.47591379,
+        0.43895145,
+        0.450181422,
+        0.447085792,
+        0.451466183,
+        0.427716064,
+        0.437021618,
+        0.457242265,
+        0.46979846,
+        0.431658218,
+        0.439142843,
+        0.469691843,
+        0.416391975,
+        0.461987953,
+        0.438682635,
+        0.449456554,
+        0.433581543,
+        0.457019147,
+        0.465585018,
+        0.439561903,
+        0.414251831,
+        0.444903687,
+        0.482346202,
+        0.420823269,
+        0.442985272
+      ],
+      "final_digest": "5612e3df56af31bb779e3ded2a18993a563ced121a15a327bd4318c8fcb49226",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 33.899443,
+      "daemon_cpu_seconds_wide_observer": 84.66,
+      "mixed_cpu_seconds_adjacent": 118.55944299999999,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-off-P16/results.json",
+        "sha256": "b6cef75d92c940a5d9f34f1450ec64db887dc82768ffd10f118d9872c414707d"
+      }
+    },
+    {
+      "mode": "cpu",
+      "parallel": 16,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 28.721759447,
+      "rate_ops_per_second": 222827.57474554653,
+      "per_pass_seconds": [
+        0.476131475,
+        0.42878288,
+        0.44821412,
+        0.451293199,
+        0.440395907,
+        0.447825437,
+        0.452921187,
+        0.430550611,
+        0.4406497,
+        0.449995212,
+        0.436407387,
+        0.424919895,
+        0.452477811,
+        0.441812361,
+        0.467525854,
+        0.423337578,
+        0.462832442,
+        0.468232606,
+        0.446775434,
+        0.429163285,
+        0.48708777,
+        0.440278181,
+        0.423884267,
+        0.447931336,
+        0.468790476,
+        0.49728271,
+        0.463568504,
+        0.454443715,
+        0.485797733,
+        0.460523683,
+        0.483408562,
+        0.452153818,
+        0.474105638,
+        0.417442697,
+        0.478920548,
+        0.461544314,
+        0.431421909,
+        0.45831184,
+        0.446197983,
+        0.423397854,
+        0.435222722,
+        0.438889192,
+        0.464473496,
+        0.416460465,
+        0.435071354,
+        0.456995219,
+        0.44148472,
+        0.423156861,
+        0.461973608,
+        0.458547016,
+        0.433597793,
+        0.419677478,
+        0.449803706,
+        0.44179474,
+        0.459479989,
+        0.445855618,
+        0.473852983,
+        0.452512799,
+        0.421548162,
+        0.440723589,
+        0.453163597,
+        0.414590446,
+        0.446513592,
+        0.459486048
+      ],
+      "final_digest": "8c3f8e736b5e5ba9b7984d6a7820f1b79962130a9e590d8ba71022e8426c90af",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 33.786419,
+      "daemon_cpu_seconds_wide_observer": 84.78,
+      "mixed_cpu_seconds_adjacent": 118.566419,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-cpu-P16/results.json",
+        "sha256": "7f5b314e12303c782ceb1d5273ef731e2ab87e370d2d43caca092c30b6057de7"
+      },
+      "cpu_profile": {
+        "request_started_unix_nano": 1794616452755803095,
+        "http_status": 200,
+        "headers": {
+          "Content-Disposition": "attachment; filename=\"profile\"",
+          "Content-Type": "application/octet-stream",
+          "X-Content-Type-Options": "nosniff",
+          "Date": "Sat, 14 Nov 2026 00:34:20 GMT",
+          "Transfer-Encoding": "chunked"
+        },
+        "profile": {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-cpu-P16/profiles/cpu.pb.gz",
+          "sha256": "55d87cdc3de735ff7acd2d2b77b95140944cdab795020052b279629ef2eaca5e",
+          "bytes": 33460,
+          "time_nanos": 1794616452756117792,
+          "duration_nanos": 8000763317,
+          "sample_period": 10000000,
+          "period_type": {
+            "type": "cpu",
+            "unit": "nanoseconds"
+          },
+          "sample_types": [
+            {
+              "type": "samples",
+              "unit": "count"
+            },
+            {
+              "type": "cpu",
+              "unit": "nanoseconds"
+            }
+          ]
+        },
+        "completed": true,
+        "request_finished_unix_nano": 1794616460765486528,
+        "API_builder_intersection": {
+          "declared_builder_API_UTC_overlap_ns": 7800808910,
+          "declared_builder_before_API_UTC_ns": 199954407,
+          "declared_builder_after_API_UTC_ns": 0,
+          "API_UTC_interval_ns": 28721761930,
+          "API_monotonic_elapsed_ns": 28721759447,
+          "API_UTC_minus_monotonic_elapsed_ns": 2483,
+          "limitation": "Declared builder timestamps start after sampling enable and end after drain. Overlap only describes windows and potential outside-API contamination; not proof of pure/complete API coverage, and cannot trim aggregate samples."
+        }
+      }
+    },
+    {
+      "mode": "alloc",
+      "parallel": 16,
+      "files": 100000,
+      "fixed_passes": 64,
+      "passes": 64,
+      "attempted": 6400000,
+      "succeeded": 6400000,
+      "mutation_errors": 0,
+      "errors": 0,
+      "api_seconds": 28.802334724,
+      "rate_ops_per_second": 222204.2088368308,
+      "per_pass_seconds": [
+        0.437188098,
+        0.465027954,
+        0.450739338,
+        0.418027682,
+        0.475759165,
+        0.442738203,
+        0.503902217,
+        0.453988633,
+        0.461334486,
+        0.455539865,
+        0.425430355,
+        0.475168641,
+        0.465549547,
+        0.472280754,
+        0.418876031,
+        0.459016838,
+        0.466306949,
+        0.435697539,
+        0.446575311,
+        0.45053338,
+        0.440587857,
+        0.441621613,
+        0.450462911,
+        0.46699917,
+        0.464094646,
+        0.422845772,
+        0.467470428,
+        0.446523478,
+        0.425197881,
+        0.449758208,
+        0.443620643,
+        0.449329845,
+        0.443124765,
+        0.463908989,
+        0.482166997,
+        0.42322403,
+        0.449583878,
+        0.472119171,
+        0.434732325,
+        0.411285317,
+        0.470089565,
+        0.460710502,
+        0.419797685,
+        0.472811059,
+        0.451866137,
+        0.457159312,
+        0.413673613,
+        0.45632299,
+        0.464234123,
+        0.440356273,
+        0.447908069,
+        0.443946515,
+        0.449821078,
+        0.41749986,
+        0.458399381,
+        0.471912396,
+        0.43530802,
+        0.463153283,
+        0.468649486,
+        0.437802122,
+        0.423348186,
+        0.472098172,
+        0.457174403,
+        0.419817
+      ],
+      "final_digest": "8e7cd7e2002449c5257f055a25220d9534e4e6a850ad8fa6a48b7b1363a462ec",
+      "metadata_delta": {
+        "getattr_requests": 0,
+        "getxattr_requests": 0,
+        "lookup_requests": 0,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0
+      },
+      "helper_cpu_seconds_adjacent": 33.63423,
+      "daemon_cpu_seconds_wide_observer": 84.2,
+      "mixed_cpu_seconds_adjacent": 117.83423,
+      "fullfields_fresh_digest_match": true,
+      "ordinary_generations": 2,
+      "result": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P16/results.json",
+        "sha256": "908b7e0fe1b8e16b7c908113dc80ea2b4ac988f931fe4c06fd44dbdfa6920924"
+      },
+      "allocation_profiles": [
+        {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P16/profiles/before.pb.gz",
+          "sha256": "b0485f06bd7607fea863e24d6a0f4a04cc829a8a7d292b8db89b930e4a0fb159",
+          "bytes": 11604,
+          "time_nanos": 1794616501174967400,
+          "duration_nanos": 0,
+          "sample_period": 524288,
+          "period_type": {
+            "type": "space",
+            "unit": "bytes"
+          },
+          "sample_types": [
+            {
+              "type": "alloc_objects",
+              "unit": "count"
+            },
+            {
+              "type": "alloc_space",
+              "unit": "bytes"
+            },
+            {
+              "type": "inuse_objects",
+              "unit": "count"
+            },
+            {
+              "type": "inuse_space",
+              "unit": "bytes"
+            }
+          ]
+        },
+        {
+          "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P16/profiles/after.pb.gz",
+          "sha256": "1daa4b3189f9690a78049e23656abfb5b9b7586c09eb3abb3be981ae8eaafb7a",
+          "bytes": 43007,
+          "time_nanos": 1794616530020098027,
+          "duration_nanos": 0,
+          "sample_period": 524288,
+          "period_type": {
+            "type": "space",
+            "unit": "bytes"
+          },
+          "sample_types": [
+            {
+              "type": "alloc_objects",
+              "unit": "count"
+            },
+            {
+              "type": "alloc_space",
+              "unit": "bytes"
+            },
+            {
+              "type": "inuse_objects",
+              "unit": "count"
+            },
+            {
+              "type": "inuse_space",
+              "unit": "bytes"
+            }
+          ]
+        }
+      ],
+      "allocation_validation": {
+        "expected_sample_period_bytes": 524288,
+        "protobuf_sample_periods": [
+          524288,
+          524288
+        ],
+        "helper_sample_periods": [
+          524288,
+          524288
+        ],
+        "matched": true
+      }
+    }
+  ],
+  "independent": {
+    "checks": 910,
+    "mismatches": 0,
+    "scope": "Only terminal artifacts,426 bound files, profile gzip/protobuf, current /proc PID/SID/mount and socket identities. No Go/tests/mount/workload/resampling or dataset traversal. Raw chmod count is successful confirmations, not independent syscall trace.",
+    "qualification_checks": 875,
+    "prior_failed_cohort_checks": 469,
+    "record_label_notes": [
+      "Reviewer rows.api_seconds_qualification_only is an inherited field label; final raw diagnostic measure.seconds is normalized as rows.api_seconds here.",
+      "Reviewer profile.samples denotes protobuf Sample record rows, not the weighted sample count or CPU seconds. CPU weights below come from actual sample values."
+    ]
+  },
+  "P1_analysis": {
+    "cpu": {
+      "sample_types": [
+        "samples/count",
+        "cpu/nanoseconds"
+      ],
+      "sample_values_sum": [
+        843,
+        8430000000
+      ],
+      "sample_records": 454,
+      "period_type": "cpu/nanoseconds",
+      "period": 10000000,
+      "builder_time_nanos": 1794616180591028173,
+      "builder_duration_nanos": 8000167331,
+      "API_UTC_start_nanos": 1794616180790980467,
+      "API_UTC_end_nanos": 1794616273675819070,
+      "API_monotonic_elapsed_nanos": 92884838282,
+      "API_UTC_minus_monotonic_nanos": 321,
+      "declared_builder_API_intersection_nanos": 7800215037,
+      "declared_builder_before_API_nanos": 199952294,
+      "declared_builder_after_API_nanos": 0,
+      "time_scope": "protobuf builder time is not runtime profiling enable/disable ACK. The declared intersection cannot crop aggregated samples, establish pure API CPU, or prove complete API coverage. CPU profile is an approximately eight-second auxiliary window within a much longer complete pass sequence.",
+      "hotspots": [
+        {
+          "function": "bytes.Clone",
+          "flat": [
+            0,
+            0
+          ],
+          "cumulative": [
+            2,
+            20000000
+          ],
+          "cumulative_cpu_percent": 0.2372479240806643
+        },
+        {
+          "function": "github.com/hanwen/go-fuse/v2/fs.(*rawBridge).SetAttr",
+          "flat": [
+            12,
+            120000000
+          ],
+          "cumulative": [
+            211,
+            2110000000
+          ],
+          "cumulative_cpu_percent": 25.029655990510083
+        },
+        {
+          "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Setattr",
+          "flat": [
+            16,
+            160000000
+          ],
+          "cumulative": [
+            189,
+            1890000000
+          ],
+          "cumulative_cpu_percent": 22.419928825622776
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/core.(*FileSystem).SetAttr",
+          "flat": [
+            5,
+            50000000
+          ],
+          "cumulative": [
+            165,
+            1650000000
+          ],
+          "cumulative_cpu_percent": 19.572953736654803
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).GetChunk",
+          "flat": [
+            9,
+            90000000
+          ],
+          "cumulative": [
+            20,
+            200000000
+          ],
+          "cumulative_cpu_percent": 2.372479240806643
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.(*Namespace).UpdateAttributes",
+          "flat": [
+            10,
+            100000000
+          ],
+          "cumulative": [
+            132,
+            1320000000
+          ],
+          "cumulative_cpu_percent": 15.658362989323843
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.(*nativeTreeOwner).own",
+          "flat": [
+            2,
+            20000000
+          ],
+          "cumulative": [
+            8,
+            80000000
+          ],
+          "cumulative_cpu_percent": 0.9489916963226572
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.encodeEntry",
+          "flat": [
+            1,
+            10000000
+          ],
+          "cumulative": [
+            15,
+            150000000
+          ],
+          "cumulative_cpu_percent": 1.7793594306049823
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.nativeEncodeFrame",
+          "flat": [
+            0,
+            0
+          ],
+          "cumulative": [
+            4,
+            40000000
+          ],
+          "cumulative_cpu_percent": 0.4744958481613286
+        },
+        {
+          "function": "github.com/lfhy/compactfs/fs/meta.nativeMake",
+          "flat": [
+            2,
+            20000000
+          ],
+          "cumulative": [
+            12,
+            120000000
+          ],
+          "cumulative_cpu_percent": 1.4234875444839858
+        },
+        {
+          "function": "internal/runtime/syscall/linux.Syscall6",
+          "flat": [
+            139,
+            1390000000
+          ],
+          "cumulative": [
+            139,
+            1390000000
+          ],
+          "cumulative_cpu_percent": 16.488730723606167
+        },
+        {
+          "function": "runtime.futex",
+          "flat": [
+            100,
+            1000000000
+          ],
+          "cumulative": [
+            100,
+            1000000000
+          ],
+          "cumulative_cpu_percent": 11.862396204033216
+        },
+        {
+          "function": "runtime.gcBgMarkWorker",
+          "flat": [
+            0,
+            0
+          ],
+          "cumulative": [
+            95,
+            950000000
+          ],
+          "cumulative_cpu_percent": 11.269276393831554
+        },
+        {
+          "function": "runtime.mallocgc",
+          "flat": [
+            3,
+            30000000
+          ],
+          "cumulative": [
+            56,
+            560000000
+          ],
+          "cumulative_cpu_percent": 6.6429418742586
+        },
+        {
+          "function": "syscall.RawSyscall6",
+          "flat": [
+            2,
+            20000000
+          ],
+          "cumulative": [
+            140,
+            1400000000
+          ],
+          "cumulative_cpu_percent": 16.607354685646502
+        }
+      ]
+    },
+    "sampled_allocation": {
+      "sample_types": [
+        "alloc_objects/count",
+        "alloc_space/bytes",
+        "inuse_objects/count",
+        "inuse_space/bytes"
+      ],
+      "period_type": "space/bytes",
+      "before_period": 524288,
+      "after_period": 524288,
+      "before_values_sum": [
+        16440483,
+        939514884,
+        1725792,
+        202112040
+      ],
+      "after_values_sum": [
+        230434875,
+        12197038580,
+        1683520,
+        192343673
+      ],
+      "net_delta_values_sum": [
+        213994392,
+        11257523696,
+        -42272,
+        -9768367
+      ],
+      "raw_diff_totals_exactly_after_minus_before": true,
+      "diff_sample_records": 5954,
+      "negative_records_by_column": [
+        378,
+        378,
+        76,
+        76
+      ],
+      "negative_value_sums_by_column": [
+        -16440483,
+        -939514884,
+        -1725792,
+        -202112040
+      ],
+      "pprof_denominator": "-diff_base report percentages use the baseline sample total when diff-base labeled samples exist (report.go computeTotal), not the net allocation delta. Original top/list displays are retained; net shares in this summary are recomputed from exact signed raw totals.",
+      "scope": "sampled estimates of cumulative alloc_objects/alloc_space, not in-use memory or exact counts. Each heap?gc=1 executes one forced GC. Before encoding/HTTP and asynchronous background work may enter the delta; later tails can be missed. GC is not queue drain or an atomic whole-process/API boundary; sync/fullvalidation/fresh reopen occur separately.",
+      "Node_Setattr_flat_lines": [
+        {
+          "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Setattr",
+          "source": "github.com/lfhy/compactfs/export/fuse/node.go",
+          "line": 221,
+          "flat_delta": [
+            3309618,
+            52953896,
+            0,
+            0
+          ]
+        },
+        {
+          "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Setattr",
+          "source": "github.com/lfhy/compactfs/export/fuse/node.go",
+          "line": 231,
+          "flat_delta": [
+            3080239,
+            49283824,
+            0,
+            0
+          ]
+        },
+        {
+          "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Setattr",
+          "source": "github.com/lfhy/compactfs/export/fuse/node.go",
+          "line": 241,
+          "flat_delta": [
+            6772208,
+            162533000,
+            0,
+            0
+          ]
+        },
+        {
+          "function": "github.com/lfhy/compactfs/export/fuse.(*Node).Setattr",
+          "source": "github.com/lfhy/compactfs/export/fuse/node.go",
+          "line": 247,
+          "flat_delta": [
+            6051295,
+            145231100,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "command_count": 15,
+    "history": [
+      {
+        "attempt": "cpu-sites",
+        "process_exit": 0,
+        "semantic_issue": "first source_path omitted module cache; two go-fuse files could not be found; original command/stdout/stderr/commands.json retained byte-for-byte",
+        "resolution": "cpu-sites-02 adds module cache and stdlib source roots; no new profile/capture"
+      },
+      {
+        "attempt": "initial analyze.py orchestration",
+        "exit": 1,
+        "reason": "source lookup semantic check and planned command count after the original cpu-sites; all 11 already-issued pprof processes exit 0",
+        "resolution": "four additional offline-only commands with exclusive output names; total fifteen pprof commands"
+      }
+    ],
+    "candidate": {
+      "status": "design only; not implemented",
+      "direction": "move address-taken GetMode/GetUID/GetGID/GetMTime/GetATime temporaries into the successful ok body, leaving return values in non-address-taken outer temporaries",
+      "evidence": "Node.Setattr line-level sampled allocations identify both time if-init lines and mode/GID lines; getters return false for absent flags but current if-init variables whose addresses escape are declared before that branch. UID has no distinct sampled flat attribution, which is not proof of zero allocation.",
+      "contract": "retain AttrUpdate public API, validation/error order, single shared NOW value, flags, permission checks, context/cancellation and core/cache/notification semantics",
+      "falsification": "same-source Node.Setattr controls for mode-only, absent fields, UID/GID permissions and explicit/NOW timestamps; compare actual allocation/CPU with full behavior tests before any real-FUSE adoption claim"
+    }
+  },
+  "P16_analysis": {
+    "cpu": {
+      "profile": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-cpu-P16/profiles/cpu.pb.gz",
+        "sha256": "55d87cdc3de735ff7acd2d2b77b95140944cdab795020052b279629ef2eaca5e",
+        "bytes": 33460,
+        "time_nanos": 1794616452756117792,
+        "duration_nanos": 8000763317,
+        "sample_period": 10000000,
+        "period_type": {
+          "type": "cpu",
+          "unit": "nanoseconds"
+        },
+        "sample_types": [
+          {
+            "type": "samples",
+            "unit": "count"
+          },
+          {
+            "type": "cpu",
+            "unit": "nanoseconds"
+          }
+        ]
+      },
+      "sample_rows": 864,
+      "sample_count": 2312,
+      "sampled_CPU_seconds": 23.12,
+      "API_builder_intersection": {
+        "declared_builder_API_UTC_overlap_ns": 7800808910,
+        "declared_builder_before_API_UTC_ns": 199954407,
+        "declared_builder_after_API_UTC_ns": 0,
+        "API_UTC_interval_ns": 28721761930,
+        "API_monotonic_elapsed_ns": 28721759447,
+        "API_UTC_minus_monotonic_elapsed_ns": 2483,
+        "limitation": "Declared builder timestamps start after sampling enable and end after drain. Overlap only describes windows and potential outside-API contamination; not proof of pure/complete API coverage, and cannot trim aggregate samples."
+      },
+      "interpretation": "Daemon CPU sample sum across goroutines/threads. 8s declared builder window is not sampler ACK or full28.72s API coverage. Cumulative stacks overlap; syscall/lock CPU samples do not establish offCPU or queue-full shares."
+    },
+    "sampled_allocation": {
+      "before": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P16/profiles/before.pb.gz",
+        "sample_rows": 355,
+        "sums": {
+          "alloc_objects": 15890041,
+          "alloc_space": 912685796,
+          "inuse_objects": 1794197,
+          "inuse_space": 196008717
+        },
+        "time_nanos": 1794616501174967400,
+        "duration_nanos": null,
+        "period": 524288
+      },
+      "after": {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/d-alloc-P16/profiles/after.pb.gz",
+        "sample_rows": 4333,
+        "sums": {
+          "alloc_objects": 183883006,
+          "alloc_space": 9581148609,
+          "inuse_objects": 1830481,
+          "inuse_space": 202982823
+        },
+        "time_nanos": 1794616530020098027,
+        "duration_nanos": null,
+        "period": 524288
+      },
+      "after_minus_before": {
+        "alloc_objects": 167992965,
+        "alloc_space": 8668462813,
+        "inuse_objects": 36284,
+        "inuse_space": 6974106
+      },
+      "estimated_B_per_success": 1354.44731453125,
+      "estimated_objects_per_success": 26.24890078125,
+      "denominator_warning": "Go pprof -diff_base percentages use absolute base-tagged sample total (before alloc_space912685796B/alloc_objects15890041), not allocation delta; displayed949.78/1057.22 percent is not a share. Corrected delta percentages are separately derived from protobuf sample sums.",
+      "negative_values": "All commands explicitly -drop_negative=false; shown tables limited80nodes. Do not interpret absence of a negative displayed row as proof of no negative sample/path. Exact signed aggregate before/after subtraction is retained.",
+      "allocation_scope": "synchronous forced-GC daemon heap snapshots adjacent to CHMOD; GC does not drain queues, snapshots are not atomic process/API boundaries; differences include profile encoding/HTTP/background work and may miss later tails; not throughput or durability",
+      "inuse_scope": "inuse_objects/inuse_space differences remain separate and are not allocated objects/bytes or RSS."
+    },
+    "candidate": [
+      {
+        "name": "Allocate optional Node.Setattr field values only inside successful presence branches",
+        "status": "Unimplemented, falsifiable allocation-site hypothesis; not established throughput benefit",
+        "source": "export/fuse/node.go:221-251",
+        "evidence": {
+          "Node_Setattr_self_B": 419963524,
+          "Node_Setattr_self_objects": 19617509,
+          "GetMTime_line241_B": 160960100,
+          "GetMTime_line241_objects": 6706670,
+          "GetATime_line247_B": 157290000,
+          "GetATime_line247_objects": 6553750,
+          "time_getters_combined_B": 318250100,
+          "time_getters_combined_objects": 13260420,
+          "time_getters_percent_of_sampled_allocation_delta": 3.6713556586148552,
+          "time_getters_estimated_B_per_operation": 49.726578125,
+          "time_getters_estimated_objects_per_operation": 2.071940625,
+          "other_sites": {
+            "GetMode221_B": 54526784,
+            "GetGID231_B": 47186640,
+            "GetUID225": "No attributed sample; not proof of zero actual allocation"
+          }
+        },
+        "mechanism": "The if-initializer values whose addresses escape through AttrUpdate are created before ok branch selection. Keep getter results unaddressed; create the owned address-taken copy within the true body. Preserve nil absent fields and every existing public API, permission mask/check, sameNOWtime, errno/cancel, core flush/open gate, metadata publication and queue contract.",
+        "proof_needed": [
+          "Mode-only Node.Setattr allocation benchmark on identical baseline/candidate with counting Access and exact unchanged output; verify sampled site reduction and actual B/op/allocs/op without sampling.",
+          "Behavior coverage for absent fields, UID/GID fixed ownership failures, explicit time and NOW/OMIT combinations, size overflow, errno/cancellation; keep pointers request-owned and never pool/reuse across callbacks.",
+          "Real same-scope chmod control only after allocation qualification; no prediction from318MB or8sCPU to wholeAPI speed."
+        ],
+        "distinction_from_rejected_axes": "Adapter-local optional-field allocation placement only; no mutationMu R+256 narrowing, owner policy/lastPut, frame coalescing, reader transport, notification or TTL policy changes."
+      }
+    ]
+  },
+  "old_failure": {
+    "requested_passes": 64,
+    "completed_passes": 2,
+    "attempted": 200000,
+    "confirmed_success": 199999,
+    "mutation_errors": 1,
+    "helper_errors_including_validation": 2,
+    "first_error": "pass2 index31119: raw syscall.Chmod EINTR",
+    "actual_exit": 1,
+    "remaining_cases_not_executed": 5,
+    "no_helper_mutation_replay": true,
+    "terminal_sync_and_fresh_verify_not_done": true,
+    "original_effect_and_signal_cause_not_established": true,
+    "ordinary_cleanup_generations": 1,
+    "source_and_cleanup_checks": 469
+  },
+  "new_client_control": {
+    "helper_and_seed_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": null,
+    "Go_helper_sources_and_two_ELFs_byte_equal_original": true,
+    "Go_qa_reused_not_reexecuted": {
+      "ordinary_leaf_pass": 22,
+      "race_leaf_pass": 22,
+      "vet_exit": 0,
+      "build_exit": 0
+    },
+    "new_Python_mock_methods": 20,
+    "purpose": "Exclude one controllable helper signal source, matching prior common benchmark helper setting. Success does not prove the original EINTR cause or repair it."
+  },
+  "interpretation": [
+    "SETATTR is not counted by the six fuse_metadata counter classes. Zero deltas do not mean zero FUSE requests.",
+    "CPU builder is about8s and overlaps about7.8s of only part of each long API interval; no sampling-start ACK and no trimming aggregate samples. Cumulative parent/child rows overlap.",
+    "Alloc profiles are sampled cumulative alloc_space/alloc_objects after-before with period524288, not exact B/op/object counts or inuse. ForcedGC does not drain queues; profile HTTP/observers/background tails can enter or be missed.",
+    "pprof -diff_base percentages use the before baseline denominator in these outputs, not the net delta. Net totals independently sum signed protobuf sample values; negative inuse differences retained.",
+    "Only one fixed off/cpu/alloc case per P at fixed order. Rates are context, not a robust overhead estimate or performance adoption comparison; no new XFS sample.",
+    "Only next hypothesis is optional-field variable allocation placement in Node.Setattr. It is not implemented or measured for throughput in this report."
+  ],
+  "evidence": [
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/origin.json",
+      "sha256": "5c860b8138d72fdf0621a6e2a6ba939f89ed45e44aa23be175834be59e4b4b03"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/plan.json",
+      "sha256": "6e08ebca5838c6d070b9e01efae9396a3ef6e0ec645498ab5f7a5b96f3c22e51"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/ready-qualification.json",
+      "sha256": "d446f1826348d6a11424cf2736cd6bad5a7c88cb22d673c0736bf70ddce99fb0"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/ready-diagnostic.json",
+      "sha256": "aa7fc46444997ce68025863aff3ec87747b894ab8ff9c47cc81bdfc52f025825"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/source-freeze-04.json",
+      "sha256": "40264eb7780fdbd9f64dbd58ec9e05f3e76660ac761395f9078944756e5803a9"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/python-01/receipt.json",
+      "sha256": "cc4cbf25121b71b8eed8649e26cc1c859a59493189da38b44f1eb753c549f70e"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/qualification-independent.json",
+      "sha256": "0d6cc43b76c8cf91c5ea23944469e9971762534fe6334db280145fb91c5f4cc9"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/qualification-actual-exit.json",
+      "sha256": "9a2fc63e26454b66004543ee2eaeecf5c33f34ad371604570774982db812d094"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qualification-outer/receipt.json",
+      "sha256": "fc1f0883df24c31fcaf62ba2472088a841062afa200bae957b48d926945959c7"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/diagnostic-independent.json",
+      "sha256": "292e1df8231c8217e958f91e2508f154911c351074d4d2884ae76ae7631754b9"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/diagnostic-independent-exec-01/receipt.json",
+      "sha256": "b8cf5602eb07e044869e7eff7245bb49ab5b4a983f54a0203c88ff31973154cb"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/qa/diagnostic-actual-exit.json",
+      "sha256": "d1b9c1cafab8968c7a7746facfa579bc558650e3f2c2d3804fdc8c7b1700b66c"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/diagnostic-started.json",
+      "sha256": "214ef32573a036f067ce01fae82a5278be29bd202b09edd8e837a6802c0cbc65"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/diagnostic-outer/receipt.json",
+      "sha256": "e00aa1ef87fb91fa6e991db621c2081a83acf9b4bc05471032212ecd0aba3eb4"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/analysis/P1/summary.json",
+      "sha256": "b3cb87f42596c6a94703bcebbe9d02d013e83549845affdf4574d269a03b5d05"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/analysis/P16/final-summary.json",
+      "sha256": "4d6b3901a8dfadd521c0c7547f9b148398b01567471fe8149787ffdc070dd6d8"
+    },
+    {
+      "path": "/data1/compactfs-chmod-p2-rxvwkvy7/analysis/P16/profile-totals.json",
+      "sha256": "ceae54ef09bcd15ed50787a4331541b4d2b2b05bae812d53f99fb29cec3bc65b"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/source-freeze-03.json",
+      "sha256": "ee330c3ee4fa00bf88592be80a61f4dc146eafa8891478e77a67f1cda11af8e7"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/go-01/receipt.json",
+      "sha256": "4a292ebf5c761f08d3222ec4272d2d01213fd3b1c2b226b8cc36841dfcd37193"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/python-01/receipt.json",
+      "sha256": "f31c396776e6bdbbcdc2278a83c607faeefc0fb44a99e8ab2ec80774080d3a91"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/qualification-independent.json",
+      "sha256": "b99b541b5845952288e7ce678ae83136811fca847c41099585965c9cd7438771"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/diagnostic-failure-independent.json",
+      "sha256": "cdad60000c1e87fe7490824e2d10151830f2647bea82599b9e4fec036fc64cfc"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/diagnostic-actual-exit.json",
+      "sha256": "cae51e16102376964df1a75c864cf8a58e843f97f8a06f472015f370fcaa3733"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/eintr-source-review.json",
+      "sha256": "4d62b8b44517aa7fc5a2ef9220c84c855a38ad010b523f7bdf13e7b014d5a173"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/d-off-P1/results.json",
+      "sha256": "104a3271872bd37754e211785eb46acf9031418b7b5f3ed7b5ec222265742f91"
+    },
+    {
+      "path": "/data1/compactfs-chmod-current-0n2UE2tM/d-off-P1/logs/03-measure.json",
+      "sha256": "637c2310c0f3121ab2ac83fa85ab252aed53e8e5208dfc9791412d2935465ecc"
+    }
+  ]
+}
