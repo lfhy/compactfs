@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-15",
+  "change": "directoryAfter fixed-stack iterative in-order traversal",
+  "scope": "Namespace RAM ReadDirNames paging",
+  "fixture": {
+    "entries": 100000,
+    "page": 256,
+    "engine": "MemoryEngine",
+    "starts": [0, 50000, 99744],
+    "allocations": "9472 B/op, 1 alloc/op in both variants"
+  },
+  "benchmark": {
+    "baseline_ns_op": {
+      "0": [4904, 4907, 4914],
+      "50000": [5219, 5248, 5275],
+      "99744": [5308, 5353, 5375]
+    },
+    "candidate_ns_op": {
+      "0": [4305, 4395, 4577],
+      "50000": [4854, 4876, 4911],
+      "99744": [4816, 4876, 4926]
+    },
+    "median_change_percent": {
+      "0": -10.38,
+      "50000": -6.57,
+      "99744": -8.91
+    }
+  },
+  "fuse_regression": {
+    "test": "TestMountedDirectoryNoGaps",
+    "engines": ["bbolt", "pebble", "native"],
+    "modes": ["defaultplus", "explicitauto"],
+    "files": 10000,
+    "instances": 6,
+    "errors": 0,
+    "command": "COMPACTFS_TEST_FUSE=1 CGO_ENABLED=1 GOWORK=off go test ./export/fuse -run '^TestMountedDirectoryNoGaps$' -count=1 -v"
+  },
+  "boundaries": [
+    "No directory index write path changed",
+    "No cache TTL or persistence boundary changed",
+    "RAM benchmark is not an end-to-end XFS comparison"
+  ]
+}

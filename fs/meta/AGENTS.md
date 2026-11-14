@@ -18,7 +18,7 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 `BenchmarkNativeCommitEncodeCallbacks` 使用实际commitUpdates和RAM假Write，包含准备、编码/CRC与根发布，不含入队/真实磁盘/fsync/Namespace发布/FUSE。计时外核对原回调、旧/新根和实际frame长度/CRC/解码/最后键值及顺序。原帧内合并候选未过耗时门槛，主线编码仍保留全部操作；见[负结果](../../docs/metadata-native-wal-coalescing-validation-20261113.md)。勿把编码字节或分配减少当持久吞吐。
 
-`ReadDirNames` 返回 inode/name/不可变Kind 的紧凑 RAM 页，和完整属性页共享有序AVL与名字游标；Kind必须随创建/重建/交换索引保持正确，现有Update/Modify禁止改变live inode类型。不要把可变属性写进有序节点。测试/基准区分 Names/Full，不把 RAM API 数字写成 FUSE 吞吐，见[目录索引](../../docs/metadata-ram.md)。
+`ReadDirNames` 返回 inode/name/不可变Kind 的紧凑 RAM 页，和完整属性页共享有序AVL与名字游标；Kind必须随创建/重建/交换索引保持正确，现有Update/Modify禁止改变live inode类型。不要把可变属性写进有序节点。`directoryAfter` 使用固定栈的迭代中序遍历，避免分页读的递归调用帧；固定栈只优化已验证的AVL遍历，不改变分页游标或写入索引。测试/基准区分 Names/Full，不把 RAM API 数字写成 FUSE 吞吐，见[目录索引](../../docs/metadata-ram.md)及[遍历优化验证](../../docs/metadata-directory-index-iterative-validation-20261115.md)。
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)，包名统一为 `meta`。
 

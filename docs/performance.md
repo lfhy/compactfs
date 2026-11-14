@@ -376,3 +376,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)完成共同分配基准、1280万次原生 screen 与3840万次同轮 XFS 正式对照。mode-only 从60B/5次降到4B/1次分配，但正式P1两对吞吐均回退、配对中位−1.27445%，P16为+0.93432%，候选未采用。XFS四窗仍快约6.23–12.15倍；API、全量验证后的fsync调用和普通重开分列，不能把API+sync之和称持久吞吐。主线仅新增共同测试/基准，整体XFS目标未达。
 
 [Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)用12格/72行区分捕获回调准备、完整属性编码/发布/准备与普通事务控制。紧凑候选降低分配且保留容量不增，但普通Put的256回调耗时中位增加6.43529%，完整native流水线同批仅下降0.16254%，未过预设门槛；候选未采用，也未构建R7产品或进行新FUSE/XFS测量。主线仅新增共同测试/基准，既有XFS差距仍有效。
+
+2026-11-15 的[目录索引迭代遍历验证](metadata-directory-index-iterative-validation-20261115.md)将有序 AVL 分页从递归调用改为固定栈中序遍历。100k 条目、256 项页的三组 RAM 名称页中位耗时从 4904/5219/5353ns 降至 4395/4876/4876ns，分配数均为1次、9472B；真实 FUSE 目录 cookie/完整性回归通过。该结果只覆盖 Namespace RAM 页，仍需与 FUSE 往返和同条件 XFS 分开评估，整体 XFS 目标未因此宣称达成。

@@ -128,3 +128,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [稀疏反向索引RAM负结果](../docs/metadata-sparse-links-validation-20261113.md)保存仅硬链接inode分配集合的六进程资格：单名构建省分配、Namespace setup改善，但四别名耗时回退9.31%未过门槛，未采用、未运行挂载矩阵；不将构造期B/op写成RSS或XFS吞吐。
 
 [稀疏索引V2真实对照](../docs/metadata-sparse-links-v2-validation-20261113.md)保留RAM通过后的18例36窗：P16创建配对中位+9.21%，P1为−1.51%且逐对门槛失败，未合入；完整记录12个C/B配对、CPU、XFS仍快2.06–4.68倍及全部同步/重开边界，不以局部内存或多并发收益代替整体目标。
+
+[目录索引迭代遍历优化](../docs/metadata-directory-index-iterative-validation-20261115.md)记录 `directoryAfter` 从递归改为固定栈中序遍历：100k 条目名称页三组中位耗时改善约6.6%–10.4%，分配数/排序/游标和真实 FUSE 目录完整性保持；这是 RAM 元数据页收益，尚不能等同 XFS 端到端吞吐。

@@ -99,15 +99,34 @@ func directoryDelete(node *directoryNode, name string) *directoryNode {
 // requested page. False stops traversal. AVL pruning bounds a page to
 // O(log(directory entries) + page size), without an allocated name snapshot.
 func directoryAfter(node *directoryNode, after string, visit func(string, uint64, Kind) bool) bool {
-	if node == nil {
-		return true
-	}
-	if node.name > after {
-		if !directoryAfter(node.left, after, visit) || !visit(node.name, node.inode, node.kind) {
+	// The AVL height is bounded by log2(directory size), so a fixed local
+	// stack avoids recursive call frames while keeping the traversal allocation
+	// free for the common bounded page path. 128 levels is above the maximum
+	// height addressable by a uint64-sized node set.
+	var stack [128]*directoryNode
+	depth := 0
+	for node != nil || depth != 0 {
+		for node != nil {
+			if node.name > after {
+				stack[depth] = node
+				depth++
+				node = node.left
+				continue
+			}
+			node = node.right
+		}
+		if depth == 0 {
+			return true
+		}
+		depth--
+		node = stack[depth]
+		stack[depth] = nil
+		if !visit(node.name, node.inode, node.kind) {
 			return false
 		}
+		node = node.right
 	}
-	return directoryAfter(node.right, after, visit)
+	return true
 }
 
 func buildDirectoryIndex(snapshot Snapshot) map[uint64]*directoryNode {
