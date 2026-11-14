@@ -315,4 +315,6 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 
 `fs/meta/native_compare_keys_test.go` 以真实事务覆盖原始字节排序、替换、旧View和遍历冻结；[插入单次比较筛选](../docs/metadata-native-put-compare-validation-20261114.md)保留12格96行及48配对。四项耗时门失败，主线只加共同回归，native树、WAL、队列及三种导出路径未变。
 
+`fs/meta/native_queue_batch_reuse_test.go` 通过真实公共队列验证先 Put 后拒绝的回滚、多次同步失败/取消后的重试、300/5/257组与同步尾，以及普通 fresh 重开的完整键值集；只核公共完成和回调次数，不扩大为内部 done channel 的 exactly-once 证明。[按值队列筛选](../docs/metadata-native-value-queue-validation-20261114.md)及[JSON](../docs/metadata-native-value-queue-validation-20261114.json)保留三个 native 耗时失败、wideP16 正收益和四个 bbolt 控制通过的全部配对。主线仅增加共同回归，仍使用 pointer queue，三种导出没有新选项、默认值或运行时变化。
+
 `fs/meta/attributes_deferred_test.go` 保留校验、延迟所有权、失败重试与 metadata-only 回调的共同契约；`attributes_queue_bench_test.go` 测真实100k Namespace 的 native/bbolt 队列及紧接 worker join 的 Sync，`attributes_queue_seed_test.go` 提供默认 skip 的显式 baseline 模板工具。基准要求 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`，每次普通复制已关闭的同引擎模板到独占卷，禁止硬链接，计时外核对全100k字段、模板不变与 fresh 重开。Go 框架自身仍会 GC，API/Sync 分量和实际代数分别记录；[筛选报告](../docs/metadata-attributes-queue-validation-20261114.md)保留64行及全部配对，八格耗时门失败，回调内编码未采用，三种导出无新 option/default/runtime 变化。

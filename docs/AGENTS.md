@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native值队列筛选](metadata-native-value-queue-validation-20261114.md)及[JSON](metadata-native-value-queue-validation-20261114.json)保留完整100k Namespace真实队列/立即Sync的64行与32配对场景。Native每格−1alloc、B/op约−65.5至−67，但三个时间门失败，wide P16约3.56%正结果及四个bbolt控制完整保留；原pointer queue仍在主线。区分预期每engine额外固定28KiB/静态逃逸与动态分配、非RSS/非FUSE。共同真实批次回归不作内部done exactlyonce证明；Unix长路径与codec取消测试两次原QA失败、短TMP/独立testfix overlay恢复、最终主线QA和首次独立重算分别绑定。无产品构建、挂载、XFS、xfstests或部署，整体目标未达。
+
 [属性编码与真实队列筛选](metadata-attributes-queue-validation-20261114.md)及[JSON](metadata-attributes-queue-validation-20261114.json)保留完整100k Namespace、native/bbolt和立即终端Sync的64行/全部32配对场景：八格耗时门全部失败，回调内编码未采用。主线仅增加共同契约、基准与默认skip的显式离线种子工具；区分256000064次正式含probe操作/256代、种子与资格代数、墙钟摊销与请求延迟/逐次fsync。V1短窗、原QA/取消测试及checker历史schema失败分别保留，新协议基于baseline时长修订不倒称预注册；独立有理数重算、最终主树普通/race/全仓/vet和资源守卫单独绑定。无新产品构建、挂载、XFS、xfstests或部署，整体目标未达。
 
 [Native插入比较筛选](metadata-native-put-compare-validation-20261114.md)及[JSON](metadata-native-put-compare-validation-20261114.json)保留两函数单次比较的8进程96行与全部48配对；准备及完整流水线虽有小收益，四项采前耗时门失败，运行时未采用。双方共同二进制键/冻结回归、fresh汇编和普通/race资格分别绑定；RAM无队列/WAL/fsync/FUSE，不当XFS提速。parent尾守卫补足QA completed的范围，保留小回退和大正配对，整体目标未达。

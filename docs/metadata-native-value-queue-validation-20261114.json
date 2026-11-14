@@ -1,0 +1,4155 @@
+{
+  "schema": 1,
+  "date": "2026-11-14",
+  "kind": "R11 native descriptor value queue and bounded writer scratch screen",
+  "decision": "REJECT exact candidate: native hotP1/hotP16/wideP1 miss time gates. Native wideP16 and all controls pass; all allocation/window/pair/correctness guards pass. Shared regression only; main pointer queue retained. No product CLI build, FUSE/XFS mount, deployment or push. Overall goal unmet.",
+  "base_commit": "50a96ee8432e5cc0ffe10a528d79aa56aa4f0029",
+  "separate_testfix_commit": "78450afa64e93fdafeb822ae92813a0f2952480b",
+  "root": "/data1/cpfs-native-value-queue-9ptld4fb",
+  "plan": {
+    "schema": 1,
+    "kind": "R11 native descriptor value queue with bounded writer scratch, actual Namespace queue/Sync screen",
+    "created_epoch": 1794635017.5953038,
+    "root": "/data1/cpfs-native-value-queue-9ptld4fb",
+    "base_commit": "50a96ee8432e5cc0ffe10a528d79aa56aa4f0029",
+    "runtime_candidate": "Only native.go/native_queue.go change descriptor channel from pointer to value; bounded writer-owned 256 storage and pointer-reference arrays preserve unchanged prepareUpdates/commitUpdates interfaces. Every collected reference rebuilt after prior rejection compaction; original collected descriptors and references cleared after commit. No pooling or queue/timer/callback/WAL/Sync/Close/cancellation/poison semantics changes.",
+    "fixed_space_cost": "amd64 logical descriptor40B; queue payload20KiB replaces4KiB; writer descriptor10KiB+refs2KiB, approximately28KiB more fixed space per engine before allocator/stack rounding. Not RSS or proven allocation saving.",
+    "pairs": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "cells": [
+      {
+        "id": "native-hot1024-P1",
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+        "engine": "native",
+        "shape": "hot1024",
+        "parallelism": 1,
+        "api_and_total_ns_ratio_limit": 0.97,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": -32,
+        "allocs_per_op_max_increase": -1
+      },
+      {
+        "id": "native-hot1024-P16",
+        "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+        "engine": "native",
+        "shape": "hot1024",
+        "parallelism": 16,
+        "api_and_total_ns_ratio_limit": 0.97,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": -32,
+        "allocs_per_op_max_increase": -1
+      },
+      {
+        "id": "native-wide100k-P1",
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+        "engine": "native",
+        "shape": "wide100k",
+        "parallelism": 1,
+        "api_and_total_ns_ratio_limit": 0.97,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": -32,
+        "allocs_per_op_max_increase": -1
+      },
+      {
+        "id": "native-wide100k-P16",
+        "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+        "engine": "native",
+        "shape": "wide100k",
+        "parallelism": 16,
+        "api_and_total_ns_ratio_limit": 0.97,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": -32,
+        "allocs_per_op_max_increase": -1
+      },
+      {
+        "id": "bbolt-hot1024-P1",
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+        "engine": "bbolt",
+        "shape": "hot1024",
+        "parallelism": 1,
+        "api_and_total_ns_ratio_limit": 1.03,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": 8,
+        "allocs_per_op_max_increase": 0
+      },
+      {
+        "id": "bbolt-hot1024-P16",
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+        "engine": "bbolt",
+        "shape": "hot1024",
+        "parallelism": 16,
+        "api_and_total_ns_ratio_limit": 1.03,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": 8,
+        "allocs_per_op_max_increase": 0
+      },
+      {
+        "id": "bbolt-wide100k-P1",
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+        "engine": "bbolt",
+        "shape": "wide100k",
+        "parallelism": 1,
+        "api_and_total_ns_ratio_limit": 1.03,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": 8,
+        "allocs_per_op_max_increase": 0
+      },
+      {
+        "id": "bbolt-wide100k-P16",
+        "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+        "engine": "bbolt",
+        "shape": "wide100k",
+        "parallelism": 16,
+        "api_and_total_ns_ratio_limit": 1.03,
+        "each_pair_api_and_total_ns_ratio_limit": 1.1,
+        "B_per_op_max_increase": 8,
+        "allocs_per_op_max_increase": 0
+      }
+    ],
+    "processes": 8,
+    "expected_rows": 64,
+    "process_flags": [
+      "-test.run=^$",
+      "-test.bench=^BenchmarkAttributesQueueSync$",
+      "-test.benchmem",
+      "-test.benchtime=4000000x",
+      "-test.count=1"
+    ],
+    "expected_iterations_per_row": 4000000,
+    "api_min_seconds_per_measured_row": 1.0,
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "environment": {
+      "HOME": "/root",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "GOMAXPROCS": "8",
+      "COMPACTFS_TEST_FUSE": "0",
+      "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+      "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+      "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates"
+    },
+    "unset_environment": [
+      "GOGC",
+      "GOMEMLIMIT",
+      "GODEBUG",
+      "GOEXPERIMENT"
+    ],
+    "gc": "Default GC parameters. The experiment adds no explicit GC and no system cache drops. Go testing runN performs its standard framework GC before each fixture; this is not a GC inside the API window.",
+    "timeouts_seconds": {
+      "one_micro_process": 1800
+    },
+    "gates": {
+      "time": "Every native hot/wide P1/P16 cell must have C-four-median/B-four-median <=0.97 for BOTH audited API and total wall-clock/op. Unchanged bbolt controls both<=1.03. Every paired API/total ratio<=1.10. These are component screening thresholds, not original goal completion.",
+      "allocation": "Every native cell C median B/op <=B-32 and allocs/op <=B-1. bbolt controls C B/op <=B+8 and allocs/op <=B. Reported integer allocs retained, no claim of exact allocator/RSS totals.",
+      "window": "All measured four-million-update rows require API >=1.0 second. Framework probe invocations are recorded separately and not samples. Any short row rejects screen, no increase/replacement after observation.",
+      "correctness": "Every measured/probe invocation verifies complete 100k Namespace and root/dentries/chunks/xattrs in RAM and after ordinary close/fresh reopen, no reseed. All commands, source/binary hashes, owned sessions/TMP/volumes and production files/mounts pass checks.",
+      "decision": "All numerical/correctness/artifact/resource gates required. Failure rejects this exact runtime/protocol before product CLI build or FUSE/XFS qualification; preserve all samples, no resampling or threshold retuning. Passing only permits full product plus real FUSE and same-disk XFS matrix; original full goal remains unchanged and unachieved until mounted end-to-end evidence proves all required operations.",
+      "latency_source": "Latency gates use exact audit timed_total_ns or write_return_ns divided by fixed Operations, then four-process medians. Original stdout metrics/tokens retained independently and checked within printed rounding quantum. Allocation gates use original benchmark B/op/allocs/op. API minimum uses exact audit nanoseconds."
+    },
+    "scope": {
+      "dataset": "Actual full 100k-file Namespace/keyspace, with one one-byte metadata sentinel; hot1024 or wide100k distinct targets with disjoint deterministic worker partitions",
+      "write_operation": "Nonempty Mode-only updates with alternating per-target permissions so every invocation changes mode; original mtime/atime preserved, ctime actual clock",
+      "seed": "One baseline test-ELF preparation via public Save/Sync/OpenNamespace/full fields/native Compact/ordinary Close/fresh public reopen before template manifest. All benchmark invocations copy that kind-specific closed regular-file template via pure-Go I/O into a fresh owned subdirectory, publicOpen/preflight fully warmsRAM, no hard links or private tree injection. Template hashes bound before and after.",
+      "synchronization": "Default SyncInterval (50ms). Time starts before start-barrier release after workers ready; joins all workers then immediately Sync, no verification gap. ns/op includes both phases, custom API and terminal-sync metrics split only these measured phases.",
+      "lifecycle": "Each qualification/benchmark invocation has independent copy, measured generation and fresh verify generation (2 opens). Seed preparation generations recorded separately. Million-operation v1 prefix is not combined.",
+      "chunk_codec": "99,999 empty files plus one metadata-only one-byte chunk-ref/xattr sentinel; no backend or data/codec/FPGA payload throughput",
+      "limits": [
+        "No FUSE or network/remote coherence in this screen.",
+        "B/op measures allocated bytes, not peak RSS or total long-lived native/Namespace RAM.",
+        "Final ctime expectation uses last successfully accepted public return plus interval bounds and reopen consistency; Mode and preserved fields are computed independently.",
+        "Whole test-process CPU/rusage includes setup/reopen/checking and is observation only, not API CPU or a throughput gate.",
+        "Four position-varied process pairs do not establish a full confidence interval or hardware performance ceiling.",
+        "Bothvariants share the sameengine-specific offline seed bytes andvolumeID, preservingnormal independentfiles/locks percopy; this is warm component measurement, not fresh-random initialization or FUSE performance.",
+        "Seed copy fsyncs copied files but does not fsync destination directories; no crash-durable-copy claim. Measured terminal Sync and ordinary-close/fresh verification concern local metadata engine state."
+      ],
+      "audit": "Each formal process has one N=1 probe and one N=4,000,000 measured invocation per cell; 64 measured rows,128 invocations,256 ordinary engine generations and256,000,064 operations, separate from1xqualification/template creation."
+    },
+    "qualification": {
+      "kind": "Two preregistered pure-Go test-ELF one-operation-per-cell tool qualifications before formal micro; no timing gate/sizing",
+      "processes": 2,
+      "variants": [
+        "baseline",
+        "candidate"
+      ],
+      "iterations_per_cell": 1,
+      "cells_each": 8,
+      "actual_operations": 16,
+      "process_flags": [
+        "-test.run=^$",
+        "-test.bench=^BenchmarkAttributesQueueSync$",
+        "-test.benchmem",
+        "-test.benchtime=1x",
+        "-test.count=1"
+      ],
+      "checks": "Same fresh complete100k seed/preflight, immediate terminal Sync, final RAM and ordinary same-volume reopen, all fields/audit/resources. Go benchmark source confirms 1x reuses the N=1 probe. These are not the 64 measured million-operation samples and are not used to change N or gates.",
+      "seed_preparation": {
+        "variant": "baseline",
+        "test": "TestAttributesQueuePrepareSeeds",
+        "environment": {
+          "COMPACTFS_ATTR_PREPARE_SEEDS": "1",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates"
+        },
+        "scope": "explicitone-time public-API offline fixturepreparation; no throughputgate, no candidateeffect measured; all files retained immutable."
+      },
+      "retained_fixture_cleanup": "After all commands exit0 and owned sessions empty, inspect only known private TMP unit-test regular replacement .sock and stable empty codec lock; verify no mounts/Unix sockets/open FDs, acquire lock nonblocking, remove only those known fixtures before final empty guard. Unexpected residue fails QA. Original V1 final-guard failure remains separate."
+    },
+    "sample_size_rationale": "Fixed4M selected using prior R10 baseline-only duration calibration and validated windows, before any R11 Go/performance run. Same full100k benchmark sources and no R10 outcome samples combined with R11. New closed templates produced only by new R11 baseline ELF, immutable and copied per invocation.",
+    "previous_goal_turn": "progress: R10 completed/rejected all eight time gates, committed real queue/Sync benchmark and contracts. Next action targets true per-request descriptors rather than relocating encoding.",
+    "new_regression": "Same shared TestNativeQueueBatchFailureAndReuse on both variants, real public queue with two sync failures, accepted cancel, retry and multiple large/small subsequent batches, complete Sync/Close/reopen keyset; no implementation-type assertions."
+  },
+  "runtime_sources": {
+    "baseline": {
+      "native.go": {
+        "path": "/data1/cpfs-native-value-queue-9ptld4fb/baseline/fs/meta/native.go",
+        "sha256": "691fb21a69f10a40b70bef980a30f5c6283fae26de63ab24222fe9794c9a9fd7"
+      },
+      "native_queue.go": {
+        "path": "/data1/cpfs-native-value-queue-9ptld4fb/baseline/fs/meta/native_queue.go",
+        "sha256": "6f614bf3c6602ad6e7d2b0553abb76bfcb4696231946f66e263f7d5b7724bec3"
+      }
+    },
+    "candidate": {
+      "native.go": {
+        "path": "/data1/cpfs-native-value-queue-9ptld4fb/candidate/fs/meta/native.go",
+        "sha256": "1155be8b86bee017793cfa700995096fb85002537885ef5d19d38a21ec56fad1"
+      },
+      "native_queue.go": {
+        "path": "/data1/cpfs-native-value-queue-9ptld4fb/candidate/fs/meta/native_queue.go",
+        "sha256": "d64b7c1119d53ef85b3c8cc6fe2faef736d607c22722494e437935e0842177b2"
+      }
+    }
+  },
+  "shared_regression": {
+    "path": "/root/compactfs/fs/meta/native_queue_batch_reuse_test.go",
+    "sha256": "07fb6e81cff2ef2f9067968cd2d328ff3c589b1938602b28c01e0e85ebfccd94"
+  },
+  "compile_evidence": {
+    "baseline": "Fresh go build -gcflags=github.com/lfhy/compactfs/fs/meta=-m=2 reports &nativeUpdate heap escape in Update, UpdateAsync and flushQueue.",
+    "candidate": "No independent sender descriptor heap object in those functions; writer storage moved to heap once per updateLoop lifetime. Context and function payload ownership still escapes as required. Does not prove throughput, retained RSS or exact dynamic allocation counts.",
+    "source_space_tradeoff": "amd64 logical descriptor40B; queue payload20KiB replaces4KiB; writer descriptor10KiB+refs2KiB, approximately28KiB more fixed space per engine before allocator/stack rounding. Not RSS or proven allocation saving."
+  },
+  "qualification": {
+    "original_outer_session": 80934,
+    "original_outer_exit_code": 1,
+    "original_failed_tests": [
+      "cmd/blk TestBlockServeRestartAndExclusiveOwner: Unix path111B",
+      "codec/cluster TestExistingWorkerCanServeCompute: Unix path109B"
+    ],
+    "source_limit": "This host Go Linux SockaddrUnix requires non-abstract path length<108. Harness short TMP repair only, no benchmark/runtime change.",
+    "inherited_successes": [
+      {
+        "name": "baseline-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-normal.stdout",
+          "sha256": "e02ae5c04243759ddb653ab70978f3957b3da76ff8cc6d8c1df55168e6a88860"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "baseline-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-race.stdout",
+          "sha256": "d5a7fe0a9f8b86a4d9a3fc211861b188a8028e89fb459082f168c6664ff91486"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "candidate-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-normal.stdout",
+          "sha256": "702869bfa771c58441e8553f5a3cc4f72569bc6474adeae9b50f8e3e17016518"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "candidate-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-race.stdout",
+          "sha256": "e1d1996fc98719124327e7ad57725a714b96dfd012aa06c05c761fa06823911a"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "candidate-target-stress-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 30,
+          "skip": 0,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-normal.stdout",
+          "sha256": "066b96cb4d487ba8547f28b096905dff53f6169eceb8620fe146d97243775bea"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "candidate-target-stress-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 30,
+          "skip": 0,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-race.stdout",
+          "sha256": "2a0e281eb3aee726cccdb5bf83343a57951a86fbf3d3e39b95e205deedc1304b"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ],
+    "second_outer_session": 30580,
+    "second_outer_exit_code": 1,
+    "second_failure": "Prior compute cancellation test issued client and explicit server cancellation without awaiting client transport completion; server500 response could win. Original test failure and cleanup failure retained.",
+    "testfix_final_exec_session": 64337,
+    "testfix_final_exec_exit_code": 0,
+    "testfix_final_package_leaf_passes_each": 34,
+    "testfix_final_target_repetitions_each": 100,
+    "testfix_final_target_leaf_passes_each": 200,
+    "testfix_scope": "Client cancel -> wait client context.Canceled result -> explicit server cancel -> wait handler exit, separately for queue and active request. Unconsumed ACK cleanup cancels both sides and bounded joins update before HTTP/temp cleanup. No runtime change or network-disconnect propagation guarantee.",
+    "third_outer_session": 83272,
+    "third_outer_exit_code": 0,
+    "third_commands": [
+      {
+        "name": "candidate-all-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 2553,
+          "skip": 29,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-normal.stdout",
+          "sha256": "21e9afe10c624c773c0994016cb62e2ff5162edce879ef1e140c59fe15a0a14c"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "candidate-all-vet",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-vet.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-vet.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "build-test-baseline",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-baseline.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "build-test-candidate",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-candidate.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "escape-analysis-baseline",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-baseline.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-baseline.stderr",
+          "sha256": "db63ddaec61c459952b859e5d38ed0e48dd5a30194adc9a336d0e71fd8d9b17e"
+        }
+      },
+      {
+        "name": "escape-analysis-candidate",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-candidate.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-candidate.stderr",
+          "sha256": "e398760836b78ea132d6fd856478cf5a369a6a2e70e52671a85fb7ef4382a0fc"
+        }
+      },
+      {
+        "name": "prepare-offline-seeds",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/prepare-offline-seeds.stdout",
+          "sha256": "7184e38612b40d6a000f126945f25fa59f1cab8413367593fa3c87e64f872ca2"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/prepare-offline-seeds.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "qualify-benchmark-baseline",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-baseline.stdout",
+          "sha256": "34adb07c2f542270263092c463146f6cbd2997187d2c27ab4dba8a922a553473"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "qualify-benchmark-candidate",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-candidate.stdout",
+          "sha256": "19ceb9189e21c63266172fc6dcaaa5408f8953cae91a565b3468ff45f334bc14"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ],
+    "source_frozen_before_first_Go": true,
+    "original_source_inputs": 1567,
+    "final_extended_source_inputs": 1601,
+    "test_only_overlay": true,
+    "template_generations": 4,
+    "qualify_rows": 16,
+    "qualify_operations": 16,
+    "qualify_generations": 32
+  },
+  "measured": {
+    "outer_exec_session": 53302,
+    "actual_exit_code": 0,
+    "completed": true,
+    "gate_pass": false,
+    "processes": 8,
+    "rows": 64,
+    "pair_cells": 32,
+    "invocations": 128,
+    "operations_including_framework_probes": 256000064,
+    "ordinary_engine_generations": 256,
+    "cells": [
+      {
+        "cell": "native-hot1024-P1",
+        "medians": {
+          "baseline": {
+            "ns/op": 899.45315225,
+            "api-seconds": 3.596607181,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.266250125,
+            "write-return-ns/op": 899.15179525,
+            "B/op": 684.5,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 891.1297447500001,
+            "api-seconds": 3.5635371015,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.247079125,
+            "write-return-ns/op": 890.884275375,
+            "B/op": 619.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9907461467235078,
+          "write-return-ns/op": 0.9908052011699523
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.983812059455701,
+              "write-return-ns/op": 0.983879918538487
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9904925923447526,
+              "write-return-ns/op": 0.990413705661365
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9972235830625626,
+              "write-return-ns/op": 0.9972505006459338
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.005203475557067,
+              "write-return-ns/op": 1.0053471237783762
+            }
+          }
+        ],
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-hot1024-P16",
+        "medians": {
+          "baseline": {
+            "ns/op": 880.4760988749999,
+            "api-seconds": 3.5210369879999996,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.21673025,
+            "write-return-ns/op": 880.259247,
+            "B/op": 656.0,
+            "allocs/op": 8.0
+          },
+          "candidate": {
+            "ns/op": 910.9835705,
+            "api-seconds": 3.6432329059999997,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.238381,
+            "write-return-ns/op": 910.8082265,
+            "B/op": 589.0,
+            "allocs/op": 7.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0346488356287922,
+          "write-return-ns/op": 1.0347045255180376
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0452350851586878,
+              "write-return-ns/op": 1.0452453060453037
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0241467214963296,
+              "write-return-ns/op": 1.0242464555702293
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0099704518506047,
+              "write-return-ns/op": 1.0098302403798232
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.070139003845027,
+              "write-return-ns/op": 1.0702129574105514
+            }
+          }
+        ],
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-wide100k-P1",
+        "medians": {
+          "baseline": {
+            "ns/op": 947.461586625,
+            "api-seconds": 3.7890607555,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.31515475000000004,
+            "write-return-ns/op": 947.265188875,
+            "B/op": 686.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 948.29623325,
+            "api-seconds": 3.792766557,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.12127874999999999,
+            "write-return-ns/op": 948.19163925,
+            "B/op": 620.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0008809292500958,
+          "write-return-ns/op": 1.000978026413174
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.012921444778694,
+              "write-return-ns/op": 1.0131608790930227
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0117597626949437,
+              "write-return-ns/op": 1.0118119645703612
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9891860707993528,
+              "write-return-ns/op": 0.9894293865711948
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9877055013637839,
+              "write-return-ns/op": 0.9876553308392766
+            }
+          }
+        ],
+        "time_gate_pass": false,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": false
+      },
+      {
+        "cell": "native-wide100k-P16",
+        "medians": {
+          "baseline": {
+            "ns/op": 1036.12513975,
+            "api-seconds": 4.143382433999999,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.181882625,
+            "write-return-ns/op": 1035.8456085,
+            "B/op": 696.0,
+            "allocs/op": 9.0
+          },
+          "candidate": {
+            "ns/op": 999.27790225,
+            "api-seconds": 3.996350467,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.195955875,
+            "write-return-ns/op": 999.08761675,
+            "B/op": 630.0,
+            "allocs/op": 8.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9644374640799753,
+          "write-return-ns/op": 0.9645140246303414
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 0.9755442117242462,
+              "write-return-ns/op": 0.9755476314062999
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9552159023289276,
+              "write-return-ns/op": 0.9551660064457238
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9504419532041847,
+              "write-return-ns/op": 0.9504325679438163
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9732904432132977,
+              "write-return-ns/op": 0.9732618238667358
+            }
+          }
+        ],
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-hot1024-P1",
+        "medians": {
+          "baseline": {
+            "ns/op": 864.608166,
+            "api-seconds": 3.4575871025,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.204745,
+            "write-return-ns/op": 864.3967756249999,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 863.356631375,
+            "api-seconds": 3.4526072555000002,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.20842275,
+            "write-return-ns/op": 863.151813875,
+            "B/op": 616.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9985524834552627,
+          "write-return-ns/op": 0.9985597334637213
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0007820481056198,
+              "write-return-ns/op": 1.00068203980442
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9942996349858032,
+              "write-return-ns/op": 0.9942815631944144
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 1.0066848915686346,
+              "write-return-ns/op": 1.0066986128751263
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 0.9905332705622667,
+              "write-return-ns/op": 0.9905341623897909
+            }
+          }
+        ],
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-hot1024-P16",
+        "medians": {
+          "baseline": {
+            "ns/op": 837.986298125,
+            "api-seconds": 3.3512452655000002,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.172883125,
+            "write-return-ns/op": 837.8113163749999,
+            "B/op": 592.5,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 848.273038,
+            "api-seconds": 3.392365987,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.181441625,
+            "write-return-ns/op": 848.09149675,
+            "B/op": 592.5,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0122755466264983,
+          "write-return-ns/op": 1.0122702811170896
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.002086335508824,
+              "write-return-ns/op": 1.0020025411774192
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.015647528772468,
+              "write-return-ns/op": 1.0156206039105797
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9989829359755569,
+              "write-return-ns/op": 0.9989835030130498
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0412657368111748,
+              "write-return-ns/op": 1.0413000780010861
+            }
+          }
+        ],
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-wide100k-P1",
+        "medians": {
+          "baseline": {
+            "ns/op": 909.4606811250001,
+            "api-seconds": 3.635968348,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.36161112500000003,
+            "write-return-ns/op": 908.992087,
+            "B/op": 620.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 904.6593005,
+            "api-seconds": 3.6169708665,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.41649637500000003,
+            "write-return-ns/op": 904.242716625,
+            "B/op": 620.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 0.9947206286927536,
+          "write-return-ns/op": 0.9947751246210793
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.002386228827359,
+              "write-return-ns/op": 1.0024655549822532
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 0.9767970242465329,
+              "write-return-ns/op": 0.9765228273261273
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9806387409043102,
+              "write-return-ns/op": 0.9805751288798613
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.0051013415290344,
+              "write-return-ns/op": 1.005232824582529
+            }
+          }
+        ],
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      },
+      {
+        "cell": "bbolt-wide100k-P16",
+        "medians": {
+          "baseline": {
+            "ns/op": 1017.762323125,
+            "api-seconds": 4.0690703804999995,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.467400375,
+            "write-return-ns/op": 1017.2675951250001,
+            "B/op": 737.0,
+            "allocs/op": 10.0
+          },
+          "candidate": {
+            "ns/op": 1029.0709055,
+            "api-seconds": 4.114138286499999,
+            "open-generations": 2.0,
+            "terminal-sync-ns/op": 0.5003385,
+            "write-return-ns/op": 1028.534571625,
+            "B/op": 738.0,
+            "allocs/op": 10.0
+          }
+        },
+        "ratios_C_median_over_B_median": {
+          "ns/op": 1.0111112212724456,
+          "write-return-ns/op": 1.0110757253587885
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "ratios": {
+              "ns/op": 1.0045915813613167,
+              "write-return-ns/op": 1.0045897065778866
+            }
+          },
+          {
+            "pair": 2,
+            "ratios": {
+              "ns/op": 1.0105007959682328,
+              "write-return-ns/op": 1.0105300652501255
+            }
+          },
+          {
+            "pair": 3,
+            "ratios": {
+              "ns/op": 0.9838867978485595,
+              "write-return-ns/op": 0.9837016847122593
+            }
+          },
+          {
+            "pair": 4,
+            "ratios": {
+              "ns/op": 1.027683228284157,
+              "write-return-ns/op": 1.0277196163406768
+            }
+          }
+        ],
+        "time_gate_pass": true,
+        "allocation_gate_pass": true,
+        "window_gate_pass": true,
+        "cell_gate_pass": true
+      }
+    ],
+    "process_rows": [
+      {
+        "pair": 1,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1611400,
+        "sid": 1611400,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "sha256": "a09c554c6366869408dce65675bed6bc1ac452740c7f91e0a1eb5689cae5b473"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.stdout",
+          "sha256": "8aeec8c9840c57566f5f11651ef53ad8ad748801fcc9a6429782e34eee83edd4"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.audit.jsonl",
+          "sha256": "730528b6ba186f413d05371562b002ed5c31fdb42f13faf2bfa0802759235342"
+        },
+        "whole_process_user_seconds": 101.635105,
+        "whole_process_system_seconds": 4.6726030000000005,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       903.5 ns/op\t         3.613 api-seconds\t         2.000 open-generations\t         0.3816 terminal-sync-ns/op\t       903.2 write-return-ns/op\t     685 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 903.533001,
+              "api-seconds": 3.612605131,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.38158175,
+              "write-return-ns/op": 903.15128275,
+              "B/op": 685.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 903.5,
+              "api-seconds": 3.613,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3816,
+              "write-return-ns/op": 903.2,
+              "B/op": 685.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "903.5",
+              "api-seconds": "3.613",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3816",
+              "write-return-ns/op": "903.2",
+              "B/op": "685",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       877.0 ns/op\t         3.507 api-seconds\t         2.000 open-generations\t         0.1711 terminal-sync-ns/op\t       876.8 write-return-ns/op\t     656 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 876.96329875,
+              "api-seconds": 3.507168276,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.17109525,
+              "write-return-ns/op": 876.792069,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 877.0,
+              "api-seconds": 3.507,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1711,
+              "write-return-ns/op": 876.8,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "877.0",
+              "api-seconds": "3.507",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1711",
+              "write-return-ns/op": "876.8",
+              "B/op": "656",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       934.8 ns/op\t         3.738 api-seconds\t         2.000 open-generations\t         0.3267 terminal-sync-ns/op\t       934.5 write-return-ns/op\t     686 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 934.83151125,
+              "api-seconds": 3.738018612,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.32672725,
+              "write-return-ns/op": 934.504653,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 934.8,
+              "api-seconds": 3.738,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3267,
+              "write-return-ns/op": 934.5,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "934.8",
+              "api-seconds": "3.738",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3267",
+              "write-return-ns/op": "934.5",
+              "B/op": "686",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1028 ns/op\t         4.113 api-seconds\t         2.000 open-generations\t         0.2482 terminal-sync-ns/op\t      1028 write-return-ns/op\t     696 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1028.3977955,
+              "api-seconds": 4.112597952,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.24819575,
+              "write-return-ns/op": 1028.149488,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 1028.0,
+              "api-seconds": 4.113,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2482,
+              "write-return-ns/op": 1028.0,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "1028",
+              "api-seconds": "4.113",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2482",
+              "write-return-ns/op": "1028",
+              "B/op": "696",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       858.2 ns/op\t         3.432 api-seconds\t         2.000 open-generations\t         0.1222 terminal-sync-ns/op\t       858.1 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 858.211912,
+              "api-seconds": 3.432358324,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.12223875,
+              "write-return-ns/op": 858.089581,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 858.2,
+              "api-seconds": 3.432,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1222,
+              "write-return-ns/op": 858.1,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "858.2",
+              "api-seconds": "3.432",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1222",
+              "write-return-ns/op": "858.1",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       841.6 ns/op\t         3.366 api-seconds\t         2.000 open-generations\t         0.1058 terminal-sync-ns/op\t       841.5 write-return-ns/op\t     593 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 841.60792575,
+              "api-seconds": 3.366008188,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1057585,
+              "write-return-ns/op": 841.502047,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 841.6,
+              "api-seconds": 3.366,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1058,
+              "write-return-ns/op": 841.5,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "841.6",
+              "api-seconds": "3.366",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1058",
+              "write-return-ns/op": "841.5",
+              "B/op": "593",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       904.9 ns/op\t         3.618 api-seconds\t         2.000 open-generations\t         0.4961 terminal-sync-ns/op\t       904.4 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 904.94380725,
+              "api-seconds": 3.617790341,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.496119,
+              "write-return-ns/op": 904.44758525,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 904.9,
+              "api-seconds": 3.618,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4961,
+              "write-return-ns/op": 904.4,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "904.9",
+              "api-seconds": "3.618",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4961",
+              "write-return-ns/op": "904.4",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1013 ns/op\t         4.049 api-seconds\t         2.000 open-generations\t         0.4831 terminal-sync-ns/op\t      1012 write-return-ns/op\t     736 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1012.6938595,
+              "api-seconds": 4.048842488,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.483083,
+              "write-return-ns/op": 1012.210622,
+              "B/op": 736.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1013.0,
+              "api-seconds": 4.049,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4831,
+              "write-return-ns/op": 1012.0,
+              "B/op": 736.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1013",
+              "api-seconds": "4.049",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4831",
+              "write-return-ns/op": "1012",
+              "B/op": "736",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 1,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1611422,
+        "sid": 1611422,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "sha256": "75c5982475d58f41e75485331847c896b28d49962a988c151d6f67938bceb4ec"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.stdout",
+          "sha256": "d5db014a6856ec8eb432fb8a7a9ce8a109302789a79c0e342ddee0dfb42d166d"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.audit.jsonl",
+          "sha256": "63362e8c8e03b16f9582c6c8744d361db85ad1ac9ebbec0000d71c344404826d"
+        },
+        "whole_process_user_seconds": 100.95662800000001,
+        "whole_process_system_seconds": 4.935173,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       888.9 ns/op\t         3.554 api-seconds\t         2.000 open-generations\t         0.3141 terminal-sync-ns/op\t       888.6 write-return-ns/op\t     619 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 888.9066625,
+              "api-seconds": 3.554369642,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.314141,
+              "write-return-ns/op": 888.5924105,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 888.9,
+              "api-seconds": 3.554,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3141,
+              "write-return-ns/op": 888.6,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "888.9",
+              "api-seconds": "3.554",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3141",
+              "write-return-ns/op": "888.6",
+              "B/op": "619",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       916.6 ns/op\t         3.666 api-seconds\t         2.000 open-generations\t         0.1699 terminal-sync-ns/op\t       916.5 write-return-ns/op\t     589 B/op\t       7 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 916.63280825,
+              "api-seconds": 3.665851178,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.16991775,
+              "write-return-ns/op": 916.4627945,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "reported_metrics": {
+              "ns/op": 916.6,
+              "api-seconds": 3.666,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1699,
+              "write-return-ns/op": 916.5,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "metric_tokens": {
+              "ns/op": "916.6",
+              "api-seconds": "3.666",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1699",
+              "write-return-ns/op": "916.5",
+              "B/op": "589",
+              "allocs/op": "7"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       946.9 ns/op\t         3.787 api-seconds\t         2.000 open-generations\t         0.1072 terminal-sync-ns/op\t       946.8 write-return-ns/op\t     620 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 946.910885,
+              "api-seconds": 3.787214223,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.107171,
+              "write-return-ns/op": 946.80355575,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 946.9,
+              "api-seconds": 3.787,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1072,
+              "write-return-ns/op": 946.8,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "946.9",
+              "api-seconds": "3.787",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1072",
+              "write-return-ns/op": "946.8",
+              "B/op": "620",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1003 ns/op\t         4.012 api-seconds\t         2.000 open-generations\t         0.2386 terminal-sync-ns/op\t      1003 write-return-ns/op\t     630 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1003.24751675,
+              "api-seconds": 4.012035191,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.238619,
+              "write-return-ns/op": 1003.00879775,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 1003.0,
+              "api-seconds": 4.012,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2386,
+              "write-return-ns/op": 1003.0,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "1003",
+              "api-seconds": "4.012",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2386",
+              "write-return-ns/op": "1003",
+              "B/op": "630",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       858.9 ns/op\t         3.435 api-seconds\t         2.000 open-generations\t         0.2081 terminal-sync-ns/op\t       858.7 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 858.883075,
+              "api-seconds": 3.434699329,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2080895,
+              "write-return-ns/op": 858.67483225,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 858.9,
+              "api-seconds": 3.435,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2081,
+              "write-return-ns/op": 858.7,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "858.9",
+              "api-seconds": "3.435",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2081",
+              "write-return-ns/op": "858.7",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       843.4 ns/op\t         3.373 api-seconds\t         2.000 open-generations\t         0.1765 terminal-sync-ns/op\t       843.2 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 843.36380225,
+              "api-seconds": 3.372748758,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1765215,
+              "write-return-ns/op": 843.1871895,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 843.4,
+              "api-seconds": 3.373,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1765,
+              "write-return-ns/op": 843.2,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "843.4",
+              "api-seconds": "3.373",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1765",
+              "write-return-ns/op": "843.2",
+              "B/op": "592",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       907.1 ns/op\t         3.627 api-seconds\t         2.000 open-generations\t         0.4256 terminal-sync-ns/op\t       906.7 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 907.10321025,
+              "api-seconds": 3.626710202,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.425571,
+              "write-return-ns/op": 906.6775505,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 907.1,
+              "api-seconds": 3.627,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4256,
+              "write-return-ns/op": 906.7,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "907.1",
+              "api-seconds": "3.627",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4256",
+              "write-return-ns/op": "906.7",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1017 ns/op\t         4.067 api-seconds\t         2.000 open-generations\t         0.4872 terminal-sync-ns/op\t      1017 write-return-ns/op\t     735 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1017.34372575,
+              "api-seconds": 4.067425487,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.48723025,
+              "write-return-ns/op": 1016.85637175,
+              "B/op": 735.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1017.0,
+              "api-seconds": 4.067,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4872,
+              "write-return-ns/op": 1017.0,
+              "B/op": 735.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1017",
+              "api-seconds": "4.067",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4872",
+              "write-return-ns/op": "1017",
+              "B/op": "735",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 2,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1611484,
+        "sid": 1611484,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "sha256": "75c5982475d58f41e75485331847c896b28d49962a988c151d6f67938bceb4ec"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.stdout",
+          "sha256": "558ced873a2243a8ec7b55b309e325d4d51cf1577333320c2a0dff146639c8df"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.audit.jsonl",
+          "sha256": "1a9c7436c9779a784cf876ae3b662d2b63a22454add155c370566a055596f58b"
+        },
+        "whole_process_user_seconds": 101.489824,
+        "whole_process_system_seconds": 4.834401,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       886.9 ns/op\t         3.546 api-seconds\t         2.000 open-generations\t         0.2894 terminal-sync-ns/op\t       886.6 write-return-ns/op\t     619 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 886.8606245,
+              "api-seconds": 3.546284457,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.289397,
+              "write-return-ns/op": 886.57111425,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 886.9,
+              "api-seconds": 3.546,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2894,
+              "write-return-ns/op": 886.6,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "886.9",
+              "api-seconds": "3.546",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2894",
+              "write-return-ns/op": "886.6",
+              "B/op": "619",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       905.3 ns/op\t         3.621 api-seconds\t         2.000 open-generations\t         0.1805 terminal-sync-ns/op\t       905.2 write-return-ns/op\t     589 B/op\t       7 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 905.33433275,
+              "api-seconds": 3.620614634,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1805475,
+              "write-return-ns/op": 905.1536585,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "reported_metrics": {
+              "ns/op": 905.3,
+              "api-seconds": 3.621,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1805,
+              "write-return-ns/op": 905.2,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "metric_tokens": {
+              "ns/op": "905.3",
+              "api-seconds": "3.621",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1805",
+              "write-return-ns/op": "905.2",
+              "B/op": "589",
+              "allocs/op": "7"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       957.5 ns/op\t         3.829 api-seconds\t         2.000 open-generations\t         0.2578 terminal-sync-ns/op\t       957.2 write-return-ns/op\t     620 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 957.461371,
+              "api-seconds": 3.828813748,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2578205,
+              "write-return-ns/op": 957.203437,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 957.5,
+              "api-seconds": 3.829,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2578,
+              "write-return-ns/op": 957.2,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "957.5",
+              "api-seconds": "3.829",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2578",
+              "write-return-ns/op": "957.2",
+              "B/op": "620",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1008 ns/op\t         4.033 api-seconds\t         2.000 open-generations\t         0.1533 terminal-sync-ns/op\t      1008 write-return-ns/op\t     630 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1008.415959,
+              "api-seconds": 4.033050158,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.15329275,
+              "write-return-ns/op": 1008.2625395,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 1008.0,
+              "api-seconds": 4.033,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1533,
+              "write-return-ns/op": 1008.0,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "1008",
+              "api-seconds": "4.033",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1533",
+              "write-return-ns/op": "1008",
+              "B/op": "630",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       867.4 ns/op\t         3.469 api-seconds\t         2.000 open-generations\t         0.2131 terminal-sync-ns/op\t       867.2 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 867.409744,
+              "api-seconds": 3.468786171,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.21309875,
+              "write-return-ns/op": 867.19654275,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 867.4,
+              "api-seconds": 3.469,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2131,
+              "write-return-ns/op": 867.2,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "867.4",
+              "api-seconds": "3.469",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2131",
+              "write-return-ns/op": "867.2",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       853.2 ns/op\t         3.412 api-seconds\t         2.000 open-generations\t         0.1864 terminal-sync-ns/op\t       853.0 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 853.18227375,
+              "api-seconds": 3.411983216,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.18636175,
+              "write-return-ns/op": 852.995804,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 853.2,
+              "api-seconds": 3.412,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1864,
+              "write-return-ns/op": 853.0,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "853.2",
+              "api-seconds": "3.412",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1864",
+              "write-return-ns/op": "853.0",
+              "B/op": "592",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       902.2 ns/op\t         3.607 api-seconds\t         2.000 open-generations\t         0.4074 terminal-sync-ns/op\t       901.8 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 902.21539075,
+              "api-seconds": 3.607231531,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.40742175,
+              "write-return-ns/op": 901.80788275,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 902.2,
+              "api-seconds": 3.607,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4074,
+              "write-return-ns/op": 901.8,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "902.2",
+              "api-seconds": "3.607",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4074",
+              "write-return-ns/op": "901.8",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1027 ns/op\t         4.106 api-seconds\t         2.000 open-generations\t         0.5134 terminal-sync-ns/op\t      1027 write-return-ns/op\t     738 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1027.0470005,
+              "api-seconds": 4.106133825,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.51344675,
+              "write-return-ns/op": 1026.53345625,
+              "B/op": 738.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1027.0,
+              "api-seconds": 4.106,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.5134,
+              "write-return-ns/op": 1027.0,
+              "B/op": 738.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1027",
+              "api-seconds": "4.106",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.5134",
+              "write-return-ns/op": "1027",
+              "B/op": "738",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 2,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1611515,
+        "sid": 1611515,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "sha256": "a09c554c6366869408dce65675bed6bc1ac452740c7f91e0a1eb5689cae5b473"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.stdout",
+          "sha256": "4030c79aca8149b00648e40d309065ac909b816c00fb42d4daf57f407865b7c3"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.audit.jsonl",
+          "sha256": "b58a33062071bccb6ee8afb2c20d3827e3f363e9e1980841f558d2705d51b155"
+        },
+        "whole_process_user_seconds": 101.946233,
+        "whole_process_system_seconds": 4.946124000000001,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       895.4 ns/op\t         3.581 api-seconds\t         2.000 open-generations\t         0.2209 terminal-sync-ns/op\t       895.2 write-return-ns/op\t     684 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 895.3733035,
+              "api-seconds": 3.580609231,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.22085275,
+              "write-return-ns/op": 895.15230775,
+              "B/op": 684.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 895.4,
+              "api-seconds": 3.581,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2209,
+              "write-return-ns/op": 895.2,
+              "B/op": 684.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "895.4",
+              "api-seconds": "3.581",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2209",
+              "write-return-ns/op": "895.2",
+              "B/op": "684",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       884.0 ns/op\t         3.535 api-seconds\t         2.000 open-generations\t         0.2624 terminal-sync-ns/op\t       883.7 write-return-ns/op\t     656 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 883.988899,
+              "api-seconds": 3.5349057,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.26236525,
+              "write-return-ns/op": 883.726425,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 884.0,
+              "api-seconds": 3.535,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2624,
+              "write-return-ns/op": 883.7,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "884.0",
+              "api-seconds": "3.535",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2624",
+              "write-return-ns/op": "883.7",
+              "B/op": "656",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       946.3 ns/op\t         3.784 api-seconds\t         2.000 open-generations\t         0.3036 terminal-sync-ns/op\t       946.0 write-return-ns/op\t     686 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 946.33272275,
+              "api-seconds": 3.784115905,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.30358225,
+              "write-return-ns/op": 946.02897625,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 946.3,
+              "api-seconds": 3.784,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3036,
+              "write-return-ns/op": 946.0,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "946.3",
+              "api-seconds": "3.784",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3036",
+              "write-return-ns/op": "946.0",
+              "B/op": "686",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1056 ns/op\t         4.222 api-seconds\t         2.000 open-generations\t         0.1054 terminal-sync-ns/op\t      1056 write-return-ns/op\t     697 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1055.6942745,
+              "api-seconds": 4.222355204,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.10536475,
+              "write-return-ns/op": 1055.588801,
+              "B/op": 697.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 1056.0,
+              "api-seconds": 4.222,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1054,
+              "write-return-ns/op": 1056.0,
+              "B/op": 697.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "1056",
+              "api-seconds": "4.222",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1054",
+              "write-return-ns/op": "1056",
+              "B/op": "697",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       872.4 ns/op\t         3.489 api-seconds\t         2.000 open-generations\t         0.1985 terminal-sync-ns/op\t       872.2 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 872.3826435,
+              "api-seconds": 3.488736289,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1984735,
+              "write-return-ns/op": 872.18407225,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 872.4,
+              "api-seconds": 3.489,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1985,
+              "write-return-ns/op": 872.2,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "872.4",
+              "api-seconds": "3.489",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1985",
+              "write-return-ns/op": "872.2",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       840.0 ns/op\t         3.360 api-seconds\t         2.000 open-generations\t         0.1611 terminal-sync-ns/op\t       839.9 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 840.03775875,
+              "api-seconds": 3.359505708,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1611275,
+              "write-return-ns/op": 839.876427,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 840.0,
+              "api-seconds": 3.36,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1611,
+              "write-return-ns/op": 839.9,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "840.0",
+              "api-seconds": "3.360",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1611",
+              "write-return-ns/op": "839.9",
+              "B/op": "592",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       923.6 ns/op\t         3.694 api-seconds\t         2.000 open-generations\t         0.1579 terminal-sync-ns/op\t       923.5 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 923.64674375,
+              "api-seconds": 3.693955154,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1578735,
+              "write-return-ns/op": 923.4887885,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 923.6,
+              "api-seconds": 3.694,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1579,
+              "write-return-ns/op": 923.5,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "923.6",
+              "api-seconds": "3.694",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1579",
+              "write-return-ns/op": "923.5",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1016 ns/op\t         4.063 api-seconds\t         2.000 open-generations\t         0.5375 terminal-sync-ns/op\t      1016 write-return-ns/op\t     737 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1016.37426175,
+              "api-seconds": 4.063346521,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.53751825,
+              "write-return-ns/op": 1015.83663025,
+              "B/op": 737.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1016.0,
+              "api-seconds": 4.063,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.5375,
+              "write-return-ns/op": 1016.0,
+              "B/op": 737.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1016",
+              "api-seconds": "4.063",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.5375",
+              "write-return-ns/op": "1016",
+              "B/op": "737",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 3,
+        "position": 0,
+        "variant": "candidate",
+        "pid": 1611540,
+        "sid": 1611540,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "sha256": "75c5982475d58f41e75485331847c896b28d49962a988c151d6f67938bceb4ec"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.stdout",
+          "sha256": "552bff54cdbce80b6537106416e70654f12d94e6b2550b86f3531ff6d250b7e5"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.audit.jsonl",
+          "sha256": "1d40c5b708f03fb293e4dea076fb853520771376e25e198d57a845ae760cd129"
+        },
+        "whole_process_user_seconds": 101.07405699999998,
+        "whole_process_system_seconds": 4.639050000000001,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       907.2 ns/op\t         3.628 api-seconds\t         2.000 open-generations\t         0.2048 terminal-sync-ns/op\t       907.0 write-return-ns/op\t     619 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 907.2372435,
+              "api-seconds": 3.628129472,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.20476125,
+              "write-return-ns/op": 907.032368,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 907.2,
+              "api-seconds": 3.628,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2048,
+              "write-return-ns/op": 907.0,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "907.2",
+              "api-seconds": "3.628",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2048",
+              "write-return-ns/op": "907.0",
+              "B/op": "619",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       898.8 ns/op\t         3.594 api-seconds\t         2.000 open-generations\t         0.2962 terminal-sync-ns/op\t       898.5 write-return-ns/op\t     589 B/op\t       7 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 898.807718,
+              "api-seconds": 3.59404556,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2962145,
+              "write-return-ns/op": 898.51139,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "reported_metrics": {
+              "ns/op": 898.8,
+              "api-seconds": 3.594,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2962,
+              "write-return-ns/op": 898.5,
+              "B/op": 589.0,
+              "allocs/op": 7.0
+            },
+            "metric_tokens": {
+              "ns/op": "898.8",
+              "api-seconds": "3.594",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2962",
+              "write-return-ns/op": "898.5",
+              "B/op": "589",
+              "allocs/op": "7"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       949.7 ns/op\t         3.798 api-seconds\t         2.000 open-generations\t         0.1017 terminal-sync-ns/op\t       949.6 write-return-ns/op\t     620 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 949.6815815,
+              "api-seconds": 3.798318891,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.101725,
+              "write-return-ns/op": 949.57972275,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 949.7,
+              "api-seconds": 3.798,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1017,
+              "write-return-ns/op": 949.6,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "949.7",
+              "api-seconds": "3.798",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1017",
+              "write-return-ns/op": "949.6",
+              "B/op": "620",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t       992.1 ns/op\t         3.967 api-seconds\t         2.000 open-generations\t         0.3050 terminal-sync-ns/op\t       991.8 write-return-ns/op\t     630 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 992.12119375,
+              "api-seconds": 3.967264181,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3050345,
+              "write-return-ns/op": 991.81604525,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 992.1,
+              "api-seconds": 3.967,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.305,
+              "write-return-ns/op": 991.8,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "992.1",
+              "api-seconds": "3.967",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3050",
+              "write-return-ns/op": "991.8",
+              "B/op": "630",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       864.3 ns/op\t         3.456 api-seconds\t         2.000 open-generations\t         0.2007 terminal-sync-ns/op\t       864.1 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 864.28804775,
+              "api-seconds": 3.456349056,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2006655,
+              "write-return-ns/op": 864.087264,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 864.3,
+              "api-seconds": 3.456,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2007,
+              "write-return-ns/op": 864.1,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "864.3",
+              "api-seconds": "3.456",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2007",
+              "write-return-ns/op": "864.1",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       835.1 ns/op\t         3.340 api-seconds\t         2.000 open-generations\t         0.1878 terminal-sync-ns/op\t       834.9 write-return-ns/op\t     593 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 835.08463825,
+              "api-seconds": 3.339586689,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.187839,
+              "write-return-ns/op": 834.89667225,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 835.1,
+              "api-seconds": 3.34,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1878,
+              "write-return-ns/op": 834.9,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "835.1",
+              "api-seconds": "3.340",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1878",
+              "write-return-ns/op": "834.9",
+              "B/op": "593",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       896.3 ns/op\t         3.583 api-seconds\t         2.000 open-generations\t         0.4904 terminal-sync-ns/op\t       895.8 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 896.28179875,
+              "api-seconds": 3.583165033,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4904325,
+              "write-return-ns/op": 895.79125825,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 896.3,
+              "api-seconds": 3.583,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4904,
+              "write-return-ns/op": 895.8,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "896.3",
+              "api-seconds": "3.583",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4904",
+              "write-return-ns/op": "895.8",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1031 ns/op\t         4.122 api-seconds\t         2.000 open-generations\t         0.5590 terminal-sync-ns/op\t      1031 write-return-ns/op\t     738 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1031.0948105,
+              "api-seconds": 4.122142748,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.5590095,
+              "write-return-ns/op": 1030.535687,
+              "B/op": 738.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1031.0,
+              "api-seconds": 4.122,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.559,
+              "write-return-ns/op": 1031.0,
+              "B/op": 738.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1031",
+              "api-seconds": "4.122",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.5590",
+              "write-return-ns/op": "1031",
+              "B/op": "738",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 3,
+        "position": 1,
+        "variant": "baseline",
+        "pid": 1611563,
+        "sid": 1611563,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "sha256": "a09c554c6366869408dce65675bed6bc1ac452740c7f91e0a1eb5689cae5b473"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.stdout",
+          "sha256": "7838e632e1a45ca249885715584e001e1b8de6a4296830ee5163f5444ecaffee"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.audit.jsonl",
+          "sha256": "4cf5647ce6f9cd74ad45b449eaa9c211300e70fbbd6b855d4a06234f37167fd8"
+        },
+        "whole_process_user_seconds": 102.287893,
+        "whole_process_system_seconds": 4.902657999999999,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       909.8 ns/op\t         3.638 api-seconds\t         2.000 open-generations\t         0.2299 terminal-sync-ns/op\t       909.5 write-return-ns/op\t     684 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 909.76312525,
+              "api-seconds": 3.638132515,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2298925,
+              "write-return-ns/op": 909.53312875,
+              "B/op": 684.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 909.8,
+              "api-seconds": 3.638,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2299,
+              "write-return-ns/op": 909.5,
+              "B/op": 684.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "909.8",
+              "api-seconds": "3.638",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2299",
+              "write-return-ns/op": "909.5",
+              "B/op": "684",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       889.9 ns/op\t         3.559 api-seconds\t         2.000 open-generations\t         0.1698 terminal-sync-ns/op\t       889.8 write-return-ns/op\t     656 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 889.93466725,
+              "api-seconds": 3.559059153,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.16975325,
+              "write-return-ns/op": 889.76478825,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 889.9,
+              "api-seconds": 3.559,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1698,
+              "write-return-ns/op": 889.8,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "889.9",
+              "api-seconds": "3.559",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1698",
+              "write-return-ns/op": "889.8",
+              "B/op": "656",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       960.1 ns/op\t         3.839 api-seconds\t         2.000 open-generations\t         0.3389 terminal-sync-ns/op\t       959.7 write-return-ns/op\t     686 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 960.06364175,
+              "api-seconds": 3.838898402,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.338934,
+              "write-return-ns/op": 959.7246005,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 960.1,
+              "api-seconds": 3.839,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3389,
+              "write-return-ns/op": 959.7,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "960.1",
+              "api-seconds": "3.839",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3389",
+              "write-return-ns/op": "959.7",
+              "B/op": "686",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1044 ns/op\t         4.174 api-seconds\t         2.000 open-generations\t         0.3106 terminal-sync-ns/op\t      1044 write-return-ns/op\t     696 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1043.852484,
+              "api-seconds": 4.174166916,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.31064375,
+              "write-return-ns/op": 1043.541729,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 1044.0,
+              "api-seconds": 4.174,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3106,
+              "write-return-ns/op": 1044.0,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "1044",
+              "api-seconds": "4.174",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3106",
+              "write-return-ns/op": "1044",
+              "B/op": "696",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       858.5 ns/op\t         3.433 api-seconds\t         2.000 open-generations\t         0.2110 terminal-sync-ns/op\t       858.3 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 858.5487425,
+              "api-seconds": 3.433350371,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2110165,
+              "write-return-ns/op": 858.33759275,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 858.5,
+              "api-seconds": 3.433,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.211,
+              "write-return-ns/op": 858.3,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "858.5",
+              "api-seconds": "3.433",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2110",
+              "write-return-ns/op": "858.3",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       835.9 ns/op\t         3.343 api-seconds\t         2.000 open-generations\t         0.1885 terminal-sync-ns/op\t       835.7 write-return-ns/op\t     593 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 835.9348375,
+              "api-seconds": 3.342984823,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.18848025,
+              "write-return-ns/op": 835.74620575,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 835.9,
+              "api-seconds": 3.343,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1885,
+              "write-return-ns/op": 835.7,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "835.9",
+              "api-seconds": "3.343",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1885",
+              "write-return-ns/op": "835.7",
+              "B/op": "593",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       914.0 ns/op\t         3.654 api-seconds\t         2.000 open-generations\t         0.4409 terminal-sync-ns/op\t       913.5 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 913.977555,
+              "api-seconds": 3.654146355,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4408645,
+              "write-return-ns/op": 913.53658875,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 914.0,
+              "api-seconds": 3.654,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4409,
+              "write-return-ns/op": 913.5,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "914.0",
+              "api-seconds": "3.654",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4409",
+              "write-return-ns/op": "913.5",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1048 ns/op\t         4.190 api-seconds\t         2.000 open-generations\t         0.3711 terminal-sync-ns/op\t      1048 write-return-ns/op\t     740 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1047.9811425,
+              "api-seconds": 4.190439858,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.37106675,
+              "write-return-ns/op": 1047.6099645,
+              "B/op": 740.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1048.0,
+              "api-seconds": 4.19,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3711,
+              "write-return-ns/op": 1048.0,
+              "B/op": 740.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1048",
+              "api-seconds": "4.190",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3711",
+              "write-return-ns/op": "1048",
+              "B/op": "740",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 4,
+        "position": 0,
+        "variant": "baseline",
+        "pid": 1611583,
+        "sid": 1611583,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+          "sha256": "a09c554c6366869408dce65675bed6bc1ac452740c7f91e0a1eb5689cae5b473"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.stdout",
+          "sha256": "d37b8f82d79f0a9f2592b579879b3f54c08a1e05d210543a8e29ebf1fcad0bf9"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.audit.jsonl",
+          "sha256": "fd6bd4b12354b2fe47765646835a5eb6a9f52ac371d9e14f0368b5e604c4e699"
+        },
+        "whole_process_user_seconds": 101.33921999999995,
+        "whole_process_system_seconds": 4.733632,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       888.7 ns/op\t         3.554 api-seconds\t         2.000 open-generations\t         0.3026 terminal-sync-ns/op\t       888.4 write-return-ns/op\t     685 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 888.72835075,
+              "api-seconds": 3.553702474,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.30260775,
+              "write-return-ns/op": 888.4256185,
+              "B/op": 685.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 888.7,
+              "api-seconds": 3.554,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3026,
+              "write-return-ns/op": 888.4,
+              "B/op": 685.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "888.7",
+              "api-seconds": "3.554",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3026",
+              "write-return-ns/op": "888.4",
+              "B/op": "685",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       874.5 ns/op\t         3.497 api-seconds\t         2.000 open-generations\t         0.3647 terminal-sync-ns/op\t       874.2 write-return-ns/op\t     656 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 874.530413,
+              "api-seconds": 3.49666207,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.364662,
+              "write-return-ns/op": 874.1655175,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 874.5,
+              "api-seconds": 3.497,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3647,
+              "write-return-ns/op": 874.2,
+              "B/op": 656.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "874.5",
+              "api-seconds": "3.497",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3647",
+              "write-return-ns/op": "874.2",
+              "B/op": "656",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       948.6 ns/op\t         3.794 api-seconds\t         2.000 open-generations\t         0.08893 terminal-sync-ns/op\t       948.5 write-return-ns/op\t     686 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 948.5904505,
+              "api-seconds": 3.794005606,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.088927,
+              "write-return-ns/op": 948.5014015,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 948.6,
+              "api-seconds": 3.794,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.08893,
+              "write-return-ns/op": 948.5,
+              "B/op": 686.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "948.6",
+              "api-seconds": "3.794",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.08893",
+              "write-return-ns/op": "948.5",
+              "B/op": "686",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t      1023 ns/op\t         4.090 api-seconds\t         2.000 open-generations\t         0.1156 terminal-sync-ns/op\t      1023 write-return-ns/op\t     696 B/op\t       9 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1022.62207,
+              "api-seconds": 4.090025567,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1155695,
+              "write-return-ns/op": 1022.50639175,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "reported_metrics": {
+              "ns/op": 1023.0,
+              "api-seconds": 4.09,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1156,
+              "write-return-ns/op": 1023.0,
+              "B/op": 696.0,
+              "allocs/op": 9.0
+            },
+            "metric_tokens": {
+              "ns/op": "1023",
+              "api-seconds": "4.090",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1156",
+              "write-return-ns/op": "1023",
+              "B/op": "696",
+              "allocs/op": "9"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       870.7 ns/op\t         3.482 api-seconds\t         2.000 open-generations\t         0.2115 terminal-sync-ns/op\t       870.5 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 870.6675895,
+              "api-seconds": 3.481823834,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.21154125,
+              "write-return-ns/op": 870.4559585,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 870.7,
+              "api-seconds": 3.482,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2115,
+              "write-return-ns/op": 870.5,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "870.7",
+              "api-seconds": "3.482",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2115",
+              "write-return-ns/op": "870.5",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       833.2 ns/op\t         3.332 api-seconds\t         2.000 open-generations\t         0.1846 terminal-sync-ns/op\t       833.0 write-return-ns/op\t     592 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 833.2257075,
+              "api-seconds": 3.332163852,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.18463875,
+              "write-return-ns/op": 833.040963,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 833.2,
+              "api-seconds": 3.332,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1846,
+              "write-return-ns/op": 833.0,
+              "B/op": 592.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "833.2",
+              "api-seconds": "3.332",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1846",
+              "write-return-ns/op": "833.0",
+              "B/op": "592",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       902.9 ns/op\t         3.611 api-seconds\t         2.000 open-generations\t         0.2824 terminal-sync-ns/op\t       902.6 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 902.9200405,
+              "api-seconds": 3.61055023,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.28235775,
+              "write-return-ns/op": 902.6375575,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 902.9,
+              "api-seconds": 3.611,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2824,
+              "write-return-ns/op": 902.6,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "902.9",
+              "api-seconds": "3.611",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2824",
+              "write-return-ns/op": "902.6",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1019 ns/op\t         4.075 api-seconds\t         2.000 open-generations\t         0.4517 terminal-sync-ns/op\t      1019 write-return-ns/op\t     737 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1019.1503845,
+              "api-seconds": 4.07479424,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.45171775,
+              "write-return-ns/op": 1018.69856,
+              "B/op": 737.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1019.0,
+              "api-seconds": 4.075,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4517,
+              "write-return-ns/op": 1019.0,
+              "B/op": 737.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1019",
+              "api-seconds": "4.075",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4517",
+              "write-return-ns/op": "1019",
+              "B/op": "737",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      },
+      {
+        "pair": 4,
+        "position": 1,
+        "variant": "candidate",
+        "pid": 1611652,
+        "sid": 1611652,
+        "exit_code": 0,
+        "argv": [
+          "/usr/bin/taskset",
+          "-c",
+          "0-7",
+          "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "-test.run=^$",
+          "-test.bench=^BenchmarkAttributesQueueSync$",
+          "-test.benchmem",
+          "-test.benchtime=4000000x",
+          "-test.count=1"
+        ],
+        "binary": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+          "sha256": "75c5982475d58f41e75485331847c896b28d49962a988c151d6f67938bceb4ec"
+        },
+        "environment": {
+          "HOME": "/root",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "GOMAXPROCS": "8",
+          "COMPACTFS_TEST_FUSE": "0",
+          "COMPACTFS_META_BENCH_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/volumes",
+          "TMPDIR": "/data1/cpfs-native-value-queue-9ptld4fb/tmp",
+          "COMPACTFS_ATTR_SEED_TEMPLATE_ROOT": "/data1/cpfs-native-value-queue-9ptld4fb/templates",
+          "COMPACTFS_ATTR_BENCH_AUDIT": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.audit.jsonl"
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.stdout",
+          "sha256": "3917861c854af5e947f78ab1b90a4bd74ae2d399dda2e7380d326271746e98d8"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "audit": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.audit.jsonl",
+          "sha256": "d7d073cbb6e5a85fcbb3284a6f7d16417eb9155fc7ffe6fc933954dbc096177a"
+        },
+        "whole_process_user_seconds": 101.50921200000005,
+        "whole_process_system_seconds": 4.881208000000001,
+        "rusage_scope": "whole test child including setup/check/reopen, not API CPU",
+        "rows": [
+          {
+            "cell": "native-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P1-8         \t 4000000\t       893.4 ns/op\t         3.573 api-seconds\t         2.000 open-generations\t         0.1766 terminal-sync-ns/op\t       893.2 write-return-ns/op\t     619 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 893.352827,
+              "api-seconds": 3.572704561,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.176572,
+              "write-return-ns/op": 893.17614025,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 893.4,
+              "api-seconds": 3.573,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1766,
+              "write-return-ns/op": 893.2,
+              "B/op": 619.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "893.4",
+              "api-seconds": "3.573",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1766",
+              "write-return-ns/op": "893.2",
+              "B/op": "619",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/hot1024/P16-8        \t 4000000\t       935.9 ns/op\t         3.742 api-seconds\t         2.000 open-generations\t         0.3257 terminal-sync-ns/op\t       935.5 write-return-ns/op\t     590 B/op\t       7 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 935.869105,
+              "api-seconds": 3.742173055,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3256865,
+              "write-return-ns/op": 935.54326375,
+              "B/op": 590.0,
+              "allocs/op": 7.0
+            },
+            "reported_metrics": {
+              "ns/op": 935.9,
+              "api-seconds": 3.742,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.3257,
+              "write-return-ns/op": 935.5,
+              "B/op": 590.0,
+              "allocs/op": 7.0
+            },
+            "metric_tokens": {
+              "ns/op": "935.9",
+              "api-seconds": "3.742",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.3257",
+              "write-return-ns/op": "935.5",
+              "B/op": "590",
+              "allocs/op": "7"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P1-8        \t 4000000\t       936.9 ns/op\t         3.747 api-seconds\t         2.000 open-generations\t         0.1354 terminal-sync-ns/op\t       936.8 write-return-ns/op\t     620 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 936.9280065,
+              "api-seconds": 3.747169862,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1353865,
+              "write-return-ns/op": 936.7924655,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 936.9,
+              "api-seconds": 3.747,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1354,
+              "write-return-ns/op": 936.8,
+              "B/op": 620.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "936.9",
+              "api-seconds": "3.747",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1354",
+              "write-return-ns/op": "936.8",
+              "B/op": "620",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "native-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/native/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/native/wide100k/P16-8       \t 4000000\t       995.3 ns/op\t         3.981 api-seconds\t         2.000 open-generations\t         0.1417 terminal-sync-ns/op\t       995.2 write-return-ns/op\t     630 B/op\t       8 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 995.30828775,
+              "api-seconds": 3.980665743,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.14173925,
+              "write-return-ns/op": 995.16643575,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "reported_metrics": {
+              "ns/op": 995.3,
+              "api-seconds": 3.981,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1417,
+              "write-return-ns/op": 995.2,
+              "B/op": 630.0,
+              "allocs/op": 8.0
+            },
+            "metric_tokens": {
+              "ns/op": "995.3",
+              "api-seconds": "3.981",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1417",
+              "write-return-ns/op": "995.2",
+              "B/op": "630",
+              "allocs/op": "8"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P1-8          \t 4000000\t       862.4 ns/op\t         3.449 api-seconds\t         2.000 open-generations\t         0.2088 terminal-sync-ns/op\t       862.2 write-return-ns/op\t     616 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 862.425215,
+              "api-seconds": 3.448865455,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.208756,
+              "write-return-ns/op": 862.21636375,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 862.4,
+              "api-seconds": 3.449,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.2088,
+              "write-return-ns/op": 862.2,
+              "B/op": 616.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "862.4",
+              "api-seconds": "3.449",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.2088",
+              "write-return-ns/op": "862.2",
+              "B/op": "616",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-hot1024-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/hot1024/P16-8         \t 4000000\t       867.6 ns/op\t         3.470 api-seconds\t         2.000 open-generations\t         0.1637 terminal-sync-ns/op\t       867.4 write-return-ns/op\t     593 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 867.60938025,
+              "api-seconds": 3.469782479,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.163659,
+              "write-return-ns/op": 867.44561975,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 867.6,
+              "api-seconds": 3.47,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1637,
+              "write-return-ns/op": 867.4,
+              "B/op": 593.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "867.6",
+              "api-seconds": "3.470",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1637",
+              "write-return-ns/op": "867.4",
+              "B/op": "593",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P1",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P1-8         \t 4000000\t       907.5 ns/op\t         3.629 api-seconds\t         2.000 open-generations\t         0.1651 terminal-sync-ns/op\t       907.4 write-return-ns/op\t     620 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 907.526144,
+              "api-seconds": 3.629443606,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.16511675,
+              "write-return-ns/op": 907.3609015,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 907.5,
+              "api-seconds": 3.629,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.1651,
+              "write-return-ns/op": 907.4,
+              "B/op": 620.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "907.5",
+              "api-seconds": "3.629",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.1651",
+              "write-return-ns/op": "907.4",
+              "B/op": "620",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          },
+          {
+            "cell": "bbolt-wide100k-P16",
+            "benchmark": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16",
+            "raw": "BenchmarkAttributesQueueSync/bbolt/wide100k/P16-8        \t 4000000\t      1047 ns/op\t         4.188 api-seconds\t         2.000 open-generations\t         0.4271 terminal-sync-ns/op\t      1047 write-return-ns/op\t     739 B/op\t      10 allocs/op",
+            "iterations": 4000000,
+            "metrics": {
+              "ns/op": 1047.36375725,
+              "api-seconds": 4.187745973,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.42712625,
+              "write-return-ns/op": 1046.93649325,
+              "B/op": 739.0,
+              "allocs/op": 10.0
+            },
+            "reported_metrics": {
+              "ns/op": 1047.0,
+              "api-seconds": 4.188,
+              "open-generations": 2.0,
+              "terminal-sync-ns/op": 0.4271,
+              "write-return-ns/op": 1047.0,
+              "B/op": 739.0,
+              "allocs/op": 10.0
+            },
+            "metric_tokens": {
+              "ns/op": "1047",
+              "api-seconds": "4.188",
+              "open-generations": "2.000",
+              "terminal-sync-ns/op": "0.4271",
+              "write-return-ns/op": "1047",
+              "B/op": "739",
+              "allocs/op": "10"
+            },
+            "window_gate_pass": true
+          }
+        ]
+      }
+    ],
+    "minimum_measured_api_seconds": 3.332163852,
+    "minimum_measured_api_cell": "baseline bbolt-hot1024-P16 pair4",
+    "worst_paired_ratio": 1.0702129574105514,
+    "worst_paired_cell": "native-hot1024-P16 pair4 API"
+  },
+  "independent_audit": {
+    "completed": true,
+    "all_checks_pass": true,
+    "actual_exit_code": 0,
+    "first_execution_passed": true,
+    "scope": "All 64 independently parsed stdout rows, 128 audit invocations, eight cell medians and 32 paired cell ratios agree with terminal results; gates use exact rational comparisons with no tolerance.",
+    "comparison_boundary": "Four-group medians and all numerical gates independently recomputed with exact Fractions; display float comparison tolerance1e-12 only. No workload retry or sample replacement. Reviewer also prepared QA and independent checker; independent recomputation, not independently authored experiment implementation."
+  },
+  "main_qa": {
+    "outer_exec_session": 13577,
+    "actual_exit_code": 0,
+    "completed": true,
+    "commands": [
+      {
+        "name": "meta-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-normal.stdout",
+          "sha256": "38680dca1b5e7288008c89b7e6c56405ac710acf1935622b3fc20ae759ea8a45"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "meta-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 763,
+          "skip": 1,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-race.stdout",
+          "sha256": "3215f336a40afcaa46b355191e15947417ef07219872e389783096cd8f109f43"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-race.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "all-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 2553,
+          "skip": 29,
+          "fail": 0
+        },
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-normal.stdout",
+          "sha256": "ba436c08a80363bdafe56a48f725ebf92ff8b41c6fb651f932146f2921ae7c45"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-normal.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "all-vet",
+        "exit_code": 0,
+        "stdout": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-vet.stdout",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-vet.stderr",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ],
+    "main_go_equals_baseline_except_separate_codec_testfix": true,
+    "metadata_runtime_equals_baseline": true,
+    "no_product_CLI_build": true
+  },
+  "limitations": [
+    "Warm local Namespace metadata queue+immediate Sync screen; no FUSE, network, XFS, remote coherence, data/codec or FPGA throughput.",
+    "API/total ns per operation is wall clock divided by total requests including parallel workers, not per-request latency quantiles. One terminal real Sync is amortized across4M operations, not per-call fsync.",
+    "B/op is allocated bytes, not retained RSS or total heap. Fixed queue/storage cost, values copied per send and pointer-reference scratch are simultaneous candidate changes; no measured unique cause of hotP16 regression.",
+    "Complete metadata fields, all keys, refs/xattrs and same-volume fresh ordinary reopening checked. No new crash/power-loss or entire xfstests qualification.",
+    "Default GC and framework runN GC before fixtures retained; no extra forced GC/drop-cache/profile. Whole-process CPU includes setup/copy/verify/reopen, not API CPU.",
+    "Same-kind baseline-made closed seed bytes copied into independent files, no hard links/private tree injection. File copies are synced but destination directories are not, so no crash-durable copy claim.",
+    "Four position-balanced process pairs do not supply a full confidence interval or hardware ceiling. No new production default, option, export routing, WAL/schema/cancellation/ACK/Sync boundary."
+  ],
+  "artifact_refs": [
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/initial.json",
+      "sha256": "dff71aa5e9d6977b95b5a2b8a255b0ca432b7d21feca63f99afba58d51083481"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/plan.json",
+      "sha256": "52846f1f8c16763781bc0762d19e050a1442827e10dc6aba15204bad7348f030"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro.py",
+      "sha256": "d8b45c8993ddfc3d59972055f4bc35bb1b2153a4d1ab6f7b64d472e4abbc163d"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa.py",
+      "sha256": "d987564a8662af16524c6aa4cd4e4642028606b9e42b5019c7bae3373d01ca1c"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/source-freeze.json",
+      "sha256": "ecf51dafd520fb1944f60807d95a79d2ee564bb997f652deac344bfcf0612d26"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/result.json",
+      "sha256": "f3246053fc3952733f753bf1c89919efed5049f5918b29b8adff78c0a52ef141"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/resume-initial.json",
+      "sha256": "e32b4bdd92bf1a406e02a11b81729c498c9b90b30d882a6697918e43aa862cf2"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-resume.py",
+      "sha256": "42d3173096c30baf2cd722452240eea45e27b635c30275d990c53994c144483f"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/source-freeze-resume.json",
+      "sha256": "4ae34a6f4ee3fe6796aeb53b81344cab01ccd0de71b146a0adfeb90320bd3746"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-02/result.json",
+      "sha256": "4fa5aad9cfe186023aa0aadf5de470f6a5a6f0d9a01edbda737d0aff869a2c5f"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-02-failure-review.json",
+      "sha256": "97a9443a314296ed4f127cb5a671d94139cf0b422245bc8d7ab99ae8fc9e501c"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01-residue-cleanup.json",
+      "sha256": "f300363259acdf1bfc908f6eb951ed16c6e100d5efe9a2a6c1e189d5bdf8a862"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-02-residue-cleanup.json",
+      "sha256": "23e0a9d52eb8e065e9b3a5b9cfead8205a2af8e360aaa1d3a65485c6ce788b2e"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/resume-03-initial.json",
+      "sha256": "5b1a62eb1eb4a36cfb2ea3bcaa1956b959d7a68f62c95d7e1041e64103408320"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03.py",
+      "sha256": "32d836d16e391cae7f36c7710d34cf572207e0d2371694c71fdfa9064be61fca"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03-prepare.py",
+      "sha256": "129a5d1efeca1bad114da6e77700abbebb0342b46b37e266a2d6431a62988d88"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/source-freeze-03.json",
+      "sha256": "2d63b47708f70fae5f894f6fc328d9d65c7b2b76d04773cc621902949ba6d1ab"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/result.json",
+      "sha256": "c78557ce5c29827d4721124a1fa017f96d80f7ca32de5c19b3b9d7c92b32006a"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/cleanup_qa.py",
+      "sha256": "87abfde49eb48dd0fe2bbdb63686a1494fcab41289799718aa4a1798d67bb1cf"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-independent-review.json",
+      "sha256": "1e6c1dac596cac6c493b504b9f3ad9333adc642f5f0b3ef22959f619bad56bfc"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-parent-precheck.json",
+      "sha256": "10213c47e894cf67f4324b8f0549e557849f067179c1ad61b0a6e52b2e9204d4"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-parent-review.json",
+      "sha256": "3fe11dcc613f095f6bebf15aba336725776c77c7510589a656ed10f51cd09167"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-ready.json",
+      "sha256": "4f4a4a28fd0e5f0ff946047cc8af6fbb3f4b45a8f500bdf0d63e95d3661a4340"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/results.json",
+      "sha256": "3a5b5d56cd6c4d45395234a4d166f47108f3dc4d60322ac8e5b6e824dc7ef9e6"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-independent-check.py",
+      "sha256": "12a46a90efed604fd8ca87d25acd55ad2f23f6906b0f4d7e0509c1be89fac73e"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-independent.json",
+      "sha256": "6a8c2a5ee0cc4201a6842b533d85fdb23e1fae070918c1c5eb5d9e71ae8593cd"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa.py",
+      "sha256": "e656a19ad682eaed0b587f82c566ff5236f520dc0d58fb11f02a0d4848484841"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/result.json",
+      "sha256": "3afecf942d98358102a01948771d683efbcc478a960250e1316d2daaf41c2ac8"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/final-resource-review.json",
+      "sha256": "80d19b472a952c6ba1d1581e6810ffdc0b9f380766f06fe22298f073ca8ae58e"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/candidate.patch",
+      "sha256": "c861ddd5559e9170b827074efd2767ced0edd044777b7ba566fd8f6688d63556"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/candidate-patch.txt",
+      "sha256": "c861ddd5559e9170b827074efd2767ced0edd044777b7ba566fd8f6688d63556"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/baseline-status.txt",
+      "sha256": "33f4dce205d9b7ab4fa020697ea6b1bf459f2816ebd4bfc539fb69cc02c7b64f"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/candidate-status.txt",
+      "sha256": "ec54660ba945b371f1d28ddcc4495f41931acd0bbd8d29f91ba092f7c0fdb3f7"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/testfix/receipt.json",
+      "sha256": "b711737ac0fcd44e662182aeb0d3a47ec17cd6fe60a8edff066755fb6d5c9c4e"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/testfix/server_guard_test.go",
+      "sha256": "53cc2ad95654fc62a05b9b23977fe69f87d5621829fd1ccbc8bd9423d4a02291"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/testfix/AGENTS.md",
+      "sha256": "bad68a10cbf1caf7c45a10eff5bb262a550ecb35d2785ac28b55b6edb199caf7"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/testfix/overlay.json",
+      "sha256": "0d1ea0a6168bd84eea901b220ee5b2ce5efc8f1da75487d4f3cbe013d97bc274"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-independent-01.stdout",
+      "sha256": "bc40aa03d30b5cc46c54be1ce3a1d74e524b337a5b399cbd621ff6b8f0fb8b66"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-independent-01.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-independent-01.command.json",
+      "sha256": "1ff5d13fc9dcabf6244fc39bfb674814bdb03d07efacabc35045a9a96e2f805c"
+    },
+    {
+      "path": "/data1/cpfs-gf3-afb75edr/receipt.json",
+      "sha256": "c888bc3dc49e242adde32ff3f0d0e126932d478d4a5c5407e9de205e6ad38652"
+    },
+    {
+      "path": "/data1/cpfs-gf4-3kp34448/receipt.json",
+      "sha256": "a273787880c126528374f61e188c95e3b7852cf9a8a6c2b44b6f749745798954"
+    },
+    {
+      "path": "/data1/cpfs-gf4-3kp34448/actual-review.json",
+      "sha256": "ddcdc9460f2779ab6d44f704b45c8e1c169d716659ecc2bac8861f407f651cb5"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.stdout",
+      "sha256": "8aeec8c9840c57566f5f11651ef53ad8ad748801fcc9a6429782e34eee83edd4"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/00-pair1-baseline.audit.jsonl",
+      "sha256": "730528b6ba186f413d05371562b002ed5c31fdb42f13faf2bfa0802759235342"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.stdout",
+      "sha256": "d5db014a6856ec8eb432fb8a7a9ce8a109302789a79c0e342ddee0dfb42d166d"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/01-pair1-candidate.audit.jsonl",
+      "sha256": "63362e8c8e03b16f9582c6c8744d361db85ad1ac9ebbec0000d71c344404826d"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.stdout",
+      "sha256": "558ced873a2243a8ec7b55b309e325d4d51cf1577333320c2a0dff146639c8df"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/02-pair2-candidate.audit.jsonl",
+      "sha256": "1a9c7436c9779a784cf876ae3b662d2b63a22454add155c370566a055596f58b"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.stdout",
+      "sha256": "4030c79aca8149b00648e40d309065ac909b816c00fb42d4daf57f407865b7c3"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/03-pair2-baseline.audit.jsonl",
+      "sha256": "b58a33062071bccb6ee8afb2c20d3827e3f363e9e1980841f558d2705d51b155"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.stdout",
+      "sha256": "552bff54cdbce80b6537106416e70654f12d94e6b2550b86f3531ff6d250b7e5"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/04-pair3-candidate.audit.jsonl",
+      "sha256": "1d40c5b708f03fb293e4dea076fb853520771376e25e198d57a845ae760cd129"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.stdout",
+      "sha256": "7838e632e1a45ca249885715584e001e1b8de6a4296830ee5163f5444ecaffee"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/05-pair3-baseline.audit.jsonl",
+      "sha256": "4cf5647ce6f9cd74ad45b449eaa9c211300e70fbbd6b855d4a06234f37167fd8"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.stdout",
+      "sha256": "d37b8f82d79f0a9f2592b579879b3f54c08a1e05d210543a8e29ebf1fcad0bf9"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/06-pair4-baseline.audit.jsonl",
+      "sha256": "fd6bd4b12354b2fe47765646835a5eb6a9f52ac371d9e14f0368b5e604c4e699"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.stdout",
+      "sha256": "3917861c854af5e947f78ab1b90a4bd74ae2d399dda2e7380d326271746e98d8"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/micro-run/07-pair4-candidate.audit.jsonl",
+      "sha256": "d7d073cbb6e5a85fcbb3284a6f7d16417eb9155fc7ffe6fc933954dbc096177a"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-normal.stdout",
+      "sha256": "21e9afe10c624c773c0994016cb62e2ff5162edce879ef1e140c59fe15a0a14c"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-vet.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-all-vet.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-baseline.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-candidate.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/build-test-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-baseline.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-baseline.stderr",
+      "sha256": "db63ddaec61c459952b859e5d38ed0e48dd5a30194adc9a336d0e71fd8d9b17e"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-candidate.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/escape-analysis-candidate.stderr",
+      "sha256": "e398760836b78ea132d6fd856478cf5a369a6a2e70e52671a85fb7ef4382a0fc"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/prepare-offline-seeds.stdout",
+      "sha256": "7184e38612b40d6a000f126945f25fa59f1cab8413367593fa3c87e64f872ca2"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/prepare-offline-seeds.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-baseline.stdout",
+      "sha256": "34adb07c2f542270263092c463146f6cbd2997187d2c27ab4dba8a922a553473"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/baseline-qualification.audit.jsonl",
+      "sha256": "58c8b490bf754d0b054884d559fb20810e97222e0533cda1123e52b5c4f63a0f"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-candidate.stdout",
+      "sha256": "19ceb9189e21c63266172fc6dcaaa5408f8953cae91a565b3468ff45f334bc14"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/qualify-benchmark-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-03/candidate-qualification.audit.jsonl",
+      "sha256": "30cb96b6bb79067b6ab5c34b369bc093fb91e6021ab5ff81ef22cbef4e6dc033"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-normal.stdout",
+      "sha256": "38680dca1b5e7288008c89b7e6c56405ac710acf1935622b3fc20ae759ea8a45"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-race.stdout",
+      "sha256": "3215f336a40afcaa46b355191e15947417ef07219872e389783096cd8f109f43"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/meta-race.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-normal.stdout",
+      "sha256": "ba436c08a80363bdafe56a48f725ebf92ff8b41c6fb651f932146f2921ae7c45"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-vet.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/main-qa/all-vet.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-normal.stdout",
+      "sha256": "e02ae5c04243759ddb653ab70978f3957b3da76ff8cc6d8c1df55168e6a88860"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-race.stdout",
+      "sha256": "d5a7fe0a9f8b86a4d9a3fc211861b188a8028e89fb459082f168c6664ff91486"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/baseline-race.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-normal.stdout",
+      "sha256": "702869bfa771c58441e8553f5a3cc4f72569bc6474adeae9b50f8e3e17016518"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-race.stdout",
+      "sha256": "e1d1996fc98719124327e7ad57725a714b96dfd012aa06c05c761fa06823911a"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-race.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-normal.stdout",
+      "sha256": "066b96cb4d487ba8547f28b096905dff53f6169eceb8620fe146d97243775bea"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-race.stdout",
+      "sha256": "2a0e281eb3aee726cccdb5bf83343a57951a86fbf3d3e39b95e205deedc1304b"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-target-stress-race.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-all-normal.stdout",
+      "sha256": "8410a6a5c4803c38e8e3db5b322a6383b2a517666b42ef252d3daa39b9cf1c15"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-01/candidate-all-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-02/candidate-all-normal.stdout",
+      "sha256": "2ecce048a2235df92c9b6e94dbc1e6c394e5d42cb04fc747f99c5d9c7ef15280"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/qa-02/candidate-all-normal.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/templates/manifest.json",
+      "sha256": "d3633836559b6dbb43c3f3449c617f014ad04e66accf1a9433e32f158dc3957f"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/templates/bbolt/metadata.db",
+      "sha256": "daf226720df60e108785aabe54198f4de7908c79db70bd47b7e86990f90c2d96"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/templates/native/metadata/native.wal",
+      "sha256": "c54179b473cf99d3ecd009356576d7e8c897524528f24fd7de88191a136f9cbb"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/templates/native/metadata/owner.lock",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-baseline.test",
+      "sha256": "a09c554c6366869408dce65675bed6bc1ac452740c7f91e0a1eb5689cae5b473"
+    },
+    {
+      "path": "/data1/cpfs-native-value-queue-9ptld4fb/bench-candidate.test",
+      "sha256": "75c5982475d58f41e75485331847c896b28d49962a988c151d6f67938bceb4ec"
+    }
+  ]
+}

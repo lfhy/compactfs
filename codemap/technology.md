@@ -137,4 +137,6 @@ RF3选择先分散region，再按稳定容量/显式weight的weighted rendezvous
 
 Native插入两次关系比较合并成一次 `strings.Compare` 的候选有小幅RAM收益，但完整流水线未过预定耗时门；[筛选报告](../docs/metadata-native-put-compare-validation-20261114.md)保留静态汇编、二进制键/冻结回归、96行和48配对。运行时仍保留原关系比较，未据此改变确认边界或声称真实FUSE/XFS性能。
 
+native 继续使用 pointer queue。按值传递加 writer 固定暂存的候选虽在编译逃逸记录中去掉每次准入的一个 descriptor 对象，实测四个 native 格各少1 alloc/op、约65.5–67B/op，但 hotP1/hotP16/wideP1 未过时间门，只有 wideP16 通过，bbolt四控制通过，联合门仍失败；[报告](../docs/metadata-native-value-queue-validation-20261114.md)及[JSON](../docs/metadata-native-value-queue-validation-20261114.json)保留全部配对。编译记录不等于完整 B/op 收益，候选预计额外固定约28KiB/engine也不等于 RSS；这次是真实队列/Sync组件筛选，无产品 CLI 构建、FUSE/XFS测量或采用。共同回归核对同步拒绝、取消、跨组重试和 fresh 完整键值，不证明内部完成通道自身 exactly-once；三种导出的选项、默认值、运行时与确认边界不变。
+
 属性编码继续在 UpdateAttributes 准入前完成；移入 queue callback 的候选在[真实队列与 Sync 筛选](../docs/metadata-attributes-queue-validation-20261114.md)中八格耗时门全部失败，未采用。共同测试保留完整校验、不可变输入、失败及重试契约；共同基准使用 native/bbolt 默认 SyncInterval 和完整100k Namespace，API 至 worker join 后立即 Sync 的总耗时与两个分量分列，验证在其后。baseline 通过公共 Save/Sync、native Compact、关闭和 fresh 全验一次制备各引擎离线模板；工具默认 skip，需显式 `COMPACTFS_ATTR_PREPARE_SEEDS=1`，基准必须指定 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`。每次 `io.Copy` 到新文件，不用硬链接、不打开模板、不跨引擎复用；计时外核对 SHA、卷 ID、模板不变、全100k字段及 fresh 重开。未加入额外强制 GC，Go 基准框架自身仍会 GC。报告保留64行与全部配对；这不是新的 FUSE/XFS 或产品 CLI 测量，三种导出的选项、默认值、运行时和确认边界均未改变。
