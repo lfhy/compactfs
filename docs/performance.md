@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[READDIRPLUS identity registration 优化](metadata-gofuse-registration-validation-20261115.md)在 go-fuse v2.12.1 快照中跳过同一 inode 与同一父子关系的重复 map/parent 链写入；真实 FUSE 100k 目录、同卷交错回归中，`readdir` 中位吞吐从 376,336 到 470,306 项/s（+24.96%），`readdir-stat` 从 267,826 到 306,724 项/s（+14.53%）。这是受控目录回归，不代表随机 stat 或全部元数据操作已达到 XFS；完整条件、哈希和回退门槛见报告。
+
 [FUSE目录 max_write 粒度诊断](metadata-readdir-maxwrite-diagnostic-20261115.md)及[JSON](metadata-readdir-maxwrite-diagnostic-20261115.json)排除将 `max_write` 提高到4MiB扩大首次 READDIRPLUS 请求：挂载仍为 `max_read=1048576`，100k目录仍4168个4096B请求；资格样本0.514789298s→0.539186446s，未采用运行时改动。
 
 [FUSE目录页大小与 pprof 诊断](metadata-readdir-page-size-diagnostic-20261115.md)及[JSON](metadata-readdir-page-size-diagnostic-20261115.json)记录默认256与4096页的资格对照：4168个4096B PLUS请求不变，4096页样本约慢3.70%；5秒pprof显示主要栈在逐项bridge Lookup及addNewChild身份/引用登记，未采用页放大。

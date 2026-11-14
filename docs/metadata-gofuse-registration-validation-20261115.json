@@ -1,0 +1,56 @@
+{
+  "kind": "compactfs-gofuse-read-dir-plus-registration-validation-v1",
+  "date": "2026-11-15",
+  "source": {
+    "module": "github.com/hanwen/go-fuse/v2",
+    "version": "v2.12.1",
+    "changes": [
+      "identitytable.registerNew skips stableAttrs assignment when prev == child",
+      "inodeChildren.set skips unchanged parent/child registration"
+    ]
+  },
+  "dataset": {
+    "volume": "/data1/cpfs-candidate-bc94-20261115/baseline-volume",
+    "files": 100000,
+    "directories": 1,
+    "page": 256,
+    "cache_policy": "host page cache retained; no drop_caches",
+    "mount": "raw/4MiB/local worker/metadata-backup=false"
+  },
+  "binary_sha256": {
+    "baseline": "316026ece1ed2aebd2a9411e92d39e1a22b3322e2c947e9c772ffa07b667a203",
+    "candidate": "0d027e245ce74472583335fb2a83d6a8f43f9751d05425f5f76a24c256a2981f"
+  },
+  "command": "bin/benchmark-metadata -root <mount>/flat-100k -files 100000 -directories 1 -action {readdir,readdir-stat} -concurrency 1 -operations 100000 -repeats 2 -latency=false",
+  "rounds": {
+    "readdir": {
+      "baseline_ops_per_second": [297697.1, 376780.9, 376336.1],
+      "candidate_ops_per_second": [344541.5, 470306.2, 471430.1],
+      "baseline_median": 376336.11386699433,
+      "candidate_median": 470306.1777401894,
+      "median_delta_percent": 24.96
+    },
+    "readdir-stat": {
+      "baseline_ops_per_second": [264886.1, 267825.9, 278696.4],
+      "candidate_ops_per_second": [307581.1, 305365.5, 306723.8],
+      "baseline_median": 267825.92798436654,
+      "candidate_median": 306723.82344471855,
+      "median_delta_percent": 14.53
+    }
+  },
+  "correctness": {
+    "unique_entries_each_round": 100000,
+    "errors": 0,
+    "lookup_and_forget_contract_changed": false
+  },
+  "verification": {
+    "root_go_test": "passed",
+    "root_export_fuse_go_test": "passed",
+    "root_export_fuse_go_vet": "passed",
+    "vendored_go_fuse_fs_go_test": "passed",
+    "vendored_full_go_test": "blocked by pre-existing internal/barrier and virtiofs build-tag errors",
+    "git_diff_check": "passed"
+  },
+  "decision": "adopt",
+  "limits": "Controlled local 100k directory traversal only; no XFS comparison, random stat claim, remote writer claim, or whole-goal completion."
+}
