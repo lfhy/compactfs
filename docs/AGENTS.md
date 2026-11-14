@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native指针批次缓冲筛选](metadata-native-batch-buffer-validation-20261114.md)及[JSON](metadata-native-batch-buffer-validation-20261114.json)记录保留原channel/descriptor、仅复用collector的独立候选：native少17–18.5B/op但四格时间门全失败，运行时未采用。保留全部64行/128调用/32配对、首次成功QA、唯一独立重算和资源守卫；编译does-not-escape、逻辑2KiB与动态分配/RSS分开。主线Go与baseline一致，本步只查文档；无产品/FUSE/XFS/部署或整体目标达成。
+
 [Native值队列筛选](metadata-native-value-queue-validation-20261114.md)及[JSON](metadata-native-value-queue-validation-20261114.json)保留完整100k Namespace真实队列/立即Sync的64行与32配对场景。Native每格−1alloc、B/op约−65.5至−67，但三个时间门失败，wide P16约3.56%正结果及四个bbolt控制完整保留；原pointer queue仍在主线。区分预期每engine额外固定28KiB/静态逃逸与动态分配、非RSS/非FUSE。共同真实批次回归不作内部done exactlyonce证明；Unix长路径与codec取消测试两次原QA失败、短TMP/独立testfix overlay恢复、最终主线QA和首次独立重算分别绑定。无产品构建、挂载、XFS、xfstests或部署，整体目标未达。
 
 [属性编码与真实队列筛选](metadata-attributes-queue-validation-20261114.md)及[JSON](metadata-attributes-queue-validation-20261114.json)保留完整100k Namespace、native/bbolt和立即终端Sync的64行/全部32配对场景：八格耗时门全部失败，回调内编码未采用。主线仅增加共同契约、基准与默认skip的显式离线种子工具；区分256000064次正式含probe操作/256代、种子与资格代数、墙钟摊销与请求延迟/逐次fsync。V1短窗、原QA/取消测试及checker历史schema失败分别保留，新协议基于baseline时长修订不倒称预注册；独立有理数重算、最终主树普通/race/全仓/vet和资源守卫单独绑定。无新产品构建、挂载、XFS、xfstests或部署，整体目标未达。

@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+原指针队列的固定批次 collector 候选仅改 writer 暂存，每组提交后按原 collected 长度清引用，descriptor/提交边界不变；[筛选报告](../../docs/metadata-native-batch-buffer-validation-20261114.md)及[JSON](../../docs/metadata-native-batch-buffer-validation-20261114.json)保留64行/32配对。native每格少17–18.5B/op、integer allocs不变，四格时间门全失败，未采用；bbolt控制及正确性/重开通过。本步仅证据，主线Go与baseline逐字相同，无FUSE/XFS或新导出选项；逻辑2KiB暂存和does-not-escape编译记录不等于RSS或吞吐收益。
+
 `native_queue_batch_reuse_test.go` 经真实公共队列覆盖多个同步回调先 Put 后拒绝的回滚、取消、成功前缀重试，以及300/5/257条异步组与同步尾请求，最后普通关闭、fresh 重开核对完整键值集。它检查公共调用完成和回调次数，不证明内部每个 done channel 自身 exactly-once。按值队列候选的编译逃逸记录与实测分配分开：native四格各少1 alloc/op、约65.5–67B/op，但 hotP1/hotP16/wideP1 未过时间门，仅 wideP16 通过，bbolt四控制通过；[报告](../../docs/metadata-native-value-queue-validation-20261114.md)及[JSON](../../docs/metadata-native-value-queue-validation-20261114.json)保留全部配对。主线仍是 pointer queue，未采用候选；其预计额外固定约28KiB/engine是布局代价，不是 RSS 实测，也没有产品 CLI/FUSE/XFS 收益或三种导出 option/default/runtime 变化。
 
 `attributes_deferred_test.go` 验证 UpdateAttributes 的完整校验先于准入、延迟回调输入所有权、失败重试及只写 inode metadata 的契约。`attributes_queue_bench_test.go` 的 `BenchmarkAttributesQueueSync` 使用真实 100k 条目 Namespace、native/bbolt 默认 SyncInterval 队列、hot1024/wide100k 和 P1/P16；计时从 worker 放行到全部 join 后立即 Sync 返回，分别报告写入返回与终端 Sync，完整属性/名字/数据引用/xattr 和 fresh 重开校验在计时外。未额外强制 GC，但 Go 基准框架自身仍会 GC。
