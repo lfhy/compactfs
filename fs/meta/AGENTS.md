@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`native_compare_keys_test.go` 通过公共Update/View/ForEach验证二进制键顺序、等键覆盖、functional/private路径、旧View和回调内写入的冻结隔离；期望来自独立map与bytes.Compare。单次strings.Compare插入候选虽有RAM小收益，四项耗时门失败，未采用；[筛选证据](../../docs/metadata-native-put-compare-validation-20261114.md)保留全部96行与48配对，不把静态调用点减半当吞吐或动态比较次数。
+
 `attributes_owned_value_test.go` 用真实 Namespace 回调验证延迟所有权、重试/拒绝及 unknown/Scope 的公共 Put 复制；`native_prepare_attributes_bench_test.go` 分开测实际捕获回调的准备与完整编码/发布/准备路径，保留公共 Put、隐藏可选方法的 unknown-Tx 控制及真实公共 Put 的容量参照。100k 根与小目标 Namespace、零 seed 时间和 RAM 计时范围须明确，slice capacity 不是 RSS。紧凑编码/私有值交付候选未过时间门槛，运行时未采用；[筛选报告](../../docs/metadata-native-owned-value-validation-20261114.md)保留全部72行及拒绝决定，不将分配下降当作 FUSE 吞吐。
 
 `BenchmarkNativeCommitEncodeCallbacks` 使用实际commitUpdates和RAM假Write，包含准备、编码/CRC与根发布，不含入队/真实磁盘/fsync/Namespace发布/FUSE。计时外核对原回调、旧/新根和实际frame长度/CRC/解码/最后键值及顺序。原帧内合并候选未过耗时门槛，主线编码仍保留全部操作；见[负结果](../../docs/metadata-native-wal-coalescing-validation-20261113.md)。勿把编码字节或分配减少当持久吞吐。

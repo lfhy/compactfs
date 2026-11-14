@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native插入比较筛选](metadata-native-put-compare-validation-20261114.md)及[JSON](metadata-native-put-compare-validation-20261114.json)保留两函数单次比较的8进程96行与全部48配对；准备及完整流水线虽有小收益，四项采前耗时门失败，运行时未采用。双方共同二进制键/冻结回归、fresh汇编和普通/race资格分别绑定；RAM无队列/WAL/fsync/FUSE，不当XFS提速。parent尾守卫补足QA completed的范围，保留小回退和大正配对，整体目标未达。
+
 [双 FD netpoll 筛选](metadata-fuse-clone-netpoll-validation-20261114.md)及[JSON](metadata-fuse-clone-netpoll-validation-20261114.json)保留官方/双阻塞/双非阻塞三组18窗、2880万成功和全部12配对；吞吐门失败，第三轮并发小正及混合CPU取舍仍保留，未采用外部fork。区分真实FD注册、已注册请求取消与未证的early跨FD时序；两次QA、测试清理修正、首资格非200失败和后续正常资格分别绑定。RAM无持久化或同轮XFS，不把Control/Read源码差异当已测因果，整体目标未达。
 
 [Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)及[JSON](metadata-native-owned-value-validation-20261114.json)保留采前 cap128 长期保留风险与紧凑编码修订，以及实际12格/72行和三个耗时门槛失败。候选未构建产品或进入挂载，主线仅共同测试/基准；候选普通资格、最终主线全仓/race、既有运行时构建复用分别记录。容量参照不是 RSS，小 Namespace 流水线不是完整100k发布或纯chmod；无新XFS或整体达标结论。

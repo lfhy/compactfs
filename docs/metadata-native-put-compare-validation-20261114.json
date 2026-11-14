@@ -1,0 +1,977 @@
+{
+  "schema": 1,
+  "kind": "native-put-single-comparison-ram-screen",
+  "base_commit": "3a97930400bc87932458f5fed357f8d5266af8be",
+  "root": "/data1/cpfs-compare-uxayqjxn",
+  "decision": "REJECT: four preregistered time gates failed; runtime candidate not adopted",
+  "goal_complete": false,
+  "scope": "No product CLI build, FUSE mount, XFS comparison, deployment or push in this step. Only shared semantic regression test and evidence added to main.",
+  "hypothesis": "Only nativePut and nativeTreeOwner.putPrivate replace ordered < then > with one strings.Compare; Get/Delete, owner policy, balance, queue, WAL and synchronization unchanged.",
+  "artifacts": {
+    "initial.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/initial.json",
+      "sha256": "24bf0cb3c0b0fd9acec8d14a09374768e7a789216ac1a9d4fc48160ce17ed366"
+    },
+    "plan.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/plan.json",
+      "sha256": "5608acbe51dcc5acad474ac749cf3bd90b74fd83b7cdaba0b21e0ef2af7b4dbb"
+    },
+    "micro.py": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro.py",
+      "sha256": "5d8660343809a7dbdd76fbcda771d552e79becefd922a31e5996728cf164b746"
+    },
+    "qa.py": {
+      "path": "/data1/cpfs-compare-uxayqjxn/qa.py",
+      "sha256": "a81fa5c4e30716bd7293c696850529423bdbb290838d5778f79252ecc34fa7cf"
+    },
+    "source-freeze.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/source-freeze.json",
+      "sha256": "44e1006a04464094c11844617e447a79073c4ebe1b32d7302e2cfac2747b1e53"
+    },
+    "baseline-status.txt": {
+      "path": "/data1/cpfs-compare-uxayqjxn/baseline-status.txt",
+      "sha256": "7c96f007a9ce3a7b9c534aacb8c0fba74f3eafbcf5f4846b27e629cb42d922c1"
+    },
+    "candidate-status.txt": {
+      "path": "/data1/cpfs-compare-uxayqjxn/candidate-status.txt",
+      "sha256": "9e4ffc5d60ae296c6709153c9aef8ead8ddb1f2fa8174866b6d23ef9fa180b59"
+    },
+    "candidate-patch.txt": {
+      "path": "/data1/cpfs-compare-uxayqjxn/candidate-patch.txt",
+      "sha256": "ec64b3467d91bac4e3920756184e2f8b15dff0604dc33e2beabb129dad759f77"
+    },
+    "parent-qa-review.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/parent-qa-review.json",
+      "sha256": "07326f407361da7e6405ec2d8765964878de694674630d43a6314cd541cc5617"
+    },
+    "qa-01/result.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/qa-01/result.json",
+      "sha256": "939fd7679c56b19a2e3ddc354c2c3e5c70f8efc597a9aa925fdba37f09579929"
+    },
+    "micro-ready.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-ready.json",
+      "sha256": "eb0139b507fa8261b296f84a6659b00bfd531afcd62648cb9b885409501976dc"
+    },
+    "micro-run/results.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-run/results.json",
+      "sha256": "465c0fe275c5fb794afd8132859c3a9025b5ad104dcb80a0901172b18da2b671"
+    },
+    "parent-final-review.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/parent-final-review.json",
+      "sha256": "d57bf941b55b08563fb74883782455b71fb15055aa219323cca46036b9e45770"
+    },
+    "main-qa-01/result.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/main-qa-01/result.json",
+      "sha256": "b61fe21d0b3f1794cf35cbe3f49c4f1427a489dabc72b5a1ecce044ffce94a8b"
+    },
+    "main-qa-review.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/main-qa-review.json",
+      "sha256": "6212bb27fa3c315912ab801705e7bb29159149139d2e08a5b8554c1d6853f696"
+    },
+    "environment.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/environment.json",
+      "sha256": "3558174709b98e943c42517ca9e2143423cc409bad69a101b6b3b8443ae2a97b"
+    },
+    "parser-preflight.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/parser-preflight.json",
+      "sha256": "daeaf3087d1e408914b366b1da751ea7b6f6e2faf07ec386e9493f35a8b1531f"
+    },
+    "pre-go-wording-correction.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/pre-go-wording-correction.json",
+      "sha256": "fb9809f60ed99c542248068adbff7fc4f342ac5e4219483c60b71398a8c35213"
+    },
+    "micro-independent.py": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-independent.py",
+      "sha256": "a458ba3a405416fe011894852a2af561b4a4e7684429ed222f25bd007955559e"
+    },
+    "micro-independent-01.py": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-independent-01.py",
+      "sha256": "c2c86945db4d219d0ae124e65344cdcd2981cb63d984aac4456850fd580e6c4f"
+    },
+    "micro-independent-01.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-independent-01.json",
+      "sha256": "f85b20fdda66db510e21e94954429b8d5807beb2f24b17b07babe6b4947ef7a5"
+    },
+    "micro-independent-history.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-independent-history.json",
+      "sha256": "c9a87a77cec924561a06c5ca020fd3d371f2082cbff16b5af0ed6fc345852073"
+    },
+    "micro-independent.json": {
+      "path": "/data1/cpfs-compare-uxayqjxn/micro-independent.json",
+      "sha256": "d13208d54df47a42043970e528ca49635f5bb8ba533c2d61ed7a8de416ee46c2"
+    }
+  },
+  "shared_test": {
+    "path": "/root/compactfs/fs/meta/native_compare_keys_test.go",
+    "sha256": "493794f4d46086a572daa553fe6f54e72108f3497483a457985c6e1f8bd9d41f"
+  },
+  "binaries": {
+    "baseline": {
+      "path": "/data1/cpfs-compare-uxayqjxn/bench-baseline.test",
+      "sha256": "5c21c3009fd80f275b2b687b4d27eaaedd3ddd03ed3e9ab698c2215ac06ea34e"
+    },
+    "candidate": {
+      "path": "/data1/cpfs-compare-uxayqjxn/bench-candidate.test",
+      "sha256": "22f565819ccc5a9a9a8aec527083c61e39ec731c2b8d94e5ee408f6d6272fb64"
+    }
+  },
+  "assembly": {
+    "baseline": {
+      "cmpstring_static_call_sites": {
+        "nativePut": 2,
+        "putPrivate": 2
+      },
+      "stdout_sha256": "5ae3da9f4123ad300588850d8d1b53461262c3edfbb4c1d63639fdbc9278ae8b"
+    },
+    "candidate": {
+      "cmpstring_static_call_sites": {
+        "nativePut": 1,
+        "putPrivate": 1
+      },
+      "stdout_sha256": "d83d33c38e7b836b8c778b2d8a09c2dbf59e8605d2949053d029fb6e61b665ef"
+    }
+  },
+  "qa": {
+    "candidate_and_baseline_normal_race": [
+      {
+        "name": "baseline-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "name": "baseline-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "name": "candidate-normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "name": "candidate-race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      }
+    ],
+    "main_normal_race_vet": [
+      {
+        "name": "normal",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "name": "race",
+        "exit_code": 0,
+        "test_events": {
+          "pass": 748,
+          "skip": 0,
+          "fail": 0
+        }
+      },
+      {
+        "name": "vet",
+        "exit_code": 0,
+        "test_events": null
+      }
+    ],
+    "count_scope": "748 PASS events per normal/race invocation include parent and subtests; not distinct leaf count",
+    "main_outer_actual_exit_code": 0,
+    "main_targeted_only": true
+  },
+  "dataset": {
+    "native_root_keys": 100000,
+    "callbacks": [
+      1,
+      16,
+      256
+    ],
+    "namespace": "Small target Namespace plus real parent; native baseline root has 100k entries",
+    "seed_times": "zero",
+    "updates": "Mode and fixed ModTime; ctime actual current clock, atime zero",
+    "keys": "BE64 inode keys around inode 50002 with actual bucket encoding and shared binary prefix",
+    "chunk_codec": "Metadata-only RAM benchmark; no data chunks or codec/FPGA work",
+    "cache": "Preseeded warm RAM root, compacted via real public Put; setup and root/frame checks outside timer",
+    "sync_boundary": "SyncNever/prepare RAM; no real queue, WAL I/O, fsync, FUSE or durable throughput"
+  },
+  "execution": {
+    "pairs": [
+      [
+        "baseline",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "candidate",
+        "baseline"
+      ],
+      [
+        "baseline",
+        "candidate"
+      ]
+    ],
+    "process_flags": [
+      "-test.run=^$",
+      "-test.bench=^BenchmarkNative(PrepareAttributesCallbacks|AttributesPipelineCallbacks)$",
+      "-test.benchmem",
+      "-test.benchtime=300ms",
+      "-test.count=1"
+    ],
+    "cpu_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "environment": {
+      "HOME": "/root",
+      "GOWORK": "off",
+      "CGO_ENABLED": "0",
+      "GOMAXPROCS": "8",
+      "COMPACTFS_TEST_FUSE": "0",
+      "TMPDIR": "/data1/cpfs-compare-uxayqjxn/tmp"
+    },
+    "unset_environment": [
+      "GODEBUG",
+      "GOGC",
+      "GOMEMLIMIT",
+      "GOEXPERIMENT"
+    ],
+    "processes": 8,
+    "rows": 96,
+    "pair_cells": 48,
+    "sample_replacement": false,
+    "profiles": false
+  },
+  "gates": {
+    "ns": "For each cell, median(candidate ns/op across four fresh processes) / median(baseline ns/op across four fresh processes) must be <= that cell's ns_ratio_limit. This is not the median of pair ratios.",
+    "allocation": "For each cell, candidate median B/op and allocs/op must each be <= baseline median. Preserve every raw value and every pair; do not round before comparison.",
+    "correctness": "Every process exit0 with PASS and exactly twelve distinct complete rows. Existing benchmark checks old/new roots, frame contents and retained capacities outside the timer; additionally retain all custom metrics and reject invalid arithmetic or capacity above publicPut reference.",
+    "decision": "All twelve cells and artifact/resource checks must pass. Failure stops this candidate before product build/mount; preserve every sample, no replacements or threshold changes. Passing micro permits the next qualification and real-volume comparison within the existing authorized goal; it is not adoption proof."
+  },
+  "cells": [
+    {
+      "cell": "attrs-1",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/namespace-attributes/callbacks-1",
+      "callbacks": 1,
+      "baseline_ns_op": 1327.5,
+      "candidate_ns_op": 1298.0,
+      "time_reduction_percent": 2.2222222222222254,
+      "ns_ratio_C_median_over_B_median": 0.9777777777777777,
+      "limit": 0.97,
+      "baseline_B_op": 1376.0,
+      "candidate_B_op": 1376.0,
+      "baseline_allocs_op": 25.0,
+      "candidate_allocs_op": 25.0,
+      "time_gate_pass": false,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": false,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9766390354182366,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9789156626506024,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9720543806646526,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9687034277198212,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "attrs-16",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/namespace-attributes/callbacks-16",
+      "callbacks": 16,
+      "baseline_ns_op": 12917.0,
+      "candidate_ns_op": 12403.0,
+      "time_reduction_percent": 3.979252148331658,
+      "ns_ratio_C_median_over_B_median": 0.9602074785166834,
+      "limit": 0.97,
+      "baseline_B_op": 9632.0,
+      "candidate_B_op": 9632.0,
+      "baseline_allocs_op": 171.0,
+      "candidate_allocs_op": 171.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.965272911313556,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9622363523573201,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.963595609831504,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9455813596995478,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "attrs-256",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/namespace-attributes/callbacks-256",
+      "callbacks": 256,
+      "baseline_ns_op": 158100.0,
+      "candidate_ns_op": 148575.0,
+      "time_reduction_percent": 6.02466793168881,
+      "ns_ratio_C_median_over_B_median": 0.9397533206831119,
+      "limit": 0.97,
+      "baseline_B_op": 78560.0,
+      "candidate_B_op": 78560.0,
+      "baseline_allocs_op": 1376.0,
+      "candidate_allocs_op": 1376.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9384664011631583,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9398832759037217,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9413985907831653,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9405179066148844,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "put-1",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/ordinary-put/callbacks-1",
+      "callbacks": 1,
+      "baseline_ns_op": 1333.5,
+      "candidate_ns_op": 1301.5,
+      "time_reduction_percent": 2.3997000374953115,
+      "ns_ratio_C_median_over_B_median": 0.9760029996250469,
+      "limit": 1.03,
+      "baseline_B_op": 1376.0,
+      "candidate_B_op": 1376.0,
+      "baseline_allocs_op": 25.0,
+      "candidate_allocs_op": 25.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9717051377513031,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9774436090225563,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9811178247734139,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9745699326851159,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "put-16",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/ordinary-put/callbacks-16",
+      "callbacks": 16,
+      "baseline_ns_op": 12667.0,
+      "candidate_ns_op": 12125.0,
+      "time_reduction_percent": 4.278834767506123,
+      "ns_ratio_C_median_over_B_median": 0.9572116523249388,
+      "limit": 1.03,
+      "baseline_B_op": 9632.0,
+      "candidate_B_op": 9632.0,
+      "baseline_allocs_op": 171.0,
+      "candidate_allocs_op": 171.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.956731148835373,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9580701200252685,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9550872207751204,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.8332534082345687,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "put-256",
+      "benchmark": "BenchmarkNativePrepareAttributesCallbacks/ordinary-put/callbacks-256",
+      "callbacks": 256,
+      "baseline_ns_op": 157427.5,
+      "candidate_ns_op": 148897.5,
+      "time_reduction_percent": 5.418367184894635,
+      "ns_ratio_C_median_over_B_median": 0.9458163281510537,
+      "limit": 1.03,
+      "baseline_B_op": 78560.0,
+      "candidate_B_op": 78560.0,
+      "baseline_allocs_op": 1376.0,
+      "candidate_allocs_op": 1376.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9519825298680853,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9375769051763161,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9490176636220913,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.94021364030672,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "pipeline-1",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/native/callbacks-1",
+      "callbacks": 1,
+      "baseline_ns_op": 1907.0,
+      "candidate_ns_op": 1879.5,
+      "time_reduction_percent": 1.4420555846879957,
+      "ns_ratio_C_median_over_B_median": 0.98557944415312,
+      "limit": 0.97,
+      "baseline_B_op": 1576.0,
+      "candidate_B_op": 1576.0,
+      "baseline_allocs_op": 28.0,
+      "candidate_allocs_op": 28.0,
+      "time_gate_pass": false,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": false,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9831756046267087,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9843178254051228,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9816849816849816,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 1.0157645822385706,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "pipeline-16",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/native/callbacks-16",
+      "callbacks": 16,
+      "baseline_ns_op": 21066.5,
+      "candidate_ns_op": 20625.5,
+      "time_reduction_percent": 2.0933709918591115,
+      "ns_ratio_C_median_over_B_median": 0.9790662900814089,
+      "limit": 0.97,
+      "baseline_B_op": 12832.0,
+      "candidate_B_op": 12832.0,
+      "baseline_allocs_op": 219.0,
+      "candidate_allocs_op": 219.0,
+      "time_gate_pass": false,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": false,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9837309160305343,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9782165060984291,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9795375777429616,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9805885144755576,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "pipeline-256",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/native/callbacks-256",
+      "callbacks": 256,
+      "baseline_ns_op": 295434.0,
+      "candidate_ns_op": 285523.5,
+      "time_reduction_percent": 3.3545563476106377,
+      "ns_ratio_C_median_over_B_median": 0.9664544365238936,
+      "limit": 0.95,
+      "baseline_B_op": 129781.0,
+      "candidate_B_op": 129780.0,
+      "baseline_allocs_op": 2144.0,
+      "candidate_allocs_op": 2144.0,
+      "time_gate_pass": false,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": false,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.962833201752454,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9674082490472374,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.96549878197114,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.962383066167928,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "unknown-1",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/unknown-tx/callbacks-1",
+      "callbacks": 1,
+      "baseline_ns_op": 1980.5,
+      "candidate_ns_op": 1955.5,
+      "time_reduction_percent": 1.2623074981065407,
+      "ns_ratio_C_median_over_B_median": 0.9873769250189346,
+      "limit": 1.03,
+      "baseline_B_op": 1592.0,
+      "candidate_B_op": 1592.0,
+      "baseline_allocs_op": 29.0,
+      "candidate_allocs_op": 29.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9791666666666666,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9854124748490946,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9893563101875317,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9809714571857787,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "unknown-16",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/unknown-tx/callbacks-16",
+      "callbacks": 16,
+      "baseline_ns_op": 22050.5,
+      "candidate_ns_op": 21465.0,
+      "time_reduction_percent": 2.6552685880138815,
+      "ns_ratio_C_median_over_B_median": 0.9734473141198612,
+      "limit": 1.03,
+      "baseline_B_op": 13088.0,
+      "candidate_B_op": 13088.0,
+      "baseline_allocs_op": 235.0,
+      "candidate_allocs_op": 235.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9718744329522773,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9727363454908365,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9715151241126735,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9773767964818425,
+          "B_per_op_delta_C_minus_B": 0.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "unknown-256",
+      "benchmark": "BenchmarkNativeAttributesPipelineCallbacks/unknown-tx/callbacks-256",
+      "callbacks": 256,
+      "baseline_ns_op": 310811.5,
+      "candidate_ns_op": 300395.5,
+      "time_reduction_percent": 3.351227351626307,
+      "ns_ratio_C_median_over_B_median": 0.9664877264837369,
+      "limit": 1.03,
+      "baseline_B_op": 133879.0,
+      "candidate_B_op": 133878.0,
+      "baseline_allocs_op": 2400.0,
+      "candidate_allocs_op": 2400.0,
+      "time_gate_pass": true,
+      "allocation_gate_pass": true,
+      "cell_gate_pass": true,
+      "pairs": [
+        {
+          "pair": 1,
+          "ns_ratio_C_over_B": 0.9618132513261298,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 2,
+          "ns_ratio_C_over_B": 0.9736715978139545,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 3,
+          "ns_ratio_C_over_B": 0.9664689450299482,
+          "B_per_op_delta_C_minus_B": -1.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        },
+        {
+          "pair": 4,
+          "ns_ratio_C_over_B": 0.9680553231474212,
+          "B_per_op_delta_C_minus_B": -2.0,
+          "allocs_per_op_delta_C_minus_B": 0.0
+        }
+      ]
+    }
+  ],
+  "raw_commands": [
+    {
+      "pair": 1,
+      "position": 0,
+      "variant": "baseline",
+      "pid": 1559742,
+      "sid": 1559742,
+      "pgid": 1559742,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/00-pair1-baseline.stdout",
+        "sha256": "c484e8d27b7ac1e480c488a4e4db1ca64daefec62b7d2f0578301c0ba2711487"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/00-pair1-baseline.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 1,
+      "position": 1,
+      "variant": "candidate",
+      "pid": 1559789,
+      "sid": 1559789,
+      "pgid": 1559789,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/01-pair1-candidate.stdout",
+        "sha256": "1bd664ba5466ed3cb3ae6aa9af496c2f9d392e289e1b48a7211b540606501a76"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/01-pair1-candidate.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 2,
+      "position": 0,
+      "variant": "candidate",
+      "pid": 1559804,
+      "sid": 1559804,
+      "pgid": 1559804,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/02-pair2-candidate.stdout",
+        "sha256": "45aa3ce30d298650009c43c5780ac83c101952bd7a39b11edef1d1d23ded0e32"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/02-pair2-candidate.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 2,
+      "position": 1,
+      "variant": "baseline",
+      "pid": 1559863,
+      "sid": 1559863,
+      "pgid": 1559863,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/03-pair2-baseline.stdout",
+        "sha256": "f43766030cba49348f1d4699358e8aa732b116146b765f7d369228afcc008080"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/03-pair2-baseline.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 3,
+      "position": 0,
+      "variant": "candidate",
+      "pid": 1559887,
+      "sid": 1559887,
+      "pgid": 1559887,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/04-pair3-candidate.stdout",
+        "sha256": "b13be5fa0ba814b0898eb7c4cd96ddc828075c747b547ee2e63649d751d80ba6"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/04-pair3-candidate.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 3,
+      "position": 1,
+      "variant": "baseline",
+      "pid": 1559950,
+      "sid": 1559950,
+      "pgid": 1559950,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/05-pair3-baseline.stdout",
+        "sha256": "4cce09b5cf909a98257e88a4d03d3265124dc2f8d441f82bbdd14533a9bda6b4"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/05-pair3-baseline.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 4,
+      "position": 0,
+      "variant": "baseline",
+      "pid": 1560006,
+      "sid": 1560006,
+      "pgid": 1560006,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/06-pair4-baseline.stdout",
+        "sha256": "56e011d7e8382af827134af0efa89809c0dd3ecdffeceafb889601fed42ebc9e"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/06-pair4-baseline.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    },
+    {
+      "pair": 4,
+      "position": 1,
+      "variant": "candidate",
+      "pid": 1560018,
+      "sid": 1560018,
+      "pgid": 1560018,
+      "exit_code": 0,
+      "stdout": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/07-pair4-candidate.stdout",
+        "sha256": "5368b675fbb9b90604583f3cd39d652385ad71ea5e4b27c402001a5ac8f7488d"
+      },
+      "stderr": {
+        "path": "/data1/cpfs-compare-uxayqjxn/micro-run/07-pair4-candidate.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pid_absent": true,
+      "owned_session_final": []
+    }
+  ],
+  "guards": {
+    "frozen_inputs": 1561,
+    "source_unchanged": true,
+    "production_files_unchanged": true,
+    "protected_mounts_unchanged": true,
+    "owned_sessions_empty": true,
+    "qa_and_micro_tmp_absent": true
+  },
+  "limits": [
+    "Prepare-only cells exclude frontend encoding/publication. Native and unknown-Tx full-pipeline cells include actual UpdateAttributes encoding/publication plus prepare, with one bounded small Namespace and the same 100k baseline native root.",
+    "The 100k seed uses zero seed times; the small Namespace contains only target inodes and their actual parent. Updates use Mode and fixed ModTime; ctime uses actual current time and atime stays zero. This is not a 100k hot Namespace, pure chmod or complete real FUSE timestamp workload.",
+    "B/op and allocs/op are benchmark process/group allocation metrics. Custom slice capacities are backing-capacity clues, not RSS, allocator accounting or proof of unique allocation ownership.",
+    "Four pairs preserve order variation but do not establish end-to-end throughput or a full statistical confidence interval. No profiles or latency samples are collected.",
+    "Offline reviewer also authored the original micro runner; this is independent raw-data recomputation, not independent runner authorship.",
+    "The first offline checker compared a derived median as 580.35 versus 580.3499999999999 and reported one 1.14e-13 representation mismatch. Original checker/receipt preserved; only derived-median comparison now uses absolute tolerance 1e-12. Raw metric identity and all threshold decisions remain exact, with no new samples.",
+    "Static cmpstring call sites are compiler evidence, not dynamic comparison samples or causal attribution of wall time.",
+    "Rounded B/op is unchanged except two 256-cell medians differ by minus one byte; no allocation count changed. Do not attribute this rounding to a memory saving.",
+    "The parser preflight uses prior R7 rows solely as a parser fixture; none are R9 performance samples.",
+    "qa.py completed alone is insufficient: parent-qa-review independently checks final source/tmp/SID/production/mount guards before signing ready."
+  ],
+  "failed_cells": [
+    "attrs-1",
+    "pipeline-1",
+    "pipeline-16",
+    "pipeline-256"
+  ]
+}
