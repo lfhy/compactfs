@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[WAL重复修改诊断](metadata-wal-shape-validation-20261114.md)及[JSON](metadata-wal-shape-validation-20261114.json)记录四个既有shared卷的只读扫描，完整校验2560万次chmod与输入不变。三个轴在≤768操作距离内无重复，hot-P16仅部分存在机会；仅降低相同预算连续窗口合并的优先级，不泛化否定所有CIL，也不当作吞吐、回调/时间窗口或磁盘关键路径证据。无运行时、生产或确认边界变化。
+
 [CPU角色分配筛选](metadata-cpu-role-validation-20261114.md)及[JSON](metadata-cpu-role-validation-20261114.json)保留资格Q4和固定S8全部四对：4+4分配的四个连续Sync耗时门均失败，前三API小幅正向、wideP16回退均记录，未采用。角色掩码用taskset及实际TID快照核验；同CPU并集不代表预留或单一原因，observer开销不扣除。主线运行时与生产未变，不将单pair、旧XFS或资格样本池化成采用结论。
 
 [当前 native/XFS 连续同步对照](metadata-chmod-through-sync-validation-20261114.md)及[JSON](metadata-chmod-through-sync-validation-20261114.json)记录32个真实挂载样本、四轴16配对与2.048亿次成功chmod。API和立即终端Sync分列，native全元数据屏障与XFS逐target fsync调用成本不同；普通fresh不代替掉电验证，六个读计数不包含SETATTR。独立复算与资源守卫绑定原件，不将当前差距诊断称为候选提速或整体XFS达标；主线运行时和生产挂载未改。

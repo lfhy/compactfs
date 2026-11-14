@@ -1,0 +1,372 @@
+{
+  "kind": "offline-native-WAL-shape",
+  "completed": true,
+  "decision": "Deprioritize same-key coalescing across consecutive <=768-operation windows under unchanged uncompleted-request budget; no runtime candidate implemented or adopted.",
+  "main_before_commit": "5a19fdd038887e867b8323f2325638cd928856fb",
+  "runtime_source_commit": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+  "runtime_files_unchanged": 779,
+  "case_count": 4,
+  "chmod_operations": 25600000,
+  "source_WAL_bytes": 2374323987,
+  "chmod_frame_bytes": 2268605013,
+  "rows": [
+    {
+      "case": "sh1a",
+      "targets": 1024,
+      "parallel": 1,
+      "passes": 6250,
+      "chmod_operations": 6400000,
+      "pure_chmod_frames": 672725,
+      "mixed_frames": 0,
+      "chmod_frame_bytes": 565719688,
+      "mean_ops_per_chmod_frame": {
+        "numerator": 6400000,
+        "denominator": 672725,
+        "value": 9.513545653870452
+      },
+      "bytes_per_chmod_operation": {
+        "numerator": 565719688,
+        "denominator": 6400000,
+        "value": 88.39370125
+      },
+      "repeated_inode_distances": 6398976,
+      "distance_min": 1024,
+      "distance_max": 1024,
+      "distance_le": {
+        "1024": 6398976,
+        "2048": 6398976,
+        "256": 0,
+        "512": 0,
+        "768": 0,
+        "8192": 6398976
+      },
+      "le768_repeat_fraction": {
+        "numerator": 0,
+        "denominator": 6398976,
+        "value": 0.0
+      },
+      "le1024_repeat_fraction": {
+        "numerator": 6398976,
+        "denominator": 6398976,
+        "value": 1.0
+      },
+      "max_chmod_ops_per_frame": 256,
+      "coverage_complete": true,
+      "format_valid": true,
+      "history_complete": true,
+      "input_readonly": true,
+      "target_pass_histogram": {
+        "6250": 1024
+      },
+      "input": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/volume/metadata.db/native.wal",
+        "sha256": "75604d79069661a7c53cedf1310c5bd58c5f30c7c6c061ae8b306c4c666d3146",
+        "bytes": 592021001,
+        "provenance": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh1a/results.json",
+          "sha256": "3e3e7eb8999fe6d83a3b8c2b304ddeaf46776befa811122cc423bb5a65e8aa53"
+        }
+      }
+    },
+    {
+      "case": "sh16a",
+      "targets": 1024,
+      "parallel": 16,
+      "passes": 6250,
+      "chmod_operations": 6400000,
+      "pure_chmod_frames": 117885,
+      "mixed_frames": 0,
+      "chmod_frame_bytes": 558528504,
+      "mean_ops_per_chmod_frame": {
+        "numerator": 6400000,
+        "denominator": 117885,
+        "value": 54.29019807439454
+      },
+      "bytes_per_chmod_operation": {
+        "numerator": 558528504,
+        "denominator": 6400000,
+        "value": 87.27007875
+      },
+      "repeated_inode_distances": 6398976,
+      "distance_min": 85,
+      "distance_max": 1944,
+      "distance_le": {
+        "1024": 3213305,
+        "2048": 6398976,
+        "256": 6964,
+        "512": 306254,
+        "768": 1122064,
+        "8192": 6398976
+      },
+      "le768_repeat_fraction": {
+        "numerator": 1122064,
+        "denominator": 6398976,
+        "value": 0.17535055608897424
+      },
+      "le1024_repeat_fraction": {
+        "numerator": 3213305,
+        "denominator": 6398976,
+        "value": 0.5021592517302769
+      },
+      "max_chmod_ops_per_frame": 256,
+      "coverage_complete": true,
+      "format_valid": true,
+      "history_complete": true,
+      "input_readonly": true,
+      "target_pass_histogram": {
+        "6250": 1024
+      },
+      "input": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/volume/metadata.db/native.wal",
+        "sha256": "ab60645d80788b194c653282f384d0f9226cf5c7e56f5f51f95747a147828503",
+        "bytes": 585002140,
+        "provenance": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sh16a/results.json",
+          "sha256": "45887e45a6b1abc4b18dc0b8cbca163dad1ea4c3bdd455a458c4f6a924f623c9"
+        }
+      }
+    },
+    {
+      "case": "sw1a",
+      "targets": 100000,
+      "parallel": 1,
+      "passes": 64,
+      "chmod_operations": 6400000,
+      "pure_chmod_frames": 736038,
+      "mixed_frames": 0,
+      "chmod_frame_bytes": 583323088,
+      "mean_ops_per_chmod_frame": {
+        "numerator": 6400000,
+        "denominator": 736038,
+        "value": 8.695203236789405
+      },
+      "bytes_per_chmod_operation": {
+        "numerator": 583323088,
+        "denominator": 6400000,
+        "value": 91.1442325
+      },
+      "repeated_inode_distances": 6300000,
+      "distance_min": 100000,
+      "distance_max": 100000,
+      "distance_le": {
+        "1024": 0,
+        "2048": 0,
+        "256": 0,
+        "512": 0,
+        "768": 0,
+        "8192": 0
+      },
+      "le768_repeat_fraction": {
+        "numerator": 0,
+        "denominator": 6300000,
+        "value": 0.0
+      },
+      "le1024_repeat_fraction": {
+        "numerator": 0,
+        "denominator": 6300000,
+        "value": 0.0
+      },
+      "max_chmod_ops_per_frame": 256,
+      "coverage_complete": true,
+      "format_valid": true,
+      "history_complete": true,
+      "input_readonly": true,
+      "target_pass_histogram": {
+        "64": 100000
+      },
+      "input": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/volume/metadata.db/native.wal",
+        "sha256": "801a1b5dd8d7973d6a071c5e9b691d7cc62b31345779250cbf1fb0613a810251",
+        "bytes": 609796469,
+        "provenance": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw1a/results.json",
+          "sha256": "906367a87751060579ef6d94f1b317b1a198138ebeaa73e0833ab8db81975fc5"
+        }
+      }
+    },
+    {
+      "case": "sw16a",
+      "targets": 100000,
+      "parallel": 16,
+      "passes": 64,
+      "chmod_operations": 6400000,
+      "pure_chmod_frames": 116145,
+      "mixed_frames": 0,
+      "chmod_frame_bytes": 561033733,
+      "mean_ops_per_chmod_frame": {
+        "numerator": 6400000,
+        "denominator": 116145,
+        "value": 55.10353437513453
+      },
+      "bytes_per_chmod_operation": {
+        "numerator": 561033733,
+        "denominator": 6400000,
+        "value": 87.66152078125
+      },
+      "repeated_inode_distances": 6300000,
+      "distance_min": 69324,
+      "distance_max": 125236,
+      "distance_le": {
+        "1024": 0,
+        "2048": 0,
+        "256": 0,
+        "512": 0,
+        "768": 0,
+        "8192": 0
+      },
+      "le768_repeat_fraction": {
+        "numerator": 0,
+        "denominator": 6300000,
+        "value": 0.0
+      },
+      "le1024_repeat_fraction": {
+        "numerator": 0,
+        "denominator": 6300000,
+        "value": 0.0
+      },
+      "max_chmod_ops_per_frame": 256,
+      "coverage_complete": true,
+      "format_valid": true,
+      "history_complete": true,
+      "input_readonly": true,
+      "target_pass_histogram": {
+        "64": 100000
+      },
+      "input": {
+        "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/volume/metadata.db/native.wal",
+        "sha256": "ee251c78f5d5fa53203dc56634a90dfa3b0839081adfee0f1955d11111f83cab",
+        "bytes": 587504377,
+        "provenance": {
+          "path": "/data1/cpfs-cpu-role-0f7c1ynh/mounted-cases/sw16a/results.json",
+          "sha256": "cb6c5ae7cb4e54dd9b608dae4f62599438a008ded84d64f44f7320283969e418"
+        }
+      }
+    }
+  ],
+  "qualification": {
+    "outer_actual_exit": 0,
+    "tool_session": 32166,
+    "synthetic_tests": 11
+  },
+  "scan_execution": {
+    "outer_actual_exit": 0,
+    "tool_session": 49801,
+    "scope": "One strict read-only streaming scan of four closed volumes, not filesystem performance or disk throughput measurement."
+  },
+  "method": {
+    "open_flags": [
+      "O_RDONLY",
+      "O_CLOEXEC",
+      "O_NOFOLLOW",
+      "O_NOATIME"
+    ],
+    "checks": [
+      "Same-FD before/after fstat identity/size/mtime/ctime",
+      "SHA256 equals pre-frozen original input",
+      "Product native header/frame CRC and contiguous sequence decoder",
+      "Strict full EOF; no checkpoint-discarded history",
+      "Full canonical 100k fixture and complete mode-only/ctime nondecreasing suffix",
+      "Per-target mode alternation and exact passes; no other suffix writes"
+    ],
+    "no_engine_open_replay_repair": true,
+    "no_new_FUSE_XFS_workload": true,
+    "scan_duration_not_performance": true
+  },
+  "limitations": [
+    "Original sharedCPU cohort contains existing 250ms TID observer; do not pool with uninstrumented prior throughput cohort.",
+    "Distance is between adjacent same-inode chmod Put ordinals, not callback/collector/queue count or elapsed time.",
+    "A consecutive 768-descriptor window needs distance<=767 to include both writes; <=768 statistic is a conservative loose necessary-opportunity upper bound, not actual deduplication or speedup.",
+    "Holding unchanged work credits is required; early release while retaining dirty state changes the resource budget. Callback descriptors, pending roots, dirty KV and encoding memory must also be bounded.",
+    "This does not rule out other CIL algorithms, partial flush, reordering, larger explicit budgets or workloads with more locality.",
+    "Full-stream duplicate/bucket counts include seed prefix; chmod frame bytes include entire mixed frames, though all four actual cases have zero mixed frames.",
+    "Operation ordering gives no append timestamps, callback IDs, empty callbacks, retries, 50ms group reconstruction, lock wait or disk critical-path attribution.",
+    "No runtime, default, format, persistence boundary, production service or mount changes; no claim of XFS parity."
+  ],
+  "evidence": {
+    "initial.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/initial.json",
+      "sha256": "f93e4688ee567000b5cd79285845c72c1d7b8416dff2986d39d1406d27836338"
+    },
+    "plan.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/plan.json",
+      "sha256": "da0c04623ad532213a40ee94464f7cf059ba347ff5e60723bb531df525b3b6d5"
+    },
+    "overlay.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/overlay.json",
+      "sha256": "8bf9a8b0ef317377d96bdab2c2468bc52eef0afa5cf8ed34ab25ba55031ee6d7"
+    },
+    "scan-manifest.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/scan-manifest.json",
+      "sha256": "acc47b2aaa4ea4ec0ba7baaea5eb338859450bb0d11febb70e535b1ce4872bae"
+    },
+    "source-freeze.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/source-freeze.json",
+      "sha256": "77fbe0b4d651e4d4f356541fa9c574b61084779aa6c3b67ed38371ffaba5c9e0"
+    },
+    "static-review.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/static-review.json",
+      "sha256": "72e281a3cf2f8bf9dd8f1a68f6a18456e71d10dae7a7134659f2b67d41310719"
+    },
+    "src/wal_shape_diag_test.go": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/src/wal_shape_diag_test.go",
+      "sha256": "7dceb44bf25db1a41f44dde3579f94dff8c01226de564cf2a056adff11814ef5"
+    },
+    "src/wal_shape_diag-v1.go.txt": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/src/wal_shape_diag-v1.go.txt",
+      "sha256": "04cb7eeff7bafcd3087751619151d1767b6ad33d3a80a15ccefd2667e58f3034"
+    },
+    "run.py": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/run.py",
+      "sha256": "44ffe0c52d89405999602a44f1256967d54dc78b5db6597fef897ce9846d99a3"
+    },
+    "bin/wal-shape.test": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/bin/wal-shape.test",
+      "sha256": "05f5321b28841b3cdc3f7637d0b1a89fccfde2407ae18147f3d991be705b9574"
+    },
+    "prepare-ready.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/prepare-ready.json",
+      "sha256": "8b277ec33570fab938fb5107a7fb6e203489c5a04fe2af08200c4d4e17c503f6"
+    },
+    "prepare-run/results.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/prepare-run/results.json",
+      "sha256": "8bafba45fec65545878a206299e5c6dc170a94a99a112d2092b518eebf706efd"
+    },
+    "prepare-run/qualification.stdout": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/prepare-run/qualification.stdout",
+      "sha256": "34d66c604be466613dc01fa180c9807a696d16b580c572d6d8cca1c8f25496e5"
+    },
+    "prepare-outer-execution.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/prepare-outer-execution.json",
+      "sha256": "ef937833814dbb1448d705701e41cc2d7a64f1f5b402ea1fb2670f2f115abd57"
+    },
+    "analysis-ready.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/analysis-ready.json",
+      "sha256": "195d0873c9e2912dada0d3b365682fc681f696da84ab4801afd39408e61967d3"
+    },
+    "analysis-run/results.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/analysis-run/results.json",
+      "sha256": "fabc0c7443ea20a5a86433e6cb373b3af4fe7dccc32eb49ce9ace67d366f0a47"
+    },
+    "analysis-run/analysis.stdout": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/analysis-run/analysis.stdout",
+      "sha256": "48a03c9b62a3a907cee5b462ee4041d168ad841a8bfc85599554f5cea2a27eda"
+    },
+    "analysis-outer-execution.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/analysis-outer-execution.json",
+      "sha256": "65ee2149ae93f2deb1c9a466fc10b8275ad1f0bbb630611348721653a84b60af"
+    },
+    "results/analysis.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/results/analysis.json",
+      "sha256": "12b94ae5dab48991bbe9ada7facae43fe0f0c4a5c94987594dc559f9ae70346c"
+    },
+    "post-resource-review.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/post-resource-review.json",
+      "sha256": "93a806c8573b3dec09ea91f2018ff28c23fba90c00296b823aa93ddb53609811"
+    },
+    "independent-algebra-review.json": {
+      "path": "/data1/cpfs-wal-shape-67jj1sis/independent-algebra-review.json",
+      "sha256": "4cf2e37070522d95095945b6733be0d00d675fd58f33e84e15d911a8e1113276"
+    }
+  },
+  "independent_review": "Source/small-raw-output algebra only; not a second WAL scan or third-party workload."
+}
