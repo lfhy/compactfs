@@ -1,0 +1,23 @@
+{
+  "candidate": "reuse bridge OpenDir GETATTR for wrapper directory handle",
+  "date": "2026-11-15",
+  "status": "adopted",
+  "semantic_contract": {
+    "access_getattr_calls": {"before": 3, "after": 2},
+    "checks": ["stable inode nonzero", "directory file type", "bridge OpenDir/GETATTR failure cleanup", "retain/release unchanged"]
+  },
+  "subdirectory_mount_5000_opens_ms": {
+    "candidate": [155.343156, 153.967669, 152.15982],
+    "baseline": [155.244002, 163.100938, 153.858297],
+    "candidate_median": 153.967669,
+    "baseline_median": 155.244002,
+    "median_improvement_fraction": 0.008228
+  },
+  "raw_opendir_ns_per_op": {
+    "candidate": [1586, 1586, 1582],
+    "baseline": [1613, 1592, 1624],
+    "interpretation": "small local improvement; not an end-to-end XFS result"
+  },
+  "large_directory_100k_total_seconds": {"candidate": 10.03, "baseline": 9.88, "interpretation": "no change to dominant READDIRPLUS path"},
+  "overall_xfs_goal": "not achieved"
+}

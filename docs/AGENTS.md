@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[OpenDir 属性查询优化](metadata-opendir-attr-validation-20261115.md)记录 wrapper 复用 bridge 属性、移除第三次 Access.GetAttr 的语义回归和真实子目录打开对照；收益约1%且不改变确认/缓存边界，冷随机 stat 的 FUSE往返瓶颈仍未解决。
+
 [ExternalNodeID 筛选](metadata-nodeid-external-validation-20261115.md)记录将 CPFS 稳定 inode 直接作为 go-fuse NodeID 的真实挂载对照：语义回归通过，但 10k 三轮与 100k fresh 目录的 default PLUS 差异均在噪声内，未进入运行时。
 
 [READDIRPLUS 属性页提示筛选](metadata-readdirplus-hint-validation-20261115.md)及[JSON](metadata-readdirplus-hint-validation-20261115.json)记录一个未采用候选：修正普通挂载误启用 `FOPEN_CACHE_DIR` 后，100k目录三引擎默认PLUS约11.46s，基线约11.49s，差异在噪声内；提示和页stamp锁开销抵消逐项Lookup节省。私有 go-fuse 两节点锁 fork 约有8–10% default PLUS收益，但需维护外部依赖，未进入主线。

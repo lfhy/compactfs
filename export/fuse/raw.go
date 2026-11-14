@@ -2,9 +2,11 @@ package fuse
 
 import (
 	"sync"
+	"syscall"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // rawFileSystem adapts metadata replies and records request counts.
@@ -49,12 +51,15 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
 		return status
 	}
-	ctx := &gofuse.Context{Caller: input.Caller, Cancel: cancel}
-	entry, err := b.storage.GetAttr(ctx, attr.Ino)
-	if err != nil {
+	if attr.Ino == 0 || attr.Mode&syscall.S_IFMT != syscall.S_IFDIR {
 		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
-		return gofuse.Status(core.RequestErrno(ctx, err))
+		return gofuse.ENOTDIR
 	}
+	// Node.OpendirHandle has already validated the directory and the bridge
+	// GETATTR above returned the stable inode. The bounded directory handle
+	// only needs that identity and kind; querying Access.GetAttr again here
+	// duplicates the metadata lookup on every open without adding validation.
+	entry := meta.Entry{Inode: attr.Ino, Kind: meta.KindDirectory}
 	dir := &rawDirectory{nodeID: input.NodeId, handle: directoryHandle{node: &Node{FS: b.storage, Entry: entry}}}
 	b.mu.Lock()
 	b.dirs[out.Fh] = dir
