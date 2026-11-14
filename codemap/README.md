@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[FUSE 传输与 inode 分组优化](../docs/fuse-transport-validation-20261115.md)记录 `third_party/go-fuse` 对公开 `RawConn.Read/Write` 回调及 `fs.sortNodes` 的 v2.12.1 兼容补丁；它保留 API 并降低 FUSE fd 传输和小型 inode 分组排序开销，真实对照和替换边界见报告。
+
 [OpenDir 属性查询优化](../docs/metadata-opendir-attr-validation-20261115.md)记录 FUSE wrapper 复用 bridge GETATTR 的 inode/type，移除每次目录打开的第三次 Access.GetAttr；调用边界和真实子目录对照见该报告。
 
 [ExternalNodeID 筛选](../docs/metadata-nodeid-external-validation-20261115.md)记录稳定 inode 直连 go-fuse NodeID 的真实回归；语义通过但端到端没有稳定收益，主线保持现有 bridge 身份分配。

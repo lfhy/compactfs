@@ -1,0 +1,31 @@
+{
+  "candidate": "go-fuse v2.12.1 RawConn transport plus inode sortNodes",
+  "date": "2026-11-15",
+  "status": "adopted",
+  "module": "third_party/go-fuse",
+  "upstream_base": "github.com/hanwen/go-fuse/v2 v2.12.1",
+  "patched_functions": ["fuseFD.readRequest", "fuseFD.writevFD", "fs.sortNodes"],
+  "upstream_patch_reference": "fs/inode.go insertion sort from upstream 263842f",
+  "semantic_contract": ["RawConn poller read/write locks", "EAGAIN retry", "EINTR handling", "close lifetime", "FUSE protocol unchanged"],
+  "verification": {
+    "upstream_fuse_race": "passed",
+    "compactfs_all_tests_with_temp_replacements": "passed",
+    "compactfs_export_fuse_race_with_replacements": "passed",
+    "real_fuse_metadata_and_data_regressions": "passed"
+  },
+  "cold_random_stat_100k_ms": {
+    "baseline": [1511, 1371, 1396, 1526, 1478],
+    "candidate": [1361, 1297, 1371, 1464, 1306],
+    "baseline_median": 1478,
+    "candidate_median": 1306,
+    "median_improvement_fraction": 0.1164
+  },
+  "mounted_directory_no_gaps_100k_seconds": {
+    "baseline_v2121_defaultplus": 7.12,
+    "candidate_defaultplus": 6.47,
+    "baseline_v2121_total": 10.06,
+    "candidate_total": 9.31
+  },
+  "xfs_comparison_ms": {"xfs_range": [144, 151], "overall_goal": "not achieved"},
+  "kernel": {"version": "6.12.0-211.73.1.el10_2.x86_64", "fuse_io_uring_uapi": false}
+}

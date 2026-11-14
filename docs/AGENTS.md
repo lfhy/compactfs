@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 传输与 inode 分组优化](fuse-transport-validation-20261115.md)记录受控 go-fuse v2.12.1 快照对 `fuseFD` 两个读写回调和 `sortNodes` 的真实回归：保留 poller/EAGAIN/关闭及锁顺序语义，冷随机 stat 中位数约改善 11.6%，仍未达到 XFS；依赖替换和回退条件见报告。
+
 [OpenDir 属性查询优化](metadata-opendir-attr-validation-20261115.md)记录 wrapper 复用 bridge 属性、移除第三次 Access.GetAttr 的语义回归和真实子目录打开对照；收益约1%且不改变确认/缓存边界，冷随机 stat 的 FUSE往返瓶颈仍未解决。
 
 [ExternalNodeID 筛选](metadata-nodeid-external-validation-20261115.md)记录将 CPFS 稳定 inode 直接作为 go-fuse NodeID 的真实挂载对照：语义回归通过，但 10k 三轮与 100k fresh 目录的 default PLUS 差异均在噪声内，未进入运行时。

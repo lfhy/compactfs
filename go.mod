@@ -26,6 +26,11 @@ require (
 
 require github.com/klauspost/cpuid/v2 v2.2.10 // indirect
 
+// The upstream RawConn and inode-group allocation optimizations are not
+// released in a tag that retains compactfs' v2.12.1 API. Keep these compatible
+// patches reproducible until an upstream release is available.
+replace github.com/hanwen/go-fuse/v2 => ./third_party/go-fuse
+
 require (
 	github.com/DataDog/zstd v1.5.7 // indirect
 	github.com/RaduBerinde/axisds v0.1.0 // indirect
