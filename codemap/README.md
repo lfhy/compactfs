@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[目录请求粒度诊断](../docs/metadata-readdir-granularity-diagnostic-20261115.md)及[JSON](../docs/metadata-readdir-granularity-diagnostic-20261115.json)保留四种直接getdents缓冲：4KiB至1MiB均4168次4096B PLUS，扩大用户缓冲不能减少本机首次填充往返。与旧4169的差异是一次空EOF，十万文件和回复体完整；新工具、暖存储/fresh VFS及采后checker边界明确。普通/race、完整字段/8普通代及58569项复核通过，无新XFS、运行时采用或部署。
+
 [Node身份快照筛选](../docs/metadata-node-identity-validation-20261115.md)及[JSON](../docs/metadata-node-identity-validation-20261115.json)保留24个fresh样本/12配对：Node逻辑体368→224B、每100k少约18MB累计分配，但Names/Info耗时中位仅改善2.067%/2.606%，均未过5%门，运行时及公开API变更未采用。普通/race、选定真实挂载、完整字段/48普通代和1627项复算通过；未测新XFS或部署，短窗与分配范围明确。
 
 [首次大目录填充诊断](../docs/metadata-first-directory-fill-diagnostic-20261114.md)及[JSON](../docs/metadata-first-directory-fill-diagnostic-20261114.json)分列六基线、两回复和两CPU样本：100k条目每次4169个PLUS、独立GETATTR为0；保留逐回复直方图、普通重开与采集前失败。分配/注册仅作下一候选线索，无运行时采用、新XFS对照或部署；首次VFS填充与native预加载/暖存储、profile采样边界明确。

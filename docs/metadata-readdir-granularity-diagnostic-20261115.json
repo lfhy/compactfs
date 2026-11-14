@@ -1,0 +1,609 @@
+{
+  "schema": "cpfs-readdir-granularity-diagnostic-v1",
+  "date": "2026-11-15",
+  "base_commit": "6b1f31f3af65755a74445adb05713920eb98e1d6",
+  "raw_root": "/data1/cpfs-readdir-granularity-9rn2nmz6",
+  "result": "All four userspace getdents buffers produce 4168 READDIRPLUS requests of 4096 bytes; larger application buffers do not enlarge these first-fill FUSE requests.",
+  "runtime_adopted": false,
+  "deployed": false,
+  "overall_XFS_goal_complete": false,
+  "conditions": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "page_bytes": 4096,
+    "affinity": "0-7",
+    "GOMAXPROCS": 8,
+    "engine": "native",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "mode": "backend",
+    "SyncInterval": "default 50ms",
+    "kernel_metadata_cache": true,
+    "direct_IO": false,
+    "PLUS": "default",
+    "files": 100000,
+    "file_name": "f%09d",
+    "file_mode": "0644",
+    "file_size": 0,
+    "concurrency": 1,
+    "passes": 1,
+    "cache_state": "Fresh daemon/FUSE VFS and separately copied ordinary volume; native preload and warm backing storage. Not physical cold SSD or all-layer cold.",
+    "helper_runtime": "asyncpreemptoff=1; daemon default GC/preemption",
+    "helper_timer": "Buffer, bitmap and 16384 fixed call slots allocated/touched before timer; open, getdents64/parse/membership validation, first zero EOF and close are timed. No target stat/Info/prepass."
+  },
+  "products": {
+    "measured_instrumented": {
+      "path": "/data1/cpfs-firstdir-5oobszyf/bin/compactfs-firstdir-diagnostic-v4",
+      "sha256": "4772a0de7f01497ab55702fea05480586ce63052a76ffeca16a0e2d2b9c87229"
+    },
+    "old_uninstrumented_not_measured": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bin/compactfs-mounted-baseline",
+      "sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2"
+    },
+    "new_helper": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/bin/getdents",
+      "sha256": "63a82a8efda856bd908880d548dd5431069ae743390b017341c6d98cdbac4a20"
+    },
+    "runtime_source_reuse": "385 runtime/module files compared; raw.go instrumentation difference plus extra firstdir_diagnostic.go only; exact previous diagnostic ELF and qualification reused, not rebuilt or rerun as new product."
+  },
+  "cases": [
+    {
+      "id": "buf-32768",
+      "buffer_bytes": 32768,
+      "seconds": 0.52600486,
+      "elapsed_ns": 526004860,
+      "operations": 100000,
+      "syscall_calls": 4168,
+      "userspace_returned_bytes": 3200048,
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4168,
+        "getxattr_requests": 0
+      },
+      "reply_records": 4168,
+      "reply_totals": {
+        "items": 100002,
+        "dot": 2,
+        "non_dot": 100000,
+        "payload_bytes": 16800320,
+        "zero_node_id_items": 2,
+        "non_dot_zero_node_id_items": 0
+      },
+      "reply_histogram": [
+        {
+          "requested_bytes": 4096,
+          "items": 0,
+          "payload_bytes": 0,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 18,
+          "payload_bytes": 3024,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4016,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4032,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 4165
+        }
+      ],
+      "prediction_components": {
+        "all_requests_4096": true,
+        "all_plus": true,
+        "data_replies": true,
+        "one_empty_reply": true,
+        "normal_full_reply_observed": true
+      },
+      "prediction_supported": true,
+      "daemon_CPU_seconds": 0.34,
+      "daemon_TotalAlloc_delta": 116371464
+    },
+    {
+      "id": "buf-4096",
+      "buffer_bytes": 4096,
+      "seconds": 0.51459005,
+      "elapsed_ns": 514590050,
+      "operations": 100000,
+      "syscall_calls": 4168,
+      "userspace_returned_bytes": 3200048,
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4168,
+        "getxattr_requests": 0
+      },
+      "reply_records": 4168,
+      "reply_totals": {
+        "items": 100002,
+        "dot": 2,
+        "non_dot": 100000,
+        "payload_bytes": 16800320,
+        "zero_node_id_items": 2,
+        "non_dot_zero_node_id_items": 0
+      },
+      "reply_histogram": [
+        {
+          "requested_bytes": 4096,
+          "items": 0,
+          "payload_bytes": 0,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 18,
+          "payload_bytes": 3024,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4016,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4032,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 4165
+        }
+      ],
+      "prediction_components": {
+        "all_requests_4096": true,
+        "all_plus": true,
+        "data_replies": true,
+        "one_empty_reply": true,
+        "normal_full_reply_observed": true
+      },
+      "prediction_supported": true,
+      "daemon_CPU_seconds": 0.36,
+      "daemon_TotalAlloc_delta": 117436576
+    },
+    {
+      "id": "buf-1048576",
+      "buffer_bytes": 1048576,
+      "seconds": 0.522660485,
+      "elapsed_ns": 522660485,
+      "operations": 100000,
+      "syscall_calls": 4168,
+      "userspace_returned_bytes": 3200048,
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4168,
+        "getxattr_requests": 0
+      },
+      "reply_records": 4168,
+      "reply_totals": {
+        "items": 100002,
+        "dot": 2,
+        "non_dot": 100000,
+        "payload_bytes": 16800320,
+        "zero_node_id_items": 2,
+        "non_dot_zero_node_id_items": 0
+      },
+      "reply_histogram": [
+        {
+          "requested_bytes": 4096,
+          "items": 0,
+          "payload_bytes": 0,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 18,
+          "payload_bytes": 3024,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4016,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4032,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 4165
+        }
+      ],
+      "prediction_components": {
+        "all_requests_4096": true,
+        "all_plus": true,
+        "data_replies": true,
+        "one_empty_reply": true,
+        "normal_full_reply_observed": true
+      },
+      "prediction_supported": true,
+      "daemon_CPU_seconds": 0.33,
+      "daemon_TotalAlloc_delta": 119543904
+    },
+    {
+      "id": "buf-8192",
+      "buffer_bytes": 8192,
+      "seconds": 0.525190485,
+      "elapsed_ns": 525190485,
+      "operations": 100000,
+      "syscall_calls": 4168,
+      "userspace_returned_bytes": 3200048,
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4168,
+        "getxattr_requests": 0
+      },
+      "reply_records": 4168,
+      "reply_totals": {
+        "items": 100002,
+        "dot": 2,
+        "non_dot": 100000,
+        "payload_bytes": 16800320,
+        "zero_node_id_items": 2,
+        "non_dot_zero_node_id_items": 0
+      },
+      "reply_histogram": [
+        {
+          "requested_bytes": 4096,
+          "items": 0,
+          "payload_bytes": 0,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 18,
+          "payload_bytes": 3024,
+          "reason": "iter-exhausted",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4016,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0,
+          "count": 1
+        },
+        {
+          "requested_bytes": 4096,
+          "items": 24,
+          "payload_bytes": 4032,
+          "reason": "buffer-full",
+          "status": 0,
+          "cancel_observed_at_return": false,
+          "zero_node_id_items": 0,
+          "non_dot_zero_node_id_items": 0,
+          "count": 4165
+        }
+      ],
+      "prediction_components": {
+        "all_requests_4096": true,
+        "all_plus": true,
+        "data_replies": true,
+        "one_empty_reply": true,
+        "normal_full_reply_observed": true
+      },
+      "prediction_supported": true,
+      "daemon_CPU_seconds": 0.36,
+      "daemon_TotalAlloc_delta": 117443592
+    }
+  ],
+  "common_reply_histogram": [
+    {
+      "requested_bytes": 4096,
+      "items": 0,
+      "payload_bytes": 0,
+      "reason": "iter-exhausted",
+      "status": 0,
+      "cancel_observed_at_return": false,
+      "zero_node_id_items": 0,
+      "non_dot_zero_node_id_items": 0,
+      "count": 1
+    },
+    {
+      "requested_bytes": 4096,
+      "items": 18,
+      "payload_bytes": 3024,
+      "reason": "iter-exhausted",
+      "status": 0,
+      "cancel_observed_at_return": false,
+      "zero_node_id_items": 0,
+      "non_dot_zero_node_id_items": 0,
+      "count": 1
+    },
+    {
+      "requested_bytes": 4096,
+      "items": 24,
+      "payload_bytes": 4016,
+      "reason": "buffer-full",
+      "status": 0,
+      "cancel_observed_at_return": false,
+      "zero_node_id_items": 2,
+      "non_dot_zero_node_id_items": 0,
+      "count": 1
+    },
+    {
+      "requested_bytes": 4096,
+      "items": 24,
+      "payload_bytes": 4032,
+      "reason": "buffer-full",
+      "status": 0,
+      "cancel_observed_at_return": false,
+      "zero_node_id_items": 0,
+      "non_dot_zero_node_id_items": 0,
+      "count": 4165
+    }
+  ],
+  "interpretation": {
+    "upstream_source_prediction_supported": true,
+    "old_Go_helper_request_count": 4169,
+    "new_direct_helper_request_count": 4168,
+    "difference": "Direct helper stops at the first zero EOF; old Go helper issued two empty replies. Same 4167 data replies and 100000 real entries. This is not a product optimization.",
+    "format_distinction": "3200048 bytes returned to userspace are linux_dirent64; 16800320 bytes are prepared FUSE PLUS reply bodies excluding headers. Neither is storage I/O or an acknowledged kernel-consumption measure.",
+    "timing": "Four separately instrumented single passes are observations only; new helper omits Go DirEntry work. No pooling with old timings, stable speedup, or XFS comparison.",
+    "next": "Bounded shared-clock request-stage timing before another runtime candidate; service/SDK/kernel coverage must not be called CPU attribution."
+  },
+  "validation": {
+    "helper_commands": 4,
+    "actual_helper_command_exits": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "helper_tests": {
+      "helper-normal": {
+        "pass_events": 28,
+        "leaves": 26
+      },
+      "helper-race": {
+        "pass_events": 28,
+        "leaves": 26
+      }
+    },
+    "helper_build": "CGO_ENABLED=0 GOWORK=off go build; actual -h exit0",
+    "reused_diagnostic_QA": "Existing exact-source normal/race/full FUSE and native NoGaps qualification retained through diagnostic-reuse refs, not rerun this turn.",
+    "formal_cases": 4,
+    "successful_entries": 400000,
+    "ordinary_generations": 8,
+    "formal_commands": 20,
+    "stdout_stderr_logs": 40,
+    "actual_run_outer_exit": 0,
+    "full_field_digest": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+    "fields": [
+      "name_index",
+      "inode",
+      "type",
+      "mode",
+      "size",
+      "nlink",
+      "uid",
+      "gid",
+      "atime_ns",
+      "mtime_ns",
+      "ctime_ns"
+    ],
+    "fresh_reopen": "Each case normally unmounted/closed then same copied volume fully verified after fresh normal mount without reseed; no power-loss claim.",
+    "copy": "Ordinary distinct-inode copies under exclusive source locks, before/after file SHA and seed manifest match.",
+    "independent_checker": {
+      "actual_exit": 0,
+      "integrity_pass": true,
+      "checks": 58569,
+      "prediction_separate_from_integrity": true,
+      "development": "Prepared during/after collection without inspecting raw; original checker never executed. V2 fixes an unexecuted self-binding assumption and binds execution inputs after sampling, before the only execution. Original source and sampling inputs retained unchanged.",
+      "independence": "Recorder author implements separate artifact/arithmetic checker; no organizational independence or independent dataset traversal claim."
+    },
+    "terminal_guard": {
+      "source_bindings": 2053,
+      "source_unchanged": true,
+      "production_unchanged": true,
+      "protected_mounts_unchanged": true,
+      "recorded_PIDs": 32,
+      "recorded_SIDs": 32,
+      "live_recorded": [],
+      "owned_mounts": [],
+      "owned_sockets": [],
+      "TMP_entries": [],
+      "passed": true
+    },
+    "main_change": "Documentation and indexes only; no new product, full-repo test, xfstests run, runtime change or production update."
+  },
+  "failures_and_adjustments": [
+    "No failed helper/QA/formal command or discarded/replaced measurement in this cohort.",
+    "Original checker check.py was never executed; its static assumption that checker belonged to precollection run-inputs was corrected in separate check-v2.py. Sampling inputs and original source are unchanged."
+  ],
+  "source_links": {
+    "Linux_upstream_v6_12": "https://github.com/torvalds/linux/blob/v6.12/fs/fuse/readdir.c#L330",
+    "Go_1_26": "https://github.com/golang/go/blob/go1.26.0/src/os/dir_unix.go",
+    "qualification": "Upstream source predicts one page; measured vendor-kernel requests confirm this case, without claiming source/binary identity."
+  },
+  "artifacts": {
+    "plan.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/plan.json",
+      "sha256": "bab572526a52555be5b9360242aa80b6fcc5d81ee948124a9920b267ca8b6c56"
+    },
+    "bindings.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/bindings.json",
+      "sha256": "f734663a3cd047df28418c7a90d5579359ffc3dbca5148da9cc0aa221624142d"
+    },
+    "run-inputs.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/run-inputs.json",
+      "sha256": "c00063ac4f29a5109becd01ce399d257bf8f977845ae0af8639bf75c70085cdc"
+    },
+    "ready.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/ready.json",
+      "sha256": "d45deff7853fd70a91d3a59fc021e7590539e5bb16204faf35c196d9afbd25a4"
+    },
+    "qa/results.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/qa/results.json",
+      "sha256": "33311ba10bd3903f9ae70eb4ea6846e4efb886e79ded4762e96b3986d146ad01"
+    },
+    "qa-outer.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/qa-outer.json",
+      "sha256": "b40b8e6dd7e501b580d42504c99ce615566995326940f74130691a9b9151f66f"
+    },
+    "qa-guard.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/qa-guard.json",
+      "sha256": "35394ff0a305b54eedd78587938602ce1b196a4260f69e314d1ffe3b29fc7c18"
+    },
+    "diagnostic-reuse.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/diagnostic-reuse.json",
+      "sha256": "314a1bd5bac3dae9c0362051f659091954f3be8269fbe64cb001916128991eaf"
+    },
+    "runner-review.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/runner-review.json",
+      "sha256": "4c30443e89b1039173e23c355b25e5ff41153f6d41bb6ca80b6302374c968f66"
+    },
+    "run/results.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/run/results.json",
+      "sha256": "0cd8d603459f1ccf049e247688b9e439b2098db65298454864c074a6b6641583"
+    },
+    "run-outer.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/run-outer.json",
+      "sha256": "c49515ee9202005882535162ddc68da442beff16217bec977453636421f48987"
+    },
+    "run-guard.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/run-guard.json",
+      "sha256": "076b92a7363f6acc9cdebe723792cfac9ecab470b2c27dea619d13bd75e02ffe"
+    },
+    "evaluation-guard.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/evaluation-guard.json",
+      "sha256": "fa008a7790270685aee59d8b4d5f1f21cb5ef1c5580c46bcececfc0f01261d82"
+    },
+    "checker-execution-freeze.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/checker-execution-freeze.json",
+      "sha256": "40e40b83e58e8b7a09c60ac39759ebb5dd86b2ef6b1db590efd3e292afd02d2d"
+    },
+    "tools/check.py": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/tools/check.py",
+      "sha256": "70c45cde3c6471fd5dfc183ee509ff7fb01db8715341ad7add0d2d11087e8c65"
+    },
+    "tools/check-v2.py": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/tools/check-v2.py",
+      "sha256": "9237aca2147040b99e13f907facfa6c0a87c4446d55880461201f397c493a943"
+    },
+    "independent-review.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/independent-review.json",
+      "sha256": "e4c731ff1e3c11a58cf11742a7a5d296e49bd62c6edd9c2f9ef7b58b1df8fbc8"
+    },
+    "checker-outer.json": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/checker-outer.json",
+      "sha256": "7ab28de3c7447bba5caa99fde9550983b876d36c3ad0e5ca816320e5a8f11e47"
+    },
+    "tools/getdents.go": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/tools/getdents.go",
+      "sha256": "3db4951910a7f3248dd8edd21f67bcab513ef09bb9774722fdbbc3389bba2492"
+    },
+    "tools/getdents_test.go": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/tools/getdents_test.go",
+      "sha256": "6ef36d9af00012c38915341d441aa777a292f72012a1970cdd5f20040a18368e"
+    },
+    "bin/getdents": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/bin/getdents",
+      "sha256": "63a82a8efda856bd908880d548dd5431069ae743390b017341c6d98cdbac4a20"
+    },
+    "tools/run.py": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/tools/run.py",
+      "sha256": "2ccd1dce495b5c2f0c4d69e3ee106eb3d71c6bd5b48d2679e786da7e92333c49"
+    },
+    "sources/linux-v6.12-readdir.c": {
+      "path": "/data1/cpfs-readdir-granularity-9rn2nmz6/sources/linux-v6.12-readdir.c",
+      "sha256": "ffaacef83638522ab62d06242b1ba9e80536b76a690ab70b277246a11968ea34"
+    }
+  },
+  "limitations": [
+    "Instrumented single-pass mechanism diagnostic, no throughput adoption or XFS claim.",
+    "Prepared payload bytes exclude FUSE reply headers and do not acknowledge kernel consumption; syscall-return bytes use another format.",
+    "Prediction is separate from integrity; request sizes/reply count disagreement never discards or replaces a successful sample.",
+    "Daemon CPU/TotalAlloc include a broader adjacent helper/startup/observer window, not exact API cost or allocation-site attribution.",
+    "Field and copied-volume integrity is rechecked from sealed raw reports/hash chains, without independently traversing retained datasets.",
+    "Original recorder author; artifact arithmetic and terminal verification are independently implemented here."
+  ]
+}
