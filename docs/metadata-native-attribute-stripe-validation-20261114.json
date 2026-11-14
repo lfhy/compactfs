@@ -1,0 +1,926 @@
+{
+  "kind": "compactfs-current-native-attribute-stripe-screen-v1",
+  "date": "2026-11-14",
+  "root": "/data1/cpfs-native-attrs-stripe-1k7x0h5m",
+  "conclusion": {
+    "runtime_candidate_adopted": false,
+    "screen_all_axes_pass": false,
+    "confirmation_eligible": false,
+    "overall_XFS_goal_achieved": false,
+    "same_old_bbolt_mechanism": true,
+    "scope": "One fixed Native A/B pair per axis. No new bbolt or XFS measurement. Original failures preserved. Main only adds a separate test timing fix plus this report."
+  },
+  "baseline": {
+    "product": "/data1/cpfs-ows-x5e98y2l/bin/compactfs-mounted-baseline",
+    "sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2",
+    "built_source_commit": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+    "logical_source_commit": "f06693a0d20b48cc3fef79878a859919bb2357ba",
+    "scope": "Exact previously qualified ELF reused after verifying all777 tracked Go andmod/sum unchanged; newcommon tests are qualified by separate fresh testELF, not claimed in product."
+  },
+  "candidate": {
+    "product": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/bin/compactfs-candidate",
+    "built_source_commit": "f06693a0d20b48cc3fef79878a859919bb2357ba",
+    "delta": "fs/meta/attributes.go 12d52a5b5fc93bea5b8d5100aac7b67ed344ffd683ca5b483328edb6830e84d0",
+    "sha256": "6b7312ad896d10f3e5373f9797e95ed23e73026388d1fd79da120ccbab5d1afc",
+    "runtime_source_sha256": "12d52a5b5fc93bea5b8d5100aac7b67ed344ffd683ca5b483328edb6830e84d0"
+  },
+  "helper": {
+    "path": "/data1/cpfs-ows-x5e98y2l/bin/chmod-through-sync",
+    "sha256": "25c4478d0f26da61fe59081b320e86bb12c55381ef29fd7ec788518e55fc0f66",
+    "scope": "Reused uninstrumented qualified helper unchanged, no profile flags"
+  },
+  "seed_helper": {
+    "path": "/data1/compactfs-chmod-p2-rxvwkvy7/metadata-bench-controlled",
+    "sha256": "dc0de5565b9a8efe58c9ab15ac9eb444b964964198e7f553ebdd252ffbc8c05d",
+    "source_path": "/root/compactfs/scripts/benchmark-metadata.go",
+    "source_sha256_from_old_ready": "b7ae2cd6e5c03d68161f1217491f315e7f0b99f6df4b591ffb1bb366696fc0eb",
+    "provenance_scope": "Reused exact qualified seed ELF; old ready binds this ELF and source SHA. This is source association, not a newly reproduced seed build.",
+    "provenance_refs": [
+      {
+        "path": "/data1/compactfs-chmod-p2-rxvwkvy7/ready-qualification.json",
+        "sha256": "d446f1826348d6a11424cf2736cd6bad5a7c88cb22d673c0736bf70ddce99fb0"
+      },
+      {
+        "path": "/data1/compactfs-chmod-current-0n2UE2tM/ready-qualification.json",
+        "sha256": "b74d90d691ae81119dcaee59ec25fef4b20a5749d0d7ce9de07eb84eb430fcbb"
+      },
+      {
+        "path": "/data1/compactfs-chmod-current-0n2UE2tM/qa/prepare.py",
+        "sha256": "32510201cdd7d10cacd7fbf5c0c16d6d87ce4c43c51570154d8a12a351281df3"
+      }
+    ]
+  },
+  "settings": {
+    "host": "existing local host; Linux 6.12",
+    "storage": "/data1 owned isolated directories on XFS /dev/nvme3n1",
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "GOMAXPROCS": 8,
+    "Go": "1.26.0",
+    "product_CGO_ENABLED": 0,
+    "GOWORK": "off",
+    "chunk_size": "4MiB",
+    "codec": "raw",
+    "codec_worker": "local CPU",
+    "backend": "local",
+    "metadata": "native; original default synchronization policy plus immediate terminal Sync",
+    "kernel_metadata_cache": true,
+    "direct_io": false,
+    "staging": false,
+    "history": false,
+    "backup": false,
+    "cache_state": "100k fixture fully validated/warmed before each timed window; no global dropcache",
+    "helper_GODEBUG": "asyncpreemptoff=1; daemon default",
+    "profiles": false,
+    "scope": "No payload compression/data throughput measured; metadata fixture has empty files"
+  },
+  "plan": {
+    "qualification": [
+      {
+        "case": "q-base",
+        "variant": "baseline",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 2,
+        "files": 100000
+      },
+      {
+        "case": "q-cand",
+        "variant": "candidate",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 2,
+        "files": 100000
+      }
+    ],
+    "screen": [
+      {
+        "case": "sh1a",
+        "variant": "baseline",
+        "axis": "hot-P1",
+        "targets": 1024,
+        "parallel": 1,
+        "passes": 6250,
+        "files": 100000
+      },
+      {
+        "case": "sh1b",
+        "variant": "candidate",
+        "axis": "hot-P1",
+        "targets": 1024,
+        "parallel": 1,
+        "passes": 6250,
+        "files": 100000
+      },
+      {
+        "case": "sh16b",
+        "variant": "candidate",
+        "axis": "hot-P16",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 6250,
+        "files": 100000
+      },
+      {
+        "case": "sh16a",
+        "variant": "baseline",
+        "axis": "hot-P16",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 6250,
+        "files": 100000
+      },
+      {
+        "case": "sw1b",
+        "variant": "candidate",
+        "axis": "wide-P1",
+        "targets": 100000,
+        "parallel": 1,
+        "passes": 64,
+        "files": 100000
+      },
+      {
+        "case": "sw1a",
+        "variant": "baseline",
+        "axis": "wide-P1",
+        "targets": 100000,
+        "parallel": 1,
+        "passes": 64,
+        "files": 100000
+      },
+      {
+        "case": "sw16a",
+        "variant": "baseline",
+        "axis": "wide-P16",
+        "targets": 100000,
+        "parallel": 16,
+        "passes": 64,
+        "files": 100000
+      },
+      {
+        "case": "sw16b",
+        "variant": "candidate",
+        "axis": "wide-P16",
+        "targets": 100000,
+        "parallel": 16,
+        "passes": 64,
+        "files": 100000
+      }
+    ],
+    "gates": {
+      "P16_max_API_and_throughSync_ratio": 0.95,
+      "P1_max_API_and_throughSync_ratio": 1.02,
+      "minimum_screen_API_ns": 1000000000,
+      "only_screen_not_adoption": true,
+      "no_bbolt_default_adoption": true
+    },
+    "expected": {
+      "qualification_chmod": 4096,
+      "qualification_seed_files": 200000,
+      "qualification_generations": 4,
+      "screen_chmod": 51200000,
+      "screen_seed_files": 800000,
+      "screen_generations": 16
+    }
+  },
+  "timing": {
+    "scope": "Monotonic API through worker join and immediate three-directory FUSE fsync; no observer/validation inserted before Sync",
+    "native_sync": "Product SyncMetadata/Engine.Sync covers accepted metadata; not per-chmod fsync",
+    "validation": "All100k normal/FORCE fields, target ctime bounds, untouched fields and ordinary reopen digest",
+    "limitations": [
+      "Ordinary reopen is not power-loss proof.",
+      "Single pair per axis is not a stable causal estimate.",
+      "Adjacent process CPU includes observers and background work.",
+      "Six metadata read counters exclude SETATTR.",
+      "No new XFS ratio or bbolt performance control.",
+      "No explicit ServeDone observation; ordinary umount, stockWait and process wait0."
+    ]
+  },
+  "rows": [
+    {
+      "case": "sh1a",
+      "variant": "baseline",
+      "axis": "hot-P1",
+      "api_elapsed_ns": 86054479669,
+      "api_through_sync_ns": 86054648243,
+      "terminal_sync_ns": 155656,
+      "worker_join_ns": 5041,
+      "api_end_to_first_sync_ns": 13172,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sh1a/results.json",
+        "sha256": "99a6be7dfe113349b3ad7fd9da0012eaa7fbbd6dc0ec977efacc4a08ed773a2f"
+      }
+    },
+    {
+      "case": "sh1b",
+      "variant": "candidate",
+      "axis": "hot-P1",
+      "api_elapsed_ns": 89284840013,
+      "api_through_sync_ns": 89285007159,
+      "terminal_sync_ns": 154906,
+      "worker_join_ns": 4721,
+      "api_end_to_first_sync_ns": 12501,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sh1b/results.json",
+        "sha256": "ed17d6fd150ad96e041064b63d429f6087abe3cf8a6e4fbad46b30a8f53cf5a2"
+      }
+    },
+    {
+      "case": "sh16b",
+      "variant": "candidate",
+      "axis": "hot-P16",
+      "api_elapsed_ns": 30274639679,
+      "api_through_sync_ns": 30275106777,
+      "terminal_sync_ns": 443532,
+      "worker_join_ns": 13068,
+      "api_end_to_first_sync_ns": 23727,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sh16b/results.json",
+        "sha256": "17b20530170fa9445ffd2dc599e3831d7fdb98e8ba1013ff897fd7c3352a32ed"
+      }
+    },
+    {
+      "case": "sh16a",
+      "variant": "baseline",
+      "axis": "hot-P16",
+      "api_elapsed_ns": 28109626650,
+      "api_through_sync_ns": 28110002370,
+      "terminal_sync_ns": 354364,
+      "worker_join_ns": 12099,
+      "api_end_to_first_sync_ns": 21425,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sh16a/results.json",
+        "sha256": "cd5332fe6f775cd003264f912391388c0c1c2346df15b70a05220ad7643c6a14"
+      }
+    },
+    {
+      "case": "sw1b",
+      "variant": "candidate",
+      "axis": "wide-P1",
+      "api_elapsed_ns": 95206641868,
+      "api_through_sync_ns": 95206834537,
+      "terminal_sync_ns": 174598,
+      "worker_join_ns": 5577,
+      "api_end_to_first_sync_ns": 18472,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sw1b/results.json",
+        "sha256": "34e5b633c13b8bddbad36619c227027603a979c0cfd273fc3240eefbc6485893"
+      }
+    },
+    {
+      "case": "sw1a",
+      "variant": "baseline",
+      "axis": "wide-P1",
+      "api_elapsed_ns": 95633347877,
+      "api_through_sync_ns": 95633571431,
+      "terminal_sync_ns": 202353,
+      "worker_join_ns": 10176,
+      "api_end_to_first_sync_ns": 21547,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sw1a/results.json",
+        "sha256": "85a3bac8a52b739043914cb5aa7527be84f191287d90814f76a84c38036330b6"
+      }
+    },
+    {
+      "case": "sw16a",
+      "variant": "baseline",
+      "axis": "wide-P16",
+      "api_elapsed_ns": 30685086798,
+      "api_through_sync_ns": 30685304976,
+      "terminal_sync_ns": 186172,
+      "worker_join_ns": 16798,
+      "api_end_to_first_sync_ns": 32564,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sw16a/results.json",
+        "sha256": "b454045805a74b5f6504ba297050f9fdde1745b532ac1a3b39d4043bc13115df"
+      }
+    },
+    {
+      "case": "sw16b",
+      "variant": "candidate",
+      "axis": "wide-P16",
+      "api_elapsed_ns": 33872489661,
+      "api_through_sync_ns": 33872827202,
+      "terminal_sync_ns": 313171,
+      "worker_join_ns": 14236,
+      "api_end_to_first_sync_ns": 24678,
+      "succeeded": 6400000,
+      "ref": {
+        "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-cases/sw16b/results.json",
+        "sha256": "22e877bae204b44adc60ee59dd1a052f4f20f73df623517d3d5ed3cbb9bb13a6"
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "axis": "hot-P1",
+      "limit": "51/50",
+      "api_elapsed_ns": {
+        "baseline_ns": 86054479669,
+        "candidate_ns": 89284840013,
+        "ratio": "89284840013/86054479669",
+        "candidate_over_baseline": 1.0375385494912672,
+        "elapsed_change_percent": 3.753854949126716,
+        "throughput_change_percent": -3.618039012591225,
+        "pass_gate": false
+      },
+      "api_through_sync_ns": {
+        "baseline_ns": 86054648243,
+        "candidate_ns": 89285007159,
+        "ratio": "89285007159/86054648243",
+        "candidate_over_baseline": 1.0375384593622201,
+        "elapsed_change_percent": 3.753845936222009,
+        "throughput_change_percent": -3.6180306400685294,
+        "pass_gate": false
+      },
+      "pass_gate": false
+    },
+    {
+      "axis": "hot-P16",
+      "limit": "19/20",
+      "api_elapsed_ns": {
+        "baseline_ns": 28109626650,
+        "candidate_ns": 30274639679,
+        "ratio": "30274639679/28109626650",
+        "candidate_over_baseline": 1.0770203409656456,
+        "elapsed_change_percent": 7.702034096564566,
+        "throughput_change_percent": -7.1512429279274325,
+        "pass_gate": false
+      },
+      "api_through_sync_ns": {
+        "baseline_ns": 28110002370,
+        "candidate_ns": 30275106777,
+        "ratio": "10091702259/9370000790",
+        "candidate_over_baseline": 1.0770225622360914,
+        "elapsed_change_percent": 7.702256223609134,
+        "throughput_change_percent": -7.1514344208517535,
+        "pass_gate": false
+      },
+      "pass_gate": false
+    },
+    {
+      "axis": "wide-P1",
+      "limit": "51/50",
+      "api_elapsed_ns": {
+        "baseline_ns": 95633347877,
+        "candidate_ns": 95206641868,
+        "ratio": "95206641868/95633347877",
+        "candidate_over_baseline": 0.9955381044533879,
+        "elapsed_change_percent": -0.44618955466121835,
+        "throughput_change_percent": 0.4481893286306746,
+        "pass_gate": true
+      },
+      "api_through_sync_ns": {
+        "baseline_ns": 95633571431,
+        "candidate_ns": 95206834537,
+        "ratio": "95206834537/95633571431",
+        "candidate_over_baseline": 0.9955377919321157,
+        "elapsed_change_percent": -0.4462208067884324,
+        "throughput_change_percent": 0.4482208615329588,
+        "pass_gate": true
+      },
+      "pass_gate": true
+    },
+    {
+      "axis": "wide-P16",
+      "limit": "19/20",
+      "api_elapsed_ns": {
+        "baseline_ns": 30685086798,
+        "candidate_ns": 33872489661,
+        "ratio": "11290829887/10228362266",
+        "candidate_over_baseline": 1.1038746568971005,
+        "elapsed_change_percent": 10.387465689710055,
+        "throughput_change_percent": -9.410004681970284,
+        "pass_gate": false
+      },
+      "api_through_sync_ns": {
+        "baseline_ns": 30685304976,
+        "candidate_ns": 33872827202,
+        "ratio": "16936413601/15342652488",
+        "candidate_over_baseline": 1.1038778082373002,
+        "elapsed_change_percent": 10.387780823730015,
+        "throughput_change_percent": -9.410263297454529,
+        "pass_gate": false
+      },
+      "pass_gate": false
+    }
+  ],
+  "counts": {
+    "formal_successes": 51200000,
+    "formal_seed_files": 800000,
+    "formal_generations": 16,
+    "qualification_successes": 4096,
+    "qualification_seed_files": 200000,
+    "qualification_generations": 4
+  },
+  "QA": {
+    "common_baseline_pass_leaves": 22,
+    "baseline_opt_in_skipped": 2,
+    "candidate_opt_in_pass_leaves": 24,
+    "candidate_skipped": 0,
+    "common_formatted_source_sha256": "53fe1a90c3739b6bb558d017a2fbae108760ad9e23a22aa0460f213d76b4a068",
+    "candidate_only_environment": {
+      "COMPACTFS_TEST_NATIVE_ATTR_STRIPES": "1"
+    },
+    "existing_meta_test_exit": 0,
+    "initial_candidate_full_test_exit": 1,
+    "initial_failure": "TestReleasedHandleBackendFailureReachesCloseAndKeepsInode hardlink_test.go:288: Release returned EIO",
+    "baseline_original_repeat_count": 100,
+    "baseline_repeat_reproduced_failure": false,
+    "main_test_fix_commit": "c563234f14b21dd5bd147161f2201d3f08624699",
+    "main_test_fix": "Gate failure until after Release; add completed-failure Release/Flush EIO case. Runtime unchanged.",
+    "fixed_release_repeat_pass_leaves": 200,
+    "fixed_release_race_pass_leaves": 40,
+    "after_test_overlay": [
+      "baseline full go test ./... exit0",
+      "candidate full go test ./... exit0",
+      "candidate -race ./fs/meta ./fs/core with opt-in exit0",
+      "candidate go vet ./... exit0",
+      "candidate pure Go trimpath build exit0"
+    ],
+    "prepare_outer_exit": 1,
+    "prepare_failure": "All five commands0; empty-TMP guard false on intentional replacement regular files and retained empty device lock files",
+    "prepare_recovery": "Separate postguard plus independent14 checks, no original result rewrite or command rerun",
+    "qualification_outer_exit": 0,
+    "qualification_independent_checks": 47,
+    "screen_outer_exit": 0,
+    "screen_independent_checks": 108
+  },
+  "main_go_delta_from_baseline": [
+    "fs/core/hardlink_test.go"
+  ],
+  "final_guard": {
+    "recorded_pids_absent": [
+      1879494,
+      1879496,
+      1879777,
+      1879778,
+      1883958,
+      1883959,
+      1884696,
+      1884697,
+      1884772,
+      1884782,
+      1884852,
+      1884884,
+      1884885,
+      1885009,
+      1885064,
+      1885279,
+      1885280,
+      1888856,
+      1890044,
+      1890539,
+      1891675,
+      1892259,
+      1892260,
+      1892261,
+      1892276,
+      1892281,
+      1892317,
+      1892327,
+      1892347,
+      1892369,
+      1892371,
+      1892387,
+      1892392,
+      1892406,
+      1892407,
+      1892408,
+      1892422,
+      1892427,
+      1892462,
+      1892472,
+      1892499,
+      1892508,
+      1892510,
+      1892524,
+      1892530,
+      1892543,
+      1892696,
+      1892697,
+      1892698,
+      1892713,
+      1892718,
+      1892748,
+      1892760,
+      1892860,
+      1892884,
+      1892886,
+      1892903,
+      1892909,
+      1892925,
+      1892927,
+      1892928,
+      1892942,
+      1892947,
+      1892981,
+      1892990,
+      1893014,
+      1893023,
+      1893025,
+      1893044,
+      1893050,
+      1893059,
+      1893060,
+      1893061,
+      1893079,
+      1893084,
+      1893116,
+      1893125,
+      1893156,
+      1893165,
+      1893167,
+      1893184,
+      1893189,
+      1893202,
+      1893204,
+      1893205,
+      1893223,
+      1893228,
+      1893257,
+      1893266,
+      1893357,
+      1893368,
+      1893370,
+      1893387,
+      1893393,
+      1893409,
+      1893411,
+      1893412,
+      1893427,
+      1893432,
+      1893467,
+      1893476,
+      1893505,
+      1893515,
+      1893517,
+      1893532,
+      1893538,
+      1893552,
+      1893553,
+      1893554,
+      1893569,
+      1893576,
+      1893608,
+      1893638,
+      1893673,
+      1893682,
+      1893684,
+      1893701,
+      1893711,
+      1893720,
+      1893721,
+      1893722,
+      1893739,
+      1893745,
+      1893777,
+      1893787,
+      1893854,
+      1893878,
+      1893880,
+      1893896,
+      1893902,
+      1893915,
+      1893916,
+      1893917,
+      1893933,
+      1893938,
+      1893969,
+      1893978,
+      1894017,
+      1894026,
+      1894028,
+      1894045,
+      1894053,
+      1894068
+    ],
+    "recorded_sids_absent": [
+      1879493,
+      1879496,
+      1879776,
+      1879778,
+      1883958,
+      1883959,
+      1884696,
+      1884697,
+      1884772,
+      1884782,
+      1884852,
+      1884884,
+      1884885,
+      1885009,
+      1885064,
+      1885279,
+      1885280,
+      1888856,
+      1890044,
+      1890539,
+      1891675,
+      1892259,
+      1892260,
+      1892261,
+      1892276,
+      1892281,
+      1892317,
+      1892327,
+      1892347,
+      1892369,
+      1892371,
+      1892387,
+      1892392,
+      1892406,
+      1892407,
+      1892408,
+      1892422,
+      1892427,
+      1892462,
+      1892472,
+      1892499,
+      1892508,
+      1892510,
+      1892524,
+      1892530,
+      1892543,
+      1892696,
+      1892697,
+      1892698,
+      1892713,
+      1892718,
+      1892748,
+      1892760,
+      1892860,
+      1892884,
+      1892886,
+      1892903,
+      1892909,
+      1892925,
+      1892927,
+      1892928,
+      1892942,
+      1892947,
+      1892981,
+      1892990,
+      1893014,
+      1893023,
+      1893025,
+      1893044,
+      1893050,
+      1893059,
+      1893060,
+      1893061,
+      1893079,
+      1893084,
+      1893116,
+      1893125,
+      1893156,
+      1893165,
+      1893167,
+      1893184,
+      1893189,
+      1893202,
+      1893204,
+      1893205,
+      1893223,
+      1893228,
+      1893257,
+      1893266,
+      1893357,
+      1893368,
+      1893370,
+      1893387,
+      1893393,
+      1893409,
+      1893411,
+      1893412,
+      1893427,
+      1893432,
+      1893467,
+      1893476,
+      1893505,
+      1893515,
+      1893517,
+      1893532,
+      1893538,
+      1893552,
+      1893553,
+      1893554,
+      1893569,
+      1893576,
+      1893608,
+      1893638,
+      1893673,
+      1893682,
+      1893684,
+      1893701,
+      1893711,
+      1893720,
+      1893721,
+      1893722,
+      1893739,
+      1893745,
+      1893777,
+      1893787,
+      1893854,
+      1893878,
+      1893880,
+      1893896,
+      1893902,
+      1893915,
+      1893916,
+      1893917,
+      1893933,
+      1893938,
+      1893969,
+      1893978,
+      1894017,
+      1894026,
+      1894028,
+      1894045,
+      1894053,
+      1894068
+    ],
+    "screen_bindings_unchanged": true,
+    "production_unchanged": true,
+    "protected_mounts_unchanged": true,
+    "tmp_empty": true,
+    "owned_mounts_sockets_absent": true
+  },
+  "artifact_refs": [
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/initial-plan.json",
+      "sha256": "21284cd8b26e107cc7c78ae24a9b6308c1cae42a4089a2799016bac9dab24c12"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/mounted-plan.json",
+      "sha256": "7c8ca02d71b2f885a22c8a46a013d9677e5045c56f5635010b34fdc1e36842c2"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/candidate-source-ready.json",
+      "sha256": "a56aee1e81086ca1afdb48632f609cbe79659d93eb5e8b8840a041d540db30d2"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/common-tests-ready.json",
+      "sha256": "b59055dfcd3d01ffd9efe6cda3609cb0b316980b834ba6f3454d1acf1899833e"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/phase.py",
+      "sha256": "fe357336e463660a603cd49bd50d4917c017cc3abb08be5908b5f537f882ce15"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/phase-recovered.py",
+      "sha256": "90071a812453d368306d557e1132ad6600adcb970cf6a1d6f3443b1eab1ccd18"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/run-native.py",
+      "sha256": "5d118a13c426ddde2148a7103599a2408ebb8cb5b9ffea72bc9b788563e15262"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/qa.py",
+      "sha256": "8584d458e9b471da016571040ccbdf2e66aa40774d7d9f4312f0c20642ba69bf"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/prepare-plan.json",
+      "sha256": "21a8302ce4f6366e2007ad512a637eec8f35c71c73e60342e7e0bbfd03a0bebf"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/prepare-ready.json",
+      "sha256": "19c9df893085f040f6112e6264eba74ef001039c7e5d9cd64f926875e424d25c"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/qualification-ready.json",
+      "sha256": "e722af84a0f229716686194f8ab5642f196d34df8e7b036453162095995d8819"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/screen-ready.json",
+      "sha256": "4b02dcce1de6e8486e049c58912bd3ced43288599fdd0866b319991d25a5f566"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate-existing-tests/results.json",
+      "sha256": "6ec554430d6a0143f87428d7017ef4b81b15b4192359058b59cdb980a56c3205"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate-existing-tests-outer-execution.json",
+      "sha256": "36735745c85a7fccdb382fb36b3374aff5c1bbe71406b93e7d86a3b1ee6fb5ce"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate-existing-all/results.json",
+      "sha256": "1a063b063f5cabf173d18f5156684caf9f5257503f37a9130a2e3d3f7a12b4e9"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate-existing-all-outer-execution.json",
+      "sha256": "f1fb738114054a212fcc50ef4d6c28de46f87ecb2f0cb6857c15e1fefd65d9b3"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/baseline-release-diagnostic/results.json",
+      "sha256": "22cb5de2450ca6f665edd0a847327606e775bce97f636d6f44f5575c18d2eeba"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/baseline-release-diagnostic-outer-execution.json",
+      "sha256": "31998924a804faf0a5fe4fd06f9749d86a3f0f58355c097920e43d3a7a8e2c74"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/core-release-fix-qa/results.json",
+      "sha256": "538ac4903e24f0297747b48ef0dd628608c3c795f9c729155e85ce93777d9340"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/core-release-fix-outer-execution.json",
+      "sha256": "a0388bac6e2c3c19846bffeb5b890e3d54c3c4caaa69b77c271e2d7434c960ef"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/core-test-fix-commit.json",
+      "sha256": "319c3e67ac7290c6645b5ec3b265188f282d405ac3c55da0fbf59bd600d54c68"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/meta-contract-qa/results.json",
+      "sha256": "204c8f2f8b97551c10b45be01f54610ad089bd9cfb8028a154e2e32f42ecc397"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/meta-contract-qa-outer-execution.json",
+      "sha256": "f52d34a18af6bc7a0fe293b6f6b603fcbbf3ae3d8c8ba37bf380ce45911cf6cb"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/prepare-run/results.json",
+      "sha256": "45270f1499b07cec2b599d09f173bdb4af2b65b1df8ba702a11e61383e7c44f5"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/prepare-outer-execution.json",
+      "sha256": "e3d268aaec5320b968573e1be97bb320525699c3a689200888163855ed329a28"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/prepare-postguard.json",
+      "sha256": "4a345fdf8dfc5622898e5bcb1b9b8b6aa3958f60440ace2fcdc4af349f902ef3"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/prepare-recovery-review.json",
+      "sha256": "14544a28986d93c894546672396fa2e3f6701f593efda2170adcd40475628ac4"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/qualification-run/results.json",
+      "sha256": "9c8cb7030684cf2cbed0daf80b19d4b174b69985260202b85dfa7a96692bfe2d"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/qualification-outer-execution.json",
+      "sha256": "01dbd6767b3046eec9e1eb7bbe1ebf0ad45f6fffb55ed3543108c1722d364d94"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/qualification-review.json",
+      "sha256": "d171a69d02bbf63df36f322091d36e51df89515fea1de8727af1f8223a8ba49c"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/screen-run/results.json",
+      "sha256": "5c74c7d9e685332aabb3d860dad16e17f65177b6d45dfae11a3e98504b2e776c"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/screen-outer-execution.json",
+      "sha256": "256d79d2f38f82ab18c1c85fc435467d39d9979c65b8573cebcfba1036f9868f"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/tools/screen-review.json",
+      "sha256": "17617dcb388a79c2e75c855b29a2e7e442c2e7bc9bd6eb3db9c99a65ef6b352f"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/root-screen-summary.json",
+      "sha256": "41961ca87a33ebdd595e528b5613fe1dc7a709d14ce02dfe4b5f0ed84e78f0d0"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate/fs/meta/attributes.go",
+      "sha256": "12d52a5b5fc93bea5b8d5100aac7b67ed344ffd683ca5b483328edb6830e84d0"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/candidate/fs/meta/attributes_parallel_test.go",
+      "sha256": "53fe1a90c3739b6bb558d017a2fbae108760ad9e23a22aa0460f213d76b4a068"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/baseline/fs/meta/attributes_parallel_test.go",
+      "sha256": "53fe1a90c3739b6bb558d017a2fbae108760ad9e23a22aa0460f213d76b4a068"
+    },
+    {
+      "path": "/root/compactfs/fs/core/hardlink_test.go",
+      "sha256": "03a6c8a4c5c183b4fa1da09f0584614518ebf2991e1af84c76274ece6a557b4b"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/bin/compactfs-candidate",
+      "sha256": "6b7312ad896d10f3e5373f9797e95ed23e73026388d1fd79da120ccbab5d1afc"
+    },
+    {
+      "path": "/data1/cpfs-native-attrs-stripe-1k7x0h5m/publication-data.json",
+      "sha256": "f51a8396c8e92784b45d4fde057f3698fa6c2602044e093e633e916da6dea8af"
+    }
+  ]
+}

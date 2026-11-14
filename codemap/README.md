@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[当前Native属性准入分片筛选](../docs/metadata-native-attribute-stripe-validation-20261114.md)及[JSON](../docs/metadata-native-attribute-stripe-validation-20261114.json)记录全局写锁改共享锁/已有inode分片的固定八窗负结果：三轴未过门槛，运行时未采用。5120万次修改、完整同步重开与独立终审通过，单pair、原失败及测试修复分别保留；无新XFS或整体达标结论。
+
 [当前 CREATE 分配归因](../docs/metadata-create-allocation-profile-20261113.md)及[配对 JSON](../docs/metadata-create-allocation-profile-20261113.json)以7bf3真实挂载、262144次创建的同进程累计分配差分定位树节点与批次描述符；保留默认采样、边界forced GC、完整重开及离线修正，不将分配比例当作已实现加速。
 
 [父目录请求追踪](../docs/metadata-parent-request-trace-20261113.md)及[配对 JSON](../docs/metadata-parent-request-trace-20261113.json)以实际协议 NodeID 归属当前 CREATE/UNLINK 的 GETATTR，四个 Debug 小窗口全部落在被修改父目录；保留父目录 fence、解析修正与性能证据边界，不据此改变全局 stamp 或宣称 XFS 达标。

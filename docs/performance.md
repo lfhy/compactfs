@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[当前Native属性准入分片筛选](metadata-native-attribute-stripe-validation-20261114.md)及[JSON](metadata-native-attribute-stripe-validation-20261114.json)完成固定八窗、5120万次chmod与16普通代。连续同步耗时变化hotP1 +3.754%、hotP16 +7.702%、wideP1 −0.446%、wideP16 +10.388%；三轴失败，未采用。每轴单pair，保留旧bbolt负结果，不把此前mutex累计等待归属当提速或整体XFS达标；无新XFS、部署或确认边界变化。
+
 [当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)完成同一de692cf运行时的off/cpu/alloc×P1/P16六窗、3840万次确认成功。保留原raw EINTR失败及独立cohort、采样/同步/重开边界和全部CPU分量；行级profile支持下一步验证可选字段取址变量的分配位置，尚无该候选或新XFS性能结论。
 
 [GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)记录已采用的 R5：GETATTR 开始只取统一 clock，具体 core CREATE 按 parent stripe 校验，必要通知及 Lookup/PLUS 全局规则不变。同轮 baseline/candidate/XFS 三轮 shared/split CREATE 通过既定门槛及完整同步重开；split 三个配对吞吐约+9.14%/+12.30%/+9.62%、GETATTR约减半，shared 各对约−2.09%至+2.47%，全部保留。它不改变默认参数或持久化边界，整体 XFS 目标仍未达；较早 R4 失败筛选另列。
