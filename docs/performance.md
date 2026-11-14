@@ -380,3 +380,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 2026-11-15 的[目录索引迭代遍历验证](metadata-directory-index-iterative-validation-20261115.md)将有序 AVL 分页从递归调用改为固定栈中序遍历。100k 条目、256 项页的三组 RAM 名称页中位耗时从 4904/5219/5353ns 降至 4395/4876/4876ns，分配数均为1次、9472B；真实 FUSE 目录 cookie/完整性回归通过。该结果只覆盖 Namespace RAM 页，仍需与 FUSE 往返和同条件 XFS 分开评估，整体 XFS 目标未因此宣称达成。
 
 随后[名称页直接收集验证](metadata-directory-names-direct-validation-20261115.md)在同一固定栈遍历上移除 `ReadDirNames` 的每项闭包回调，仍逐项检查 context。三组中位耗时进一步为 3746/4112/4052ns，分配保持9472B/1次；取消、EOF零分配和真实FUSE目录回归通过。该 RAM 层结果不代表 FUSE 往返或 XFS 端到端已达标。
+
+[属性页直接收集验证](metadata-directory-entries-direct-validation-20261115.md)将 `ReadDirPageSnapshot` 的有序索引回调改为同语义的直接收集。100k 条目、256 项页三组中位耗时从固定栈版本的 24019/26122/26728ns 降至 22967/23944/25212ns，分配保持49152B/1次；索引分歧、取消和完整目录回归通过。该路径用于 RAM 完整属性页，不能代替 FUSE/XFS 端到端对照。

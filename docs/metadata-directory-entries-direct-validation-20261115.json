@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-15",
+  "change": "direct ReadDirPageSnapshot collection on fixed-stack AVL traversal",
+  "scope": "Namespace RAM ReadDirPage attribute paging",
+  "fixture": {
+    "entries": 100000,
+    "page": 256,
+    "engine": "MemoryEngine",
+    "starts": [0, 50000, 99744],
+    "allocations": "49152 B/op, 1 alloc/op in both variants"
+  },
+  "benchmark": {
+    "fixed_stack_callback_ns_op": {
+      "0": [24019, 24015, 24459],
+      "50000": [26175, 25921, 26122],
+      "99744": [26598, 26728, 27163]
+    },
+    "direct_collection_ns_op": {
+      "0": [22665, 22967, 23582],
+      "50000": [23944, 24341, 24410],
+      "99744": [24889, 25212, 25387]
+    },
+    "median_change_percent": {
+      "0": -4.38,
+      "50000": -8.34,
+      "99744": -5.67
+    }
+  },
+  "fuse_regression": {
+    "test": "TestMountedDirectoryNoGaps",
+    "engines": ["bbolt", "pebble", "native"],
+    "modes": ["defaultplus", "explicitauto"],
+    "files": 10000,
+    "instances": 6,
+    "errors": 0
+  },
+  "boundaries": [
+    "Index divergence and attribute ownership checks remain authoritative",
+    "No FUSE cache, write, or persistence boundary changed",
+    "RAM attribute paging is not an end-to-end XFS comparison"
+  ]
+}

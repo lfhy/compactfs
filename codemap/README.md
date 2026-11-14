@@ -132,3 +132,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [目录索引迭代遍历优化](../docs/metadata-directory-index-iterative-validation-20261115.md)记录 `directoryAfter` 从递归改为固定栈中序遍历：100k 条目名称页三组中位耗时改善约6.6%–10.4%，分配数/排序/游标和真实 FUSE 目录完整性保持；这是 RAM 元数据页收益，尚不能等同 XFS 端到端吞吐。
 
 [名称页直接收集优化](../docs/metadata-directory-names-direct-validation-20261115.md)在固定栈遍历上移除 `ReadDirNames` 每项闭包回调，同时保留逐项取消检查、页游标和 EOF 零分配；100k 条目名称页较前一步再改善约14%–23%，仍属于 RAM 层收益。
+
+[属性页直接收集优化](../docs/metadata-directory-entries-direct-validation-20261115.md)让 `ReadDirPageSnapshot` 直接生成属性页，保留索引分歧检查、属性切片清空和取消语义；100k 条目页较固定栈回调路径改善约4%–8%，不改变 FUSE 名称页或持久化边界。

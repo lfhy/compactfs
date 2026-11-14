@@ -7,6 +7,55 @@ import (
 	"fmt"
 )
 
+func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint64, cursor string, limit, capacity int) ([]Entry, error) {
+	var entries []Entry
+	var stack [128]*directoryNode
+	depth := 0
+	node := n.directoryIndex[parent]
+	for node != nil || depth != 0 {
+		for node != nil {
+			if node.name > cursor {
+				stack[depth] = node
+				depth++
+				node = node.left
+				continue
+			}
+			node = node.right
+		}
+		if depth == 0 {
+			break
+		}
+		depth--
+		node = stack[depth]
+		stack[depth] = nil
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		inode := node.inode
+		if n.children[parent][node.name] != inode {
+			return nil, errors.New("metadata directory index diverged from namespace")
+		}
+		entry, ok := n.snapshot.Entries[inode]
+		if !ok {
+			return nil, errors.New("metadata directory index diverged from namespace")
+		}
+		entry.Parent, entry.Name = parent, node.name
+		entry.Chunks, entry.Xattrs = nil, nil
+		if entries == nil {
+			entries = make([]Entry, 0, capacity)
+		}
+		entries = append(entries, entry)
+		if len(entries) == limit {
+			return entries, nil
+		}
+		node = node.right
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
 const (
 	DefaultDirectoryPageSize = 256
 	MaxDirectoryPageSize     = 4096
@@ -124,25 +173,7 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 	if directory.Kind != KindDirectory {
 		return nil, observed, ErrNotDirectory
 	}
-	var entries []Entry
-	var err error
-	directoryAfter(n.directoryIndex[parent], cursor, func(name string, inode uint64, _ Kind) bool {
-		if err = ctx.Err(); err != nil {
-			return false
-		}
-		entry, ok := n.snapshot.Entries[inode]
-		if !ok || n.children[parent][name] != inode {
-			err = errors.New("metadata directory index diverged from namespace")
-			return false
-		}
-		entry.Parent, entry.Name = parent, name
-		entry.Chunks, entry.Xattrs = nil, nil
-		if entries == nil {
-			entries = make([]Entry, 0, min(limit, len(n.children[parent])))
-		}
-		entries = append(entries, entry)
-		return len(entries) < limit
-	})
+	entries, err := n.directoryEntriesAfterLocked(ctx, parent, cursor, limit, min(limit, len(n.children[parent])))
 	if err != nil {
 		return nil, observed, err
 	}
