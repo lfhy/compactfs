@@ -13,4 +13,4 @@
 
 候选的 default PLUS 明细为 bbolt 2.63 s、Pebble 3.08 s、native 2.77 s；同轮基线约为 2.62 s、3.11 s、2.67 s。差异处于环境噪声范围，map 提示和页 stamp 的锁开销抵消了省掉的逐项 `Lookup`。私有正确条件日志 SHA-256 为 `46c67cc58667af569c54500ab0601d669ef284423a935e2359d27b0aefa25623`，保存于 `/data1/cpfs-hint-proper-100k.txt`。
 
-结论是候选不合入，运行时恢复到原有名称页和逐项权威 Lookup；这轮没有改变 FUSE 行为、TTL 或目录缓存策略。它也没有提供新的 XFS 对照或完整 xfstests 结论。后续应优先处理 pprof 指向的 go-fuse `lockNodes` 分配：私有 nil-safe 两节点锁实验在 bridge 微基准中从约 417ns/168B/7 alloc 降到约 170ns/24B/1 alloc，真实 100k 对照约有 8–10% default PLUS 收益，但需要可维护的上游依赖 fork，尚未进入主线。
+结论是候选不合入，运行时恢复到原有名称页和逐项权威 Lookup；这轮没有改变 FUSE 行为、TTL 或目录缓存策略。它也没有提供新的 XFS 对照或完整 xfstests 结论。后续应优先处理 pprof 指向的 go-fuse `lockNodes` 分配：官方提交 [`867294105909fad47329432d0cf6414a17c7532e`](https://github.com/hanwen/go-fuse/commit/867294105909fad47329432d0cf6414a17c7532e) 已在上游实现同一 nil-safe 两节点锁，私有 bridge 微基准从约 417ns/168B/7 alloc 降到约 170ns/24B/1 alloc，真实 100k 对照约有 8–10% default PLUS 收益。但该提交的 pseudo-version 同时包含 `RawFileSystem`/`Init`/连接回调的 API 大改，与当前 compactfs 不兼容；主线继续固定 v2.12.1，等待兼容的正式版本，不维护私有 fork。

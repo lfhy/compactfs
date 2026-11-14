@@ -28,9 +28,11 @@
   ],
   "next_candidate": {
     "scope": "go-fuse bridge lockNodes allocation",
+    "upstream_commit": "867294105909fad47329432d0cf6414a17c7532e",
+    "upstream_pseudoversion": "v2.12.1-0.20261023123222-867294105909",
     "private_microbenchmark": "about 417ns/168B/7 alloc to about 170ns/24B/1 alloc",
     "private_real_screen": "about 8-10% default PLUS wall improvement",
-    "status": "requires maintainable upstream dependency fork; not adopted"
+    "status": "official fix is in an API-migration pseudo-version; wait for compatible release; not adopted"
   },
   "limitations": [
     "No new XFS comparison",
