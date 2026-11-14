@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[首次大目录填充诊断](../docs/metadata-first-directory-fill-diagnostic-20261114.md)及[JSON](../docs/metadata-first-directory-fill-diagnostic-20261114.json)分列六基线、两回复和两CPU样本：100k条目每次4169个PLUS、独立GETATTR为0；保留逐回复直方图、普通重开与采集前失败。分配/注册仅作下一候选线索，无运行时采用、新XFS对照或部署；首次VFS填充与native预加载/暖存储、profile采样边界明确。
+
 [Native批次context复用筛选](../docs/metadata-native-context-validation-20261114.md)及[JSON](../docs/metadata-native-context-validation-20261114.json)保留AB/BA全部32行、6400万正式API及128普通代；native四格约少16B/1alloc，但耗时改善1.2%–2.8%均未过3%组件门，bbolt hotP1控制也失败，候选未采用。共同context语义回归单独提交，普通/race、完整100k/fresh、3657项复算及资源守卫通过；不把小正值或分配下降当FUSE/XFS收益，无新产品或部署。
 
 [当前Native属性准入分片筛选](../docs/metadata-native-attribute-stripe-validation-20261114.md)及[JSON](../docs/metadata-native-attribute-stripe-validation-20261114.json)记录全局写锁改共享锁/已有inode分片的固定八窗负结果：三轴未过门槛，运行时未采用。5120万次修改、完整同步重开与独立终审通过，单pair、原失败及测试修复分别保留；无新XFS或整体达标结论。

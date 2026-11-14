@@ -1,0 +1,1594 @@
+{
+  "schema": 1,
+  "kind": "native first FUSE directory fill diagnostic; no optimization adoption",
+  "base_commit": "e942e3312c2fc3a2c3c2285acb73fce79089f95f",
+  "raw_root": "/data1/cpfs-firstdir-5oobszyf",
+  "inputs": {
+    "product": {
+      "path": "/data1/cpfs-ows-x5e98y2l/bin/compactfs-mounted-baseline",
+      "sha256": "f217eae37d810d26b8a4ee5d456031337010d8715fb3e66cebaac855335f78e2"
+    },
+    "helper": {
+      "path": "/data1/cpfs-firstdir-5oobszyf/bin/metadata-firstdir",
+      "sha256": "9dc51dc792da9adbbe90c09ac6f7e2b5c8dffdcd1082f9bb51f4790e79120357"
+    },
+    "verifier": {
+      "path": "/data1/compactfs-warm-read-f08xn27l/verify-fields.py",
+      "sha256": "6773696a6056bbec8c9bd4f593c45c1ece605c81365ed78d8f8c7e2458e481d7"
+    }
+  },
+  "protocol": {
+    "files": 100000,
+    "directories": 1,
+    "concurrency": 1,
+    "batch": 256,
+    "repeats": 1,
+    "latency": false,
+    "affinity": "0-7",
+    "GOMAXPROCS": "8",
+    "daemon_asyncpreemptoff": false,
+    "helper_asyncpreemptoff": true,
+    "paths": "source layout is mountroot/d000000; helper/verifier root=mountpoint; timer starts before opening d000000; no target pre-stat/scandir/warm pass",
+    "cache": "new copied volume and daemon each case; fresh FUSE VFS inode/directory cache, native RAM metadata preloaded by OpenNamespace, backing storage warm; not all-layer cold",
+    "counts": "six first-pass unprofiled samples and two separately labeled instrumentation samples; no pooling for candidate or XFS conclusion"
+  },
+  "storage": {
+    "metadata": "native RAM preloaded from copied WAL; default SyncInterval50ms",
+    "sync_mode": "backend",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "staging": false,
+    "history": false,
+    "kernel_metadata_cache": true,
+    "readdirplus_auto": false,
+    "direct_io": false,
+    "device_or_global_cache_changes": false
+  },
+  "baseline_samples": [
+    {
+      "id": "v4-b00",
+      "action": "readdir",
+      "helper": {
+        "action": "readdir",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b00/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.524648305,
+        "ops_per_second": 190603.87510448546,
+        "first_batch_ns": 1773665,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 46838864,
+        "heap_objects": 611274,
+        "total_alloc": 114299584,
+        "num_gc": 1,
+        "pause_total_ns": 34240,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "v4-b01",
+      "action": "readdir-stat",
+      "helper": {
+        "action": "readdir-stat",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b01/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.633958203,
+        "ops_per_second": 157739.10571198966,
+        "first_batch_ns": 1597631,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 24572872,
+        "heap_objects": 575760,
+        "total_alloc": 112164392,
+        "num_gc": 1,
+        "pause_total_ns": 33101,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "v4-b02",
+      "action": "readdir-stat",
+      "helper": {
+        "action": "readdir-stat",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b02/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.636299712,
+        "ops_per_second": 157158.6441327825,
+        "first_batch_ns": 1671150,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": -15992800,
+        "heap_objects": 314233,
+        "total_alloc": 115351776,
+        "num_gc": 2,
+        "pause_total_ns": 80174,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "v4-b03",
+      "action": "readdir",
+      "helper": {
+        "action": "readdir",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b03/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.508211753,
+        "ops_per_second": 196768.37343822705,
+        "first_batch_ns": 1455778,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 78101864,
+        "heap_objects": 596370,
+        "total_alloc": 112134304,
+        "num_gc": 1,
+        "pause_total_ns": 39768,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "v4-b04",
+      "action": "readdir",
+      "helper": {
+        "action": "readdir",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b04/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.526177116,
+        "ops_per_second": 190050.07431756117,
+        "first_batch_ns": 1594519,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 37497584,
+        "heap_objects": 300394,
+        "total_alloc": 111107304,
+        "num_gc": 1,
+        "pause_total_ns": 33785,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "v4-b05",
+      "action": "readdir-stat",
+      "helper": {
+        "action": "readdir-stat",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-b05/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.663187797,
+        "ops_per_second": 150786.85170680244,
+        "first_batch_ns": 1634173,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 19733472,
+        "heap_objects": 653713,
+        "total_alloc": 113221616,
+        "num_gc": 1,
+        "pause_total_ns": 34429,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    }
+  ],
+  "baseline_action_median_seconds": {
+    "readdir": 0.524648305,
+    "readdir-stat": 0.636299712
+  },
+  "reply_diagnostic_samples": [
+    {
+      "id": "v4-d00",
+      "action": "readdir",
+      "helper": {
+        "action": "readdir",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-d00/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.53264092,
+        "ops_per_second": 187743.74300795366,
+        "first_batch_ns": 1698381,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 41830632,
+        "heap_objects": 495912,
+        "total_alloc": 118496480,
+        "num_gc": 1,
+        "pause_total_ns": 42098,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ],
+      "reply_trace": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/v4-d00/wire.json",
+        "sha256": "28ec65ed1acdec306df524809edbaa9a1f82903fb903ae8effe1e60465f6a153"
+      },
+      "reply_summary": {
+        "schema": "cpfs-firstdir-replies-v1",
+        "scope": "first observed directory handle through its ReleaseDir; later replies suppressed",
+        "boundary": "adapter callback return; payload excludes reply header; not wire write or kernel consumption ACK; zero-node-id includes dots",
+        "completed": true,
+        "error": "",
+        "record_cap": 16384,
+        "overflow": false,
+        "observed_replies": 4169,
+        "released_fh": 1,
+        "histogram": [
+          {
+            "plus": true,
+            "items": 24,
+            "payload_bytes": 4016,
+            "reason": "buffer-full",
+            "replies": 1
+          },
+          {
+            "plus": true,
+            "items": 24,
+            "payload_bytes": 4032,
+            "reason": "buffer-full",
+            "replies": 4165
+          },
+          {
+            "plus": true,
+            "items": 18,
+            "payload_bytes": 3024,
+            "reason": "iter-exhausted",
+            "replies": 1
+          },
+          {
+            "plus": true,
+            "items": 0,
+            "payload_bytes": 0,
+            "reason": "iter-exhausted",
+            "replies": 2
+          }
+        ],
+        "totals": {
+          "items": 100002,
+          "dot": 2,
+          "non_dot": 100000,
+          "payload_bytes": 16800320,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0
+        },
+        "requested_bytes_values": [
+          4096
+        ],
+        "nonzero_statuses": 0,
+        "cancelled_returns": 0
+      }
+    },
+    {
+      "id": "v4-d01",
+      "action": "readdir-stat",
+      "helper": {
+        "action": "readdir-stat",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/v4-d01/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.64059967,
+        "ops_per_second": 156103.73324107396,
+        "first_batch_ns": 1639107,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 39713856,
+        "heap_objects": 495880,
+        "total_alloc": 116379792,
+        "num_gc": 1,
+        "pause_total_ns": 33334,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ],
+      "reply_trace": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/v4-d01/wire.json",
+        "sha256": "28ec65ed1acdec306df524809edbaa9a1f82903fb903ae8effe1e60465f6a153"
+      },
+      "reply_summary": {
+        "schema": "cpfs-firstdir-replies-v1",
+        "scope": "first observed directory handle through its ReleaseDir; later replies suppressed",
+        "boundary": "adapter callback return; payload excludes reply header; not wire write or kernel consumption ACK; zero-node-id includes dots",
+        "completed": true,
+        "error": "",
+        "record_cap": 16384,
+        "overflow": false,
+        "observed_replies": 4169,
+        "released_fh": 1,
+        "histogram": [
+          {
+            "plus": true,
+            "items": 24,
+            "payload_bytes": 4016,
+            "reason": "buffer-full",
+            "replies": 1
+          },
+          {
+            "plus": true,
+            "items": 24,
+            "payload_bytes": 4032,
+            "reason": "buffer-full",
+            "replies": 4165
+          },
+          {
+            "plus": true,
+            "items": 18,
+            "payload_bytes": 3024,
+            "reason": "iter-exhausted",
+            "replies": 1
+          },
+          {
+            "plus": true,
+            "items": 0,
+            "payload_bytes": 0,
+            "reason": "iter-exhausted",
+            "replies": 2
+          }
+        ],
+        "totals": {
+          "items": 100002,
+          "dot": 2,
+          "non_dot": 100000,
+          "payload_bytes": 16800320,
+          "zero_node_id_items": 2,
+          "non_dot_zero_node_id_items": 0
+        },
+        "requested_bytes_values": [
+          4096
+        ],
+        "nonzero_statuses": 0,
+        "cancelled_returns": 0
+      }
+    }
+  ],
+  "cpu_diagnostic_samples": [
+    {
+      "id": "cpuv200",
+      "action": "readdir",
+      "helper": {
+        "action": "readdir",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv200/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.522634571,
+        "ops_per_second": 191338.28022256875,
+        "first_batch_ns": 1584489,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 39851560,
+        "heap_objects": 517195,
+        "total_alloc": 117931968,
+        "num_gc": 1,
+        "pause_total_ns": 42879,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    },
+    {
+      "id": "cpuv201",
+      "action": "readdir-stat",
+      "helper": {
+        "action": "readdir-stat",
+        "root": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv201/mnt",
+        "files": 100000,
+        "directories": 1,
+        "concurrency": 1,
+        "operations": 100000,
+        "seconds": 0.627994548,
+        "ops_per_second": 159237.05121083313,
+        "first_batch_ns": 1567143,
+        "open_eintr_retries": 0,
+        "repeats": 1,
+        "latency_sampled": false,
+        "paths_precomputed": false,
+        "errors": 0
+      },
+      "protocol_delta": {
+        "lookup_requests": 1,
+        "getattr_requests": 0,
+        "opendir_requests": 1,
+        "readdir_requests": 0,
+        "readdirplus_requests": 4169,
+        "getxattr_requests": 0
+      },
+      "daemon_memory_bracket_delta": {
+        "heap_alloc": 51428936,
+        "heap_objects": 432141,
+        "total_alloc": 120044240,
+        "num_gc": 1,
+        "pause_total_ns": 43184,
+        "staged_inodes": 0
+      },
+      "post_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "fresh_fields": {
+        "completed": true,
+        "files": 100000,
+        "sha256": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+        "fields": [
+          "name_index",
+          "inode",
+          "type",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "scope": "same dataset before/after and across daemon generations only; no cross-system inode/time equality"
+      },
+      "ordinary_generations": [
+        {
+          "role": "measure",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        },
+        {
+          "role": "fresh-verify",
+          "exit_code": 0,
+          "closed": true,
+          "pid_absent": true,
+          "session_after": []
+        }
+      ]
+    }
+  ],
+  "cpu_profile_evidence": [
+    {
+      "case": "cpuv200",
+      "requested_epoch": 1794670166.442346,
+      "profile_seconds": 10,
+      "completed": true,
+      "start_handler_evidence": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv200/profile-start-01.goroutines",
+        "sha256": "6ea977d9c8561fdc2c531baa4189d623abccb102491190f90feceec1a7ecce5d"
+      },
+      "active_before_helper_epoch": 1794670166.464105,
+      "end_handler_evidence": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv200/profile-end.goroutines",
+        "sha256": "c79f7d5953eefbf3ffc91586c5cc15f37bb3e31c43d21d7007b0c11e281d2b6f"
+      },
+      "active_after_helper_epoch": 1794670167.086109,
+      "thread_joined": true,
+      "profile": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv200/firstfill.cpu.pprof",
+        "sha256": "39d187072c0d4776262e8a2a1370a0a7f4725c1cb4f7e6bc64032476b1064905"
+      },
+      "error": null
+    },
+    {
+      "case": "cpuv201",
+      "requested_epoch": 1794670180.4143016,
+      "profile_seconds": 10,
+      "completed": true,
+      "start_handler_evidence": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv201/profile-start-01.goroutines",
+        "sha256": "88287022a2c9556cdfd4390ff70d6cf1e8b770e072719b5b61541c7fd2a7952a"
+      },
+      "active_before_helper_epoch": 1794670180.4358795,
+      "end_handler_evidence": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv201/profile-end.goroutines",
+        "sha256": "ba841c5a923948fbffc762545ec0c3f9b22cfe16974d83f3c004008249f1a6a7"
+      },
+      "active_after_helper_epoch": 1794670181.1579318,
+      "thread_joined": true,
+      "profile": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/cases/cpuv201/firstfill.cpu.pprof",
+        "sha256": "a1a2bd025ed07fe078c6ba2e3c3d1544301e27676f38c03b967e14af0c39a1a1"
+      },
+      "error": null
+    }
+  ],
+  "cpu_notes": {
+    "weighted_10ms_ticks": [
+      32,
+      34
+    ],
+    "aggregated_sample_records": [
+      31,
+      32
+    ],
+    "total_sampled_cpu_ms": [
+      320,
+      340
+    ],
+    "duration_scope": "10s HTTP profile includes idle/background/control; enabled same Profile goroutine observed before and after helper; not exact API CPU or wall proportion",
+    "interpretation": "bridge inode registration, Node creation and allocator/GC are next hypotheses, not measured causal gains"
+  },
+  "source_layout_amd64_bytes": {
+    "Node": 368,
+    "embedded_go_fuse_Inode": 128,
+    "embedded_meta_Entry": 184,
+    "scope": "unsafe.Sizeof source layout, not allocation class or RSS; Entry embedded in same Node allocation"
+  },
+  "qualification": [
+    {
+      "receipt": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/qa/results.json",
+        "sha256": "15e0604e57140bc535fbf373a87ee9ff7c13f05deb5c77f56a23e2b745cfdb05"
+      },
+      "completed": true,
+      "commands": [
+        {
+          "label": "helper-normal",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "pass": 15
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-normal.stdout",
+            "sha256": "addc98c3bf0d705ccf49e0b741daa6e5ac55e368da633edb5155e73193c18219"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-normal.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "helper-race",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "pass": 15
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-race.stdout",
+            "sha256": "ea1c911d11f22d4647bb96695d2e7755a3badf33b35f9c41f9636cefe872730e"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-race.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "helper-build",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {},
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-build.stdout",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-build.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "helper-help",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {},
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-help.stdout",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/helper-help.stderr",
+            "sha256": "82fb4341d2848215432219fd79b97ab73ec43b71220b214cb15571249093c33f"
+          }
+        },
+        {
+          "label": "fuse-normal",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "skip": 26,
+            "pass": 187
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/fuse-normal.stdout",
+            "sha256": "dab2aedb499c5143dfde41f8674647a917afd2b6e44e2d83649916080d814a00"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/fuse-normal.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "fuse-race",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "skip": 26,
+            "pass": 187
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/fuse-race.stdout",
+            "sha256": "e6d8aea94976d646a3f0b7e9c9e4f608f20ad9dc13467d753290124c6d2130a9"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/fuse-race.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "mounted-directory-native",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "pass": 5
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/mounted-directory-native.stdout",
+            "sha256": "b3c2c944f1a12b4a5851a562bd7f0779a15a548bf1c8362786fe5c8ac8a643d1"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/mounted-directory-native.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "diagnostic-product-build",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {},
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/diagnostic-product-build.stdout",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa/diagnostic-product-build.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "receipt": {
+        "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/results.json",
+        "sha256": "3bd723e591d5baacba1ae1f773796fbf528b232f7057a004cec12c9069d3e2f1"
+      },
+      "completed": true,
+      "commands": [
+        {
+          "label": "fuse-normal",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "skip": 26,
+            "pass": 187
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/fuse-normal.stdout",
+            "sha256": "7e79ff6a0e6413d6ce4d7e3aedcc8e0a4e434493fea5a9bb029b94c9e3e0b79d"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/fuse-normal.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "fuse-race",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "skip": 26,
+            "pass": 187
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/fuse-race.stdout",
+            "sha256": "bce5d58124d7af81b1be389bdca31895b644d16166a0bdc2de81b9c9f14ac80e"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/fuse-race.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "mounted-native",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {
+            "pass": 5
+          },
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/mounted-native.stdout",
+            "sha256": "8545e8a0e6f508a2d2b57f11c49d8de664fcd49657058014b55c4aef7b2f2d30"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/mounted-native.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "diagnostic-build",
+          "actual_exit_code": 0,
+          "test_events_including_parents": {},
+          "stdout": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/diagnostic-build.stdout",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "/data1/cpfs-firstdir-5oobszyf/qa-v4/diagnostic-build.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "valid_target_traversals": 10,
+    "formal_uninstrumented": 6,
+    "reply_diagnostic": 2,
+    "cpu_diagnostic": 2,
+    "ordinary_generations": 20,
+    "each_traversal_operations": 100000,
+    "fields_digest": "f7221f8c90e6ead3429cf9207fe3e0c1089fc0278e4f754f3a283b2c4badbdf6",
+    "baseline_checker_checks": 398,
+    "diagnostic_checker_checks": 8519,
+    "guard": {
+      "phase": "publication",
+      "created_epoch": 1794671349.655435,
+      "source_bindings": 3269,
+      "source_unchanged": true,
+      "production_unchanged": true,
+      "protected_mounts_unchanged": true,
+      "recorded_PIDs": 88,
+      "recorded_SIDs": 88,
+      "live_recorded": [],
+      "owned_mounts": [],
+      "owned_sockets": [],
+      "TMP_entries": [],
+      "case_volume_scope": "copied private files retained as raw evidence; not a mount or activeengine",
+      "passed": true
+    }
+  },
+  "history": [
+    {
+      "attempt": "initial baseline",
+      "target_traversals": 0,
+      "helper_actual_exit_code": 2,
+      "outer_actual_exit_code": null,
+      "reason": "old helper supports -repeat, rejected -repeats before target traversal; outer exit was not observed; original preserved"
+    },
+    {
+      "attempt": "first CPU endpoint",
+      "target_traversals": 0,
+      "outer_actual_exit_code": 1,
+      "reason": "goroutine URL404 before helper; retained idle/background profile is not first-fill evidence"
+    },
+    {
+      "attempt": "reply record capacity correction",
+      "target_traversals_before_revision": 0,
+      "reason": "4096-to16384 bounded cap from static wire layout before any valid traversal; original worktree/QA preserved; v4 separately qualified"
+    }
+  ],
+  "decision": {
+    "runtime_candidate_adopted": false,
+    "new_XFS_comparison": false,
+    "production_changed": false,
+    "goal_reached": false,
+    "goal_status": "active",
+    "next": "evaluate Node allocation/bridge registration with public API and inode lifecycle boundary review; reply-wide epoch check remains unmeasured alternate"
+  },
+  "limits": [
+    "Native RAM preloaded and backing storage warm; first FUSE VFS fill only, not all-layer cold.",
+    "Unprofiled, reply and CPU timing cohorts remain separate; six short first passes are not a small-gain adoption test.",
+    "One independent LOOKUP is target directory resolution; counters exclude per-entry internal PLUS Lookup.",
+    "Reply byte length is prepared adapter body, excludes header and kernel consumption ACK.",
+    "100k non-dot sum is not uniqueness proof; timed helper bitmap validates membership/duplicates.",
+    "Daemon memory deltas include adjacent statistics/control and GC; negative retained heap delta is preserved; neither API allocation nor RSS.",
+    "CPU cumulative frames nest; no additive critical-path or exact bottleneck percentages.",
+    "Full fields after traversal and ordinary fresh reopen are not power-loss validation.",
+    "No new full repository test, vet or xfstests run; overlay qualification is scoped to helper and FUSE.",
+    "No runtime, defaults, persistence, protected mounts or deployed binary changes."
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/plan.json",
+      "sha256": "9940cbb4a8ccf62ee079e96d986c41e36065405cad594cab4c53dc20fcb4647f"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/plan-v2.json",
+      "sha256": "5901906cfe824ec4abb113bbf0a70d61bd160bc8c75f60c19bd5a926c6c73819"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/plan-v3.json",
+      "sha256": "2bba56411a4eaee4cbcd74f74088b99d9dc5f2861ad3f01f35dc08431807e9e6"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/plan-v4.json",
+      "sha256": "e37760d16b621d2f1db100d03625584cc33f575a4c6cf9a352e40a601fc5ce8c"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/seed-manifest.json",
+      "sha256": "5cafce1405783f9fb38c2580f3f75d941e23824ae7dc0379baaa9abfb49f19d4"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/bindings.json",
+      "sha256": "86fef808ed01c9100aaa61b5667379331951b09da7c6df402b384ad3d9bd6074"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/bindings-v4.json",
+      "sha256": "fdfb4321e4c1996b21691ac0b70dc9222b8582f60c886d9c529ac7b34d6f5878"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/diagnostic-source-freeze.json",
+      "sha256": "ffb451426f89be4c47d115c5d26220fca5172bdd681631612cc35c73124cdfcc"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/diagnostic-v4-source-freeze.json",
+      "sha256": "011dc3e2916dfae009f199af978cff4f0eaa72ff24a8351d264d18b7ff437161"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/diagnostic-ready-v4.json",
+      "sha256": "2bee7bd7da04ca1a87783973814b365752e034d2cd88a07823af58c04c6f3eab"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/baseline-run/results.json",
+      "sha256": "add7634cdcd2f020522858545b2c65e0fc215cdf4290716ed9b58bbe8dbc9be6"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/original-failure-terminal-guard.json",
+      "sha256": "4e6a20c8809bfd68b00301b77506f5f55e2214c8951bb9895c61f27ed2da6194"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/v4-baseline-run/results.json",
+      "sha256": "87756cba490cbfdc8496ad3f42d5a657d529397f6460dda759e4e23dd0388abe"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/baseline-outer.json",
+      "sha256": "876c63f1a8dc34ce3b0afded3765cf73da987c73964395024de50a0ecb493651"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/baseline-guard.json",
+      "sha256": "66909e9e02a437812cfa4198ed66f31cd7aa9abd279369fcc63cb1cf4e441b69"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/v4-baseline-independent-review.json",
+      "sha256": "0471c0f7cfd93299af12c77bc00f4b442ce883de05830bca7abc3b2dc53117a1"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/v4-diagnostic-run/results.json",
+      "sha256": "24d178a1c53b622a38579aceb14b314fc7ec113939f5ef106e5a744fae1d6d35"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/diagnostic-outer.json",
+      "sha256": "5902946c5f2c88ee2edd5fefac2d9b7c8c03e2e77555e20999bf7ad259511ee4"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/diagnostic-guard.json",
+      "sha256": "5d14ea16ccc182d8bb92f6baa36be3158f913826930c31ad913dd2d336194bfb"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/v4-diagnostic-independent-review.json",
+      "sha256": "a22d04a0bae823a3375a4e5ac6adaebf96d8b82f5f9f8b7078e3b2bf222bcddc"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/checker-source-ready.json",
+      "sha256": "5a574e1ca5da0e03ba38e7fe331d6e8d102444cd6703456f4f5883298d43dcb9"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-plan.json",
+      "sha256": "6a0a6546468e9bf46e733c07bffa76956b75e50c356f440252191927752630a7"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-plan-v2.json",
+      "sha256": "1b7d7be314b8d815325bf09d8eaca6bd949710b8b029b035a9318d76606c0bf5"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-run/results.json",
+      "sha256": "14725a9e177739cb56dc6874a308ead89358f06855b4034354b3efef9b98d9d5"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-outer.json",
+      "sha256": "cba8f61599aebe31d6d0e8246f285574a20ccb53e8acf7cf3042f1ea117992b6"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-v2-run/results.json",
+      "sha256": "510a4f3a5a2219a5c68626fae90775268c6f10a55d995b5df3a77b629907ff4e"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-v2-outer.json",
+      "sha256": "d9d1093f278748dbd409dc1f29dea22593ffed7dac162836db868090875b553f"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-analysis/results.json",
+      "sha256": "6d3a47f82143022607ebe6075428e0a455c0b0805278f7e82cf3fd58f25ed60f"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/size-analysis/results.json",
+      "sha256": "3e2e5ab98b6bb62820375aa0fe30c90b1d3184d0eb19fe766b71dd0bb8761ab8"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/publication-guard.json",
+      "sha256": "8961ce4c4e9a287a1904b3815819c6293fb5d1167ee1cf6b90cd5217592ee496"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/run.py",
+      "sha256": "22ecac351594a3f12c83daf677420f7a7468b18ec404bd5d51a579ba216f9a93"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/run-v3.py",
+      "sha256": "c6c5e30dee1b8172e4b7e2a467c0b8f451f1a9952490279b261798991be965e4"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/run-v4.py",
+      "sha256": "09c3be30de23ccda0a3f6d50491f397bc7839b02f448589ce5c36ae6671ea405"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/run-cpu.py",
+      "sha256": "52c5fc612ecb3fbcaa9dc87a98ce2c47b8982cfd1b97818d103db43db697a9c1"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/run-cpu-v2.py",
+      "sha256": "144e782537fcbc327afaf75b3ed97222c2cbc63c21779e991c7ad68484d8470d"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/check-results-v4.py",
+      "sha256": "23cb35b3de3a91e7bf0872112318e67f62462a7e58f6bb3c8e8466276426ab73"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/guard-publication.py",
+      "sha256": "9338f8c0411495664ace9723de327573b67002aa4b8858133e9d26dcdca2da8d"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/node-size.go",
+      "sha256": "cc87d0ea03c9e77907db5205eb41b2b226ecb934987c8288212b59671e56249a"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/tools/publish.py",
+      "sha256": "b8abbfce87eea6864145dd490b865e58c8edf98010beaf7e7d6ba7d494fb0d16"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-independent-review.json",
+      "sha256": "b55a0ad46b5e0c1261766780773804c683734b6c828d59a1404f46f2b2ee85de"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/publication-numeric-audit.json",
+      "sha256": "b0f430208761addd479499363f380830014ce684aafe0009644e81be5ad8d4b2"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/size-analysis/node-size.stdout",
+      "sha256": "d02b2d7ffeb6912eeddf3c9f5c52c0754a942a44d59de54146d50811abaad96c"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/size-analysis/node-size.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-analysis/cpuv200.stdout",
+      "sha256": "19b2904d99424ddcb61963250888b2424ce520f1fabcf11ee77e5eff183d2e3b"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-analysis/cpuv200.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-analysis/cpuv201.stdout",
+      "sha256": "7743feae7871301e824502964b175f11e143ad0f8c43e73b964a1437e957224b"
+    },
+    {
+      "path": "/data1/cpfs-firstdir-5oobszyf/cpu-analysis/cpuv201.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}
