@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Native锁争用诊断](metadata-mutex-validation-20261114.md)及[JSON](metadata-mutex-validation-20261114.json)记录两例真实FUSE共1280万次chmod、资格/独立差分与race验证。全局写锁的97–98%仅为差分mutex累计delay栈归属，不能当墙钟或预计收益；只支持另立当前native分片锁筛选，保留旧bbolt负结果。临时overlay/采集工具不进入主线，生产和确认边界未变。
+
 [WAL重复修改诊断](metadata-wal-shape-validation-20261114.md)及[JSON](metadata-wal-shape-validation-20261114.json)记录四个既有shared卷的只读扫描，完整校验2560万次chmod与输入不变。三个轴在≤768操作距离内无重复，hot-P16仅部分存在机会；仅降低相同预算连续窗口合并的优先级，不泛化否定所有CIL，也不当作吞吐、回调/时间窗口或磁盘关键路径证据。无运行时、生产或确认边界变化。
 
 [CPU角色分配筛选](metadata-cpu-role-validation-20261114.md)及[JSON](metadata-cpu-role-validation-20261114.json)保留资格Q4和固定S8全部四对：4+4分配的四个连续Sync耗时门均失败，前三API小幅正向、wideP16回退均记录，未采用。角色掩码用taskset及实际TID快照核验；同CPU并集不代表预留或单一原因，observer开销不扣除。主线运行时与生产未变，不将单pair、旧XFS或资格样本池化成采用结论。

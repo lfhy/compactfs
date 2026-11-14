@@ -329,3 +329,5 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 `fs/meta/attributes_deferred_test.go` 保留校验、延迟所有权、失败重试与 metadata-only 回调的共同契约；`attributes_queue_bench_test.go` 测真实100k Namespace 的 native/bbolt 队列及紧接 worker join 的 Sync，`attributes_queue_seed_test.go` 提供默认 skip 的显式 baseline 模板工具。基准要求 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`，每次普通复制已关闭的同引擎模板到独占卷，禁止硬链接，计时外核对全100k字段、模板不变与 fresh 重开。Go 框架自身仍会 GC，API/Sync 分量和实际代数分别记录；[筛选报告](../docs/metadata-attributes-queue-validation-20261114.md)保留64行及全部配对，八格耗时门失败，回调内编码未采用，三种导出无新 option/default/runtime 变化。
 
 [WAL重复修改诊断](../docs/metadata-wal-shape-validation-20261114.md)及[JSON](../docs/metadata-wal-shape-validation-20261114.json)绑定外部overlay解析器、11项合成资格、四卷只读扫描与资源收据。工具及日志不纳入源码；2560万次chmod完整覆盖与操作距离分布不代替FUSE/XFS测试，没有运行时候选或新增包。
+
+[Native锁争用诊断](../docs/metadata-mutex-validation-20261114.md)及[JSON](../docs/metadata-mutex-validation-20261114.json)绑定临时main/stat overlay与collector、16叶工具资格及race、真实挂载资格和固定两例profile。工具/ELF/profile留在外部测试目录；主线未新增包或接口，全部差分与full/fresh及资源证据分别保留。

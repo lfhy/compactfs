@@ -153,3 +153,5 @@ native 继续使用 pointer queue。按值传递加 writer 固定暂存的候选
 属性编码继续在 UpdateAttributes 准入前完成；移入 queue callback 的候选在[真实队列与 Sync 筛选](../docs/metadata-attributes-queue-validation-20261114.md)中八格耗时门全部失败，未采用。共同测试保留完整校验、不可变输入、失败及重试契约；共同基准使用 native/bbolt 默认 SyncInterval 和完整100k Namespace，API 至 worker join 后立即 Sync 的总耗时与两个分量分列，验证在其后。baseline 通过公共 Save/Sync、native Compact、关闭和 fresh 全验一次制备各引擎离线模板；工具默认 skip，需显式 `COMPACTFS_ATTR_PREPARE_SEEDS=1`，基准必须指定 `COMPACTFS_ATTR_SEED_TEMPLATE_ROOT`。每次 `io.Copy` 到新文件，不用硬链接、不打开模板、不跨引擎复用；计时外核对 SHA、卷 ID、模板不变、全100k字段及 fresh 重开。未加入额外强制 GC，Go 基准框架自身仍会 GC。报告保留64行与全部配对；这不是新的 FUSE/XFS 或产品 CLI 测量，三种导出的选项、默认值、运行时和确认边界均未改变。
 
 [WAL重复修改诊断](../docs/metadata-wal-shape-validation-20261114.md)显示，保留相同未完成请求预算、只合并连续≤768个单Put请求时，三个轴无近距离重复，hot-P16仅部分存在机会，因此该方向优先级降低。操作序号距离不能还原collector/50ms时间窗口或证明磁盘无瓶颈；其他CIL算法和更大显式预算仍需另测。引擎与持久边界未改。
+
+[Native锁争用诊断](../docs/metadata-mutex-validation-20261114.md)将全局mutationMu的defer Unlock与RAM mu及NativeEngine.Sync区分；两例97–98%只指差分样本累计waiter delay，不是锁持有时长、墙钟或预期吞吐。证据支持当前native单独筛选既有RLock/parent-inode stripe机制，不覆盖旧bbolt负结果，也未采用运行时候选。主线同步边界与锁结构保持原样。

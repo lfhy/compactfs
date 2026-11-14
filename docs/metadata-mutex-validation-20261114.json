@@ -1,0 +1,367 @@
+{
+  "kind": "owned-mounted-native-mutex-diagnostic",
+  "completed": true,
+  "decision": "Prioritize a separately gated current-native screen of shared parent/inode stripe locking; no runtime candidate or adoption in this step.",
+  "main_before_commit": "31fce05bd2f594a62ae957a90db64c5f16b5f17d",
+  "runtime_source": {
+    "commit": "92a59dcfea2b908d13dbf6fc056620e194f5129b",
+    "root": "/data1/cpfs-ows-x5e98y2l/baseline",
+    "temporary_overlay": "main opt-in mutex sampler and explicit private stat endpoint only; storage/queue/format/commit code unchanged",
+    "runtime_source_files_each_tree_unchanged": 779
+  },
+  "products": {
+    "compactfs": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/bin/compactfs",
+      "sha256": "cfc253b2217a1957f7f427c875285cf7dfd14dce1fb51b134ad6b8b34a39c922"
+    },
+    "chmod-helper": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/bin/chmod-helper",
+      "sha256": "63a659e7a61e65533f19d7d2975b78f74300999b585b3c372498278bb447f1e0"
+    }
+  },
+  "qualification": {
+    "synthetic_leaf_cases": 16,
+    "stat_existing_memory_profile_top_tests": 1,
+    "stat_subtests": 2,
+    "mounted_chmod": 2048,
+    "full_seed_files": 100000,
+    "ordinary_generations": 2,
+    "outer_session": 18634,
+    "outer_actual_exit": 0,
+    "build_and_test_outer_session": 63947,
+    "build_and_test_outer_actual_exit": 0
+  },
+  "diagnostic": {
+    "cases": 2,
+    "chmod": 12800000,
+    "seed_files": 200000,
+    "ordinary_generations": 4,
+    "outer_session": 56793,
+    "outer_actual_exit": 0,
+    "rows": [
+      {
+        "case": "hot16",
+        "targets": 1024,
+        "parallel": 16,
+        "passes": 6250,
+        "succeeded": 6400000,
+        "api_elapsed_ns": 29902679180,
+        "api_through_sync_ns": 29902918434,
+        "timing_scope": "Instrumented diagnostic clock context only; no uninstrumented paired control/adoption claim",
+        "total_differential_contentions": 1699823,
+        "total_differential_delay_ns": 149744718566,
+        "global_mutationMu_contentions": 1330400,
+        "global_mutationMu_delay_ns": 146957294581,
+        "global_delay_fraction": {
+          "numerator": 146957294581,
+          "denominator": 149744718566,
+          "exact": "146957294581/149744718566",
+          "value": 0.9813854938478418
+        },
+        "RAM_mu_contentions": 110582,
+        "RAM_mu_delay_ns": 376159026,
+        "other_exclusive": {
+          "contentions": 258841,
+          "delay_ns": 2411264959
+        },
+        "negative_stack_difference_count": 0,
+        "case_result": {
+          "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/hot16/results.json",
+          "sha256": "7ef1fb0f2e47122a9374d9f3f11a1230e1f77cc313b253c7dbc4b56ca5f8f039"
+        },
+        "independent_parse": {
+          "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-formal-profile-read/hot16.json",
+          "sha256": "1b24e08c041320056513640300013e9f1574ae60368a69542b08131d4f0589de"
+        },
+        "profiles": {
+          "before": {
+            "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/hot16/mutex-before.pb.gz",
+            "sha256": "8092194226b55cac26b6aba0625cf1e025d99102d6f440a2d0ebe2b50893ed16"
+          },
+          "after": {
+            "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/hot16/mutex-after.pb.gz",
+            "sha256": "ffce5ff5e3f04cc18c9afcfc0cba5dfe3bc0a770ce5e0922fc73a8b73ce5cff8"
+          }
+        }
+      },
+      {
+        "case": "wide16",
+        "targets": 100000,
+        "parallel": 16,
+        "passes": 64,
+        "succeeded": 6400000,
+        "api_elapsed_ns": 31886580336,
+        "api_through_sync_ns": 31886840871,
+        "timing_scope": "Instrumented diagnostic clock context only; no uninstrumented paired control/adoption claim",
+        "total_differential_contentions": 2123718,
+        "total_differential_delay_ns": 351311347414,
+        "global_mutationMu_contentions": 1527649,
+        "global_mutationMu_delay_ns": 341930199691,
+        "global_delay_fraction": {
+          "numerator": 341930199691,
+          "denominator": 351311347414,
+          "exact": "341930199691/351311347414",
+          "value": 0.9732967699675671
+        },
+        "RAM_mu_contentions": 180402,
+        "RAM_mu_delay_ns": 540801492,
+        "other_exclusive": {
+          "contentions": 415667,
+          "delay_ns": 8840346231
+        },
+        "negative_stack_difference_count": 0,
+        "case_result": {
+          "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/wide16/results.json",
+          "sha256": "7941b6baaaecc9c9c46dfdfdd479f4011af5d152b3055ab3789731515d865312"
+        },
+        "independent_parse": {
+          "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-formal-profile-read/wide16.json",
+          "sha256": "1794e6034fbb7f9fbd6ee1de9db38880fec5f853bbecbf861367f43f6c56eb42"
+        },
+        "profiles": {
+          "before": {
+            "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/wide16/mutex-before.pb.gz",
+            "sha256": "eff4cd4735defe734fc28791c228198c462d69bba99e1d5a70286e6c627f8106"
+          },
+          "after": {
+            "path": "/data1/cpfs-fuse-mutex-xw6eddne/mounted-cases/wide16/mutex-after.pb.gz",
+            "sha256": "362ddae79f668b3712c91ae249105bff5e8d333ba9002be3f05e78e05181009a"
+          }
+        }
+      }
+    ]
+  },
+  "race_validation": {
+    "outer_session": 55995,
+    "outer_actual_exit": 0,
+    "CGO_ENABLED": "1",
+    "scope": "Only temporary collector lifecycle tests after mounted diagnostics;16leaf passed, no race report; no extra filesystem benchmark"
+  },
+  "configuration": {
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "GOMAXPROCS": 8,
+    "CPU_affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "helper_seed_GODEBUG": "asyncpreemptoff=1",
+    "daemon_GODEBUG": null,
+    "mutex_fraction": 1,
+    "daemon_GC": "default",
+    "codec": "raw",
+    "chunk_size_bytes": 4194304,
+    "writeback": false,
+    "sync_mode": "backend",
+    "workers": 4,
+    "read_workers": 4,
+    "read_cache_bytes": 33554432,
+    "kernel_metadata_cache": true,
+    "history": false,
+    "metadata_backup": false
+  },
+  "method": {
+    "before": "All ordinary pre-observers complete, synchronous cumulative mutex GET finishes before API clock/dispatch",
+    "after": "API end, worker join and count publication immediately followed by three preopened directory fsyncs; stop continuous clock then synchronous mutex GET before any post-observer/full validation",
+    "format": "Owned UDS, one-shot GET, O_EXCL0600 outputs, SHA/bytes/status/type/observed fraction1 plus protobuf types and period1; no forcedGC/reset in diagnostic daemon/helper",
+    "verification": "Full100k normal/FORCE fields/ctime bounds/untouched fields/digest plus ordinaryumount/processwait0 and fresh same-volume full digest, no reseed",
+    "independent_analysis": "Standard Go pprof base subtraction and separate Python gzip/protobuf cumulative stack subtraction; exact attributes.go:25 wrapper vs:74 RAM unlock, exclusive classes and all-stack sums, no negative differences",
+    "interpretation": "Percent denominator is all differential mutex samples accumulated waiter-summed delay, not wall time or critical path"
+  },
+  "historical_candidate": {
+    "same_mechanism": "mutationMu.RLock + existing dirLocks[inode&255] held through encoding/admission/RAM publication; Create uses parent stripe; other mutations keep write side",
+    "prior_result": "Previous real mounted candidate failed with bbolt P16; no current-native mounted rejection in that cohort. Preserve negative result. New mutex evidence supports a new native-only screen, not a new algorithm or assumed gain.",
+    "prior_report": "docs/metadata-fuse-cost-validation-20261113.md",
+    "next_check": "Concurrent dir setter/Create, same inode ordered field updates, different inode progress, full native queue/cancel/reject, structural/chunk exclusion and Sync/fresh; include P1 overhead and bbolt controls."
+  },
+  "limitations": [
+    "Sampler fraction1 adds overhead; one instrumented sample per axis is attribution evidence, no uninstrumented paired throughput control or stable speedup estimate.",
+    "Mutex Unlock attributes approximate cumulative waiter delay, can exceed wall with multiple waiters, and does not give lock hold duration.",
+    "Cumulative init sampling includes seed; pre/post subtraction excludes completed earlier events, but in-flight boundary waits, HTTP/profile encoding and background tasks can enter or leave the event-accounting interval.",
+    "Mutex data does not cover channel admission/backpressure or FUSE kernel waits and does not isolate encoding/admission/RAM-publish costs inside the global lock.",
+    "No CPU/heap/forcedGC/dropcache in mounted diagnostics. Existing prepare stat memory endpoint test triggers GC only in its separate test process.",
+    "All full-field verification is performed by the bound helper; independent reviewers check raw evidence/digests, not a second data-set traversal.",
+    "Ordinary fresh does not prove crash/power-loss recovery or full xfstests.",
+    "No mainline product code/default, filesystem format, durable acknowledgement, production binary/config/mount or host global settings changed; XFS parity is not achieved."
+  ],
+  "resources": {
+    "final": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/final-after-race-resource-review.json",
+      "sha256": "520477272e408d81b847d6d9de9b137d6007022b753def28a9c267035cad8315"
+    },
+    "recorded_pids_absent": 62,
+    "recorded_sids_absent": 55,
+    "hashed_logs": 104,
+    "frozen_diagnostic_bindings_unchanged": 1616,
+    "frozen_analysis_bindings_unchanged": 14,
+    "production_and_three_mounts_unchanged": true
+  },
+  "evidence": {
+    "initial.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/initial.json",
+      "sha256": "6b017097e23a49beefea172ef81c9adb80234e73b81c63b01004500c19833ab3"
+    },
+    "plan.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/plan.json",
+      "sha256": "05d6298fd3f541763222803827e5ab1b33d30b95f4beed3f1a5e78327d226574"
+    },
+    "overlay.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/overlay.json",
+      "sha256": "05a4e3a416fd2232367690693d00fa85da0b706e12aac3600a1c37c248c9b740"
+    },
+    "source-freeze.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/source-freeze.json",
+      "sha256": "99ab7b93b818bc3f5bb50b8e539ccb2c6d6f664b01dbbd593b3217cf7ad77927"
+    },
+    "src/source-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/source-ready.json",
+      "sha256": "2987ba3f9d92a2a3dce18e68567c755f9d06103e35ea68123cf93c2707656a10"
+    },
+    "src/source.diff": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/source.diff",
+      "sha256": "ac18c39027a33eb1396dedba82b01e673fa371c2a518b86cf6bf97b23f716117"
+    },
+    "src/main.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/main.go",
+      "sha256": "2968b5f9442a8a3aa379277dde48afeee6b66c3ee4aebb904aff685ebc789f48"
+    },
+    "src/server.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/server.go",
+      "sha256": "70526fae6d7a40c7763c8ebac6c40105568d8325e1835cc7d45a02312c7f8b1d"
+    },
+    "src/chmod-helper.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/chmod-helper.go",
+      "sha256": "b5d5bd8bd12493e5f03703a1b2814f44b418ce42b3991ea70b3f9f7074e0dc91"
+    },
+    "src/chmod-collectors.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/chmod-collectors.go",
+      "sha256": "88ef854154ea65af4665db3e4bcf7a8766a58b9bd01537a776268169855ab604"
+    },
+    "src/chmod-sync.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/chmod-sync.go",
+      "sha256": "d3a005752c23d4d124293fdb7aa72708a0b9b3a8c2a921eb636c3030eda059a8"
+    },
+    "src/chmod-mutex_test.go": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/chmod-mutex_test.go",
+      "sha256": "e27610bae209b4455236860a40eed992c13ea8f6a20cb15ee156d35b088c5d7d"
+    },
+    "src/run-native.py": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/run-native.py",
+      "sha256": "09c594a05ec5df506e410541b487d55031ead5daf51eb3a44e89f9739cedfd45"
+    },
+    "phase.py": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/phase.py",
+      "sha256": "a075a27f71e664cc9ad20b2ef1bbf05f28ba25becb8cccf3dc66a79d91205cd2"
+    },
+    "prepare-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/prepare-ready.json",
+      "sha256": "4e64f24c7cf6897ae8ece3d72d48bd435f594de78d91ea405d23d94efed3b526"
+    },
+    "prepare-run/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/prepare-run/results.json",
+      "sha256": "34f0cba54053e2776a7ad3b6b2aa5583cd00eb5e66b8a9d1ae04ba79da24635a"
+    },
+    "prepare-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/prepare-outer-execution.json",
+      "sha256": "9a68fa0388ffb2ddb9ebcffadaf90d9516767d1d867e24dc1ef81a8acf7f007b"
+    },
+    "qualification-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/qualification-ready.json",
+      "sha256": "7f639f118d97c9002fc8e5657c37a6a90a64bb6df927cbe8d06e55b27bfefeab"
+    },
+    "qualification-run/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/qualification-run/results.json",
+      "sha256": "48435389dbe95c012753adc3c64957044ebca29241e7f634da72cebed8301d57"
+    },
+    "qualification-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/qualification-outer-execution.json",
+      "sha256": "ac8ac85361c48a830f2a0849470eefe404e9b73582bf0e64ef774849570a82be"
+    },
+    "independent-qualification-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-qualification-review.json",
+      "sha256": "944d9fa37df59cb66277e2673abaa20920eb573b3835aeff026386146311b7c0"
+    },
+    "diagnostic-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/diagnostic-ready.json",
+      "sha256": "2f7294ce7eceb64350623ac54e2999c850607a124c9021d3dd0ae6901dd99b17"
+    },
+    "diagnostic-run/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/diagnostic-run/results.json",
+      "sha256": "c2f4849b3e2643a1cb8cb52451970ec3e8a81146b2f7af516a0635fd85b33ee6"
+    },
+    "diagnostic-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/diagnostic-outer-execution.json",
+      "sha256": "b137fdfeb306c3d4c1f697e56cc2413e656fdfae35fab3e57464745906140159"
+    },
+    "diagnostic-profile-read/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/diagnostic-profile-read/results.json",
+      "sha256": "873ac9b4445d64b30e0d065c9978c643cec94e580e20a70447a81fefe17a5f40"
+    },
+    "diagnostic-profile-read-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/diagnostic-profile-read-outer-execution.json",
+      "sha256": "dacca50bc3edbee00277887c818e3f273076e66729c4608e544ac8f75e783170"
+    },
+    "src/analyze-profiles.py": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/src/analyze-profiles.py",
+      "sha256": "060aeb3cc1712c03a54c2bc5768fe0ff98137566bf2691ef4c53850b90ad39c7"
+    },
+    "independent-profile-read/receipt.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-profile-read/receipt.json",
+      "sha256": "f60366f845ff9842cdaf5409263c521b1e0556065db3a62cb925e18e71614572"
+    },
+    "independent-profile-read/qualification.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-profile-read/qualification.json",
+      "sha256": "2f9671d878351c317f60be13b9c7a53af553e62eb1e002aa732de7945e77a5a5"
+    },
+    "profile-analysis-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/profile-analysis-ready.json",
+      "sha256": "5d8c1b57dd3779d5ec0b35b191bff92d61bbf8b2fd1667024ed470aea40b14b7"
+    },
+    "independent-formal-profile-read/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-formal-profile-read/results.json",
+      "sha256": "2ef0fce3d3450c178b8d6bbfd691873c4c7af3eb304389cedf4a6aefb624b004"
+    },
+    "independent-formal-profile-read-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-formal-profile-read-outer-execution.json",
+      "sha256": "352f6a021499a1460dd891c81c77e2341ed32662aa5f7beb702f66801ef8bc84"
+    },
+    "independent-formal-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-formal-review.json",
+      "sha256": "88b657b46d35684fac6b8e0eae6f31f6a4538d911f88fbe9318e71f75562cff1"
+    },
+    "independent-algebra-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/independent-algebra-review.json",
+      "sha256": "1ce65b3e52c7ba9754efb19fd09536e7c66d93aad638fa89072530da3190a2b3"
+    },
+    "post-resource-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/post-resource-review.json",
+      "sha256": "bc1e9356a4ca67ead1850df761fec84ce0f730dee69f475b3a928588f747a476"
+    },
+    "final-resource-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/final-resource-review.json",
+      "sha256": "86458a080ffc90442da57e6e26043238b155dfb46b5a0044c83709bee669a28e"
+    },
+    "race-ready.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/race-ready.json",
+      "sha256": "aee232b5cb6acc285b874f23bbd686f7bb7bacfd4070e3079d99fec532739700"
+    },
+    "race-validation/results.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/race-validation/results.json",
+      "sha256": "c863f9cdfe851729ba5db65f0a55ce6dc3c26f9209d8f6ed9f01ee8d5042ab66"
+    },
+    "race-outer-execution.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/race-outer-execution.json",
+      "sha256": "32a02282ec9197f19ef9cf49d19e70db333d5405937b314f782778ff7e198a78"
+    },
+    "final-after-race-resource-review.json": {
+      "path": "/data1/cpfs-fuse-mutex-xw6eddne/final-after-race-resource-review.json",
+      "sha256": "520477272e408d81b847d6d9de9b137d6007022b753def28a9c267035cad8315"
+    }
+  }
+}
