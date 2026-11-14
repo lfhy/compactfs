@@ -16,3 +16,4 @@
 
 - Config.NamespaceID绑定每个远程Job；非默认scope采用Job v2，Job/Result proof保留完整scope，默认v1保持兼容。调用方STS必须核对Job.NamespaceID，不接受不同scope的有效签名。
 - 可变授权和即时撤销必须提供 ServerConfig.Guard，将 Authorize、排队、body读取、编码、签名和响应 Write/Flush 同置于准入读锁；更新取得独占门禁并等待已有响应发布后才 ACK。Guard 不得重复取得 Authorize/SignResponse 内使用的 operations 锁。网络读写由请求 context 和 Timeout 设置 deadline，取消回调先退出再清除 deadline；HTTP 仍拥有 body/连接，raw/encoded 缓冲和队列槽在 Guard 返回前按原顺序释放。响应发布不等于远端用户已经消费 TCP 缓冲中的字节。
+- 排队与活跃请求的取消回归使用真实 HTTP、独立客户端 context 和测试 wrapper 可显式取消的独立服务端 context：保持活跃编码 gate，先取消排队请求的两端 context 并等待服务端 handler 返回，再取消活跃请求的两端 context 并等待 handler 返回及撤销/epoch ACK。该回归验证服务端已观察取消后的队列与 Guard 生命周期，不保证客户端断连传播时延；未读 HTTP/1 body 可能推迟断连检测，客户端取消或 Do 返回不证明服务端已观察取消。必须保留零发布、队列/活跃槽释放、编码仅调用一次及更新后旧凭据拒绝的断言，不以固定延迟猜测取消完成。
