@@ -38,6 +38,9 @@ func TestIdentityRegistrationKeepsLookupAccountingForSameChild(t *testing.T) {
 	if winner != child || entry == nil || evicted != nil {
 		t.Fatalf("first registration = winner %p entry %p evicted %p", winner, entry, evicted)
 	}
+	if child.kernelEntry != entry {
+		t.Fatalf("cached kernel entry = %p, want %p", child.kernelEntry, entry)
+	}
 	winner, again, evicted := table.registerNew(child.stableAttr, child, false, false)
 	if winner != child || again != entry || evicted != nil {
 		t.Fatalf("repeat registration = winner %p entry %p evicted %p", winner, again, evicted)
@@ -149,5 +152,22 @@ func TestIdentityRegistrationExistingRejectsReplacedChild(t *testing.T) {
 	}
 	if got := bridge.ids.nodes[old.nodeId].lookupCount; got != 1 {
 		t.Fatalf("old lookup count = %d, want 1", got)
+	}
+}
+
+func TestIdentityRegistrationForgetClearsCachedEntry(t *testing.T) {
+	var table mapIdentityTable
+	table.initIdentityTable(1<<63, false)
+	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	_, entry, evicted := table.registerNew(child.stableAttr, child, false, false)
+	if entry == nil || evicted != nil {
+		t.Fatalf("registration = entry %p evicted %p", entry, evicted)
+	}
+	table.forget(child)
+	if child.kernelEntry != nil {
+		t.Fatalf("cached kernel entry survived forget: %p", child.kernelEntry)
+	}
+	if got := table.registerExisting(child); got != nil {
+		t.Fatalf("stale cached entry registered after forget: %p", got)
 	}
 }

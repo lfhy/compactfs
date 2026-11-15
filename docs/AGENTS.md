@@ -8,6 +8,8 @@
 
 [FUSE inode 生命周期筛选](metadata-fuse-inode-lifetime-screen-20261116.md)记录 `RememberInodes` 的三轮 100k fresh 目录对照：`readdir` 中位 −0.90%、`readdir-stat` −0.16%，未改变 bridge 引用和 FORGET 语义，也没有稳定端到端收益，候选未采用。
 
+[FUSE identity entry 指针缓存](metadata-fuse-identity-entry-cache-validation-20261116.md)记录已有 child 路径缓存 `nodeEntry` 指针的六轮 fresh FUSE 对照：`readdir` 配对中位 +4.48%（5/6 胜），`readdir-stat` +2.55%（6/6 胜）；identity 锁、引用计数、替换和 FORGET 回归保留，整体 XFS 差距仍未消除。
+
 该筛选还包含 bridge `AttrReady` 注册 API 的三轮 fresh 对照：`readdir` 约 `-0.20%`、`readdir-stat` 约 `+0.78%`，属性、lookup 引用和 FORGET 测试通过但收益不足，候选工作树未合入。
 
 [FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。

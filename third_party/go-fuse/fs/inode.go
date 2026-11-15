@@ -91,6 +91,10 @@ type Inode struct {
 	// mutex). When you change this, you MUST increment
 	// changeCounter.
 	hasKernelRef bool
+	// kernelEntry is the identity-table entry for this inode while it has a
+	// kernel reference. It is protected by n.mu; the identity-table mutex
+	// still protects lookupCount and validates the pointer.
+	kernelEntry *nodeEntry
 
 	// Children of this Inode.
 	// When you change this, you MUST increment changeCounter.

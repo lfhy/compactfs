@@ -122,6 +122,7 @@ func (t *mapIdentityTable) registerRoot(root *Inode) {
 	e := &nodeEntry{lookupCount: 1}
 	e.inode.Store(root)
 	t.nodes[1] = e
+	root.kernelEntry = e
 	t.nextNodeId = 2 // the root node has nodeid 1
 }
 
@@ -199,6 +200,7 @@ func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive, k
 	// call - so crediting it now, atomically with the publish above, is
 	// both safe and required (see the doc comment above).
 	child.hasKernelRef = true
+	child.kernelEntry = e
 	child.changeCounter++
 	e.lookupCount++
 
@@ -212,7 +214,7 @@ func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive, k
 func (t *mapIdentityTable) registerExisting(child *Inode) *nodeEntry {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	e := t.nodes[child.nodeId]
+	e := child.kernelEntry
 	if e == nil || e.inode.Load() != child {
 		return nil
 	}
@@ -261,6 +263,9 @@ func (t *mapIdentityTable) forget(n *Inode) {
 		delete(t.stableAttrs, key)
 	}
 	if e, ok := t.nodes[n.nodeId]; ok && e.inode.Load() == n && stillCurrent {
+		if n.kernelEntry == e {
+			n.kernelEntry = nil
+		}
 		delete(t.nodes, n.nodeId)
 	}
 }
