@@ -447,6 +447,27 @@ func (b *rawBridge) RegisterLookupKnownUnique(parent *Inode, name string, child 
 	return fuse.OK
 }
 
+// RegisterLookupExisting credits a lookup for a dentry that the adapter
+// already proved is linked under parent. The parent and child are locked
+// together before checking the dentry, so an unlink or rename that replaces
+// the child makes this method fail and lets the adapter perform a full lookup.
+// The identity table is checked while the child lock is held; a forgotten or
+// replaced node therefore cannot receive a new kernel reference by mistake.
+func (b *rawBridge) RegisterLookupExisting(parent *Inode, name string, child *Inode, out *fuse.EntryOut) fuse.Status {
+	if parent == nil || child == nil || name == "" || name == "." || name == ".." {
+		return fuse.EINVAL
+	}
+	lockNodes(parent, child)
+	if parent.children.get(name) != child || b.ids.registerExisting(child) == nil {
+		unlockNodes(parent, child)
+		return fuse.EAGAIN
+	}
+	child.setEntryOut(out)
+	b.setEntryOutTimeout(out)
+	unlockNodes(parent, child)
+	return fuse.OK
+}
+
 // RegisterLookup completes a lookup whose Node.Lookup call was made by an
 // adapter that already holds the parent inode. Identity registration, lookup
 // references and timeout handling remain owned by the bridge.

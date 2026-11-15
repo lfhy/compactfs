@@ -84,7 +84,7 @@ func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 	parentChanges := parent.changeCounter
 	childChanges := child.changeCounter
 	var out fuse.EntryOut
-	if got := bridge.RegisterLookup(parent, "entry", child, &out); got != fuse.OK {
+	if got := bridge.RegisterLookupExisting(parent, "entry", child, &out); got != fuse.OK {
 		t.Fatalf("RegisterLookup status = %v", got)
 	}
 	if out.NodeId != child.nodeId || out.Ino != child.stableAttr.Ino {
@@ -98,5 +98,29 @@ func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 	}
 	if got := bridge.ids.nodes[child.nodeId].lookupCount; got != 2 {
 		t.Fatalf("lookup count = %d, want 2", got)
+	}
+}
+
+func TestIdentityRegistrationExistingRejectsReplacedChild(t *testing.T) {
+	var bridge rawBridge
+	bridge.ids.initIdentityTable(1<<63, false)
+	parent := &Inode{stableAttr: StableAttr{Ino: 1, Mode: 0o040000}, nodeId: 1}
+	parent.children.init()
+	old := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	newChild := &Inode{stableAttr: StableAttr{Ino: 3}, nodeId: 3}
+	bridge.ids.registerRoot(parent)
+	if _, entry, evicted := bridge.ids.registerNew(old.stableAttr, old, false, false); entry == nil || evicted != nil {
+		t.Fatalf("old registration = entry %p evicted %p", entry, evicted)
+	}
+	if _, entry, evicted := bridge.ids.registerNew(newChild.stableAttr, newChild, false, false); entry == nil || evicted != nil {
+		t.Fatalf("new registration = entry %p evicted %p", entry, evicted)
+	}
+	parent.children.set(parent, "entry", newChild)
+	var out fuse.EntryOut
+	if got := bridge.RegisterLookupExisting(parent, "entry", old, &out); got != fuse.EAGAIN {
+		t.Fatalf("replaced child status = %v, want EAGAIN", got)
+	}
+	if got := bridge.ids.nodes[old.nodeId].lookupCount; got != 1 {
+		t.Fatalf("old lookup count = %d, want 1", got)
 	}
 }

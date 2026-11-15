@@ -42,6 +42,10 @@ type uniqueLookupRegistrar interface {
 	RegisterLookupKnownUnique(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
 }
 
+type existingLookupRegistrar interface {
+	RegisterLookupExisting(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
+}
+
 type rawDirectory struct {
 	mu            sync.Mutex
 	nodeID        uint64
@@ -234,11 +238,14 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				}
 				register := registrar.RegisterLookup
 				if errno == 0 {
-					if !existing {
+					if existing {
+						if fast, ok := b.RawFileSystem.(existingLookupRegistrar); ok {
+							register = fast.RegisterLookupExisting
+						}
+					} else {
 						// A newly constructed single-link inode has an authoritative
-						// uniqueness proof. An already linked child must use the
-						// ordinary path so the bridge can credit the existing dentry
-						// without publishing identity a second time.
+						// uniqueness proof. An already linked child uses the dedicated
+						// bridge path above; this branch registers a new identity.
 						if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
 							if known, ok := b.RawFileSystem.(uniqueLookupRegistrar); ok {
 								register = known.RegisterLookupKnownUnique
