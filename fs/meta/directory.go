@@ -37,7 +37,13 @@ func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint
 		// update both structures while holding the same lock; a published index
 		// node therefore cannot observe a different child in this read section.
 		inode := node.inode
-		entry, ok := n.snapshot.Entries[inode]
+		var entry Entry
+		var ok bool
+		if node.attr != nil {
+			entry, ok = *node.attr, true
+		} else {
+			entry, ok = n.snapshot.Entries[inode]
+		}
 		if !ok {
 			return nil, errors.New("metadata directory index diverged from namespace")
 		}

@@ -425,3 +425,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [同 inode rename no-op](metadata-rename-noop-validation-20261115.md)在命名空间确认目标已指向源 inode 后跳过无意义的 `WriteStamp`；单线程 RAM 基准约降低16%，hardlink/rename 回归通过。该收益只属于 no-op 分支，普通命名修改与 XFS 对照仍未达标。
 
 [关闭句柄命名修改路径](metadata-mutation-openmap-validation-20261115.md)在 `mutateDentry` 已证明无 metadata 引用和打开句柄时跳过 `openMu` map 查找；同一 100k 卷 6 次交错 fresh 挂载中普通 rename 中位 −4.77%，unlink+create −0.08%。非零句柄仍排空并重试，整体命名修改与 XFS parity 仍未完成。
+
+2026-11-15 的[目录属性指针缓存验证](metadata-directory-attr-pointer-validation-20261115.md)让 AVL dentry 直接携带共享的有界 inode 属性视图，生产发布路径同步维护该视图；RAM 页基准从约 20 µs 降至约 14 µs。6 轮 fresh FUSE/XFS 交错中，`readdir` 配对中位数提升 10.29%，`readdir-stat` 提升 5.01%，错误与后台队列均清零。该缓存增加每 inode 一份不含 chunks/xattrs 的属性副本及 dentry 指针；本轮 compactfs 仍明显慢于 XFS，不能宣称 parity。

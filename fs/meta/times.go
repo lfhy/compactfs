@@ -145,7 +145,7 @@ func readTimestamp(data []byte, offset *int) (time.Time, error) {
 func (n *Namespace) publishDirectoryTimesLocked(inode uint64, stamp WriteStamp) {
 	entry := n.snapshot.Entries[inode]
 	entry.ModTime, entry.ChangeTime = stamp.ModTime, stamp.ChangeTime
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.acceptTimesLocked(inode, stamp, true, true)
 }
 

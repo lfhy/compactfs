@@ -64,7 +64,7 @@ func (n *Namespace) ClearChunks(ctx context.Context, inode uint64, first, count 
 	for len(entry.Chunks) > 0 && entry.Chunks[len(entry.Chunks)-1].Hash == "" {
 		entry.Chunks = entry.Chunks[:len(entry.Chunks)-1]
 	}
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.acceptTimesLocked(inode, stamp, true, true)
 	n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
 	return retired, nil

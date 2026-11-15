@@ -107,7 +107,7 @@ func (n *Namespace) ReapOrphan(ctx context.Context, inode uint64) (Entry, error)
 	}); err != nil {
 		return Entry{}, err
 	}
-	delete(n.snapshot.Entries, inode)
+	n.removeEntryLocked(inode)
 	delete(n.timeOrders, inode)
 	delete(n.snapshot.Orphans, inode)
 	delete(n.links, inode)

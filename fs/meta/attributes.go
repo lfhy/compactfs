@@ -66,7 +66,7 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	// transaction. Readers may continue using the previous image during queue
 	// backpressure or synchronous storage I/O.
 	n.mu.Lock()
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	if changed {
 		n.acceptTimesLocked(inode, stamp, update.ModTime != nil, true)
 		n.recordChangeLocked(false, Dentry{}, Dentry{}, inode)

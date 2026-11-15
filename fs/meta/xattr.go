@@ -335,7 +335,7 @@ func (n *Namespace) mutateXattr(ctx context.Context, inode uint64, name string, 
 		return err
 	}
 	n.mu.Lock()
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.acceptTimesLocked(inode, stamp, false, true)
 	n.recordChangeLocked(false, Dentry{}, Dentry{}, inode)
 	n.mu.Unlock()
@@ -382,7 +382,7 @@ func (n *Namespace) RestoreAttributes(ctx context.Context, inode uint64, source 
 		return Entry{}, err
 	}
 	n.mu.Lock()
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.acceptTimesLocked(inode, stamp, true, true)
 	n.recordChangeLocked(false, Dentry{}, Dentry{}, inode)
 	n.mu.Unlock()

@@ -252,7 +252,7 @@ cached 模式要求 FUSE 拥有数据修改路径。同 core 的外部 SDK/Afero
 
 SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Handle 引用管理；打开不复制完整 manifest。数据读写按原路径加载引用，FUSE OpenData 的 inode 入口保持不变。
 
-目录读取：fh 名字游标 → Namespace 短 RAM 读锁 → 每目录 AVL seek(name) → 有限当前属性页，不等待引擎队列或数据库事务；属性页用 AVL 节点 inode 直接查询 snapshot，省掉每项的 children 哈希查询。Open/Load 从完整持久 dentry 重建，成功拓扑发布同时维护哈希与有序树。FUSE cookie 记录序号，Afero 同样分页；rename/unlink 的持久记录仍与 inode 同事务，显式 Sync 排空边界不变。CLI 的 directory-page-size 经 fs/option 作用到同一个 core；见[RAM 目录](../docs/metadata-ram.md)及[child查询验证](../docs/metadata-directory-index-child-lookup-validation-20261115.md)。
+目录读取：fh 名字游标 → Namespace 短 RAM 读锁 → 每目录 AVL seek(name) → 有限当前属性页，不等待引擎队列或数据库事务；属性页用 AVL 节点 inode 直接取共享的有界属性视图，省掉每项的 children 和完整属性 map 查询。Open/Load 从完整持久 dentry 重建，成功拓扑、属性、哈希与有序树同时发布；属性视图不含 chunks/xattrs，生产修改统一维护。FUSE cookie 记录序号，Afero 同样分页；rename/unlink 的持久记录仍与 inode 同事务，显式 Sync 排空边界不变。CLI 的 directory-page-size 经 fs/option 作用到同一个 core；见[RAM 目录](../docs/metadata-ram.md)及[目录属性指针缓存验证](../docs/metadata-directory-attr-pointer-validation-20261115.md)。
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 

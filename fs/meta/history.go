@@ -982,16 +982,16 @@ func (n *Namespace) RestoreEntry(ctx context.Context, source Entry, parent uint6
 	n.acceptTimesLocked(restored.Inode, stamp, true, true)
 	if target.Inode != 0 {
 		n.acceptTimesLocked(target.Inode, stamp, false, true)
-		n.snapshot.Entries[target.Inode] = target
+		n.publishEntryLocked(target)
 		n.removeDentryLocked(Dentry{Parent: parent, Name: name, Inode: target.Inode})
 		if displaced.Inode != 0 {
-			delete(n.snapshot.Entries, displaced.Inode)
+			n.removeEntryLocked(displaced.Inode)
 			delete(n.timeOrders, displaced.Inode)
 			delete(n.children, displaced.Inode)
 			delete(n.links, displaced.Inode)
 		}
 	}
-	n.snapshot.Entries[restored.Inode] = restored
+	n.publishEntryLocked(restored)
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: restored.Inode})
 	restored = n.snapshot.Entries[restored.Inode]
 	n.recordChangeLocked(true, Dentry{Parent: parent, Name: name}, Dentry{}, parent, restored.Inode, target.Inode)

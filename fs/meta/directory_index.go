@@ -12,6 +12,11 @@ type directoryNode struct {
 	left, right *directoryNode
 	height      uint8
 	kind        Kind
+	// attr points at the Namespace-owned bounded inode view. It is shared by
+	// hard-link aliases and updated while Namespace.mu is held; directory
+	// readers therefore avoid a second snapshot map lookup without retaining
+	// chunk or xattr payloads.
+	attr *Entry
 }
 
 func directoryHeight(node *directoryNode) int {
@@ -55,17 +60,21 @@ func directoryRotateRight(node *directoryNode) *directoryNode {
 	return root
 }
 
-func directoryInsert(node *directoryNode, name string, inode uint64, kind Kind) *directoryNode {
+func directoryInsert(node *directoryNode, name string, inode uint64, kind Kind, attrs ...*Entry) *directoryNode {
+	var attr *Entry
+	if len(attrs) != 0 {
+		attr = attrs[0]
+	}
 	if node == nil {
-		return &directoryNode{name: name, inode: inode, kind: kind, height: 1}
+		return &directoryNode{name: name, inode: inode, kind: kind, height: 1, attr: attr}
 	}
 	switch {
 	case name < node.name:
-		node.left = directoryInsert(node.left, name, inode, kind)
+		node.left = directoryInsert(node.left, name, inode, kind, attr)
 	case name > node.name:
-		node.right = directoryInsert(node.right, name, inode, kind)
+		node.right = directoryInsert(node.right, name, inode, kind, attr)
 	default:
-		node.inode, node.kind = inode, kind
+		node.inode, node.kind, node.attr = inode, kind, attr
 		return node
 	}
 	return directoryBalance(node)
@@ -91,7 +100,7 @@ func directoryDelete(node *directoryNode, name string) *directoryNode {
 		for successor.left != nil {
 			successor = successor.left
 		}
-		node.name, node.inode, node.kind = successor.name, successor.inode, successor.kind
+		node.name, node.inode, node.kind, node.attr = successor.name, successor.inode, successor.kind, successor.attr
 		node.right = directoryDelete(node.right, successor.name)
 	}
 	return directoryBalance(node)
@@ -169,10 +178,23 @@ func directoryNamesAfter(ctx context.Context, node *directoryNode, after string,
 	return entries, nil
 }
 
-func buildDirectoryIndex(snapshot Snapshot) map[uint64]*directoryNode {
+func buildDirectoryAttrs(snapshot Snapshot) map[uint64]*Entry {
+	attrs := make(map[uint64]*Entry, len(snapshot.Entries))
+	for inode, entry := range snapshot.Entries {
+		entry.Chunks, entry.Xattrs = nil, nil
+		attrs[inode] = &entry
+	}
+	return attrs
+}
+
+func buildDirectoryIndex(snapshot Snapshot, attrsByInode ...map[uint64]*Entry) map[uint64]*directoryNode {
 	index := make(map[uint64]*directoryNode)
+	var attrs map[uint64]*Entry
+	if len(attrsByInode) != 0 {
+		attrs = attrsByInode[0]
+	}
 	for _, dentry := range snapshotDentries(snapshot) {
-		index[dentry.Parent] = directoryInsert(index[dentry.Parent], dentry.Name, dentry.Inode, snapshot.Entries[dentry.Inode].Kind)
+		index[dentry.Parent] = directoryInsert(index[dentry.Parent], dentry.Name, dentry.Inode, snapshot.Entries[dentry.Inode].Kind, attrs[dentry.Inode])
 	}
 	return index
 }

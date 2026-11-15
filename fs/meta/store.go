@@ -590,10 +590,14 @@ type Namespace struct {
 	// mutationMu admits concurrent creates while excluding structural and
 	// chunk-manifest mutations during the bbolt commit window. mu protects the
 	// in-memory maps, which remain authoritative for path reads.
-	mutationMu     sync.RWMutex
-	mu             sync.RWMutex
-	snapshot       Snapshot
-	children       map[uint64]map[string]uint64
+	mutationMu sync.RWMutex
+	mu         sync.RWMutex
+	snapshot   Snapshot
+	children   map[uint64]map[string]uint64
+	// directoryAttrs is a bounded per-inode attribute view shared by every
+	// directory AVL node for that inode. Chunk and xattr payloads stay in the
+	// snapshot map and are never retained by this hot-path view.
+	directoryAttrs map[uint64]*Entry
 	directoryIndex map[uint64]*directoryNode
 	links          map[uint64]map[Dentry]struct{}
 	dirLocks       [256]sync.Mutex
@@ -601,6 +605,33 @@ type Namespace struct {
 	timeEpoch      atomic.Uint64
 	timeOrders     map[uint64]inodeTimeOrder
 	changes        *changeJournal
+}
+
+// publishEntryLocked installs one complete inode image and keeps the bounded
+// attribute view used by directory pages in lockstep. Callers hold n.mu.
+func (n *Namespace) publishEntryLocked(entry Entry) {
+	n.snapshot.Entries[entry.Inode] = entry
+	if n.directoryAttrs == nil {
+		return
+	}
+	attr := n.directoryAttrs[entry.Inode]
+	if attr == nil {
+		copy := entry
+		copy.Chunks, copy.Xattrs = nil, nil
+		n.directoryAttrs[entry.Inode] = &copy
+		return
+	}
+	*attr = entry
+	attr.Chunks, attr.Xattrs = nil, nil
+}
+
+// removeEntryLocked removes an inode from both the full snapshot and the
+// bounded directory-page attribute map. Callers hold n.mu.
+func (n *Namespace) removeEntryLocked(inode uint64) {
+	delete(n.snapshot.Entries, inode)
+	if n.directoryAttrs != nil {
+		delete(n.directoryAttrs, inode)
+	}
 }
 
 func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
@@ -632,7 +663,8 @@ func OpenNamespace(ctx context.Context, engine Engine) (*Namespace, error) {
 		return nil, err
 	}
 	setSnapshotNlinks(&snapshot)
-	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), directoryIndex: buildDirectoryIndex(snapshot), links: buildLinks(snapshot), timeOrders: make(map[uint64]inodeTimeOrder)}, nil
+	attrs := buildDirectoryAttrs(snapshot)
+	return &Namespace{store: store, volumeID: volumeID, snapshot: snapshot, children: buildChildren(snapshot), directoryAttrs: attrs, directoryIndex: buildDirectoryIndex(snapshot, attrs), links: buildLinks(snapshot), timeOrders: make(map[uint64]inodeTimeOrder)}, nil
 }
 
 // VolumeID returns the stable identifier used to scope remote metadata backups.
@@ -696,7 +728,8 @@ func (n *Namespace) Load(ctx context.Context) error {
 		return err
 	}
 	children := buildChildren(snapshot)
-	directoryIndex := buildDirectoryIndex(snapshot)
+	attrs := buildDirectoryAttrs(snapshot)
+	directoryIndex := buildDirectoryIndex(snapshot, attrs)
 	links := buildLinks(snapshot)
 	n.mu.Lock()
 	if err := ctx.Err(); err != nil {
@@ -705,6 +738,7 @@ func (n *Namespace) Load(ctx context.Context) error {
 	}
 	n.snapshot = snapshot
 	n.children = children
+	n.directoryAttrs = attrs
 	n.directoryIndex = directoryIndex
 	n.links = links
 	n.timeOrders = make(map[uint64]inodeTimeOrder)
@@ -848,8 +882,8 @@ func (n *Namespace) create(ctx context.Context, parent uint64, name string, kind
 		return Entry{}, err
 	}
 	n.mu.Lock()
-	n.snapshot.Entries[inode] = entry
-	n.snapshot.Entries[parent] = parentEntry
+	n.publishEntryLocked(entry)
+	n.publishEntryLocked(parentEntry)
 	n.acceptTimesLocked(inode, stamp, true, true)
 	n.acceptTimesLocked(parent, stamp, true, true)
 	n.addDentryLocked(Dentry{Parent: parent, Name: name, Inode: inode})
@@ -979,7 +1013,7 @@ func (n *Namespace) UpdateFileChunk(ctx context.Context, inode uint64, update Fi
 		}
 		entry.Chunks[update.Index] = update.Ref
 	}
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	if !update.PreserveTimes {
 		n.acceptTimesLocked(inode, stamp, true, true)
 	}
@@ -1067,7 +1101,7 @@ func (n *Namespace) Modify(ctx context.Context, inode uint64, change func(*Entry
 	// mutationMu excludes every other publisher while the callback owns its
 	// independent entry. Keep RAM readers available until the engine accepts it.
 	n.mu.Lock()
-	n.snapshot.Entries[inode] = cloneEntry(entry)
+	n.publishEntryLocked(cloneEntry(entry))
 	n.acceptTimesLocked(inode, stamp, true, true)
 	n.recordChangeLocked(true, Dentry{}, Dentry{}, inode)
 	n.mu.Unlock()
@@ -1090,7 +1124,7 @@ func (n *Namespace) updateLocked(ctx context.Context, entry Entry) error {
 	}); err != nil {
 		return err
 	}
-	n.snapshot.Entries[entry.Inode] = cloneEntry(entry)
+	n.publishEntryLocked(cloneEntry(entry))
 	n.acceptTimesLocked(entry.Inode, stamp, true, true)
 	n.recordChangeLocked(true, Dentry{}, Dentry{}, entry.Inode)
 	return nil

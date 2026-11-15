@@ -106,18 +106,22 @@ func (n *Namespace) addDentryLocked(dentry Dentry) {
 	}
 	n.children[dentry.Parent][dentry.Name] = dentry.Inode
 	entry := n.snapshot.Entries[dentry.Inode]
-	n.directoryIndex[dentry.Parent] = directoryInsert(n.directoryIndex[dentry.Parent], dentry.Name, dentry.Inode, entry.Kind)
+	var attr *Entry
+	if n.directoryAttrs != nil {
+		attr = n.directoryAttrs[dentry.Inode]
+	}
+	n.directoryIndex[dentry.Parent] = directoryInsert(n.directoryIndex[dentry.Parent], dentry.Name, dentry.Inode, entry.Kind, attr)
 	if entry.Kind == KindDirectory {
 		if entry.Nlink == 0 {
 			entry.Nlink = 2
 		}
 		parent := n.snapshot.Entries[dentry.Parent]
 		parent.Nlink++
-		n.snapshot.Entries[dentry.Parent] = parent
+		n.publishEntryLocked(parent)
 	} else {
 		entry.Nlink = uint32(len(n.links[dentry.Inode]))
 	}
-	n.snapshot.Entries[dentry.Inode] = entry
+	n.publishEntryLocked(entry)
 }
 
 func (n *Namespace) removeDentryLocked(dentry Dentry) {
@@ -133,10 +137,10 @@ func (n *Namespace) removeDentryLocked(dentry Dentry) {
 	if entry.Kind == KindDirectory {
 		parent := n.snapshot.Entries[dentry.Parent]
 		parent.Nlink--
-		n.snapshot.Entries[dentry.Parent] = parent
+		n.publishEntryLocked(parent)
 	} else {
 		entry.Nlink = uint32(len(n.links[dentry.Inode]))
-		n.snapshot.Entries[dentry.Inode] = entry
+		n.publishEntryLocked(entry)
 	}
 }
 
@@ -199,7 +203,7 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 	}); err != nil {
 		return Entry{}, err
 	}
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.publishDirectoryTimesLocked(parent, stamp)
 	n.acceptTimesLocked(inode, stamp, false, true)
 	n.addDentryLocked(dentry)
@@ -302,7 +306,7 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	}); err != nil {
 		return Entry{}, err
 	}
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.publishDirectoryTimesLocked(parent, stamp)
 	n.acceptTimesLocked(inode, stamp, false, true)
 	n.removeDentryLocked(dentry)
@@ -313,9 +317,9 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 			}
 			n.snapshot.Orphans[inode] = orphanPath
 			entry.Nlink = 0
-			n.snapshot.Entries[inode] = entry
+			n.publishEntryLocked(entry)
 		} else {
-			delete(n.snapshot.Entries, inode)
+			n.removeEntryLocked(inode)
 			delete(n.timeOrders, inode)
 		}
 		delete(n.links, inode)
@@ -462,7 +466,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	n.acceptTimesLocked(inode, stamp, false, true)
 	if target.Inode != 0 {
 		n.acceptTimesLocked(target.Inode, stamp, false, true)
-		n.snapshot.Entries[target.Inode] = target
+		n.publishEntryLocked(target)
 		n.removeDentryLocked(Dentry{Parent: newParent, Name: newName, Inode: target.Inode})
 		if removed.Inode != 0 {
 			if orphanPath != "" {
@@ -471,9 +475,9 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 				}
 				n.snapshot.Orphans[target.Inode] = orphanPath
 				target.Nlink = 0
-				n.snapshot.Entries[target.Inode] = target
+				n.publishEntryLocked(target)
 			} else {
-				delete(n.snapshot.Entries, target.Inode)
+				n.removeEntryLocked(target.Inode)
 				delete(n.timeOrders, target.Inode)
 			}
 			delete(n.links, target.Inode)
@@ -482,7 +486,7 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	}
 	n.removeDentryLocked(source)
 	entry.Nlink = n.snapshot.Entries[inode].Nlink
-	n.snapshot.Entries[inode] = entry
+	n.publishEntryLocked(entry)
 	n.addDentryLocked(destination)
 	n.recordChangeLocked(true, source, destination, parent, newParent, inode, target.Inode)
 	return removed, nil
