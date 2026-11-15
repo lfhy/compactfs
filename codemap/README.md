@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[当前 FUSE 元数据瓶颈校准](../docs/metadata-fuse-bottleneck-validation-20261115.md)记录 current HEAD 的 native/FUSE 同卷结果：剩余差距集中在逐项 Node 构造、identity 注册和 lookup 引用，meta RAM Lookup 已是零分配；轻量 regular-file inode 候选已因无稳定收益和 `Operations()` 类型风险拒绝，下一步需要协议级批量登记设计。
+
 [Lookup 关闭文件内联快路径](../docs/metadata-lookup-closed-fastpath-validation-20261115.md)记录 `FileSystem.Lookup` 在 `LookupAttr` 已包含完整值、没有 staging 且没有打开句柄时直接返回，待写或打开句柄继续经过 `currentAttr`；不改变属性确认边界或 FUSE 缓存语义。
 
 [已有 child 引用登记快路径](../docs/metadata-existing-child-registration-validation-20261115.md)记录 go-fuse bridge 对仍挂在同一父 inode 下的 stable child 直接增加 lookup 引用；identity 被替换、首次登记和独占创建仍走完整路径。

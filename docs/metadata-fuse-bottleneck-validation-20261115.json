@@ -1,0 +1,45 @@
+{
+  "commit": "36f34e1a67ce24111486c890774cd5a4ef27a0b4",
+  "binary_sha256": "1a4624e82d150130ee0ab6ab4aa57fbca2a6af866a8edf102140e982688863ee",
+  "dataset": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+  "filesystem": "/data1",
+  "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+  "files": 100000,
+  "concurrency": 1,
+  "repeats": 3,
+  "cache_policy": "host page cache retained; fresh FUSE mount for compactfs; no global cache drop",
+  "compactfs": {
+    "codec": "raw",
+    "chunk_size": 4194304,
+    "worker_mode": "local",
+    "metadata_backup": false,
+    "kernel_metadata_cache": true,
+    "readdir_ops_per_second": 359594.28070474695,
+    "readdir_stat_ops_per_second": 297284.94122453744,
+    "errors": 0,
+    "operations": 300000
+  },
+  "native_xfs": {
+    "readdir_ops_per_second": 5032385.666336425,
+    "readdir_stat_ops_per_second": 652552.7624798868,
+    "errors": 0,
+    "operations": 300000
+  },
+  "rejected_candidate": {
+    "name": "bridge duplicate setEntryOut removal",
+    "interleaved_runs": 3,
+    "readdir_delta_percent": 0.14,
+    "readdir_stat_delta_percent": -0.38,
+    "decision": "reject_noise"
+  },
+  "rejected_lazy_file_candidate": {
+    "name": "READDIRPLUS regular-file lightweight inode",
+    "interleaved_runs": 3,
+    "readdir_delta_percent": 0.48,
+    "readdir_stat_delta_percent": -2.82,
+    "focused_regressions": "compile, mount, hardlink, open-unlink, rename, dots",
+    "decision": "reject_unstable_and_operations_type_risk"
+  },
+  "decision": "no_runtime_change",
+  "production_mount_touched": false
+}

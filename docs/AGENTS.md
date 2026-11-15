@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[当前 FUSE 元数据瓶颈校准](metadata-fuse-bottleneck-validation-20261115.md)及[JSON](metadata-fuse-bottleneck-validation-20261115.json)绑定 `36f34e1` 和同卷 native/FUSE 100k 目录校准，保留逐项 Node/identity/lookup 引用的 pprof 归因、bridge wire 负结果及轻量 inode 负结果；下一项协议级批量方案仍是未验证计划，不得写成已采用。
+
 [关闭句柄命名修改路径](metadata-mutation-openmap-validation-20261115.md)及[JSON](metadata-mutation-openmap-validation-20261115.json)记录 `mutateDentry` 在零 `metadataRefs`/零 `openHandleCount` 时跳过 `openMu` 的真实挂载对照：普通 rename 中位 −4.77%，unlink+create 持平；非零句柄、目录引用和同步边界继续走原路径。
 [Lookup 关闭文件内联快路径](metadata-lookup-closed-fastpath-validation-20261115.md)及[JSON](metadata-lookup-closed-fastpath-validation-20261115.json)记录 `namespace.LookupAttr` 已有完整快照且无 staging/打开句柄时的 core `Lookup` 直接返回：RAM closed-file 中位数约减少21%，保持0分配；同一100k文件卷24次 fresh FUSE 交错中 `readdir` +0.17%、`readdir-stat` +1.09%，属于噪声范围。待写和打开句柄仍走 `currentAttr`，一致性、TTL、权限及确认边界不变，不宣称达到XFS。
 
