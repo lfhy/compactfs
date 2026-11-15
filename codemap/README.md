@@ -26,6 +26,8 @@
 
 [已有 child 引用登记快路径](../docs/metadata-existing-child-registration-validation-20261115.md)记录 go-fuse bridge 对仍挂在同一父 inode 下的 stable child 直接增加 lookup 引用；READDIRPLUS 现在显式把已有 child 送入该路径，新 child 才使用 known-unique 首登记；identity 被替换、首次登记和独占创建仍走完整路径，真实结果见[验证报告](../docs/metadata-readdir-existing-child-registration-fastpath-validation-20261115.md)。
 
+[READDIRPLUS 已有 dentry 批处理](../docs/metadata-fuse-existing-batch-validation-20261116.md)记录 raw 以 24 项窗口把稳定 child 登记合并到 bridge 的一次 identity 临界区；批次逐项复核 dentry、stable identity 和 FORGET 所有权，缺失项回退原路径。bridge 的有界 scratch 使用栈指针数组，48 项扩大窗口和页指针候选均已筛除。
+
 [READDIRPLUS 已解析父节点快路径](../docs/metadata-known-parent-lookup-validation-20261115.md)记录 raw 目录句柄复用 bridge 已解析父 inode、再由 go-fuse 完成 child/lookup/FORGET 登记；非 compactfs bridge 和失败路径仍回退原 Lookup。
 
 [独占挂载负 dentry 缓存](../docs/metadata-negative-cache-validation-20261115.md)记录独占本地 FUSE 挂载为稳定缺失项设置有界 NegativeTimeout；普通/远端挂载不启用，真实创建后失效回归见报告。

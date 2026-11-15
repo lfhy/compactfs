@@ -254,7 +254,7 @@ SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Hand
 
 目录读取：fh 名字游标 → Namespace 短 RAM 读锁 → 每目录 AVL seek(name) → 有限当前属性页，不等待引擎队列或数据库事务；属性页用 AVL 节点 inode 直接取共享的有界属性视图，省掉每项的 children 和完整属性 map 查询。Open/Load 从完整持久 dentry 重建，成功拓扑、属性、哈希与有序树同时发布；属性视图不含 chunks/xattrs，生产修改统一维护。FUSE cookie 记录序号，Afero 同样分页；rename/unlink 的持久记录仍与 inode 同事务，显式 Sync 排空边界不变。CLI 的 directory-page-size 经 fs/option 作用到同一个 core；见[RAM 目录](../docs/metadata-ram.md)及[目录属性指针缓存验证](../docs/metadata-directory-attr-pointer-validation-20261115.md)。
 
-目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
+目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；READDIRPLUS 的已有 child 以 24 项窗口交给 go-fuse bridge 批量复核 parent dentry、stable identity 并增加 lookup 引用，批内 miss 回退原有 child/Lookup 路径。compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
 FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。Afero通用Remove用Any，blk无路径删除；files11/12拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)，查询次数与实际吞吐分别验证。
 
