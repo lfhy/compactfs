@@ -119,6 +119,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		var err error
 		var page []meta.Entry
 		var names []meta.DirectoryItem
+		reusedPage := false
 		if h.namesOnly {
 			if provider, ok := h.node.FS.(core.DirectoryNamesProvider); ok {
 				names, err = provider.ReadDirectoryNames(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
@@ -127,12 +128,23 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 			}
 		} else {
 			if provider, ok := h.node.FS.(core.DirectoryPageReuseProvider); ok {
+				reusedPage = true
 				page, err = provider.ReadDirectoryPageInto(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize(), h.page[:0])
 			} else {
 				page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 			}
 		}
 		if err != nil {
+			if reusedPage {
+				// The provider may have written into the old page before it
+				// observed cancellation or an index error. Keep its capacity for
+				// retry, but invalidate the old range so Seekdir cannot consume
+				// partially overwritten entries.
+				h.page = h.page[:0]
+				h.pageStart, h.position = h.offset, 0
+				h.pageCursor, h.currentMetaValid = h.cursor, false
+				h.eof = false
+			}
 			return nil, core.RequestErrno(ctx, err)
 		}
 		h.page, h.names = page, names

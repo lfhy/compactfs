@@ -237,6 +237,10 @@ func (n *Namespace) ReadDirPageInto(ctx context.Context, parent uint64, cursor s
 	if err != nil {
 		return nil, err
 	}
+	if len(entries) <= cap(reuse) {
+		full := reuse[:cap(reuse)]
+		clear(full[len(entries):])
+	}
 	return entries, nil
 }
 
