@@ -219,40 +219,45 @@ func (n *Node) Link(ctx context.Context, target fusefs.InodeEmbedder, name strin
 
 func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetAttrIn, out *gofuse.AttrOut) syscall.Errno {
 	update := core.AttrUpdate{}
-	if value, ok := in.GetSize(); ok {
-		if value > math.MaxInt64 {
+	if raw, ok := in.GetSize(); ok {
+		if raw > math.MaxInt64 {
 			return syscall.EFBIG
 		}
-		size := int64(value)
+		size := int64(raw)
 		update.Size = &size
 	}
-	if value, ok := in.GetMode(); ok {
+	if raw, ok := in.GetMode(); ok {
+		value := raw
 		value = n.permissions.mode(n.Entry.Kind, value)
 		update.Mode = &value
 	}
-	if value, ok := in.GetUID(); ok {
-		if n.permissions.fixUID && value != n.permissions.uid {
+	if raw, ok := in.GetUID(); ok {
+		if n.permissions.fixUID && raw != n.permissions.uid {
 			return syscall.EPERM
 		}
+		value := raw
 		update.UID = &value
 	}
-	if value, ok := in.GetGID(); ok {
-		if n.permissions.fixGID && value != n.permissions.gid {
+	if raw, ok := in.GetGID(); ok {
+		if n.permissions.fixGID && raw != n.permissions.gid {
 			return syscall.EPERM
 		}
+		value := raw
 		update.GID = &value
 	}
 	var now time.Time
 	if in.Valid&(gofuse.FATTR_MTIME_NOW|gofuse.FATTR_ATIME_NOW) != 0 {
 		now = time.Now().UTC()
 	}
-	if value, ok := in.GetMTime(); ok {
+	if raw, ok := in.GetMTime(); ok {
+		value := raw
 		if in.Valid&gofuse.FATTR_MTIME_NOW != 0 {
 			value = now
 		}
 		update.ModTime = &value
 	}
-	if value, ok := in.GetATime(); ok {
+	if raw, ok := in.GetATime(); ok {
+		value := raw
 		if in.Valid&gofuse.FATTR_ATIME_NOW != 0 {
 			value = now
 		}

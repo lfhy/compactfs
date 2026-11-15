@@ -127,9 +127,9 @@
 
 [Native 属性值所有权筛选](metadata-native-owned-value-validation-20261114.md)及[JSON](metadata-native-owned-value-validation-20261114.json)保留采前 cap128 长期保留风险与紧凑编码修订，以及实际12格/72行和三个耗时门槛失败。候选未构建产品或进入挂载，主线仅共同测试/基准；候选普通资格、最终主线全仓/race、既有运行时构建复用分别记录。容量参照不是 RSS，小 Namespace 流水线不是完整100k发布或纯chmod；无新XFS或整体达标结论。
 
-[Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)及[JSON](metadata-setattr-fields-validation-20261114.json)分别记录分配微基准、原生 screen 与同轮 XFS 正式对照。screen 正结果不能覆盖正式 P1 回退；候选拒绝，主线仅新增共同测试/基准，候选 QA 与最终主线 QA 分开。保留原环境失败、临时路径的独立清理与全部配对；fsync 在 helper 全量验证之后，不能把 API+sync 当完整持久耗时，整体目标未达。
+[Setattr 可选字段筛选](metadata-setattr-fields-validation-20261114.md)及[JSON](metadata-setattr-fields-validation-20261114.json)保留原分配微基准、原生 screen 与同轮 XFS 正式对照；旧候选因端到端回退而拒绝。当前所有可选字段的分支取址优化及新的真实 FUSE 对照见[SetAttr 分支分配验证](metadata-setattr-branch-allocation-validation-20261116.md)，不把 callback 收益直接外推为整体元数据吞吐，整体 XFS 目标仍未达。
 
-[当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)保留默认 helper 的一次 EINTR/未完成 cohort，以及独立 helper 运行时控制后的六窗3840万成功、12普通代和完整字段重开。Go资格按源码/ELF逐字相同复用，新Python20与q875/d910分开；CPU部分builder窗、sample权重、alloc/inuse及diff_base分母分别解释。行级可选time字段分配只作为未实施候选，不把采样份额当吞吐，也不称新XFS验收。
+[当前 native chmod 诊断](metadata-native-chmod-profile-20261114.md)及[JSON](metadata-native-chmod-profile-20261114.json)保留默认 helper 的一次 EINTR/未完成 cohort，以及独立 helper 运行时控制后的六窗3840万成功、12普通代和完整字段重开。Go资格按源码/ELF逐字相同复用，新Python20与q875/d910分开；CPU部分builder窗、sample权重、alloc/inuse及diff_base分母分别解释。原报告中的行级时间字段候选已由[SetAttr 分支分配验证](metadata-setattr-branch-allocation-validation-20261116.md)完成验证；两者的 API 边界和 XFS 对照不能混为一组。
 
 [GETATTR 统一时钟验证](metadata-getattr-clock-validation-20261114.md)及[JSON](metadata-getattr-clock-validation-20261114.json)维护已采用的 R5 契约：具体 core CREATE 的 GETATTR parent stripe、8B 开始 clock、generic/active/最近修改时钟校验及永久耗尽回退；Lookup/PLUS、其他修改和必要 parent prefence 保留原规则。记录同轮 shared/split CREATE/XFS、完整同步重开及独立终态复核，逐对吞吐与不同 CPU 范围分开；R4 失败不改写，不称已部署、完整 xfstests 或整体 XFS 目标达成。
 
