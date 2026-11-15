@@ -80,3 +80,54 @@ func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 		t.Fatalf("lookup count = %d, want 2", got)
 	}
 }
+
+func TestRegisterLookupBatchMatchesIndividualRegistration(t *testing.T) {
+	var bridge rawBridge
+	bridge.ids.initIdentityTable(1<<63, false)
+	parent := &Inode{stableAttr: StableAttr{Ino: 1, Mode: 0o040000}, nodeId: 1}
+	parent.children.init()
+	bridge.ids.registerRoot(parent)
+	children := []*Inode{
+		{stableAttr: StableAttr{Ino: 2}, nodeId: 2},
+		{stableAttr: StableAttr{Ino: 3}, nodeId: 3},
+	}
+	outs := []*fuse.EntryOut{{}, {}}
+	status := bridge.RegisterLookupBatch(parent, []LookupRegistration{
+		{Name: "first", Child: children[0], Out: outs[0]},
+		{Name: "second", Child: children[1], Out: outs[1]},
+	})
+	if status != fuse.OK {
+		t.Fatalf("RegisterLookupBatch status = %v", status)
+	}
+	for i, name := range []string{"first", "second"} {
+		if got := parent.GetChild(name); got != children[i] {
+			t.Fatalf("child %q = %p, want %p", name, got, children[i])
+		}
+		if outs[i].NodeId != children[i].nodeId || outs[i].Ino != children[i].stableAttr.Ino {
+			t.Fatalf("entry %q = node %d ino %d, want node %d ino %d", name, outs[i].NodeId, outs[i].Ino, children[i].nodeId, children[i].stableAttr.Ino)
+		}
+		if got := bridge.ids.nodes[children[i].nodeId].lookupCount; got != 1 {
+			t.Fatalf("lookup count for %q = %d, want 1", name, got)
+		}
+	}
+}
+
+func TestRegisterLookupBatchRejectsMalformedInputBeforeMutation(t *testing.T) {
+	var bridge rawBridge
+	bridge.ids.initIdentityTable(1<<63, false)
+	parent := &Inode{stableAttr: StableAttr{Ino: 1, Mode: 0o040000}, nodeId: 1}
+	parent.children.init()
+	bridge.ids.registerRoot(parent)
+	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	out := &fuse.EntryOut{}
+	status := bridge.RegisterLookupBatch(parent, []LookupRegistration{
+		{Name: "valid", Child: child, Out: out},
+		{Name: ".", Child: child, Out: out},
+	})
+	if status != fuse.EINVAL {
+		t.Fatalf("malformed batch status = %v, want EINVAL", status)
+	}
+	if parent.GetChild("valid") != nil || len(bridge.ids.nodes) != 1 {
+		t.Fatalf("malformed batch partially registered a child")
+	}
+}

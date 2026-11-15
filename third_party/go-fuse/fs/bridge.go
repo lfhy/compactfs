@@ -118,6 +118,21 @@ type rawBridge struct {
 	disableBackingFiles bool
 }
 
+// LookupRegistration is one already-resolved directory entry which an
+// adapter wants the bridge to publish.  The bridge still owns node identity,
+// parent links, lookup references, timeouts and FORGET accounting.
+//
+// RegisterLookupBatch currently applies registrations in order through the
+// same path as RegisterLookup.  Keeping this record type at the bridge
+// boundary lets an adapter stage a page without weakening the per-entry
+// protocol contract; a future batch implementation must preserve the same
+// successful-prefix and concurrency semantics.
+type LookupRegistration struct {
+	Name  string
+	Child *Inode
+	Out   *fuse.EntryOut
+}
+
 // newInode creates creates new inode pointing to ops.
 func (b *rawBridge) newInodeUnlocked(ops InodeEmbedder, id StableAttr, persistent bool) *Inode {
 	if id.Reserved() {
@@ -424,6 +439,28 @@ func (b *rawBridge) RegisterLookup(parent *Inode, name string, child *Inode, out
 	child, _, _ = b.addNewChild(parent, name, child, nil, 0, out)
 	child.setEntryOut(out)
 	b.setEntryOutTimeout(out)
+	return fuse.OK
+}
+
+// RegisterLookupBatch publishes already-resolved entries while retaining the
+// ordinary bridge registration semantics for every record.  Input validation
+// is completed before the first mutation so malformed batches fail without a
+// partial registration.  Runtime registration failures retain the ordinary
+// successful-prefix behavior of the individual path.
+func (b *rawBridge) RegisterLookupBatch(parent *Inode, records []LookupRegistration) fuse.Status {
+	if parent == nil {
+		return fuse.EINVAL
+	}
+	for _, record := range records {
+		if record.Child == nil || record.Out == nil || record.Name == "" || record.Name == "." || record.Name == ".." {
+			return fuse.EINVAL
+		}
+	}
+	for _, record := range records {
+		if status := b.RegisterLookup(parent, record.Name, record.Child, record.Out); status != fuse.OK {
+			return status
+		}
+	}
 	return fuse.OK
 }
 
