@@ -40,7 +40,7 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 - 新卷根 inode 属主为初始化进程的有效 UID/GID，mode 0755；重开/迁移不按当前进程重写既有属主。FUSE Caller、身份覆盖和掩码属于 export/fuse，元数据继续保存协议无关的 mode/UID/GID。
 - `format.go` 持久化并核对卷格式标记；已有 chunk 但缺少标记时拒绝猜 chunk 大小，空卷由 core 首次打开时初始化并同步。
 - `punch.go` 实现打洞相关元数据修改，不能把大文件的每次局部写退化为整份 manifest 重写。
-- 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 100 µs 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。
+- 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 1 ms 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。同步更新作为 barrier 会立即收集已排队工作，不等待计时器；更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。真实 FUSE/XFS 证据见[合批窗口验证](../../docs/metadata-batch-window-validation-20261115.md)。
 - 默认 `SyncInterval` 每 50 ms 建立一次 fsync 边界；显式 `Sync` 在队列尾部插入屏障，等待此前事务并执行 `db.Sync`。普通 create/unlink 成功不承诺崩溃持久，文件 fsync 和 `compactfs sync` 才建立确认边界。
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - UpdateFileChunk 供有/无 raw 写回共用，按已接受的 Count 截断，单引用与 size/mtime 同事务；保留最新 canonical 名字、权限及 Nlink，不为单块发布复制或遍历整个 manifest。ReplaceChunk 仍是只改预期引用的 CAS，不能拿不带比较的更新替代后台 staged 上传发布。
@@ -86,7 +86,7 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 - BeginHistoryJournal 在 active 键绑定原缓存 epoch，创建 inode 与绑定均提交后才允许首条日志，local/backend fsync 再同步两者（普通 journal Write 不承诺掉电持久）；RecordHistoryJournal 同一事务清 active 并记最近 committed epoch。Inspect/裸迁移拒绝 active 镜像，必须经 core checkpoint 标准化；不能导出缺本地日志的伪独立备份。
 
-- bbolt 对同步 Update/Barrier 立即提交已有 batch，不等待合并定时器；异步请求保留 100 µs 合并窗口，遇同步请求即结束收集。RecordHistory 对每个 inode 只执行一次保留索引扫描，组内重复写不重复扫描；事务原子性与 Sync 保持。
+- bbolt 对同步 Update/Barrier 立即提交已有 batch，不等待合并定时器；异步请求使用 1 ms 合并窗口，遇同步请求即结束收集。RecordHistory 对每个 inode 只执行一次保留索引扫描，组内重复写不重复扫描；事务原子性与 Sync 保持。
 
 - 历史校验分开遍历 base/patch，直接 ValidateHash，普通叶子不创建 LeafRefs/后端路径；CDC 仍完整展开校验。编码预留有界容量，解码直接读取 entry 二进制片段，不做 bytes→string→bytes。编码遵守当前 CPFSHV06 字节布局与校验范围；BenchmarkHistoryRecord 的吞吐是序列化字节，不能当成文件数据速度。
 

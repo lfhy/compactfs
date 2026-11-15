@@ -106,7 +106,7 @@ func OpenBolt(path string, options BoltOptions) (*BoltEngine, error) {
 		done:        make(chan struct{}),
 		updates:     make(chan *boltUpdate, 512),
 		writerDone:  make(chan struct{}),
-		batchWindow: 100 * time.Microsecond,
+		batchWindow: 1 * time.Millisecond,
 	}
 	go engine.updateLoop()
 	if options.SyncPolicy == SyncInterval {

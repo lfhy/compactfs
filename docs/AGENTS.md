@@ -2,7 +2,9 @@
 
 [FUSE 元数据后续候选筛选](metadata-fuse-followup-screen-20261115.md)记录直接 child 登记、预格式化 `EntryOut` 和父属性 snapshot 的真实 fresh A/B 与 race 范围；所有候选均因端到端收益不稳定而拒绝，不能写成已采用优化。
 
-[命名空间修改路径对照](metadata-namespace-mutation-validation-20261115.md)记录同盘 fresh FUSE/XFS 的 create、unlink、rename、lookup 及 bbolt/FUSE profile；bucket cache、FillPercent 与 batch window 候选均未采用，报告保留当前差距，不能写成整体 XFS 达标。
+[bbolt 元数据合批窗口验证](metadata-batch-window-validation-20261115.md)记录当前默认异步 collector 的 1 ms 窗口：6 轮、每格 6 对的真实 FUSE 回归中 create/unlink/rename 的 P1/P16 吞吐中位为 +3.19%/+4.28%、+3.11%/+2.79%、+2.05%/+3.68%，各格 p95 中位下降；原始报告、二进制/helper SHA 和 `compactfs sync` 队列清零检查均保留。它不改变同步提交、RAM 发布或持久化确认边界，也不代表达到 XFS。
+
+[命名空间修改路径对照](metadata-namespace-mutation-validation-20261115.md)记录同盘 fresh FUSE/XFS 的 create、unlink、rename、lookup 及 bbolt/FUSE profile；报告中的早期 bucket cache、FillPercent 和短 batch-window 筛选保留原始负结果，后续 1 ms 窗口的采用与实测见独立报告，当前差距仍不能写成整体 XFS 达标。
 
 [OpenDir bridge inode 复用验证](metadata-opendir-bridge-reuse-validation-20261115.md)记录标准 go-fuse bridge 已由 `Node.OpendirHandle` 完成目录属性校验后，raw wrapper 直接复用 `ParentInode` 的 `StableAttr`；自定义 raw bridge 保留 GETATTR 回退。默认 kernel cache 的 fresh open/close 仅 +0.42%，关闭缓存 +4.89%，不外推为整体 FUSE/XFS 提升。
 

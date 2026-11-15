@@ -2,6 +2,8 @@
 
 [FUSE 元数据后续候选筛选](../docs/metadata-fuse-followup-screen-20261115.md)记录协议登记、EntryOut 预格式化和父属性 snapshot 的 fresh A/B 负结果；主线仍保留完整 identity、错误回退和一致性门禁。
 
+[bbolt 元数据合批窗口验证](../docs/metadata-batch-window-validation-20261115.md)记录 bbolt 异步 collector 当前使用 1 ms 窗口；同步请求仍作为 barrier，队列、RAM 发布和 `Sync` 确认边界不变。真实 FUSE 回归显示 mutation 吞吐小幅稳定改善，但仍低于 XFS。
+
 [命名空间修改路径对照](../docs/metadata-namespace-mutation-validation-20261115.md)记录当前 FUSE 与 XFS 的 create/unlink/rename/lookup 差距；profile 指向 FUSE bridge 请求与 bbolt 串行提交/page spill，相关候选未形成稳定收益。
 
 [OpenDir bridge inode 复用](../docs/metadata-opendir-bridge-reuse-validation-20261115.md)记录标准 bridge 在 `Node.OpendirHandle` 已完成校验后直接复用 `ParentInode` 的 stable inode，避免 raw wrapper 的重复 `Access.GetAttr`；无解析器的自定义 raw bridge 保留回退，目录句柄和 retain/release 语义不变。
