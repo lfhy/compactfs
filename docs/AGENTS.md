@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 bbolt 初始 mmap、CREATE 首句柄合并、独占 EntryTimeout、reader 与 LOOKUP 缓存的最新拒绝证据；高并发 EIO、租约失效和多轮稳定性门槛均保留，主线未采用这些候选，整体 XFS 目标仍未达成。
+
 [FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。
 
 [READDIRPLUS 已有 child 按名称登记](metadata-existing-child-byname-validation-20261115.md)记录 bridge 合并父目录名称探测与已有 child lookup 登记的严格 6 轮 fresh A/B：`readdir` +0.323%、`readdir-stat` +2.184%，竞态和 FORGET 回退语义不变；这是小幅优化，整体仍未达到 XFS。
