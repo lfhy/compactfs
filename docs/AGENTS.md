@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE `PARALLEL_DIROPS` capability筛选](metadata-fuse-parallel-dirops-screen-20261116.md)记录只在独占缓存挂载声明并行目录操作的八轮真实回归：`readdir-stat` 中位 `+4.49%`，并发16随机 `stat` 中位 `−3.78%`，候选已撤回，普通共享挂载协商能力不变。
+
 [目录页取消探针筛选](metadata-directory-context-probe-screen-20261116.md)记录缓存 `Done` 通道替代逐项 `Context.Err` 接口调用的两版六轮 fresh 结果；只保留属性页时 `readdir`/`readdir-stat` 中位 `−0.30%/+0.50%`、各 3/6 胜，源码已撤回，逐项取消语义不变。
 
 [FUSE 目录句柄表无锁读取筛选](metadata-fuse-directory-table-screen-20261116.md)记录不可变原子快照替代 `rawFileSystem.mu` 读锁的六轮 fresh 负结果：`readdir`/`readdir-stat` 中位 `−1.93%/−0.96%`，均仅 2/6 胜，候选已撤回，生产句柄、NodeID、lookup/FORGET 与一致性边界不变。
