@@ -18,3 +18,5 @@
 | `readdir-stat` | 306,334/s | 317,458/s | **+5.01%** | 686,000/s |
 
 候选二进制 SHA-256 为 `b38bed8e629dcad8e06c45f0a83d2c6a7dedd112ce2236c97305bf8456d529c9`，基线为 `845f0d5f231ba479b4ab23d612fca98d8268da7868b8f7737596f644ce1e8c1f`。这证明了候选的端到端收益，但 compactfs 仍约为本轮 XFS 的 10.7%（`readdir`）和 46.3%（`readdir-stat`）；不能据此宣称达到 XFS。
+
+合入提交 `16246b5` 后又用主线二进制（SHA-256 `2f1c9b3cadb384d0aa6df5fb383d8573102482a739b3d94a3c87fa95e2e896ef`）完成同条件 6 轮 fresh 交错复测，报告为[`主线复测 JSON`](/data1/cpfs-dirattr-main-ab-r6-20261115/report.json)：`readdir` 配对中位数 **+10.58%**、`readdir-stat` **+5.15%**，两项均 6/6 胜，compactfs 样本错误和队列/raw 状态仍为零。复测未改变 XFS 差距结论。
