@@ -393,4 +393,4 @@
 
 - metadata-cache-validation-20261112.md/.json 分别绑定最终clean远端缓存、早期AUTO和最终默认PLUS矩阵；保留首轮refill/实际陈旧观测、AUTO的Info回退、历史失败与最终选例范围。RAM微基准不代替FUSE性能，无ACK缓存不声称线性一致。
 
-[当前 generic xfstests 验证](xfstests-current-validation-20261116.md)记录当前 FUSE/bbolt 维护范围 27 项最终 27 PASS；generic/423 的首次失败是 AF_UNIX 路径超过 108 字节，generic/002 的首次阻断是残留测试 FUSE 挂载，短路径并清理环境后均通过。该结果不扩展为完整上游 suite 认证。
+[当前 generic xfstests 验证](xfstests-current-validation-20261116.md)记录当前 FUSE 在 bbolt、native、Pebble 三种元数据引擎上的维护范围各 27 项、均 27 PASS；generic/423 的首次失败是 AF_UNIX 路径超过 108 字节，generic/002 的首次阻断是残留测试 FUSE 挂载，短路径并清理环境后均通过。该结果不扩展为完整上游 suite 认证。
