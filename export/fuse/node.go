@@ -267,7 +267,8 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 	if err != nil {
 		return core.RequestErrno(ctx, err)
 	}
-	fillAttr(&out.Attr, n.permissions.attr(entry))
+	n.permissions.attrInPlace(&entry)
+	fillAttrPtr(&out.Attr, &entry)
 	out.SetTimeout(n.attrTTL)
 	return 0
 }

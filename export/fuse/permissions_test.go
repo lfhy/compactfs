@@ -2,6 +2,7 @@ package fuse
 
 import (
 	"context"
+	"reflect"
 	"syscall"
 	"testing"
 
@@ -125,6 +126,29 @@ func TestPermissionsValidateAndAllowRootOwner(t *testing.T) {
 	for _, opts := range []Options{{Umask: 0o1000}, {Fmask: 0o1000}, {Dmask: 0o1000}, {UID: &reserved}, {GID: &reserved}} {
 		if _, err := newPermissions(opts); err == nil {
 			t.Fatalf("invalid policy accepted: %+v", opts)
+		}
+	}
+}
+
+func TestPermissionsAttrInPlaceMatchesValueView(t *testing.T) {
+	entries := []meta.Entry{
+		{Inode: 7, Kind: meta.KindFile, Mode: 0o6777, UID: 12, GID: 34},
+		{Inode: 8, Kind: meta.KindDirectory, Mode: 0o2777, UID: 56, GID: 78},
+		{Inode: 9, Kind: meta.KindSymlink, Mode: 0o600, UID: 90, GID: 12},
+	}
+	policies := []permissions{
+		{},
+		{fmask: 0o027, dmask: 0o077},
+		{uid: 4000, gid: 5000, fixUID: true, fixGID: true},
+	}
+	for pi, policy := range policies {
+		for ei, entry := range entries {
+			want := policy.attr(entry)
+			got := entry
+			policy.attrInPlace(&got)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("policy %d entry %d: got %+v, want %+v", pi, ei, got, want)
+			}
 		}
 	}
 }

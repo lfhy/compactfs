@@ -2,6 +2,8 @@
 
 [当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)按完整预热和 1.25 秒等待重新测量当前主线：热 `readdir` 中位 5.57M 项/s，为同轮 XFS 的 108.7%；热 `readdir-stat` 中位 0.623M 项/s，为 XFS 的 88.6%。热测期间 daemon 的 READDIRPLUS、LOOKUP、GETATTR 均无增量，剩余差距属于 FUSE VFS 属性路径；首次填充、共享挂载和独占缓存不能混用口径。
 
+[SetAttr 回复属性视图原地变换验证](metadata-setattr-reply-copy-validation-20261116.md)在成功 `SETATTR` 回复中复用 `Access.SetAttr` 返回的局部 `meta.Entry`，避免权限视图的完整值拷贝。三轮真实 FUSE chmod 的配对中位提升 **1.57%**，配置权限、错误顺序、缓存 fence 和卸载回归通过；这是局部回复成本改善，整体 chmod 仍未达到 XFS。
+
 [FUSE fixed two-inode lock path](metadata-fuse-locknode2-validation-20261116.md)记录 `addNewNode` 使用固定 arity 锁的微基准下降约 9%，但六轮真实挂载端到端为 `readdir` 中位 **+0.00%**、`readdir-stat` **−1.07%**，保留为低风险 bridge 维护优化，不作为 XFS 达标结论。
 
 [READDIRPLUS 按名称锁路径验证](metadata-fuse-byname-lock-validation-20261116.md)在父 inode 排序靠前的常见路径保持父锁并直接取得子锁，减少一次解锁/重锁。六轮 fresh FUSE 中名字遍历中位数改善 10.88%，带 stat 的窗口回退 3.36%；结果仅作为热路径筛选，不代表整体 XFS parity。
