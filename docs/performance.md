@@ -8,6 +8,8 @@
 
 [FUSE identity entry 指针缓存](metadata-fuse-identity-entry-cache-validation-20261116.md)记录已有 child 的 identity table 指针缓存：六轮 fresh 目录对照中 `readdir` 配对中位 **+4.48%**、`readdir-stat` **+2.55%**，所有样本错误和队列/raw pending 为零；生命周期和 FORGET 门禁不变，整体仍未达到 XFS。
 
+[FUSE parent generation 筛选](metadata-fuse-parent-generation-screen-20261116.md)记录用父 `changeCounter` 替换第二次 child map 查找的三轮负结果：`readdir` 中位 **−9.89%**、`readdir-stat` **−2.90%**，未采用。
+
 [FUSE 元数据后续候选筛选](metadata-fuse-followup-screen-20261115.md)记录直接 child 登记、预格式化 `EntryOut` 和独占父属性 snapshot 的 fresh A/B；它们分别在首遍、属性遍历或 create profile 上未形成稳定收益，均未进入主线。
 
 [bbolt 元数据合批窗口验证](metadata-batch-window-validation-20261115.md)记录将异步更新 collector 的默认窗口由 100 µs 调整为 1 ms 的 6 轮、6 对/格真实 FUSE 回归；create、unlink、rename 的 P1/P16 吞吐中位分别为 +3.19%/+4.28%、+3.11%/+2.79%、+2.05%/+3.68%，各格 p95 中位均下降。同步更新、RAM 发布和 `compactfs sync` 边界不变；这是有限的 bbolt 改善，FUSE 仍未达到 XFS。

@@ -10,6 +10,8 @@
 
 [FUSE identity entry 指针缓存](metadata-fuse-identity-entry-cache-validation-20261116.md)记录已有 child 路径缓存 `nodeEntry` 指针的六轮 fresh FUSE 对照：`readdir` 配对中位 +4.48%（5/6 胜），`readdir-stat` +2.55%（6/6 胜）；identity 锁、引用计数、替换和 FORGET 回归保留，整体 XFS 差距仍未消除。
 
+[FUSE parent generation 筛选](metadata-fuse-parent-generation-screen-20261116.md)记录以父 `changeCounter` 省掉第二次 child map 查找的负结果：三轮 `readdir` 中位 −9.89%，`readdir-stat` −2.90%，并发 dentry 变化使候选频繁回退，未进入主线。
+
 该筛选还包含 bridge `AttrReady` 注册 API 的三轮 fresh 对照：`readdir` 约 `-0.20%`、`readdir-stat` 约 `+0.78%`，属性、lookup 引用和 FORGET 测试通过但收益不足，候选工作树未合入。
 
 [FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。
