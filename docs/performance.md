@@ -18,6 +18,8 @@
 
 [READDIRPLUS 批窗口筛选](metadata-fuse-batch-window-screen-20261116.md)记录 48 项窗口的负结果：六轮中 `readdir` 中位回退 5.05%、`readdir-stat` 回退 4.27%，因此保留 24 项窗口。
 
+[READDIRPLUS 批页指针筛选](metadata-fuse-batch-page-pointer-screen-20261116.md)尝试在批登记记录中保存属性页指针；六轮中位仅改善 `readdir` 2.46%、`readdir-stat` 0.80%，未达到采用门槛，已撤回并保留值副本。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。

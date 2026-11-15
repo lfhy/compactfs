@@ -4,6 +4,8 @@
 
 [READDIRPLUS 批窗口筛选](metadata-fuse-batch-window-screen-20261116.md)记录将现有 24 项登记窗口扩大到 48 项的六轮负结果；更长的父子锁持有和排序时间超过了减少 bridge 调用的收益，产品仍使用 24 项。
 
+[READDIRPLUS 批页指针筛选](metadata-fuse-batch-page-pointer-screen-20261116.md)记录批登记暂存属性页指针的六轮结果；页复用生命周期约束增加而收益不足，当前仍复制稳定的 `meta.Entry` 值。
+
 [CREATE 首句柄与新 inode 登记快路径](metadata-create-open-fastpath-validation-20261116.md)记录本地 CREATE 复用已返回 Entry、bridge `O_EXCL` KnownUnique 登记的三轮 fresh FUSE 对照；create P1/P16 中位分别 +3.17%/+1.63%，其余命名修改仅作控制，整体 XFS 目标仍未达成。
 
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 bbolt 初始 mmap、CREATE 首句柄合并、独占 EntryTimeout、reader 与 LOOKUP 缓存的最新拒绝证据；高并发 EIO、租约失效和多轮稳定性门槛均保留，主线未采用这些候选，整体 XFS 目标仍未达成。
