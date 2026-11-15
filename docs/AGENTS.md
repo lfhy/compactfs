@@ -6,7 +6,7 @@
 
 [READDIRPLUS 批页指针筛选](metadata-fuse-batch-page-pointer-screen-20261116.md)记录批登记暂存属性页指针的六轮结果；页复用生命周期约束增加而收益不足，当前仍复制稳定的 `meta.Entry` 值。
 
-[批处理后 FUSE profile](metadata-fuse-batch-profile-20261116.md)记录 2026-11-16 的最新批处理挂载 profile、reader=2 和 single-reader 诊断对照；当前主要剩余开销在协议读写与 runtime 调度，未据此改变默认并发或一致性策略。
+[批处理后 FUSE profile](metadata-fuse-batch-profile-20261116.md)记录 2026-11-16 的最新批处理挂载 profile、reader=2/4 和 single-reader 诊断对照；当前主要剩余开销在协议读写与 runtime 调度，未据此改变默认并发或一致性策略。
 
 [批处理父锁筛选](metadata-fuse-batch-parent-lock-screen-20261116.md)记录父锁保持候选的混合 FUSE 对照；identity map 二次查询的局部节省不足以覆盖额外锁状态分支，主线保留简单回退路径。
 

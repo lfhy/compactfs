@@ -6,4 +6,6 @@ The profile attributes about 11.7% cumulative CPU to the batched identity bridge
 
 For the same reason, forcing go-fuse's Linux single-reader mode was tested in [`/data1/cpfs-singlereader-ab-r6-20261116/report.json`](/data1/cpfs-singlereader-ab-r6-20261116/report.json). It was slower in all six pairs, with medians of **−20.46%** and **−20.77%**; it is rejected.
 
+A four-reader cap was also tested in [`/data1/cpfs-maxreaders4-ab-r6-20261116/report.json`](/data1/cpfs-maxreaders4-ab-r6-20261116/report.json). It won 3/6 pairs in both workloads, with medians of **−1.11%** and **+0.18%**, so it is not a stable replacement for the default.
+
 This profile narrows the next work to protocol request/reply and scheduler behavior. It does not justify loosening metadata TTLs, directory cache flags, or consistency fences.
