@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 元数据引擎对照](metadata-fuse-engine-ab-validation-20261116.md)在同一 `/data1`、100k 空文件目录、raw/local、关闭 kernel metadata cache 条件下比较 bbolt/native/Pebble：`readdir` 中位为 400,480/403,341/398,633 项/s，`readdir-stat` 为 395,501/394,379/395,115。差异没有稳定优势，当前瓶颈仍在 FUSE/VFS 属性路径和调度，未改变引擎默认或确认边界。
+
 [FUSE 较低后台窗口筛选](metadata-fuse-background-lower-screen-20261116.md)把默认 `MaxBackground` 128 降到 64；6 轮真实 raw/local 对照中 `readdir` 中位 **+0.23%**（4/6 胜），`readdir-stat` **−0.28%**（1/6 胜），候选已撤回并保持 128。
 
 [FUSE `ExternalNodeID` 筛选](metadata-fuse-external-nodeid-screen-20261116.md)尝试让稳定 inode 直接作为 FUSE NodeID；6 轮真实 raw/local 对照中 `readdir`/`readdir-stat` 中位 **−0.01%/−0.46%**，宽集 `stat` P1/P16 为 **−1.02%/−0.92%**，`lookup` P1/P16 为 **+1.41%/−1.62%**，候选已撤回。

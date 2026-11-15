@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 元数据引擎对照](metadata-fuse-engine-ab-validation-20261116.md)记录 bbolt/native/Pebble 在同一 100k 空文件目录上的 3 轮真实 FUSE A/B；`readdir` 中位分别为 400,480/403,341/398,633 项/s，`readdir-stat` 为 395,501/394,379/395,115，未形成稳定引擎优势，主线选择与持久化边界保持不变。
+
 [FUSE 较低后台窗口筛选](metadata-fuse-background-lower-screen-20261116.md)记录 `MaxBackground` 128→64 的 6 轮真实回归；`readdir` 中位 `+0.23%`、`readdir-stat` `−0.28%`，候选已撤回，默认窗口保持128。
 
 [FUSE `ExternalNodeID` 筛选](metadata-fuse-external-nodeid-screen-20261116.md)记录稳定 inode 直用 FUSE NodeID 的 6 轮目录和宽集查询 A/B；目录中位 `−0.01%/−0.46%`，`stat` P1/P16 `−1.02%/−0.92%`，`lookup` P1/P16 `+1.41%/−1.62%`，源码已撤回。
