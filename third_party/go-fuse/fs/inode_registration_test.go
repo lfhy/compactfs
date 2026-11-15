@@ -155,6 +155,30 @@ func TestIdentityRegistrationExistingByNameKeepsLinkedChild(t *testing.T) {
 	}
 }
 
+func TestIdentityRegistrationExistingByNamePointerOrders(t *testing.T) {
+	first, second := &Inode{}, &Inode{}
+	for _, pair := range [][2]*Inode{{first, second}, {second, first}} {
+		var bridge rawBridge
+		bridge.ids.initIdentityTable(1<<63, false)
+		parent, child := pair[0], pair[1]
+		parent.stableAttr = StableAttr{Ino: 1, Mode: 0o040000}
+		parent.nodeId = 1
+		parent.children.init()
+		child.stableAttr = StableAttr{Ino: 2}
+		child.nodeId = 2
+		bridge.ids.registerRoot(parent)
+		if _, entry, evicted := bridge.ids.registerNew(child.stableAttr, child, false, false); entry == nil || evicted != nil {
+			t.Fatalf("initial child registration = entry %p evicted %p", entry, evicted)
+		}
+		parent.children.set(parent, "entry", child)
+		var out fuse.EntryOut
+		got, ok := bridge.RegisterLookupExistingByName(parent, "entry", child.stableAttr, &out)
+		if !ok || got != child {
+			t.Fatalf("pointer order %t registration = (%p, %v), want (%p, true)", nodeLess(parent, child), got, ok, child)
+		}
+	}
+}
+
 func TestIdentityRegistrationExistingRejectsReplacedChild(t *testing.T) {
 	var bridge rawBridge
 	bridge.ids.initIdentityTable(1<<63, false)

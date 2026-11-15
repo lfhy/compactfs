@@ -484,6 +484,24 @@ func (b *rawBridge) RegisterLookupExistingByName(parent *Inode, name string, sta
 		parent.mu.Unlock()
 		return nil, false
 	}
+	// Inodes are normally allocated parent-before-child, so the parent is
+	// usually first in the global lock order. Keep it held while taking the
+	// child lock in that case; this removes one parent unlock/relock pair from
+	// every stable READDIRPLUS dentry. If the child sorts first, release the
+	// sample lock and use the ordered two-inode path below.
+	if nodeLess(parent, child) {
+		child.mu.Lock()
+		if b.ids.registerExisting(child) == nil {
+			child.mu.Unlock()
+			parent.mu.Unlock()
+			return nil, false
+		}
+		child.setEntryOut(out)
+		b.setEntryOutTimeout(out)
+		child.mu.Unlock()
+		parent.mu.Unlock()
+		return child, true
+	}
 	parent.mu.Unlock()
 
 	lockNodes(parent, child)
