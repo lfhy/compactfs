@@ -17,3 +17,5 @@
 两项均通过普通/race FUSE 回归且错误、队列、raw 清零，但没有稳定端到端收益；现有值语义和上游 bridge API 保持不变。
 
 最后筛选了在第一次大目录 READDIRPLUS 前预分配 go-fuse `nodes`/`stableAttrs` identity map 的方案。候选在 identity 锁内按 Namespace 计数重建 map，登记、lookup 引用和 FORGET 路径不变；正常和 focused preservation 测试通过。报告 `/data1/cpfs-identity-reserve-ab-r3-20261115/report.json` 的 3 对 fresh 100k 样本中，`readdir` 基线/候选中位为 277,799/285,145 项/s（+2.64%，2/3 胜），但 `readdir-stat` 为 213,814/212,868（−0.44%，1/3 胜）；所有样本完整、错误和队列/raw pending 均为零。map 扩容不是双工作负载稳定收益，候选拒绝，主线不增加预分配契约。
+
+还筛选了 identity table 的 `sync.RWMutex` 方案：`registerExisting` 和 NodeID 查询使用读锁，lookupCount 改为原子计数，普通/race 及 go-fuse 测试通过。候选二进制 `6a4c241202079a60b5906d3aab2de4ab54153698216b35516a0769ddf8515c4c` 与基线 `d8437309550fac873309e33b0142d0a551d5d4f280b9edcd57604c3c90e83a94` 的 3 对 fresh 100k 报告为 `/data1/cpfs-identity-rw-ab-r3-20261115/report.json`：`readdir` 中位 −1.71%（0/3 胜），`readdir-stat` −1.12%（1/3 胜）。读锁和原子计数额外成本超过并发收益，拒绝。
