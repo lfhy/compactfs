@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 目录句柄表无锁读取筛选](metadata-fuse-directory-table-screen-20261116.md)尝试用 Open/Release 时复制的不可变原子快照替代每次 READDIR 的句柄表互斥；同一 100k raw/local fresh 挂载六轮中 `readdir`/`readdir-stat` 中位分别 **−1.93%/−0.96%**，均仅 2/6 胜，候选已撤回。该负结果不改变 NodeID、lookup/FORGET 或一致性边界。
+
 [FUSE 回复传输候选筛选](metadata-fuse-reply-transport-screen-20261116.md)记录请求 iovec scratch 和固定 arity `writev` 的长窗口负结果：回复 scratch 的 `readdir`/`readdir-stat` 中位为 **−4.18%/+3.57%**，固定 writev 为 **−0.09%/−3.09%**；两者均未进入主线，协议和一致性边界不变。
 
 [当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)按完整预热和 1.25 秒等待重新测量当前主线：热 `readdir` 中位 5.57M 项/s，为同轮 XFS 的 108.7%；热 `readdir-stat` 中位 0.623M 项/s，为 XFS 的 88.6%。热测期间 daemon 的 READDIRPLUS、LOOKUP、GETATTR 均无增量，剩余差距属于 FUSE VFS 属性路径；首次填充、共享挂载和独占缓存不能混用口径。

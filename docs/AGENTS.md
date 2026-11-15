@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 目录句柄表无锁读取筛选](metadata-fuse-directory-table-screen-20261116.md)记录不可变原子快照替代 `rawFileSystem.mu` 读锁的六轮 fresh 负结果：`readdir`/`readdir-stat` 中位 `−1.93%/−0.96%`，均仅 2/6 胜，候选已撤回，生产句柄、NodeID、lookup/FORGET 与一致性边界不变。
+
 [FUSE 回复传输候选筛选](metadata-fuse-reply-transport-screen-20261116.md)记录 iovec scratch 与固定 arity `writev` 的短、长窗口真实回归；长窗口分别回退 `readdir -4.18%/-0.09%`、`readdir-stat +3.57%/-3.09%`，未改 vendored go-fuse 主线。局部分配微基准不得外推为 FUSE/XFS 吞吐收益。
 
 [当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)记录当前主线完整预热后的 XFS 对照：热 `readdir` 已超过 XFS，热 `readdir-stat` 仍约低 11%；daemon 热测无元数据请求，剩余差距归于 FUSE VFS 属性路径。首次填充与共享挂载继续分开记录。
