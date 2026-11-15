@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Lookup 关闭文件内联快路径](metadata-lookup-closed-fastpath-validation-20261115.md)在 `namespace.LookupAttr` 已返回完整属性、没有 staging 且没有打开句柄时，直接返回该快照，避免为每个 `READDIRPLUS` 项调用通用 `currentAttr` 合并器。RAM closed-file 查询中位数由 137.9 ns 降至 108.6 ns、保持 0 分配；同一 100k 文件卷的 24 次 fresh FUSE 交错回归中 `readdir` 中位数变化 +0.17%，`readdir-stat` +1.09%，属于端到端噪声范围。带有待写属性或打开句柄的路径仍使用原合并逻辑，未改变一致性、TTL、权限或确认边界，不能据此宣称达到 XFS。
+
 [已有 child 引用登记快路径](metadata-existing-child-registration-validation-20261115.md)在重复 `LOOKUP/READDIRPLUS` 发现同一父 inode 下已有 stable child 时，只增加 bridge lookup 引用，避免再次执行 identity/parent-link 登记；同一 100k 卷 8 次交错两遍回归中 `readdir` 中位 **+4.70%**、`readdir-stat` **+7.12%**。首遍和 identity 变化仍走完整路径，XFS 对照仍显示整体差距未消除。
 
 [READDIRPLUS 已解析父节点快路径](metadata-known-parent-lookup-validation-20261115.md)让 raw 目录句柄复用 bridge 已解析的父 inode，再由 bridge 完成 child/lookup 引用登记；同盘 100k fresh 交错中位 `readdir` +2.49%、`readdir-stat` +3.05%，语义和 FORGET 边界不变。它仍低于 XFS，页级属性批量化因实测回退未采用。

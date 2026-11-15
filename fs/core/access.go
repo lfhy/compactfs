@@ -86,6 +86,13 @@ func (f *FileSystem) Lookup(ctx context.Context, parent uint64, name string) (me
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	// LookupAttr already contains the complete current value when there is no
+	// staging state and no open file can contribute pending size/time. Keep the
+	// common closed-file path inline so READDIRPLUS does not call the more
+	// general currentAttr combiner for every entry.
+	if f.staging == nil && entry.Kind == meta.KindFile && f.openHandleCount.Load() == 0 {
+		return entry, nil
+	}
 	attr, err := f.currentAttr(entry)
 	if err != nil {
 		return meta.Entry{}, err

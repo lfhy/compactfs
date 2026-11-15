@@ -1,0 +1,61 @@
+{
+  "kind": "compactfs-lookup-closed-fastpath-validation-v1",
+  "date": "2026-11-15",
+  "change": "inline FileSystem.Lookup return for complete closed regular-file attributes",
+  "source_scope": "fs/core/access.go",
+  "ram_benchmark": {
+    "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/core -run '^$' -bench '^BenchmarkLookupAttributes/(closed-file|directory)$' -benchmem -benchtime=300ms -count=6 -cpu=1",
+    "closed_file_ns_per_op": {
+      "baseline_median": 137.9,
+      "candidate_median": 108.6,
+      "change_percent": -21.25,
+      "baseline_allocs_per_op": 0,
+      "candidate_allocs_per_op": 0,
+      "baseline_bytes_per_op": 0,
+      "candidate_bytes_per_op": 0
+    },
+    "directory_ns_per_op": {
+      "baseline_median": 136.4,
+      "candidate_median": 136.6,
+      "change_percent": 0.15,
+      "baseline_allocs_per_op": 0,
+      "candidate_allocs_per_op": 0,
+      "baseline_bytes_per_op": 0,
+      "candidate_bytes_per_op": 0
+    }
+  },
+  "fuse_fresh_ab": {
+    "dataset": "same /data1/cpfs-known-parent-bench-20261115/baseline-volume/flat-100k, 100000 files",
+    "storage": "raw, 4 MiB chunks, local worker, metadata backup disabled",
+    "runs": 24,
+    "concurrency": 1,
+    "semantic_errors": 0,
+    "baseline_binary_sha256": "8f8a1d62c610f87b2acce08e6f3c693da247a34b955cb431859f323b2477c6f1",
+    "candidate_binary_sha256": "be8cf59fac0ec7317bf2df530b2998315aac8fb03c2c2b1bf935c91a9acde6c1",
+    "readdir_ops_per_second_median": {
+      "baseline": 242878.795,
+      "candidate": 243297.680,
+      "change_percent": 0.1725
+    },
+    "readdir_stat_ops_per_second_median": {
+      "baseline": 288291.230,
+      "candidate": 291428.285,
+      "change_percent": 1.0882
+    },
+    "interpretation": "neutral end-to-end result; no FUSE/XFS adoption claim"
+  },
+  "semantic_boundaries": [
+    "LookupAttr remains the only namespace lookup",
+    "staging and open-handle paths still use currentAttr",
+    "context cancellation and dentry Parent/Name are unchanged",
+    "no cache TTL, permission, persistence, or confirmation boundary changed"
+  ],
+  "verification": {
+    "core_tests": "passed",
+    "core_race_tests": "passed",
+    "all_tests": "passed",
+    "go_vet": "passed",
+    "build": "passed",
+    "production_cpfs_touched": false
+  }
+}

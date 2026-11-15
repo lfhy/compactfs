@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[Lookup 关闭文件内联快路径](../docs/metadata-lookup-closed-fastpath-validation-20261115.md)记录 `FileSystem.Lookup` 在 `LookupAttr` 已包含完整值、没有 staging 且没有打开句柄时直接返回，待写或打开句柄继续经过 `currentAttr`；不改变属性确认边界或 FUSE 缓存语义。
+
 [已有 child 引用登记快路径](../docs/metadata-existing-child-registration-validation-20261115.md)记录 go-fuse bridge 对仍挂在同一父 inode 下的 stable child 直接增加 lookup 引用；identity 被替换、首次登记和独占创建仍走完整路径。
 
 [READDIRPLUS 已解析父节点快路径](../docs/metadata-known-parent-lookup-validation-20261115.md)记录 raw 目录句柄复用 bridge 已解析父 inode、再由 go-fuse 完成 child/lookup/FORGET 登记；非 compactfs bridge 和失败路径仍回退原 Lookup。
