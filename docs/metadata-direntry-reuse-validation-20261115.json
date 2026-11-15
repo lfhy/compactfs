@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "FUSE directory entry reuse validation",
+  "date": "2026-11-15",
+  "scope": "export/fuse directoryHandle only",
+  "semantic_contract": "returned DirEntry is valid until the next Readdirent; raw.readDirectory copies it immediately",
+  "microbenchmark": {
+    "baseline_ns_per_op": 43.1,
+    "candidate_ns_per_op": 19.5,
+    "baseline_bytes_per_op": 48,
+    "candidate_bytes_per_op": 0,
+    "baseline_allocs_per_op": 1,
+    "candidate_allocs_per_op": 0
+  },
+  "real_mount": {
+    "root": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+    "files": 100000,
+    "concurrency": 1,
+    "cache": "kernel-metadata-cache=false; fresh mount per sample",
+    "errors": 0,
+    "pairs": 8,
+    "readdir_ops_per_second_median": {"baseline": 275784, "candidate": 278920},
+    "readdir_stat_ops_per_second_median": {"baseline": 320447, "candidate": 323218},
+    "interpretation": "throughput difference is within the noisy short-window range; retain for allocation reduction, not as an XFS parity claim"
+  },
+  "validation": [
+    "CGO_ENABLED=0 GOWORK=off go test ./export/fuse",
+    "CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse",
+    "real mounted paging, partial consumption, rewind and mode-switch checks"
+  ]
+}

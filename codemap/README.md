@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[FUSE目录项复用验证](../docs/metadata-direntry-reuse-validation-20261115.md)记录 `directoryHandle` 复用临时 `DirEntry` 的生命周期约束和分配收益；真实 FUSE 吞吐未形成稳定提升，bridge identity/lookup 仍是目录主热点。
+
 [Link 闭文件属性快路径](../docs/metadata-link-fastpath-validation-20261115.md)记录 core Link 只在无 staging/打开句柄时复用 Namespace 返回属性；真实 FUSE 没有稳定端到端收益，pending 状态仍走 Attr。
 
 [ReadDirectory 闭文件属性快路径](../docs/metadata-readdir-closed-fastpath-validation-20261115.md)记录本地无 staging/打开句柄时直接返回 Namespace 的完整目录属性页；有活动句柄仍合并 pending 属性，FUSE/远端确认边界不变。

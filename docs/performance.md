@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 目录项复用验证](metadata-direntry-reuse-validation-20261115.md)及[JSON](metadata-direntry-reuse-validation-20261115.json)记录目录句柄复用 `DirEntry` 的局部优化：每项约少一次 48 B 堆分配，局部 43.1→19.5 ns；同卷真实 FUSE 吞吐未形成稳定变化，不能把它写成 XFS 达标，逐项 bridge identity/lookup 仍是主热点。
+
 [Link 闭文件属性快路径](metadata-link-fastpath-validation-20261115.md)及[JSON](metadata-link-fastpath-validation-20261115.json)记录 `FileSystem.Link` 在无 staging/打开句柄时复用 `Namespace.Link` 返回值：core 微基准约 **−6.1%**，真实 FUSE hardlink AB 方向混合且无稳定收益；有 pending 状态仍走 `Attr`，不能外推为 FUSE/XFS 提速。
 
 [ReadDirectory 闭文件属性快路径](metadata-readdir-closed-fastpath-validation-20261115.md)及[JSON](metadata-readdir-closed-fastpath-validation-20261115.json)记录 `FileSystem.ReadDirectory` 在无 staging/打开句柄时直接返回 Namespace 已有的完整属性页；10,000 项本地 RAM 目录页微基准约 **−31%**，活动句柄仍逐项合并 pending 大小/时间。该变化没有改变 FUSE 的逐项 identity 登记路径，不能写成 FUSE/XFS 吞吐达标。

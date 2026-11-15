@@ -27,6 +27,10 @@ type directoryHandle struct {
 	cursor     string
 	eof        bool
 	reference  core.InodeReference
+	// current is reused by Readdirent. Callers must consume the returned
+	// entry before requesting the next one. raw.readDirectory copies each
+	// entry into its response and wire buffer before advancing.
+	current gofuse.DirEntry
 }
 
 func (h *directoryHandle) pageLen() int {
@@ -85,7 +89,7 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		return nil, core.RequestErrno(ctx, err)
 	}
 	if h.offset < 2 {
-		entry := gofuse.DirEntry{Ino: h.node.Entry.Inode, Name: ".", Mode: syscall.S_IFDIR, Off: h.offset + 1}
+		h.current = gofuse.DirEntry{Ino: h.node.Entry.Inode, Name: ".", Mode: syscall.S_IFDIR, Off: h.offset + 1}
 		if h.offset == 1 {
 			// A directory may have moved after this handle was opened. Resolve
 			// its current parent rather than using the adapter's original entry.
@@ -93,13 +97,13 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 			if err != nil {
 				return nil, core.RequestErrno(ctx, err)
 			}
-			entry.Name, entry.Ino = "..", current.Parent
-			if entry.Ino == 0 {
-				entry.Ino = current.Inode
+			h.current.Name, h.current.Ino = "..", current.Parent
+			if h.current.Ino == 0 {
+				h.current.Ino = current.Inode
 			}
 		}
 		h.offset++
-		return &entry, 0
+		return &h.current, 0
 	}
 	if h.position == h.pageLen() {
 		if h.eof {
@@ -140,7 +144,8 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 	}
 	h.position++
 	h.offset++
-	return &gofuse.DirEntry{Ino: inode, Name: name, Mode: typeMode(meta.Entry{Kind: kind}), Off: h.offset}, 0
+	h.current = gofuse.DirEntry{Ino: inode, Name: name, Mode: typeMode(meta.Entry{Kind: kind}), Off: h.offset}
+	return &h.current, 0
 }
 
 func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {

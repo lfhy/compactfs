@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE目录项复用验证](metadata-direntry-reuse-validation-20261115.md)记录 `directoryHandle` 的 `DirEntry` 生命周期和局部分配收益；真实吞吐未形成稳定提升，不作为 XFS 达标证据。
+
 [Link 闭文件属性快路径](metadata-link-fastpath-validation-20261115.md)及[JSON](metadata-link-fastpath-validation-20261115.json)记录 `Namespace.Link` 属性复用：core 微基准约减少 6.1%，staging/打开句柄仍合并 pending 状态；真实 FUSE hardlink AB 无稳定收益，不能写成 FUSE/XFS 达标。
 
 [当前 FUSE 元数据瓶颈校准](metadata-fuse-bottleneck-validation-20261115.md)及[JSON](metadata-fuse-bottleneck-validation-20261115.json)绑定 `36f34e1` 和同卷 native/FUSE 100k 目录校准，保留逐项 Node/identity/lookup 引用的 pprof 归因、bridge wire 负结果及轻量 inode 负结果；下一项协议级批量方案仍是未验证计划，不得写成已采用。
