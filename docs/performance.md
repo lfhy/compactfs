@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 较低后台窗口筛选](metadata-fuse-background-lower-screen-20261116.md)把默认 `MaxBackground` 128 降到 64；6 轮真实 raw/local 对照中 `readdir` 中位 **+0.23%**（4/6 胜），`readdir-stat` **−0.28%**（1/6 胜），候选已撤回并保持 128。
+
 [FUSE `ExternalNodeID` 筛选](metadata-fuse-external-nodeid-screen-20261116.md)尝试让稳定 inode 直接作为 FUSE NodeID；6 轮真实 raw/local 对照中 `readdir`/`readdir-stat` 中位 **−0.01%/−0.46%**，宽集 `stat` P1/P16 为 **−1.02%/−0.92%**，`lookup` P1/P16 为 **+1.41%/−1.62%**，候选已撤回。
 
 [批量 inode 锁组反向解锁筛选](metadata-fuse-batch-unlock-screen-20261116.md)尝试让 `RegisterLookupExistingBatch` 对同一父子锁组只排序一次并反向解锁；独立 raw/local 100k 卷、禁用 kernel metadata cache 的 6 轮中，`readdir`/`readdir-stat` 中位分别 **−0.46%/−0.04%**，胜出 2/6、3/6，候选已撤回。
