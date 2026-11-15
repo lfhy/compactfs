@@ -702,7 +702,10 @@ func (b *rawBridge) Create(cancel <-chan struct{}, input *fuse.CreateIn, name st
 		return errnoToStatus(errno)
 	}
 
-	child, fe, entry := b.addNewChild(parent, name, child, f, input.Flags|syscall.O_CREAT|syscall.O_EXCL, &out.EntryOut)
+	// A successful O_EXCL Create returns a freshly allocated inode: the dentry
+	// did not exist and the filesystem has just created this identity. Preserve
+	// that proof so registration skips the stable-attribute probe.
+	child, fe, entry := b.addNewChildKnownUnique(parent, name, child, f, input.Flags|syscall.O_CREAT|syscall.O_EXCL, &out.EntryOut, true)
 	if fe != nil {
 		out.Fh = uint64(fe.fh)
 	}

@@ -357,6 +357,8 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 2026-11-11 五块独立 NVMe 的 Local Array 三轮结果为：5×XFS direct fio 写/读 17,250.59/27,108.82 MiB/s，Array 对象 API 9,291.50/13,107.15 MiB/s，FUSE 6,838.38/8,879.65 MiB/s。RAID0 按对象散列，无冗余；Array 保留整 part 的 spool、SHA-256 和临时文件返回。旧报告的 SPDK 列采用另一套原生聚合，历史数字与条件见[原报告](xfs-array-raid0-performance-20261111.md)及[JSON](xfs-array-raid0-performance-20261111.json)；同 Array 的 Local/SPDK 比较见[后续报告](spdk-array-raid0-performance-20261111.md)。
 
+[CREATE 首句柄与新 inode 登记快路径](metadata-create-open-fastpath-validation-20261116.md)记录本地 CREATE 的 Entry 复用和 `O_EXCL` KnownUnique bridge 登记；三轮 fresh FUSE 中 create P1/P16 中位分别提升 3.17%/1.63%，不代表整体命名修改或 XFS parity。
+
 ## SPDK 与 Local backend 对照（2026-11-05）
 
 2026-11-05，`/data1` XFS、16 GiB 独立 regular file、单 CPU、三轮中位数。1 MiB/QD32 直接顺序写：fio libaio 3,869.90 MiB/s，SPDK AIO 3,837.95 MiB/s；读为 7,042.18/6,957.87 MiB/s。SPDK 文件 AIO 仍走内核 NVMe；该次实验未测量原生 NVMe 直通。旧对象服务与工具见[SPDK 归档](spdk-archive.md)，以下保留原实验结果。

@@ -147,6 +147,41 @@ func (f *FileSystem) OpenData(ctx context.Context, inode uint64) (DataFile, erro
 	return &File{h: h}, nil
 }
 
+// OpenCreatedData registers the first handle for a freshly created regular
+// file. The caller already owns the authoritative Entry returned by Create,
+// so avoid re-reading the inode from the namespace before taking the same
+// topology/open gates used by Open. This is an optional local fast path; the
+// shared Access interface intentionally keeps OpenData as its only contract.
+func (f *FileSystem) OpenCreatedData(ctx context.Context, entry meta.Entry) (DataFile, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if entry.Inode == 0 {
+		return nil, meta.ErrNotFound
+	}
+	if err := regularFileError(entry.Kind); err != nil {
+		return nil, err
+	}
+	gate := &f.openGates[entry.Inode%uint64(len(f.openGates))]
+	gate.Lock()
+	defer gate.Unlock()
+	f.topologyMu.RLock()
+	defer f.topologyMu.RUnlock()
+	f.openMu.Lock()
+	defer f.openMu.Unlock()
+	if f.openHandles == nil {
+		f.openHandles = make(map[uint64]*Handle)
+	}
+	h := f.openHandles[entry.Inode]
+	if h == nil {
+		h = &Handle{fs: f, inode: entry.Inode, name: entry.Name}
+		f.openHandleCount.Add(1)
+		f.openHandles[entry.Inode] = h
+	}
+	h.refs++
+	return &File{h: h}, nil
+}
+
 func (f *FileSystem) CreateData(ctx context.Context, parent uint64, name string, size int64) (DataFile, error) {
 	return f.CreateFile(ctx, parent, name, size)
 }

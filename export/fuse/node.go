@@ -105,9 +105,17 @@ func (n *Node) Create(ctx context.Context, name string, _ uint32, mode uint32, o
 		openCtx, cancel = context.WithTimeout(openCtx, 30*time.Second)
 		defer cancel()
 	}
-	handle, err := n.FS.OpenData(openCtx, entry.Inode)
-	if err != nil {
-		return nil, nil, 0, core.RequestErrno(openCtx, err)
+	var handle core.DataFile
+	var openErr error
+	if opener, ok := n.FS.(interface {
+		OpenCreatedData(context.Context, meta.Entry) (core.DataFile, error)
+	}); ok {
+		handle, openErr = opener.OpenCreatedData(openCtx, entry)
+	} else {
+		handle, openErr = n.FS.OpenData(openCtx, entry.Inode)
+	}
+	if openErr != nil {
+		return nil, nil, 0, core.RequestErrno(openCtx, openErr)
 	}
 	return child, newHandle(handle), n.fileOpenFlags(), 0
 }

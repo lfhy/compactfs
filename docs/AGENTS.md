@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[CREATE 首句柄与新 inode 登记快路径](metadata-create-open-fastpath-validation-20261116.md)记录本地 CREATE 复用已返回 Entry、bridge `O_EXCL` KnownUnique 登记的三轮 fresh FUSE 对照；create P1/P16 中位分别 +3.17%/+1.63%，其余命名修改仅作控制，整体 XFS 目标仍未达成。
+
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 bbolt 初始 mmap、CREATE 首句柄合并、独占 EntryTimeout、reader 与 LOOKUP 缓存的最新拒绝证据；高并发 EIO、租约失效和多轮稳定性门槛均保留，主线未采用这些候选，整体 XFS 目标仍未达成。
 
 该筛选还包含 bridge `AttrReady` 注册 API 的三轮 fresh 对照：`readdir` 约 `-0.20%`、`readdir-stat` 约 `+0.78%`，属性、lookup 引用和 FORGET 测试通过但收益不足，候选工作树未合入。

@@ -4,6 +4,8 @@ The compactfs bridge also exposes `ReserveChildCapacity` for the first large REA
 
 The compactfs bridge also exposes `RegisterLookupKnownUnique` for READDIRPLUS entries whose authoritative compactfs `Node` is a regular file with `Nlink==1`. It retains the parent-child check, NodeID, lookup reference and FORGET accounting while skipping the first stable-attribute map probe/publication; ordinary LOOKUP, hard-link mutation, non-regular entries and unknown or non-one link counts use the complete path. The paired real mount and hard-link regression are recorded in [the single-link validation](../../docs/metadata-readdirplus-single-link-validation-20261115.md).
 
+The same `KnownUnique` bridge completion is used for a successful compactfs `CREATE|O_EXCL`: the filesystem has just allocated the inode and the dentry did not exist, so the first stable-attribute probe can be skipped while normal child, file-handle, lookup-reference and FORGET ownership remain. The local FUSE adapter also has an optional concrete `FileSystem.OpenCreatedData` path that reuses the authoritative create result; other Access implementations retain `OpenData`. The measured scope is recorded in [the CREATE fast-path validation](../../docs/metadata-create-open-fastpath-validation-20261116.md).
+
 This directory is the production-source snapshot of `github.com/hanwen/go-fuse/v2` v2.12.1, with four isolated upstream-compatible performance patches:
 
 - `fuse/fusefd.go` uses `syscall.RawConn.Read/Write` callbacks so Go's poller owns fd polling instead of calling `RawConn.Control` for every request. EAGAIN/EWOULDBLOCK, EINTR, fd locks and close lifetime remain unchanged.

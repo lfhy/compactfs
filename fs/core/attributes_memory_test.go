@@ -103,6 +103,31 @@ func TestOpenHandleCountTracksOwners(t *testing.T) {
 	}
 }
 
+func TestOpenCreatedDataUsesPublishedEntryAfterRename(t *testing.T) {
+	f, _ := newReadFixture(t, false, backend.NewMemory())
+	ctx := context.Background()
+	entry, err := f.namespace.Create(ctx, 1, "created", meta.KindFile, 0o644, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.RenameEntry(ctx, 1, "created", 1, "moved"); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := f.OpenCreatedData(ctx, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.Inode() != entry.Inode {
+		t.Fatalf("opened inode=%d want %d", opened.Inode(), entry.Inode)
+	}
+	if status := opened.Release(ctx); status != 0 {
+		t.Fatal(status)
+	}
+	if got := f.openHandleCount.Load(); got != 0 {
+		t.Fatalf("open handle count after release: got %d", got)
+	}
+}
+
 func TestOpenHandleCountConcurrentOwners(t *testing.T) {
 	f, entry := newReadFixture(t, false, backend.NewMemory())
 	const workers, iterations = 8, 200
