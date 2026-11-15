@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-15",
+  "change": "skip WriteStamp for same-inode rename no-op",
+  "scope": "Namespace renameEntryLocked",
+  "benchmark": {
+    "engine": "MemoryEngine",
+    "cpu": 1,
+    "windows": 5,
+    "baseline_ns_op_range": [369.7, 373.2],
+    "candidate_ns_op_range": [311.1, 321.2],
+    "allocation": "192 B/op, 1 alloc/op in both variants",
+    "approximate_change_percent": -16.0
+  },
+  "regression": {
+    "test": "TestMountedHardlinks",
+    "engines": ["bbolt", "pebble"],
+    "modes": ["direct", "staging"],
+    "result": "pass"
+  },
+  "boundaries": [
+    "Only replace=true same-inode rename no-op avoids the stamp",
+    "RENAME_NOREPLACE and RENAME_EXCHANGE behavior is unchanged",
+    "No claim is made for ordinary rename throughput or XFS parity"
+  ]
+}

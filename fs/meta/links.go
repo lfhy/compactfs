@@ -385,12 +385,16 @@ func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name s
 	var puts []Entry
 	var deletes []uint64
 	var removed, target Entry
-	stamp := n.NewWriteStamp()
 	var orphanPath string
-	if targetID := n.children[newParent][newName]; targetID != 0 {
-		if targetID == inode {
-			return Entry{}, nil
-		}
+	targetID := n.children[newParent][newName]
+	// A rename onto another name of the same inode is an atomic no-op. Avoid
+	// allocating a write stamp until after this check: no timestamps, change
+	// journal entry or ordering clock advance belong to the no-op.
+	if targetID == inode {
+		return Entry{}, nil
+	}
+	stamp := n.NewWriteStamp()
+	if targetID != 0 {
 		if !replace {
 			return Entry{}, ErrExists
 		}

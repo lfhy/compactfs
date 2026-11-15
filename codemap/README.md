@@ -142,3 +142,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [属性页直接收集优化](../docs/metadata-directory-entries-direct-validation-20261115.md)让 `ReadDirPageSnapshot` 直接生成属性页，保留索引分歧检查、属性切片清空和取消语义；100k 条目页较固定栈回调路径改善约4%–8%，不改变 FUSE 名称页或持久化边界。
 
 [默认属性视图快路径](../docs/metadata-permissions-fastpath-validation-20261115.md)在无 mask/固定 UID/GID 的 FUSE 挂载中直接保留属性值，配置视图继续经过完整变换；同一 100k 卷的默认 `readdir`/`readdir-stat` 中位分别提高3.39%/3.24%，不改变一致性、TTL或协议边界。
+
+[同 inode rename no-op](../docs/metadata-rename-noop-validation-20261115.md)先确认目标 dentry 已指向源 inode，再跳过时间票据；普通 rename 和其它 renameat2 标志继续走原事务路径。
