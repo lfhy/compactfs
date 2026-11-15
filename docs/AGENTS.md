@@ -20,6 +20,8 @@
 
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 bbolt 初始 mmap、CREATE 首句柄合并、独占 EntryTimeout、reader 与 LOOKUP 缓存的最新拒绝证据；高并发 EIO、租约失效和多轮稳定性门槛均保留，主线未采用这些候选，整体 XFS 目标仍未达成。
 
+[Create 合并 RAM 发布筛选](metadata-create-publish-validation-20261116.md)记录单次发布新 inode/dentry 的端到端负结果；主线保留原两阶段发布以避免把 RAM 微基准外推到 FUSE 吞吐。
+
 [bbolt 已有 bucket Put 快路径筛选](metadata-bbolt-put-bucket-validation-20261116.md)记录局部减少 `CreateBucketIfNotExists` 的负结果；真实 FUSE P1/P16 均回退，主线保留原 bucket 写入路径。
 
 [bbolt collector 存储复用筛选](metadata-bbolt-collector-validation-20261116.md)记录固定 256 项收集存储及异步 timer 延迟创建的三轮 fresh FUSE 对照；微基准少 1 alloc/op，但 create P1/P16 与 rename P16 回退，未进入主线，整体 XFS 目标仍未达成。
