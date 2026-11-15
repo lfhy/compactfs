@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[当前独占 FUSE 缓存热路径复测](../docs/metadata-fuse-exclusive-current-validation-20261116.md)记录完整预热后内核目录页缓存的当前上限：热 `readdir` 超过同轮 XFS，热 `readdir-stat` 仍有约 11% 的 FUSE VFS 属性路径差距；普通共享挂载不放宽一致性缓存条件。
+
 [FUSE 元数据后续候选筛选](../docs/metadata-fuse-followup-screen-20261115.md)记录协议登记、EntryOut 预格式化和父属性 snapshot 的 fresh A/B 负结果；主线仍保留完整 identity、错误回退和一致性门禁。
 
 [bbolt 元数据合批窗口验证](../docs/metadata-batch-window-validation-20261115.md)记录 bbolt 异步 collector 当前使用 1 ms 窗口；同步请求仍作为 barrier，队列、RAM 发布和 `Sync` 确认边界不变。真实 FUSE 回归显示 mutation 吞吐小幅稳定改善，但仍低于 XFS。

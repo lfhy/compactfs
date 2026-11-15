@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)记录当前主线完整预热后的 XFS 对照：热 `readdir` 已超过 XFS，热 `readdir-stat` 仍约低 11%；daemon 热测无元数据请求，剩余差距归于 FUSE VFS 属性路径。首次填充与共享挂载继续分开记录。
+
 [READDIRPLUS 批处理 scratch 验证](metadata-fuse-batch-scratch-validation-20261116.md)记录 bridge 对有界已有 dentry 批次使用栈上指针数组后的 0 B/op、0 allocs/op 结果和六轮 FUSE 对照；这是分配成本优化，整体 XFS 目标仍未达成。
 
 [READDIRPLUS 批窗口筛选](metadata-fuse-batch-window-screen-20261116.md)记录将现有 24 项登记窗口扩大到 48 项的六轮负结果；更长的父子锁持有和排序时间超过了减少 bridge 调用的收益，产品仍使用 24 项。
