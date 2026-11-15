@@ -1,5 +1,7 @@
 # go-fuse compatibility fork
 
+The compactfs bridge also exposes `ReserveChildCapacity` for the first large READDIRPLUS request. It only reserves the parent child slice/map; ordering, identity, lookup references, FORGET ownership and fallback behavior remain unchanged. The adapter treats the Namespace count as a sizing hint, and the measured limit is recorded in [the child-index reserve validation](../../docs/metadata-child-index-reserve-validation-20261115.md).
+
 This directory is the production-source snapshot of `github.com/hanwen/go-fuse/v2` v2.12.1, with four isolated upstream-compatible performance patches:
 
 - `fuse/fusefd.go` uses `syscall.RawConn.Read/Write` callbacks so Go's poller owns fd polling instead of calling `RawConn.Control` for every request. EAGAIN/EWOULDBLOCK, EINTR, fd locks and close lifetime remain unchanged.

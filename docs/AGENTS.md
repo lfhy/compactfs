@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[READDIRPLUS child 索引容量提示验证](metadata-child-index-reserve-validation-20261115.md)及[JSON](metadata-child-index-reserve-validation-20261115.json)记录首次 PLUS 请求为 go-fuse 父 inode 预留 child slice/map 的真实 8 对回归：100k `readdir` 中位约 +5.27%，`readdir-stat` 约 +1.01%；提示仅影响分配，失败回到原路径，不代表 XFS 达标。
+
 [FUSE目录项复用验证](metadata-direntry-reuse-validation-20261115.md)记录 `directoryHandle` 的 `DirEntry` 生命周期和局部分配收益；真实吞吐未形成稳定提升，不作为 XFS 达标证据。
 
 [Link 闭文件属性快路径](metadata-link-fastpath-validation-20261115.md)及[JSON](metadata-link-fastpath-validation-20261115.json)记录 `Namespace.Link` 属性复用：core 微基准约减少 6.1%，staging/打开句柄仍合并 pending 状态；真实 FUSE hardlink AB 无稳定收益，不能写成 FUSE/XFS 达标。

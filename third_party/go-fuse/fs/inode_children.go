@@ -41,6 +41,27 @@ func (c *inodeChildren) init() {
 	c.childrenMap = make(map[string]int)
 }
 
+// reserve allocates the deterministic child index for a known directory
+// size. It is only a capacity hint; entries may be added or removed after the
+// call and all normal ordering/compaction rules remain in force.
+func (c *inodeChildren) reserve(n int) {
+	if n <= 0 {
+		return
+	}
+	if cap(c.children) < n {
+		children := make([]childEntry, len(c.children), n)
+		copy(children, c.children)
+		c.children = children
+	}
+	if len(c.childrenMap) < n {
+		childrenMap := make(map[string]int, n)
+		for name, index := range c.childrenMap {
+			childrenMap[name] = index
+		}
+		c.childrenMap = childrenMap
+	}
+}
+
 func (c *inodeChildren) String() string {
 	var ss []string
 	for _, e := range c.children {

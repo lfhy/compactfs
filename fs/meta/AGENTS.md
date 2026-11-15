@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+`Namespace.DirectoryEntryCount` 只在短读锁内读取当前目录项数量，作为 FUSE bridge child slice/map 的容量提示；它不是一致性快照，目录变更不等待或绑定该提示。不存在目录、类型错误或 context 取消均原样返回错误，调用方必须回退正常分页。性能及内存边界见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
+
 writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及CPU诊断](../../docs/metadata-native-overwrite-scratch-validation-20261114.md)与[JSON](../../docs/metadata-native-overwrite-scratch-validation-20261114.json)保留四primary时间失败、hotP16分配失败和十控制通过。后验CPU只支持继续排查前台编码/准入，不能把writer调用权重下降当吞吐收益或锁等待因果。主线仍原不可变根/COW，无候选scratch、reader租约或私有资源测试；原112行门槛与后验64M API/Sync采样分开，普通关闭/fresh和资源复核保留。
 
 `native_overwrite_test.go` 的共同公共事务回归覆盖旧 View 跨两次发布、error/panic 后继续、点 Get/输入所有权、嵌套遍历、256/257/300写与 SyncAlways 失败重放；ViewExit 不能单独证明内部 reader counter 清零。`attributes_queue_bench_test.go` 保留原八格并新增四个公共 held-View 控制，`native_overwrite_bench_test.go` 的 P1/P16 Create→Unlink 按 cycle 计 ns/B/allocs，另记2N API；完整100k seed、立即Sync、普通关闭/fresh字段校验保留。重复私有fixture的 commit基准现用公共View钉住，明确只测COW控制。[有界覆盖发布筛选](../../docs/metadata-native-overwrite-validation-20261114.md)及[JSON](../../docs/metadata-native-overwrite-validation-20261114.json)保留112行/56配对：四primary时间与−64B分配门均失败、十控制及窗口通过，候选四runtime文件未采用；旧held表示校验失败与cloneSnapshot工具修正分开，无FUSE/XFS或部署结论。

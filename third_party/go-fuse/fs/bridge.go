@@ -389,6 +389,21 @@ func (b *rawBridge) ParentInode(nodeID uint64) *Inode {
 	return n
 }
 
+// ReserveChildCapacity sizes a parent's deterministic child index before a
+// large READDIRPLUS fill. It changes allocation only; child ordering and
+// lookup/FORGET ownership remain unchanged.
+func (b *rawBridge) ReserveChildCapacity(parent *Inode, count int) {
+	if parent == nil || count <= 0 {
+		return
+	}
+	if count > 1<<20 {
+		count = 1 << 20
+	}
+	parent.mu.Lock()
+	parent.children.reserve(count)
+	parent.mu.Unlock()
+}
+
 func (b *rawBridge) Lookup(cancel <-chan struct{}, header *fuse.InHeader, name string, out *fuse.EntryOut) fuse.Status {
 	ctx := &fuse.Context{Caller: header.Caller, Cancel: cancel}
 	if name == "." {

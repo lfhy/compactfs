@@ -70,6 +70,25 @@ type DirectoryItem struct {
 	Kind  Kind
 }
 
+// DirectoryEntryCount returns a current directory size hint without
+// materializing entries. It is not a snapshot and must not replace paged
+// traversal.
+func (n *Namespace) DirectoryEntryCount(ctx context.Context, parent uint64) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	entry, ok := n.snapshot.Entries[parent]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	if entry.Kind != KindDirectory {
+		return 0, ErrNotDirectory
+	}
+	return len(n.children[parent]), nil
+}
+
 // RangeReadTx can seek directly past an exclusive key within a bucket prefix.
 // Keys and values are borrowed only for the duration of fn. A false result
 // stops iteration without treating a full page as a storage error.

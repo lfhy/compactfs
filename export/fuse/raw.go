@@ -29,18 +29,23 @@ type parentInodeResolver interface {
 	ParentInode(uint64) *fusefs.Inode
 }
 
+type childCapacityReserver interface {
+	ReserveChildCapacity(*fusefs.Inode, int)
+}
+
 type lookupRegistrar interface {
 	RegisterLookup(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
 	RegisterLookupFailure(errno syscall.Errno, out *gofuse.EntryOut) gofuse.Status
 }
 
 type rawDirectory struct {
-	mu       sync.Mutex
-	nodeID   uint64
-	parent   *fusefs.Inode
-	closed   bool
-	handle   directoryHandle
-	response []gofuse.DirEntry // at most one wire reply, never a whole directory
+	mu            sync.Mutex
+	nodeID        uint64
+	parent        *fusefs.Inode
+	closed        bool
+	childReserved bool
+	handle        directoryHandle
+	response      []gofuse.DirEntry // at most one wire reply, never a whole directory
 }
 
 func newRawFileSystem(raw gofuse.RawFileSystem, storage core.Access) *rawFileSystem {
@@ -134,6 +139,16 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		return gofuse.EBADF
 	}
 	ctx := &gofuse.Context{Caller: input.Caller, Cancel: cancel}
+	if plus && !dir.childReserved {
+		if counter, ok := b.storage.(core.DirectoryEntryCounter); ok {
+			if count, err := counter.DirectoryEntryCount(ctx, dir.handle.node.Entry.Inode); err == nil {
+				if reserver, ok := b.RawFileSystem.(childCapacityReserver); ok {
+					reserver.ReserveChildCapacity(dir.parent, count)
+				}
+				dir.childReserved = true
+			}
+		}
+	}
 	h := &dir.handle
 	if input.Offset != h.offset {
 		// A valid cookie in the preceding reply can resume by name, even

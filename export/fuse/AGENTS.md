@@ -1,5 +1,7 @@
 # fuse：FUSE 适配
 
+PLUS 目录句柄第一次请求可选地调用 `core.DirectoryEntryCounter`，向 compactfs bridge 提示父 inode child index 的容量；该提示只预留 slice/map，计数失败或非 compactfs bridge 均保持原逐项登记，不能作为一致性快照或跳过 lookup/FORGET。范围和真实对照见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
+
 `metadata_setattr_fields_test.go` 覆盖可选属性指针的跨回调所有权、输入复用、缺省/显式零、双 NOW 取时及拒绝顺序；共同基准只测真实 Node.Setattr 与不保留请求的 Access mock，不代表内核或持久化吞吐。把取址副本移进有效字段分支的候选虽减少分配，但正式单线程回退，运行时未采用；完整正负结果及最终主线资格见[验证报告](../../docs/metadata-setattr-fields-validation-20261114.md)。
 
 默认保持PLUS，显式Options.ReadDirPlusAuto才启用READDIRPLUS_AUTO（保留DisableReadDirPlus/禁用能力），本地两格式均优先core.DirectoryNamesProvider，PLUS逐emit取得当前属性并由bridge登记引用；compactfs Node bridge 路径复用已解析父 inode，其他 raw bridge 回退普通 Lookup。无provider回退属性页。目录句柄只持一种页表示；切换按最后已消费名字续读，失败不推进游标，seek/release同时处理两种表示。已有child仅在稳定inode/type一致时复用，回复仍用当前属性；bridge 在同一父子 dentry 仍链接且 identity 未替换时只增加 lookup 引用，失败回退完整登记；go-fuse负责lookup引用/FORGET，不能改成永久inode缓存。协议和真实内核回归入口见 metadata_cache_test.go、raw_directory_test.go、directory_mount_linux_test.go。属性页提示筛选、父节点和已有 child 快路径验证见[验证记录](../../docs/metadata-known-parent-lookup-validation-20261115.md)及[已有 child 报告](../../docs/metadata-existing-child-registration-validation-20261115.md)。

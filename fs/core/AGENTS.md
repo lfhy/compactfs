@@ -1,5 +1,7 @@
 # core：共享文件读写引擎
 
+`DirectoryEntryCounter` 是仅供 FUSE child-index 容量提示的可选 sizing 接口；`FileSystem.DirectoryEntryCount` 只返回当前 RAM 目录项数量和错误，不建立快照、不改变 `ReadDirectory` 的分页或同步边界。调用方必须把错误视为提示不可用并继续原路径。真实范围见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
+
 可选 `DirectoryNamesProvider` 为本地目录名字扫描提供紧凑页；Access契约保持不变，未实现者走 ReadDirectory。名字页不获取可变属性、不建立持久屏障；FUSE按请求类型选择，Afero仍使用完整属性页，blk不枚举目录。实现与游标语义见[RAM目录](../../docs/metadata-ram.md)。
 
 `Access.ReadDirectory` 的属性页合并已存在的 pending 大小/时间并保留实际 parent/name，不返回 chunk/xattr；与 Lookup/Attr 使用同一 currentAttr 边界。没有 staging 且没有打开句柄时，Namespace 页已经是完整属性，ReadDirectory 直接返回；只要存在可能贡献 pending 大小/时间的句柄，仍逐项走 currentAttr。Namespace 失效 cursor 尚未覆盖全部 pending 事件，显式远端缓存的有界陈旧限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。

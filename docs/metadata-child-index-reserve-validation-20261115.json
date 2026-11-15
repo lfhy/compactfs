@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-15",
+  "dataset": "/data1/cpfs-known-parent-bench-20261115/baseline-volume/flat-100k",
+  "conditions": {
+    "chunk": "4MiB",
+    "codec": "raw",
+    "worker": "local",
+    "metadata_backup": false,
+    "kernel_metadata_cache": false,
+    "global_cache_drop": false,
+    "fresh_mount": true,
+    "samples_per_variant": 8,
+    "operations_per_action": 100000
+  },
+  "baseline_sha256": "d3cbadf794b3b6dbe49ee0f46e5fe5c4703c721b244ddafba557795936ce9e71",
+  "candidate_sha256": "ccfc31aeaa9b09907c4c94c7e9b1df29dcbe32ab1e77e77d06e0b3fc04c90891",
+  "results": {
+    "readdir": {
+      "baseline_ops_per_second": [275301.29, 281501.16, 283216.99, 267932.8, 280888.1, 275073.94, 278157.84, 265556.91],
+      "candidate_ops_per_second": [290576.11, 295025.67, 292074.37, 292737.69, 278197.31, 289601.01, 289602.66, 294657.11],
+      "baseline_median": 276729.565,
+      "candidate_median": 291325.24,
+      "median_change": 0.0527434609
+    },
+    "readdir-stat": {
+      "baseline_ops_per_second": [319583.29, 325307.61, 325841.78, 304590.05, 322925.79, 320435.01, 323162.5, 293052.75],
+      "candidate_ops_per_second": [324783.36, 325056.95, 324562.05, 326441.68, 303428.12, 324665.35, 325387.61, 326046.74],
+      "baseline_median": 321680.4,
+      "candidate_median": 324920.155,
+      "median_change": 0.0100713472
+    }
+  },
+  "correctness": {
+    "errors": 0,
+    "entries_per_action": 100000,
+    "reserve_unit_test": "passed",
+    "focused_tests": "passed",
+    "race_tests": "passed"
+  },
+  "status": "accepted_incremental; readdir_stat_gain_below_threshold; xfs_parity_incomplete"
+}
