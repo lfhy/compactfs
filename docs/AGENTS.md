@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 后台请求窗口筛选](metadata-fuse-background-window-screen-20261116.md)记录 `MaxBackground` 128→1024 的四轮真实回归：并发16 `stat` 中位 `−3.64%`、P1 `readdir-stat` `+2.74%`，候选撤回，默认请求窗口保持128。
+
 [core `Attr` 分派筛选](metadata-core-attr-dispatch-screen-20261116.md)记录闭 regular inode 跳过 `currentAttr` 的真实回归：P1/P16 中位 `−0.46%/+2.22%`，各 3/6 胜，候选已撤回，写回/句柄/属性一致性边界不变。
 
 [FUSE `PARALLEL_DIROPS` capability筛选](metadata-fuse-parallel-dirops-screen-20261116.md)记录只在独占缓存挂载声明并行目录操作的八轮真实回归：`readdir-stat` 中位 `+4.49%`，并发16随机 `stat` 中位 `−3.78%`，候选已撤回，普通共享挂载协商能力不变。

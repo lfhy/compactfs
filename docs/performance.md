@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 后台请求窗口筛选](metadata-fuse-background-window-screen-20261116.md)尝试把 `MaxBackground` 从 128 提高到 1024；同一 raw/local 四轮中并发16 `stat` 中位 **−3.64%**、P1 `readdir-stat` **+2.74%**，候选撤回并保持默认窗口。
+
 [core `Attr` 分派筛选](metadata-core-attr-dispatch-screen-20261116.md)尝试在闭 regular inode 上跳过 `currentAttr` 分派；同一 raw/local 真实 FUSE P1/P16 六轮中位为 **−0.46%/+2.22%**，各 3/6 胜，候选已撤回并保留统一属性路径。
 
 [FUSE `PARALLEL_DIROPS` capability筛选](metadata-fuse-parallel-dirops-screen-20261116.md)记录只对独占长租约挂载声明并行目录操作的真实回归；八轮独占热 `readdir-stat` 中位 **+4.49%**，但并发 16 的随机 `stat` 中位 **−3.78%**，候选撤回，普通共享挂载保持原协商能力。
