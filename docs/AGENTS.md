@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[目录页取消检查筛选](metadata-directory-context-cancellation-screen-20261115.md)记录每32项检查 context 的真实3对FUSE复测；RAM收益未传递到readdir-stat，候选未采用。
+
 [FUSE 元数据后续候选筛选](metadata-fuse-followup-screen-20261115.md)记录直接 child 登记、预格式化 `EntryOut` 和父属性 snapshot 的真实 fresh A/B 与 race 范围；所有候选均因端到端收益不稳定而拒绝，不能写成已采用优化。
 
 [bbolt 元数据合批窗口验证](metadata-batch-window-validation-20261115.md)记录当前默认异步 collector 的 1 ms 窗口：6 轮、每格 6 对的真实 FUSE 回归中 create/unlink/rename 的 P1/P16 吞吐中位为 +3.19%/+4.28%、+3.11%/+2.79%、+2.05%/+3.68%，各格 p95 中位下降；原始报告、二进制/helper SHA 和 `compactfs sync` 队列清零检查均保留。它不改变同步提交、RAM 发布或持久化确认边界，也不代表达到 XFS。
