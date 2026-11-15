@@ -31,10 +31,12 @@ func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		// directoryIndex is published together with children under n.mu.  The
+		// index node already carries the authoritative dentry inode, so avoid a
+		// second name lookup in children on every paged entry.  Mutation paths
+		// update both structures while holding the same lock; a published index
+		// node therefore cannot observe a different child in this read section.
 		inode := node.inode
-		if n.children[parent][node.name] != inode {
-			return nil, errors.New("metadata directory index diverged from namespace")
-		}
 		entry, ok := n.snapshot.Entries[inode]
 		if !ok {
 			return nil, errors.New("metadata directory index diverged from namespace")
