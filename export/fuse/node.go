@@ -308,7 +308,7 @@ func fillAttrPtr(out *gofuse.Attr, entry *meta.Entry) {
 	out.Ino = entry.Inode
 	out.Rdev = entry.Rdev
 	out.Size = uint64(entry.Size)
-	out.Mode = typeMode(*entry) | entry.Mode
+	out.Mode = typeModePtr(entry) | entry.Mode
 	out.Nlink = uint32(entry.Nlink)
 
 	out.Uid = entry.UID
@@ -330,6 +330,10 @@ func fillAttrPtr(out *gofuse.Attr, entry *meta.Entry) {
 }
 
 func typeMode(entry meta.Entry) uint32 {
+	return typeModePtr(&entry)
+}
+
+func typeModePtr(entry *meta.Entry) uint32 {
 	switch entry.Kind {
 	case meta.KindDirectory:
 		return syscall.S_IFDIR

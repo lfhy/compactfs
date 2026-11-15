@@ -252,7 +252,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				if available {
 					h.node.permissions.fillEntry(attr, entry, h.node.attrTTL)
 					if hasExistingByName {
-						child, registered = existingByName.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(*entry)}, attr)
+						child, registered = existingByName.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeModePtr(entry)}, attr)
 					}
 					if !registered {
 						child, existing = h.node.newChildState(ctx, *entry)
