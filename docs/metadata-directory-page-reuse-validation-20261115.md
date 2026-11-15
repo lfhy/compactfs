@@ -16,3 +16,5 @@ FUSE `directoryHandle` 原先每次 READDIRPLUS 页都创建新的 `[]meta.Entry
 | `readdir-stat` | 312,976/s | 346,924/s | **+10.85%** | 689,000/s |
 
 候选二进制 SHA-256 为 `25c85c2b743fac770c898ac8807b2e6ff4191f8212c56ccf5af84de983eeae9d`，基线为 `845f0d5f231ba479b4ab23d612fca98d8268da7868b8f7737596f644ce1e8c1f`。收益主要来自句柄页分配复用，不代表元数据引擎或 XFS 已达 parity；本轮 candidate 仍约为 XFS 的 11.9%（`readdir`）和 50.3%（`readdir-stat`）。
+
+为拆分前一轮属性缓存的影响，合入后又完成 6 轮严格增量 A/B：[主线复测 JSON](/data1/cpfs-page-reuse-main-ab-r6-20261115/report.json)。`16246b5`（属性指针缓存，SHA-256 `2f1c9b3cadb384d0aa6df5fb383d8573102482a739b3d94a3c87fa95e2e896ef`）对 `4f09c46`（页复用，SHA-256 `934f056422751403d8c0358052679ab9d9627b0ed6cc99fd5465d15daa6b8744`）的配对中位数为：`readdir` **+7.68%（6/6）**，`readdir-stat` **+4.67%（4/6）**。后者两轮候选较慢，故该收益按噪声中的中等改进记录，不能使用早期 3 轮结果替代 6 轮增量证据。
