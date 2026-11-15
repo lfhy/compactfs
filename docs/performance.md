@@ -499,3 +499,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 随后[READDIRPLUS 已有 child 按名称登记](metadata-existing-child-byname-validation-20261115.md)把稳定 dentry 的名称探测和 bridge lookup 引用登记合并到一个回退安全的 API。严格 6 轮 fresh 100k FUSE 对照中 `readdir` 中位 +0.323%、`readdir-stat` +2.184%；全部目录完整性、队列/raw 清理及 race 回归通过。该增量仍远低于 XFS，不能作为整体 parity 结论。
 
 同轮[FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)显示把 reader 限为 1 的严格 6 轮仅改善 `readdir` 1.845%、`readdir-stat` 0.251%，epoch LOOKUP 缓存初测回退；没有改变默认并发或缓存确认边界。FUSE 逐请求和 4 KiB READDIRPLUS 粒度仍是数量级差距来源。
+
+[当前 generic xfstests 验证](xfstests-current-validation-20261116.md)记录当前 FUSE/bbolt 维护范围 27 项最终 27 PASS；generic/423 的首次失败是 AF_UNIX 路径超过 108 字节，generic/002 的首次阻断是残留测试 FUSE 挂载，短路径并清理环境后均通过。
