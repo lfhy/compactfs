@@ -35,8 +35,13 @@ func TestDirectoryCachePolicyPreservesExplicitDisable(t *testing.T) {
 
 type countedDirectoryNames struct {
 	core.Access
-	names, attrs int
-	fail         bool
+	names, attrs, lookups int
+	fail                  bool
+}
+
+func (c *countedDirectoryNames) Lookup(ctx context.Context, parent uint64, name string) (meta.Entry, error) {
+	c.lookups++
+	return c.Access.Lookup(ctx, parent, name)
 }
 
 func (c *countedDirectoryNames) ReadDirectoryNames(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.DirectoryItem, error) {
@@ -46,6 +51,34 @@ func (c *countedDirectoryNames) ReadDirectoryNames(ctx context.Context, parent u
 		return nil, syscall.EIO
 	}
 	return c.Access.(core.DirectoryNamesProvider).ReadDirectoryNames(ctx, parent, cursor, limit)
+}
+
+func TestReadDirPlusUsesAttributePage(t *testing.T) {
+	root, raw := metadataFixture(t, option.WithDirectoryPageSize(8))
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		if _, err := root.FS.Create(ctx, 1, fmt.Sprintf("f%d", i), meta.KindFile, 0o600, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counts := &countedDirectoryNames{Access: root.FS}
+	root.FS = counts
+	open := gofuse.OpenOut{}
+	if status := raw.OpenDir(nil, &gofuse.OpenIn{InHeader: gofuse.InHeader{NodeId: 1}}, &open); !status.Ok() {
+		t.Fatal(status)
+	}
+	defer raw.ReleaseDir(&gofuse.ReleaseIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh})
+	list := gofuse.NewDirEntryList(make([]byte, 8192), 0)
+	if status := raw.ReadDirPlus(nil, &gofuse.ReadIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh}, list); !status.Ok() {
+		t.Fatal(status)
+	}
+	entries, attrs, err := gofuse.ParseDirLookupEntries(list.Bytes())
+	if err != nil || len(entries) != 5 || len(attrs) != 5 {
+		t.Fatalf("entries=%d attrs=%d err=%v", len(entries), len(attrs), err)
+	}
+	if counts.attrs != 1 || counts.lookups != 0 {
+		t.Fatalf("attribute page calls: readDirectory=%d lookup=%d", counts.attrs, counts.lookups)
+	}
 }
 
 func (c *countedDirectoryNames) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {
@@ -87,7 +120,7 @@ func TestDirectoryNamesRetryAndModeSwitchPreserveCursor(t *testing.T) {
 	if entry, errno := h.Readdirent(ctx); entry != nil || errno != 0 {
 		t.Fatalf("EOF %+v %v", entry, errno)
 	}
-	if counts.names < 4 || counts.attrs != 0 {
+	if counts.names < 3 || counts.attrs < 1 {
 		t.Fatalf("names=%d attrs=%d", counts.names, counts.attrs)
 	}
 	if errno := h.Seekdir(ctx, 0); errno != 0 {

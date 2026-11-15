@@ -50,6 +50,7 @@ type rawDirectory struct {
 	childReserved bool
 	handle        directoryHandle
 	response      []gofuse.DirEntry // at most one wire reply, never a whole directory
+	pageStamp     metadataReplyStamp
 }
 
 func newRawFileSystem(raw gofuse.RawFileSystem, storage core.Access) *rawFileSystem {
@@ -174,6 +175,11 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 	h.setNamesOnly(!plus)
 	dir.response = dir.response[:0]
 	for {
+		if plus && h.position == h.pageLen() && !h.eof {
+			// ReadDirectory may fetch a whole authoritative attribute page. Keep
+			// the fence from before that fetch for every item in the page.
+			dir.pageStamp = b.metadataCache.replyStamp()
+		}
 		previous := h.offset
 		e, errno := h.Readdirent(ctx)
 		if errno != 0 {
@@ -204,8 +210,16 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// Upstream owns lookup counts, node IDs, child registration and
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
 			if registrar, ok := b.RawFileSystem.(lookupRegistrar); ok && dir.parent != nil {
-				stamp := b.metadataCache.replyStamp()
-				child, errno := h.node.Lookup(ctx, e.Name, attr)
+				stamp := dir.pageStamp
+				entry, available := h.currentEntry()
+				var child *fusefs.Inode
+				var errno syscall.Errno
+				if available {
+					fillEntry(attr, h.node.permissions.attr(entry), h.node.attrTTL)
+					child = h.node.newChild(ctx, entry)
+				} else {
+					child, errno = h.node.Lookup(ctx, e.Name, attr)
+				}
 				register := registrar.RegisterLookup
 				if errno == 0 {
 					if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {

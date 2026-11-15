@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[READDIRPLUS 属性页复用](../docs/metadata-readdirplus-attribute-page-validation-20261115.md)记录 PLUS 直接复用有界完整 `meta.Entry` 页，避免目录索引已提供属性后逐项再次 `Lookup`；普通 READDIR 仍使用紧凑名字页，页级 coherence stamp、bridge lookup/FORGET 和错误回退保持不变，6 对真实 fresh 挂载约改善 `readdir` 3.94%、`readdir-stat` 4.98%，仍未达到 XFS。
+
 [READDIRPLUS 单链接 inode 登记快路径](../docs/metadata-readdirplus-single-link-validation-20261115.md)记录普通文件权威 `Nlink==1` 时 bridge 跳过首次 stable-attribute map 查找/写入；父子检查、lookup 引用、NodeID、FORGET 及硬链接回退保持不变，8 对实测只改善纯目录扫描约6.28%。
 
 [READDIRPLUS child 索引容量提示](../docs/metadata-child-index-reserve-validation-20261115.md)记录首次 PLUS 请求的 bridge child slice/map 预留；提示只改善分配，计数失败保持逐项登记，`readdir-stat` 的端到端收益仍低于采用门槛且不代表 XFS 达标。

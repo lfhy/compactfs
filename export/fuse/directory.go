@@ -30,7 +30,9 @@ type directoryHandle struct {
 	// current is reused by Readdirent. Callers must consume the returned
 	// entry before requesting the next one. raw.readDirectory copies each
 	// entry into its response and wire buffer before advancing.
-	current gofuse.DirEntry
+	current          gofuse.DirEntry
+	currentMeta      meta.Entry
+	currentMetaValid bool
 }
 
 func (h *directoryHandle) pageLen() int {
@@ -61,6 +63,8 @@ func (h *directoryHandle) setNamesOnly(namesOnly bool) {
 	h.position, h.pageStart = 0, h.offset
 	h.eof = false
 	h.namesOnly = namesOnly
+	h.currentMeta = meta.Entry{}
+	h.currentMetaValid = false
 }
 
 func (n *Node) OpendirHandle(ctx context.Context, _ uint32) (fusefs.FileHandle, uint32, syscall.Errno) {
@@ -89,6 +93,8 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		return nil, core.RequestErrno(ctx, err)
 	}
 	if h.offset < 2 {
+		h.currentMeta = meta.Entry{}
+		h.currentMetaValid = false
 		h.current = gofuse.DirEntry{Ino: h.node.Entry.Inode, Name: ".", Mode: syscall.S_IFDIR, Off: h.offset + 1}
 		if h.offset == 1 {
 			// A directory may have moved after this handle was opened. Resolve
@@ -113,10 +119,12 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 		var err error
 		var page []meta.Entry
 		var names []meta.DirectoryItem
-		if provider, ok := h.node.FS.(core.DirectoryNamesProvider); ok {
-			// Both wire formats enumerate only names here. PLUS obtains fresh
-			// attributes through the bridge when emitting each lookup reference.
-			names, err = provider.ReadDirectoryNames(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+		if h.namesOnly {
+			if provider, ok := h.node.FS.(core.DirectoryNamesProvider); ok {
+				names, err = provider.ReadDirectoryNames(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+			} else {
+				page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+			}
 		} else {
 			page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 		}
@@ -138,14 +146,25 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 	if h.names != nil {
 		entry := h.names[h.position]
 		inode, name, kind = entry.Inode, entry.Name, entry.Kind
+		h.currentMeta = meta.Entry{}
+		h.currentMetaValid = false
 	} else {
 		entry := h.page[h.position]
 		inode, name, kind = entry.Inode, entry.Name, entry.Kind
+		h.currentMeta = entry
+		h.currentMetaValid = true
 	}
 	h.position++
 	h.offset++
 	h.current = gofuse.DirEntry{Ino: inode, Name: name, Mode: typeMode(meta.Entry{Kind: kind}), Off: h.offset}
 	return &h.current, 0
+}
+
+func (h *directoryHandle) currentEntry() (meta.Entry, bool) {
+	if !h.currentMetaValid {
+		return meta.Entry{}, false
+	}
+	return h.currentMeta, true
 }
 
 func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {
@@ -161,6 +180,8 @@ func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno
 		h.offset = 0
 		h.cursor = ""
 		h.eof = false
+		h.currentMeta = meta.Entry{}
+		h.currentMetaValid = false
 		return 0
 	}
 	if off == h.offset {
@@ -208,6 +229,8 @@ func (h *directoryHandle) Releasedir(ctx context.Context, _ uint32) {
 	h.pageCursor = ""
 	h.cursor = ""
 	h.eof = true
+	h.currentMeta = meta.Entry{}
+	h.currentMetaValid = false
 }
 
 func (h *directoryHandle) Fsyncdir(ctx context.Context, _ uint32) syscall.Errno {
