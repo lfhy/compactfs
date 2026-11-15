@@ -7,8 +7,8 @@ import (
 	"fmt"
 )
 
-func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint64, cursor string, limit, capacity int) ([]Entry, error) {
-	var entries []Entry
+func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint64, cursor string, limit, capacity int, reuse []Entry) ([]Entry, error) {
+	entries := reuse
 	var stack [128]*directoryNode
 	depth := 0
 	node := n.directoryIndex[parent]
@@ -200,11 +200,44 @@ func (n *Namespace) ReadDirPageSnapshot(ctx context.Context, parent uint64, curs
 	if directory.Kind != KindDirectory {
 		return nil, observed, ErrNotDirectory
 	}
-	entries, err := n.directoryEntriesAfterLocked(ctx, parent, cursor, limit, min(limit, len(n.children[parent])))
+	entries, err := n.directoryEntriesAfterLocked(ctx, parent, cursor, limit, min(limit, len(n.children[parent])), nil)
 	if err != nil {
 		return nil, observed, err
 	}
 	return entries, observed, nil
+}
+
+// ReadDirPageInto is the bounded attribute page with caller-owned reuse. The
+// caller must not retain or mutate the returned backing array after the next
+// call using the same buffer. It has the same cursor, lock, and visibility
+// semantics as ReadDirPage; the buffer only removes per-page slice allocation.
+func (n *Namespace) ReadDirPageInto(ctx context.Context, parent uint64, cursor string, limit int, reuse []Entry) ([]Entry, error) {
+	if limit < 1 || limit > MaxDirectoryPageSize {
+		return nil, fmt.Errorf("directory page size must be in 1..%d", MaxDirectoryPageSize)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	n.mu.RLock()
+	defer n.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	directory, ok := n.snapshot.Entries[parent]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if directory.Kind != KindDirectory {
+		return nil, ErrNotDirectory
+	}
+	if cap(reuse) > limit {
+		reuse = reuse[:limit]
+	}
+	entries, err := n.directoryEntriesAfterLocked(ctx, parent, cursor, limit, min(limit, len(n.children[parent])), reuse[:0])
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
 }
 
 // ReadDirNames returns at most limit compact entries strictly after cursor in

@@ -277,6 +277,33 @@ func TestDirectoryRAMPageRawCursorsAndLatestAttributes(t *testing.T) {
 	}
 }
 
+func TestDirectoryRAMPageIntoReusesBufferAcrossCursors(t *testing.T) {
+	ctx := context.Background()
+	ns, err := OpenNamespace(ctx, directoryEngine(t, EngineNative))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b", "c"} {
+		createHardlinkEntry(t, ns, 1, name, KindFile)
+	}
+	page, err := ns.ReadDirPageInto(ctx, 1, "", 2, make([]Entry, 0, 2))
+	if err != nil || len(page) != 2 || page[0].Name != "a" || page[1].Name != "b" {
+		t.Fatal("first reusable page", page, err)
+	}
+	base := &page[0]
+	page, err = ns.ReadDirPageInto(ctx, 1, page[len(page)-1].Name, 2, page[:0])
+	if err != nil || len(page) != 1 || page[0].Name != "c" {
+		t.Fatal("second reusable page", page, err)
+	}
+	if &page[0] != base {
+		t.Fatal("page did not reuse its caller-owned backing array")
+	}
+	page, err = ns.ReadDirPageInto(ctx, 1, page[len(page)-1].Name, 2, page[:0])
+	if err != nil || len(page) != 0 {
+		t.Fatal("reusable EOF page", page, err)
+	}
+}
+
 func TestDirectoryRAMIndexLoadAndFailedLoad(t *testing.T) {
 	for _, kind := range []string{EngineBolt, EnginePebble, EngineNative} {
 		t.Run(kind, func(t *testing.T) {

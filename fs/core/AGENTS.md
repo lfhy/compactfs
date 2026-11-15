@@ -4,6 +4,8 @@
 
 可选 `DirectoryNamesProvider` 为本地目录名字扫描提供紧凑页；Access契约保持不变，未实现者走 ReadDirectory。名字页不获取可变属性、不建立持久屏障；FUSE按请求类型选择，Afero仍使用完整属性页，blk不枚举目录。实现与游标语义见[RAM目录](../../docs/metadata-ram.md)。
 
+可选 `DirectoryPageReuseProvider` 只供本地 FUSE 在连续 READDIRPLUS 页之间复用一个有界 `[]meta.Entry` backing；返回页由调用方持有到下一次同 buffer 调用，不能让 Afero/远端 Access 保存或修改它。`ReadDirectory` 的公共所有权、属性合并、取消和同步语义不变；未实现该接口时 FUSE 回退原路径。验证见[目录属性页复用](../../docs/metadata-directory-page-reuse-validation-20261115.md)。
+
 `Access.ReadDirectory` 的属性页合并已存在的 pending 大小/时间并保留实际 parent/name，不返回 chunk/xattr；与 Lookup/Attr 使用同一 currentAttr 边界。没有 staging 且没有打开句柄时，Namespace 页已经是完整属性，ReadDirectory 直接返回；只要存在可能贡献 pending 大小/时间的句柄，仍逐项走 currentAttr。Namespace 失效 cursor 尚未覆盖全部 pending 事件，显式远端缓存的有界陈旧限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。

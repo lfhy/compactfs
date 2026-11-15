@@ -141,6 +141,8 @@ native 继续使用 pointer queue。按值传递加 writer 固定暂存的候选
 
 保留原pointer channel和逐请求descriptor、仅复用writer指针collector的后续候选也未采用；[报告](../docs/metadata-native-batch-buffer-validation-20261114.md)及[JSON](../docs/metadata-native-batch-buffer-validation-20261114.json)记录native每格少17–18.5B/op而integer allocs不变，四个时间门全失败，bbolt四控制通过。逻辑2KiB暂存不是精确RSS；B/C编译append均does not escape，也不能推断没有运行时扩容分配。全部64行/32配对、完整Sync/普通fresh校验保留，无新FUSE/XFS测量，主线Go与该轮baseline一致。
 
+FUSE 连续 READDIRPLUS 页可通过 core 的 `DirectoryPageReuseProvider` 复用单个目录句柄的 `[]meta.Entry` backing；当前条目和 wire response 已复制后才覆盖，Namespace 仍按原短读锁和 cursor 语义发布。该接口只服务本地 FUSE，Afero/远端与普通 Access 保留原所有权；[验证](../docs/metadata-directory-page-reuse-validation-20261115.md)记录 3 轮真实收益，不能外推为 XFS parity。
+
 已存在键的有界点覆盖发布也未采用：候选在WAL成功后按全局View租约重查，仅无读者时更新value，否则COW；新键/删除/遍历/超256Put回退，并保留公共复制与原WAL流。[筛选报告](../docs/metadata-native-overwrite-validation-20261114.md)及[JSON](../docs/metadata-native-overwrite-validation-20261114.json)记录无显式长View四格时间/−64B门全失败，heldView/bbolt/cycle十控制通过，主线仍原不可变根/COW。共同基准保留真实100k种子、默认队列与立即Sync、普通fresh全验；cycle单位与两次API分开，分配/有限暂存不是RSS或端到端FUSE收益，未新增依赖、选项、格式或确认边界。
 
 其writer独占lazy覆盖暂存的后续候选也未采用；[报告](../docs/metadata-native-overwrite-scratch-validation-20261114.md)及[JSON](../docs/metadata-native-overwrite-scratch-validation-20261114.json)保留四primary时间门失败和十控制通过。后验API+Sync CPU采样显示writer调用路径权重减少、前台仍显著，但不能据此推断锁等待或FUSE收益；主线Go未改，仍使用原COW，没有新增缓存容量、reader协议、配置或持久确认边界。

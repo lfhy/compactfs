@@ -126,7 +126,11 @@ func (h *directoryHandle) Readdirent(ctx context.Context) (*gofuse.DirEntry, sys
 				page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
 			}
 		} else {
-			page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+			if provider, ok := h.node.FS.(core.DirectoryPageReuseProvider); ok {
+				page, err = provider.ReadDirectoryPageInto(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize(), h.page[:0])
+			} else {
+				page, err = h.node.FS.ReadDirectory(ctx, h.node.Entry.Inode, h.cursor, h.node.FS.DirectoryPageSize())
+			}
 		}
 		if err != nil {
 			return nil, core.RequestErrno(ctx, err)
