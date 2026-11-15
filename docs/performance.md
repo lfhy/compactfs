@@ -429,3 +429,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 随后[目录属性页复用验证](metadata-directory-page-reuse-validation-20261115.md)在 FUSE 句柄内复用连续 READDIRPLUS 页的 `[]meta.Entry` backing。相对上一版属性缓存的 6 轮增量 A/B 中，`readdir` 配对中位数 +7.68%（6/6），`readdir-stat` +4.67%（4/6）；较早基线的 3 轮数字另列，不能相加。该优化只减少页分配，compactfs 仍明显慢于 XFS。
 
 2026-11-15 的[目录属性指针缓存验证](metadata-directory-attr-pointer-validation-20261115.md)让 AVL dentry 直接携带共享的有界 inode 属性视图，生产发布路径同步维护该视图；RAM 页基准从约 20 µs 降至约 14 µs。6 轮 fresh FUSE/XFS 交错中，`readdir` 配对中位数提升 10.29%，`readdir-stat` 提升 5.01%，错误与后台队列均清零。该缓存增加每 inode 一份不含 chunks/xattrs 的属性副本及 dentry 指针；本轮 compactfs 仍明显慢于 XFS，不能宣称 parity。
+
+随后[READDIRPLUS 已有 child 按名称登记](metadata-existing-child-byname-validation-20261115.md)把稳定 dentry 的名称探测和 bridge lookup 引用登记合并到一个回退安全的 API。严格 6 轮 fresh 100k FUSE 对照中 `readdir` 中位 +0.323%、`readdir-stat` +2.184%；全部目录完整性、队列/raw 清理及 race 回归通过。该增量仍远低于 XFS，不能作为整体 parity 结论。

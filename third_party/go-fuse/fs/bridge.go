@@ -468,6 +468,35 @@ func (b *rawBridge) RegisterLookupExisting(parent *Inode, name string, child *In
 	return fuse.OK
 }
 
+// RegisterLookupExistingByName combines the optimistic parent-child lookup
+// with existing-dentry lookup registration. It returns false when the named
+// child is absent or its stable identity differs; callers can then construct
+// a new child and use the normal registration path. The parent is sampled
+// before taking the ordered parent/child lock group so lock ordering remains
+// identical to RegisterLookupExisting.
+func (b *rawBridge) RegisterLookupExistingByName(parent *Inode, name string, stable StableAttr, out *fuse.EntryOut) (*Inode, bool) {
+	if parent == nil || name == "" || name == "." || name == ".." {
+		return nil, false
+	}
+	parent.mu.Lock()
+	child := parent.children.get(name)
+	if child == nil || child.stableAttr != stable {
+		parent.mu.Unlock()
+		return nil, false
+	}
+	parent.mu.Unlock()
+
+	lockNodes(parent, child)
+	if parent.children.get(name) != child || child.stableAttr != stable || b.ids.registerExisting(child) == nil {
+		unlockNodes(parent, child)
+		return nil, false
+	}
+	child.setEntryOut(out)
+	b.setEntryOutTimeout(out)
+	unlockNodes(parent, child)
+	return child, true
+}
+
 // RegisterLookup completes a lookup whose Node.Lookup call was made by an
 // adapter that already holds the parent inode. Identity registration, lookup
 // references and timeout handling remain owned by the bridge.

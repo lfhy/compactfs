@@ -46,6 +46,10 @@ type existingLookupRegistrar interface {
 	RegisterLookupExisting(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
 }
 
+type existingLookupByNameRegistrar interface {
+	RegisterLookupExistingByName(parent *fusefs.Inode, name string, stable fusefs.StableAttr, out *gofuse.EntryOut) (*fusefs.Inode, bool)
+}
+
 type rawDirectory struct {
 	mu            sync.Mutex
 	nodeID        uint64
@@ -230,13 +234,25 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				var child *fusefs.Inode
 				var errno syscall.Errno
 				var existing bool
+				var registered bool
 				if available {
 					fillEntry(attr, h.node.permissions.attr(entry), h.node.attrTTL)
-					child, existing = h.node.newChildState(ctx, entry)
+					if fast, ok := b.RawFileSystem.(existingLookupByNameRegistrar); ok {
+						child, registered = fast.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)}, attr)
+					}
+					if !registered {
+						child, existing = h.node.newChildState(ctx, entry)
+					}
 				} else {
 					child, errno = h.node.Lookup(ctx, e.Name, attr)
 				}
 				register := registrar.RegisterLookup
+				if registered {
+					if !b.metadataCache.validReply(stamp) {
+						attr.SetAttrTimeout(0)
+					}
+					continue
+				}
 				if errno == 0 {
 					if existing {
 						if fast, ok := b.RawFileSystem.(existingLookupRegistrar); ok {

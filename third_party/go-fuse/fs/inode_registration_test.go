@@ -101,6 +101,33 @@ func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 	}
 }
 
+func TestIdentityRegistrationExistingByNameKeepsLinkedChild(t *testing.T) {
+	var bridge rawBridge
+	bridge.ids.initIdentityTable(1<<63, false)
+	parent := &Inode{stableAttr: StableAttr{Ino: 1, Mode: 0o040000}, nodeId: 1}
+	parent.children.init()
+	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	bridge.ids.registerRoot(parent)
+	if _, entry, evicted := bridge.ids.registerNew(child.stableAttr, child, false, false); entry == nil || evicted != nil {
+		t.Fatalf("initial child registration = entry %p evicted %p", entry, evicted)
+	}
+	parent.children.set(parent, "entry", child)
+	var out fuse.EntryOut
+	got, ok := bridge.RegisterLookupExistingByName(parent, "entry", child.stableAttr, &out)
+	if !ok || got != child {
+		t.Fatalf("existing-by-name registration = (%p, %v), want (%p, true)", got, ok, child)
+	}
+	if out.NodeId != child.nodeId || out.Ino != child.stableAttr.Ino {
+		t.Fatalf("entry out = node %d ino %d, want node %d ino %d", out.NodeId, out.Ino, child.nodeId, child.stableAttr.Ino)
+	}
+	if got := bridge.ids.nodes[child.nodeId].lookupCount; got != 2 {
+		t.Fatalf("lookup count = %d, want 2", got)
+	}
+	if got, ok := bridge.RegisterLookupExistingByName(parent, "entry", StableAttr{Ino: 3}, &out); ok || got != nil {
+		t.Fatalf("mismatched existing-by-name registration = (%p, %v), want (nil, false)", got, ok)
+	}
+}
+
 func TestIdentityRegistrationExistingRejectsReplacedChild(t *testing.T) {
 	var bridge rawBridge
 	bridge.ids.initIdentityTable(1<<63, false)
