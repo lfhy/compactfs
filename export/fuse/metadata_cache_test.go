@@ -79,6 +79,29 @@ func TestReadDirPlusUsesAttributePage(t *testing.T) {
 	if counts.attrs != 1 || counts.lookups != 0 {
 		t.Fatalf("attribute page calls: readDirectory=%d lookup=%d", counts.attrs, counts.lookups)
 	}
+	// A second READDIRPLUS over the same parent must credit another lookup
+	// reference without replacing the already linked child.  Returning both
+	// references through one FORGET is the bridge contract this fast path must
+	// preserve.
+	second := gofuse.NewDirEntryList(make([]byte, 8192), 0)
+	if status := raw.ReadDirPlus(nil, &gofuse.ReadIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh}, second); !status.Ok() {
+		t.Fatal(status)
+	}
+	entries2, attrs2, err := gofuse.ParseDirLookupEntries(second.Bytes())
+	if err != nil || len(entries2) != len(entries) || len(attrs2) != len(attrs) {
+		t.Fatalf("second entries=%d attrs=%d err=%v", len(entries2), len(attrs2), err)
+	}
+	for i := range entries {
+		if entries2[i].Name != entries[i].Name || attrs2[i].NodeId != attrs[i].NodeId {
+			t.Fatalf("second READDIRPLUS replaced entry %d: first=%+v/%+v second=%+v/%+v", i, entries[i], attrs[i], entries2[i], attrs2[i])
+		}
+		if attrs[i].NodeId != 0 && attrs[i].NodeId != 1 {
+			raw.Forget(attrs[i].NodeId, 2)
+		}
+	}
+	if root.GetChild("f0") != nil || root.GetChild("f1") != nil || root.GetChild("f2") != nil {
+		t.Fatal("READDIRPLUS FORGET did not release both lookup references")
+	}
 }
 
 func (c *countedDirectoryNames) ReadDirectory(ctx context.Context, parent uint64, cursor string, limit int) ([]meta.Entry, error) {

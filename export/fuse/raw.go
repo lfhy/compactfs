@@ -225,17 +225,24 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				entry, available := h.currentEntry()
 				var child *fusefs.Inode
 				var errno syscall.Errno
+				var existing bool
 				if available {
 					fillEntry(attr, h.node.permissions.attr(entry), h.node.attrTTL)
-					child = h.node.newChild(ctx, entry)
+					child, existing = h.node.newChildState(ctx, entry)
 				} else {
 					child, errno = h.node.Lookup(ctx, e.Name, attr)
 				}
 				register := registrar.RegisterLookup
 				if errno == 0 {
-					if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
-						if known, ok := b.RawFileSystem.(uniqueLookupRegistrar); ok {
-							register = known.RegisterLookupKnownUnique
+					if !existing {
+						// A newly constructed single-link inode has an authoritative
+						// uniqueness proof. An already linked child must use the
+						// ordinary path so the bridge can credit the existing dentry
+						// without publishing identity a second time.
+						if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
+							if known, ok := b.RawFileSystem.(uniqueLookupRegistrar); ok {
+								register = known.RegisterLookupKnownUnique
+							}
 						}
 					}
 					if register(dir.parent, e.Name, child, attr) == gofuse.OK {

@@ -2,7 +2,7 @@
 
 PLUS 目录句柄第一次请求可选地调用 `core.DirectoryEntryCounter`，向 compactfs bridge 提示父 inode child index 的容量；该提示只预留 slice/map，计数失败或非 compactfs bridge 均保持原逐项登记，不能作为一致性快照或跳过 lookup/FORGET。范围和真实对照见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
 
-PLUS 的普通文件首登记在一次权威 `Node.Lookup` 返回 `Nlink==1` 时可调用 bridge 的 known-unique 路径，跳过 stable-attribute map 的首次查找/写入；父子 dentry 检查、NodeID、lookup 引用和 FORGET 仍由 bridge 执行。硬链接、目录、特殊文件、未知或非 1 的 Nlink 回退完整登记，见[单链接验证](../../docs/metadata-readdirplus-single-link-validation-20261115.md)。
+PLUS 的普通文件新 child 首登记在权威属性 `Nlink==1` 时可调用 bridge 的 known-unique 路径，跳过 stable-attribute map 的首次查找/写入；如果同一父目录下已经链接了相同 stable inode/type，则改走 bridge 的 existing-dentry 引用路径，避免 known-unique 路径重复发布 identity。父子 dentry 检查、NodeID、lookup 引用和 FORGET 仍由 bridge 执行。硬链接、目录、特殊文件、未知或非 1 的 Nlink 回退完整登记，见[单链接验证](../../docs/metadata-readdirplus-single-link-validation-20261115.md)和[已有 child 登记快路径验证](../../docs/metadata-readdir-existing-child-registration-fastpath-validation-20261115.md)。
 
 `metadata_setattr_fields_test.go` 覆盖可选属性指针的跨回调所有权、输入复用、缺省/显式零、双 NOW 取时及拒绝顺序；共同基准只测真实 Node.Setattr 与不保留请求的 Access mock，不代表内核或持久化吞吐。把取址副本移进有效字段分支的候选虽减少分配，但正式单线程回退，运行时未采用；完整正负结果及最终主线资格见[验证报告](../../docs/metadata-setattr-fields-validation-20261114.md)。
 

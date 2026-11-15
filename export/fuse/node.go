@@ -261,20 +261,29 @@ func (n *Node) Setattr(ctx context.Context, _ fusefs.FileHandle, in *gofuse.SetA
 
 // The bridge installs or removes mutation results only after a successful
 // callback, and owns the corresponding lookup references and child links.
-func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
+// newChildState is the child lookup used by READDIRPLUS. The boolean tells
+// callers whether the dentry was already linked under this parent; the bridge
+// can then use its existing-dentry lookup credit path instead of repeating
+// identity publication for a stable inode.
+func (n *Node) newChildState(ctx context.Context, entry meta.Entry) (*fusefs.Inode, bool) {
 	if child := n.GetChild(entry.Name); child != nil {
 		stable := child.StableAttr()
 		if stable.Ino == entry.Inode && stable.Mode == typeMode(entry) {
 			// Attributes were fetched for this operation, not from this adapter.
 			// The bridge still registers this reply's lookup reference, and FORGET
 			// remains free to detach the adapter after its final reference.
-			return child
+			return child, true
 		}
 	}
 	child := &Node{FS: n.FS, Entry: entry, attrTTL: n.attrTTL, permissions: n.permissions, directIO: n.directIO, metadataCache: n.metadataCache}
 	// Metadata owns the inode. Kernel FORGET may release this adapter and a
 	// later lookup reconstructs it using the same stable inode number.
-	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)})
+	return n.NewInode(ctx, child, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)}), false
+}
+
+func (n *Node) newChild(ctx context.Context, entry meta.Entry) *fusefs.Inode {
+	child, _ := n.newChildState(ctx, entry)
+	return child
 }
 
 func fillEntry(out *gofuse.EntryOut, entry meta.Entry, ttl time.Duration) {
