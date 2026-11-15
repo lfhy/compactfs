@@ -249,14 +249,20 @@ func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry
 		var drain *Handle
 		retain := entry.Inode != 0 && f.metadataRefs[entry.Inode] > 0
 		if entry.Inode != 0 && (entry.Kind == meta.KindDirectory || entry.Nlink <= 1) {
-			f.openMu.Lock()
-			h := f.openHandles[entry.Inode]
-			if h != nil && h.refs > 0 {
-				retain = true
-			} else if !retain {
-				drain = h
+			// A zero open-handle count proves that the map cannot contain a
+			// live regular-file handle. Directory lifetimes are represented by
+			// metadataRefs and already make retain true, so avoid taking openMu
+			// on the overwhelmingly common closed-file mutation path.
+			if !retain && f.openHandleCount.Load() != 0 {
+				f.openMu.Lock()
+				h := f.openHandles[entry.Inode]
+				if h != nil && h.refs > 0 {
+					retain = true
+				} else {
+					drain = h
+				}
+				f.openMu.Unlock()
 			}
-			f.openMu.Unlock()
 		}
 		if drain != nil {
 			f.topologyMu.Unlock()

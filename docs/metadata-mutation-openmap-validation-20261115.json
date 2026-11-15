@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-15",
+  "change": "skip open-handle map lock when closed regular-file mutation is proven",
+  "scope": "core.mutateDentry unlink and rename topology path",
+  "fixture": {
+    "volume": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+    "mount": "raw/4MiB, local worker, metadata-backup=false",
+    "samples": 6,
+    "operations_per_sample": 1000,
+    "cache": "warm host page cache, fresh daemon/FUSE per sample, no global cache drop",
+    "baseline_sha256": "8f8a1d62c610f87b2acce08e6f3c693da247a34b955cb431859f323b2477c6f1",
+    "candidate_sha256": "0aa035c7abe92f65000fbe3687ff03f7eabe4241ce088efa4d56428b40641476"
+  },
+  "median_seconds_per_1000": {
+    "rename": {"baseline": 0.0624912045, "candidate": 0.059513419, "change_percent": -4.7651},
+    "unlink_create": {"baseline": 0.1521615815, "candidate": 0.152037946, "change_percent": -0.0813}
+  },
+  "boundaries": [
+    "Nonzero openHandleCount retains the original openMu/drain/retry path",
+    "metadataRefs still retain directory and inode lifetimes",
+    "No synchronization, raw retirement, persistence, or XFS parity claim changed"
+  ]
+}

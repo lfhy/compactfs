@@ -394,3 +394,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [默认属性视图快路径](metadata-permissions-fastpath-validation-20261115.md)在 FUSE 默认无 mask/固定 UID/GID 时绕过每项 `permissions.attr` 的无效分支。同一 100k 卷 12 次交错 fresh 挂载中 `readdir` 中位 +3.39%、`readdir-stat` +3.24%，配置权限视图、race 和真实目录回归通过；FUSE 请求粒度、TTL、FORGET 与持久化边界未改，整体仍未达到 XFS。
 
 [同 inode rename no-op](metadata-rename-noop-validation-20261115.md)在命名空间确认目标已指向源 inode 后跳过无意义的 `WriteStamp`；单线程 RAM 基准约降低16%，hardlink/rename 回归通过。该收益只属于 no-op 分支，普通命名修改与 XFS 对照仍未达标。
+
+[关闭句柄命名修改路径](metadata-mutation-openmap-validation-20261115.md)在 `mutateDentry` 已证明无 metadata 引用和打开句柄时跳过 `openMu` map 查找；同一 100k 卷 6 次交错 fresh 挂载中普通 rename 中位 −4.77%，unlink+create −0.08%。非零句柄仍排空并重试，整体命名修改与 XFS parity 仍未完成。

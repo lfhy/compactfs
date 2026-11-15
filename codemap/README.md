@@ -144,3 +144,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [默认属性视图快路径](../docs/metadata-permissions-fastpath-validation-20261115.md)在无 mask/固定 UID/GID 的 FUSE 挂载中直接保留属性值，配置视图继续经过完整变换；同一 100k 卷的默认 `readdir`/`readdir-stat` 中位分别提高3.39%/3.24%，不改变一致性、TTL或协议边界。
 
 [同 inode rename no-op](../docs/metadata-rename-noop-validation-20261115.md)先确认目标 dentry 已指向源 inode，再跳过时间票据；普通 rename 和其它 renameat2 标志继续走原事务路径。
+
+[关闭句柄命名修改路径](../docs/metadata-mutation-openmap-validation-20261115.md)记录 `mutateDentry` 对零引用/零句柄普通文件跳过 `openMu` 的证据；打开句柄或目录引用保持原排空和生命周期门禁。
