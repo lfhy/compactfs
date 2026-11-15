@@ -18,6 +18,8 @@
 - `mutateDentry` 在持有 `topologyMu` 时，对 `metadataRefs` 为空且 `openHandleCount` 为零的普通文件目标跳过 `openMu` map 查找；拓扑读锁阻止新 Open 发布，原子计数保证没有仍登记的 Handle。计数非零继续检查引用、排空 released handle 并重试，目录引用与持久/退休边界不变。验证见[关闭句柄命名修改路径](../../docs/metadata-mutation-openmap-validation-20261115.md)。
 - 无history/staging、无Size且openHandles完全nil的普通文件SetAttr，经4096个固定inode门禁直接UpdateAttributes，避免临时Handle；Open先取同门禁再进入原topology/open锁，nil分支持门禁到事务返回，fallback先放门禁再Open。不得将refs0或空pending当成nil；不得持topology/Handle/Namespace修改锁反向Open。门禁32KiB/FS，同分片其他Open可被反压阻塞，全局openMu/topology不跨事务。契约见[关闭文件属性](../../docs/metadata-closed-setattr.md)。其余SetAttr通过临时Open进入同一共享Handle；topologyMu排序Open注册与最终删除，最后链接仍有打开引用时保留持久orphan，最后owner和任务结束才回收。零引用有任务时在topologyMu/openMu外排空，失败不删除inode。Close仍检查已释放Handle的异步错误，raw退休屏障不变。
 - `links.go` 提供 Access.Link/Unlink/RenameEntry/RenameEntryFlags；拓扑操作必须指定实际 parent/name，inode-only Remove/Rename 使用 canonical 名称。非最后链接不移除 quota、共享写状态或 raw pin；最后链接无 owner 时立即退休，有 owner 时保留 orphan 到最后 close/release。逻辑配额/StatFS 按唯一 inode 统计，不按名字重复计量。
+
+`FileSystem.Link` 在无 staging 且无打开句柄时复用 `Namespace.Link` 已返回的完整属性，避免第二次 `Attr` 查询；有 staging 或打开句柄仍通过 `Attr` 合并 pending 状态。该局部 core 基准约减少 6.1%，真实 FUSE hardlink 交错没有稳定端到端收益，不能外推为 FUSE/XFS 提速，证据见 [Link 快路径验证](../../docs/metadata-link-fastpath-validation-20261115.md)。
 - `File.Close` 等待 backend；`File.CloseLocal` 在有 raw 层且共享 SyncBackend=false 时确认本地并关闭句柄，后台上传由引擎继续负责；无 raw 层或共享配置要求 backend 时等待后端。
 - `staging.go`、`staging_raw.go` 处理 raw 聚合/持久化；`staging_queue.go` 负责异步上传和退休 pin。
 - 删除 chunk 引用时只把退休任务交给现有队列；500 ms 维护、缓存压力或显式同步才在元数据屏障后 `Unpin`。不要在每次 unlink 上建立全局 fsync，并把已删除且无在途任务的 `stagedFile` 从索引移除。

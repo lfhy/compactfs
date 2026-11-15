@@ -22,7 +22,14 @@ func (f *FileSystem) Link(ctx context.Context, inode, parent uint64, name string
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	entry, err = f.Attr(inode)
+	// Namespace.Link returns the complete current inode attributes. When no
+	// staging state or open handle can contribute a newer size/time snapshot,
+	// keep that value and avoid a second namespace/handle lookup. Open or
+	// staged files still go through Attr so pending writes retain their
+	// established visibility semantics.
+	if f.staging != nil || f.openHandleCount.Load() != 0 {
+		entry, err = f.Attr(inode)
+	}
 	entry.Parent, entry.Name = parent, name
 	if err == nil && f.history != nil {
 		err = f.syncHistoryMetadata(ctx)

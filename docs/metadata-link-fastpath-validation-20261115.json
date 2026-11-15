@@ -1,0 +1,31 @@
+{
+  "commit_base": "f6f86a4",
+  "scope": "fs/core.Link closed-file attribute reuse",
+  "core_microbenchmark": {
+    "windows": 5,
+    "fast_median_ns_op": 3915,
+    "baseline_median_ns_op": 4171,
+    "delta_percent": -6.1,
+    "fast_bytes_op": 2318,
+    "baseline_bytes_op": 2346,
+    "fast_allocs_op": 33,
+    "baseline_allocs_op": 33
+  },
+  "fuse": {
+    "dataset": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+    "codec": "raw",
+    "chunk_size": 4194304,
+    "worker_mode": "local",
+    "metadata_backup": false,
+    "operations_per_run": 2000,
+    "errors": 0,
+    "base_runs_ops_per_second": [26112.8819, 26232.6468, 26116.3299, 29345.1148, 30933.2154, 29108.9948],
+    "candidate_runs_ops_per_second": [25890.0742, 25512.0835, 26194.0921, 29917.2816, 30154.9176, 30131.4332],
+    "decision": "no_stable_fuse_gain"
+  },
+  "semantic_boundaries": [
+    "staging or open handles still call Attr",
+    "Namespace.Link topology and persistence unchanged",
+    "link and unlink errors zero in real mount workload"
+  ]
+}
