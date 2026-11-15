@@ -1,0 +1,5 @@
+# READDIRPLUS batch all-miss fast return (2026-11-16)
+
+When a bounded batch contains no existing child with a matching stable identity, the bridge now returns before taking the identity-table lock. The compactfs adapter then follows its existing per-entry child construction and registration path. Mixed batches, replacements, hard-link aliases and FORGET races retain the full validation path.
+
+Focused and race tests passed. The first-pass six-round comparison is [`/data1/cpfs-batch-fastmiss-first-ab-r6-20261116/report.json`](/data1/cpfs-batch-fastmiss-first-ab-r6-20261116/report.json): all samples completed 100,000 operations with zero errors; `readdir` improved **2.54%** in 5/6 pairs and `readdir-stat` improved **0.52%** in 3/6. The two-pass comparison is [`/data1/cpfs-batch-fastmiss-ab-r6-20261116/report.json`](/data1/cpfs-batch-fastmiss-ab-r6-20261116/report.json), where the medians were **+0.15%** and **+1.47%**. This is a narrow first-pass optimization and does not establish XFS parity.

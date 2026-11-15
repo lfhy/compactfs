@@ -525,6 +525,7 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 	} else {
 		children = make([]*Inode, len(requests))
 	}
+	sampled := 0
 	parent.mu.Lock()
 	for i, request := range requests {
 		if request.Out == nil || request.Name == "" || request.Name == "." || request.Name == ".." {
@@ -533,9 +534,16 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 		child := parent.children.get(request.Name)
 		if child != nil && child.stableAttr == request.Stable {
 			children[i] = child
+			sampled++
 		}
 	}
 	parent.mu.Unlock()
+	if sampled == 0 {
+		// The adapter will construct and register each missing child through its
+		// existing path. Avoid entering the identity lock when this page has no
+		// existing dentry candidate at all.
+		return fuse.OK
+	}
 
 	var unique []*Inode
 	if len(requests) <= stackBatchSize {

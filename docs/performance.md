@@ -26,6 +26,8 @@
 
 [批处理重复去重清理](metadata-fuse-batch-dedup-screen-20261116.md)移除 bridge 中已经由 `lockNodes` 覆盖的第二次 O(n²) pointer 去重；六轮 `readdir`/`readdir-stat` 中位改善 1.68%/0.94%，保留为低风险清理，仍未达到 XFS。
 
+[批处理全 miss 快返](metadata-fuse-batch-allmiss-validation-20261116.md)在没有任何已有 child 候选时跳过 identity 锁；首遍六轮 `readdir` 中位改善 2.54%，重复两遍的中位改善 0.15%/1.47%，保留原逐项登记和回退语义。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。
