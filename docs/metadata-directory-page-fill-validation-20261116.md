@@ -1,0 +1,7 @@
+# Directory attribute page in-place fill validation (2026-11-16)
+
+The bounded metadata directory page now grows or reuses its caller-owned `[]Entry` backing array and fills the destination entry directly. The old path copied a complete `Entry` into a local value and then appended another copy. The new helper copies the fields used by directory exporters, preserves `SymlinkTarget`, and explicitly leaves `Chunks` and `Xattrs` nil as required for bounded attribute pages. A regression test covers a caller buffer whose capacity is smaller than the requested page.
+
+The Namespace tests and compactfs FUSE tests passed, including the reusable-page path. The RAM page benchmark showed about 12–14% lower bounded-page time with the same one allocation and 49,152-byte page backing. A six-round fresh FUSE comparison used the `/data1` XFS host, raw/local/bbolt, page size 256, a 100,000-file directory, and checked all queue/raw/error counters. The report is retained at [`/data1/cpfs-meta-page-on-bridge-ab-r6-20261116/report.json`](/data1/cpfs-meta-page-on-bridge-ab-r6-20261116/report.json): `readdir` paired median **−2.39%** (4/6 wins) and `readdir-stat` **−0.61%** (4/6 wins). This is a bounded copy reduction; it does not close the FUSE request and inode-registration gap to XFS.
+
+The page remains bounded by the requested limit, preserves the existing cursor and read-lock semantics, and returns an error if the directory index and inode snapshot diverge.

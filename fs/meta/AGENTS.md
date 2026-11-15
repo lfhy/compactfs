@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+目录属性分页使用调用方提供的有界 `[]Entry` backing 原地填充，只复制目录页所需字段，保留 symlink target 并清空 chunks/xattrs；容量不足时按原有上限扩容。该路径不改变 Namespace 读锁、游标或目录索引分歧错误边界，实测记录见[目录属性页原地填充验证](../../docs/metadata-directory-page-fill-validation-20261116.md)。
+
 `Namespace.DirectoryEntryCount` 只在短读锁内读取当前目录项数量，作为 FUSE bridge child slice/map 的容量提示；它不是一致性快照，目录变更不等待或绑定该提示。不存在目录、类型错误或 context 取消均原样返回错误，调用方必须回退正常分页。性能及内存边界见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
 
 writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及CPU诊断](../../docs/metadata-native-overwrite-scratch-validation-20261114.md)与[JSON](../../docs/metadata-native-overwrite-scratch-validation-20261114.json)保留四primary时间失败、hotP16分配失败和十控制通过。后验CPU只支持继续排查前台编码/准入，不能把writer调用权重下降当吞吐收益或锁等待因果。主线仍原不可变根/COW，无候选scratch、reader租约或私有资源测试；原112行门槛与后验64M API/Sync采样分开，普通关闭/fresh和资源复核保留。

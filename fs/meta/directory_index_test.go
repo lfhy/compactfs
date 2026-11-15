@@ -286,7 +286,7 @@ func TestDirectoryRAMPageIntoReusesBufferAcrossCursors(t *testing.T) {
 	for _, name := range []string{"a", "b", "c"} {
 		createHardlinkEntry(t, ns, 1, name, KindFile)
 	}
-	page, err := ns.ReadDirPageInto(ctx, 1, "", 2, make([]Entry, 0, 2))
+	page, err := ns.ReadDirPageInto(ctx, 1, "", 2, make([]Entry, 0, 1))
 	if err != nil || len(page) != 2 || page[0].Name != "a" || page[1].Name != "b" {
 		t.Fatal("first reusable page", page, err)
 	}

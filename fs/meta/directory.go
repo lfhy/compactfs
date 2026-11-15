@@ -37,22 +37,22 @@ func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint
 		// update both structures while holding the same lock; a published index
 		// node therefore cannot observe a different child in this read section.
 		inode := node.inode
-		var entry Entry
-		var ok bool
-		if node.attr != nil {
-			entry, ok = *node.attr, true
-		} else {
-			entry, ok = n.snapshot.Entries[inode]
-		}
-		if !ok {
-			return nil, errors.New("metadata directory index diverged from namespace")
-		}
-		entry.Parent, entry.Name = parent, node.name
-		entry.Chunks, entry.Xattrs = nil, nil
 		if entries == nil {
 			entries = make([]Entry, 0, capacity)
 		}
-		entries = append(entries, entry)
+		if len(entries) == cap(entries) {
+			entries = append(entries, Entry{})
+		} else {
+			entries = entries[:len(entries)+1]
+		}
+		dst := &entries[len(entries)-1]
+		if node.attr != nil {
+			dst.copyDirectoryView(node.attr, parent, node.name)
+		} else if entry, ok := n.snapshot.Entries[inode]; ok {
+			dst.copyDirectoryView(&entry, parent, node.name)
+		} else {
+			return nil, errors.New("metadata directory index diverged from namespace")
+		}
 		if len(entries) == limit {
 			return entries, nil
 		}
@@ -62,6 +62,29 @@ func (n *Namespace) directoryEntriesAfterLocked(ctx context.Context, parent uint
 		return nil, err
 	}
 	return entries, nil
+}
+
+// copyDirectoryView copies only fields needed by bounded directory pages.
+// Chunk manifests and xattrs are intentionally omitted, so avoid copying their
+// slice/map headers on every entry while preserving the bounded inode fields
+// consumed by local exporters.
+func (dst *Entry) copyDirectoryView(src *Entry, parent uint64, name string) {
+	dst.Inode = src.Inode
+	dst.Parent = parent
+	dst.Name = name
+	dst.SymlinkTarget = src.SymlinkTarget
+	dst.Kind = src.Kind
+	dst.Rdev = src.Rdev
+	dst.Nlink = src.Nlink
+	dst.Mode = src.Mode
+	dst.UID = src.UID
+	dst.GID = src.GID
+	dst.Size = src.Size
+	dst.ModTime = src.ModTime
+	dst.AccessTime = src.AccessTime
+	dst.ChangeTime = src.ChangeTime
+	dst.Chunks = nil
+	dst.Xattrs = nil
 }
 
 const (
