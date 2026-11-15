@@ -6,6 +6,8 @@
 
 [目录属性页原地填充验证](metadata-directory-page-fill-validation-20261116.md)让 `ReadDirPageInto` 直接写入复用的 `Entry` backing，避免局部完整值和结果页的二次复制。六轮 fresh FUSE 的 `readdir`/`readdir-stat` 中位数分别改善 2.39%/0.61%，RAM 页基准约改善 12–14%；这只是页复制成本，不能代表达到 XFS。
 
+[FUSE 回复重放记录筛选](metadata-fuse-response-replay-screen-20261116.md)尝试把部分 READDIR 回复保留项压缩为名称和 cookie；六轮端到端中位数分别回退 2.00%/0.81%，候选已撤回。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。
