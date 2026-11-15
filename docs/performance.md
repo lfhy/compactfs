@@ -42,6 +42,8 @@
 
 [bbolt 已有 bucket Put 快路径筛选](metadata-bbolt-put-bucket-validation-20261116.md)记录先查已有 bucket、缺失时才创建的候选：100k 空文件三轮真实 FUSE 中 P1/P16 配对中位分别回退 14.66%/6.18%，虽微基准少 8 B/1 alloc，未进入主线。
 
+[Node 非目录回复属性拷贝筛选](metadata-node-reply-copy-validation-20261116.md)将多个 Node 回复改为原地权限视图填充；create/unlink/rename 的 P1/P16 均无稳定端到端收益，候选未采用。
+
 [bbolt collector 存储复用筛选](metadata-bbolt-collector-validation-20261116.md)记录固定 256 项收集存储及异步 timer 延迟创建：`BenchmarkBoltUpdateAsync` 少 1 alloc/op，但三轮 fresh FUSE 中 create P1/P16、rename P16 回退，未采用；不改变事务、同步或可见性边界。
 
 [FUSE inode 生命周期筛选](metadata-fuse-inode-lifetime-screen-20261116.md)记录 `RememberInodes` 三轮 100k fresh 目录回归：`readdir` 中位 −0.90%、`readdir-stat` −0.16%，没有稳定收益，继续使用默认 inode 回收策略。
