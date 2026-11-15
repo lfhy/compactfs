@@ -183,6 +183,17 @@ func (h *directoryHandle) currentEntry() (meta.Entry, bool) {
 	return h.currentMeta, true
 }
 
+// currentEntryRef exposes the metadata for the item most recently returned by
+// Readdirent without copying the complete Entry value.  The pointer is valid
+// only until the next Readdirent, Seekdir, or mode switch on this handle; raw
+// READDIRPLUS consumes it while the directory handle is locked.
+func (h *directoryHandle) currentEntryRef() (*meta.Entry, bool) {
+	if !h.currentMetaValid {
+		return nil, false
+	}
+	return &h.currentMeta, true
+}
+
 func (h *directoryHandle) Seekdir(ctx context.Context, off uint64) syscall.Errno {
 	if err := ctx.Err(); err != nil {
 		return core.RequestErrno(ctx, err)

@@ -244,18 +244,18 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
 			if hasLookup {
 				stamp := dir.pageStamp
-				entry, available := h.currentEntry()
+				entry, available := h.currentEntryRef()
 				var child *fusefs.Inode
 				var errno syscall.Errno
 				var existing bool
 				var registered bool
 				if available {
-					fillEntry(attr, h.node.permissions.attr(entry), h.node.attrTTL)
+					h.node.permissions.fillEntry(attr, entry, h.node.attrTTL)
 					if hasExistingByName {
-						child, registered = existingByName.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)}, attr)
+						child, registered = existingByName.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(*entry)}, attr)
 					}
 					if !registered {
-						child, existing = h.node.newChildState(ctx, entry)
+						child, existing = h.node.newChildState(ctx, *entry)
 					}
 				} else {
 					child, errno = h.node.Lookup(ctx, e.Name, attr)

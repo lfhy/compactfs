@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"syscall"
+	"time"
 
 	gofuse "github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/lfhy/compactfs/fs/core"
@@ -70,6 +71,27 @@ func (p permissions) attr(entry meta.Entry) meta.Entry {
 		entry.GID = p.gid
 	}
 	return entry
+}
+
+// fillEntry writes one READDIRPLUS attribute reply directly from the current
+// directory entry.  The common default mount policy does not need an Entry
+// copy before formatting; configured masks or fixed identities retain the same
+// view transformation on a short local copy.
+func (p permissions) fillEntry(out *gofuse.EntryOut, entry *meta.Entry, ttl time.Duration) {
+	if p.fmask != 0 || p.dmask != 0 || p.fixUID || p.fixGID {
+		view := *entry
+		view.Mode = p.mode(view.Kind, view.Mode)
+		if p.fixUID {
+			view.UID = p.uid
+		}
+		if p.fixGID {
+			view.GID = p.gid
+		}
+		entry = &view
+	}
+	fillAttrPtr(&out.Attr, entry)
+	out.SetEntryTimeout(ttl)
+	out.SetAttrTimeout(ttl)
 }
 
 func (n *Node) createAttributes(ctx context.Context, kind meta.Kind, mode uint32) (uint32, uint32, uint32, syscall.Errno) {

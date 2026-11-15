@@ -301,10 +301,14 @@ func fillEntry(out *gofuse.EntryOut, entry meta.Entry, ttl time.Duration) {
 }
 
 func fillAttr(out *gofuse.Attr, entry meta.Entry) {
+	fillAttrPtr(out, &entry)
+}
+
+func fillAttrPtr(out *gofuse.Attr, entry *meta.Entry) {
 	out.Ino = entry.Inode
 	out.Rdev = entry.Rdev
 	out.Size = uint64(entry.Size)
-	out.Mode = typeMode(entry) | entry.Mode
+	out.Mode = typeMode(*entry) | entry.Mode
 	out.Nlink = uint32(entry.Nlink)
 
 	out.Uid = entry.UID

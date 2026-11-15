@@ -12,6 +12,8 @@ PLUS 的普通文件新 child 首登记在权威属性 `Nlink==1` 时可调用 b
 
 `rawFileSystem.readDirectory` 在每个 READDIRPLUS 请求开始时解析普通登记、已有 child 按名称、已有 child 引用和 known-unique 四个可选 bridge 接口；目录项热循环直接调用已解析接口，`READDIR`、缺少父节点、接口缺失和失败回退保持原行为。该优化不缓存属性、不跳过登记或改变 lookup/FORGET 记账，实测见[接口断言验证](../../docs/metadata-fuse-raw-assert-hoist-validation-20261116.md)。
 
+READDIRPLUS 的属性格式化沿用目录句柄锁内的 `currentMeta`，通过短期指针传给权限和属性填充，默认权限视图不再复制完整 `meta.Entry`；指针不会越过当前项的回复生命周期，后续 `Readdirent`、seek、模式切换和 release 仍可覆盖句柄字段。该局部优化不缓存 inode 或跳过 child/lookup 登记，实测见[entry 引用验证](../../docs/metadata-readdirplus-entry-ref-validation-20261116.md)。
+
 raw.OpenDir 复用标准 bridge `ParentInode` 的 `StableAttr` 和目录类型构造有界句柄；`Node.OpendirHandle` 已完成同一 Access 属性校验，因此标准路径不再重复查询，无法解析 bridge inode 的自定义 raw bridge 保留 GETATTR 回退。bridge 的 OpenDir、句柄 retain/release 和失败清理由 go-fuse 继续负责。`TestRawOpenDirDoesNotRepeatAccessAttr` 固定标准路径只查询一次，不能借此跳过真正的目录类型或 inode 验证。
 
 远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。FUSE 内核 TTL 仍为0，数据仍强制DIRECT_IO；无ACK异步失效只用于显式有界陈旧模式，不提供跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
