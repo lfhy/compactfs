@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。
+
 [READDIRPLUS 已有 child 按名称登记](metadata-existing-child-byname-validation-20261115.md)记录 bridge 合并父目录名称探测与已有 child lookup 登记的严格 6 轮 fresh A/B：`readdir` +0.323%、`readdir-stat` +2.184%，竞态和 FORGET 回退语义不变；这是小幅优化，整体仍未达到 XFS。
 
 [目录页取消检查筛选](metadata-directory-context-cancellation-screen-20261115.md)记录每32项检查 context 的真实3对FUSE复测；RAM收益未传递到readdir-stat，候选未采用。
