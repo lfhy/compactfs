@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[批量 inode 锁组反向解锁筛选](metadata-fuse-batch-unlock-screen-20261116.md)尝试让 `RegisterLookupExistingBatch` 对同一父子锁组只排序一次并反向解锁；独立 raw/local 100k 卷、禁用 kernel metadata cache 的 6 轮中，`readdir`/`readdir-stat` 中位分别 **−0.46%/−0.04%**，胜出 2/6、3/6，候选已撤回。
+
 [FUSE 后台请求窗口筛选](metadata-fuse-background-window-screen-20261116.md)尝试把 `MaxBackground` 从 128 提高到 1024；同一 raw/local 四轮中并发16 `stat` 中位 **−3.64%**、P1 `readdir-stat` **+2.74%**，候选撤回并保持默认窗口。
 
 [core `Attr` 分派筛选](metadata-core-attr-dispatch-screen-20261116.md)尝试在闭 regular inode 上跳过 `currentAttr` 分派；同一 raw/local 真实 FUSE P1/P16 六轮中位为 **−0.46%/+2.22%**，各 3/6 胜，候选已撤回并保留统一属性路径。
