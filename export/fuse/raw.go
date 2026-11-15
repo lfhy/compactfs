@@ -163,6 +163,20 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		return gofuse.EBADF
 	}
 	ctx := &gofuse.Context{Caller: input.Caller, Cancel: cancel}
+	var lookup lookupRegistrar
+	var hasLookup bool
+	var existingByName existingLookupByNameRegistrar
+	var hasExistingByName bool
+	var existingLookup existingLookupRegistrar
+	var hasExistingLookup bool
+	var uniqueLookup uniqueLookupRegistrar
+	var hasUniqueLookup bool
+	if plus && dir.parent != nil {
+		lookup, hasLookup = b.RawFileSystem.(lookupRegistrar)
+		existingByName, hasExistingByName = b.RawFileSystem.(existingLookupByNameRegistrar)
+		existingLookup, hasExistingLookup = b.RawFileSystem.(existingLookupRegistrar)
+		uniqueLookup, hasUniqueLookup = b.RawFileSystem.(uniqueLookupRegistrar)
+	}
 	if plus && !dir.childReserved {
 		if counter, ok := b.storage.(core.DirectoryEntryCounter); ok {
 			if count, err := counter.DirectoryEntryCount(ctx, dir.handle.node.Entry.Inode); err == nil {
@@ -228,7 +242,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// must not acquire lookup references in the upstream inode tree.
 			// Upstream owns lookup counts, node IDs, child registration and
 			// timeouts. A concurrent unlink may produce a zero-nodeid item.
-			if registrar, ok := b.RawFileSystem.(lookupRegistrar); ok && dir.parent != nil {
+			if hasLookup {
 				stamp := dir.pageStamp
 				entry, available := h.currentEntry()
 				var child *fusefs.Inode
@@ -237,8 +251,8 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				var registered bool
 				if available {
 					fillEntry(attr, h.node.permissions.attr(entry), h.node.attrTTL)
-					if fast, ok := b.RawFileSystem.(existingLookupByNameRegistrar); ok {
-						child, registered = fast.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)}, attr)
+					if hasExistingByName {
+						child, registered = existingByName.RegisterLookupExistingByName(dir.parent, e.Name, fusefs.StableAttr{Ino: entry.Inode, Mode: typeMode(entry)}, attr)
 					}
 					if !registered {
 						child, existing = h.node.newChildState(ctx, entry)
@@ -246,7 +260,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				} else {
 					child, errno = h.node.Lookup(ctx, e.Name, attr)
 				}
-				register := registrar.RegisterLookup
+				register := lookup.RegisterLookup
 				if registered {
 					if !b.metadataCache.validReply(stamp) {
 						attr.SetAttrTimeout(0)
@@ -255,16 +269,16 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 				}
 				if errno == 0 {
 					if existing {
-						if fast, ok := b.RawFileSystem.(existingLookupRegistrar); ok {
-							register = fast.RegisterLookupExisting
+						if hasExistingLookup {
+							register = existingLookup.RegisterLookupExisting
 						}
 					} else {
 						// A newly constructed single-link inode has an authoritative
 						// uniqueness proof. An already linked child uses the dedicated
 						// bridge path above; this branch registers a new identity.
 						if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
-							if known, ok := b.RawFileSystem.(uniqueLookupRegistrar); ok {
-								register = known.RegisterLookupKnownUnique
+							if hasUniqueLookup {
+								register = uniqueLookup.RegisterLookupKnownUnique
 							}
 						}
 					}
@@ -276,7 +290,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 					}
 				}
 				if errno != 0 {
-					registrar.RegisterLookupFailure(errno, attr)
+					lookup.RegisterLookupFailure(errno, attr)
 					if !b.metadataCache.validReply(stamp) {
 						attr.SetAttrTimeout(0)
 					}

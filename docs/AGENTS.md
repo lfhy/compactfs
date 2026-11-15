@@ -14,6 +14,8 @@
 
 [FUSE 已有 child 登记顺序筛选](metadata-fuse-existing-child-order-screen-20261116.md)记录先 `newChildState` 再 `RegisterLookupExisting` 的两组六轮对照；`readdir-stat` 中位从 +3.26% 降到 +0.53%，未形成稳定收益，未采用。
 
+[FUSE raw bridge 类型断言提升](metadata-fuse-raw-assert-hoist-validation-20261116.md)记录将四个 raw bridge 接口断言移到目录项循环外的两组六轮复测；第二组 `readdir`/`readdir-stat` 均 6/6 胜，中位 +4.48%/+4.24%，已进入主线，登记和 FORGET 语义不变。
+
 该筛选还包含 bridge `AttrReady` 注册 API 的三轮 fresh 对照：`readdir` 约 `-0.20%`、`readdir-stat` 约 `+0.78%`，属性、lookup 引用和 FORGET 测试通过但收益不足，候选工作树未合入。
 
 [FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。

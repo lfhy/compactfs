@@ -10,6 +10,8 @@ PLUS 的普通文件新 child 首登记在权威属性 `Nlink==1` 时可调用 b
 
 连续 READDIRPLUS 页优先使用 core 的 `DirectoryPageReuseProvider`，仅复用当前目录句柄拥有的 `[]meta.Entry` backing；`currentMeta`、wire response 和切换/Seekdir/Release 清理保证下一页覆盖不会改写在途回复。复用只减少页分配，不改变 go-fuse 的 child、lookup 引用、FORGET 或属性租约语义，未实现 provider 时回退 `ReadDirectory`；实测见[目录属性页复用验证](../../docs/metadata-directory-page-reuse-validation-20261115.md)。
 
+`rawFileSystem.readDirectory` 在每个 READDIRPLUS 请求开始时解析普通登记、已有 child 按名称、已有 child 引用和 known-unique 四个可选 bridge 接口；目录项热循环直接调用已解析接口，`READDIR`、缺少父节点、接口缺失和失败回退保持原行为。该优化不缓存属性、不跳过登记或改变 lookup/FORGET 记账，实测见[接口断言验证](../../docs/metadata-fuse-raw-assert-hoist-validation-20261116.md)。
+
 raw.OpenDir 复用标准 bridge `ParentInode` 的 `StableAttr` 和目录类型构造有界句柄；`Node.OpendirHandle` 已完成同一 Access 属性校验，因此标准路径不再重复查询，无法解析 bridge inode 的自定义 raw bridge 保留 GETATTR 回退。bridge 的 OpenDir、句柄 retain/release 和失败清理由 go-fuse 继续负责。`TestRawOpenDirDoesNotRepeatAccessAttr` 固定标准路径只查询一次，不能借此跳过真正的目录类型或 inode 验证。
 
 远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。FUSE 内核 TTL 仍为0，数据仍强制DIRECT_IO；无ACK异步失效只用于显式有界陈旧模式，不提供跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。

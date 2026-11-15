@@ -12,6 +12,8 @@
 
 [FUSE 已有 child 登记顺序筛选](metadata-fuse-existing-child-order-screen-20261116.md)记录先 `newChildState` 再登记已有 child 的两组六轮复测；`readdir-stat` 配对中位 **+3.26% → +0.53%**，稳定性不足，未采用。
 
+[FUSE raw bridge 类型断言提升](metadata-fuse-raw-assert-hoist-validation-20261116.md)记录四个接口断言移出 READDIRPLUS 项循环的两组六轮复测：第二组 `readdir`/`readdir-stat` 中位 **+4.48%/+4.24%**，均 6/6 胜，已采用；协议登记和 FORGET 边界不变。
+
 [FUSE 元数据后续候选筛选](metadata-fuse-followup-screen-20261115.md)记录直接 child 登记、预格式化 `EntryOut` 和独占父属性 snapshot 的 fresh A/B；它们分别在首遍、属性遍历或 create profile 上未形成稳定收益，均未进入主线。
 
 [bbolt 元数据合批窗口验证](metadata-batch-window-validation-20261115.md)记录将异步更新 collector 的默认窗口由 100 µs 调整为 1 ms 的 6 轮、6 对/格真实 FUSE 回归；create、unlink、rename 的 P1/P16 吞吐中位分别为 +3.19%/+4.28%、+3.11%/+2.79%、+2.05%/+3.68%，各格 p95 中位均下降。同步更新、RAM 发布和 `compactfs sync` 边界不变；这是有限的 bbolt 改善，FUSE 仍未达到 XFS。
