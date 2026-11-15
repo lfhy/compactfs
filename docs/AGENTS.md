@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[READDIRPLUS 属性页复用验证](metadata-readdirplus-attribute-page-validation-20261115.md)记录普通 READDIR 继续使用紧凑名字页、PLUS 直接消费完整属性页的当前实现；同一 100k 卷 6 对 fresh FUSE 回归中 `readdir` +3.94%、`readdir-stat` +4.98%，逐项 Lookup 为零，child/lookup 引用与 FORGET 语义不变，整体仍未达到 XFS。
+
 [READDIRPLUS 单链接 inode 登记快路径](metadata-readdirplus-single-link-validation-20261115.md)及[JSON](metadata-readdirplus-single-link-validation-20261115.json)记录普通文件 `Nlink==1` 首次 identity map 登记的真实 8 对回归：`readdir` 中位 **+6.28%**，`readdir-stat` **−0.24%**；父子检查、lookup/FORGET 和硬链接回归保留，整体仍未达到 XFS。
 
 [READDIRPLUS child 索引容量提示验证](metadata-child-index-reserve-validation-20261115.md)及[JSON](metadata-child-index-reserve-validation-20261115.json)记录首次 PLUS 请求为 go-fuse 父 inode 预留 child slice/map 的真实 8 对回归：100k `readdir` 中位约 +5.27%，`readdir-stat` 约 +1.01%；提示仅影响分配，失败回到原路径，不代表 XFS 达标。
