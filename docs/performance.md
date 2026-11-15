@@ -390,3 +390,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 随后[名称页直接收集验证](metadata-directory-names-direct-validation-20261115.md)在同一固定栈遍历上移除 `ReadDirNames` 的每项闭包回调，仍逐项检查 context。三组中位耗时进一步为 3746/4112/4052ns，分配保持9472B/1次；取消、EOF零分配和真实FUSE目录回归通过。该 RAM 层结果不代表 FUSE 往返或 XFS 端到端已达标。
 
 [属性页直接收集验证](metadata-directory-entries-direct-validation-20261115.md)将 `ReadDirPageSnapshot` 的有序索引回调改为同语义的直接收集。100k 条目、256 项页三组中位耗时从固定栈版本的 24019/26122/26728ns 降至 22967/23944/25212ns，分配保持49152B/1次；索引分歧、取消和完整目录回归通过。该路径用于 RAM 完整属性页，不能代替 FUSE/XFS 端到端对照。
+
+[默认属性视图快路径](metadata-permissions-fastpath-validation-20261115.md)在 FUSE 默认无 mask/固定 UID/GID 时绕过每项 `permissions.attr` 的无效分支。同一 100k 卷 12 次交错 fresh 挂载中 `readdir` 中位 +3.39%、`readdir-stat` +3.24%，配置权限视图、race 和真实目录回归通过；FUSE 请求粒度、TTL、FORGET 与持久化边界未改，整体仍未达到 XFS。

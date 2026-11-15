@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-15",
+  "change": "default permissions.attr branch",
+  "scope": "FUSE READDIRPLUS authoritative attribute formatting",
+  "fixture": {
+    "volume": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+    "entries": 100000,
+    "mount": "raw/4MiB, local worker, metadata-backup=false, default PLUS",
+    "samples": 12,
+    "cache": "warm host page cache, fresh daemon/FUSE per sample, no global cache drop",
+    "errors": 0,
+    "baseline_sha256": "fb20b492ee40adf80b06dbca1c23969b9ad96f88e6cebf7c76a65290429d874c",
+    "candidate_sha256": "60ba858c7a6d54d2e29668eba5a2a894bf9d1bedbc23db5237d296eed06872e6"
+  },
+  "median_ops_per_second": {
+    "readdir": {"baseline": 227077.475, "candidate": 234767.58, "change_percent": 3.3866},
+    "readdir_stat": {"baseline": 254949.825, "candidate": 263207.065, "change_percent": 3.2388}
+  },
+  "boundaries": [
+    "Configured masks and fixed IDs retain the original transformation path",
+    "No FUSE TTL, cache, lookup, FORGET, or persistence boundary changed",
+    "The result is a local hot-path improvement, not XFS parity"
+  ]
+}

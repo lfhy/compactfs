@@ -140,3 +140,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [名称页直接收集优化](../docs/metadata-directory-names-direct-validation-20261115.md)在固定栈遍历上移除 `ReadDirNames` 每项闭包回调，同时保留逐项取消检查、页游标和 EOF 零分配；100k 条目名称页较前一步再改善约14%–23%，仍属于 RAM 层收益。
 
 [属性页直接收集优化](../docs/metadata-directory-entries-direct-validation-20261115.md)让 `ReadDirPageSnapshot` 直接生成属性页，保留索引分歧检查、属性切片清空和取消语义；100k 条目页较固定栈回调路径改善约4%–8%，不改变 FUSE 名称页或持久化边界。
+
+[默认属性视图快路径](../docs/metadata-permissions-fastpath-validation-20261115.md)在无 mask/固定 UID/GID 的 FUSE 挂载中直接保留属性值，配置视图继续经过完整变换；同一 100k 卷的默认 `readdir`/`readdir-stat` 中位分别提高3.39%/3.24%，不改变一致性、TTL或协议边界。

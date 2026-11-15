@@ -55,6 +55,13 @@ func (p permissions) mode(kind meta.Kind, mode uint32) uint32 {
 }
 
 func (p permissions) attr(entry meta.Entry) meta.Entry {
+	// The default mount policy leaves metadata unchanged.  Directory scans call
+	// this for every authoritative READDIRPLUS lookup; avoid the kind/mask and
+	// identity branches on that common path while retaining the same value-copy
+	// semantics for configured views.
+	if p.fmask == 0 && p.dmask == 0 && !p.fixUID && !p.fixGID {
+		return entry
+	}
 	entry.Mode = p.mode(entry.Kind, entry.Mode)
 	if p.fixUID {
 		entry.UID = p.uid
