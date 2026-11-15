@@ -318,6 +318,54 @@ func TestRawReadDirPlusBufferBoundariesAndReplay(t *testing.T) {
 	}
 }
 
+func TestRawReadDirPlusExistingBatchReplayIsBounded(t *testing.T) {
+	root, raw := metadataFixture(t, option.WithDirectoryPageSize(40))
+	ctx := context.Background()
+	for i := 0; i < 40; i++ {
+		if _, err := fixtureStorage(root).Namespace().Create(ctx, 1, fmt.Sprintf("batch-%03d", i), meta.KindFile, 0644, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := gofuse.OpenOut{}
+	if status := raw.OpenDir(nil, &gofuse.OpenIn{InHeader: gofuse.InHeader{NodeId: 1}}, &open); !status.Ok() {
+		t.Fatal(status)
+	}
+	release := gofuse.ReleaseIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh}
+	defer raw.ReleaseDir(&release)
+	read := func() []gofuse.DirEntry {
+		list := gofuse.NewDirEntryList(make([]byte, 32<<10), 0)
+		input := gofuse.ReadIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: open.Fh}
+		if status := raw.ReadDirPlus(nil, &input, list); !status.Ok() {
+			t.Fatal(status)
+		}
+		entries, _, err := gofuse.ParseDirLookupEntries(list.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return entries
+	}
+	first := read()
+	replay := read()
+	if !reflect.DeepEqual(first, replay) {
+		t.Fatalf("existing batch replay changed entries: first=%d replay=%d", len(first), len(replay))
+	}
+	adapter := raw.(*rawFileSystem)
+	adapter.mu.Lock()
+	dir := adapter.dirs[open.Fh]
+	adapter.mu.Unlock()
+	if dir == nil {
+		t.Fatal("directory handle disappeared before release")
+	}
+	dir.mu.Lock()
+	defer dir.mu.Unlock()
+	if len(dir.existingBatch) != 0 || len(dir.existingBatchRequests) != 0 || len(dir.existingBatchResults) != 0 {
+		t.Fatalf("batch window retained pending records: records=%d requests=%d results=%d", len(dir.existingBatch), len(dir.existingBatchRequests), len(dir.existingBatchResults))
+	}
+	if cap(dir.existingBatch) > existingLookupBatchSize || cap(dir.existingBatchRequests) > existingLookupBatchSize || cap(dir.existingBatchResults) > existingLookupBatchSize {
+		t.Fatalf("batch window exceeded bound: records=%d requests=%d results=%d", cap(dir.existingBatch), cap(dir.existingBatchRequests), cap(dir.existingBatchResults))
+	}
+}
+
 func TestRawDirectoryPartialConsumptionAndModeSwitch(t *testing.T) {
 	root, raw := metadataFixture(t, option.WithDirectoryPageSize(31))
 	ctx := context.Background()

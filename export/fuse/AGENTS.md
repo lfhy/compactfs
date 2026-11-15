@@ -16,6 +16,8 @@ PLUS 的普通文件新 child 首登记在权威属性 `Nlink==1` 时可调用 b
 
 目录句柄继续保留独立的 `currentMeta` 副本；直接引用属性页项目的候选在完整 FUSE 对照中接近噪声，已撤回，见[目录页指针筛选](../../docs/metadata-fuse-directory-page-pointer-screen-20261116.md)。
 
+READDIRPLUS 在 bridge 提供批处理接口时以最多 24 个条目暂存已有 child 登记；批次在输出边界、容量上限或错误前刷新。每项仍复核父 dentry、stable identity 和 identity-table ownership，失败项回退原有 by-name/child/Lookup 路径；句柄释放和下一次请求不会保留待登记项。验证见[已有 dentry 批处理](../../docs/metadata-fuse-existing-batch-validation-20261116.md)。
+
 READDIRPLUS 的属性格式化沿用目录句柄锁内的 `currentMeta`，通过短期指针传给权限和属性填充，默认权限视图不再复制完整 `meta.Entry`；指针不会越过当前项的回复生命周期，后续 `Readdirent`、seek、模式切换和 release 仍可覆盖句柄字段。该局部优化不缓存 inode 或跳过 child/lookup 登记，实测见[entry 引用验证](../../docs/metadata-readdirplus-entry-ref-validation-20261116.md)。
 
 曾筛选过按属性页保留 `[]*Inode` 并在 READDIRPLUS 重放时提示 `RegisterLookupExisting` 的方案；bridge 仍复核父 dentry、稳定身份和 FORGET 记账，提示失效回退按名登记。三轮真实对照中普通 READDIR 中位下降 7.33%，READDIRPLUS 中位下降 4.85%，已撤回，见[child hint 验证](../../docs/metadata-readdirplus-child-hint-validation-20261116.md)。

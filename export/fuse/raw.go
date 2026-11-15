@@ -50,6 +50,18 @@ type existingLookupByNameRegistrar interface {
 	RegisterLookupExistingByName(parent *fusefs.Inode, name string, stable fusefs.StableAttr, out *gofuse.EntryOut) (*fusefs.Inode, bool)
 }
 
+type existingLookupBatchRegistrar interface {
+	RegisterLookupExistingBatch(parent *fusefs.Inode, requests []fusefs.LookupExistingBatchRequest, results []fusefs.LookupExistingBatchResult) gofuse.Status
+}
+
+const existingLookupBatchSize = 24
+
+type existingLookupBatchRecord struct {
+	request fusefs.LookupExistingBatchRequest
+	entry   meta.Entry
+	stamp   metadataReplyStamp
+}
+
 type rawDirectory struct {
 	mu            sync.Mutex
 	nodeID        uint64
@@ -59,6 +71,12 @@ type rawDirectory struct {
 	handle        directoryHandle
 	response      []gofuse.DirEntry // at most one wire reply, never a whole directory
 	pageStamp     metadataReplyStamp
+	// existingBatch holds only the current bounded READDIRPLUS registration
+	// window. Its backing arrays are reused by this directory handle and are
+	// flushed before any item falls back to ordinary child registration.
+	existingBatch         []existingLookupBatchRecord
+	existingBatchRequests []fusefs.LookupExistingBatchRequest
+	existingBatchResults  []fusefs.LookupExistingBatchResult
 }
 
 func newRawFileSystem(raw gofuse.RawFileSystem, storage core.Access) *rawFileSystem {
@@ -112,7 +130,14 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 	if node.Entry.Inode == 0 {
 		node.Entry = entry
 	}
-	dir := &rawDirectory{nodeID: input.NodeId, parent: parent, handle: directoryHandle{node: node}}
+	dir := &rawDirectory{
+		nodeID:                input.NodeId,
+		parent:                parent,
+		handle:                directoryHandle{node: node},
+		existingBatch:         make([]existingLookupBatchRecord, 0, existingLookupBatchSize),
+		existingBatchRequests: make([]fusefs.LookupExistingBatchRequest, 0, existingLookupBatchSize),
+		existingBatchResults:  make([]fusefs.LookupExistingBatchResult, 0, existingLookupBatchSize),
+	}
 	b.mu.Lock()
 	b.dirs[out.Fh] = dir
 	b.mu.Unlock()
@@ -134,6 +159,9 @@ func (b *rawFileSystem) ReleaseDir(input *gofuse.ReleaseIn) {
 		dir.mu.Lock()
 		dir.closed = true
 		dir.response = nil
+		dir.existingBatch = nil
+		dir.existingBatchRequests = nil
+		dir.existingBatchResults = nil
 		dir.handle.Releasedir(&gofuse.Context{}, input.ReleaseFlags)
 		dir.mu.Unlock()
 	}
@@ -171,11 +199,18 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 	var hasExistingLookup bool
 	var uniqueLookup uniqueLookupRegistrar
 	var hasUniqueLookup bool
+	var existingBatch existingLookupBatchRegistrar
+	var hasExistingBatch bool
 	if plus && dir.parent != nil {
 		lookup, hasLookup = b.RawFileSystem.(lookupRegistrar)
 		existingByName, hasExistingByName = b.RawFileSystem.(existingLookupByNameRegistrar)
 		existingLookup, hasExistingLookup = b.RawFileSystem.(existingLookupRegistrar)
 		uniqueLookup, hasUniqueLookup = b.RawFileSystem.(uniqueLookupRegistrar)
+		existingBatch, hasExistingBatch = b.RawFileSystem.(existingLookupBatchRegistrar)
+		// The batch method only replaces the existing-dentry portion of the
+		// registration path. Without the bridge's normal registrar there is no
+		// safe way to complete a failed sample, so retain the old path.
+		hasExistingBatch = hasExistingBatch && hasLookup
 	}
 	if plus && !dir.childReserved {
 		if counter, ok := b.storage.(core.DirectoryEntryCounter); ok {
@@ -188,6 +223,20 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		}
 	}
 	h := &dir.handle
+	if hasExistingBatch {
+		if cap(dir.existingBatch) < existingLookupBatchSize {
+			dir.existingBatch = make([]existingLookupBatchRecord, 0, existingLookupBatchSize)
+		}
+		if cap(dir.existingBatchRequests) < existingLookupBatchSize {
+			dir.existingBatchRequests = make([]fusefs.LookupExistingBatchRequest, 0, existingLookupBatchSize)
+		}
+		if cap(dir.existingBatchResults) < existingLookupBatchSize {
+			dir.existingBatchResults = make([]fusefs.LookupExistingBatchResult, 0, existingLookupBatchSize)
+		}
+	}
+	dir.existingBatch = dir.existingBatch[:0]
+	dir.existingBatchRequests = dir.existingBatchRequests[:0]
+	dir.existingBatchResults = dir.existingBatchResults[:0]
 	if input.Offset != h.offset {
 		// A valid cookie in the preceding reply can resume by name, even
 		// after the reader consumed only a single item of a large reply.
@@ -207,6 +256,67 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 	}
 	h.setNamesOnly(!plus)
 	dir.response = dir.response[:0]
+	flushExistingBatch := func() {
+		if len(dir.existingBatch) == 0 {
+			return
+		}
+		requests := dir.existingBatchRequests[:len(dir.existingBatch)]
+		for i := range dir.existingBatch {
+			requests[i] = dir.existingBatch[i].request
+		}
+		results := dir.existingBatchResults[:len(requests)]
+		status := gofuse.EAGAIN
+		if hasExistingBatch {
+			status = existingBatch.RegisterLookupExistingBatch(dir.parent, requests, results)
+		}
+		for i, record := range dir.existingBatch {
+			registered := status == gofuse.OK && results[i].Registered
+			if registered {
+				if !b.metadataCache.validReply(record.stamp) {
+					record.request.Out.SetAttrTimeout(0)
+				}
+				continue
+			}
+			// Keep the previous by-name bridge as a second chance for custom
+			// bridges or an adapter that observed a batch API failure. The normal
+			// path below remains the final authority and preserves all fallback
+			// behavior from the unbatched implementation.
+			if hasExistingByName {
+				if _, ok := existingByName.RegisterLookupExistingByName(dir.parent, record.request.Name, record.request.Stable, record.request.Out); ok {
+					if !b.metadataCache.validReply(record.stamp) {
+						record.request.Out.SetAttrTimeout(0)
+					}
+					continue
+				}
+			}
+			child, alreadyLinked := h.node.newChildState(ctx, record.entry)
+			register := lookup.RegisterLookup
+			if alreadyLinked {
+				if hasExistingLookup {
+					register = existingLookup.RegisterLookupExisting
+				}
+			} else if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
+				if hasUniqueLookup {
+					register = uniqueLookup.RegisterLookupKnownUnique
+				}
+			}
+			if register(dir.parent, record.request.Name, child, record.request.Out) == gofuse.OK {
+				if !b.metadataCache.validReply(record.stamp) {
+					record.request.Out.SetAttrTimeout(0)
+				}
+				continue
+			}
+			b.lookupWithCache(cancel, &input.InHeader, record.request.Name, record.request.Out)
+		}
+		for i := range dir.existingBatch {
+			dir.existingBatch[i] = existingLookupBatchRecord{}
+			requests[i] = fusefs.LookupExistingBatchRequest{}
+			results[i] = fusefs.LookupExistingBatchResult{}
+		}
+		dir.existingBatch = dir.existingBatch[:0]
+		dir.existingBatchRequests = dir.existingBatchRequests[:0]
+		dir.existingBatchResults = dir.existingBatchResults[:0]
+	}
 	for {
 		if plus && h.position == h.pageLen() && !h.eof {
 			// ReadDirectory may fetch a whole authoritative attribute page. Keep
@@ -216,12 +326,14 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		previous := h.offset
 		e, errno := h.Readdirent(ctx)
 		if errno != 0 {
+			flushExistingBatch()
 			if len(dir.response) == 0 {
 				return gofuse.Status(errno)
 			}
 			return gofuse.OK // retry the failing page in the next request
 		}
 		if e == nil {
+			flushExistingBatch()
 			return gofuse.OK
 		}
 		var attr *gofuse.EntryOut
@@ -231,6 +343,7 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 		if (plus && attr == nil) || (!plus && !out.AddDirEntry(*e)) {
 			// Rewind the first item which did not fit. Virtual dot entries do
 			// not belong to page, so decrementing position could make it negative.
+			flushExistingBatch()
 			if errno := h.Seekdir(ctx, previous); errno != 0 {
 				return gofuse.Status(errno)
 			}
@@ -245,6 +358,22 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			if hasLookup {
 				stamp := dir.pageStamp
 				entry, available := h.currentEntryRef()
+				if available && hasExistingBatch {
+					h.node.permissions.fillEntry(attr, entry, h.node.attrTTL)
+					dir.existingBatch = append(dir.existingBatch, existingLookupBatchRecord{
+						request: fusefs.LookupExistingBatchRequest{
+							Name:   e.Name,
+							Stable: fusefs.StableAttr{Ino: entry.Inode, Mode: typeModePtr(entry)},
+							Out:    attr,
+						},
+						entry: *entry,
+						stamp: stamp,
+					})
+					if len(dir.existingBatch) == cap(dir.existingBatch) {
+						flushExistingBatch()
+					}
+					continue
+				}
 				var child *fusefs.Inode
 				var errno syscall.Errno
 				var existing bool

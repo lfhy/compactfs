@@ -118,6 +118,29 @@ type rawBridge struct {
 	disableBackingFiles bool
 }
 
+// LookupExistingBatchRequest describes one authoritative directory entry
+// which an adapter would like to credit as an existing kernel lookup.  The
+// bridge still samples and validates the parent dentry while holding the
+// parent/child inode locks; Stable and Out must therefore come from the same
+// metadata snapshot used to produce the directory reply.
+//
+// Out is owned by the caller and is filled only when the request registers.
+// A nil Out makes the request ineligible and leaves its result unregistered.
+type LookupExistingBatchRequest struct {
+	Name   string
+	Stable StableAttr
+	Out    *fuse.EntryOut
+}
+
+// LookupExistingBatchResult reports whether one batch request credited a
+// lookup reference. Child is the currently linked inode on success and is
+// nil when the dentry was missing, replaced, or forgotten. Failed requests
+// are safe to pass through the adapter's normal lookup registration path.
+type LookupExistingBatchResult struct {
+	Child      *Inode
+	Registered bool
+}
+
 // newInode creates creates new inode pointing to ops.
 func (b *rawBridge) newInodeUnlocked(ops InodeEmbedder, id StableAttr, persistent bool) *Inode {
 	if id.Reserved() {
@@ -465,6 +488,90 @@ func (b *rawBridge) RegisterLookupExisting(parent *Inode, name string, child *In
 	child.setEntryOut(out)
 	b.setEntryOutTimeout(out)
 	unlockNodes(parent, child)
+	return fuse.OK
+}
+
+// RegisterLookupExistingBatch credits existing directory entries in one
+// identity-table critical section. The adapter first supplies names and the
+// stable attributes that it already put in the wire replies; this method
+// samples those names under the parent lock, takes one ordered lock group for
+// the parent and all unique sampled children, then rechecks every dentry
+// before incrementing lookup counts. A concurrent replacement, unlink, or
+// FORGET leaves that item unregistered so the adapter can use ordinary
+// Lookup registration. The results slice must have at least len(requests)
+// elements; entries beyond len(requests) are untouched.
+func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []LookupExistingBatchRequest, results []LookupExistingBatchResult) fuse.Status {
+	if len(requests) == 0 {
+		return fuse.OK
+	}
+	if parent == nil || len(results) < len(requests) {
+		return fuse.EINVAL
+	}
+	for i := range requests {
+		results[i] = LookupExistingBatchResult{}
+	}
+	// Sampling is intentionally separate from the ordered lock group. Holding
+	// the parent while lockNodes sorts arbitrary child pointers could deadlock
+	// with a concurrent operation whose pointer order places the child first.
+	children := make([]*Inode, len(requests))
+	parent.mu.Lock()
+	for i, request := range requests {
+		if request.Out == nil || request.Name == "" || request.Name == "." || request.Name == ".." {
+			continue
+		}
+		child := parent.children.get(request.Name)
+		if child != nil && child.stableAttr == request.Stable {
+			children[i] = child
+		}
+	}
+	parent.mu.Unlock()
+
+	// Keep one copy of each child in the lock group. The same inode may be
+	// linked under more than one name in a page, and lockNodes itself only
+	// removes adjacent duplicates after sorting; deduplicating here also keeps
+	// the temporary lock-group slice bounded by the request count.
+	unique := make([]*Inode, 0, len(requests)+1)
+	unique = append(unique, parent)
+	for _, child := range children {
+		if child == nil {
+			continue
+		}
+		found := false
+		for _, have := range unique[1:] {
+			if have == child {
+				found = true
+				break
+			}
+		}
+		if !found {
+			unique = append(unique, child)
+		}
+	}
+	lockNodes(unique...)
+
+	// Every inode lock is held before entering the identity table, matching
+	// the normal registerExisting lock order. Keep that mutex for the entire
+	// batch so each successful item only performs a pointer check and counter
+	// increment rather than a separate lock/unlock cycle.
+	b.ids.mu.Lock()
+	for i, request := range requests {
+		child := children[i]
+		if child == nil || request.Out == nil || parent.children.get(request.Name) != child || child.stableAttr != request.Stable {
+			continue
+		}
+		entry := child.kernelEntry
+		if entry == nil || entry.inode.Load() != child {
+			continue
+		}
+		child.hasKernelRef = true
+		child.changeCounter++
+		entry.lookupCount++
+		child.setEntryOut(request.Out)
+		b.setEntryOutTimeout(request.Out)
+		results[i] = LookupExistingBatchResult{Child: child, Registered: true}
+	}
+	b.ids.mu.Unlock()
+	unlockNodes(unique...)
 	return fuse.OK
 }
 

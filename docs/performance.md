@@ -12,6 +12,8 @@
 
 [目录页指针筛选](metadata-fuse-directory-page-pointer-screen-20261116.md)尝试让 READDIRPLUS 直接引用当前属性页，六轮端到端中位数为 `readdir` +0.38%、`readdir-stat` −0.36%，候选已撤回。
 
+[READDIRPLUS 已有 dentry 批处理验证](metadata-fuse-existing-batch-validation-20261116.md)以最多 24 项为窗口，一次锁住父子节点并合并 identity lookup 引用登记。六轮 fresh FUSE 中 `readdir`/`readdir-stat` 均为 5/6 胜，中位数分别改善 2.75%/2.75%；该收益只覆盖用户态登记成本。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。

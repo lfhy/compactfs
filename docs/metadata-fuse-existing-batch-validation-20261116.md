@@ -1,0 +1,7 @@
+# READDIRPLUS existing-dentry batch validation (2026-11-16)
+
+The compactfs READDIRPLUS adapter now stages at most 24 authoritative entries per reply. The bridge samples their named children, locks the parent and unique children in the normal global order, rechecks every dentry and stable identity, and credits successful lookup references while holding one identity-table critical section. Missing, replaced, forgotten, malformed, or custom-bridge entries retain the existing per-entry registration and lookup fallback. The batch buffers are bounded and reused by each directory handle; they are flushed before a reply boundary or any fallback path can advance the page.
+
+Focused bridge tests cover successful entries, hard-link aliases, replacement/missing entries, malformed requests, lookup counts, node IDs and timeouts. FUSE tests cover bounded replay and buffer boundaries. Ordinary and race tests for both the compactfs FUSE adapter and the vendored go-fuse bridge passed.
+
+The six-round fresh comparison is [`/data1/cpfs-batch-existing-ab-r6-20261116/report.json`](/data1/cpfs-batch-existing-ab-r6-20261116/report.json). It used the same `/data1` XFS host, raw/local/bbolt, page size 256, one 100,000-file directory, and zero queue/raw/error counters. The batch path improved `readdir` in 5/6 paired windows with median **−2.75%**, and `readdir-stat` in 5/6 with median **−2.75%**. This reduces userspace registration overhead but leaves the FUSE request and syscall gap to XFS; it is not an overall parity claim.
