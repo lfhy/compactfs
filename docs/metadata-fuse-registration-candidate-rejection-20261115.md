@@ -15,3 +15,5 @@
 * 将句柄 `currentMeta` 改为指针以省 `Readdirent` 到 `currentEntry` 的复制，报告 `/data1/cpfs-pageptr-ab-r6-20261115/report.json` 的 `readdir` **+2.74%（5/6）**、`readdir-stat` **−1.51%（2/6）**，未通过双场景门槛，拒绝。
 
 两项均通过普通/race FUSE 回归且错误、队列、raw 清零，但没有稳定端到端收益；现有值语义和上游 bridge API 保持不变。
+
+最后筛选了在第一次大目录 READDIRPLUS 前预分配 go-fuse `nodes`/`stableAttrs` identity map 的方案。候选在 identity 锁内按 Namespace 计数重建 map，登记、lookup 引用和 FORGET 路径不变；正常和 focused preservation 测试通过。报告 `/data1/cpfs-identity-reserve-ab-r3-20261115/report.json` 的 3 对 fresh 100k 样本中，`readdir` 基线/候选中位为 277,799/285,145 项/s（+2.64%，2/3 胜），但 `readdir-stat` 为 213,814/212,868（−0.44%，1/3 胜）；所有样本完整、错误和队列/raw pending 均为零。map 扩容不是双工作负载稳定收益，候选拒绝，主线不增加预分配契约。
