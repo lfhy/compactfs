@@ -513,7 +513,18 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 	// Sampling is intentionally separate from the ordered lock group. Holding
 	// the parent while lockNodes sorts arbitrary child pointers could deadlock
 	// with a concurrent operation whose pointer order places the child first.
-	children := make([]*Inode, len(requests))
+	// The compactfs adapter caps this window at 24 entries. Keep the common
+	// path on the stack so each page does not allocate two temporary pointer
+	// slices; the larger public API case retains a heap fallback.
+	const stackBatchSize = 64
+	var childrenStack [stackBatchSize]*Inode
+	var uniqueStack [stackBatchSize + 1]*Inode
+	var children []*Inode
+	if len(requests) <= stackBatchSize {
+		children = childrenStack[:len(requests)]
+	} else {
+		children = make([]*Inode, len(requests))
+	}
 	parent.mu.Lock()
 	for i, request := range requests {
 		if request.Out == nil || request.Name == "" || request.Name == "." || request.Name == ".." {
@@ -530,8 +541,13 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 	// linked under more than one name in a page, and lockNodes itself only
 	// removes adjacent duplicates after sorting; deduplicating here also keeps
 	// the temporary lock-group slice bounded by the request count.
-	unique := make([]*Inode, 0, len(requests)+1)
-	unique = append(unique, parent)
+	var unique []*Inode
+	if len(requests) <= stackBatchSize {
+		unique = uniqueStack[:1]
+	} else {
+		unique = make([]*Inode, 1, len(requests)+1)
+	}
+	unique[0] = parent
 	for _, child := range children {
 		if child == nil {
 			continue

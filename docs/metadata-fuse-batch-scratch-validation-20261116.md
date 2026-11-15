@@ -1,0 +1,5 @@
+# READDIRPLUS batch scratch validation (2026-11-16)
+
+`RegisterLookupExistingBatch` now uses fixed stack pointer arrays for requests up to 64 entries, covering compactfs's 24-entry READDIRPLUS window. Larger callers keep the heap fallback. The bridge still samples and locks the same parent and unique children, validates each stable identity, and keeps the existing per-entry fallback semantics.
+
+The focused bridge benchmark measured **0 B/op and 0 allocs/op** for a 24-entry batch after the change. The six-round mounted comparison is [`/data1/cpfs-batch-stack-ab-r6-20261116/report.json`](/data1/cpfs-batch-stack-ab-r6-20261116/report.json), using the same `/data1` volume, raw/local worker, bbolt, page size 256, 100,000-file directory and two passes per sample. All samples returned 200,000 operations with zero errors. The stack path was faster in 4/6 `readdir` pairs with median **+1.03%**, and in 5/6 `readdir-stat` pairs with median **+0.20%**. This removes per-batch temporary allocations but does not claim XFS parity.
