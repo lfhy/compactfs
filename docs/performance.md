@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
+
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。
 
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 2026-11-16 的真实回归：bbolt `InitialMmapSize=256MiB` 三轮没有稳定收益；CREATE 首句柄合并候选在高并发出现 EIO并引入全局拓扑锁；独占 `EntryTimeout`、reader 和 LOOKUP 缓存也未通过采用门槛。主线保持现有异步合批、RAM 索引和一致性缓存，整体 XFS 目标仍未达成。
