@@ -6,6 +6,8 @@
 
 [bbolt collector 存储复用筛选](metadata-bbolt-collector-validation-20261116.md)记录固定 256 项收集存储及异步 timer 延迟创建的三轮 fresh FUSE 对照；微基准少 1 alloc/op，但 create P1/P16 与 rename P16 回退，未进入主线，整体 XFS 目标仍未达成。
 
+[FUSE inode 生命周期筛选](metadata-fuse-inode-lifetime-screen-20261116.md)记录 `RememberInodes` 的三轮 100k fresh 目录对照：`readdir` 中位 −0.90%、`readdir-stat` −0.16%，未改变 bridge 引用和 FORGET 语义，也没有稳定端到端收益，候选未采用。
+
 该筛选还包含 bridge `AttrReady` 注册 API 的三轮 fresh 对照：`readdir` 约 `-0.20%`、`readdir-stat` 约 `+0.78%`，属性、lookup 引用和 FORGET 测试通过但收益不足，候选工作树未合入。
 
 [FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)记录 reader=1/2 及 epoch LOOKUP 缓存的真实筛选：reader=1 仅让 `readdir` +1.845%、`readdir-stat` +0.251%，LOOKUP 缓存初测回退，均未进入主线。
