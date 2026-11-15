@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[FUSE 元数据后续候选筛选](../docs/metadata-fuse-followup-screen-20261115.md)记录协议登记、EntryOut 预格式化和父属性 snapshot 的 fresh A/B 负结果；主线仍保留完整 identity、错误回退和一致性门禁。
+
 [命名空间修改路径对照](../docs/metadata-namespace-mutation-validation-20261115.md)记录当前 FUSE 与 XFS 的 create/unlink/rename/lookup 差距；profile 指向 FUSE bridge 请求与 bbolt 串行提交/page spill，相关候选未形成稳定收益。
 
 [OpenDir bridge inode 复用](../docs/metadata-opendir-bridge-reuse-validation-20261115.md)记录标准 bridge 在 `Node.OpendirHandle` 已完成校验后直接复用 `ParentInode` 的 stable inode，避免 raw wrapper 的重复 `Access.GetAttr`；无解析器的自定义 raw bridge 保留回退，目录句柄和 retain/release 语义不变。
