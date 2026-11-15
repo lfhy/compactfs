@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[目录页取消探针筛选](metadata-directory-context-probe-screen-20261116.md)尝试缓存目录页的 `Done` 通道来减少逐项 `Context.Err` 接口调用；同时覆盖名字页时 `readdir` 中位 **−0.79%**，只保留属性页时 `readdir`/`readdir-stat` 中位 **−0.30%/+0.50%**，均未形成稳定双工作负载收益，源码已撤回并保留逐项取消检查。
+
 [FUSE 目录句柄表无锁读取筛选](metadata-fuse-directory-table-screen-20261116.md)尝试用 Open/Release 时复制的不可变原子快照替代每次 READDIR 的句柄表互斥；同一 100k raw/local fresh 挂载六轮中 `readdir`/`readdir-stat` 中位分别 **−1.93%/−0.96%**，均仅 2/6 胜，候选已撤回。该负结果不改变 NodeID、lookup/FORGET 或一致性边界。
 
 [FUSE 回复传输候选筛选](metadata-fuse-reply-transport-screen-20261116.md)记录请求 iovec scratch 和固定 arity `writev` 的长窗口负结果：回复 scratch 的 `readdir`/`readdir-stat` 中位为 **−4.18%/+3.57%**，固定 writev 为 **−0.09%/−3.09%**；两者均未进入主线，协议和一致性边界不变。

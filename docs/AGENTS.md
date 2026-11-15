@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[目录页取消探针筛选](metadata-directory-context-probe-screen-20261116.md)记录缓存 `Done` 通道替代逐项 `Context.Err` 接口调用的两版六轮 fresh 结果；只保留属性页时 `readdir`/`readdir-stat` 中位 `−0.30%/+0.50%`、各 3/6 胜，源码已撤回，逐项取消语义不变。
+
 [FUSE 目录句柄表无锁读取筛选](metadata-fuse-directory-table-screen-20261116.md)记录不可变原子快照替代 `rawFileSystem.mu` 读锁的六轮 fresh 负结果：`readdir`/`readdir-stat` 中位 `−1.93%/−0.96%`，均仅 2/6 胜，候选已撤回，生产句柄、NodeID、lookup/FORGET 与一致性边界不变。
 
 [FUSE 回复传输候选筛选](metadata-fuse-reply-transport-screen-20261116.md)记录 iovec scratch 与固定 arity `writev` 的短、长窗口真实回归；长窗口分别回退 `readdir -4.18%/-0.09%`、`readdir-stat +3.57%/-3.09%`，未改 vendored go-fuse 主线。局部分配微基准不得外推为 FUSE/XFS 吞吐收益。
