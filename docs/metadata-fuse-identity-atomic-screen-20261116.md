@@ -1,0 +1,5 @@
+# Identity lookup counter atomic screen (2026-11-16)
+
+The READDIRPLUS existing-dentry path spends time in the go-fuse identity-table mutex while adding a lookup reference. A candidate changed the per-node lookup count to an atomic counter and removed that mutex from `registerExisting`; all production callers still held the child inode lock, and focused/race tests passed.
+
+The first six-round report is [`/data1/cpfs-identity-atomic-ab-r6-20261116/report.json`](/data1/cpfs-identity-atomic-ab-r6-20261116/report.json), and a second complete interleaved run is [`/data1/cpfs-identity-atomic-ab-r6b-20261116/report.json`](/data1/cpfs-identity-atomic-ab-r6b-20261116/report.json). Both used the same `/data1` raw/local/bbolt fixture and verified 100,000 operations with no errors or pending work. The second run showed `readdir` median **−3.41%** but `readdir-stat` **+3.26%** with all six paired windows slower. Because the end-to-end result is workload-sensitive and the candidate changes lookup lifetime accounting in the vendored bridge, it was rejected and the original mutex-protected implementation remains.
