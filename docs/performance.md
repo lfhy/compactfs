@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE fixed two-inode lock path](metadata-fuse-locknode2-validation-20261116.md)记录 `addNewNode` 使用固定 arity 锁的微基准下降约 9%，但六轮真实挂载端到端为 `readdir` 中位 **+0.00%**、`readdir-stat` **−1.07%**，保留为低风险 bridge 维护优化，不作为 XFS 达标结论。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。

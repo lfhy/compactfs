@@ -6,6 +6,30 @@ import (
 	"github.com/hanwen/go-fuse/v2/fuse"
 )
 
+func TestLockNode2AcceptsNilParent(t *testing.T) {
+	child := &Inode{}
+	lockNode2(nil, child)
+	unlockNode2(nil, child)
+}
+
+func BenchmarkLockNodesPair(b *testing.B) {
+	first, second := &Inode{}, &Inode{}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		lockNodes(first, second)
+		unlockNodes(first, second)
+	}
+}
+
+func BenchmarkLockNode2Pair(b *testing.B) {
+	first, second := &Inode{}, &Inode{}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		lockNode2(first, second)
+		unlockNode2(first, second)
+	}
+}
+
 func TestInodeChildrenSetSameRegistrationIsIdempotent(t *testing.T) {
 	parent := &Inode{}
 	parent.children.init()
