@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[命名空间修改路径对照](metadata-namespace-mutation-validation-20261115.md)记录同盘 fresh FUSE/XFS 的 create、unlink、rename、lookup 及 bbolt/FUSE profile；bucket cache、FillPercent 与 batch window 候选均未采用，报告保留当前差距，不能写成整体 XFS 达标。
+
 [OpenDir bridge inode 复用验证](metadata-opendir-bridge-reuse-validation-20261115.md)记录标准 go-fuse bridge 已由 `Node.OpendirHandle` 完成目录属性校验后，raw wrapper 直接复用 `ParentInode` 的 `StableAttr`；自定义 raw bridge 保留 GETATTR 回退。默认 kernel cache 的 fresh open/close 仅 +0.42%，关闭缓存 +4.89%，不外推为整体 FUSE/XFS 提升。
 
 [READDIRPLUS 属性页复用验证](metadata-readdirplus-attribute-page-validation-20261115.md)记录普通 READDIR 继续使用紧凑名字页、PLUS 直接消费完整属性页的当前实现；同一 100k 卷 6 对 fresh FUSE 回归中 `readdir` +3.94%、`readdir-stat` +4.98%，逐项 Lookup 为零，child/lookup 引用与 FORGET 语义不变，整体仍未达到 XFS。

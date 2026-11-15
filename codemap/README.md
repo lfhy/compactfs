@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[命名空间修改路径对照](../docs/metadata-namespace-mutation-validation-20261115.md)记录当前 FUSE 与 XFS 的 create/unlink/rename/lookup 差距；profile 指向 FUSE bridge 请求与 bbolt 串行提交/page spill，相关候选未形成稳定收益。
+
 [OpenDir bridge inode 复用](../docs/metadata-opendir-bridge-reuse-validation-20261115.md)记录标准 bridge 在 `Node.OpendirHandle` 已完成校验后直接复用 `ParentInode` 的 stable inode，避免 raw wrapper 的重复 `Access.GetAttr`；无解析器的自定义 raw bridge 保留回退，目录句柄和 retain/release 语义不变。
 
 [READDIRPLUS 属性页复用](../docs/metadata-readdirplus-attribute-page-validation-20261115.md)记录 PLUS 直接复用有界完整 `meta.Entry` 页，避免目录索引已提供属性后逐项再次 `Lookup`；普通 READDIR 仍使用紧凑名字页，页级 coherence stamp、bridge lookup/FORGET 和错误回退保持不变，6 对真实 fresh 挂载约改善 `readdir` 3.94%、`readdir-stat` 4.98%，仍未达到 XFS。

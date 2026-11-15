@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[命名空间修改路径对照](metadata-namespace-mutation-validation-20261115.md)绑定同盘 fresh FUSE/XFS 的 create、unlink、rename 和 O_PATH lookup 测量；当前 FUSE 仍比 XFS 慢约 2.0–5.8 倍。pprof 指向 FUSE 请求/回复与 bbolt 串行事务/page spill，bucket cache、FillPercent 和扩大 batch window 均未形成稳定收益，不能把本轮诊断写成 XFS 达标。
+
 [OpenDir bridge inode 复用](metadata-opendir-bridge-reuse-validation-20261115.md)删除标准 bridge 路径中第二次 `Access.GetAttr`，改用已验证的 `StableAttr`；无解析器的自定义 raw bridge 保留回退。30,000 次 fresh open/close 的默认 kernel metadata cache 交错中位仅 **+0.42%**，显式关闭缓存时 **+4.89%**；这是局部查询削减，不代表目录遍历或整体 XFS parity。
 
 [READDIRPLUS 属性页复用](metadata-readdirplus-attribute-page-validation-20261115.md)记录当前主线让 PLUS 直接消费完整 `ReadDirectory` 属性页，普通 READDIR 仍消费紧凑名字页；同一 100k 卷 6 对 fresh FUSE 回归中 `readdir` **+3.94%**、`readdir-stat` **+4.98%**，逐项 `Lookup` 为零且错误为零。child/lookup 引用和 FORGET 仍由 bridge 管理，同机 XFS 差距尚未消除。
