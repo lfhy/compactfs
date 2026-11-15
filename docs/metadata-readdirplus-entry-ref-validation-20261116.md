@@ -28,3 +28,6 @@ value-copy path; both paths allocated zero bytes.
 Focused `CGO_ENABLED=0 GOWORK=off go test ./export/fuse` passed before the
 mount run. The real mount test was run only in fresh `/data1` directories;
 the production `/cpfs` mount was not touched.
+
+The plain `readdir` action does not enter READDIRPLUS attribute formatting, so
+its paired result is a protocol control rather than evidence for this change.
