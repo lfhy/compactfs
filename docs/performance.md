@@ -22,6 +22,8 @@
 
 [批处理后 FUSE profile](metadata-fuse-batch-profile-20261116.md)显示当前热点为批量 bridge、目录页访问、FUSE 读写 syscall 与 Go 调度；reader=2 无稳定收益，single-reader 六轮全部回退约20%，默认并发和一致性缓存策略保持不变。
 
+[批处理父锁筛选](metadata-fuse-batch-parent-lock-screen-20261116.md)尝试在父指针排序靠前时保留父锁并省掉二次 child-map 查找；六轮结果混合，`readdir` 中位回退 1.56%、`readdir-stat` 仅改善 0.36%，候选已撤回。
+
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
 [FUSE known-unique child probe筛选](metadata-fuse-knownunique-probe-screen-20261116.md)记录首次 READDIRPLUS 页跳过 regular `Nlink==1` child-map 探测的六轮 fresh 回归：`readdir` 中位 **+1.92%**（3/6）、`readdir-stat` **+1.55%**（4/6），方向不足以采用；完整错误与队列字段见报告。
