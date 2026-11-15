@@ -562,6 +562,9 @@ func updateNamespace(ctx context.Context, engine Engine, fn func(Tx) error) erro
 // reach the key in allocation order, and a later callback must never move the
 // durable high-water mark backwards.
 func putNextInode(tx Tx, next uint64) error {
+	if fast, ok := tx.(interface{ advanceNextInode(uint64) error }); ok {
+		return fast.advanceNextInode(next)
+	}
 	current, err := tx.Get([]byte(stateBucket), []byte(stateNextIno))
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err

@@ -3,6 +3,7 @@ package meta
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -188,13 +189,19 @@ func (e *BoltEngine) commitUpdates(updates []*boltUpdate) {
 	for len(pending) > 0 {
 		var failed *boltUpdate
 		err := e.db.Update(func(tx *bolt.Tx) error {
+			// A grouped update frequently contains many creates. Keep the
+			// allocator high-water mark in transaction-local state so each
+			// callback does not have to seek and clone the same state record.
+			// boltTx.Put updates the state when a full Apply writes it directly.
+			state := &boltTxState{}
+			writerTx := boltTx{tx: tx, state: state}
 			for _, update := range pending {
-				if err := update.fn(boltTx{tx}); err != nil {
+				if err := update.fn(writerTx); err != nil {
 					failed = update
 					return err
 				}
 			}
-			return nil
+			return writerTx.flushNextInode()
 		})
 		if failed == nil {
 			if err != nil {
@@ -515,9 +522,23 @@ func (tx boltReadTx) Range(bucket, prefix, after []byte, fn func([]byte, []byte)
 	return nil
 }
 
-type boltTx struct{ tx *bolt.Tx }
+type boltTxState struct {
+	nextInode uint64
+	loaded    bool
+	exists    bool
+	raw       []byte
+	dirty     bool
+}
+
+type boltTx struct {
+	tx    *bolt.Tx
+	state *boltTxState
+}
 
 func (tx boltTx) Get(bucket, key []byte) ([]byte, error) {
+	if tx.state != nil && bytes.Equal(bucket, []byte(stateBucket)) && bytes.Equal(key, []byte(stateNextIno)) {
+		return tx.getNextInode()
+	}
 	return (boltReadTx{tx: tx.tx}).Get(bucket, key)
 }
 
@@ -533,7 +554,27 @@ func (tx boltTx) Put(bucket, key, value []byte) error {
 	if err != nil {
 		return err
 	}
-	return bucketValue.Put(key, value)
+	if err := bucketValue.Put(key, value); err != nil {
+		return err
+	}
+	if tx.state != nil && bytes.Equal(bucket, []byte(stateBucket)) && bytes.Equal(key, []byte(stateNextIno)) {
+		tx.state.raw = nil
+		if len(value) == 8 {
+			tx.state.nextInode = binary.BigEndian.Uint64(value)
+			tx.state.loaded = true
+			tx.state.exists = true
+			tx.state.dirty = false
+		} else {
+			// Match putNextInode's handling of malformed existing values:
+			// the next advance replaces them with a valid eight-byte value.
+			tx.state.nextInode = 0
+			tx.state.loaded = true
+			tx.state.exists = true
+			tx.state.raw = bytes.Clone(value)
+			tx.state.dirty = false
+		}
+	}
+	return nil
 }
 
 func (tx boltTx) Delete(bucket, key []byte) error {
@@ -541,8 +582,92 @@ func (tx boltTx) Delete(bucket, key []byte) error {
 	if bucketValue == nil {
 		return nil
 	}
-	return bucketValue.Delete(key)
+	if err := bucketValue.Delete(key); err != nil {
+		return err
+	}
+	if tx.state != nil && bytes.Equal(bucket, []byte(stateBucket)) && bytes.Equal(key, []byte(stateNextIno)) {
+		tx.state.nextInode = 0
+		tx.state.loaded = true
+		tx.state.exists = false
+		tx.state.raw = nil
+		tx.state.dirty = false
+	}
+	return nil
 }
 
 var _ Engine = (*BoltEngine)(nil)
 var _ Syncer = (*BoltEngine)(nil)
+
+// advanceNextInode is a bolt-only fast path for the allocator record. The
+// generic Tx API retains its old Get/Put behavior for other engines. One
+// read is needed per grouped bbolt transaction, then each create only updates
+// the in-memory high-water mark when it actually advances it.
+func (tx boltTx) advanceNextInode(next uint64) error {
+	if tx.state == nil {
+		return errors.New("bbolt transaction allocator state is nil")
+	}
+	if !tx.state.loaded {
+		if _, err := tx.getNextInode(); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	if tx.state.nextInode >= next {
+		return nil
+	}
+	tx.state.nextInode = next
+	tx.state.exists = true
+	tx.state.raw = nil
+	tx.state.dirty = true
+	return nil
+}
+
+func (tx boltTx) getNextInode() ([]byte, error) {
+	if tx.state.loaded {
+		if !tx.state.exists {
+			return nil, ErrNotFound
+		}
+		if tx.state.raw != nil {
+			return bytes.Clone(tx.state.raw), nil
+		}
+		value := make([]byte, 8)
+		binary.BigEndian.PutUint64(value, tx.state.nextInode)
+		return value, nil
+	}
+	bucket := tx.tx.Bucket([]byte(stateBucket))
+	if bucket == nil {
+		tx.state.loaded = true
+		tx.state.exists = false
+		return nil, ErrNotFound
+	}
+	current := bucket.Get([]byte(stateNextIno))
+	if current == nil {
+		tx.state.loaded = true
+		tx.state.exists = false
+		return nil, ErrNotFound
+	}
+	tx.state.loaded = true
+	tx.state.exists = true
+	if len(current) == 8 {
+		tx.state.nextInode = binary.BigEndian.Uint64(current)
+	} else {
+		tx.state.raw = bytes.Clone(current)
+	}
+	return bytes.Clone(current), nil
+}
+
+func (tx boltTx) flushNextInode() error {
+	if tx.state == nil || !tx.state.dirty {
+		return nil
+	}
+	bucket, err := tx.tx.CreateBucketIfNotExists([]byte(stateBucket))
+	if err != nil {
+		return err
+	}
+	var value [8]byte
+	binary.BigEndian.PutUint64(value[:], tx.state.nextInode)
+	if err := bucket.Put([]byte(stateNextIno), value[:]); err != nil {
+		return err
+	}
+	tx.state.dirty = false
+	return nil
+}
