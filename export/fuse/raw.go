@@ -281,7 +281,11 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			// bridges or an adapter that observed a batch API failure. The normal
 			// path below remains the final authority and preserves all fallback
 			// behavior from the unbatched implementation.
-			if hasExistingByName {
+			// A successful batch method already sampled the dentry and leaves
+			// misses for newChildState below, which performs the same check while
+			// constructing the fallback inode. Keep the by-name second chance only
+			// for custom bridges or a failed batch call.
+			if hasExistingByName && (!hasExistingBatch || status != gofuse.OK) {
 				if _, ok := existingByName.RegisterLookupExistingByName(dir.parent, record.request.Name, record.request.Stable, record.request.Out); ok {
 					if !b.metadataCache.validReply(record.stamp) {
 						record.request.Out.SetAttrTimeout(0)
