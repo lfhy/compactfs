@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE `ExternalNodeID` 筛选](metadata-fuse-external-nodeid-screen-20261116.md)记录稳定 inode 直用 FUSE NodeID 的 6 轮目录和宽集查询 A/B；目录中位 `−0.01%/−0.46%`，`stat` P1/P16 `−1.02%/−0.92%`，`lookup` P1/P16 `+1.41%/−1.62%`，源码已撤回。
+
 [批量 inode 锁组反向解锁筛选](metadata-fuse-batch-unlock-screen-20261116.md)记录 `RegisterLookupExistingBatch` 单次排序/反向解锁候选的 6 轮真实 FUSE A/B；`readdir`/`readdir-stat` 中位 `−0.46%/−0.04%`，源码已撤回，profile 中的 FUSE syscall 与 runtime 调度边界保持现状。
 
 [FUSE 后台请求窗口筛选](metadata-fuse-background-window-screen-20261116.md)记录 `MaxBackground` 128→1024 的四轮真实回归：并发16 `stat` 中位 `−3.64%`、P1 `readdir-stat` `+2.74%`，候选撤回，默认请求窗口保持128。
