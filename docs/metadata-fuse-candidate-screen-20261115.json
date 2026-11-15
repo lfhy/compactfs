@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-15",
+  "source_commit": "4916bf4",
+  "volume": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+  "dataset": {"files": 100000, "fresh_remount": true, "errors": 0},
+  "rejected": {
+    "exclusive_lookup_cache": "random stat/lookup no stable gain; lookup requests stayed about 63476",
+    "exclusive_full_attribute_page": {"readdir_percent": -3.5, "readdir_stat_percent": 0.6},
+    "atomic_node_id": {"initial_lookup_p32_percent": 4.5, "additional_stat_p32_percent": -1.2, "additional_lookup_p32_percent": 2.2},
+    "batch_identity_registration": {"readdir_percent": -3.2, "readdir_stat_percent": -5.7},
+    "directory_page_4096": {"readdir_percent": 1.0, "readdir_stat_percent": 1.4}
+  },
+  "read_dir_plus_auto": {
+    "readdir_ops_per_second": 2425114,
+    "readdir_stat_ops_per_second": 55943,
+    "default_plus_reference": {"readdir_ops_per_second": 350000, "readdir_stat_ops_per_second": 293000},
+    "interpretation": "workload-dependent tradeoff; not a default replacement"
+  },
+  "decision": "keep all rejected candidates out of the product; require a protocol-level batch design for the remaining XFS gap"
+}

@@ -9,6 +9,8 @@
 
 [ReadDirectory 闭文件属性快路径](metadata-readdir-closed-fastpath-validation-20261115.md)及[JSON](metadata-readdir-closed-fastpath-validation-20261115.json)记录本地属性页在无 staging/打开句柄时跳过逐项 `currentAttr`：10,000 项 RAM 页微基准约减少31%，活动句柄仍保留 pending 大小/时间合并；该 core 优化没有改变 FUSE identity 登记，不能外推为 FUSE/XFS 达标。
 
+[FUSE 元数据候选筛选](metadata-fuse-candidate-screen-20261115.md)及[JSON](metadata-fuse-candidate-screen-20261115.json)记录 exclusive 缓存、完整属性页、atomic NodeID、批量 identity、页放大和 READDIRPLUS_AUTO 的同卷负结果与工作负载取舍；所有未达稳定门槛的候选均已清理。
+
 [同 inode rename no-op](metadata-rename-noop-validation-20261115.md)及[JSON](metadata-rename-noop-validation-20261115.json)记录目标已指向同 inode 时跳过 `WriteStamp` 的小范围优化：RAM 基准约减少16%，实际 hardlink/rename 回归通过；普通 rename、NOREPLACE、EXCHANGE和整体 XFS 目标不据此外推。
 
 [默认属性视图快路径](metadata-permissions-fastpath-validation-20261115.md)及[JSON](metadata-permissions-fastpath-validation-20261115.json)记录默认无 mask/固定 UID/GID 时 `permissions.attr` 的分支短路：同一 100k 卷 12 次交错 fresh 挂载中 `readdir`/`readdir-stat` 中位分别 +3.39%/+3.24%，配置变换和语义回归通过。该结果不改变 READDIRPLUS 粒度，也不宣称达到 XFS。

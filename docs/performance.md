@@ -4,6 +4,8 @@
 
 [ReadDirectory 闭文件属性快路径](metadata-readdir-closed-fastpath-validation-20261115.md)及[JSON](metadata-readdir-closed-fastpath-validation-20261115.json)记录 `FileSystem.ReadDirectory` 在无 staging/打开句柄时直接返回 Namespace 已有的完整属性页；10,000 项本地 RAM 目录页微基准约 **−31%**，活动句柄仍逐项合并 pending 大小/时间。该变化没有改变 FUSE 的逐项 identity 登记路径，不能写成 FUSE/XFS 吞吐达标。
 
+[FUSE 元数据候选筛选](metadata-fuse-candidate-screen-20261115.md)及[JSON](metadata-fuse-candidate-screen-20261115.json)汇总了同卷的 exclusive lookup/属性页、NodeID 分配、批量 identity 和页大小筛选。`READDIRPLUS_AUTO` 纯目录扫描约 2.43M 项/s，但逐项 stat 约 55.9k 项/s；默认 PLUS 约 293k 项/s，说明这是工作负载取舍，不调整默认值。
+
 [当前 FUSE 元数据瓶颈校准](metadata-fuse-bottleneck-validation-20261115.md)及[JSON](metadata-fuse-bottleneck-validation-20261115.json)绑定 `36f34e1`：同一 `/data1`、100k 文件、同一 raw/4MiB/local 条件下，native XFS 为 `readdir`/`readdir-stat` **5,032,386 / 652,553 ops/s**，当前 FUSE 为 **359,594 / 297,285 ops/s**。profile 仍显示逐项 `Node` 构造、identity 注册和 lookup 引用为主成本；meta RAM 查询已为0分配。bridge 重复 wire 赋值候选三轮仅 `+0.14%/-0.38%`，轻量 regular-file inode 候选为 `+0.48%/-2.82%` 且有 operations 类型风险，均未合入；这组校准不宣称达到 XFS。
 
 [Lookup 关闭文件内联快路径](metadata-lookup-closed-fastpath-validation-20261115.md)在 `namespace.LookupAttr` 已返回完整属性、没有 staging 且没有打开句柄时，直接返回该快照，避免为每个 `READDIRPLUS` 项调用通用 `currentAttr` 合并器。RAM closed-file 查询中位数由 137.9 ns 降至 108.6 ns、保持 0 分配；同一 100k 文件卷的 24 次 fresh FUSE 交错回归中 `readdir` 中位数变化 +0.17%，`readdir-stat` +1.09%，属于端到端噪声范围。带有待写属性或打开句柄的路径仍使用原合并逻辑，未改变一致性、TTL、权限或确认边界，不能据此宣称达到 XFS。
