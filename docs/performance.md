@@ -2,6 +2,8 @@
 
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 2026-11-16 的真实回归：bbolt `InitialMmapSize=256MiB` 三轮没有稳定收益；CREATE 首句柄合并候选在高并发出现 EIO并引入全局拓扑锁；独占 `EntryTimeout`、reader 和 LOOKUP 缓存也未通过采用门槛。主线保持现有异步合批、RAM 索引和一致性缓存，整体 XFS 目标仍未达成。
 
+[bbolt collector 存储复用筛选](metadata-bbolt-collector-validation-20261116.md)记录固定 256 项收集存储及异步 timer 延迟创建：`BenchmarkBoltUpdateAsync` 少 1 alloc/op，但三轮 fresh FUSE 中 create P1/P16、rename P16 回退，未采用；不改变事务、同步或可见性边界。
+
 [FUSE 元数据后续候选筛选](metadata-fuse-followup-screen-20261115.md)记录直接 child 登记、预格式化 `EntryOut` 和独占父属性 snapshot 的 fresh A/B；它们分别在首遍、属性遍历或 create profile 上未形成稳定收益，均未进入主线。
 
 [bbolt 元数据合批窗口验证](metadata-batch-window-validation-20261115.md)记录将异步更新 collector 的默认窗口由 100 µs 调整为 1 ms 的 6 轮、6 对/格真实 FUSE 回归；create、unlink、rename 的 P1/P16 吞吐中位分别为 +3.19%/+4.28%、+3.11%/+2.79%、+2.05%/+3.68%，各格 p95 中位均下降。同步更新、RAM 发布和 `compactfs sync` 边界不变；这是有限的 bbolt 改善，FUSE 仍未达到 XFS。
