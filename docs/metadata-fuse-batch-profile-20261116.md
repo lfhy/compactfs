@@ -4,4 +4,6 @@ The post-batch binary was profiled on the same `/data1` raw/local bbolt volume w
 
 The profile attributes about 11.7% cumulative CPU to the batched identity bridge, 10.1% to the metadata directory page path, 12.9% to FUSE request reads, and 9.8% to reply writes. Go scheduler work (`findRunnable`/`stealWork`) contributes about 26% cumulative CPU. A temporary go-fuse reader limit of 2 was compared with the default in [`/data1/cpfs-maxreaders2-ab-r6-20261116/report.json`](/data1/cpfs-maxreaders2-ab-r6-20261116/report.json): both workloads had only 3/6 wins, with medians of **+1.70%** for `readdir` and **+0.79%** for `readdir-stat`, so the default reader policy remains unchanged.
 
+For the same reason, forcing go-fuse's Linux single-reader mode was tested in [`/data1/cpfs-singlereader-ab-r6-20261116/report.json`](/data1/cpfs-singlereader-ab-r6-20261116/report.json). It was slower in all six pairs, with medians of **−20.46%** and **−20.77%**; it is rejected.
+
 This profile narrows the next work to protocol request/reply and scheduler behavior. It does not justify loosening metadata TTLs, directory cache flags, or consistency fences.

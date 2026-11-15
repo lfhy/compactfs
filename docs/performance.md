@@ -20,7 +20,7 @@
 
 [READDIRPLUS 批页指针筛选](metadata-fuse-batch-page-pointer-screen-20261116.md)尝试在批登记记录中保存属性页指针；六轮中位仅改善 `readdir` 2.46%、`readdir-stat` 0.80%，未达到采用门槛，已撤回并保留值副本。
 
-[批处理后 FUSE profile](metadata-fuse-batch-profile-20261116.md)显示当前热点为批量 bridge、目录页访问、FUSE 读写 syscall 与 Go 调度；临时 reader=2 对照无稳定收益，默认并发和一致性缓存策略保持不变。
+[批处理后 FUSE profile](metadata-fuse-batch-profile-20261116.md)显示当前热点为批量 bridge、目录页访问、FUSE 读写 syscall 与 Go 调度；reader=2 无稳定收益，single-reader 六轮全部回退约20%，默认并发和一致性缓存策略保持不变。
 
 [FUSE known-unique registration order筛选](metadata-fuse-knownunique-order-screen-20261116.md)记录把 regular `Nlink==1` 条目的 by-name 探测改为 child-index 先行选择的六轮回归：`readdir` 中位 **+0.22%**、`readdir-stat` **−1.78%**（仅 1/6 胜），属性遍历回退，已撤回。
 
