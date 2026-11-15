@@ -35,7 +35,7 @@ func TestRawOpenDirDoesNotRepeatAccessAttr(t *testing.T) {
 		t.Fatal(status)
 	}
 	raw.ReleaseDir(&gofuse.ReleaseIn{InHeader: gofuse.InHeader{NodeId: 1}, Fh: out.Fh})
-	if got := storage.calls.Load(); got != 2 {
-		t.Fatalf("OpenDir attribute calls = %d, want bridge open and attr calls only", got)
+	if got := storage.calls.Load(); got != 1 {
+		t.Fatalf("OpenDir attribute calls = %d, want only bridge open validation", got)
 	}
 }

@@ -8,7 +8,7 @@ PLUS 的普通文件首登记在一次权威 `Node.Lookup` 返回 `Nlink==1` 时
 
 默认保持PLUS，显式Options.ReadDirPlusAuto才启用READDIRPLUS_AUTO（保留DisableReadDirPlus/禁用能力），本地普通READDIR优先core.DirectoryNamesProvider，READDIRPLUS直接取得有界完整属性页并在bridge登记前复用每项属性，避免再次逐名Lookup；无provider的普通READDIR和其他Access仍回退属性页。属性页在抓取前记录coherence stamp，整页项目共用该边界，属性失效时收回租约；pending大小/时间仍由Access.ReadDirectory合并。目录句柄只持一种页表示；切换按最后已消费名字续读，失败不推进游标，seek/release同时处理两种表示。已有child仅在稳定inode/type一致时复用，回复仍用当前属性；bridge 在同一父子 dentry 仍链接且 identity 未替换时只增加 lookup 引用，失败回退完整登记；go-fuse负责lookup引用/FORGET，不能改成永久inode缓存。协议和真实内核回归入口见 metadata_cache_test.go、raw_directory_test.go、directory_mount_linux_test.go；属性页候选验证见[READDIRPLUS 属性页报告](../../docs/metadata-readdirplus-attribute-page-validation-20261115.md)。属性页提示筛选、父节点和已有 child 快路径验证见[验证记录](../../docs/metadata-known-parent-lookup-validation-20261115.md)及[已有 child 报告](../../docs/metadata-existing-child-registration-validation-20261115.md)。
 
-raw.OpenDir 复用底层 bridge GETATTR 返回的 stable inode 和目录类型构造有界句柄，不再对 Access.GetAttr 做第三次重复查询；bridge 的 OpenDir/GETATTR、句柄 retain/release 和失败清理由 go-fuse 继续负责。`TestRawOpenDirDoesNotRepeatAccessAttr` 固定该调用边界，不能借此跳过真正的目录类型或 inode 验证。
+raw.OpenDir 复用标准 bridge `ParentInode` 的 `StableAttr` 和目录类型构造有界句柄；`Node.OpendirHandle` 已完成同一 Access 属性校验，因此标准路径不再重复查询，无法解析 bridge inode 的自定义 raw bridge 保留 GETATTR 回退。bridge 的 OpenDir、句柄 retain/release 和失败清理由 go-fuse 继续负责。`TestRawOpenDirDoesNotRepeatAccessAttr` 固定标准路径只查询一次，不能借此跳过真正的目录类型或 inode 验证。
 
 远端元数据可通过共享 RemoteConfig.MetadataCache 缓存在挂载进程的 files.Client，默认严格。FUSE 内核 TTL 仍为0，数据仍强制DIRECT_IO；无ACK异步失效只用于显式有界陈旧模式，不提供跨客户端线性一致缓存命中。生命周期/参数见[缓存说明](../../docs/metadata-client-cache.md)。
 

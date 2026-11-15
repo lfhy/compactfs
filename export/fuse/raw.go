@@ -66,32 +66,43 @@ func (b *rawFileSystem) OpenDir(cancel <-chan struct{}, input *gofuse.OpenIn, ou
 	if status := b.RawFileSystem.OpenDir(cancel, input, out); !status.Ok() {
 		return status
 	}
-	attr := gofuse.AttrOut{}
-	status := b.RawFileSystem.GetAttr(cancel, &gofuse.GetAttrIn{InHeader: input.InHeader}, &attr)
-	if !status.Ok() {
-		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
-		return status
-	}
-	if attr.Ino == 0 || attr.Mode&syscall.S_IFMT != syscall.S_IFDIR {
-		b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
-		return gofuse.ENOTDIR
-	}
-	// Node.OpendirHandle has already validated the directory and the bridge
-	// GETATTR above returned the stable inode. The bounded directory handle
-	// only needs that identity and kind; querying Access.GetAttr again here
-	// duplicates the metadata lookup on every open without adding validation.
-	entry := meta.Entry{Inode: attr.Ino, Kind: meta.KindDirectory}
+	// Node.OpendirHandle has already validated the directory. Reuse the bridge
+	// inode identity when available instead of issuing a second GETATTR RPC;
+	// custom raw bridges retain the validating fallback below.
+	entry := meta.Entry{Kind: meta.KindDirectory}
 	node := &Node{FS: b.storage, Entry: entry}
 	var parent *fusefs.Inode
 	if resolver, ok := b.RawFileSystem.(parentInodeResolver); ok {
 		parent = resolver.ParentInode(input.NodeId)
 		if parent != nil {
 			if actual, ok := parent.Operations().(*Node); ok {
+				stable := parent.StableAttr()
+				if stable.Ino == 0 || stable.Mode&syscall.S_IFMT != syscall.S_IFDIR {
+					b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
+					return gofuse.ENOTDIR
+				}
+				entry.Inode = stable.Ino
 				node = actual
 			} else {
 				parent = nil
 			}
 		}
+	}
+	if entry.Inode == 0 {
+		attr := gofuse.AttrOut{}
+		status := b.RawFileSystem.GetAttr(cancel, &gofuse.GetAttrIn{InHeader: input.InHeader}, &attr)
+		if !status.Ok() {
+			b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
+			return status
+		}
+		if attr.Ino == 0 || attr.Mode&syscall.S_IFMT != syscall.S_IFDIR {
+			b.RawFileSystem.ReleaseDir(&gofuse.ReleaseIn{InHeader: input.InHeader, Fh: out.Fh})
+			return gofuse.ENOTDIR
+		}
+		entry.Inode = attr.Ino
+	}
+	if node.Entry.Inode == 0 {
+		node.Entry = entry
 	}
 	dir := &rawDirectory{nodeID: input.NodeId, parent: parent, handle: directoryHandle{node: node}}
 	b.mu.Lock()

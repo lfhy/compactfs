@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[OpenDir bridge inode 复用](metadata-opendir-bridge-reuse-validation-20261115.md)删除标准 bridge 路径中第二次 `Access.GetAttr`，改用已验证的 `StableAttr`；无解析器的自定义 raw bridge 保留回退。30,000 次 fresh open/close 的默认 kernel metadata cache 交错中位仅 **+0.42%**，显式关闭缓存时 **+4.89%**；这是局部查询削减，不代表目录遍历或整体 XFS parity。
+
 [READDIRPLUS 属性页复用](metadata-readdirplus-attribute-page-validation-20261115.md)记录当前主线让 PLUS 直接消费完整 `ReadDirectory` 属性页，普通 READDIR 仍消费紧凑名字页；同一 100k 卷 6 对 fresh FUSE 回归中 `readdir` **+3.94%**、`readdir-stat` **+4.98%**，逐项 `Lookup` 为零且错误为零。child/lookup 引用和 FORGET 仍由 bridge 管理，同机 XFS 差距尚未消除。
 
 [FUSE 目录项复用验证](metadata-direntry-reuse-validation-20261115.md)及[JSON](metadata-direntry-reuse-validation-20261115.json)记录目录句柄复用 `DirEntry` 的局部优化：每项约少一次 48 B 堆分配，局部 43.1→19.5 ns；同卷真实 FUSE 吞吐未形成稳定变化，不能把它写成 XFS 达标，逐项 bridge identity/lookup 仍是主热点。
