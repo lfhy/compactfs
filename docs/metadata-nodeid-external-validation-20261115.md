@@ -21,8 +21,15 @@ CPFS 的 inode 从 1（根）和 2 起单调分配，当前卷不会重用仍存
 
 两组的 READDIRPLUS、LOOKUP、GETATTR 和 xattr 计数一致。宽集冷随机 stat 的独立 profile 仍显示约 46% 在 FUSE syscall、24% 在 `RawConn.Control`，go-fuse lookup 链约 25%，而 core Lookup 约 9%；因此这个候选不触及主瓶颈。
 
-## 决定
+## 当前严格复测与决定
 
-候选未采用，也没有保留运行时选项。以后若 go-fuse 正式兼容版本或批量协议改动使 NodeID 分配成为可见热点，可用同一回归重新筛选；当前依赖仍保持 v2.12.1。
+为排除旧版“整体挂载时间”指标掩盖单项波动，又对当前主线做了同盘、独立卷、fresh 挂载、base/candidate 交错的 6 对 100,000 项 default PLUS 测量。基线二进制为 `badf4e7c172588134796cd06341de3c7d9fb7537b7e3ce397916e5f761445`，候选为 `7809c0f760a688820bd85006beb1c253d159e80f77a168c6d7bb1514c4c0b884`；原始报告保存在 `/data1/cpfs-externalid-ab-r6-20261115/report.json`。
+
+| 操作 | 基线中位 | ExternalNodeID 中位 | 配对胜场 | 中位变化 |
+| --- | ---: | ---: | ---: | ---: |
+| `readdir` | 277,420/s | 278,293/s | 2/6 | **+0.32%** |
+| `readdir-stat` | 210,297/s | 210,575/s | 4/6 | **+0.13%** |
+
+所有样本完整返回 100,000 项，`errors=0`，每轮约 4,169 次 READDIRPLUS，队列/raw pending 均清零。另一个独立 4 对复测的中位变化为 `readdir +1.09%`、`readdir-stat +0.86%`，结论一致：自动 NodeID 分配锁不是可见的端到端瓶颈。候选未采用，也没有保留运行时选项；当前依赖仍保持 v2.12.1。以后若 go-fuse 批量协议改动使 NodeID 分配成为可见热点，再用同一回归筛选。
 
 证据摘要见 [metadata-nodeid-external-validation-20261115.json](metadata-nodeid-external-validation-20261115.json)。
