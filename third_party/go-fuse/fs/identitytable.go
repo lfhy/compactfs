@@ -151,14 +151,20 @@ func (t *mapIdentityTable) findByAttr(id StableAttr) *Inode {
 // * winner == child: normal case
 // * winner == other node: racy lookup, retry call with the winner
 //
-// If `evicted` is returned, its bookkeeping must be updated must be under lock.
-func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive bool) (winner *Inode, e *nodeEntry, evicted *Inode) {
+// If `evicted` is returned, its bookkeeping must be updated under lock.
+// knownUnique is reserved for a caller that has authoritative proof that the
+// inode has one dentry; it skips the stable-attribute probe and publication
+// while retaining the node-ID table and lookup accounting.
+func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive, knownUnique bool) (winner *Inode, e *nodeEntry, evicted *Inode) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	key := t.dedupKey(id)
-	prev := t.stableAttrs[key]
-	if !exclusive {
+	var prev *Inode
+	if !knownUnique {
+		prev = t.stableAttrs[key]
+	}
+	if !exclusive && !knownUnique {
 		if prev != nil && prev != child && prev.stableAttr == id {
 			// Exact same identity found via a racing lookup (eg. two
 			// dirs linking to the same file, both losing to the same
@@ -184,7 +190,7 @@ func (t *mapIdentityTable) registerNew(id StableAttr, child *Inode, exclusive bo
 		e.inode.Store(child)
 	}
 	// Any node that might be there is overwritten - it is obsolete now.
-	if prev != child {
+	if !knownUnique && prev != child {
 		t.stableAttrs[key] = child
 	}
 

@@ -94,6 +94,8 @@ SPDK 相关条目保留当时的实现、条件与测量值，源码和旧命令
 
 ## 元数据
 
+[READDIRPLUS 单链接 inode 登记快路径](metadata-readdirplus-single-link-validation-20261115.md)在权威 `Nlink==1` 的普通文件首登记中跳过一次 stable-attribute map 查找/写入，同时保留父子 dentry、NodeID、lookup 引用和 FORGET 语义；同一 100k 卷 8 对 fresh 交错中 `readdir` **+6.28%**、`readdir-stat` **−0.24%**，后者为中性。该优化不覆盖硬链接、目录、特殊文件或未知 Nlink，XFS 差距仍在。
+
 [CREATE前台等待诊断](metadata-create-wall-trace-diagnostic-20261114.md)在现有Linux6.12上固定四个32768次创建短窗；两份trace中同父目录CREATE最大在途1，daemon父锁和队列准入Waiting均0。trace使单窗耗时增加49%–63%，不能据此换算未插桩成本；保留131072成功操作、8普通代、独立逐region/请求复算及首次全量测试失败。下一步测内核等待/请求往返，没有新XFS或运行时采用，整体目标未达。
 
 [CREATE 可见 WAL 帧诊断](metadata-create-visible-wal-diagnostic-20261114.md)只读六份既有日志，共观察到CREATE和DELETE各5376000次，无新增API测量。六例目标帧的CREATE中位均为4，singleton占目标帧不足0.3%、所含CREATE占比不足0.063%；这只降低“主要缺少合批”的排查优先级，原帧不等于完整prepare批次，也没有新吞吐或墙钟归因。无产品改动，整体XFS目标未达。

@@ -38,6 +38,10 @@ type lookupRegistrar interface {
 	RegisterLookupFailure(errno syscall.Errno, out *gofuse.EntryOut) gofuse.Status
 }
 
+type uniqueLookupRegistrar interface {
+	RegisterLookupKnownUnique(parent *fusefs.Inode, name string, child *fusefs.Inode, out *gofuse.EntryOut) gofuse.Status
+}
+
 type rawDirectory struct {
 	mu            sync.Mutex
 	nodeID        uint64
@@ -202,11 +206,19 @@ func (b *rawFileSystem) readDirectory(cancel <-chan struct{}, input *gofuse.Read
 			if registrar, ok := b.RawFileSystem.(lookupRegistrar); ok && dir.parent != nil {
 				stamp := b.metadataCache.replyStamp()
 				child, errno := h.node.Lookup(ctx, e.Name, attr)
-				if errno == 0 && registrar.RegisterLookup(dir.parent, e.Name, child, attr) == gofuse.OK {
-					if !b.metadataCache.validReply(stamp) {
-						attr.SetAttrTimeout(0)
+				register := registrar.RegisterLookup
+				if errno == 0 {
+					if unique, ok := child.Operations().(*Node); ok && unique.Entry.Kind == meta.KindFile && unique.Entry.Nlink == 1 {
+						if known, ok := b.RawFileSystem.(uniqueLookupRegistrar); ok {
+							register = known.RegisterLookupKnownUnique
+						}
 					}
-					continue
+					if register(dir.parent, e.Name, child, attr) == gofuse.OK {
+						if !b.metadataCache.validReply(stamp) {
+							attr.SetAttrTimeout(0)
+						}
+						continue
+					}
 				}
 				if errno != 0 {
 					registrar.RegisterLookupFailure(errno, attr)

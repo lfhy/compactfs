@@ -34,11 +34,11 @@ func TestIdentityRegistrationKeepsLookupAccountingForSameChild(t *testing.T) {
 	table.initIdentityTable(1<<63, false)
 	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
 
-	winner, entry, evicted := table.registerNew(child.stableAttr, child, false)
+	winner, entry, evicted := table.registerNew(child.stableAttr, child, false, false)
 	if winner != child || entry == nil || evicted != nil {
 		t.Fatalf("first registration = winner %p entry %p evicted %p", winner, entry, evicted)
 	}
-	winner, again, evicted := table.registerNew(child.stableAttr, child, false)
+	winner, again, evicted := table.registerNew(child.stableAttr, child, false, false)
 	if winner != child || again != entry || evicted != nil {
 		t.Fatalf("repeat registration = winner %p entry %p evicted %p", winner, again, evicted)
 	}
@@ -50,6 +50,26 @@ func TestIdentityRegistrationKeepsLookupAccountingForSameChild(t *testing.T) {
 	}
 }
 
+func TestIdentityRegistrationKnownUniquePublishesOnLaterAlias(t *testing.T) {
+	var table mapIdentityTable
+	table.initIdentityTable(1<<63, false)
+	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
+	if winner, _, evicted := table.registerNew(child.stableAttr, child, false, true); winner != child || evicted != nil {
+		t.Fatalf("known-unique registration = winner %p evicted %p", winner, evicted)
+	}
+	if len(table.stableAttrs) != 0 {
+		t.Fatalf("known-unique registration published stable map: %d", len(table.stableAttrs))
+	}
+	if winner, _, evicted := table.registerNew(child.stableAttr, child, false, false); winner != child || evicted != nil {
+		t.Fatalf("promotion registration = winner %p evicted %p", winner, evicted)
+	}
+	alias := &Inode{stableAttr: child.stableAttr, nodeId: 3}
+	winner, _, evicted := table.registerNew(alias.stableAttr, alias, false, false)
+	if winner != child || evicted != nil {
+		t.Fatalf("alias registration = winner %p want %p evicted %p", winner, child, evicted)
+	}
+}
+
 func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 	var bridge rawBridge
 	bridge.ids.initIdentityTable(1<<63, false)
@@ -57,7 +77,7 @@ func TestIdentityRegistrationExistingKeepsLinkedChild(t *testing.T) {
 	parent.children.init()
 	child := &Inode{stableAttr: StableAttr{Ino: 2}, nodeId: 2}
 	bridge.ids.registerRoot(parent)
-	if _, entry, evicted := bridge.ids.registerNew(child.stableAttr, child, false); entry == nil || evicted != nil {
+	if _, entry, evicted := bridge.ids.registerNew(child.stableAttr, child, false, false); entry == nil || evicted != nil {
 		t.Fatalf("initial child registration = entry %p evicted %p", entry, evicted)
 	}
 	parent.children.set(parent, "entry", child)

@@ -144,6 +144,10 @@ func testMountedHardlinks(t *testing.T, engine string, staged bool) {
 	}
 	defer first.Close()
 	writeMountedHardlink(t, first, want, 0)
+	entries, err := os.ReadDir(left)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "original" {
+		t.Fatalf("read directory before hardlink: entries=%v err=%v", entries, err)
+	}
 	if err := storage.SetResourceLimits(int64(len(want)), 0, 0); err != nil {
 		t.Fatal(err)
 	}

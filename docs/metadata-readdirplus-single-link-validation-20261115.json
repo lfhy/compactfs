@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-15",
+  "scope": "READDIRPLUS first registration for regular files with authoritative Nlink=1",
+  "source_commit": "9eea791",
+  "volume": "/data1/cpfs-known-parent-bench-20261115/baseline-volume",
+  "dataset": {"directory": "flat-100k", "files": 100000, "fresh_remount": true, "errors": 0},
+  "conditions": {"codec": "raw", "chunk_bytes": 4194304, "worker_mode": "local", "metadata_backup": false, "kernel_metadata_cache": false, "concurrency": 1},
+  "base_sha256": "f12493662e52392ce0f091f41c9b4186f8764fc80d93867c681caf7d5386858d",
+  "candidate_sha256": "75bae0f5f781c951f0b5a8d566ac9b4ac7b28e4ebee72a28b738e22dae98c6ce",
+  "samples": {
+    "readdir": {"base": [242457.4, 247924.98, 244053.51, 235843.36, 241616.22, 243449.15, 247443.1, 235329.53], "candidate": [259933.71, 260341.73, 256701.42, 255264.95, 257782.8, 259948.54, 258642.12, 250038.03], "base_median": 242953.0, "candidate_median": 258212.0, "change_percent": 6.28},
+    "readdir-stat": {"base": [326729.31, 323016.73, 322878.45, 320095.44, 321327.37, 322217.51, 324773.6, 322918.39], "candidate": [322642.46, 322324.85, 319393.63, 322843.72, 322686.44, 321934.87, 321754.49, 320037.63], "base_median": 322898.0, "candidate_median": 322129.0, "change_percent": -0.24}
+  },
+  "correctness": ["pure Go package tests", "go-fuse fs tests", "race export/fuse core meta", "mounted hardlinks after READDIRPLUS", "mounted directory no gaps", "mounted open unlink and replacement"],
+  "decision": "adopt single-link READDIRPLUS identity-map fast path; retain full identity path for Nlink!=1, non-regular files, ordinary LOOKUP and hardlink mutations",
+  "limitation": "readdir-stat is neutral and XFS parity is not achieved"
+}

@@ -188,6 +188,10 @@ func (b *rawBridge) newInode(ctx context.Context, ops InodeEmbedder, id StableAt
 // to find an already-known node. If one is found, `child` is ignored and the
 // already-known one is used. The node that was actually used is returned.
 func (b *rawBridge) addNewChild(parent *Inode, name string, child *Inode, file FileHandle, fileFlags uint32, out *fuse.EntryOut) (selected *Inode, fe *fileEntry, entry *nodeEntry) {
+	return b.addNewChildKnownUnique(parent, name, child, file, fileFlags, out, false)
+}
+
+func (b *rawBridge) addNewChildKnownUnique(parent *Inode, name string, child *Inode, file FileHandle, fileFlags uint32, out *fuse.EntryOut, knownUnique bool) (selected *Inode, fe *fileEntry, entry *nodeEntry) {
 	if name == "." || name == ".." {
 		log.Panicf("BUG: tried to add virtual entry %q to the actual tree", name)
 	}
@@ -210,14 +214,14 @@ func (b *rawBridge) addNewChild(parent *Inode, name string, child *Inode, file F
 			unlockNodes(parent, existing)
 		}
 	}
-	return b.addNewNode(parent, name, child, file, fileFlags, out)
+	return b.addNewNode(parent, name, child, file, fileFlags, out, knownUnique)
 }
 
 // addNewNode registers child and returns the node to use for it, which is child unless another lookup registered a
 // node for the same identity first. An empty name registers a node which is in no directory, as a file created
 // with O_TMPFILE is until it is linked into place, or a node resolved by nodeid alone (LOOKUP of "."), in which case
 // parent may be nil.
-func (b *rawBridge) addNewNode(parent *Inode, name string, child *Inode, file FileHandle, fileFlags uint32, out *fuse.EntryOut) (selected *Inode, fe *fileEntry, entry *nodeEntry) {
+func (b *rawBridge) addNewNode(parent *Inode, name string, child *Inode, file FileHandle, fileFlags uint32, out *fuse.EntryOut, knownUnique bool) (selected *Inode, fe *fileEntry, entry *nodeEntry) {
 	// the same node can be looked up through 2 paths in parallel, eg.
 	//
 	//	    root
@@ -242,7 +246,7 @@ func (b *rawBridge) addNewNode(parent *Inode, name string, child *Inode, file Fi
 		// (someone else registered a different node under id between
 		// our last check and now), retry with that node instead - it
 		// may be the node we should use, or the race may repeat.
-		winner, winnerEntry, ev := b.ids.registerNew(id, child, exclusive)
+		winner, winnerEntry, ev := b.ids.registerNew(id, child, exclusive, knownUnique)
 		if winner == child {
 			entry = winnerEntry
 			evicted = ev
@@ -429,6 +433,20 @@ func (b *rawBridge) Lookup(cancel <-chan struct{}, header *fuse.InHeader, name s
 	return fuse.OK
 }
 
+// RegisterLookupKnownUnique completes a lookup for a regular inode whose
+// authoritative metadata says it has exactly one link. Such an inode cannot
+// already be registered under another dentry; retain the parent-child check,
+// but skip the stable-attribute map probe on the first registration.
+func (b *rawBridge) RegisterLookupKnownUnique(parent *Inode, name string, child *Inode, out *fuse.EntryOut) fuse.Status {
+	if parent == nil || child == nil || name == "" || name == "." || name == ".." {
+		return fuse.EINVAL
+	}
+	child, _, _ = b.addNewChildKnownUnique(parent, name, child, nil, 0, out, true)
+	child.setEntryOut(out)
+	b.setEntryOutTimeout(out)
+	return fuse.OK
+}
+
 // RegisterLookup completes a lookup whose Node.Lookup call was made by an
 // adapter that already holds the parent inode. Identity registration, lookup
 // references and timeout handling remain owned by the bridge.
@@ -469,7 +487,7 @@ func (b *rawBridge) lookupDot(ctx *fuse.Context, nodeID uint64, out *fuse.EntryO
 				out.Attr = a.Attr
 			}
 		}
-		self, _, _ = b.addNewNode(nil, "", self, nil, 0, out)
+		self, _, _ = b.addNewNode(nil, "", self, nil, 0, out, false)
 		self.setEntryOut(out)
 		b.setEntryOutTimeout(out)
 		return fuse.OK
@@ -487,7 +505,7 @@ func (b *rawBridge) lookupDot(ctx *fuse.Context, nodeID uint64, out *fuse.EntryO
 		log.Panicf("NodeLookupNoder.LookupNode(%d) returned inode with Ino %d", nodeID, child.stableAttr.Ino)
 	}
 
-	child, _, _ = b.addNewNode(nil, "", child, nil, 0, out)
+	child, _, _ = b.addNewNode(nil, "", child, nil, 0, out, false)
 	child.setEntryOut(out)
 	b.setEntryOutTimeout(out)
 	return fuse.OK
@@ -515,7 +533,7 @@ func (b *rawBridge) lookupDotDot(ctx *fuse.Context, nodeID uint64, out *fuse.Ent
 		log.Panicf("NodeLookupParenter.LookupParent(%d) returned non-directory parent", nodeID)
 	}
 
-	parent, _, _ = b.addNewNode(nil, "", parent, nil, 0, out)
+	parent, _, _ = b.addNewNode(nil, "", parent, nil, 0, out, false)
 	parent.AddChild(name, child, true)
 	parent.setEntryOut(out)
 	b.setEntryOutTimeout(out)
@@ -662,7 +680,7 @@ func (b *rawBridge) Tmpfile(cancel <-chan struct{}, input *fuse.CreateIn, out *f
 		return errnoToStatus(errno)
 	}
 
-	child, fe, entry := b.addNewNode(parent, "", child, f, input.Flags|syscall.O_CREAT|syscall.O_EXCL, &out.EntryOut)
+	child, fe, entry := b.addNewNode(parent, "", child, f, input.Flags|syscall.O_CREAT|syscall.O_EXCL, &out.EntryOut, false)
 	if fe != nil {
 		out.Fh = uint64(fe.fh)
 	}

@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[READDIRPLUS 单链接 inode 登记快路径](../docs/metadata-readdirplus-single-link-validation-20261115.md)记录普通文件权威 `Nlink==1` 时 bridge 跳过首次 stable-attribute map 查找/写入；父子检查、lookup 引用、NodeID、FORGET 及硬链接回退保持不变，8 对实测只改善纯目录扫描约6.28%。
+
 [READDIRPLUS child 索引容量提示](../docs/metadata-child-index-reserve-validation-20261115.md)记录首次 PLUS 请求的 bridge child slice/map 预留；提示只改善分配，计数失败保持逐项登记，`readdir-stat` 的端到端收益仍低于采用门槛且不代表 XFS 达标。
 
 [FUSE目录项复用验证](../docs/metadata-direntry-reuse-validation-20261115.md)记录 `directoryHandle` 复用临时 `DirEntry` 的生命周期约束和分配收益；真实 FUSE 吞吐未形成稳定提升，bridge identity/lookup 仍是目录主热点。
