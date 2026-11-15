@@ -4,6 +4,8 @@
 
 [READDIRPLUS 批量 miss 回退优化](metadata-fuse-batch-nobyname-validation-20261116.md)在批量登记成功后跳过重复的按名称 miss 探测，未登记项继续走同一 `newChildState`/普通注册回退；6 轮 fresh 100k FUSE 中 `readdir`/`readdir-stat` 配对中位分别 **+4.31%/+2.27%**，引用、FORGET 和竞态门禁不变。
 
+[空一致性缓存 wrapper 快路径筛选](metadata-fuse-coherence-nil-fastpath-screen-20261116.md)记录将 `metadataCache == nil` 的 mutation wrapper 直通 bridge 的受控负结果；create/unlink/rename 跨 P1/P16 没有稳定通用收益，主线保留 begin/end 封装。
+
 [SetAttr 回复属性视图原地变换验证](metadata-setattr-reply-copy-validation-20261116.md)在成功 `SETATTR` 回复中复用 `Access.SetAttr` 返回的局部 `meta.Entry`，避免权限视图的完整值拷贝。三轮真实 FUSE chmod 的配对中位提升 **1.57%**，配置权限、错误顺序、缓存 fence 和卸载回归通过；这是局部回复成本改善，整体 chmod 仍未达到 XFS。
 
 [FUSE fixed two-inode lock path](metadata-fuse-locknode2-validation-20261116.md)记录 `addNewNode` 使用固定 arity 锁的微基准下降约 9%，但六轮真实挂载端到端为 `readdir` 中位 **+0.00%**、`readdir-stat` **−1.07%**，保留为低风险 bridge 维护优化，不作为 XFS 达标结论。
