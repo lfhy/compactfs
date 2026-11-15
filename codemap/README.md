@@ -28,6 +28,8 @@
 
 [READDIRPLUS 已有 dentry 批处理](../docs/metadata-fuse-existing-batch-validation-20261116.md)记录 raw 以 24 项窗口把稳定 child 登记合并到 bridge 的一次 identity 临界区；批次逐项复核 dentry、stable identity 和 FORGET 所有权，缺失项回退原路径。bridge 的有界 scratch 使用栈指针数组，48 项扩大窗口和页指针候选均已筛除。
 
+批量 bridge 的 lock group 直接复用 `lockNodes` 的排序去重，不再重复执行 O(n²) alias pass；窗口仍由 raw 限制为 24 项，hard-link 引用计数和回退保持不变。
+
 [READDIRPLUS 已解析父节点快路径](../docs/metadata-known-parent-lookup-validation-20261115.md)记录 raw 目录句柄复用 bridge 已解析父 inode、再由 go-fuse 完成 child/lookup/FORGET 登记；非 compactfs bridge 和失败路径仍回退原 Lookup。
 
 [独占挂载负 dentry 缓存](../docs/metadata-negative-cache-validation-20261115.md)记录独占本地 FUSE 挂载为稳定缺失项设置有界 NegativeTimeout；普通/远端挂载不启用，真实创建后失效回归见报告。

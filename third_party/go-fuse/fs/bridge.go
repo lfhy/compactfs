@@ -537,10 +537,6 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 	}
 	parent.mu.Unlock()
 
-	// Keep one copy of each child in the lock group. The same inode may be
-	// linked under more than one name in a page, and lockNodes itself only
-	// removes adjacent duplicates after sorting; deduplicating here also keeps
-	// the temporary lock-group slice bounded by the request count.
 	var unique []*Inode
 	if len(requests) <= stackBatchSize {
 		unique = uniqueStack[:1]
@@ -552,16 +548,10 @@ func (b *rawBridge) RegisterLookupExistingBatch(parent *Inode, requests []Lookup
 		if child == nil {
 			continue
 		}
-		found := false
-		for _, have := range unique[1:] {
-			if have == child {
-				found = true
-				break
-			}
-		}
-		if !found {
-			unique = append(unique, child)
-		}
+		// lockNodes sorts and suppresses duplicate pointers, including hard-link
+		// aliases. The request window already bounds this temporary slice, so a
+		// second O(n²) deduplication pass only adds hot-path comparisons.
+		unique = append(unique, child)
 	}
 	lockNodes(unique...)
 

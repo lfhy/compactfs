@@ -10,6 +10,8 @@
 
 [批处理父锁筛选](metadata-fuse-batch-parent-lock-screen-20261116.md)记录父锁保持候选的混合 FUSE 对照；identity map 二次查询的局部节省不足以覆盖额外锁状态分支，主线保留简单回退路径。
 
+[批处理重复去重清理](metadata-fuse-batch-dedup-screen-20261116.md)记录 bridge 复用 `lockNodes` 的排序去重、删除重复 O(n²) pass 后的六轮对照；hard-link alias 和 FORGET 语义不变，收益有限且不代表 XFS 达标。
+
 [CREATE 首句柄与新 inode 登记快路径](metadata-create-open-fastpath-validation-20261116.md)记录本地 CREATE 复用已返回 Entry、bridge `O_EXCL` KnownUnique 登记的三轮 fresh FUSE 对照；create P1/P16 中位分别 +3.17%/+1.63%，其余命名修改仅作控制，整体 XFS 目标仍未达成。
 
 [元数据修改后续候选筛选](metadata-mutation-followup-screen-20261116.md)记录 bbolt 初始 mmap、CREATE 首句柄合并、独占 EntryTimeout、reader 与 LOOKUP 缓存的最新拒绝证据；高并发 EIO、租约失效和多轮稳定性门槛均保留，主线未采用这些候选，整体 XFS 目标仍未达成。
