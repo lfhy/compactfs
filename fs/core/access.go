@@ -110,6 +110,16 @@ func (f *FileSystem) ReadDirectory(ctx context.Context, parent uint64, cursor st
 	if err != nil {
 		return nil, err
 	}
+	// Namespace entries already contain the complete current attributes when
+	// there is no staging state and no open handle can contribute pending
+	// size/time. Keep the directory page on the same closed-file fast path as
+	// Lookup; the loop below remains necessary while any handle is live.
+	if f.staging == nil && f.openHandleCount.Load() == 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return entries, nil
+	}
 	for i, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return nil, err

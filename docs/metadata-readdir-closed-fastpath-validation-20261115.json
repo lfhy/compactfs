@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-15",
+  "source_parent": "4e95eee",
+  "change": "fs/core/access.go ReadDirectory closed-file fast path",
+  "dataset": {
+    "entries": 10000,
+    "entry_kind": "regular-file",
+    "directory_page_size": 4096,
+    "staging": false,
+    "open_handles": 0,
+    "engine": "in-memory Namespace",
+    "boundary": "RAM only; no FUSE or persistence"
+  },
+  "result": {
+    "baseline_median_ms": 1.775,
+    "candidate_median_ms": 1.223,
+    "wall_change_percent": -31.1,
+    "allocations": "unchanged"
+  },
+  "verification": {
+    "tests": [
+      "CGO_ENABLED=0 GOWORK=off go test ./fs/core",
+      "CGO_ENABLED=1 GOWORK=off go test -race ./fs/core"
+    ],
+    "pending_open_handle_path": "retained and covered by existing lookup_test.go scenarios",
+    "fuse_xfs_claim": false
+  }
+}
