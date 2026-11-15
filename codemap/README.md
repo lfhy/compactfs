@@ -176,3 +176,5 @@ FUSE 修改区间显式 begin/end 消除捕获闭包的[分配验证](../docs/me
 [关闭句柄命名修改路径](../docs/metadata-mutation-openmap-validation-20261115.md)记录 `mutateDentry` 对零引用/零句柄普通文件跳过 `openMu` 的证据；打开句柄或目录引用保持原排空和生命周期门禁。
 
 [bbolt 分组分配器状态](../docs/metadata-bbolt-allocator-batch-validation-20261115.md)记录批量事务内 `next_inode` 的读己写缓存与尾部单次写回；只影响 bbolt writer，错误回滚、乱序高水位、其它引擎和确认边界保持不变。真实 FUSE 命名修改收益小且有离群，队列/raw/dirty 均清零，整体 XFS 目标仍未达成。
+
+[FUSE 登记候选筛选](../docs/metadata-fuse-registration-candidate-rejection-20261115.md)记录整页 child 锁批处理及单锁 KnownUnique 的负结果；两项均保留逐项身份与 FORGET 语义，未进入产品。

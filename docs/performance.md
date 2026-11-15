@@ -418,6 +418,8 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 同日[bbolt 分组分配器状态验证](metadata-bbolt-allocator-batch-validation-20261115.md)在批量事务内缓存 `next_inode` 并尾部一次写回；p1/p16 真实 FUSE 对照的 create 小幅改善，unlink/rename 接近噪声且部分回退，严格 p16 三轮约为 create +1.0%、unlink +1.1%、rename +0.4%。读己写、回滚、队列/raw/dirty 清理和确认边界通过；该局部收益不代表命名修改达到 XFS。
 
+[FUSE 登记候选筛选](metadata-fuse-registration-candidate-rejection-20261115.md)记录整页 child 锁批处理和单锁 KnownUnique 两项方案的 fresh 36 样本负结果；两者均通过错误/队列清理检查但分别回退 `readdir`/`readdir-stat`，未进入产品。
+
 [默认属性视图快路径](metadata-permissions-fastpath-validation-20261115.md)在 FUSE 默认无 mask/固定 UID/GID 时绕过每项 `permissions.attr` 的无效分支。同一 100k 卷 12 次交错 fresh 挂载中 `readdir` 中位 +3.39%、`readdir-stat` +3.24%，配置权限视图、race 和真实目录回归通过；FUSE 请求粒度、TTL、FORGET 与持久化边界未改，整体仍未达到 XFS。
 
 [同 inode rename no-op](metadata-rename-noop-validation-20261115.md)在命名空间确认目标已指向源 inode 后跳过无意义的 `WriteStamp`；单线程 RAM 基准约降低16%，hardlink/rename 回归通过。该收益只属于 no-op 分支，普通命名修改与 XFS 对照仍未达标。
