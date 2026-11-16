@@ -519,3 +519,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 同轮[FUSE reader 与 LOOKUP 缓存候选筛选](metadata-fuse-reader-cache-screen-20261115.md)显示把 reader 限为 1 的严格 6 轮仅改善 `readdir` 1.845%、`readdir-stat` 0.251%，epoch LOOKUP 缓存初测回退；没有改变默认并发或缓存确认边界。FUSE 逐请求和 4 KiB READDIRPLUS 粒度仍是数量级差距来源。
 
 [当前 generic xfstests 验证](xfstests-current-validation-20261116.md)记录当前 FUSE 在 bbolt、native、Pebble 三种元数据引擎上的维护范围各 27 项、均 27 PASS；generic/423 的首次失败是 AF_UNIX 路径超过 108 字节，generic/002 的首次阻断是残留测试 FUSE 挂载，短路径并清理环境后均通过。
+
+[FUSE 元数据计数索引筛选](metadata-fuse-counter-index-screen-20261116.md)将请求计数的字符串分派改为候选 `uint8` 索引；同一 100k 目录六轮真实 A/B 的 `readdir` 配对中位 −0.38%、`readdir-stat` +0.29%，方向不一致，候选撤回，未改变诊断接口或默认挂载。
