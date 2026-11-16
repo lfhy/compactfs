@@ -4,6 +4,8 @@
 
 [FUSE 通知状态热路径筛选](metadata-fuse-notify-status-validation-20261116.md)记录将 go-fuse 通知状态临时 map 改为 switch 的 6 轮交错 fresh 挂载对照；20k 单线程 CREATE wall 中位约改善 2.1%，通知 fence、同步写回和一致性边界不变。请求池化候选在独立配对中回退，未采用；这不是 XFS 达标证据。
 
+[直接 FUSE I/O 验证](metadata-fuse-direct-io-validation-20261116.md)记录 go-fuse 热请求路径使用直接 `read`/`writev` 并以原子引用保护卸载的 6 对 20k fresh CREATE 对照；P1/P16 吞吐中位 +4.08%/+0.92%，保留 RawConn 的 passthrough/splice 路径和关闭生命周期，不代表 XFS 达标。
+
 [native 不可变 value header 筛选](metadata-native-value-header-screen-20261116.md)保留固定三对96行及四进程连续覆盖；节点缩小但多回调 CREATE、重复覆盖和 Range 时间门失败，候选未采用/未进 FUSE。单根增加8N结构字节与N对象，快照释放正常，不能把部分 B/op 下降当产品收益。
 
 [当前 native 自然 GC 归因](metadata-native-natural-create-profile-20261116.md)保留原版P1/P16各524288次create-close和三次自然allocs快照；GC/readRequest/prepareUpdates的CPU累计比例不能相加或当wall，已发布分配可能滞后两GC，尾窗总量不变不代表proto字节相同。无A/B、XFS或新运行时采用，V1工具源码重建缺口单列。

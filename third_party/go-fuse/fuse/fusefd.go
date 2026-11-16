@@ -7,7 +7,9 @@ package fuse
 import (
 	"log"
 	"os"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -24,12 +26,14 @@ import (
 type fuseFD struct {
 	server *Server
 
-	// I/O with kernel and daemon. file owns the FUSE fd; conn is its
-	// RawConn. Running syscalls through conn holds a reference on the
-	// fd, so concurrent writers and close() are safe against the fd
-	// number being reused without any explicit locking.
-	file *os.File
-	conn syscall.RawConn
+	// I/O with kernel and daemon. file owns the FUSE fd; conn remains available
+	// for passthrough and splice operations. The hot request path uses direct
+	// blocking syscalls; ioRefs/closing keep those calls safe against close and
+	// fd-number reuse without putting a RawConn callback on every request.
+	file    *os.File
+	conn    syscall.RawConn
+	ioRefs  atomic.Int64
+	closing atomic.Bool
 
 	reqMu                sync.Mutex
 	reqReaders           int
@@ -82,19 +86,43 @@ func (r *fuseFD) withFD(f func(fd int)) error {
 	})
 }
 
-// writevFD writes iov to the FUSE fd, holding a reference against
-// concurrent close. The error is the underlying syscall error, or a
-// non-syscall error if the fd is already closed.
+// beginIO pins the descriptor for one direct request-path syscall. The second
+// closing check closes the race between the initial check and ref increment.
+func (r *fuseFD) beginIO() bool {
+	if r.closing.Load() {
+		return false
+	}
+	r.ioRefs.Add(1)
+	if r.closing.Load() {
+		r.ioRefs.Add(-1)
+		return false
+	}
+	return true
+}
+
+func (r *fuseFD) endIO() { r.ioRefs.Add(-1) }
+
+// writevFD writes iov to the FUSE fd with one direct blocking syscall. The
+// error is the underlying syscall error, or EBADF after close begins.
 func (r *fuseFD) writevFD(iov [][]byte) (int, error) {
-	var n int
-	var err error
+	if !r.beginIO() {
+		return 0, syscall.EBADF
+	}
+	defer r.endIO()
+	n, err := writev(int(r.file.Fd()), iov)
+	if err != syscall.EAGAIN && err != syscall.EWOULDBLOCK {
+		return n, err
+	}
+	// The mount fd is normally blocking. Keep the old poller fallback for a
+	// caller that supplied a nonblocking clone or a platform-specific fd.
+	var fallbackErr error
 	if cerr := r.conn.Write(func(fd uintptr) bool {
-		n, err = writev(int(fd), iov)
-		return err != syscall.EAGAIN && err != syscall.EWOULDBLOCK
+		n, fallbackErr = writev(int(fd), iov)
+		return fallbackErr != syscall.EAGAIN && fallbackErr != syscall.EWOULDBLOCK
 	}); cerr != nil {
 		return 0, cerr
 	}
-	return n, err
+	return n, fallbackErr
 }
 
 // readRequest reads one request from the kernel. Returns nil, OK if
@@ -114,16 +142,28 @@ func (r *fuseFD) readRequest() (req *requestAlloc, code Status) {
 	dest := r.readPool.Get().([]byte)
 
 	var n int
+	if !r.beginIO() {
+		r.reqMu.Lock()
+		r.putReadBuf(dest)
+		r.putReq(req)
+		r.reqReaders--
+		r.reqMu.Unlock()
+		return nil, ENODEV
+	}
 	err := handleEINTR(func() error {
-		var err error
-		if cerr := r.conn.Read(func(fd uintptr) bool {
-			n, err = syscall.Read(int(fd), dest)
-			return err != syscall.EAGAIN && err != syscall.EWOULDBLOCK
-		}); cerr != nil {
-			return cerr
+		var readErr error
+		n, readErr = syscall.Read(int(r.file.Fd()), dest)
+		if readErr == syscall.EAGAIN || readErr == syscall.EWOULDBLOCK {
+			if cerr := r.conn.Read(func(fd uintptr) bool {
+				n, readErr = syscall.Read(int(fd), dest)
+				return readErr != syscall.EAGAIN && readErr != syscall.EWOULDBLOCK
+			}); cerr != nil {
+				return cerr
+			}
 		}
-		return err
+		return readErr
 	})
+	r.endIO()
 	if err != nil {
 		r.reqMu.Lock()
 		r.putReadBuf(dest)
@@ -218,9 +258,14 @@ func (r *fuseFD) putReq(req *requestAlloc) {
 	r.inflightRequestBytes -= r.reqAllocBytes
 }
 
-// close closes the underlying FUSE fd. The *os.File waits for in-flight
-// RawConn operations (reads, writes, ioctls) before releasing the fd.
+// close prevents new direct syscalls and waits for their references before
+// releasing the fd. RawConn users such as passthrough/splice retain their own
+// descriptor reference through withFD.
 func (r *fuseFD) close() error {
+	r.closing.Store(true)
+	for r.ioRefs.Load() != 0 {
+		runtime.Gosched()
+	}
 	return r.file.Close()
 }
 
