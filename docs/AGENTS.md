@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[命名修改预热与路径核对](metadata-mutation-timing-audit-20261117.md)及[JSON](metadata-mutation-timing-audit-20261117.json)修正 GOGC 对照的缓存时间范围：measure 重挂后、计时前两边均完整 scandir+lstat，已有命名空间经过相同预遍历；不能把重挂瞬间冷态外推到计时开始。GOGC 正式/准备/smoke 与通知帧正式 helper 均为 cwd=entries、root=.，没有计时内的绝对祖先链差异。只读复核既有输入，不重跑负载、不改历史 JSON 或性能数值；不声称物理缓存等价、全部命中或逐 inode 因果。
+
 [GOGC100/200 元数据对照](metadata-gogc-screen-20261117.md)及[JSON](metadata-gogc-screen-20261117.json)记录同一ELF仅daemon阈值变化的完整108样本。CREATE P1/P16配对−3.56%/−3.08%、p95+5.09%/+5.20%未过采前门，配置拒绝，保留默认100/Green Tea。19工具资格和18 smoke分开，正式全清单/fsync/576身份与独立1520复算通过；保留准备解析失败、XFS缓存限制及模块瞬时SHA缺口，不称GC CPU归因、当前安装跑分或XFS达标。
 
 [父目录权限缓存回归编译](metadata-fuse-parent-mask-dac-compile-20261116.md)及[JSON](metadata-fuse-parent-mask-dac-compile-20261116.json)记录实际SDK/AllowOther的未来三引擎51个child阶段和12次ACL拒绝检查，完成V3源码审查与唯一go test -c。保留准备目录冲突首失败与独立继续；1584文件/ELF/资源核对通过，但未运行test/init/credentials或加载模块，不代表DAC、ACL、性能或XFS达标。

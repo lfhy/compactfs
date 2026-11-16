@@ -93,6 +93,10 @@ Green Tea 实际使用 `/data1/compactfs-lock2-base`，其 build info 为
 `983d21badf86e14618dc68e717ba9cd120af1d325a20f1d2a5f6de88b721f0b3`）。
 本轮没有重测 GOGC，保持默认 100，不据旧值推荐部署调整。
 
+后续独立的[同一 ELF、108 样本 GOGC100/200 对照](metadata-gogc-screen-20261117.md)
+已完成：CREATE P1/P16 配对吞吐下降 3.56%/3.08%，拒绝 200，继续保留默认 100。
+这项阈值筛选与本页 Green Tea 开关对照分开，不把两次结果叠加。
+
 新测量的首次准备样本在 writeback 关闭时调用 `compactfs sync` 返回 1，
 该样本已正常卸载且未纳入正式报告；捕获的 stderr 未保存，不能声称其具体
 HTTP 错误码。`preparation-failure.json` 和原 helper 输出保留，正式 runner

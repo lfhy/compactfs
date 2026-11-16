@@ -84,7 +84,7 @@ API p95 是六个 helper 窗口各自 p95 的中位，不是合并全部操作�
 
 这些窗口内 OPENDIR/READDIR/READDIRPLUS/GETXATTR 增量均为 0。边界是 before.stats→after_return.stats，既非精确 API 窗，也非逐 parent/NodeID 追踪；它只支持“两边仍有大量往返”，不能把差异全部归因于 GC 或父权限，也不预测私有属性 mask 的收益。
 
-所有 helper 在各自 entries 目录中用相同相对 `.` 路径执行。API 计时是 create-close/unlink/rename 返回，含格式化、逐项时钟、latency 收集和 worker 启动；后续目录 fsync 与 open/fsync/close 分开记录，不拼成逐次持久吞吐。FUSE 的 seed、测量和验证采用三代普通 close/reopen，相同配置和 argv；普通 close 可能 Sync，不能证明 fsync-only crash 或断电恢复。XFS 保持挂载、仅重开路径/FD，没有 cache drop，也不声称冷缓存等价。
+所有 helper 在各自 entries 目录中用相同相对 `.` 路径执行，实际 180 次正式调用已由[路径核对](metadata-mutation-timing-audit-20261117.md)验证；进入工作目录发生在 API 时钟前。API 计时是 create-close/unlink/rename 返回，含格式化、逐项时钟、worker 内 latency 追加和 worker 启动；后续延迟合并/排序与进程启动不在 API 时钟内。后续目录 fsync 与 open/fsync/close 分开记录，不拼成逐次持久吞吐。FUSE 的 seed、测量和验证采用三代普通 close/reopen，相同配置和 argv；普通 close 可能 Sync，不能证明 fsync-only crash 或断电恢复。XFS 保持挂载、仅重开路径/FD，没有 cache drop，也不声称冷缓存等价。
 
 空文件不经过压缩数据路径。两份 FUSE 配置同为 native/raw4MiB、local worker、writeback=false、cache 空、kernel metadata cache 开启，default_permissions、UID/GID、umask 和 TTL 一致；XFS 为同 /data1 的 `/dev/nvme3n1`，挂载选项单列 JSON。CPU8–15/GOMAX8、controller CPU0，Go 1.26 默认 GC，GOGC/GOMEMLIMIT/GODEBUG 未设；相邻 NumGC/daemon CPU 不是精确 API GC CPU，也不是 Green Tea A/B。
 

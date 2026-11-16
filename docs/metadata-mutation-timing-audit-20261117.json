@@ -1,0 +1,440 @@
+{
+  "schema": "compactfs-mutation-timing-documentation-audit-v1",
+  "date_local": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "recorded_utc": "2026-11-16T16:56:42.699746+00:00",
+  "scope": "Read-only review of completed experiments. No new workload, Go build/test, analyzer rerun, filesystem mount, kernel module, product code or deployment change. Historical JSON and performance samples are unchanged.",
+  "evidence": {
+    "prewarm": {
+      "script": {
+        "path": "/data1/compactfs-mutation-prewarm-audit-_a9p6iji/audit.py",
+        "bytes": 13173,
+        "sha256": "da48013255224129dbd4284385d116ba31b9d079a0452ca8656b84041cf0ffc3"
+      },
+      "audit": {
+        "path": "/data1/compactfs-mutation-prewarm-audit-_a9p6iji/audit.json",
+        "bytes": 183820,
+        "sha256": "93e48e9338e423006340eb84472ccbe4ac26d01bc4481481440c3cbf286e5911"
+      },
+      "command": {
+        "path": "/data1/compactfs-mutation-prewarm-audit-_a9p6iji/command.json",
+        "bytes": 927,
+        "sha256": "42ca6e91154914d05d822f48b62278051701d891702ca25beda3a0bbc0202646"
+      },
+      "terminal": {
+        "path": "/data1/compactfs-mutation-prewarm-audit-_a9p6iji/terminal.json",
+        "bytes": 1311,
+        "sha256": "2e7453c4e9c00a58318e51031246b84f360cbda2c89934dc8d5ab1b5390da6b1"
+      }
+    },
+    "relative_path": {
+      "script": {
+        "path": "/data1/compactfs-mutation-relative-audit-ow4qy5pe/audit.py",
+        "bytes": 12595,
+        "sha256": "71ba7fcbea06afe2761068b5b4411d80aff8cee11377df0dcef5e4520ed600a0"
+      },
+      "audit": {
+        "path": "/data1/compactfs-mutation-relative-audit-ow4qy5pe/audit.json",
+        "bytes": 32961,
+        "sha256": "4d1b4bfe160bce6e9eba6adad6e445754efaa814705ffeb3b0687676e1ca08a2"
+      },
+      "terminal": {
+        "path": "/data1/compactfs-mutation-relative-audit-ow4qy5pe/terminal.json",
+        "bytes": 1270,
+        "sha256": "b3016e25637ded2d18bf81992292576f1a7034fddbe0b2b53b35f8d9ca0b719c"
+      }
+    }
+  },
+  "prewarm": {
+    "inputs": {
+      "raw_report": {
+        "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/formal/report.json",
+        "bytes": 9186519,
+        "sha256": "bef531b8f53051e48886435f637308ecb04f9ffb6730585f492ae14ebcc42e84"
+      },
+      "frozen_plan": {
+        "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/plan.pending.json",
+        "bytes": 14891,
+        "sha256": "c65120fd9520456fb95ebf2789c18298a2b1a1913e66a5dd55c4d97c6f63e68a"
+      },
+      "source_files": {
+        "runner": {
+          "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/harness/fuse-gogc-runner.py",
+          "bytes": 38977,
+          "sha256": "13034930aa1620d7710cfebc656c5d9db78886a9c8a1abd1daefb60801f6e2ab"
+        },
+        "helper": {
+          "path": "/data1/compactfs-greentea-clean-1794815017196451879/helper.go",
+          "bytes": 3874,
+          "sha256": "30b60b6189103571b40a04985e17011cb498e691ea6ece92514e103899895051"
+        },
+        "mount": {
+          "path": "/data1/compactfs-notify-frame-cohort2-15u2ylu5/sources/base/export/fuse/mount.go",
+          "bytes": 6973,
+          "sha256": "424e846ebb510a056d3949583918c8bf98ba71f92bf05fa7d58f66b492efb8cd"
+        },
+        "coherence": {
+          "path": "/data1/compactfs-notify-frame-cohort2-15u2ylu5/sources/base/export/fuse/metadata_coherence.go",
+          "bytes": 10680,
+          "sha256": "f4ffc0e224a91842f0d305eafdb1ae3f25ade06f8b2c761623d468d8a99806a1"
+        },
+        "raw": {
+          "path": "/data1/compactfs-notify-frame-cohort2-15u2ylu5/sources/base/export/fuse/raw.go",
+          "bytes": 17580,
+          "sha256": "c4eb74947d0776c520f88910cd84431fafcf93e827417f9ce04af84b6187ca8b"
+        }
+      }
+    },
+    "counts": {
+      "before_manifests_actual_bytes_and_membership_verified": 108,
+      "before_manifest_total_actual_member_rows": 7200540,
+      "fuse_prewalk_adjacent_counter_windows": 72,
+      "fuse_timed_helper_adjacent_counter_windows": 72
+    },
+    "measurement_order": [
+      "mount = Mount(self, self.binary[system], volume, 'measure', sample)",
+      "before = self.manifest(",
+      "sample['before'] = self.snapshot(",
+      "sample['daemon_before_helper'] = self.observe_daemon(",
+      "sample['mutation_helper'] = self.helper_call(",
+      "sample['daemon_after_helper'] = self.observe_daemon(",
+      "sample['after_return'] = self.snapshot("
+    ],
+    "window_definitions": {
+      "prewalk_adjacent": "Same measure PID, start_stats -> before.stats. Includes full before-manifest plus intervening observer/controller/stat boundaries; not a pure manifest-only operation timer.",
+      "timed_helper_adjacent": "Same measure PID, before.stats -> after_return.stats. Includes launcher/exec, observer/controller/stat boundaries and the helper interval; not API-only. Inner helper API seconds and outer command timestamps are retained separately.",
+      "counter_limit": "Aggregate daemon counters have no per-NodeID/path/request binding; cannot assign every GETATTR to parent permission invalidation, cold state or a specific syscall."
+    },
+    "by_action": [
+      {
+        "action": "create",
+        "samples": 36,
+        "fuse_samples": 24,
+        "before_manifest_rows": 5,
+        "existing_timed_files": 0,
+        "prewalk_adjacent_counter_delta": {
+          "lookup_requests": 0,
+          "getattr_requests": 3,
+          "opendir_requests": 3,
+          "readdir_requests": 0,
+          "readdirplus_requests": 6,
+          "getxattr_requests": 0
+        }
+      },
+      {
+        "action": "unlink",
+        "samples": 36,
+        "fuse_samples": 24,
+        "before_manifest_rows": 100005,
+        "existing_timed_files": 100000,
+        "prewalk_adjacent_counter_delta": {
+          "lookup_requests": 0,
+          "getattr_requests": 3,
+          "opendir_requests": 3,
+          "readdir_requests": 0,
+          "readdirplus_requests": 4172,
+          "getxattr_requests": 0
+        }
+      },
+      {
+        "action": "rename",
+        "samples": 36,
+        "fuse_samples": 24,
+        "before_manifest_rows": 100005,
+        "existing_timed_files": 100000,
+        "prewalk_adjacent_counter_delta": {
+          "lookup_requests": 0,
+          "getattr_requests": 3,
+          "opendir_requests": 3,
+          "readdir_requests": 0,
+          "readdirplus_requests": 4172,
+          "getxattr_requests": 0
+        }
+      }
+    ],
+    "future_names": "No before-manifest probing of new%08d CREATE names or r%08d RENAME destinations. Existing f%08d files are enumerated and lstat-ed for UNLINK/RENAME.",
+    "source_lines": {
+      "runner_before_manifest": [
+        335,
+        379
+      ],
+      "runner_measurement_order": [
+        415,
+        446
+      ],
+      "helper_API_clock": [
+        78,
+        125
+      ],
+      "coherence_parent_fence": [
+        99,
+        110,
+        152,
+        171,
+        284,
+        311
+      ]
+    },
+    "auditor_terminal_exit_code": 0,
+    "auditor_seconds": 13.118835133034736,
+    "inputs_unchanged": true
+  },
+  "relative_path": {
+    "inputs": {
+      "helper_source": {
+        "path": "/data1/compactfs-greentea-clean-1794815017196451879/helper.go",
+        "bytes": 3874,
+        "sha256": "30b60b6189103571b40a04985e17011cb498e691ea6ece92514e103899895051"
+      },
+      "helper_elf": {
+        "path": "/data1/compactfs-greentea-clean-1794815017196451879/mutation-ops",
+        "bytes": 3167467,
+        "sha256": "3af59fca2a7ef3cffd0eaa9af0a6f1fd60472d9c0910afd351715e3e41d26c08"
+      },
+      "gogc_runner": {
+        "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/harness/fuse-gogc-runner.py",
+        "bytes": 38977,
+        "sha256": "13034930aa1620d7710cfebc656c5d9db78886a9c8a1abd1daefb60801f6e2ab"
+      },
+      "gogc_formal": {
+        "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/formal/report.json",
+        "bytes": 9186519,
+        "sha256": "bef531b8f53051e48886435f637308ecb04f9ffb6730585f492ae14ebcc42e84"
+      },
+      "gogc_smoke": {
+        "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/smoke/report.json",
+        "bytes": 2119820,
+        "sha256": "83d56cdcb294332c9c27f9c9cfc2be39af8867925b475c9190d848375b873fae"
+      },
+      "notify_runner": {
+        "path": "/data1/compactfs-notify-frame-cohort-fuse-iujth84g/harness/fuse-notify-frame-runner.py",
+        "bytes": 33231,
+        "sha256": "36f17b742d7a1ea533cf42889b2012836ddf72dfaf6d2dd98ba5e2e6171c1a4b"
+      },
+      "notify_formal": {
+        "path": "/data1/compactfs-notify-frame-cohort-fuse-iujth84g/formal/report.json",
+        "bytes": 6974847,
+        "sha256": "7ad5586f77da7a54542825fdd74c04d8487ecea7b5689e60be2a04374a907ef4"
+      },
+      "historical_greentea": {
+        "path": "/data1/compactfs-greentea-clean-1794815017196451879/report-v2.json",
+        "bytes": 606724,
+        "sha256": "e9e7aa94562681fed0b9baf0ba595fcf5082de1bba142e2769d6a8bf76781b57"
+      },
+      "warm_relative_runner": {
+        "path": "/data1/compactfs-current-warm-xfs-1794816648783866473/relative-runner.py",
+        "bytes": 5029,
+        "sha256": "dc3b83729bd1e10e87bea953580e7b32d6199be874aee54f6c5b277431eeaf19"
+      },
+      "warm_relative_report": {
+        "path": "/data1/compactfs-current-warm-xfs-1794816648783866473/relative-report.json",
+        "bytes": 671165,
+        "sha256": "3270d07a3d85d97182c13391026281efad5e8b2c80e4c8795c6d249024668f30"
+      },
+      "warm_relative_doc": {
+        "path": "/root/compactfs/docs/metadata-warm-matched-xfs-validation-20261116.md",
+        "bytes": 8044,
+        "sha256": "0f21715b4e64bbf82f7869f9dee924534349d7c35e9a4fbbe7e3a3dab98b8d9b"
+      }
+    },
+    "helper_invocations": 390,
+    "timed_mutation_invocations": 234,
+    "matrices": [
+      {
+        "name": "gogc_formal",
+        "report": {
+          "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/formal/report.json",
+          "bytes": 9186519,
+          "sha256": "bef531b8f53051e48886435f637308ecb04f9ffb6730585f492ae14ebcc42e84"
+        },
+        "helper_invocations": 180,
+        "timed_invocations": 108,
+        "counts": [
+          {
+            "phase": "timed",
+            "action": "create",
+            "count": 36
+          },
+          {
+            "phase": "timed",
+            "action": "unlink",
+            "count": 36
+          },
+          {
+            "phase": "prepare",
+            "action": "prepare",
+            "count": 72
+          },
+          {
+            "phase": "timed",
+            "action": "rename",
+            "count": 36
+          }
+        ],
+        "all_argv_root_dot_and_cwd_exact_fixture_entries": true,
+        "all_command_stream_hashes_checked": 360
+      },
+      {
+        "name": "gogc_smoke",
+        "report": {
+          "path": "/data1/compactfs-gogc100-200-fuse-kw8yh6io/smoke/report.json",
+          "bytes": 2119820,
+          "sha256": "83d56cdcb294332c9c27f9c9cfc2be39af8867925b475c9190d848375b873fae"
+        },
+        "helper_invocations": 30,
+        "timed_invocations": 18,
+        "counts": [
+          {
+            "phase": "timed",
+            "action": "create",
+            "count": 6
+          },
+          {
+            "phase": "timed",
+            "action": "unlink",
+            "count": 6
+          },
+          {
+            "phase": "prepare",
+            "action": "prepare",
+            "count": 12
+          },
+          {
+            "phase": "timed",
+            "action": "rename",
+            "count": 6
+          }
+        ],
+        "all_argv_root_dot_and_cwd_exact_fixture_entries": true,
+        "all_command_stream_hashes_checked": 60
+      },
+      {
+        "name": "notify_formal",
+        "report": {
+          "path": "/data1/compactfs-notify-frame-cohort-fuse-iujth84g/formal/report.json",
+          "bytes": 6974847,
+          "sha256": "7ad5586f77da7a54542825fdd74c04d8487ecea7b5689e60be2a04374a907ef4"
+        },
+        "helper_invocations": 180,
+        "timed_invocations": 108,
+        "counts": [
+          {
+            "phase": "timed",
+            "action": "create",
+            "count": 36
+          },
+          {
+            "phase": "timed",
+            "action": "unlink",
+            "count": 36
+          },
+          {
+            "phase": "prepare",
+            "action": "prepare",
+            "count": 72
+          },
+          {
+            "phase": "timed",
+            "action": "rename",
+            "count": 36
+          }
+        ],
+        "all_argv_root_dot_and_cwd_exact_fixture_entries": true,
+        "all_command_stream_hashes_checked": 360
+      }
+    ],
+    "leaf_rules": {
+      "new:32": {
+        "items": 32,
+        "first": "new00000000",
+        "last": "new00000031",
+        "bytes": 11,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      },
+      "f:32": {
+        "items": 32,
+        "first": "f00000000",
+        "last": "f00000031",
+        "bytes": 9,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      },
+      "r:32": {
+        "items": 32,
+        "first": "r00000000",
+        "last": "r00000031",
+        "bytes": 9,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      },
+      "new:100000": {
+        "items": 100000,
+        "first": "new00000000",
+        "last": "new00099999",
+        "bytes": 11,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      },
+      "f:100000": {
+        "items": 100000,
+        "first": "f00000000",
+        "last": "f00099999",
+        "bytes": 9,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      },
+      "r:100000": {
+        "items": 100000,
+        "first": "r00000000",
+        "last": "r00099999",
+        "bytes": 9,
+        "components": 1,
+        "parent": "child process stable CWD, no explicit pinned parent dirFD"
+      }
+    },
+    "clock_boundaries": {
+      "helper_API": "Starts inside run after process startup/flags; includes worker startup, per-item clocks, formatting and filepath.Join, syscall/API+close and sample appends. Parent Popen cwd change and absolute ancestor traversal occur before this clock. Per-item p95 clocks exclude the subsequent samples append.",
+      "Popen_whole_invocation": "Outer wall time includes child startup/chdir/exec/flag parsing and work; it is not a pure API or equal-ancestor-path timer.",
+      "pathname_claim": "Go API operands are relative single-component leaf names by fixed source plus recorded root-dot argv. No syscall tracing was run.",
+      "directory_fsync": "Later, separately recorded; no new durability or crash claim."
+    },
+    "historical_scope": {
+      "GreenTea_original_CREATE": {
+        "samples": 48,
+        "all_root_arguments_absolute": true,
+        "limit": "Historical GC A/B only; do not relabel as relative or combine its rates with later mutation screens."
+      },
+      "warm_relative_query": {
+        "samples": 120,
+        "action_counts": {
+          "stat": 48,
+          "lookup": 48,
+          "readdir": 12,
+          "readdir-stat": 12
+        },
+        "all_root_arguments_dot": true,
+        "limit": "Read/query and directory traversal evidence; does not itself establish CREATE/UNLINK/RENAME behavior. The separate two relative mutation formal matrices above already cover those operations."
+      }
+    },
+    "auditor_terminal_exit_code": 0,
+    "auditor_seconds": 1.2357386141084135,
+    "inputs_unchanged": true
+  },
+  "root_crosscheck": "Root checked audit/terminal/input SHA and byte bindings; independently recomputed 72 prewalk and 72 timed-adjacent counter deltas from the original report, checked 108 before-manifest descriptors and timed root-dot argv/CWD. Complete actual manifest bytes and membership were checked by the separate prewarm auditor, not redundantly rerun by root.",
+  "correction": {
+    "historical_record": "docs/metadata-gogc-screen-20261117.json: limitations entry about retained XFS state versus FUSE remount",
+    "superseding_scope": "FUSE measure remount occurs before the identical complete before-manifest prewalk on both systems. Remount alone does not prove FUSE remains cold at API timing start.",
+    "relative_auditor_caveat": "The path audit remaining_gaps wording about unmatched remount/retained caches is restricted by the companion prewarm evidence: physical/cache occupancy equivalence is unproven, while the existing namespace prewalk protocol is matched.",
+    "unchanged": "No historical JSON, performance values, candidate gate, GC attribution or XFS goal-completion status is rewritten."
+  },
+  "limits": [
+    "Same prewalk protocol is not proof of identical physical/kernel/userspace cache occupancy or continuous residency.",
+    "CREATE starts with an empty entries directory and future names are not pre-probed; RENAME destinations likewise are not pre-probed.",
+    "Mutations continue attribute version fencing and invalidation; aggregate requests do not identify a parent or inode-specific cause.",
+    "No physical cold-cache, per-inode cache hit, PMU or physical-I/O tracing was performed.",
+    "Relative CWD API operands are source/argv evidence, not a syscall trace or an explicit parent-dirFD workload.",
+    "Historical Green Tea absolute-path samples and warm query-only relative samples are not merged with later mutation samples.",
+    "No new throughput improvement, GC CPU attribution, persistence claim or XFS equivalence is established."
+  ]
+}

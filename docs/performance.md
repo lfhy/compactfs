@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[命名修改预热与路径核对](metadata-mutation-timing-audit-20261117.md)确认 GOGC 正式对照在 measure 重挂后、计时前两边都完成全量 scandir+lstat；两轮 mutation 正式 helper 已使用相同 CWD 相对名字。修正“重挂后计时仍冷”的过强解释，保留物理缓存状态及逐请求归因限制；未新增性能样本或改变原筛选结果。
+
 [GOGC100/200 元数据对照](metadata-gogc-screen-20261117.md)完成同一普通FUSE baseline的108样本：GOGC200的CREATE P1/P16配对吞吐−3.56%/−3.08%，p95约+5%，观察内存增加10%–42%，整体拒绝。保持默认100与Green Tea；正式完整性通过，XFS缓存边界及独立复算另列，不将少做GC等同端到端提速。
 
 [父目录权限缓存回归编译](metadata-fuse-parent-mask-dac-compile-20261116.md)补齐实际SDK挂载、MODE/UID/GID与父目录search/write的真实降权探针源码，并完成一次纯Go编译。三引擎51个child阶段和12次ACL拒绝检查均未运行；没有新吞吐或权限资格结论。
