@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[独立 FUSE 基础模块离线构建](metadata-fuse-coexist-module-build-20261116.md)为冷创建往返优化准备了准确 vendor 的独立命名副本；一次编译/链接及静态 ELF 检查通过。未加载、挂接或加入优化，没有新性能样本；缺 BTF/签名及实际生命周期仍未验证。
+
 [FUSE 固定通知帧资格检查](metadata-fuse-notify-frame-qualification-20261116.md)记录真实 socket 组件 176B/5alloc→0B/0alloc，但首次挂载回归有 1 个父目录计数断言失败，候选未合入；FUSE/XFS 性能对照尚未执行。完整样本、失败和资源终态保留，组件时间及分配收益不换算为 GC 或端到端提速。
 
 [冷创建往返与父权限属性失效核验](metadata-create-roundtrip-source-20261116.md)使用准确 AlmaLinux vendor 源码解释冷 EXCL 的 LOOKUP→CREATE 和父权限失效后的 GETATTR；交叉核对已有 24 个相邻计数窗口，未新增性能测量或采用内核候选。省 LOOKUP 还受 dentry 完成、ENOSYS 和已有名错误优先约束；选择性保留权限租约需要双端新能力。源码链路不等于 CPU/wall 占比或可追回的 XFS 差距。

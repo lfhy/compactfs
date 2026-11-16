@@ -1,10 +1,12 @@
 # docs：使用说明与实测证据
 
+[独立 FUSE 基础模块离线构建](metadata-fuse-coexist-module-build-20261116.md)及[JSON](metadata-fuse-coexist-module-build-20261116.json)记录准确 vendor 副本的一次 make/modpost/链接成功、12对象及356个 undefined 匹配；注册改名和28个 export 删除经独立静态审。没有加载、Go 挂接或优化，模块缺 BTF/签名，不能据此声称运行并存、kernel故障隔离或性能收益；源包/devel与宿主终态不变。
+
 [父属性晚回复测试的 EINTR 重试修复](metadata-parent-wire-retry-validation-20261116.md)及[JSON](metadata-parent-wire-retry-validation-20261116.json)保留 Mkdir-v2 的正常 Pebble 信息解析拒绝及离线复核、首次 Rmdir-v3 的受控反例；修复后逐 Raw 请求检查一次前置通知与 inner bridge 归属，普通/race 各12叶和全部挂载180叶通过，72窗口保留完整晚回复检查。36个负控窗口均观察旧租约，0无区分力；只改测试，不采用通知运行时，也不据受控 EINTR 归因原 QA 异常。
 
 [FUSE 固定通知帧资格检查](metadata-fuse-notify-frame-qualification-20261116.md)及[JSON](metadata-fuse-notify-frame-qualification-20261116.json)保存真实 socket 组件 176B/5alloc→0B/0alloc 与首次挂载父目录计数断言失败；候选未合入，没有 FUSE/XFS 性能样本。保留全部 24 行、normal/race/编译范围、173 PASS/1 FAIL、旧输入/日志及终态；不将 RawConn 错误注入当实际 syscall 中断，不把可能的标准库 EINTR 重试认作原始故障根因。
 
-[冷创建往返与父权限属性失效核验](metadata-create-roundtrip-source-20261116.md)及[JSON](metadata-create-roundtrip-source-20261116.json)将本机 AlmaLinux 211.73.1 对应官方源码与已有 24 个 CREATE 邻接计数窗口绑定；冷 d_in_lookup 先 LOOKUP、父权限字段全失效后的 GETATTR 链有源码支持，不作逐请求归因或提速预测。保留 dentry 完成、ENOSYS、EEXIST/准备错误优先序和新 mask 协议的未解边界；并存内核模块仅方案，未实现/构建/加载，不能把改模块名当隔离或删除 fence/权限检查。
+[冷创建往返与父权限属性失效核验](metadata-create-roundtrip-source-20261116.md)及[JSON](metadata-create-roundtrip-source-20261116.json)将本机 AlmaLinux 211.73.1 对应官方源码与已有 24 个 CREATE 邻接计数窗口绑定；冷 d_in_lookup 先 LOOKUP、父权限字段全失效后的 GETATTR 链有源码支持，不作逐请求归因或提速预测。保留 dentry 完成、ENOSYS、EEXIST/准备错误优先序和新 mask 协议的未解边界；该报告的并存模块当时仅方案，后继离线构建另列，仍未加载，不能把改模块名当隔离或删除 fence/权限检查。
 
 [FUSE EAGAIN 冷回调筛选](metadata-fuse-eagain-screen-20261116.md)及[JSON](metadata-fuse-eagain-screen-20261116.json)记录组件每次少2alloc，但正式108样本CREATE配对仅+0.916%/+0.418%（6/6、4/6胜），未过采前3%/5胜门，运行时及共同测试未合入。保留48行组件、QA/skip、432manifest/普通重开、全部配对/ROM/CV/p95/fsync及输入/资源终态；candidate/XFS仍19.03%–48.71%。9.83%仅后台marker，daemon CPU不含helper CPU、采集墙钟跨helper阶段；不将小对象减少当GC或XFS收益。
 

@@ -1,0 +1,271 @@
+{
+  "schema": "compactfs-fuse-coexist-offline-build-summary-v1",
+  "status": "ONE_OFFLINE_BUILD_EXIT0_AND_STATIC_ELF_AUDIT_PASS; NOT_LOADED",
+  "source_binding": {
+    "vendor_tag": "kernel-6.12.0-211.73.1.el10_2",
+    "vendor_commit": "16929448f35637fd512fa804e898070ff14d0be6",
+    "devel": "/usr/src/kernels/6.12.0-211.73.1.el10_2.x86_64",
+    "original_files": 18,
+    "candidate_files": 19,
+    "renaming_patch_sha256": "d6bd6ce1e5988b57daeb5479bf2016e41a4e122d456986e1295d30c42e80476f"
+  },
+  "build": {
+    "start_utc": "2026-11-16T13:11:29.006280+00:00",
+    "end_utc": "2026-11-16T13:11:39.988673+00:00",
+    "elapsed_seconds": 10.982404982,
+    "exit_code": 0,
+    "attempt_count": 1,
+    "cpu_affinity": [
+      0
+    ],
+    "make_jobs": 1,
+    "owned_build_group_alive": []
+  },
+  "build_command": [
+    "/usr/bin/taskset",
+    "-c",
+    "0",
+    "/usr/bin/make",
+    "-j1",
+    "-C",
+    "/usr/src/kernels/6.12.0-211.73.1.el10_2.x86_64",
+    "M=/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module",
+    "V=1",
+    "modules"
+  ],
+  "module": {
+    "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/cpfs_fuse.ko",
+    "bytes": 5762904,
+    "sha256": "d6ca7f4acc71b452f56531a3c52d9b71e71d52bf2c53cf1a4917621af4ed18b6"
+  },
+  "modinfo": {
+    "filename": [
+      "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/cpfs_fuse.ko"
+    ],
+    "alias": [
+      "devname:cpfs-fuse",
+      "fs-cpfs_fuseblk",
+      "fs-cpfs_fuse",
+      "fs-cpfs_fusectl"
+    ],
+    "license": [
+      "GPL"
+    ],
+    "description": [
+      "Filesystem in Userspace"
+    ],
+    "author": [
+      "Miklos Szeredi <miklos@szeredi.hu>"
+    ],
+    "rhelversion": [
+      "10.2"
+    ],
+    "srcversion": [
+      "1D897683CF70F0375BE81EC"
+    ],
+    "depends": [
+      ""
+    ],
+    "name": [
+      "cpfs_fuse"
+    ],
+    "retpoline": [
+      "Y"
+    ],
+    "vermagic": [
+      "6.12.0-211.73.1.el10_2.x86_64 SMP preempt mod_unload modversions"
+    ],
+    "parm": [
+      "max_user_bgreq:Global limit for the maximum number of backgrounded requests an unprivileged user can set (uint)",
+      "max_user_congthresh:Global limit for the maximum congestion threshold an unprivileged user can set (uint)",
+      "allow_sys_admin_access:Allow users with CAP_SYS_ADMIN in initial userns to bypass allow_other access check (bool)"
+    ]
+  },
+  "static_audit": {
+    "checks": 24,
+    "all_passed": true,
+    "undefined_symbols": 356,
+    "removed_exports": 28,
+    "selected_c_objects": 12,
+    "DAX_and_PASSTHROUGH_compiled": true,
+    "depends": [
+      ""
+    ],
+    "vermagic": [
+      "6.12.0-211.73.1.el10_2.x86_64 SMP preempt mod_unload modversions"
+    ]
+  },
+  "unchanged": {
+    "source_package_full_manifest": true,
+    "kernel_devel_full_manifest": true,
+    "copied_source_files": 19,
+    "mountinfo": true,
+    "modules_list": true
+  },
+  "kernel_devel_manifest_scope": {
+    "regular_files": 17811,
+    "symlinks": 19
+  },
+  "unresolved": {
+    "BTF": "absent: build skipped because vmlinux is unavailable; pahole absent too",
+    "signature": "unsigned artifact, signer absent; actual key/lockdown/loading policy untested",
+    "runtime": "no loading, registration, protocol, isolation or teardown experiment was run"
+  },
+  "runtime_executed": false,
+  "optimization_implemented": false,
+  "go_harness_implemented": false,
+  "performance_measured": false,
+  "scope": "No modules_install, modprobe, insmod, unload, mount, Go, optimization, production changes or performance claim.",
+  "limits": [
+    "Exact source/devel/UAPI matching and modpost do not establish runtime vmlinuz CRC/link/load success.",
+    "Resource names are separated, not kernel fault isolation or proof of physically separate slab caches.",
+    "No LOOKUP or attribute-mask optimization, no FUSE/XFS throughput result."
+  ],
+  "artifact_refs": [
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/build-plan.json",
+      "sha256": "9ce6a1932817dcef1640d83615bbc18413f32a2a4ce4851e4e373cf996f459b0",
+      "bytes": 3697
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/freeze.json",
+      "sha256": "f392806bda6e1ccc52d5819c57f65f8c636e7cb07781536b2085819adf192b71",
+      "bytes": 1814
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/README.md",
+      "sha256": "63242f01f6933970dcbed23d20bd7574175dcb267bcdb828a11967e6858e448e",
+      "bytes": 3479
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/tool-versions.json",
+      "sha256": "81f3760509894f5077fa0ab73c907b4d80378336d906363f2b251bd5d5337c03",
+      "bytes": 8175
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/source-package-before.json",
+      "sha256": "999a1f5272e292198aa8da2f7e38e54caab3254e147d3efd2504bac99893d4c5",
+      "bytes": 12874
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/source-package-after.json",
+      "sha256": "999a1f5272e292198aa8da2f7e38e54caab3254e147d3efd2504bac99893d4c5",
+      "bytes": 12874
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/kernel-devel-before.json",
+      "sha256": "493a608bf5d6cfcddb7b4e9da4241084ced8a7e1d629ecb15cb3f7f332e435d1",
+      "bytes": 3659192
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/kernel-devel-after.json",
+      "sha256": "493a608bf5d6cfcddb7b4e9da4241084ced8a7e1d629ecb15cb3f7f332e435d1",
+      "bytes": 3659192
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/module-before.json",
+      "sha256": "67c568fab2179e73d7b88245e3db2afaa06e0e6ead1e9c144ca8e03942ea16e0",
+      "bytes": 3589
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/copied-source-manifest.json",
+      "sha256": "006801b536fec7f3466641d9775f7323092828e705fd43ae58aa72216d201870",
+      "bytes": 4090
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/build-attempt-started.json",
+      "sha256": "93d91b287bea3bb6e3c13e422414cf587bc744fd5a57d1774988dc7d482f7811",
+      "bytes": 716
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/build-child.json",
+      "sha256": "aacaf3a399f5a2d9b4d347b8e79b1d660087222e611e78a4d3c5dc816ac6433e",
+      "bytes": 384
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/build-terminal.json",
+      "sha256": "60a41e287b693360ddcb5283d2dc9a3ee2b797ee9e5b596022850aafa66cab78",
+      "bytes": 1516
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/elf-audit.json",
+      "sha256": "e690a6625c2ae44cd958d63bb047e195b605cc0bed491382b380d44675f88e9c",
+      "bytes": 62079
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/static-command-manifest.json",
+      "sha256": "73d64c883c2fd19c1eaf4a8539e41dfc25c0041e865522f87220488516876ccb",
+      "bytes": 8604
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/validation/module-artifacts.json",
+      "sha256": "0325a5d6e6244871fd2c095cf17b2f73471a06fd06ece276cabe5813d4f79bc6",
+      "bytes": 10960
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/logs/build.stdout",
+      "sha256": "394b2184e73459f7fb7734a4660b8dfb1ddaddd3dbaf248c9fe422b194b77b6c",
+      "bytes": 72767
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/logs/build.stderr",
+      "sha256": "8338dec9f8bd1f8362a8a04fa8687fb93c21ab3d21259ee318e69149f80985b5",
+      "bytes": 134
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/cpfs_fuse.ko",
+      "sha256": "d6ca7f4acc71b452f56531a3c52d9b71e71d52bf2c53cf1a4917621af4ed18b6",
+      "bytes": 5762904
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/cpfs_fuse.mod",
+      "sha256": "93c955add1a58c3b162c357b7087c73915accce4fdf5d139c11e1fb3cb92d21b",
+      "bytes": 818
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/Module.symvers",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/module/cpfs_fuse.mod.c",
+      "sha256": "448297040037d31094e754481e721bfb6d936094621be482ec98fc182f7f5713",
+      "bytes": 13660
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/report.json",
+      "sha256": "c6c7064039ef1491f526c96252526a83d5b71e47b1cedba47a1f0db737d4f36d",
+      "bytes": 7030
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-offline-build-lz405gmy/README.md",
+      "sha256": "63242f01f6933970dcbed23d20bd7574175dcb267bcdb828a11967e6858e448e",
+      "bytes": 3479
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-source-pkxh1_bo/artifact-manifest.json",
+      "sha256": "6851318e25dbb6ca2c36ec48614c7992ea1e8ee02fab30401c83e93401584107",
+      "bytes": 10082
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-source-pkxh1_bo/isolation.patch",
+      "sha256": "d6bd6ce1e5988b57daeb5479bf2016e41a4e122d456986e1295d30c42e80476f",
+      "bytes": 11100
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-source-pkxh1_bo/go-direct-mount-plan.md",
+      "sha256": "49605d20653fbb984e9695d3ab746c81ba4965e434005f3aa3636cef24039c9a",
+      "bytes": 2492
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-independent-6syjofwp/audit.json",
+      "sha256": "a637414f32c7854bead41d5f0de246a69cef65427b21ac524e39e302c7282a88",
+      "bytes": 53489
+    },
+    {
+      "path": "/data1/compactfs-fuse-coexist-independent-6syjofwp/README.md",
+      "sha256": "d82d28af5019f246e8072d1661d0ed5fb1f0312d77ec34adaf6ac2d960876d52",
+      "bytes": 4104
+    }
+  ]
+}
