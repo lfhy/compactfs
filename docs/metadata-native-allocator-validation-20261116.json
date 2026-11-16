@@ -1,0 +1,877 @@
+{
+  "status": "rejected_candidate",
+  "evidence_root": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5",
+  "source_commit": "b02c858",
+  "runtime_baseline_equivalent_to": "31480b4",
+  "build_binding": {
+    "base": {
+      "binary": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/base.bin",
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/base.bin",
+      "sha256": "e5bf5d49f460c13fe031164e62aa0b98349396d0001ec4e25e7ccbad23499401",
+      "source_root": "/tmp/compactfs-native-allocator-v2-dV2ujn/baseline",
+      "source_manifest": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/base-source-sha256.json",
+      "source_files": 1548
+    },
+    "candidate": {
+      "binary": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/candidate.bin",
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/candidate.bin",
+      "sha256": "cd6d4d1f3a23434e4a81b53f9b6365a37f17a794ff50a7d25d53ea38c94ff7be",
+      "source_root": "/tmp/compactfs-native-allocator-v2-dV2ujn/candidate",
+      "source_manifest": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/candidate-source-sha256.json",
+      "source_files": 1550
+    },
+    "changed_files": [
+      "fs/meta/native_allocator.go",
+      "fs/meta/native_allocator_test.go",
+      "fs/meta/native_queue.go",
+      "fs/meta/native_tree.go"
+    ]
+  },
+  "component_screens": {
+    "component-v1": {
+      "gate_pass": false,
+      "row_count": 48,
+      "cells": [
+        {
+          "cell": "create-four-puts/callbacks-1",
+          "paired_time_change_pct": -2.744119743406981,
+          "baseline_median": {
+            "ns/op": 5612.0,
+            "B/op": 6175.0,
+            "allocs/op": 103.0,
+            "wal-B/op": 265.0,
+            "physical-ops/op": 4.0
+          },
+          "candidate_median": {
+            "ns/op": 5458.0,
+            "B/op": 6104.0,
+            "allocs/op": 95.0,
+            "wal-B/op": 265.0,
+            "physical-ops/op": 4.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-16",
+          "paired_time_change_pct": -9.158548910822962,
+          "baseline_median": {
+            "ns/op": 46503.0,
+            "B/op": 26352.0,
+            "allocs/op": 457.0,
+            "wal-B/op": 3700.0,
+            "physical-ops/op": 64.0
+          },
+          "candidate_median": {
+            "ns/op": 42152.0,
+            "B/op": 23824.0,
+            "allocs/op": 329.0,
+            "wal-B/op": 3130.0,
+            "physical-ops/op": 49.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-2",
+          "paired_time_change_pct": -4.180967238689548,
+          "baseline_median": {
+            "ns/op": 9655.0,
+            "B/op": 9488.0,
+            "allocs/op": 160.0,
+            "wal-B/op": 494.0,
+            "physical-ops/op": 8.0
+          },
+          "candidate_median": {
+            "ns/op": 9250.0,
+            "B/op": 9280.0,
+            "allocs/op": 144.0,
+            "wal-B/op": 456.0,
+            "physical-ops/op": 7.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-4",
+          "paired_time_change_pct": -8.786158421194923,
+          "baseline_median": {
+            "ns/op": 14799.0,
+            "B/op": 11824.0,
+            "allocs/op": 203.0,
+            "wal-B/op": 952.0,
+            "physical-ops/op": 16.0
+          },
+          "candidate_median": {
+            "ns/op": 13496.0,
+            "B/op": 11312.0,
+            "allocs/op": 171.0,
+            "wal-B/op": 838.0,
+            "physical-ops/op": 13.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-three-puts/callbacks-1",
+          "paired_time_change_pct": -2.126230975828114,
+          "baseline_median": {
+            "ns/op": 4475.0,
+            "B/op": 4808.0,
+            "allocs/op": 79.0,
+            "wal-B/op": 227.0,
+            "physical-ops/op": 3.0
+          },
+          "candidate_median": {
+            "ns/op": 4392.0,
+            "B/op": 4784.0,
+            "allocs/op": 75.0,
+            "wal-B/op": 227.0,
+            "physical-ops/op": 3.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-three-puts/callbacks-4",
+          "paired_time_change_pct": -3.4253168618642693,
+          "baseline_median": {
+            "ns/op": 12466.0,
+            "B/op": 10944.0,
+            "allocs/op": 181.0,
+            "wal-B/op": 800.0,
+            "physical-ops/op": 12.0
+          },
+          "candidate_median": {
+            "ns/op": 12039.0,
+            "B/op": 10752.0,
+            "allocs/op": 165.0,
+            "wal-B/op": 800.0,
+            "physical-ops/op": 12.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "random-single-put/callbacks-16",
+          "paired_time_change_pct": -0.06964907581034074,
+          "baseline_median": {
+            "ns/op": 18685.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0,
+            "wal-B/op": 1072.0,
+            "physical-ops/op": 16.0
+          },
+          "candidate_median": {
+            "ns/op": 18652.0,
+            "B/op": 18240.0,
+            "allocs/op": 274.0,
+            "wal-B/op": 1072.0,
+            "physical-ops/op": 16.0
+          },
+          "time_gate": true,
+          "allocation_gate": false
+        },
+        {
+          "cell": "range-freeze-then-put/callbacks-4",
+          "paired_time_change_pct": 1.6907866456512322,
+          "baseline_median": {
+            "ns/op": 6979.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0,
+            "wal-B/op": 296.0,
+            "physical-ops/op": 4.0
+          },
+          "candidate_median": {
+            "ns/op": 7097.0,
+            "B/op": 6944.0,
+            "allocs/op": 108.0,
+            "wal-B/op": 296.0,
+            "physical-ops/op": 4.0
+          },
+          "time_gate": true,
+          "allocation_gate": false
+        }
+      ]
+    },
+    "component-v2": {
+      "gate_pass": true,
+      "row_count": 48,
+      "cells": [
+        {
+          "cell": "create-four-puts/callbacks-1",
+          "paired_time_change_pct": -1.4879885263535342,
+          "baseline_median": {
+            "ns/op": 5622.0,
+            "B/op": 6176.0,
+            "allocs/op": 103.0,
+            "wal-B/op": 265.0,
+            "physical-ops/op": 4.0
+          },
+          "candidate_median": {
+            "ns/op": 5502.0,
+            "B/op": 6088.0,
+            "allocs/op": 95.0,
+            "wal-B/op": 265.0,
+            "physical-ops/op": 4.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-16",
+          "paired_time_change_pct": -7.863424728401447,
+          "baseline_median": {
+            "ns/op": 46392.0,
+            "B/op": 26352.0,
+            "allocs/op": 457.0,
+            "wal-B/op": 3700.0,
+            "physical-ops/op": 64.0
+          },
+          "candidate_median": {
+            "ns/op": 42744.0,
+            "B/op": 23808.0,
+            "allocs/op": 329.0,
+            "wal-B/op": 3130.0,
+            "physical-ops/op": 49.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-2",
+          "paired_time_change_pct": -3.5781152485957923,
+          "baseline_median": {
+            "ns/op": 9667.0,
+            "B/op": 9488.0,
+            "allocs/op": 160.0,
+            "wal-B/op": 494.0,
+            "physical-ops/op": 8.0
+          },
+          "candidate_median": {
+            "ns/op": 9296.0,
+            "B/op": 9264.0,
+            "allocs/op": 144.0,
+            "wal-B/op": 456.0,
+            "physical-ops/op": 7.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-four-puts/callbacks-4",
+          "paired_time_change_pct": -9.863785814936588,
+          "baseline_median": {
+            "ns/op": 14903.0,
+            "B/op": 11824.0,
+            "allocs/op": 203.0,
+            "wal-B/op": 952.0,
+            "physical-ops/op": 16.0
+          },
+          "candidate_median": {
+            "ns/op": 13501.0,
+            "B/op": 11296.0,
+            "allocs/op": 171.0,
+            "wal-B/op": 838.0,
+            "physical-ops/op": 13.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-three-puts/callbacks-1",
+          "paired_time_change_pct": -1.7567267066933456,
+          "baseline_median": {
+            "ns/op": 4489.0,
+            "B/op": 4807.0,
+            "allocs/op": 79.0,
+            "wal-B/op": 227.0,
+            "physical-ops/op": 3.0
+          },
+          "candidate_median": {
+            "ns/op": 4387.0,
+            "B/op": 4768.0,
+            "allocs/op": 75.0,
+            "wal-B/op": 227.0,
+            "physical-ops/op": 3.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "create-three-puts/callbacks-4",
+          "paired_time_change_pct": -3.7197024238060927,
+          "baseline_median": {
+            "ns/op": 12501.0,
+            "B/op": 10944.0,
+            "allocs/op": 181.0,
+            "wal-B/op": 800.0,
+            "physical-ops/op": 12.0
+          },
+          "candidate_median": {
+            "ns/op": 12036.0,
+            "B/op": 10736.0,
+            "allocs/op": 165.0,
+            "wal-B/op": 800.0,
+            "physical-ops/op": 12.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "random-single-put/callbacks-16",
+          "paired_time_change_pct": 0.4653899646945625,
+          "baseline_median": {
+            "ns/op": 18694.0,
+            "B/op": 18208.0,
+            "allocs/op": 274.0,
+            "wal-B/op": 1072.0,
+            "physical-ops/op": 16.0
+          },
+          "candidate_median": {
+            "ns/op": 18796.0,
+            "B/op": 18224.0,
+            "allocs/op": 274.0,
+            "wal-B/op": 1072.0,
+            "physical-ops/op": 16.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        },
+        {
+          "cell": "range-freeze-then-put/callbacks-4",
+          "paired_time_change_pct": 1.230153053926486,
+          "baseline_median": {
+            "ns/op": 6991.0,
+            "B/op": 6912.0,
+            "allocs/op": 108.0,
+            "wal-B/op": 296.0,
+            "physical-ops/op": 4.0
+          },
+          "candidate_median": {
+            "ns/op": 7077.0,
+            "B/op": 6928.0,
+            "allocs/op": 108.0,
+            "wal-B/op": 296.0,
+            "physical-ops/op": 4.0
+          },
+          "time_gate": true,
+          "allocation_gate": true
+        }
+      ]
+    }
+  },
+  "fuse_summary": {
+    "raw_sha256": "900951af2993192b651f9cbae2b71eb9c050f6b24f6eaace07775958f0869a95",
+    "all_samples_verified": true,
+    "case_count": 54,
+    "fuse_count": 36,
+    "xfs_count": 18,
+    "fuse_mutations": 1800000,
+    "xfs_mutations": 900000,
+    "unique_daemon_pids": 72,
+    "comparisons": [
+      {
+        "action": "create",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 15532.236397427145,
+            "candidate": 15530.608581614075,
+            "pct": -0.010480241038179905
+          },
+          {
+            "round": 1,
+            "base": 17019.731731353037,
+            "candidate": 17222.19207802807,
+            "pct": 1.1895625023399692
+          },
+          {
+            "round": 2,
+            "base": 15993.826193722321,
+            "candidate": 15612.979961930865,
+            "pct": -2.381207768413418
+          }
+        ],
+        "paired_median_pct": -0.010480241038179905,
+        "wins": 1,
+        "base_median_ops": 15993.826193722321,
+        "candidate_median_ops": 15612.979961930865,
+        "xfs_median_ops": 70428.66845714183,
+        "min_api_seconds": {
+          "base": 2.937766634,
+          "candidate": 2.903230888,
+          "xfs": 0.69923239
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.0002097919350489974,
+          "candidate": 9.598198812454939e-05,
+          "xfs": 0.04780998593196273
+        }
+      },
+      {
+        "action": "create",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 16529.940290410832,
+            "candidate": 18368.31090773195,
+            "pct": 11.121459515419874
+          },
+          {
+            "round": 1,
+            "base": 22096.179906311943,
+            "candidate": 21954.402331860674,
+            "pct": -0.6416383965572647
+          },
+          {
+            "round": 2,
+            "base": 21781.94067044671,
+            "candidate": 21183.909586748498,
+            "pct": -2.745536280472982
+          }
+        ],
+        "paired_median_pct": -0.6416383965572647,
+        "wins": 1,
+        "base_median_ops": 21781.94067044671,
+        "candidate_median_ops": 21183.909586748498,
+        "xfs_median_ops": 73711.16028864194,
+        "min_api_seconds": {
+          "base": 2.262834581,
+          "candidate": 2.277447559,
+          "xfs": 0.664553784
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.00022789801005274057,
+          "candidate": 0.00020427594427019358,
+          "xfs": 0.04935924301389605
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 27242.1531565837,
+            "candidate": 28085.4671614801,
+            "pct": 3.0956217008588194
+          },
+          {
+            "round": 1,
+            "base": 35159.954450053985,
+            "candidate": 35821.230355725034,
+            "pct": 1.880764398060908
+          },
+          {
+            "round": 2,
+            "base": 35156.80634547392,
+            "candidate": 33426.91910215127,
+            "pct": -4.920490292330992
+          }
+        ],
+        "paired_median_pct": 1.880764398060908,
+        "wins": 2,
+        "base_median_ops": 35156.80634547392,
+        "candidate_median_ops": 33426.91910215127,
+        "xfs_median_ops": 100550.17941118237,
+        "min_api_seconds": {
+          "base": 1.422072377,
+          "candidate": 1.395820286,
+          "xfs": 0.492232363
+        },
+        "median_dir_fsync_seconds": {
+          "base": 9.584100916981697e-05,
+          "candidate": 0.0001909920247271657,
+          "xfs": 0.05727483599912375
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 26698.645734956892,
+            "candidate": 26457.212436708833,
+            "pct": -0.9042904297274834
+          },
+          {
+            "round": 1,
+            "base": 34900.57789312211,
+            "candidate": 34599.183656757836,
+            "pct": -0.8635795008530955
+          },
+          {
+            "round": 2,
+            "base": 34775.54087843652,
+            "candidate": 30937.07668991322,
+            "pct": -11.037827425722192
+          }
+        ],
+        "paired_median_pct": -0.9042904297274834,
+        "wins": 0,
+        "base_median_ops": 34775.54087843652,
+        "candidate_median_ops": 30937.07668991322,
+        "xfs_median_ops": 64097.42529693138,
+        "min_api_seconds": {
+          "base": 1.432641034,
+          "candidate": 1.445120801,
+          "xfs": 0.776872617
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.0002047709422186017,
+          "candidate": 0.00022383802570402622,
+          "xfs": 0.06703440798446536
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 13308.397073883374,
+            "candidate": 13468.814536868687,
+            "pct": 1.2053853074471155
+          },
+          {
+            "round": 1,
+            "base": 17008.66797029761,
+            "candidate": 16896.789232166095,
+            "pct": -0.6577748376703663
+          },
+          {
+            "round": 2,
+            "base": 17273.314876038665,
+            "candidate": 16304.832184166424,
+            "pct": -5.606814319211583
+          }
+        ],
+        "paired_median_pct": -0.6577748376703663,
+        "wins": 1,
+        "base_median_ops": 17008.66797029761,
+        "candidate_median_ops": 16304.832184166424,
+        "xfs_median_ops": 87035.63304267562,
+        "min_api_seconds": {
+          "base": 2.894638369,
+          "candidate": 2.959142078,
+          "xfs": 0.573412029
+        },
+        "median_dir_fsync_seconds": {
+          "base": 9.423005394637585e-05,
+          "candidate": 0.00011150294449180365,
+          "xfs": 0.05209800601005554
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 18269.054731781325,
+            "candidate": 20646.93669456697,
+            "pct": 13.01590037194984
+          },
+          {
+            "round": 1,
+            "base": 19374.991398230384,
+            "candidate": 18141.76246331208,
+            "pct": -6.365055393164932
+          },
+          {
+            "round": 2,
+            "base": 20273.76941602323,
+            "candidate": 20136.137509992346,
+            "pct": -0.6788668806803622
+          }
+        ],
+        "paired_median_pct": -0.6788668806803622,
+        "wins": 1,
+        "base_median_ops": 19374.991398230384,
+        "candidate_median_ops": 20136.137509992346,
+        "xfs_median_ops": 62687.59835833066,
+        "min_api_seconds": {
+          "base": 2.466240933,
+          "candidate": 2.421666746,
+          "xfs": 0.786398843
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.00011410599108785391,
+          "candidate": 8.096406236290932e-05,
+          "xfs": 0.044113792944699526
+        }
+      }
+    ],
+    "fixed_adoption_gate": {
+      "create_min_median_pct": 2,
+      "create_min_wins": 2,
+      "controls_min_median_pct": -2,
+      "create_pass": false,
+      "controls_pass": true,
+      "semantic_resource_pass": true
+    },
+    "adoption_pass": false
+  },
+  "conditions": {
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "metadata_engine": "native",
+    "backend": "local",
+    "writeback": false,
+    "history": false,
+    "staging": false,
+    "metadata_backup": false,
+    "exclusive_metadata_cache": true,
+    "operations_per_sample": 50000,
+    "rounds": 3,
+    "api_boundary": "create-close/unlink/rename; prepare and real directory fsync outside timed API",
+    "persistence_check": "ordinary unmount and same-volume reopen without reseed; complete name/inode/type/mode/size/nlink verification",
+    "GOMAXPROCS": "unset in formal FUSE runner; not inferred from affinity",
+    "affinity": "inherited 0-95, not reserved CPUs"
+  },
+  "semantics": "AVL roots still change for every mutation; only known allocator encoding/copies and repeated physical descriptor within each original frame are reduced. No WAL format, Tx API or sync boundary change. Generic Put/Delete and repeated allocator edits stop merging. Original logical frame budgets retained.",
+  "tests": {
+    "ordinary": {
+      "command": "CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run ^(TestNative|TestCreate) -count=1",
+      "exit": 0,
+      "stdout": "ok github.com/lfhy/compactfs/fs/meta 2.100s"
+    },
+    "race": {
+      "command": "CGO_ENABLED=1 GOWORK=off go test -race ./fs/meta -run ^(TestNativeAllocator|TestNativeTransactionsRangeAndOwnedSnapshots|TestCreate) -count=1",
+      "exit": 0,
+      "stdout": "ok github.com/lfhy/compactfs/fs/meta 1.039s"
+    },
+    "builds": {
+      "baseline": 0,
+      "candidate": 0
+    }
+  },
+  "limits": [
+    "RAM commit results exclude queue/Namespace admission, timers, real disk/fsync and FUSE",
+    "V1 failed original allocation gate; V2 independently removes an unnecessary preparedBatch field, leaving the original gates unchanged",
+    "three pairs per FUSE shape and three XFS controls are screening, not stable confidence intervals",
+    "ordinary process reopen is not power-loss injection",
+    "existing physical-stream benchmark verifier needs adaptation if candidate is ever adopted; left unchanged in this rejected candidate",
+    "no full root tests or full xfstests run for rejected candidate",
+    "no production deployment; XFS parity remains unachieved",
+    "V1 first failing new-test source was overwritten and stdout was not saved as a standalone artifact; receipt.history is a reported observation, not independently verifiable original evidence. No rerun was used to reconstruct it."
+  ],
+  "artifacts": {
+    "plan.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/plan.json",
+      "sha256": "68f9da2ae3fd8273a1da89473af20bed88796cfc0249530ef6f724a6865a33f9"
+    },
+    "build/build-binding.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/build-binding.json",
+      "sha256": "f968b0d3987397c095ddd306a740266c6c6fe7f2c5d4608c32cb1dc234e57fff"
+    },
+    "build/base-source-sha256.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/base-source-sha256.json",
+      "sha256": "1330c4bd10e168c06fd65f07745e753ff7ee3dd851ff529afc22ae3214b96456"
+    },
+    "build/candidate-source-sha256.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/candidate-source-sha256.json",
+      "sha256": "12b9ffd3a2c3ee1d7bf9c283a0ca8c9e584b66b445c0ad841a7120ab98030b8a"
+    },
+    "build/base-build-info.txt": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/base-build-info.txt",
+      "sha256": "8d7667ac8b2fc6699f47b33349fc27215c17556f6374463925a768589595dac6"
+    },
+    "build/candidate-build-info.txt": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/build/candidate-build-info.txt",
+      "sha256": "02e473f85c94c45a28c02d26d2efec54ea916b3289606850ae29ca27a99d3c69"
+    },
+    "formal/report.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/formal/report.json",
+      "sha256": "900951af2993192b651f9cbae2b71eb9c050f6b24f6eaace07775958f0869a95"
+    },
+    "formal/audited-summary.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/formal/audited-summary.json",
+      "sha256": "17012eb5d0ab84c862e78667de7f8d55091fc89b66a646d43e8b49318350a4d6"
+    },
+    "formal/audit.py": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/formal/audit.py",
+      "sha256": "a640d229b05999027becfc2dc5daac706ec58d395fc2406a728c6898129b2977"
+    },
+    "formal/receipt.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/formal/receipt.json",
+      "sha256": "873e1e9a8002108672f4ca3f7ed821841d047e0266ef78b6a98ad351aba0aafc"
+    },
+    "component-v1/baseline.test": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/baseline.test",
+      "sha256": "6d49df3d50793d5d4a944d4bd5645df5d22d010e35566a5825aaf5b3d98dfe85"
+    },
+    "component-v1/candidate.patch": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/candidate.patch",
+      "sha256": "dd04d3553010be7c521b97f322367673e0413b2a385da7270b0bc80826f04189"
+    },
+    "component-v1/candidate.test": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/candidate.test",
+      "sha256": "53321020fdba64aaa9c2c02ff95f98c3dd45797e0a15e128bd0a556fdfce58f9"
+    },
+    "component-v1/plan.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/plan.json",
+      "sha256": "2479ecb01f5fa47edede31a63b5d289e7fbc2bd35c99769f78c23698d714214e"
+    },
+    "component-v1/receipt.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/receipt.json",
+      "sha256": "5dd247930b77daa241fa0e30e4618d25c639d7b6019c12508de7c3f79c562203"
+    },
+    "component-v1/run-0-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-0-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-0-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-0-baseline.stdout",
+      "sha256": "f4ed28ac0836e0257c1178282840152ade4754bf9175a83a584e90659210e427"
+    },
+    "component-v1/run-1-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-1-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-1-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-1-candidate.stdout",
+      "sha256": "2fec73188806a22f8fedbe965a241eec8dd9e9d804f7e066d6345545a1f83312"
+    },
+    "component-v1/run-2-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-2-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-2-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-2-candidate.stdout",
+      "sha256": "1851180dd1a7fd282c4ba1b154ef909a81254c8e3de346f7dadded0c1ad75cc6"
+    },
+    "component-v1/run-3-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-3-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-3-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-3-baseline.stdout",
+      "sha256": "d3af5a9264cac0fffb5a1ed91af4265dba3f0bf4c684064f2f4d15b7d0a57e3a"
+    },
+    "component-v1/run-4-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-4-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-4-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-4-baseline.stdout",
+      "sha256": "f3263d0c3a03f3b40978ce5517999a5a4f4a18ac7c8839af5be7c501cacd4f80"
+    },
+    "component-v1/run-5-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-5-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v1/run-5-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/run-5-candidate.stdout",
+      "sha256": "03c5b548c5bc9ece60f2c7c5ad6939001f5a7ce859cb88d3e524075ddd8d4289"
+    },
+    "component-v1/runs.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/runs.json",
+      "sha256": "0fbc361f76b2aea365d23419e553f7e0f8b6109692a5eb9c8f512ad466abec10"
+    },
+    "component-v1/summary.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v1/summary.json",
+      "sha256": "f0d4b77e552fc8465c222694d6b19c5128f6040bbb07408b114477e56e413078"
+    },
+    "component-v2/baseline.test": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/baseline.test",
+      "sha256": "6d49df3d50793d5d4a944d4bd5645df5d22d010e35566a5825aaf5b3d98dfe85"
+    },
+    "component-v2/candidate.patch": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/candidate.patch",
+      "sha256": "87c4096c2589387e3ef16ba2bc9565f283b9582769b36009e637fc4981206505"
+    },
+    "component-v2/candidate.test": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/candidate.test",
+      "sha256": "e67c46db2c9fe275864a598fdb685841c839fd3a44ffee5c3ef1a8c234a93a29"
+    },
+    "component-v2/independent-review.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/independent-review.json",
+      "sha256": "dc08f1629dd753ff075c7ec8a9bd297cfd7ce88c30ffd13b35bcad8742fb1624"
+    },
+    "component-v2/manifest.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/manifest.json",
+      "sha256": "39ebbd12855dbf8a6b9d4a7d897f2a805f7f297bd9fea192ea7de0f780ef04f3"
+    },
+    "component-v2/plan.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/plan.json",
+      "sha256": "edb780a2a1bbd8398d45d499ef4bfbc98581994563bb8a5d7f03b3f75e780333"
+    },
+    "component-v2/qualification.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/qualification.json",
+      "sha256": "9a2b70a2b2681391b5b58727f87e8719afa96c60bfaf713ee768b206f228201a"
+    },
+    "component-v2/run-0-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-0-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-0-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-0-baseline.stdout",
+      "sha256": "ea082616024b266fb2a70bb303b1cc07b766a6279a4c78709c7b47e825dd6c54"
+    },
+    "component-v2/run-1-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-1-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-1-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-1-candidate.stdout",
+      "sha256": "6d7f95cf6259931fd0bad65ca4b687640218662e70816bdc365262d44905a7fa"
+    },
+    "component-v2/run-2-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-2-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-2-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-2-candidate.stdout",
+      "sha256": "69d8f975681284e642c57d306e43ada8443d8aa6e55a1f934708e04460fe7ab5"
+    },
+    "component-v2/run-3-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-3-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-3-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-3-baseline.stdout",
+      "sha256": "bcf41ada77b8af9be2d73de5da765c4b111de4c1a2f12551280132a45911dba6"
+    },
+    "component-v2/run-4-baseline.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-4-baseline.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-4-baseline.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-4-baseline.stdout",
+      "sha256": "8b62abe7213959407558b96d24aa1759e8159e662e71b11f44d27d8039e2e426"
+    },
+    "component-v2/run-5-candidate.stderr": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-5-candidate.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "component-v2/run-5-candidate.stdout": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/run-5-candidate.stdout",
+      "sha256": "dc5cc9b93464af2c2c8249df00a0bb6299c81f96eb61edd3aa720a4acb538ffc"
+    },
+    "component-v2/runs.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/runs.json",
+      "sha256": "e78518b068288da79da0b054d989f63cffde4c9979032af692fc7392d2288494"
+    },
+    "component-v2/source-manifest.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/source-manifest.json",
+      "sha256": "600069a302cb0f58fe4e57f5e0fac392d849357ee824eb028573b715a96694e2"
+    },
+    "component-v2/summary.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/summary.json",
+      "sha256": "48ace62ce901ccf0e801f0401ce8240949656e9f38556ae309d1f69bbdd742dd"
+    },
+    "component-v2/v1-sealed.json": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/v1-sealed.json",
+      "sha256": "c37e6901ebe3518cc9b76f07371fbc431f7a121bf0b2b7fba59d16223ec7d4ea"
+    },
+    "component-v2/v1-to-v2-only.patch": {
+      "path": "/data1/compactfs-native-allocator-v2-screen-3tdbd2_5/component-v2/v1-to-v2-only.patch",
+      "sha256": "813db83325ebb0de54f498c54bc39a3fba09a04f640b53cf4f01d93ec2ec56bb"
+    }
+  }
+}

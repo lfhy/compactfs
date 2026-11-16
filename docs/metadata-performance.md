@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[native 创建分配水位合并](metadata-native-allocator-validation-20261116.md)在RAM提交阶段省每callback8alloc并缩小WAL，真实50k/native三轮CREATE却未通过采前收益门；36 FUSE/18 XFS共270万次修改及完整重开通过，候选拒绝，V1/V2分别绑定。
+
 [FUSE 请求缓冲池筛选](metadata-fuse-readpool-screen-20261116.md)完成36个FUSE/18个同盘XFS样本：局部每请求省24B/1alloc，真实create/unlink小幅正向、rename方向混合，未采用。保留原sync接口失败、目录fsync和原卷重开边界，命名修改仍明显落后XFS。
 
 [当前 CREATE 分配归因](metadata-create-allocation-profile-20261113.md)及[配对 JSON](metadata-create-allocation-profile-20261113.json)完成262144次创建与两代完整校验；树节点分配占采样字节26.06%，批次描述符扩容6.85%。下一步检查已知多callback的前缀复制与有界描述符复用；两次边界GC和后台尾部使它不能作为精确API成本、吞吐或XFS达标证据。
