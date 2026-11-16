@@ -97,6 +97,21 @@ func TestMetadataCacheDisabledHasNoResources(t *testing.T) {
 	m.beginMutation()()
 }
 
+func TestClientMetadataCacheTTLOptionalCapability(t *testing.T) {
+	var strict *Client
+	if got := strict.MetadataCacheTTL(); got != 0 {
+		t.Fatalf("nil client TTL = %s, want 0", got)
+	}
+	client := &Client{metadataCache: &metadataCache{cfg: MetadataCacheConfig{TTL: 750 * time.Millisecond}}}
+	if got := client.MetadataCacheTTL(); got != 750*time.Millisecond {
+		t.Fatalf("configured client TTL = %s, want 750ms", got)
+	}
+	client.metadataCache = nil
+	if got := client.MetadataCacheTTL(); got != 0 {
+		t.Fatalf("strict client TTL = %s, want 0", got)
+	}
+}
+
 func TestMetadataCacheSharesLRUAcrossQueryKinds(t *testing.T) {
 	m := metadataUnitCache(t, MetadataCacheConfig{TTL: time.Second, MaxEntries: 2, MaxBytes: 8192})
 	attr := metadataKey{method: "getattr", inode: 10}

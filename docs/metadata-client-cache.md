@@ -44,7 +44,7 @@ blk 使用 `block.storage.remote`。SDK 在 `option.RemoteConfig.MetadataCache` 
 - Namespace journal 尚未包含所有 core pending 属性事件。另一客户端尚未发布到 Namespace 的大小/时间可能保留至 TTL 到期；本模式明确允许这种有界陈旧，不能当作严格一致缓存。
 - 断连、权限/门禁错误、服务实例或 authority epoch 改变、cursor RESET/覆盖都会清缓存。只有追平记录 Head 且 feed 健康才可命中；feed 健康期为 1 秒，逾期回退查询。客户端关闭取消并等待订阅退出，再最终清空缓存。
 
-远端 FUSE 的内核属性/dentry TTL 仍为 0，数据仍为 DIRECT_IO；热元数据保留在挂载进程的 `files.Client` 中。本实现未增加内核失效通知，也未让数据读取绕过 Meta/Data 门禁。默认严格模式不创建缓存或订阅 goroutine。
+远端 FUSE 默认仍使用 0 的内核属性/dentry TTL。显式启用 `MetadataCache` 且直接使用保留该能力的 `files.Client` 时，FUSE 可将正属性和正 dentry 的内核租约对齐同一 TTL；这不启用 `FOPEN_CACHE_DIR`，目录页仍按普通 FUSE 请求取得，数据仍为 `DIRECT_IO`。缓存被断连、换代或失效清空后，已经发出的内核租约不会被主动收回，因而这条路径仍是 bounded-stale，最长陈旧时间受 TTL 限制，并非严格模式的即时回退。未保留可选能力的 Access wrapper 继续使用 0 TTL。本实现未增加内核失效通知，也未让数据读取绕过 Meta/Data 门禁。
 
 ## 失效传输
 

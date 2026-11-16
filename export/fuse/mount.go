@@ -65,7 +65,11 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		options.AttrTTL = time.Hour
 	}
 	if storage.IsRemote() {
-		options.AttrTTL = 0
+		// A remote Client may explicitly opt into bounded-stale metadata. Keep
+		// the kernel's positive attribute/dentry leases aligned with that policy
+		// while leaving strict clients at zero. This does not enable FOPEN_CACHE_DIR
+		// (directory page caching) and remote data remains DIRECT_IO.
+		options.AttrTTL = remoteMetadataTTL(storage)
 	} else if options.AttrTTL <= 0 {
 		options.AttrTTL = time.Second
 	}
@@ -124,6 +128,27 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 		return nil, err
 	}
 	return server, nil
+}
+
+// remoteMetadataTTL reads the optional, explicit bounded-stale policy exposed
+// by a remote Access. core.Access intentionally stays protocol-neutral: a
+// wrapper which does not preserve this capability keeps the strict zero-TTL
+// behavior. The files client normalizes TTL to (0, 1m]; reject values outside
+// that bound from custom implementations rather than creating an unbounded
+// kernel lease.
+func remoteMetadataTTL(storage core.Access) time.Duration {
+	if storage == nil || !storage.IsRemote() {
+		return 0
+	}
+	provider, ok := storage.(interface{ MetadataCacheTTL() time.Duration })
+	if !ok {
+		return 0
+	}
+	ttl := provider.MetadataCacheTTL()
+	if ttl <= 0 || ttl > time.Minute {
+		return 0
+	}
+	return ttl
 }
 
 func applyDirectoryCachePolicy(options *gofuse.MountOptions, automatic bool) {

@@ -199,9 +199,22 @@ func (c *Client) Close() error {
 func (c *Client) VolumeID() string        { return c.info.VolumeID }
 func (c *Client) Format() fsformat.Volume { return c.info.Format }
 func (c *Client) IsRemote() bool          { return true }
-func (c *Client) ChunkSize() int          { return int(c.info.Format.ChunkSize) }
-func (c *Client) DirectoryPageSize() int  { return c.info.DirectoryPageSize }
-func (c *Client) HasWriteback() bool      { return c.info.HasWriteback }
+
+// MetadataCacheTTL reports the explicitly configured bounded-stale lease for
+// metadata queries. A zero result means strict metadata RPCs (or a client
+// which has no cache). Export adapters may use this optional capability to
+// align positive FUSE attribute/dentry leases with the same policy; it does
+// not enable directory page caching or alter data I/O.
+func (c *Client) MetadataCacheTTL() time.Duration {
+	if c == nil || c.metadataCache == nil {
+		return 0
+	}
+	return c.metadataCache.cfg.TTL
+}
+
+func (c *Client) ChunkSize() int         { return int(c.info.Format.ChunkSize) }
+func (c *Client) DirectoryPageSize() int { return c.info.DirectoryPageSize }
+func (c *Client) HasWriteback() bool     { return c.info.HasWriteback }
 func (c *Client) GetAttr(ctx context.Context, inode uint64) (meta.Entry, error) {
 	r, e := c.cachedMetadataCall(ctx, "getattr", request{Inode: inode})
 	return r.Entry, e
