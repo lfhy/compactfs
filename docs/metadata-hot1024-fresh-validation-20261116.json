@@ -1,0 +1,456 @@
+{
+  "schema": "compactfs-hot1024-fresh-validation-summary-v1",
+  "status": "completed_measurement_no_product_change_goal_not_complete",
+  "evidence_root": "/data1/compactfs-hot1024-fresh-1794819125037185269",
+  "scope": "local exclusive mount, fresh independent fixture per pair, fully warmed relative-path stat only",
+  "provenance": {
+    "source_revision": "c0af2fa91ce0c76782f8fafc3740fbf457bc10a1",
+    "source_tar_sha256": "e01091f40a45b13855080cc14858d27b99960493beded6d6203f24914191906b",
+    "binary_sha256": "5846eaaf1eb6be29860e848b690c14d228caf60db01f87baa5963f83e26c1d15",
+    "binary_origin": "/data1/compactfs-greentea-clean-1794815017196451879/green",
+    "binary_build_source_revision": "b1f4ede3ee86b7a859f4fddfcdd99a2f5230588d",
+    "binary_archive_origin": "/data1/compactfs-greentea-clean-1794815017196451879/source.tar",
+    "product_source_matches_binary_archive": true,
+    "helper_sha256": "54d294dcdb4a47f81279527dfb3afe44e3d9d0537addb0593fc1c4328f2a4bda",
+    "helper_source_sha256": "a6130ffe818c44716aacb1a5432c057567c2388f6338d77239e6fc9efb1f7fcb",
+    "sdk_sha256": "51108b8c44ec08e35522d572d1c0910ede01404c340118b5a933cd1852f182ec",
+    "post_binary_source_changes": [
+      "codemap/directories.md",
+      "docs/AGENTS.md",
+      "docs/metadata-greentea-validation-20261116.md",
+      "docs/metadata-warm-matched-xfs-validation-20261116.json",
+      "docs/metadata-warm-matched-xfs-validation-20261116.md",
+      "docs/performance.md",
+      "scripts/AGENTS.md",
+      "scripts/benchmark-metadata.go",
+      "scripts/benchmark-metadata.py",
+      "scripts/benchmark-metadata_test.go"
+    ],
+    "perf_wrapper": "/data1/compactfs-perf-owned-x_oyx8n5/run-perf",
+    "perf_wrapper_sha256": "1e2ad108e0c117925a4c026f7c89367a503de6c0508f6e0ead7d0c66bdd3aecd",
+    "perf_elf_sha256": "0fc16bb08e7f5633a3d4f850c295e1bfcf8d32ad5d8b6c535b157ad2a73420bb"
+  },
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "cpu": "Intel Xeon Gold 6336Y",
+    "affinity_cpus": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "runtime_env": {
+      "GOMAXPROCS": "8",
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "GODEBUG": null
+    },
+    "whole_host_cpu_exclusive": false
+  },
+  "formal_method": {
+    "files_per_system_fixture": 1024,
+    "directories_per_fixture": 1,
+    "file_bytes": 0,
+    "file_mode_octal": "0644",
+    "file_nlink": 1,
+    "uid": 0,
+    "gid": 0,
+    "fresh_pairs": 12,
+    "pairs_per_concurrency": 6,
+    "concurrencies": [
+      1,
+      16
+    ],
+    "same_pair_shared_measurement_mount": true,
+    "p1_p16_use_separate_fixtures": true,
+    "path_mode": "relative",
+    "helper_root": ".",
+    "helper_cwd": "each system fixture; absolute fixture recorded for every sample",
+    "example_measured_path": "d000000/f000000000",
+    "action": "stat",
+    "query_pattern": "random",
+    "operations_per_sample": 5000000,
+    "latency_sampled": false,
+    "paths_precomputed_outside_api_timer": true,
+    "warmup": {
+      "action": "stat",
+      "query_pattern": "sequential",
+      "operations_per_sample": 1024,
+      "covers_all_paths": true,
+      "before_every_timed_sample": true
+    },
+    "storage": "native tree and FUSE backend on same /data1 XFS/NVMe",
+    "mount": {
+      "metadata_engine": "bbolt",
+      "codec": "raw",
+      "chunk_bytes": 4194304,
+      "worker_mode": "local",
+      "writeback": false,
+      "cache": "",
+      "metadata_backup": false,
+      "kernel_metadata_cache": true,
+      "io": "cached",
+      "history": false,
+      "default_permissions": true,
+      "allow_other": true,
+      "noatime": true,
+      "ttl_and_invalidation": "existing exclusive policy unchanged"
+    },
+    "seed_and_persistence": "absolute seed, fsync every actual logical directory and physical parents, ordinary unmount/reopen before measurement",
+    "drop_caches": false,
+    "permissions_or_ttl_changed": false
+  },
+  "formal": {
+    "samples": 24,
+    "operations": 120000000,
+    "warmup_samples": 24,
+    "warmup_operations": 24576,
+    "errors": 0,
+    "open_eintr_retries": 0,
+    "open_eintr_scope": "stat action only; O_PATH workload was not executed",
+    "fuse_windows": 12,
+    "fuse_request_delta_sum": {
+      "lookup_requests": 0,
+      "getattr_requests": 0,
+      "opendir_requests": 0,
+      "readdir_requests": 0,
+      "readdirplus_requests": 0,
+      "getxattr_requests": 0
+    },
+    "daemon_num_gc_delta_per_fuse_window": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "daemon_gc_cpu_profiled": false,
+    "helper_gc_cpu_profiled": false,
+    "cells": [
+      {
+        "workers": 1,
+        "median_ops": {
+          "xfs": 1495859.6417240016,
+          "fuse": 1386474.7912629675
+        },
+        "fuse_over_xfs": 0.9268749236827017,
+        "paired_median_ratio": 0.9279628573268526,
+        "paired_ratios": [
+          0.9292542754646615,
+          0.9261418676579812,
+          0.9275420783179278,
+          0.9283836363357773,
+          0.9262086413109868,
+          0.9301198506684932
+        ],
+        "fuse_wins": 0,
+        "samples": 12,
+        "pairs": 6,
+        "order_counts": {
+          "xfs_then_fuse": 3,
+          "fuse_then_xfs": 3
+        }
+      },
+      {
+        "workers": 16,
+        "median_ops": {
+          "xfs": 9389496.068319775,
+          "fuse": 8776873.742540956
+        },
+        "fuse_over_xfs": 0.9347545042544071,
+        "paired_median_ratio": 0.9417454926093927,
+        "paired_ratios": [
+          0.9402609848367771,
+          0.9181383804484876,
+          0.9432300003820081,
+          0.9710485178825551,
+          0.9433232830234096,
+          0.9227656621506425
+        ],
+        "fuse_wins": 0,
+        "samples": 12,
+        "pairs": 6,
+        "order_counts": {
+          "xfs_then_fuse": 3,
+          "fuse_then_xfs": 3
+        }
+      }
+    ]
+  },
+  "profile_method": {
+    "separate_pair": true,
+    "included_in_formal_throughput": false,
+    "workers": 1,
+    "operations_per_system": 10000000,
+    "system_order": [
+      "xfs",
+      "fuse"
+    ],
+    "complete_same_action_sequential_warmup": true,
+    "permission_probe_exit_code": 0,
+    "event": "cpu-clock",
+    "event_type": "PERF_TYPE_SOFTWARE",
+    "period_unit": "nanoseconds",
+    "pmu_cycles": false,
+    "frequency_hz": 299,
+    "callgraph": "frame-pointer",
+    "scope": "whole perf-launched helper process including preparation, runtime, API, and report; not API-only or wall-time fraction",
+    "daemon_or_offcpu_callgraph": false,
+    "installed_or_changed_sysctl": false,
+    "script_period_sum_matches_perf_report_and_self_sum": true,
+    "raw_status": "profile_not_zero_request_hot",
+    "fuse_window_limit": "one LOOKUP in surrounding collector window; helper vs collector/setup source not isolated; not a zero-request whole profile",
+    "loss_limit": "lost=0 does not prove complete callchains",
+    "attribution_limit": "self and inclusive overlap; one profile per system cannot causally explain all throughput gap",
+    "profiles": [
+      {
+        "system": "xfs",
+        "data_sha256": "6ce65101ee8c846379d1e217adc19c33d03d909ae0c8c19fb3cf97c17eff1df2",
+        "helper_samples": 2055,
+        "all_samples": 2055,
+        "excluded_startup_samples": 0,
+        "helper_period_ns": 6872908455,
+        "percent_by_mode": {
+          "K": 65.93673965936739,
+          "U": 34.0632603406326
+        },
+        "lost_samples": 0,
+        "unknown_self": 1,
+        "unknown_callchain_samples": 1,
+        "max_observed_depth": 28,
+        "helper_exec": "metadata-helper  614492/614492  E     1046796.144309781: PERF_RECORD_COMM exec: metadata-helper:614492/614492",
+        "families": {
+          "fuse_": {
+            "self_percent": 0.0,
+            "inclusive_union_samples": 0,
+            "inclusive_union_percent": 0.0
+          },
+          "xfs_": {
+            "self_percent": 3.4549878345498786,
+            "inclusive_union_samples": 78,
+            "inclusive_union_percent": 3.795620437956204
+          }
+        },
+        "data_path": "/data1/compactfs-hot1024-fresh-1794819125037185269/cases/profile-p1/xfs.perf.data",
+        "operations": 10000000,
+        "errors": 0,
+        "fuse_request_delta_whole_invocation": null,
+        "selected_fuse_symbols": {
+          "fuse_permission": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          },
+          "fuse_dentry_revalidate": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          },
+          "fuse_getattr": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          },
+          "fuse_update_get_attr": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          },
+          "fuse_allow_current_process": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          },
+          "fuse_get_cache_mask": {
+            "self_period": 0,
+            "self_percent": 0.0,
+            "inclusive_samples": 0,
+            "inclusive_percent": 0.0
+          }
+        }
+      },
+      {
+        "system": "fuse",
+        "data_sha256": "4524163d608c8174824e3c7ba92ff1b5b9c4302f889822d4aa03f246f5595044",
+        "helper_samples": 2209,
+        "all_samples": 2209,
+        "excluded_startup_samples": 0,
+        "helper_period_ns": 7387958529,
+        "percent_by_mode": {
+          "K": 67.76822091444092,
+          "U": 32.231779085559076
+        },
+        "lost_samples": 0,
+        "unknown_self": 0,
+        "unknown_callchain_samples": 0,
+        "max_observed_depth": 22,
+        "helper_exec": "metadata-helper  614535/614535  E     1046803.518518152: PERF_RECORD_COMM exec: metadata-helper:614535/614535",
+        "families": {
+          "fuse_": {
+            "self_percent": 6.0660932548664555,
+            "inclusive_union_samples": 213,
+            "inclusive_union_percent": 9.64237211407877
+          },
+          "xfs_": {
+            "self_percent": 0.0,
+            "inclusive_union_samples": 0,
+            "inclusive_union_percent": 0.0
+          }
+        },
+        "data_path": "/data1/compactfs-hot1024-fresh-1794819125037185269/cases/profile-p1/fuse.perf.data",
+        "operations": 10000000,
+        "errors": 0,
+        "fuse_request_delta_whole_invocation": {
+          "lookup_requests": 1,
+          "getattr_requests": 0,
+          "opendir_requests": 0,
+          "readdir_requests": 0,
+          "readdirplus_requests": 0,
+          "getxattr_requests": 0
+        },
+        "selected_fuse_symbols": {
+          "fuse_permission": {
+            "self_period": 90300987,
+            "self_percent": 1.2222725215029424,
+            "inclusive_samples": 89,
+            "inclusive_percent": 4.0289723856948845
+          },
+          "fuse_dentry_revalidate": {
+            "self_period": 143812683,
+            "self_percent": 1.9465821638750567,
+            "inclusive_samples": 43,
+            "inclusive_percent": 1.9465821638750567
+          },
+          "fuse_getattr": {
+            "self_period": 43478253,
+            "self_percent": 0.5885015844273427,
+            "inclusive_samples": 22,
+            "inclusive_percent": 0.9959257582616569
+          },
+          "fuse_update_get_attr": {
+            "self_period": 63545139,
+            "self_percent": 0.8601177003168855,
+            "inclusive_samples": 59,
+            "inclusive_percent": 2.6708918062471705
+          },
+          "fuse_allow_current_process": {
+            "self_period": 100334430,
+            "self_percent": 1.358080579447714,
+            "inclusive_samples": 48,
+            "inclusive_percent": 2.172928927116342
+          },
+          "fuse_get_cache_mask": {
+            "self_period": 6688962,
+            "self_percent": 0.09053870529651425,
+            "inclusive_samples": 2,
+            "inclusive_percent": 0.09053870529651425
+          }
+        }
+      }
+    ]
+  },
+  "verification": {
+    "ordinary_mount_generations": 39,
+    "all_mount_daemons_exit0": true,
+    "all_mounts_unmounted": true,
+    "fsync_records": 143,
+    "manifest_passes": 52,
+    "field_records_checked": 53248,
+    "fields": [
+      "name",
+      "ino",
+      "mode",
+      "size",
+      "nlink",
+      "uid",
+      "gid",
+      "atime_ns",
+      "mtime_ns",
+      "ctime_ns"
+    ],
+    "same_filesystem_reopen_matches_baseline": true,
+    "cross_system_inode_equality_required": false,
+    "remount_device_number_equality_required": false,
+    "all_command_count": 79,
+    "all_commands_exit0": true,
+    "all_command_log_hashes_match": true,
+    "failures": [],
+    "owned_mounts_remaining": [],
+    "owned_daemons_remaining": [],
+    "production_cpfs_used": false
+  },
+  "concurrency_audit": {
+    "run_started_ns": 1794819265472631496,
+    "run_ended_ns": 1794819335522484411,
+    "race_tool_outer_started_ns": 1794819424599000000,
+    "race_tool_outer_ended_ns": 1794819433014000000,
+    "earlier_race_tool_call_ns": 1794819424436000000,
+    "earlier_toolcall_after_run_end_seconds": 88.913515589,
+    "checked_formal_and_profile_windows": 26,
+    "overlaps": [],
+    "race_evidence_path": "/data1/compactfs-inode-record-ptp5rjn6/premature-race-tool-evidence.json",
+    "race_evidence_sha256": "396d83c4dbd6c3d38c6cc3dbd80331b80f7797b18b6cbc1a641f3f050e839a44",
+    "summary_v1_preserved": "offline/summary.json provisional warning; summary-v2.json records resolved non-overlap",
+    "deleted_or_added_samples_after_review": false,
+    "whole_host_background_activity_controlled": false
+  },
+  "artifacts": {
+    "source.tar": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/source.tar",
+      "sha256": "e01091f40a45b13855080cc14858d27b99960493beded6d6203f24914191906b"
+    },
+    "runner.py": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/runner.py",
+      "sha256": "83aa6179f92087da75f8f4707c6616bb7d578dc26488378587ca7f0914c670f2"
+    },
+    "provenance.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/provenance.json",
+      "sha256": "43aa7e2c6498dd9e694a24d2e3b53841f8796c1ca5ecfd20fca026f57fa162d3"
+    },
+    "report.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/report.json",
+      "sha256": "5c80a2e8ea71d8f5b08847345fd001a18fec580a8e0921184f3a6b9920f29b0e"
+    },
+    "offline/commands.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/offline/commands.json",
+      "sha256": "f313a4b299e0012c55ca96677aa59796974dcd287029e1b118be2d37b7a51bab"
+    },
+    "offline/summary-v2.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/offline/summary-v2.json",
+      "sha256": "f8e779af7d634c451a6220037d151ecc3781e5186cf42a4c674b364bdd829655"
+    },
+    "concurrency-audit.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/concurrency-audit.json",
+      "sha256": "bbfde8d071e09fb3c4f4647168d0fc34a0841781489c95ff00b151d046eb5ebb"
+    },
+    "audit-receipt.json": {
+      "path": "/data1/compactfs-hot1024-fresh-1794819125037185269/audit-receipt.json",
+      "sha256": "7899e3cad517fe21557d914d44c4bb2d5f63e12ebec04146b1166b142fc3bed7"
+    }
+  },
+  "limits": [
+    "fresh refers to independently created fixture; measured data were fully warmed, not cold-cache parity",
+    "same relative pathname does not force identical kernel inode allocation or dentry placement",
+    "local exclusive mount only; no remote strong consistency or shared multiwriter result",
+    "stat only; no claim for mutation throughput, first fill, large-set tail latency, or complete xfstests",
+    "no product code or permission/TTL/invalidation change; overall XFS performance goal remains open",
+    "zero formal per-item requests is not a user-space metadata-engine throughput or Green Tea benefit measurement",
+    "single CPU-clock profile per system with one FUSE surrounding LOOKUP cannot attribute all approximately 7 percent gap to hooks"
+  ]
+}

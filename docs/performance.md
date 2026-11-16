@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[独立 fixture 的小热集 stat 复现](metadata-hot1024-fresh-validation-20261116.md)在每对新建的树/卷上保持相同相对路径、完整预热和原权限/TTL：P1/P16 各六对，FUSE 吞吐中位为 XFS 的 **92.69%/93.48%**，均0/6胜。正式窗口逐项FUSE请求全零，差距仍存在；另行软件CPU-clock采样看到内核校验hook，但profile外围1次LOOKUP且不能据单窗归因全部约7%。两种证据分开，未修改产品或完成整体XFS目标。
+
 [完整预热的本地 FUSE/XFS 对照](metadata-warm-matched-xfs-validation-20261116.md)保存同盘、相同相对路径、固定8CPU、每次同动作完整预热的120个样本：10万文件热stat约为XFS的99%，1,024文件热stat仍低约7%，热目录遍历快约16%。计时逐项RPC为零且daemon无新完成GC周期，不是用户态Meta服务吞吐或Green Tea归因。绝对路径组单列保留，不能把消除祖先路径差异当产品提速；冷态/远端/命名修改仍待测。
 
 [Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)撤回旧 dirty 基线的归因，重新从同一冻结源码构建两份 ELF，完成 48 次独立进程和卷、先后顺序平衡的实测：相对关闭 Green Tea，bbolt 20k CREATE 的 P1/P16 吞吐中位为 **+3.36%/+16.40%**，native 100k 为 **+17.11%/+10.94%**。目录 fsync 单独确认，未改持久化或运行时默认值；结果只覆盖这两类创建负载，不外推为 XFS 达标，旧 GOGC 筛选不作部署建议。
