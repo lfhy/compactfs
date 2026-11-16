@@ -52,3 +52,6 @@ RMDIR 及 RENAME 的两个父目录。共享创建路径也服务 MKDIR/MKNOD/SY
 [SDK 权限回归](metadata-fuse-parent-mask-dac-compile-20261116.md)及
 [CREATE 窗口测试](metadata-fuse-parent-mask-offline-20261116.md)只有编译证据，不能据此
 宣称新内核已通过运行回归、提高吞吐或达到 XFS。普通通知的专项运行回归也仍需补齐。
+
+后续[普通 EntryNotify 专项](metadata-fuse-parent-entry-dac-compile-20261117.md)已补齐源码、
+正负控审查和一次隔离编译；六个未来测试叶尚未运行，原有运行资格缺口仍保留。

@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[普通 EntryNotify 权限回归编译](metadata-fuse-parent-entry-dac-compile-20261117.md)补齐三引擎的独立通知/无通知负控源码与唯一隔离编译。未来6叶18子进程，内容 oracle 不经挂载路径；控制文件读取可能刷新权限，负控必须仍观察旧权限允许创建。尚未运行，无新增权限或性能结论。
+
 [普通目录项通知修正](metadata-fuse-parent-mask-entry-notify-20261117.md)修复父属性 mask 离线候选误伤普通 INVAL_ENTRY/DELETE 的共享 helper：普通通知恢复完整父属性失效，仅六处已知命名修改使用窄 helper。独立源码核对、一次模块编译及 26 项 ELF 检查通过；未加载、未测性能，不能将候选构建成功当作吞吐改善或权限资格。
 
 [命名修改预热与路径核对](metadata-mutation-timing-audit-20261117.md)确认 GOGC 正式对照在 measure 重挂后、计时前两边都完成全量 scandir+lstat；两轮 mutation 正式 helper 已使用相同 CWD 相对名字。修正“重挂后计时仍冷”的过强解释，保留物理缓存状态及逐请求归因限制；未新增性能样本或改变原筛选结果。

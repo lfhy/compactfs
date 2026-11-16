@@ -1,0 +1,306 @@
+{
+  "schema": "compactfs-parent-entry-dac-compile-20261117",
+  "status": "SOURCE_REVIEW_AND_COMPILE_PASS_RUNTIME_NOT_EXECUTED",
+  "goal_status": "XFS parity not achieved; no new performance measurement.",
+  "scope": "New external ordinary EntryNotify root-parent DAC regression source, isolated format and one compile only. No main-tree product runtime, installation or deployment change.",
+  "artifact_root": "/data1/compactfs-parent-entry-dac-4m9tbwci",
+  "provenance": {
+    "upstream": {
+      "root": "/data1/compactfs-parent-mask-dac-static-4fifmezz/compile-source",
+      "historical_source_revision": "cffd22fbd3811bfd240ee4c804b2e530d3f209e4",
+      "source_manifest": {
+        "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/upstream-source-manifest.json",
+        "bytes": 251851,
+        "sha256": "d032603ba7341a4c16cca0476aaf04b1b78a0a973a32d24d6567389d64a5eea2"
+      },
+      "source_files": 1584,
+      "common_fixture": {
+        "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/source/export/fuse/cpfs_parent_mask_dac_linux_test.go",
+        "bytes": 25903,
+        "sha256": "97d179ad661b90c1f5d5e12d5b78302912f7759f039581cbff2b74ec9624fa99"
+      },
+      "common_fixture_original": {
+        "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/harness/cpfs_parent_mask_dac_v3_linux_test.go",
+        "bytes": 25903,
+        "sha256": "97d179ad661b90c1f5d5e12d5b78302912f7759f039581cbff2b74ec9624fa99"
+      },
+      "lifecycle_server": {
+        "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/source/third_party/go-fuse/fuse/server.go",
+        "bytes": 26468,
+        "sha256": "7a04eee7829e6b7983e8f61ab86d675662a422a1e624f57634acbad151256a26"
+      },
+      "historical_compile_terminal": {
+        "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/terminal.json",
+        "bytes": 2399,
+        "sha256": "552830cbbee83aa22c4a6a0ce31c37d092617c95e90aa7cf37455fae44e18fcc"
+      },
+      "historical_compile_limit": "Reuse provenance only. Its compile success does not qualify the new source or imply any module/device/mounted/credential execution."
+    },
+    "only_added_source": "export/fuse/cpfs_parent_entry_dac_linux_test.go",
+    "upstream_files": 1584,
+    "compile_files": 1585,
+    "upstream_modified_or_deleted_paths": [],
+    "historical_source_unchanged": true,
+    "common_fixture_and_lifecycle_bytes_unchanged": true,
+    "old_static_v1_preserved": "manifest-v1 and plan-v1 retain pre-format/pre-compile state; later root format and compile records are separate."
+  },
+  "source_review": {
+    "reviewers": [
+      "native_btree_prototype",
+      "notify_frame_review"
+    ],
+    "reviewed_unformatted_sha256": "ad2ab81ecdb17f3b666e9fa8cd54a67a452a72e353e58f8f5d44daca64d9d64c",
+    "result": "No static blocker; not mounted qualification.",
+    "format_delta": "Only map-literal whitespace alignment; original source retained."
+  },
+  "future_test_plan": {
+    "engines": [
+      "bolt",
+      "pebble",
+      "native"
+    ],
+    "independent_branches": [
+      "entry",
+      "suppressed"
+    ],
+    "fresh_fixture_leaves": 6,
+    "children_per_leaf": 3,
+    "child_processes": 18,
+    "phases": [
+      "warm successful CREATE",
+      "critical exact EACCES or required stale-success sensitivity control",
+      "restored successful CREATE"
+    ],
+    "ordinary_entry_notify_calls": 3,
+    "delete_notify_calls": 0,
+    "executed_leaves": 0,
+    "executed_children": 0,
+    "helper_identity": "UID/EUID/GID/EGID65534, empty supplementary groups, zero effective/permitted/ambient capabilities; both existing traversal proof reads retained.",
+    "negative_control": "After authoritative root0777->0755, no explicit manual notification. Must observe STALE CREATE success with exact new inode/dentry/allocator increment/identity/payload. EACCES or other failure is FAIL/inconclusive, never a qualification pass. Normal admitted CREATE keeps product prefence.",
+    "positive": "After the same authoritative mode change, only ordinary EntryNotify(root protocol NodeID1, cachedWarmName), require actual OK, then exact child EACCES and unchanged full Namespace snapshot plus original/warm contents.",
+    "critical_window": "No mounted root Stat/Chmod/Sync or unrelated manual notification. Content oracles use core Lookup/OpenData/ReadAt/Release. ReadAt internally releases read result. Proof reads remain mandatory and may refresh permissions after correct notification; no CREATE-only GETATTR attribution.",
+    "root_nodeid": "FUSE_ROOT_ID1 is a reserved protocol constant; not arbitrary stable storage inode mapping. Delete requires actual child protocol NodeID and is not covered.",
+    "metadata_barrier": "Warm and successful CREATE use same mounted FD Write->Sync->Close, then core.SyncMetadata. This is metadata drain, not RELEASE join. Snapshot drift must remain failure; no relaxed oracle or silent retry.",
+    "lifecycle": "Unchanged SDK fixture: actual private capability+notification OK before arrange, strict new dev_t/sysfs/process-FD/fstype/options; unchanged Unmount->Server-owned full Serve/OnUnmount done->FD restore->core.Close. Failed/unsafe owned resources are retained.",
+    "boundary": "Controlled daemon notification-contract probe, not multiwriter/cross-export support or ACL qualification."
+  },
+  "actual_format": {
+    "authorization": "Root authorizes one read-only-source gofmt after source review; no test/compiler/runtime action in this phase.",
+    "source_before": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/harness/cpfs_parent_entry_dac_linux_test.go",
+      "bytes": 9533,
+      "sha256": "ad2ab81ecdb17f3b666e9fa8cd54a67a452a72e353e58f8f5d44daca64d9d64c"
+    },
+    "started_utc": "2026-11-16T17:31:36.173947+00:00",
+    "argv": [
+      "taskset",
+      "-c",
+      "0",
+      "/usr/local/go/bin/gofmt",
+      "/data1/compactfs-parent-entry-dac-4m9tbwci/harness/cpfs_parent_entry_dac_linux_test.go"
+    ],
+    "exit_code": 0,
+    "seconds": 0.0037662400864064693,
+    "formatted": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/format-v1/cpfs_parent_entry_dac_linux_test.go",
+      "bytes": 9537,
+      "sha256": "46ec9b48603f8f7e47d18bfb38390502bb4472fe293489f161b8221ffb79f612"
+    },
+    "stderr": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/format-v1/gofmt.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "source_after": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/harness/cpfs_parent_entry_dac_linux_test.go",
+      "bytes": 9533,
+      "sha256": "ad2ab81ecdb17f3b666e9fa8cd54a67a452a72e353e58f8f5d44daca64d9d64c"
+    },
+    "ended_utc": "2026-11-16T17:31:36.177814+00:00"
+  },
+  "actual_compile": {
+    "schema": "cpfs-parent-entry-dac-compile-v1",
+    "started_utc": "2026-11-16T17:33:28.864777+00:00",
+    "plan": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/root-compile-plan.json",
+      "bytes": 3552,
+      "sha256": "305044e6912f56d7c5532f41eb66fdf9220a0a215429a0150b79d2e2b06c9e97"
+    },
+    "test_elf_executed": false,
+    "credentials_executed": false,
+    "module_device_mount_actions": false,
+    "command": {
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "/usr/local/go/bin/go",
+        "test",
+        "-mod=readonly",
+        "-c",
+        "-o",
+        "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/cpfs-parent-entry-dac.test",
+        "./export/fuse"
+      ],
+      "cwd": "/data1/compactfs-parent-entry-dac-4m9tbwci/source",
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": "",
+        "GOEXPERIMENT": "",
+        "GOAMD64": null,
+        "GOOS": null,
+        "GOARCH": null,
+        "GOGC": null,
+        "GODEBUG": null,
+        "GOMEMLIMIT": null
+      },
+      "started_utc": "2026-11-16T17:33:29.168844+00:00",
+      "pid": 965570,
+      "pgid": 965570,
+      "exit_code": 0,
+      "ended_utc": "2026-11-16T17:33:34.639488+00:00",
+      "seconds": 5.470649736002088,
+      "stdout": {
+        "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/compile.stdout",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/compile.stderr",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "group_live": []
+    },
+    "source_files_verified": 1585,
+    "source_unchanged_after_compile": true,
+    "historical_source_unchanged": true,
+    "binary": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/cpfs-parent-entry-dac.test",
+      "bytes": 52815117,
+      "sha256": "b5a59bd97ff04d7e74b232c513b128dfa2a06776cf23be4e4cc97b2bc2210df8"
+    },
+    "source_manifest": {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/source-manifest.json",
+      "bytes": 267953,
+      "sha256": "41b2a00f18c5729960bbd99f27d395e322655afa2a9a61114d5c04d259093cc5"
+    },
+    "compile_passed": true,
+    "installed_before": {
+      "path": "/usr/bin/compactfs",
+      "bytes": 55110644,
+      "sha256": "f12493662e52392ce0f091f41c9b4186f8764fc80d93867c681caf7d5386858d"
+    },
+    "installed_after": {
+      "path": "/usr/bin/compactfs",
+      "bytes": 55110644,
+      "sha256": "f12493662e52392ce0f091f41c9b4186f8764fc80d93867c681caf7d5386858d"
+    },
+    "mountinfo_equal": true,
+    "modules_equal": true,
+    "installed_equal": true,
+    "cpfs_module_present": false,
+    "ended_utc": "2026-11-16T17:33:34.967213+00:00"
+  },
+  "references": [
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/manifest-v1.json",
+      "bytes": 2072,
+      "sha256": "c3496d1956e340b521683db98d6ea9135fe103668030a3904e215d172f197ebb"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/plan-v1.json",
+      "bytes": 8992,
+      "sha256": "30406d56108b45cd1ece8f1bb5a15fb4f2e86633a3671a5df45cedd2eb556b0d"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/new-test-v1.patch",
+      "bytes": 9846,
+      "sha256": "6181d804658ee352de28ffded479eecbf1b59f8b7cfe17a6feee65ecb916203c"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/harness/cpfs_parent_entry_dac_linux_test.go",
+      "bytes": 9533,
+      "sha256": "ad2ab81ecdb17f3b666e9fa8cd54a67a452a72e353e58f8f5d44daca64d9d64c"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/format-v1/record.json",
+      "bytes": 1347,
+      "sha256": "acf95ba7d957e4a31204c7aec4e9675d87e74c76e581aa36bd7ef0a648a1c8a2"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/format-v1/cpfs_parent_entry_dac_linux_test.go",
+      "bytes": 9537,
+      "sha256": "46ec9b48603f8f7e47d18bfb38390502bb4472fe293489f161b8221ffb79f612"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/root-compile-plan.json",
+      "bytes": 3552,
+      "sha256": "305044e6912f56d7c5532f41eb66fdf9220a0a215429a0150b79d2e2b06c9e97"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/root-compile-once.py",
+      "bytes": 5616,
+      "sha256": "9a451a183c05d85f07151ad5207979dfbd8eff18f00767ed27b4231a29b95b20"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/terminal.json",
+      "bytes": 2754,
+      "sha256": "338be5b624caf4b17719e460fc59d26281bc133023a86a7cecd6de3d577bd88c"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/source-manifest.json",
+      "bytes": 267953,
+      "sha256": "41b2a00f18c5729960bbd99f27d395e322655afa2a9a61114d5c04d259093cc5"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/compile.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/compile.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/cpfs-parent-entry-dac.test",
+      "bytes": 52815117,
+      "sha256": "b5a59bd97ff04d7e74b232c513b128dfa2a06776cf23be4e4cc97b2bc2210df8"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/before.mountinfo",
+      "bytes": 4944,
+      "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/after.mountinfo",
+      "bytes": 4944,
+      "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/before.modules",
+      "bytes": 8023,
+      "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+    },
+    {
+      "path": "/data1/compactfs-parent-entry-dac-4m9tbwci/validation/after.modules",
+      "bytes": 8023,
+      "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+    }
+  ],
+  "runtime_prerequisites": [
+    "Existing pending base coexistence module identity approval must be answered first; no new authorization is inferred from compilation.",
+    "Base identity first, then corrected V2 kernel candidate; run this Entry regression, existing DAC and late-wire cases before performance.",
+    "No ELF/init/helper/credentials/device/module/mount or benchmark execution in this step."
+  ],
+  "limits": [
+    "No runtime PASS count; 6 leaves and18 children describe future source paths only.",
+    "No DeleteNotify/ACL/crash-recovery/full xfstests or performance qualification.",
+    "No claim that fewer protocol round trips have already improved throughput or achieved XFS parity.",
+    "The inherited1584-file tree includes external experimental Go protocol/lifecycle overlays; it is not the current product tree.",
+    "Controller stdout was returned through the tool; compile stdout/stderr and the final terminal record are separately persisted."
+  ]
+}
