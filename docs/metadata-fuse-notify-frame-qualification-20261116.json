@@ -1,0 +1,1024 @@
+{
+  "schema": "compactfs-fixed-notify-frame-first-qualification-summary-v1",
+  "source_revision": "7b7c9db263e1002744f2ffa5eb9695dace90b3d1",
+  "outcome": {
+    "runtime_adopted": false,
+    "common_tests_adopted": false,
+    "compiler_gate_passed": true,
+    "component_allocation_gate_passed": true,
+    "mounted_qa_passed": false,
+    "fuse_smoke_executed": false,
+    "fuse_formal_executed": false,
+    "first_failure_cause_established": false
+  },
+  "environment": {
+    "go": "go1.26.0",
+    "platform": "linux/amd64",
+    "green_tea": "default; no collector A/B",
+    "GOMAXPROCS": 8,
+    "affinity": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "controller_affinity": [
+      0
+    ],
+    "GOWORK": "off",
+    "ordinary_product_CGO_ENABLED": 0,
+    "race_CGO_ENABLED": 1,
+    "whole_host_cpu_exclusive": false,
+    "GOGC": null,
+    "GOMEMLIMIT": null,
+    "GODEBUG": null,
+    "GOEXPERIMENT": null
+  },
+  "runtime_scope": {
+    "paths": [
+      "third_party/go-fuse/fuse/fusefd_linux.go",
+      "third_party/go-fuse/fuse/server_notify_linux.go"
+    ],
+    "wire_bytes": 40,
+    "fd_reference": "held until all direct write and EAGAIN poll operations finish",
+    "fallbacks": [
+      "Debug",
+      "no FD",
+      "nil writer",
+      "unchanged non-Linux implementation"
+    ],
+    "private_custom_writer_limit": "Real FD with a non-nil private custom writev hook uses the fixed path; no general custom-writer compatibility claim.",
+    "cold_escape": "poll packet, error and callback still escape",
+    "no_new_EINTR_or_short_write_retry": true
+  },
+  "common_tests": {
+    "identical_formatted_test_sha256": "594c006d3e1f21369c1a0f10b5e289226d6f7dd5aa45de843d58524140076b7a",
+    "normal_per_tree": {
+      "pass_events_including_parents": 14,
+      "passing_leaves": 12,
+      "fail": 0,
+      "skip": 0
+    },
+    "race_count_10_per_tree": {
+      "pass_events_including_parents": 140,
+      "passing_leaves": 120,
+      "fail": 0,
+      "skip": 0
+    },
+    "darwin_amd64": [
+      "fuse and fs compilation passed in each tree; no non-Linux execution"
+    ],
+    "coverage_limit": "Injected EINTR/EINVAL are RawConn cerr, not actual syscall interruption or partial writes."
+  },
+  "predeclared_component_gate": {
+    "pairs": 6,
+    "order": "AB/BA alternating",
+    "benchtime": "2s",
+    "rows": 24,
+    "actual_server": "each paired B/op and allocs/op strictly decrease",
+    "generic_control": "each paired B/op and allocs/op equal",
+    "timing_gate": false,
+    "process_precheck": "Environment test outside benchmark timer confirms actual affinity 8-15 and GOMAX8"
+  },
+  "component": {
+    "scope": "Owned blocking AF_UNIX SOCK_SEQPACKET real notification send plus peer.Read and exact wire checks; benchmark allocation gate only. No FUSE/XFS throughput or crash durability claim. Injected error tests cover RawConn cerr, not real direct-syscall EINTR/partial.",
+    "passed": true,
+    "timing_gate": false,
+    "command_count": 12,
+    "row_count": 24,
+    "pair_count": 12,
+    "rows": [
+      {
+        "block": 0,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1548460,
+        "ns_per_op": 1558.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-00-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-00-base.stdout",
+        "stdout_sha256": "f726e917eefe944504ddeaff09bdb4b5489cda245733e861d3e755d9884f7aab"
+      },
+      {
+        "block": 0,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1575744,
+        "ns_per_op": 1550.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-00-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-00-base.stdout",
+        "stdout_sha256": "f726e917eefe944504ddeaff09bdb4b5489cda245733e861d3e755d9884f7aab"
+      },
+      {
+        "block": 0,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2055910,
+        "ns_per_op": 1221.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-00-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-00-candidate.stdout",
+        "stdout_sha256": "4ec8eefd1ad992917be17f354289cdb93afd9cd513d6c6f69ef6454967fdb732"
+      },
+      {
+        "block": 0,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1567794,
+        "ns_per_op": 1534.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-00-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-00-candidate.stdout",
+        "stdout_sha256": "4ec8eefd1ad992917be17f354289cdb93afd9cd513d6c6f69ef6454967fdb732"
+      },
+      {
+        "block": 1,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2051314,
+        "ns_per_op": 1208.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-01-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-01-candidate.stdout",
+        "stdout_sha256": "aa988e3fc8c4fbc89803953830fc196c0865c4326fac26bf24f250bed30ee237"
+      },
+      {
+        "block": 1,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1539720,
+        "ns_per_op": 1565.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-01-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-01-candidate.stdout",
+        "stdout_sha256": "aa988e3fc8c4fbc89803953830fc196c0865c4326fac26bf24f250bed30ee237"
+      },
+      {
+        "block": 1,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1536310,
+        "ns_per_op": 1562.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-01-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-01-base.stdout",
+        "stdout_sha256": "b821ef952ae666533e423653e68eb199b9e30530ca58da2b57dd13652fddd4f2"
+      },
+      {
+        "block": 1,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1533898,
+        "ns_per_op": 1573.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-01-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-01-base.stdout",
+        "stdout_sha256": "b821ef952ae666533e423653e68eb199b9e30530ca58da2b57dd13652fddd4f2"
+      },
+      {
+        "block": 2,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1526574,
+        "ns_per_op": 1558.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-02-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-02-base.stdout",
+        "stdout_sha256": "8b19abe32a77f7e6293df1fb8516e9e3038206665552fc89c0e76e53c32826ec"
+      },
+      {
+        "block": 2,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1570674,
+        "ns_per_op": 1549.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-02-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-02-base.stdout",
+        "stdout_sha256": "8b19abe32a77f7e6293df1fb8516e9e3038206665552fc89c0e76e53c32826ec"
+      },
+      {
+        "block": 2,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2030306,
+        "ns_per_op": 1167.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-02-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-02-candidate.stdout",
+        "stdout_sha256": "26a8d92ea79aff36925251d4bf1ee888edf60899a93d65ca0070f6a8114412a2"
+      },
+      {
+        "block": 2,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1550605,
+        "ns_per_op": 1558.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-02-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-02-candidate.stdout",
+        "stdout_sha256": "26a8d92ea79aff36925251d4bf1ee888edf60899a93d65ca0070f6a8114412a2"
+      },
+      {
+        "block": 3,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2046586,
+        "ns_per_op": 1178.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-03-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-03-candidate.stdout",
+        "stdout_sha256": "3c76244d9e4d3ec5724da06822fc51d9f9999f0598bc9a4354b738917efe1cec"
+      },
+      {
+        "block": 3,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1515102,
+        "ns_per_op": 1544.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-03-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-03-candidate.stdout",
+        "stdout_sha256": "3c76244d9e4d3ec5724da06822fc51d9f9999f0598bc9a4354b738917efe1cec"
+      },
+      {
+        "block": 3,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1561965,
+        "ns_per_op": 1540.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-03-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-03-base.stdout",
+        "stdout_sha256": "482877b1d312611d08eb4ab93d4527d9a7fce5a837e862d19007c827774f198f"
+      },
+      {
+        "block": 3,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1528555,
+        "ns_per_op": 1533.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-03-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-03-base.stdout",
+        "stdout_sha256": "482877b1d312611d08eb4ab93d4527d9a7fce5a837e862d19007c827774f198f"
+      },
+      {
+        "block": 4,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1575067,
+        "ns_per_op": 1568.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-04-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-04-base.stdout",
+        "stdout_sha256": "5851fe11fcac6c78303e530bff2b39193411814784dba8d39d7d22ed0f6bb77d"
+      },
+      {
+        "block": 4,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1566075,
+        "ns_per_op": 1545.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-04-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-04-base.stdout",
+        "stdout_sha256": "5851fe11fcac6c78303e530bff2b39193411814784dba8d39d7d22ed0f6bb77d"
+      },
+      {
+        "block": 4,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2071717,
+        "ns_per_op": 1164.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-04-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-04-candidate.stdout",
+        "stdout_sha256": "9e68f0cca12e32a39b8b8ce55e341bb263408264b8e9326640e1f5b1ac5340ae"
+      },
+      {
+        "block": 4,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1544031,
+        "ns_per_op": 1545.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-04-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-04-candidate.stdout",
+        "stdout_sha256": "9e68f0cca12e32a39b8b8ce55e341bb263408264b8e9326640e1f5b1ac5340ae"
+      },
+      {
+        "block": 5,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 2045893,
+        "ns_per_op": 1187.0,
+        "bytes_per_op": 0,
+        "allocs_per_op": 0,
+        "source_command": "bench-05-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-05-candidate.stdout",
+        "stdout_sha256": "08072daaa25973545cfd9dab716d75da94b21a29cf3a46f78038caf3e187f652"
+      },
+      {
+        "block": 5,
+        "side": "candidate",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1540046,
+        "ns_per_op": 1561.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-05-candidate",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-05-candidate.stdout",
+        "stdout_sha256": "08072daaa25973545cfd9dab716d75da94b21a29cf3a46f78038caf3e187f652"
+      },
+      {
+        "block": 5,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "iterations": 1529754,
+        "ns_per_op": 1567.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-05-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-05-base.stdout",
+        "stdout_sha256": "7483fc107afd0e7eac226024ed5fd6b2e3c99233d9e7ce6beb67360886de42b1"
+      },
+      {
+        "block": 5,
+        "side": "base",
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "iterations": 1569786,
+        "ns_per_op": 1548.0,
+        "bytes_per_op": 176,
+        "allocs_per_op": 5,
+        "source_command": "bench-05-base",
+        "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/bench-05-base.stdout",
+        "stdout_sha256": "7483fc107afd0e7eac226024ed5fd6b2e3c99233d9e7ce6beb67360886de42b1"
+      }
+    ],
+    "summary": [
+      {
+        "name": "BenchmarkPrivateNotifyFrameServer",
+        "base": {
+          "samples": 6,
+          "bytes_per_op": [
+            176
+          ],
+          "allocs_per_op": [
+            5
+          ],
+          "median_ns_per_op": 1560.0,
+          "min_ns_per_op": 1540.0,
+          "max_ns_per_op": 1568.0,
+          "cv_population": 0.005953878238993202
+        },
+        "candidate": {
+          "samples": 6,
+          "bytes_per_op": [
+            0
+          ],
+          "allocs_per_op": [
+            0
+          ],
+          "median_ns_per_op": 1182.5,
+          "min_ns_per_op": 1164.0,
+          "max_ns_per_op": 1221.0,
+          "cv_population": 0.01754835030246291
+        },
+        "median_paired_ns_ratio_candidate_over_base": 0.7612167347649159
+      },
+      {
+        "name": "BenchmarkPrivateNotifyFrameProtocolControl",
+        "base": {
+          "samples": 6,
+          "bytes_per_op": [
+            176
+          ],
+          "allocs_per_op": [
+            5
+          ],
+          "median_ns_per_op": 1548.5,
+          "min_ns_per_op": 1533.0,
+          "max_ns_per_op": 1573.0,
+          "cv_population": 0.007668549567638583
+        },
+        "candidate": {
+          "samples": 6,
+          "bytes_per_op": [
+            176
+          ],
+          "allocs_per_op": [
+            5
+          ],
+          "median_ns_per_op": 1551.5,
+          "min_ns_per_op": 1534.0,
+          "max_ns_per_op": 1565.0,
+          "cv_population": 0.0070563483944791104
+        },
+        "median_paired_ns_ratio_candidate_over_base": 1.0029051000645577
+      }
+    ]
+  },
+  "qa_commands": [
+    {
+      "label": "candidate-product-all-tests",
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "go",
+        "test",
+        "-mod=readonly",
+        "-json",
+        "-count=1",
+        "-timeout=15m",
+        "./...",
+        "github.com/hanwen/go-fuse/v2/fuse",
+        "github.com/hanwen/go-fuse/v2/fs"
+      ],
+      "cwd": "/data1/compactfs-notify-frame-qualification-d__ckjt1/sources/candidate",
+      "started_ns": 1794831878891484970,
+      "started_monotonic_ns": 1059355865405330,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOGC": null,
+        "GOMEMLIMIT": null,
+        "GODEBUG": null,
+        "COMPACTFS_TEST_FUSE": null
+      },
+      "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-product-all-tests.stdout",
+      "stderr": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-product-all-tests.stderr",
+      "status": "passed",
+      "pid": 859289,
+      "owned_process_group": 859289,
+      "observed_affinity": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ended_ns": 1794831921361783730,
+      "ended_monotonic_ns": 1059398335704416,
+      "exit_code": 0,
+      "stdout_sha256": "9367507e23e2b43d7d6dcba927504f6443b8ac8c5a5d8af85f44c0e23ef90c99",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "candidate-product-vet",
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "go",
+        "vet",
+        "-mod=readonly",
+        "./...",
+        "github.com/hanwen/go-fuse/v2/fuse",
+        "github.com/hanwen/go-fuse/v2/fs"
+      ],
+      "cwd": "/data1/compactfs-notify-frame-qualification-d__ckjt1/sources/candidate",
+      "started_ns": 1794831921367215616,
+      "started_monotonic_ns": 1059398341135950,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOGC": null,
+        "GOMEMLIMIT": null,
+        "GODEBUG": null,
+        "COMPACTFS_TEST_FUSE": null
+      },
+      "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-product-vet.stdout",
+      "stderr": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-product-vet.stderr",
+      "status": "passed",
+      "pid": 863269,
+      "owned_process_group": 863269,
+      "observed_affinity": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ended_ns": 1794831923434771359,
+      "ended_monotonic_ns": 1059400408692094,
+      "exit_code": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "candidate-export-fork-race",
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "go",
+        "test",
+        "-mod=readonly",
+        "-race",
+        "-json",
+        "-count=1",
+        "-timeout=15m",
+        "github.com/hanwen/go-fuse/v2/fuse",
+        "github.com/hanwen/go-fuse/v2/fs",
+        "./export/fuse"
+      ],
+      "cwd": "/data1/compactfs-notify-frame-qualification-d__ckjt1/sources/candidate",
+      "started_ns": 1794831923435802439,
+      "started_monotonic_ns": 1059400409722444,
+      "environment": {
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOGC": null,
+        "GOMEMLIMIT": null,
+        "GODEBUG": null,
+        "COMPACTFS_TEST_FUSE": null
+      },
+      "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-export-fork-race.stdout",
+      "stderr": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-export-fork-race.stderr",
+      "status": "passed",
+      "pid": 864511,
+      "owned_process_group": 864511,
+      "observed_affinity": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ended_ns": 1794831933312754040,
+      "ended_monotonic_ns": 1059410286674507,
+      "exit_code": 0,
+      "stdout_sha256": "bf6f99d0747595038dda84f6b4548438ab1fe88d04cc7beff10086636119d735",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "candidate-mounted-tests",
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "go",
+        "test",
+        "-mod=readonly",
+        "-json",
+        "-count=1",
+        "-timeout=15m",
+        "-run",
+        "^TestMounted",
+        "./export/fuse"
+      ],
+      "cwd": "/data1/compactfs-notify-frame-qualification-d__ckjt1/sources/candidate",
+      "started_ns": 1794831933314093241,
+      "started_monotonic_ns": 1059410288013223,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOGC": null,
+        "GOMEMLIMIT": null,
+        "GODEBUG": null,
+        "COMPACTFS_TEST_FUSE": "1"
+      },
+      "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-mounted-tests.stdout",
+      "stderr": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-mounted-tests.stderr",
+      "status": "failed",
+      "pid": 865144,
+      "owned_process_group": 865144,
+      "observed_affinity": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ended_ns": 1794831936984277415,
+      "ended_monotonic_ns": 1059413958197730,
+      "exit_code": 1,
+      "stdout_sha256": "00dcc8893cdf89aaf741b1097871654176e4311cf50570564d50a822b5654111",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "qa_event_summary": [
+    {
+      "command": "candidate-product-all-tests",
+      "test_terminal_event_counts_including_parents": {
+        "pass": 2624,
+        "skip": 30,
+        "fail": 0
+      },
+      "leaf_test_terminal_counts": {
+        "pass": 2310,
+        "skip": 30,
+        "fail": 0
+      },
+      "package_terminal_counts": {
+        "pass": 52,
+        "skip": 11,
+        "fail": 0
+      },
+      "failed_tests": [],
+      "skipped_tests": [
+        "TestMountedDirectIORejectsSharedMmap",
+        "TestMountedWriteThroughFailures",
+        "TestMountedCreateReadAfterWrite",
+        "TestMountedDevicePolicy",
+        "TestMountedDirectoryNoGaps",
+        "TestMountedDirectoryDotsAndRename",
+        "TestMountedHardlinks",
+        "TestMountedExclusiveMetadataLateReply",
+        "TestMountedExclusiveMetadataDirectoryAndMmap",
+        "TestMountedExclusiveScopedCreateLateWire",
+        "TestMountedExclusiveMetadataParentLateWireReply",
+        "TestMountedSharedMmap",
+        "TestMountedMmapFaultCancellation",
+        "TestNegativeDentryCache",
+        "TestMountedOpenUnlinkAndDirectoryReplacement",
+        "TestMountedPermissions",
+        "TestMountedRenameat2NoReplaceAndExchange",
+        "TestMountedSeekEOFAndOpenUnlink",
+        "TestMountedExclusiveCoreSetAttrLateReply",
+        "TestMountedExclusiveCoreSetAttrFailedFlush",
+        "TestMountedSparseTruncate",
+        "TestMountedSpecialFiles",
+        "TestMountedStatfsVisibleInDF",
+        "TestMountedTimestamps",
+        "TestMountedXattrs",
+        "TestMountedXattrPermissions",
+        "TestMountedCapabilityXattrUnsupported",
+        "TestComputeRealProcessesDiscoveryProxyAndFallback",
+        "TestMetaSupervisorRealFenceReplacementAndClientReconnect",
+        "TestAttributesQueuePrepareSeeds"
+      ],
+      "stdout_sha256": "9367507e23e2b43d7d6dcba927504f6443b8ac8c5a5d8af85f44c0e23ef90c99"
+    },
+    {
+      "command": "candidate-export-fork-race",
+      "test_terminal_event_counts_including_parents": {
+        "pass": 224,
+        "skip": 27,
+        "fail": 0
+      },
+      "leaf_test_terminal_counts": {
+        "pass": 193,
+        "skip": 27,
+        "fail": 0
+      },
+      "package_terminal_counts": {
+        "pass": 3,
+        "skip": 0,
+        "fail": 0
+      },
+      "failed_tests": [],
+      "skipped_tests": [
+        "TestMountedDirectIORejectsSharedMmap",
+        "TestMountedWriteThroughFailures",
+        "TestMountedCreateReadAfterWrite",
+        "TestMountedDevicePolicy",
+        "TestMountedDirectoryNoGaps",
+        "TestMountedDirectoryDotsAndRename",
+        "TestMountedHardlinks",
+        "TestMountedExclusiveMetadataLateReply",
+        "TestMountedExclusiveMetadataDirectoryAndMmap",
+        "TestMountedExclusiveScopedCreateLateWire",
+        "TestMountedExclusiveMetadataParentLateWireReply",
+        "TestMountedSharedMmap",
+        "TestMountedMmapFaultCancellation",
+        "TestNegativeDentryCache",
+        "TestMountedOpenUnlinkAndDirectoryReplacement",
+        "TestMountedPermissions",
+        "TestMountedRenameat2NoReplaceAndExchange",
+        "TestMountedSeekEOFAndOpenUnlink",
+        "TestMountedExclusiveCoreSetAttrLateReply",
+        "TestMountedExclusiveCoreSetAttrFailedFlush",
+        "TestMountedSparseTruncate",
+        "TestMountedSpecialFiles",
+        "TestMountedStatfsVisibleInDF",
+        "TestMountedTimestamps",
+        "TestMountedXattrs",
+        "TestMountedXattrPermissions",
+        "TestMountedCapabilityXattrUnsupported"
+      ],
+      "stdout_sha256": "bf6f99d0747595038dda84f6b4548438ab1fe88d04cc7beff10086636119d735"
+    },
+    {
+      "command": "candidate-mounted-tests",
+      "test_terminal_event_counts_including_parents": {
+        "pass": 208,
+        "skip": 0,
+        "fail": 2
+      },
+      "leaf_test_terminal_counts": {
+        "pass": 173,
+        "skip": 0,
+        "fail": 1
+      },
+      "package_terminal_counts": {
+        "pass": 0,
+        "skip": 0,
+        "fail": 1
+      },
+      "failed_tests": [
+        "TestMountedExclusiveMetadataParentLateWireReply/pebble/suppress-parent-fence=true",
+        "TestMountedExclusiveMetadataParentLateWireReply"
+      ],
+      "skipped_tests": [],
+      "stdout_sha256": "00dcc8893cdf89aaf741b1097871654176e4311cf50570564d50a822b5654111"
+    }
+  ],
+  "first_failure": {
+    "test": "TestMountedExclusiveMetadataParentLateWireReply/pebble/suppress-parent-fence=true",
+    "file": "export/fuse/metadata_parent_wire_linux_test.go:318",
+    "parent_nlink_before": 2,
+    "parent_nlink_after": 3,
+    "parent_fences_before": 0,
+    "parent_fences_after": 2,
+    "expected_fence_delta": 1,
+    "negative_hook": "Matching parent notifications increment the test counter and return OK before actual Server.InodeNotify.",
+    "per_request_unique_and_status_available": false,
+    "cause": "Unresolved. Standard-library EINTR retry is a hypothesis requiring separate controlled inputs; no evidence establishes it for this first run.",
+    "rerun_performed": false
+  },
+  "terminal_resources": {
+    "schema": "notify-frame-qa-terminal-resources-v1",
+    "created_utc": "2026-11-16T12:27:04.431821+00:00",
+    "qa_outcome": "failed-first-mounted-test-run",
+    "last_command": {
+      "label": "candidate-mounted-tests",
+      "argv": [
+        "taskset",
+        "-c",
+        "8-15",
+        "go",
+        "test",
+        "-mod=readonly",
+        "-json",
+        "-count=1",
+        "-timeout=15m",
+        "-run",
+        "^TestMounted",
+        "./export/fuse"
+      ],
+      "cwd": "/data1/compactfs-notify-frame-qualification-d__ckjt1/sources/candidate",
+      "started_ns": 1794831933314093241,
+      "started_monotonic_ns": 1059410288013223,
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "8",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOGC": null,
+        "GOMEMLIMIT": null,
+        "GODEBUG": null,
+        "COMPACTFS_TEST_FUSE": "1"
+      },
+      "stdout": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-mounted-tests.stdout",
+      "stderr": "/data1/compactfs-notify-frame-qualification-d__ckjt1/logs/candidate-mounted-tests.stderr",
+      "status": "failed",
+      "pid": 865144,
+      "owned_process_group": 865144,
+      "observed_affinity": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "ended_ns": 1794831936984277415,
+      "ended_monotonic_ns": 1059413958197730,
+      "exit_code": 1,
+      "stdout_sha256": "00dcc8893cdf89aaf741b1097871654176e4311cf50570564d50a822b5654111",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "owned_process_groups_alive": [],
+    "mountinfo_identical": true,
+    "mountinfo_before_sha256": "e1fa1fe0005dd4298b588ffd223bb7945b4c06e8bf66a1a0e22a4ada9aa5366e",
+    "mountinfo_after_failure_sha256": "e1fa1fe0005dd4298b588ffd223bb7945b4c06e8bf66a1a0e22a4ada9aa5366e",
+    "mountinfo_added_lines": [],
+    "mountinfo_removed_lines": [],
+    "source_manifests": [
+      {
+        "label": "base",
+        "entries": 1573,
+        "sha256": "0f61cb848e679771b453e63c5b2eb845ba9d4f6c1b9936669755d4a185b68d4a",
+        "unchanged": true
+      },
+      {
+        "label": "candidate",
+        "entries": 1574,
+        "sha256": "50c70c4d87406e68c7e1e4f1e96483f04edbc175143cd058a28a475c67e6dee8",
+        "unchanged": true
+      }
+    ],
+    "product_sha256": {
+      "base": "5846eaaf1eb6be29860e848b690c14d228caf60db01f87baa5963f83e26c1d15",
+      "candidate": "3a5ba1885781345464d41f0961c3d3f00a6e7ffee4dd0a169b7fb6881ec4efac"
+    }
+  },
+  "limits": [
+    "No FUSE/XFS performance sample, no GC CPU reduction measurement, no end-to-end gain claim.",
+    "No full xfstests or crash durability certification.",
+    "All first-attempt logs and inputs retained; controlled diagnostic or corrected fixture must use a separate cohort.",
+    "Main runtime, installed binaries, production mounts and configuration unchanged."
+  ],
+  "artifact_refs": [
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/candidate.patch",
+      "sha256": "8dab4e2a77a98cb072f6ec59d6f19ffad0a54630ba9d7192e0175930191cd515",
+      "bytes": 2829
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/static-provenance.json",
+      "sha256": "bd5a0bb36aef660fefe27afd97eb7ab690dd7bbbbdb34de095089ba93f79321e",
+      "bytes": 1153
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/scope-addendum-v2.json",
+      "sha256": "8aa856a8ff3b077867944809017be4fe80b7e10e673a74902c646688e27737ae",
+      "bytes": 1226
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/harness/notify_frame_private_linux_test.go",
+      "sha256": "594c006d3e1f21369c1a0f10b5e289226d6f7dd5aa45de843d58524140076b7a",
+      "bytes": 13663
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/harness/run-qualification.py",
+      "sha256": "132f32adf842227b1a6e612b004a22ea4cbe38e7a333b898599a0e2a877dca60",
+      "bytes": 2430
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/harness/run-stage.py",
+      "sha256": "3d050156bf48a1c790f644cd273c9848ecef3ad92608ad9cc73cdb8dae243d89",
+      "bytes": 4370
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/harness/analyze-components.py",
+      "sha256": "2c8d1695bff97e8dc4d1d26e5851f0f8153146aa19c0bf9c9d54eb16d7f09563",
+      "bytes": 3563
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/gofmt-record.json",
+      "sha256": "546ed933b028047d6f3e52003fe54fd2decae09be1861cbd113a36010c388062",
+      "bytes": 1688
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/escape-build-record.json",
+      "sha256": "045e39bfcf815395e337aff3f7201c39d3e558a662e09e175ea5d1de0a6c15cf",
+      "bytes": 2418
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/common-test-record.json",
+      "sha256": "f12be591628c3bb39cc211ad187b3e1b21f5562a20caa51747c9e548df9c4d9a",
+      "bytes": 11477
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/component-allocation-gate.json",
+      "sha256": "2604e1ec54788296d6d53ba5cae56d304da8c56d8afff2df92cf0c49d4f1bb4e",
+      "bytes": 26736
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/build-record.json",
+      "sha256": "6a4d665c89b3cbcb6162a8773304b35fb77792b4482769b30739fc7d310638e0",
+      "bytes": 10969
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/qa-event-summary.json",
+      "sha256": "dd5eaca9c564abcbafeeb47eb595aa700ee5548700cffdedbfb2d9d0abe0a6da",
+      "bytes": 4021
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/qa-failure-terminal.json",
+      "sha256": "fcd192c6999c9fdba188f18a4a707bbcf19e8bb82c15acc9d658e779948d87af",
+      "bytes": 2443
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/qualification-first-attempt.json",
+      "sha256": "8112327396486bfbcba4dce485260782993ed0487cc4a6771eac993e20f1c273",
+      "bytes": 36985
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/source-base-before.json",
+      "sha256": "0f61cb848e679771b453e63c5b2eb845ba9d4f6c1b9936669755d4a185b68d4a",
+      "bytes": 249904
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/source-candidate-before.json",
+      "sha256": "50c70c4d87406e68c7e1e4f1e96483f04edbc175143cd058a28a475c67e6dee8",
+      "bytes": 250076
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/source-base-after.json",
+      "sha256": "0f61cb848e679771b453e63c5b2eb845ba9d4f6c1b9936669755d4a185b68d4a",
+      "bytes": 249904
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/source-candidate-after.json",
+      "sha256": "50c70c4d87406e68c7e1e4f1e96483f04edbc175143cd058a28a475c67e6dee8",
+      "bytes": 250076
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/first-attempt-index.json",
+      "sha256": "779d4281c1406509791069a1db520aae4252b3d8ee0d252c6b2f5539e17bc69d",
+      "bytes": 4083
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/README.qualification.md",
+      "sha256": "e122e929b473499d4b03a8a8101510808a25543ec7502e0008d9cce280e084cf",
+      "bytes": 6116
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/source.tar",
+      "sha256": "a873bf3cab31458d8dd28350c85714616ddf4c21d8f7b8808d776ab06f30ff25",
+      "bytes": 19097600
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/compactfs-base",
+      "sha256": "5846eaaf1eb6be29860e848b690c14d228caf60db01f87baa5963f83e26c1d15",
+      "bytes": 55205886
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-qualification-d__ckjt1/validation/compactfs-candidate",
+      "sha256": "3a5ba1885781345464d41f0961c3d3f00a6e7ffee4dd0a169b7fb6881ec4efac",
+      "bytes": 55210915
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-root-audit-oqx6liwu/audit.json",
+      "sha256": "c488f7a5b83d01d26a093b9c781ee78c9389a66812129558713f4df5d00c4ba1",
+      "bytes": 3636
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/runtime-static-review.json",
+      "sha256": "01dcde530beb4bd08db35977252f7e6aaafccf728c24a7a7a864ea345d76cda0",
+      "bytes": 3479
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/shared-test-static-review.json",
+      "sha256": "d8322529db96e89726aa98612b1ee3e3fb79b8e7c2d5ed750d8d0e3e32adb459",
+      "bytes": 2393
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-fuse-p1dawpt5/input-binding-precheck.json",
+      "sha256": "44e0896d18236be6587b4fa13e1d4b4cdecc17889cef0341091dd72dc2b92eff",
+      "bytes": 6144
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-fuse-p1dawpt5/mounted-first-failure-static.json",
+      "sha256": "a5a02a76132aaac43595a49971c26423c89248c116817d4822fc84627742ea1c",
+      "bytes": 4434
+    }
+  ]
+}
