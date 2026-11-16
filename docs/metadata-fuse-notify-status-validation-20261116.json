@@ -1,0 +1,55 @@
+{
+  "kind": "fuse-notify-status-switch-screen",
+  "date": "2026-11-16",
+  "binary": "compactfs",
+  "binary_sha256": "9ae7ebdbe10ec814042647642dbeed266cf592f50fe27808dd0b16258e5b3ddb",
+  "baseline_binary_sha256": "e5bf5d49f460c13fe031164e62aa0b98349396d0001ec4e25e7ccbad23499401",
+  "dataset": {
+    "filesystem": "/data1",
+    "operations": 20000,
+    "workers": 1,
+    "codec": "raw",
+    "metadata_engine": "native",
+    "writeback": false,
+    "kernel_metadata_cache": true,
+    "fresh_mount_per_sample": true
+  },
+  "base": {
+    "samples": 6,
+    "median_wall_ms": 1500.4865525,
+    "ops_per_second_from_median": 13329.009824631534
+  },
+  "candidate": {
+    "samples": 6,
+    "median_wall_ms": 1469.338475,
+    "ops_per_second_from_median": 13611.56761378622,
+    "relative_wall_change": -0.020760192105840138
+  },
+  "raw_results": {
+    "path": "/data1/compactfs-notify-switch-long/results.json",
+    "sha256": "1b006ff9933e24981933906f3e4b3a67b7fd25f9324c6373e17db166451ce31a"
+  },
+  "rejected_pool_screen": {
+    "path": "/data1/compactfs-notify-pool-ab/results.json",
+    "sha256": "a5ee09db51e32cdab612dbd16df0f08af5f5ba0ddc3d85710641b3e011f870d1",
+    "reason": "fresh-mount paired median regressed"
+  },
+  "functional_regression": {
+    "operations": 512,
+    "workers": 1,
+    "errors": 0,
+    "ops_per_second": 14771.746795410903,
+    "p50_us": 59.055,
+    "p95_us": 86.007,
+    "fresh_mount": true,
+    "binary_sha256": "9ae7ebdbe10ec814042647642dbeed266cf592f50fe27808dd0b16258e5b3ddb"
+  },
+  "semantics": [
+    "notification opcode and status unchanged",
+    "synchronous InodeNotify write and error propagation unchanged",
+    "parent attribute fence retained",
+    "no data or metadata confirmation boundary changed"
+  ],
+  "performance_evidence": false,
+  "xfs_parity": false
+}
