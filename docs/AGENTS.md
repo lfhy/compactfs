@@ -22,7 +22,7 @@
 
 [FUSE 回复传输候选筛选](metadata-fuse-reply-transport-screen-20261116.md)记录 iovec scratch 与固定 arity `writev` 的短、长窗口真实回归；长窗口分别回退 `readdir -4.18%/-0.09%`、`readdir-stat +3.57%/-3.09%`，未改 vendored go-fuse 主线。局部分配微基准不得外推为 FUSE/XFS 吞吐收益。
 
-[当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)记录当前主线完整预热后的 XFS 对照：热 `readdir` 已超过 XFS，热 `readdir-stat` 仍约低 11%；daemon 热测无元数据请求，剩余差距归于 FUSE VFS 属性路径。首次填充与共享挂载继续分开记录。
+[当前独占 FUSE 缓存热路径复测](metadata-fuse-exclusive-current-validation-20261116.md)记录当前主线完整预热后的 XFS 对照：热 `readdir` 已超过 XFS，热 `readdir-stat` 仍约低 11%；逐项热查询无 READDIRPLUS/LOOKUP/GETATTR，仍有每遍一次 OPENDIR；剩余差距不能仅凭计数全部归因 FUSE VFS。首次填充与共享挂载继续分开记录。
 
 [READDIRPLUS 批量 miss 回退优化](metadata-fuse-batch-nobyname-validation-20261116.md)记录批量登记返回成功后跳过重复按名称 miss 探测的 6 轮 fresh 对照；未登记项仍经过 `newChildState` 和普通注册回退，整体 XFS 差距仍需单独测量。
 

@@ -9,6 +9,8 @@
 | 热 `readdir` | 5,574,372 项/s | 5,127,507 项/s | 108.7% |
 | 热 `readdir-stat` | 622,730 项/s | 702,750 项/s | 88.6% |
 
-六轮热测期间 compactfs 的 `READDIRPLUS`、`LOOKUP` 和 `GETATTR` 增量均为 0；daemon 没有参与热测。`readdir` 已达到并超过同轮 XFS，`readdir-stat` 剩余约 11% 差距来自 FUSE VFS 的目录属性系统调用路径。扩大批窗口、改变 reader 数量、使用 `READDIRPLUS_AUTO` 或继续优化 bbolt 不会触及这一段路径，因此不改变默认 PLUS、共享挂载的一致性门禁或独占缓存资格条件。
+六轮热测期间 compactfs 的 `READDIRPLUS`、`LOOKUP` 和 `GETATTR` 增量均为 0；每个两遍样本仍有 2 次 `OPENDIR`，不能表述为 daemon 完全不参与。`readdir` 在本组样本中超过同轮 XFS，`readdir-stat` 仍约低 11%。计数证明逐项属性查询没有进入用户态元数据路径，但不能仅凭它将全部差距精确归因于 FUSE VFS，或将本组结果当成内核性能上限。
 
 首次填充仍需单独测量：它要经过约 4,169 个 4 KiB READDIRPLUS 请求，不能与热命中吞吐混报。普通共享挂载继续使用短 TTL，不开启目录页缓存；只有单写者、无 staging/history 的 CLI 挂载可以启用本报告的长租约。
+
+2026-11-16 证据复核：较早的[热 stat 内核采样](metadata-warm-kernel-profile-20261113.md)实际观察到 FUSE 权限、dentry 与属性缓存 hook；该采样属于不同源码和负载，不能代替本组 `readdir-stat` 的内核 profile，也不能把 hook 占比等同于全部吞吐差距。后续应分别验证首次 PLUS 填充与内核热命中，并保留客户端路径、内核路径和测量环境的归因边界。扩大 bridge 批窗口或优化 bbolt 不直接触及本组的逐项热查询；默认 PLUS、共享挂载的一致性门禁和独占缓存资格条件保持不变。

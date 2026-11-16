@@ -1,6 +1,6 @@
 # compactfs 项目地图
 
-[当前独占 FUSE 缓存热路径复测](../docs/metadata-fuse-exclusive-current-validation-20261116.md)记录完整预热后内核目录页缓存的当前上限：热 `readdir` 超过同轮 XFS，热 `readdir-stat` 仍有约 11% 的 FUSE VFS 属性路径差距；普通共享挂载不放宽一致性缓存条件。
+[当前独占 FUSE 缓存热路径复测](../docs/metadata-fuse-exclusive-current-validation-20261116.md)记录完整预热后的当前实测：热 `readdir` 超过同轮 XFS，热 `readdir-stat` 仍约低 11%；逐项热查询无用户态元数据请求，但不能将全部差距精确归因于 FUSE VFS；普通共享挂载不放宽一致性缓存条件。
 
 [FUSE 元数据后续候选筛选](../docs/metadata-fuse-followup-screen-20261115.md)记录协议登记、EntryOut 预格式化和父属性 snapshot 的 fresh A/B 负结果；主线仍保留完整 identity、错误回退和一致性门禁。
 
