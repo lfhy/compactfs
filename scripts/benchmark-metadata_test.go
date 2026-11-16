@@ -51,7 +51,7 @@ func TestRunQueriesCountsAndOptionalLatency(t *testing.T) {
 				if sample {
 					latencies = make([]int64, operations)
 				}
-				result := runQueries(action, paths, operations, 16, latencies)
+				result := runQueries(action, "random", paths, operations, 16, latencies)
 				if result.operations != operations || result.failures != 0 || result.firstError != "" {
 					t.Fatalf("successful queries: %+v", result)
 				}
@@ -62,9 +62,65 @@ func TestRunQueriesCountsAndOptionalLatency(t *testing.T) {
 				}
 			})
 		}
-		result := runQueries(action, []string{filepath.Join(root, "missing")}, 11, 16, nil)
+		result := runQueries(action, "random", []string{filepath.Join(root, "missing")}, 11, 16, nil)
 		if result.operations != 11 || result.failures != 11 || result.firstError == "" {
 			t.Fatalf("failed queries not accounted for: %+v", result)
+		}
+	}
+}
+
+func TestRunQueriesSequentialCoverage(t *testing.T) {
+	root := t.TempDir()
+	paths := queryPaths(root, 6, 2)
+	for i, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		// Missing entries expose which part of the real path set was visited.
+		if i == 1 || i == 4 {
+			continue
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []string{"stat", "lookup"} {
+		for _, tc := range []struct {
+			name                 string
+			operations, parallel int
+			failures             int64
+		}{
+			{name: "prefix before missing", operations: 1, parallel: 1},
+			{name: "first missing", operations: 2, parallel: 1, failures: 1},
+			{name: "before second directory missing", operations: 4, parallel: 1, failures: 1},
+			{name: "complete path set", operations: 6, parallel: 1, failures: 2},
+			{name: "wrap into second pass", operations: 8, parallel: 1, failures: 3},
+			{name: "uneven worker partition and wrap", operations: 13, parallel: 4, failures: 4},
+			{name: "more workers than operations", operations: 6, parallel: 16, failures: 2},
+		} {
+			t.Run(action+"/"+tc.name, func(t *testing.T) {
+				latencies := make([]int64, tc.operations)
+				result := runQueries(action, "sequential", paths, tc.operations, tc.parallel, latencies)
+				if result.operations != int64(tc.operations) || result.failures != tc.failures {
+					t.Fatalf("path coverage: %+v; want operations=%d failures=%d", result, tc.operations, tc.failures)
+				}
+				if tc.failures == 0 && result.firstError != "" {
+					t.Fatalf("unexpected first error: %q", result.firstError)
+				}
+				if tc.parallel == 1 && tc.failures > 0 {
+					if action == "stat" && !strings.Contains(result.firstError, paths[1]) {
+						t.Fatalf("first missing path was not visited in order: %q", result.firstError)
+					}
+					if action == "lookup" && result.firstError != unix.ENOENT.Error() {
+						t.Fatalf("missing O_PATH lookup error: %q", result.firstError)
+					}
+				}
+				for i, duration := range latencies {
+					if duration <= 0 {
+						t.Fatalf("operation %d was not sampled: %d", i, duration)
+					}
+				}
+			})
 		}
 	}
 }
@@ -155,6 +211,8 @@ func TestMetadataCLIRejectsMisleadingParameters(t *testing.T) {
 		{"-action", "lookup", "-repeats", "2"},
 		{"-action", "seed", "-repeats", "2"},
 		{"-action", "readdir", "-repeats", "0"},
+		{"-action", "stat", "-query-pattern", "stride"},
+		{"-action", "lookup", "-query-pattern", ""},
 	} {
 		_, output, code := runMetadataCLI(t, append([]string{"-root", t.TempDir()}, extra...)...)
 		if code != 2 {
@@ -174,8 +232,31 @@ func TestMetadataCLIStatReportsSampling(t *testing.T) {
 	}
 	for _, sample := range []bool{false, true} {
 		result, output, code := runMetadataCLI(t, "-root", root, "-files", "1", "-action", "stat", "-operations", "103", "-concurrency", "16", "-latency="+strconv.FormatBool(sample))
-		if code != 0 || result.Operations != 103 || result.Errors != 0 || !result.PathsPrecomputed || result.LatencySampled != sample || (result.P50NS > 0) != sample {
+		if code != 0 || result.Operations != 103 || result.Errors != 0 || !result.PathsPrecomputed || result.QueryPattern != "random" || result.LatencySampled != sample || (result.P50NS > 0) != sample {
 			t.Fatalf("sampling=%t report: code=%d %s", sample, code, output)
+		}
+	}
+}
+
+func TestMetadataCLISequentialQueryPattern(t *testing.T) {
+	root := t.TempDir()
+	paths := queryPaths(root, 6, 2)
+	for i, path := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if i == 4 {
+			continue
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, action := range []string{"stat", "lookup"} {
+		result, output, code := runMetadataCLI(t, "-root", root, "-files", "6", "-directories", "2", "-action", action,
+			"-operations", "13", "-concurrency", "4", "-query-pattern", "sequential", "-latency=false")
+		if code != 1 || result.Operations != 13 || result.Errors != 2 || result.QueryPattern != "sequential" || !result.PathsPrecomputed || result.LatencySampled {
+			t.Fatalf("sequential CLI did not cover and wrap the fixture: code=%d %s", code, output)
 		}
 	}
 }

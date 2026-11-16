@@ -38,6 +38,7 @@ type report struct {
 	Repeats          int     `json:"repeats"`
 	LatencySampled   bool    `json:"latency_sampled"`
 	PathsPrecomputed bool    `json:"paths_precomputed"`
+	QueryPattern     string  `json:"query_pattern,omitempty"`
 	Errors           int64   `json:"errors"`
 	FirstError       string  `json:"first_error,omitempty"`
 }
@@ -58,8 +59,9 @@ type queryResult struct {
 
 // Each worker owns its counters and latency slots until Wait returns. Paths
 // are immutable. There is no per-query shared counter or lock on success.
-func runQueries(action string, paths []string, operations, parallel int, latencies []int64) queryResult {
+func runQueries(action, pattern string, paths []string, operations, parallel int, latencies []int64) queryResult {
 	results := make([]queryResult, parallel)
+	sequential := pattern == "sequential"
 	var wg sync.WaitGroup
 	for w := 0; w < parallel; w++ {
 		wg.Add(1)
@@ -68,8 +70,13 @@ func runQueries(action string, paths []string, operations, parallel int, latenci
 			var result queryResult
 			state := uint64(20261104 + worker)
 			for i := worker; i < operations; i += parallel {
-				state = state*6364136223846793005 + 1442695040888963407
-				p := paths[(state>>16)%uint64(len(paths))]
+				var p string
+				if sequential {
+					p = paths[i%len(paths)]
+				} else {
+					state = state*6364136223846793005 + 1442695040888963407
+					p = paths[(state>>16)%uint64(len(paths))]
+				}
 				var started time.Time
 				if latencies != nil {
 					started = time.Now()
@@ -132,7 +139,8 @@ func main() {
 	root := flag.String("root", "", "owned isolated test directory")
 	files := flag.Int("files", 100000, "total file count")
 	dirs := flag.Int("directories", 1, "number of directories (files distributed evenly)")
-	operations := flag.Int("operations", 100000, "number of random stat/lookup operations")
+	operations := flag.Int("operations", 100000, "number of stat/lookup operations")
+	queryPattern := flag.String("query-pattern", "random", "stat/lookup access pattern: random or sequential")
 	parallel := flag.Int("concurrency", 1, "worker count")
 	batch := flag.Int("batch", 256, "directory page size")
 	repeats := flag.Int("repeats", 1, "complete directory passes; readdir/readdir-stat only")
@@ -140,6 +148,10 @@ func main() {
 	flag.Parse()
 	if *root == "" || *files < 1 || *dirs < 1 || *files%*dirs != 0 || *parallel < 1 || *operations < 1 || *batch < 1 || *repeats < 1 {
 		fmt.Fprintln(os.Stderr, "root required; positive sizes; files must be divisible by directories")
+		os.Exit(2)
+	}
+	if *queryPattern != "random" && *queryPattern != "sequential" {
+		fmt.Fprintln(os.Stderr, "query-pattern must be random or sequential")
 		os.Exit(2)
 	}
 	directoryAction := *action == "readdir" || *action == "readdir-stat"
@@ -171,6 +183,7 @@ func main() {
 	if *action == "stat" || *action == "lookup" {
 		paths = queryPaths(*root, *files, *dirs)
 		r.PathsPrecomputed = true
+		r.QueryPattern = *queryPattern
 		if *latency {
 			latencies = make([]int64, *operations)
 			r.LatencySampled = true
@@ -205,7 +218,7 @@ func main() {
 		}
 		wg.Wait()
 	case "stat", "lookup":
-		result := runQueries(*action, paths, *operations, *parallel, latencies)
+		result := runQueries(*action, *queryPattern, paths, *operations, *parallel, latencies)
 		count.Store(result.operations)
 		failures.Store(result.failures)
 		openEINTRRetries.Store(result.retries)

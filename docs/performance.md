@@ -432,6 +432,14 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 
 四核 FPGA、纯算法容量及旧/新解码交替测试需要报告匹配的 SDK/worker/固件与输入，按对应报告复现。不要为了复测文档更新重刷用户现用设备或修改现有数据卷。
 
+元数据 helper 的 stat/lookup 支持 `-query-pattern random|sequential`，默认
+random 保留原有固定种子、有放回的查询序列。需要完整预热时，对已 seed 的
+自有 fixture 单独运行同动作、`-query-pattern sequential -operations N -files N`；
+并发 worker 按全局操作序号分担路径，恰好覆盖一次全部 N 个目标。操作数小于
+N 只覆盖前缀，大于 N 则绕回；JSON 的 `query_pattern` 记录本次模式。
+正式样本应另存，stat 和 lookup 采用独立目标，避免前一个动作预热后一个动作。
+该参数不清缓存，也不使 FUSE 重挂首遍与 XFS seed 后热缓存成为相同冷态。
+
 ## 已知缺口
 
 - 当前可切换生产 PebbleEngine 已通过跨引擎读写、备份、真实 FUSE 和 SIGKILL 恢复验证，但还没有与生产 bbolt 同窗口的完整性能对照。独立原型数据不能替代它。

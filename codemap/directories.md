@@ -255,7 +255,7 @@ compactfs/
 
 元数据源码研究、实际 FUSE/XFS 基线及复现工具见 [metadata-performance](../docs/metadata-performance.md)、
 [benchmark-metadata.go](../scripts/benchmark-metadata.go) 与 [benchmark-metadata.py](../scripts/benchmark-metadata.py)。
-Go helper 的 stat/lookup 路径集在计时前生成，计数按 worker 汇总；`-latency=false` 可去掉逐项时钟，`-repeats N` 为串行目录提供完整重复遍历及逐 pass 成员校验。JSON 标注工具口径，随机 stat 不等于逐文件首次访问，不能与历史工具的吞吐直接混比。
+Go helper 的 stat/lookup 路径集在计时前生成，计数按 worker 汇总；`-latency=false` 可去掉逐项时钟，`-repeats N` 为串行目录提供完整重复遍历及逐 pass 成员校验。`-query-pattern sequential` 以全局操作序号循环路径集，operations=files 可完整预热；默认 random 仍为原固定种子的有放回序列，JSON 记录模式。各动作应使用独立目标并分开保存预热/测量，工具不清缓存，FUSE 重挂首遍和 XFS seed 后热缓存不构成公平冷态。新的工具口径不能与历史吞吐直接混比。
 
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 将 Get/Set/Remove xattr 交给上游 inode bridge，`xattr.go` 实现属性、名单及权限边界；持久值由共享 core/meta 管理，见[扩展属性](../docs/xattrs.md)。[旧能力应答验证](../docs/xfstests-xattr-capability-20261112.md)保留未实现阶段的原始证据。
 
