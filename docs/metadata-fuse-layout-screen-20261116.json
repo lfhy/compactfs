@@ -79,7 +79,15 @@
         "stderr": ""
       }
     },
-    "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+    "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record",
+    "helper": {
+      "path": "/data1/compactfs-greentea-clean-1794815017196451879/mutation-ops",
+      "sha256": "3af59fca2a7ef3cffd0eaa9af0a6f1fd60472d9c0910afd351715e3e41d26c08"
+    },
+    "helper_source": {
+      "path": "/data1/compactfs-greentea-clean-1794815017196451879/helper.go",
+      "sha256": "30b60b6189103571b40a04985e17011cb498e691ea6ece92514e103899895051"
+    }
   },
   "scope": {
     "schema": "compactfs-fuse-layout-mutation-v1",
@@ -134,7 +142,14 @@
     "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
     "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
     "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
-    "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+    "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples",
+    "permissions_and_ttl": {
+      "identity": "effective uid=0 gid=0, process umask 0022; no fixed UID/GID or mount mask overrides",
+      "kernel_permissions": "default_permissions enabled; permissions not disabled",
+      "metadata_ttl": "CLI exclusive local metadata cache remains enabled: positive attribute/dentry and negative lease configured for one hour, subject to existing mutation fences/reply validation; no TTL change between base/padded",
+      "evidence": "frozen source export/fuse/mount.go and cmd/mount/command.go are indexed in both source manifests; raw mount argv and mountinfo in formal report"
+    },
+    "dataset": "100000 empty timed files plus a guard tree; CREATE starts without timed files, UNLINK/RENAME start after prepare and exact f-name verification; all fixtures are new and verification warms them"
   },
   "environment": {
     "kernel": "6.12.0-211.73.1.el10_2.x86_64",
@@ -1031,6 +1046,18 @@
       "bytes": 99730,
       "sha256": "914da4e23de732498470fbe0c3c04d7da64999796105e474e07832c0c2e8a871",
       "scope": "padded archived source manifest"
+    },
+    {
+      "path": "/data1/compactfs-greentea-clean-1794815017196451879/mutation-ops",
+      "bytes": 3167467,
+      "sha256": "3af59fca2a7ef3cffd0eaa9af0a6f1fd60472d9c0910afd351715e3e41d26c08",
+      "scope": "frozen mutation helper"
+    },
+    {
+      "path": "/data1/compactfs-greentea-clean-1794815017196451879/helper.go",
+      "bytes": 3874,
+      "sha256": "30b60b6189103571b40a04985e17011cb498e691ea6ece92514e103899895051",
+      "scope": "frozen mutation helper_source"
     }
   ]
 }
