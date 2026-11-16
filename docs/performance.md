@@ -525,3 +525,5 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [独占缓存回复 epoch 筛选](metadata-fuse-reply-epoch-screen-20261116.md)把每项 `validReply` 的 mutex 检查改为原子镜像候选；短窗 `readdir-stat` 配对中位 +0.71%，百万项长窗仅 +0.42%，低于采用门槛，候选撤回。
 
 [READDIRPLUS 首页空 child 探测筛选](metadata-fuse-first-child-screen-20261116.md)尝试在空 child 目录跳过已有 child 探测；六轮真实 A/B 的 `readdir` −0.20%、`readdir-stat` +0.04%，无稳定收益，未改变 bridge 登记路径。
+
+[普通文件 kind mode 筛选](metadata-fuse-kindfile-mode-screen-20261116.md)为常见 `KindFile` 增加 mode 直返分支；六轮真实 A/B 的 `readdir` +0.21%、`readdir-stat` +0.45%，未形成稳定收益，候选撤回。
