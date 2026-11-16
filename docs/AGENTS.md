@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[父目录属性通知候选离线准备](metadata-fuse-parent-mask-offline-20261116.md)及[JSON](metadata-fuse-parent-mask-offline-20261116.json)记录默认关闭的私有 mask 内核与 Go 接线：一次编译及 26 项 ELF 检查、限定 normal/race/vet/build 通过。保留汇总器误拒容器 PASS 的原失败，V3 明确复用首条并仅执行其余 11 条，候选无 skip、既有控制全通过。未来三引擎 12 叶 CREATE 窗口仅编译未运行，未加载或真实挂载，没有性能、DAC/ACL 或晚回复资格结论。
+
 [FUSE 固定通知帧正式筛选](metadata-fuse-notify-frame-screen-20261116.md)及[JSON](metadata-fuse-notify-frame-screen-20261116.json)记录修复测试夹具后的新批次资格与完整108样本：CREATE P1配对−0.2413%（3/6胜）未过采前门，P16 +4.4939%（6/6）及其余四格正结果保留，整体拒绝、运行时未采用。组件176B/5alloc→0B/0alloc为明确复用的历史证据；新QA、432manifest/28,802,160字段行、正常重开和分阶段fsync独立绑定。保留外部用户挂载新增及背景负载限制，不声称全局mountinfo不变、GC归因、冷缓存同等或XFS达标；candidate/XFS配对仍18.68%–49.21%。
 
 [独立 FUSE 基础模块离线构建](metadata-fuse-coexist-module-build-20261116.md)及[JSON](metadata-fuse-coexist-module-build-20261116.json)记录准确 vendor 副本的一次 make/modpost/链接成功、12对象及356个 undefined 匹配；注册改名和28个 export 删除经独立静态审。没有加载、Go 挂接或优化，模块缺 BTF/签名，不能据此声称运行并存、kernel故障隔离或性能收益；源包/devel与宿主终态不变。

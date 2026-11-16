@@ -1,0 +1,569 @@
+{
+  "schema": "compactfs-parent-mask-offline-report-v1",
+  "date": "2026-11-16",
+  "scope": "External private experimental sources; no production adoption or runtime module/mount/performance execution",
+  "source_revision": "cffd22fbd3811bfd240ee4c804b2e530d3f209e4",
+  "kernel": {
+    "completion": {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/completion.json",
+      "bytes": 3884,
+      "sha256": "b5477579caf72cf741984151a39ec56750f4e0adb16b1e4922845c81ba4a637c"
+    },
+    "module": {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/module/cpfs_fuse.ko",
+      "bytes": 5764608,
+      "sha256": "3ea6c4ae730e514c31b22027888282b7daf65cc1a5bf9e72375aa55446dac273"
+    },
+    "static_checks_passed": 26,
+    "objects": [
+      "dev",
+      "dir",
+      "file",
+      "inode",
+      "control",
+      "xattr",
+      "acl",
+      "readdir",
+      "ioctl",
+      "iomode",
+      "dax",
+      "passthrough"
+    ],
+    "undefined_count": 357,
+    "undefined_added_vs_base": [
+      "strcmp"
+    ],
+    "module_info": {
+      "name": [
+        "cpfs_fuse"
+      ],
+      "license": [
+        "GPL"
+      ],
+      "vermagic": [
+        "6.12.0-211.73.1.el10_2.x86_64 SMP preempt mod_unload modversions"
+      ],
+      "depends": [
+        ""
+      ],
+      "alias": [
+        "devname:cpfs-fuse",
+        "fs-cpfs_fuseblk",
+        "fs-cpfs_fuse",
+        "fs-cpfs_fusectl"
+      ]
+    },
+    "BTF_present": false,
+    "signature_present": false,
+    "runtime_tested": false
+  },
+  "go_source": {
+    "base_files": 1582,
+    "candidate_files": 1583,
+    "runtime_changed_files": [
+      "export/fuse/metadata_coherence.go",
+      "export/fuse/mount.go",
+      "third_party/go-fuse/fuse/api.go",
+      "third_party/go-fuse/fuse/cpfs_parent_attr_linux.go",
+      "third_party/go-fuse/fuse/mount_linux.go",
+      "third_party/go-fuse/fuse/server.go"
+    ],
+    "wire": {
+      "private_code": "0x43504601",
+      "header_bytes": 16,
+      "body_bytes": 16,
+      "mask": "0x7e5",
+      "flags": 0,
+      "endian": "native",
+      "writer": "unchanged bound protocolServer.writev"
+    },
+    "rejected_40B_candidate_adopted": false
+  },
+  "original_failed_qa": {
+    "terminal": {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/terminal.json",
+      "bytes": 4912,
+      "sha256": "7e2b72daa4fa601f5ac00b68878775412cfe35b636ad5b5de6c4273bacbf3778"
+    },
+    "status": "failed_preserved",
+    "commands_completed": 1,
+    "go_command_exit_code": 0,
+    "first_command_leaf_counts": {
+      "pass": 0,
+      "fail": 0,
+      "skip": 15
+    },
+    "cause": "Two Go test containers legitimately PASS when all their child leaves SKIP; the runner incorrectly required top-level SKIP",
+    "products_built": 0,
+    "source_guard_passed": true,
+    "global_state_unchanged": true,
+    "live_owned_processes": [],
+    "resampled": false,
+    "retried": false
+  },
+  "future_mounted_harness": {
+    "status": "compiled_only_not_executed",
+    "engines": [
+      "bolt",
+      "pebble",
+      "native"
+    ],
+    "windows": [
+      "outer-old-lease",
+      "prefence-precommit"
+    ],
+    "private_suppression": [
+      false,
+      true
+    ],
+    "leaves_planned": 12,
+    "DAC_ACL_status": "plans_only_not_implemented_or_run",
+    "negative_probe_inconclusive_must_be_separate": true,
+    "compile_record": {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/validation/compile-record.json",
+      "bytes": 1569,
+      "sha256": "01443d484edfe6903d37f057683f2927029147433dec149bb1ef861d4bcebe11"
+    },
+    "compile_source_files": 1584,
+    "upstream_files_verified": 1583,
+    "upstream_unchanged": true,
+    "compile_returncode": 0,
+    "test_binary": {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/validation/parent-mask-mounted.test",
+      "bytes": 52884203,
+      "sha256": "32847d0ee98cc623936f3fff7b0d6a4b3e1ac1390ffe190c576d4395194a9f59"
+    },
+    "post_compile_audit": {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/validation/post-compile-audit.json",
+      "bytes": 1210,
+      "sha256": "24623c59ee89362e7ddab836fb27fe8e77e4de0626f890619757d0cb8f0532ac"
+    },
+    "actual_mounted_leaves_executed": 0
+  },
+  "production_runtime_changed": false,
+  "installed_binary_changed": false,
+  "module_loaded": false,
+  "device_mount_tested": false,
+  "performance_measured": false,
+  "xfstests_claimed": false,
+  "xfs_goal_complete": false,
+  "references": [
+    {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/completion.json",
+      "bytes": 3884,
+      "sha256": "b5477579caf72cf741984151a39ec56750f4e0adb16b1e4922845c81ba4a637c"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/validation/build-terminal.json",
+      "bytes": 1530,
+      "sha256": "e19530204cc0ac099e3048ac75def8c2f530d1e83ce0e649f10d3ef96f9fad68"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/validation/elf-audit.json",
+      "bytes": 62558,
+      "sha256": "086cb7dd4dbf2e9ad664aa4465cf680ec03ffe779af1da3fb6c51c9e2991f762"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/build-plan.json",
+      "bytes": 3478,
+      "sha256": "74b9146f3de85bfcce270fe7c4fbb411d9f4dcc169b7a00737d143bd61e6e51d"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/freeze.json",
+      "bytes": 1814,
+      "sha256": "a8196a9b81d68ac4122b703468b5f1449b23c32f359b4d40b5c5d05b1c13885b"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-kernel-p24lyoka/frozen-inputs-v1.json",
+      "bytes": 3355,
+      "sha256": "bddd7f662f76a8b7103109ea89e4cabdbaf66c9ababaa74a219bdb31392d1aeb"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-kernel-p24lyoka/candidate.patch",
+      "bytes": 7406,
+      "sha256": "2e187bcc507aeaef5f400767f15f55d82b9d5f056faf3fd20b285e175d83c6b1"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-kernel-p24lyoka/proof-and-tests.md",
+      "bytes": 7559,
+      "sha256": "b69f8c05798c881a6bc2f5e8c5bbe43e72a5bcab74ad7769efbc531e52e22aee"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/candidate-v2.patch",
+      "bytes": 9370,
+      "sha256": "9116bd3f14fc2e4d084e82c1f5cd3700a1f229fd2b3f89927b2625156de34991"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/frozen-inputs-v2.json",
+      "bytes": 2434,
+      "sha256": "e8b2542a52a21ff4bdfa5015c6de47bc13ba2b05b6470ad0c33055856923837e"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/plan-v2.json",
+      "bytes": 21146,
+      "sha256": "bc7e5bf98960bdf9ceec5169b4771f3fb3bf771927bf5d6da6d3e091f2ecf776"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/execution-plan-v2.json",
+      "bytes": 20802,
+      "sha256": "a901e9e9ac02f01f0c786e36a2ef964e8e272d850199a19658ce19bff5553f9d"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/run-offline-v2.py",
+      "bytes": 12809,
+      "sha256": "0127d6d3b4dc955f314a068e7ed3f968b55673ff76f914c3e9e985e56c1d039d"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/coordinator-authorization-v2.json",
+      "bytes": 1045,
+      "sha256": "f29f37e48c3a71c3849a324842f6c5ee80f96f955ebac8c9ff948c80acc211dd"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/terminal.json",
+      "bytes": 4912,
+      "sha256": "7e2b72daa4fa601f5ac00b68878775412cfe35b636ad5b5de6c4273bacbf3778"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/base-transport-normal.stdout",
+      "bytes": 20174,
+      "sha256": "d6b1061ad6b8e635ae66e36e5068f92d92f8c8c335a95b1c481893c8bfd7dc4e"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/base-transport-normal.tests.json",
+      "bytes": 3641,
+      "sha256": "1af3b6f45b208a63a5dcd1bcd578dd23efa3a9c3b0a6d447e88c1708f6aedda8"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/final-guard.json",
+      "bytes": 3716,
+      "sha256": "a2a8d15459fd3b095338effb54c2a24d2a049b5e914ab9fb301ac2a88500427f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/static-freeze-v1.json",
+      "bytes": 1173,
+      "sha256": "3fa7ffde5a289c11bacb3d1e52b98ad9392a28fbf2d4654fe10423e84a57e1db"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/plan-v1.json",
+      "bytes": 8534,
+      "sha256": "005c986536b02a90161003f3336cea08eb53aaf907686d79d28c0722149d4991"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/harness/cpfs_parent_mask_mounted_linux_test.go",
+      "bytes": 23747,
+      "sha256": "1c094d6bbb6b6d992a196c0ea0ed0cdee24e61f1e3c53255255653c6b31a133b"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/dac-and-acl-plan.md",
+      "bytes": 2385,
+      "sha256": "62c009932f0b970fb623b30c552af2266526e549d6627aa76144fb1349db3663"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/execution-continuation-plan-v3.json",
+      "bytes": 33910,
+      "sha256": "41fff352bf6a11428a2393531cab25e37e4a60feaee899a60fb3e18d524dbb50"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/execution-continuation-freeze-v3.json",
+      "bytes": 1571,
+      "sha256": "185f4661afffc7a7f3de8403826d620221407ce78ffa81e7cd757184e614c5a3"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/run-offline-v3.py",
+      "bytes": 17069,
+      "sha256": "f2a96a9ec0ac5288ded96cc420810db40b57fc6d0f5c2772ac0654a19b7dd8a4"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/parser-regression-v3.py",
+      "bytes": 4983,
+      "sha256": "7f0ae08a5cd277451bd6b62dabd6b1c6be6f8c262624026968dc8b0b754fc10f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/parser-v3-regression/report.json",
+      "bytes": 25183,
+      "sha256": "52060179872d3c7520ab68bdb2a881fe9b3a694043de729accea73401c26357f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/coordinator-authorization-v3.json",
+      "bytes": 858,
+      "sha256": "5044913f2584a5b351192272574cce1e4245d30d060571f24bf2720f417b1666"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/terminal.json",
+      "bytes": 49938,
+      "sha256": "72ce0663cd34a50626e911bdd54b523796d2b48ddc993915b4952b8ed21e7571"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/reused-base-transport-normal.json",
+      "bytes": 7818,
+      "sha256": "4afb4d6dee70aa6b3af109eed3f4f1205a8561766625ecd91a4e2dfcb3674b47"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/final-guard.json",
+      "bytes": 11879,
+      "sha256": "b7973bd8c3e4c700deb9db30376a52228b088cfac3b37155988f225b6290e0d3"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/harness/run-compile-only-v1.py",
+      "bytes": 2952,
+      "sha256": "f576b3c258c962332285e78ff2dbc7f33d1a0f9938f399c2499b0ba582e524bd"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/coordinator-compile-authorization-v1.json",
+      "bytes": 807,
+      "sha256": "33c7f4f860ee75a6e99f6110b82df7a623e2c948c53ce3ff5dc258ade859cc66"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/validation/compile-record.json",
+      "bytes": 1569,
+      "sha256": "01443d484edfe6903d37f057683f2927029147433dec149bb1ef861d4bcebe11"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-mounted-plan-mbh03h3a/validation/post-compile-audit.json",
+      "bytes": 1210,
+      "sha256": "24623c59ee89362e7ddab836fb27fe8e77e4de0626f890619757d0cb8f0532ac"
+    }
+  ],
+  "limits": [
+    "Static ELF and pure Go validation cannot prove kernel loading, real private notifications, DAC/ACL, late-wire safety or throughput.",
+    "The original failed QA remains failed; no command may be silently rerun or its observations overwritten.",
+    "No performance prediction follows from cold CREATE source diagnosis or adjacent request counts.",
+    "The experiment retains existing WAL/fsync/backend/Flush/FORGET boundaries."
+  ],
+  "go_qa_continuation": {
+    "status": "passed_for_declared_offline_scope_only",
+    "terminal": {
+      "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/terminal.json",
+      "bytes": 49938,
+      "sha256": "72ce0663cd34a50626e911bdd54b523796d2b48ddc993915b4952b8ed21e7571"
+    },
+    "start_utc": "2026-11-16T15:25:49.418638+00:00",
+    "end_utc": "2026-11-16T15:26:29.962164+00:00",
+    "new_qa_commands": 11,
+    "explicitly_reused_qa_commands": 1,
+    "readonly_buildinfo_commands": 2,
+    "all_actual_qa_commands_once": true,
+    "original_v2_overall_still_failed": true,
+    "parser_case_count": 14,
+    "independent_parser_case_count": 15,
+    "parser_case_scope": "one original base Go stream plus synthetic rule checks; synthetic inputs are not candidate Go evidence",
+    "rules": {
+      "base_private": "actual leaves all SKIP; containers may PASS or SKIP",
+      "candidate_and_old_controls": "all named tests PASS with exact run/terminal coverage; no SKIP",
+      "legacy_plan_top_skip_prose_is_not_the_v3_execution_rule": true
+    },
+    "test_scopes": [
+      {
+        "label": "base-transport-normal",
+        "reused_from_v2": true,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 0,
+          "fail": 0,
+          "skip": 15
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/base-transport-normal.stdout",
+          "bytes": 20174,
+          "sha256": "d6b1061ad6b8e635ae66e36e5068f92d92f8c8c335a95b1c481893c8bfd7dc4e"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v2/base-transport-normal.tests.json",
+          "bytes": 3641,
+          "sha256": "1af3b6f45b208a63a5dcd1bcd578dd23efa3a9c3b0a6d447e88c1708f6aedda8"
+        }
+      },
+      {
+        "label": "base-adapter-normal",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 31,
+          "fail": 0,
+          "skip": 15
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-adapter-normal.stdout",
+          "bytes": 57182,
+          "sha256": "c12abd0d7bd6af62b5e865518aa7f5615e5904ae16241bb75d6e534436880585"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-adapter-normal.tests.json",
+          "bytes": 20314,
+          "sha256": "c47e4e8b424845c0718d2a027c510e9ede18fe3b2c08d6c664ee376971d2dfbf"
+        }
+      },
+      {
+        "label": "base-transport-race",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 0,
+          "fail": 0,
+          "skip": 15
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-transport-race.stdout",
+          "bytes": 20173,
+          "sha256": "1389f4a958fcbb12a80396c4e60a582aed7d1e9c018850e7223ae61f7246d13e"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-transport-race.tests.json",
+          "bytes": 5933,
+          "sha256": "5648bc296888177ee644aa9de5f864f6610a4be1f2a6001e73e701c0ffa117c2"
+        }
+      },
+      {
+        "label": "base-adapter-race",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 31,
+          "fail": 0,
+          "skip": 15
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-adapter-race.stdout",
+          "bytes": 57183,
+          "sha256": "3a6a306d9805a2917304c4a3886e297ac7ee94d7b8d9487ed94ecddb5aa21675"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-adapter-race.tests.json",
+          "bytes": 20314,
+          "sha256": "4b16b2702af6b13ebafd85586821f88418a07f039e91fd8e7b2e807c7903c515"
+        }
+      },
+      {
+        "label": "candidate-transport-normal",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 15,
+          "fail": 0,
+          "skip": 0
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-transport-normal.stdout",
+          "bytes": 15557,
+          "sha256": "75563e904dafbcf2fb7801b7e7eddbd1ed5560c3a78d9eeb99d35f67bf0740c4"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-transport-normal.tests.json",
+          "bytes": 5934,
+          "sha256": "3ecc777395e4ae15d3e5ced1c853c99fc6ed80f01b93e674f838b52c20f44868"
+        }
+      },
+      {
+        "label": "candidate-adapter-normal",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 50,
+          "fail": 0,
+          "skip": 0
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-adapter-normal.stdout",
+          "bytes": 57484,
+          "sha256": "e2836c10191ffa869ac3a779dbd7abd471d64512b154e697a2f717785ac718b9"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-adapter-normal.tests.json",
+          "bytes": 21818,
+          "sha256": "76a36894b1b96233cbcdac8a8eab4266d9de43844819ffdd06dae5ec91190116"
+        }
+      },
+      {
+        "label": "candidate-transport-race",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 15,
+          "fail": 0,
+          "skip": 0
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-transport-race.stdout",
+          "bytes": 15561,
+          "sha256": "74412e196a9b7ee8a697213898e3e34c81c1ddad4444c3c6d2cb1ce878a27007"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-transport-race.tests.json",
+          "bytes": 5933,
+          "sha256": "b5e439ce4827032a6826a4623c7d1f73632798fb7294966c8d04dd5a74f3db12"
+        }
+      },
+      {
+        "label": "candidate-adapter-race",
+        "reused_from_v2": false,
+        "exit_code": 0,
+        "leaf_counts": {
+          "pass": 50,
+          "fail": 0,
+          "skip": 0
+        },
+        "stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-adapter-race.stdout",
+          "bytes": 57506,
+          "sha256": "2f69d4c3167981611aa3ea6ecdfbd8c4b688b273dd33a85bcc09b4c977a38b71"
+        },
+        "original_test_summary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-adapter-race.tests.json",
+          "bytes": 21818,
+          "sha256": "c57cefcc7f8e7f24576438fad3f0e475e9e7292de5e38a01219c01445ca9ad01"
+        }
+      }
+    ],
+    "leaf_totals_including_explicit_reuse": {
+      "pass": 192,
+      "fail": 0,
+      "skip": 60
+    },
+    "old_control_top_tests_per_adapter_run": 16,
+    "old_control_pass_leaves_per_adapter_run": 31,
+    "candidate_private_adapter_pass_leaves_per_run": 19,
+    "products": [
+      {
+        "label": "base",
+        "binary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/validation/compactfs-parent-mask-base-v2",
+          "bytes": 55205886,
+          "sha256": "892dd646536cf7e97080342b739e8ab736d358dfeb93bb1f7ae16f0d76f0f989"
+        },
+        "buildinfo_stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/base-product-buildinfo.stdout",
+          "bytes": 7472,
+          "sha256": "c681cdd6b4fd87da71f07e6b84f53de24864b2aa12db6f30d0b7576f3ed02ff8"
+        }
+      },
+      {
+        "label": "candidate",
+        "binary": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/validation/compactfs-parent-mask-candidate-v2",
+          "bytes": 55212590,
+          "sha256": "ab4a34c517834457b9e36debe31d1b3390121810d22bf34f3aaf0d20afab85c9"
+        },
+        "buildinfo_stdout": {
+          "path": "/data1/compactfs-parent-mask-go-xm_aboze/offline-v3/candidate-product-buildinfo.stdout",
+          "bytes": 7477,
+          "sha256": "282ac58b07a6b96472f6614ac48ac4425d690082db4eb9e6efdd3fc3f8ac12dd"
+        }
+      }
+    ],
+    "final_source_guard_passed": true,
+    "global_state_unchanged": true,
+    "live_owned_processes": [],
+    "cleanup": [],
+    "resampled": false,
+    "retried": false,
+    "not_covered": [
+      "all-repository test execution",
+      "mounted new module ABI",
+      "real private notification",
+      "DAC/ACL",
+      "late-wire leases",
+      "blocking/EAGAIN concurrent close",
+      "performance or XFS equality"
+    ]
+  }
+}
