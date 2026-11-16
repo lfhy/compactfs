@@ -7,7 +7,7 @@
 
 测试复用[DAC V3](metadata-fuse-parent-mask-dac-compile-20261116.md)的实际 SDK
 夹具、降权 helper 和清理流程，原文件逐字不变。未来运行范围为三引擎
-`bolt/pebble/native` × `entry/suppressed` 两个独立夹具，共 6 叶、18 次子进程。
+`bbolt/pebble/native` × `entry/suppressed` 两个独立夹具，共 6 叶、18 次子进程。
 每个子进程仍须验证 UID/GID 65534、空补充组、零 capabilities，以及两个控制文件可读。
 
 每叶先经挂载将根目录设为 0777，再由降权子进程成功创建文件，完成同 FD
@@ -49,3 +49,7 @@ stdout/stderr 为空。ELF 为 52,815,117 字节，SHA-256 为
 编译未执行测试 ELF、init、凭据切换、设备打开、模块操作或挂载。
 真实验证仍须先完成此前待确认的基础并存模块身份检查，再使用修正后的内核候选
 运行本专项、既有 DAC 及晚回复窗口；这些未来数量不能计为通过数，也没有 XFS 达标结论。
+
+后续[普通 FUSE 派生验证](metadata-fuse-standard-entry-validation-20261117.md)已在原内核
+验证夹具正负控，但不替代此私有候选回归。叶名按实际 `meta.EngineBolt="bbolt"`
+更正，原 JSON 中的 bolt 文本保留为历史准备记录。

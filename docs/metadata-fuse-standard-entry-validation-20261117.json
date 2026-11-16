@@ -1,0 +1,462 @@
+{
+  "schema": "compactfs-standard-fuse-entry-validation-20261117",
+  "status": "ORDINARY_FUSE_NORMAL_AND_RACE_QUALIFICATION_PASS_MINIMAL_MOUNT_FIX_ADOPTED",
+  "goal_status": "XFS parity not achieved; no new throughput measurement.",
+  "artifact_root": "/data1/compactfs-standard-entry-dac-ejm6r2ic",
+  "source_revision": "b6f1f655c2753281768c4e623441d4d32908c5b1",
+  "scope": "Existing ordinary /dev/fuse only. Actual SDK DirectMountStrict baseline EINVAL failure retained; two-case noatime/atime compatibility repair adopted. External test/lifecycle observer and private kernel protocols not adopted.",
+  "source_provenance": {
+    "archive_files": 1595,
+    "qualified_source_files": 1596,
+    "baseline_changes": [
+      "add standard_fuse_entry_dac_linux_test.go derived from earlier DAC helper and ordinary Entry test",
+      "Server-owned full Serve completion observer in isolated copy only",
+      "mandatory per-stage owned runtime base; no shared-prefix recovery"
+    ],
+    "candidate_only_delta": "mount_linux.go two cases noatime/atime -> VFS flags",
+    "main_adopted_mount_sha256": "639819f6712a9f410cd78df01d42f9e62efdd866a2baddec7e0f3d8b4c68729f",
+    "preserved_static_inputs": "V1 and V2 source/freezes retained; V3 ownership edit and formatter copies separately recorded.",
+    "preparation_failure": "Root ordered-list equality assertion failed before source copy or Go. Path-keyed comparison proved1596 paths, sizes and SHA equal; separate continuation preserved failure record. Initial tool stdout is in session, not separately captured as a file."
+  },
+  "baseline": {
+    "selector": "^TestMountedStandardFUSEEntryDAC$/^bbolt$/^entry$",
+    "actual_exit_code": 1,
+    "result": "FAIL before first child: actual SDK Mount errno_einval=true, err=invalid argument. Expected source hypothesis confirmed, not DAC PASS.",
+    "children_executed": 0,
+    "retained_fixture_dirs": [
+      "/data1/compactfs-standard-entry-dac-ejm6r2ic/runtime/baseline/compactfs-standard-entry-dac-owned-1482387651"
+    ],
+    "cleanup": "Conservative nil-Server/no-full-Serve-observer path retained core/tree evidence. Process group exited; no owned mount or external recovery.",
+    "cause": "SDK appends noatime; original direct-mount sent it as filesystem data even with explicit MS_NOATIME, strict cannot fall back."
+  },
+  "ordinary_qualification": {
+    "engines": [
+      "bbolt",
+      "pebble",
+      "native"
+    ],
+    "branches": [
+      "entry",
+      "suppressed"
+    ],
+    "per_build_actual": {
+      "leaf_pass": 6,
+      "leaf_fail": 0,
+      "leaf_skip": 0,
+      "child_execs": 18,
+      "success_create": 15,
+      "EACCES": 3,
+      "sensitivity_stale_success": 3,
+      "warm_root_stat": 6,
+      "sdk_identity": 6,
+      "normal_cleanup": 6,
+      "external_recovery": 0
+    },
+    "builds": [
+      {
+        "kind": "normal",
+        "CGO_ENABLED": "0",
+        "terminal": {
+          "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/candidate/terminal.json",
+          "bytes": 3609,
+          "sha256": "144db6b35e3d528696f1bc249f76bc1271f106587e5a3dd37fa8d450a6bf4c6f"
+        },
+        "binary": {
+          "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/binaries/candidate.test",
+          "bytes": 52660095,
+          "sha256": "797d66790b8eeb0b0480712e0940e20d45f1abf18af6298187d9b8aa98627604"
+        },
+        "command_seconds": 0.4653260929044336
+      },
+      {
+        "kind": "race",
+        "CGO_ENABLED": "1",
+        "race": true,
+        "terminal": {
+          "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/race/terminal.json",
+          "bytes": 3577,
+          "sha256": "27d1ab13186237b1a8d649666a291890ff8e56e3321da7463b56d90a03750b58"
+        },
+        "binary": {
+          "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/binaries/race.test",
+          "bytes": 71397504,
+          "sha256": "449216565335bb522498722e6af6ec3343fbc5be2c1052ee30c45d60e311498a"
+        },
+        "command_seconds": 19.938591095851734
+      }
+    ],
+    "combined_leaf_pass": 12,
+    "combined_children": 36,
+    "credentials": "UID/EUID/GID/EGID65534; empty supplementary groups; effective/permitted/ambient caps all zero; both traversal proofs read before target operation; parent identity unchanged.",
+    "warm_window": "Mounted root0777; exact child CREATE Write->sameFD Sync->Close and join; core.SyncMetadata drains accepted metadata, then explicit mounted root Stat0777 before authoritative core.SetAttr0755. Metadata barrier is not RELEASE join.",
+    "positive": "Ordinary EntryNotify reserved root NodeID1 with cached warm child name must return OK, then child fresh CREATE EACCES; whole Namespace snapshot and original/warm payload unchanged.",
+    "negative": "No explicit Entry/Inode notification after authoritative mode change. Require stale-success CREATE with exact allocator/inode/dentry/identity/mode/payload and unchanged other state. EACCES/other failure means FAIL/inconclusive; normal product CREATE prefence stays enabled.",
+    "critical_oracles": "Parent uses only core Lookup/OpenData/ReadAt/Release; ReadAt releases borrowed result internally. Child proof reads remain and may cause permission refresh. No CREATE-only GETATTR attribution.",
+    "restoration": "Mounted chmod0777 after critical checks and successful exact CREATE.",
+    "lifecycle": "Unmount -> Server-owned normal final Serve/OnUnmount completion -> matching prior device FD set and unchanged parent identity -> core.Close; remove fixture only on PASS. No Wait-as-fulljoin or zero-counter claim.",
+    "identity": "Actual ordinary dev_t10:229, sysfs/Fstat/one added process FD; fuse.standard-entry-dac source compactfs-standard-entry-dac; NOSUID/NODEV/NOATIME and allow_other/default_permissions from real mountinfo.",
+    "actual_mount_boundary": "Explicit DirectMountFlags path tested. Default zero-flags and standalone atime branch lack independent mounted coverage.",
+    "stderr": "Each parent run has exactly two informational Found0WALs lines (66 bytes), raw originals retained. All36 captured child stderr streams empty. No race diagnostic in captured race output.",
+    "ownership": "Root creates exclusive runtime/<phase> base, passed via mandatory STANDARD_ENTRY_DAC_BASE. Only matching ordinary FUSE mounts in that exact base may be recovered; phases are one-shot. Only new owned artifact/runtime ancestors chmod0755; /data1 unchanged."
+  },
+  "main_validation": {
+    "terminal": {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/terminal.json",
+      "bytes": 5495,
+      "sha256": "b5e15d52a2eb7117ee4da274e7d268127e539a7e9dd260d7b8ff2c9021881493"
+    },
+    "runtime_patch": {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/runtime.patch",
+      "bytes": 534,
+      "sha256": "b23aac31d84d1ac8791e7f63558fe07d1680ce0c48afed409eb6ca4997e9875b"
+    },
+    "mount_file_equal_qualified_candidate": true,
+    "commands": [
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/usr/local/go/bin/go",
+          "test",
+          "./export/fuse"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "exit_code": 0,
+        "seconds": 2.6178169979248196
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/usr/local/go/bin/go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "exit_code": 0,
+        "seconds": 29.098089376930147
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/usr/local/go/bin/go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "exit_code": 0,
+        "seconds": 0.6650389810092747
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/usr/local/go/bin/go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "exit_code": 0,
+        "seconds": 2.167243422009051
+      },
+      {
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "/usr/local/go/bin/go",
+          "test",
+          "-race",
+          "./export/fuse"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "exit_code": 0,
+        "seconds": 6.522288966923952
+      }
+    ],
+    "runtime_patch_unchanged": true,
+    "built_binary": {
+      "path": "/root/compactfs/bin/compactfs",
+      "bytes": 55206342,
+      "sha256": "eeaef158f2284318db6588820aaf3943bd811988a6fdc05e2c60fa3cdd51eca3"
+    },
+    "installed_unchanged": true
+  },
+  "references": [
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/source-revision.txt",
+      "bytes": 41,
+      "sha256": "9280fbf95206fa216d5c864a03f5e2530a308474ccf95e83ecc5781b1db1288c"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/source-archive.tar",
+      "bytes": 19476480,
+      "sha256": "17d2aa33935cab8bc276416f43c8d66030ed15f8dd297eecb6c7f86a6b12454b"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/frozen-inputs-v1.json",
+      "bytes": 3397,
+      "sha256": "6c0792dd8db05adb5b8dc0dc7f7ecff01d6cd4603efad75c178e53ea1c37e149"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/frozen-inputs-v2.json",
+      "bytes": 4118,
+      "sha256": "994d2fafc9914ecb1c8a48246a1c1e4d1658a5769b1efbce0d336ff4fe6e3829"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/plan-v2.json",
+      "bytes": 8603,
+      "sha256": "d96d7feac395e6be5f206c3a198f63bf03151f36a16dea56752328a89dc43a14"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-standard-entry-v3-linux-test.go",
+      "bytes": 29760,
+      "sha256": "54b3c73d4645b19b19a2e0d85e2b7800e2862703d31f38aa2b34a6782829070b"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/format-root-v3/record.json",
+      "bytes": 2324,
+      "sha256": "234ed7f277dd27426557106153b3317bf72cb8550776214fad989783fb588d2f"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/format-root-v3/standard_fuse_entry_dac_linux_test.go",
+      "bytes": 29760,
+      "sha256": "54b3c73d4645b19b19a2e0d85e2b7800e2862703d31f38aa2b34a6782829070b"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/format-root-v3/server.go",
+      "bytes": 26287,
+      "sha256": "ec379b81e944d20bad4ad99dff95ea9b207815584b9ecac700abee7e2a95f965"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/format-root-v3/mount_linux.go",
+      "bytes": 7099,
+      "sha256": "639819f6712a9f410cd78df01d42f9e62efdd866a2baddec7e0f3d8b4c68729f"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-preparation-failure.json",
+      "bytes": 420,
+      "sha256": "6664fbfcb3a6e96015104fc9094ad2a6bfb49431fc3a455c78b06578aec39c91"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-plan.json",
+      "bytes": 7564,
+      "sha256": "8f71331bb2553abfcbfd2a899cf03c9e5849eb68dfa5b5ee29d89b05347967c0"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-race-plan.json",
+      "bytes": 3308,
+      "sha256": "4d18cbfa2013ffda8590ac85b703c2fe57c6d077542761f2a8455e07aa3b715a"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-run-one.py",
+      "bytes": 6438,
+      "sha256": "32f15d0660096ec8ebbbf6638a5b0d09f791755a442857012380faa402e1346f"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-run-race.py",
+      "bytes": 6408,
+      "sha256": "17ae6cddae0b7365e55aef33875a9742a6f45262644adbf12e5a87cb30d9e38d"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-baseline-manifest.json",
+      "bytes": 270026,
+      "sha256": "c4fae424f619417019e25a92cf03397b06bdc541f4ee110d7554248d8ea7b40f"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-candidate-manifest.json",
+      "bytes": 270058,
+      "sha256": "41f6dc8290d3654eee8a0beb2bd8eee8b4e0e73b668dc22a2cbedce5642bcb40"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/candidate-apply.json",
+      "bytes": 1002,
+      "sha256": "1aa844d5a7d6065c3874565938e1a1abe272080e24abb3f0522ca6c556e5d838"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/normal-runtime-audit.json",
+      "bytes": 62067,
+      "sha256": "6440ab5036c87027494f5f08a9c68d6cf840ece7e4c6f0c164de099fd00fdda8"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/race-runtime-audit.json",
+      "bytes": 54331,
+      "sha256": "bc4fa39b16cbd628390692e1396b41178b0ac21e1cebd78312d18c6b2d5ccae0"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/root-main-validation.py",
+      "bytes": 2894,
+      "sha256": "d957f7d1d5cfe08d54c34fb5eedc80f2b2c2f6069af1b649f3d6cbcaa6bba6ef"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/terminal.json",
+      "bytes": 5495,
+      "sha256": "b5e15d52a2eb7117ee4da274e7d268127e539a7e9dd260d7b8ff2c9021881493"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/runtime.patch",
+      "bytes": 534,
+      "sha256": "b23aac31d84d1ac8791e7f63558fe07d1680ce0c48afed409eb6ca4997e9875b"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-baseline/terminal.json",
+      "bytes": 2898,
+      "sha256": "880aed545a05d2322e3e14ae241515b8b9a178dd224e2a917686173a10346c0d"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-baseline/stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-baseline/stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/baseline/terminal.json",
+      "bytes": 3661,
+      "sha256": "e870f72b9a2889dcd48c1cbff5b2b17cf6592d4babbf50f0eeea90b5ac098b93"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/baseline/stdout",
+      "bytes": 755,
+      "sha256": "05e913d8c7911fb4f7de22566576859e4eeaed3b75b84f65c2519d0bf1aa8209"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/baseline/stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-candidate/terminal.json",
+      "bytes": 2905,
+      "sha256": "49adbfb30e31669c882f0cd0e2c40fc8e655a9046e9a772c1749e7112b4aa5da"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-candidate/stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-candidate/stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/candidate/terminal.json",
+      "bytes": 3609,
+      "sha256": "144db6b35e3d528696f1bc249f76bc1271f106587e5a3dd37fa8d450a6bf4c6f"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/candidate/stdout",
+      "bytes": 30298,
+      "sha256": "513e8124a39f92d58904ab41c69aa36415d6b0b329e4f80c9910fe27f564c096"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/candidate/stderr",
+      "bytes": 66,
+      "sha256": "fc6dc0022a50188bb27c5ba88c3579b7b4652dbce479d9ab238174687a69dbf2"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-race/terminal.json",
+      "bytes": 2948,
+      "sha256": "2713472ee7a9bcbef07cb9110399814a543e1e91ddf1073cdd9d56fae96df5c8"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-race/stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/compile-race/stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/race/terminal.json",
+      "bytes": 3577,
+      "sha256": "27d1ab13186237b1a8d649666a291890ff8e56e3321da7463b56d90a03750b58"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/race/stdout",
+      "bytes": 30098,
+      "sha256": "fe5234614b23f0699a2e8872c2ff157e2788616b9886378b7cbc9d468896c8aa"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/stages/race/stderr",
+      "bytes": 66,
+      "sha256": "de1deb3e32ce5d31fedadf8da4f18ded729a4b4af4bb196e17abc60f1cbdfb20"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/0.stdout",
+      "bytes": 50,
+      "sha256": "c600f47ca455c2f00de22af1f2279773e5a6ee979065647a4ffd03fa3ea49980"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/0.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/1.stdout",
+      "bytes": 3178,
+      "sha256": "081ca49d7b45a75789f7d5b64f8c42e334d2fd9c0c990945dc68ffc3905793d7"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/2.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/3.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/4.stdout",
+      "bytes": 50,
+      "sha256": "1d48cce3ea48a485e3c708be1e0dc4e33e41e4e617eee52c3e85e6bb8920e552"
+    },
+    {
+      "path": "/data1/compactfs-standard-entry-dac-ejm6r2ic/main-validation/4.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "limits": [
+    "No private cpfs module load/unload/new device/private test ELF. The existing base coexistence identity request remains pending; ordinary results do not authorize it.",
+    "No private mask/decoder/payload/late-reply/ACL/Delete qualification. Earlier private six leaves remain unexecuted.",
+    "No throughput/cold-cache parity/crash-durability/full xfstests/multiwriter/cross-export claim.",
+    "Historical private Entry compile JSON says bolt; actual source constant/leaf is bbolt. Paired Markdown corrected; historical JSON unchanged.",
+    "External normal/race source and child data use memory backend/raw4KiB; not backend durability or compression performance."
+  ]
+}

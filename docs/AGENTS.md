@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[标准 FUSE 通知验证](metadata-fuse-standard-entry-validation-20261117.md)及[JSON](metadata-fuse-standard-entry-validation-20261117.json)保存真实 SDK strict 的原 EINVAL/FAIL、最小 noatime/atime flags 修复及普通/race 各6叶18child正负控通过。独占stage目录限定恢复归属，保留准备顺序断言首失败、V1/V2原文、parent WAL信息及baseline保守保留路径。主树仅采纳两处分支并通过全量纯Go test/vet/build及相关race；不采用实验observer，不声称私有模块、Delete/ACL或性能通过。
+
 [普通 EntryNotify 权限回归编译](metadata-fuse-parent-entry-dac-compile-20261117.md)及[JSON](metadata-fuse-parent-entry-dac-compile-20261117.json)补齐外部专项源码：三引擎×独立正常/无通知负控，未来6叶18子进程；负控必须陈旧成功，否则无区分力并失败。关键窗口父进程只用core内容oracle，保留业务prefence、完整Snapshot和旧DAC清理。双审与唯一go test -c通过，1585文件/ELF及终态核对；未执行test/init/credentials/device/module/mount，没有权限、Delete/ACL或性能运行结论。
 
 [普通目录项通知修正](metadata-fuse-parent-mask-entry-notify-20261117.md)及[JSON](metadata-fuse-parent-mask-entry-notify-20261117.json)记录离线父 mask V2 修复：原 full helper/reverse 恢复 vendor 原文，六个 namespace 调用使用新 helper，避免普通 INVAL_ENTRY/DELETE 误保留父权限属性。联合结构旧预期失败/新通过、独立审阅与一次 C 模块构建及 26 项 ELF 检查通过；主树运行时未采用、模块未加载，没有 DAC/ACL、真实通知、性能或 XFS 达标结论。原普通 reverse 无缓存 child 的早退和 full helper 的版本/ACL边界保持，不称新增同步保证。

@@ -85,6 +85,10 @@ func mountDirect(mountPoint string, opts *MountOptions, ready chan<- error) (fd 
 			flags |= syscall.MS_NOEXEC
 		case "exec":
 			flags &^= syscall.MS_NOEXEC
+		case "noatime":
+			flags |= syscall.MS_NOATIME
+		case "atime":
+			flags &^= syscall.MS_NOATIME
 		default:
 			r = append(r, o)
 		}

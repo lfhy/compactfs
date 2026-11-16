@@ -1,5 +1,7 @@
 # fuse：FUSE 适配
 
+SDK 的自动 `noatime` 在依赖 direct-mount 路径转为 VFS 标志，`DirectMountStrict` 不依赖 fusermount 回退。标准 `/dev/fuse` 的真实原失败与修后普通/race EntryNotify 权限正负控见[验证记录](../../docs/metadata-fuse-standard-entry-validation-20261117.md)；隔离 ServeDone 观察器和私有内核候选未进入产品。
+
 PLUS 目录句柄第一次请求可选地调用 `core.DirectoryEntryCounter`，向 compactfs bridge 提示父 inode child index 的容量；该提示只预留 slice/map，计数失败或非 compactfs bridge 均保持原逐项登记，不能作为一致性快照或跳过 lookup/FORGET。范围和真实对照见[child 索引容量提示验证](../../docs/metadata-child-index-reserve-validation-20261115.md)。
 
 PLUS 的普通文件新 child 首登记在权威属性 `Nlink==1` 时可调用 bridge 的 known-unique 路径，跳过 stable-attribute map 的首次查找/写入；如果同一父目录下已经链接了相同 stable inode/type，则调用 `RegisterLookupExisting`，bridge 在一次 parent/child 锁组中复核同一 dentry 和 identity，再增加 lookup 引用；并发替换或校验失败返回 `EAGAIN`，raw 回退普通 Lookup 登记。父子 dentry 检查、NodeID、lookup 引用和 FORGET 仍由 bridge 执行。硬链接、目录、特殊文件、未知或非 1 的 Nlink 回退完整登记，见[单链接验证](../../docs/metadata-readdirplus-single-link-validation-20261115.md)、[已有 child 登记快路径验证](../../docs/metadata-readdir-existing-child-registration-fastpath-validation-20261115.md)和[直接 bridge 验证](../../docs/metadata-existing-child-bridge-registration-validation-20261115.md)。

@@ -74,6 +74,8 @@ compactfs/
 ├── scripts/
 ├── examples/
 │   └── afero/
+├── third_party/
+│   └── go-fuse/            (受控公开依赖快照；fuse/ 挂载与协议实现)
 ├── docs/
 └── codemap/
     ├── AGENTS.md / README.md
@@ -84,6 +86,8 @@ compactfs/
 ```
 
 ## 各层职责和指南
+
+`third_party/go-fuse/fuse/` 的挂载与协议维护见[指南](../third_party/go-fuse/fuse/AGENTS.md)。Linux direct mount 把独立 `noatime/atime` 选项转为 VFS flags，普通 SDK strict 挂载与私有内核实验的资格分开记录。
 
 | 目录 | 当前职责 | 开发指南 |
 | --- | --- | --- |

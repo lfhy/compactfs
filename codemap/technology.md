@@ -20,6 +20,8 @@ worker 是可单独替换的算法进程。进程并发与 GOMAXPROCS 可以独�
 为算法单流调整整个 daemon 的调度。HTTP 编解码 body 与可选 FD 能力由协议协商，
 不能把局部 mmap/splice 优化描述成所有路径端到端零复制。
 
+受控 go-fuse 快照还修正 Linux direct mount 的 `noatime/atime` VFS flags 翻译，避免 SDK strict 挂载将 `noatime` 误传 filesystem data 而 EINVAL。选项顺序、未知选项、显式 flags 和默认权限语义保持；普通 FUSE 的真实原失败及普通/race 权限探针见[标准通知验证](../docs/metadata-fuse-standard-entry-validation-20261117.md)，不计为吞吐改善。
+
 ## 编码、解码与 FPGA
 
 | 算法/能力 | 实现来源 | 选型说明 |
