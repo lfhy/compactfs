@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[GOGC100/200 元数据对照](metadata-gogc-screen-20261117.md)及[JSON](metadata-gogc-screen-20261117.json)记录同一ELF仅daemon阈值变化的完整108样本。CREATE P1/P16配对−3.56%/−3.08%、p95+5.09%/+5.20%未过采前门，配置拒绝，保留默认100/Green Tea。19工具资格和18 smoke分开，正式全清单/fsync/576身份与独立1520复算通过；保留准备解析失败、XFS缓存限制及模块瞬时SHA缺口，不称GC CPU归因、当前安装跑分或XFS达标。
+
 [父目录权限缓存回归编译](metadata-fuse-parent-mask-dac-compile-20261116.md)及[JSON](metadata-fuse-parent-mask-dac-compile-20261116.json)记录实际SDK/AllowOther的未来三引擎51个child阶段和12次ACL拒绝检查，完成V3源码审查与唯一go test -c。保留准备目录冲突首失败与独立继续；1584文件/ELF/资源核对通过，但未运行test/init/credentials或加载模块，不代表DAC、ACL、性能或XFS达标。
 
 [父目录属性通知候选离线准备](metadata-fuse-parent-mask-offline-20261116.md)及[JSON](metadata-fuse-parent-mask-offline-20261116.json)记录默认关闭的私有 mask 内核与 Go 接线：一次编译及 26 项 ELF 检查、限定 normal/race/vet/build 通过。保留汇总器误拒容器 PASS 的原失败，V3 明确复用首条并仅执行其余 11 条，候选无 skip、既有控制全通过。未来三引擎 12 叶 CREATE 窗口仅编译未运行，未加载或真实挂载，没有性能、DAC/ACL 或晚回复资格结论。
