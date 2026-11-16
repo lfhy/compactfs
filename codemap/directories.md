@@ -261,6 +261,8 @@ Python runner 的 `--relative-paths` 默认关闭；启用后仅非 seed 的 Go 
 [完整预热对照](../docs/metadata-warm-matched-xfs-validation-20261116.md)保留同盘、同CPU、逐动作预热的当前本地独占缓存结果及逐项零RPC计数；目录格子超过XFS不等于全部stat/命名修改达标，也不覆盖冷态或远端强一致。
 [独立 fixture 小热集 stat](../docs/metadata-hot1024-fresh-validation-20261116.md)及[JSON](../docs/metadata-hot1024-fresh-validation-20261116.json)追加P1/P16各六对新树/新卷的24窗，原权限/TTL及相同相对路径下仍差约7%。软件CPU-clock诊断与正式吞吐分开，保留profile外围1次LOOKUP、lost/栈解析质量、普通重挂字段校验和race不重叠审计，不把hooks占比当全部差距或引擎吞吐。
 
+[Namespace 统一 inode 与锁布局筛选](../docs/metadata-inode-record-screen-20261116.md)及[JSON](../docs/metadata-inode-record-screen-20261116.json)仅记录外部源码/共同测试与四方 component 证据，不增加产品包或公共接口。私有稳定 record、目录借用和 padding 均未采用，`fs/meta/store.go` 仍使用原 snapshot/directoryAttrs；公开 Snapshot、格式和确认边界不变。retained、GC 计数、配对波动及真实布局诊断不能外推成 FUSE/XFS 收益；统一 inode 未进 FUSE，base-padded 独立导出筛选另行记录，不属于本轮 component 证据。
+
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 将 Get/Set/Remove xattr 交给上游 inode bridge，`xattr.go` 实现属性、名单及权限边界；持久值由共享 core/meta 管理，见[扩展属性](../docs/xattrs.md)。[旧能力应答验证](../docs/xfstests-xattr-capability-20261112.md)保留未实现阶段的原始证据。
 
 生产元数据选择与交换：`fs/meta/open.go` 选择本地 bbolt/Pebble/native，`pebble.go` 实现通用 bucket 事务，`transfer.go` 提供公共二进制快照和双向导入/迁移/恢复；`install_linux.go` 原子安装并保留替换前数据库。独立研究 Store 仍位于 meta/pebble。

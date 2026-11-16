@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+统一 Namespace inode 所有权的 V1/V2/V3 仅在外部树筛选，未采用；主线仍保留完整 snapshot 与有界 `directoryAttrs`。其中稳定 record/AVL 借用、公开 Snapshot 深拷贝和失败准入所有权经共同回归，retained 约少 24.7% 但并行读控制回退；V3 与独立 base-padded 控制仍混合，不能因一格恢复直接采用 padding 或归因 children false sharing。后续重试前读[完整筛选](../../docs/metadata-inode-record-screen-20261116.md)及[JSON](../../docs/metadata-inode-record-screen-20261116.json)，保留 14 格配对/CV、query NumGC 与 GC CPU 的区别、每进程布局和来源；本轮没有新 option、格式、确认边界或统一 inode FUSE 测量。
+
 Native 异步更新队列使用 1 ms 合并窗口（原为 100 µs）；窗口只影响已接收异步回调的收集，不改变 RAM 发布、同步更新的 barrier、WAL 接收顺序或 `Sync` 确认边界。真实 fresh FUSE A/B 见[Native 合批窗口验证](../../docs/metadata-native-batch-window-validation-20261116.md)，不能据此宣称达到 XFS。
 
 不可变 value header 的48B节点+24B header候选已做[固定组件筛选](../../docs/metadata-native-value-header-screen-20261116.md)：多回调CREATE、重复覆盖和Range耗时门失败，未采用；amd64当前仍为64B inline value节点。候选单根多8N结构字节和N对象，不能仅凭部分B/op下降重复追测或宣称GC收益。

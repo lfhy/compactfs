@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Namespace 统一 inode 与锁布局筛选](metadata-inode-record-screen-20261116.md)及[JSON](metadata-inode-record-screen-20261116.json)保留外部 V1/V2/V3 和四组 Williams component 对照：统一 inode retained 约减 24.7%，但读控制仍回退，所有运行时候选及共同测试均未合入，统一 inode 未进 FUSE。14 格中位数之比、逐 block 配对、CV、GC/retained 定义、真实地址模与独立复算分开记录；不能把内存减少、query NumGC 增量零或 padding 恢复解释为 GC CPU/单一 false-sharing 因果或 XFS 收益。base-padded 的独立 FUSE/XFS 筛选另行记录，不属于本轮 component 证据。
+
 [独立 fixture 热 stat 复现](metadata-hot1024-fresh-validation-20261116.md)及[汇总](metadata-hot1024-fresh-validation-20261116.json)记录冻结 c0af2fa、P1/P16 各六对新树/新卷、完整预热和相同相对路径的24窗：FUSE/XFS 中位比92.69%/93.48%，仍未达标。正式逐项协议计数全零；另行 software CPU-clock 采样不是 PMU cycles，FUSE profile 外围1次LOOKUP和单窗归因限制必须保留。39代普通关闭及52份精确字段manifest通过；原始race工具时间晚于整组88.9秒，逐窗排除重叠，不删样补样，不称CPU独占或把约7%全部归因hooks。
 
 [完整预热的本地 FUSE/XFS 对照](metadata-warm-matched-xfs-validation-20261116.md)及[汇总](metadata-warm-matched-xfs-validation-20261116.json)记录同盘、CPU8–15/GOMAX8、同动作完整预热和独立动作树的120个相对路径正式样本；进入各自fixture后10万文件热stat约为XFS的99%，小热集stat仍低约7%，热目录快约16%。另保留120个绝对路径对照，FUSE多一层祖先目录，不能将两组差异当产品提速。计时逐项协议计数为零，目录仍有OPENDIR；不能归因GC/Meta服务能力或外推冷态/远端。两组各有正常重挂804096字段校验，准备运行单列；通用runner可选relative路径不自动提供正式预热/交错。

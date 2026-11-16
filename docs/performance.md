@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Namespace 统一 inode 与锁布局筛选](metadata-inode-record-screen-20261116.md)记录外部 V1/V2/V3 及 base/base-padded 四方 RAM 对照：retained 约降 24.7% 没有消除读回退，运行时未采用、统一 inode 未进 FUSE。四组 448 个 API 窗和 64 个内存诊断中，base-pad 并行 LookupAttr 中位数之比为 144.87%/135.14%，但十万文件 P1 cycle 的中位数之比 92.45% 与配对中位数 98.69% 差异明显；V3 相对 padding 控制仍有 hot attr/lookup 回退。完整配对、CV 和真实地址模见报告，不能推为 GC CPU 或 FUSE/XFS 收益；单独 padding 的真实导出筛选另行记录，不属于本轮 component 证据。
+
 [独立 fixture 的小热集 stat 复现](metadata-hot1024-fresh-validation-20261116.md)在每对新建的树/卷上保持相同相对路径、完整预热和原权限/TTL：P1/P16 各六对，FUSE 吞吐中位为 XFS 的 **92.69%/93.48%**，均0/6胜。正式窗口逐项FUSE请求全零，差距仍存在；另行软件CPU-clock采样看到内核校验hook，但profile外围1次LOOKUP且不能据单窗归因全部约7%。两种证据分开，未修改产品或完成整体XFS目标。
 
 [完整预热的本地 FUSE/XFS 对照](metadata-warm-matched-xfs-validation-20261116.md)保存同盘、相同相对路径、固定8CPU、每次同动作完整预热的120个样本：10万文件热stat约为XFS的99%，1,024文件热stat仍低约7%，热目录遍历快约16%。计时逐项RPC为零且daemon无新完成GC周期，不是用户态Meta服务吞吐或Green Tea归因。绝对路径组单列保留，不能把消除祖先路径差异当产品提速；冷态/远端/命名修改仍待测。
