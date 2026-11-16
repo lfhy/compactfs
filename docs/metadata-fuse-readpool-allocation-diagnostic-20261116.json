@@ -1,0 +1,311 @@
+{
+  "date": "2026-11-16",
+  "kind": "four fixed single allocation diagnostics; not AB or throughput evidence",
+  "source_commit": "54e8f9b2159560a8f0d1ec727265d2764154469f",
+  "runtime_change_adopted": false,
+  "production_changed": false,
+  "diagnostic_binary": {
+    "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/compactfs-diagnostic",
+    "sha256": "9dfd2a6a39d49906eb7705015fcc9483d74e855c988bed88d6efbda37f6090bd"
+  },
+  "artifact_root": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5",
+  "artifacts": {
+    "formal/report.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/formal/report.json",
+      "sha256": "51a12a08d8cfaa40dc0a42dbdd656e10b166896068a4c24b7300ed6ef94b1c66"
+    },
+    "plan.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/plan.json",
+      "sha256": "5454625c161e1a5171f207160e7232d47cfc42744e2fa9425185c11c520bbc31"
+    },
+    "diagnostic.patch": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/diagnostic.patch",
+      "sha256": "d47df3df4f40bc045192f8514f68cc56b5b6f93e9bb0e830e7812a06fc59402e"
+    },
+    "source-manifest.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/source-manifest.json",
+      "sha256": "06f049c5bcd91e888af3f13b6067f1bccb296ff32c305a45c238ad104ba2a06a"
+    },
+    "build-binding.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/build-binding.json",
+      "sha256": "67c3c607f86c054460bcce23f80b660a2323ad676c4f09a55be5d991666f4fbd"
+    },
+    "build-qualification.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/build-qualification.json",
+      "sha256": "34ca772e51b9042fbf406fdf79a89125044b816d1e0b9b97f5af547ded8dfbe7"
+    },
+    "allocation-summary.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/allocation-summary.json",
+      "sha256": "5d5c7c8c542ab5d76eddb0e826b8ec3505e096c7b1d13120342e93c8d12b4d2c"
+    },
+    "artifact-receipt.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/artifact-receipt.json",
+      "sha256": "6a3b428529f3794e95240c0d6b35e7b69200d57e91d50a74c1035dbcb253c63a"
+    },
+    "artifact-receipt-final.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/artifact-receipt-final.json",
+      "sha256": "0cdb64e7842c369304011f85cc92dde0c7feeb46ec4b83a43fb795dc713c0203"
+    },
+    "independent-audit.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/independent-audit.json",
+      "sha256": "9f46896b821c7f1d8417e6073b9600fb9b74c8b150cac59e9c8477eb68ac9f75"
+    },
+    "harness/independent-audit.py": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/harness/independent-audit.py",
+      "sha256": "fad1392e9d6979e2e940b77a5a3dbe043646ba81e6958e0261f531670e0f8077"
+    },
+    "root-documentation-audit.json": {
+      "path": "/data1/compactfs-readpool-new-diagnostic-i8fj19m5/root-documentation-audit.json",
+      "sha256": "ba98e1143403004d0918c0ec0f83ad421c2001c9f9c2834be5cac244e0851e23"
+    }
+  },
+  "conditions": {
+    "host": "Xeon Gold 6336Y",
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "go": "1.26.0",
+    "underlying": "/data1, /dev/nvme3n1, XFS",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "worker_mode": "local",
+    "writeback": false,
+    "staging": false,
+    "history": false,
+    "metadata_backup": false,
+    "kernel_metadata_cache": "exclusive 1h",
+    "mount_flags": [
+      "noatime",
+      "default_permissions"
+    ],
+    "directory_mode": "default PLUS",
+    "affinity": "inherited 0-95; not reserved",
+    "GOMAXPROCS_env": null,
+    "observed_GOMAXPROCS": [
+      96
+    ],
+    "GODEBUG_env": null,
+    "drop_caches": false
+  },
+  "rows": [
+    {
+      "engine": "bbolt",
+      "workers": 1,
+      "operations": 50000,
+      "window_new_buffers": 31,
+      "window_requested_bytes": 32636800,
+      "before_window_new_buffers": 5,
+      "after_window_new_buffers": 0,
+      "mixed_total_alloc_delta": 519516216,
+      "mixed_num_gc_delta": 19,
+      "observed_gomaxprocs": [
+        96
+      ],
+      "requested_buffer_sizes": [
+        1052800
+      ],
+      "timestamp_filter_reliable_by_duration_check": true,
+      "unix_minus_monotonic_duration_ns": 1010,
+      "directory_fsync_seconds": 0.00047845,
+      "reopen_attributes_equal": true,
+      "normal_exitcodes": [
+        0,
+        0
+      ],
+      "resources_after_case": {
+        "processes": [],
+        "mounts": [],
+        "sockets": []
+      },
+      "fuse_metadata_delta": {
+        "lookup_requests": 50002,
+        "getattr_requests": 50001,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "fuse_operation_delta": {
+        "fuse_operations": 100000,
+        "flush_operations": 50000,
+        "release_operations": 50000,
+        "fsync_operations": 0
+      },
+      "first_generation_new_buffers": 36,
+      "first_generation_requested_bytes": 37900800,
+      "reopen_generation_new_buffers": 7,
+      "mixed_pause_total_ns_delta": 3694146
+    },
+    {
+      "engine": "bbolt",
+      "workers": 16,
+      "operations": 50000,
+      "window_new_buffers": 86,
+      "window_requested_bytes": 90540800,
+      "before_window_new_buffers": 5,
+      "after_window_new_buffers": 0,
+      "mixed_total_alloc_delta": 1091598704,
+      "mixed_num_gc_delta": 33,
+      "observed_gomaxprocs": [
+        96
+      ],
+      "requested_buffer_sizes": [
+        1052800
+      ],
+      "timestamp_filter_reliable_by_duration_check": true,
+      "unix_minus_monotonic_duration_ns": 902,
+      "directory_fsync_seconds": 8.5453e-05,
+      "reopen_attributes_equal": true,
+      "normal_exitcodes": [
+        0,
+        0
+      ],
+      "resources_after_case": {
+        "processes": [],
+        "mounts": [],
+        "sockets": []
+      },
+      "fuse_metadata_delta": {
+        "lookup_requests": 50004,
+        "getattr_requests": 59022,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "fuse_operation_delta": {
+        "fuse_operations": 100000,
+        "flush_operations": 50000,
+        "release_operations": 50000,
+        "fsync_operations": 0
+      },
+      "first_generation_new_buffers": 91,
+      "first_generation_requested_bytes": 95804800,
+      "reopen_generation_new_buffers": 5,
+      "mixed_pause_total_ns_delta": 5700844
+    },
+    {
+      "engine": "native",
+      "workers": 1,
+      "operations": 50000,
+      "window_new_buffers": 30,
+      "window_requested_bytes": 31584000,
+      "before_window_new_buffers": 4,
+      "after_window_new_buffers": 0,
+      "mixed_total_alloc_delta": 469717200,
+      "mixed_num_gc_delta": 16,
+      "observed_gomaxprocs": [
+        96
+      ],
+      "requested_buffer_sizes": [
+        1052800
+      ],
+      "timestamp_filter_reliable_by_duration_check": true,
+      "unix_minus_monotonic_duration_ns": 806,
+      "directory_fsync_seconds": 0.000216388,
+      "reopen_attributes_equal": true,
+      "normal_exitcodes": [
+        0,
+        0
+      ],
+      "resources_after_case": {
+        "processes": [],
+        "mounts": [],
+        "sockets": []
+      },
+      "fuse_metadata_delta": {
+        "lookup_requests": 50002,
+        "getattr_requests": 50001,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "fuse_operation_delta": {
+        "fuse_operations": 100000,
+        "flush_operations": 50000,
+        "release_operations": 50000,
+        "fsync_operations": 0
+      },
+      "first_generation_new_buffers": 34,
+      "first_generation_requested_bytes": 35795200,
+      "reopen_generation_new_buffers": 6,
+      "mixed_pause_total_ns_delta": 2876103
+    },
+    {
+      "engine": "native",
+      "workers": 16,
+      "operations": 50000,
+      "window_new_buffers": 37,
+      "window_requested_bytes": 38953600,
+      "before_window_new_buffers": 5,
+      "after_window_new_buffers": 0,
+      "mixed_total_alloc_delta": 465917616,
+      "mixed_num_gc_delta": 14,
+      "observed_gomaxprocs": [
+        96
+      ],
+      "requested_buffer_sizes": [
+        1052800
+      ],
+      "timestamp_filter_reliable_by_duration_check": true,
+      "unix_minus_monotonic_duration_ns": 754,
+      "directory_fsync_seconds": 0.000215153,
+      "reopen_attributes_equal": true,
+      "normal_exitcodes": [
+        0,
+        0
+      ],
+      "resources_after_case": {
+        "processes": [],
+        "mounts": [],
+        "sockets": []
+      },
+      "fuse_metadata_delta": {
+        "lookup_requests": 50007,
+        "getattr_requests": 59013,
+        "opendir_requests": 0,
+        "readdir_requests": 0,
+        "readdirplus_requests": 0,
+        "getxattr_requests": 0
+      },
+      "fuse_operation_delta": {
+        "fuse_operations": 100000,
+        "flush_operations": 50000,
+        "release_operations": 50000,
+        "fsync_operations": 0
+      },
+      "first_generation_new_buffers": 42,
+      "first_generation_requested_bytes": 44217600,
+      "reopen_generation_new_buffers": 7,
+      "mixed_pause_total_ns_delta": 2662104
+    }
+  ],
+  "validation": {
+    "create_close_operations": 200000,
+    "normal_daemon_exits": 8,
+    "directory_fsync": true,
+    "same_volume_reopen_without_reseed": true,
+    "all_names_and_recorded_attributes_equal": true,
+    "independent_checks": 4122,
+    "independent_failures": [],
+    "root_source_files_rehashed": 1551,
+    "root_artifact_files_rehashed": 158,
+    "owned_resources_after": {
+      "processes": [],
+      "mounts": [],
+      "sockets": []
+    },
+    "whole_root_tests": false,
+    "whole_xfstests": false,
+    "power_loss_test": false,
+    "separate_ServeDone_observation": false
+  },
+  "limitations": [
+    "Only one diagnostic per shape; no throughput benefit, AB comparison, stable profile, or historical throughput comparison.",
+    "New log UnixNano follows make; it is not an exact allocation-start timestamp, and concurrent sequence/log order may differ.",
+    "requested bytes are make requested length, not allocator-rounded heap bytes; logger itself adds small allocations and synchronous I/O.",
+    "MemoryStats before/after delimit a mixed daemon window including metadata commit/background work/stat RPC and are wider/different than helper API; requested bytes and TotalAlloc must not be presented as an exact causal percentage.",
+    "A Unix/monotonic duration mismatch above 5ms marks timestamp filtering unreliable; duration agreement cannot detect every transient wall-clock adjustment.",
+    "An affinity of 96 CPUs does not prove 96 runtime Ps; only actual logged GOMAXPROCS values establish observed P count."
+  ],
+  "conclusion": "Repeated large-buffer allocation observed, insufficient to explain whole process allocation. No GC/P-migration causality or buffer pool replacement benefit established."
+}

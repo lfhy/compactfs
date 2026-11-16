@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[大读缓冲新建诊断](metadata-fuse-readpool-allocation-diagnostic-20261116.md)完成bbolt/native、P1/P16四个固定50k create-close窗口，观察到31/86/30/37次大缓冲申请。其量级不能解释全部进程分配增量；未验证GC/P迁移原因或换池收益，没有A/B或XFS吞吐结论。
+
 [native 创建分配水位合并](metadata-native-allocator-validation-20261116.md)在RAM提交阶段省每callback8alloc并缩小WAL，真实50k/native三轮CREATE却未通过采前收益门；36 FUSE/18 XFS共270万次修改及完整重开通过，候选拒绝，V1/V2分别绑定。
 
 [FUSE 请求缓冲池筛选](metadata-fuse-readpool-screen-20261116.md)完成36个FUSE/18个同盘XFS样本：局部每请求省24B/1alloc，真实create/unlink小幅正向、rename方向混合，未采用。保留原sync接口失败、目录fsync和原卷重开边界，命名修改仍明显落后XFS。

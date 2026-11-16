@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[大读缓冲新建诊断](metadata-fuse-readpool-allocation-diagnostic-20261116.md)记录四格各50k create-close、8代原始日志与独立审计；31/86/30/37次宽窗New只能说明重复申请，申请字节与混合MemoryStats窗口不同，不能推断精确占比、GC/P迁移原因或换池收益。首次挂载与重开计数分开，未做A/B/XFS或更改主线。
+
 [native allocator 合并筛选](metadata-native-allocator-validation-20261116.md)分开保留V1分配门失败、V2组件通过及36 FUSE/18 XFS真实结果；CREATE P1/P16配对−0.0105%/−0.6416%，固定门失败未合入。RAM每callback少8alloc与WAL缩小不能外推FUSE收益，旧物理流benchmark verifier未适配的边界明确保留。
 
 [FUSE 请求缓冲池筛选](metadata-fuse-readpool-screen-20261116.md)记录指针池消除局部24B/1alloc后的36个FUSE和18个同盘XFS短窗；重命名方向混合，候选未合入。保留writeback=false时cpfs sync的首次503失败及正式目录fsync/原卷重开边界，不把分配下降当吞吐或XFS达标。
