@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[native 不可变 value header 筛选](metadata-native-value-header-screen-20261116.md)在固定组件对照中失败：16回调 CREATE 准备慢4.69%–6.12%，Range分页慢7.45%；单根结构从64N增至72N。候选未采用、未进真实FUSE/XFS筛选，不能把路径复制字节下降当吞吐收益。
+
 [回复校验的首次填充对照](metadata-fuse-reply-validation-firstfill-20261116.md)用冻结源码和统一构建重测 24 个 fresh 首遍样本；每格实际执行 PLUS，`readdir`/`readdir-stat` 配对中位 −0.24%/+0.34%，均 3/6 胜，候选不采用。保留原始汇总断言失败及独立只读审计，不将其称为完整兼容性或 XFS 达标。
 
 [READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)保留一次无效筛选及更正：初批基线误用候选 ELF；正确构建的交错热测又没有 READDIRPLUS 请求，不能据此判断候选收益。原始结果保留；独立重建的首次填充结果另列。

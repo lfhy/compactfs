@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[native 不可变 value header 筛选](metadata-native-value-header-screen-20261116.md)保留固定三对96行及四进程连续覆盖；节点缩小但多回调 CREATE、重复覆盖和 Range 时间门失败，候选未采用/未进 FUSE。单根增加8N结构字节与N对象，快照释放正常，不能把部分 B/op 下降当产品收益。
+
 [当前 native 自然 GC 归因](metadata-native-natural-create-profile-20261116.md)保留原版P1/P16各524288次create-close和三次自然allocs快照；GC/readRequest/prepareUpdates的CPU累计比例不能相加或当wall，已发布分配可能滞后两GC，尾窗总量不变不代表proto字节相同。无A/B、XFS或新运行时采用，V1工具源码重建缺口单列。
 
 [大读缓冲新建诊断](metadata-fuse-readpool-allocation-diagnostic-20261116.md)记录四格各50k create-close、8代原始日志与独立审计；31/86/30/37次宽窗New只能说明重复申请，申请字节与混合MemoryStats窗口不同，不能推断精确占比、GC/P迁移原因或换池收益。首次挂载与重开计数分开，未做A/B/XFS或更改主线。

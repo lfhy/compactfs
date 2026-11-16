@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+不可变 value header 的48B节点+24B header候选已做[固定组件筛选](../../docs/metadata-native-value-header-screen-20261116.md)：多回调CREATE、重复覆盖和Range耗时门失败，未采用；amd64当前仍为64B inline value节点。候选单根多8N结构字节和N对象，不能仅凭部分B/op下降重复追测或宣称GC收益。
+
 native 的私有 allocator 推进与 frame 内 descriptor 合并候选已做[V1/V2组件及真实挂载筛选](../../docs/metadata-native-allocator-validation-20261116.md)：组件工作减少未转化为CREATE吞吐，未合入；主线仍由通用Get/Put推进水位。不可只把整个prepare末尾的最大水位写一次，每个可独立恢复frame必须包含对应水位；重复筛选前先核对该负结果。
 
 目录属性分页使用调用方提供的有界 `[]Entry` backing 原地填充，只复制目录页所需字段，保留 symlink target 并清空 chunks/xattrs；容量不足时按原有上限扩容。该路径不改变 Namespace 读锁、游标或目录索引分歧错误边界，实测记录见[目录属性页原地填充验证](../../docs/metadata-directory-page-fill-validation-20261116.md)。

@@ -1,0 +1,3703 @@
+{
+  "schema": "compactfs.native-value-header-screen.v1",
+  "date": "2026-11-16",
+  "scope": "Rejected component candidate; no product runtime change, FUSE/XFS benchmark or deployment.",
+  "summary": {
+    "candidate": "immutable value header: nativeNode64B -> node48B + header24B per logical Put",
+    "decision": "rejected",
+    "formal_fuse_run": false,
+    "additional_runs": false,
+    "base_commit": "101205e46417dc150539fac64ac9bbc25b4f4385",
+    "root": "/data1/compactfs-native-value-header-jatrdcga",
+    "freeze_sha256": "ed382802454da348562fd7b97e359a43879665ef6759947f9f3c3414a81d7d29",
+    "correctness": {
+      "qualification_commands": 12,
+      "qualification_exitcodes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "component_commands": 22,
+      "component_exitcodes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "raw_benchmark_rows": 96,
+      "distinct_benchmark_cells": 16,
+      "retention_processes": 4,
+      "analysis_errors": []
+    },
+    "measurement_boundary": {
+      "create": "Original real captured applyCreate prepare-only RAM; unchanged full old/new root and immutable frame checks outside timing. No queue/WAL/fsync/Namespace publish/FUSE throughput.",
+      "private": "One callback with256 repeated public Put operations on one existing key; original helper unchanged.",
+      "read": "Timed nativeGet/View.Get/Range page controls accumulate lengths only. Complete ordered KV bytes and expected content verification is outside the timer; no timed integrity-scan claim.",
+      "retention": "100000 records with64B values, public Put clone + real commitUpdates/RAM counter Write,8 continuous full overwrite cycles; no-view and public held-view modes, twoGC at measurement, Heap and reachable graph separately reported."
+    },
+    "cells": [
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true,
+          "allocation_bytes": true
+        },
+        "time_limit": 1.02,
+        "median_paired_ratios": {
+          "ns/op": 0.9799057305879434,
+          "B/op": 0.8126094570928196,
+          "allocs/op": 1.0384615384615385
+        },
+        "median_paired_differences": {
+          "ns/op": -81.0,
+          "B/op": -856.0,
+          "allocs/op": 3.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 4079.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4079.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 4014.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4014.0,
+              "B/op": 3712.0,
+              "allocs/op": 81.0
+            },
+            "ratios": {
+              "ns/op": 0.9840647217455258,
+              "B/op": 0.8126094570928196,
+              "allocs/op": 1.0384615384615385
+            },
+            "differences": {
+              "ns/op": -65.0,
+              "B/op": -856.0,
+              "allocs/op": 3.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 4159.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4159.0,
+              "B/op": 4568.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 4018.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4018.0,
+              "B/op": 3712.0,
+              "allocs/op": 81.0
+            },
+            "ratios": {
+              "ns/op": 0.966097619620101,
+              "B/op": 0.8126094570928196,
+              "allocs/op": 1.0384615384615385
+            },
+            "differences": {
+              "ns/op": -141.0,
+              "B/op": -856.0,
+              "allocs/op": 3.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 4031.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 4031.0,
+              "B/op": 4567.0,
+              "allocs/op": 78.0
+            },
+            "candidate": {
+              "ns/op": 3950.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 3950.0,
+              "B/op": 3712.0,
+              "allocs/op": 81.0
+            },
+            "ratios": {
+              "ns/op": 0.9799057305879434,
+              "B/op": 0.8127873877819137,
+              "allocs/op": 1.0384615384615385
+            },
+            "differences": {
+              "ns/op": -81.0,
+              "B/op": -855.0,
+              "allocs/op": 3.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true,
+          "allocation_bytes": true
+        },
+        "time_limit": 1.02,
+        "median_paired_ratios": {
+          "ns/op": 0.9702932098765432,
+          "B/op": 0.8070652173913043,
+          "allocs/op": 1.0392156862745099
+        },
+        "median_paired_differences": {
+          "ns/op": -154.0,
+          "B/op": -1136.0,
+          "allocs/op": 4.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 5235.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5235.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5103.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5103.0,
+              "B/op": 4752.0,
+              "allocs/op": 106.0
+            },
+            "ratios": {
+              "ns/op": 0.974785100286533,
+              "B/op": 0.8070652173913043,
+              "allocs/op": 1.0392156862745099
+            },
+            "differences": {
+              "ns/op": -132.0,
+              "B/op": -1136.0,
+              "allocs/op": 4.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 5298.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5298.0,
+              "B/op": 5887.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5129.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5129.0,
+              "B/op": 4752.0,
+              "allocs/op": 106.0
+            },
+            "ratios": {
+              "ns/op": 0.9681011702529256,
+              "B/op": 0.8072023101749618,
+              "allocs/op": 1.0392156862745099
+            },
+            "differences": {
+              "ns/op": -169.0,
+              "B/op": -1135.0,
+              "allocs/op": 4.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 5184.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5184.0,
+              "B/op": 5888.0,
+              "allocs/op": 102.0
+            },
+            "candidate": {
+              "ns/op": 5030.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 5030.0,
+              "B/op": 4752.0,
+              "allocs/op": 106.0
+            },
+            "ratios": {
+              "ns/op": 0.9702932098765432,
+              "B/op": 0.8070652173913043,
+              "allocs/op": 1.0392156862745099
+            },
+            "differences": {
+              "ns/op": -154.0,
+              "B/op": -1136.0,
+              "allocs/op": 4.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 0.9842559674961909,
+          "B/op": 0.8086303939962477,
+          "allocs/op": 1.0410958904109588
+        },
+        "median_paired_differences": {
+          "ns/op": -124.0,
+          "B/op": -1632.0,
+          "allocs/op": 6.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 7966.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3983.0,
+              "B/op": 8527.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 7901.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3951.0,
+              "B/op": 6896.0,
+              "allocs/op": 152.0
+            },
+            "ratios": {
+              "ns/op": 0.9918403213658047,
+              "B/op": 0.8087252257534889,
+              "allocs/op": 1.0410958904109588
+            },
+            "differences": {
+              "ns/op": -65.0,
+              "B/op": -1631.0,
+              "allocs/op": 6.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 8067.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4033.0,
+              "B/op": 8528.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 7838.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3919.0,
+              "B/op": 6896.0,
+              "allocs/op": 152.0
+            },
+            "ratios": {
+              "ns/op": 0.9716127432750713,
+              "B/op": 0.8086303939962477,
+              "allocs/op": 1.0410958904109588
+            },
+            "differences": {
+              "ns/op": -229.0,
+              "B/op": -1632.0,
+              "allocs/op": 6.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 7876.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3938.0,
+              "B/op": 8528.0,
+              "allocs/op": 146.0
+            },
+            "candidate": {
+              "ns/op": 7752.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 3876.0,
+              "B/op": 6896.0,
+              "allocs/op": 152.0
+            },
+            "ratios": {
+              "ns/op": 0.9842559674961909,
+              "B/op": 0.8086303939962477,
+              "allocs/op": 1.0410958904109588
+            },
+            "differences": {
+              "ns/op": -124.0,
+              "B/op": -1632.0,
+              "allocs/op": 6.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 0.9868682410064004,
+          "B/op": 0.8181818181818182,
+          "allocs/op": 1.050314465408805
+        },
+        "median_paired_differences": {
+          "ns/op": -119.0,
+          "B/op": -1632.0,
+          "allocs/op": 8.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 9029.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4514.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 8931.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4466.0,
+              "B/op": 7344.0,
+              "allocs/op": 167.0
+            },
+            "ratios": {
+              "ns/op": 0.989146084837745,
+              "B/op": 0.8181818181818182,
+              "allocs/op": 1.050314465408805
+            },
+            "differences": {
+              "ns/op": -98.0,
+              "B/op": -1632.0,
+              "allocs/op": 8.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 9062.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4531.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 8943.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4471.0,
+              "B/op": 7344.0,
+              "allocs/op": 167.0
+            },
+            "ratios": {
+              "ns/op": 0.9868682410064004,
+              "B/op": 0.8181818181818182,
+              "allocs/op": 1.050314465408805
+            },
+            "differences": {
+              "ns/op": -119.0,
+              "B/op": -1632.0,
+              "allocs/op": 8.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 8952.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4476.0,
+              "B/op": 8976.0,
+              "allocs/op": 159.0
+            },
+            "candidate": {
+              "ns/op": 8831.0,
+              "callbacks/op": 2.0,
+              "ns/callback": 4416.0,
+              "B/op": 7344.0,
+              "allocs/op": 167.0
+            },
+            "ratios": {
+              "ns/op": 0.9864834673815907,
+              "B/op": 0.8181818181818182,
+              "allocs/op": 1.050314465408805
+            },
+            "differences": {
+              "ns/op": -121.0,
+              "B/op": -1632.0,
+              "allocs/op": 8.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 1.0240020646937371,
+          "B/op": 0.8439335124912909,
+          "allocs/op": 1.0666666666666667
+        },
+        "median_paired_differences": {
+          "ns/op": 279.0,
+          "B/op": -1568.0,
+          "allocs/op": 12.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 11755.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2939.0,
+              "B/op": 10047.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 12103.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3026.0,
+              "B/op": 8479.0,
+              "allocs/op": 192.0
+            },
+            "ratios": {
+              "ns/op": 1.0296044236495108,
+              "B/op": 0.8439335124912909,
+              "allocs/op": 1.0666666666666667
+            },
+            "differences": {
+              "ns/op": 348.0,
+              "B/op": -1568.0,
+              "allocs/op": 12.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 11883.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2971.0,
+              "B/op": 10048.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 12089.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3022.0,
+              "B/op": 8480.0,
+              "allocs/op": 192.0
+            },
+            "ratios": {
+              "ns/op": 1.0173356896406631,
+              "B/op": 0.8439490445859873,
+              "allocs/op": 1.0666666666666667
+            },
+            "differences": {
+              "ns/op": 206.0,
+              "B/op": -1568.0,
+              "allocs/op": 12.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 11624.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2906.0,
+              "B/op": 10047.0,
+              "allocs/op": 180.0
+            },
+            "candidate": {
+              "ns/op": 11903.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 2976.0,
+              "B/op": 8479.0,
+              "allocs/op": 192.0
+            },
+            "ratios": {
+              "ns/op": 1.0240020646937371,
+              "B/op": 0.8439335124912909,
+              "allocs/op": 1.0666666666666667
+            },
+            "differences": {
+              "ns/op": 279.0,
+              "B/op": -1568.0,
+              "allocs/op": 12.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 1.0256166982922201,
+          "B/op": 0.8607407407407407,
+          "allocs/op": 1.0792079207920793
+        },
+        "median_paired_differences": {
+          "ns/op": 351.0,
+          "B/op": -1504.0,
+          "allocs/op": 16.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 13702.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3425.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 14053.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3513.0,
+              "B/op": 9295.0,
+              "allocs/op": 218.0
+            },
+            "ratios": {
+              "ns/op": 1.0256166982922201,
+              "B/op": 0.8606481481481482,
+              "allocs/op": 1.0792079207920793
+            },
+            "differences": {
+              "ns/op": 351.0,
+              "B/op": -1505.0,
+              "allocs/op": 16.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 13771.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3443.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 14060.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3515.0,
+              "B/op": 9296.0,
+              "allocs/op": 218.0
+            },
+            "ratios": {
+              "ns/op": 1.0209861302737637,
+              "B/op": 0.8607407407407407,
+              "allocs/op": 1.0792079207920793
+            },
+            "differences": {
+              "ns/op": 289.0,
+              "B/op": -1504.0,
+              "allocs/op": 16.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 13557.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3389.0,
+              "B/op": 10800.0,
+              "allocs/op": 202.0
+            },
+            "candidate": {
+              "ns/op": 13925.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 3481.0,
+              "B/op": 9296.0,
+              "allocs/op": 218.0
+            },
+            "ratios": {
+              "ns/op": 1.0271446485210591,
+              "B/op": 0.8607407407407407,
+              "allocs/op": 1.0792079207920793
+            },
+            "differences": {
+              "ns/op": 368.0,
+              "B/op": -1504.0,
+              "allocs/op": 16.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": false
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 1.0612435991221654,
+          "B/op": 0.9424673470466924,
+          "allocs/op": 1.1283422459893049
+        },
+        "median_paired_differences": {
+          "ns/op": 2093.0,
+          "B/op": -1088.0,
+          "allocs/op": 48.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 34175.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2136.0,
+              "B/op": 18911.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 36268.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2267.0,
+              "B/op": 17823.0,
+              "allocs/op": 422.0
+            },
+            "ratios": {
+              "ns/op": 1.0612435991221654,
+              "B/op": 0.9424673470466924,
+              "allocs/op": 1.1283422459893049
+            },
+            "differences": {
+              "ns/op": 2093.0,
+              "B/op": -1088.0,
+              "allocs/op": 48.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 34320.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2145.0,
+              "B/op": 18912.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 36321.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2270.0,
+              "B/op": 17823.0,
+              "allocs/op": 422.0
+            },
+            "ratios": {
+              "ns/op": 1.0583041958041959,
+              "B/op": 0.9424175126903553,
+              "allocs/op": 1.1283422459893049
+            },
+            "differences": {
+              "ns/op": 2001.0,
+              "B/op": -1089.0,
+              "allocs/op": 48.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 33980.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2124.0,
+              "B/op": 18912.0,
+              "allocs/op": 374.0
+            },
+            "candidate": {
+              "ns/op": 36116.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2257.0,
+              "B/op": 17824.0,
+              "allocs/op": 422.0
+            },
+            "ratios": {
+              "ns/op": 1.062860506180106,
+              "B/op": 0.9424703891708968,
+              "allocs/op": 1.1283422459893049
+            },
+            "differences": {
+              "ns/op": 2136.0,
+              "B/op": -1088.0,
+              "allocs/op": 48.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+        "group": "create12",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": false
+        },
+        "time_limit": 0.98,
+        "median_paired_ratios": {
+          "ns/op": 1.0468653599734232,
+          "B/op": 0.9669302659956865,
+          "allocs/op": 1.1403508771929824
+        },
+        "median_paired_differences": {
+          "ns/op": 1975.0,
+          "B/op": -736.0,
+          "allocs/op": 64.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 42142.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2634.0,
+              "B/op": 22256.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 44117.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2757.0,
+              "B/op": 21520.0,
+              "allocs/op": 520.0
+            },
+            "ratios": {
+              "ns/op": 1.0468653599734232,
+              "B/op": 0.9669302659956865,
+              "allocs/op": 1.1403508771929824
+            },
+            "differences": {
+              "ns/op": 1975.0,
+              "B/op": -736.0,
+              "allocs/op": 64.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 46025.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2877.0,
+              "B/op": 22256.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 44174.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2761.0,
+              "B/op": 21520.0,
+              "allocs/op": 520.0
+            },
+            "ratios": {
+              "ns/op": 0.9597827267789245,
+              "B/op": 0.9669302659956865,
+              "allocs/op": 1.1403508771929824
+            },
+            "differences": {
+              "ns/op": -1851.0,
+              "B/op": -736.0,
+              "allocs/op": 64.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 41668.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2604.0,
+              "B/op": 22256.0,
+              "allocs/op": 456.0
+            },
+            "candidate": {
+              "ns/op": 44203.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 2763.0,
+              "B/op": 21520.0,
+              "allocs/op": 520.0
+            },
+            "ratios": {
+              "ns/op": 1.060838053182298,
+              "B/op": 0.9669302659956865,
+              "allocs/op": 1.1403508771929824
+            },
+            "differences": {
+              "ns/op": 2535.0,
+              "B/op": -736.0,
+              "allocs/op": 64.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 0.9450800915331807,
+          "B/op": 0.8135593220338984,
+          "allocs/op": 1.0416666666666667
+        },
+        "median_paired_differences": {
+          "ns/op": -72.0,
+          "B/op": -264.0,
+          "allocs/op": 1.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 1311.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1311.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1239.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1239.0,
+              "B/op": 1152.0,
+              "allocs/op": 25.0
+            },
+            "ratios": {
+              "ns/op": 0.9450800915331807,
+              "B/op": 0.8135593220338984,
+              "allocs/op": 1.0416666666666667
+            },
+            "differences": {
+              "ns/op": -72.0,
+              "B/op": -264.0,
+              "allocs/op": 1.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 1334.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1334.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1242.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1242.0,
+              "B/op": 1152.0,
+              "allocs/op": 25.0
+            },
+            "ratios": {
+              "ns/op": 0.9310344827586207,
+              "B/op": 0.8135593220338984,
+              "allocs/op": 1.0416666666666667
+            },
+            "differences": {
+              "ns/op": -92.0,
+              "B/op": -264.0,
+              "allocs/op": 1.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 1284.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1284.0,
+              "B/op": 1416.0,
+              "allocs/op": 24.0
+            },
+            "candidate": {
+              "ns/op": 1225.0,
+              "callbacks/op": 1.0,
+              "ns/callback": 1225.0,
+              "B/op": 1152.0,
+              "allocs/op": 25.0
+            },
+            "ratios": {
+              "ns/op": 0.9540498442367601,
+              "B/op": 0.8135593220338984,
+              "allocs/op": 1.0416666666666667
+            },
+            "differences": {
+              "ns/op": -59.0,
+              "B/op": -264.0,
+              "allocs/op": 1.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.010708589655958,
+          "B/op": 0.8189493433395872,
+          "allocs/op": 1.0586080586080586
+        },
+        "median_paired_differences": {
+          "ns/op": 188.0,
+          "B/op": -3088.0,
+          "allocs/op": 16.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 17556.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1097.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 17744.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1109.0,
+              "B/op": 13968.0,
+              "allocs/op": 289.0
+            },
+            "ratios": {
+              "ns/op": 1.010708589655958,
+              "B/op": 0.8189493433395872,
+              "allocs/op": 1.0586080586080586
+            },
+            "differences": {
+              "ns/op": 188.0,
+              "B/op": -3088.0,
+              "allocs/op": 16.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 17966.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1123.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 17916.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1120.0,
+              "B/op": 13968.0,
+              "allocs/op": 289.0
+            },
+            "ratios": {
+              "ns/op": 0.9972169653790494,
+              "B/op": 0.8189493433395872,
+              "allocs/op": 1.0586080586080586
+            },
+            "differences": {
+              "ns/op": -50.0,
+              "B/op": -3088.0,
+              "allocs/op": 16.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 17210.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1076.0,
+              "B/op": 17056.0,
+              "allocs/op": 273.0
+            },
+            "candidate": {
+              "ns/op": 17528.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 1095.0,
+              "B/op": 13968.0,
+              "allocs/op": 289.0
+            },
+            "ratios": {
+              "ns/op": 1.0184776292852993,
+              "B/op": 0.8189493433395872,
+              "allocs/op": 1.0586080586080586
+            },
+            "differences": {
+              "ns/op": 318.0,
+              "B/op": -3088.0,
+              "allocs/op": 16.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.0103915662650602,
+          "B/op": 1.0,
+          "allocs/op": 1.0
+        },
+        "median_paired_differences": {
+          "ns/op": 6.899999999999977,
+          "B/op": 0.0,
+          "allocs/op": 0.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 664.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.5,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 670.9,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.93,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ratios": {
+              "ns/op": 1.0103915662650602,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 6.899999999999977,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 656.8,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.05,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 650.8,
+              "callbacks/op": 16.0,
+              "ns/callback": 40.67,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ratios": {
+              "ns/op": 0.9908647990255786,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": -6.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 647.0,
+              "callbacks/op": 16.0,
+              "ns/callback": 40.44,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "candidate": {
+              "ns/op": 667.4,
+              "callbacks/op": 16.0,
+              "ns/callback": 41.71,
+              "B/op": 320.0,
+              "allocs/op": 17.0
+            },
+            "ratios": {
+              "ns/op": 1.0315301391035547,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 20.399999999999977,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+        "group": "create12",
+        "pass": true,
+        "gates": {
+          "time": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 0.9938281129455331,
+          "B/op": 0.8470873786407767,
+          "allocs/op": 1.0373831775700935
+        },
+        "median_paired_differences": {
+          "ns/op": -40.0,
+          "B/op": -1008.0,
+          "allocs/op": 4.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 6545.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1636.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6505.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1626.0,
+              "B/op": 5584.0,
+              "allocs/op": 111.0
+            },
+            "ratios": {
+              "ns/op": 0.9938884644766998,
+              "B/op": 0.8470873786407767,
+              "allocs/op": 1.0373831775700935
+            },
+            "differences": {
+              "ns/op": -40.0,
+              "B/op": -1008.0,
+              "allocs/op": 4.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 6633.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1658.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6526.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1632.0,
+              "B/op": 5584.0,
+              "allocs/op": 111.0
+            },
+            "ratios": {
+              "ns/op": 0.983868536107342,
+              "B/op": 0.8470873786407767,
+              "allocs/op": 1.0373831775700935
+            },
+            "differences": {
+              "ns/op": -107.0,
+              "B/op": -1008.0,
+              "allocs/op": 4.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 6481.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1620.0,
+              "B/op": 6592.0,
+              "allocs/op": 107.0
+            },
+            "candidate": {
+              "ns/op": 6441.0,
+              "callbacks/op": 4.0,
+              "ns/callback": 1610.0,
+              "B/op": 5584.0,
+              "allocs/op": 111.0
+            },
+            "ratios": {
+              "ns/op": 0.9938281129455331,
+              "B/op": 0.8470873786407767,
+              "allocs/op": 1.0373831775700935
+            },
+            "differences": {
+              "ns/op": -40.0,
+              "B/op": -1008.0,
+              "allocs/op": 4.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+        "group": "private256",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true,
+          "allocation_objects": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.0634694027926168,
+          "B/op": 1.077041999484669,
+          "allocs/op": 1.4224422442244224
+        },
+        "median_paired_differences": {
+          "ns/op": 6891.0,
+          "B/op": 4784.0,
+          "allocs/op": 256.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 108572.0,
+              "keys/op": 256.0,
+              "B/op": 62096.0,
+              "allocs/op": 606.0
+            },
+            "candidate": {
+              "ns/op": 115463.0,
+              "keys/op": 256.0,
+              "B/op": 66880.0,
+              "allocs/op": 862.0
+            },
+            "ratios": {
+              "ns/op": 1.0634694027926168,
+              "B/op": 1.077041999484669,
+              "allocs/op": 1.4224422442244224
+            },
+            "differences": {
+              "ns/op": 6891.0,
+              "B/op": 4784.0,
+              "allocs/op": 256.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 111544.0,
+              "keys/op": 256.0,
+              "B/op": 62096.0,
+              "allocs/op": 606.0
+            },
+            "candidate": {
+              "ns/op": 113795.0,
+              "keys/op": 256.0,
+              "B/op": 66880.0,
+              "allocs/op": 862.0
+            },
+            "ratios": {
+              "ns/op": 1.0201803772502331,
+              "B/op": 1.077041999484669,
+              "allocs/op": 1.4224422442244224
+            },
+            "differences": {
+              "ns/op": 2251.0,
+              "B/op": 4784.0,
+              "allocs/op": 256.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 107224.0,
+              "keys/op": 256.0,
+              "B/op": 62096.0,
+              "allocs/op": 606.0
+            },
+            "candidate": {
+              "ns/op": 114168.0,
+              "keys/op": 256.0,
+              "B/op": 66880.0,
+              "allocs/op": 862.0
+            },
+            "ratios": {
+              "ns/op": 1.0647616205327166,
+              "B/op": 1.077041999484669,
+              "allocs/op": 1.4224422442244224
+            },
+            "differences": {
+              "ns/op": 6944.0,
+              "B/op": 4784.0,
+              "allocs/op": 256.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativeValueHeaderReads/native-get",
+        "group": "reads3",
+        "pass": true,
+        "gates": {
+          "time": true,
+          "allocation_bytes": true,
+          "allocation_objects": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.0497915133676723,
+          "B/op": 1.0,
+          "allocs/op": 1.0
+        },
+        "median_paired_differences": {
+          "ns/op": 22.899999999999977,
+          "B/op": 0.0,
+          "allocs/op": 0.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 474.1,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "candidate": {
+              "ns/op": 497.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "ratios": {
+              "ns/op": 1.0483020459818604,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 22.899999999999977,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 402.2,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "candidate": {
+              "ns/op": 508.6,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "ratios": {
+              "ns/op": 1.2645450024863254,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 106.40000000000003,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 407.7,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "candidate": {
+              "ns/op": 428.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            },
+            "ratios": {
+              "ns/op": 1.0497915133676723,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 20.30000000000001,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+        "group": "reads3",
+        "pass": true,
+        "gates": {
+          "time": true,
+          "allocation_bytes": true,
+          "allocation_objects": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.0480059084194977,
+          "B/op": 1.0,
+          "allocs/op": 1.0
+        },
+        "median_paired_differences": {
+          "ns/op": 26.0,
+          "B/op": 0.0,
+          "allocs/op": 0.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 614.5,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "candidate": {
+              "ns/op": 639.0,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "ratios": {
+              "ns/op": 1.0398698128559805,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 24.5,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 559.1,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "candidate": {
+              "ns/op": 641.4,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "ratios": {
+              "ns/op": 1.1472008585226257,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 82.29999999999995,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 541.6,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "candidate": {
+              "ns/op": 567.6,
+              "B/op": 77.0,
+              "allocs/op": 2.0
+            },
+            "ratios": {
+              "ns/op": 1.0480059084194977,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 26.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          }
+        ]
+      },
+      {
+        "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+        "group": "reads3",
+        "pass": false,
+        "gates": {
+          "time": false,
+          "allocation_bytes": true,
+          "allocation_objects": true
+        },
+        "time_limit": 1.05,
+        "median_paired_ratios": {
+          "ns/op": 1.0744970092441544,
+          "B/op": 1.0,
+          "allocs/op": 1.0
+        },
+        "median_paired_differences": {
+          "ns/op": 822.0,
+          "B/op": 0.0,
+          "allocs/op": 0.0
+        },
+        "pairs": [
+          {
+            "pair": 1,
+            "base": {
+              "ns/op": 11813.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "candidate": {
+              "ns/op": 12519.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "ratios": {
+              "ns/op": 1.0597646660458817,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 706.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 2,
+            "base": {
+              "ns/op": 10772.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "candidate": {
+              "ns/op": 12164.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "ratios": {
+              "ns/op": 1.129223913850724,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 1392.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          },
+          {
+            "pair": 3,
+            "base": {
+              "ns/op": 11034.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "candidate": {
+              "ns/op": 11856.0,
+              "B/op": 272.0,
+              "allocs/op": 6.0
+            },
+            "ratios": {
+              "ns/op": 1.0744970092441544,
+              "B/op": 1.0,
+              "allocs/op": 1.0
+            },
+            "differences": {
+              "ns/op": 822.0,
+              "B/op": 0.0,
+              "allocs/op": 0.0
+            }
+          }
+        ]
+      }
+    ],
+    "retention": {
+      "held0": {
+        "raw": {
+          "base": {
+            "n": 100000,
+            "cycles": 8,
+            "held_public_view": false,
+            "points": [
+              {
+                "cycle": 0,
+                "stage": "seed",
+                "heap_alloc": 17167176,
+                "heap_objects": 305181,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 2,
+                "stage": "overwritten",
+                "heap_alloc": 17167576,
+                "heap_objects": 305187,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 4,
+                "stage": "overwritten",
+                "heap_alloc": 17167720,
+                "heap_objects": 305190,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "overwritten",
+                "heap_alloc": 17168264,
+                "heap_objects": 305193,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "view-released",
+                "heap_alloc": 17168264,
+                "heap_objects": 305193,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              }
+            ]
+          },
+          "candidate": {
+            "n": 100000,
+            "cycles": 8,
+            "held_public_view": false,
+            "points": [
+              {
+                "cycle": 0,
+                "stage": "seed",
+                "heap_alloc": 17967272,
+                "heap_objects": 405181,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 2,
+                "stage": "overwritten",
+                "heap_alloc": 17967736,
+                "heap_objects": 405185,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 4,
+                "stage": "overwritten",
+                "heap_alloc": 17968200,
+                "heap_objects": 405190,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "overwritten",
+                "heap_alloc": 17968872,
+                "heap_objects": 405195,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "view-released",
+                "heap_alloc": 17968984,
+                "heap_objects": 405196,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              }
+            ]
+          }
+        },
+        "comparisons": [
+          {
+            "cycle": 0,
+            "stage": "seed",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 800096,
+            "heap_objects_delta": 100000,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 2,
+            "stage": "overwritten",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 800160,
+            "heap_objects_delta": 99998,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 4,
+            "stage": "overwritten",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 800480,
+            "heap_objects_delta": 100000,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 8,
+            "stage": "overwritten",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 800608,
+            "heap_objects_delta": 100002,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 8,
+            "stage": "view-released",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 800720,
+            "heap_objects_delta": 100003,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          }
+        ]
+      },
+      "held1": {
+        "raw": {
+          "base": {
+            "n": 100000,
+            "cycles": 8,
+            "held_public_view": true,
+            "points": [
+              {
+                "cycle": 0,
+                "stage": "seed",
+                "heap_alloc": 17163120,
+                "heap_objects": 305184,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 2,
+                "stage": "overwritten",
+                "heap_alloc": 33163600,
+                "heap_objects": 605189,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 0,
+                  "node_bytes": 12800000,
+                  "header_bytes": 0,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 4,
+                "stage": "overwritten",
+                "heap_alloc": 33169032,
+                "heap_objects": 605196,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 0,
+                  "node_bytes": 12800000,
+                  "header_bytes": 0,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "overwritten",
+                "heap_alloc": 33169480,
+                "heap_objects": 605199,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 0,
+                  "node_bytes": 12800000,
+                  "header_bytes": 0,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "view-released",
+                "heap_alloc": 17169192,
+                "heap_objects": 305194,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 0,
+                  "node_bytes": 6400000,
+                  "header_bytes": 0,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              }
+            ]
+          },
+          "candidate": {
+            "n": 100000,
+            "cycles": 8,
+            "held_public_view": true,
+            "points": [
+              {
+                "cycle": 0,
+                "stage": "seed",
+                "heap_alloc": 17962864,
+                "heap_objects": 405186,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              },
+              {
+                "cycle": 2,
+                "stage": "overwritten",
+                "heap_alloc": 34763216,
+                "heap_objects": 805190,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 200000,
+                  "node_bytes": 9600000,
+                  "header_bytes": 4800000,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 4,
+                "stage": "overwritten",
+                "heap_alloc": 34768760,
+                "heap_objects": 805198,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 200000,
+                  "node_bytes": 9600000,
+                  "header_bytes": 4800000,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "overwritten",
+                "heap_alloc": 34769320,
+                "heap_objects": 805202,
+                "graph": {
+                  "nodes": 200000,
+                  "headers": 200000,
+                  "node_bytes": 9600000,
+                  "header_bytes": 4800000,
+                  "key_backings": 200000,
+                  "key_backing_logical_bytes": 6200000,
+                  "value_backings": 200000,
+                  "value_backing_capacity_bytes": 12800000
+                }
+              },
+              {
+                "cycle": 8,
+                "stage": "view-released",
+                "heap_alloc": 17969032,
+                "heap_objects": 405197,
+                "graph": {
+                  "nodes": 100000,
+                  "headers": 100000,
+                  "node_bytes": 4800000,
+                  "header_bytes": 2400000,
+                  "key_backings": 100000,
+                  "key_backing_logical_bytes": 3100000,
+                  "value_backings": 100000,
+                  "value_backing_capacity_bytes": 6400000
+                }
+              }
+            ]
+          }
+        },
+        "comparisons": [
+          {
+            "cycle": 0,
+            "stage": "seed",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 799744,
+            "heap_objects_delta": 100002,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 2,
+            "stage": "overwritten",
+            "union_nodes": 200000,
+            "structural_bytes_delta": 1600000,
+            "heap_alloc_delta": 1599616,
+            "heap_objects_delta": 200001,
+            "heap_alloc_delta_limit": 2465536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 4,
+            "stage": "overwritten",
+            "union_nodes": 200000,
+            "structural_bytes_delta": 1600000,
+            "heap_alloc_delta": 1599728,
+            "heap_objects_delta": 200002,
+            "heap_alloc_delta_limit": 2465536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 8,
+            "stage": "overwritten",
+            "union_nodes": 200000,
+            "structural_bytes_delta": 1600000,
+            "heap_alloc_delta": 1599840,
+            "heap_objects_delta": 200003,
+            "heap_alloc_delta_limit": 2465536,
+            "graph_backings_match": true,
+            "pass": true
+          },
+          {
+            "cycle": 8,
+            "stage": "view-released",
+            "union_nodes": 100000,
+            "structural_bytes_delta": 800000,
+            "heap_alloc_delta": 799840,
+            "heap_objects_delta": 100003,
+            "heap_alloc_delta_limit": 1265536,
+            "graph_backings_match": true,
+            "pass": true
+          }
+        ]
+      }
+    },
+    "v1_record_gaps": [
+      "V1 native_tree.go full file was not separately copied before the one-comment V2 edit; archive base and original frozen V1 patch remain, not represented as an original-file backup.",
+      "V1 commands.json and completed.json indexes were accidentally overwritten during V2 path substitution. These original indexes are missing and were not reconstructed. Original V1 per-command stdout/stderr, patch and original build/* ELFs remain. V2 complete qualification indexes are preserved."
+    ],
+    "source_changed_in_main": false,
+    "committed": false,
+    "deployed": false,
+    "artifacts": {
+      "freeze": "freeze-v2.json",
+      "plan": "component-plan-v2.md",
+      "v1_patch": "implementation-v1.patch",
+      "v2_patch": "implementation-v2.patch",
+      "commands": "components-v2/commands.json",
+      "analysis": "components-v2/analysis.json",
+      "qualification": "qualification-v2/commands.json",
+      "v1_gap": "qualification/INDEX-RECEIPT-GAP.txt",
+      "parser": "tools/analyze-components.py"
+    },
+    "gate_counts": {
+      "primary_pass": 2,
+      "primary_total": 8,
+      "original_controls_pass": 4,
+      "original_controls_total": 4,
+      "private_pass": false,
+      "read_pass": 2,
+      "read_total": 3,
+      "retention_all_pass": true
+    }
+  },
+  "raw_benchmark_rows": [
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 292364,
+      "metrics": {
+        "ns/op": 4079.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 4079.0,
+        "B/op": 4568.0,
+        "allocs/op": 78.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  292364\t      4079 ns/op\t         1.000 callbacks/op\t      4079 ns/callback\t    4568 B/op\t      78 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 228907,
+      "metrics": {
+        "ns/op": 5235.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5235.0,
+        "B/op": 5888.0,
+        "allocs/op": 102.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  228907\t      5235 ns/op\t         1.000 callbacks/op\t      5235 ns/callback\t    5888 B/op\t     102 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 128736,
+      "metrics": {
+        "ns/op": 7966.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 3983.0,
+        "B/op": 8527.0,
+        "allocs/op": 146.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  128736\t      7966 ns/op\t         2.000 callbacks/op\t      3983 ns/callback\t    8527 B/op\t     146 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 117265,
+      "metrics": {
+        "ns/op": 9029.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4514.0,
+        "B/op": 8976.0,
+        "allocs/op": 159.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  117265\t      9029 ns/op\t         2.000 callbacks/op\t      4514 ns/callback\t    8976 B/op\t     159 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 93085,
+      "metrics": {
+        "ns/op": 11755.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 2939.0,
+        "B/op": 10047.0,
+        "allocs/op": 180.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   93085\t     11755 ns/op\t         4.000 callbacks/op\t      2939 ns/callback\t   10047 B/op\t     180 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 79983,
+      "metrics": {
+        "ns/op": 13702.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3425.0,
+        "B/op": 10800.0,
+        "allocs/op": 202.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   79983\t     13702 ns/op\t         4.000 callbacks/op\t      3425 ns/callback\t   10800 B/op\t     202 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 33852,
+      "metrics": {
+        "ns/op": 34175.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2136.0,
+        "B/op": 18911.0,
+        "allocs/op": 374.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   33852\t     34175 ns/op\t        16.00 callbacks/op\t      2136 ns/callback\t   18911 B/op\t     374 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 27722,
+      "metrics": {
+        "ns/op": 42142.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2634.0,
+        "B/op": 22256.0,
+        "allocs/op": 456.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   27722\t     42142 ns/op\t        16.00 callbacks/op\t      2634 ns/callback\t   22256 B/op\t     456 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 790302,
+      "metrics": {
+        "ns/op": 1311.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1311.0,
+        "B/op": 1416.0,
+        "allocs/op": 24.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  790302\t      1311 ns/op\t         1.000 callbacks/op\t      1311 ns/callback\t    1416 B/op\t      24 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 64138,
+      "metrics": {
+        "ns/op": 17556.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1097.0,
+        "B/op": 17056.0,
+        "allocs/op": 273.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   64138\t     17556 ns/op\t        16.00 callbacks/op\t      1097 ns/callback\t   17056 B/op\t     273 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1771610,
+      "metrics": {
+        "ns/op": 664.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 41.5,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1771610\t       664.0 ns/op\t        16.00 callbacks/op\t        41.50 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 153075,
+      "metrics": {
+        "ns/op": 6545.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1636.0,
+        "B/op": 6592.0,
+        "allocs/op": 107.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  153075\t      6545 ns/op\t         4.000 callbacks/op\t      1636 ns/callback\t    6592 B/op\t     107 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 9685,
+      "metrics": {
+        "ns/op": 108572.0,
+        "keys/op": 256.0,
+        "B/op": 62096.0,
+        "allocs/op": 606.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t    9685\t    108572 ns/op\t       256.0 keys/op\t   62096 B/op\t     606 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2451322,
+      "metrics": {
+        "ns/op": 474.1,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2451322\t       474.1 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 1942190,
+      "metrics": {
+        "ns/op": 614.5,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 1942190\t       614.5 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 105578,
+      "metrics": {
+        "ns/op": 11813.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t  105578\t     11813 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 1,
+      "side": "base",
+      "label": "pair1-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 300037,
+      "metrics": {
+        "ns/op": 4014.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 4014.0,
+        "B/op": 3712.0,
+        "allocs/op": 81.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  300037\t      4014 ns/op\t         1.000 callbacks/op\t      4014 ns/callback\t    3712 B/op\t      81 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 234870,
+      "metrics": {
+        "ns/op": 5103.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5103.0,
+        "B/op": 4752.0,
+        "allocs/op": 106.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  234870\t      5103 ns/op\t         1.000 callbacks/op\t      5103 ns/callback\t    4752 B/op\t     106 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 135384,
+      "metrics": {
+        "ns/op": 7901.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 3951.0,
+        "B/op": 6896.0,
+        "allocs/op": 152.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  135384\t      7901 ns/op\t         2.000 callbacks/op\t      3951 ns/callback\t    6896 B/op\t     152 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 119967,
+      "metrics": {
+        "ns/op": 8931.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4466.0,
+        "B/op": 7344.0,
+        "allocs/op": 167.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  119967\t      8931 ns/op\t         2.000 callbacks/op\t      4466 ns/callback\t    7344 B/op\t     167 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 89894,
+      "metrics": {
+        "ns/op": 12103.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3026.0,
+        "B/op": 8479.0,
+        "allocs/op": 192.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   89894\t     12103 ns/op\t         4.000 callbacks/op\t      3026 ns/callback\t    8479 B/op\t     192 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 78174,
+      "metrics": {
+        "ns/op": 14053.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3513.0,
+        "B/op": 9295.0,
+        "allocs/op": 218.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   78174\t     14053 ns/op\t         4.000 callbacks/op\t      3513 ns/callback\t    9295 B/op\t     218 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 32061,
+      "metrics": {
+        "ns/op": 36268.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2267.0,
+        "B/op": 17823.0,
+        "allocs/op": 422.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   32061\t     36268 ns/op\t        16.00 callbacks/op\t      2267 ns/callback\t   17823 B/op\t     422 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 26430,
+      "metrics": {
+        "ns/op": 44117.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2757.0,
+        "B/op": 21520.0,
+        "allocs/op": 520.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   26430\t     44117 ns/op\t        16.00 callbacks/op\t      2757 ns/callback\t   21520 B/op\t     520 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 840891,
+      "metrics": {
+        "ns/op": 1239.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1239.0,
+        "B/op": 1152.0,
+        "allocs/op": 25.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  840891\t      1239 ns/op\t         1.000 callbacks/op\t      1239 ns/callback\t    1152 B/op\t      25 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 63178,
+      "metrics": {
+        "ns/op": 17744.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1109.0,
+        "B/op": 13968.0,
+        "allocs/op": 289.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   63178\t     17744 ns/op\t        16.00 callbacks/op\t      1109 ns/callback\t   13968 B/op\t     289 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1768731,
+      "metrics": {
+        "ns/op": 670.9,
+        "callbacks/op": 16.0,
+        "ns/callback": 41.93,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1768731\t       670.9 ns/op\t        16.00 callbacks/op\t        41.93 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 184410,
+      "metrics": {
+        "ns/op": 6505.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1626.0,
+        "B/op": 5584.0,
+        "allocs/op": 111.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  184410\t      6505 ns/op\t         4.000 callbacks/op\t      1626 ns/callback\t    5584 B/op\t     111 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 9098,
+      "metrics": {
+        "ns/op": 115463.0,
+        "keys/op": 256.0,
+        "B/op": 66880.0,
+        "allocs/op": 862.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t    9098\t    115463 ns/op\t       256.0 keys/op\t   66880 B/op\t     862 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2291871,
+      "metrics": {
+        "ns/op": 497.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2291871\t       497.0 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 1854510,
+      "metrics": {
+        "ns/op": 639.0,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 1854510\t       639.0 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 100419,
+      "metrics": {
+        "ns/op": 12519.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t  100419\t     12519 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 1,
+      "side": "candidate",
+      "label": "pair1-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 290166,
+      "metrics": {
+        "ns/op": 4159.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 4159.0,
+        "B/op": 4568.0,
+        "allocs/op": 78.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  290166\t      4159 ns/op\t         1.000 callbacks/op\t      4159 ns/callback\t    4568 B/op\t      78 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 189007,
+      "metrics": {
+        "ns/op": 5298.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5298.0,
+        "B/op": 5887.0,
+        "allocs/op": 102.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  189007\t      5298 ns/op\t         1.000 callbacks/op\t      5298 ns/callback\t    5887 B/op\t     102 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 128584,
+      "metrics": {
+        "ns/op": 8067.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4033.0,
+        "B/op": 8528.0,
+        "allocs/op": 146.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  128584\t      8067 ns/op\t         2.000 callbacks/op\t      4033 ns/callback\t    8528 B/op\t     146 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 130789,
+      "metrics": {
+        "ns/op": 9062.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4531.0,
+        "B/op": 8976.0,
+        "allocs/op": 159.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  130789\t      9062 ns/op\t         2.000 callbacks/op\t      4531 ns/callback\t    8976 B/op\t     159 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 87691,
+      "metrics": {
+        "ns/op": 11883.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 2971.0,
+        "B/op": 10048.0,
+        "allocs/op": 180.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   87691\t     11883 ns/op\t         4.000 callbacks/op\t      2971 ns/callback\t   10048 B/op\t     180 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 80254,
+      "metrics": {
+        "ns/op": 13771.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3443.0,
+        "B/op": 10800.0,
+        "allocs/op": 202.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   80254\t     13771 ns/op\t         4.000 callbacks/op\t      3443 ns/callback\t   10800 B/op\t     202 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 33739,
+      "metrics": {
+        "ns/op": 34320.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2145.0,
+        "B/op": 18912.0,
+        "allocs/op": 374.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   33739\t     34320 ns/op\t        16.00 callbacks/op\t      2145 ns/callback\t   18912 B/op\t     374 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 27199,
+      "metrics": {
+        "ns/op": 46025.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2877.0,
+        "B/op": 22256.0,
+        "allocs/op": 456.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   27199\t     46025 ns/op\t        16.00 callbacks/op\t      2877 ns/callback\t   22256 B/op\t     456 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 769453,
+      "metrics": {
+        "ns/op": 1334.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1334.0,
+        "B/op": 1416.0,
+        "allocs/op": 24.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  769453\t      1334 ns/op\t         1.000 callbacks/op\t      1334 ns/callback\t    1416 B/op\t      24 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 63615,
+      "metrics": {
+        "ns/op": 17966.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1123.0,
+        "B/op": 17056.0,
+        "allocs/op": 273.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   63615\t     17966 ns/op\t        16.00 callbacks/op\t      1123 ns/callback\t   17056 B/op\t     273 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1823074,
+      "metrics": {
+        "ns/op": 656.8,
+        "callbacks/op": 16.0,
+        "ns/callback": 41.05,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1823074\t       656.8 ns/op\t        16.00 callbacks/op\t        41.05 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 154016,
+      "metrics": {
+        "ns/op": 6633.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1658.0,
+        "B/op": 6592.0,
+        "allocs/op": 107.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  154016\t      6633 ns/op\t         4.000 callbacks/op\t      1658 ns/callback\t    6592 B/op\t     107 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 10000,
+      "metrics": {
+        "ns/op": 111544.0,
+        "keys/op": 256.0,
+        "B/op": 62096.0,
+        "allocs/op": 606.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t   10000\t    111544 ns/op\t       256.0 keys/op\t   62096 B/op\t     606 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2832210,
+      "metrics": {
+        "ns/op": 402.2,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2832210\t       402.2 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 2200423,
+      "metrics": {
+        "ns/op": 559.1,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 2200423\t       559.1 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 98154,
+      "metrics": {
+        "ns/op": 10772.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t   98154\t     10772 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 2,
+      "side": "base",
+      "label": "pair2-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 297819,
+      "metrics": {
+        "ns/op": 4018.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 4018.0,
+        "B/op": 3712.0,
+        "allocs/op": 81.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  297819\t      4018 ns/op\t         1.000 callbacks/op\t      4018 ns/callback\t    3712 B/op\t      81 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 235250,
+      "metrics": {
+        "ns/op": 5129.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5129.0,
+        "B/op": 4752.0,
+        "allocs/op": 106.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  235250\t      5129 ns/op\t         1.000 callbacks/op\t      5129 ns/callback\t    4752 B/op\t     106 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 136748,
+      "metrics": {
+        "ns/op": 7838.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 3919.0,
+        "B/op": 6896.0,
+        "allocs/op": 152.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  136748\t      7838 ns/op\t         2.000 callbacks/op\t      3919 ns/callback\t    6896 B/op\t     152 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 117936,
+      "metrics": {
+        "ns/op": 8943.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4471.0,
+        "B/op": 7344.0,
+        "allocs/op": 167.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  117936\t      8943 ns/op\t         2.000 callbacks/op\t      4471 ns/callback\t    7344 B/op\t     167 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 89917,
+      "metrics": {
+        "ns/op": 12089.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3022.0,
+        "B/op": 8480.0,
+        "allocs/op": 192.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   89917\t     12089 ns/op\t         4.000 callbacks/op\t      3022 ns/callback\t    8480 B/op\t     192 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 78212,
+      "metrics": {
+        "ns/op": 14060.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3515.0,
+        "B/op": 9296.0,
+        "allocs/op": 218.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   78212\t     14060 ns/op\t         4.000 callbacks/op\t      3515 ns/callback\t    9296 B/op\t     218 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 31968,
+      "metrics": {
+        "ns/op": 36321.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2270.0,
+        "B/op": 17823.0,
+        "allocs/op": 422.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   31968\t     36321 ns/op\t        16.00 callbacks/op\t      2270 ns/callback\t   17823 B/op\t     422 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 26430,
+      "metrics": {
+        "ns/op": 44174.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2761.0,
+        "B/op": 21520.0,
+        "allocs/op": 520.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   26430\t     44174 ns/op\t        16.00 callbacks/op\t      2761 ns/callback\t   21520 B/op\t     520 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 861032,
+      "metrics": {
+        "ns/op": 1242.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1242.0,
+        "B/op": 1152.0,
+        "allocs/op": 25.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  861032\t      1242 ns/op\t         1.000 callbacks/op\t      1242 ns/callback\t    1152 B/op\t      25 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 63415,
+      "metrics": {
+        "ns/op": 17916.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1120.0,
+        "B/op": 13968.0,
+        "allocs/op": 289.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   63415\t     17916 ns/op\t        16.00 callbacks/op\t      1120 ns/callback\t   13968 B/op\t     289 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1814374,
+      "metrics": {
+        "ns/op": 650.8,
+        "callbacks/op": 16.0,
+        "ns/callback": 40.67,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1814374\t       650.8 ns/op\t        16.00 callbacks/op\t        40.67 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 183793,
+      "metrics": {
+        "ns/op": 6526.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1632.0,
+        "B/op": 5584.0,
+        "allocs/op": 111.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  183793\t      6526 ns/op\t         4.000 callbacks/op\t      1632 ns/callback\t    5584 B/op\t     111 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 9225,
+      "metrics": {
+        "ns/op": 113795.0,
+        "keys/op": 256.0,
+        "B/op": 66880.0,
+        "allocs/op": 862.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t    9225\t    113795 ns/op\t       256.0 keys/op\t   66880 B/op\t     862 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2398303,
+      "metrics": {
+        "ns/op": 508.6,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2398303\t       508.6 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 1709772,
+      "metrics": {
+        "ns/op": 641.4,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 1709772\t       641.4 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 95062,
+      "metrics": {
+        "ns/op": 12164.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t   95062\t     12164 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 2,
+      "side": "candidate",
+      "label": "pair2-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 285092,
+      "metrics": {
+        "ns/op": 4031.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 4031.0,
+        "B/op": 4567.0,
+        "allocs/op": 78.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  285092\t      4031 ns/op\t         1.000 callbacks/op\t      4031 ns/callback\t    4567 B/op\t      78 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 223670,
+      "metrics": {
+        "ns/op": 5184.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5184.0,
+        "B/op": 5888.0,
+        "allocs/op": 102.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  223670\t      5184 ns/op\t         1.000 callbacks/op\t      5184 ns/callback\t    5888 B/op\t     102 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 141754,
+      "metrics": {
+        "ns/op": 7876.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 3938.0,
+        "B/op": 8528.0,
+        "allocs/op": 146.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  141754\t      7876 ns/op\t         2.000 callbacks/op\t      3938 ns/callback\t    8528 B/op\t     146 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 124389,
+      "metrics": {
+        "ns/op": 8952.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4476.0,
+        "B/op": 8976.0,
+        "allocs/op": 159.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  124389\t      8952 ns/op\t         2.000 callbacks/op\t      4476 ns/callback\t    8976 B/op\t     159 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 97110,
+      "metrics": {
+        "ns/op": 11624.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 2906.0,
+        "B/op": 10047.0,
+        "allocs/op": 180.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   97110\t     11624 ns/op\t         4.000 callbacks/op\t      2906 ns/callback\t   10047 B/op\t     180 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 83323,
+      "metrics": {
+        "ns/op": 13557.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3389.0,
+        "B/op": 10800.0,
+        "allocs/op": 202.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   83323\t     13557 ns/op\t         4.000 callbacks/op\t      3389 ns/callback\t   10800 B/op\t     202 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 34644,
+      "metrics": {
+        "ns/op": 33980.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2124.0,
+        "B/op": 18912.0,
+        "allocs/op": 374.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   34644\t     33980 ns/op\t        16.00 callbacks/op\t      2124 ns/callback\t   18912 B/op\t     374 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 28334,
+      "metrics": {
+        "ns/op": 41668.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2604.0,
+        "B/op": 22256.0,
+        "allocs/op": 456.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   28334\t     41668 ns/op\t        16.00 callbacks/op\t      2604 ns/callback\t   22256 B/op\t     456 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 803184,
+      "metrics": {
+        "ns/op": 1284.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1284.0,
+        "B/op": 1416.0,
+        "allocs/op": 24.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  803184\t      1284 ns/op\t         1.000 callbacks/op\t      1284 ns/callback\t    1416 B/op\t      24 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 66812,
+      "metrics": {
+        "ns/op": 17210.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1076.0,
+        "B/op": 17056.0,
+        "allocs/op": 273.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   66812\t     17210 ns/op\t        16.00 callbacks/op\t      1076 ns/callback\t   17056 B/op\t     273 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1844167,
+      "metrics": {
+        "ns/op": 647.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 40.44,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1844167\t       647.0 ns/op\t        16.00 callbacks/op\t        40.44 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 165079,
+      "metrics": {
+        "ns/op": 6481.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1620.0,
+        "B/op": 6592.0,
+        "allocs/op": 107.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  165079\t      6481 ns/op\t         4.000 callbacks/op\t      1620 ns/callback\t    6592 B/op\t     107 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 10000,
+      "metrics": {
+        "ns/op": 107224.0,
+        "keys/op": 256.0,
+        "B/op": 62096.0,
+        "allocs/op": 606.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t   10000\t    107224 ns/op\t       256.0 keys/op\t   62096 B/op\t     606 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2937618,
+      "metrics": {
+        "ns/op": 407.7,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2937618\t       407.7 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 2199926,
+      "metrics": {
+        "ns/op": 541.6,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 2199926\t       541.6 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 110288,
+      "metrics": {
+        "ns/op": 11034.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t  110288\t     11034 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 3,
+      "side": "base",
+      "label": "pair3-base-reads3"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1",
+      "iterations": 290464,
+      "metrics": {
+        "ns/op": 3950.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 3950.0,
+        "B/op": 3712.0,
+        "allocs/op": 81.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-1-8         \t  290464\t      3950 ns/op\t         1.000 callbacks/op\t      3950 ns/callback\t    3712 B/op\t      81 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1",
+      "iterations": 218432,
+      "metrics": {
+        "ns/op": 5030.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 5030.0,
+        "B/op": 4752.0,
+        "allocs/op": 106.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-1-8          \t  218432\t      5030 ns/op\t         1.000 callbacks/op\t      5030 ns/callback\t    4752 B/op\t     106 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2",
+      "iterations": 145123,
+      "metrics": {
+        "ns/op": 7752.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 3876.0,
+        "B/op": 6896.0,
+        "allocs/op": 152.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-2-8         \t  145123\t      7752 ns/op\t         2.000 callbacks/op\t      3876 ns/callback\t    6896 B/op\t     152 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2",
+      "iterations": 127276,
+      "metrics": {
+        "ns/op": 8831.0,
+        "callbacks/op": 2.0,
+        "ns/callback": 4416.0,
+        "B/op": 7344.0,
+        "allocs/op": 167.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-2-8          \t  127276\t      8831 ns/op\t         2.000 callbacks/op\t      4416 ns/callback\t    7344 B/op\t     167 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4",
+      "iterations": 92439,
+      "metrics": {
+        "ns/op": 11903.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 2976.0,
+        "B/op": 8479.0,
+        "allocs/op": 192.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-4-8         \t   92439\t     11903 ns/op\t         4.000 callbacks/op\t      2976 ns/callback\t    8479 B/op\t     192 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4",
+      "iterations": 79742,
+      "metrics": {
+        "ns/op": 13925.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 3481.0,
+        "B/op": 9296.0,
+        "allocs/op": 218.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-4-8          \t   79742\t     13925 ns/op\t         4.000 callbacks/op\t      3481 ns/callback\t    9296 B/op\t     218 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16",
+      "iterations": 32455,
+      "metrics": {
+        "ns/op": 36116.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2257.0,
+        "B/op": 17824.0,
+        "allocs/op": 422.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-three-puts/callbacks-16-8        \t   32455\t     36116 ns/op\t        16.00 callbacks/op\t      2257 ns/callback\t   17824 B/op\t     422 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16",
+      "iterations": 26588,
+      "metrics": {
+        "ns/op": 44203.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 2763.0,
+        "B/op": 21520.0,
+        "allocs/op": 520.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/create-four-puts/callbacks-16-8         \t   26588\t     44203 ns/op\t        16.00 callbacks/op\t      2763 ns/callback\t   21520 B/op\t     520 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1",
+      "iterations": 861394,
+      "metrics": {
+        "ns/op": 1225.0,
+        "callbacks/op": 1.0,
+        "ns/callback": 1225.0,
+        "B/op": 1152.0,
+        "allocs/op": 25.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/sync-single-put/callbacks-1-8           \t  861394\t      1225 ns/op\t         1.000 callbacks/op\t      1225 ns/callback\t    1152 B/op\t      25 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16",
+      "iterations": 65212,
+      "metrics": {
+        "ns/op": 17528.0,
+        "callbacks/op": 16.0,
+        "ns/callback": 1095.0,
+        "B/op": 13968.0,
+        "allocs/op": 289.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/random-single-put/callbacks-16-8        \t   65212\t     17528 ns/op\t        16.00 callbacks/op\t      1095 ns/callback\t   13968 B/op\t     289 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16",
+      "iterations": 1764430,
+      "metrics": {
+        "ns/op": 667.4,
+        "callbacks/op": 16.0,
+        "ns/callback": 41.71,
+        "B/op": 320.0,
+        "allocs/op": 17.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/empty-callback/callbacks-16-8           \t 1764430\t       667.4 ns/op\t        16.00 callbacks/op\t        41.71 ns/callback\t     320 B/op\t      17 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4",
+      "iterations": 159549,
+      "metrics": {
+        "ns/op": 6441.0,
+        "callbacks/op": 4.0,
+        "ns/callback": 1610.0,
+        "B/op": 5584.0,
+        "allocs/op": 111.0
+      },
+      "raw": "BenchmarkNativePrepareCreateCallbacks/range-freeze-then-put/callbacks-4-8     \t  159549\t      6441 ns/op\t         4.000 callbacks/op\t      1610 ns/callback\t    5584 B/op\t     111 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-create12"
+    },
+    {
+      "name": "BenchmarkNativeTransactionNodes/keys-256/repeated",
+      "iterations": 10000,
+      "metrics": {
+        "ns/op": 114168.0,
+        "keys/op": 256.0,
+        "B/op": 66880.0,
+        "allocs/op": 862.0
+      },
+      "raw": "BenchmarkNativeTransactionNodes/keys-256/repeated-8         \t   10000\t    114168 ns/op\t       256.0 keys/op\t   66880 B/op\t     862 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-private256"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/native-get",
+      "iterations": 2766019,
+      "metrics": {
+        "ns/op": 428.0,
+        "B/op": 0.0,
+        "allocs/op": 0.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/native-get-8         \t 2766019\t       428.0 ns/op\t       0 B/op\t       0 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-get",
+      "iterations": 2137002,
+      "metrics": {
+        "ns/op": 567.6,
+        "B/op": 77.0,
+        "allocs/op": 2.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-get-8    \t 2137002\t       567.6 ns/op\t      77 B/op\t       2 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-reads3"
+    },
+    {
+      "name": "BenchmarkNativeValueHeaderReads/public-view-range-page256",
+      "iterations": 101814,
+      "metrics": {
+        "ns/op": 11856.0,
+        "B/op": 272.0,
+        "allocs/op": 6.0
+      },
+      "raw": "BenchmarkNativeValueHeaderReads/public-view-range-page256-8         \t  101814\t     11856 ns/op\t     272 B/op\t       6 allocs/op",
+      "pair": 3,
+      "side": "candidate",
+      "label": "pair3-candidate-reads3"
+    }
+  ],
+  "evidence": {
+    "summary": {
+      "path": "/data1/compactfs-native-value-header-jatrdcga/final-summary.json",
+      "sha256": "9c8678c4492dca8de173bba0b6fd503f192a3b2a68132f7b364cadff1db57d10"
+    },
+    "receipt": {
+      "path": "/data1/compactfs-native-value-header-jatrdcga/final-receipt.json",
+      "sha256": "69f66b1bc9b96f15810ea737093549c1b3b15c54793128f3a928613d72aad9b5",
+      "contents": {
+        "decision": "rejected",
+        "original_results_modified": false,
+        "note": "Binds existing frozen inputs, original raw output and post-run offline analysis. Missing original V1 indexes are documented, not rebuilt. Complete V2 source/ELF/layout/go-buildid/qualification file digests remain in freeze-v2.json.",
+        "files": {
+          "component-plan-v2.md": "881879f015de71d6573736980a19e76da94d1172ee4d9f7eb47418a49789d0b5",
+          "components-v2/analysis.json": "febfed4187f057fd1f32a6fb17c9017725e1b8a9688bf7b6df4fbc7e40dddd18",
+          "components-v2/commands.json": "d7f2e23e4f38902d61320f5357a7ef2bc08bb7f75b75dd52c42552ec1d3924f3",
+          "components-v2/pair1-base-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-base-create12.stdout": "0551b83d4694508d28d1d80602c1d2173c43726176c7c571d5acf39c4bfbacd0",
+          "components-v2/pair1-base-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-base-private256.stdout": "479bed71fd44433c25ead5bd81862a31a210c4e2ba44385dde2f5a5830f193f6",
+          "components-v2/pair1-base-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-base-reads3.stdout": "927ce1f6b4cec711055dae03ba14f71720e4577c149647167a50b3c2890a8b95",
+          "components-v2/pair1-candidate-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-candidate-create12.stdout": "e56040bf0b71c67644844ac2193d4e9f66feffe817de0415ef9ddc4a21d36071",
+          "components-v2/pair1-candidate-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-candidate-private256.stdout": "e6e1adda5ac05150033f6e5d0e161c104e6d3b457378665405af2c52e3254ce5",
+          "components-v2/pair1-candidate-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair1-candidate-reads3.stdout": "76717b381da301db108734233b011d3a2a3979dce8b5f38ecf0ac261780c9b1d",
+          "components-v2/pair2-base-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-base-create12.stdout": "8146d7ad763cd9b7647fa1f512bce163e4e1139d457e2b534e65b27544f2f9c1",
+          "components-v2/pair2-base-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-base-private256.stdout": "8139b1703752d4958060232f70bb8e4768486d37c5a6758ff718086282bf7e54",
+          "components-v2/pair2-base-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-base-reads3.stdout": "8f70b08b18d5f7ea8b2c85d73ddf48891c8262132640d92b301fc0e43f8d492f",
+          "components-v2/pair2-candidate-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-candidate-create12.stdout": "cbba40e404d068b7b7ba2c3acf104d9df77b4d2a6eabe700fd3896e0a964ee6d",
+          "components-v2/pair2-candidate-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-candidate-private256.stdout": "ffe51d3d1d07ddabdfa23291f8d450bf13ae7a124197b1e806649b565ed498e7",
+          "components-v2/pair2-candidate-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair2-candidate-reads3.stdout": "6102c827862e1b87c3d36045d746fd0a46619d57068beb40a1a5582132cdde84",
+          "components-v2/pair3-base-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-base-create12.stdout": "c36e94c9e72d0f072c6236b93c78f32ef121091e5c29d02925a0826867372b77",
+          "components-v2/pair3-base-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-base-private256.stdout": "84a8d5fbeb483d15da19ad71348ff6f423e78ac931853311604ba8d7da054bcd",
+          "components-v2/pair3-base-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-base-reads3.stdout": "ed033b70cb464c2591a078ff98447a9cb1fc13f080ab81b12a4634774870c051",
+          "components-v2/pair3-candidate-create12.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-candidate-create12.stdout": "d459bbddd6df046e46338cd061d9205c8538b7047fb681aa6ba00e097181cd3e",
+          "components-v2/pair3-candidate-private256.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-candidate-private256.stdout": "89af966a2346d16faf339d73922d23998849ff9572341476ad0f5cd0d92656b2",
+          "components-v2/pair3-candidate-reads3.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/pair3-candidate-reads3.stdout": "e9c2ce9ac313f6b91466f21f2adb79b22727d066f5fd65adb3352b7c59578d0c",
+          "components-v2/retention-held0-base.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/retention-held0-base.stdout": "0f665f6155dab8270e3e494b7dbb3c4291813b026a1153864d30e866930e3b25",
+          "components-v2/retention-held0-candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/retention-held0-candidate.stdout": "d0752844f2cc96b97dbd78c462ce5882c604e7c115dddd36e23cfe27d498c071",
+          "components-v2/retention-held1-base.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/retention-held1-base.stdout": "9d6e3312074185dc84a29a13c7447220bdafb8167db27a87d9688294a4d6e17a",
+          "components-v2/retention-held1-candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "components-v2/retention-held1-candidate.stdout": "97086dc361887232773ebbd35e273e2e66690c6fed74f11680ab12581cd5abb5",
+          "final-summary.json": "9c8678c4492dca8de173bba0b6fd503f192a3b2a68132f7b364cadff1db57d10",
+          "freeze-v2.json": "ed382802454da348562fd7b97e359a43879665ef6759947f9f3c3414a81d7d29",
+          "implementation-v1.patch": "b3264c2ff7c0f0000afc9651f6b9712a7347f07122812530f2a315b5eb0453b2",
+          "implementation-v2.patch": "1b18c3d44211cbcf1bae139e13ec861f858b7fb812032e44e6c125d1384150d7",
+          "preparation/component-run-ready.json": "3ad67ce1ea8934b57c014a22cc8738a76df94e5f3ddaca8f79f1dba39577e140",
+          "qualification-v2/base-layout.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-layout.stdout": "76f1dab96f254d5e964a8d9e8c2c74780aca04f3f92a1e608dfcecf9e79ff8af",
+          "qualification-v2/base-normal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-normal.stdout": "25e4d638ae57b07ac728772837348de3e683efe75f4de7701044c4e1ef21f555",
+          "qualification-v2/base-product.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-product.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-race.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-race.stdout": "59380d0aeabef2a41763afdfecfd81c9f9387cbd8c46cefd3b52dd0d9a54a0c9",
+          "qualification-v2/base-test-binary.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-test-binary.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-vet.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/base-vet.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-layout.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-layout.stdout": "dc8f27459699ceb6cddd78e83f5e0014d87253417324562718b4f686996dfda0",
+          "qualification-v2/candidate-normal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-normal.stdout": "bfac649aa0239f8338467df5603abc98290095ee911db798d5f08fb8f42edc61",
+          "qualification-v2/candidate-product.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-product.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-race.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-race.stdout": "f81e63c38d157fe9b64f9a58b736751a8ce76f16e724aba2c15189b875b949cd",
+          "qualification-v2/candidate-test-binary.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-test-binary.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-vet.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/candidate-vet.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "qualification-v2/commands.json": "01bd32ca880becf14e94d45e64bdc2fad966691f8b3bedc7f89b5cf50f20adf3",
+          "qualification-v2/completed.json": "c81456c4eddcc69183ffea7d9652efd0ec50f6288dab25405f119a2e072cae47",
+          "qualification/INDEX-RECEIPT-GAP.txt": "0f01c43329aac1fd46306cba05869e023517d347b328735f81497a6d43b96f6d",
+          "tools/analyze-components.py": "6df2aca7d06bae33f18b5f82dcd0417b3b6a803226ae87461231ae5abda42bc9",
+          "v1-original-artifacts.json": "26593f147499ed3ce902a40b19f1e24aebfb9b561ab37cd025114bba85c88899"
+        }
+      }
+    }
+  },
+  "independent_audit": {
+    "status": "PASS",
+    "decision": "rejected",
+    "audit": {
+      "path": "/data1/compactfs-native-value-header-jatrdcga/independent-audit-v1/audit.json",
+      "sha256": "aba80eefb8bd1f691eef8520784a6b7bfcf2859c482b522809216ec124bf4f10"
+    },
+    "receipt": {
+      "path": "/data1/compactfs-native-value-header-jatrdcga/independent-audit-v1/receipt.json",
+      "sha256": "a77e411b46b7c56051a89537a69975ab58ae79d802e89f17efd1a12f80e95aa2",
+      "contents": {
+        "kind": "independent-offline-audit-receipt",
+        "status": "PASS",
+        "no_measurements_or_compilation": true,
+        "main_tree_modified": false,
+        "files": {
+          "audit-v2.py": "3af9c4bbd07d170a9301e69b8fc8d561620950a2c62b6da5808aadcdfda34276",
+          "audit.json": "aba80eefb8bd1f691eef8520784a6b7bfcf2859c482b522809216ec124bf4f10",
+          "audit.py": "23dfb4800d96ba5660b39835eee26302405a5e1b57299755c08c42a88676f444",
+          "command-v2.json": "f4b7cd5aaf472af76c54f82a33f9b91f3133192461437ed59d850e1f7fc3a487",
+          "command.json": "21db8aa15d50df1edcb3d439ddeabec1e7af1f48d6a73a2c3cedfc66339661a6",
+          "stderr": "d96f3de7c6ce4c93bebe491d1e3c1da4c67f3f2430b47a7ad0608ce926611ca0",
+          "stderr-v2": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdout-v2": "29e383871245d29b2ca38c5e110e2ec77881cb8d23fc844b3449aee196dfc111"
+        }
+      }
+    },
+    "coverage": "Original raw/frozen inputs, 96 rows, 16 exact-rational paired gates, ten retention points and document numerical content. This audit-reference field was inserted afterwards without changing the independently checked summary/raw/evidence fields.",
+    "initial_audit_attempt": "Initial draft stopped on actual BA command order versus base-first archive order; original output preserved, corrected by (pair,side,name), no measurement rerun."
+  }
+}
