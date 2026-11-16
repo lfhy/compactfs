@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[父目录权限缓存回归编译](metadata-fuse-parent-mask-dac-compile-20261116.md)及[JSON](metadata-fuse-parent-mask-dac-compile-20261116.json)记录实际SDK/AllowOther的未来三引擎51个child阶段和12次ACL拒绝检查，完成V3源码审查与唯一go test -c。保留准备目录冲突首失败与独立继续；1584文件/ELF/资源核对通过，但未运行test/init/credentials或加载模块，不代表DAC、ACL、性能或XFS达标。
+
 [父目录属性通知候选离线准备](metadata-fuse-parent-mask-offline-20261116.md)及[JSON](metadata-fuse-parent-mask-offline-20261116.json)记录默认关闭的私有 mask 内核与 Go 接线：一次编译及 26 项 ELF 检查、限定 normal/race/vet/build 通过。保留汇总器误拒容器 PASS 的原失败，V3 明确复用首条并仅执行其余 11 条，候选无 skip、既有控制全通过。未来三引擎 12 叶 CREATE 窗口仅编译未运行，未加载或真实挂载，没有性能、DAC/ACL 或晚回复资格结论。
 
 [FUSE 固定通知帧正式筛选](metadata-fuse-notify-frame-screen-20261116.md)及[JSON](metadata-fuse-notify-frame-screen-20261116.json)记录修复测试夹具后的新批次资格与完整108样本：CREATE P1配对−0.2413%（3/6胜）未过采前门，P16 +4.4939%（6/6）及其余四格正结果保留，整体拒绝、运行时未采用。组件176B/5alloc→0B/0alloc为明确复用的历史证据；新QA、432manifest/28,802,160字段行、正常重开和分阶段fsync独立绑定。保留外部用户挂载新增及背景负载限制，不声称全局mountinfo不变、GC归因、冷缓存同等或XFS达标；candidate/XFS配对仍18.68%–49.21%。

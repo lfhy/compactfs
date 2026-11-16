@@ -1,0 +1,250 @@
+{
+  "schema": "compactfs-parent-mask-dac-compile-report-v1",
+  "date": "2026-11-16",
+  "outcome": "COMPILE_ONLY_PASSED_RUNTIME_UNEXECUTED",
+  "main_tree_base": "a7f4ca4",
+  "private_candidate_source_revision": "cffd22fbd3811bfd240ee4c804b2e530d3f209e4",
+  "upstream_manifest": {
+    "path": "/data1/compactfs-parent-mask-go-xm_aboze/candidate-v2-manifest.json",
+    "bytes": 267601,
+    "sha256": "7aad26f5c467389c1436cbbd2ee5ab116f0008ccd11bae9a41b3ca019cb59826"
+  },
+  "references": [
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/plan-v3.json",
+      "bytes": 12124,
+      "sha256": "9767becf3c5e1ff8bb045762b0c8373121d4d1788985172d04ecbcc73de2f37d"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/static-freeze-v3.json",
+      "bytes": 1614,
+      "sha256": "415d4997fc85bdda28bdb7da31494a45bbe2a3c215e581b7fd168944f40ca8f0"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/harness/cpfs_parent_mask_dac_v3_linux_test.go",
+      "bytes": 25903,
+      "sha256": "97d179ad661b90c1f5d5e12d5b78302912f7759f039581cbff2b74ec9624fa99"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/overlay-v3/third_party/go-fuse/fuse/server.go",
+      "bytes": 26468,
+      "sha256": "7a04eee7829e6b7983e8f61ab86d675662a422a1e624f57634acbad151256a26"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/lifecycle-observer-v3.patch",
+      "bytes": 1533,
+      "sha256": "4dda8fa0b295499cf8ce13bd3038698eb7805c4993c3b36b2f4e2efea12052a9"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/harness/prepare-compile-source-v3.py",
+      "bytes": 1383,
+      "sha256": "97a00e28df56a3af1112e6dd8478d2e10347169748c8f02dcf5c2c123bb558b0"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/harness/root-compile-continuation-v3.py",
+      "bytes": 4349,
+      "sha256": "02123191b06a6d5fea2448de5414064489fdaaef9765ac68e951fbd10c71b9f2"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/format-input-v3.json",
+      "bytes": 687,
+      "sha256": "a5a5d01667dbb3654528501b62f9d0ddd3e7b5f86a9f71513298b584be76ae88"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/format-v3/record.json",
+      "bytes": 2600,
+      "sha256": "e5cd817cfe93d43c6903143084288d5bf97e069060679e7209ccb9ac7600c25e"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/unformatted-v3/cpfs_parent_mask_dac_v3_linux_test.go",
+      "bytes": 24470,
+      "sha256": "4806a967b408938a19910e871b07b03d79917609e3017808f4e39fef34f028f2"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/unformatted-v3/server.go",
+      "bytes": 26424,
+      "sha256": "19c98cf189ff272c3c2c6cb3de72e1ef2c770e84079ddf4a53af22e3b7cf1589"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/preparation-first-terminal-v3.json",
+      "bytes": 944,
+      "sha256": "bcc4c3eb753af4c499ed60b1547bae4c5e74a128da7e0ebe60f38488dd22d72f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/coordinator-compile-authorization-v3.json",
+      "bytes": 514,
+      "sha256": "6fc23f67e4fc5c4cb830bd0000376468e97fdcef52f9391fcf5a3dd6bfe4b38f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/coordinator-compile-continuation-authorization-v3.json",
+      "bytes": 816,
+      "sha256": "317f1ba4c7c8a52b84841350a53a84579983d9ecd1a06527c7c230033d6348e2"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/terminal.json",
+      "bytes": 2399,
+      "sha256": "552830cbbee83aa22c4a6a0ce31c37d092617c95e90aa7cf37455fae44e18fcc"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/post-compile-audit.json",
+      "bytes": 1778,
+      "sha256": "29a845e0967ef797955069c9e3de76a9114d914b8dbbaf1bbbf6c778043b5eae"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/0.stdout",
+      "bytes": 318,
+      "sha256": "1e82b1cd4800632e994df2e6d7e297a7d872c2a45c44e9a1f644b29946a38e8f"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/0.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/1.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/1.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/validation/cpfs-parent-mask-dac.test",
+      "bytes": 52795702,
+      "sha256": "80467ff3117c133965adb0b680c76467ee0a9b703a6acdbb86508e81bf2f87ac"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/validation-preparation-failure-v3/before.mountinfo",
+      "bytes": 4944,
+      "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/validation-preparation-failure-v3/before.modules",
+      "bytes": 8023,
+      "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/after.mountinfo",
+      "bytes": 4944,
+      "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/continuation-v3/after.modules",
+      "bytes": 8023,
+      "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/plan-v1.json",
+      "bytes": 10064,
+      "sha256": "71ed6aec91abc9e8970347a9e49d517f41807a2fe346adbf695dff3912d68bce"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/static-freeze-v1.json",
+      "bytes": 1401,
+      "sha256": "dd1352bfecb01766e641e2dd715e16e43813da1a4277424d8ae46b75b00beb44"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/plan-v2.json",
+      "bytes": 11264,
+      "sha256": "c0e7fa8669d15ff6ac1e5b0d04c1c415718b65bb4997101acb6aa68f1a42fd4c"
+    },
+    {
+      "path": "/data1/compactfs-parent-mask-dac-static-4fifmezz/static-freeze-v2.json",
+      "bytes": 1407,
+      "sha256": "c489836d1a1ef776985736bdc096c639a416f0fa5eb2b031bd034e81f7d2fab8"
+    }
+  ],
+  "scope": {
+    "go_test_compile_commands": 1,
+    "go_compile_exit_code": 0,
+    "compile_source_files_verified": 1584,
+    "test_elf_executed": false,
+    "test_init_executed": false,
+    "credentials_executed": false,
+    "module_device_mount_actions": false,
+    "runtime_or_performance_passes": 0
+  },
+  "future_matrix": {
+    "parent_selector": "^TestMountedCPFSParentMaskDAC$",
+    "child_selector": "^TestCPFSParentMaskDACChild$",
+    "parent_environment_guard": "COMPACTFS_TEST_CPFS_DAC=1",
+    "child_environment_guard": "CPFS_DAC_CHILD=1",
+    "engines": [
+      "bolt",
+      "pebble",
+      "native"
+    ],
+    "parent_top_level_tests": 1,
+    "parent_leaves_planned": 3,
+    "mounts_planned": 3,
+    "child_phases_per_engine": [
+      "mask-parent-warm-create",
+      "chmod-initial",
+      "chmod-deny",
+      "chmod-restored",
+      "chown-other-class",
+      "chown-owner-deny",
+      "chown-restored-other",
+      "chown-other-before-group",
+      "chown-group-deny",
+      "chown-restored-group",
+      "search-initial",
+      "search-deny-open",
+      "search-deny-create",
+      "search-restored",
+      "create-initial",
+      "write-deny-create",
+      "write-restored-create"
+    ],
+    "child_processes_planned": 51,
+    "acl_syscalls_per_engine": [
+      "set access(file)",
+      "remove access(file)",
+      "set default(directory)",
+      "remove default(directory)"
+    ],
+    "acl_syscalls_planned": 12,
+    "classification": "A helper PASS is not a parent engine or DAC PASS. Parent must validate exactly one JSON receipt with exact identity/capabilities/two readable controls/errno/data, full authoritative side effects, mount identity and complete cleanup. No runtime parser/runner is supplied."
+  },
+  "fixture": {
+    "metadata_engines": [
+      "bolt",
+      "pebble",
+      "native"
+    ],
+    "backend": "owned in-memory chunk backend",
+    "codec": "raw",
+    "chunk_bytes": 4096,
+    "concrete_core": true,
+    "exclusive_metadata_cache": true,
+    "default_permissions": true,
+    "allow_other": true,
+    "strict_private_cpfs_device": true
+  },
+  "lifecycle": "Private experiment-only Server-owned readonly done channel, closed at final normal Serve statement after FD close and OnUnmount; no exact goroutine scheduling exit or production API adoption claim. SDK nil-server failure without observer conservatively retains core/tree.",
+  "rejected_operation_oracle": "Same-FD Write-Sync-Close completes all setup and successful CREATE writes before exact whole Namespace snapshot and existing file content comparisons. Exact EACCES required for fresh child FD operations; no inherited supplementary groups or effective/permitted/ambient capabilities.",
+  "acl_scope": "Original access/default set/remove EOPNOTSUPP only; no POSIX ACL implementation or GET EOPNOTSUPP claim.",
+  "preparation_failure": {
+    "first_prepare_exit_code": 1,
+    "cause": "Coordinator pre-created validation directory owned by the preparation script. It failed before copy or Go.",
+    "preservation": "First terminal retained; two before-state guards moved intact into validation-preparation-failure-v3; frozen source/script unchanged.",
+    "continuation": "Separately authorized second preparation succeeded, followed by the first and only compile. No runtime retry."
+  },
+  "post_compile_guards": {
+    "owned_command_groups": [
+      948809,
+      948810
+    ],
+    "owned_groups_live": [],
+    "global_mountinfo_equal": true,
+    "global_modules_equal": true,
+    "cpfs_module_present": false
+  },
+  "limits": [
+    "No DAC/ACL or CREATE late-reply runtime qualification from compilation.",
+    "No FUSE/XFS throughput, GC, full xfstests or crash-durability result.",
+    "Production code, installed binary, existing mounts and deployment defaults unchanged."
+  ]
+}

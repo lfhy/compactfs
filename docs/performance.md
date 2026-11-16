@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[父目录权限缓存回归编译](metadata-fuse-parent-mask-dac-compile-20261116.md)补齐实际SDK挂载、MODE/UID/GID与父目录search/write的真实降权探针源码，并完成一次纯Go编译。三引擎51个child阶段和12次ACL拒绝检查均未运行；没有新吞吐或权限资格结论。
+
 [父目录属性通知候选离线准备](metadata-fuse-parent-mask-offline-20261116.md)尝试保留 CREATE 不会修改的父目录权限缓存，同时保留属性版本围栏与其他字段失效。私有内核构建及 26 项 ELF 检查、限定 Go normal/race/vet/build 通过，汇总器原失败和显式复用另列。未来挂载测试仅编译，尚未加载或实际挂载，没有新吞吐样本，不能据源码链路推断 XFS 收益。
 
 [FUSE 固定通知帧正式筛选](metadata-fuse-notify-frame-screen-20261116.md)完成108个同盘FUSE/XFS样本。CREATE P1配对−0.2413%（3/6胜），P16 +4.4939%（6/6）；其余四格改善保留，整体未过采前门，候选未合入。432份完整清单和普通重开通过，API与后续目录fsync分开；采样期间新增外部用户挂载，保留非独占环境与波动限制。candidate/XFS仍18.68%–49.21%，组件零分配不等于XFS达标。
