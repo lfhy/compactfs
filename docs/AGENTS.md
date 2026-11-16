@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)记录同一源码的默认 Green Tea 与 `GOEXPERIMENT=nogreenteagc` fresh FUSE 对照：P1/P16 CREATE 吞吐中位 +1.81%/+3.25%；`GOGC=200` 相对 100 再提高约 +2.38%/+3.41%，但会增加堆保留量，未改启动默认值。
+
 [Native 合批窗口验证](metadata-native-batch-window-validation-20261116.md)记录 100 µs→1 ms 的 6 对交错 fresh FUSE CREATE 对照；P1/P16 吞吐中位 +3.22%/+1.51%，确认边界和异步回调所有权不变，仍不是 XFS 达标证据。
 
 [FUSE 通知状态热路径筛选](metadata-fuse-notify-status-validation-20261116.md)记录将 go-fuse 通知状态临时 map 改为 switch 的 6 轮交错 fresh 挂载对照；20k 单线程 CREATE wall 中位约改善 2.1%，通知 fence、同步写回和一致性边界不变。请求池化候选在独立配对中回退，未采用；这不是 XFS 达标证据。

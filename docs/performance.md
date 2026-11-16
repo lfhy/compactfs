@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)在同一 fresh FUSE CREATE workload 下相对 `GOEXPERIMENT=nogreenteagc` 的吞吐中位提升 P1/P16 **+1.81%/+3.25%**；`GOGC=200` 相对 100 再提升 **+2.38%/+3.41%**，但增加堆保留量，当前仅作为显式部署实验参数，不能解释 FUSE 与 XFS 的主要差距。
+
 [直接 FUSE I/O 验证](metadata-fuse-direct-io-validation-20261116.md)记录 go-fuse 请求热路径绕过每次 `RawConn.Read/Write` 回调，改用阻塞 `read`/`writev`，并以原子引用保护关闭；6 对、20k CREATE 的 P1/P16 吞吐中位 +4.08%/+0.92%，p95 中位 −8.46%/−2.43%。FUSE 调度仍是主要成本，不能据此宣称达到 XFS。
 
 [Native 合批窗口验证](metadata-native-batch-window-validation-20261116.md)记录 Native 异步更新由 100 µs 调整为 1 ms 的 6 对交错 fresh FUSE CREATE 对照；P1/P16 吞吐中位 +3.22%/+1.51%，p95 中位均下降。它只延长异步收集，不能把有限收益解释为 XFS parity。
