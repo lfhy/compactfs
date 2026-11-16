@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+Native 异步更新队列使用 1 ms 合并窗口（原为 100 µs）；窗口只影响已接收异步回调的收集，不改变 RAM 发布、同步更新的 barrier、WAL 接收顺序或 `Sync` 确认边界。真实 fresh FUSE A/B 见[Native 合批窗口验证](../../docs/metadata-native-batch-window-validation-20261116.md)，不能据此宣称达到 XFS。
+
 不可变 value header 的48B节点+24B header候选已做[固定组件筛选](../../docs/metadata-native-value-header-screen-20261116.md)：多回调CREATE、重复覆盖和Range耗时门失败，未采用；amd64当前仍为64B inline value节点。候选单根多8N结构字节和N对象，不能仅凭部分B/op下降重复追测或宣称GC收益。
 
 native 的私有 allocator 推进与 frame 内 descriptor 合并候选已做[V1/V2组件及真实挂载筛选](../../docs/metadata-native-allocator-validation-20261116.md)：组件工作减少未转化为CREATE吞吐，未合入；主线仍由通用Get/Put推进水位。不可只把整个prepare末尾的最大水位写一次，每个可独立恢复frame必须包含对应水位；重复筛选前先核对该负结果。

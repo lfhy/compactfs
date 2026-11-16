@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[Native 合批窗口验证](metadata-native-batch-window-validation-20261116.md)记录 Native 异步更新由 100 µs 调整为 1 ms 的 6 对交错 fresh FUSE CREATE 对照；P1/P16 吞吐中位 +3.22%/+1.51%，p95 中位均下降。它只延长异步收集，不能把有限收益解释为 XFS parity。
+
 [native 不可变 value header 筛选](metadata-native-value-header-screen-20261116.md)在固定组件对照中失败：16回调 CREATE 准备慢4.69%–6.12%，Range分页慢7.45%；单根结构从64N增至72N。候选未采用、未进真实FUSE/XFS筛选，不能把路径复制字节下降当吞吐收益。
 
 [回复校验的首次填充对照](metadata-fuse-reply-validation-firstfill-20261116.md)用冻结源码和统一构建重测 24 个 fresh 首遍样本；每格实际执行 PLUS，`readdir`/`readdir-stat` 配对中位 −0.24%/+0.34%，均 3/6 胜，候选不采用。保留原始汇总断言失败及独立只读审计，不将其称为完整兼容性或 XFS 达标。

@@ -140,7 +140,7 @@ func OpenNative(directory string, options NativeOptions) (*NativeEngine, error) 
 		_ = file.Close()
 		return nil, err
 	}
-	e := &NativeEngine{root: root, file: file, directory: directory, seq: seq, policy: options.SyncPolicy, release: release, done: make(chan struct{}), syncDirectory: utils.SyncDir, rename: os.Rename, updates: make(chan *nativeUpdate, 512), writerDone: make(chan struct{}), batchWindow: 100 * time.Microsecond, frameBudget: nativeMaxPayload}
+	e := &NativeEngine{root: root, file: file, directory: directory, seq: seq, policy: options.SyncPolicy, release: release, done: make(chan struct{}), syncDirectory: utils.SyncDir, rename: os.Rename, updates: make(chan *nativeUpdate, 512), writerDone: make(chan struct{}), batchWindow: 1 * time.Millisecond, frameBudget: nativeMaxPayload}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	go e.updateLoop()
