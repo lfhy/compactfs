@@ -1,0 +1,384 @@
+{
+  "schema": "compactfs-parent-mask-entry-notify-offline-v2",
+  "date_local": "2026-11-17",
+  "timezone": "Asia/Shanghai",
+  "scope": "A new isolated kernel candidate corrects ordinary entry-notification semantics. No main-tree product runtime change, installation, module load/unload, device access, mount, Go, DAC/ACL/late-wire test, workload or performance claim.",
+  "source": {
+    "vendor_commit": "16929448f35637fd512fa804e898070ff14d0be6",
+    "frozen_v2": {
+      "freeze": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/frozen-inputs-v2.json",
+        "bytes": 6985,
+        "sha256": "680a2f99b55d40d8c22b5e7eb438a16b902a72089eaa26848e341cce49e99485"
+      },
+      "manifest": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/candidate-manifest.json",
+        "bytes": 2530,
+        "sha256": "4f4b49a0332c4a24d6103b8226da33b80c38f13e169ae0f89fdf3131d8edfdaa"
+      },
+      "full_patch": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/candidate.patch",
+        "bytes": 8746,
+        "sha256": "bade67c659d1b47ae8b094ebe205b488760168040b2949ab079ce6cba1263a18"
+      },
+      "old_candidate_to_v2": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/old-candidate-to-v2.patch",
+        "bytes": 2290,
+        "sha256": "986c0024c087e0333699fc8382c1338d921f9a91aa139056414cff28cda1a63e"
+      },
+      "static_script": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/static-audit.py",
+        "bytes": 11612,
+        "sha256": "a97759097c0da63ba62f3ba873f05941716deb39552bd415036282b1c50e9e8f"
+      },
+      "static_audit": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/static-audit.json",
+        "bytes": 5323,
+        "sha256": "477eadb72a873e131c9b955e2aed4fc9c5b789ed554022742048b3c63da3d6be"
+      },
+      "static_terminal": {
+        "path": "/data1/compactfs-parent-mask-entry-full-cjpa9rzd/terminal.json",
+        "bytes": 2273,
+        "sha256": "8450c4918655259176180fc5ada61c003821283637db89c9fc32701ed0f0c0ac"
+      }
+    },
+    "files": 19,
+    "changed_from_old_candidate": [
+      "dir.c"
+    ],
+    "unchanged_other_source_files": 18,
+    "full_function_vendor_byte_sha256": "08f328d5b476ae3513cbe590308ba85a741e36e1df5c669a060536fe21ef2f4b",
+    "ordinary_reverse_function_vendor_byte_sha256": "5ec626f4303496b0a02a1f18955d3ba2372a0e14e89d8ddb75dbfee6a473e877",
+    "six_namespace_call_sites": [
+      {
+        "function": "fuse_create_open",
+        "argument": "dir",
+        "file": "dir.c",
+        "line": 719
+      },
+      {
+        "function": "create_new_entry",
+        "argument": "dir",
+        "file": "dir.c",
+        "line": 857
+      },
+      {
+        "function": "fuse_unlink",
+        "argument": "dir",
+        "file": "dir.c",
+        "line": 1013
+      },
+      {
+        "function": "fuse_rmdir",
+        "argument": "dir",
+        "file": "dir.c",
+        "line": 1036
+      },
+      {
+        "function": "fuse_rename_common",
+        "argument": "olddir",
+        "file": "dir.c",
+        "line": 1072
+      },
+      {
+        "function": "fuse_rename_common",
+        "argument": "newdir",
+        "file": "dir.c",
+        "line": 1074
+      }
+    ],
+    "joint_structural_counterexample": {
+      "scope": "Static call-graph/byte-identity contract check, not kernel runtime RED/GREEN or proof of permission revocation on a mounted filesystem.",
+      "old_v1": {
+        "reverse_function_equals_vendor": true,
+        "original_full_helper_equals_vendor": false,
+        "joint_full_notification_contract": false,
+        "expected_failure_observed": true
+      },
+      "new_v2": {
+        "reverse_function_equals_vendor": true,
+        "original_full_helper_equals_vendor": true,
+        "reverse_calls_only_original_full_helper": true,
+        "new_helper_only_six_explicit_namespace_calls": true,
+        "joint_full_notification_contract": true
+      }
+    },
+    "new_helper": {
+      "name": "cpfs_namespace_dir_changed",
+      "opt_off_calls_original_full_and_returns": true,
+      "opt_on_only_ORs_CPFS_PARENT_ATTR_MASK_and_advances_iversion": true,
+      "no_attr_version_TTL_ACL_permission_mutation_added": true,
+      "sha256": "77d5557eca4b1fb9781cf8f45ec5449b80eb6fee489aa5cf307dd0311f4e0434"
+    },
+    "private_notify_attr_version_decoder_payload_and_inode_refs_bytes_unchanged": true,
+    "old_inputs_before_after_equal": true
+  },
+  "regression": {
+    "old_path": "Ordinary INVAL_ENTRY and DELETE use fuse_reverse_inval_entry -> fuse_dir_changed(parent). The old opt-on implementation had narrowed this shared helper, retaining MODE/UID/GID invalidation state.",
+    "source_counterexample": "A cached parent mode0777 with unexpired permission lease becomes mode0755 in the daemon. Only ordinary INVAL_ENTRY is sent for a cached child. The old helper does not mark MODE/UID/GID invalid, so the permission path can continue accepting an otherwise denied write using0777.",
+    "scope": "Source/call-graph counterexample, not a mounted exploit or proof the restricted current SDK can trigger it. The SDK may independently send full inode invalidation.",
+    "repair": "Restore the original full helper by its vendor name. Use a separate private helper only at six successful namespace-modification parent sites. Keep ordinary reverse text and full-helper text identical to vendor.",
+    "preserved_vendor_limits": [
+      "Ordinary reverse still returns early when parent/alias/cached child is missing; this repair does not add a notification target.",
+      "The original full helper does not immediately forget ACL or add a new attr_version fence. No stronger ordinary-notification guarantee is claimed."
+    ]
+  },
+  "build": {
+    "root": "/data1/compactfs-parent-mask-entry-build-xs5734wu",
+    "plan": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/build-plan.json",
+      "bytes": 2933,
+      "sha256": "2b0eb7b2ad8653081eaca8c8208012e6d0cbbd4194c2cd74c55d8d3cd41313ef"
+    },
+    "freeze": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/freeze.json",
+      "bytes": 2563,
+      "sha256": "78a3babbcca050427f22092204c3fee5cfe638548ba02ccb04e1b700bfe68f88"
+    },
+    "terminal": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/build-terminal.json",
+      "bytes": 1522,
+      "sha256": "7d6dc24ce7c37f47cc3393e5ca5064f18d334f7e574fc08ed2d905ccdef279ce"
+    },
+    "elf_audit": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/elf-audit.json",
+      "bytes": 62550,
+      "sha256": "9d3a8bf6fe152fa14a4eafdb9489b5b7847b62c2bb54c9c10c99d7d9b88f200c"
+    },
+    "static_commands": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/static-command-manifest.json",
+      "bytes": 8508,
+      "sha256": "1b031c7d178d89b75d5ec965e1052585a744db7f526083feac9afeea2a87c8f6"
+    },
+    "completion": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/completion.json",
+      "bytes": 3419,
+      "sha256": "7e527ae773322d1c7846717a1d255588bc9a0b96f8ab52d6bbb909093b6c68b1"
+    },
+    "argv": [
+      "/usr/bin/taskset",
+      "-c",
+      "0",
+      "/usr/bin/make",
+      "-j1",
+      "-C",
+      "/usr/src/kernels/6.12.0-211.73.1.el10_2.x86_64",
+      "M=/data1/compactfs-parent-mask-entry-build-xs5734wu/module",
+      "V=1",
+      "modules"
+    ],
+    "started_utc": "2026-11-16T17:11:25.733403+00:00",
+    "ended_utc": "2026-11-16T17:11:36.597451+00:00",
+    "elapsed_seconds": 10.864058864,
+    "exit_code": 0,
+    "make_stdout": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/logs/build.stdout",
+      "bytes": 72269,
+      "sha256": "2c8d919c9ee7ecc44a2eee03d2583538f34a75bef87a8acfb3d54afef5dcfd43"
+    },
+    "make_stderr": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/logs/build.stderr",
+      "bytes": 131,
+      "sha256": "ef2d2e69e1c956587fe29ed0d9f1cf1e10741e99634c5e8be927a3a816fa3efb"
+    },
+    "kernel_release": "6.12.0-211.73.1.el10_2.x86_64",
+    "compiler_version": "GCC14.3.1",
+    "controller_and_build_cpu": [
+      0
+    ],
+    "module": {
+      "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/module/cpfs_fuse.ko",
+      "bytes": 5767144,
+      "sha256": "2ca53eefad057246168eac107d98f5bbc396e8ebabddbaf0713434fc1eb7961f"
+    },
+    "elf_check_count": 26,
+    "elf_checks": [
+      {
+        "name": "name_cpfs_fuse",
+        "ok": true
+      },
+      {
+        "name": "vermagic_release",
+        "ok": true
+      },
+      {
+        "name": "license_GPL",
+        "ok": true
+      },
+      {
+        "name": "depends_no_original_fuse",
+        "ok": true
+      },
+      {
+        "name": "exact_new_aliases",
+        "ok": true
+      },
+      {
+        "name": "no_old_fuse_or_trace_undefined",
+        "ok": true
+      },
+      {
+        "name": "no_old_trace_defined_or_undefined",
+        "ok": true
+      },
+      {
+        "name": "new_tracepoints_defined",
+        "ok": true
+      },
+      {
+        "name": "28_removed_export_definitions_remain",
+        "ok": true
+      },
+      {
+        "name": "no_export_table_symbols",
+        "ok": true
+      },
+      {
+        "name": "empty_Module_symvers",
+        "ok": true
+      },
+      {
+        "name": "exact12actual_objects",
+        "ok": true
+      },
+      {
+        "name": "DAX_and_passthrough_definitions",
+        "ok": true
+      },
+      {
+        "name": "private_parent_mask_function_defined_not_exported",
+        "ok": true
+      },
+      {
+        "name": "private_option_string_present",
+        "ok": true
+      },
+      {
+        "name": "own_fops_defined_not_imported",
+        "ok": true
+      },
+      {
+        "name": "no_export_elf_sections",
+        "ok": true
+      },
+      {
+        "name": "module_is_x86_64_relocatable",
+        "ok": true
+      },
+      {
+        "name": "modversions_present",
+        "ok": true
+      },
+      {
+        "name": "all_undefined_in_exact_Module_symvers",
+        "ok": true
+      },
+      {
+        "name": "no_undefined_owner_old_fuse",
+        "ok": true
+      },
+      {
+        "name": "review_package_final_unchanged",
+        "ok": true
+      },
+      {
+        "name": "entire_kernel_devel_final_unchanged",
+        "ok": true
+      },
+      {
+        "name": "build_process_group_empty",
+        "ok": true
+      },
+      {
+        "name": "all_copied_original_sources_unchanged",
+        "ok": true
+      },
+      {
+        "name": "frozen_plan_and_harness_unchanged",
+        "ok": true
+      }
+    ],
+    "linked_objects": [
+      "dev",
+      "dir",
+      "file",
+      "inode",
+      "control",
+      "xattr",
+      "acl",
+      "readdir",
+      "ioctl",
+      "iomode",
+      "dax",
+      "passthrough"
+    ],
+    "undefined_count": 357,
+    "all_undefined_match_exact_Module_symvers": true,
+    "undefined_set_equal_to_prior_parent_mask_build": true,
+    "btf_present": false,
+    "signed": false,
+    "harness_reuse": "The previously reviewed one-build wrapper and26-check ELF auditor were copied to the new build directory with only owned root/source paths changed. The prior scripts/artifacts were not modified or rerun against old inputs.",
+    "source_freeze_scope": "The source preparation freeze retains STATIC_AUDIT_PASS_BUILD_AND_RUNTIME_NOT_EXECUTED and false build authorization as its historical preparation state. The separate root build plan authorizes exactly this later offline compile; no module runtime action is authorized."
+  },
+  "resource_and_identity_checks": {
+    "source_package_delta": [],
+    "kernel_devel_delta": [],
+    "copied_original_sources_unchanged": true,
+    "final_checks": {
+      "owned_build_group_alive": [],
+      "mountinfo_equal_to_before": true,
+      "modules_equal_to_before": true,
+      "private_module_absent": true,
+      "installed_compactfs_unchanged": {
+        "path": "/usr/bin/compactfs",
+        "bytes": 55110644,
+        "sha256": "f12493662e52392ce0f091f41c9b4186f8764fc80d93867c681caf7d5386858d"
+      },
+      "all_frozen_inputs_and_harness_unchanged": true,
+      "all_19_copied_source_files_unchanged": true,
+      "whole_kernel_devel_unchanged_at_build_and_elf_checks": true
+    },
+    "saved_snapshots": {
+      "mountinfo-before.txt": {
+        "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/mountinfo-before.txt",
+        "bytes": 4944,
+        "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+      },
+      "mountinfo-final.txt": {
+        "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/mountinfo-final.txt",
+        "bytes": 4944,
+        "sha256": "07a1611a5a03ed39bcf143e3e131558c2f201ead4017299c9f58a05235b88554"
+      },
+      "modules-before.txt": {
+        "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/modules-before.txt",
+        "bytes": 8023,
+        "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+      },
+      "modules-final.txt": {
+        "path": "/data1/compactfs-parent-mask-entry-build-xs5734wu/validation/modules-final.txt",
+        "bytes": 8023,
+        "sha256": "b75e89827b9224ceb311a432d161b8bd7f197fee12c4e501d71995ccbb702c72"
+      }
+    },
+    "old_parent_mask_module_unchanged": {
+      "path": "/data1/compactfs-parent-mask-offline-build-g1ojhvr2/module/cpfs_fuse.ko",
+      "bytes": 5764608,
+      "sha256": "3ea6c4ae730e514c31b22027888282b7daf65cc1a5bf9e72375aa55446dac273"
+    }
+  },
+  "required_future_validation": [
+    "Keep the pending separate base coexistence module/device identity authorization and verification as the first runtime step; this V2 build is not authorization to load any module.",
+    "Exercise ordinary EntryNotify at the reserved root protocol NodeID FUSE_ROOT_ID=1 after explicit authoritative parent-mode revocation with exact unprivileged child credentials; avoid any intervening full inode notification or mounted parent Stat that masks the regression. Root1 is a protocol constant, not a rule equating arbitrary storage inode numbers with protocol NodeIDs.",
+    "DeleteNotify runtime coverage requires the actual protocol child NodeID; do not guess it from the storage inode or relabel child0 as full Delete coverage.",
+    "Run permission/ACL fallback, private payload errors, old/overlapping late-wire, normal cleanup and relevant real FUSE regression before performance adoption.",
+    "Only then compare actual FUSE/XFS throughput with matched path/prewalk, full verification and unchanged persistence boundaries."
+  ],
+  "limits": [
+    "The final coordinator receipt records observed tool terminals; it does not contain a separately captured outer-controller stderr transcript. The make and eight static-tool command stdout/stderr are separately retained.",
+    "No installation, module load/unload, new device opening, mount, Go, DAC/ACL/late-wire/runtime or benchmark was executed.",
+    "The source preparation freeze remains its original pre-build record. This separately authorized build does not rewrite that freeze or earlier source/build artifacts.",
+    "Unsigned module, no BTF; real kernel loading/runtime and performance remain unproven.",
+    "The static expected-old-failure/new-pass is a source structure check, not kernel runtime RED/GREEN. Existing Go SDK DAC and CREATE-window test ELFs remain compile-only, and the new ordinary-notification runtime regression is not yet implemented or executed.",
+    "There is no new performance sample or accepted product optimization. The complete XFS-equivalence goal is still unmet."
+  ]
+}
