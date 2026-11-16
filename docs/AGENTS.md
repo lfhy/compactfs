@@ -1,6 +1,6 @@
 # docs：使用说明与实测证据
 
-[READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)记录把同一回复的 coherence stamp 检查合并到结尾的候选；交错六轮 `readdir`/`readdir-stat` 中位仅 +1.09%/+0.20%，候选已撤回，属性租约和 late-reply 边界保持逐项校验。
+[READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)保留一次无效筛选及更正：初批基线误用候选 ELF；正确构建的交错热测又没有 READDIRPLUS 请求，不能据此判断候选收益。源码未采用，后续须直接测 fresh 首次填充。
 
 [FUSE 元数据引擎对照](metadata-fuse-engine-ab-validation-20261116.md)记录 bbolt/native/Pebble 在同一 100k 空文件目录上的 3 轮真实 FUSE A/B；`readdir` 中位分别为 400,480/403,341/398,633 项/s，`readdir-stat` 为 395,501/394,379/395,115，未形成稳定引擎优势，主线选择与持久化边界保持不变。
 

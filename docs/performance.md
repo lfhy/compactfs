@@ -1,6 +1,6 @@
 # 性能指标总览
 
-[READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)尝试把同一回复的 `validReply` mutex 检查合并到回复结束；交错六轮中位 `readdir +1.09%`、`readdir-stat +0.20%`，低于采用门槛，源码已撤回。
+[READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)保留一次无效筛选及更正：初批基线误用候选 ELF；正确构建的交错热测又没有 READDIRPLUS 请求，不能据此判断候选收益。源码未采用，后续须直接测 fresh 首次填充。
 
 [FUSE 元数据引擎对照](metadata-fuse-engine-ab-validation-20261116.md)在同一 `/data1`、100k 空文件目录、raw/local、关闭 kernel metadata cache 条件下比较 bbolt/native/Pebble：`readdir` 中位为 400,480/403,341/398,633 项/s，`readdir-stat` 为 395,501/394,379/395,115。差异没有稳定优势，当前瓶颈仍在 FUSE/VFS 属性路径和调度，未改变引擎默认或确认边界。
 

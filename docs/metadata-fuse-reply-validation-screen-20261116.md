@@ -4,13 +4,13 @@
 
 `export/fuse` focused 测试和 `CGO_ENABLED=1 GOWORK=off go test -race ./export/fuse -count=1` 通过。新增测试覆盖重叠修改清除整条回复租约，以及静止 stamp 保留一小时租约。候选源码随后撤回，没有改变生产实现。
 
-正式回归使用 `/data1/cpfs-known-parent-bench-20261115/baseline-volume`、100,000 个空文件、bbolt/raw/local、关闭 writeback/history/backup、`--kernel-metadata-cache=true`、默认 PLUS、256 项目录页；每个样本先完整预热，再等待 1.25 秒，测量两遍并校验完整目录、错误、队列和 FUSE 计数。第一组分批运行的 6 对样本原始报告为 [`/data1/cpfs-reply-coalesce-ab-base/report.json`](/data1/cpfs-reply-coalesce-ab-base/report.json) 和 [`/data1/cpfs-reply-coalesce-ab-cand/report.json`](/data1/cpfs-reply-coalesce-ab-cand/report.json)，其中 `readdir-stat` 配对中位为 +3.74%，但不是交错测量，不能单独作为采用证据。
+原测量使用 `/data1/cpfs-known-parent-bench-20261115/baseline-volume`、100,000 个空文件、bbolt/raw/local、关闭 writeback/history/backup、`--kernel-metadata-cache=true`、默认 PLUS、256 项目录页；每个样本先完整预热，再等待 1.25 秒，测量两遍并校验完整目录、错误和 FUSE 计数。脚本没有保存队列排空断言，不能声称已核对队列。第一组分批运行的 6 对样本原始报告为 [`/data1/cpfs-reply-coalesce-ab-base/report.json`](/data1/cpfs-reply-coalesce-ab-base/report.json) 和 [`/data1/cpfs-reply-coalesce-ab-cand/report.json`](/data1/cpfs-reply-coalesce-ab-cand/report.json)，这组数据无效：初次基线构建在候选工作目录执行，基线与候选实际为同一 ELF（SHA-256 `0399a6452b59049ae7f84605153c268d362e81210e035697732f630e13ae0523`）；原先算出的 +3.74% 不是候选收益。保留原始文件，不据此筛选。
 
-随后使用相同卷和相同条件交错运行基线/候选各 6 轮，原始报告为 [`/data1/cpfs-reply-coalesce-ab-interleave-20261116/report.json`](/data1/cpfs-reply-coalesce-ab-interleave-20261116/report.json)：
+之后从正确工作目录重建基线（`/data1/cpfs-reply-coalesce-baseline/basebin`，SHA-256 `e5bf5d49f460c13fe031164e62aa0b98349396d0001ec4e25e7ccbad23499401`），与原候选交错运行各 6 轮，原始报告为 [`/data1/cpfs-reply-coalesce-ab-interleave-20261116/report.json`](/data1/cpfs-reply-coalesce-ab-interleave-20261116/report.json)：
 
-| 操作 | 候选中位变化 | 胜出轮数 | 结论 |
+| 操作 | 两构建的配对中位变化 | 正值轮数 | 证据边界 |
 | --- | ---: | ---: | --- |
-| `readdir` | +1.09% | 4/6 | 不稳定 |
-| `readdir-stat` | +0.20% | 5/6 | 低于采用门槛 |
+| `readdir` | +1.09% | 4/6 | 未执行候选热循环 |
+| `readdir-stat` | +0.20% | 5/6 | 未执行候选热循环 |
 
-全部样本返回 100,000 项、`errors=0`，热测的 `READDIRPLUS`/`LOOKUP`/`GETATTR` 增量仍为零。交错结果说明收益主要是首次用户态填充窗口的机器状态波动，不能证明它改善内核缓存热路径；候选已撤回，主线继续逐项校验以保持现有 late-reply 一致性边界。
+每个计时样本完成两遍共 200,000 项、`errors=0`，但计时内 `READDIRPLUS`/`LOOKUP`/`GETATTR` 增量全部为零。候选修改的循环只在计时外预热时运行，因此这组热路径结果不能评价候选收益或拒绝候选，也不能推断首次填充的变化及噪声来源。原记录的归因撤销；候选未采用，生产源码和逐项租约校验保持原样。后续若筛选此候选，必须对 fresh 挂载的首次完整填充计时，并断言计时内出现 READDIRPLUS，另列内核热命中控制组。
