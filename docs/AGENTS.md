@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[当前 native 自然 GC 归因](metadata-native-natural-create-profile-20261116.md)保留原版P1/P16各524288次create-close和三次自然allocs快照；GC/readRequest/prepareUpdates的CPU累计比例不能相加或当wall，已发布分配可能滞后两GC，尾窗总量不变不代表proto字节相同。无A/B、XFS或新运行时采用，V1工具源码重建缺口单列。
+
 [大读缓冲新建诊断](metadata-fuse-readpool-allocation-diagnostic-20261116.md)记录四格各50k create-close、8代原始日志与独立审计；31/86/30/37次宽窗New只能说明重复申请，申请字节与混合MemoryStats窗口不同，不能推断精确占比、GC/P迁移原因或换池收益。首次挂载与重开计数分开，未做A/B/XFS或更改主线。
 
 [native allocator 合并筛选](metadata-native-allocator-validation-20261116.md)分开保留V1分配门失败、V2组件通过及36 FUSE/18 XFS真实结果；CREATE P1/P16配对−0.0105%/−0.6416%，固定门失败未合入。RAM每callback少8alloc与WAL缩小不能外推FUSE收益，旧物理流benchmark verifier未适配的边界明确保留。

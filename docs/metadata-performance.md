@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[当前 native 自然 GC 归因](metadata-native-natural-create-profile-20261116.md)完成原版P1/P16共1048576次create-close与原卷重开；CPU样本GC约29%–31%、readRequest约14%、native准备约6%。自然分配样本中树节点占比更大，但可能有发布滞后，不能外推wall或提速；没有新A/B或XFS结论。
+
 [大读缓冲新建诊断](metadata-fuse-readpool-allocation-diagnostic-20261116.md)完成bbolt/native、P1/P16四个固定50k create-close窗口，观察到31/86/30/37次大缓冲申请。其量级不能解释全部进程分配增量；未验证GC/P迁移原因或换池收益，没有A/B或XFS吞吐结论。
 
 [native 创建分配水位合并](metadata-native-allocator-validation-20261116.md)在RAM提交阶段省每callback8alloc并缩小WAL，真实50k/native三轮CREATE却未通过采前收益门；36 FUSE/18 XFS共270万次修改及完整重开通过，候选拒绝，V1/V2分别绑定。
