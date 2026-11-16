@@ -416,3 +416,4 @@
 - metadata-fuse-counter-index-screen-20261116.md 记录 FUSE 元数据计数字符串分派的 `uint8` 候选；六轮 100k 真实 A/B 未形成稳定收益，候选已撤回，不能把该微小路径作为 FUSE/XFS 差距的解释。
 - metadata-fuse-reply-epoch-screen-20261116.md 与 metadata-fuse-first-child-screen-20261116.md 分别记录独占缓存 epoch 无锁检查、READDIRPLUS 首页空 child 探测候选；真实长窗未形成稳定收益，源码均已撤回。
 - metadata-fuse-kindfile-mode-screen-20261116.md 记录普通文件 mode 直返分支筛选；六轮真实目录 A/B 未形成稳定收益，源码已撤回。
+- metadata-fuse-nil-reply-screen-20261116.md 记录共享挂载 READDIRPLUS nil coherence 检查筛选；与属性遍历方向不一致，源码已撤回。
