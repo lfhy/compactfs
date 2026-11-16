@@ -22,7 +22,7 @@ Meta 维护 inode/dentry、权限和属主、链接关系、大小与时间、ch
 
 这里的客户端就是 FUSE 挂载进程。应用经过 Linux VFS/FUSE 调用它；集群挂载在进程内使用 `files.Client` 访问 Meta/Data，本地挂载直接使用 `core.FileSystem` 和 Namespace RAM 索引。嵌入式 Afero、blk 复用同一 Access 边界。可选热元数据缓存与订阅消费者由该客户端持有，随导出启动和关闭。
 
-远端内核属性/目录项 TTL 为 0，数据句柄使用 DIRECT_IO。现在可通过 `--client-metadata-cache-ttl` 在挂载进程显式开启有界属性、Lookup、目录页缓存；后台消费认证长轮询失效，溢出或换代后清空重取，写入不等待订阅者 ACK。TTL 默认为0，保持权威查询；显式缓存允许短暂陈旧，异步通知无法保证跨客户端线性一致命中。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，这部分依靠 TTL 到期回源，不能宣称已实现完整事件覆盖。配置和边界见[客户端缓存](metadata-client-cache.md)。
+远端数据句柄使用 DIRECT_IO；默认客户端缓存 TTL=0 时内核属性/目录项 TTL 也为 0。现在可通过 `--client-metadata-cache-ttl` 在挂载进程显式开启有界属性、Lookup、目录页缓存，并让正属性/目录项租约使用同一 TTL；后台消费认证长轮询失效，溢出或换代后清空重取，写入不等待订阅者 ACK。TTL 默认为0，保持权威查询；显式缓存允许短暂陈旧，异步通知无法保证跨客户端线性一致命中，已经发出的内核租约不会主动回收。Namespace 变更还不能完整代表 core 尚未发布的 pending 大小和时间，这部分依靠 TTL 到期回源，不能宣称已实现完整事件覆盖。配置和边界见[客户端缓存](metadata-client-cache.md)。
 
 Namespace 提供可选[有界变更游标](metadata-changes.md)：成功 RAM 发布后记录 inode/dentry 失效批次，属性及目录页可携带同一时刻的游标，覆盖或换代要求 RESET。files 已提供网络消费者，按连接代数、实例、authority epoch 和 cursor 失效本地缓存；完整 core pending 事件和远端内核通知尚未实现。
 
@@ -48,7 +48,7 @@ metadata schema v7 保存独立 atime/mtime/ctime、symlink 原始 target 和设
 
 1. **尚未实现**完整 core pending 事件：需要组合 Namespace cursor 与 pending cursor。`currentAttr` 合并 Handle/staged 的大小和时间，这些 RAM 可见变化也须在原状态锁内记录失效，包括后续提交失败但 RAM 已改变的情况。不能只在 files RPC 成功回复后补发事件；当前显式缓存依靠 TTL 到期回源。
 2. **已实现** files 认证长轮询，响应绑定命名空间、卷、实例、authority epoch 和连续 cursor。等待释放守卫，返回重新检查门禁；发布者只追加记录、不等待 ACK。每会话一个等待者、每服务最多64个；当前传输整个命名空间的有界失效，尚未按活跃inode过滤。
-3. **已实现** 客户端有界正属性/Lookup/目录页 LRU，共享条目/字节预算。断连、RESET、换代、feed过期清空并回源；本端修改和晚到RPC有代数隔离，关闭取消并等待订阅退出。内核通知尚未实现，远端内核仍零TTL；显式缓存允许有界陈旧，默认保持权威读取。
+3. **已实现** 客户端有界正属性/Lookup/目录页 LRU，共享条目/字节预算。断连、RESET、换代、feed过期清空并回源；本端修改和晚到RPC有代数隔离，关闭取消并等待订阅退出。FUSE 内核失效通知尚未实现；严格远端仍零TTL，显式缓存才发放正 TTL 租约并允许有界陈旧，默认保持权威读取。
 
 强一致模式中，新 Getattr、Lookup、负查询和新目录页仍需权威 RPC。另一客户端可能已完成写入，而当前挂载尚未收到通知；异步订阅本身不能证明新鲜。卷格式等常量、句柄身份和同一次枚举已取得的页可以复用，但不能由此推导当前名字或属性仍有效。以后可用带 Gate 的批量版本校验减少回复和合并读取，仍保留一次权威往返。
 

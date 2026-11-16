@@ -34,7 +34,7 @@ page, err := ns.ReadChanges(cursor, 256)
 
 ## 一致性与消费者
 
-异步 invalidation 可以延迟或丢失，单凭它不能保证另一个客户端完成写入后的读看到最新值。默认仍使用每次权威 Gate/RPC；显式非零客户端缓存TTL启用有界陈旧模式，无客户端ACK。远端FUSE内核零TTL、DIRECT_IO及修改/fsync边界保持原状。
+异步 invalidation 可以延迟或丢失，单凭它不能保证另一个客户端完成写入后的读看到最新值。默认仍使用每次权威 Gate/RPC；显式非零客户端缓存TTL启用有界陈旧模式，无客户端ACK。严格远端 FUSE 内核 TTL 仍为零；显式缓存可发放正属性/目录项租约，DIRECT_IO 及修改/fsync边界保持原状，已发出租约不会被主动收回。
 
 files 层现已处理连接代数、实例和authority epoch、连续cursor、迟到RPC填充及断连RESET；失效在Namespace成功发布处记录，覆盖后台发布，不仅来自files handler。完整core pending事件、服务端活跃集合过滤和FUSE内核通知仍未实现。当前客户端缓存用TTL限制pending未发布状态的陈旧时间，不能将它视为强一致副本。
 

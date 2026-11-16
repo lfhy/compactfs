@@ -8,7 +8,8 @@
 | --- | --- | --- | --- |
 | 本地默认 | `direct_io = false` | 内核 cached/write-through | 支持 |
 | 本地显式 direct | `direct_io = true` | DIRECT_IO | 拒绝，Linux 返回 ENODEV |
-| 远端 | 任意 `direct_io` 值 | 强制 DIRECT_IO，属性/目录项 TTL 仍为 0 | 拒绝 |
+| 远端严格模式 | 任意 `direct_io` 值，客户端缓存 TTL=0 | 强制 DIRECT_IO，属性/目录项 TTL 为 0 | 拒绝 |
+| 远端 bounded-stale | 任意 `direct_io` 值，显式正 `client-metadata-cache-ttl` | 强制 DIRECT_IO，正属性/目录项租约按配置 TTL | 拒绝 |
 
 ## CLI、配置与 SDK
 
@@ -26,7 +27,7 @@ cpfs mount -c ~/.compactfs/work.toml --direct-io=false
 direct_io = false
 ```
 
-SDK 在 `export/fuse.Options` 设置 `DirectIO: true`；默认零值为本地 cached。策略在 Mount 时确定并复制到所有新建、Lookup 重建的子节点，不能仅改变根节点或在运行中切换。切换模式须先卸载再重挂。远端即使显式设置 false 仍返回 DIRECT_IO，配置不能绕过权威读门禁。
+SDK 在 `export/fuse.Options` 设置 `DirectIO: true`；默认零值为本地 cached。策略在 Mount 时确定并复制到所有新建、Lookup 重建的子节点，不能仅改变根节点或在运行中切换。切换模式须先卸载再重挂。远端即使显式设置 false 仍返回 DIRECT_IO，配置不能绕过权威读门禁。远端正元数据 TTL 只由显式客户端缓存策略提供，不启用数据页缓存或负 dentry 缓存，且允许跨客户端修改在租约到期前保持旧值。
 
 所有模式都禁用 `CAP_WRITEBACK_CACHE` 和 `CAP_DIRECT_IO_ALLOW_MMAP`，即使 SDK 通过 ExtraCapabilities 请求也不会启用。cached Open/Create 返回 0，不设置 KEEP_CACHE 或 PARALLEL_DIRECT_WRITES；direct 仅在 core 有 staging 时追加 PARALLEL_DIRECT_WRITES，保留既有并发所有权。应用自己以 `O_DIRECT` 打开文件仍由 Linux 处理；这与强制每个 FUSE 句柄 DIRECT_IO 是不同的控制点。
 
