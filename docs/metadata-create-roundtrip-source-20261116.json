@@ -1,0 +1,321 @@
+{
+  "schema": "compactfs-create-roundtrip-source-20261116-v1",
+  "created_utc": "2026-11-16T12:24:10.357881+00:00",
+  "runtime_adopted": false,
+  "kernel_patch_implemented": false,
+  "kernel_build_load_or_deployment": false,
+  "new_workload_or_performance_measurement": false,
+  "baseline_source_revision": "7b7c9db263e1002744f2ffa5eb9695dace90b3d1",
+  "kernel_source_binding": {
+    "running_release": "6.12.0-211.73.1.el10_2.x86_64",
+    "sourcerpm": "kernel-6.12.0-211.73.1.el10_2.src.rpm",
+    "official_tag": "kernel-6.12.0-211.73.1.el10_2",
+    "official_commit": "16929448f35637fd512fa804e898070ff14d0be6",
+    "uapi_comparison": {
+      "local_path": "/usr/src/kernels/6.12.0-211.73.1.el10_2.x86_64/include/uapi/linux/fuse.h",
+      "local_sha256": "3669b876c6376ed60fa249efcd7802c01795b05b700c11ee56d504b6c0b44d78",
+      "official_path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/vendor-source/include/uapi/linux/fuse.h",
+      "official_sha256": "3669b876c6376ed60fa249efcd7802c01795b05b700c11ee56d504b6c0b44d78",
+      "byte_equal": true
+    },
+    "proof_limit": "Version-matched official imported source, installed UAPI match and release macros match; not a reproducible-build or running-function disassembly proof.",
+    "RHEL_RELEASE": "211.73.1"
+  },
+  "references": {
+    "report.md": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/report.md",
+      "sha256": "88698f7fd8919cb24b71ccf26b2853e742c9edc683d3c2f9f61e8acedcd3e793",
+      "bytes": 7750
+    },
+    "report.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/report.json",
+      "sha256": "4d98bf06b1b343b765049b386ac6fd096c09e177f7c377d8106967a2ed2b8474",
+      "bytes": 6581
+    },
+    "patch-plan.md": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/patch-plan.md",
+      "sha256": "def07374789f0c226fee09fc60aa699ee0802d26d81d814423eb861673aaa3cf",
+      "bytes": 8129
+    },
+    "input-manifest.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/input-manifest.json",
+      "sha256": "069e2c465e0de9673b9cbed3217f3add392539a3cf7c2687df22df4a564289a6",
+      "bytes": 10891
+    },
+    "artifact-manifest.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/artifact-manifest.json",
+      "sha256": "a7a4d838de1a6d31d682d4695017b288ece3b31d2e067c87ea1bce8380f3d63b",
+      "bytes": 13858
+    },
+    "freeze-hashes.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/freeze-hashes.json",
+      "sha256": "eb662ce5de700d98caa3db5fb745ad3e075942d15ff1a3127f7d503db6b03aca",
+      "bytes": 831
+    },
+    "source-version-binding.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/source-version-binding.json",
+      "sha256": "476cdde7c6461a1e8cbe871b126b713768ede3cfbc693c8975c816b0a813b113",
+      "bytes": 2044
+    },
+    "source-evidence.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/source-evidence.json",
+      "sha256": "698e91f15786c86df47f7b9d6ea810343bf24307a38d696a091739581b70767e",
+      "bytes": 48054
+    },
+    "vendor-source-manifest.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/vendor-source-manifest.json",
+      "sha256": "92247c5dbbc01c5dddfdc44d71c40d6a1327ac2538a0c85f4cb4be066dc807b2",
+      "bytes": 3880
+    },
+    "create-protocol-counters.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/create-protocol-counters.json",
+      "sha256": "2a7a80c70ccd6028b77737247bd244aa4d4ce4570c69d84c8bf1bb27fdec4274",
+      "bytes": 14653
+    },
+    "doc-protocol-crosscheck.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/doc-protocol-crosscheck.json",
+      "sha256": "f32e7cbdcd1f2a44338c4494d7d4040f32f8d313bfdd187a249c0db37a189a28",
+      "bytes": 11239
+    },
+    "module-export-collisions.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/module-export-collisions.json",
+      "sha256": "1d8fdc2086be8c65930a0d45ecfb5ecf88ae8f9867424c943685c1cf5cd2ee5c",
+      "bytes": 4482
+    },
+    "offline-build-prerequisites.json": {
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/offline-build-prerequisites.json",
+      "sha256": "ffeb83c00ae3990b845b82677d78f59f040f06f0a686c7ccd671cc8d5877b2d7",
+      "bytes": 1673022
+    },
+    "independent_audit": {
+      "path": "/data1/compactfs-create-roundtrip-independent-h0is5x5t/audit.json",
+      "sha256": "3a7c9d83004063d922aa157bf46966a15fd42d2422d16934f94c1baef9400d16",
+      "bytes": 9950
+    },
+    "prior_committed_summary": {
+      "path": "/root/compactfs/docs/metadata-fuse-eagain-screen-20261116.json",
+      "sha256": "83a9308de78fcba2a15f7513fc44fbe3ce06ebe1d749e5d1bd91163396eff2df",
+      "bytes": 686990
+    }
+  },
+  "protocol_evidence": {
+    "selected_formal_create_windows": 24,
+    "operations_per_window": 100000,
+    "counter_artifact": "create-protocol-counters.json",
+    "committed_doc_crosscheck": "doc-protocol-crosscheck.json",
+    "all_selected_protocol_fields_match": true,
+    "interpretation_limit": "before/after_return adjacent windows; do not identify individual NodeIDs, exact one-request-per-operation pairing, request reasons or time cost. Historical independent Debug trace provides parent identity evidence in its own windows.",
+    "groups": [
+      {
+        "system": "base",
+        "workers": 1,
+        "samples": 6,
+        "operations_per_sample": 100000,
+        "all_api_errors_zero": true,
+        "counters": {
+          "lookup_requests": {
+            "per_block": [
+              100018,
+              100020,
+              100016,
+              100017,
+              100015,
+              100015
+            ],
+            "min": 100015,
+            "max": 100020
+          },
+          "getattr_requests": {
+            "per_block": [
+              100017,
+              100019,
+              100015,
+              100016,
+              100013,
+              100013
+            ],
+            "min": 100013,
+            "max": 100019
+          }
+        }
+      },
+      {
+        "system": "candidate",
+        "workers": 1,
+        "samples": 6,
+        "operations_per_sample": 100000,
+        "all_api_errors_zero": true,
+        "counters": {
+          "lookup_requests": {
+            "per_block": [
+              100018,
+              100018,
+              100010,
+              100011,
+              100016,
+              100017
+            ],
+            "min": 100010,
+            "max": 100018
+          },
+          "getattr_requests": {
+            "per_block": [
+              100015,
+              100016,
+              100009,
+              100011,
+              100016,
+              100016
+            ],
+            "min": 100009,
+            "max": 100016
+          }
+        }
+      },
+      {
+        "system": "base",
+        "workers": 16,
+        "samples": 6,
+        "operations_per_sample": 100000,
+        "all_api_errors_zero": true,
+        "counters": {
+          "lookup_requests": {
+            "per_block": [
+              100059,
+              100056,
+              100047,
+              100076,
+              100063,
+              100045
+            ],
+            "min": 100045,
+            "max": 100076
+          },
+          "getattr_requests": {
+            "per_block": [
+              103027,
+              103985,
+              101839,
+              105635,
+              105565,
+              101802
+            ],
+            "min": 101802,
+            "max": 105635
+          }
+        }
+      },
+      {
+        "system": "candidate",
+        "workers": 16,
+        "samples": 6,
+        "operations_per_sample": 100000,
+        "all_api_errors_zero": true,
+        "counters": {
+          "lookup_requests": {
+            "per_block": [
+              100052,
+              100083,
+              100047,
+              100081,
+              100072,
+              100050
+            ],
+            "min": 100047,
+            "max": 100083
+          },
+          "getattr_requests": {
+            "per_block": [
+              101691,
+              105131,
+              101479,
+              105059,
+              105641,
+              101470
+            ],
+            "min": 101470,
+            "max": 105641
+          }
+        }
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "cold_exclusive_lookup_is_real",
+      "status": "supported_by_exact_source_and_existing_wire_stack_evidence",
+      "source_evidence_ids": [
+        "atomic_open_unconditional_lookup",
+        "cold_fuse_lookup",
+        "parent_exclusive_vfs_lock"
+      ],
+      "statement": "Exact vendor fuse_atomic_open unconditionally LOOKUPs d_in_lookup, including cold O_CREAT|O_EXCL; no existing negotiation bypass was found."
+    },
+    {
+      "id": "parent_permission_getattr_chain",
+      "status": "source_supported_explanation_not_per_request_runtime_reason_proof",
+      "source_evidence_ids": [
+        "parent_path_permission",
+        "create_permission_before_atomic_open",
+        "permission_refresh",
+        "notify_prefence",
+        "parent_attr_invalidation",
+        "create_preparation_and_publish"
+      ],
+      "statement": "Parent permission needs MODE|UID|GID; both CPFS prefence and kernel successful directory mutation invalidate full BASIC_STATS, so an unexpired general lease still needs GETATTR at the next permission check."
+    },
+    {
+      "id": "statx_mask_not_existing_knob",
+      "status": "source_supported",
+      "source_evidence_ids": [
+        "notify_uapi_no_mask",
+        "statx_request_does_not_configure_permission_getattr",
+        "masked_stat_cache"
+      ],
+      "statement": "Current notify carries no attr mask and permission path uses full GETATTR; STATX does not provide a userspace option to preserve only permission attributes through existing notifications."
+    },
+    {
+      "id": "lookup_skip_requires_lifecycle_and_error_review",
+      "status": "unimplemented_proposal_with_unresolved_semantics",
+      "source_evidence_ids": [
+        "atomic_open_vfs_completion",
+        "instantiate_requires_finished_lookup",
+        "instantiate_alias_assumption",
+        "d_add_handles_parallel_lookup",
+        "existing_exclusive_create_eexist",
+        "security_context_preparation_errors",
+        "create_extensions"
+      ],
+      "statement": "Must preserve VFS d_lookup_done responsibility, dentry publish/hash handling, ENOSYS fallback, existing-name EEXIST priority and errors introduced before an optimistic CREATE is sent."
+    },
+    {
+      "id": "selective_parent_invalidation",
+      "status": "new_kernel_and_protocol_design_only",
+      "statement": "A new opt-in mask notification plus matching narrow fuse_dir_changed may avoid permission-only refresh while retaining attr_version and original TTL; single i_time and concurrent replies remain review/test boundaries."
+    },
+    {
+      "id": "side_by_side_module",
+      "status": "static_feasibility_plan_only",
+      "statement": "A closed cpfs_fuse composite can isolate registration names/device/minor/sysfs/slab/trace and suppress its 28 external exports, avoiding replacement of default fuse; it still shares the host kernel and offers no kernel crash isolation."
+    }
+  ],
+  "independent_audit_scope": {
+    "artifacts_verified": 81,
+    "inputs_verified": 56,
+    "source_excerpt_ranges_verified": 35,
+    "official_fuse_git_blobs_verified": 18,
+    "formal_create_windows_recomputed": 24,
+    "fresh_uname_rpm_uapi_read_only_checks": true,
+    "go_build_test_or_workload_executed": false
+  },
+  "limits": [
+    "Cold names in d_in_lookup only; cached resolved dentries do not imply a new LOOKUP every time.",
+    "Official release tag, RPM and byte-identical UAPI match do not establish running-function disassembly or a reproducible vmlinuz build.",
+    "Protocol counts are adjacent before/after-return windows, not individual API/NodeID/reason or latency attribution.",
+    "Historical traces retain their original source, instrumentation and sampling limits; no new trace collection.",
+    "Optimistic CREATE needs dentry completion, ENOSYS and existing-name/pre-send-error precedence proof. No kernel patch is proven safe.",
+    "Selective permission-attribute preservation needs a new negotiated kernel/protocol path and concurrency/permission/coherence validation.",
+    "Side-by-side kernel modules require isolated registrations, exports and devices but still share the host kernel; namespace isolation is insufficient.",
+    "No expected XFS improvement or CPU/wall fraction is inferred, and the ultimate goal remains unachieved."
+  ]
+}

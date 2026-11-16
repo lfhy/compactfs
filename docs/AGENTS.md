@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[冷创建往返与父权限属性失效核验](metadata-create-roundtrip-source-20261116.md)及[JSON](metadata-create-roundtrip-source-20261116.json)将本机 AlmaLinux 211.73.1 对应官方源码与已有 24 个 CREATE 邻接计数窗口绑定；冷 d_in_lookup 先 LOOKUP、父权限字段全失效后的 GETATTR 链有源码支持，不作逐请求归因或提速预测。保留 dentry 完成、ENOSYS、EEXIST/准备错误优先序和新 mask 协议的未解边界；并存内核模块仅方案，未实现/构建/加载，不能把改模块名当隔离或删除 fence/权限检查。
+
 [FUSE EAGAIN 冷回调筛选](metadata-fuse-eagain-screen-20261116.md)及[JSON](metadata-fuse-eagain-screen-20261116.json)记录组件每次少2alloc，但正式108样本CREATE配对仅+0.916%/+0.418%（6/6、4/6胜），未过采前3%/5胜门，运行时及共同测试未合入。保留48行组件、QA/skip、432manifest/普通重开、全部配对/ROM/CV/p95/fsync及输入/资源终态；candidate/XFS仍19.03%–48.71%。9.83%仅后台marker，daemon CPU不含helper CPU、采集墙钟跨helper阶段；不将小对象减少当GC或XFS收益。
 
 [base-padded FUSE/XFS 布局筛选](metadata-fuse-layout-screen-20261116.md)及[JSON](metadata-fuse-layout-screen-20261116.json)记录 108 个正式样本、216 个挂载代和 432 份 manifest：CREATE 局部约 +4.4%–+5.2%，UNLINK/RENAME 混合，base-padded 未采用；统一 inode component 未进 FUSE。保留 API、目录 fsync、普通 close/reopen、时间戳窗口、smoke 分离、GC/Green Tea 与 XFS 冷缓存限制，原始 report/audit/build ELF SHA 由报告索引。

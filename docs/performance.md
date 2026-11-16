@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[冷创建往返与父权限属性失效核验](metadata-create-roundtrip-source-20261116.md)使用准确 AlmaLinux vendor 源码解释冷 EXCL 的 LOOKUP→CREATE 和父权限失效后的 GETATTR；交叉核对已有 24 个相邻计数窗口，未新增性能测量或采用内核候选。省 LOOKUP 还受 dentry 完成、ENOSYS 和已有名错误优先约束；选择性保留权限租约需要双端新能力。源码链路不等于 CPU/wall 占比或可追回的 XFS 差距。
+
 [FUSE EAGAIN 冷回调筛选](metadata-fuse-eagain-screen-20261116.md)记录组件read的48→24B/3→1alloc、write2/3的56/88→0B及2→0alloc；正式108样本CREATE P1/P16配对仅 **+0.916%/+0.418%**（6/6、4/6胜），未过采前采用门，候选未合入。P16 ROM为−0.835%，与配对中位分开保留；同轮candidate/XFS为19.03%–48.71%，整体目标未达。rates/CV/p95、目录fsync与普通重开独立记录，不作Green Tea/GC因果。
 
 [base-padded FUSE/XFS 布局筛选](metadata-fuse-layout-screen-20261116.md)及[JSON](metadata-fuse-layout-screen-20261116.json)记录 CREATE P1/P16 `padded/base` 中位比 1.0522/1.0439（配对中位 1.0596/1.0405），但 UNLINK/RENAME 只有混合方向，XFS 比率仍为 0.185–0.460（base）和 0.189–0.447（padded）；padding 未采用，统一 inode component 未进 FUSE。API 与目录同步分开，普通 close/reopen 不等于 crash durability，未作 Green Tea/GC 归因。
