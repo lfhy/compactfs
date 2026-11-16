@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 固定通知帧正式筛选](metadata-fuse-notify-frame-screen-20261116.md)及[JSON](metadata-fuse-notify-frame-screen-20261116.json)记录修复测试夹具后的新批次资格与完整108样本：CREATE P1配对−0.2413%（3/6胜）未过采前门，P16 +4.4939%（6/6）及其余四格正结果保留，整体拒绝、运行时未采用。组件176B/5alloc→0B/0alloc为明确复用的历史证据；新QA、432manifest/28,802,160字段行、正常重开和分阶段fsync独立绑定。保留外部用户挂载新增及背景负载限制，不声称全局mountinfo不变、GC归因、冷缓存同等或XFS达标；candidate/XFS配对仍18.68%–49.21%。
+
 [独立 FUSE 基础模块离线构建](metadata-fuse-coexist-module-build-20261116.md)及[JSON](metadata-fuse-coexist-module-build-20261116.json)记录准确 vendor 副本的一次 make/modpost/链接成功、12对象及356个 undefined 匹配；注册改名和28个 export 删除经独立静态审。没有加载、Go 挂接或优化，模块缺 BTF/签名，不能据此声称运行并存、kernel故障隔离或性能收益；源包/devel与宿主终态不变。
 
 [父属性晚回复测试的 EINTR 重试修复](metadata-parent-wire-retry-validation-20261116.md)及[JSON](metadata-parent-wire-retry-validation-20261116.json)保留 Mkdir-v2 的正常 Pebble 信息解析拒绝及离线复核、首次 Rmdir-v3 的受控反例；修复后逐 Raw 请求检查一次前置通知与 inner bridge 归属，普通/race 各12叶和全部挂载180叶通过，72窗口保留完整晚回复检查。36个负控窗口均观察旧租约，0无区分力；只改测试，不采用通知运行时，也不据受控 EINTR 归因原 QA 异常。

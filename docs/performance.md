@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[FUSE 固定通知帧正式筛选](metadata-fuse-notify-frame-screen-20261116.md)完成108个同盘FUSE/XFS样本。CREATE P1配对−0.2413%（3/6胜），P16 +4.4939%（6/6）；其余四格改善保留，整体未过采前门，候选未合入。432份完整清单和普通重开通过，API与后续目录fsync分开；采样期间新增外部用户挂载，保留非独占环境与波动限制。candidate/XFS仍18.68%–49.21%，组件零分配不等于XFS达标。
+
 [独立 FUSE 基础模块离线构建](metadata-fuse-coexist-module-build-20261116.md)为冷创建往返优化准备了准确 vendor 的独立命名副本；一次编译/链接及静态 ELF 检查通过。未加载、挂接或加入优化，没有新性能样本；缺 BTF/签名及实际生命周期仍未验证。
 
 [FUSE 固定通知帧资格检查](metadata-fuse-notify-frame-qualification-20261116.md)记录真实 socket 组件 176B/5alloc→0B/0alloc，但首次挂载回归有 1 个父目录计数断言失败，候选未合入；FUSE/XFS 性能对照尚未执行。完整样本、失败和资源终态保留，组件时间及分配收益不换算为 GC 或端到端提速。
