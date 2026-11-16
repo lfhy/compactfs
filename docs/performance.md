@@ -521,3 +521,7 @@ sudo python3 scripts/benchmark-block.py --codecs none,gzip --chunks 64KiB,4MiB \
 [当前 generic xfstests 验证](xfstests-current-validation-20261116.md)记录当前 FUSE 在 bbolt、native、Pebble 三种元数据引擎上的维护范围各 27 项、均 27 PASS；generic/423 的首次失败是 AF_UNIX 路径超过 108 字节，generic/002 的首次阻断是残留测试 FUSE 挂载，短路径并清理环境后均通过。
 
 [FUSE 元数据计数索引筛选](metadata-fuse-counter-index-screen-20261116.md)将请求计数的字符串分派改为候选 `uint8` 索引；同一 100k 目录六轮真实 A/B 的 `readdir` 配对中位 −0.38%、`readdir-stat` +0.29%，方向不一致，候选撤回，未改变诊断接口或默认挂载。
+
+[独占缓存回复 epoch 筛选](metadata-fuse-reply-epoch-screen-20261116.md)把每项 `validReply` 的 mutex 检查改为原子镜像候选；短窗 `readdir-stat` 配对中位 +0.71%，百万项长窗仅 +0.42%，低于采用门槛，候选撤回。
+
+[READDIRPLUS 首页空 child 探测筛选](metadata-fuse-first-child-screen-20261116.md)尝试在空 child 目录跳过已有 child 探测；六轮真实 A/B 的 `readdir` −0.20%、`readdir-stat` +0.04%，无稳定收益，未改变 bridge 登记路径。
