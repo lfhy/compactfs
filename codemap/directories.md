@@ -256,6 +256,9 @@ compactfs/
 元数据源码研究、实际 FUSE/XFS 基线及复现工具见 [metadata-performance](../docs/metadata-performance.md)、
 [benchmark-metadata.go](../scripts/benchmark-metadata.go) 与 [benchmark-metadata.py](../scripts/benchmark-metadata.py)。
 Go helper 的 stat/lookup 路径集在计时前生成，计数按 worker 汇总；`-latency=false` 可去掉逐项时钟，`-repeats N` 为串行目录提供完整重复遍历及逐 pass 成员校验。`-query-pattern sequential` 以全局操作序号循环路径集，operations=files 可完整预热；默认 random 仍为原固定种子的有放回序列，JSON 记录模式。各动作应使用独立目标并分开保存预热/测量，工具不清缓存，FUSE 重挂首遍和 XFS seed 后热缓存不构成公平冷态。新的工具口径不能与历史吞吐直接混比。
+Python runner 的 `--relative-paths` 默认关闭；启用后仅非 seed 的 Go helper 动作以 fixture 为 cwd、传 `-root .`，排除计时内不同父路径形状。整体报告与每行保存 `path_mode`，每行用绝对 `fixture_directory` 绑定目标；seed 和 ls-ln 保持 absolute。该选项不改变预热、缓存或同步策略，relative/absolute 结果分开记录。
+
+[完整预热对照](../docs/metadata-warm-matched-xfs-validation-20261116.md)保留同盘、同CPU、逐动作预热的当前本地独占缓存结果及逐项零RPC计数；目录格子超过XFS不等于全部stat/命名修改达标，也不覆盖冷态或远端强一致。
 
 FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 READDIR/PLUS 回复及部分消费，`directory_mount_linux_test.go` 进行可选真实挂载回归。raw 将 Get/Set/Remove xattr 交给上游 inode bridge，`xattr.go` 实现属性、名单及权限边界；持久值由共享 core/meta 管理，见[扩展属性](../docs/xattrs.md)。[旧能力应答验证](../docs/xfstests-xattr-capability-20261112.md)保留未实现阶段的原始证据。
 

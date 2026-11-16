@@ -19,6 +19,8 @@ def main():
     parser.add_argument('--directory', type=Path, help='new workspace; defaults to mkdtemp under /data1')
     parser.add_argument('--reuse', action='store_true', help='reuse this tool\'s previously seeded volume')
     parser.add_argument('--skip-native', action='store_true')
+    parser.add_argument('--relative-paths', action='store_true',
+                        help='run non-seed Go helper actions with cwd=fixture and -root .; seed and ls-ln keep absolute paths')
     parser.add_argument('--label', default='compactfs')
     parser.add_argument('--small', type=int, default=100000)
     parser.add_argument('--large', type=int, default=1000000)
@@ -43,6 +45,7 @@ def main():
     spec.loader.exec_module(sdk)
     results = {'binary_sha256': hashlib.sha256(args.binary.read_bytes()).hexdigest(),
                'directory': str(directory), 'cases': [],
+               'path_mode': 'relative' if args.relative_paths else 'absolute',
                'cache_notes': 'No global cache drops. Remount resets FUSE process and mount cache; host page cache remains warm.'}
     report = directory / (args.label + '.json')
     def save():
@@ -50,11 +53,16 @@ def main():
     datasets = [('flat-100k', args.small, 1), ('flat-1m', args.large, 1),
                 ('tree-1m', args.large, args.tree_dirs)]
     def case(system, label, root, files, dirs, action, concurrency=1, mount=None):
+        fixture_directory = str(root.absolute())
+        relative_paths = args.relative_paths and action != 'seed'
         metadata_before = mount.stats().get('fuse_metadata', {}) if mount else None
-        command = [str(args.bench), '-root', str(root), '-files', str(files), '-directories', str(dirs),
+        command = [str(args.bench), '-root', '.' if relative_paths else fixture_directory,
+                   '-files', str(files), '-directories', str(dirs),
                    '-action', action, '-concurrency', str(concurrency), '-operations', str(args.operations)]
-        value = json.loads(subprocess.check_output(command, text=True))
-        value.update(system=system, label=label)
+        value = json.loads(subprocess.check_output(
+            command, text=True, cwd=fixture_directory if relative_paths else None))
+        value.update(system=system, label=label, fixture_directory=fixture_directory,
+                     path_mode='relative' if relative_paths else 'absolute')
         if mount:
             value['fuse_metadata_before'] = metadata_before
             value['fuse_metadata_after'] = mount.stats().get('fuse_metadata', {})
@@ -78,6 +86,8 @@ def main():
                                stdout=subprocess.DEVNULL, check=True)
                 results['cases'].append(dict(system=system, label=label, action='ls-ln',
                                             seconds=time.monotonic() - started,
+                                            fixture_directory=str((root / label).absolute()),
+                                            path_mode='absolute',
                                             fuse_metadata_before=metadata_before,
                                             fuse_metadata_after=mount.stats().get('fuse_metadata', {}) if mount else None))
             if mount:

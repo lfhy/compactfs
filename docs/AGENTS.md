@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[完整预热的本地 FUSE/XFS 对照](metadata-warm-matched-xfs-validation-20261116.md)及[汇总](metadata-warm-matched-xfs-validation-20261116.json)记录同盘、CPU8–15/GOMAX8、同动作完整预热和独立动作树的120个相对路径正式样本；进入各自fixture后10万文件热stat约为XFS的99%，小热集stat仍低约7%，热目录快约16%。另保留120个绝对路径对照，FUSE多一层祖先目录，不能将两组差异当产品提速。计时逐项协议计数为零，目录仍有OPENDIR；不能归因GC/Meta服务能力或外推冷态/远端。两组各有正常重挂804096字段校验，准备运行单列；通用runner可选relative路径不自动提供正式预热/交错。
+
 [Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)保留旧 dirty 基线归因撤回和重新冻结源码的 48 次独立进程/卷、平衡配对实测：bbolt 20k P1/P16 吞吐中位 +3.36%/+16.40%，native 100k +17.11%/+10.94%。API 与目录 fsync 分开，MemoryStats 不能代替 GC CPU profile，不外推其他负载或 XFS 达标；旧 GOGC 短窗不作部署建议，运行时默认不变。
 
 [Native 合批窗口验证](metadata-native-batch-window-validation-20261116.md)记录 100 µs→1 ms 的 6 对交错 fresh FUSE CREATE 对照；P1/P16 吞吐中位 +3.22%/+1.51%，确认边界和异步回调所有权不变，仍不是 XFS 达标证据。

@@ -1,5 +1,7 @@
 # 性能指标总览
 
+[完整预热的本地 FUSE/XFS 对照](metadata-warm-matched-xfs-validation-20261116.md)保存同盘、相同相对路径、固定8CPU、每次同动作完整预热的120个样本：10万文件热stat约为XFS的99%，1,024文件热stat仍低约7%，热目录遍历快约16%。计时逐项RPC为零且daemon无新完成GC周期，不是用户态Meta服务吞吐或Green Tea归因。绝对路径组单列保留，不能把消除祖先路径差异当产品提速；冷态/远端/命名修改仍待测。
+
 [Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)撤回旧 dirty 基线的归因，重新从同一冻结源码构建两份 ELF，完成 48 次独立进程和卷、先后顺序平衡的实测：相对关闭 Green Tea，bbolt 20k CREATE 的 P1/P16 吞吐中位为 **+3.36%/+16.40%**，native 100k 为 **+17.11%/+10.94%**。目录 fsync 单独确认，未改持久化或运行时默认值；结果只覆盖这两类创建负载，不外推为 XFS 达标，旧 GOGC 筛选不作部署建议。
 
 [直接 FUSE I/O 验证](metadata-fuse-direct-io-validation-20261116.md)记录 go-fuse 请求热路径绕过每次 `RawConn.Read/Write` 回调，改用阻塞 `read`/`writev`，并以原子引用保护关闭；6 对、20k CREATE 的 P1/P16 吞吐中位 +4.08%/+0.92%，p95 中位 −8.46%/−2.43%。FUSE 调度仍是主要成本，不能据此宣称达到 XFS。
@@ -439,6 +441,12 @@ random 保留原有固定种子、有放回的查询序列。需要完整预热�
 N 只覆盖前缀，大于 N 则绕回；JSON 的 `query_pattern` 记录本次模式。
 正式样本应另存，stat 和 lookup 采用独立目标，避免前一个动作预热后一个动作。
 该参数不清缓存，也不使 FUSE 重挂首遍与 XFS seed 后热缓存成为相同冷态。
+
+Python runner 可显式加 `--relative-paths`，让非 seed 的 Go helper 动作以各自
+fixture 为工作目录、传 `-root .`，双方使用相同的相对查询路径；chdir 在 helper
+API 计时外。默认仍测 absolute 路径。整体报告的 `path_mode` 记录所选模式，
+每行另存绝对 `fixture_directory` 及实际 `path_mode`；seed 和独立的 ls-ln
+保持 absolute。两种模式分开比较；该选项不增加完整预热、动作隔离或公平冷态。
 
 ## 已知缺口
 
