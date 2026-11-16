@@ -1,0 +1,543 @@
+{
+  "schema": "compactfs-parent-wire-retry-validation-v1",
+  "status": "validated_test_fixture_fix",
+  "source_revision": "7b7c9db263e1002744f2ffa5eb9695dace90b3d1",
+  "runtime_changed": false,
+  "scope": "Controlled baseline-runtime counterexamples to assuming one parent fence per successful os.Mkdir/os.Remove API call; no notification candidate adoption or performance measurement.",
+  "environment": {
+    "go": "go1.26.0",
+    "actual_go_affinity": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "GOMAXPROCS": 8,
+    "CGO_ENABLED": 0,
+    "GOWORK": "off",
+    "metadata_engines": [
+      "bbolt",
+      "pebble",
+      "native"
+    ],
+    "suppress_parent_fence": [
+      false,
+      true
+    ]
+  },
+  "commands_summary": [
+    {
+      "action": "mkdir",
+      "go_commands_executed": 1,
+      "leaf_cases": 6,
+      "go_test_exit_code": 1,
+      "frozen_runner_status": "unexpected-diagnostic-failure",
+      "frozen_expected_counterfactual_established": false,
+      "parser_rejection": "Two timestamp-prefixed Found 0 WALs informational lines from Pebble were absent from the frozen output whitelist. No rerun and no record reclassification.",
+      "independent_offline_observation_verified": true
+    },
+    {
+      "action": "rmdir",
+      "go_commands_executed": 1,
+      "leaf_cases": 6,
+      "go_test_exit_code": 1,
+      "strict_runner_exit_code": 0,
+      "frozen_runner_status": "expected-old-assertion-counterfactual-confirmed",
+      "frozen_expected_counterfactual_established": true,
+      "new_allowance": "Only the exact timestamp-prefixed Found 0 WALs line, exactly once in each Pebble leaf, zero in other engines. Go fixture/runtime unchanged."
+    }
+  ],
+  "per_leaf_observations": {
+    "mkdir": {
+      "raw_operations": [
+        "mkdir",
+        "mkdir"
+      ],
+      "connection_scoped_unique": [
+        24,
+        28
+      ],
+      "status": [
+        "EINTR",
+        "OK"
+      ],
+      "prefences_per_attempt": [
+        1,
+        1
+      ],
+      "global_fence_count": [
+        0,
+        2
+      ],
+      "successful_directory_image_changes": 1,
+      "parent_nlink_delta": 1,
+      "entry_dentry_next_inode_delta": [
+        1,
+        1,
+        1
+      ]
+    },
+    "rmdir": {
+      "raw_operations": [
+        "rmdir",
+        "rmdir"
+      ],
+      "connection_scoped_unique": [
+        28,
+        34
+      ],
+      "status": [
+        "EINTR",
+        "OK"
+      ],
+      "prefences_per_attempt": [
+        1,
+        1
+      ],
+      "global_fence_count": [
+        1,
+        3
+      ],
+      "preparation_parent_fences": 1,
+      "actual_raw_unlink_callbacks": 0,
+      "successful_directory_image_changes": 1,
+      "parent_nlink_delta": -1,
+      "entry_dentry_next_inode_delta": [
+        -1,
+        -1,
+        0
+      ]
+    },
+    "common": "First fence intentionally returns EINTR before the actual notifier or suppression branch; failure leaves complete Go snapshots unchanged. Entry/exit cancellation and active flags are false; the fence is active and pre-commit; each subsequent Before equals preceding After. The standard library performs API-internal EINTR retries; no fixture mutation retry loop was added."
+  },
+  "unique_scope": "Unique is per mounted connection. The twelve requests in each action are distinct (leaf/connection,Unique) pairs, not twelve globally different numeric Unique values.",
+  "cleanup_and_inputs": {
+    "normal_cleanup_leaves_per_action": 6,
+    "owned_clients_joined_per_leaf": 2,
+    "six_distinct_owned_directories_absent_per_action": true,
+    "owned_process_groups_empty": true,
+    "mountinfo_before_after_identical": true,
+    "all_source_manifest_entries": 1573,
+    "runtime_go_mod_manifest_entries": 564,
+    "source_runtime_manifests_before_after_identical": true,
+    "tool_stderr_empty": true
+  },
+  "interpretation": "The API-level exact-one assertion can reject valid retried raw operations even when every actual raw attempt requests its own prefence and metadata changes only once. This controlled result does not identify the cause of the original notification-candidate QA failure.",
+  "coverage_limits": [
+    "The unchanged old exact-one Fatal intentionally occurs before remaining held-query, epoch and lease checks; this diagnostic is not a full late-wire correctness pass.",
+    "Zero Raw Unlink in these Remove runs is an observation, not a general property of os.Remove.",
+    "Trace JSON omits Entry.Xattrs. Offline equality checks emitted fields; the frozen Go oracle separately uses reflect.DeepEqual on complete snapshots.",
+    "No full FUSE/XFS benchmark, notification-runtime adoption, crash recovery claim, or original-failure cause is established."
+  ],
+  "corrected_fixture": {
+    "implementation": "Test-only per-raw-attempt prefence/inner-delegate ledger; ordinary and injected-EINTR windows keep original held-query/epoch/positive and negative lease probes.",
+    "files": [
+      {
+        "path": "export/fuse/metadata_parent_wire_linux_test.go",
+        "sha256": "0cf582285a476ebab10acd4f8b65c61202d18f69c1c00b2b01f3502c059f0ca5"
+      },
+      {
+        "path": "export/fuse/metadata_parent_wire_attempts_linux_test.go",
+        "sha256": "8f289f1303a29e590f6a1abec7fb6cd55806bac123042c5be621b005d6397f71"
+      }
+    ],
+    "source_revision": "7b7c9db263e1002744f2ffa5eb9695dace90b3d1 plus the two test-only changes",
+    "runtime_changed": false,
+    "qa_result": "passed",
+    "commands": [
+      {
+        "stage": "normal-target",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=90s",
+          "-run",
+          "^TestMountedExclusiveMetadataParent(LateWireReply|FenceEINTR)$",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-parent-wire-retry-s_r7sg3k/sources/fixed-v1",
+        "environment": {
+          "GOMAXPROCS": "8",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOEXPERIMENT": null,
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "started_ns": 1794835166938878854,
+        "ended_ns": 1794835171128419467,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-normal-target.stdout",
+        "stdout_sha256": "e0508b24c8b126cf6b9a6bc694e0fe8d6b3e3942faf3a7670a3cc1c744367787",
+        "stderr": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-normal-target.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mountinfo_unchanged": true,
+        "owned_processes_alive": [],
+        "leaf_terminal_counts": {
+          "pass": 12,
+          "skip": 0
+        },
+        "target_windows": 24,
+        "negative_stale": 12,
+        "negative_inconclusive": 0
+      },
+      {
+        "stage": "race-target",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-race",
+          "-json",
+          "-count=1",
+          "-timeout=90s",
+          "-run",
+          "^TestMountedExclusiveMetadataParent(LateWireReply|FenceEINTR)$",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-parent-wire-retry-s_r7sg3k/sources/fixed-v1",
+        "environment": {
+          "GOMAXPROCS": "8",
+          "CGO_ENABLED": "1",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOEXPERIMENT": null,
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "started_ns": 1794835171295828548,
+        "ended_ns": 1794835180907335897,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-race-target.stdout",
+        "stdout_sha256": "b6ee96084270e6eb81992ad35c7e2baed9ff449c33ad945ece750c32792d95b6",
+        "stderr": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-race-target.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mountinfo_unchanged": true,
+        "owned_processes_alive": [],
+        "leaf_terminal_counts": {
+          "pass": 12,
+          "skip": 0
+        },
+        "target_windows": 24,
+        "negative_stale": 12,
+        "negative_inconclusive": 0
+      },
+      {
+        "stage": "all-mounted",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "go",
+          "test",
+          "-mod=readonly",
+          "-json",
+          "-count=1",
+          "-timeout=5m",
+          "-run",
+          "^TestMounted",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-parent-wire-retry-s_r7sg3k/sources/fixed-v1",
+        "environment": {
+          "GOMAXPROCS": "8",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOEXPERIMENT": null,
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "started_ns": 1794835181073315852,
+        "ended_ns": 1794835184929843421,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-all-mounted.stdout",
+        "stdout_sha256": "5f3fefd19ee91d4362aef8eaf47ea19cbe72b883057319922a45c941478cc0ea",
+        "stderr": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-all-mounted.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mountinfo_unchanged": true,
+        "owned_processes_alive": [],
+        "leaf_terminal_counts": {
+          "pass": 180,
+          "skip": 0
+        },
+        "target_windows": 24,
+        "negative_stale": 12,
+        "negative_inconclusive": 0
+      },
+      {
+        "stage": "vet",
+        "argv": [
+          "taskset",
+          "-c",
+          "8-15",
+          "go",
+          "vet",
+          "-mod=readonly",
+          "./export/fuse"
+        ],
+        "cwd": "/data1/compactfs-parent-wire-retry-s_r7sg3k/sources/fixed-v1",
+        "environment": {
+          "GOMAXPROCS": "8",
+          "CGO_ENABLED": "0",
+          "GOWORK": "off",
+          "COMPACTFS_TEST_FUSE": "1",
+          "GOEXPERIMENT": null,
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "started_ns": 1794835185108681179,
+        "ended_ns": 1794835185921539709,
+        "exit_code": 0,
+        "stdout": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-vet.stdout",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-vet.stderr",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mountinfo_unchanged": true,
+        "owned_processes_alive": [],
+        "leaf_terminal_counts": null,
+        "target_windows": 0,
+        "negative_stale": 0,
+        "negative_inconclusive": 0
+      }
+    ],
+    "all_go_and_module_files_match_tested_tree": true,
+    "go_and_module_files_compared": 969,
+    "test_affinity": "Observed actual Go/test ELF process CPU masks 8–15.",
+    "GOMAXPROCS": "Observed child process environment = 8; no in-runtime introspection added.",
+    "coverage": "36 target leaf executions, 72 mutation windows across normal, race and all-mounted commands; all 36 negative windows observed stale leases when notifications were suppressed; zero inconclusive.",
+    "limits": "No full xfstests, new FUSE/XFS performance, notification-runtime adoption, or original-failure cause claim."
+  },
+  "artifact_refs": [
+    {
+      "label": "diagnostic_v2_static_plan",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/diagnostic-plan-v2.json",
+      "bytes": 7659,
+      "sha256": "fcd8a927beb3b7db921f8aa4260477c11e2c02080cc228ad4fcc7ecb47a448e5"
+    },
+    {
+      "label": "diagnostic_v2_static_patch",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/diagnostic-v2.patch",
+      "bytes": 13281,
+      "sha256": "8a9f906e874abe83254cd989a701399d87c7fc0ce5588557eb6f3570d956c339"
+    },
+    {
+      "label": "diagnostic_formatted_execution_patch",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/diagnostic-v2.formatted.patch",
+      "bytes": 14433,
+      "sha256": "30d0a2ecea1c9672c56af3dd64d690b05c82e1a288c0429f7eed4a0f1f92d6a7"
+    },
+    {
+      "label": "diagnostic_v2_execution_inputs",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/diagnostic-v2-execution-inputs.json",
+      "bytes": 1298,
+      "sha256": "2ab2f27d2c3297105f11f102970226576a3a51a19700ecd2d21e18e9e0f30f7b"
+    },
+    {
+      "label": "diagnostic_v2_frozen_runner",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/harness/run-diagnostic-v2.py",
+      "bytes": 7962,
+      "sha256": "6d134b8c5db85bd20d767c150a30f236615f9af00f26b289133898ef0f9c0adb"
+    },
+    {
+      "label": "rmdir_v3_static_plan",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/diagnostic-plan-v3.json",
+      "bytes": 8038,
+      "sha256": "081801348738afa1b5997009c196dd5f96b91a03560126ed98a62b09f160a586"
+    },
+    {
+      "label": "rmdir_v3_frozen_runner",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/harness/run-diagnostic-rmdir-v3.py",
+      "bytes": 8456,
+      "sha256": "12abf918c882f1751d62b1b297b4d36c40ab8569bbb88a5bbe78c884e67020e7"
+    },
+    {
+      "label": "mkdir_v2_raw_stdout",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/mkdir-v2.stdout",
+      "bytes": 43136,
+      "sha256": "c5d8d97bf4a2d86ba168e9b37b75938245d9fbdfcb9001f60185a5a36ba3b343"
+    },
+    {
+      "label": "mkdir_v2_raw_stderr",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/mkdir-v2.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "mkdir_v2_frozen_run_record",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/diagnostic-v2-run-record.json",
+      "bytes": 3059,
+      "sha256": "1dc5a24a370e848a5b50267f225af39d7a9ef48cf76103ebc13fc0d34dc8e0de"
+    },
+    {
+      "label": "mkdir_v2_frozen_terminal",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/diagnostic-v2-terminal.json",
+      "bytes": 3071,
+      "sha256": "ad30d01db0d7ab364ede63bc1578a8f2eaf1e948015c13128cc9e0eaddb3e29d"
+    },
+    {
+      "label": "rmdir_v3_raw_stdout",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/rmdir-v3.stdout",
+      "bytes": 53846,
+      "sha256": "12ee4aef5d925c05fa73f2a954885531b2d66e82907bdd0f4bade93fbc6cde8f"
+    },
+    {
+      "label": "rmdir_v3_raw_stderr",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/rmdir-v3.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "rmdir_v3_frozen_run_record",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/diagnostic-v3-rmdir-run-record.json",
+      "bytes": 78197,
+      "sha256": "9e5a220e5d6b0d8b199f277e36cbb60bc778b1750d86e2044ee1c649a9852789"
+    },
+    {
+      "label": "diagnostic_final_terminal",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/diagnostic-terminal-v3.json",
+      "bytes": 4338,
+      "sha256": "8ae342c20f3bda0ce5d4228b9e236a8efe60519a7287243085c86519d9be8a29"
+    },
+    {
+      "label": "independent_mkdir_offline_audit",
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/parent-wire-mkdir-v2-offline-review.json",
+      "bytes": 6388,
+      "sha256": "132cecfcf6699f24682a6596c5f6fc09aa948ed201eb7233ee68434251ee9ff7"
+    },
+    {
+      "label": "independent_rmdir_offline_audit",
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/parent-wire-rmdir-v3-offline-review.json",
+      "bytes": 4945,
+      "sha256": "e9dc553a833876a3c9156758ef49bd3285eea64c1b800f7ec80365052d394d87"
+    },
+    {
+      "label": "actual_pebble_log_callpath_addendum",
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/pebble-info-callpath-addendum-v3.json",
+      "bytes": 1002,
+      "sha256": "65c8705509f553b3e0a25e44cb69427b0f47824b08d5a3cfc13029e5f0d27fcc"
+    },
+    {
+      "label": "go_os_mkdir_source",
+      "path": "/usr/local/go/src/os/file.go",
+      "bytes": 30219,
+      "sha256": "fc7641662341ea9c9871d62fa4eb54613471e224d112955fcc244932a55e6a39"
+    },
+    {
+      "label": "go_os_remove_source",
+      "path": "/usr/local/go/src/os/file_unix.go",
+      "bytes": 14047,
+      "sha256": "20d35745f91a2a7e7538d2836a802a05206d451efd605ac7d7023a322216c740"
+    },
+    {
+      "label": "go_os_ignoring_eintr_source",
+      "path": "/usr/local/go/src/os/file_posix.go",
+      "bytes": 7649,
+      "sha256": "c593da88d12e3991ba6cf488da81f29e0907b34e2bc8a0501202578fb7405a26"
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/fixture-fix-plan-v1.json",
+      "sha256": "32b06533334b1464e51759d7583677381f64855a7d2e52c3bf16b17749643157",
+      "bytes": 4298
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/fixture-fix-v1.formatted.patch",
+      "sha256": "7683284aa8aa759b99f32b30d14e90ccc6b11f6b3e56b47e0c0ea10b703f857f",
+      "bytes": 17477
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/fixture-execution-inputs-v1.json",
+      "sha256": "eebd8a7c0bfda5226bdcff7666cf55014e8de1f55eb9d880cfdc9b36bfa5f64d",
+      "bytes": 2007
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/harness/run-fixture-fix-v1.py",
+      "sha256": "f071f1c8e8fe4d912eefe6762498a61ca8a6ba1543077a8c7e7484ca3c85c731",
+      "bytes": 10435
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/fixture-fix-run-record.json",
+      "sha256": "8d11d5e61bc531ef9574e2b75b0a235a963a84fe0b70944fea068e2f6924d184",
+      "bytes": 881089
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/fixture-terminal-v1.json",
+      "sha256": "b27a2faa00f247d7430abfcabef8b69feac223a92578ba81424f76df377ce41a",
+      "bytes": 5323
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/parent-wire-fixture-fix-v1-static-review.json",
+      "sha256": "35671767735a930c178d94722b84a0a824c700821dd007c60c66f96c9c4bcd18",
+      "bytes": 3051
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-normal-target.stdout",
+      "sha256": "e0508b24c8b126cf6b9a6bc694e0fe8d6b3e3942faf3a7670a3cc1c744367787",
+      "bytes": 176428
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-normal-target.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-race-target.stdout",
+      "sha256": "b6ee96084270e6eb81992ad35c7e2baed9ff449c33ad945ece750c32792d95b6",
+      "bytes": 176755
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-race-target.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-all-mounted.stdout",
+      "sha256": "5f3fefd19ee91d4362aef8eaf47ea19cbe72b883057319922a45c941478cc0ea",
+      "bytes": 380039
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-all-mounted.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-vet.stdout",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/logs/fixture-vet.stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "/data1/compactfs-parent-wire-retry-s_r7sg3k/validation/fixture-test-only-main-proof-v1.json",
+      "sha256": "47af22922c5e2caf1594115fe07652b5dde5bbf668d92bd18abe6a70ab705fb9",
+      "bytes": 2654
+    },
+    {
+      "path": "/data1/compactfs-notify-frame-static-review-np2iynkq/parent-wire-fixture-fix-execution-offline-review.json",
+      "sha256": "40ef8c4627a8a0f270108a3ac0c578368b0a65cd2c73962f89a7bc3c9791313d",
+      "bytes": 40585
+    }
+  ],
+  "report_assembly": "The earlier external handoff draft is retained. This report adds only completed test-fix inputs and first-run QA; all old failure classifications remain unchanged."
+}

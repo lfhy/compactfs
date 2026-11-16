@@ -44,6 +44,7 @@ type parentWireRaw struct {
 	parentFences   atomic.Uint64
 	mu             sync.Mutex
 	next           *parentWireGate
+	attempts       *parentWireAttempts
 }
 
 func (r *parentWireRaw) Init(server *gofuse.Server) {
@@ -51,10 +52,16 @@ func (r *parentWireRaw) Init(server *gofuse.Server) {
 	actualNotify := r.cache.notify
 	r.cache.notify = func(id uint64, off, length int64) gofuse.Status {
 		if id == 1 && off == -1 && length == 0 {
-			r.parentFences.Add(1)
-			if r.suppressFence {
-				return gofuse.OK // test-only negative control; no runtime edit
+			index := r.parentFences.Add(1)
+			receipt, inject := r.attempts.fenceEnter(index, r.cache.replyStamp().active)
+			status := gofuse.OK
+			if inject {
+				status = gofuse.EINTR // controlled pre-commit failure; no product edit
+			} else if !r.suppressFence {
+				status = actualNotify(id, off, length)
 			}
+			r.attempts.fenceReturn(receipt, status)
+			return status
 		}
 		return actualNotify(id, off, length)
 	}
@@ -217,7 +224,9 @@ func mountParentWireFixture(t *testing.T, kind string, suppress bool) *parentWir
 	bridge := fusefs.NewNodeFS(root, &fusefs.Options{MountOptions: options, RootStableAttr: &fusefs.StableAttr{Ino: 1, Mode: syscall.S_IFDIR}, NullPermissions: true})
 	raw := newRawFileSystem(bridge, f.storage)
 	raw.metadataCache = cache
-	f.raw = &parentWireRaw{RawFileSystem: raw, cache: cache, suppressFence: suppress}
+	f.raw = &parentWireRaw{RawFileSystem: raw, cache: cache, suppressFence: suppress, attempts: &parentWireAttempts{ns: ns}}
+	// Preserve all bridge capabilities and the concrete core.Access identity.
+	raw.RawFileSystem = &parentWireDelegateProbe{parentWireObservedBridge: bridge.(parentWireObservedBridge), owner: f.raw}
 	if err := os.Mkdir(f.mount, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +248,8 @@ func mountParentWireFixture(t *testing.T, kind string, suppress bool) *parentWir
 }
 
 func parentWireFstat(fd int) (out unix.Stat_t, err error) {
-	// Only this read-only verification retries EINTR; mutations are never replayed.
+	// This helper retries read-only EINTR. The fixture adds no mutation retry loop;
+	// standard os.Mkdir/os.Remove may retry EINTR and issue distinct raw requests.
 	for attempt := 0; attempt < 8; attempt++ {
 		err = unix.Fstat(fd, &out)
 		if err != unix.EINTR {
@@ -250,6 +260,14 @@ func parentWireFstat(fd int) (out unix.Stat_t, err error) {
 }
 
 func TestMountedExclusiveMetadataParentLateWireReply(t *testing.T) {
+	runParentWireLeaseWindows(t, false)
+}
+
+func TestMountedExclusiveMetadataParentFenceEINTR(t *testing.T) {
+	runParentWireLeaseWindows(t, true)
+}
+
+func runParentWireLeaseWindows(t *testing.T, inject bool) {
 	if os.Getenv("COMPACTFS_TEST_FUSE") != "1" {
 		t.Skip("set COMPACTFS_TEST_FUSE=1 for the late-wire parent attribute fence")
 	}
@@ -303,6 +321,9 @@ func TestMountedExclusiveMetadataParentLateWireReply(t *testing.T) {
 						t.Fatalf("held reply did not acquire a completed old one-hour lease: ttl=%v out=%+v before=%+v stamp=%+v", g.out.Timeout(), g.out, before, g.stamp)
 					}
 					fencesBefore := f.raw.parentFences.Load()
+					if err := f.raw.attempts.arm(operation, "child", fencesBefore, inject); err != nil {
+						t.Fatal(err)
+					}
 					mutation := f.start(func() error {
 						if operation == "mkdir" {
 							return os.Mkdir(child, 0700)
@@ -314,9 +335,7 @@ func TestMountedExclusiveMetadataParentLateWireReply(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if post.Nlink == before.Nlink || f.raw.parentFences.Load() != fencesBefore+1 {
-						t.Fatalf("mutation did not change parent nlink and request its fence: before=%+v post=%+v fences=%d→%d", before, post, fencesBefore, f.raw.parentFences.Load())
-					}
+					f.raw.attempts.sealAndCheck(t, before, post, f.raw.parentFences.Load())
 					select {
 					case <-query.done:
 						t.Fatal("old GETATTR finished before the mutation and gate release")
