@@ -1,0 +1,372 @@
+{
+  "status": "rejected_candidate",
+  "source_commit": "31480b4",
+  "evidence_root": "/data1/compactfs-readpool-screen-du_5l3w2",
+  "raw_report_sha256": "38d22302320495c0ed3e0cb9d30ee10fe7db91dc306fce3a3edbba329d485511",
+  "binary_binding": {
+    "base": {
+      "binary": "/data1/compactfs-readpool-screen-du_5l3w2/base.bin",
+      "sha256": "e5bf5d49f460c13fe031164e62aa0b98349396d0001ec4e25e7ccbad23499401",
+      "source_files": 1548
+    },
+    "candidate": {
+      "binary": "/data1/compactfs-readpool-screen-du_5l3w2/candidate.bin",
+      "sha256": "75b52af5e10ba2e3e885c2738f18aeaa48af6fdd2280af28218ed8367a509533",
+      "source_files": 1548
+    },
+    "changed_files": [
+      "third_party/go-fuse/fuse/fusefd.go",
+      "third_party/go-fuse/fuse/readpool_screen_test.go",
+      "third_party/go-fuse/fuse/request.go",
+      "third_party/go-fuse/fuse/server.go"
+    ]
+  },
+  "conditions": {
+    "operations_per_sample": 30000,
+    "rounds": 3,
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "metadata_engine": "bbolt",
+    "backend": "local",
+    "writeback": false,
+    "history": false,
+    "staging": false,
+    "metadata_backup": false,
+    "exclusive_metadata_cache": true,
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "go": "go1.26.0",
+    "affinity": "inherited 0-95, no reserved CPUs",
+    "GOMAXPROCS": "unset",
+    "cache": "fresh owned volume per sample; host cache untouched; no global drop_caches",
+    "api_boundary": "create-close / unlink / rename API; directory fsync outside timer",
+    "durability_check": "directory fsync, ordinary unmount+wait0, same-volume reopen without reseed and complete names/inodes/attrs verification"
+  },
+  "summary": {
+    "raw_sha256": "38d22302320495c0ed3e0cb9d30ee10fe7db91dc306fce3a3edbba329d485511",
+    "all_samples_verified": true,
+    "case_count": 54,
+    "fuse_count": 36,
+    "xfs_count": 18,
+    "fuse_mutations": 1080000,
+    "xfs_mutations": 540000,
+    "unique_daemon_pids": 72,
+    "comparisons": [
+      {
+        "action": "create",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 13288.771040208638,
+            "candidate": 13344.692976540227,
+            "pct": 0.420820978571923
+          },
+          {
+            "round": 1,
+            "base": 13292.2296534229,
+            "candidate": 13553.021890998174,
+            "pct": 1.961990157972604
+          },
+          {
+            "round": 2,
+            "base": 13467.270147252291,
+            "candidate": 13551.046665408758,
+            "pct": 0.6220749806044257
+          }
+        ],
+        "paired_median_pct": 0.6220749806044257,
+        "wins": 3,
+        "base_median_ops": 13292.2296534229,
+        "candidate_median_ops": 13551.046665408758,
+        "xfs_median_ops": 70367.53752968174,
+        "min_api_seconds": {
+          "base": 2.227622946,
+          "candidate": 2.213528484,
+          "xfs": 0.421556265
+        },
+        "median_dir_fsync_seconds": {
+          "base": 9.009090717881918e-05,
+          "candidate": 8.57070554047823e-05,
+          "xfs": 0.029512785957194865
+        }
+      },
+      {
+        "action": "create",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 16528.039216083056,
+            "candidate": 16755.161659328893,
+            "pct": 1.3741644745423276
+          },
+          {
+            "round": 1,
+            "base": 16594.765888369435,
+            "candidate": 16595.30656263926,
+            "pct": 0.003258101219749676
+          },
+          {
+            "round": 2,
+            "base": 16471.30592432772,
+            "candidate": 16735.576397319674,
+            "pct": 1.6044293889389216
+          }
+        ],
+        "paired_median_pct": 1.3741644745423276,
+        "wins": 3,
+        "base_median_ops": 16528.039216083056,
+        "candidate_median_ops": 16735.576397319674,
+        "xfs_median_ops": 60048.322566522314,
+        "min_api_seconds": {
+          "base": 1.807798929,
+          "candidate": 1.79049302,
+          "xfs": 0.496743668
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.00039425608702003956,
+          "candidate": 0.00058126007206738,
+          "xfs": 0.0289280170109123
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 27427.3881702965,
+            "candidate": 28313.098271869556,
+            "pct": 3.2292907223746115
+          },
+          {
+            "round": 1,
+            "base": 27286.635022537943,
+            "candidate": 27836.130451850437,
+            "pct": 2.0137896404544886
+          },
+          {
+            "round": 2,
+            "base": 27510.2438909393,
+            "candidate": 28314.338343278967,
+            "pct": 2.9228910347992354
+          }
+        ],
+        "paired_median_pct": 2.9228910347992354,
+        "wins": 3,
+        "base_median_ops": 27427.3881702965,
+        "candidate_median_ops": 28313.098271869556,
+        "xfs_median_ops": 99115.18421363123,
+        "min_api_seconds": {
+          "base": 1.090502873,
+          "candidate": 1.059533853,
+          "xfs": 0.301698067
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.0004183229757472873,
+          "candidate": 0.00015672610606998205,
+          "xfs": 0.03558914305176586
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 27176.74877966705,
+            "candidate": 27080.482557770352,
+            "pct": -0.3542227316341906
+          },
+          {
+            "round": 1,
+            "base": 26608.857020777483,
+            "candidate": 27218.074813636347,
+            "pct": 2.289530107900384
+          },
+          {
+            "round": 2,
+            "base": 26825.00525412436,
+            "candidate": 26911.436298501587,
+            "pct": 0.3222032710093803
+          }
+        ],
+        "paired_median_pct": 0.3222032710093803,
+        "wins": 2,
+        "base_median_ops": 26825.00525412436,
+        "candidate_median_ops": 27080.482557770352,
+        "xfs_median_ops": 54858.91659952148,
+        "min_api_seconds": {
+          "base": 1.103884804,
+          "candidate": 1.102208742,
+          "xfs": 0.539920626
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.0003634650493040681,
+          "candidate": 0.00014167698100209236,
+          "xfs": 0.04483158502262086
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 1,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 13755.986962035207,
+            "candidate": 13703.044550888528,
+            "pct": -0.38486813990732394
+          },
+          {
+            "round": 1,
+            "base": 13259.38957761461,
+            "candidate": 13431.572433159472,
+            "pct": 1.2985730190442135
+          },
+          {
+            "round": 2,
+            "base": 13910.937518768173,
+            "candidate": 13489.750443097158,
+            "pct": -3.027740402850365
+          }
+        ],
+        "paired_median_pct": -0.38486813990732394,
+        "wins": 1,
+        "base_median_ops": 13755.986962035207,
+        "candidate_median_ops": 13489.750443097158,
+        "xfs_median_ops": 86477.29490050973,
+        "min_api_seconds": {
+          "base": 2.156576432,
+          "candidate": 2.189294495,
+          "xfs": 0.345101294
+        },
+        "median_dir_fsync_seconds": {
+          "base": 8.808297570794821e-05,
+          "candidate": 0.0005032139597460628,
+          "xfs": 0.04060952307190746
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "pairs": [
+          {
+            "round": 0,
+            "base": 15763.19369420801,
+            "candidate": 15886.459381599148,
+            "pct": 0.7819842208526051
+          },
+          {
+            "round": 1,
+            "base": 15732.262714678642,
+            "candidate": 15861.98210202146,
+            "pct": 0.8245437398002986
+          },
+          {
+            "round": 2,
+            "base": 20167.405491948066,
+            "candidate": 18181.31821760516,
+            "pct": -9.848005858442532
+          }
+        ],
+        "paired_median_pct": 0.7819842208526051,
+        "wins": 2,
+        "base_median_ops": 15763.19369420801,
+        "candidate_median_ops": 15886.459381599148,
+        "xfs_median_ops": 56889.135715256925,
+        "min_api_seconds": {
+          "base": 1.4875488080000001,
+          "candidate": 1.650045373,
+          "xfs": 0.473880901
+        },
+        "median_dir_fsync_seconds": {
+          "base": 0.0004606660222634673,
+          "candidate": 0.0005746909882873297,
+          "xfs": 0.03243340004701167
+        }
+      }
+    ]
+  },
+  "test_scope": {
+    "candidate_export_fuse": "CGO_ENABLED=0 GOWORK=off go test ./export/fuse: passed",
+    "candidate_readpool_ownership": "7 size boundaries including 127/128/129; closed-fd error; ordinary and race passed",
+    "full_root_tests": false,
+    "full_xfstests": false,
+    "negative_late_reply_gate": false
+  },
+  "micro": {
+    "baseline_bytes_per_op": 24,
+    "baseline_allocs_per_op": 1,
+    "candidate_bytes_per_op": 0,
+    "candidate_allocs_per_op": 0,
+    "baseline_ns_per_op": [
+      45.14,
+      42.57,
+      42.47
+    ],
+    "candidate_ns_per_op": [
+      12.19,
+      12.19,
+      12.21
+    ],
+    "scope": "sync.Pool Get/putReadBuf only, not full request or FUSE throughput"
+  },
+  "prior_attempt": "outer report records pre-timed FUSE cpfs sync failure (writeback=false); formal run independently uses directory fsync",
+  "artifacts": {
+    "build-binding.json": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/build-binding.json",
+      "sha256": "de502bbee049be5b8f7b8b23b43d1d6ac9399969b4be7345ec45ca656d2f1eaa"
+    },
+    "build-env.txt": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/build-env.txt",
+      "sha256": "1658406c62e4ab592db6c5584d3a24ab089cc82854bf13439405df0cc7d865a6"
+    },
+    "build-command.txt": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/build-command.txt",
+      "sha256": "d7cd8575213f56d88ec4ab0c00f6d15c9c007877140e02df6bc050a22587e593"
+    },
+    "candidate.patch": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/candidate.patch",
+      "sha256": "bba59ebbb9b60e519d821560a926cab06947a1be6c94dd6900ff240737c58b54"
+    },
+    "candidate-readpool-micro.log": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/candidate-readpool-micro.log",
+      "sha256": "cae1c8e4e92ba5cee59670a6a358dc2e4b269d57f6b46d9d48ac6b14e07bf18b"
+    },
+    "base-readpool-micro.log": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/base-readpool-micro.log",
+      "sha256": "0c45768cfe4116501ac3020badcf10714576fb7841cfa88e96f2867fe8b810fe"
+    },
+    "candidate-readpool-race.log": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/candidate-readpool-race.log",
+      "sha256": "e6a0efa98dbf7444e021bf40ec26f748de65f4e790043fbaacd3903b4018187c"
+    },
+    "formal/report.json": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/formal/report.json",
+      "sha256": "38d22302320495c0ed3e0cb9d30ee10fe7db91dc306fce3a3edbba329d485511"
+    },
+    "formal/audit.py": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/formal/audit.py",
+      "sha256": "ab0a1e4b08f4b68ad0b911deef480a80eb093bd9e707ac0ee6117692f23d1535"
+    },
+    "formal/audited-summary.json": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/formal/audited-summary.json",
+      "sha256": "90479ec0f720349976b57a012f751c2e3e08874cbf67224594dd95b765c5bf4d"
+    },
+    "formal/receipt.json": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/formal/receipt.json",
+      "sha256": "db0b1a87d3daeb944c47687f953fc8d64e3373af0a55ae7d80e333227a5e4929"
+    },
+    "report.json": {
+      "path": "/data1/compactfs-readpool-screen-du_5l3w2/report.json",
+      "sha256": "24ec639b1c266f2a6e593b1c09b4f24f702a42e8e485e0e6922581b46d7a1919"
+    }
+  },
+  "limits": [
+    "three pairs per shape; no stable confidence interval",
+    "XFS control inserted once on one side of each FUSE pair, alternating across rounds",
+    "rename P16 third pair -9.848%; no follow-up rounds chasing a positive result",
+    "ordinary process restart is not power-loss injection",
+    "no production deployment and no claim of XFS parity"
+  ]
+}

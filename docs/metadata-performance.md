@@ -1,5 +1,7 @@
 # 单机元数据性能调查
 
+[FUSE 请求缓冲池筛选](metadata-fuse-readpool-screen-20261116.md)完成36个FUSE/18个同盘XFS样本：局部每请求省24B/1alloc，真实create/unlink小幅正向、rename方向混合，未采用。保留原sync接口失败、目录fsync和原卷重开边界，命名修改仍明显落后XFS。
+
 [当前 CREATE 分配归因](metadata-create-allocation-profile-20261113.md)及[配对 JSON](metadata-create-allocation-profile-20261113.json)完成262144次创建与两代完整校验；树节点分配占采样字节26.06%，批次描述符扩容6.85%。下一步检查已知多callback的前缀复制与有界描述符复用；两次边界GC和后台尾部使它不能作为精确API成本、吞吐或XFS达标证据。
 
 [父目录协议请求追踪](metadata-parent-request-trace-20261113.md)及[配对 JSON](metadata-parent-request-trace-20261113.json)完成当前 14841fb 的四个 Debug 小窗口。2368 次 GETATTR 全部指向被修改的 job 父目录；P1 回复均为 1h，P16 仅 22 次为零 TTL。本轮不支持通过收窄全局 stamp 消除这组负载的主要请求，保留父目录 prefence；这只是请求归属证据，不测吞吐或内核租约采纳，既有 XFS 差距仍未解决。

@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[FUSE 请求缓冲池筛选](metadata-fuse-readpool-screen-20261116.md)记录指针池消除局部24B/1alloc后的36个FUSE和18个同盘XFS短窗；重命名方向混合，候选未合入。保留writeback=false时cpfs sync的首次503失败及正式目录fsync/原卷重开边界，不把分配下降当吞吐或XFS达标。
+
 [回复校验的首次填充对照](metadata-fuse-reply-validation-firstfill-20261116.md)用冻结源码和统一构建重测 24 个 fresh 首遍样本；每格实际执行 PLUS，`readdir`/`readdir-stat` 配对中位 −0.24%/+0.34%，均 3/6 胜，候选不采用。保留原始汇总断言失败及独立只读审计，不将其称为完整兼容性或 XFS 达标。
 
 [READDIRPLUS 回复级属性租约校验筛选](metadata-fuse-reply-validation-screen-20261116.md)保留一次无效筛选及更正：初批基线误用候选 ELF；正确构建的交错热测又没有 READDIRPLUS 请求，不能据此判断候选收益。原始结果保留；独立重建的首次填充结果另列。
