@@ -1,5 +1,7 @@
 # 具体目录与代码入口
 
+[base-padded FUSE/XFS 布局筛选](../docs/metadata-fuse-layout-screen-20261116.md)及[JSON](../docs/metadata-fuse-layout-screen-20261116.json)是外部冻结 ELF 的 mutation screen 证据：CREATE 局部约 +4.4%–+5.2%，UNLINK/RENAME 混合，XFS 差距仍在；padding 和统一 inode component 均未进入生产 FUSE。它不新增 `fs/meta` API、格式或导出依赖，原始 report/audit/build provenance 留在 `/data1`。
+
 模块：`github.com/lfhy/compactfs`。以下列出全部受维护目录；根目录与每个分层目录均有
 `AGENTS.md`。测试放在实现旁的 `*_test.go`，不额外创建一套测试业务包。
 

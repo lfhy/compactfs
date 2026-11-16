@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[base-padded FUSE/XFS 布局筛选](metadata-fuse-layout-screen-20261116.md)及[JSON](metadata-fuse-layout-screen-20261116.json)记录 108 个正式样本、216 个挂载代和 432 份 manifest：CREATE 局部约 +4.4%–+5.2%，UNLINK/RENAME 混合，base-padded 未采用；统一 inode component 未进 FUSE。保留 API、目录 fsync、普通 close/reopen、时间戳窗口、smoke 分离、GC/Green Tea 与 XFS 冷缓存限制，原始 report/audit/build ELF SHA 由报告索引。
+
 [Namespace 统一 inode 与锁布局筛选](metadata-inode-record-screen-20261116.md)及[JSON](metadata-inode-record-screen-20261116.json)保留外部 V1/V2/V3 和四组 Williams component 对照：统一 inode retained 约减 24.7%，但读控制仍回退，所有运行时候选及共同测试均未合入，统一 inode 未进 FUSE。14 格中位数之比、逐 block 配对、CV、GC/retained 定义、真实地址模与独立复算分开记录；不能把内存减少、query NumGC 增量零或 padding 恢复解释为 GC CPU/单一 false-sharing 因果或 XFS 收益。base-padded 的独立 FUSE/XFS 筛选另行记录，不属于本轮 component 证据。
 
 [独立 fixture 热 stat 复现](metadata-hot1024-fresh-validation-20261116.md)及[汇总](metadata-hot1024-fresh-validation-20261116.json)记录冻结 c0af2fa、P1/P16 各六对新树/新卷、完整预热和相同相对路径的24窗：FUSE/XFS 中位比92.69%/93.48%，仍未达标。正式逐项协议计数全零；另行 software CPU-clock 采样不是 PMU cycles，FUSE profile 外围1次LOOKUP和单窗归因限制必须保留。39代普通关闭及52份精确字段manifest通过；原始race工具时间晚于整组88.9秒，逐窗排除重叠，不删样补样，不称CPU独占或把约7%全部归因hooks。

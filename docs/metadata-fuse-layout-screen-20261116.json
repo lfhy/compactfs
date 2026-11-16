@@ -1,0 +1,1036 @@
+{
+  "schema": "compactfs.metadata-fuse-layout-screen.v1",
+  "date_utc": "2026-11-16",
+  "decision": {
+    "base_padded_adopted": false,
+    "reason": "CREATE is locally faster by about 4.4–5.2% on ratio-of-medians (4.0–6.0% paired median), while UNLINK and RENAME are mixed or slower; no stable general FUSE gain was established.",
+    "unified_inode_component_in_fuse": false,
+    "production_runtime_changed": false,
+    "new_option_or_format": false
+  },
+  "source": {
+    "formal_report": {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/report.json",
+      "sha256": "ed78c290b8ccc113e5943469f891ba06d7ad17f524e334f363b79c47f44e77b0"
+    },
+    "independent_summary": {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/independent-audit/summary.json",
+      "sha256": "a1598c7d5a692a9f7fd12925e830ae9305a81868b7dfeba713db02491a487891"
+    },
+    "runner_sha256": "ec21afc9ab5948138ef75eedf9a96b6f1e3d66532a2cbbe53a67d25599c77e3e",
+    "analyzer_sha256": "e80a020aa46c9f6de0fbfb29bbf566a15ae154f492244bb3f0c5a3e65501536d",
+    "source_revision": "c0af2fa",
+    "source_origin": {
+      "base_commit": "c0af2fa91ce0c76782f8fafc3740fbf457bc10a1",
+      "archive_sha256": "e01091f40a45b13855080cc14858d27b99960493beded6d6203f24914191906b",
+      "root": "/data1/compactfs-inode-record-ptp5rjn6",
+      "scope": "isolated prototype, no main worktree writes"
+    },
+    "go_version": "go version go1.26.0 linux/amd64",
+    "pure_go": true,
+    "buildvcs": false,
+    "base": {
+      "source_directory": "/data1/compactfs-inode-record-ptp5rjn6/base",
+      "binary_path": "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-base",
+      "binary_sha256": "5846eaaf1eb6be29860e848b690c14d228caf60db01f87baa5963f83e26c1d15",
+      "source_manifest_file": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-base-source-manifest.json",
+      "source_manifest_sha256": "95dc0e222cc8a8060c890bd7271f2a7fc70520979827d74af6db48092a85a170",
+      "build_run": {
+        "label": "base",
+        "source": "/data1/compactfs-inode-record-ptp5rjn6/base",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-base",
+          "."
+        ],
+        "start": "2026-11-16T09:35:59.829095+00:00",
+        "end": "2026-11-16T09:36:01.464638+00:00",
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    "padded": {
+      "source_directory": "/data1/compactfs-inode-record-ptp5rjn6/base-padded",
+      "binary_path": "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-padded",
+      "binary_sha256": "170cf22bccd7a7c1ac2c642a0003d59faacaaadb8a30ab599cc166cd191d56b3",
+      "source_manifest_file": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-padded-source-manifest.json",
+      "source_manifest_sha256": "914da4e23de732498470fbe0c3c04d7da64999796105e474e07832c0c2e8a871",
+      "build_run": {
+        "label": "padded",
+        "source": "/data1/compactfs-inode-record-ptp5rjn6/base-padded",
+        "command": [
+          "go",
+          "build",
+          "-trimpath",
+          "-buildvcs=false",
+          "-o",
+          "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-padded",
+          "."
+        ],
+        "start": "2026-11-16T09:36:01.549602+00:00",
+        "end": "2026-11-16T09:36:04.814485+00:00",
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+  },
+  "scope": {
+    "schema": "compactfs-fuse-layout-mutation-v1",
+    "status": "passed",
+    "completed": true,
+    "files": 100000,
+    "actions": [
+      "create",
+      "unlink",
+      "rename"
+    ],
+    "workers": [
+      1,
+      16
+    ],
+    "systems": [
+      "base",
+      "padded",
+      "xfs"
+    ],
+    "blocks": 6,
+    "order_permutations": 6,
+    "expected_samples": 108,
+    "samples": 108,
+    "mount_generations": 216,
+    "manifest_passes": 432,
+    "manifest_field_rows_verified": 28802160,
+    "inode_alias_checks": 432,
+    "hardlink_guard_unchanged_checks": 108,
+    "commands": 865,
+    "raw_fsync_records": 648,
+    "raw_cases": 108,
+    "formal_default_matrix": true,
+    "smoke_or_reduced_matrix_in_formal": false,
+    "path_mode": "relative",
+    "root_argument": ".",
+    "cwd_leaf": "entries",
+    "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+    "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+    "mount_policy": [
+      "--writeback=false",
+      "--metadata-backup=false",
+      "--worker-mode",
+      "local",
+      "--metadata-engine",
+      "native",
+      "--cache=",
+      "--kernel-metadata-cache=true"
+    ],
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+    "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+    "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+    "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+  },
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "controller_affinity": [
+      0
+    ],
+    "workload_cpus": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "runtime_env": {
+      "GOMAXPROCS": "8",
+      "GOGC": null,
+      "GOMEMLIMIT": null,
+      "GODEBUG": null
+    },
+    "uid": 0,
+    "gid": 0,
+    "umask": "0022",
+    "whole_host_cpu_exclusive": false
+  },
+  "verification": {
+    "all_command_stream_and_mount_log_hashes_verified": true,
+    "all_full_manifests_timestamps_aliases_and_ordinary_reopens_verified": true,
+    "failures": [],
+    "owned_mounts_remaining": [],
+    "owned_daemons_remaining": [],
+    "formal_started_utc": "2026-11-16T09:47:07.744609+00:00",
+    "formal_ended_utc": "2026-11-16T10:10:57.423729+00:00",
+    "field_names": [
+      "path",
+      "ino",
+      "mode",
+      "size",
+      "nlink",
+      "uid",
+      "gid",
+      "rdev",
+      "atime_ns",
+      "mtime_ns",
+      "ctime_ns"
+    ],
+    "timestamp_validator": "Raw timestamp-window result is retained per sample; the helper outer realtime window can meet a coarse-clock or clock-step boundary. No silent relaxation was applied.",
+    "smoke_separation": "The formal matrix explicitly has smoke_or_reduced_matrix=false. Any smoke/reduced runs are separate evidence and are not pooled into these counts or ratios."
+  },
+  "cells": [
+    {
+      "action": "create",
+      "workers": 1,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 13875.114967832456,
+          "max": 15574.016112419817,
+          "median": 14330.127741422024,
+          "mean": 14624.922860167482,
+          "sample_stddev": 733.2766436959971,
+          "sample_cv": 0.05013883838616019
+        },
+        "padded": {
+          "min": 14416.289128393895,
+          "max": 15718.21060985692,
+          "median": 15078.829257051093,
+          "mean": 15118.393697532822,
+          "sample_stddev": 480.880277798571,
+          "sample_cv": 0.031807630322330215
+        },
+        "xfs": {
+          "min": 66549.98187707567,
+          "max": 71126.54090458632,
+          "median": 69851.77983310474,
+          "mean": 69544.87924054984,
+          "sample_stddev": 1630.6646564032817,
+          "sample_cv": 0.02344765961506599
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 1.0522466742194423,
+          "paired_median_ratio": 1.0596085150570524,
+          "paired_ratios": [
+            1.0426458074360359,
+            0.9289832441631022,
+            1.0765712226780693,
+            1.087124730556299,
+            0.9537311096649441,
+            1.1328346212840346
+          ],
+          "numerator_wins": 4,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.20515050261654993,
+          "paired_median_ratio": 0.20441376017292034,
+          "paired_ratios": [
+            0.20290330615416358,
+            0.23318341668361056,
+            0.19854471008963576,
+            0.20592421419167714,
+            0.22192755655951418,
+            0.20050461881147164
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.21586893409271168,
+          "paired_median_ratio": 0.21518550410661946,
+          "paired_ratios": [
+            0.21155628147654906,
+            0.21662348691577696,
+            0.21374752129746197,
+            0.22386530586814463,
+            0.21165921478273514,
+            0.22713857391699319
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 2.525211311876774e-05,
+          "max": 5.214405246078968e-05,
+          "median": 3.7708436138927937e-05,
+          "mean": 3.6749329107503094e-05,
+          "sample_stddev": 9.196790416687498e-06,
+          "sample_cv": 0.2502573690470391
+        },
+        "padded": {
+          "min": 2.7514994144439697e-05,
+          "max": 6.487313657999039e-05,
+          "median": 3.735651262104511e-05,
+          "mean": 4.047217468420664e-05,
+          "sample_stddev": 1.3491553405622304e-05,
+          "sample_cv": 0.33335380445684526
+        },
+        "xfs": {
+          "min": 2.437969669699669e-06,
+          "max": 0.02185600996017456,
+          "median": 3.0583469197154045e-06,
+          "mean": 0.0038261715477953353,
+          "sample_stddev": 0.008843478163504977,
+          "sample_cv": 2.3113125099162493
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00014123902656137943,
+          "max": 0.0002208799123764038,
+          "median": 0.00016242207493633032,
+          "mean": 0.000167727159957091,
+          "sample_stddev": 2.9560398844535213e-05,
+          "sample_cv": 0.1762409788140307
+        },
+        "padded": {
+          "min": 0.00014322507195174694,
+          "max": 0.0002134609967470169,
+          "median": 0.0001910785213112831,
+          "mean": 0.00018186071732391915,
+          "sample_stddev": 2.9312757944839155e-05,
+          "sample_cv": 0.16118246082043694
+        },
+        "xfs": {
+          "min": 1.5784986317157745e-05,
+          "max": 0.02188060781918466,
+          "median": 1.97970075532794e-05,
+          "mean": 0.0038424783075849214,
+          "sample_stddev": 0.00884749346653507,
+          "sample_cv": 2.3025487090116865
+        }
+      },
+      "raw_sample_blocks": 18
+    },
+    {
+      "action": "create",
+      "workers": 16,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 16260.461154268718,
+          "max": 18014.2601200161,
+          "median": 17545.939125180736,
+          "mean": 17286.734380095946,
+          "sample_stddev": 667.663618045408,
+          "sample_cv": 0.038622888705582246
+        },
+        "padded": {
+          "min": 17331.488440988487,
+          "max": 19562.50546583739,
+          "median": 18315.710330238857,
+          "mean": 18353.284883187975,
+          "sample_stddev": 719.885290488078,
+          "sample_cv": 0.03922378446528171
+        },
+        "xfs": {
+          "min": 68678.25924411207,
+          "max": 73660.46760206975,
+          "median": 71309.23499797254,
+          "mean": 71133.73229465971,
+          "sample_stddev": 1847.5283570476663,
+          "sample_cv": 0.02597260536526589
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 1.0438717585628345,
+          "paired_median_ratio": 1.0404780646015603,
+          "paired_ratios": [
+            1.0057117969266887,
+            1.1018689283309306,
+            0.9923283483609088,
+            1.032691025170327,
+            1.048265104032794,
+            1.2030719965590775
+          ],
+          "numerator_wins": 5,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.24605423302717525,
+          "paired_median_ratio": 0.24368078839015686,
+          "paired_ratios": [
+            0.2622993115766909,
+            0.235806322057217,
+            0.24148491651086684,
+            0.24587666026944688,
+            0.253544818398364,
+            0.22074881796992316
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.2568490649319069,
+          "paired_median_ratio": 0.2618125856786356,
+          "paired_ratios": [
+            0.26379751197842716,
+            0.259827659378844,
+            0.23963232835530043,
+            0.2539146203591113,
+            0.26578218543533694,
+            0.2655767211731318
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 2.6908935979008675e-05,
+          "max": 4.8239948228001595e-05,
+          "median": 3.6468030884861946e-05,
+          "mean": 3.7768001978596054e-05,
+          "sample_stddev": 7.299795863333068e-06,
+          "sample_cv": 0.19327990576440926
+        },
+        "padded": {
+          "min": 3.054994158446789e-05,
+          "max": 5.101598799228668e-05,
+          "median": 3.7732417695224285e-05,
+          "mean": 3.815197851508856e-05,
+          "sample_stddev": 7.685081147319345e-06,
+          "sample_cv": 0.20143335801785497
+        },
+        "xfs": {
+          "min": 1.9399449229240417e-06,
+          "max": 0.1545907878316939,
+          "median": 0.0010910534765571356,
+          "mean": 0.046044461972390614,
+          "sample_stddev": 0.07135869987394515,
+          "sample_cv": 1.549778123517516
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00014802906662225723,
+          "max": 0.0002271279226988554,
+          "median": 0.0002038874663412571,
+          "mean": 0.0001943146732325355,
+          "sample_stddev": 3.109087317324743e-05,
+          "sample_cv": 0.16000270415009327
+        },
+        "padded": {
+          "min": 0.00015311199240386486,
+          "max": 0.00020463205873966217,
+          "median": 0.00017523206770420074,
+          "mean": 0.00017783732619136572,
+          "sample_stddev": 1.7164221626469913e-05,
+          "sample_cv": 0.09651641752643075
+        },
+        "xfs": {
+          "min": 1.4018965885043144e-05,
+          "max": 0.1546183058526367,
+          "median": 0.00110433844383806,
+          "mean": 0.04606162046547979,
+          "sample_stddev": 0.07136567110363522,
+          "sample_cv": 1.5493521587482832
+        }
+      },
+      "raw_sample_blocks": 18
+    },
+    {
+      "action": "unlink",
+      "workers": 1,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 29549.04613261972,
+          "max": 32173.32145079484,
+          "median": 30084.30047710422,
+          "mean": 30569.517314443732,
+          "sample_stddev": 1194.2427452960221,
+          "sample_cv": 0.039066457380135235
+        },
+        "padded": {
+          "min": 25178.85532987712,
+          "max": 32299.58975435114,
+          "median": 29989.275417155415,
+          "mean": 29348.833203234823,
+          "sample_stddev": 2913.2258091781914,
+          "sample_cv": 0.09926206568433855
+        },
+        "xfs": {
+          "min": 90949.12009727627,
+          "max": 103751.88844777897,
+          "median": 98181.01948675411,
+          "mean": 97719.33739066696,
+          "sample_stddev": 4218.048491141551,
+          "sample_cv": 0.04316493136131734
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 0.9968413737915852,
+          "paired_median_ratio": 0.9773097552237591,
+          "paired_ratios": [
+            0.7826004339771104,
+            0.8961185650095819,
+            0.9127221655511754,
+            1.0512311259627192,
+            1.0930840071583579,
+            1.0418973448963427
+          ],
+          "numerator_wins": 3,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.3064166641818481,
+          "paired_median_ratio": 0.3053654095259547,
+          "paired_ratios": [
+            0.35375077204027133,
+            0.2867730949053062,
+            0.33307214662299284,
+            0.30875860868637334,
+            0.3019722103655361,
+            0.2977775817320582
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.3054488084756683,
+          "paired_median_ratio": 0.3071280013634009,
+          "paired_ratios": [
+            0.27684550771845423,
+            0.2569826942898996,
+            0.30400233095051665,
+            0.3245766598600588,
+            0.33008099375682687,
+            0.31025367177628516
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 2.888403832912445e-05,
+          "max": 6.683683022856712e-05,
+          "median": 4.2233034037053585e-05,
+          "mean": 4.3269479647278786e-05,
+          "sample_stddev": 1.2881582908483978e-05,
+          "sample_cv": 0.2977059815253429
+        },
+        "padded": {
+          "min": 3.2532960176467896e-05,
+          "max": 0.0009865181054919958,
+          "median": 3.8073514588177204e-05,
+          "mean": 0.00019778218120336533,
+          "sample_stddev": 0.00038650168320752124,
+          "sample_cv": 1.9541784849167434
+        },
+        "xfs": {
+          "min": 2.6798807084560394e-06,
+          "max": 0.17594896513037384,
+          "median": 0.15270889236126095,
+          "mean": 0.10800086144202699,
+          "sample_stddev": 0.08423918571962023,
+          "sample_cv": 0.779986238950866
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00015563820488750935,
+          "max": 0.00023851287551224232,
+          "median": 0.0001833505230024457,
+          "mean": 0.00019197068953265747,
+          "sample_stddev": 3.875260611501851e-05,
+          "sample_cv": 0.20186730697982952
+        },
+        "padded": {
+          "min": 0.00016936101019382477,
+          "max": 0.002407258143648505,
+          "median": 0.00019382708705961704,
+          "mean": 0.0005647149325037996,
+          "sample_stddev": 0.0009029889353734503,
+          "sample_cv": 1.5990172800457596
+        },
+        "xfs": {
+          "min": 1.1698808521032333e-05,
+          "max": 0.1759688868187368,
+          "median": 0.15272941393777728,
+          "mean": 0.10801711624177794,
+          "sample_stddev": 0.08424461396430191,
+          "sample_cv": 0.7799191174085288
+        }
+      },
+      "raw_sample_blocks": 18
+    },
+    {
+      "action": "unlink",
+      "workers": 16,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 26311.09081831396,
+          "max": 30148.273596119525,
+          "median": 28116.19683090287,
+          "mean": 28229.834994796674,
+          "sample_stddev": 1465.070049352348,
+          "sample_cv": 0.05189793173153119
+        },
+        "padded": {
+          "min": 25895.10676869736,
+          "max": 29703.232470699513,
+          "median": 27293.50844678605,
+          "mean": 27796.618657182455,
+          "sample_stddev": 1543.8444409058511,
+          "sample_cv": 0.05554072817079614
+        },
+        "xfs": {
+          "min": 59326.990115281,
+          "max": 63133.12342579925,
+          "median": 61089.93323960479,
+          "mean": 61044.8486715785,
+          "sample_stddev": 1416.8562684817969,
+          "sample_cv": 0.023210087326196657
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 0.9707396989335132,
+          "paired_median_ratio": 0.9969927033292596,
+          "paired_ratios": [
+            1.0717326095789057,
+            1.0316368719591407,
+            0.9115664620931999,
+            0.8589250288623623,
+            1.0929912935442134,
+            0.9623485346993786
+          ],
+          "numerator_wins": 3,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.4602427165966365,
+          "paired_median_ratio": 0.46689517368558153,
+          "paired_ratios": [
+            0.4639031037479823,
+            0.4278899297101235,
+            0.4983854873760301,
+            0.4775349604166659,
+            0.4382198009081218,
+            0.46988724362318074
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.44677587614536113,
+          "paired_median_ratio": 0.45325339793033037,
+          "paired_ratios": [
+            0.4971800839715789,
+            0.44142702862896843,
+            0.4543114954859629,
+            0.4101667296586718,
+            0.4789704270512557,
+            0.4521953003746979
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 3.0064024031162262e-05,
+          "max": 5.294498987495899e-05,
+          "median": 3.8313562981784344e-05,
+          "mean": 4.057368884483973e-05,
+          "sample_stddev": 1.0399496273868003e-05,
+          "sample_cv": 0.256311333032531
+        },
+        "padded": {
+          "min": 2.679484896361828e-05,
+          "max": 4.737102426588535e-05,
+          "median": 3.789097536355257e-05,
+          "mean": 3.7880769620339073e-05,
+          "sample_stddev": 8.540255487596698e-06,
+          "sample_cv": 0.2254509497349609
+        },
+        "xfs": {
+          "min": 1.935986801981926e-06,
+          "max": 0.16106772678904235,
+          "median": 0.003344149561598897,
+          "mean": 0.03022557101212442,
+          "sample_stddev": 0.064294880770066,
+          "sample_cv": 2.127168441061885
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00016958313062787056,
+          "max": 0.00025442102923989296,
+          "median": 0.0001942371018230915,
+          "mean": 0.00020021673602362475,
+          "sample_stddev": 3.092057377718379e-05,
+          "sample_cv": 0.1544355101939894
+        },
+        "padded": {
+          "min": 0.00015970109961926937,
+          "max": 0.00022881384938955307,
+          "median": 0.00019422313198447227,
+          "mean": 0.0001924835378304124,
+          "sample_stddev": 2.883846451293414e-05,
+          "sample_cv": 0.1498230177914865
+        },
+        "xfs": {
+          "min": 1.1814991012215614e-05,
+          "max": 0.16108895908109844,
+          "median": 0.0033576141577214003,
+          "mean": 0.030240443379928667,
+          "sample_stddev": 0.0642981629255653,
+          "sample_cv": 2.126230826636675
+        }
+      },
+      "raw_sample_blocks": 18
+    },
+    {
+      "action": "rename",
+      "workers": 1,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 16306.414287455169,
+          "max": 17849.459060255438,
+          "median": 16730.300426387505,
+          "mean": 16951.861521661733,
+          "sample_stddev": 570.5624155783966,
+          "sample_cv": 0.033657802999942525
+        },
+        "padded": {
+          "min": 15694.580655508353,
+          "max": 17364.0526389054,
+          "median": 17083.27035611419,
+          "mean": 16821.47269978646,
+          "sample_stddev": 616.6264688271832,
+          "sample_cv": 0.03665710368123779
+        },
+        "xfs": {
+          "min": 89736.79825561286,
+          "max": 96745.53477466198,
+          "median": 90420.7224341542,
+          "mean": 91393.95349301049,
+          "sample_stddev": 2707.1061818870835,
+          "sample_cv": 0.029620189065287718
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 1.021097644437393,
+          "paired_median_ratio": 0.988608983677433,
+          "paired_ratios": [
+            0.9921437058562664,
+            1.0152192715841264,
+            0.9850742614985996,
+            0.9594798404035335,
+            1.0412781556765653,
+            0.9624789594351524
+          ],
+          "numerator_wins": 2,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.18502728109223826,
+          "paired_median_ratio": 0.18513550725940656,
+          "paired_ratios": [
+            0.17231957511932527,
+            0.18701113856664556,
+            0.19416277180730948,
+            0.19866601153820873,
+            0.18325987595216756,
+            0.17862894959342054
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.18893092087993985,
+          "paired_median_ratio": 0.19023667245901754,
+          "paired_ratios": [
+            0.17096578185046465,
+            0.18985731187374805,
+            0.19126474904860652,
+            0.19061603304428706,
+            0.19082450564098918,
+            0.17192660552966968
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 2.7009984478354454e-05,
+          "max": 3.960798494517803e-05,
+          "median": 3.637606278061867e-05,
+          "mean": 3.4147679495314755e-05,
+          "sample_stddev": 5.518190181390851e-06,
+          "sample_cv": 0.16159780878076874
+        },
+        "padded": {
+          "min": 2.5621848180890083e-05,
+          "max": 5.509587936103344e-05,
+          "median": 3.6522047594189644e-05,
+          "mean": 3.836012911051512e-05,
+          "sample_stddev": 1.0857682068185739e-05,
+          "sample_cv": 0.28304602512950033
+        },
+        "xfs": {
+          "min": 0.12555958097800612,
+          "max": 0.1402703830972314,
+          "median": 0.1361314650857821,
+          "mean": 0.1340951258704687,
+          "sample_stddev": 0.005836712134061571,
+          "sample_cv": 0.04352665390462913
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00016185687854886055,
+          "max": 0.00020852405577898026,
+          "median": 0.00018142187036573887,
+          "mean": 0.00018331827595829964,
+          "sample_stddev": 1.8900768256111877e-05,
+          "sample_cv": 0.10310356759198047
+        },
+        "padded": {
+          "min": 0.0001449580304324627,
+          "max": 0.00021204794757068157,
+          "median": 0.00019683456048369408,
+          "mean": 0.00018770620226860046,
+          "sample_stddev": 2.455471481042739e-05,
+          "sample_cv": 0.13081461621225773
+        },
+        "xfs": {
+          "min": 0.12558471993543208,
+          "max": 0.14029498398303986,
+          "median": 0.1361557530472055,
+          "mean": 0.13411997937752554,
+          "sample_stddev": 0.005836531318970596,
+          "sample_cv": 0.04351723990757355
+        }
+      },
+      "raw_sample_blocks": 18
+    },
+    {
+      "action": "rename",
+      "workers": 16,
+      "samples": 18,
+      "throughput": {
+        "base": {
+          "min": 15677.47585539967,
+          "max": 16598.433116843727,
+          "median": 16076.133143108458,
+          "mean": 16077.757342204428,
+          "sample_stddev": 374.0939346036641,
+          "sample_cv": 0.023267793302344488
+        },
+        "padded": {
+          "min": 15747.898700357211,
+          "max": 16511.338519850222,
+          "median": 16261.534856448983,
+          "mean": 16173.444010931815,
+          "sample_stddev": 326.3522965801003,
+          "sample_cv": 0.02017828091280466
+        },
+        "xfs": {
+          "min": 67404.1153205146,
+          "max": 72722.09930357267,
+          "median": 68701.10273202727,
+          "mean": 69208.37143449618,
+          "sample_stddev": 1864.6358446708039,
+          "sample_cv": 0.026942345355368325
+        }
+      },
+      "comparisons": {
+        "padded/base": {
+          "ratio_of_medians": 1.0115327306442472,
+          "paired_median_ratio": 1.006874351792198,
+          "paired_ratios": [
+            1.0072802413459006,
+            0.9906645724226993,
+            1.0531885790889832,
+            1.0064684622384956,
+            0.9727825296530618,
+            1.0074086697564255
+          ],
+          "numerator_wins": 4,
+          "pairs": 6
+        },
+        "base/xfs": {
+          "ratio_of_medians": 0.23400109319663134,
+          "paired_median_ratio": 0.22999380528826366,
+          "paired_ratios": [
+            0.22986819995239446,
+            0.23011941062413285,
+            0.22970022784083502,
+            0.23510775436570472,
+            0.22824469144592316,
+            0.24117175598433702
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        },
+        "padded/xfs": {
+          "ratio_of_medians": 0.2366997647749275,
+          "paired_median_ratio": 0.23408511796129616,
+          "paired_ratios": [
+            0.2315416959257956,
+            0.22797114753212014,
+            0.24191765657610473,
+            0.23662853999679676,
+            0.2220324483246477,
+            0.2429585178790022
+          ],
+          "numerator_wins": 0,
+          "pairs": 6
+        }
+      },
+      "directory_fsync_only_seconds": {
+        "base": {
+          "min": 3.6878976970911026e-05,
+          "max": 5.189678631722927e-05,
+          "median": 4.182488191872835e-05,
+          "mean": 4.236524303754171e-05,
+          "sample_stddev": 5.486031130024388e-06,
+          "sample_cv": 0.1294936777575659
+        },
+        "padded": {
+          "min": 3.274204209446907e-05,
+          "max": 5.867891013622284e-05,
+          "median": 4.534900654107332e-05,
+          "mean": 4.491066404928764e-05,
+          "sample_stddev": 1.036883331554691e-05,
+          "sample_cv": 0.23087686488375087
+        },
+        "xfs": {
+          "min": 2.695014700293541e-06,
+          "max": 0.14803274115547538,
+          "median": 0.14117677800823003,
+          "mean": 0.11899334223320086,
+          "sample_stddev": 0.058407679125282295,
+          "sample_cv": 0.4908482947795184
+        }
+      },
+      "directory_open_fsync_close_seconds": {
+        "base": {
+          "min": 0.00017162784934043884,
+          "max": 0.00023857108317315578,
+          "median": 0.00019857753068208694,
+          "mean": 0.00019985899173965058,
+          "sample_stddev": 2.4562958086101892e-05,
+          "sample_cv": 0.12290144102247454
+        },
+        "padded": {
+          "min": 0.00018156110309064388,
+          "max": 0.00023179803974926472,
+          "median": 0.0001979930093511939,
+          "mean": 0.00020111348324765763,
+          "sample_stddev": 1.7517528965569875e-05,
+          "sample_cv": 0.08710270779805561
+        },
+        "xfs": {
+          "min": 1.5304191038012505e-05,
+          "max": 0.14805932994931936,
+          "median": 0.1412012439686805,
+          "mean": 0.11901647950677822,
+          "sample_stddev": 0.05841287097678695,
+          "sample_cv": 0.4907964948959881
+        }
+      },
+      "raw_sample_blocks": 18
+    }
+  ],
+  "limits": [
+    "ordinary close may Sync; reopen proves normal-close recovery, not fsync-only crash durability",
+    "API seconds, directory fsync-only and open/fsync/close wall are separate; do not combine noncontiguous windows into durable throughput",
+    "XFS remained mounted; reopening paths/FDs is not XFS remount or cold-cache parity",
+    "positive timestamps use outer realtime helper window; coarse clock granularity or clock steps can be harness limits",
+    "daemon NumGC/ticks and protocol counters are adjacent diagnostic windows, not exact API CPU or GC cost",
+    "common frozen helper includes formatting, per-item clocks, latency append and goroutine startup",
+    "no remote/shared-writer/complete-xfstests claim; no product adoption inferred automatically"
+  ],
+  "artifacts": [
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/report.json",
+      "bytes": 6566232,
+      "sha256": "ed78c290b8ccc113e5943469f891ba06d7ad17f524e334f363b79c47f44e77b0",
+      "scope": "formal raw report; 865 commands, 216 mounts, 648 fsync records, 432 manifests"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/independent-audit/summary.json",
+      "bytes": 830951,
+      "sha256": "a1598c7d5a692a9f7fd12925e830ae9305a81868b7dfeba713db02491a487891",
+      "scope": "independent aggregate and paired audit"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-runner.py",
+      "bytes": 33145,
+      "sha256": "ec21afc9ab5948138ef75eedf9a96b6f1e3d66532a2cbbe53a67d25599c77e3e",
+      "scope": "frozen formal runner"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-analyze.py",
+      "bytes": 20579,
+      "sha256": "e80a020aa46c9f6de0fbfb29bbf566a15ae154f492244bb3f0c5a3e65501536d",
+      "scope": "independent analyzer"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/provenance/build-record.json",
+      "bytes": 225786,
+      "sha256": "a2775cab61609da539e5c8b4b7743e92879a6433e8acc7bbdaa42ce7099f7662",
+      "scope": "base/padded source and build binding"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/provenance/runner.py",
+      "bytes": 33145,
+      "sha256": "ec21afc9ab5948138ef75eedf9a96b6f1e3d66532a2cbbe53a67d25599c77e3e",
+      "scope": "provenance copy of frozen runner"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-formal/provenance/helper.go",
+      "bytes": 3874,
+      "sha256": "30b60b6189103571b40a04985e17011cb498e691ea6ece92514e103899895051",
+      "scope": "provenance copy of mutation helper source"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-base",
+      "bytes": 55205886,
+      "sha256": "5846eaaf1eb6be29860e848b690c14d228caf60db01f87baa5963f83e26c1d15",
+      "scope": "base formal FUSE daemon ELF"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-base-source-manifest.json",
+      "bytes": 99730,
+      "sha256": "95dc0e222cc8a8060c890bd7271f2a7fc70520979827d74af6db48092a85a170",
+      "scope": "base archived source manifest"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/compactfs-layout-padded",
+      "bytes": 55215048,
+      "sha256": "170cf22bccd7a7c1ac2c642a0003d59faacaaadb8a30ab599cc166cd191d56b3",
+      "scope": "padded formal FUSE daemon ELF"
+    },
+    {
+      "path": "/data1/compactfs-inode-record-validation-1794819125868198580/fuse-layout-padded-source-manifest.json",
+      "bytes": 99730,
+      "sha256": "914da4e23de732498470fbe0c3c04d7da64999796105e474e07832c0c2e8a871",
+      "scope": "padded archived source manifest"
+    }
+  ]
+}
