@@ -4,6 +4,12 @@
 `GOEXPERIMENT=nogreenteagc` 构建了同一 `7a5625d` 源码的对照 ELF，未修改
 compactfs 代码、FUSE 协议或同步边界。
 
+[Go 1.26 官方说明](https://go.dev/doc/go1.26#runtime)中的 10%～40% 指
+GC 自身开销的下降，不是整个应用吞吐的提升。例如 GC 原占总 CPU 的 10%，
+即使这部分减少 40%，总 CPU 成本也只减少约 4%；这只是固定其他成本的示例，
+不能代替端到端测量。`go.mod` 中的 `go 1.25.0` 是最低语言/工具链要求，
+不意味着用 Go 1.26 构建的 ELF 仍运行旧 GC。
+
 ## FUSE 对照
 
 测试在 `/data1` 使用 raw 数据、local worker、4 MiB chunk、关闭 metadata
