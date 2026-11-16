@@ -1,6 +1,6 @@
 # docs：使用说明与实测证据
 
-[Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)记录同一源码的默认 Green Tea 与 `GOEXPERIMENT=nogreenteagc` fresh FUSE 对照：P1/P16 CREATE 吞吐中位 +1.81%/+3.25%；`GOGC=200` 相对 100 再提高约 +2.38%/+3.41%，但会增加堆保留量，未改启动默认值。
+[Go 1.26 Green Tea GC 对照](metadata-greentea-validation-20261116.md)保留旧 dirty 基线归因撤回和重新冻结源码的 48 次独立进程/卷、平衡配对实测：bbolt 20k P1/P16 吞吐中位 +3.36%/+16.40%，native 100k +17.11%/+10.94%。API 与目录 fsync 分开，MemoryStats 不能代替 GC CPU profile，不外推其他负载或 XFS 达标；旧 GOGC 短窗不作部署建议，运行时默认不变。
 
 [Native 合批窗口验证](metadata-native-batch-window-validation-20261116.md)记录 100 µs→1 ms 的 6 对交错 fresh FUSE CREATE 对照；P1/P16 吞吐中位 +3.22%/+1.51%，确认边界和异步回调所有权不变，仍不是 XFS 达标证据。
 
