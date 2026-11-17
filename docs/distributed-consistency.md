@@ -78,8 +78,58 @@ sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错�
 `EventualReceiver` 使用固定的 Meta 服务 AK/SK 身份，拒绝用户、混合角色和其他空间；
 只接收指定 Home。status 先完成 Sync，不能广告上次 Apply 后尚未确认持久的游标。
 该 receiver 目前是复制专用引擎，不维护已打开 Namespace 的 RAM 索引。
-Meta 命令已接入 Home 与复制专用副本；快照安装、副本文件服务和 Data manifest 的异步复制
-仍按后续步骤接入，已有本机 FUSE 与双机 Gateway 故障回归分别记录。
+Meta 命令已接入 Home 与复制专用副本；离线快照库原语见下文，在线安装、自动重建、
+副本文件服务和 Data manifest 的异步复制仍按后续步骤接入。
+
+## 离线命名空间快照
+
+`meta.CaptureMutationSnapshot` 与 `meta.InstallMutationSnapshot` 是独立库原语，
+目前没有新的 CLI 子命令，也未接入自动重建。快照覆盖整个 namespace DB：默认空间、
+持久 catalog、全部命名 scope、文件格式、历史、xattr 和未知业务扩展。它不包含
+placement、Auth 数据库或 Data 对象，安装结果不能用于自动提升或直接提供文件服务。
+
+捕获前必须停止所有导出，或由协调方 quiesce 全部文件服务并排空 staged/backend 写入，
+并在源 Sync 到捕获结束期间独占写者。源 Home marker、sequence 与业务 KV 来自同一
+View，不能分别读取游标和数据库再拼成快照。`HomeEngine.CaptureMutationSnapshot`
+使用一次 Home 准入锁完成捕获并等待输出 writer 返回；它自身不协调 core/RAM 发布。
+应先写本地文件、完成捕获并释放门禁，再传网络，不在 Home 锁内等待网络。
+借用的 reader/writer 都由调用方关闭；捕获错误后的任何部分输出都应丢弃。
+context 在 I/O 调用之间检查；任意阻塞 reader/writer 的中断仍由其拥有者负责。
+
+镜像采用确定的版本化二进制 record 流，bucket/二进制 key 有序，末尾校验记录数、
+完整字节数和 XXH3-128。XXH3 覆盖 header、records 与 footer 的计数/长度，
+仅排除最后 16 字节摘要；它负责完整性，传输身份仍需 HMAC。
+默认限额为完整流 1 GiB、100 万 records、4096 buckets；调用方可显式提高总量上限。
+硬上限为 1 TiB、`min(2^24, MaxInt/256)` records/解码 manifest slots、65536 个业务 buckets；
+解码 slots 在整个 catalog 间共享预算，防止稀疏索引或历史引用绕过记录条数限制。
+单 record 不超过 native 当前 bucket/key/value 上限，即 65535 字节、1 MiB、64 MiB
+加 13 字节 framing，与 mutation event 的 32 MiB 上限独立。
+`MutationSnapshotInfo` 返回版本、Home 身份、sequence、records、完整 Bytes 和 XXH3。
+
+安装只接受同一 Home 代数和**尚不存在的新目标路径**，拒绝覆盖文件、目录或符号链接。
+记录先写同文件系统上的私有 staging，完整校验全部 catalog/scope、格式、历史和引用，
+拒绝原始缓存依赖、未消费历史 journal、未知版本/codec、乱序、超限、截断和尾随字节。
+Home/outbox/ACK/applied/strict 与旧 snapshot receipt 等复制账本不会被复制；目标同一
+事务写入 `replica cursor=S` 和精确的 snapshot receipt，然后 Sync、Close、重开校验，
+最后 NOREPLACE 发布并同步目录。成功后 `InitMutationReplica` 可识别该基线，
+下一条正常事件必须为 `S+1`。receipt 不替代逐事件去重账本，也不自动推进源 ACK。
+当前一个快照绑定整个 DB 的单一、未加 scope 的 Home；多 Home domain 或 scoped 复制账本
+会被拒绝，不能把一条流的 sequence 冒充整个共享库的恢复位置。
+
+必须同时检查 `MutationSnapshotInstallResult` 和 error：`Published=true` 表示已经
+发布目标路径；后续目录 Sync 失败会返回 `Published=true, Durable=false`，目标必须
+保留并检查恢复，不能把 error 当作“未发布”再覆盖。`Durable=true` 才表示安装持久边界
+完成。`ReadMutationSnapshotReceipt` 只读回安装身份，不隐式 Sync，也不证明新的持久边界。
+源端 Sync 失败会毒化 Home；输出失败或非法快照不会让本来正常的 Home 停止写入。
+
+后续在线恢复还需要：源保存已签发镜像、目标幂等安装/receipt ACK、源核对精确镜像后
+推进 ACK，以及封闭并等待旧 receiver 再更换引擎。不能仅凭 status 的 sequence 跳过日志，
+也不能在丢失安装回复后发送快照覆盖范围内缺少去重记录的旧事件。
+
+回归覆盖 native/bbolt 的确定镜像、多 scope 与未初始化默认空间、原始 xattr/历史、
+真实关闭重开及 S+1；损坏流包括重新计算摘要后的乱序/重复/非法控制记录。
+发布不确定性测试在真实 rename 后注入 publisher 错误，确认目标和 receipt 保留；
+这不等于介质故障或断电测试。全仓纯 Go test/vet/build 和 meta/replica/server race 已通过。
 
 ## 显式启用 Meta 异步复制
 
@@ -223,7 +273,9 @@ native/bbolt 的晚页、payload 所有权、缺失中间/末尾事件、正常�
 - [x] Namespace HomeEngine 适配、本地持久后 RAM 发布、快照和关闭所有权。
 - [x] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归（真实回环网络，尚非跨机）。
 - [x] Meta 命令运行时、可见序列采样、Gateway 固定副本路由与状态诊断。
-- [ ] 快照引导与安装、落后日志重建、明确隔离旧 Home 后恢复。
+- [x] 同代数完整 namespace 的离线快照捕获、新目标安装、持久 receipt 与 S+1 续传原语。
+- [ ] 快照在线传输/幂等安装 ACK、落后日志与丢盘副本自动重建。
+- [ ] 明确隔离旧 Home 后的跨代数恢复，以及 placement/Auth/Data 的协调恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
 - [x] 本机多进程与真实双 FUSE 挂载的离线写入、强杀副本和同库重启追平。
 - [x] 双机网卡/Gateway 副本故障回归及停机后的完整 namespace KV 比对（不含 placement/Auth/Data）。

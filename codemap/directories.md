@@ -201,7 +201,7 @@ compactfs/
 | 诊断socket、HTTP/pprof与关闭join | [fs/stat/server.go](../fs/stat/server.go)、[SDK与所有权](../fs/stat/README.md) |
 | 原子替换重命名与目标配额/引用退休 | [fs/core/rename.go](../fs/core/rename.go)、[Namespace.RenameReplace](../fs/meta/store.go) |
 | 确定元数据复制与 Authority 组装 | [replica.Engine](../fs/replica/engine.go)、[批次与持久 marker](../fs/meta/replication.go)、[共享空间规则](../fs/namespace/identity.go) |
-| 最终一致 Home 与后台复制 | [HomeEngine](../fs/replica/home.go)、[outbox/Apply](../fs/meta/eventual.go)、[HMAC sender/receiver](../fs/replica/eventual_rpc.go)、[Meta 运行时](../cmd/server/meta_eventual_home.go)、[双机 Gateway 回归工具](../scripts/verify-eventual-cluster.py) |
+| 最终一致 Home 与后台复制 | [HomeEngine](../fs/replica/home.go)、[outbox/Apply](../fs/meta/eventual.go)、[离线 snapshot](../fs/meta/eventual_snapshot.go)、[HMAC sender/receiver](../fs/replica/eventual_rpc.go)、[Meta 运行时](../cmd/server/meta_eventual_home.go)、[双机 Gateway 回归工具](../scripts/verify-eventual-cluster.py) |
 | 可选 RAM 元数据变更记录与原子属性 cursor | [meta/change.go](../fs/meta/change.go)、[分页 snapshot](../fs/meta/directory.go)、[契约与一致性边界](../docs/metadata-changes.md) |
 | 远端客户端元数据缓存与无ACK失效 | [files/metadata_cache.go](../fs/cluster/files/metadata_cache.go)、[长轮询](../fs/cluster/files/metadata_changes.go)、[共享策略](../fs/option/metadata_cache.go)、[配置与限制](../docs/metadata-client-cache.md) |
 | Namespace 有序 RAM 目录页 | [meta/directory_index.go](../fs/meta/directory_index.go)、[目录读取](../fs/meta/directory.go)、[内存与持久边界](../docs/metadata-ram.md) |

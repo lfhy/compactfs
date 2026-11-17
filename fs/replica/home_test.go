@@ -460,6 +460,10 @@ func assertHomePoison(t *testing.T, e *HomeEngine, cause error) {
 		"barrier":  func() error { return e.Barrier(ctx) },
 		"sync":     func() error { return e.Sync(ctx) },
 		"snapshot": func() error { return e.Snapshot(ctx, io.Discard) },
+		"mutation snapshot": func() error {
+			_, err := e.CaptureMutationSnapshot(ctx, io.Discard, meta.MutationSnapshotLimits{})
+			return err
+		},
 		"position": func() error { _, err := e.Position(ctx); return err },
 	} {
 		if err := call(); !errors.Is(err, cause) || !errors.Is(err, meta.ErrHomeUnavailable) {

@@ -147,6 +147,25 @@ func (e *HomeEngine) Snapshot(ctx context.Context, w io.Writer) error {
 	return snapshotter.Snapshot(ctx, w)
 }
 
+// CaptureMutationSnapshot produces a namespace-only replica bootstrap stream.
+// It excludes Home mutations and shutdown until the borrowed writer returns.
+// The caller must first stop exports or quiesce every file service and drain
+// staged data; this gate alone does not coordinate core or Namespace RAM.
+// Transmission must happen after capture, outside Home admission. Destination
+// errors do not poison Home, but a failed source Sync requires recovery.
+func (e *HomeEngine) CaptureMutationSnapshot(ctx context.Context, w io.Writer, limits meta.MutationSnapshotLimits) (meta.MutationSnapshotInfo, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.available(ctx); err != nil {
+		return meta.MutationSnapshotInfo{}, err
+	}
+	info, err := meta.CaptureMutationSnapshot(ctx, e.base, e.home.Config(), w, limits)
+	if errors.Is(err, meta.ErrHomeUnavailable) {
+		e.failure = err
+	}
+	return info, err
+}
+
 // Close waits for admitted operations, releases Home ownership and closes the
 // native engine exactly once. Borrowed users must already have stopped.
 func (e *HomeEngine) Close() error {

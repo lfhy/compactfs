@@ -1,6 +1,6 @@
 # compactfs 项目地图
 
-[最终一致元数据复制原语](../docs/distributed-consistency.md)已加入：`fs/meta/eventual.go` 提供带 XXH3 完整性校验的持久 outbox、按副本 ACK 游标和幂等有序事件应用；当前仅作为显式 eventual 模式的基础，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。
+[最终一致元数据模式](../docs/distributed-consistency.md)已接入 Home/outbox、后台 HMAC 投递、按副本 ACK/回收及 Gateway 固定 follower 路由；另有同代数、完整 namespace DB 的离线 snapshot 库原语。在线重建和提升仍未接入，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。
 
 [Eventual 双 FUSE 实测](../docs/eventual-meta-fuse-validation-20261117.md)记录 Home、RF3 Data 与复制专用副本的真实双挂载离线写入、强杀后同库追平及正常卸载；仅单机功能验证，跨机网关、快照重建与性能分别验收。
 
