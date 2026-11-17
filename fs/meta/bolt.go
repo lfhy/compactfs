@@ -338,12 +338,10 @@ func (e *BoltEngine) Update(ctx context.Context, fn func(Tx) error) error {
 		e.pending.Add(-1)
 		return ctx.Err()
 	}
-	select {
-	case err := <-update.done:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	// Once queued, only the writer knows whether the callback committed or
+	// rolled back. Returning request cancellation here could leave Namespace
+	// on its old RAM image while a callback that ignored cancellation commits.
+	return <-update.done
 }
 
 // UpdateAsync queues a mutation for the next grouped bbolt transaction. The

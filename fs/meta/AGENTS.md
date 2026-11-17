@@ -56,6 +56,7 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 - `punch.go` 实现打洞相关元数据修改，不能把大文件的每次局部写退化为整份 manifest 重写。
 - 热路径命名空间更新先进入容量 512 的异步队列，由单个 writer 在 1 ms 窗口内收集、每次最多 256 条并合入一个 bbolt 事务；队列接收后才发布内存索引。同步更新作为 barrier 会立即收集已排队工作，不等待计时器；更新被接收后即使调用方 context 取消也必须提交，回调要可重复执行；后续事务或 fsync 失败会毒化引擎并向调用方报错，不能静默继续写。真实 FUSE/XFS 证据见[合批窗口验证](../../docs/metadata-batch-window-validation-20261115.md)。
 - 默认 `SyncInterval` 每 50 ms 建立一次 fsync 边界；显式 `Sync` 在队列尾部插入屏障，等待此前事务并执行 `db.Sync`。普通 create/unlink 成功不承诺崩溃持久，文件 fsync 和 `compactfs sync` 才建立确认边界。
+- bbolt 的同步 `Update` 与 native 一样：请求入队前或等待容量时可由 context 取消拒绝，成功入队后必须等待 writer 的最终结果。writer 可在回调执行前拒绝已取消请求，回调也可返回取消并回滚；若回调在取消后仍成功提交，调用方必须取得 nil 并发布对应 RAM 状态，不能提前返回 Canceled 而使数据库与 Namespace 分歧。此等待不增加 fsync，异步 UpdateAsync 的接收与 Sync 边界保持。`bolt_cancel_test.go` 覆盖强制取消后提交/回滚的完整 RAM/持久镜像和满队列拒绝。
 - 后台提交使用预期引用比较后替换，避免旧任务覆盖新写入；增删 chunk 与 inode 状态同一事务提交。
 - UpdateFileChunk 供有/无 raw 写回共用，按已接受的 Count 截断，单引用与 size/mtime 同事务；保留最新 canonical 名字、权限及 Nlink，不为单块发布复制或遍历整个 manifest。ReplaceChunk 仍是只改预期引用的 CAS，不能拿不带比较的更新替代后台 staged 上传发布。
 - attributes.go 的 UpdateAttributes 只接受 Mode/UID/GID/AccessTime/ModTime，只编码并更新一条 inode metadata，不读写 chunk 或 dentry 键；返回独立属性值（Chunks=nil）。预编码内容归异步回调所有，接受前失败不发布 RAM；size、kind、canonical 名称与 Nlink 保留最新状态，不给回调共享可变 manifest。

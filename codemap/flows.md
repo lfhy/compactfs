@@ -27,6 +27,11 @@
 50 ms 执行一次元数据同步，显式 `Sync` 在队列尾部插入屏障，等待此前事务并调用
 `db.Sync`。异步事务失败会记录首个错误并毒化引擎，后续写和同步都返回该错误。
 
+bbolt/native 的同步 `Update` 在入队前及队列容量等待阶段可以取消拒绝；入队后等待 writer 的
+最终事务结果。writer 执行前取消或回调拒绝可以回滚并返回取消；回调在取消后成功提交则返回
+成功，让 Namespace 发布相同 RAM 状态。不得仅因请求取消提前返回而留下后台未知提交结果；
+这一等待只确认事务提交，不把 `SyncInterval` 改成逐次 fsync。
+
 单 chunk 更新、条件替换、属性更新、Update/Modify，以及 Link/Unlink/Rename/Exchange、
 ReapOrphan/RestoreEntry 和 ClearChunks，持 `mutationMu` 保持准备/接收/发布的顺序；
 等待引擎接收或同步事务期间释放 RAM 索引 `mu`，让 Lookup/GetChunk 继续读取完整旧状态。
