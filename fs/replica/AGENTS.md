@@ -8,6 +8,7 @@
 - 构造成功后 Engine 拥有 base，Close 只关闭一次；Authority 仍由组装方拥有。Base 是借用视图，直接访问绕过准入；Snapshot 必须已经持有 Authority 屏障，不能递归取得 gate。
 - 本包不拥有监听端口、文件服务、后台共识或 native 格式。调用方先停请求和共识 Apply，再关闭 Engine。
 - `HomeEngine` 将显式 eventual 模式的 `meta.HomeWriter` 适配为 Namespace Engine；元数据与持久 outbox 同事务，并在本机 Sync 成功后才允许 RAM 发布。它不实现 AsyncUpdater，所有 View/Update/Barrier/Sync/Close 经同一准入锁；不确定提交或 Sync 失败后拒绝继续操作，须停止导出后重开恢复。构造成功才拥有 base，Close 释放 Home 所有权并只关闭一次 base；借用 Base 仅供 outbox 交付记账和协调捕获，不允许绕过 Home 修改命名空间。远端 ACK 不属于本机 Sync 边界，strict Engine 的 Authority/Raft 路径保持独立。
+- `eventual_rpc.go` 用现有 HMAC WebSocket RPC 显式投递 outbox；EventualSender 每个 peer 最多一个事件在途，状态只作身份/游标核对，精确 event ID/hash 的持久 ACK 才推进源游标。Run/CatchUp 由调用方启动，Close 取消并等待调用；不在 Home.Update 中做网络。EventualReceiver 仅接受固定 Home 和唯一 meta 角色的固定服务身份，先 Sync 再广告 status，Apply 持久后返回 ACK。receiver 借用原生 Engine，尚不维护 live Namespace RAM，不能直接作为文件服务副本；调用方先停 RPC/receiver 再关 Engine。身份、顺序、坏 ACK 等永久错误结束 Run，传输等暂时错误有界重试；空 backlog 也检测副本回退。
 - Home 的 `Position` 与 `Snapshot` 共用准入锁：Position 只证明引擎的持久游标与固定 Home 身份，不保证调用者 Namespace 的 RAM 发布已经完成。Snapshot 委托原生 Snapshotter，不额外执行 Sync；输出失败不毒化 Home，原生 snapshot 的源端同步仍遵守其自身错误契约，Close 必须等待捕获结束。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./fs/replica ./fs/meta ./fs/cluster/authority ./fs/cluster/backup ./cmd/...`，复制、取消及关闭回归追加相关包 race。现有 Authority 集成测试覆盖真实 HTTP、native 重建、完整/单空间恢复及提交失败；目录迁移不改变 wire、批次限制或确认边界。

@@ -64,8 +64,18 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 对外声明 durable cursor 的服务必须先完成自己的持久化和发布屏障。
 
 `metadata.changes` 继续只负责 FUSE 缓存失效提示，不是持久 outbox，也不参与提交确认。
-本步提供的仍是 Home/outbox/Apply 基础能力；网络 sender、运行时组装、快照安装、
-副本可见 RAM 状态、Data manifest 的异步复制与实机故障回归将按后续步骤接入。
+`fs/replica.EventualSender` 已通过现有明文 HMAC WebSocket RPC 接通投递，endpoint
+可填写 HTTP(S) 或 WS(S) base URL。每个 peer 最多一个事件在途，构造时不启动后台任务；
+调用方显式执行 `Run` 或 `CatchUp`，停止并等待 sender 后才能关闭借用的 outbox Engine。
+连接 status 只核对身份与游标，不能代替事件 ACK。回复丢失后重送同一事件，只有精确匹配
+event ID、hash、Home 代数和目标 replica 的持久 ACK 才推进源游标。即使没有新日志，
+sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错误要求显式修复。
+
+`EventualReceiver` 使用固定的 Meta 服务 AK/SK 身份，拒绝用户、混合角色和其他空间；
+只接收指定 Home。status 先完成 Sync，不能广告上次 Apply 后尚未确认持久的游标。
+该 receiver 目前是复制专用引擎，不维护已打开 Namespace 的 RAM 索引。
+运行时组装、快照安装、副本可见 RAM 状态、Data manifest 的异步复制与实机故障回归
+将按后续步骤接入。
 
 ## 分步目标与验收
 
@@ -76,7 +86,7 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 - [x] 客户端显式 consistency/epoch/sequence 门禁及重连不回退。
 - [x] 本地原子 Home/outbox、按域隔离、积压反压、ACK 后有界回收。
 - [x] Namespace HomeEngine 适配、本地持久后 RAM 发布、快照和关闭所有权。
-- [ ] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归。
+- [x] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归（真实回环网络，尚非跨机）。
 - [ ] Meta 命令运行时、可见序列采样、服务发现与副本状态诊断。
 - [ ] 快照引导与安装、落后日志重建、明确隔离旧 Home 后恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
