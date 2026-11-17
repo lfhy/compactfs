@@ -114,6 +114,7 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 - HistoryQuery.Recursive 使用 history_subtrees 的 ancestor SHA256 + ID 索引，逐祖先索引同条记录，根查询复用主表。分页保持 ID 升序与 8 MiB 页边界；追加/删除/保留原子更新，WalkHistory 校验缺失/多余索引。history_state.tree_index=1 标记开发格式，旧非空历史库缺标记时拒绝新增和递归查询，不做升级兼容，不允许静默遗漏旧条目。
 
 - replication.go 提供 PrepareReplication / ApplyReplication 和 ReadReplicatedSequence：确定 bucket edits 与 native replay marker 同事务，Apply 后同步；marker 是本域最后一次全局 seq，允许其他域/abort 消耗序号。调用方负责有序提交/Apply，本包不导入 cluster、authority 或 Raft；序号错误由本层定义。具体 Engine 复制适配和 base 所有权在 fs/replica，不保留旧 ReplicatedEngine API。
+- eventual.go 提供显式 eventual 模式使用的 MutationEvent、XXH3 完整性摘要、持久 outbox 追加/读取、每个副本独立 ACK 游标和幂等有序 ApplyMutationEvent。PutMutationEvent 可在调用方同一 Engine 事务中与命名空间修改一起提交；outbox 不把一次副本 ACK 解释为全局删除，维护任务另行负责回收。它不改变现有 strict/Raft ApplyReplication，也不把内存 ChangeJournal 当作复制日志。
 
 - Scope 在同一个 Engine 的 bucket 名前加版本化、长度分隔的 NamespaceID；默认空 ID 保持原布局。view 只借用 base，Close 不关闭共享库，不暴露 AsyncUpdater/Snapshotter，所有更新仍经过原 base（集群组装使用 replica.Engine）。Sync、Barrier、分页 Range 保留原边界。空间名称/ID 纯规则直接复用 fs/namespace，EnsureNamespaces 将空名/root 规范为默认空 ID，通过同一事务追加持久 catalog；名称/ID 不可重绑定，遗漏配置保留旧空间，组装方必须完整打开或明确拒绝。
 - OpenNamespace 拒绝将包含多个 catalog 空间的原始引擎直接作为单卷打开，必须 Scope（默认空间也显式 Scope）。InspectBoltNamespace 校验指定空间及全部物理 scope 与 catalog 的覆盖；InspectBoltFile、旧单卷迁移/备份/引用重写拒绝多空间镜像，防止只校验默认空间却发布整个共享库。多空间协调备份由 backup 逐空间验证，最终只拍一个共享 namespace DB。

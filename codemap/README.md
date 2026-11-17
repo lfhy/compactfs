@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[最终一致元数据复制原语](../docs/distributed-consistency.md)已加入：`fs/meta/eventual.go` 提供带 XXH3 完整性校验的持久 outbox、按副本 ACK 游标和幂等有序事件应用；当前仅作为显式 eventual 模式的基础，不改变 strict/Raft 路径，也未把 `metadata.changes` 当作复制日志。
+
 [RENAME 属性域优化](../docs/metadata-rename-getattr-scope-validation-20261117.md)记录 concrete core 的窄范围 GETATTR 失效、180 个真实对照样本及三引擎内核回归；多目录并发收益与串行开销分别记录，整体 XFS 目标仍未达。
 
 [RENAME 请求诊断](../docs/metadata-rename-request-diagnostic-20261117.md)记录应用检查和内核协议请求的来源；独立 raw helper 的结果不作为文件系统优化收益。
