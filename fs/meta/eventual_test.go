@@ -146,7 +146,7 @@ func TestMutationEventValidationAndOrderedRead(t *testing.T) {
 	if _, err := outbox.Read(ctx, 1, 10); err == nil {
 		t.Fatal("read after gap unexpectedly succeeded")
 	}
-	bad, err := NewMutationEvent("namespace", 4, []byte("x"))
+	bad, err := NewMutationEvent("namespace", 4, []byte(`{"version":5,"operations":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,6 +156,21 @@ func TestMutationEventValidationAndOrderedRead(t *testing.T) {
 	}
 	if err := outbox.Ack(ctx, "replica-a", 1, "00000000000000000000000000000000"); !errors.Is(err, ErrMutationEventConflict) {
 		t.Fatalf("wrong ack hash err %v", err)
+	}
+}
+
+func TestMutationEventIdentityIncludesHomeEpoch(t *testing.T) {
+	payload := []byte(`{"version":5,"operations":[]}`)
+	a, err := NewHomeMutationEvent("namespace", "incarnation", "epoch-a", 1, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewHomeMutationEvent("namespace", "incarnation", "epoch-b", 1, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID == b.ID {
+		t.Fatalf("home epochs share event identity: %q", a.ID)
 	}
 }
 

@@ -19,3 +19,32 @@ option.WithRemote(option.RemoteConfig{
 
 `mount` 和 `blk` 使用同一组配置：`--consistency strict|eventual`、`--home-epoch`、`--min-seq`，TOML 键位于 `storage.remote` 或 `block.storage.remote`。省略 fence 表示接受服务端当前代；省略模式仍是 strict。Durable WAL、序列分配和故障后的副本恢复由 authority/raft 组件负责，本接口只提供客户端可复用的策略和握手门禁。
 
+
+## Home 事务与持久复制日志
+
+`fs/meta.HomeWriter` 是当前已实现的本地事务原语：启动时持久化
+`Domain + HomeIncarnation + HomeEpoch`，每次修改在同一个 Engine 事务内保存
+bucket edits、单调 sequence 和 outbox。成功返回需要本地 `Sync`，不等待远端副本。
+`HomeCommit` 分别返回 `LocalApplied`、`LocalDurable` 与完整 event；本地同步失败后
+停止该 writer 的后续修改，不能把不确定结果自动重放成第二次文件操作。
+
+Home 的进程内 owner 检查复用底层 scope 身份，每次事务还重新验证持久身份和序列。
+底层持久引擎仍由调用方独占；这些检查不能隔离网络分区中的另一台主机。
+切换 Home 必须先停止并隔离旧 writer，再通过显式离线恢复安装新代数；打开不同代数
+不会自动接管旧数据库。`HomeWriter.Close` 仅释放 writer，不关闭调用方借出的 Engine。
+
+outbox 保存独立 Engine bucket 记录，按长度编码的 domain 隔离事件和每个副本的 ACK。
+事件 ID 绑定 domain、incarnation、epoch、sequence，XXH3-128 校验精确 payload。
+`ApplyMutationEvent` 同一事务提交 edits、代数、连续 sequence 与事件摘要；重复和并发
+重复不会重放 edits，但仍必须完成 Sync，避免首次 Sync 失败后被重试错误确认。
+这套序列与 strict authority 的全局 sequence 分开；strict 原有跨 domain 跳号语义不变。
+
+Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPendingBytes` 设置。
+超限事务完整回滚并返回 `ErrMutationBackpressure`，不得丢弃事件继续写。
+一个副本 ACK 不删除事件；`Outbox.Prune` 只在调用方提供的完整副本集合均已确认后，
+按有界批次回收。落后于回收水位的副本返回 `ErrMutationSnapshot`，必须安装快照。
+每页最多 4096 个事件，并受 64 MiB payload 总量限制。
+
+`metadata.changes` 继续只负责 FUSE 缓存失效提示，不是持久 outbox，也不参与提交确认。
+本步提供的仍是 Home/outbox/Apply 基础能力；网络 sender、运行时组装、快照安装、
+副本可见 RAM 状态、Data manifest 的异步复制与实机故障回归将按后续步骤接入。

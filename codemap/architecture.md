@@ -129,7 +129,7 @@ flowchart TD
 - 硬链接由完整 Dentries 表多对一指向共享 inode，Nlink 由索引派生，Parent/Name 只保留 canonical 名称；数据与属性发布不重写目录拓扑。Access.Link/Unlink/RenameEntry、FUSE ln、具体 Afero FS.Link 和 files 控制 RPC 共用事务边界，禁止目录或跨卷链接。逻辑 quota 按唯一 inode 计量，最后链接消失后有 owner 时保留持久 orphan 到最后关闭，没有 owner 才退休数据；备份/迁移保留链接表，文件历史按路径恢复新 inode。
 - socket/FIFO 由 meta.KindSocket / KindFIFO 保存零数据的节点元数据，经共享 Access 和既有 files 控制 RPC 创建/查询/管理，复制、历史与恢复保留相同约束。FUSE Mknod 只连接 Linux 内核的当前主机、同挂载视图 IPC；流量不进入 DataFile/chunk/HTTP 数据路径，元数据持久不等于恢复活端点。Afero 识别类型但拒绝数据打开，NBD 仍导出普通稀疏镜像；字符/块设备只保存类型/rdev，设备I/O由客户端内核处理；symlink的target由meta内联保存，不进入数据流。
 - `replica.Engine` 适配 `meta.Engine` 与 `authority.Authority`，注册状态机并负责提交/屏障；`meta` 仅保留确定 edits、原子 Apply 和 native watermark，不依赖集群或共识。名称/opaque ID 的纯规则由 `fs/namespace` 直接共享。本地 core/option/export 不再传递引入 cluster、authority 或 Raft；迁移记录见[结构评审](../docs/structure-review-20261110.md)。
-- `fs/meta/eventual.go` 提供显式 eventual 复制的 durable `MutationEvent` outbox、XXH3 摘要、按副本 ACK 游标和顺序/幂等 Apply；它通过 `PutMutationEvent` 允许调用方把事件和 namespace edits 放入同一 Engine 事务，不改变 strict/Raft `replica.Engine`。当前 Home owner、后台 sender 和 Data manifest fanout仍分步接入，不能把该基础 API 当成自动切主或完整 AP。
+- `fs/meta/eventual.go` 提供显式 eventual 复制的 durable `MutationEvent` outbox、XXH3 摘要、按副本 ACK 游标和顺序/幂等 Apply；它通过 `PutMutationEvent` 允许调用方把事件和 namespace edits 放入同一 Engine 事务，不改变 strict/Raft `replica.Engine`。HomeWriter 已提供本地持久身份/事务/outbox/256 MiB 反压；后台 sender、运行时 owner 路由和 Data manifest fanout仍分步接入，不能把该基础 API 当成自动切主或完整 AP。
 - `fs/format` 只定义版本化卷结构；core 在创建时确保标记，meta 负责持久化和核对。
 - 三类 cache 是独立包；父 `fs/cache` 不导入 reader/writer，因此图中没有缓存依赖环。
 - `codec`、encoder、decoder、worker 的生产代码不依赖 `fs/`。算法库不拥有文件系统状态。
