@@ -1,6 +1,6 @@
 # 命名修改一次事务候选验证
 
-`fs/core` 为关闭句柄、无 staging、无 history 且没有 metadata 引用的普通本地卷增加了 `MutationPlan` 快路径。它在 `topologyMu` 内证明没有需要保留的 owner，再让 `fs/meta` 在一次 namespace mutation 锁内完成 dentry 校验和提交；打开句柄、目录引用、history、staging 或失败重试继续走原有 drain/retry 路径。
+`fs/core` 为关闭句柄、无 staging、无 history 且没有 metadata 引用的普通本地卷增加了 `MutationPlan` 快路径。它在 `topologyMu` 内证明没有需要保留的 owner，再让 `fs/meta` 在一次 namespace mutation 锁内完成 dentry 校验和提交；打开句柄、目录引用、history、staging 或失败重试继续走原有 drain/retry 路径。入口保留了先读打开句柄计数的拒绝检查，避免活跃句柄场景为尝试快路径争用拓扑锁。
 
 实现覆盖按名称 unlink、canonical/path rename、rename flags 和 inode-only remove。`Retain=true` 的 retained API 也统一走同一计划接口，避免两套校验逻辑。
 

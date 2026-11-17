@@ -328,7 +328,7 @@ func (f *FileSystem) tryClosedDentry(ctx context.Context, change func(bool) (met
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, true, err
 	}
-	if f.staging != nil || f.history != nil {
+	if f.staging != nil || f.history != nil || f.openHandleCount.Load() != 0 {
 		return meta.Entry{}, false, nil
 	}
 	f.topologyMu.Lock()
