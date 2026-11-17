@@ -15,6 +15,17 @@ func Errno(err error) syscall.Errno {
 	if err == nil {
 		return 0
 	}
+	// Home failures can follow a committed mutation with an uncertain durability
+	// result. Never turn an attached retryable cause into permission to replay it.
+	if errors.Is(err, meta.ErrHomeUnavailable) {
+		return syscall.EIO
+	}
+	if errors.Is(err, meta.ErrMutationBackpressure) {
+		return syscall.EAGAIN
+	}
+	if errors.Is(err, meta.ErrHomeEpoch) {
+		return syscall.ESTALE
+	}
 	if errors.Is(err, quota.ErrExceeded) || errors.Is(err, meta.ErrHistoryCapacity) {
 		return syscall.ENOSPC
 	}
