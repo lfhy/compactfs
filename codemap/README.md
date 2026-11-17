@@ -1,5 +1,7 @@
 # compactfs 项目地图
 
+[RENAME 请求诊断](../docs/metadata-rename-request-diagnostic-20261117.md)记录应用检查和内核协议请求的来源；独立 raw helper 的结果不作为文件系统优化收益。
+
 [RENAME 微优化筛选](../docs/metadata-rename-micro-screen-20261117.md)记录 AVL 与最终一次属性发布的真实对照及拒绝决定；当前 RENAME 实现保持原路径。
 
 [UNLINK 最终 inode 发布优化](../docs/metadata-unlink-publication-validation-20261117.md)记录共享 Namespace 在原锁和事务边界内省去不可观察的中间发布，以及 100k 文件真实 FUSE 长窗对照。

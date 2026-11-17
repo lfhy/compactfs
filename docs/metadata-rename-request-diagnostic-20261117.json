@@ -1,0 +1,355 @@
+{
+  "schema": "compactfs-rename-request-diagnostic-v1",
+  "date": "2026-11-17",
+  "decision": "diagnostic evidence only; no filesystem change adopted",
+  "diagnostic_only": true,
+  "formal_performance": false,
+  "formal_helper_unchanged": true,
+  "source_references": [
+    {
+      "role": "go_rename",
+      "path": "/usr/local/go/src/os/file_unix.go",
+      "sha256": "20d35745f91a2a7e7538d2836a802a05206d451efd605ac7d7023a322216c740",
+      "lines": [
+        26,
+        27,
+        46,
+        47
+      ]
+    },
+    {
+      "role": "go_eintr_loop",
+      "path": "/usr/local/go/src/os/file_posix.go",
+      "sha256": "c593da88d12e3991ba6cf488da81f29e0907b34e2bc8a0501202578fb7405a26",
+      "lines": [
+        254
+      ]
+    },
+    {
+      "role": "vendor_vfs_target_revalidation",
+      "path": "/data1/compactfs-create-roundtrip-source-aarfa5t3/vendor-source/fs/namei.c",
+      "sha256": "c5416ebd8f2d05f3804bf90440708d5c7fb5fa0d73e426b954a539816b0b34df",
+      "lines": [
+        5104,
+        5161
+      ]
+    },
+    {
+      "role": "vendor_fuse_lookup_and_rename",
+      "path": "/data1/compactfs-cpfs-kernel-build-20261117/module/dir.c",
+      "sha256": "dd63ee54675b1fc7035c3ddacd45cc454f6c82ead4d6aedb83bce642417b3334",
+      "lines": [
+        206,
+        1029
+      ]
+    },
+    {
+      "role": "vendor_fuse_attr_versions",
+      "path": "/data1/compactfs-cpfs-kernel-build-20261117/module/inode.c",
+      "sha256": "ff9c24c502f08d8fe1c544c6715edc9d33e0741b5f9efab4e579ba44dba3ea62",
+      "lines": [
+        327,
+        517
+      ]
+    }
+  ],
+  "formal_reference_counts": [
+    {
+      "report_artifact": "formal_flat_report",
+      "directories": 1,
+      "operations_per_sample": 20000,
+      "workers": [
+        {
+          "workers": 1,
+          "samples": 6,
+          "lookup_range": [
+            40000,
+            40012
+          ],
+          "getattr_range": [
+            19999,
+            20005
+          ]
+        },
+        {
+          "workers": 16,
+          "samples": 6,
+          "lookup_range": [
+            40041,
+            40070
+          ],
+          "getattr_range": [
+            31942,
+            32186
+          ]
+        }
+      ]
+    },
+    {
+      "report_artifact": "formal_multidir_report",
+      "directories": 16,
+      "operations_per_sample": 20000,
+      "workers": [
+        {
+          "workers": 1,
+          "samples": 6,
+          "lookup_range": [
+            40002,
+            40010
+          ],
+          "getattr_range": [
+            19985,
+            19989
+          ]
+        },
+        {
+          "workers": 16,
+          "samples": 6,
+          "lookup_range": [
+            40019,
+            40046
+          ],
+          "getattr_range": [
+            99565,
+            99825
+          ]
+        }
+      ]
+    }
+  ],
+  "v2_method": {
+    "files": 20000,
+    "directories": 16,
+    "blocks": 1,
+    "systems": [
+      "base",
+      "xfs"
+    ],
+    "workers": [
+      1,
+      16
+    ],
+    "cpfs_baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+    "cpfs_runtime_scope": "baseline archive ELF only; copied candidate ELF/build-record section was not executed",
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "mount_policy": [
+      "--writeback=false",
+      "--metadata-backup=false",
+      "--worker-mode",
+      "local",
+      "--metadata-engine",
+      "native",
+      "--cache=",
+      "--kernel-metadata-cache=true"
+    ],
+    "workload_cpus": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "controller_cpu": 0,
+    "GOMAXPROCS": 8,
+    "whole_host_exclusive": false,
+    "api_boundary": "diagnostic raw syscall.Rename with EINTR retries returns; includes formatting, clocks, latency collection and worker startup; not the formal os.Rename helper",
+    "counter_window": "before.stats to after_return.stats; includes helper startup/chdir and surrounding observation, not exactly the API timer",
+    "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false"
+  },
+  "v2_samples": [
+    {
+      "case_index": 0,
+      "name": "rename-p1-b00-base",
+      "system": "base",
+      "workers": 1,
+      "command_index": 6,
+      "api_seconds": 0.808469439,
+      "ops_per_second": 24738.1026854127,
+      "p95_us": 43.004,
+      "terminal_errors": 0,
+      "diagnostic_rename_eintr_retries": 5,
+      "lookup_delta": 20010,
+      "getattr_delta": 19989
+    },
+    {
+      "case_index": 1,
+      "name": "rename-p1-b00-xfs",
+      "system": "xfs",
+      "workers": 1,
+      "command_index": 14,
+      "api_seconds": 0.176979209,
+      "ops_per_second": 113007.62452837045,
+      "p95_us": 9.54,
+      "terminal_errors": 0,
+      "diagnostic_rename_eintr_retries": 0
+    },
+    {
+      "case_index": 2,
+      "name": "rename-p16-b00-base",
+      "system": "base",
+      "workers": 16,
+      "command_index": 20,
+      "api_seconds": 0.634758222,
+      "ops_per_second": 31508.059772717683,
+      "p95_us": 1399.654,
+      "terminal_errors": 0,
+      "diagnostic_rename_eintr_retries": 10,
+      "lookup_delta": 20020,
+      "getattr_delta": 79740
+    },
+    {
+      "case_index": 3,
+      "name": "rename-p16-b00-xfs",
+      "system": "xfs",
+      "workers": 16,
+      "command_index": 28,
+      "api_seconds": 0.026896457,
+      "ops_per_second": 743592.3623695121,
+      "p95_us": 10.527,
+      "terminal_errors": 0,
+      "diagnostic_rename_eintr_retries": 0
+    }
+  ],
+  "v2_verification": {
+    "report_status": "passed",
+    "completed": true,
+    "cases_passed": 4,
+    "raw_manifest_hashes_verified": 16,
+    "seed_before_and_post_reopen_full_equality": true,
+    "fuse_mount_generations_closed_ordinary_exit0": 6,
+    "fuse_fresh_reopen_samples": 2,
+    "xfs_reopen": "path/directory-FD reopen only; XFS remained mounted",
+    "fsync_records_passed": 152,
+    "terminal_errors_all_cases": 0,
+    "owned_mounts_remaining": [],
+    "owned_daemons_remaining": []
+  },
+  "v1_failure_preserved": {
+    "report_artifact": "v1_failed_report",
+    "case_index": 0,
+    "case_name": "rename-p1-b00-base",
+    "command_index": 6,
+    "stdout_artifact": "v1_failed_helper_stdout",
+    "helper_source_line": 115,
+    "exit_code": 1,
+    "terminal_errors": 15,
+    "first_error": "interrupted system call",
+    "cause": "direct syscall.Rename lacked the EINTR retry present in Go os.Rename; V1 is invalid as a completed diagnostic sample",
+    "reopen_audit_artifact": "v1_reopen_audit",
+    "reopen_manifest_artifact": "v1_reopen_manifest",
+    "remaining_f": 15,
+    "renamed_r": 19985,
+    "hardlink_guard_unchanged": true,
+    "inode_and_fixed_fields_match_before": true,
+    "metadata_config_original_report_bytes_unchanged": true,
+    "ordinary_unmount_and_daemon_exit0": true
+  },
+  "interpretation": {
+    "lookup": "Formal d16 approximately 2 LOOKUP/op and V2 approximately 1 LOOKUP/op fit Go pre-Lstat plus VFS forced rename-target revalidation; no individual request binding was traced",
+    "getattr": "P16 79740 GETATTR/20000 operations fits possible cross-inode amplification under global genericAttr invalidation; exact causal share and NodeID/path/reason are unmeasured",
+    "notifications": "Parent/source prefences maintain attr_version safety; two notification write syscalls are not two request/reply roundtrips",
+    "history": "SOURCE_ANALYSIS and counter-source-audit were frozen before raw execution; their not-run statements describe that preparation stage only"
+  },
+  "next_scope_external_plan": {
+    "status": "analysis only; external candidate not implemented or merged by this diagnostic",
+    "eligibility": "concrete local core, exclusive-writer contract, authoritative same-parent regular-file source and absent target; otherwise retain generic fallback",
+    "retain": "global lookup/readdirplus active clock and synchronous parent/source/target prefences; fsync/ownership semantics unchanged",
+    "investigate": "only genericAttr GETATTR validation scoped to complete immutable protocol NodeIDs/stripes; storage inode is not protocol NodeID",
+    "required_tests": [
+      "late validated reply held before wire write; parent/source/overwrite target separately",
+      "aliases with storage inode different from protocol NodeID; unrelated inode lease; stripe collision",
+      "overlapping scoped/generic intervals; failure/cancel/prefence balance; clock saturation",
+      "unknown wrapper or ambiguous identity/target fallback; failed engine admission; standard FUSE and cpfs preserved"
+    ],
+    "performance_gate": "fresh matched formal os.Rename six-block AB/BA with full checks; no predicted improvement"
+  },
+  "artifacts": {
+    "source_analysis": {
+      "path": "/data1/cpfs-raw-rename-diagnostic-ph6dtsoe/SOURCE_ANALYSIS.md",
+      "sha256": "99def36cc4ed5b385998df869d6e17b86e4d7df9575ea34c33481ad4601d208c"
+    },
+    "counter_source_audit": {
+      "path": "/data1/cpfs-raw-rename-diagnostic-ph6dtsoe/counter-source-audit.json",
+      "sha256": "26edd8a244a512b86647d591161921c11f07d1e7c4b09d4c4a9a0558c1c8e709"
+    },
+    "formal_helper_source": {
+      "path": "/data1/cpfs-raw-rename-diagnostic-ph6dtsoe/helper-os-rename-frozen.go",
+      "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6"
+    },
+    "v1_source": {
+      "path": "/data1/cpfs-raw-rename-diagnostic-ph6dtsoe/helper-raw-rename-diagnostic.go",
+      "sha256": "59cd3dc8dbecd59236a4a8884464c82f530b1abd51f4bd41a4ba46532907971b"
+    },
+    "v1_elf": {
+      "path": "/data1/cpfs-raw-rename-diagnostic-ph6dtsoe/mutation-helper-raw-rename-diagnostic",
+      "sha256": "d6e0dd3cd18a46523487e54383c65e8cb7182d9f988fcd8cb26ed4b5794e922d"
+    },
+    "v1_failed_report": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic/report.json",
+      "sha256": "9cbc5bfcd84b980ce4955f91cba1c373027e5f44879d1222a0bed2dfa413765a"
+    },
+    "v1_failed_helper_stdout": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic/logs/00006-rename-p1-b00-base-timed.stdout",
+      "sha256": "c2310f1c463df0ee4bb545f5c54c53a95134d50f9a71b3a9d0fd2ec3cf3e42c1"
+    },
+    "v1_reopen_audit": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/failed-fixture-reopen-audit.json",
+      "sha256": "fe9326ee85517eee6822e3d81a02ebefa852b11c5f82c33d1be8b7b846db609e"
+    },
+    "v1_reopen_manifest": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/failed-fixture-reopen-manifest.json",
+      "sha256": "2871001ff407ecda28f2edd95c0dfd74967d7ff49ab2dbd561a3eb3f39498818"
+    },
+    "v2_report": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic-v2/report.json",
+      "sha256": "c06189196eb95497aad4dfa563ecd6d2a4fe0acd46266fe2a3b636f8138f4afa"
+    },
+    "v2_runner": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic-v2/provenance/runner.py",
+      "sha256": "e5f3e4559d5502a879e7896227ca0f6b64f9094cec6b949e7958f947cf3148dd"
+    },
+    "v2_helper_source": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/helper-raw-rename-v2.go",
+      "sha256": "760bb5bcb51798043e0ac226b378f43a3602d0924fd64a423eb3117a9d3a3391"
+    },
+    "v2_helper_elf": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/mutation-helper-raw-rename-v2",
+      "sha256": "6ee7536b98cb6ed2174d604574003dc178e3da8713c65905224b969c7bd7b95c"
+    },
+    "v2_helper_build_record": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/build-record.json",
+      "sha256": "2e684068194c769b20c57c5d0f9b12499865516a542ed6d19025748da45891cc"
+    },
+    "v2_freeze_manifest": {
+      "path": "/data1/cpfs-raw-rename-v2-963px94_/freeze-manifest.json",
+      "sha256": "11ed9e67a01b2348797dde57504ee0cfcd414b10e3189db5ce34c683d5290e0c"
+    },
+    "v2_cpfs_executed_elf": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic-v2/provenance/compactfs-base",
+      "sha256": "30f410e562d59e252a81ed09310c202a3de1ca7a44e3ee6b34c5523b26ec8818"
+    },
+    "v2_cpfs_build_record": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/raw-rename-diagnostic-v2/provenance/build-record.json",
+      "sha256": "362bca4def8067d1ccc44e753dfea426245d6f8b500ff67393a50b60da10f5ca"
+    },
+    "formal_flat_report": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-admission-flat/report.json",
+      "sha256": "ab759576d00fa9de40155e14abf0b4b72d924041b2c35649cc252acaf3f52c05"
+    },
+    "formal_multidir_report": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/report.json",
+      "sha256": "346ad97215ec5b758db77f439b7c961fe8a37da62ddbb36e7bedf110ecffc4b4"
+    }
+  },
+  "limits": [
+    "Single diagnostic block: no statistical performance uplift, XFS ratio conclusion, or cross-cohort subtraction",
+    "Changing helper API is not a filesystem optimization; formal os.Rename helper and historical reports remain unchanged",
+    "Aggregate counters lack per-request NodeID/path/reason traces and do not identify every GETATTR cause",
+    "API return excludes later directory fsync; no cold-cache parity, full xfstests, or production deployment claim"
+  ]
+}
