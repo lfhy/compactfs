@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[可选 cpfs 内核传输](metadata-fuse-cpfs-kernel-validation-20261117.md)记录独立 `cpfs.ko` 的构建、加载后与标准 `fuse` 并存、真实挂载/基本操作和粗略传输对照；默认 `/dev/fuse` 保留，数据不足以宣称性能收益。
+
 [命名修改一次事务候选](metadata-mutation-plan-validation-20261117.md)记录关闭句柄路径的 `MutationPlan` 语义门禁及真实 baseline/candidate 对照；候选未形成稳定端到端收益，不作 XFS 达标结论。
 
 [标准 FUSE 通知验证](metadata-fuse-standard-entry-validation-20261117.md)及[JSON](metadata-fuse-standard-entry-validation-20261117.json)保存真实 SDK strict 的原 EINVAL/FAIL、最小 noatime/atime flags 修复及普通/race 各6叶18child正负控通过。独占stage目录限定恢复归属，保留准备顺序断言首失败、V1/V2原文、parent WAL信息及baseline保守保留路径。主树仅采纳两处分支并通过全量纯Go test/vet/build及相关race；不采用实验observer，不声称私有模块、Delete/ACL或性能通过。

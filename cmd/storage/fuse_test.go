@@ -81,6 +81,52 @@ func TestFuseDevicePolicyConfig(t *testing.T) {
 	}
 }
 
+func TestFuseKernelTransportConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "volume.toml")
+	if err := os.WriteFile(file, []byte("[fuse]\nmountpoint='/mnt/cpfs-kernel'\nkernel='cpfs'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c := &mountCommand{}
+	if err := c.Init("-c", file); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := c.opts.FUSEConfig.Options()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Mount.DevicePath != "/dev/cpfs" || opts.Mount.FilesystemType != "cpfs" || !opts.Mount.DirectMountStrict || !opts.Mount.DirectMount {
+		t.Fatalf("cpfs transport: %+v", opts.Mount)
+	}
+	if got := c.opts.FUSEConfig.Settings()["kernel"]; got != "cpfs" {
+		t.Fatalf("cpfs setting=%v", got)
+	}
+	if err := c.Init("/mnt/cpfs-kernel", "--fuse-kernel=fuse"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err = c.opts.FUSEConfig.Options()
+	if err != nil || opts.Mount.DevicePath != "" || opts.Mount.FilesystemType != "" || opts.Mount.DirectMount || opts.Mount.DirectMountStrict {
+		t.Fatalf("standard transport: %+v err=%v", opts.Mount, err)
+	}
+	for _, value := range []string{"", "FUSE", "CPFS"} {
+		c := &mountCommand{}
+		args := []string{"/mnt/cpfs-kernel"}
+		if value != "" {
+			args = append(args, "--fuse-kernel="+value)
+		}
+		if err := c.Init(args...); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.opts.FUSEConfig.Options(); err != nil {
+			t.Fatalf("kernel=%q: %v", value, err)
+		}
+	}
+	c = &mountCommand{}
+	if err := c.Init("/mnt/cpfs-kernel", "--fuse-kernel=unknown"); err == nil {
+		t.Fatal("unknown FUSE kernel accepted")
+	}
+}
+
 func TestFuseDirectIOConfigAndOverrides(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	file := filepath.Join(t.TempDir(), "volume.toml")

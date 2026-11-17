@@ -52,11 +52,15 @@ func TestUnmountSelectsConfiguredOrPositionalPath(t *testing.T) {
 
 func TestUnmountMountInfoIdentityAndEscapes(t *testing.T) {
 	table := "10 1 0:10 / /mnt/cpfs\\040space\\134slash rw - fuse.compactfs compactfs rw\n" +
-		"11 1 0:11 / /mnt/other rw - fuse.jwanfs model rw\n" +
-		"12 1 8:1 / /data1 rw - xfs /dev/nvme3n1 rw\n"
+		"11 1 0:11 / /mnt/cpfs-kernel rw - cpfs compactfs rw\n" +
+		"12 1 0:12 / /mnt/other rw - fuse.jwanfs model rw\n" +
+		"13 1 8:1 / /data1 rw - xfs /dev/nvme3n1 rw\n"
 	info, ok := findFuseMount(table, `/mnt/cpfs space\slash`)
 	if !ok || info.id != "10" || info.kind != "fuse.compactfs" || info.source != "compactfs" {
 		t.Fatalf("escaped mountpoint lost: %#v %v", info, ok)
+	}
+	if info, ok := findFuseMount(table, "/mnt/cpfs-kernel"); !ok || info.kind != "cpfs" || info.source != "compactfs" {
+		t.Fatalf("cpfs mount not recognized: %#v %v", info, ok)
 	}
 	if _, ok := findFuseMount(table, "/mnt"); ok {
 		t.Fatal("accepted ancestor as mountpoint")

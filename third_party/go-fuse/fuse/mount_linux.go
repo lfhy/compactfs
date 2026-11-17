@@ -34,6 +34,14 @@ func mountDirect(mountPoint string, opts *MountOptions, ready chan<- error) (fd 
 	if source == "" {
 		source = opts.Name
 	}
+	devicePath := opts.DevicePath
+	if devicePath == "" {
+		devicePath = "/dev/fuse"
+	}
+	filesystemType := opts.FilesystemType
+	if filesystemType == "" {
+		filesystemType = "fuse." + opts.Name
+	}
 
 	var flags uintptr = syscall.MS_NOSUID | syscall.MS_NODEV
 	if opts.DirectMountFlags != 0 {
@@ -46,7 +54,7 @@ func mountDirect(mountPoint string, opts *MountOptions, ready chan<- error) (fd 
 		return
 	}
 
-	fd, err = syscall.Open("/dev/fuse", os.O_RDWR, 0) // use syscall.Open since we want an int fd
+	fd, err = syscall.Open(devicePath, os.O_RDWR, 0) // use syscall.Open since we want an int fd
 	if err != nil {
 		return
 	}
@@ -102,10 +110,10 @@ func mountDirect(mountPoint string, opts *MountOptions, ready chan<- error) (fd 
 	}
 
 	if opts.Debug {
-		opts.Logger.Printf("mountDirect: calling syscall.Mount(%q, %q, %q, %#x, %q)",
-			source, mountPoint, "fuse."+opts.Name, flags, strings.Join(r, ","))
+		opts.Logger.Printf("mountDirect: calling syscall.Mount(%q, %q, %q, %#x, %q) via %q",
+			source, mountPoint, filesystemType, flags, strings.Join(r, ","), devicePath)
 	}
-	err = syscall.Mount(source, mountPoint, "fuse."+opts.Name, flags, strings.Join(r, ","))
+	err = syscall.Mount(source, mountPoint, filesystemType, flags, strings.Join(r, ","))
 	if err != nil {
 		syscall.Close(fd)
 		return
@@ -173,6 +181,9 @@ func callFusermount(mountPoint string, opts *MountOptions) (fd int, err error) {
 // Create a FUSE FS on the specified mount point.  The returned
 // mount point is always absolute.
 func mount(mountPoint string, opts *MountOptions, ready chan<- error) (fd int, err error) {
+	if (opts.DevicePath != "" || opts.FilesystemType != "") && !opts.DirectMount && !opts.DirectMountStrict {
+		return -1, fmt.Errorf("custom FUSE device/type requires DirectMountStrict")
+	}
 	if opts.DirectMount || opts.DirectMountStrict {
 		fd, err := mountDirect(mountPoint, opts, ready)
 		if err == nil {

@@ -16,8 +16,11 @@ import (
 type FUSEConfig struct {
 	AllowOther, DefaultPermissions bool
 	AllowDev                       bool
-	DirectIO                       bool
-	ReadDirPlusAuto                bool
+	// Kernel selects the FUSE kernel transport. "fuse" uses the standard
+	// /dev/fuse module; "cpfs" uses the optional coexisting cpfs module.
+	Kernel          string
+	DirectIO        bool
+	ReadDirPlusAuto bool
 	// KernelMetadataCache requests coherent caching when mount owns the local
 	// writer. The mount command checks the live core before enabling it.
 	KernelMetadataCache bool
@@ -30,6 +33,7 @@ type FUSEConfig struct {
 func (o *FUSEConfig) Flags(f *lfhflag.FlagSet) {
 	f.BoolConfigVar(&o.AllowOther, "allow-other", "fuse", "allow_other", os.Geteuid() == 0, "允许其他用户访问挂载点；root 默认开启，普通用户默认关闭，仍检查文件权限")
 	f.BoolConfigVar(&o.AllowDev, "allow-dev", "fuse", "allow_dev", false, "允许打开挂载内的设备节点；默认 nodev，只保留设备节点属性")
+	f.StringConfigVar(&o.Kernel, "fuse-kernel", "fuse", "kernel", "fuse", "FUSE 内核模块：fuse 使用 /dev/fuse，cpfs 使用独立 cpfs 内核模块")
 	f.BoolConfigVar(&o.DirectIO, "direct-io", "fuse", "direct_io", false, "本地挂载强制绕过内核页缓存；默认使用内核缓存和 write-through，远程始终 direct")
 	f.BoolConfigVar(&o.ReadDirPlusAuto, "readdirplus-auto", "fuse", "readdirplus_auto", false, "内核按需选择目录属性；纯名字扫描更快，随后逐项stat可能增加往返，默认目录携带属性")
 	f.BoolConfigVar(&o.KernelMetadataCache, "kernel-metadata-cache", "fuse", "kernel_metadata_cache", true, "本地独占且无history/writeback的cached挂载缓存元数据，由修改操作失效；关闭保留1秒TTL")
@@ -44,8 +48,21 @@ func (o *FUSEConfig) Flags(f *lfhflag.FlagSet) {
 
 // Options validates and constructs the FUSE adapter policy.
 func (o *FUSEConfig) Options() (fuse.Options, error) {
+	kernel := strings.ToLower(strings.TrimSpace(o.Kernel))
+	if kernel == "" {
+		kernel = "fuse"
+	}
+	if kernel != "fuse" && kernel != "cpfs" {
+		return fuse.Options{}, fmt.Errorf("fuse-kernel 必须为 fuse 或 cpfs")
+	}
 	result := fuse.Options{DisablePermissions: !o.DefaultPermissions, DirectIO: o.DirectIO, ReadDirPlusAuto: o.ReadDirPlusAuto,
 		Mount: gofuse.MountOptions{AllowOther: o.AllowOther, MaxWrite: o.MaxWrite, FsName: "compactfs", Name: "compactfs"}}
+	if kernel == "cpfs" {
+		result.Mount.DevicePath = "/dev/cpfs"
+		result.Mount.FilesystemType = "cpfs"
+		result.Mount.DirectMount = true
+		result.Mount.DirectMountStrict = true
+	}
 	if o.AllowDev {
 		result.Mount.Options = append(result.Mount.Options, "dev")
 	} else {
@@ -84,6 +101,10 @@ func (o *FUSEConfig) Options() (fuse.Options, error) {
 
 // Settings returns the FUSE configuration for new-volume configuration output.
 func (o *FUSEConfig) Settings() map[string]any {
+	kernel := strings.ToLower(strings.TrimSpace(o.Kernel))
+	if kernel == "" {
+		kernel = "fuse"
+	}
 	return map[string]any{"uid": o.UID, "gid": o.GID, "umask": o.umask, "fmask": o.fmask, "dmask": o.dmask,
-		"allow_other": o.AllowOther, "allow_dev": o.AllowDev, "direct_io": o.DirectIO, "readdirplus_auto": o.ReadDirPlusAuto, "kernel_metadata_cache": o.KernelMetadataCache, "default_permissions": o.DefaultPermissions, "max_write": o.MaxWrite}
+		"kernel": kernel, "allow_other": o.AllowOther, "allow_dev": o.AllowDev, "direct_io": o.DirectIO, "readdirplus_auto": o.ReadDirPlusAuto, "kernel_metadata_cache": o.KernelMetadataCache, "default_permissions": o.DefaultPermissions, "max_write": o.MaxWrite}
 }

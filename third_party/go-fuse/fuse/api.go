@@ -157,6 +157,15 @@ type ReadResult interface {
 type MountOptions struct {
 	AllowOther bool
 
+	// DevicePath selects the FUSE character device for direct mounts. Empty
+	// keeps the standard /dev/fuse device. Non-standard devices must be paired
+	// with DirectMountStrict; fusermount cannot safely discover them.
+	DevicePath string
+
+	// FilesystemType is the filesystem type passed to mount(2) for direct
+	// mounts. Empty keeps the upstream fuse.<Name> type.
+	FilesystemType string
+
 	// Options are the options passed as -o string to fusermount.
 	Options []string
 

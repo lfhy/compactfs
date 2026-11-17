@@ -47,7 +47,7 @@ func compactFSMount(target string) (fuseMountInfo, error) {
 		return fuseMountInfo{}, err
 	}
 	info, ok := findFuseMount(string(data), target)
-	if !ok || info.kind != "fuse.compactfs" || info.source != "compactfs" {
+	if !ok || info.source != "compactfs" || (info.kind != "fuse.compactfs" && info.kind != "cpfs") {
 		return fuseMountInfo{}, fmt.Errorf("%s 不是 compactfs FUSE 挂载点", target)
 	}
 	return info, nil
