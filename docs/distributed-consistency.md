@@ -58,6 +58,9 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 按有界批次回收。落后于回收水位的副本返回 `ErrMutationSnapshot`，必须安装快照。
 每个事件 payload 最多 32 MiB，为现有 64 MiB RPC 的 JSON/base64 封装留出空间；
 每页最多 4096 个事件，并受 64 MiB payload 总量限制。
+支持 `RangeReadTx` 的引擎按 domain/sequence 定位下一页，追平靠后事件时不再重复扫描
+保留的前缀；自定义引擎未提供 Range 时保留 ForEach 回退。实际耗尽但还没到持久 Head
+会报告日志缺口；正常达到页条数或字节上限不误报缺口。返回的 payload 独立拥有。
 
 `InitMutationReplica` 在接受第一个事件前持久绑定目标 Home，sequence 为 0 时也拒绝
 不同代数。它拒绝向已有、尚未加入复制流的 Namespace 直接覆盖事件。
@@ -154,6 +157,38 @@ flowchart LR
 完整 Namespace、VolumeID、sequence 与三份 Data 对象。另用独立 Auth 的真实 HTTP RPC
 覆盖多空间、多 AK、同路径隔离和在线新增空间，完整 Home 流重放后逐空间校验。
 这些是功能与确认边界回归，尚不是跨机性能结论。
+
+## outbox 分页短基准
+
+2026-11-17，Go 1.26.0、linux/amd64、Xeon Platinum 6336Y，`-cpu=1`。
+每个引擎在独立 TempDir 保存并 Sync 20 万条事件，计时内只读取热缓存中的一条事件页；
+不写文件数据、不传网络、不运行 FUSE、不清宿主页缓存。两条路径共用同一个持久引擎，
+ForEach 控制只隐藏可选 Range 接口；准备、Sync 与关闭均在计时外。每格仅 10 次，
+用于验证扫描工作量，不代表稳定延迟、文件吞吐或 XFS 对比。
+
+| 引擎/路径 | after | ns/op | records/op | B/op | allocs/op |
+|---|---:|---:|---:|---:|---:|
+| native Range | 0 | 8,999 | 1 | 2,160 | 47 |
+| native Range | 199984 | 8,834 | 1 | 2,160 | 47 |
+| native ForEach | 0 | 8,577 | 1 | 2,120 | 45 |
+| native ForEach | 199984 | 14,609,168 | 199985 | 2,120 | 45 |
+| bbolt Range | 0 | 9,124 | 1 | 2,400 | 53 |
+| bbolt Range | 199984 | 8,724 | 1 | 2,400 | 53 |
+| bbolt ForEach | 0 | 8,376 | 1 | 2,456 | 53 |
+| bbolt ForEach | 199984 | 7,359,859 | 199985 | 2,456 | 53 |
+
+复现：
+
+```bash
+CGO_ENABLED=0 GOWORK=off go test ./fs/meta -run '^$' \
+  -bench '^BenchmarkMutationOutboxReadBacklog$' -benchmem -benchtime=10x -count=1 -cpu=1
+```
+
+测量基于父提交 `f5ff6d3` 加本步 Range 变更；测量时 `eventual.go` SHA256 为
+`e348b0f761f344afede92f3f39e6d49bd933db9674f3a74910e39f98700bb06f`，
+`eventual_range_test.go` 为
+`956ae612d35013d08d591bf1e3a6cfc6b116810bdeb1556172f2370a3f35ca45`。
+native/bbolt 的晚页、payload 所有权、缺失中间/末尾事件、正常截页与无 Range 回退均有回归。
 
 ## 分步目标与验收
 

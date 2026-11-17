@@ -225,9 +225,10 @@ func (o *Outbox) Read(ctx context.Context, after uint64, limit int) ([]MutationE
 	}
 	result := make([]MutationEvent, 0, limit)
 	prefix := mutationEventPrefix(o.domain)
+	afterKey := mutationEventKey(o.domain, after)
 	expected := after + 1
+	lastSequence := after
 	var payloadBytes int
-	stop := errors.New("outbox page complete")
 	err := o.base.View(ctx, func(view ReadTx) error {
 		state, err := readOutboxState(view, o.domain)
 		if err != nil {
@@ -236,40 +237,75 @@ func (o *Outbox) Read(ctx context.Context, after uint64, limit int) ([]MutationE
 		if after < state.TrimmedThrough {
 			return ErrMutationSnapshot
 		}
-		return view.ForEach([]byte(mutationOutboxBucket), prefix, func(key, value []byte) error {
+		bounded := false
+		visit := func(key, value []byte) (bool, error) {
 			if err := ctx.Err(); err != nil {
-				return err
+				return false, err
 			}
 			if len(key) != len(prefix)+8 {
-				return ErrMutationEvent
+				return false, ErrMutationEvent
 			}
 			sequence := binary.BigEndian.Uint64(key[len(prefix):])
-			if sequence <= after {
-				return nil
-			}
 			var event MutationEvent
 			if err := json.Unmarshal(value, &event); err != nil {
-				return err
+				return false, err
 			}
 			if err := event.Validate(); err != nil || event.Domain != o.domain || event.Sequence != sequence {
-				return ErrMutationEvent
+				return false, ErrMutationEvent
 			}
 			if sequence != expected {
-				return fmt.Errorf("%w: expected %d, got %d", ErrMutationEventOrder, expected, sequence)
+				return false, fmt.Errorf("%w: expected %d, got %d", ErrMutationEventOrder, expected, sequence)
 			}
 			if len(result) != 0 && len(event.Payload) > MaxMutationPageBytes-payloadBytes {
-				return stop
+				bounded = true
+				return false, nil
 			}
 			result = append(result, event)
 			payloadBytes += len(event.Payload)
+			lastSequence = sequence
 			expected++
 			if len(result) == limit {
-				return stop
+				bounded = true
+				return false, nil
 			}
-			return nil
-		})
+			return true, nil
+		}
+		if ranged, ok := view.(RangeReadTx); ok {
+			err = ranged.Range([]byte(mutationOutboxBucket), prefix, afterKey, visit)
+		} else {
+			stop := errors.New("outbox page complete")
+			err = view.ForEach([]byte(mutationOutboxBucket), prefix, func(key, value []byte) error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if len(key) != len(prefix)+8 {
+					return ErrMutationEvent
+				}
+				if binary.BigEndian.Uint64(key[len(prefix):]) <= after {
+					return nil
+				}
+				more, err := visit(key, value)
+				if err != nil {
+					return err
+				}
+				if !more {
+					return stop
+				}
+				return nil
+			})
+			if errors.Is(err, stop) {
+				err = nil
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if !bounded && lastSequence < state.Head {
+			return fmt.Errorf("%w: missing sequence %d through head %d", ErrMutationEventOrder, lastSequence+1, state.Head)
+		}
+		return nil
 	})
-	if err != nil && !errors.Is(err, stop) {
+	if err != nil {
 		return nil, err
 	}
 	return result, nil

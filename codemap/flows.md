@@ -241,7 +241,7 @@ FUSE默认目录携带属性，显式ReadDirPlusAuto/--readdirplus-auto才按REA
 
 eventual Meta 复制：Home writer 在同一 Engine 事务写入 namespace edits 与 `MutationEvent` outbox → 本地 WAL/RAM 完成后返回 local-commit → cmd/server 后台 EventualSender 按 domain sequence 通过 HMAC WS RPC 向各副本逐事件投递 → 复制专用 EventualReceiver 校验 XXH3、按序幂等 Apply/Sync 并返回精确事件 ACK → 源独立持久 ACK cursor。status 不推进 ACK，空闲也检测对端回退。一次 ACK 不删除共享事件；只有完整配置副本集合均追平后才由后台有界 Prune 回收；超出 Home backlog 字节预算时事务回滚反压，落后回收水位要求快照。副本以独立目标 ID 注册 Gateway follower，Home 可经跨网关固定服务路径投递；默认文件入口只选 Home。change journal 仍只做 FUSE cache invalidation，不替代 durable outbox；follower RAM 文件服务与快照安装仍待接入。
 
-副本从 seq0 即持久绑定 Home 身份，首次事件也不能换代。新 Home 或 replica 遇到已有无流标记的 Namespace 时要求快照引导，不能让缺少初始基线的事件覆盖旧卷。事件 payload 至多32MiB，分页总payload至多64MiB；读取 position 不包含 Sync 或 RAM 发布。
+副本从 seq0 即持久绑定 Home 身份，首次事件也不能换代。新 Home 或 replica 遇到已有无流标记的 Namespace 时要求快照引导，不能让缺少初始基线的事件覆盖旧卷。事件 payload 至多32MiB，分页总payload至多64MiB；outbox 页优先按 domain+BE64 sequence 直接 Range 定位，不重复扫描保留前缀，自定义引擎无 Range 时回退 ForEach。完整耗尽但未到持久 Head 为日志缺口，不能静默空闲；返回 payload 独立拥有。读取 position 不包含 Sync 或 RAM 发布。
 首次绑定的基线检查与 marker 提交同事务，覆盖默认空间及 catalog 的全部命名 scope；默认空间尚未初始化也不能跳过已有命名空间。
 
 显式远端客户端缓存：查询本地LRU → 未命中走原Gate/RPC → 以查询开始时间及失效epoch限制填充；后台metadata.changes长轮询按scope/卷/实例/authority epoch/cursor失效依赖。等待释放守卫、交付重新校验；断连/RESET/feed过期清空回源，写者不等ACK。默认TTL=0严格，显式TTL允许有界陈旧；远端内核TTL仍0、数据仍DIRECT_IO。完整pending事件、服务端活跃过滤及跨导出/远端内核通知尚未实现，见[缓存契约](../docs/metadata-client-cache.md)。
