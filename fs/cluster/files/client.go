@@ -227,12 +227,21 @@ func (c *Client) HomeWriter() option.HomeWriter {
 	if c == nil {
 		return option.HomeWriter{}
 	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
 	return option.HomeWriter{Epoch: c.info.HomeEpoch, MinSeq: c.info.MinSeq}
 }
 
 func validateHomeWriter(info *VolumeInfo, cfg option.ConsistencyConfig) error {
 	if info == nil {
 		return errors.New("missing remote volume")
+	}
+	state, err := normalizeMetadataState(MetadataState{Consistency: info.Consistency, HomeEpoch: info.HomeEpoch, MinSeq: info.MinSeq})
+	if err != nil {
+		return errors.Join(syscall.ESTALE, err)
+	}
+	if cfg.Mode != option.ConsistencyEventual && state.Consistency != option.ConsistencyStrict {
+		return errors.Join(syscall.ESTALE, errors.New("strict client requires strict metadata consistency"))
 	}
 	if cfg.HomeEpoch != "" && info.HomeEpoch != cfg.HomeEpoch {
 		return errors.Join(syscall.ESTALE, fmt.Errorf("home epoch mismatch: want %q, got %q", cfg.HomeEpoch, info.HomeEpoch))

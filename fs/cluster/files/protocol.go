@@ -23,6 +23,32 @@ const NamespaceVersion = 12
 const DefaultMaxIO = 4 << 20
 const controlMessageBytes = 4 << 20
 
+// MetadataState describes the metadata generation and committed position
+// currently served by a namespace. The position must reflect the namespace's
+// visible state, rather than a replica log which has not been published yet.
+type MetadataState struct {
+	Consistency option.ConsistencyMode
+	HomeEpoch   string
+	MinSeq      uint64
+}
+
+func normalizeMetadataState(state MetadataState) (MetadataState, error) {
+	if state.Consistency == "" {
+		state.Consistency = option.ConsistencyStrict
+	}
+	if state.Consistency != option.ConsistencyStrict && state.Consistency != option.ConsistencyEventual {
+		return state, fmt.Errorf("unsupported remote consistency %q", state.Consistency)
+	}
+	normalized, err := (option.ConsistencyConfig{Mode: state.Consistency, HomeEpoch: state.HomeEpoch}).Normalize()
+	if err != nil {
+		return state, err
+	}
+	if normalized.HomeEpoch != state.HomeEpoch {
+		return state, errors.New("remote home epoch is not canonical")
+	}
+	return state, nil
+}
+
 type VolumeInfo struct {
 	NamespaceID       string          `json:"namespace_id,omitempty"`
 	Direct            bool            `json:"direct,omitempty"`
@@ -39,7 +65,8 @@ type VolumeInfo struct {
 	// minimum committed sequence observed by this service.
 	HomeEpoch string `json:"home_epoch,omitempty"`
 	MinSeq    uint64 `json:"min_seq,omitempty"`
-	// Consistency is informational; clients still choose their local policy.
+	// Consistency is the server's admission policy. Strict clients reject an
+	// eventual server; an omitted value preserves the legacy strict policy.
 	Consistency option.ConsistencyMode `json:"consistency,omitempty"`
 }
 

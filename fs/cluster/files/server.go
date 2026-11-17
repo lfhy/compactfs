@@ -17,6 +17,7 @@ import (
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
 type ServerConfig struct {
@@ -42,9 +43,12 @@ type ServerConfig struct {
 	// MetadataCacheEpoch changes on authority term/activation transitions. A
 	// random server-instance ID additionally fences service reconstruction.
 	MetadataCacheEpoch func() string
-	// HomeEpoch and MinSeq describe the authority fence advertised during the
-	// volume handshake. MinSeq is sampled for each handshake; durable sequence
-	// advancement remains owned by the authority implementation.
+	// MetadataState samples one coherent metadata position during each gated
+	// volume handshake. The caller owns publication and durability; an error
+	// rejects the handshake rather than advertising an older fallback state.
+	MetadataState func(context.Context) (MetadataState, error)
+	// HomeEpoch and MinSeq provide a static strict fence when MetadataState is
+	// nil. Dynamic authority implementations should supply MetadataState.
 	HomeEpoch                   string
 	MinSeq                      uint64
 	ClusterID, NodeID           string
@@ -278,11 +282,23 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	fs := s.cfg.FileSystem
 	switch method {
 	case "volume":
+		state := MetadataState{Consistency: option.ConsistencyStrict, HomeEpoch: s.cfg.HomeEpoch, MinSeq: s.cfg.MinSeq}
+		if s.cfg.MetadataState != nil {
+			var err error
+			state, err = s.cfg.MetadataState(ctx)
+			if err != nil {
+				return failure(err), nil
+			}
+		}
+		state, err := normalizeMetadataState(state)
+		if err != nil {
+			return failure(errors.Join(syscall.EINVAL, err)), nil
+		}
 		version := Version
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: s.cfg.HomeEpoch, MinSeq: s.cfg.MinSeq, Consistency: "strict"}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":

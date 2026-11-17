@@ -25,7 +25,7 @@ type reconnectFixture struct {
 	handler         func(context.Context, string, json.RawMessage) (any, error)
 }
 
-func newReconnectFixture(t *testing.T) *reconnectFixture {
+func newReconnectFixture(t *testing.T, configure ...func(*VolumeInfo, *ClientConfig)) *reconnectFixture {
 	t.Helper()
 	f := &reconnectFixture{}
 	format, err := fsformat.New(64 << 10)
@@ -65,7 +65,11 @@ func newReconnectFixture(t *testing.T) *reconnectFixture {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	f.client, err = Dial(ctx, ClientConfig{Server: server.URL, ClusterID: "reconnect", NodeID: "meta", AccessKeyID: "writer", SecretAccessKey: integrationSecret})
+	cfg := ClientConfig{Server: server.URL, ClusterID: "reconnect", NodeID: "meta", AccessKeyID: "writer", SecretAccessKey: integrationSecret}
+	for _, apply := range configure {
+		apply(f.volume.Load(), &cfg)
+	}
+	f.client, err = Dial(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

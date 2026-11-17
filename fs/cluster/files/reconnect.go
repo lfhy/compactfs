@@ -118,6 +118,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	defer func() { stop(); cancel() }()
 	c.connectionMu.RLock()
 	current := c.rpc
+	baseline := c.info
 	c.connectionMu.RUnlock()
 	if current != previous {
 		return nil
@@ -138,7 +139,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct || r.Volume.HomeEpoch != c.info.HomeEpoch || r.Volume.MinSeq < c.info.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
+	if err != nil || r.Volume == nil || r.Volume.Version != baseline.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != baseline.NamespaceID || r.Volume.VolumeID != baseline.VolumeID || r.Volume.Format != baseline.Format || r.Volume.Encoder != baseline.Encoder || r.Volume.Direct != baseline.Direct || r.Volume.HomeEpoch != baseline.HomeEpoch || r.Volume.MinSeq < baseline.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
 	}
@@ -148,6 +149,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	}
 	c.connectionMu.Lock()
 	c.rpc, c.session = rpc, session
+	c.info.MinSeq, c.info.Consistency = r.Volume.MinSeq, r.Volume.Consistency
 	c.generation++
 	c.connectionMu.Unlock()
 	_ = previous.Close()

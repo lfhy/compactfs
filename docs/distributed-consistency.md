@@ -2,7 +2,7 @@
 
 远程客户端的 `RemoteConfig.Consistency.Mode` 默认为 `strict`。`eventual` 是显式策略标记，供调用方在采用有界陈旧元数据副本时声明接受较弱的读取新鲜度；它不会改变写操作或 `fsync` 的确认边界，也不会启动本地 durable outbox。
 
-`HomeEpoch` 与 `MinSeq` 是可选的连接门禁。服务端在 `VolumeInfo` 中通过 `HomeEpoch` 和 `MinSeq` 广播当前 authority 代与已提交序列，组装服务时可用 `ServerConfig.HomeEpoch`、`ServerConfig.MinSeq` 设置。客户端首次 `volume` 握手和断线重连都会校验：填写了 `HomeEpoch` 时必须匹配，服务端 `MinSeq` 不能低于客户端要求；不满足时返回 `ESTALE`，旧连接不会被安装为当前会话。
+`HomeEpoch` 与 `MinSeq` 是可选的连接门禁。strict 客户端拒绝显式 eventual 服务，eventual 客户端可以连接 strict 或 eventual 服务；未知服务模式被拒绝。服务端在 `VolumeInfo` 中通过 `HomeEpoch` 和 `MinSeq` 广播当前 authority 代与已提交序列，组装服务时可用 `ServerConfig.MetadataState` 动态返回实际可见状态；回调错误会拒绝握手。未设置回调时，`ServerConfig.HomeEpoch`、`ServerConfig.MinSeq` 提供静态 strict fence。客户端首次 `volume` 握手和断线重连都会校验：填写了 `HomeEpoch` 时必须匹配，服务端 `MinSeq` 不能低于客户端要求；不满足时返回 `ESTALE`，旧连接不会被安装为当前会话。每次成功重连会推进已接受序列下限，后续重连不能退回更低序列；epoch 变化需要重新挂载。
 
 Go 调用方可以直接提供策略：
 
@@ -17,7 +17,7 @@ option.WithRemote(option.RemoteConfig{
 })
 ```
 
-`mount` 和 `blk` 使用同一组配置：`--consistency strict|eventual`、`--home-epoch`、`--min-seq`，TOML 键位于 `storage.remote` 或 `block.storage.remote`。省略 fence 表示接受服务端当前代；省略模式仍是 strict。Durable WAL、序列分配和故障后的副本恢复由 authority/raft 组件负责，本接口只提供客户端可复用的策略和握手门禁。
+`mount` 和 `blk` 使用同一组配置：`--consistency strict|eventual`、`--home-epoch`、`--min-seq`，TOML 键位于 `storage.remote` 或 `block.storage.remote`。省略 fence 表示接受服务端当前代；省略模式仍是 strict。strict 的提交继续由 authority/Raft 负责，eventual 的本地提交由 HomeWriter/outbox 负责；此配置与握手接口自身不会启动复制。
 
 
 ## Home 事务与持久复制日志

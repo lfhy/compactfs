@@ -246,3 +246,5 @@ Auth灾备恢复永久退休所有client/reader AK、擦除SK并保留身份/配
 - 设备节点通过Access.CreateDevice原子保存KindCharDevice/KindBlockDevice和Rdev，files.mknod需writer授权且不可重放。FUSE仅回复类型/设备号，由客户端内核访问设备；CLI默认nodev，allow_dev显式允许。Afero仅管理属性，NBD仍限制普通文件镜像；设备流量不进入core/chunk/backend。
 
 扩展属性由 `fs/meta/xattr.go` 管理独立键空间与不可变RAM快照，`core.Access` 统一暴露，FUSE处理内核权限/缓冲，files提供认证命名空间RPC；Afero/NBD标准接口无对应请求。历史、备份、复制及完整外部版本包含原始name/value，普通属性和数据manifest查询省略payload。详见[扩展属性](../docs/xattrs.md)。
+
+远端一致性握手显式区分 strict/eventual：files.Server 的可选 MetadataState 回调在原 Gate 后采样实际可见 metadata cursor，失败拒绝握手；strict client 不连接 eventual server。重连固定初次 HomeEpoch 并单调推进 MinSeq 下限。此握手不自动启用缓存或复制，不把副本日志已 Apply 等同于其 core RAM 已发布。
