@@ -261,7 +261,7 @@ SDK OpenFile 通过 LookupAttr 只取 kind/inode，再进入 Open 的共享 Hand
 
 目录的 READDIR/PLUS 由 `export/fuse/raw.go` 写协议回复，以名字游标处理部分消费和模式切换；READDIRPLUS 的已有 child 以 24 项窗口交给 go-fuse bridge 批量复核 parent dentry、stable identity 并增加 lookup 引用，批内 miss 回退原有 child/Lookup 路径。compactfs Node bridge 路径复用已解析父 inode 后执行一次权威 Node.Lookup，再由 go-fuse bridge 完成 child、lookup 引用、超时和 FORGET 登记，其他 bridge/失败路径仍走普通 Lookup。每次请求仅保留一页与一条有限回复，完整目录不进句柄缓存。
 
-FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。Afero通用Remove用Any，blk无路径删除；files11/12拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)，查询次数与实际吞吐分别验证。
+FUSE unlink/rmdir → Access.Unlink 的 NonDirectory/Directory 参数，不发外层 Lookup；远端一个 unlink RPC 携带同一约束。core 在 history/drain 前检查，server 在 lease/CloseLocal 前检查，Namespace 解析当前 dentry 后原子重验再进入原拓扑事务/owner/orphan流程。最终无保留的普通文件在一次 mu 内移除名字索引和 inode，不再发布随即删除的中间 inode 属性与时间顺序；retained、多链接和目录仍用完整发布 hook，父目录时间、change journal、引擎接收及 Sync 边界保持。Afero通用Remove用Any，blk无路径删除；files11/12拒绝忽略约束的旧端。具体语义见[删除类型](../docs/metadata-typed-unlink.md)及[UNLINK 发布验证](../docs/metadata-unlink-publication-validation-20261117.md)，查询次数与实际吞吐分别验证。
 
 扩展属性沿 raw→go-fuse inode bridge→Node→core.Access→Namespace 的路径处理。Set/Remove 在同一事务修改独立 xattrs 键与 inode ctime，发布不可变 RAM map 并通知属性失效；普通 stat/目录回复省略属性 payload。history 模式先 checkpoint 和校验，再记录完整 preimage；备份、迁移、恢复与复制包含属性。远端读写沿认证 namespace/Gate，活动 direct 租约拒绝属性修改。FUSE 按调用者过滤名单；system.* ACL 与 security.capability 的未支持边界见[扩展属性](../docs/xattrs.md)，不返回会令整个挂载永久禁用 xattr 的 ENOSYS。
 

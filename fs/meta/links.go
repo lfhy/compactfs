@@ -138,7 +138,10 @@ func (n *Namespace) addDentryLocked(dentry Dentry) {
 	n.publishEntryLocked(entry)
 }
 
-func (n *Namespace) removeDentryLocked(dentry Dentry) {
+// removeDentryIndexLocked only removes a name from Namespace-owned indices.
+// It does not publish inode attributes; the caller must do so in this same
+// exclusive mu section, or remove the final inode before releasing mu.
+func (n *Namespace) removeDentryIndexLocked(dentry Dentry) {
 	delete(n.links[dentry.Inode], dentry)
 	delete(n.children[dentry.Parent], dentry.Name)
 	root := directoryDelete(n.directoryIndex[dentry.Parent], dentry.Name)
@@ -147,6 +150,10 @@ func (n *Namespace) removeDentryLocked(dentry Dentry) {
 	} else {
 		n.directoryIndex[dentry.Parent] = root
 	}
+}
+
+func (n *Namespace) removeDentryLocked(dentry Dentry) {
+	n.removeDentryIndexLocked(dentry)
 	entry := n.snapshot.Entries[dentry.Inode]
 	if entry.Kind == KindDirectory {
 		parent := n.snapshot.Entries[dentry.Parent]
@@ -333,10 +340,18 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 	}); err != nil {
 		return Entry{}, err
 	}
-	n.publishEntryLocked(entry)
-	n.publishDirectoryTimesLocked(parent, stamp)
-	n.acceptTimesLocked(inode, stamp, false, true)
-	n.removeDentryLocked(dentry)
+	if removed.Inode != 0 && !retain && entry.Kind == KindFile {
+		// This final, unretained regular inode is deleted below before mu is
+		// released. Publishing its changed ctime and then its zero Nlink would
+		// be unobservable intermediate states and only adds map writes.
+		n.publishDirectoryTimesLocked(parent, stamp)
+		n.removeDentryIndexLocked(dentry)
+	} else {
+		n.publishEntryLocked(entry)
+		n.publishDirectoryTimesLocked(parent, stamp)
+		n.acceptTimesLocked(inode, stamp, false, true)
+		n.removeDentryLocked(dentry)
+	}
 	if removed.Inode != 0 {
 		if orphanPath != "" {
 			if n.snapshot.Orphans == nil {

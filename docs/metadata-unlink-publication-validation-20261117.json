@@ -1,0 +1,811 @@
+{
+  "schema": "compactfs-unlink-publication-validation-v1",
+  "date": "2026-11-17",
+  "decision": "adopt final unretained regular-file publication omission",
+  "baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+  "runtime_patch_sha256": "0f77102e69cb8701d70f368bdcc85fa13714694214f1b480da66d7dc26edbe8f",
+  "formal": {
+    "report": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-confirm/report.json",
+    "sha256": "7e19791badd7cd9e6e749792df9b8ca2f5ffed14eb19f011ca968abcfb4d1eb2",
+    "status": "passed",
+    "samples": 24,
+    "cells": [
+      {
+        "action": "unlink",
+        "workers": 1,
+        "median_ops": {
+          "base": 36677.81804859772,
+          "candidate": 37059.62186443483
+        },
+        "ratio_of_medians": 1.0104096654640475,
+        "paired_ratios": [
+          1.0219219848398582,
+          1.015876311620605,
+          1.00511512895418,
+          1.0068057735397167,
+          1.0077586380705055,
+          1.0019512522504403
+        ],
+        "paired_median": 1.0072822058051112,
+        "wins": 6,
+        "cv": {
+          "base": 0.004669328767864769,
+          "candidate": 0.006390758191168547
+        },
+        "p95_us_median": {
+          "base": 30.661,
+          "candidate": 30.25
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "median_ops": {
+          "base": 49554.036831325575,
+          "candidate": 53374.43297299455
+        },
+        "ratio_of_medians": 1.0770955584238884,
+        "paired_ratios": [
+          1.052971105354033,
+          1.0039225765612572,
+          1.0718049619739043,
+          1.085851783697044,
+          1.062779713368538,
+          1.0695761900324976
+        ],
+        "paired_median": 1.0661779517005177,
+        "wins": 6,
+        "cv": {
+          "base": 0.017898687071072936,
+          "candidate": 0.031816496998295904
+        },
+        "p95_us_median": {
+          "base": 1247.406,
+          "candidate": 1170.324
+        }
+      }
+    ]
+  },
+  "method": {
+    "files": 100000,
+    "blocks": 6,
+    "workers": [
+      1,
+      16
+    ],
+    "directories": 16,
+    "actions": [
+      "unlink"
+    ],
+    "orders": [
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ],
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ],
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ]
+    ],
+    "systems": [
+      "base",
+      "candidate"
+    ],
+    "expected_samples": 24,
+    "formal_default_matrix": false,
+    "smoke_or_reduced_matrix": true,
+    "path_mode": "relative",
+    "root_argument": ".",
+    "cwd_leaf": "entries",
+    "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+    "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+    "mount_policy": [
+      "--writeback=false",
+      "--metadata-backup=false",
+      "--worker-mode",
+      "local",
+      "--metadata-engine",
+      "native",
+      "--cache=",
+      "--kernel-metadata-cache=true"
+    ],
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+    "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+    "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+    "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+  },
+  "provenance": {
+    "base": {
+      "original_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/base-bolt-fixed",
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-confirm/provenance/compactfs-base",
+      "sha256": "e3002f1643cc8cda4cb6dc25bd9e084e9abb231900fcf419c37ef40f1d69a604"
+    },
+    "candidate": {
+      "original_path": "/data1/compactfs-unlink-publication-after-bolt-fix",
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-confirm/provenance/compactfs-candidate",
+      "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4"
+    },
+    "helper": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-confirm/provenance/mutation-helper",
+      "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc"
+    },
+    "helper_source": {
+      "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+      "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6"
+    },
+    "build_record": null,
+    "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+  },
+  "component_and_original_failure": {
+    "candidate": "omit unobservable final-file unlink attribute publications",
+    "baseline_commit": "3cfad6bff1828d819261b01a580a5c6ff3ca6ea6",
+    "runtime_changed_files": [
+      "fs/meta/links.go"
+    ],
+    "scope": "KindFile only, final link, retain=false; retained/multilink/directories unchanged",
+    "bench": {
+      "fixture": "20000 empty files per process; MemoryEngine; setup and complete Snapshot validation excluded",
+      "go_runtime": "GOMAXPROCS=4 taskset0-3; 6 AB/BA pairs; benchtime20000x",
+      "not_fuse_or_disk_result": true,
+      "raw": {
+        "final-file": {
+          "baseline": [
+            {
+              "ns": 3983,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3895,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 4017,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3946,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3944,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3859,
+              "bytes": 2008,
+              "allocations": 30
+            }
+          ],
+          "candidate": [
+            {
+              "ns": 3699,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3706,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3635,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3620,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3646,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3684,
+              "bytes": 2008,
+              "allocations": 30
+            }
+          ]
+        },
+        "retained-file": {
+          "baseline": [
+            {
+              "ns": 5201,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5134,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5131,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5226,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5126,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5227,
+              "bytes": 3116,
+              "allocations": 41
+            }
+          ],
+          "candidate": [
+            {
+              "ns": 5221,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5142,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5180,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5124,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5158,
+              "bytes": 3116,
+              "allocations": 41
+            },
+            {
+              "ns": 5144,
+              "bytes": 3116,
+              "allocations": 41
+            }
+          ]
+        },
+        "multilink-file": {
+          "baseline": [
+            {
+              "ns": 4510,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4367,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4566,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 5222,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4399,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4445,
+              "bytes": 2376,
+              "allocations": 31
+            }
+          ],
+          "candidate": [
+            {
+              "ns": 4547,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4485,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4386,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4377,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4371,
+              "bytes": 2376,
+              "allocations": 31
+            },
+            {
+              "ns": 4525,
+              "bytes": 2376,
+              "allocations": 31
+            }
+          ]
+        },
+        "directory": {
+          "baseline": [
+            {
+              "ns": 3983,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3930,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 4016,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3979,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 4029,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3945,
+              "bytes": 2008,
+              "allocations": 30
+            }
+          ],
+          "candidate": [
+            {
+              "ns": 4091,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3971,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3992,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3888,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3945,
+              "bytes": 2008,
+              "allocations": 30
+            },
+            {
+              "ns": 3925,
+              "bytes": 2008,
+              "allocations": 30
+            }
+          ]
+        }
+      },
+      "summary": {
+        "final-file": {
+          "baseline_median_ns": 3945.0,
+          "candidate_median_ns": 3665.0,
+          "ratio_of_medians_speedup": 0.07639836289222379,
+          "paired_median_speedup": 0.07925545695364433,
+          "candidate_wins": 6
+        },
+        "retained-file": {
+          "baseline_median_ns": 5167.5,
+          "candidate_median_ns": 5151.0,
+          "ratio_of_medians_speedup": 0.0032032615026209577,
+          "paired_median_speedup": -0.002693249317543056,
+          "candidate_wins": 2
+        },
+        "multilink-file": {
+          "baseline_median_ns": 4477.5,
+          "candidate_median_ns": 4435.5,
+          "ratio_of_medians_speedup": 0.009469056476158366,
+          "paired_median_speedup": -0.0008656882786597375,
+          "candidate_wins": 3
+        },
+        "directory": {
+          "baseline_median_ns": 3981.0,
+          "candidate_median_ns": 3958.0,
+          "ratio_of_medians_speedup": 0.005811015664477059,
+          "paired_median_speedup": 0.005553782724684986,
+          "candidate_wins": 4
+        }
+      }
+    },
+    "checks": {
+      "ordinary_meta_core": "passed",
+      "race_core": "passed",
+      "race_meta_related_unlink_hardlink_orphan_topology": "passed",
+      "race_meta_all": "failed: TestChangeJournalNativeAcceptanceAndRollback/bbolt/replace-chunk/cancel line418",
+      "failure_note": "50x candidate reproduced 1 failure; baseline500x did not reproduce. Source inspection finds gate.unblock after Update returns context.Canceled can race writer callback ctx/release select. No source changes to cancellation/chunk paths; cause not proven by baseline reproduction."
+    },
+    "artifacts": {
+      "/data1/cpfs-unlink-publication-v1.patch": {
+        "sha256": "0f77102e69cb8701d70f368bdcc85fa13714694214f1b480da66d7dc26edbe8f"
+      },
+      "/data1/compactfs-unlink-publication-v1": {
+        "sha256": "fe8a4e8eee6e9fcdb233cbd8f139329cfc9e084c0b5dc6d8d5287e916525680b"
+      },
+      "/data1/cpfs-unlink-publication-interleaved.txt": {
+        "sha256": "566567c72e38f71c88b58c2cef6b52f32b3a202c83a2ad71e1d4391917b8072f"
+      },
+      "/data1/cpfs-unlink-publication-race.txt": {
+        "sha256": "ca8a10e6f8de62e84111c4e9206085b6bad81d647718d70f3b0e2b7d56977a2b"
+      },
+      "/data1/cpfs-unlink-publication-related-race.txt": {
+        "sha256": "151647fa0d6c977e492a695c05968a0181048b40c0e59257256952371be172ac"
+      },
+      "/data1/cpfs-unlink-publication-baseline-cancel-race-500.txt": {
+        "sha256": "90aef94efb3b1e1de44a64b4de21c61f981deb0c434b2404a0a0c76926f17318"
+      },
+      "/data1/cpfs-unlink-publication-candidate-cancel-race.txt": {
+        "sha256": "2db6c36b5d88d802b5c9929e66782e0f0762d1a9dc847ff1b9757bb80c675853"
+      },
+      "/data1/cpfs-unlink-publication-after-bolt-fix-normal.txt": {
+        "sha256": "1b4e9655122b7d6f20d9889f85e1042e306be1b8420e4239096656cdc2be4196"
+      },
+      "/data1/cpfs-unlink-publication-after-bolt-fix-race.txt": {
+        "sha256": "47f544e77a82715b83fe587772d5922293c4e5bb493333889886b683460795f7"
+      },
+      "/data1/compactfs-unlink-publication-after-bolt-fix": {
+        "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4"
+      },
+      "/data1/cpfs-bolt-cancel-before-fix-v2.txt": {
+        "sha256": "65ef8b3bb27577252cbd16ae98937546c9e2a50088db7f3c52bca2a16287e600"
+      }
+    },
+    "post_failure_resolution": {
+      "root_fix_commit": "324514c",
+      "runtime_fix": "BoltEngine.Update waits for writer outcome after admission; callback cancellation versus commit no longer returns unknown result",
+      "candidate_tree": "/data1/cpfs-unlink-publication-candidate-1794883935",
+      "ordinary_meta_core": "passed",
+      "race_meta_core": "passed",
+      "source_change_scope": "copied only committed bolt.go and new bolt_cancel_test.go into publication candidate; publication runtime remains links.go only",
+      "original_failure_retained": true,
+      "new_binary": "/data1/compactfs-unlink-publication-after-bolt-fix"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-summary.json",
+      "sha256": "6e5ef770514248b8183f61c02239853a2449c39f0738c34a09a1c4690a039983"
+    },
+    {
+      "path": "/data1/cpfs-unlink-publication-v1.patch",
+      "sha256": "0f77102e69cb8701d70f368bdcc85fa13714694214f1b480da66d7dc26edbe8f"
+    },
+    {
+      "path": "/data1/compactfs-unlink-publication-after-bolt-fix",
+      "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4"
+    },
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/base-bolt-fixed",
+      "sha256": "e3002f1643cc8cda4cb6dc25bd9e084e9abb231900fcf419c37ef40f1d69a604"
+    },
+    {
+      "path": "/data1/cpfs-topology-combined-1794883935/candidate/fs/meta/unlink_publication_bench_test.go",
+      "sha256": "5fd9e1213fe4c2fb2a3f5beb374a9c6df43f3f170c2f231ee7ee86e77296c49a"
+    }
+  ],
+  "limits": [
+    "native 100k and bbolt 20k/standard FUSE/empty files/API return throughput; subsequent directory fsync separate",
+    "no XFS samples in this cohort; cannot join with other cohorts to claim XFS ratio",
+    "whole host not exclusive",
+    "no full xfstests or production deployment"
+  ],
+  "bbolt_confirmation": {
+    "report": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt-v2/report.json",
+    "sha256": "c2e9d9f12c17388978b45e117c41ee5b0d841de3d2e647b2485f6497f6c0f123",
+    "status": "passed",
+    "samples": 24,
+    "cells": [
+      {
+        "action": "unlink",
+        "workers": 1,
+        "median_ops": {
+          "base": 37701.65583052388,
+          "candidate": 38773.38352647182
+        },
+        "ratio_of_medians": 1.0284265418146503,
+        "paired_ratios": [
+          1.0253844086698014,
+          1.0293088064526523,
+          1.0246337418457858,
+          1.0280646810275904,
+          0.9644115032032038,
+          1.0256343939949424
+        ],
+        "paired_median": 1.0255094013323718,
+        "wins": 5,
+        "cv": {
+          "base": 0.025736810509712032,
+          "candidate": 0.003557661416226801
+        },
+        "p95_us_median": {
+          "base": 28.7835,
+          "candidate": 28.229
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "median_ops": {
+          "base": 52434.55023935171,
+          "candidate": 55695.363049808104
+        },
+        "ratio_of_medians": 1.0621882479314027,
+        "paired_ratios": [
+          1.0595666161391912,
+          1.062554713021559,
+          1.06861505825515,
+          1.0334498511591979,
+          1.064775201375836,
+          1.1657909984903165
+        ],
+        "paired_median": 1.0636649571986974,
+        "wins": 6,
+        "cv": {
+          "base": 0.03302913544752827,
+          "candidate": 0.027886535626127775
+        },
+        "p95_us_median": {
+          "base": 1186.2965,
+          "candidate": 1176.663
+        }
+      }
+    ]
+  },
+  "bbolt_method": {
+    "files": 20000,
+    "blocks": 6,
+    "workers": [
+      1,
+      16
+    ],
+    "directories": 16,
+    "actions": [
+      "unlink"
+    ],
+    "orders": [
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ],
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ],
+      [
+        "base",
+        "candidate"
+      ],
+      [
+        "candidate",
+        "base"
+      ]
+    ],
+    "systems": [
+      "base",
+      "candidate"
+    ],
+    "expected_samples": 24,
+    "formal_default_matrix": false,
+    "smoke_or_reduced_matrix": true,
+    "path_mode": "relative",
+    "root_argument": ".",
+    "cwd_leaf": "entries",
+    "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+    "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+    "mount_policy": [
+      "--writeback=false",
+      "--metadata-backup=false",
+      "--worker-mode",
+      "local",
+      "--metadata-engine",
+      "bbolt",
+      "--cache=",
+      "--kernel-metadata-cache=true"
+    ],
+    "codec": "raw",
+    "chunk_bytes": 4194304,
+    "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+    "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+    "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+    "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+  },
+  "bbolt_provenance": {
+    "base": {
+      "original_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/base-bolt-fixed",
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt-v2/provenance/compactfs-base",
+      "sha256": "e3002f1643cc8cda4cb6dc25bd9e084e9abb231900fcf419c37ef40f1d69a604"
+    },
+    "candidate": {
+      "original_path": "/data1/compactfs-unlink-publication-after-bolt-fix",
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt-v2/provenance/compactfs-candidate",
+      "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4"
+    },
+    "helper": {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt-v2/provenance/mutation-helper",
+      "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc"
+    },
+    "helper_source": {
+      "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+      "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6"
+    },
+    "build_record": null,
+    "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+  },
+  "cv_definition": "population standard deviation / mean; ddof=0",
+  "bbolt_harness_preparation": {
+    "original_failure": "expected engine still native; failed first seed before API measurement",
+    "original_failure_preserved": true,
+    "owned_mounts_remaining": [],
+    "owned_daemons_remaining": [],
+    "fix": "bbolt-v2 runner checks actual bbolt engine; 64 file smoke passed before fresh formal matrix",
+    "artifacts": [
+      {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt/report.json",
+        "sha256": "1d913ed28509ec21e85822ab6e427ad599262c772cd1ec8390e7795e87b67d0f"
+      },
+      {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt.log",
+        "sha256": "ea5f55ae7998629dde381c35b98aa0b0d52131005d85b9ea21334d9ace3d8961"
+      },
+      {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/unlink-publication-bbolt-v2-smoke/report.json",
+        "sha256": "778c19429096adcf8a413f3a3721ddb638dca8f0f4c9ba81dbffb8d5af6639bb"
+      }
+    ]
+  },
+  "supplemental_verified_build_binding": {
+    "path": "/data1/cpfs-unlink-publication-build-binding-34rjhsv7/verified-build-binding.json",
+    "sha256": "a944102be9feed6eb3bc82d5f65159b20ee01c4916edbedeaee9df36e0a48f82",
+    "value": {
+      "schema": "compactfs-unlink-publication-verified-build-binding-v1",
+      "status": "passed",
+      "recorded_utc": "2026-11-17T03:39:11.228906+00:00",
+      "baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+      "cpu_execution": "all build processes inherit taskset -c 0-3 from Python orchestrator; GOMAXPROCS=4",
+      "go_version": "go version go1.26.0 linux/amd64",
+      "environment": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "GOMAXPROCS": "4",
+        "GOFLAGS": null,
+        "GOEXPERIMENT": null,
+        "GOTOOLCHAIN": null,
+        "GOPROXY": null,
+        "GOOS": null,
+        "GOARCH": null,
+        "GOAMD64": null
+      },
+      "baseline_exact_elf_match": true,
+      "candidate_exact_elf_match": true,
+      "baseline_measured_sha256": "e3002f1643cc8cda4cb6dc25bd9e084e9abb231900fcf419c37ef40f1d69a604",
+      "baseline_rebuilt_sha256": "e3002f1643cc8cda4cb6dc25bd9e084e9abb231900fcf419c37ef40f1d69a604",
+      "candidate_measured_sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+      "candidate_rebuilt_sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+      "candidate_source_unchanged_during_build": true,
+      "runtime_source_differences": [
+        {
+          "path": "fs/meta/links.go",
+          "base_sha256": "81beeb6ddc4fb7ceb9941f243526a1039c5ed29999a0a0c464aa91a1ef786f0e",
+          "candidate_sha256": "38cc8ae416dbd3774e0c1d588057993840067ae833fb452fc4edad417189262b"
+        }
+      ],
+      "baseline_worktree_and_git_directory_source_manifests_equal": true,
+      "attempts": [
+        {
+          "path": "/data1/cpfs-unlink-publication-build-binding-34rjhsv7/build-record.json",
+          "sha256": "1b7afd44338439aa9e35a9771a9f43ff60e73efb3c6a2aaba648e316cfe34672",
+          "result": "candidate passed; initial clean Git worktree base build differs only because this Go1.26 vcsGit detects .git directories, not worktree .git files; original mismatch retained"
+        },
+        {
+          "path": "/data1/cpfs-unlink-publication-build-binding-34rjhsv7/base-git-directory-build-record.json",
+          "sha256": "22b01966030dc5668c7ebe7f357b6aa7b1981b3276d92e43894e1f6215f828b6",
+          "result": "local shared clone with real .git directory, clean detached same commit, base exact ELF SHA reproduced"
+        }
+      ],
+      "raw_report_policy": "original report.json and its provenance.build_record=null remain unmodified; this is supplemental independent reproducibility evidence"
+    }
+  },
+  "main_validation": {
+    "results": {
+      "original_parallel_full_test_failed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-full-normal.log",
+        "sha256": "b29238fa1dedcdfe9cb88a1c6a04b55a1807f45300787b55244c1d926bcec018"
+      },
+      "serial_full_test_passed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-full-normal-serial.log",
+        "sha256": "bcaca1c71d3a4064cd8d2de7a9aa43a87ebdf19048ffc9c4c30d6194e2f425fe"
+      },
+      "full_vet_passed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-full-vet.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "pure_go_build_passed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-build.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "real_fuse_normal_passed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-mounted-normal.log",
+        "sha256": "86221567c78431eb32c1d71780786a97eae15f1a7ab1148452c50784826290c8"
+      },
+      "meta_core_real_fuse_race_passed": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/publication-race.log",
+        "sha256": "73d76b2e88b7a269cf77874ecc7664662e74737fd7f84e0a1f75ba9c34bcf0df"
+      },
+      "rf3_special_count10_passed": {
+        "path": "/data1/cpfs-rf3-readiness-audit-3ywt97zm/count10.log",
+        "sha256": "8035f9e62f182d7b0d4d30c81921f66e00710438d861f71d8f83cebf087d2d3a"
+      }
+    },
+    "normal_command": "taskset -c 0-3 env CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test -p=1 ./...",
+    "mounted_command": "taskset -c 0-3 env CGO_ENABLED=0 GOWORK=off COMPACTFS_TEST_FUSE=1 go test -count=1 ./export/fuse",
+    "race_command": "taskset -c 0-3 env CGO_ENABLED=1 GOWORK=off COMPACTFS_TEST_FUSE=1 go test -race -count=1 ./fs/meta ./fs/core ./export/fuse",
+    "first_failure": "RF3 insufficient healthy data nodes at second overwrite in TestMetaRaftFullBackupRestoreGenesisAndFreshReplica; Data registration timeout logged; exact expiry membership not traced",
+    "first_failure_retained": true,
+    "unchanged_rf3_special_recheck": "10/10 passed in serial; no retry or health contract source changes",
+    "serial_all_packages": "passed; previously passed packages may use Go test cache",
+    "runtime_source_sha256": "38cc8ae416dbd3774e0c1d588057993840067ae833fb452fc4edad417189262b",
+    "pure_go_binary_sha256": "a92c2993d33ba42921f42d047782bd28c56ec7bc00a7bd06954c1803fddae69c"
+  }
+}
