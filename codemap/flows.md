@@ -241,6 +241,8 @@ FUSE默认目录携带属性，显式ReadDirPlusAuto/--readdirplus-auto才按REA
 
 eventual Meta 复制原语（网络 sender 待接入）：Home writer 在同一 Engine 事务写入 namespace edits 与 `MutationEvent` outbox → 本地 WAL/RAM 完成后返回 local-commit → sender 按 domain sequence 读取并向各副本投递 → 副本校验 XXH3、按序幂等 Apply 并独立 ACK cursor。一次 ACK 不删除共享事件；只有完整配置副本集合均追平后才可通过有界 Prune 回收；超出 Home backlog 字节预算时事务回滚反压，落后回收水位要求快照。change journal 仍只做 FUSE cache invalidation，不替代 durable outbox。
 
+副本从 seq0 即持久绑定 Home 身份，首次事件也不能换代。新 Home 或 replica 遇到已有无流标记的 Namespace 时要求快照引导，不能让缺少初始基线的事件覆盖旧卷。事件 payload 至多32MiB，分页总payload至多64MiB；读取 position 不包含 Sync 或 RAM 发布。
+
 显式远端客户端缓存：查询本地LRU → 未命中走原Gate/RPC → 以查询开始时间及失效epoch限制填充；后台metadata.changes长轮询按scope/卷/实例/authority epoch/cursor失效依赖。等待释放守卫、交付重新校验；断连/RESET/feed过期清空回源，写者不等ACK。默认TTL=0严格，显式TTL允许有界陈旧；远端内核TTL仍0、数据仍DIRECT_IO。完整pending事件、服务端活跃过滤及跨导出/远端内核通知尚未实现，见[缓存契约](../docs/metadata-client-cache.md)。
 
 Access.Lookup 在一次调用中返回所请求 dentry 的名字与当前 inode 属性（含已存在的 pending 写状态，不含 Chunks）；FUSE Lookup 直接形成回复，远端不再追加 GetAttr RPC。SDK/Afero 也取得相同属性，不为 lookup 新建可变写状态。

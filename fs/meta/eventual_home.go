@@ -103,6 +103,14 @@ func NewHomeWriter(ctx context.Context, base Engine, config HomeConfig) (*HomeWr
 			h.sequence = marker.Sequence
 			return nil
 		}
+		// A new stream must include namespace initialization in its outbox.
+		// Adopting an existing live database would omit the baseline required
+		// by a fresh replica; that requires explicit snapshot bootstrap.
+		if _, err := tx.Get([]byte(stateBucket), []byte(stateVersion)); err == nil {
+			return ErrMutationSnapshot
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
 		marker = homeSequence{Version: MutationEventVersion, HomeIncarnation: config.HomeIncarnation, HomeEpoch: config.HomeEpoch}
 		value, err := json.Marshal(marker)
 		if err != nil {

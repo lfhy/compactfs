@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	MutationEventVersion      = 1
-	MaxMutationEventBytes     = 64 << 20
+	MutationEventVersion = 1
+	// Leave room for JSON/base64 framing inside the existing 64 MiB RPC bound.
+	MaxMutationEventBytes     = 32 << 20
 	MaxMutationEventReadLimit = 4096
 	mutationOutboxBucket      = "replica_outbox_v1"
 	mutationAckBucket         = "replica_outbox_ack_v1"
@@ -382,7 +383,7 @@ func ApplyMutationEvent(ctx context.Context, base Engine, event MutationEvent) e
 		if err != nil {
 			return err
 		}
-		if position.Sequence != 0 && (position.HomeIncarnation != event.HomeIncarnation || position.HomeEpoch != event.HomeEpoch) {
+		if (position.Sequence != 0 || position.HomeIncarnation != "" || position.HomeEpoch != "") && (position.HomeIncarnation != event.HomeIncarnation || position.HomeEpoch != event.HomeEpoch) {
 			return ErrHomeEpoch
 		}
 		if position.Sequence >= event.Sequence {
@@ -450,10 +451,70 @@ func readReplicaPosition(tx ReadTx, domain string) (homeSequence, error) {
 	if err != nil {
 		return position, err
 	}
-	if err := json.Unmarshal(value, &position); err != nil || position.Version != MutationEventVersion || position.Sequence == 0 {
+	if err := json.Unmarshal(value, &position); err != nil || position.Version != MutationEventVersion || !validEventToken(position.HomeIncarnation, 256) || !validEventToken(position.HomeEpoch, 256) {
 		return position, ErrMutationEvent
 	}
 	return position, nil
+}
+
+// MutationPosition describes the generation and durable event cursor of an
+// eventual replica. Reading it does not synchronize or publish Namespace RAM.
+type MutationPosition struct {
+	HomeIncarnation string
+	HomeEpoch       string
+	Sequence        uint64
+}
+
+func ReadMutationPosition(ctx context.Context, base Engine, domain string) (MutationPosition, error) {
+	var result MutationPosition
+	if base == nil || domain == "" || !validEventToken(domain, 128) {
+		return result, ErrMutationEvent
+	}
+	err := base.View(ctx, func(tx ReadTx) error {
+		position, err := readReplicaPosition(tx, domain)
+		result = MutationPosition{HomeIncarnation: position.HomeIncarnation, HomeEpoch: position.HomeEpoch, Sequence: position.Sequence}
+		return err
+	})
+	return result, err
+}
+
+// InitMutationReplica durably pins a replication-only engine to one Home.
+// Existing namespace state without a replica cursor requires explicit snapshot
+// installation, rather than applying event 1 over unrelated live metadata.
+func InitMutationReplica(ctx context.Context, base Engine, config HomeConfig) error {
+	if base == nil || config.Domain == "" || config.HomeIncarnation == "" || config.HomeEpoch == "" || !validEventToken(config.Domain, 128) || !validEventToken(config.HomeIncarnation, 256) || !validEventToken(config.HomeEpoch, 256) {
+		return ErrHomeWriter
+	}
+	syncer, ok := base.(Syncer)
+	if !ok {
+		return ErrHomeWriter
+	}
+	err := base.Update(ctx, func(tx Tx) error {
+		position, err := readReplicaPosition(tx, config.Domain)
+		if err != nil {
+			return err
+		}
+		if position.HomeIncarnation != "" || position.HomeEpoch != "" || position.Sequence != 0 {
+			if position.HomeIncarnation != config.HomeIncarnation || position.HomeEpoch != config.HomeEpoch {
+				return ErrHomeEpoch
+			}
+			return nil
+		}
+		if _, err := tx.Get([]byte(stateBucket), []byte(stateVersion)); err == nil {
+			return ErrMutationSnapshot
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		encoded, err := json.Marshal(homeSequence{Version: MutationEventVersion, HomeIncarnation: config.HomeIncarnation, HomeEpoch: config.HomeEpoch})
+		if err != nil {
+			return err
+		}
+		return tx.Put([]byte(mutationReplicaBucket), []byte(config.Domain), encoded)
+	})
+	if err != nil {
+		return err
+	}
+	return syncer.Sync(ctx)
 }
 
 // ReadMutationSequence is the durable eventual replica cursor. It is separate

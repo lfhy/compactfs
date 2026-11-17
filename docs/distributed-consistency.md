@@ -31,7 +31,9 @@ bucket edits、单调 sequence 和 outbox。成功返回需要本地 `Sync`，�
 Home 的进程内 owner 检查复用底层 scope 身份，每次事务还重新验证持久身份和序列。
 底层持久引擎仍由调用方独占；这些检查不能隔离网络分区中的另一台主机。
 切换 Home 必须先停止并隔离旧 writer，再通过显式离线恢复安装新代数；打开不同代数
-不会自动接管旧数据库。`HomeWriter.Close` 仅释放 writer，不关闭调用方借出的 Engine。
+不会自动接管旧数据库。已有 Namespace 但缺少 Home 标记的数据库也拒绝直接加入新流，
+需要明确的快照引导；否则从 event 1 开始的日志缺少初始基线。`HomeWriter.Close`
+仅释放 writer，不关闭调用方借出的 Engine。
 
 outbox 保存独立 Engine bucket 记录，按长度编码的 domain 隔离事件和每个副本的 ACK。
 事件 ID 绑定 domain、incarnation、epoch、sequence，XXH3-128 校验精确 payload。
@@ -43,7 +45,13 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 超限事务完整回滚并返回 `ErrMutationBackpressure`，不得丢弃事件继续写。
 一个副本 ACK 不删除事件；`Outbox.Prune` 只在调用方提供的完整副本集合均已确认后，
 按有界批次回收。落后于回收水位的副本返回 `ErrMutationSnapshot`，必须安装快照。
+每个事件 payload 最多 32 MiB，为现有 64 MiB RPC 的 JSON/base64 封装留出空间；
 每页最多 4096 个事件，并受 64 MiB payload 总量限制。
+
+`InitMutationReplica` 在接受第一个事件前持久绑定目标 Home，sequence 为 0 时也拒绝
+不同代数。它拒绝向已有、尚未加入复制流的 Namespace 直接覆盖事件。
+`ReadMutationPosition` 只读取当前位置，本身不保证新一次 Sync 或 Namespace RAM 发布；
+对外声明 durable cursor 的服务必须先完成自己的持久化和发布屏障。
 
 `metadata.changes` 继续只负责 FUSE 缓存失效提示，不是持久 outbox，也不参与提交确认。
 本步提供的仍是 Home/outbox/Apply 基础能力；网络 sender、运行时组装、快照安装、
