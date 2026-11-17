@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[RENAME 微优化筛选](metadata-rename-micro-screen-20261117.md)及[JSON](metadata-rename-micro-screen-20261117.json)保留 AVL 组合 108、独立发布 24 和唯一确认 12 个真实样本。AVL 无稳定收益；独立 RENAME 确认配对 +2.58% 未达事前 +3% 门，P95 +4.86%，两者均未采用。两轮含共同 AVL 的 RAM 组件与 no-AVL FUSE 证据分开，不能用中位数之比替代 gate 配对值、拼接 XFS 或重复求正。
+
 [UNLINK 最终 inode 发布优化](metadata-unlink-publication-validation-20261117.md)及[JSON](metadata-unlink-publication-validation-20261117.json)记录仅省去独占 mu 内随即删除的普通文件中间 attrs/timeOrders 更新；100k/16 目录六轮真实 FUSE 对照 P1/P16 吞吐约 +1.0%/+7.7%，各 6/6 胜、P95 下降。保留最初 race 失败与独立 bbolt 修复、RAM/真实挂载区别；不拼接其他轮次的 XFS 比值或外推其他负载。
 
 [RENAME/UNLINK 并发准入筛选](metadata-topology-admission-screen-20261117.md)与[JSON](metadata-topology-admission-screen-20261117.json)保留 108 个 16 目录 FUSE/XFS 样本及 12 个 100k UNLINK 确认样本。短窗口吞吐改善未复现且 RENAME P95 回退，运行时候选未采用；保留 V1 取消检查缺口、V2 校验范围、XFS 波动与普通重开/fsync 边界，不将组件或 profile 占比当成端到端收益。

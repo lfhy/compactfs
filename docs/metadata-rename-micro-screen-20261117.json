@@ -1,0 +1,5264 @@
+{
+  "schema": "compactfs-rename-micro-screen-v1",
+  "recorded_utc": "2026-11-17T03:59:41.391511+00:00",
+  "scope": "external report draft; no project source edits",
+  "mainline_observed_head": "9df24dc5c2caf3fde63537c35d8500d117637877",
+  "decisions": {
+    "avl_node_reuse": "not adopted; RENAME failed to show stable end-to-end improvement; UNLINK improvement cannot be attributed to AVL because candidate also includes independently adopted publication optimization",
+    "rename_final_publication": "not adopted; failed the single preregistered confirmation gate; stop this micro direction",
+    "rename_confirmation_gate_passed": false,
+    "gate_results": {
+      "paired_median": false,
+      "wins": true,
+      "p95": true
+    },
+    "actual_runtime_adoption_in_this_draft": "none; only root may apply runtime and documentation changes"
+  },
+  "confirmation_gate": {
+    "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm-gate.json",
+    "sha256": "ce38090ec88513f3315f6e3fff8183d159eba823b8cc98d73b5d48c2b144e760",
+    "value": {
+      "candidate": "regular-file rename index-only/final publication; no AVL/concurrent admission",
+      "recorded_ns": 1794887536519931748,
+      "plan": {
+        "files": 100000,
+        "directories": 16,
+        "workers": 16,
+        "blocks": 6,
+        "systems": [
+          "base",
+          "candidate"
+        ],
+        "engine": "native"
+      },
+      "adoption_confirmation": {
+        "minimum_paired_median_ratio": 1.03,
+        "minimum_wins": 5,
+        "maximum_p95_median_ratio": 1.05,
+        "p1_control": "prior 100k six pairs: no regression, all 6 wins"
+      },
+      "stop_policy": "only this independent confirmation; no further repetition to seek a positive"
+    },
+    "recorded_before_run_started": true
+  },
+  "experiments": {
+    "avl_plus_unlink": {
+      "report": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-multidir/report.json",
+        "sha256": "8376136703e8cf4640631f203e2bd83b3b52dd5cbcb0e431fb4610834e6dd8fc"
+      },
+      "status": "passed",
+      "samples": 108,
+      "plan": {
+        "files": 20000,
+        "blocks": 6,
+        "workers": [
+          1,
+          16
+        ],
+        "directories": 16,
+        "actions": [
+          "create",
+          "unlink",
+          "rename"
+        ],
+        "orders": [
+          [
+            "base",
+            "candidate",
+            "xfs"
+          ],
+          [
+            "base",
+            "xfs",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base",
+            "xfs"
+          ],
+          [
+            "candidate",
+            "xfs",
+            "base"
+          ],
+          [
+            "xfs",
+            "base",
+            "candidate"
+          ],
+          [
+            "xfs",
+            "candidate",
+            "base"
+          ]
+        ],
+        "systems": [
+          "base",
+          "candidate",
+          "xfs"
+        ],
+        "expected_samples": 108,
+        "formal_default_matrix": true,
+        "smoke_or_reduced_matrix": false,
+        "path_mode": "relative",
+        "root_argument": ".",
+        "cwd_leaf": "entries",
+        "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+        "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+        "mount_policy": [
+          "--writeback=false",
+          "--metadata-backup=false",
+          "--worker-mode",
+          "local",
+          "--metadata-engine",
+          "native",
+          "--cache=",
+          "--kernel-metadata-cache=true"
+        ],
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+        "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+        "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+        "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+      },
+      "environment": {
+        "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+        "controller_affinity": [
+          0
+        ],
+        "workload_cpus": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "runtime_env": {
+          "GOMAXPROCS": "8",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "uid": 0,
+        "gid": 0,
+        "umask": "0022",
+        "whole_host_cpu_exclusive": false,
+        "findmnt": {
+          "target": "/data1",
+          "source": "/dev/nvme3n1",
+          "fstype": "xfs",
+          "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+        }
+      },
+      "cells": [
+        {
+          "action": "create",
+          "workers": 1,
+          "median_ops": {
+            "base": 18266.286004170997,
+            "candidate": 17915.50762131226,
+            "xfs": 76783.13473169437
+          },
+          "ratio_of_medians": 0.9807964036707495,
+          "paired_ratios": [
+            0.942180886026876,
+            1.007943089001853,
+            0.9535541104270243,
+            1.019322493410536,
+            1.0149288803543337,
+            0.9937608637386366
+          ],
+          "paired_median": 1.0008519763702448,
+          "wins": 3,
+          "cv": {
+            "base": 0.036131362173512635,
+            "candidate": 0.0543145928238588,
+            "xfs": 0.015217476983637119
+          },
+          "p95_us_median": {
+            "base": 59.821,
+            "candidate": 62.262,
+            "xfs": 17.3375
+          },
+          "p95_median_ratio": 1.0408050684542218
+        },
+        {
+          "action": "create",
+          "workers": 16,
+          "median_ops": {
+            "base": 40293.22214620597,
+            "candidate": 40629.10387319507,
+            "xfs": 132852.85196069052
+          },
+          "ratio_of_medians": 1.0083359361475321,
+          "paired_ratios": [
+            0.9918472457726972,
+            0.9956031943506027,
+            1.0058998295502508,
+            1.0334569878050537,
+            1.0254234540299385,
+            1.0083524068690202
+          ],
+          "paired_median": 1.0071261182096354,
+          "wins": 4,
+          "cv": {
+            "base": 0.026756433297068283,
+            "candidate": 0.026058109548596397,
+            "xfs": 0.6576667403897513
+          },
+          "p95_us_median": {
+            "base": 1624.7379999999998,
+            "candidate": 1560.3965,
+            "xfs": 152.3185
+          },
+          "p95_median_ratio": 0.960398845844684
+        },
+        {
+          "action": "unlink",
+          "workers": 1,
+          "median_ops": {
+            "base": 37514.59142335238,
+            "candidate": 37672.543397617126,
+            "xfs": 111066.09090461207
+          },
+          "ratio_of_medians": 1.0042104143553705,
+          "paired_ratios": [
+            0.9559838270822342,
+            1.0125546136227521,
+            0.9878680844422685,
+            1.031644930871139,
+            1.0240712365538445,
+            1.0081059391964837
+          ],
+          "paired_median": 1.010330276409618,
+          "wins": 4,
+          "cv": {
+            "base": 0.02039633386691037,
+            "candidate": 0.014498071559105322,
+            "xfs": 0.009946217218286492
+          },
+          "p95_us_median": {
+            "base": 29.250999999999998,
+            "candidate": 29.0765,
+            "xfs": 8.006
+          },
+          "p95_median_ratio": 0.9940343919865988
+        },
+        {
+          "action": "unlink",
+          "workers": 16,
+          "median_ops": {
+            "base": 52765.54047304247,
+            "candidate": 56239.990497203165,
+            "xfs": 149320.79976297764
+          },
+          "ratio_of_medians": 1.0658469522535408,
+          "paired_ratios": [
+            1.1442750977866736,
+            0.9678852047700776,
+            1.1201928771192604,
+            1.1475634153139285,
+            1.046373030893034,
+            1.0383765785741743
+          ],
+          "paired_median": 1.083282954006147,
+          "wins": 5,
+          "cv": {
+            "base": 0.04631362006904478,
+            "candidate": 0.03070734713364333,
+            "xfs": 0.8129669920560938
+          },
+          "p95_us_median": {
+            "base": 1180.663,
+            "candidate": 1161.8815,
+            "xfs": 102.23599999999999
+          },
+          "p95_median_ratio": 0.9840924124834944
+        },
+        {
+          "action": "rename",
+          "workers": 1,
+          "median_ops": {
+            "base": 19141.397588387998,
+            "candidate": 19061.860241963703,
+            "xfs": 99002.18638675523
+          },
+          "ratio_of_medians": 0.9958447471739187,
+          "paired_ratios": [
+            1.0119908678358158,
+            0.9861411094986394,
+            1.0032338791286417,
+            1.0014713670705369,
+            0.9978449679696104,
+            0.9864617878115551
+          ],
+          "paired_median": 0.9996581675200736,
+          "wins": 3,
+          "cv": {
+            "base": 0.00800580650003582,
+            "candidate": 0.009679798830143315,
+            "xfs": 0.0024532185942323557
+          },
+          "p95_us_median": {
+            "base": 55.9305,
+            "candidate": 55.8425,
+            "xfs": 10.908
+          },
+          "p95_median_ratio": 0.9984266187500559
+        },
+        {
+          "action": "rename",
+          "workers": 16,
+          "median_ops": {
+            "base": 25409.743639386572,
+            "candidate": 25650.313804221863,
+            "xfs": 560722.618678502
+          },
+          "ratio_of_medians": 1.0094676344731945,
+          "paired_ratios": [
+            0.98132735335154,
+            1.0776156938489716,
+            0.9779260552355374,
+            0.9744310763149248,
+            1.0603739932168328,
+            1.0232225528926258
+          ],
+          "paired_median": 1.002274953122083,
+          "wins": 3,
+          "cv": {
+            "base": 0.026198778377939238,
+            "candidate": 0.024584794917015082,
+            "xfs": 0.048008256292995086
+          },
+          "p95_us_median": {
+            "base": 1617.745,
+            "candidate": 1670.2555,
+            "xfs": 12.9115
+          },
+          "p95_median_ratio": 1.0324590711144217
+        }
+      ],
+      "correctness": {
+        "case_count": 108,
+        "all_cases_passed": true,
+        "manifest_count": 432,
+        "manifest_field_rows": 5769072,
+        "manifest_fields": [
+          "path",
+          "ino",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "rdev",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "hardlink_guard_all_nlink_2": true,
+        "normal_closed_mount_generations": 216,
+        "all_mounts_closed": true,
+        "fsync_count": 4104,
+        "all_fsync_ok": true,
+        "fresh_fuse_reopen_cases": 72,
+        "verification_reopen_kinds": [
+          "fresh ordinary FUSE mount; identical config and argv",
+          "path and directory-FD reopen only; XFS remained mounted"
+        ],
+        "failure_count": 0,
+        "owned_mounts_remaining": [],
+        "owned_daemons_remaining": []
+      },
+      "provenance": {
+        "base": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-multidir/provenance/compactfs-base",
+          "sha256": "30f410e562d59e252a81ed09310c202a3de1ca7a44e3ee6b34c5523b26ec8818",
+          "original_path": "/data1/cpfs-topology-combined-1794883935/compactfs-base",
+          "source_root": "/data1/cpfs-topology-combined-1794883935/baseline",
+          "source_manifest": {
+            "path": "/data1/cpfs-topology-combined-1794883935/base-source-shas.json",
+            "sha256": "108586857556398e5855a7c212e63f20c8c4634f82a510367895f6d41a11d4e1"
+          },
+          "source_content_sha256": "d2d5ee2d1095d780e070e0fda009dddb10c7b8551bc526a127cad641bf623dc7",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "/data1/cpfs-topology-combined-1794883935/compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-topology-combined-1794883935/baseline"
+        },
+        "candidate": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-multidir/provenance/compactfs-candidate",
+          "sha256": "30ffea9ab6849e4fd1f00e5459938684fda408d3ecbb4bc24c2db578ad601d04",
+          "original_path": "/data1/cpfs-topology-combined-1794883935/compactfs-candidate",
+          "source_root": "/data1/cpfs-topology-combined-1794883935/candidate",
+          "source_manifest": {
+            "path": "/data1/cpfs-topology-combined-1794883935/candidate-source-shas.json",
+            "sha256": "b3c58f20374d61f65b3e29de946336124493d928e8ca8a6be6900d45778e8298"
+          },
+          "source_content_sha256": "91820453647b2a7efe2483a20fbaea43f8141b6c28c4dad8301057f9d5afbeea",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "/data1/cpfs-topology-combined-1794883935/compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-topology-combined-1794883935/candidate"
+        },
+        "helper": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-multidir/provenance/mutation-helper",
+          "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc",
+          "original_path": null
+        },
+        "helper_source": {
+          "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+          "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6",
+          "original_path": null
+        },
+        "build_record": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-multidir/provenance/build-record.json",
+          "sha256": "362bca4def8067d1ccc44e753dfea426245d6f8b500ff67393a50b60da10f5ca",
+          "original_path": null
+        }
+      },
+      "build_record": {
+        "recorded_utc": "2026-11-17T03:20:56.738132+00:00",
+        "baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+        "combined_candidates": [
+          "AVL node reuse V2",
+          "final unretained regular-file unlink publication omission"
+        ],
+        "excluded": "no concurrent topology admission changes; no rename publication omission",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "base": {
+          "source_root": "/data1/cpfs-topology-combined-1794883935/baseline",
+          "source_file_count": 1601,
+          "source_manifest": "/data1/cpfs-topology-combined-1794883935/base-source-shas.json",
+          "source_manifest_sha256": "108586857556398e5855a7c212e63f20c8c4634f82a510367895f6d41a11d4e1",
+          "source_content_sha256": "d2d5ee2d1095d780e070e0fda009dddb10c7b8551bc526a127cad641bf623dc7",
+          "binary": "/data1/cpfs-topology-combined-1794883935/compactfs-base",
+          "binary_sha256": "30f410e562d59e252a81ed09310c202a3de1ca7a44e3ee6b34c5523b26ec8818",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "/data1/cpfs-topology-combined-1794883935/compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-topology-combined-1794883935/baseline"
+        },
+        "candidate": {
+          "source_root": "/data1/cpfs-topology-combined-1794883935/candidate",
+          "source_file_count": 1603,
+          "source_manifest": "/data1/cpfs-topology-combined-1794883935/candidate-source-shas.json",
+          "source_manifest_sha256": "b3c58f20374d61f65b3e29de946336124493d928e8ca8a6be6900d45778e8298",
+          "source_content_sha256": "91820453647b2a7efe2483a20fbaea43f8141b6c28c4dad8301057f9d5afbeea",
+          "binary": "/data1/cpfs-topology-combined-1794883935/compactfs-candidate",
+          "binary_sha256": "30ffea9ab6849e4fd1f00e5459938684fda408d3ecbb4bc24c2db578ad601d04",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "/data1/cpfs-topology-combined-1794883935/compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-topology-combined-1794883935/candidate"
+        },
+        "validation": {
+          "ordinary_meta_core": {
+            "passed": true,
+            "log": "/data1/cpfs-topology-combined-1794883935/normal.txt",
+            "sha256": "b37d00c98bf398ab5af4909b5a298a0cf4d5dec63ed203d7904280b521c5df4b"
+          },
+          "race_meta_core": {
+            "passed": true,
+            "log": "/data1/cpfs-topology-combined-1794883935/race.txt",
+            "sha256": "e2567a447e1efc70144fd0143d693c6d581c89ba69d0bf85c168d800e3397cbe"
+          },
+          "cpu_affinity": "0-3"
+        },
+        "patches": {
+          "/data1/cpfs-topology-combined-1794883935/runtime.patch": "980a65533b96093d23af4eca184b376cbc4e8ad38a1b286f5e020c0f9fd91fc5",
+          "/data1/cpfs-topology-combined-1794883935/all.patch": "a991a27c944fd866af895bf584c8a6d20865791fd7dcdb7e2c36d1c6d17e6f44"
+        }
+      },
+      "case_measurements": [
+        {
+          "name": "create-p1-b00-base",
+          "action": "create",
+          "workers": 1,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.188226347,
+            "ops_per_second": 16831.809907679148,
+            "errors": 0,
+            "p50_us": 56.488,
+            "p95_us": 69.432
+          },
+          "directory_fsync_seconds": 0.00020783697254955769,
+          "parent_fsync_seconds": 2.470589242875576e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b00-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.261144611,
+            "ops_per_second": 15858.60957225309,
+            "errors": 0,
+            "p50_us": 60.977,
+            "p95_us": 76.03
+          },
+          "directory_fsync_seconds": 0.0005504274740815163,
+          "parent_fsync_seconds": 3.1084055081009865e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b00-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.269621686,
+            "ops_per_second": 74178.00955372707,
+            "errors": 0,
+            "p50_us": 12.355,
+            "p95_us": 18.236
+          },
+          "directory_fsync_seconds": 0.04372638207860291,
+          "parent_fsync_seconds": 2.1010637283325195e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b01-base",
+          "action": "create",
+          "workers": 1,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.16765504,
+            "ops_per_second": 17128.34639929272,
+            "errors": 0,
+            "p50_us": 54.913,
+            "p95_us": 70.174
+          },
+          "directory_fsync_seconds": 0.0001941351220011711,
+          "parent_fsync_seconds": 4.007108509540558e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b01-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.265403651,
+            "ops_per_second": 75356.91360930073,
+            "errors": 0,
+            "p50_us": 12.139,
+            "p95_us": 18.256
+          },
+          "directory_fsync_seconds": 0.016910410951822996,
+          "parent_fsync_seconds": 2.1399464458227158e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b01-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.158453342,
+            "ops_per_second": 17264.39837919687,
+            "errors": 0,
+            "p50_us": 54.812,
+            "p95_us": 67.065
+          },
+          "directory_fsync_seconds": 0.0003746922593563795,
+          "parent_fsync_seconds": 2.432800829410553e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b02-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.141759572,
+            "ops_per_second": 17516.822709851564,
+            "errors": 0,
+            "p50_us": 54.497,
+            "p95_us": 64.901
+          },
+          "directory_fsync_seconds": 0.00032309279777109623,
+          "parent_fsync_seconds": 2.917391248047352e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b02-base",
+          "action": "create",
+          "workers": 1,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.088729533,
+            "ops_per_second": 18370.035342836614,
+            "errors": 0,
+            "p50_us": 52.818,
+            "p95_us": 59.693
+          },
+          "directory_fsync_seconds": 0.00034272740595042706,
+          "parent_fsync_seconds": 2.532382495701313e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b02-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.259723741,
+            "ops_per_second": 77004.8972920038,
+            "errors": 0,
+            "p50_us": 12.008,
+            "p95_us": 17.464
+          },
+          "directory_fsync_seconds": 0.016220451099798083,
+          "parent_fsync_seconds": 2.2852327674627304e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b03-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.075373895,
+            "ops_per_second": 18598.182541896276,
+            "errors": 0,
+            "p50_us": 52.354,
+            "p95_us": 58.285
+          },
+          "directory_fsync_seconds": 0.00022902246564626694,
+          "parent_fsync_seconds": 2.4067005142569542e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b03-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.257735375,
+            "ops_per_second": 77598.97142563376,
+            "errors": 0,
+            "p50_us": 11.971,
+            "p95_us": 16.83
+          },
+          "directory_fsync_seconds": 0.01448847888968885,
+          "parent_fsync_seconds": 2.173241227865219e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b03-base",
+          "action": "create",
+          "workers": 1,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.0961528,
+            "ops_per_second": 18245.631448462293,
+            "errors": 0,
+            "p50_us": 53.072,
+            "p95_us": 59.789
+          },
+          "directory_fsync_seconds": 0.0002239698078483343,
+          "parent_fsync_seconds": 3.0180905014276505e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b04-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.259973524,
+            "ops_per_second": 76930.9108569071,
+            "errors": 0,
+            "p50_us": 12.024,
+            "p95_us": 16.883
+          },
+          "directory_fsync_seconds": 0.02057754062116146,
+          "parent_fsync_seconds": 2.192799001932144e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b04-base",
+          "action": "create",
+          "workers": 1,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.093676656,
+            "ops_per_second": 18286.940559879702,
+            "errors": 0,
+            "p50_us": 53.035,
+            "p95_us": 59.853
+          },
+          "directory_fsync_seconds": 0.00022706855088472366,
+          "parent_fsync_seconds": 3.0779046937823296e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b04-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.077589452,
+            "ops_per_second": 18559.944107544958,
+            "errors": 0,
+            "p50_us": 52.495,
+            "p95_us": 58.664
+          },
+          "directory_fsync_seconds": 0.00022226502187550068,
+          "parent_fsync_seconds": 2.447003498673439e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b05-xfs",
+          "action": "create",
+          "workers": 1,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.260976139,
+            "ops_per_second": 76635.35860648165,
+            "errors": 0,
+            "p50_us": 12.055,
+            "p95_us": 17.211
+          },
+          "directory_fsync_seconds": 2.234312705695629e-05,
+          "parent_fsync_seconds": 2.5171320885419846e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b05-candidate",
+          "action": "create",
+          "workers": 1,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.092049238,
+            "ops_per_second": 18314.19253277296,
+            "errors": 0,
+            "p50_us": 53.099,
+            "p95_us": 59.623
+          },
+          "directory_fsync_seconds": 0.00020555593073368073,
+          "parent_fsync_seconds": 2.735201269388199e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p1-b05-base",
+          "action": "create",
+          "workers": 1,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.085235794,
+            "ops_per_second": 18429.17466469043,
+            "errors": 0,
+            "p50_us": 52.684,
+            "p95_us": 58.872
+          },
+          "directory_fsync_seconds": 0.00021652830764651299,
+          "parent_fsync_seconds": 2.9275892302393913e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b00-base",
+          "action": "create",
+          "workers": 16,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.487601598,
+            "ops_per_second": 41017.09281108632,
+            "errors": 0,
+            "p50_us": 95.341,
+            "p95_us": 1559.097
+          },
+          "directory_fsync_seconds": 0.00023490097373723984,
+          "parent_fsync_seconds": 2.4555949494242668e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b00-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.49160957,
+            "ops_per_second": 40682.69053427906,
+            "errors": 0,
+            "p50_us": 94.49,
+            "p95_us": 1537.613
+          },
+          "directory_fsync_seconds": 0.0002323840744793415,
+          "parent_fsync_seconds": 2.423115074634552e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b00-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.190479394,
+            "ops_per_second": 104998.2340872,
+            "errors": 0,
+            "p50_us": 141.519,
+            "p95_us": 189.963
+          },
+          "directory_fsync_seconds": 0.016385602299124002,
+          "parent_fsync_seconds": 2.3988541215658188e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b01-base",
+          "action": "create",
+          "workers": 16,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.490740852,
+            "ops_per_second": 40754.70774134777,
+            "errors": 0,
+            "p50_us": 87.997,
+            "p95_us": 1664.991
+          },
+          "directory_fsync_seconds": 0.0002604981418699026,
+          "parent_fsync_seconds": 2.6863068342208862e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b01-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.051498207,
+            "ops_per_second": 388363.0356295706,
+            "errors": 0,
+            "p50_us": 13.084,
+            "p95_us": 19.655
+          },
+          "directory_fsync_seconds": 0.015131955966353416,
+          "parent_fsync_seconds": 2.2959429770708084e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b01-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.492908073,
+            "ops_per_second": 40575.51721211107,
+            "errors": 0,
+            "p50_us": 97.642,
+            "p95_us": 1543.413
+          },
+          "directory_fsync_seconds": 0.00024779466912150383,
+          "parent_fsync_seconds": 2.5774119421839714e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b02-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.496641975,
+            "ops_per_second": 40270.458412219385,
+            "errors": 0,
+            "p50_us": 94.198,
+            "p95_us": 1577.38
+          },
+          "directory_fsync_seconds": 0.00023559993132948875,
+          "parent_fsync_seconds": 2.4723121896386147e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b02-base",
+          "action": "create",
+          "workers": 16,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.499572078,
+            "ops_per_second": 40034.26308385474,
+            "errors": 0,
+            "p50_us": 92.887,
+            "p95_us": 1584.485
+          },
+          "directory_fsync_seconds": 0.0002470749896019697,
+          "parent_fsync_seconds": 2.6619993150234222e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b02-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.139525494,
+            "ops_per_second": 143342.9793124402,
+            "errors": 0,
+            "p50_us": 88.099,
+            "p95_us": 138.124
+          },
+          "directory_fsync_seconds": 0.02038427605293691,
+          "parent_fsync_seconds": 2.327142283320427e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b03-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.490833577,
+            "ops_per_second": 40747.008634252416,
+            "errors": 0,
+            "p50_us": 93.456,
+            "p95_us": 1608.792
+          },
+          "directory_fsync_seconds": 0.00024517462588846684,
+          "parent_fsync_seconds": 2.6728957891464233e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b03-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.163448469,
+            "ops_per_second": 122362.7246089408,
+            "errors": 0,
+            "p50_us": 115.266,
+            "p95_us": 166.513
+          },
+          "directory_fsync_seconds": 0.01722872373647988,
+          "parent_fsync_seconds": 2.8759241104125977e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b03-base",
+          "action": "create",
+          "workers": 16,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.50725539,
+            "ops_per_second": 39427.870840367024,
+            "errors": 0,
+            "p50_us": 93.927,
+            "p95_us": 1713.538
+          },
+          "directory_fsync_seconds": 0.00033155293203890324,
+          "parent_fsync_seconds": 3.4638913348317146e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b04-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.044093082,
+            "ops_per_second": 453585.89358757006,
+            "errors": 0,
+            "p50_us": 13.017,
+            "p95_us": 19.293
+          },
+          "directory_fsync_seconds": 0.020284205209463835,
+          "parent_fsync_seconds": 2.5150366127490997e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b04-base",
+          "action": "create",
+          "workers": 16,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.49319172,
+            "ops_per_second": 40552.181208557195,
+            "errors": 0,
+            "p50_us": 87.958,
+            "p95_us": 1725.63
+          },
+          "directory_fsync_seconds": 0.00023557059466838837,
+          "parent_fsync_seconds": 2.6551075279712677e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b04-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.480963955,
+            "ops_per_second": 41583.15772332669,
+            "errors": 0,
+            "p50_us": 94.477,
+            "p95_us": 1620.765
+          },
+          "directory_fsync_seconds": 0.00025156140327453613,
+          "parent_fsync_seconds": 2.4382956326007843e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b05-xfs",
+          "action": "create",
+          "workers": 16,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.192184125,
+            "ops_per_second": 104066.86816614015,
+            "errors": 0,
+            "p50_us": 141.823,
+            "p95_us": 190.999
+          },
+          "directory_fsync_seconds": 0.018367658369243145,
+          "parent_fsync_seconds": 2.610962837934494e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b05-candidate",
+          "action": "create",
+          "workers": 16,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.524070375,
+            "ops_per_second": 38162.81353434642,
+            "errors": 0,
+            "p50_us": 96.633,
+            "p95_us": 1523.237
+          },
+          "directory_fsync_seconds": 0.0002573856618255377,
+          "parent_fsync_seconds": 2.7806032449007034e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "create-p16-b05-base",
+          "action": "create",
+          "workers": 16,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "create",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.528447624,
+            "ops_per_second": 37846.702476611004,
+            "errors": 0,
+            "p50_us": 90.512,
+            "p95_us": 1551.251
+          },
+          "directory_fsync_seconds": 0.0002615151461213827,
+          "parent_fsync_seconds": 3.0523864552378654e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b00-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.508675593,
+            "ops_per_second": 39317.789717502725,
+            "errors": 0,
+            "p50_us": 24.846,
+            "p95_us": 27.717
+          },
+          "directory_fsync_seconds": 0.00034590158611536026,
+          "parent_fsync_seconds": 3.8146041333675385e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b00-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.532096442,
+            "ops_per_second": 37587.17108655277,
+            "errors": 0,
+            "p50_us": 26.177,
+            "p95_us": 28.977
+          },
+          "directory_fsync_seconds": 0.00027703563682734966,
+          "parent_fsync_seconds": 4.050927236676216e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b00-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.177681783,
+            "ops_per_second": 112560.77951446491,
+            "errors": 0,
+            "p50_us": 5.509,
+            "p95_us": 7.739
+          },
+          "directory_fsync_seconds": 0.020814387360587716,
+          "parent_fsync_seconds": 2.65403650701046e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b01-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.541698629,
+            "ops_per_second": 36920.898317429564,
+            "errors": 0,
+            "p50_us": 26.559,
+            "p95_us": 29.924
+          },
+          "directory_fsync_seconds": 0.00034256489016115665,
+          "parent_fsync_seconds": 4.220311529934406e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b01-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.179037127,
+            "ops_per_second": 111708.67369872396,
+            "errors": 0,
+            "p50_us": 5.508,
+            "p95_us": 7.839
+          },
+          "directory_fsync_seconds": 0.021718519972637296,
+          "parent_fsync_seconds": 4.738103598356247e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b01-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.534982135,
+            "ops_per_second": 37384.42593040981,
+            "errors": 0,
+            "p50_us": 26.3,
+            "p95_us": 29.509
+          },
+          "directory_fsync_seconds": 0.0002781378570944071,
+          "parent_fsync_seconds": 3.702589310705662e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b02-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.53880741,
+            "ops_per_second": 37119.01438029592,
+            "errors": 0,
+            "p50_us": 26.357,
+            "p95_us": 30.869
+          },
+          "directory_fsync_seconds": 0.00038751098327338696,
+          "parent_fsync_seconds": 6.648572161793709e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b02-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.532270644,
+            "ops_per_second": 37574.86952445944,
+            "errors": 0,
+            "p50_us": 26.087,
+            "p95_us": 29.148
+          },
+          "directory_fsync_seconds": 0.0003263549879193306,
+          "parent_fsync_seconds": 3.152620047330856e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b02-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.18198808,
+            "ops_per_second": 109897.3075599237,
+            "errors": 0,
+            "p50_us": 5.513,
+            "p95_us": 9.306
+          },
+          "directory_fsync_seconds": 0.025728354463353753,
+          "parent_fsync_seconds": 3.3618416637182236e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b03-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.521054006,
+            "ops_per_second": 38383.73713606954,
+            "errors": 0,
+            "p50_us": 25.533,
+            "p95_us": 28.516
+          },
+          "directory_fsync_seconds": 0.00030092988163232803,
+          "parent_fsync_seconds": 2.95308418571949e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b03-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.180213943,
+            "ops_per_second": 110979.204311622,
+            "errors": 0,
+            "p50_us": 5.524,
+            "p95_us": 8.091
+          },
+          "directory_fsync_seconds": 0.0445139582734555,
+          "parent_fsync_seconds": 2.983957529067993e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b03-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.537542724,
+            "ops_per_second": 37206.344923013035,
+            "errors": 0,
+            "p50_us": 26.454,
+            "p95_us": 29.559
+          },
+          "directory_fsync_seconds": 0.00031817820854485035,
+          "parent_fsync_seconds": 4.0727900341153145e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b04-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.179932202,
+            "ops_per_second": 111152.97749760211,
+            "errors": 0,
+            "p50_us": 5.529,
+            "p95_us": 7.921
+          },
+          "directory_fsync_seconds": 0.019827333046123385,
+          "parent_fsync_seconds": 4.569999873638153e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b04-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.529451581,
+            "ops_per_second": 37774.9367793464,
+            "errors": 0,
+            "p50_us": 26.159,
+            "p95_us": 28.614
+          },
+          "directory_fsync_seconds": 0.0002335293684154749,
+          "parent_fsync_seconds": 3.4556956961750984e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b04-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.517006593,
+            "ops_per_second": 38684.22621836856,
+            "errors": 0,
+            "p50_us": 25.386,
+            "p95_us": 28.181
+          },
+          "directory_fsync_seconds": 0.0002730798441916704,
+          "parent_fsync_seconds": 3.269384615123272e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b05-xfs",
+          "action": "unlink",
+          "workers": 1,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.183114139,
+            "ops_per_second": 109221.49490597227,
+            "errors": 0,
+            "p50_us": 5.55,
+            "p95_us": 8.937
+          },
+          "directory_fsync_seconds": 0.02433135500177741,
+          "parent_fsync_seconds": 2.569751814007759e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b05-candidate",
+          "action": "unlink",
+          "workers": 1,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.529690255,
+            "ops_per_second": 37757.91570868148,
+            "errors": 0,
+            "p50_us": 26.059,
+            "p95_us": 29.176
+          },
+          "directory_fsync_seconds": 0.00032864976674318314,
+          "parent_fsync_seconds": 3.7321122363209724e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p1-b05-base",
+          "action": "unlink",
+          "workers": 1,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.533983892,
+            "ops_per_second": 37454.31332224531,
+            "errors": 0,
+            "p50_us": 26.24,
+            "p95_us": 29.354
+          },
+          "directory_fsync_seconds": 0.0003370384220033884,
+          "parent_fsync_seconds": 4.453514702618122e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b00-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.405543708,
+            "ops_per_second": 49316.50918376473,
+            "errors": 0,
+            "p50_us": 52.922,
+            "p95_us": 1229.885
+          },
+          "directory_fsync_seconds": 0.00026759644970297813,
+          "parent_fsync_seconds": 3.0125025659799576e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b00-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.354411023,
+            "ops_per_second": 56431.653368749765,
+            "errors": 0,
+            "p50_us": 49.132,
+            "p95_us": 1146.415
+          },
+          "directory_fsync_seconds": 0.0002807183191180229,
+          "parent_fsync_seconds": 3.30659095197916e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b00-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.051395055,
+            "ops_per_second": 389142.4962965795,
+            "errors": 0,
+            "p50_us": 6.494,
+            "p95_us": 37.484
+          },
+          "directory_fsync_seconds": 0.020377338165417314,
+          "parent_fsync_seconds": 2.7439091354608536e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b01-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.370297037,
+            "ops_per_second": 54010.69412283739,
+            "errors": 0,
+            "p50_us": 51.203,
+            "p95_us": 1183.292
+          },
+          "directory_fsync_seconds": 0.00031329388730227947,
+          "parent_fsync_seconds": 2.9002781957387924e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b01-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.248479736,
+            "ops_per_second": 80489.46091925983,
+            "errors": 0,
+            "p50_us": 116.474,
+            "p95_us": 157.718
+          },
+          "directory_fsync_seconds": 0.029285495169460773,
+          "parent_fsync_seconds": 3.046821802854538e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b01-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.382583632,
+            "ops_per_second": 52276.15174085649,
+            "errors": 0,
+            "p50_us": 49.178,
+            "p95_us": 1180.377
+          },
+          "directory_fsync_seconds": 0.0002866862341761589,
+          "parent_fsync_seconds": 3.0439114198088646e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b02-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.346316454,
+            "ops_per_second": 57750.64906387613,
+            "errors": 0,
+            "p50_us": 53.319,
+            "p95_us": 1109.405
+          },
+          "directory_fsync_seconds": 0.00029166508466005325,
+          "parent_fsync_seconds": 3.325706347823143e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b02-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.387941225,
+            "ops_per_second": 51554.20128397027,
+            "errors": 0,
+            "p50_us": 51.706,
+            "p95_us": 1178.034
+          },
+          "directory_fsync_seconds": 0.0003033238463103771,
+          "parent_fsync_seconds": 3.039417788386345e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b02-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.11372459,
+            "ops_per_second": 175863.46101577504,
+            "errors": 0,
+            "p50_us": 7.146,
+            "p95_us": 92.268
+          },
+          "directory_fsync_seconds": 0.020642157876864076,
+          "parent_fsync_seconds": 2.923887223005295e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b03-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.362343511,
+            "ops_per_second": 55196.24166803418,
+            "errors": 0,
+            "p50_us": 43.684,
+            "p95_us": 1353.221
+          },
+          "directory_fsync_seconds": 0.0003426813054829836,
+          "parent_fsync_seconds": 4.415586590766907e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b03-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.162895449,
+            "ops_per_second": 122778.13851018023,
+            "errors": 0,
+            "p50_us": 11.582,
+            "p95_us": 112.204
+          },
+          "directory_fsync_seconds": 0.02676961850374937,
+          "parent_fsync_seconds": 4.332046955823898e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b03-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.415812157,
+            "ops_per_second": 48098.64181051349,
+            "errors": 0,
+            "p50_us": 52.49,
+            "p95_us": 1218.486
+          },
+          "directory_fsync_seconds": 0.0003594558220356703,
+          "parent_fsync_seconds": 6.19920901954174e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b04-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.281737322,
+            "ops_per_second": 70988.10998139608,
+            "errors": 0,
+            "p50_us": 118.204,
+            "p95_us": 160.27
+          },
+          "directory_fsync_seconds": 0.020848394371569157,
+          "parent_fsync_seconds": 4.270812496542931e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b04-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.37007829,
+            "ops_per_second": 54042.61892801116,
+            "errors": 0,
+            "p50_us": 54.231,
+            "p95_us": 1116.667
+          },
+          "directory_fsync_seconds": 0.0003850553184747696,
+          "parent_fsync_seconds": 3.6661047488451004e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b04-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.353677206,
+            "ops_per_second": 56548.73896510028,
+            "errors": 0,
+            "p50_us": 49.511,
+            "p95_us": 1177.348
+          },
+          "directory_fsync_seconds": 0.0002939880359917879,
+          "parent_fsync_seconds": 3.2602809369564056e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b05-xfs",
+          "action": "unlink",
+          "workers": 16,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.032739706,
+            "ops_per_second": 610879.0347720288,
+            "errors": 0,
+            "p50_us": 6.186,
+            "p95_us": 18.22
+          },
+          "directory_fsync_seconds": 0.02018937678076327,
+          "parent_fsync_seconds": 3.569992259144783e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b05-candidate",
+          "action": "unlink",
+          "workers": 16,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.356834911,
+            "ops_per_second": 56048.327625656566,
+            "errors": 0,
+            "p50_us": 52.698,
+            "p95_us": 1106.187
+          },
+          "directory_fsync_seconds": 0.0003036460839211941,
+          "parent_fsync_seconds": 3.2538315281271935e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "unlink-p16-b05-base",
+          "action": "unlink",
+          "workers": 16,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "unlink",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.370529014,
+            "ops_per_second": 53976.87966211467,
+            "errors": 0,
+            "p50_us": 54.433,
+            "p95_us": 1117.807
+          },
+          "directory_fsync_seconds": 0.0003096305299550295,
+          "parent_fsync_seconds": 3.264797851443291e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b00-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.045619546,
+            "ops_per_second": 19127.41596741345,
+            "errors": 0,
+            "p50_us": 51.386,
+            "p95_us": 55.999
+          },
+          "directory_fsync_seconds": 0.0002927742898464203,
+          "parent_fsync_seconds": 3.296602517366409e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b00-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.033230219,
+            "ops_per_second": 19356.770284319377,
+            "errors": 0,
+            "p50_us": 50.556,
+            "p95_us": 54.762
+          },
+          "directory_fsync_seconds": 0.00031505385413765907,
+          "parent_fsync_seconds": 3.984593786299229e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b00-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.201767039,
+            "ops_per_second": 99124.21820295435,
+            "errors": 0,
+            "p50_us": 9.655,
+            "p95_us": 10.932
+          },
+          "directory_fsync_seconds": 0.015255676116794348,
+          "parent_fsync_seconds": 3.940192982554436e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b01-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.039920237,
+            "ops_per_second": 19232.244251440603,
+            "errors": 0,
+            "p50_us": 51.003,
+            "p95_us": 55.801
+          },
+          "directory_fsync_seconds": 0.000306886387988925,
+          "parent_fsync_seconds": 4.535098560154438e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b01-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.201500067,
+            "ops_per_second": 99255.55012346472,
+            "errors": 0,
+            "p50_us": 9.625,
+            "p95_us": 10.86
+          },
+          "directory_fsync_seconds": 0.01848843228071928,
+          "parent_fsync_seconds": 3.2498501241207123e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b01-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.054534921,
+            "ops_per_second": 18965.706684264467,
+            "errors": 0,
+            "p50_us": 51.443,
+            "p95_us": 56.183
+          },
+          "directory_fsync_seconds": 0.00033230986446142197,
+          "parent_fsync_seconds": 3.751390613615513e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b02-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.059763171,
+            "ops_per_second": 18872.14100970112,
+            "errors": 0,
+            "p50_us": 51.573,
+            "p95_us": 56.937
+          },
+          "directory_fsync_seconds": 0.00033263489603996277,
+          "parent_fsync_seconds": 4.287483170628548e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b02-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.063190317,
+            "ops_per_second": 18811.307514946075,
+            "errors": 0,
+            "p50_us": 51.871,
+            "p95_us": 57.231
+          },
+          "directory_fsync_seconds": 0.00031290575861930847,
+          "parent_fsync_seconds": 4.123011603951454e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b02-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.201944785,
+            "ops_per_second": 99036.97191289194,
+            "errors": 0,
+            "p50_us": 9.653,
+            "p95_us": 10.908
+          },
+          "directory_fsync_seconds": 0.016092563280835748,
+          "parent_fsync_seconds": 5.219830200076103e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b03-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.043949556,
+            "ops_per_second": 19158.01379966294,
+            "errors": 0,
+            "p50_us": 51.04,
+            "p95_us": 55.414
+          },
+          "directory_fsync_seconds": 0.0003602062352001667,
+          "parent_fsync_seconds": 3.723287954926491e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b03-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.202957637,
+            "ops_per_second": 98542.73185098228,
+            "errors": 0,
+            "p50_us": 9.669,
+            "p95_us": 10.908
+          },
+          "directory_fsync_seconds": 0.02266479446552694,
+          "parent_fsync_seconds": 4.323897883296013e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b03-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.045485589,
+            "ops_per_second": 19129.86674367254,
+            "errors": 0,
+            "p50_us": 51.143,
+            "p95_us": 55.862
+          },
+          "directory_fsync_seconds": 0.0003084191121160984,
+          "parent_fsync_seconds": 2.9725953936576843e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b04-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.202086746,
+            "ops_per_second": 98967.40086061854,
+            "errors": 0,
+            "p50_us": 9.65,
+            "p95_us": 10.888
+          },
+          "directory_fsync_seconds": 0.020430671516805887,
+          "parent_fsync_seconds": 4.413072019815445e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b04-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.036373699,
+            "ops_per_second": 19298.058238353653,
+            "errors": 0,
+            "p50_us": 51.011,
+            "p95_us": 55.532
+          },
+          "directory_fsync_seconds": 0.0003503193147480488,
+          "parent_fsync_seconds": 3.6882003769278526e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b04-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.038611941,
+            "ops_per_second": 19256.470304725677,
+            "errors": 0,
+            "p50_us": 50.958,
+            "p95_us": 55.502
+          },
+          "directory_fsync_seconds": 0.0003148461692035198,
+          "parent_fsync_seconds": 4.147202707827091e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b05-xfs",
+          "action": "rename",
+          "workers": 1,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 0.202609668,
+            "ops_per_second": 98711.97261919407,
+            "errors": 0,
+            "p50_us": 9.667,
+            "p95_us": 10.971
+          },
+          "directory_fsync_seconds": 0.021889860508963466,
+          "parent_fsync_seconds": 3.907131031155586e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b05-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.058557718,
+            "ops_per_second": 18893.632023946,
+            "errors": 0,
+            "p50_us": 51.711,
+            "p95_us": 56.647
+          },
+          "directory_fsync_seconds": 0.0003612404689192772,
+          "parent_fsync_seconds": 4.161708056926727e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b05-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 1.044226739,
+            "ops_per_second": 19152.928433103454,
+            "errors": 0,
+            "p50_us": 51.167,
+            "p95_us": 56.707
+          },
+          "directory_fsync_seconds": 0.0003704228438436985,
+          "parent_fsync_seconds": 4.122802056372166e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.76597242,
+            "ops_per_second": 26110.600692385244,
+            "errors": 0,
+            "p50_us": 209.867,
+            "p95_us": 1557.214
+          },
+          "directory_fsync_seconds": 0.00031000212766230106,
+          "parent_fsync_seconds": 3.824918530881405e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.780547304,
+            "ops_per_second": 25623.0466718773,
+            "errors": 0,
+            "p50_us": 213.958,
+            "p95_us": 1596.589
+          },
+          "directory_fsync_seconds": 0.000334687065333128,
+          "parent_fsync_seconds": 3.2572075724601746e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.035901949,
+            "ops_per_second": 557072.8207541044,
+            "errors": 0,
+            "p50_us": 10.986,
+            "p95_us": 13.201
+          },
+          "directory_fsync_seconds": 0.020948758348822594,
+          "parent_fsync_seconds": 3.720168024301529e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.796919567,
+            "ops_per_second": 25096.635630732355,
+            "errors": 0,
+            "p50_us": 219.569,
+            "p95_us": 1611.063
+          },
+          "directory_fsync_seconds": 0.0003360360860824585,
+          "parent_fsync_seconds": 3.583473153412342e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.036109692,
+            "ops_per_second": 553867.9200033055,
+            "errors": 0,
+            "p50_us": 10.561,
+            "p95_us": 12.62
+          },
+          "directory_fsync_seconds": 0.015692454995587468,
+          "parent_fsync_seconds": 4.2228493839502335e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.739521122,
+            "ops_per_second": 27044.528418486472,
+            "errors": 0,
+            "p50_us": 209.505,
+            "p95_us": 1536.672
+          },
+          "directory_fsync_seconds": 0.00037846737541258335,
+          "parent_fsync_seconds": 5.363696254789829e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.795069082,
+            "ops_per_second": 25155.04684157747,
+            "errors": 0,
+            "p50_us": 210.27,
+            "p95_us": 1714.63
+          },
+          "directory_fsync_seconds": 0.00035348255187273026,
+          "parent_fsync_seconds": 4.489836283028126e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.777518771,
+            "ops_per_second": 25722.85164804079,
+            "errors": 0,
+            "p50_us": 212.76,
+            "p95_us": 1624.427
+          },
+          "directory_fsync_seconds": 0.0003136820159852505,
+          "parent_fsync_seconds": 3.836303949356079e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.034980767,
+            "ops_per_second": 571742.7522386801,
+            "errors": 0,
+            "p50_us": 10.596,
+            "p95_us": 12.819
+          },
+          "directory_fsync_seconds": 0.017047757748514414,
+          "parent_fsync_seconds": 4.20701690018177e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.778889571,
+            "ops_per_second": 25677.580936566424,
+            "errors": 0,
+            "p50_us": 206.875,
+            "p95_us": 1690.721
+          },
+          "directory_fsync_seconds": 0.00035150814801454544,
+          "parent_fsync_seconds": 3.966200165450573e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.035955004,
+            "ops_per_second": 556250.8072589841,
+            "errors": 0,
+            "p50_us": 11.049,
+            "p95_us": 13.004
+          },
+          "directory_fsync_seconds": 0.016927265329286456,
+          "parent_fsync_seconds": 4.610046744346619e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.758974203,
+            "ops_per_second": 26351.356766733217,
+            "errors": 0,
+            "p50_us": 213.542,
+            "p95_us": 1534.796
+          },
+          "directory_fsync_seconds": 0.00032543623819947243,
+          "parent_fsync_seconds": 3.845500759780407e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.035437593,
+            "ops_per_second": 564372.4166028996,
+            "errors": 0,
+            "p50_us": 10.605,
+            "p95_us": 12.594
+          },
+          "directory_fsync_seconds": 0.015963342040777206,
+          "parent_fsync_seconds": 4.207249730825424e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.811264441,
+            "ops_per_second": 24652.873944958228,
+            "errors": 0,
+            "p50_us": 219.074,
+            "p95_us": 1681.765
+          },
+          "directory_fsync_seconds": 0.00033262534998357296,
+          "parent_fsync_seconds": 3.92901711165905e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.765073876,
+            "ops_per_second": 26141.266389286568,
+            "errors": 0,
+            "p50_us": 206.484,
+            "p95_us": 1653.815
+          },
+          "directory_fsync_seconds": 0.00038083805702626705,
+          "parent_fsync_seconds": 4.840805195271969e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-xfs",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "xfs",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.031612504,
+            "ops_per_second": 632661.0508297603,
+            "errors": 0,
+            "p50_us": 11.05,
+            "p95_us": 13.192
+          },
+          "directory_fsync_seconds": 0.020358797628432512,
+          "parent_fsync_seconds": 4.7390349209308624e-06,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.791755501,
+            "ops_per_second": 25260.323388646717,
+            "errors": 0,
+            "p50_us": 210.73,
+            "p95_us": 1686.696
+          },
+          "directory_fsync_seconds": 0.0003615447785705328,
+          "parent_fsync_seconds": 3.7017976865172386e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 20000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 0.810142085,
+            "ops_per_second": 24687.027584797055,
+            "errors": 0,
+            "p50_us": 217.227,
+            "p95_us": 1679.454
+          },
+          "directory_fsync_seconds": 0.00034420634619891644,
+          "parent_fsync_seconds": 3.9498088881373405e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        }
+      ],
+      "prior_summary": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/micro-combined-summary.json",
+        "sha256": "959550908546800257d431045097c962d0767819a8ad01a3ed1ff918bb98209b"
+      }
+    },
+    "rename_independent_initial": {
+      "report": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent/report.json",
+        "sha256": "961c1b6a16276dcd6cdc7c63b8beb93caf21be3bf9b23c92478d1af1d62eda59"
+      },
+      "status": "passed",
+      "samples": 24,
+      "plan": {
+        "files": 100000,
+        "blocks": 6,
+        "workers": [
+          1,
+          16
+        ],
+        "directories": 16,
+        "actions": [
+          "rename"
+        ],
+        "orders": [
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ],
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ],
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ]
+        ],
+        "systems": [
+          "base",
+          "candidate"
+        ],
+        "expected_samples": 24,
+        "formal_default_matrix": false,
+        "smoke_or_reduced_matrix": true,
+        "path_mode": "relative",
+        "root_argument": ".",
+        "cwd_leaf": "entries",
+        "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+        "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+        "mount_policy": [
+          "--writeback=false",
+          "--metadata-backup=false",
+          "--worker-mode",
+          "local",
+          "--metadata-engine",
+          "native",
+          "--cache=",
+          "--kernel-metadata-cache=true"
+        ],
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+        "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+        "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+        "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+      },
+      "environment": {
+        "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+        "controller_affinity": [
+          0
+        ],
+        "workload_cpus": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "runtime_env": {
+          "GOMAXPROCS": "8",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "uid": 0,
+        "gid": 0,
+        "umask": "0022",
+        "whole_host_cpu_exclusive": false,
+        "findmnt": {
+          "target": "/data1",
+          "source": "/dev/nvme3n1",
+          "fstype": "xfs",
+          "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+        }
+      },
+      "cells": [
+        {
+          "action": "rename",
+          "workers": 1,
+          "median_ops": {
+            "base": 19409.812917564297,
+            "candidate": 19445.409918648504
+          },
+          "ratio_of_medians": 1.001833969303846,
+          "paired_ratios": [
+            1.0011392478646657,
+            1.0022020120184094,
+            1.0036628260186353,
+            1.0021205168900107,
+            1.016316295070415,
+            1.0007853119666177
+          ],
+          "paired_median": 1.0021612644542102,
+          "wins": 6,
+          "cv": {
+            "base": 0.008700605004477408,
+            "candidate": 0.006506252708783973
+          },
+          "p95_us_median": {
+            "base": 54.911,
+            "candidate": 54.6335
+          },
+          "p95_median_ratio": 0.9949463677587368
+        },
+        {
+          "action": "rename",
+          "workers": 16,
+          "median_ops": {
+            "base": 23534.243617351545,
+            "candidate": 24741.278622807862
+          },
+          "ratio_of_medians": 1.0512884554558781,
+          "paired_ratios": [
+            1.0572954071481662,
+            1.079507431703056,
+            1.0632077250971956,
+            1.0801370214246515,
+            0.9996520631737189,
+            0.9942915372460496
+          ],
+          "paired_median": 1.0602515661226808,
+          "wins": 4,
+          "cv": {
+            "base": 0.03153538917546979,
+            "candidate": 0.01577498403143646
+          },
+          "p95_us_median": {
+            "base": 1905.7,
+            "candidate": 1698.6075
+          },
+          "p95_median_ratio": 0.8913299574959332
+        }
+      ],
+      "correctness": {
+        "case_count": 24,
+        "all_cases_passed": true,
+        "manifest_count": 96,
+        "manifest_field_rows": 9602016,
+        "manifest_fields": [
+          "path",
+          "ino",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "rdev",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "hardlink_guard_all_nlink_2": true,
+        "normal_closed_mount_generations": 72,
+        "all_mounts_closed": true,
+        "fsync_count": 912,
+        "all_fsync_ok": true,
+        "fresh_fuse_reopen_cases": 24,
+        "verification_reopen_kinds": [
+          "fresh ordinary FUSE mount; identical config and argv"
+        ],
+        "failure_count": 0,
+        "owned_mounts_remaining": [],
+        "owned_daemons_remaining": []
+      },
+      "provenance": {
+        "base": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent/provenance/compactfs-base",
+          "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+          "original_path": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-base",
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/baseline",
+          "source_manifest": {
+            "path": "/data1/cpfs-rename-publication-independent-1794883935/baseline-source-shas.json",
+            "sha256": "feed2d9b1f048423d985fbeb4bfa47f15df7eda16e25fa920845754fa643effa"
+          },
+          "source_content_sha256": "a467a40cff70c2b1acb14ba789de1ba028066377fe6d35f8129d712baf583ff0",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/baseline"
+        },
+        "candidate": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent/provenance/compactfs-candidate",
+          "sha256": "a3a8b4a6fd1cb09eb41271d1c99559054223aabb7e86fbad0fb53e8c1d556676",
+          "original_path": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-candidate",
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/candidate",
+          "source_manifest": {
+            "path": "/data1/cpfs-rename-publication-independent-1794883935/candidate-source-shas.json",
+            "sha256": "49e393b61052955504ad735ad06524cfeccf6289734f5c1ffee6293d561a8312"
+          },
+          "source_content_sha256": "12878518e52ac2b391e713ea17dfe1f7e049b13b0d37f897f350681930c2c5f5",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/candidate"
+        },
+        "helper": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent/provenance/mutation-helper",
+          "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc",
+          "original_path": null
+        },
+        "helper_source": {
+          "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+          "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6",
+          "original_path": null
+        },
+        "build_record": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent/provenance/build-record.json",
+          "sha256": "c7936f13594f6c9e38359de39afcff9d7900ebe882c3db42ed13d929e2f94323",
+          "original_path": null
+        }
+      },
+      "build_record": {
+        "recorded_utc": "2026-11-17T03:36:42.441955+00:00",
+        "baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+        "status": "frozen external FUSE comparison; no mainline candidate edits",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "baseline_runtime_change": "final unretained KindFile unlink skips invisible intermediate inode publications; byte-identical fs/meta/links.go to mainline working tree observed 2026-11-17 11:34 CST",
+        "candidate_runtime_change": "baseline plus only KindFile ordinary rename removes/adds dentry indices inside mu and publishes final source inode attributes once; original directory branch remains",
+        "excluded": [
+          "AVL node reuse",
+          "directoryTake and directoryInsertNode",
+          "rename_flags changes",
+          "concurrent topology admission",
+          "TLS/options/format/confirmation boundary changes"
+        ],
+        "base": {
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/baseline",
+          "source_file_count": 1601,
+          "source_manifest": "/data1/cpfs-rename-publication-independent-1794883935/baseline-source-shas.json",
+          "source_manifest_sha256": "feed2d9b1f048423d985fbeb4bfa47f15df7eda16e25fa920845754fa643effa",
+          "source_content_sha256": "a467a40cff70c2b1acb14ba789de1ba028066377fe6d35f8129d712baf583ff0",
+          "binary": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-base",
+          "binary_sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/baseline"
+        },
+        "candidate": {
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/candidate",
+          "source_file_count": 1601,
+          "source_manifest": "/data1/cpfs-rename-publication-independent-1794883935/candidate-source-shas.json",
+          "source_manifest_sha256": "49e393b61052955504ad735ad06524cfeccf6289734f5c1ffee6293d561a8312",
+          "source_content_sha256": "12878518e52ac2b391e713ea17dfe1f7e049b13b0d37f897f350681930c2c5f5",
+          "binary": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-candidate",
+          "binary_sha256": "a3a8b4a6fd1cb09eb41271d1c99559054223aabb7e86fbad0fb53e8c1d556676",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/candidate"
+        },
+        "patches": {
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-from-head.patch": "0f77102e69cb8701d70f368bdcc85fa13714694214f1b480da66d7dc26edbe8f",
+          "/data1/cpfs-rename-publication-independent-1794883935/runtime.patch": "13d9e2c7d268f2255e9dd1e7616184889c76ed7d1796cb30355eeb7f0e8766bc",
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-from-head.patch": "eb733698de0c14473f02508b7c47a2c43eb9a7156aec6728ae94593f242953f6"
+        },
+        "validation": {
+          "cpu_affinity": "0-3",
+          "base_full_normal_and_race_meta_core": {
+            "passed": true,
+            "reused_from": "/data1/cpfs-unlink-publication-candidate-1794883935",
+            "reuse_evidence": "all non-test .go files plus go.mod/go.sum are SHA-identical; bbolt cancellation fix included",
+            "normal_log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-normal.txt",
+            "race_log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-race.txt"
+          },
+          "base_related_specialized": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=0",
+              "GOWORK=off",
+              "go",
+              "test",
+              "./fs/meta",
+              "-run",
+              "Test(Rename|TypedUnlink|Hardlink|TimestampOrderStateReleasedAfterFinalUnlink|NamespaceRenameUpdatesDirectoryIndex|BoltSynchronousCancellation)",
+              "-count=1"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-specialized.txt"
+          },
+          "candidate_full_normal_meta_core": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=0",
+              "GOWORK=off",
+              "go",
+              "test",
+              "./fs/meta",
+              "./fs/core"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/candidate-normal.txt"
+          },
+          "candidate_full_race_meta_core": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=1",
+              "GOWORK=off",
+              "go",
+              "test",
+              "-race",
+              "./fs/meta",
+              "./fs/core"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/candidate-race.txt"
+          },
+          "FUSE_or_XFS_performance": "not run for this isolated candidate by this agent; root owns frozen real FUSE comparison",
+          "changed_files_candidate_vs_base": [
+            "fs/meta/links.go"
+          ],
+          "no_AVL_proof": {
+            "baseline_directory_index_sha256": "2d1467f9b7e97a799144610dbc0c3b7b12a6eacd79986f71b14b1bc451dc73a7",
+            "candidate_directory_index_sha256": "2d1467f9b7e97a799144610dbc0c3b7b12a6eacd79986f71b14b1bc451dc73a7",
+            "baseline_rename_flags_sha256": "5b9ac4de7fbba486e6fc63bb23a66ea3e8ba7697c104111a8437e563f17bc521",
+            "candidate_rename_flags_sha256": "5b9ac4de7fbba486e6fc63bb23a66ea3e8ba7697c104111a8437e563f17bc521"
+          }
+        },
+        "prior_component_context": {
+          "record": "/data1/cpfs-rename-publication-artifacts-1794883935/build-record.json",
+          "qualification": "prior component comparison included AVL node reuse on BOTH sides; its ~4% long confirmation cannot substitute for this no-AVL FUSE comparison"
+        },
+        "log_shas": {
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-normal.txt": "a296e1db5b0165e3dcdc4ab92a7b2436df4975e35f25b1ac2417ab001f51cdcb",
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-race.txt": "978428da5dc87edeebdc2fd49f734b43ced121e69c4c8d53bf3675b719da808d",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-specialized.txt": "c8c3d1f68f53900c4067382592f5d038683064ef507d73ee306ddaecccbb1aad",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-normal.txt": "1b4e9655122b7d6f20d9889f85e1042e306be1b8420e4239096656cdc2be4196",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-race.txt": "47f544e77a82715b83fe587772d5922293c4e5bb493333889886b683460795f7"
+        }
+      },
+      "case_measurements": [
+        {
+          "name": "rename-p1-b00-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.125540259,
+            "ops_per_second": 19510.13843358439,
+            "errors": 0,
+            "p50_us": 50.419,
+            "p95_us": 54.42
+          },
+          "directory_fsync_seconds": 0.00020057335495948792,
+          "parent_fsync_seconds": 2.096337266266346e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b00-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.119707643,
+            "ops_per_second": 19532.365317134183,
+            "errors": 0,
+            "p50_us": 50.3,
+            "p95_us": 54.45
+          },
+          "directory_fsync_seconds": 0.00020478107035160065,
+          "parent_fsync_seconds": 2.3865140974521637e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b01-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.222283032,
+            "ops_per_second": 19148.71319444794,
+            "errors": 0,
+            "p50_us": 51.305,
+            "p95_us": 55.908
+          },
+          "directory_fsync_seconds": 0.000217043561860919,
+          "parent_fsync_seconds": 2.2591091692447662e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b01-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.233782562,
+            "ops_per_second": 19106.640143221142,
+            "errors": 0,
+            "p50_us": 51.371,
+            "p95_us": 56.069
+          },
+          "directory_fsync_seconds": 0.00022412766702473164,
+          "parent_fsync_seconds": 2.469797618687153e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b02-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.145517079,
+            "ops_per_second": 19434.39278593054,
+            "errors": 0,
+            "p50_us": 50.574,
+            "p95_us": 54.586
+          },
+          "directory_fsync_seconds": 0.00021569500677287579,
+          "parent_fsync_seconds": 2.8891023248434067e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b02-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.126738727,
+            "ops_per_second": 19505.577585483225,
+            "errors": 0,
+            "p50_us": 50.349,
+            "p95_us": 54.208
+          },
+          "directory_fsync_seconds": 0.0002210182137787342,
+          "parent_fsync_seconds": 2.8826994821429253e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b03-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.147650109,
+            "ops_per_second": 19426.339763295673,
+            "errors": 0,
+            "p50_us": 50.529,
+            "p95_us": 54.817
+          },
+          "directory_fsync_seconds": 0.00021704332903027534,
+          "parent_fsync_seconds": 2.6796944439411163e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b03-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.158565788,
+            "ops_per_second": 19385.233049198054,
+            "errors": 0,
+            "p50_us": 50.64,
+            "p95_us": 54.917
+          },
+          "directory_fsync_seconds": 0.00021706102415919304,
+          "parent_fsync_seconds": 2.2996217012405396e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b04-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.239254195,
+            "ops_per_second": 19086.686058377054,
+            "errors": 0,
+            "p50_us": 50.963,
+            "p95_us": 58.448
+          },
+          "directory_fsync_seconds": 0.00020148721523582935,
+          "parent_fsync_seconds": 3.9424048736691475e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b04-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.155141387,
+            "ops_per_second": 19398.11006002191,
+            "errors": 0,
+            "p50_us": 50.516,
+            "p95_us": 55.598
+          },
+          "directory_fsync_seconds": 0.0002126565668731928,
+          "parent_fsync_seconds": 2.240506000816822e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b05-candidate",
+          "action": "rename",
+          "workers": 1,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.137563378,
+            "ops_per_second": 19464.480074001338,
+            "errors": 0,
+            "p50_us": 50.415,
+            "p95_us": 54.365
+          },
+          "directory_fsync_seconds": 0.00023160106502473354,
+          "parent_fsync_seconds": 2.8653070330619812e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p1-b05-base",
+          "action": "rename",
+          "workers": 1,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 1,
+            "directories": 16,
+            "seconds": 5.141597968,
+            "ops_per_second": 19449.206379490308,
+            "errors": 0,
+            "p50_us": 50.501,
+            "p95_us": 54.905
+          },
+          "directory_fsync_seconds": 0.00022472837008535862,
+          "parent_fsync_seconds": 2.866983413696289e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.295669553,
+            "ops_per_second": 23279.258044921597,
+            "errors": 0,
+            "p50_us": 225.969,
+            "p95_us": 2030.055
+          },
+          "directory_fsync_seconds": 0.00023520179092884064,
+          "parent_fsync_seconds": 2.471916377544403e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.062884908,
+            "ops_per_second": 24613.052612712603,
+            "errors": 0,
+            "p50_us": 230.234,
+            "p95_us": 1760.363
+          },
+          "directory_fsync_seconds": 0.00023299595341086388,
+          "parent_fsync_seconds": 2.57010105997324e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.054996987,
+            "ops_per_second": 24660.930777653375,
+            "errors": 0,
+            "p50_us": 232.007,
+            "p95_us": 1707.123
+          },
+          "directory_fsync_seconds": 0.0002431634347885847,
+          "parent_fsync_seconds": 2.3911939933896065e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.377399383,
+            "ops_per_second": 22844.61417625233,
+            "errors": 0,
+            "p50_us": 239.456,
+            "p95_us": 1995.553
+          },
+          "directory_fsync_seconds": 0.00033273082226514816,
+          "parent_fsync_seconds": 7.266714237630367e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.203583025,
+            "ops_per_second": 23789.229189781494,
+            "errors": 0,
+            "p50_us": 237.652,
+            "p95_us": 1815.847
+          },
+          "directory_fsync_seconds": 0.0002409042790532112,
+          "parent_fsync_seconds": 2.674013376235962e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 3.953679912,
+            "ops_per_second": 25292.892248683384,
+            "errors": 0,
+            "p50_us": 232.651,
+            "p95_us": 1670.686
+          },
+          "directory_fsync_seconds": 0.00026026228442788124,
+          "parent_fsync_seconds": 2.561090514063835e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.028744858,
+            "ops_per_second": 24821.62646796235,
+            "errors": 0,
+            "p50_us": 231.847,
+            "p95_us": 1690.092
+          },
+          "directory_fsync_seconds": 0.00023765047080814838,
+          "parent_fsync_seconds": 2.4407869204878807e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.351596471,
+            "ops_per_second": 22980.07194978259,
+            "errors": 0,
+            "p50_us": 229.484,
+            "p95_us": 2095.816
+          },
+          "directory_fsync_seconds": 0.00024396507069468498,
+          "parent_fsync_seconds": 2.5143148377537727e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.165861144,
+            "ops_per_second": 24004.640707726863,
+            "errors": 0,
+            "p50_us": 238.666,
+            "p95_us": 1765.994
+          },
+          "directory_fsync_seconds": 0.00023466860875487328,
+          "parent_fsync_seconds": 2.56979838013649e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.167311105,
+            "ops_per_second": 23996.288609223,
+            "errors": 0,
+            "p50_us": 233.05,
+            "p95_us": 1833.814
+          },
+          "directory_fsync_seconds": 0.00023965723812580109,
+          "parent_fsync_seconds": 2.4580862373113632e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.014935717,
+            "ops_per_second": 24906.999027800375,
+            "errors": 0,
+            "p50_us": 232.989,
+            "p95_us": 1676.744
+          },
+          "directory_fsync_seconds": 0.00025068875402212143,
+          "parent_fsync_seconds": 2.5409040972590446e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 3.992016606,
+            "ops_per_second": 25049.99599693549,
+            "errors": 0,
+            "p50_us": 230.998,
+            "p95_us": 1665.313
+          },
+          "directory_fsync_seconds": 0.00023267953656613827,
+          "parent_fsync_seconds": 2.342299558222294e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        }
+      ],
+      "prior_summary": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-independent-summary.json",
+        "sha256": "27c74d4ed2fb621bd34f520a052bae6568907641a703d9c355c18ed67e8485fe"
+      }
+    },
+    "rename_independent_confirmation": {
+      "report": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm/report.json",
+        "sha256": "518bd7ca3e4f75bc477581af9af60c1c875bd5d50bb69e431a29998000e78f69"
+      },
+      "status": "passed",
+      "samples": 12,
+      "plan": {
+        "files": 100000,
+        "blocks": 6,
+        "workers": [
+          16
+        ],
+        "directories": 16,
+        "actions": [
+          "rename"
+        ],
+        "orders": [
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ],
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ],
+          [
+            "base",
+            "candidate"
+          ],
+          [
+            "candidate",
+            "base"
+          ]
+        ],
+        "systems": [
+          "base",
+          "candidate"
+        ],
+        "expected_samples": 12,
+        "formal_default_matrix": false,
+        "smoke_or_reduced_matrix": true,
+        "path_mode": "relative",
+        "root_argument": ".",
+        "cwd_leaf": "entries",
+        "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+        "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+        "mount_policy": [
+          "--writeback=false",
+          "--metadata-backup=false",
+          "--worker-mode",
+          "local",
+          "--metadata-engine",
+          "native",
+          "--cache=",
+          "--kernel-metadata-cache=true"
+        ],
+        "codec": "raw",
+        "chunk_bytes": 4194304,
+        "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+        "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+        "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+        "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+      },
+      "environment": {
+        "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+        "controller_affinity": [
+          0
+        ],
+        "workload_cpus": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "runtime_env": {
+          "GOMAXPROCS": "8",
+          "GOGC": null,
+          "GOMEMLIMIT": null,
+          "GODEBUG": null
+        },
+        "uid": 0,
+        "gid": 0,
+        "umask": "0022",
+        "whole_host_cpu_exclusive": false,
+        "findmnt": {
+          "target": "/data1",
+          "source": "/dev/nvme3n1",
+          "fstype": "xfs",
+          "options": "rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota"
+        }
+      },
+      "cells": [
+        {
+          "action": "rename",
+          "workers": 16,
+          "median_ops": {
+            "base": 23061.776958110677,
+            "candidate": 23755.48390178546
+          },
+          "ratio_of_medians": 1.0300803769343025,
+          "paired_ratios": [
+            1.0407017270367405,
+            1.006550714334802,
+            0.9547482248494644,
+            1.0209830467659968,
+            1.0834429382986521,
+            1.0305228635010404
+          ],
+          "paired_median": 1.0257529551335187,
+          "wins": 5,
+          "cv": {
+            "base": 0.032045248994327556,
+            "candidate": 0.04470858710560785
+          },
+          "p95_us_median": {
+            "base": 1729.8274999999999,
+            "candidate": 1813.908
+          },
+          "p95_median_ratio": 1.0486062916678107
+        }
+      ],
+      "correctness": {
+        "case_count": 12,
+        "all_cases_passed": true,
+        "manifest_count": 48,
+        "manifest_field_rows": 4801008,
+        "manifest_fields": [
+          "path",
+          "ino",
+          "mode",
+          "size",
+          "nlink",
+          "uid",
+          "gid",
+          "rdev",
+          "atime_ns",
+          "mtime_ns",
+          "ctime_ns"
+        ],
+        "hardlink_guard_all_nlink_2": true,
+        "normal_closed_mount_generations": 36,
+        "all_mounts_closed": true,
+        "fsync_count": 456,
+        "all_fsync_ok": true,
+        "fresh_fuse_reopen_cases": 12,
+        "verification_reopen_kinds": [
+          "fresh ordinary FUSE mount; identical config and argv"
+        ],
+        "failure_count": 0,
+        "owned_mounts_remaining": [],
+        "owned_daemons_remaining": []
+      },
+      "provenance": {
+        "base": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm/provenance/compactfs-base",
+          "sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+          "original_path": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-base",
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/baseline",
+          "source_manifest": {
+            "path": "/data1/cpfs-rename-publication-independent-1794883935/baseline-source-shas.json",
+            "sha256": "feed2d9b1f048423d985fbeb4bfa47f15df7eda16e25fa920845754fa643effa"
+          },
+          "source_content_sha256": "a467a40cff70c2b1acb14ba789de1ba028066377fe6d35f8129d712baf583ff0",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/baseline"
+        },
+        "candidate": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm/provenance/compactfs-candidate",
+          "sha256": "a3a8b4a6fd1cb09eb41271d1c99559054223aabb7e86fbad0fb53e8c1d556676",
+          "original_path": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-candidate",
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/candidate",
+          "source_manifest": {
+            "path": "/data1/cpfs-rename-publication-independent-1794883935/candidate-source-shas.json",
+            "sha256": "49e393b61052955504ad735ad06524cfeccf6289734f5c1ffee6293d561a8312"
+          },
+          "source_content_sha256": "12878518e52ac2b391e713ea17dfe1f7e049b13b0d37f897f350681930c2c5f5",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/candidate"
+        },
+        "helper": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm/provenance/mutation-helper",
+          "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc",
+          "original_path": null
+        },
+        "helper_source": {
+          "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+          "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6",
+          "original_path": null
+        },
+        "build_record": {
+          "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-publication-confirm/provenance/build-record.json",
+          "sha256": "c7936f13594f6c9e38359de39afcff9d7900ebe882c3db42ed13d929e2f94323",
+          "original_path": null
+        }
+      },
+      "build_record": {
+        "recorded_utc": "2026-11-17T03:36:42.441955+00:00",
+        "baseline_commit": "324514c4135425f60c65c92dac239dd4007f149d",
+        "status": "frozen external FUSE comparison; no mainline candidate edits",
+        "go_version": "go version go1.26.0 linux/amd64",
+        "baseline_runtime_change": "final unretained KindFile unlink skips invisible intermediate inode publications; byte-identical fs/meta/links.go to mainline working tree observed 2026-11-17 11:34 CST",
+        "candidate_runtime_change": "baseline plus only KindFile ordinary rename removes/adds dentry indices inside mu and publishes final source inode attributes once; original directory branch remains",
+        "excluded": [
+          "AVL node reuse",
+          "directoryTake and directoryInsertNode",
+          "rename_flags changes",
+          "concurrent topology admission",
+          "TLS/options/format/confirmation boundary changes"
+        ],
+        "base": {
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/baseline",
+          "source_file_count": 1601,
+          "source_manifest": "/data1/cpfs-rename-publication-independent-1794883935/baseline-source-shas.json",
+          "source_manifest_sha256": "feed2d9b1f048423d985fbeb4bfa47f15df7eda16e25fa920845754fa643effa",
+          "source_content_sha256": "a467a40cff70c2b1acb14ba789de1ba028066377fe6d35f8129d712baf583ff0",
+          "binary": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-base",
+          "binary_sha256": "4d4d39fe7adf1494483d885846c42b928a0614b3bffb7f122fb9ded567b77ef4",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-base",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/baseline"
+        },
+        "candidate": {
+          "source_root": "/data1/cpfs-rename-publication-independent-1794883935/candidate",
+          "source_file_count": 1601,
+          "source_manifest": "/data1/cpfs-rename-publication-independent-1794883935/candidate-source-shas.json",
+          "source_manifest_sha256": "49e393b61052955504ad735ad06524cfeccf6289734f5c1ffee6293d561a8312",
+          "source_content_sha256": "12878518e52ac2b391e713ea17dfe1f7e049b13b0d37f897f350681930c2c5f5",
+          "binary": "/data1/cpfs-rename-publication-independent-1794883935/compactfs-candidate",
+          "binary_sha256": "a3a8b4a6fd1cb09eb41271d1c99559054223aabb7e86fbad0fb53e8c1d556676",
+          "build_command": [
+            "taskset",
+            "-c",
+            "0-3",
+            "env",
+            "CGO_ENABLED=0",
+            "GOWORK=off",
+            "go",
+            "build",
+            "-trimpath",
+            "-o",
+            "../compactfs-candidate",
+            "."
+          ],
+          "build_cwd": "/data1/cpfs-rename-publication-independent-1794883935/candidate"
+        },
+        "patches": {
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-from-head.patch": "0f77102e69cb8701d70f368bdcc85fa13714694214f1b480da66d7dc26edbe8f",
+          "/data1/cpfs-rename-publication-independent-1794883935/runtime.patch": "13d9e2c7d268f2255e9dd1e7616184889c76ed7d1796cb30355eeb7f0e8766bc",
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-from-head.patch": "eb733698de0c14473f02508b7c47a2c43eb9a7156aec6728ae94593f242953f6"
+        },
+        "validation": {
+          "cpu_affinity": "0-3",
+          "base_full_normal_and_race_meta_core": {
+            "passed": true,
+            "reused_from": "/data1/cpfs-unlink-publication-candidate-1794883935",
+            "reuse_evidence": "all non-test .go files plus go.mod/go.sum are SHA-identical; bbolt cancellation fix included",
+            "normal_log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-normal.txt",
+            "race_log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-race.txt"
+          },
+          "base_related_specialized": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=0",
+              "GOWORK=off",
+              "go",
+              "test",
+              "./fs/meta",
+              "-run",
+              "Test(Rename|TypedUnlink|Hardlink|TimestampOrderStateReleasedAfterFinalUnlink|NamespaceRenameUpdatesDirectoryIndex|BoltSynchronousCancellation)",
+              "-count=1"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/baseline-specialized.txt"
+          },
+          "candidate_full_normal_meta_core": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=0",
+              "GOWORK=off",
+              "go",
+              "test",
+              "./fs/meta",
+              "./fs/core"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/candidate-normal.txt"
+          },
+          "candidate_full_race_meta_core": {
+            "passed": true,
+            "command": [
+              "taskset",
+              "-c",
+              "0-3",
+              "env",
+              "CGO_ENABLED=1",
+              "GOWORK=off",
+              "go",
+              "test",
+              "-race",
+              "./fs/meta",
+              "./fs/core"
+            ],
+            "log": "/data1/cpfs-rename-publication-independent-1794883935/candidate-race.txt"
+          },
+          "FUSE_or_XFS_performance": "not run for this isolated candidate by this agent; root owns frozen real FUSE comparison",
+          "changed_files_candidate_vs_base": [
+            "fs/meta/links.go"
+          ],
+          "no_AVL_proof": {
+            "baseline_directory_index_sha256": "2d1467f9b7e97a799144610dbc0c3b7b12a6eacd79986f71b14b1bc451dc73a7",
+            "candidate_directory_index_sha256": "2d1467f9b7e97a799144610dbc0c3b7b12a6eacd79986f71b14b1bc451dc73a7",
+            "baseline_rename_flags_sha256": "5b9ac4de7fbba486e6fc63bb23a66ea3e8ba7697c104111a8437e563f17bc521",
+            "candidate_rename_flags_sha256": "5b9ac4de7fbba486e6fc63bb23a66ea3e8ba7697c104111a8437e563f17bc521"
+          }
+        },
+        "prior_component_context": {
+          "record": "/data1/cpfs-rename-publication-artifacts-1794883935/build-record.json",
+          "qualification": "prior component comparison included AVL node reuse on BOTH sides; its ~4% long confirmation cannot substitute for this no-AVL FUSE comparison"
+        },
+        "log_shas": {
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-normal.txt": "a296e1db5b0165e3dcdc4ab92a7b2436df4975e35f25b1ac2417ab001f51cdcb",
+          "/data1/cpfs-rename-publication-independent-1794883935/candidate-race.txt": "978428da5dc87edeebdc2fd49f734b43ced121e69c4c8d53bf3675b719da808d",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-specialized.txt": "c8c3d1f68f53900c4067382592f5d038683064ef507d73ee306ddaecccbb1aad",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-normal.txt": "1b4e9655122b7d6f20d9889f85e1042e306be1b8420e4239096656cdc2be4196",
+          "/data1/cpfs-rename-publication-independent-1794883935/baseline-reused-race.txt": "47f544e77a82715b83fe587772d5922293c4e5bb493333889886b683460795f7"
+        }
+      },
+      "case_measurements": [
+        {
+          "name": "rename-p16-b00-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.225811433,
+            "ops_per_second": 23664.09424213416,
+            "errors": 0,
+            "p50_us": 251.883,
+            "p95_us": 1709.287
+          },
+          "directory_fsync_seconds": 0.0002256415318697691,
+          "parent_fsync_seconds": 2.3378990590572357e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b00-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 0,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.060540425,
+            "ops_per_second": 24627.263746549204,
+            "errors": 0,
+            "p50_us": 244.055,
+            "p95_us": 1671.663
+          },
+          "directory_fsync_seconds": 0.00021473434753715992,
+          "parent_fsync_seconds": 2.4590175598859787e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.20560638,
+            "ops_per_second": 23777.78397796705,
+            "errors": 0,
+            "p50_us": 255.536,
+            "p95_us": 1744.423
+          },
+          "directory_fsync_seconds": 0.00025757518596947193,
+          "parent_fsync_seconds": 2.3219967260956764e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b01-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 1,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.233156106,
+            "ops_per_second": 23623.036215995384,
+            "errors": 0,
+            "p50_us": 256.256,
+            "p95_us": 1732.454
+          },
+          "directory_fsync_seconds": 0.00023107463493943214,
+          "parent_fsync_seconds": 2.429913729429245e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.429274626,
+            "ops_per_second": 22577.060228552196,
+            "errors": 0,
+            "p50_us": 289.154,
+            "p95_us": 1727.201
+          },
+          "directory_fsync_seconds": 0.0003555591683834791,
+          "parent_fsync_seconds": 3.523915074765682e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b02-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 2,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.639206977,
+            "ops_per_second": 21555.408175529654,
+            "errors": 0,
+            "p50_us": 283.448,
+            "p95_us": 1987.504
+          },
+          "directory_fsync_seconds": 0.00036712875589728355,
+          "parent_fsync_seconds": 4.718196578323841e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.428673254,
+            "ops_per_second": 22580.12598009562,
+            "errors": 0,
+            "p50_us": 272.224,
+            "p95_us": 1895.204
+          },
+          "directory_fsync_seconds": 0.00043992954306304455,
+          "parent_fsync_seconds": 6.615114398300648e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b03-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 3,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.521600312,
+            "ops_per_second": 22116.063583640338,
+            "errors": 0,
+            "p50_us": 284.265,
+            "p95_us": 1846.808
+          },
+          "directory_fsync_seconds": 0.0003483109176158905,
+          "parent_fsync_seconds": 3.6765821278095245e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.565097318,
+            "ops_per_second": 21905.338053956464,
+            "errors": 0,
+            "p50_us": 295.664,
+            "p95_us": 1887.206
+          },
+          "directory_fsync_seconds": 0.000301955034956336,
+          "parent_fsync_seconds": 4.398403689265251e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b04-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 4,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.213509689,
+            "ops_per_second": 23733.183825603868,
+            "errors": 0,
+            "p50_us": 250.934,
+            "p95_us": 1725.393
+          },
+          "directory_fsync_seconds": 0.000245080329477787,
+          "parent_fsync_seconds": 2.5950837880373e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-candidate",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "candidate",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.121128183,
+            "ops_per_second": 24265.200100426,
+            "errors": 0,
+            "p50_us": 229.044,
+            "p95_us": 1883.393
+          },
+          "directory_fsync_seconds": 0.00021431595087051392,
+          "parent_fsync_seconds": 2.518296241760254e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        },
+        {
+          "name": "rename-p16-b05-base",
+          "action": "rename",
+          "workers": 16,
+          "block": 5,
+          "system": "base",
+          "api": {
+            "action": "rename",
+            "root": ".",
+            "operations": 100000,
+            "concurrency": 16,
+            "directories": 16,
+            "seconds": 4.246916816,
+            "ops_per_second": 23546.49368766916,
+            "errors": 0,
+            "p50_us": 267.822,
+            "p95_us": 1706.2
+          },
+          "directory_fsync_seconds": 0.000227383803576231,
+          "parent_fsync_seconds": 2.5243032723665237e-05,
+          "status": "passed",
+          "verified_post_matches_reopen": true
+        }
+      ]
+    }
+  },
+  "component": {
+    "binding": {
+      "/data1/cpfs-rename-publication-v1-component-results.json": "2637a63c82c9a64c24395b943ba0b0d0e74a45bbcef44cc304c34197b7440b26",
+      "/data1/cpfs-rename-publication-v1-interleaved.txt": "d7484a7a8fb638c8eb89706ad684e7c819c6be7eb6ce0dbc0c9403f41a85c5d1",
+      "/data1/cpfs-rename-publication-v1-interleaved-long.txt": "40b504cea4f5bbdc489131f5cc001921967f92e122699852ef374b023abd1ca4",
+      "/data1/cpfs-rename-publication-artifacts-1794883935/build-record.json": "924746cbcac6f6d4a2af61d99d076665963cea7d8fbeb26e53de45041a7e51c9"
+    },
+    "value": {
+      "/data1/cpfs-rename-publication-v1-interleaved.txt": {
+        "rows": [
+          {
+            "round": 1,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5822.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 1,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6589.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 1,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5639.0,
+            "bytes": 3303,
+            "allocs": 42
+          },
+          {
+            "round": 1,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6617.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 2,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5463.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 2,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6611.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 2,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5701.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 2,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6539.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 3,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5158.0,
+            "bytes": 3312,
+            "allocs": 42
+          },
+          {
+            "round": 3,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6733.0,
+            "bytes": 4391,
+            "allocs": 50
+          },
+          {
+            "round": 3,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5421.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 3,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6521.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 4,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5344.0,
+            "bytes": 3307,
+            "allocs": 42
+          },
+          {
+            "round": 4,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6447.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 4,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5463.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 4,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6941.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 5,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5440.0,
+            "bytes": 3298,
+            "allocs": 42
+          },
+          {
+            "round": 5,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6864.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 5,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5115.0,
+            "bytes": 3312,
+            "allocs": 42
+          },
+          {
+            "round": 5,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5925.0,
+            "bytes": 4388,
+            "allocs": 50
+          },
+          {
+            "round": 6,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5529.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 6,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6470.0,
+            "bytes": 4401,
+            "allocs": 50
+          },
+          {
+            "round": 6,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5527.0,
+            "bytes": 3302,
+            "allocs": 42
+          },
+          {
+            "round": 6,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6786.0,
+            "bytes": 4400,
+            "allocs": 50
+          }
+        ],
+        "summary": {
+          "False": {
+            "baseline_median_ns": 5495.0,
+            "candidate_median_ns": 5442.0,
+            "median_throughput_pct": 0.9739066519661943,
+            "paired_median_pct": 2.73602632914699,
+            "wins": 4,
+            "pairs": [
+              {
+                "round": 1,
+                "baseline": 5822.0,
+                "candidate": 5639.0,
+                "throughput_pct": 3.2452562511083416
+              },
+              {
+                "round": 2,
+                "baseline": 5701.0,
+                "candidate": 5463.0,
+                "throughput_pct": 4.356580633351648
+              },
+              {
+                "round": 3,
+                "baseline": 5158.0,
+                "candidate": 5421.0,
+                "throughput_pct": -4.851503412654489
+              },
+              {
+                "round": 4,
+                "baseline": 5463.0,
+                "candidate": 5344.0,
+                "throughput_pct": 2.2267964071856383
+              },
+              {
+                "round": 5,
+                "baseline": 5440.0,
+                "candidate": 5115.0,
+                "throughput_pct": 6.353861192570864
+              },
+              {
+                "round": 6,
+                "baseline": 5527.0,
+                "candidate": 5529.0,
+                "throughput_pct": -0.03617290649303717
+              }
+            ]
+          },
+          "True": {
+            "baseline_median_ns": 6759.5,
+            "candidate_median_ns": 6495.5,
+            "median_throughput_pct": 4.064352243861125,
+            "paired_median_pct": 4.067557744128059,
+            "wins": 4,
+            "pairs": [
+              {
+                "round": 1,
+                "baseline": 6589.0,
+                "candidate": 6617.0,
+                "throughput_pct": -0.4231524860208502
+              },
+              {
+                "round": 2,
+                "baseline": 6539.0,
+                "candidate": 6611.0,
+                "throughput_pct": -1.0890939343518369
+              },
+              {
+                "round": 3,
+                "baseline": 6733.0,
+                "candidate": 6521.0,
+                "throughput_pct": 3.2510351173133056
+              },
+              {
+                "round": 4,
+                "baseline": 6941.0,
+                "candidate": 6447.0,
+                "throughput_pct": 7.66247867225065
+              },
+              {
+                "round": 5,
+                "baseline": 6864.0,
+                "candidate": 5925.0,
+                "throughput_pct": 15.84810126582279
+              },
+              {
+                "round": 6,
+                "baseline": 6786.0,
+                "candidate": 6470.0,
+                "throughput_pct": 4.8840803709428116
+              }
+            ]
+          }
+        }
+      },
+      "/data1/cpfs-rename-publication-v1-interleaved-long.txt": {
+        "rows": [
+          {
+            "round": 1,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5233.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 1,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6180.0,
+            "bytes": 4391,
+            "allocs": 50
+          },
+          {
+            "round": 1,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5001.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 1,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5947.0,
+            "bytes": 4389,
+            "allocs": 50
+          },
+          {
+            "round": 2,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 4982.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 2,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5952.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 2,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5253.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 2,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6231.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 3,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5233.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 3,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6184.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 3,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5023.0,
+            "bytes": 3303,
+            "allocs": 42
+          },
+          {
+            "round": 3,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5973.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 4,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5072.0,
+            "bytes": 3302,
+            "allocs": 42
+          },
+          {
+            "round": 4,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 6034.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 4,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5210.0,
+            "bytes": 3301,
+            "allocs": 42
+          },
+          {
+            "round": 4,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6174.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 5,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5270.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 5,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6239.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 5,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 5065.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 5,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5983.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 6,
+            "variant": "candidate",
+            "cross": false,
+            "ns": 4999.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 6,
+            "variant": "candidate",
+            "cross": true,
+            "ns": 5936.0,
+            "bytes": 4400,
+            "allocs": 50
+          },
+          {
+            "round": 6,
+            "variant": "baseline",
+            "cross": false,
+            "ns": 5244.0,
+            "bytes": 3311,
+            "allocs": 42
+          },
+          {
+            "round": 6,
+            "variant": "baseline",
+            "cross": true,
+            "ns": 6222.0,
+            "bytes": 4392,
+            "allocs": 50
+          }
+        ],
+        "summary": {
+          "False": {
+            "baseline_median_ns": 5238.5,
+            "candidate_median_ns": 5012.0,
+            "median_throughput_pct": 4.51915403032721,
+            "paired_median_pct": 4.409920325311811,
+            "wins": 6,
+            "pairs": [
+              {
+                "round": 1,
+                "baseline": 5233.0,
+                "candidate": 5001.0,
+                "throughput_pct": 4.639072185562898
+              },
+              {
+                "round": 2,
+                "baseline": 5253.0,
+                "candidate": 4982.0,
+                "throughput_pct": 5.43958249698917
+              },
+              {
+                "round": 3,
+                "baseline": 5233.0,
+                "candidate": 5023.0,
+                "throughput_pct": 4.180768465060725
+              },
+              {
+                "round": 4,
+                "baseline": 5210.0,
+                "candidate": 5072.0,
+                "throughput_pct": 2.720820189274442
+              },
+              {
+                "round": 5,
+                "baseline": 5270.0,
+                "candidate": 5065.0,
+                "throughput_pct": 4.0473840078973256
+              },
+              {
+                "round": 6,
+                "baseline": 5244.0,
+                "candidate": 4999.0,
+                "throughput_pct": 4.900980196039217
+              }
+            ]
+          },
+          "True": {
+            "baseline_median_ns": 6203.0,
+            "candidate_median_ns": 5962.5,
+            "median_throughput_pct": 4.033542976939208,
+            "paired_median_pct": 4.098365862067411,
+            "wins": 6,
+            "pairs": [
+              {
+                "round": 1,
+                "baseline": 6180.0,
+                "candidate": 5947.0,
+                "throughput_pct": 3.9179418194047466
+              },
+              {
+                "round": 2,
+                "baseline": 6231.0,
+                "candidate": 5952.0,
+                "throughput_pct": 4.6875
+              },
+              {
+                "round": 3,
+                "baseline": 6184.0,
+                "candidate": 5973.0,
+                "throughput_pct": 3.5325632010714925
+              },
+              {
+                "round": 4,
+                "baseline": 6174.0,
+                "candidate": 6034.0,
+                "throughput_pct": 2.3201856148491906
+              },
+              {
+                "round": 5,
+                "baseline": 6239.0,
+                "candidate": 5983.0,
+                "throughput_pct": 4.278789904730074
+              },
+              {
+                "round": 6,
+                "baseline": 6222.0,
+                "candidate": 5936.0,
+                "throughput_pct": 4.818059299191368
+              }
+            ]
+          }
+        }
+      }
+    },
+    "baseline_qualification": "BOTH sides include AVL reuse plus UNLINK publication; candidate adds ordinary regular-file rename final publication. This is not the isolated no-AVL product comparison.",
+    "short": "6 AB/BA pairs, 500ms, GOMAXPROCS4 CPU0–3; 4/6 pair wins per shape, mixed",
+    "long": "single preregistered longer confirmation, 6 AB/BA pairs, 2s, GOMAXPROCS3 CPU1–3; 6/6 pair wins per shape",
+    "concurrency": "one RAM caller",
+    "files": 1024,
+    "engine": "MemoryEngine",
+    "boundary": "RenameEntry RAM transaction acceptance/publication; no disk, fsync, network or FUSE; setup and Snapshot.Validate excluded",
+    "allocation_change": "none: same-dir42/cross-dir50 alloc/op"
+  },
+  "successor_overlay_validation": {
+    "binding": {
+      "/data1/cpfs-topology-successor-tests-1794883935/successor_test.go": "4449f35c2198185039915419a82919174f2b66ad2a702157a961746d96456b7c",
+      "/data1/cpfs-topology-successor-tests-1794883935/overlay.json": "10f0d75f0a664c505e07f38e4244d181d5e7df5a9e462159ab6e173090265c34",
+      "/data1/cpfs-topology-successor-tests-1794883935/combined-normal.txt": "8d510eb344b953ec8ddd453542334061b0ede1988147f34566519f57274eb6aa",
+      "/data1/cpfs-topology-successor-tests-1794883935/combined-race.txt": "f74a214093c0e29b4c0bc6565d2809c4ed424e1e693cd64d047a577246394799"
+    },
+    "normal_passed": true,
+    "race_passed": true,
+    "runtime_changed": false
+  },
+  "measurement_limits": [
+    "API return throughput excludes subsequent separately recorded directory/parent fsync; native asynchronous acceptance is not durable throughput.",
+    "Seed ordinary close, same-config measurement reopen and fresh verification reopen all remain mandatory. Full checks warm the namespace before timing; no physical cold-cache equality is claimed.",
+    "XFS exists only in the 20k combined experiment; no 100k independent/confirmation XFS ratio is calculated or spliced from another batch.",
+    "CPU affinity does not guarantee exclusive whole host or isolate memory/cache/I/O; auxiliary builds/component verification may use CPU0–3.",
+    "Prior component ratio is not no-AVL FUSE evidence, and sampled GC/counters do not establish GC causality.",
+    "Raw report labels formal_default_matrix=false/smoke_or_reduced_matrix=true for selected 24/12-cell workloads; they are intentional preplanned focused experiments, not the 108-cell matrix.",
+    "This report verifies raw-report aggregation and artifact identities. It does not rescan the full contents of every manifest; per-case full field/alias/reopen assertions are those recorded by the frozen runner."
+  ]
+}
