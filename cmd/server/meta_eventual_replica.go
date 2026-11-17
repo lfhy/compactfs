@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
@@ -48,17 +49,17 @@ func (s *MetadataReplicaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
-	base, err := meta.Open(selection)
+	base, err := replica.OpenReplicaStore(ctx, replica.ReplicaStoreConfig{Options: selection, Home: home, Limits: meta.MutationSnapshotLimits{MaxBytes: int64(c.eventual.snapshotBytes)}})
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, base.Close()) }()
-	receiver, err := replica.NewEventualReceiver(ctx, replica.EventualReceiverConfig{Engine: base, ReplicaID: c.eventual.replicaID, Home: home, SourcePrincipal: source})
+	receiver, err := replica.NewEventualReceiver(ctx, replica.EventualReceiverConfig{Engine: base, ReplicaID: c.eventual.replicaID, Home: home, SourcePrincipal: source, Snapshot: &replica.EventualSnapshotReceiverConfig{Store: base, Directory: filepath.Dir(selection.Path), MaxBytes: c.eventual.snapshotBytes}})
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, receiver.Close()) }()
-	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: cfg.Identities, Handler: receiver.HandleRPC, MaxMessageBytes: replica.EventualRPCMessageBytes, MaxInflight: 1, MaxConnections: 4})
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: cfg.Identities, Handler: receiver.HandleRPC, MaxMessageBytes: replica.EventualRPCMessageBytes, MaxInflight: 1, MaxConnections: 4, MaxCallDuration: max(c.eventual.timeout, c.eventual.snapshotTimeout)})
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,7 @@ type EventualReceiverConfig struct {
 	ReplicaID       string
 	Home            meta.HomeConfig
 	SourcePrincipal string
+	Snapshot        *EventualSnapshotReceiverConfig
 }
 
 // EventualReceiver applies one pinned stream to a borrowed native-only engine.
@@ -75,11 +77,16 @@ type EventualReceiverConfig struct {
 // The caller owns the RPC server/listener and stops it before closing receiver,
 // then closes the engine. Receiver.Close seals admission and joins admitted work.
 type EventualReceiver struct {
-	config EventualReceiverConfig
-	home   EventualHome
-	gate   chan struct{}
-	life   context.Context
-	cancel context.CancelFunc
+	config            EventualReceiverConfig
+	home              EventualHome
+	gate              chan struct{}
+	life              context.Context
+	cancel            context.CancelFunc
+	snapshotDirectory string
+	snapshotFailure   error
+	upload            *eventualSnapshotUpload
+	closeOnce         sync.Once
+	closeErr          error
 }
 
 func NewEventualReceiver(ctx context.Context, config EventualReceiverConfig) (*EventualReceiver, error) {
@@ -94,6 +101,10 @@ func NewEventualReceiver(ctx context.Context, config EventualReceiverConfig) (*E
 	}
 	life, cancel := context.WithCancel(context.Background())
 	r := &EventualReceiver{config: config, home: eventualHome(config.Home), gate: make(chan struct{}, 1), life: life, cancel: cancel}
+	if err := r.initSnapshots(); err != nil {
+		cancel()
+		return nil, err
+	}
 	r.gate <- struct{}{}
 	return r, nil
 }
@@ -102,7 +113,7 @@ func (r *EventualReceiver) HandleRPC(ctx context.Context, principal cluster.Prin
 	if len(principal.Roles) != 1 || principal.Roles[0] != "meta" || principal.ID != r.config.SourcePrincipal || principal.NamespaceID != "" {
 		return nil, cluster.Error(cluster.CodePermissionDenied, "pinned Meta replication identity required")
 	}
-	if method != "eventual.status" && method != "eventual.apply" {
+	if method != "eventual.status" && method != "eventual.apply" && method != "eventual.snapshot.begin" && method != "eventual.snapshot.receipt" && method != "eventual.snapshot.chunk" && method != "eventual.snapshot.commit" {
 		return nil, cluster.Error(cluster.CodeInvalidArgument, "unknown eventual replication method")
 	}
 	if r.life.Err() != nil {
@@ -124,6 +135,12 @@ func (r *EventualReceiver) HandleRPC(ctx context.Context, principal cluster.Prin
 	}
 	if err := op.Err(); err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(method, "eventual.snapshot.") {
+		return r.handleSnapshot(op, method, raw)
+	}
+	if method == "eventual.apply" && r.upload != nil {
+		return nil, cluster.Error(cluster.CodeUnavailable, "snapshot upload in progress")
 	}
 	if method == "eventual.status" {
 		var home EventualHome
@@ -174,10 +191,16 @@ func (r *EventualReceiver) status(sequence uint64) EventualStatus {
 }
 
 func (r *EventualReceiver) Close() error {
-	r.cancel()
-	<-r.gate
-	r.gate <- struct{}{}
-	return nil
+	r.closeOnce.Do(func() {
+		r.cancel()
+		<-r.gate
+		r.closeErr = errors.Join(r.clearUpload(), r.snapshotFailure)
+		if r.snapshotDirectory != "" {
+			r.closeErr = errors.Join(r.closeErr, os.Remove(r.snapshotDirectory))
+		}
+		r.gate <- struct{}{}
+	})
+	return r.closeErr
 }
 
 func decodeEventualRequest(raw json.RawMessage, value any) error {
@@ -193,13 +216,15 @@ func decodeEventualRequest(raw json.RawMessage, value any) error {
 }
 
 type EventualSenderConfig struct {
-	Outbox        *meta.Outbox
-	Home          meta.HomeConfig
-	ReplicaID     string
-	Endpoint      string
-	RPC           cluster.RPCClientConfig
-	Timeout       time.Duration
-	RetryInterval time.Duration
+	Outbox          *meta.Outbox
+	Home            meta.HomeConfig
+	ReplicaID       string
+	Endpoint        string
+	RPC             cluster.RPCClientConfig
+	Timeout         time.Duration
+	RetryInterval   time.Duration
+	SnapshotTimeout time.Duration
+	CaptureSnapshot func(context.Context) (*EventualSnapshot, error)
 }
 
 // EventualSender owns one peer's RPC connection and serializes delivery. It
@@ -234,7 +259,10 @@ func NewEventualSender(config EventualSenderConfig) (*EventualSender, error) {
 	if config.RetryInterval == 0 {
 		config.RetryInterval = time.Second
 	}
-	if config.Timeout <= 0 || config.RetryInterval <= 0 {
+	if config.SnapshotTimeout == 0 {
+		config.SnapshotTimeout = 10 * time.Minute
+	}
+	if config.Timeout <= 0 || config.RetryInterval <= 0 || config.SnapshotTimeout <= 0 {
 		return nil, errors.New("eventual timeout and retry interval must be positive")
 	}
 	if config.RPC.HandshakeTimeout < 0 || config.RPC.WriteTimeout < 0 || config.RPC.PingInterval < 0 {
@@ -252,14 +280,14 @@ func NewEventualSender(config EventualSenderConfig) (*EventualSender, error) {
 	return s, nil
 }
 
-// ReplicateOnce delivers at most one event after the peer's durable ACK cursor.
-// A failed or lost reply leaves that cursor unchanged, so a later call sends
-// the same immutable event. Status alone never advances the local ACK cursor.
+// ReplicateOnce delivers one event or repairs a missing baseline. Exact pending
+// snapshot receipts are reconciled before reading the old outbox cursor, since
+// installed images intentionally contain no historical event deduplication keys.
 func (s *EventualSender) ReplicateOnce(ctx context.Context) (bool, error) {
 	if s.life.Err() != nil {
 		return false, ErrEventualClosed
 	}
-	op, cancel := context.WithTimeout(ctx, s.config.Timeout)
+	op, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(s.life, cancel)
 	defer func() { stop(); cancel() }()
 	select {
@@ -280,50 +308,55 @@ func (s *EventualSender) ReplicateOnce(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	events, err := s.config.Outbox.Read(op, cursor, 1)
-	if err != nil {
-		return false, err
-	}
-	if len(events) != 0 {
-		event := events[0]
-		if (EventualHome{Domain: event.Domain, HomeIncarnation: event.HomeIncarnation, HomeEpoch: event.HomeEpoch}) != s.home {
-			return false, ErrEventualIdentity
-		}
-	}
-	if s.rpc == nil {
-		s.rpc, err = cluster.DialRPC(op, s.config.Endpoint, s.config.RPC)
-		if err != nil {
-			return false, err
-		}
-	}
 	var status EventualStatus
-	if err := s.rpc.Call(op, "eventual.status", s.home, &status); err != nil {
-		s.reset()
+	if err := s.call(op, "eventual.status", s.home, &status); err != nil {
 		return false, err
 	}
 	if !s.matches(status) {
 		s.reset()
 		return false, ErrEventualIdentity
 	}
-	if status.Sequence < cursor {
-		s.reset()
-		return false, meta.ErrMutationSnapshot
-	}
 	state, err := s.config.Outbox.State(op)
 	if err != nil {
 		return false, err
 	}
-	if status.Sequence > state.Head {
+	if status.Sequence > state.Head || cursor > state.Head {
 		s.reset()
 		return false, meta.ErrMutationEventConflict
+	}
+	pending, found, err := s.config.Outbox.PendingSnapshot(op, s.config.ReplicaID)
+	if err != nil {
+		return false, err
+	}
+	if found {
+		confirmed, err := s.confirmSnapshot(op, pending)
+		if err != nil {
+			return false, err
+		}
+		if confirmed {
+			return true, nil
+		}
+		return s.sendSnapshot(op)
+	}
+	if status.Sequence < cursor {
+		return s.sendSnapshot(op)
+	}
+	events, err := s.config.Outbox.Read(op, cursor, 1)
+	if errors.Is(err, meta.ErrMutationSnapshot) {
+		return s.sendSnapshot(op)
+	}
+	if err != nil {
+		return false, err
 	}
 	if len(events) == 0 {
 		return false, nil
 	}
 	event := events[0]
+	if (EventualHome{Domain: event.Domain, HomeIncarnation: event.HomeIncarnation, HomeEpoch: event.HomeEpoch}) != s.home {
+		return false, ErrEventualIdentity
+	}
 	var ack EventualAck
-	if err := s.rpc.Call(op, "eventual.apply", event, &ack); err != nil {
-		s.reset()
+	if err := s.call(op, "eventual.apply", event, &ack); err != nil {
 		return false, err
 	}
 	if !s.matches(ack.EventualStatus) || ack.Sequence != event.Sequence || ack.EventID != event.ID || ack.Hash != event.Hash {

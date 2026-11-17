@@ -35,3 +35,5 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 `CPFS_SUPERVISOR_BINARY`启用真实fence/replacement进程回归；paired场景必须显式生成paired测试材料，
 不能在默认Raft init后假定存在meta-a/meta-b。Compute持久门禁的独立换代阶段使用受认证的后继控制面，
 由生产注册handler实际安装门禁并取得ACK后发租约；不得让新代数节点向旧Meta注册成功。
+
+- eventual 在线恢复由 `meta_eventual_snapshot.go` 拥有单份源 spool lease，维护 serial→Files.Quiesce→Home capture 顺序，不反向取 services.mu；捕获释放全部门禁后才传输。StopCaptures 封闭/cancel/join在 services.Close 前，delivery.Close 后才关闭 reader/spool，最后 Home；constructor失败同序回收。目标先 OpenReplicaStore 恢复 intent 再创建receiver，绑定同一稳定引擎，RPC MaxCallDuration覆盖配置snapshot时限；flags/TOML在meta.replication统一绑定snapshot_bytes/snapshot_timeout。

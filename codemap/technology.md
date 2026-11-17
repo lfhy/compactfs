@@ -119,7 +119,7 @@ CLI `--metadata-engine`/`--metadata-cache-bytes` 对应 storage/block.storage �
 
 `github.com/coder/websocket v1.8.14` 提供握手、帧和取消，cluster 以有界 JSON 和 HMAC-SHA256 认证控制消息；bulk 使用已有 XXH3-128。标准 net/http 提供明文 HTTP stream、签名 HEAD 预探测，Nginx 可在入口终止 TLS。Data 利用 Local FileImporter 避免第二次完整写入，持久确认仍包含 RF3 实体/descriptor 和元数据。
 
-显式 eventual Home 的离线 bootstrap 使用 `CPFSMSNP`/version 1 确定二进制 record 流；同一 View 的 Home 身份/sequence 与所有 catalog/scope 业务 KV 成对捕获。footer 记录完整字节数/条数，XXH3-128 校验除最终摘要外的完整流，不充当认证。安装剥离复制账本并在新目标持久写入 cursor 与 snapshot receipt，Sync/重开验证后 NOREPLACE 发布；Published 与 Durable 分开表示目录同步失败。该格式独立于 mutation event/batch，遵守 native 单 KV 上限；只支持 namespace 副本库原语，不等同 placement/Auth/Data 协调备份、RPC 自动重建或提升协议，见[完整边界](../docs/distributed-consistency.md)。
+显式 eventual Home 的离线 bootstrap 使用 `CPFSMSNP`/version 1 确定二进制 record 流；同一 View 的 Home 身份/sequence 与所有 catalog/scope 业务 KV 成对捕获。footer 记录完整字节数/条数，XXH3-128 校验除最终摘要外的完整流，不充当认证。安装剥离复制账本并在新目标持久写入 cursor 与 snapshot receipt，Sync/重开验证后 NOREPLACE 发布；Published 与 Durable 分开表示目录同步失败。该格式独立于 mutation event/batch，遵守 native 单 KV 上限；只支持 namespace 副本库原语，不等同 placement/Auth/Data 协调备份、完整集群备份或提升协议；同代数 RPC 自动重建由 fs/replica 组装，见[完整边界](../docs/distributed-consistency.md)。
 
 独立 `utils/raft` 复用 bbolt/XXH3，实现持久 term/vote/commit、PreVote、冲突尾部修正、严格加权多数、当前 term 提交与新 quorum 读屏障。`fs/cluster/authority` 负责应用 WAL 和 native 水位门禁，具体 meta.Engine 适配由 `fs/replica` 拥有。权重直接影响票份额，priority只控制等待；不是标准单票库外包一层角色判断。native edits与应用marker同事务持久，Raft noop不消耗应用seq。一次性离线投票材料启动前持久消费，丢盘节点必须排除自身取得存活多数证据并追齐才能投票。当前保留全日志，不支持在线票权变更或日志压缩，见[共识说明](../docs/weighted-raft.md)。`fs/cluster/backup` 独立保存协调镜像，备份不替代共识。压缩仍复用codec/worker并可CPU回退。
 
@@ -171,3 +171,5 @@ FUSE 连续 READDIRPLUS 页可通过 core 的 `DirectoryPageReuseProvider` 复�
 源快照 offer 使用独立保留桶 `replica_snapshot_offer_v1`，每 peer 一条带版本的精确 Info/confirmed 记录；XXH3 用于镜像完整性，安装 ACK 的身份认证由 HMAC 传输负责。快照 ACK 不依赖已被回收的 S 事件，且不能仅凭对端 cursor 或任意 Info 推进源 ACK；该控制桶不进入快照业务镜像。
 
 `ReplicaStore` 的版本化0600 JSON安装 intent 位于交换库之外，只记录固定 Home、引擎、精确 Info、自有候选 job basename 与旧位置/receipt。数据库仍使用 native/bbolt；JSON 只是单条恢复协调记录，不是元数据存储。Linux 使用 RENAME_EXCHANGE，其他平台明确拒绝替换；旧库原地保留，无第二次 rename 窗口。
+
+在线 namespace snapshot 在现有 HMAC WS 上使用有界1MiB分块，不为元数据镜像新增bulk文件协议或TLS实现。独立token/精确offset约束单上传，XXH3验证完整确定流；只有durable install/receipt的精确Info确认源offer。默认1GiB、10分钟总deadline，RPC chunk默认10秒；源所有peers共享一个spoollease，目标每receiver一份upload。配置入口为meta.replication.snapshot_bytes/snapshot_timeout。

@@ -379,7 +379,7 @@ sudo cpfs blk --device /dev/cpblk01 --cache /data1/compactfs-blk-cache
 
 Meta/Auth 默认使用独立的加权 Raft 组；未配置成员时加入自身成为单节点，多机初始化可指定成员的投票份额和选主优先级。选举、写入和线性化读均要求严格加权多数，支持自动换主、日志追赶与空盘重建。Meta 的 namespace/placement 共用一条日志，Data 保存 RF3。公网只需公开各区域 Gateway，复制 RPC 和数据流经 owner 网关转发；region 可省略，默认空字符串，不影响启动与 RF3，填写后用于区域发现及副本放置。见[加权 Raft 部署与架构](docs/weighted-deployment.md)。
 
-新卷可显式选择 `server meta --meta-consistency eventual`：Home 本地持久提交、outbox 后台复制，副本通过 Gateway 固定 follower 路径接收事件。当前副本不提供文件服务或自动切主，Data 仍保持 RF3；配置、架构图和后续步骤见[最终一致模式](docs/distributed-consistency.md)。
+新卷可显式选择 `server meta --meta-consistency eventual`：Home 本地持久提交、outbox 后台复制，副本通过 Gateway 固定 follower 路径接收事件；同代数新副本和丢盘副本自动安装快照并续传。当前副本不提供文件服务或自动切主，Data 仍保持 RF3；配置、架构图和后续步骤见[最终一致模式](docs/distributed-consistency.md)。
 
 远程挂载通过AK/SK的HMAC认证。`server init --namespaces team-a,team-b --namespace-keys 2` 初始化隔离空间与多组凭据，空名字/root是默认空间。独立Auth将账号、空间、AK revision和撤销日志事务持久化，再发布内存快照；在线namespace/key管理支持配额、共享资源预算和 `--wait` 撤销门禁确认。挂载只读取自己的0600私有凭据，不需要交互密码，见[多用户与命名空间](docs/namespace-multiuser.md)。
 

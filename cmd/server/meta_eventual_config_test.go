@@ -35,7 +35,7 @@ func eventualMetaIdentityConfig() cluster.Config {
 
 func TestEventualMetaDefaultsAndValidation(t *testing.T) {
 	defaults := parseEventualMetaOptions(t)
-	if defaults.enabled() || defaults.consistency != "strict" || defaults.replicaOnly || defaults.replicaID != "" || defaults.replicaPeers != "" || defaults.backlogBytes != 256<<20 || defaults.retry != time.Second || defaults.timeout != 10*time.Second {
+	if defaults.enabled() || defaults.consistency != "strict" || defaults.replicaOnly || defaults.replicaID != "" || defaults.replicaPeers != "" || defaults.backlogBytes != 256<<20 || defaults.retry != time.Second || defaults.timeout != 10*time.Second || defaults.snapshotTimeout != 10*time.Minute || defaults.snapshotBytes != 1<<30 {
 		t.Fatalf("unexpected defaults: %+v", defaults)
 	}
 	if err := defaults.Validate(); err != nil {
@@ -50,6 +50,8 @@ func TestEventualMetaDefaultsAndValidation(t *testing.T) {
 		{"--replica-backlog-bytes=1"},
 		{"--replica-retry=2s"},
 		{"--replica-timeout=2s"},
+		{"--replica-snapshot-timeout=2s"},
+		{"--replica-snapshot-bytes=1000"},
 		{"--meta-consistency=eventual", "--replica-only"},
 		{"--meta-consistency=eventual"},
 		{"--meta-consistency=eventual", "--replica-id=copy"},
@@ -58,6 +60,9 @@ func TestEventualMetaDefaultsAndValidation(t *testing.T) {
 		{"--meta-consistency=eventual", homePeer, "--replica-retry=0s"},
 		{"--meta-consistency=eventual", homePeer, "--replica-retry=-1s"},
 		{"--meta-consistency=eventual", homePeer, "--replica-timeout=0s"},
+		{"--meta-consistency=eventual", homePeer, "--replica-snapshot-timeout=0s"},
+		{"--meta-consistency=eventual", homePeer, "--replica-snapshot-bytes=0"},
+		{"--meta-consistency=eventual", homePeer, "--replica-snapshot-bytes=1099511627777"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			if err := parseEventualMetaOptions(t, args...).Validate(); err == nil {
@@ -78,7 +83,7 @@ func TestEventualMetaDefaultsAndValidation(t *testing.T) {
 
 func TestEventualMetaServiceTOMLLayersAndCLIOverride(t *testing.T) {
 	directory := serviceConfigHome(t)
-	serviceConfigWrite(t, filepath.Join(directory, "config.toml"), "[meta.replication]\nconsistency='eventual'\nbacklog_bytes=1048576\nretry='3s'\ntimeout='4s'\n")
+	serviceConfigWrite(t, filepath.Join(directory, "config.toml"), "[meta.replication]\nconsistency='eventual'\nbacklog_bytes=1048576\nsnapshot_bytes=2097152\nsnapshot_timeout='2m'\nretry='3s'\ntimeout='4s'\n")
 	serviceConfigWrite(t, filepath.Join(directory, "meta.toml"), "[meta.replication]\nretry='5s'\n")
 	serviceConfigWrite(t, filepath.Join(directory, "meta-7410.toml"), "[meta.replication]\ntimeout='6s'\n")
 	explicit := filepath.Join(t.TempDir(), "selected.toml")
@@ -91,7 +96,7 @@ func TestEventualMetaServiceTOMLLayersAndCLIOverride(t *testing.T) {
 	if err := service.Parse(flags, []string{"-c", explicit, "--replica-timeout=8s"}); err != nil {
 		t.Fatal(err)
 	}
-	if !options.enabled() || options.backlogBytes != 1<<20 || options.retry != 7*time.Second || options.timeout != 8*time.Second || options.replicaPeers != "copy@https://example.test/prefix/" {
+	if !options.enabled() || options.backlogBytes != 1<<20 || options.retry != 7*time.Second || options.timeout != 8*time.Second || options.replicaPeers != "copy@https://example.test/prefix/" || options.snapshotBytes != 2<<20 || options.snapshotTimeout != 2*time.Minute {
 		t.Fatalf("replication TOML/CLI precedence lost: %+v", options)
 	}
 	if err := options.Validate(); err != nil {

@@ -73,18 +73,18 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 调用方显式执行 `Run` 或 `CatchUp`，停止并等待 sender 后才能关闭借用的 outbox Engine。
 连接 status 只核对身份与游标，不能代替事件 ACK。回复丢失后重送同一事件，只有精确匹配
 event ID、hash、Home 代数和目标 replica 的持久 ACK 才推进源游标。即使没有新日志，
-sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错误要求显式修复。
+sender 也检查副本是否丢盘回退；配置捕获回调时自动安装同代数快照。坏 ACK、身份/顺序错误仍停止交付，不能以恢复绕过。
 
 `EventualReceiver` 使用固定的 Meta 服务 AK/SK 身份，拒绝用户、混合角色和其他空间；
 只接收指定 Home。status 先完成 Sync，不能广告上次 Apply 后尚未确认持久的游标。
 该 receiver 目前是复制专用引擎，不维护已打开 Namespace 的 RAM 索引。
-Meta 命令已接入 Home 与复制专用副本；离线快照库原语见下文，在线安装、自动重建、
-副本文件服务和 Data manifest 的异步复制仍按后续步骤接入。
+Meta 命令已接入 Home、复制专用副本及同代数在线快照恢复；副本文件服务与 Data
+manifest 的异步复制仍按后续步骤接入。
 
 ## 离线命名空间快照
 
 `meta.CaptureMutationSnapshot` 与 `meta.InstallMutationSnapshot` 是独立库原语，
-目前没有新的 CLI 子命令，也未接入自动重建。快照覆盖整个 namespace DB：默认空间、
+没有独立 CLI 子命令；下述在线恢复复用这些原语。快照覆盖整个 namespace DB：默认空间、
 持久 catalog、全部命名 scope、文件格式、历史、xattr 和未知业务扩展。它不包含
 placement、Auth 数据库或 Data 对象，安装结果不能用于自动提升或直接提供文件服务。
 
@@ -128,8 +128,7 @@ receipt 后，`AckSnapshot` 将 ACK 与 confirmed 同事务写入并 Sync；conf
 丢回复或源 Sync 失败后重试。相同序列只能对应同一镜像；可以重新签发同一镜像恢复
 没有新写入时的丢盘副本。offer 控制记录不会被打入镜像。
 
-后续在线恢复还需要目标幂等安装/receipt ACK、网络接线，以及封闭并等待旧 receiver
-再更换引擎。不能仅凭 status 的 sequence 跳过日志，
+在线恢复按这些边界接线；完整 receiver gate 覆盖安装和 Apply/Sync。不能仅凭 status 的 sequence 跳过日志，
 也不能在丢失安装回复后发送快照覆盖范围内缺少去重记录的旧事件。
 
 `replica.OpenReplicaStore` 提供稳定的复制专用 Engine 与可恢复安装入口，支持 native、
@@ -138,7 +137,57 @@ bbolt。调用方须一直持有活动路径外的 writer 锁，并在更换时�
 随后关闭旧引擎、单次 EXCHANGE 并同步两个父目录，重开验证后才返回 Ready/Durable。
 交换后的 `job/database` 保留旧库。启动先恢复 intent，再调用普通 Open，活动路径缺失或
 无法识别时保留现场并拒绝初始化；已交换的安装只向前完成。精确 receipt 的重复安装
-不读取新流、不覆盖后续 tail。此入口还需由在线 receiver 接线，不提供副本文件服务。
+不读取新流、不覆盖后续 tail。在线 receiver 复用此入口，不提供副本文件服务。
+
+## 在线快照重建
+
+显式 eventual Meta 默认启用：新 peer 缺少已回收尾部，或原 peer 丢盘导致游标回退时，
+sender 自动请求当前 Home 的完整 namespace 快照。固定代数、目标 ID 和专用 HMAC 身份
+保持不变；跨代数恢复仍需隔离旧 Home 并显式操作。
+
+源端先取得 maintenance serial，quiesce 全部命名空间并排空 backend/staging/journal，
+再在 Home 准入内捕获同一 S。捕获完成立即释放全部存储门禁，网络只持不可变文件；
+前台提交继续产生 S+1。所有 peer 共用一份源 spool 配额，单 peer 最多一个交付在途。
+初次快照捕获会短暂阻塞写入，传输无需等待客户端确认，常规增量复制不捕获快照。
+
+`eventual.snapshot.begin/chunk/commit` 复用现有 HMAC WebSocket，单块最多 1 MiB，
+严格校验 token、Home、offset、长度与总字节预算。目标每次只保留一个上传，新的 begin
+可以替换未完成上传；半流不发布。完整验证、原子交换、目录同步和重开完成后才返回
+精确 Info 的持久 ACK。重复 begin 若已有同一 receipt，直接确认并保留后续 tail。
+
+安装回复丢失时，源先以已持久签发的 Info 查询 `eventual.snapshot.receipt`；只有
+Home/目标/version/完整 Info 全等、目标序列位于 [S, source head] 才确认源 ACK。
+这个查询先于旧游标的 outbox 读取，防止重发快照覆盖范围内缺少去重记录的旧事件。
+流丢失可重新捕获并传输，源进程重启只需持久 offer，无需恢复临时文件。
+
+默认单份快照上限 1 GiB、总时限 10 分钟；`--replica-snapshot-bytes`（最多 1 TiB）与
+`--replica-snapshot-timeout` 分别调整，源和目标应配置相容的字节上限。单块 RPC 仍受
+`--replica-timeout` 限制，commit 的安装阶段使用快照时限。记录/解码槽默认上限 100 万，
+业务 bucket 默认 4096；仅提高字节参数不会提高这两个库级限制。
+
+停止顺序为：封闭并等待 capture → 关闭文件服务及 core → 取消并等待 sender/retention →
+关闭 reader、清理源 spool → 关闭 Home。目标先停止 RPC/socket 并 join，再关闭 receiver
+与 ReplicaStore，最后释放稳定 writer 锁。正常退出只清理自身临时文件；进程强杀可能
+留下私有 spool/job。安装保留的旧 `job/database` 由运营方在核验后回收，不自动删除。上传清理失败后
+封闭新上传分配并报告路径，status/已安装 receipt 仍可查询，避免继续累积临时镜像。
+存储/发布结果不确定时拒绝继续使用旧句柄，重开服务按 intent 向前恢复。
+
+```mermaid
+sequenceDiagram
+    participant H as Home / RAM
+    participant O as durable outbox
+    participant G as Gateway / HMAC WS
+    participant R as ReplicaStore
+    H->>H: quiesce + capture S
+    H->>O: persist exact offer
+    Note over H: release storage gates; writes continue at S+1
+    H->>G: begin + bounded 1 MiB chunks
+    G->>R: validate + durable intent + EXCHANGE
+    R-->>G: exact durable receipt
+    G-->>H: install ACK / receipt probe
+    H->>O: persist peer ACK=S + confirmed
+    O->>G: deliver S+1 onwards
+```
 
 回归覆盖 native/bbolt 的确定镜像、多 scope 与未初始化默认空间、原始 xattr/历史、
 真实关闭重开及 S+1；损坏流包括重新计算摘要后的乱序/重复/非法控制记录。
@@ -194,6 +243,8 @@ peers = 'meta-copy@http://127.0.0.1:7420/v1/services/meta/meta-copy'
 backlog_bytes = 268435456
 retry = '1s'
 timeout = '10s'
+snapshot_bytes = 1073741824
+snapshot_timeout = '10m'
 ```
 
 副本实例改为 `replica_only = true`、`replica_id = 'meta-copy'`，并且不设置 `peers`。
@@ -288,7 +339,7 @@ native/bbolt 的晚页、payload 所有权、缺失中间/末尾事件、正常�
 - [x] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归（真实回环网络，尚非跨机）。
 - [x] Meta 命令运行时、可见序列采样、Gateway 固定副本路由与状态诊断。
 - [x] 同代数完整 namespace 的离线快照捕获、新目标安装、持久 receipt 与 S+1 续传原语。
-- [ ] 快照在线传输/幂等安装 ACK、落后日志与丢盘副本自动重建。
+- [x] 同代数快照在线传输/幂等安装 ACK、落后日志与丢盘副本自动重建（实机验证结果另行记录）。
 - [ ] 明确隔离旧 Home 后的跨代数恢复，以及 placement/Auth/Data 的协调恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
 - [x] 本机多进程与真实双 FUSE 挂载的离线写入、强杀副本和同库重启追平。

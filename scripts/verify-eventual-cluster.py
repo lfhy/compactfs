@@ -74,13 +74,34 @@ func main(){
   }))
   must(engine.Close())
   result=map[string]any{"sha256":hex.EncodeToString(hash.Sum(nil)),"format":"sorted raw (bucket,key,value), each BE64-length-prefixed; only named replication-control buckets omitted; empty buckets omitted","records":records,"buckets":counts,"inodes":len(snapshot.Entries),"dentries":len(snapshot.Dentries),"orphans":len(snapshot.Orphans),"schema":snapshot.Version}
+ } else if os.Args[1]=="native-receipt" || os.Args[1]=="source-snapshot" {
+  engine,e:=meta.Open(meta.Options{Path:os.Args[2],Engine:meta.EngineNative});must(e);must(engine.(meta.Syncer).Sync(ctx))
+  if os.Args[1]=="native-receipt" {
+   info,found,e:=meta.ReadMutationSnapshotReceipt(ctx,engine,"namespace");must(e)
+   position,e:=meta.ReadMutationPosition(ctx,engine,"namespace");must(e)
+   result=map[string]any{"found":found,"info":info,"sequence":position.Sequence}
+  } else {
+   outbox,e:=meta.NewOutbox(engine,"namespace");must(e)
+   info,pending,e:=outbox.PendingSnapshot(ctx,os.Args[3]);must(e)
+   cursor,e:=outbox.AckCursor(ctx,os.Args[3]);must(e);state,e:=outbox.State(ctx);must(e)
+   result=map[string]any{"pending":pending,"pending_info":info,"ack":cursor,"outbox":map[string]any{"head":state.Head,"trimmed_through":state.TrimmedThrough,"bytes":state.Bytes}}
+  }
+  must(engine.Close())
  } else {
   cfg,e:=cluster.LoadConfig(os.Args[2]);must(e)
-  if os.Args[1]=="status" {
+  if os.Args[1]=="status" || os.Args[1]=="snapshot-receipt" {
+   call,cancel:=context.WithTimeout(ctx,5*time.Second);defer cancel()
    identity:=cfg.Identities[cfg.ReplicaAccessKeyID]
    home:=replica.EventualHome{Domain:"namespace",HomeIncarnation:cfg.Incarnation,HomeEpoch:fmt.Sprintf("eventual/%s/%s/%d",cfg.Incarnation,identity.Principal,cfg.AuthEpoch)}
-   rpc,e:=cluster.DialRPC(ctx,os.Args[3]+"/v1/control",cluster.RPCClientConfig{ClusterID:cfg.ClusterID,NodeID:cfg.MetaNodeID,AccessKeyID:cfg.ReplicaAccessKeyID,SecretAccessKey:cfg.ReplicaSecretAccessKey,MaxMessageBytes:replica.EventualRPCMessageBytes});must(e)
-   var status replica.EventualStatus;must(rpc.Call(ctx,"eventual.status",home,&status));must(rpc.Close());result=status
+   rpc,e:=cluster.DialRPC(call,os.Args[3]+"/v1/control",cluster.RPCClientConfig{ClusterID:cfg.ClusterID,NodeID:cfg.MetaNodeID,AccessKeyID:cfg.ReplicaAccessKeyID,SecretAccessKey:cfg.ReplicaSecretAccessKey,MaxMessageBytes:replica.EventualRPCMessageBytes});must(e)
+   if os.Args[1]=="status" {
+    var status replica.EventualStatus;must(rpc.Call(call,"eventual.status",home,&status));result=status
+   } else {
+    var info meta.MutationSnapshotInfo;must(json.Unmarshal([]byte(os.Args[4]),&info));must(info.Validate())
+    request:=struct{replica.EventualHome;Info meta.MutationSnapshotInfo `json:"info"`}{home,info}
+    var ack replica.EventualSnapshotAck;must(rpc.Call(call,"eventual.snapshot.receipt",request,&ack));result=ack
+   }
+   must(rpc.Close())
   } else {
    policy:=option.ConsistencyConfig{Mode:option.ConsistencyEventual};if os.Args[1]=="strict"{policy=option.ConsistencyConfig{}}
    client,e:=clusterfs.Dial(ctx,clusterfs.ClientConfig{Server:os.Args[3],ClusterID:cfg.ClusterID,NodeID:cfg.MetaNodeID,AccessKeyID:cfg.AccessKeyID,SecretAccessKey:cfg.SecretAccessKey,Consistency:policy,DataRoute:"proxy"})
@@ -221,7 +242,7 @@ def main():
     if report_path.exists():
         report_path = report_path.with_name(report_path.stem + '-attempt-' + token[:8] + report_path.suffix)
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    report = {'success': False, 'source_sha': args.source_sha, 'binary': str(binary), 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'local_root': str(root), 'remote_host': args.remote_host, 'physical_hosts': 2, 'topology': 'local loopback Home+3Data; remote NIC Gateway+loopback replication-only target; no FUSE', 'codec': 'raw', 'chunk_bytes': 1048576, 'metadata_engine': 'native', 'sync_boundary': 'local durable Home+outbox; RF3 backend object writes; remote durable ACK is asynchronous', 'cache': 'no client metadata cache/staging/decoded read cache/read-ahead; host page cache retained', 'failure_scope': 'owned target process SIGKILL, not power loss', 'performance_scope': 'functional timings only, not throughput evidence', 'attempts': [], 'statuses': [], 'checks': [], 'cleanup_errors': [], 'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+    report = {'success': False, 'source_sha': args.source_sha, 'binary': str(binary), 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'local_root': str(root), 'remote_host': args.remote_host, 'physical_hosts': 2, 'topology': 'local loopback Home+3Data; remote NIC Gateway+loopback replication-only target; no FUSE', 'codec': 'raw', 'chunk_bytes': 1048576, 'metadata_engine': 'native', 'sync_boundary': 'local durable Home+outbox; RF3 backend object writes; remote durable ACK is asynchronous', 'cache': 'no client metadata cache/staging/decoded read cache/read-ahead; host page cache retained', 'failure_scope': 'owned target process SIGKILL and explicit empty-database replacement; not power loss', 'performance_scope': 'functional timings only, not throughput evidence', 'attempts': [], 'statuses': [], 'checks': [], 'cleanup_errors': [], 'started_utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     processes, logs, remote_root = [], [], None
 
     def save():
@@ -483,8 +504,58 @@ def main():
         if not final_work['closed_all_handles']:
             raise RuntimeError('final workload left a handle open')
         # Probe has exited after closing every data file and client session.
-        final = status()
-        catch_up(final['local_sequence'])
+        before_replacement = catch_up(status()['local_sequence'])
+        baseline = before_replacement['local_sequence']
+        if before_replacement['peers'][0]['ack'] != baseline or before_replacement['outbox'] != {'bytes': 0, 'head': baseline, 'trimmed_through': baseline}:
+            raise RuntimeError('empty-database test requires a fully ACKed and pruned Home')
+        stop(target)
+        # Preserve the entire old native directory as evidence. Only this
+        # stopped process's owned path is renamed; no database is deleted.
+        replacement = "import json,os,pathlib,sys;root=pathlib.Path(sys.argv[1]);assert json.load(open(root/'owner.json'))['token']==sys.argv[2];source=root/'replica-native';saved=root/'replica-native-before-replacement';assert source.is_dir() and not source.is_symlink() and not saved.exists();os.rename(source,saved);fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY);os.fsync(fd);os.close(fd);print(json.dumps({'old_database':str(saved),'new_database':str(source),'old_preserved':saved.is_dir(),'new_absent':not source.exists()}))"
+        preserved = json.loads(remote(['python3', '-c', replacement, remote_root, token]).stdout)
+        if not preserved['old_preserved'] or not preserved['new_absent']:
+            raise RuntimeError('old target database was not preserved before replacement')
+        report['empty_database_recovery'] = {'baseline_sequence': baseline, 'before': before_replacement, 'preserved': preserved}
+        save()
+        target = start('replica-empty-replacement', target_argv, remote_process=True)
+
+        def rebuilt_without_new_mutations():
+            value = status()
+            if value['local_sequence'] != baseline or value['peers'][0]['ack'] != baseline or value['outbox'] != before_replacement['outbox']:
+                raise RuntimeError('Home sequence/ACK/outbox changed during idle empty-database recovery')
+            signed = probe('status', credentials / 'meta.json', replica_route)
+            if signed['replica_id'] != 'replica-copy' or signed['sequence'] != baseline:
+                return None
+            return {'home': value, 'signed_target': signed}
+
+        rebuilt = wait(rebuilt_without_new_mutations, 'idle sender snapshot reconstruction at ' + str(baseline), seconds=120)
+        # A status cursor alone cannot prove an installed image. Read the
+        # durable receipt only after stopping the owned native writer, reopen
+        # that same database, then verify its exact receipt over HMAC/Gateway.
+        stop(target)
+        receipt = probe('native-receipt', remote_root + '/replica-native', remote_probe=True)
+        if not receipt['found'] or receipt['sequence'] != baseline or receipt['info']['sequence'] != baseline:
+            raise RuntimeError('rebuilt target lacks its exact durable snapshot receipt')
+        snapshot_info = receipt['info']
+        target = start('replica-rebuilt-reopened', target_argv, remote_process=True)
+        wait(lambda: probe('status', credentials / 'meta.json', replica_route)['sequence'] == baseline, 'rebuilt target reopen at snapshot S')
+        signed_receipt = probe('snapshot-receipt', credentials / 'meta.json', replica_route, json.dumps(snapshot_info, separators=(',', ':')))
+        if signed_receipt['replica_id'] != 'replica-copy' or signed_receipt['sequence'] != baseline or signed_receipt['info'] != snapshot_info:
+            raise RuntimeError('fixed-route durable receipt differs from the reopened native snapshot')
+        stable = status()
+        if stable['local_sequence'] != baseline or stable['peers'][0]['ack'] != baseline or stable['outbox'] != before_replacement['outbox']:
+            raise RuntimeError('snapshot recovery changed the existing source ACK or Home sequence')
+        report['empty_database_recovery'].update(rebuilt=rebuilt, native_receipt=receipt, authenticated_receipt=signed_receipt, after=stable, no_new_home_mutations=True)
+        save()
+
+        post_snapshot = probe('mutate', credentials / 'client.json', home_url, 'after-snapshot', str(args.files), str(args.mib * 1048576))
+        report['workloads'].append(post_snapshot)
+        if not post_snapshot['closed_all_handles']:
+            raise RuntimeError('post-snapshot workload left a handle open')
+        final = catch_up(status()['local_sequence'])
+        if final['local_sequence'] <= baseline:
+            raise RuntimeError('Home did not continue with S+1 after snapshot reconstruction')
+        report['empty_database_recovery']['continued_sequence'] = final['local_sequence']
         services = http(gateway_url + '/v1/gateway/state', True)['services']
         report['gateway_services'] = services
         if len(services) != 1 or services[0]['id'] != 'replica-copy' or services[0]['role'] != 'follower' or services[0]['endpoint'] != replica_url:
@@ -510,12 +581,19 @@ def main():
                 raise
         stop(home_process)
         stop(target)
+        source_snapshot = probe('source-snapshot', root / 'home-native', 'replica-copy')
+        final_receipt = probe('native-receipt', remote_root + '/replica-native', remote_probe=True)
+        report['stopped_snapshot_confirmation'] = {'source': source_snapshot, 'target': final_receipt}
+        if source_snapshot['pending'] or source_snapshot['ack'] != final['local_sequence'] or source_snapshot['outbox'] != final['outbox']:
+            raise RuntimeError('source did not durably confirm the snapshot before later event ACKs')
+        if not final_receipt['found'] or final_receipt['info'] != snapshot_info or final_receipt['sequence'] != final['local_sequence']:
+            raise RuntimeError('final target lost the verified snapshot receipt or S+1 suffix')
         local_digest = probe('digest', root / 'home-native')
         remote_digest = probe('digest', remote_root + '/replica-native', remote_probe=True)
         report['stopped_namespace_digests'] = {'home': local_digest, 'replica': remote_digest}
         if local_digest != remote_digest or local_digest['buckets'].get('xattrs', 0) == 0:
             raise RuntimeError('stopped native namespaces, including raw xattrs, differ')
-        report['checks'] = ['strict client refused eventual Home', 'initially offline replica did not block local durable topology/RF3 data commits', 'cross-host fixed Gateway HMAC stream advanced durable ACK and pruned outbox', 'owned target SIGKILL followed by offline mutations and same-native restart/catch-up', 'CRC32C and complete byte read-back passed for every payload', 'default Gateway Meta route excluded follower', 'all handles closed before final status; stopped raw namespace digest including xattrs matched']
+        report['checks'] = ['strict client refused eventual Home', 'initially offline replica did not block local durable topology/RF3 data commits', 'cross-host fixed Gateway HMAC stream advanced durable ACK and pruned outbox', 'owned target SIGKILL followed by offline mutations and same-native restart/catch-up', 'fully ACKed/pruned target replaced with empty database; idle sender rebuilt snapshot without new Home mutation or changing source ACK', 'reopened native snapshot receipt matched exact authenticated fixed-route receipt', 'post-snapshot S+1 workload replicated; stopped source had no pending snapshot and retained final ACK', 'CRC32C and complete byte read-back passed for every payload', 'default Gateway Meta route excluded follower', 'all handles closed before final status; stopped raw namespace digest including xattrs matched']
         report['success'] = True
     except BaseException as error:
         report['error'], report['traceback'] = repr(error), traceback.format_exc()

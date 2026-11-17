@@ -32,7 +32,7 @@ func metadataReplicaTestCommand(t *testing.T) (*Command, cluster.Config) {
 	if err := flags.Parse([]string{"--config=", "--metadata", filepath.Join(t.TempDir(), "metadata"), "--metadata-engine", meta.EngineNative}); err != nil {
 		t.Fatal(err)
 	}
-	options := &eventualMetaOptions{consistency: "eventual", replicaOnly: true, replicaID: "replica-copy", backlogBytes: eventualMetaDefaultBacklogBytes, retry: time.Second, timeout: time.Second}
+	options := parseEventualMetaOptions(t, "--meta-consistency=eventual", "--replica-only", "--replica-id=replica-copy", "--replica-timeout=1s")
 	cfg := cluster.Config{Role: "meta", ClusterID: "replica-runtime-test", MetaNodeID: "meta", Incarnation: "home-incarnation", AuthEpoch: 7, ReplicaAccessKeyID: "home", ReplicaSecretAccessKey: metadataReplicaTestSecret, Identities: map[string]cluster.Identity{
 		"home":   {Principal: "home-source", SecretAccessKey: metadataReplicaTestSecret, Roles: []string{"meta"}},
 		"client": {Principal: "client", SecretAccessKey: metadataReplicaTestSecret, Roles: []string{"client"}},

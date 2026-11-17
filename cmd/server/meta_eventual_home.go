@@ -28,7 +28,7 @@ type metadataDelivery struct {
 	status  sync.WaitGroup
 }
 
-func startMetadataDelivery(ctx context.Context, cfg cluster.Config, options *eventualMetaOptions, home *replica.HomeEngine) (_ *metadataDelivery, result error) {
+func startMetadataDelivery(ctx context.Context, cfg cluster.Config, options *eventualMetaOptions, home *replica.HomeEngine, capture func(context.Context) (*replica.EventualSnapshot, error)) (_ *metadataDelivery, result error) {
 	homeConfig, err := options.HomeConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -57,7 +57,7 @@ func startMetadataDelivery(ctx context.Context, cfg cluster.Config, options *eve
 		}
 	}()
 	for _, peer := range peers {
-		sender, err := replica.NewEventualSender(replica.EventualSenderConfig{Outbox: outbox, Home: homeConfig, ReplicaID: peer.ID, Endpoint: peer.URL, RPC: rpc, Timeout: options.timeout, RetryInterval: options.retry})
+		sender, err := replica.NewEventualSender(replica.EventualSenderConfig{Outbox: outbox, Home: homeConfig, ReplicaID: peer.ID, Endpoint: peer.URL, RPC: rpc, Timeout: options.timeout, RetryInterval: options.retry, SnapshotTimeout: options.snapshotTimeout, CaptureSnapshot: capture})
 		if err != nil {
 			return nil, err
 		}

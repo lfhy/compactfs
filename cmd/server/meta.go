@@ -205,6 +205,12 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 	}
 	defer func() { result = errors.Join(result, namespace.Close()) }()
 	var delivery *metadataDelivery
+	var capture *metadataSnapshotCapture
+	defer func() {
+		if capture != nil {
+			result = errors.Join(result, capture.Close())
+		}
+	}()
 	defer func() {
 		if delivery != nil {
 			delivery.Close()
@@ -216,7 +222,14 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 	}
 	defer func() { result = errors.Join(result, services.Close()) }()
 	if home != nil {
-		delivery, err = startMetadataDelivery(ctx, cfg, c.eventual, home)
+		capture, err = newMetadataSnapshotCapture(selection.Path, services, home, meta.MutationSnapshotLimits{MaxBytes: int64(c.eventual.snapshotBytes)})
+		if err != nil {
+			return err
+		}
+		// Capture borrows core/file services. Seal and join it before services.Close;
+		// immutable readers remain owned by senders until delivery.Close below.
+		defer capture.StopCaptures()
+		delivery, err = startMetadataDelivery(ctx, cfg, c.eventual, home, capture.Capture)
 		if err != nil {
 			return err
 		}

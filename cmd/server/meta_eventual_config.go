@@ -17,13 +17,15 @@ import (
 const eventualMetaDefaultBacklogBytes uint64 = 256 << 20
 
 type eventualMetaOptions struct {
-	consistency  string
-	replicaOnly  bool
-	replicaID    string
-	replicaPeers string
-	backlogBytes uint64
-	retry        time.Duration
-	timeout      time.Duration
+	consistency     string
+	replicaOnly     bool
+	replicaID       string
+	replicaPeers    string
+	backlogBytes    uint64
+	retry           time.Duration
+	timeout         time.Duration
+	snapshotTimeout time.Duration
+	snapshotBytes   uint64
 }
 
 func bindEventualMetaFlags(flags *lfhflag.FlagSet) *eventualMetaOptions {
@@ -36,6 +38,8 @@ func bindEventualMetaFlags(flags *lfhflag.FlagSet) *eventualMetaOptions {
 	flags.Uint64ConfigVar(&o.backlogBytes, "replica-backlog-bytes", section, "backlog_bytes", eventualMetaDefaultBacklogBytes, "Home 未确认复制日志的最大字节数")
 	flags.DurationConfigVar(&o.retry, "replica-retry", section, "retry", time.Second, "异步副本交付重试间隔")
 	flags.DurationConfigVar(&o.timeout, "replica-timeout", section, "timeout", 10*time.Second, "单次副本 RPC 的超时")
+	flags.DurationConfigVar(&o.snapshotTimeout, "replica-snapshot-timeout", section, "snapshot_timeout", 10*time.Minute, "快照捕获、传输和安装的总超时")
+	flags.Uint64ConfigVar(&o.snapshotBytes, "replica-snapshot-bytes", section, "snapshot_bytes", 1<<30, "单份快照的最大字节数，最大1TiB")
 	return o
 }
 
@@ -49,13 +53,13 @@ func (o *eventualMetaOptions) Validate() error {
 		return errors.New("meta-consistency must be strict or eventual")
 	}
 	if !o.enabled() {
-		if o.replicaOnly || o.replicaID != "" || o.replicaPeers != "" || o.backlogBytes != eventualMetaDefaultBacklogBytes || o.retry != time.Second || o.timeout != 10*time.Second {
+		if o.replicaOnly || o.replicaID != "" || o.replicaPeers != "" || o.backlogBytes != eventualMetaDefaultBacklogBytes || o.retry != time.Second || o.timeout != 10*time.Second || o.snapshotTimeout != 10*time.Minute || o.snapshotBytes != 1<<30 {
 			return errors.New("replica options require --meta-consistency=eventual")
 		}
 		return nil
 	}
-	if o.backlogBytes == 0 || o.retry <= 0 || o.timeout <= 0 {
-		return errors.New("replica backlog bytes, retry and timeout must be positive")
+	if o.backlogBytes == 0 || o.retry <= 0 || o.timeout <= 0 || o.snapshotTimeout <= 0 || o.snapshotBytes == 0 || o.snapshotBytes > 1<<40 {
+		return errors.New("replica budgets and timeouts must be positive; snapshot bytes must not exceed 1 TiB")
 	}
 	if o.replicaOnly {
 		if !validEventualMetaID(o.replicaID) {
