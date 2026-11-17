@@ -158,6 +158,22 @@ flowchart LR
 覆盖多空间、多 AK、同路径隔离和在线新增空间，完整 Home 流重放后逐空间校验。
 这些是功能与确认边界回归，尚不是跨机性能结论。
 
+双机 Gateway 回归工具只使用新建目录，SSH 仅部署和管理测试进程，复制走网卡上的
+HTTP/WS。需要两机免密 SSH、Python3 和可用端口；本机须有满足 go.mod 的 Go 工具链。
+`--source-sha` 必须与干净产品构建及当前 HEAD 一致，远端不需要编译产品：
+
+```bash
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
+python3 -B scripts/verify-eventual-cluster.py --binary bin/compactfs \
+  --source-sha "$(git rev-parse HEAD)" --work-root /data1 \
+  --remote-host root@192.168.41.100 --remote-address 192.168.41.100 \
+  --local-address 192.168.68.254 --port-base 18100 --files 4 --mib 1
+```
+
+工具保留每次尝试的 JSON、日志、凭据和数据库，不删除已有数据、不操作现有挂载。
+报告核对 NIC/loopback socket 归属、离线期间本地提交、强杀后追平、完整读回和停机后
+原始 namespace KV 摘要；它不挂 FUSE，计时只用于功能诊断。
+
 ## outbox 分页短基准
 
 2026-11-17，Go 1.26.0、linux/amd64、Xeon Platinum 6336Y，`-cpu=1`。
