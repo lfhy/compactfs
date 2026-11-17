@@ -73,7 +73,11 @@ func OpenExport(opts *Profile) (*Export, error) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute, MetadataCache: metadataCache}))
+		consistency, e := opts.RemoteConsistency()
+		if e != nil {
+			return nil, e
+		}
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute, Consistency: consistency, MetadataCache: metadataCache}))
 		if e != nil {
 			return nil, e
 		}

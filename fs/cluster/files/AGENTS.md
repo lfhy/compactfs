@@ -1,6 +1,6 @@
 # files：共享文件操作的网络入口
 
-可选客户端 MetadataCache 缓存 GetAttr/Lookup/目录页，使用共享 option.MetadataCacheConfig；nil 为严格 RPC。缓存模式允许有界陈旧，不缓存负查询/文件句柄Stat，不改变修改/数据/fsync门禁。files.Client 以可选 MetadataCacheTTL 能力向 FUSE 暴露同一正 TTL；FUSE 发出的内核租约不会因异步失效被主动收回，因此远端 TTL 路径仍是 bounded-stale，严格模式保持零租约。metadata.changes 通过认证WS提供绑定scope/卷/实例/authority epoch的有界失效，等待释放守卫，交付前重验Gate；溢出/断连/换代清缓存，关闭cancel/join后最终清空。详见[缓存契约](../../../docs/metadata-client-cache.md)，并验证晚到响应、硬链接/目录依赖、预算和正常关闭。
+可选客户端 MetadataCache 缓存 GetAttr/Lookup/目录页，使用共享 option.MetadataCacheConfig；nil 为严格 RPC。缓存模式允许有界陈旧，不缓存负查询/文件句柄Stat，不改变修改/数据/fsync门禁。`ClientConfig.Consistency` 默认 `strict`，`eventual` 仅声明调用方可接受较弱的读策略；`HomeEpoch`/`MinSeq` 在 volume 握手及重连时作为 authority fence，旧代或未追上的服务返回 `ESTALE`。服务端可通过 `ServerConfig.HomeEpoch`/`MinSeq` 和 `VolumeInfo` 广播当前 fence；durable outbox 仍由 authority 负责。files.Client 以可选 MetadataCacheTTL 能力向 FUSE 暴露同一正 TTL；FUSE 发出的内核租约不会因异步失效被主动收回，因此远端 TTL 路径仍是 bounded-stale，严格模式保持零租约。metadata.changes 通过认证WS提供绑定scope/卷/实例/authority epoch的有界失效，等待释放守卫，交付前重验Gate；溢出/断连/换代清缓存，关闭cancel/join后最终清空。详见[缓存契约](../../../docs/metadata-client-cache.md)，并验证晚到响应、硬链接/目录依赖、预算和正常关闭。
 
 - 控制请求的 `changes_after` 使用 `omitzero`：普通 RPC 和初始零游标订阅省去空 cursor，解码仍为零值；非零 incarnation/generation/sequence 原样传输。wire 回归同时核对编码量和订阅游标语义，不改变协议版本或 scope。
 

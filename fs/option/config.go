@@ -25,6 +25,8 @@ type RemoteConfig struct {
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
+	// Consistency is normalized by files.Dial. Empty mode is strict.
+	Consistency ConsistencyConfig
 	// MetadataCache is an explicit bounded-staleness client cache. Nil keeps
 	// each metadata read on the authoritative server's normal admission path.
 	MetadataCache *MetadataCacheConfig

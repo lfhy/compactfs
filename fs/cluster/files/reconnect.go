@@ -138,9 +138,13 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		return err
 	}
 	r, err := call(ctx, rpc, "volume", request{Session: session})
-	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
+	if err != nil || r.Volume == nil || r.Volume.Version != c.info.Version || r.Volume.MaxIO < 1 || r.Volume.MaxIO > 64<<20 || r.Volume.NamespaceID != c.info.NamespaceID || r.Volume.VolumeID != c.info.VolumeID || r.Volume.Format != c.info.Format || r.Volume.Encoder != c.info.Encoder || r.Volume.Direct != c.info.Direct || r.Volume.HomeEpoch != c.info.HomeEpoch || r.Volume.MinSeq < c.info.MinSeq || (c.metadataCache != nil && !r.Volume.MetadataChanges) {
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, err)
+	}
+	if err := validateHomeWriter(r.Volume, c.config.Consistency); err != nil {
+		_ = rpc.Close()
+		return err
 	}
 	c.connectionMu.Lock()
 	c.rpc, c.session = rpc, session

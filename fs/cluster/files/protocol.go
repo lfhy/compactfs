@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/fs/core"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
 const Version = 11
@@ -34,6 +35,12 @@ type VolumeInfo struct {
 	MaxIO             int             `json:"max_io"`
 	NodeID            string          `json:"node_id"`
 	MetadataChanges   bool            `json:"metadata_changes,omitempty"`
+	// HomeEpoch and MinSeq fence clients to an authority generation and the
+	// minimum committed sequence observed by this service.
+	HomeEpoch string `json:"home_epoch,omitempty"`
+	MinSeq    uint64 `json:"min_seq,omitempty"`
+	// Consistency is informational; clients still choose their local policy.
+	Consistency option.ConsistencyMode `json:"consistency,omitempty"`
 }
 
 type request struct {

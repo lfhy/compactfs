@@ -51,6 +51,9 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.StringConfigVar(&opts.remoteDataRoute, "data-route", storageGroup+".remote", "data_route", "direct", "Data 路径：direct 内外入口竞速；proxy 经 Gateway/Meta 转发")
 	flags.StringConfigVar(&opts.remoteServer, "server", storageGroup+".remote", "server", "", "远程 Meta/Gateway http(s) 地址；使用远端卷参数")
 	flags.StringConfigVar(&opts.remoteCredentials, "cluster-credentials", storageGroup+".remote", "credentials", "", "server init 生成的 client/reader JSON 身份文件")
+	flags.StringConfigVar(&opts.remoteConsistency, "consistency", storageGroup+".remote", "consistency", string(option.ConsistencyStrict), "远端一致性：strict（默认）或 eventual")
+	flags.StringConfigVar(&opts.remoteHomeEpoch, "home-epoch", storageGroup+".remote", "home_epoch", "", "远端 authority HomeEpoch 栅栏；不填则接受服务端当前代")
+	flags.Uint64ConfigVar(&opts.remoteMinSeq, "min-seq", storageGroup+".remote", "min_seq", 0, "远端 authority 至少已提交的序列号")
 	flags.DurationConfigVar(&opts.remoteMetadataTTL, "client-metadata-cache-ttl", storageGroup+".remote", "metadata_cache_ttl", 0, "客户端元数据缓存期限；0 严格远端读取，正值启用异步失效且允许短暂旧值，最大 1m")
 	flags.IntConfigVar(&opts.remoteMetadataEntries, "client-metadata-cache-entries", storageGroup+".remote", "metadata_cache_entries", 4096, "客户端元数据缓存总条目上限，最大 65536")
 	flags.StringConfigVar(&opts.remoteMetadataBytes, "client-metadata-cache-bytes", storageGroup+".remote", "metadata_cache_bytes", "8MiB", "客户端元数据缓存字节预算，最大 256MiB")
@@ -116,6 +119,10 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 // Validate checks the parsed configuration and normalizes paths without
 // starting a storage runtime. Remote profiles are accepted only by mount/blk.
 func (opts *Profile) Validate() error {
+	consistency, err := opts.RemoteConsistency()
+	if err != nil {
+		return err
+	}
 	if _, err := opts.MetadataClientCache(); err != nil {
 		return err
 	}
@@ -146,7 +153,11 @@ func (opts *Profile) Validate() error {
 		if opts.newVolume {
 			return errors.New("远程 mount 不允许 --new-volume")
 		}
+		_ = consistency
 		return nil
+	}
+	if consistency.Mode != option.ConsistencyStrict || consistency.HomeEpoch != "" || consistency.MinSeq != 0 {
+		return errors.New("consistency/home-epoch/min-seq 仅用于远程 mount/blk")
 	}
 	if opts.remoteMetadataTTL != 0 {
 		return errors.New("client-metadata-cache-ttl 仅用于远程 mount/blk")

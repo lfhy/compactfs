@@ -1,6 +1,6 @@
 # 各导出共用的存储选项
 
-远端 `WithRemote` 可配置 `MetadataCache: &option.MetadataCacheConfig{TTL: time.Second}`，默认 4096 条、8MiB；nil 为严格查询。FUSE/Afero/blk 共享 files 客户端的属性、Lookup、目录页缓存及异步失效。显式缓存允许有界陈旧，不改变写入或 fsync 确认；配置、生命周期及限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
+远端 `WithRemote` 可配置 `MetadataCache: &option.MetadataCacheConfig{TTL: time.Second}`，默认 4096 条、8MiB；nil 为严格查询。`RemoteConfig.Consistency` 默认为 `strict`，需要放宽读策略时显式设为 `eventual`，并可提供 `HomeEpoch`/`MinSeq` 作为 authority fence。客户端在初次 volume 握手和重连时拒绝旧代或未达到序列的服务；这只是连接门禁，不实现 durable outbox，也不改变写入或 fsync 确认。FUSE/Afero/blk 共享 files 客户端的属性、Lookup、目录页缓存及异步失效。显式缓存允许有界陈旧；配置、生命周期及限制见[客户端元数据缓存](../../docs/metadata-client-cache.md)。
 
 `github.com/lfhy/compactfs/fs/option` 定义公共 `Config` 与 `With*` 选项。
 在 `core.New` 中配置一次，再选择 Afero、FUSE 或 blk 导出；切换导出时复用同一份配置代码。
@@ -48,6 +48,7 @@ if err != nil { return err }
 | 逻辑容量上限 | `WithQuotaBytes` | `--quota` |
 | 容量显示模式 | `WithStatFSMode("logical")` / `Config.StatFSMode`，默认 logical，可选 physical | `--statfs-mode logical\|physical`，storage.statfs_mode / block.storage.statfs_mode |
 | 同步至少等待 backend | `WithSyncBackend(true)` | `--sync-mode backend` |
+| 远端一致性与 Home writer fence | `WithRemote(RemoteConfig{Consistency: ConsistencyConfig{Mode: "strict"/"eventual", HomeEpoch: "...", MinSeq: n}})` | `--consistency`、`--home-epoch`、`--min-seq`（storage.remote / block.storage.remote） |
 | 文件历史（默认关闭） | `WithHistory(HistoryConfig{})` / `WithoutHistory()` | `--history`、`--history-max-versions`、`--history-max-age`、`--history-max-bytes`、`--history-mode`、`--history-journal-bytes`、`--history-journal-codec`，见[文件历史](../../docs/history.md) |
 | 自动元数据备份 | `WithMetadataBackup` / `WithoutMetadataBackup` | `--metadata-backup` 及 interval/timeout/retain/prefix 参数 |
 

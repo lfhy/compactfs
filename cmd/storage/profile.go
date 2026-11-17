@@ -106,10 +106,18 @@ func (p *Profile) LocalCodec(name string) (codec.Codec, func() error, error) {
 	return localCodec(&clone)
 }
 
-type RemoteConfig struct{ Server, Credentials, DataRoute string }
+type RemoteConfig struct {
+	Server, Credentials, DataRoute string
+	Consistency                    option.ConsistencyConfig
+}
 
 func (p *Profile) Remote() RemoteConfig {
-	return RemoteConfig{p.remoteServer, p.remoteCredentials, p.remoteDataRoute}
+	return RemoteConfig{Server: p.remoteServer, Credentials: p.remoteCredentials, DataRoute: p.remoteDataRoute, Consistency: option.ConsistencyConfig{Mode: option.ConsistencyMode(p.remoteConsistency), HomeEpoch: p.remoteHomeEpoch, MinSeq: p.remoteMinSeq}}
+}
+
+// RemoteConsistency validates the authority policy before a remote open.
+func (p *Profile) RemoteConsistency() (option.ConsistencyConfig, error) {
+	return (option.ConsistencyConfig{Mode: option.ConsistencyMode(p.remoteConsistency), HomeEpoch: p.remoteHomeEpoch, MinSeq: p.remoteMinSeq}).Normalize()
 }
 
 // CodecConfig is the execution configuration used by standalone compute nodes.
@@ -138,6 +146,9 @@ type Profile struct {
 	remoteServer          string
 	remoteDataRoute       string
 	remoteCredentials     string
+	remoteConsistency     string
+	remoteHomeEpoch       string
+	remoteMinSeq          uint64
 	remoteMetadataTTL     time.Duration
 	remoteMetadataEntries int
 	remoteMetadataBytes   string

@@ -41,7 +41,12 @@ type ServerConfig struct {
 	ReadMetadataChanges func(context.Context, meta.ChangeCursor, int) (meta.ChangePage, error)
 	// MetadataCacheEpoch changes on authority term/activation transitions. A
 	// random server-instance ID additionally fences service reconstruction.
-	MetadataCacheEpoch          func() string
+	MetadataCacheEpoch func() string
+	// HomeEpoch and MinSeq describe the authority fence advertised during the
+	// volume handshake. MinSeq is sampled for each handshake; durable sequence
+	// advancement remains owned by the authority implementation.
+	HomeEpoch                   string
+	MinSeq                      uint64
 	ClusterID, NodeID           string
 	Keys                        map[string]cluster.Identity
 	Authority                   *cluster.Authority
@@ -277,7 +282,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		if s.cfg.NamespaceID != "" {
 			version = NamespaceVersion
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, HomeEpoch: s.cfg.HomeEpoch, MinSeq: s.cfg.MinSeq, Consistency: "strict"}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "session.close":

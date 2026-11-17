@@ -32,6 +32,18 @@ func WithRemote(remote RemoteConfig) Option {
 	}
 }
 
+// WithRemoteConsistency updates only the remote consistency policy. It keeps
+// the option useful for callers that construct a Config in stages while
+// retaining all other RemoteConfig fields.
+func WithRemoteConsistency(consistency ConsistencyConfig) Option {
+	return func(config *Config) {
+		if config.Remote == nil {
+			config.Remote = &RemoteConfig{}
+		}
+		config.Remote.Consistency = consistency
+	}
+}
+
 // WithNamespace injects the authoritative metadata namespace.
 func WithNamespace(namespace *meta.Namespace) Option {
 	return func(config *Config) { config.Namespace, config.Metadata = namespace, nil }

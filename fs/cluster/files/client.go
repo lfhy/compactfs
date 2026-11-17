@@ -20,6 +20,7 @@ import (
 	"github.com/lfhy/compactfs/fs/core"
 	fsformat "github.com/lfhy/compactfs/fs/format"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/fs/option"
 )
 
 type ClientConfig struct {
@@ -28,6 +29,7 @@ type ClientConfig struct {
 	DataRoute                                       string
 	ClusterID, NodeID, AccessKeyID, SecretAccessKey string
 	HTTPClient                                      *http.Client
+	Consistency                                     option.ConsistencyConfig
 	// MetadataCache explicitly permits bounded-stale metadata reads. Nil keeps
 	// every metadata query on the authoritative, gated RPC path.
 	MetadataCache *MetadataCacheConfig
@@ -56,6 +58,11 @@ type Client struct {
 }
 
 func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
+	consistency, err := cfg.Consistency.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	cfg.Consistency = consistency
 	cache, err := newMetadataCache(cfg.MetadataCache)
 	if err != nil {
 		return nil, err
@@ -104,6 +111,11 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		cancel()
 		_ = rpc.Close()
 		return nil, errors.New("unsupported remote volume or namespace mismatch")
+	}
+	if err := validateHomeWriter(r.Volume, cfg.Consistency); err != nil {
+		cancel()
+		_ = rpc.Close()
+		return nil, err
 	}
 	if err := r.Volume.Format.Validate(); err != nil {
 		cancel()
@@ -199,6 +211,37 @@ func (c *Client) Close() error {
 func (c *Client) VolumeID() string        { return c.info.VolumeID }
 func (c *Client) Format() fsformat.Volume { return c.info.Format }
 func (c *Client) IsRemote() bool          { return true }
+
+// Consistency reports the normalized remote policy used for this session.
+func (c *Client) Consistency() option.ConsistencyConfig {
+	if c == nil {
+		return option.ConsistencyConfig{Mode: option.ConsistencyStrict}
+	}
+	return c.config.Consistency
+}
+
+// HomeWriter reports the authority fence returned by the server volume
+// handshake. It is useful to bind a caller's subsequent work to one home
+// generation without exposing mutable client state.
+func (c *Client) HomeWriter() option.HomeWriter {
+	if c == nil {
+		return option.HomeWriter{}
+	}
+	return option.HomeWriter{Epoch: c.info.HomeEpoch, MinSeq: c.info.MinSeq}
+}
+
+func validateHomeWriter(info *VolumeInfo, cfg option.ConsistencyConfig) error {
+	if info == nil {
+		return errors.New("missing remote volume")
+	}
+	if cfg.HomeEpoch != "" && info.HomeEpoch != cfg.HomeEpoch {
+		return errors.Join(syscall.ESTALE, fmt.Errorf("home epoch mismatch: want %q, got %q", cfg.HomeEpoch, info.HomeEpoch))
+	}
+	if info.MinSeq < cfg.MinSeq {
+		return errors.Join(syscall.ESTALE, fmt.Errorf("home sequence %d is below required %d", info.MinSeq, cfg.MinSeq))
+	}
+	return nil
+}
 
 // MetadataCacheTTL reports the explicitly configured bounded-stale lease for
 // metadata queries. A zero result means strict metadata RPCs (or a client
