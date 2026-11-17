@@ -251,6 +251,18 @@ func (n *Namespace) UnlinkWithPlan(ctx context.Context, parent uint64, name stri
 }
 
 func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, error) {
+	return n.UnlinkInodeWithPlan(ctx, inode, MutationPlan{})
+}
+
+// UnlinkInode removes the current canonical name atomically with its lookup.
+func (n *Namespace) UnlinkInode(ctx context.Context, inode uint64) (Entry, error) {
+	return n.unlinkCanonical(ctx, inode)
+}
+
+// UnlinkInodeWithPlan removes the current canonical name while using the
+// caller's owner-retention plan. Source validation and the topology commit
+// remain one namespace mutation operation.
+func (n *Namespace) UnlinkInodeWithPlan(ctx context.Context, inode uint64, plan MutationPlan) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
@@ -262,12 +274,7 @@ func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, e
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, false)
-}
-
-// UnlinkInode removes the current canonical name atomically with its lookup.
-func (n *Namespace) UnlinkInode(ctx context.Context, inode uint64) (Entry, error) {
-	return n.unlinkCanonical(ctx, inode)
+	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, plan.Retain)
 }
 
 func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string, kind UnlinkKind, retain bool) (Entry, error) {

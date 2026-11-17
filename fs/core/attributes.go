@@ -315,6 +315,18 @@ func (f *FileSystem) Remove(ctx context.Context, inode uint64) error {
 }
 
 func (f *FileSystem) remove(ctx context.Context, inode uint64) error {
+	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
+		return f.namespace.UnlinkInodeWithPlan(ctx, inode, meta.MutationPlan{})
+	}); fast {
+		if err != nil || removed.Inode == 0 {
+			return err
+		}
+		f.retireReplaced(removed)
+		if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
+			return f.syncStagedMetadata(ctx)
+		}
+		return nil
+	}
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		entry, _, err := f.namespace.GetChunk(inode, -1)
 		return entry, err
