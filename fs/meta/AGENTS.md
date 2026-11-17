@@ -1,5 +1,7 @@
 # meta：命名空间与事务引擎
 
+按目录放宽 RENAME/UNLINK 准入的外部候选未采用：[真实 FUSE 筛选](../../docs/metadata-topology-admission-screen-20261117.md)中 100k UNLINK 未复现短窗收益、并发 RENAME 的 P95 变差；主线保留原串行修改及 owner 门禁。不同目录可并行的正确性证明不等于实际吞吐收益。
+
 base-padded 的[正式 FUSE/XFS 筛选](../../docs/metadata-fuse-layout-screen-20261116.md)只测 Namespace 锁布局控制，CREATE 的局部 +4.4%–+5.2% 没有转化成 UNLINK/RENAME 的稳定收益，故不修改 `store.go`、选项、格式或确认边界；统一 inode V1/V2/V3 component 仍未进入 FUSE。原始 manifest、时间戳/alias/hard-link、普通重开和 API/fsync 限制见报告，不能从相邻 NumGC/CPU ticks 推断 Green Tea 或 GC 因果。
 
 统一 Namespace inode 所有权的 V1/V2/V3 仅在外部树筛选，未采用；主线仍保留完整 snapshot 与有界 `directoryAttrs`。其中稳定 record/AVL 借用、公开 Snapshot 深拷贝和失败准入所有权经共同回归，retained 约少 24.7% 但并行读控制回退；V3 与独立 base-padded 控制仍混合，不能因一格恢复直接采用 padding 或归因 children false sharing。后续重试前读[完整筛选](../../docs/metadata-inode-record-screen-20261116.md)及[JSON](../../docs/metadata-inode-record-screen-20261116.json)，保留 14 格配对/CV、query NumGC 与 GC CPU 的区别、每进程布局和来源；本轮没有新 option、格式、确认边界或统一 inode FUSE 测量。

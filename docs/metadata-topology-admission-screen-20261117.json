@@ -1,0 +1,644 @@
+{
+  "schema": "compactfs-topology-admission-screen-v1",
+  "decision": "rejected; runtime candidate not merged",
+  "baseline_commit": "3cfad6bff1828d819261b01a580a5c6ff3ca6ea6",
+  "date": "2026-11-17",
+  "formal": {
+    "report": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/report.json",
+    "report_sha256": "346ad97215ec5b758db77f439b7c961fe8a37da62ddbb36e7bedf110ecffc4b4",
+    "status": "passed",
+    "cases": 108,
+    "cells": [
+      {
+        "action": "create",
+        "workers": 1,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 18420.781775889645,
+          "candidate": 18374.29376202185,
+          "xfs": 77579.48587684086
+        },
+        "candidate_base_ratio_of_medians": 0.9974763278544105,
+        "candidate_xfs_ratio": 0.2368447477364241,
+        "paired_ratios": [
+          0.9923760531456842,
+          1.025528654115972,
+          1.0049382416792558,
+          1.0396047542475342,
+          0.9822362487719535,
+          0.9649377540764439
+        ],
+        "paired_median": 0.99865714741247,
+        "wins": 3,
+        "cv": {
+          "base": 0.01763239279902385,
+          "candidate": 0.01094305776486875,
+          "xfs": 0.003698321425863106
+        },
+        "p95_us_median": {
+          "base": 59.257999999999996,
+          "candidate": 59.498999999999995,
+          "xfs": 14.1365
+        }
+      },
+      {
+        "action": "create",
+        "workers": 16,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 40601.57488287674,
+          "candidate": 39590.55205240781,
+          "xfs": 224480.7392960772
+        },
+        "candidate_base_ratio_of_medians": 0.9750989257587809,
+        "candidate_xfs_ratio": 0.17636502880628055,
+        "paired_ratios": [
+          0.9464243573213321,
+          0.9518438993270893,
+          1.0116835680699248,
+          1.0028619948818431,
+          0.995694498822839,
+          0.9682571971956744
+        ],
+        "paired_median": 0.9819758480092566,
+        "wins": 2,
+        "cv": {
+          "base": 0.015908530952041765,
+          "candidate": 0.03332019813095216,
+          "xfs": 0.5812933055822589
+        },
+        "p95_us_median": {
+          "base": 1634.3875,
+          "candidate": 1639.487,
+          "xfs": 98.33749999999999
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 1,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 37565.7518589379,
+          "candidate": 37479.76992043392,
+          "xfs": 107845.00234962956
+        },
+        "candidate_base_ratio_of_medians": 0.9977111615168293,
+        "candidate_xfs_ratio": 0.34753367429049586,
+        "paired_ratios": [
+          1.056315274602214,
+          0.984038818286628,
+          0.9425887716842464,
+          0.9876670774212832,
+          1.038843924536723,
+          1.0679929261656658
+        ],
+        "paired_median": 1.0132555009790032,
+        "wins": 3,
+        "cv": {
+          "base": 0.02683685370916834,
+          "candidate": 0.033238575048748296,
+          "xfs": 0.011071504408901815
+        },
+        "p95_us_median": {
+          "base": 28.8305,
+          "candidate": 28.962,
+          "xfs": 8.407499999999999
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 50293.25439872237,
+          "candidate": 54000.67849257287,
+          "xfs": 255679.60465117818
+        },
+        "candidate_base_ratio_of_medians": 1.0737161302877367,
+        "candidate_xfs_ratio": 0.21120448213398016,
+        "paired_ratios": [
+          1.0474531163666012,
+          0.9152216560254924,
+          1.1138058127602222,
+          1.1047754531132543,
+          1.0816656020541402,
+          0.9663263342275217
+        ],
+        "paired_median": 1.0645593592103708,
+        "wins": 4,
+        "cv": {
+          "base": 0.0496926139850771,
+          "candidate": 0.03461860614074317,
+          "xfs": 0.7855908479995124
+        },
+        "p95_us_median": {
+          "base": 1193.4364999999998,
+          "candidate": 1140.528,
+          "xfs": 94.1735
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 1,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 19333.098808739145,
+          "candidate": 19856.060419307887,
+          "xfs": 97205.32592258073
+        },
+        "candidate_base_ratio_of_medians": 1.0270500666107572,
+        "candidate_xfs_ratio": 0.20426926437263598,
+        "paired_ratios": [
+          1.033486365975436,
+          1.0116213357425288,
+          1.026856547605581,
+          1.0259974548767028,
+          1.0202575774154872,
+          1.0553512987059575
+        ],
+        "paired_median": 1.0264270012411418,
+        "wins": 6,
+        "cv": {
+          "base": 0.01246699715903863,
+          "candidate": 0.011707309828489136,
+          "xfs": 0.003830412446503155
+        },
+        "p95_us_median": {
+          "base": 56.6905,
+          "candidate": 54.76,
+          "xfs": 11.151499999999999
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "samples": {
+          "base": 6,
+          "candidate": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 24322.404674399542,
+          "candidate": 25684.407743606593,
+          "xfs": 554527.8626118484
+        },
+        "candidate_base_ratio_of_medians": 1.0559978788051587,
+        "candidate_xfs_ratio": 0.04631761445246774,
+        "paired_ratios": [
+          1.041503642949046,
+          1.231829731327858,
+          1.0497360852663782,
+          0.9878413221092398,
+          1.0209932337821184,
+          1.1037573427253953
+        ],
+        "paired_median": 1.0456198641077121,
+        "wins": 5,
+        "cv": {
+          "base": 0.05993920362379589,
+          "candidate": 0.01770221022649136,
+          "xfs": 0.030027679354990226
+        },
+        "p95_us_median": {
+          "base": 1761.289,
+          "candidate": 2261.8225,
+          "xfs": 14.0375
+        }
+      }
+    ]
+  },
+  "long_unlink_confirmation": {
+    "report": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-unlink-confirm/report.json",
+    "sha256": "3902f12be6b7eacca94d496cfdf957df643f144e7ee5710a9edbcc426eec691d",
+    "status": "passed",
+    "samples": 12,
+    "cells": [
+      {
+        "action": "unlink",
+        "workers": 16,
+        "median_ops": {
+          "base": 50049.12721282389,
+          "candidate": 49767.836928945544
+        },
+        "ratio_of_medians": 0.994379716499706,
+        "paired_ratios": [
+          1.0195321360498868,
+          0.9683278761404159,
+          0.999077962726029,
+          0.9897187666245635,
+          0.996323937580413,
+          0.9862033666495443
+        ],
+        "paired_median": 0.9930213521024882,
+        "wins": 1,
+        "cv": {
+          "base": 0.009411413037023423,
+          "candidate": 0.012713186837565262
+        },
+        "p95_us_median": {
+          "base": 1219.79,
+          "candidate": 1288.2220000000002
+        }
+      }
+    ]
+  },
+  "flat_rename_v1_screen": {
+    "report": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-admission-flat/report.json",
+    "report_sha256": "ab759576d00fa9de40155e14abf0b4b72d924041b2c35649cc252acaf3f52c05",
+    "status": "passed",
+    "cases": 72,
+    "cells": [
+      {
+        "action": "unlink",
+        "workers": 1,
+        "samples": {
+          "base": 6,
+          "padded": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 37606.229815542865,
+          "padded": 37387.944741491854,
+          "xfs": 110491.89264073946
+        },
+        "candidate_base_ratio_of_medians": 0.994195507629409,
+        "candidate_xfs_ratio": 0.3383772677607891,
+        "paired_ratios": [
+          0.9767452927729283,
+          1.0153568186196682,
+          1.0103920701940927,
+          0.9204951693724513,
+          1.0080081727425152,
+          0.942219183699323
+        ],
+        "paired_median": 0.9923767327577218,
+        "wins": 3,
+        "cv": {
+          "base": 0.03810187809340361,
+          "padded": 0.00935909837459589,
+          "xfs": 0.008772062615203947
+        },
+        "p95_us_median": {
+          "base": 29.2545,
+          "padded": 29.439500000000002,
+          "xfs": 7.705
+        }
+      },
+      {
+        "action": "unlink",
+        "workers": 16,
+        "samples": {
+          "base": 6,
+          "padded": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 33405.540338877705,
+          "padded": 33474.51124609029,
+          "xfs": 67650.35392107925
+        },
+        "candidate_base_ratio_of_medians": 1.0020646547402892,
+        "candidate_xfs_ratio": 0.4948164984493884,
+        "paired_ratios": [
+          1.0011057331945838,
+          0.9955463878038971,
+          0.9876559647837149,
+          1.004582933464338,
+          1.0408444780862443,
+          0.9740584393889496
+        ],
+        "paired_median": 0.9983260604992406,
+        "wins": 3,
+        "cv": {
+          "base": 0.010898558721583565,
+          "padded": 0.016340018573538628,
+          "xfs": 0.005348500553243663
+        },
+        "p95_us_median": {
+          "base": 499.11350000000004,
+          "padded": 498.161,
+          "xfs": 1631.4615
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 1,
+        "samples": {
+          "base": 6,
+          "padded": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 19388.253307090887,
+          "padded": 19648.470382193183,
+          "xfs": 105104.18516205734
+        },
+        "candidate_base_ratio_of_medians": 1.0134213779333658,
+        "candidate_xfs_ratio": 0.18694279730058067,
+        "paired_ratios": [
+          1.0086857908180449,
+          0.9885663149469537,
+          1.0132630173790866,
+          1.0273116455373936,
+          0.9996712418811275,
+          1.0427051994730967
+        ],
+        "paired_median": 1.0109744040985658,
+        "wins": 4,
+        "cv": {
+          "base": 0.011434802340983253,
+          "padded": 0.01012685989435172,
+          "xfs": 0.008897791298998575
+        },
+        "p95_us_median": {
+          "base": 55.431,
+          "padded": 54.370999999999995,
+          "xfs": 10.3345
+        }
+      },
+      {
+        "action": "rename",
+        "workers": 16,
+        "samples": {
+          "base": 6,
+          "padded": 6,
+          "xfs": 6
+        },
+        "median_ops": {
+          "base": 19977.30512289169,
+          "padded": 20282.30230970546,
+          "xfs": 85443.20496128467
+        },
+        "candidate_base_ratio_of_medians": 1.0152671836835632,
+        "candidate_xfs_ratio": 0.2373775927400618,
+        "paired_ratios": [
+          1.0247393145468204,
+          1.0223897364005752,
+          1.0023548674661813,
+          1.0237120685360181,
+          1.0108000222623867,
+          1.0166657600726903
+        ],
+        "paired_median": 1.0195277482366327,
+        "wins": 6,
+        "cv": {
+          "base": 0.007535705609019959,
+          "padded": 0.011964488874916636,
+          "xfs": 0.011870909700434626
+        },
+        "p95_us_median": {
+          "base": 1207.6480000000001,
+          "padded": 1188.6444999999999,
+          "xfs": 1263.5705
+        }
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/baseline-build.json",
+      "sha256": "c19ec962e2be1096a6d5c66febeb01fa57dd78c00ec00f679076569dae994e9c"
+    },
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/report.json",
+      "sha256": "346ad97215ec5b758db77f439b7c961fe8a37da62ddbb36e7bedf110ecffc4b4"
+    },
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-unlink-confirm/report.json",
+      "sha256": "3902f12be6b7eacca94d496cfdf957df643f144e7ee5710a9edbcc426eec691d"
+    },
+    {
+      "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/rename-admission-flat/report.json",
+      "sha256": "ab759576d00fa9de40155e14abf0b4b72d924041b2c35649cc252acaf3f52c05"
+    },
+    {
+      "path": "/data1/cpfs-topology-parallel-combined-1794884756/build-record.json",
+      "sha256": "3fe02cd5941d3c9f6c43fdc3cd3029022b1eb6bebe38acf3fac6e05265dc73cf"
+    },
+    {
+      "path": "/data1/cpfs-topology-parallel-combined-1794884756/candidate.patch",
+      "sha256": "b2ef21758286b64b2077dbc4bf5578010150f26dbe8a7847209dd7dffdfb079a"
+    },
+    {
+      "path": "/data1/cpfs-topology-parallel-combined-1794884756/tests-only.patch",
+      "sha256": "3380fa6565ce3bcf01b4c30b86e8732ecbcefbcd6c23dfc1294253ef0f831c41"
+    }
+  ],
+  "provenance": [
+    {
+      "base": {
+        "original_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/base",
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/provenance/compactfs-base",
+        "sha256": "2d8ef93dd84ba784c38960659402da4a8985ff6c1f5bae877765fc77db5e9dcf"
+      },
+      "candidate": {
+        "original_path": "/data1/cpfs-topology-parallel-combined-1794884756/compactfs",
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/provenance/compactfs-candidate",
+        "sha256": "d619710161f61492adcc015df4c0ab215623fd0922d40cfd0552aa255fc090f1"
+      },
+      "helper": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-multidir/provenance/mutation-helper",
+        "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc"
+      },
+      "helper_source": {
+        "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+        "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6"
+      },
+      "build_record": null,
+      "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+    },
+    {
+      "base": {
+        "original_path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/base",
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-unlink-confirm/provenance/compactfs-base",
+        "sha256": "2d8ef93dd84ba784c38960659402da4a8985ff6c1f5bae877765fc77db5e9dcf"
+      },
+      "candidate": {
+        "original_path": "/data1/cpfs-topology-parallel-combined-1794884756/compactfs",
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-unlink-confirm/provenance/compactfs-candidate",
+        "sha256": "d619710161f61492adcc015df4c0ab215623fd0922d40cfd0552aa255fc090f1"
+      },
+      "helper": {
+        "path": "/data1/cpfs-rename-unlink-20261117-tu7pn4ma/combined-unlink-confirm/provenance/mutation-helper",
+        "sha256": "7759187f730cf39ace94f8f04289f581235ef59f46b2b20f9432d2e90cbca6bc"
+      },
+      "helper_source": {
+        "path": "/data1/cpfs-multidir-topology-harness-1794883935/helper.go",
+        "sha256": "6d5b8eb3ebd2c597e295a7e30a719d8371224372f6769fae3c4d5f06faad2ed6"
+      },
+      "build_record": null,
+      "source_binding_limit": "ELF/source hashes do not prove their build relationship; coordinator must provide reviewed build record"
+    }
+  ],
+  "method": [
+    {
+      "files": 20000,
+      "blocks": 6,
+      "workers": [
+        1,
+        16
+      ],
+      "directories": 16,
+      "actions": [
+        "create",
+        "unlink",
+        "rename"
+      ],
+      "orders": [
+        [
+          "base",
+          "candidate",
+          "xfs"
+        ],
+        [
+          "base",
+          "xfs",
+          "candidate"
+        ],
+        [
+          "candidate",
+          "base",
+          "xfs"
+        ],
+        [
+          "candidate",
+          "xfs",
+          "base"
+        ],
+        [
+          "xfs",
+          "base",
+          "candidate"
+        ],
+        [
+          "xfs",
+          "candidate",
+          "base"
+        ]
+      ],
+      "systems": [
+        "base",
+        "candidate",
+        "xfs"
+      ],
+      "expected_samples": 108,
+      "formal_default_matrix": true,
+      "smoke_or_reduced_matrix": false,
+      "path_mode": "relative",
+      "root_argument": ".",
+      "cwd_leaf": "entries",
+      "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+      "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+      "mount_policy": [
+        "--writeback=false",
+        "--metadata-backup=false",
+        "--worker-mode",
+        "local",
+        "--metadata-engine",
+        "native",
+        "--cache=",
+        "--kernel-metadata-cache=true"
+      ],
+      "codec": "raw",
+      "chunk_bytes": 4194304,
+      "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+      "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+      "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+      "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+    },
+    {
+      "files": 100000,
+      "blocks": 6,
+      "workers": [
+        16
+      ],
+      "directories": 16,
+      "actions": [
+        "unlink"
+      ],
+      "orders": [
+        [
+          "base",
+          "candidate"
+        ],
+        [
+          "candidate",
+          "base"
+        ],
+        [
+          "base",
+          "candidate"
+        ],
+        [
+          "candidate",
+          "base"
+        ],
+        [
+          "base",
+          "candidate"
+        ],
+        [
+          "candidate",
+          "base"
+        ]
+      ],
+      "systems": [
+        "base",
+        "candidate"
+      ],
+      "expected_samples": 12,
+      "formal_default_matrix": false,
+      "smoke_or_reduced_matrix": true,
+      "path_mode": "relative",
+      "root_argument": ".",
+      "cwd_leaf": "entries",
+      "api_boundary": "frozen helper create-close/unlink/rename returns; includes formatting, clocks, latency collection and worker startup",
+      "persistence_boundary": "subsequent entries directory fsync, separately timed; guard/root barriers separate; no cpfs sync with writeback=false",
+      "mount_policy": [
+        "--writeback=false",
+        "--metadata-backup=false",
+        "--worker-mode",
+        "local",
+        "--metadata-engine",
+        "native",
+        "--cache=",
+        "--kernel-metadata-cache=true"
+      ],
+      "codec": "raw",
+      "chunk_bytes": 4194304,
+      "preparation": "new fixture; unlink/rename use prepare, verify exact f names; directory fsync; FUSE ordinary seed close then same-config reopen and exact pre-manifest check",
+      "verification": "full namespace path membership, inode/alias relations and fields; post-return fsync then post manifest; FUSE ordinary close/fresh same-config remount; XFS path/FD reopen only",
+      "xfs_cache_limit": "no XFS unmount or global cache drop; mutation fixture verification warms each tree; this is not cold-cache parity",
+      "failure_policy": "retain incomplete/failed cases and all raw logs, stop without deleting, rerunning or adding samples"
+    }
+  ],
+  "limits": [
+    "native engine and standard FUSE only; no current default-bbolt performance conclusion",
+    "whole host not exclusive",
+    "no XFS unmount/global cache drop; not cold-cache parity",
+    "ordinary API-return timing and subsequent directory fsync are separate",
+    "initial rename V1 screen lacked post-lock cancellation check; combined candidate uses tested V2",
+    "no xfstests or production deployment conclusion",
+    "RENAME P16 throughput improvement accompanied by worse p95; 100k UNLINK did not reproduce short-window gain"
+  ]
+}

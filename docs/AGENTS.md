@@ -1,5 +1,7 @@
 # docs：使用说明与实测证据
 
+[RENAME/UNLINK 并发准入筛选](metadata-topology-admission-screen-20261117.md)与[JSON](metadata-topology-admission-screen-20261117.json)保留 108 个 16 目录 FUSE/XFS 样本及 12 个 100k UNLINK 确认样本。短窗口吞吐改善未复现且 RENAME P95 回退，运行时候选未采用；保留 V1 取消检查缺口、V2 校验范围、XFS 波动与普通重开/fsync 边界，不将组件或 profile 占比当成端到端收益。
+
 [可选 cpfs 内核传输](metadata-fuse-cpfs-kernel-validation-20261117.md)记录独立 `cpfs.ko` 的构建、加载后与标准 `fuse` 并存、真实挂载/基本操作和粗略传输对照；默认 `/dev/fuse` 保留，数据不足以宣称性能收益。
 
 [命名修改一次事务候选](metadata-mutation-plan-validation-20261117.md)记录关闭句柄路径的 `MutationPlan` 语义门禁及真实 baseline/candidate 对照；候选未形成稳定端到端收益，不作 XFS 达标结论。
