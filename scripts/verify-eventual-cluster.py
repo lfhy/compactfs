@@ -257,22 +257,28 @@ def main():
         reference = item['pidfile'] if remote_process else json.dumps(item['identity'])
         return json.loads(invoke(['python3', '-c', OWNED_PROCESS, remote_root if remote_process else root, token, reference, item['binary'], action, str(int(sig))], remote=remote_process, timeout=20).stdout)
 
-    def start(name, argv, *, remote_process=False, executable=None):
+    def start(name, argv, *, remote_process=False, executable=None, separate_stderr=False):
         log = open(root / (name + '.log'), 'xb', buffering=0)
         logs.append(log)
+        error_log = log
+        if separate_stderr:
+            error_log = open(root / (name + '.stderr.log'), 'xb', buffering=0)
+            logs.append(error_log)
         values = [str(value) for value in argv]
         executable = str(executable or ((remote_root + '/compactfs') if remote_process else binary))
         if remote_process:
             pidfile = remote_root + '/' + name + '.pid.json'
             command = ['env', 'HOME=' + remote_root + '/home', 'NO_PROXY=*', 'no_proxy=*', 'python3', '-c', REMOTE_SUPERVISOR, remote_root, token, pidfile, executable] + values
-            proc = subprocess.Popen(['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', args.remote_host, shlex.join(command)], stdin=subprocess.PIPE, stdout=log, stderr=log, start_new_session=True)
+            proc = subprocess.Popen(['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', args.remote_host, shlex.join(command)], stdin=subprocess.PIPE, stdout=log, stderr=error_log, start_new_session=True)
             item = {'name': name, 'process': proc, 'remote': True, 'pidfile': pidfile}
         else:
-            proc = subprocess.Popen([executable] + values, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            proc = subprocess.Popen([executable] + values, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=error_log, start_new_session=True)
             ticks = Path('/proc/' + str(proc.pid) + '/stat').read_text().rsplit(')', 1)[1].split()[19]
             item = {'name': name, 'process': proc, 'remote': False, 'identity': {'pid': proc.pid, 'pgid': os.getpgid(proc.pid), 'start_ticks': ticks, 'token': token}}
         item['binary'] = executable
         item['evidence'] = {'name': name, 'binary': executable, 'controller_pid': proc.pid, 'controller_pgid': os.getpgid(proc.pid), 'remote': remote_process, 'argv': ['<mesh-key>' if value == mesh_key else value for value in values], 'log': str(root / (name + '.log'))}
+        if separate_stderr:
+            item['evidence']['stderr_log'] = str(root / (name + '.stderr.log'))
         report.setdefault('processes', []).append(item['evidence'])
         processes.append(item)
         save()
@@ -362,7 +368,7 @@ def main():
         if not remote_probe:
             return json.loads(invoke([root / 'probe', operation] + list(values), timeout=200).stdout)
         # Finite probes also own a remote process group and EOF supervisor.
-        item = start('remote-probe-' + operation + '-' + str(len(processes)), [operation] + list(values), remote_process=True, executable=remote_root + '/probe')
+        item = start('remote-probe-' + operation + '-' + str(len(processes)), [operation] + list(values), remote_process=True, executable=remote_root + '/probe', separate_stderr=True)
         began = time.time()
         try:
             code = item['process'].wait(timeout=200)
@@ -372,10 +378,11 @@ def main():
         item['evidence'].update(returncode=code, expected_returncode=0, stopped=True)
         item['process'].stdin.close()
         output = Path(item['evidence']['log']).read_text()
-        report.setdefault('remote_probe_attempts', []).append({'operation': operation, 'returncode': code, 'output': output, 'seconds': time.time() - began})
+        stderr = Path(item['evidence']['stderr_log']).read_text()
+        report.setdefault('remote_probe_attempts', []).append({'operation': operation, 'returncode': code, 'stdout': output, 'stderr': stderr, 'seconds': time.time() - began})
         save()
         if code:
-            raise RuntimeError('owned remote probe failed: ' + output[-2000:])
+            raise RuntimeError('owned remote probe failed: ' + stderr[-2000:] + output[-2000:])
         return json.loads(output)
 
     def interrupted(signum, unused):
