@@ -17,6 +17,18 @@ func (f *FileSystem) Rename(ctx context.Context, inode, newParent uint64, newNam
 }
 
 func (f *FileSystem) rename(ctx context.Context, inode, newParent uint64, newName string) error {
+	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
+		return f.namespace.RenameReplaceWithPlan(ctx, inode, newParent, newName, meta.MutationPlan{})
+	}); fast {
+		if err != nil || removed.Inode == 0 {
+			return err
+		}
+		f.retireReplaced(removed)
+		if f.staging != nil && f.staging.UnderPressure() {
+			return f.syncStagedMetadata(ctx)
+		}
+		return nil
+	}
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		return f.renameTarget(inode, newParent, newName)
 	}, func(retain bool) (meta.Entry, error) {

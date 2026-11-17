@@ -82,6 +82,18 @@ func (f *FileSystem) unlinkTarget(parent uint64, name string, kind meta.UnlinkKi
 }
 
 func (f *FileSystem) unlinkEntry(ctx context.Context, parent uint64, name string, kind meta.UnlinkKind) error {
+	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
+		return f.namespace.UnlinkWithPlan(ctx, parent, name, kind, meta.MutationPlan{})
+	}); fast {
+		if err != nil || removed.Inode == 0 {
+			return err
+		}
+		f.retireReplaced(removed)
+		if len(removed.Chunks) != 0 && f.staging != nil && f.staging.UnderPressure() {
+			return f.syncStagedMetadata(ctx)
+		}
+		return nil
+	}
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		// mutateDentry retries this check before any released-handle drain.
 		return f.unlinkTarget(parent, name, kind)
@@ -180,6 +192,18 @@ func (f *FileSystem) renameEntry(ctx context.Context, parent uint64, name string
 }
 
 func (f *FileSystem) renameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags meta.RenameFlags) error {
+	if removed, fast, err := f.tryClosedDentry(ctx, func(_ bool) (meta.Entry, error) {
+		return f.namespace.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, meta.MutationPlan{})
+	}); fast {
+		if err != nil || removed.Inode == 0 {
+			return err
+		}
+		f.retireReplaced(removed)
+		if f.staging != nil && f.staging.UnderPressure() {
+			return f.syncStagedMetadata(ctx)
+		}
+		return nil
+	}
 	removed, err := f.mutateDentry(ctx, func() (meta.Entry, error) {
 		source, err := f.namespace.LookupAttr(parent, name)
 		if err != nil {
@@ -292,4 +316,27 @@ func (f *FileSystem) mutateDentry(ctx context.Context, target func() (meta.Entry
 		}
 		return removed, err
 	}
+}
+
+// tryClosedDentry admits a topology operation that can prove no inode owner
+// needs retention. The topology lock prevents a new Open or metadata retain
+// from arriving after the proof. Namespace then performs its complete target
+// validation and commit once under the mutation lock, avoiding the old
+// caller-side lookup plus operation-side lookup pair. A false result leaves
+// all owner/staging/history cases on mutateDentry's drain-and-retry path.
+func (f *FileSystem) tryClosedDentry(ctx context.Context, change func(bool) (meta.Entry, error)) (meta.Entry, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return meta.Entry{}, true, err
+	}
+	if f.staging != nil || f.history != nil || f.openHandleCount.Load() != 0 {
+		return meta.Entry{}, false, nil
+	}
+	f.topologyMu.Lock()
+	if len(f.metadataRefs) != 0 || f.openHandleCount.Load() != 0 {
+		f.topologyMu.Unlock()
+		return meta.Entry{}, false, nil
+	}
+	removed, err := change(false)
+	f.topologyMu.Unlock()
+	return removed, true, err
 }

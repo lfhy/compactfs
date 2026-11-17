@@ -9,6 +9,20 @@ import (
 
 var ErrLinkDirectory = errors.New("cannot hard link a directory")
 
+// MutationPlan carries the ownership decision made by the caller while it
+// holds its topology admission lock. The namespace still validates the
+// dentry, type, destination and all other mutation rules while holding its
+// own mutation lock; Retain only controls whether a final unlink/replace is
+// recorded as an orphan for an active owner.
+//
+// Keeping this decision in the plan lets closed-file callers avoid a lookup
+// followed by a second lookup inside the topology operation. Callers that
+// cannot prove the inode has no owner must use Retain=true or the existing
+// preflight path.
+type MutationPlan struct {
+	Retain bool
+}
+
 func snapshotDentries(snapshot Snapshot) []Dentry {
 	if snapshot.Dentries != nil {
 		return snapshot.Dentries
@@ -217,6 +231,12 @@ func (n *Namespace) Link(ctx context.Context, inode, parent uint64, name string)
 
 // Unlink removes exactly one name. Only the last link returns a removed inode.
 func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string, kind UnlinkKind) (Entry, error) {
+	return n.UnlinkWithPlan(ctx, parent, name, kind, MutationPlan{})
+}
+
+// UnlinkWithPlan validates and commits one unlink while holding the
+// namespace mutation lock. The target is looked up exactly once.
+func (n *Namespace) UnlinkWithPlan(ctx context.Context, parent uint64, name string, kind UnlinkKind, plan MutationPlan) (Entry, error) {
 	if err := kind.Validate(); err != nil {
 		return Entry{}, err
 	}
@@ -227,7 +247,7 @@ func (n *Namespace) Unlink(ctx context.Context, parent uint64, name string, kind
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name, kind, false)
+	return n.unlinkLocked(ctx, parent, name, kind, plan.Retain)
 }
 
 func (n *Namespace) unlinkCanonical(ctx context.Context, inode uint64) (Entry, error) {
@@ -330,6 +350,13 @@ func (n *Namespace) unlinkLocked(ctx context.Context, parent uint64, name string
 }
 
 func (n *Namespace) RenameEntry(ctx context.Context, parent uint64, name string, newParent uint64, newName string) (Entry, error) {
+	return n.RenameEntryWithPlan(ctx, parent, name, newParent, newName, MutationPlan{})
+}
+
+// RenameEntryWithPlan validates and commits one dentry rename while holding
+// the namespace mutation lock. The source and destination are checked by
+// renameEntryLocked; no caller-side destination lookup is required.
+func (n *Namespace) RenameEntryWithPlan(ctx context.Context, parent uint64, name string, newParent uint64, newName string, plan MutationPlan) (Entry, error) {
 	if err := validateName(name); err != nil {
 		return Entry{}, err
 	}
@@ -337,10 +364,14 @@ func (n *Namespace) RenameEntry(ctx context.Context, parent uint64, name string,
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, false)
+	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, plan.Retain)
 }
 
 func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64, newName string, replace bool) (Entry, error) {
+	return n.renameCanonicalWithPlan(ctx, inode, newParent, newName, replace, MutationPlan{})
+}
+
+func (n *Namespace) renameCanonicalWithPlan(ctx context.Context, inode, newParent uint64, newName string, replace bool, plan MutationPlan) (Entry, error) {
 	n.mutationMu.Lock()
 	defer n.mutationMu.Unlock()
 	n.mu.Lock()
@@ -352,7 +383,7 @@ func (n *Namespace) renameCanonical(ctx context.Context, inode, newParent uint64
 	if !ok || n.snapshot.Orphans[inode] != "" {
 		return Entry{}, ErrNotFound
 	}
-	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace, false)
+	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, replace, plan.Retain)
 }
 
 func (n *Namespace) renameEntryLocked(ctx context.Context, parent uint64, name string, newParent uint64, newName string, replace, retain bool) (Entry, error) {

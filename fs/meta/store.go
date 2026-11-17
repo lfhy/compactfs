@@ -1182,6 +1182,13 @@ func (n *Namespace) RenameReplace(ctx context.Context, inode, newParent uint64, 
 	return n.renameCanonical(ctx, inode, newParent, newName, true)
 }
 
+// RenameReplaceWithPlan moves a canonical name while using the caller's
+// owner-retention plan. The source and destination are validated in one
+// namespace mutation critical section.
+func (n *Namespace) RenameReplaceWithPlan(ctx context.Context, inode, newParent uint64, newName string, plan MutationPlan) (Entry, error) {
+	return n.renameCanonicalWithPlan(ctx, inode, newParent, newName, true, plan)
+}
+
 func (n *Namespace) Snapshot() Snapshot {
 	n.mu.RLock()
 	defer n.mu.RUnlock()

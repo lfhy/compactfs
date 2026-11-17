@@ -26,13 +26,20 @@ func ValidateRenameFlags(flags RenameFlags) error {
 
 // RenameEntryFlags moves or exchanges names in one namespace transaction.
 func (n *Namespace) RenameEntryFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags) (Entry, error) {
-	return n.renameFlags(ctx, parent, name, newParent, newName, flags, false)
+	return n.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, MutationPlan{})
+}
+
+// RenameEntryFlagsWithPlan validates and commits one flagged rename while
+// holding the namespace mutation lock. The caller supplies only the owner
+// retention decision; all dentry and flag checks remain in this package.
+func (n *Namespace) RenameEntryFlagsWithPlan(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags, plan MutationPlan) (Entry, error) {
+	return n.renameFlags(ctx, parent, name, newParent, newName, flags, plan.Retain)
 }
 
 // RenameEntryFlagsRetained preserves an overwritten last-link target for owners.
 // Exchange never detaches either inode, so it requires no orphan marker.
 func (n *Namespace) RenameEntryFlagsRetained(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags) (Entry, error) {
-	return n.renameFlags(ctx, parent, name, newParent, newName, flags, true)
+	return n.RenameEntryFlagsWithPlan(ctx, parent, name, newParent, newName, flags, MutationPlan{Retain: true})
 }
 
 func (n *Namespace) renameFlags(ctx context.Context, parent uint64, name string, newParent uint64, newName string, flags RenameFlags, retain bool) (Entry, error) {
