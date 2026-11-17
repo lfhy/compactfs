@@ -150,6 +150,11 @@ flowchart LR
     H --> A[独立 Auth]
 ```
 
+本机回归已覆盖 native/bbolt 的真实网络离线写入、追平和副本重启，并核对停止重开后
+完整 Namespace、VolumeID、sequence 与三份 Data 对象。另用独立 Auth 的真实 HTTP RPC
+覆盖多空间、多 AK、同路径隔离和在线新增空间，完整 Home 流重放后逐空间校验。
+这些是功能与确认边界回归，尚不是跨机性能结论。
+
 ## 分步目标与验收
 
 目标是保留本机 RAM 元数据读取路径，让一个 Home 负责命名修改、本地持久日志负责恢复，

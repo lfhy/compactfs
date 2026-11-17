@@ -28,6 +28,7 @@ init、meta/data/compress、旧 gateway、promote/supervise、maintain、backup/
 - `node_failover.go` 只重试幂等 register/heartbeat；不能用于重放存储写入。
   `failover.go` supervisor须实际 fence/provision、fresh standby全重放及门禁ACK，不能用发现替代选举。
 - `meta_eventual_*.go` 通过显式 `--meta-consistency eventual` 选择 HomeEngine/后台 sender 或 typed MetadataReplicaServer，先于默认 Raft 分发。一个 Home 包含共享 namespace DB 的全部 scope/catalog，Data 仍 RF3。MetadataState 在 Namespace.ViewPublished 内采样 Home.Position；读热路径不加该屏障。复制专用副本不打开 core/placement、不进入默认文件路由，以目标 replica ID 向 Gateway 注册固定 follower 路径。后台只按完整 peer 集合 ACK 有界回收；先关闭文件服务/排空 core，再停止并 join sender、retention 和诊断 Status，最后关闭 Home/native DB。诊断准入与 Close 同锁避免 Wait/Add 竞态。新模式不隐式提升副本，不把缺快照的丢盘副本当成已恢复。
+- `meta_eventual_accounts_test.go` 通过真实独立 Auth 管理/身份 RPC 和文件 RPC 验证多空间、多AK共享、同路径隔离及在线新增空间；整个 Home 流重放后，重开全部 scope 对比完整 snapshot/VolumeID 和 catalog。它验证元数据隔离及复制，不替代三份 Data 的跨机冗余或挂载吞吐测试。
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/server`；生命周期/并发变更追加 race。
 真实进程测试从仓库根定位二进制，`CPFS_COMPUTE_BINARY`显式指定真实产品，不冒充进程验证。
