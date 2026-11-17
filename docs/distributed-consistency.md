@@ -35,6 +35,14 @@ Home 的进程内 owner 检查复用底层 scope 身份，每次事务还重新�
 需要明确的快照引导；否则从 event 1 开始的日志缺少初始基线。`HomeWriter.Close`
 仅释放 writer，不关闭调用方借出的 Engine。
 
+`fs/replica.HomeEngine` 把该事务适配为 Namespace 使用的 `meta.Engine`。
+它不暴露 `AsyncUpdater`：只有本地 Sync 成功，Namespace 才发布 RAM 索引；
+读、写、屏障、快照和关闭使用同一准入锁。不确定提交或 Sync 失败后拒绝继续操作，
+必须先停止导出再重开恢复，不能在旧 RAM 上继续写。
+构造成功后它拥有底层 Engine，`Base()` 仅借给后台 outbox 记账和协调捕获；
+调用方先停止这些借用者再关闭 HomeEngine。`Position()` 是引擎持久游标，
+采样可见状态时仍需等待 Namespace 的 RAM 发布。
+
 outbox 保存独立 Engine bucket 记录，按长度编码的 domain 隔离事件和每个副本的 ACK。
 事件 ID 绑定 domain、incarnation、epoch、sequence，XXH3-128 校验精确 payload。
 `ApplyMutationEvent` 同一事务提交 edits、代数、连续 sequence 与事件摘要；重复和并发
@@ -56,3 +64,21 @@ Home 默认最多保留 256 MiB 的编码 outbox，可通过 `HomeConfig.MaxPend
 `metadata.changes` 继续只负责 FUSE 缓存失效提示，不是持久 outbox，也不参与提交确认。
 本步提供的仍是 Home/outbox/Apply 基础能力；网络 sender、运行时组装、快照安装、
 副本可见 RAM 状态、Data manifest 的异步复制与实机故障回归将按后续步骤接入。
+
+## 分步目标与验收
+
+目标是保留本机 RAM 元数据读取路径，让一个 Home 负责命名修改、本地持久日志负责恢复，
+后台副本最终追平；故障恢复不能依赖客户端同步确认缓存失效消息。
+每一步独立提交，以当前实现和测试为准：
+
+- [x] 客户端显式 consistency/epoch/sequence 门禁及重连不回退。
+- [x] 本地原子 Home/outbox、按域隔离、积压反压、ACK 后有界回收。
+- [x] Namespace HomeEngine 适配、本地持久后 RAM 发布、快照和关闭所有权。
+- [ ] 后台 HTTP/WebSocket 投递、重复/断线/重连故障回归。
+- [ ] Meta 命令运行时、可见序列采样、服务发现与副本状态诊断。
+- [ ] 快照引导与安装、落后日志重建、明确隔离旧 Home 后恢复。
+- [ ] Data 后台冗余复制与修复、网关跨 region 路由。
+- [ ] 本机多进程和跨物理机故障测试、与现有本机基准对照。
+
+不做无隔离自动双主；副本尚未接入 Namespace RAM 发布与 placement 一致捕获前，
+只接收复制，不提供可切换的文件读写服务。现有 strict/Raft 路径继续独立运行。
