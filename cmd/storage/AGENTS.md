@@ -28,3 +28,5 @@
 `--readdirplus-auto` / fuse.readdirplus_auto 默认false，Options和Settings共用；纯名字扫描可选AUTO，但随后逐项stat可能增加FUSE往返。默认保持目录携带属性，不能把名字页收益当成全部元数据操作提速。
 
 `--kernel-metadata-cache` / fuse.kernel_metadata_cache 默认true，Settings供setup持久保存。Options不凭配置宣称独占；mount打开真实存储并确认local writer所有权及无history/staging/direct之后才设置ExclusiveMetadataCache。它是FUSE参数，不扩展core/Afero/NBD存储选项，详见[本地缓存契约](../../docs/metadata-kernel-cache.md)。
+
+- `FUSEConfig.Kernel` / `--fuse-kernel` selects the kernel transport for direct FUSE mounts. The default `fuse` leaves the upstream `/dev/fuse` and `fuse.<Name>` fields unchanged. Explicit `cpfs` selects `/dev/cpfs`, filesystem type `cpfs`, and strict direct mounting; it requires an externally provisioned compatible kernel module/device and does not alter core or FUSE wire semantics. Unknown values are rejected and the normalized value is persisted in `Settings`.

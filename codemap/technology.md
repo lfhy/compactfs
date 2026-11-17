@@ -22,6 +22,8 @@ worker 是可单独替换的算法进程。进程并发与 GOMAXPROCS 可以独�
 
 受控 go-fuse 快照还修正 Linux direct mount 的 `noatime/atime` VFS flags 翻译，避免 SDK strict 挂载将 `noatime` 误传 filesystem data 而 EINVAL。选项顺序、未知选项、显式 flags 和默认权限语义保持；普通 FUSE 的真实原失败及普通/race 权限探针见[标准通知验证](../docs/metadata-fuse-standard-entry-validation-20261117.md)，不计为吞吐改善。
 
+Linux direct mount 另支持显式选择兼容的字符设备和 filesystem type。compactfs 的 `--fuse-kernel=cpfs` 通过 `/dev/cpfs` 与 `cpfs` 类型使用外部构建的可选内核模块；默认 `fuse` 仍使用 `/dev/fuse` 和 `fuse.<Name>`，二者可同时加载。该入口只替换 FUSE transport，不改变 FUSE wire、core 语义或持久确认边界；当前 cpfs 模块的真实加载、共存和挂载记录见[内核传输验证](../docs/metadata-fuse-cpfs-kernel-validation-20261117.md)。
+
 ## 编码、解码与 FPGA
 
 | 算法/能力 | 实现来源 | 选型说明 |

@@ -7,3 +7,5 @@
 - FD、请求及通知所有权按父指南维护。实验用 ServeDone 观察器保留在隔离树，不作为生产 API 引入。
 
 验证：根模块全量纯 Go test/vet/build；挂载修改另做同机真实 SDK 正反例与 race。普通 FUSE 权限测试不替代私有模块、ACL 或性能资格，记录见[标准 EntryNotify 验证](../../../docs/metadata-fuse-standard-entry-validation-20261117.md)。
+
+- Direct mounts may set `MountOptions.DevicePath` and `MountOptions.FilesystemType` for an explicitly provisioned compatible device/filesystem pair. A custom pair requires `DirectMount` or `DirectMountStrict`; fusermount cannot safely discover a non-standard device. Empty fields preserve `/dev/fuse` and `fuse.<Name>`. This is a transport selection hook, not a new FUSE wire protocol; compactfs's optional `cpfs` module uses it while ordinary mounts continue using stock FUSE.
