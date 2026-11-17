@@ -1,0 +1,359 @@
+{
+  "kind": "compactfs-eventual-meta-kernel-fuse-smoke-v1",
+  "date": "2026-11-17",
+  "success": true,
+  "product": {
+    "commit": "aeb8b2f9817ad774f10d6145f6231e8f9bdd7c0a",
+    "binary_sha256": "7c7b3731798cc6f30b34539b1f89b0d7d60ee90253df778b77e91c90e3fa323f",
+    "build_vcs_modified": false,
+    "cgo_enabled": false,
+    "go_version": "go1.26.0",
+    "original_binary_unchanged": true
+  },
+  "artifacts": {
+    "run_directory": "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54",
+    "raw_report": "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54/report.json",
+    "raw_report_sha256": "d78f59480e5d1acd65e6ab492a72935bd543c1e10051d6c4467153a6423f6c90",
+    "run_py_sha256": "95399528e32be946019c9294c8ef9fec80f8eb5a6e8c2560d7b340867df71885",
+    "workload_py_sha256": "164e34b317e51218fef1721ae65c8c4b281c7c6b84adbbdbe7df1de9f51a4e21",
+    "build_info": "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54/build-info.txt",
+    "retained": [
+      "original runner and workload sources",
+      "all process logs",
+      "native Home and replica databases",
+      "RF3 Data directories",
+      "private role files (not included in this summary)"
+    ]
+  },
+  "environment": {
+    "kernel": "6.12.0-211.73.1.el10_2.x86_64",
+    "architecture": "x86_64",
+    "home": "$RUN/home",
+    "fuse_device": "/dev/fuse",
+    "fuse_kernel_flag": "fuse",
+    "module_or_sysctl_changes": false,
+    "started_utc": "2026-11-17T08:36:26Z",
+    "finished_utc": "2026-11-17T08:36:36Z"
+  },
+  "topology": {
+    "physical_hosts": 1,
+    "transport": "loopback HTTP/WebSocket; real process and kernel FUSE paths",
+    "home": 1,
+    "data": 3,
+    "replication_only_target": 1,
+    "remote_client_mounts": 2,
+    "metadata_engine": "native",
+    "codec": "raw",
+    "chunk_bytes": 65536,
+    "data_replication": 3,
+    "data_route": "proxy",
+    "client_metadata_cache_ttl": "1s",
+    "home_cache_staging_writeback": false,
+    "home_decoded_cache_read_ahead": false,
+    "sync_mode": "backend",
+    "default_init_consensus_retained": true,
+    "source_principal": "meta-a",
+    "home_epoch_format": "eventual/<incarnation>/<source principal>/<AuthEpoch>",
+    "actual_home_epoch_omitted": true
+  },
+  "argv": {
+    "notation": {
+      "$RUN": "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54",
+      "$BIN": "/data1/compactfs-eventual-fuse-aeb8-j0oc6m54/compactfs",
+      "$HOME_EPOCH": "exact generation derived from owned meta.json; value omitted",
+      "shell_strings": "shlex.join representation of recorded argv; placeholders are documentary substitutions"
+    },
+    "init": "'$BIN' server init --directory '$RUN/credentials' --data-nodes 3 --compute-nodes 0 --meta-server http://127.0.0.1:45067",
+    "services": {
+      "home": "'$BIN' server meta -c '' --cluster-config '$RUN/credentials/meta.json' --metadata-engine native --meta-consistency eventual --external-auth=false --cache= --writeback=false --metadata-backup=false --codec raw --worker-mode local --chunk-size 64KiB --read-cache-bytes 0 --read-ahead 0 --sync-mode backend --maintenance-interval 0 --listen 127.0.0.1:45067 --metadata '$RUN/home-meta/namespace.db' --cluster-index '$RUN/home-meta/placement.db' --replica-peers copy@http://127.0.0.1:43255 --replica-retry 100ms --replica-timeout 2s",
+      "data-1": "'$BIN' server data -c '' --cluster-config '$RUN/credentials/data-1.json' --listen 127.0.0.1:33067 --directory '$RUN/data-1' --heartbeat 100ms",
+      "data-2": "'$BIN' server data -c '' --cluster-config '$RUN/credentials/data-2.json' --listen 127.0.0.1:39743 --directory '$RUN/data-2' --heartbeat 100ms",
+      "data-3": "'$BIN' server data -c '' --cluster-config '$RUN/credentials/data-3.json' --listen 127.0.0.1:53067 --directory '$RUN/data-3' --heartbeat 100ms",
+      "mount-1": "'$BIN' mount -c '' --foreground --server http://127.0.0.1:45067 --cluster-credentials '$RUN/credentials/client.json' --consistency eventual --home-epoch '$HOME_EPOCH' --client-metadata-cache-ttl 1s --data-route proxy --fuse-kernel fuse --cache= --writeback=false --metadata-backup=false --read-cache-bytes 0 --read-ahead 0 --sync-mode backend '$RUN/mount-1'",
+      "mount-2": "'$BIN' mount -c '' --foreground --server http://127.0.0.1:45067 --cluster-credentials '$RUN/credentials/client.json' --consistency eventual --home-epoch '$HOME_EPOCH' --client-metadata-cache-ttl 1s --data-route proxy --fuse-kernel fuse --cache= --writeback=false --metadata-backup=false --read-cache-bytes 0 --read-ahead 0 --sync-mode backend '$RUN/mount-2'",
+      "replica-first": "'$BIN' server meta -c '' --cluster-config '$RUN/credentials/meta.json' --metadata-engine native --meta-consistency eventual --external-auth=false --cache= --writeback=false --metadata-backup=false --codec raw --worker-mode local --chunk-size 64KiB --read-cache-bytes 0 --read-ahead 0 --sync-mode backend --maintenance-interval 0 --listen 127.0.0.1:43255 --metadata '$RUN/replica-meta/namespace.db' --replica-only --replica-id copy"
+    },
+    "replica_restart": "identical replica-first argv and native database path"
+  },
+  "mounts": [
+    {
+      "mountpoint": "$RUN/mount-1",
+      "mountinfo": "759 374 0:62 / $RUN/mount-1 rw,nosuid,nodev,noatime shared:334 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+      "pid": 1845175
+    },
+    {
+      "mountpoint": "$RUN/mount-2",
+      "mountinfo": "802 374 0:63 / $RUN/mount-2 rw,nosuid,nodev,noatime shared:701 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+      "pid": 1845217
+    }
+  ],
+  "workload": {
+    "mutation_retries": 0,
+    "observation_retries": "bounded read-only polling",
+    "checks": [
+      "Create on both mounts",
+      "backend fsync on each payload writer",
+      "cross-mount full payload equality and CRC",
+      "rename observed on other mount",
+      "hardlink inode and nlink",
+      "binary xattr observed on other mount",
+      "unlink and directory rename"
+    ],
+    "phases": [
+      {
+        "phase": "initial-offline",
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "f82705ac",
+            "sha256": "0b7afbda7ace7b945e89fb00598fe0f2dafe87dc594643b9e1d6c8e20cfa9b79"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "d4e5ca0b",
+            "sha256": "a717f41b51e7621b2d922c18be7c36458c11e6eb83354a559b66a210063bc51b"
+          }
+        }
+      },
+      {
+        "phase": "target-killed",
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "cf0158eb",
+            "sha256": "324c56b87f6e4572316e83e695975d1c7fb567b12f080b1a3f1fc7ccec72f8fd"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "bf60ea45",
+            "sha256": "790b034049f4ee85c54eb03cc7ba5642a9d25386f455504a859c1dc33630209f"
+          }
+        }
+      },
+      {
+        "phase": "target-online",
+        "closed_all_fds": true,
+        "payloads": {
+          "from-second": {
+            "bytes": 131185,
+            "crc32_ieee": "9fe56592",
+            "sha256": "53e5886fdd7dbd43b2c2490e7d3b85a1ecc0ac03bb48fe942a64feec347d331d"
+          },
+          "kept": {
+            "bytes": 196681,
+            "crc32_ieee": "9d3d65f8",
+            "sha256": "e85c03ec88d952c4d333cce2d5fb732207f47b5ecc2a29eab6d1d5aa76ee07ef"
+          }
+        }
+      }
+    ]
+  },
+  "confirmation_boundary": {
+    "payload_fsync": "Home backend Sync; RF3 object writes and locally durable Home metadata/outbox",
+    "replica_ack": "asynchronous target-local durable ACK; never part of the foreground write wait",
+    "home_sequence_source": "Home /replicationz sampled after workload file descriptors closed; the diagnostic cursor alone is not a RAM publication barrier"
+  },
+  "observations": [
+    {
+      "stage": "initial target offline",
+      "home_sequence": 4,
+      "ack": 0,
+      "outbox_bytes": 3068,
+      "trimmed_through": 0
+    },
+    {
+      "stage": "mutations finished with replica initially offline",
+      "home_sequence": 21,
+      "ack": 0,
+      "outbox_bytes": 19774,
+      "trimmed_through": 0
+    },
+    {
+      "stage": "initial offline backlog caught up",
+      "home_sequence": 21,
+      "ack": 21,
+      "outbox_bytes": 0,
+      "trimmed_through": 21
+    },
+    {
+      "stage": "mutations finished after target SIGKILL",
+      "home_sequence": 38,
+      "ack": 21,
+      "outbox_bytes": 16643,
+      "trimmed_through": 21
+    },
+    {
+      "stage": "same DB target restart caught up",
+      "home_sequence": 38,
+      "ack": 38,
+      "outbox_bytes": 0,
+      "trimmed_through": 38
+    },
+    {
+      "stage": "online mutations caught up",
+      "home_sequence": 55,
+      "ack": 55,
+      "outbox_bytes": 0,
+      "trimmed_through": 55
+    },
+    {
+      "stage": "final ACK after closing FDs and normal unmounts",
+      "home_sequence": 55,
+      "ack": 55,
+      "outbox_bytes": 0,
+      "trimmed_through": 55
+    },
+    {
+      "stage": "cleanup final ACK before stopping Home",
+      "home_sequence": 55,
+      "ack": 55,
+      "outbox_bytes": 0,
+      "trimmed_through": 55
+    }
+  ],
+  "cleanup": {
+    "normal_unmounts": [
+      {
+        "action": "normal_unmount",
+        "first_returncode": 0,
+        "mountpoint": "$RUN/mount-2",
+        "unmounted": true
+      },
+      {
+        "action": "normal_unmount",
+        "first_returncode": 0,
+        "mountpoint": "$RUN/mount-1",
+        "unmounted": true
+      }
+    ],
+    "all_owned_mounts_absent": true,
+    "all_owned_processes_joined": true,
+    "errors": [],
+    "shutdown_order": "close FDs; normal unmount and join mount processes; final ACK; Home; replica; Data",
+    "existing_cpfs_before": "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+    "existing_cpfs_after": "557 74 0:64 / /cpfs rw,nosuid,nodev,noatime shared:837 - fuse.compactfs compactfs rw,user_id=0,group_id=0,default_permissions,allow_other,max_read=1048576",
+    "existing_cpfs_mount_unchanged": true
+  },
+  "scope_limits": [
+    "single-host loopback functional smoke, not a cross-host run",
+    "not xfstests or POSIX certification",
+    "not a performance benchmark",
+    "SIGKILL of the owned replica process is not power loss",
+    "replica-only target does not serve files; no promotion or automatic failover tested",
+    "no independent offline comparison of all three physical object copies or complete follower namespace snapshot in this run"
+  ],
+  "process_table": {
+    "columns": [
+      "name",
+      "pid",
+      "pgid",
+      "returncode",
+      "joined",
+      "signals"
+    ],
+    "rows": [
+      [
+        "home",
+        1845051,
+        1845051,
+        0,
+        true,
+        [
+          15
+        ]
+      ],
+      [
+        "data-1",
+        1845052,
+        1845052,
+        0,
+        true,
+        [
+          15
+        ]
+      ],
+      [
+        "data-2",
+        1845053,
+        1845053,
+        0,
+        true,
+        [
+          15
+        ]
+      ],
+      [
+        "data-3",
+        1845056,
+        1845056,
+        0,
+        true,
+        [
+          15
+        ]
+      ],
+      [
+        "mount-1",
+        1845175,
+        1845175,
+        0,
+        true,
+        null
+      ],
+      [
+        "mount-2",
+        1845217,
+        1845217,
+        0,
+        true,
+        null
+      ],
+      [
+        "workload-initial-offline",
+        1845253,
+        1845253,
+        0,
+        true,
+        null
+      ],
+      [
+        "replica-first",
+        1845268,
+        1845268,
+        -9,
+        true,
+        [
+          9
+        ]
+      ],
+      [
+        "workload-target-killed",
+        1845298,
+        1845298,
+        0,
+        true,
+        null
+      ],
+      [
+        "replica-restarted-same-db",
+        1845303,
+        1845303,
+        0,
+        true,
+        [
+          15
+        ]
+      ],
+      [
+        "workload-target-online",
+        1845332,
+        1845332,
+        0,
+        true,
+        null
+      ]
+    ]
+  }
+}

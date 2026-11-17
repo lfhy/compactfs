@@ -2,6 +2,8 @@
 
 [远端一致性与 Home writer fence](distributed-consistency.md)维护客户端门禁和显式 Meta eventual Home/outbox 运行时、后台 ACK/回收、Gateway 固定 follower 路由及分步目标。区分客户端策略、Home 本地持久和副本 ACK；复制专用副本不提供文件服务，快照重建与 Data 异步冗余仍列为后续能力，不能声称自动切主或完整备份。
 
+[Eventual 双 FUSE 实测](eventual-meta-fuse-validation-20261117.md)及[精简 JSON](eventual-meta-fuse-validation-20261117.json)绑定 aeb8 干净产品，覆盖真实双挂载、首次离线/副本强杀/同库重启追平、跨挂载拓扑/xattr/完整 payload 校验与正常卸载。单机 loopback、非 xfstests/性能/断电；不外推为自动切主或独立全量镜像校验，私密凭据只留隔离原始目录。
+
 [RENAME 属性域验证](metadata-rename-getattr-scope-validation-20261117.md)及[JSON](metadata-rename-getattr-scope-validation-20261117.json)保留原108 mixed、唯一100k确认和单目录/default-bbolt两组guard，共180个样本；不能用中位数之比替代配对门禁、忽略串行开销、拼接未同测XFS或把首次race超时改写为已证明EINTR。运行时代码与冻结候选逐字一致，真实concrete-core晚wire正负控、unit gap/fallback及另行上游回归按实际范围分别记录。
 
 [RENAME 请求诊断](metadata-rename-request-diagnostic-20261117.md)与[JSON](metadata-rename-request-diagnostic-20261117.json)区分 Go 的目标 Lstat、内核目标重查、GETATTR 与通知 write。独立 raw/EINTR 重试 helper 四格仅作诊断，不更换正式 helper 或宣称 FS 提速；原 V1 15 个 EINTR、失败卷只读重开及原 report 均保留。该诊断没有逐 NodeID trace；后继属性域优化另有独立源码、资格和正式对照，不能回填为本诊断结论。
