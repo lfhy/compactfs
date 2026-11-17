@@ -4,6 +4,8 @@
 
 [Eventual 双 FUSE 实测](../docs/eventual-meta-fuse-validation-20261117.md)记录 Home、RF3 Data 与复制专用副本的真实双挂载离线写入、强杀后同库追平及正常卸载；仅单机功能验证，跨机网关、快照重建与性能分别验收。
 
+[Eventual 双机网关实测](../docs/eventual-meta-crosshost-validation-20261117.md)验证 NIC Gateway 固定 follower 路由、离线写入、同库重启追平和停机完整 namespace KV 一致；保留首轮工具失败，Data 跨机冗余与快照重建仍独立验收。
+
 [RENAME 属性域优化](../docs/metadata-rename-getattr-scope-validation-20261117.md)记录 concrete core 的窄范围 GETATTR 失效、180 个真实对照样本及三引擎内核回归；多目录并发收益与串行开销分别记录，整体 XFS 目标仍未达。
 
 [RENAME 请求诊断](../docs/metadata-rename-request-diagnostic-20261117.md)记录应用检查和内核协议请求的来源；独立 raw helper 的结果不作为文件系统优化收益。

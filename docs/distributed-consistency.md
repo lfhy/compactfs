@@ -78,8 +78,8 @@ sender 也检查副本是否丢盘回退；回退、坏 ACK、身份/顺序错�
 `EventualReceiver` 使用固定的 Meta 服务 AK/SK 身份，拒绝用户、混合角色和其他空间；
 只接收指定 Home。status 先完成 Sync，不能广告上次 Apply 后尚未确认持久的游标。
 该 receiver 目前是复制专用引擎，不维护已打开 Namespace 的 RAM 索引。
-Meta 命令已接入 Home 与复制专用副本；快照安装、副本文件服务、Data manifest 的异步复制
-与实机故障回归仍按后续步骤接入。
+Meta 命令已接入 Home 与复制专用副本；快照安装、副本文件服务和 Data manifest 的异步复制
+仍按后续步骤接入，已有本机 FUSE 与双机 Gateway 故障回归分别记录。
 
 ## 显式启用 Meta 异步复制
 
@@ -159,6 +159,10 @@ flowchart LR
 这些是功能与确认边界回归，尚不是跨机性能结论。
 [真实双 FUSE 验证](eventual-meta-fuse-validation-20261117.md)另行记录跨挂载的拓扑、硬链接、
 xattr、完整内容读回，以及副本离线/强杀/同库重启后的最终 ACK；测试挂载均已正常卸载。
+[双机 Gateway 验证](eventual-meta-crosshost-validation-20261117.md)使用真实网卡与固定 follower
+路径，最终 sequence/ACK/回收水位 118、outbox 为 0；停机后包含非 UTF8 xattr 的全部原始
+namespace KV 摘要一致。此轮 RF3 Data 均在源机，没有测试副本文件服务、快照重建或吞吐。
+首轮 SSH banner 混入 JSON 的工具失败保留，修复后使用新目录完整重跑通过。
 
 双机 Gateway 回归工具只使用新建目录，SSH 仅部署和管理测试进程，复制走网卡上的
 HTTP/WS。需要两机免密 SSH、Python3 和可用端口；本机须有满足 go.mod 的 Go 工具链。
@@ -222,7 +226,7 @@ native/bbolt 的晚页、payload 所有权、缺失中间/末尾事件、正常�
 - [ ] 快照引导与安装、落后日志重建、明确隔离旧 Home 后恢复。
 - [ ] Data 后台冗余复制与修复、网关跨 region 路由。
 - [x] 本机多进程与真实双 FUSE 挂载的离线写入、强杀副本和同库重启追平。
-- [ ] 双机网卡/Gateway 故障回归及停机后的完整镜像比对。
+- [x] 双机网卡/Gateway 副本故障回归及停机后的完整 namespace KV 比对（不含 placement/Auth/Data）。
 - [ ] 与现有本机基准对照，分开记录本地持久、后台复制与端到端延迟。
 
 不做无隔离自动双主；副本尚未接入 Namespace RAM 发布与 placement 一致捕获前，
