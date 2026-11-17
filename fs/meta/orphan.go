@@ -26,58 +26,19 @@ func readOrphans(tx ReadTx) (map[uint64]string, error) {
 // UnlinkRetained removes a name while retaining a last-link inode for its owner.
 // The caller must serialize new opens and eventually call ReapOrphan.
 func (n *Namespace) UnlinkRetained(ctx context.Context, parent uint64, name string, kind UnlinkKind) (Entry, error) {
-	if err := kind.Validate(); err != nil {
-		return Entry{}, err
-	}
-	if err := validateName(name); err != nil {
-		return Entry{}, err
-	}
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.unlinkLocked(ctx, parent, name, kind, true)
+	return n.UnlinkWithPlan(ctx, parent, name, kind, MutationPlan{Retain: true})
 }
 
 func (n *Namespace) UnlinkInodeRetained(ctx context.Context, inode uint64) (Entry, error) {
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if inode == 1 {
-		return Entry{}, ErrRootMutation
-	}
-	entry, ok := n.snapshot.Entries[inode]
-	if !ok || n.snapshot.Orphans[inode] != "" {
-		return Entry{}, ErrNotFound
-	}
-	return n.unlinkLocked(ctx, entry.Parent, entry.Name, UnlinkAny, true)
+	return n.UnlinkInodeWithPlan(ctx, inode, MutationPlan{Retain: true})
 }
 
 func (n *Namespace) RenameEntryRetained(ctx context.Context, parent uint64, name string, newParent uint64, newName string) (Entry, error) {
-	if err := validateName(name); err != nil {
-		return Entry{}, err
-	}
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.renameEntryLocked(ctx, parent, name, newParent, newName, true, true)
+	return n.RenameEntryWithPlan(ctx, parent, name, newParent, newName, MutationPlan{Retain: true})
 }
 
 func (n *Namespace) RenameReplaceRetained(ctx context.Context, inode, newParent uint64, newName string) (Entry, error) {
-	n.mutationMu.Lock()
-	defer n.mutationMu.Unlock()
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if inode == 1 {
-		return Entry{}, ErrRootMutation
-	}
-	entry, ok := n.snapshot.Entries[inode]
-	if !ok || n.snapshot.Orphans[inode] != "" {
-		return Entry{}, ErrNotFound
-	}
-	return n.renameEntryLocked(ctx, entry.Parent, entry.Name, newParent, newName, true, true)
+	return n.RenameReplaceWithPlan(ctx, inode, newParent, newName, MutationPlan{Retain: true})
 }
 
 func (n *Namespace) IsOrphan(inode uint64) bool {
