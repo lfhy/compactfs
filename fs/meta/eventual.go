@@ -500,9 +500,7 @@ func InitMutationReplica(ctx context.Context, base Engine, config HomeConfig) er
 			}
 			return nil
 		}
-		if _, err := tx.Get([]byte(stateBucket), []byte(stateVersion)); err == nil {
-			return ErrMutationSnapshot
-		} else if !errors.Is(err, ErrNotFound) {
+		if err := requiresEmptyNamespaceBaseline(tx); err != nil {
 			return err
 		}
 		encoded, err := json.Marshal(homeSequence{Version: MutationEventVersion, HomeIncarnation: config.HomeIncarnation, HomeEpoch: config.HomeEpoch})
@@ -515,6 +513,36 @@ func InitMutationReplica(ctx context.Context, base Engine, config HomeConfig) er
 		return err
 	}
 	return syncer.Sync(ctx)
+}
+
+// A new stream cannot reconstruct any Namespace initialized before its first
+// event. The shared database's catalog may already name empty scopes, but all
+// initialized scopes require explicit snapshot bootstrap.
+func requiresEmptyNamespaceBaseline(tx ReadTx) error {
+	check := func(view ReadTx) error {
+		if _, err := view.Get([]byte(stateBucket), []byte(stateVersion)); err == nil {
+			return ErrMutationSnapshot
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		return nil
+	}
+	if err := check(tx); err != nil {
+		return err
+	}
+	names, err := readNamespacesTx(tx)
+	if err != nil {
+		return err
+	}
+	for _, id := range names {
+		if id == "" {
+			continue
+		}
+		if err := check(scopedReadTx{tx: tx, prefix: namespaceScopePrefix(id)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReadMutationSequence is the durable eventual replica cursor. It is separate

@@ -32,7 +32,8 @@ Home 的进程内 owner 检查复用底层 scope 身份，每次事务还重新�
 底层持久引擎仍由调用方独占；这些检查不能隔离网络分区中的另一台主机。
 切换 Home 必须先停止并隔离旧 writer，再通过显式离线恢复安装新代数；打开不同代数
 不会自动接管旧数据库。已有 Namespace 但缺少 Home 标记的数据库也拒绝直接加入新流，
-需要明确的快照引导；否则从 event 1 开始的日志缺少初始基线。`HomeWriter.Close`
+需要明确的快照引导；检查包含 catalog 中所有命名空间，即使默认空间尚未初始化，
+也不能遗漏其他空间已有的基线。否则从 event 1 开始的日志缺少初始数据。`HomeWriter.Close`
 仅释放 writer，不关闭调用方借出的 Engine。
 
 `fs/replica.HomeEngine` 把该事务适配为 Namespace 使用的 `meta.Engine`。

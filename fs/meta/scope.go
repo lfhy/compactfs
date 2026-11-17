@@ -31,13 +31,16 @@ func Scope(base Engine, namespaceID string) (Engine, error) {
 	if _, ok := base.(*scopedEngine); ok {
 		return nil, errors.New("cannot scope an already scoped metadata engine")
 	}
-	var prefix []byte
-	if namespaceID != "" {
-		prefix = append(prefix, scopeBucketPrefix...)
-		prefix = binary.BigEndian.AppendUint16(prefix, uint16(len(namespaceID)))
-		prefix = append(prefix, namespaceID...)
+	return &scopedEngine{base: base, prefix: namespaceScopePrefix(namespaceID)}, nil
+}
+
+func namespaceScopePrefix(namespaceID string) []byte {
+	if namespaceID == "" {
+		return nil
 	}
-	return &scopedEngine{base: base, prefix: prefix}, nil
+	prefix := append([]byte(nil), scopeBucketPrefix...)
+	prefix = binary.BigEndian.AppendUint16(prefix, uint16(len(namespaceID)))
+	return append(prefix, namespaceID...)
 }
 
 func validNamespaceID(id string) bool {
