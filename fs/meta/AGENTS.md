@@ -157,3 +157,4 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 - eventual_home.go 的 HomeWriter 在启动时持久绑定 domain/incarnation/epoch，Mutate 同事务记录 edits、sequence、outbox，并完成本地 Sync 才返回 durable；不等待任何远端 ACK。底层 Engine 必须由组装方独占，进程 owner registry 不是跨机 fencing；Close 只释放 writer。Sync 失败保留不确定 Event 并阻止后续 mutation。默认 outbox 256 MiB 反压，Prune 必须传完整副本集合，落后回收水位明确要求 snapshot；eventual replica cursor 与 strict global sequence 隔离，重复 Apply 也须 Sync。细节见[最终一致模式](../../docs/distributed-consistency.md)。
 - `InitMutationReplica` 在 seq0 持久绑定目标 Home；不同代数即使尚无事件也拒绝。新 Home/replica 不覆盖已有无流标记的 Namespace，需显式快照引导。`ReadMutationPosition` 不隐式 Sync、不表示 RAM 已发布。单事件 payload 上限32MiB，为64MiB RPC封装留空间；读取页仍至多64MiB。
+- `Namespace.ViewPublished` 仅供握手等冷路径在 mutationMu 排他门禁内采样引擎游标与已发布 RAM；不在普通读取增加锁，也不替 callback 保证持久或健康。callback 可读 RAM 和 Engine，禁止修改 Namespace 或递归进入发布门禁；取消后不得执行采样。

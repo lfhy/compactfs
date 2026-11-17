@@ -42,6 +42,8 @@ Home 的进程内 owner 检查复用底层 scope 身份，每次事务还重新�
 构造成功后它拥有底层 Engine，`Base()` 仅借给后台 outbox 记账和协调捕获；
 调用方先停止这些借用者再关闭 HomeEngine。`Position()` 是引擎持久游标，
 采样可见状态时仍需等待 Namespace 的 RAM 发布。
+`Namespace.ViewPublished` 提供此冷路径门禁：等待已接收修改完成 RAM 发布后采样，
+普通 Lookup/GetAttr 仍沿原有 RAM 路径，不需要取得该门禁。
 
 outbox 保存独立 Engine bucket 记录，按长度编码的 domain 隔离事件和每个副本的 ACK。
 事件 ID 绑定 domain、incarnation、epoch、sequence，XXH3-128 校验精确 payload。
